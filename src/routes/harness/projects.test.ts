@@ -15,6 +15,7 @@ import { Elysia, } from "elysia";
 import { execFileSync, } from "node:child_process";
 import { mkdir, mkdtemp, rename, rm, writeFile, } from "node:fs/promises";
 import { join, } from "node:path";
+import { clearProjectProbeCache, } from "../../projects/project-service";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { appTmpRoot, } from "../../test-utils/tmp-root";
 import { projectRoutes, } from "./projects";
@@ -67,6 +68,10 @@ describe("projectRoutes — admin.system self-guard", () => {
       expect(list.status,).toBe(403,);
       const detail = await hit(role, "/api/v1/projects/prj_missing/worktrees",);
       expect(detail.status,).toBe(403,);
+      const bare = await hit(role, "/api/v1/projects/prj_missing",);
+      expect(bare.status,).toBe(403,);
+      const single = await hit(role, "/api/v1/projects/prj_missing/worktrees/feat-sib",);
+      expect(single.status,).toBe(403,);
     }
   });
 
@@ -142,6 +147,7 @@ describe("projectRoutes — admin.system self-guard", () => {
     const body = await first.json() as { projects: Array<{ id: string }> };
     const id = body.projects[0]!.id;
 
+    clearProjectProbeCache();
     const hidden = join(master, ".git.hidden",);
     await rename(join(master, ".git",), hidden,);
     try {
@@ -156,6 +162,7 @@ describe("projectRoutes — admin.system self-guard", () => {
 
   it("falls back to cached projects on the list route when probing fails", async () => {
     await hit("admin", "/api/v1/projects",);
+    clearProjectProbeCache();
     const hidden = join(master, ".git.hidden2",);
     await rename(join(master, ".git",), hidden,);
     try {
@@ -166,6 +173,68 @@ describe("projectRoutes — admin.system self-guard", () => {
       expect(body.projects[0]?.worktrees.length,).toBeGreaterThan(0,);
     } finally {
       await rename(hidden, join(master, ".git",),);
+    }
+  });
+
+  it("serves the bare project detail without worktrees, and 404s unknown ids", async () => {
+    const first = await hit("admin", "/api/v1/projects",);
+    const body = await first.json() as { projects: Array<{ id: string }> };
+    const id = body.projects[0]!.id;
+    const res = await hit("admin", `/api/v1/projects/${id}`,);
+    expect(res.status,).toBe(200,);
+    const detail = await res.json() as {
+      id: string;
+      worktrees?: unknown;
+      rollup: { worktrees: number; lastActivityAt: string | null };
+    };
+
+    expect(detail.id,).toBe(id,);
+    expect(detail.worktrees,).toBeUndefined();
+    expect(detail.rollup.worktrees,).toBe(2,);
+    expect(detail.rollup.lastActivityAt,).not.toBeNull();
+    const missing = await hit("admin", "/api/v1/projects/prj_missing",);
+    expect(missing.status,).toBe(404,);
+  });
+
+  it("serves one worktree by ref, 404s unknown ref and project", async () => {
+    const first = await hit("admin", "/api/v1/projects",);
+    const body = await first.json() as { projects: Array<{ id: string }> };
+    const id = body.projects[0]!.id;
+    const res = await hit("admin", `/api/v1/projects/${id}/worktrees/feat-sib`,);
+    expect(res.status,).toBe(200,);
+    const wt = await res.json() as { ref: string; branch: string | null };
+    expect(wt.ref,).toBe("feat-sib",);
+    expect(wt.branch,).toBe("feat-sib",);
+    const missingRef = await hit("admin", `/api/v1/projects/${id}/worktrees/nope`,);
+    expect(missingRef.status,).toBe(404,);
+    const missingProject = await hit("admin", "/api/v1/projects/prj_missing/worktrees/feat-sib",);
+    expect(missingProject.status,).toBe(404,);
+  });
+
+  it("?probe=1 bypasses the 5 s cache on list, worktrees and bare detail", async () => {
+    const first = await hit("admin", "/api/v1/projects",);
+    const body = await first.json() as { projects: Array<{ id: string }> };
+    const id = body.projects[0]!.id;
+    await writeFile(join(master, "seed.txt",), "dirty-probe\n",);
+    try {
+      const cachedRes = await hit("admin", `/api/v1/projects/${id}/worktrees`,);
+      const cached = await cachedRes.json() as { worktrees: Array<{ ref: string; dirtyState: string }> };
+      expect(cached.worktrees.find((w,) => w.ref === "master")?.dirtyState,).toBe("clean",);
+      const forcedRes = await hit("admin", `/api/v1/projects/${id}/worktrees?probe=1`,);
+      const forced = await forcedRes.json() as { worktrees: Array<{ ref: string; dirtyState: string }> };
+      expect(forced.worktrees.find((w,) => w.ref === "master")?.dirtyState,).toBe("dirty",);
+      const bareRes = await hit("admin", `/api/v1/projects/${id}?probe=1`,);
+      const bare = await bareRes.json() as { rollup: { dirty: number } };
+      expect(bare.rollup.dirty,).toBe(1,);
+      const listRes = await hit("admin", "/api/v1/projects?probe=1",);
+      const list = await listRes.json() as {
+        projects: Array<{ worktrees: Array<{ ref: string; dirtyState: string }> }>;
+      };
+
+      expect(list.projects[0]?.worktrees.find((w,) => w.ref === "master")?.dirtyState,).toBe("dirty",);
+    } finally {
+      await writeFile(join(master, "seed.txt",), "seed\n",);
+      clearProjectProbeCache();
     }
   });
 });

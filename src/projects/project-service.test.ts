@@ -15,7 +15,14 @@ import { mkdir, mkdtemp, rename, rm, writeFile, } from "node:fs/promises";
 import { join, } from "node:path";
 import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
 import { appTmpRoot, } from "../test-utils/tmp-root";
-import { ledgerOwnerLaneFor, listCachedProjects, probeProject, syncProject, syncProjectById, } from "./project-service";
+import {
+  clearProjectProbeCache,
+  ledgerOwnerLaneFor,
+  listCachedProjects,
+  probeProject,
+  syncProject,
+  syncProjectById,
+} from "./project-service";
 
 let fixture: TestDb;
 let projectRoot: string;
@@ -65,7 +72,16 @@ describe("probeProject — LIVE tier", () => {
     expect(summary.freshness,).toBe("live",);
     expect(summary.probedAt,).not.toBeNull();
     expect(summary.worktrees,).toHaveLength(3,);
-    expect(summary.rollup,).toEqual({ worktrees: 3, dirty: 1, unpushedCommits: 0, locked: 0, },);
+    expect(summary.rollup,).toEqual(
+      expect.objectContaining({ worktrees: 3, dirty: 1, unpushedCommits: 0, locked: 0, },),
+    );
+
+    expect(summary.rollup.lastActivityAt,).not.toBeNull();
+    const latestCommitMs = Math.max(
+      ...summary.worktrees.flatMap((w,) => w.recentCommits.map((c,) => Date.parse(c.date,))),
+    );
+
+    expect(Date.parse(summary.rollup.lastActivityAt!,),).toBeGreaterThanOrEqual(latestCommitMs,);
 
     const byRef = new Map(summary.worktrees.map((w,) => [w.ref, w,] as const),);
     expect(byRef.get("master",)?.isMaster,).toBe(true,);
@@ -137,6 +153,7 @@ describe("syncProjectById — identityKey + stale cache", () => {
     const byKey = await syncProjectById(fixture.db, synced.identityKey,);
     expect(byKey?.id,).toBe(synced.id,);
 
+    clearProjectProbeCache();
     const hidden = join(master, ".git.hidden",);
     await rename(join(master, ".git",), hidden,);
     try {
@@ -150,6 +167,30 @@ describe("syncProjectById — identityKey + stale cache", () => {
     }
 
     expect(await syncProjectById(fixture.db, "prj_missing",),).toBeNull();
+  });
+});
+
+describe("syncProject — 5 s probe cache", () => {
+  it("serves the cached probe within the TTL and re-probes when forced", async () => {
+    clearProjectProbeCache();
+    const first = await syncProject(fixture.db, master,);
+    expect(first.worktrees.find((w,) => w.ref === "master")?.dirtyState,).toBe("clean",);
+    expect(first.rollup.lastActivityAt,).not.toBeNull();
+    expect(Date.parse(first.rollup.lastActivityAt!,),).toBeGreaterThanOrEqual(
+      Date.parse(first.probedAt!,) - 86_400_000,
+    );
+
+    await writeFile(join(master, "seed.txt",), "dirty-cache\n",);
+    try {
+      const cached = await syncProject(fixture.db, master,);
+      expect(cached.probedAt,).toBe(first.probedAt,);
+      expect(cached.worktrees.find((w,) => w.ref === "master")?.dirtyState,).toBe("clean",);
+      const forced = await syncProject(fixture.db, master, undefined, { forceProbe: true, },);
+      expect(forced.worktrees.find((w,) => w.ref === "master")?.dirtyState,).toBe("dirty",);
+    } finally {
+      await writeFile(join(master, "seed.txt",), "seed\n",);
+      clearProjectProbeCache();
+    }
   });
 });
 

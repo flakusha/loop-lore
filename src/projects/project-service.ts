@@ -25,6 +25,7 @@ import {
   worktreeBasename,
 } from "../integrations/harness/repo-access/worktree-roots";
 import { jsonParseOr, } from "../utils";
+import { parseExpiryMs, } from "../utils/date";
 import { parseIntOr, } from "../utils/parse-number";
 
 const PROBE_TIMEOUT_MS = 5_000;
@@ -80,7 +81,7 @@ export interface ProjectSummary {
   commonDir: string;
   freshness: ProjectFreshness;
   probedAt: string | null;
-  rollup: { worktrees: number; dirty: number; unpushedCommits: number; locked: number };
+  rollup: { worktrees: number; dirty: number; unpushedCommits: number; locked: number; lastActivityAt: string | null };
   worktrees: ProjectWorktreeSummary[];
   remotes: ProjectRemoteFact[];
 }
@@ -230,13 +231,29 @@ function probeAheadBehind(absPath: string,): { ahead: number | null; behind: num
   }
 }
 
-/** Roll-up computed at read time, never stored (A§1.4). */
+/** Roll-up computed at read time, never stored (A§1.4).
+ * ponytail: no disk-sum — no bounded cheap source (registry holds only
+ * spawn-time agent-worktree bytes); a recursive walk is unbounded cost.
+ * `lastActivityAt` reuses already-probed stamps only (no new probes). */
 function rollupOf(worktrees: ProjectWorktreeSummary[],): ProjectSummary["rollup"] {
+  let lastActivityAt: string | null = null;
+  let lastActivityMs: number | null = null;
+  for (const w of worktrees) {
+    for (const candidate of [w.probedAt, ...w.recentCommits.map((c,) => c.date),]) {
+      const ms = parseExpiryMs(candidate,);
+      if (ms !== null && (lastActivityMs === null || ms > lastActivityMs)) {
+        lastActivityAt = candidate;
+        lastActivityMs = ms;
+      }
+    }
+  }
+
   return {
     worktrees: worktrees.length,
     dirty: worktrees.filter((w,) => w.dirtyState === "dirty").length,
     unpushedCommits: worktrees.reduce((sum, w,) => sum + (w.ahead ?? 0), 0,),
     locked: worktrees.filter((w,) => w.locked).length,
+    lastActivityAt,
   };
 }
 
@@ -377,19 +394,104 @@ async function upsertCache(database: Kysely<DB>, summary: ProjectSummary,): Prom
     .execute();
 }
 
+/** Options for the async sync path (routes + assistant tools). */
+export interface SyncProjectOptions {
+  /** Bypass the 5 s in-memory probe cache and re-probe (`?probe=1`). */
+  forceProbe?: boolean;
+}
+
+const PROBE_CACHE_TTL_MS = 5_000;
+const PROBE_CACHE_MAX = 32;
+// ponytail: alias-keyed in-memory cache with oldest-entry eviction at the
+// cap; per-project single-flight only if duplicate probes measurably hurt.
+const probeCache = new Map<string, { summary: ProjectSummary; expiresAt: number }>();
+const probeCacheAliases = new Map<string, string>();
+
+/** Drop every in-memory probe-cache entry (tests ageing entries). */
+export function clearProjectProbeCache(): void {
+  probeCache.clear();
+  probeCacheAliases.clear();
+}
+
+/** Re-apply the caller lane resolver to a cached summary worktrees. */
+function withOwnerLanes(
+  summary: ProjectSummary,
+  ownerLaneFor?: (ref: string,) => string | null,
+): ProjectSummary {
+  return {
+    ...summary,
+    worktrees: summary.worktrees.map((w,) => ({
+      ...w,
+      ownerLane: (w.branch !== null ? ownerLaneFor?.(w.branch,) : undefined) ?? ownerLaneFor?.(w.ref,) ?? null,
+    })),
+  };
+}
+
+/** Cached live summary for `repoRoot` within the TTL, lanes re-applied. */
+function cachedProbe(
+  repoRoot: string,
+  ownerLaneFor?: (ref: string,) => string | null,
+): ProjectSummary | null {
+  const key = probeCacheAliases.get(resolve(repoRoot,),);
+  if (key === undefined) { return null; }
+  const entry = probeCache.get(key,);
+  if (entry === undefined) { return null; }
+  if (entry.expiresAt <= Date.now()) {
+    probeCache.delete(key,);
+    return null;
+  }
+
+  return withOwnerLanes(entry.summary, ownerLaneFor,);
+}
+
+/** Remember a fresh probe under every alias a caller may present. */
+function rememberProbe(summary: ProjectSummary, repoRoot: string,): void {
+  if (!probeCache.has(summary.commonDir,) && probeCache.size >= PROBE_CACHE_MAX) {
+    const oldest = probeCache.keys().next().value;
+    if (oldest !== undefined) {
+      probeCache.delete(oldest,);
+      for (const [alias, key,] of probeCacheAliases) {
+        if (key === oldest) { probeCacheAliases.delete(alias,); }
+      }
+    }
+  }
+
+  probeCache.set(summary.commonDir, { summary, expiresAt: Date.now() + PROBE_CACHE_TTL_MS, },);
+  const aliases = [
+    resolve(repoRoot,),
+    summary.commonDir,
+    summary.id,
+    summary.identityKey,
+    summary.root,
+    ...summary.worktrees.map((w,) => w.absPath),
+  ];
+
+  for (const alias of aliases) { probeCacheAliases.set(alias, summary.commonDir,); }
+}
+
 /**
- * LIVE-probe `repoRoot`'s project, refresh the cache, return the summary.
+ * LIVE-probe `repoRoot` project (5 s in-memory cache unless forced),
+ * refresh the registry cache, return the summary. The raw synchronous
+ * `probeProject` stays uncached.
  * @param database - registry cache handle
  * @param repoRoot - any worktree path of the project
  * @param ownerLaneFor - optional ledger lookup: ref -> lane label or null
+ * @param opts - `forceProbe` bypasses the in-memory cache (`?probe=1`)
  * @returns the live summary
  */
 export async function syncProject(
   database: Kysely<DB>,
   repoRoot: string,
   ownerLaneFor?: (ref: string,) => string | null,
+  opts?: SyncProjectOptions,
 ): Promise<ProjectSummary> {
+  if (opts?.forceProbe !== true) {
+    const cached = cachedProbe(repoRoot, ownerLaneFor,);
+    if (cached !== null) { return cached; }
+  }
+
   const summary = probeProject(repoRoot, ownerLaneFor,);
+  rememberProbe(summary, repoRoot,);
   await upsertCache(database, summary,);
   return summary;
 }
@@ -492,6 +594,7 @@ export async function syncProjectById(
   database: Kysely<DB>,
   projectId: string,
   ownerLaneFor?: (ref: string,) => string | null,
+  opts?: SyncProjectOptions,
 ): Promise<ProjectSummary | null> {
   let project = await database
     .selectFrom("projects",)
@@ -515,7 +618,7 @@ export async function syncProjectById(
 
   for (const row of rows) {
     try {
-      return await syncProject(database, row.abs_path, ownerLaneFor,);
+      return await syncProject(database, row.abs_path, ownerLaneFor, opts,);
     } catch {
       // Try the next cached worktree path before falling back to stale.
     }
