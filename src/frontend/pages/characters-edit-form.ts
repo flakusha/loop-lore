@@ -303,9 +303,44 @@ function rigStatusText(data: RigGetLike | null,): string {
   return "Manifest: None";
 }
 
+function sanitizeFileNamePart(value: string,): string {
+  const safe = value.replace(/[^a-zA-Z0-9._-]+/g, "-",).replace(/^-+|-+$/g, "",);
+  return safe || "unknown";
+}
+
+function rigSection(): HTMLElement | null {
+  return document.getElementById("char-rig-section",);
+}
+
+function rigIsReady(): boolean {
+  const section = rigSection();
+  if (!section) { return false; }
+  const id = section.dataset.rigManifestAssetId ?? "";
+  const status = section.dataset.rigStatus ?? (id ? "ok" : "missing");
+  return Boolean(id,) && status === "ok";
+}
+
+function syncRigActionButtons(status: RigStatusLike, manifestAssetId: string,): void {
+  const section = rigSection();
+  if (section) {
+    section.dataset.rigManifestAssetId = manifestAssetId;
+    section.dataset.rigStatus = status;
+  }
+
+  const ready = Boolean(manifestAssetId,) && status === "ok";
+  for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-rig-action="needs-rig"]',)) {
+    btn.disabled = !ready;
+  }
+}
 function setRigStatusText(text: string,): void {
   const status = document.getElementById("char-rig-status",);
   if (status) { status.textContent = text; }
+}
+
+function ensureRigReady(): boolean {
+  if (rigIsReady()) { return true; }
+  showToast("error", "Attach a valid rig manifest first.",);
+  return false;
 }
 async function fetchRig(actorId: string,): Promise<RigGetLike> {
   const res = await feFetch(`/api/v1/actors/${actorId}/rig`,);
@@ -504,7 +539,30 @@ globalThis.saveRigAsEmotionAvatar = async function(actorId: string,) {
     }
 
     showToast("success", `Emotion avatar saved (${emotion}).`,);
+    globalThis.dispatchEvent(new CustomEvent("emotion-avatars:refresh", { detail: { actorId, }, },),);
   } catch (err) {
     showToast("error", err instanceof Error ? err.message : "Failed to save emotion avatar",);
+  }
+};
+
+globalThis.downloadRigPng = async function(actorId: string,) {
+  try {
+    if (!ensureRigReady()) { return; }
+    const { canvas, } = await renderRigToCanvas(actorId,);
+    const blobPromise = Promise.withResolvers<Blob | null>();
+    canvas.toBlob(blobPromise.resolve, "image/png",);
+    const blob = await blobPromise.promise;
+    if (!blob) { throw new Error("Failed to render rig image",); }
+    const url = URL.createObjectURL(blob,);
+    const a = document.createElement("a",);
+    a.href = url;
+    a.download = `rig-avatar-${sanitizeFileNamePart(actorId,)}.png`;
+    document.body.append(a,);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url,);
+    showToast("success", "Rig PNG downloaded",);
+  } catch (err) {
+    showToast("error", err instanceof Error ? err.message : "Failed to download rig PNG",);
   }
 };

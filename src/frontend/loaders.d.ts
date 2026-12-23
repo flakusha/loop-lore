@@ -87,6 +87,8 @@ declare global {
   var previewRigManifest: (actorId: string,) => Promise<void>;
   var useRigAsAvatar: (actorId: string,) => Promise<void>;
   var saveRigAsEmotionAvatar: (actorId: string,) => Promise<void>;
+  var downloadRigPng: (actorId: string,) => Promise<void>;
+  var refreshRigStatus: (actorId: string,) => Promise<void>;
   var clearVoiceSample: () => void;
   // (filterAssets removed — gallery search now server-driven)
   var openAssetPreview: typeof import("./asset-preview").openAssetPreview;

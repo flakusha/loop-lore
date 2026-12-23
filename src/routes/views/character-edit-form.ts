@@ -177,8 +177,8 @@ export function buildEditFormHtml(v: EditFormValues, options: { cspNonce?: strin
 ${avatarFocusSection(v,)}
         <div class="form-group" id="char-rig-section" data-rig-actor-id="${
     escapeAttr(v.characterId,)
-  }" data-rig-manifest-asset-id="${
-    escapeAttr(v.rigManifestAssetId,)
+  }" data-rig-manifest-asset-id="${escapeAttr(v.rigManifestAssetId,)}" data-rig-status="${
+    escapeAttr(v.rigStatus ?? (v.rigManifestAssetId ? "ok" : "missing"),)
   }" style="border:1px solid var(--border-default);border-radius:var(--radius-md);padding:var(--space-3);margin-bottom:var(--space-4)">
           <label class="form-label">Rig (experimental)</label>
           <p class="form-hint" id="char-rig-status">${
@@ -199,12 +199,17 @@ ${avatarFocusSection(v,)}
             <button type="button" class="btn btn-ghost btn-sm" data-testid="rig-detach-btn" x-on:click="window.detachRigManifest('${
     escapeAttr(v.characterId,)
   }')">Detach</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-testid="rig-preview-btn" x-on:click="window.previewRigManifest('${
+            <button type="button" class="btn btn-ghost btn-sm" data-testid="rig-preview-btn" data-rig-action="needs-rig" x-on:click="window.previewRigManifest('${
     escapeAttr(v.characterId,)
-  }')">Preview</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-testid="rig-use-avatar-btn" x-on:click="window.useRigAsAvatar('${
+  }')"${Boolean(v.rigManifestAssetId,) && v.rigStatus !== "invalid" ? "" : " disabled"}>Preview</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-testid="rig-download-btn" data-rig-action="needs-rig" x-on:click="window.downloadRigPng('${
     escapeAttr(v.characterId,)
-  }')">Use composed image as avatar</button>
+  }')"${Boolean(v.rigManifestAssetId,) && v.rigStatus !== "invalid" ? "" : " disabled"}>Download PNG</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-testid="rig-use-avatar-btn" data-rig-action="needs-rig" x-on:click="window.useRigAsAvatar('${
+    escapeAttr(v.characterId,)
+  }')"${
+    Boolean(v.rigManifestAssetId,) && v.rigStatus !== "invalid" ? "" : " disabled"
+  }>Use composed image as avatar</button>
           </div>
           <div style="display:flex;gap:var(--space-2);flex-wrap:wrap;align-items:center;margin-top:var(--space-2)">
             <label class="form-label" for="char-rig-emotion" style="margin:0">Emotion</label>
@@ -225,9 +230,9 @@ ${avatarFocusSection(v,)}
               <option value="love">love</option>
               <option value="playful">playful</option>
             </select>
-            <button type="button" class="btn btn-ghost btn-sm" data-testid="rig-save-emotion-btn" x-on:click="window.saveRigAsEmotionAvatar('${
+            <button type="button" class="btn btn-ghost btn-sm" data-testid="rig-save-emotion-btn" data-rig-action="needs-rig" x-on:click="window.saveRigAsEmotionAvatar('${
     escapeAttr(v.characterId,)
-  }')">Save as emotion avatar</button>
+  }')"${Boolean(v.rigManifestAssetId,) && v.rigStatus !== "invalid" ? "" : " disabled"}>Save as emotion avatar</button>
           </div>
           <canvas id="char-rig-preview" width="256" height="256" style="display:none;margin-top:var(--space-3);max-width:256px;width:100%;border:1px solid var(--border-default);border-radius:var(--radius-sm);background:var(--bg-tertiary)"></canvas>
         </div>

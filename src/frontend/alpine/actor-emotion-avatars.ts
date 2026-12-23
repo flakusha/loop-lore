@@ -505,3 +505,10 @@ export function actorEmotionAvatarsFactory(actorId: string,): ActorEmotionAvatar
 
 (globalThis as Record<string, unknown>).actorEmotionAvatarsFactory = actorEmotionAvatarsFactory;
 (globalThis as Record<string, unknown>).actorEmotionAvatars = actorEmotionAvatars;
+
+if (typeof window !== "undefined") {
+  window.addEventListener("emotion-avatars:refresh", (e: Event,) => {
+    const actorId = (e as CustomEvent<{ actorId?: string }>).detail?.actorId;
+    if (actorId && actorId === actorEmotionAvatars._eaActorId) { void actorEmotionAvatars.refresh(); }
+  },);
+}
