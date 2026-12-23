@@ -136,8 +136,14 @@ function probeRecentCommits(absPath: string,): ProjectCommitFact[] {
     const out = probeGit(["log", "-5", "--format=%h%x09%s%x09%ad", "--date=short",], absPath,);
     if (out === "") { return []; }
     return out.split("\n",).slice(0, 5,).map((line,) => {
-      const [sha = "", subject = "", date = "",] = line.split("\t",);
-      return { sha, subject: subject.slice(0, 200,), date, };
+      const firstTab = line.indexOf("\t",);
+      const lastTab = line.lastIndexOf("\t",);
+      if (firstTab === -1 || lastTab <= firstTab) { return { sha: line, subject: "", date: "", }; }
+      return {
+        sha: line.slice(0, firstTab,),
+        subject: line.slice(firstTab + 1, lastTab,).slice(0, 200,),
+        date: line.slice(lastTab + 1,),
+      };
     },);
   } catch {
     return [];
@@ -255,7 +261,8 @@ export function probeProject(
   const resolved = resolveProjectId(commonDir, master.path,);
   const worktrees: ProjectWorktreeSummary[] = entries.map((entry: PorcelainWorktree,) => {
     const rel = relative(projectRoot, entry.path,);
-    const relPath = rel.startsWith("..",) ? entry.path : rel.split(sep,).join("/",);
+    const outsideProject = rel === ".." || rel.startsWith(`..${sep}`,);
+    const relPath = outsideProject ? entry.path : rel.split(sep,).join("/",);
     const ref = worktreeBasename(entry.path,);
     const dirty = probeDirty(entry.path,);
     const ab = entry.bare ? { ahead: null, behind: null, } : probeAheadBehind(entry.path,);
@@ -318,7 +325,7 @@ async function upsertCache(database: Kysely<DB>, summary: ProjectSummary,): Prom
       root: summary.root,
       common_dir: summary.commonDir,
       display_name: summary.displayName,
-      remote_hint: null,
+      remote_hint: summary.remotes[0]?.fetchUrl ?? summary.remotes[0]?.pushUrl ?? null,
       last_seen_at: now,
       probed_at: now,
     },)
@@ -327,6 +334,7 @@ async function upsertCache(database: Kysely<DB>, summary: ProjectSummary,): Prom
         root: summary.root,
         common_dir: summary.commonDir,
         display_name: summary.displayName,
+        remote_hint: summary.remotes[0]?.fetchUrl ?? summary.remotes[0]?.pushUrl ?? null,
         last_seen_at: now,
         probed_at: now,
       },)

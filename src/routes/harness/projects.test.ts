@@ -153,4 +153,19 @@ describe("projectRoutes — admin.system self-guard", () => {
       await rename(hidden, join(master, ".git",),);
     }
   });
+
+  it("falls back to cached projects on the list route when probing fails", async () => {
+    await hit("admin", "/api/v1/projects",);
+    const hidden = join(master, ".git.hidden2",);
+    await rename(join(master, ".git",), hidden,);
+    try {
+      const res = await hit("admin", "/api/v1/projects",);
+      expect(res.status,).toBe(200,);
+      const body = await res.json() as { projects: Array<{ freshness: string; worktrees: unknown[] }> };
+      expect(body.projects[0]?.freshness,).toBe("cached",);
+      expect(body.projects[0]?.worktrees.length,).toBeGreaterThan(0,);
+    } finally {
+      await rename(hidden, join(master, ".git",),);
+    }
+  });
 });

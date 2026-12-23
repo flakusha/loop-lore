@@ -183,6 +183,61 @@ describe("probeProject — remotes facts (credential-redacted)", () => {
   });
 });
 
+describe("probe robustness — residual P1 fixes", () => {
+  it("stores the first redacted remote as remote_hint, credential-free", async () => {
+    await syncProject(fixture.db, master,);
+    const rows = await fixture.db.selectFrom("projects",).selectAll().execute();
+    expect(rows[0]?.remote_hint,).toBe("https://github.example/o/r.git",);
+    expect(rows[0]?.remote_hint,).not.toContain("SECRET",);
+  });
+
+  it("keeps a ..dots sibling rel_path relative", async () => {
+    const root = await mkdtemp(join(appTmpRoot("projects",), "dots-",),);
+    try {
+      const repo = join(root, "master",);
+      execFileSync("git", ["init", "-b", "main", repo,], { encoding: "utf8", },);
+      const git = (args: string[],): void => {
+        execFileSync("git", args, { cwd: repo, encoding: "utf8", },);
+      };
+
+      git(["config", "user.email", "probe@example.invalid",],);
+      git(["config", "user.name", "Probe",],);
+      await writeFile(join(repo, "seed.txt",), "seed\n",);
+      git(["add", "seed.txt",],);
+      git(["commit", "-m", "seed",],);
+      git(["worktree", "add", join(root, "..dots",), "-b", "dots",],);
+      const summary = probeProject(repo,);
+      const dots = summary.worktrees.find((w,) => w.ref === "..dots");
+      expect(dots?.relPath,).toBe("..dots",);
+    } finally {
+      await rm(root, { recursive: true, force: true, },);
+    }
+  });
+
+  it("parses a tab in the commit subject without shifting the date", async () => {
+    const root = await mkdtemp(join(appTmpRoot("projects",), "tab-",),);
+    try {
+      const repo = join(root, "repo",);
+      execFileSync("git", ["init", "-b", "main", repo,], { encoding: "utf8", },);
+      const git = (args: string[],): void => {
+        execFileSync("git", args, { cwd: repo, encoding: "utf8", },);
+      };
+
+      git(["config", "user.email", "probe@example.invalid",],);
+      git(["config", "user.name", "Probe",],);
+      await writeFile(join(repo, "seed.txt",), "seed\n",);
+      git(["add", "seed.txt",],);
+      git(["commit", "-m", "has\ttab",],);
+      const summary = probeProject(repo,);
+      const commit = summary.worktrees[0]?.recentCommits[0];
+      expect(commit?.subject,).toBe("has\ttab",);
+      expect(commit?.date,).toMatch(/^\d{4}-\d{2}-\d{2}$/,);
+    } finally {
+      await rm(root, { recursive: true, force: true, },);
+    }
+  });
+});
+
 describe("ledgerOwnerLaneFor — bounded tail resolver", () => {
   it("returns null when the ledger is missing", () => {
     expect(ledgerOwnerLaneFor(join(projectRoot, "nope",),)("feat-sib",),).toBeNull();
