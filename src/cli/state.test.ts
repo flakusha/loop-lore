@@ -76,6 +76,40 @@ describe("backupInstanceState", () => {
     expect(readFileSync(join(result.data.backup, "loop-lore.db",), "utf8",),).toBe("db-v1",);
     expect(existsSync(join(result.data.backup, "uploads", "a.txt",),),).toBe(true,);
   });
+
+  test("missing instance dir reports a failed backup", () => {
+    const result = backupInstanceState("no-such-instance",);
+
+    expect(result.ok,).toBe(false,);
+
+    if (result.ok) { throw new Error("expected refusal",); }
+
+    expect(result.error,).toContain("backup failed",);
+  });
+
+  test("ephemeral PORT=0 without an instance reports the resolve failure", () => {
+    const prevInstance = process.env.LOOP_LORE_INSTANCE;
+    const prevPort = process.env.PORT;
+
+    delete process.env.LOOP_LORE_INSTANCE;
+    process.env.PORT = "0";
+
+    try {
+      const result = backupInstanceState();
+
+      expect(result.ok,).toBe(false,);
+
+      if (result.ok) { throw new Error("expected refusal",); }
+
+      expect(result.error,).toContain("ephemeral",);
+    } finally {
+      if (prevInstance === undefined) { delete process.env.LOOP_LORE_INSTANCE; }
+      else { process.env.LOOP_LORE_INSTANCE = prevInstance; }
+
+      if (prevPort === undefined) { delete process.env.PORT; }
+      else { process.env.PORT = prevPort; }
+    }
+  });
 });
 
 describe("restoreStateBackup", () => {
@@ -110,6 +144,67 @@ describe("restoreStateBackup", () => {
     expect(result.ok,).toBe(false,);
     if (result.ok) { throw new Error("expected refusal",); }
     expect(result.error,).toContain("escapes",);
+  });
+
+  test("refuses a non-empty target without force", () => {
+    writeInstance("source", "db-v1",);
+
+    const backup = backupInstanceState("source",);
+
+    if (!backup.ok) { throw new Error(backup.error,); }
+
+    writeInstance("dest", "db-live",);
+
+    const result = restoreStateBackup(basename(backup.data.backup,), { instance: "dest", },);
+
+    expect(result.ok,).toBe(false,);
+
+    if (result.ok) { throw new Error("expected refusal",); }
+
+    expect(result.error,).toContain("not empty",);
+    expect(readFileSync(join(root, "dest", "loop-lore.db",), "utf8",),).toBe("db-live",);
+  });
+
+  test("reports restore failure when the target path is a file", () => {
+    writeInstance("source", "db-v1",);
+
+    const backup = backupInstanceState("source",);
+
+    if (!backup.ok) { throw new Error(backup.error,); }
+
+    writeFileSync(join(root, "filedest",), "not-a-dir",);
+
+    const result = restoreStateBackup(backup.data.backup, { instance: "filedest", },);
+
+    expect(result.ok,).toBe(false,);
+
+    if (result.ok) { throw new Error("expected refusal",); }
+
+    expect(result.error,).toContain("restore failed",);
+  });
+
+  test("ephemeral PORT=0 without an instance reports the resolve failure", () => {
+    const prevInstance = process.env.LOOP_LORE_INSTANCE;
+    const prevPort = process.env.PORT;
+
+    delete process.env.LOOP_LORE_INSTANCE;
+    process.env.PORT = "0";
+
+    try {
+      const result = restoreStateBackup("anything", {},);
+
+      expect(result.ok,).toBe(false,);
+
+      if (result.ok) { throw new Error("expected refusal",); }
+
+      expect(result.error,).toContain("ephemeral",);
+    } finally {
+      if (prevInstance === undefined) { delete process.env.LOOP_LORE_INSTANCE; }
+      else { process.env.LOOP_LORE_INSTANCE = prevInstance; }
+
+      if (prevPort === undefined) { delete process.env.PORT; }
+      else { process.env.PORT = prevPort; }
+    }
   });
 
   test("missing bare backup name reports not found", () => {
