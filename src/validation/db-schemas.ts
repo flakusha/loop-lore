@@ -4603,3 +4603,31 @@ export const NpcActionEventsSchema = t.Object({
   actor_ref: t.Optional(t.String(),),
   subject_ref: t.Optional(t.String(),),
 },);
+
+// ── projects ────────────────────────────────────────────
+export const ProjectsSchema = t.Object({
+  root: t.String(),
+  common_dir: t.String(),
+  display_name: t.String(),
+  remote_hint: t.Optional(t.String(),),
+  created_at: t.Optional(t.String(),),
+  last_seen_at: t.Optional(t.String(),),
+  probed_at: t.Optional(t.String(),),
+},);
+
+// ── project_worktrees ────────────────────────────────────────────
+export const ProjectWorktreesSchema = t.Object({
+  project_id: t.String(),
+  rel_path: t.String(),
+  abs_path: t.String(),
+  branch: t.Optional(t.String(),),
+  head: t.Optional(t.String(),),
+  is_master: t.Optional(t.Number(),),
+  locked: t.Optional(t.Number(),),
+  owner_lane: t.Optional(t.String(),),
+  dirty_state: t.Optional(t.String(),),
+  ahead: t.Optional(t.Number(),),
+  behind: t.Optional(t.Number(),),
+  probed_at: t.Optional(t.String(),),
+  probe_ok: t.Optional(t.Number(),),
+},);

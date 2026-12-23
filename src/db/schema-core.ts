@@ -2715,3 +2715,33 @@ export interface NpcActionEvents {
   summary: string;
   created_at: number;
 }
+
+// ── projects ────────────────────────────────────────────
+export interface Projects {
+  id: string;
+  root: string;
+  common_dir: string;
+  display_name: string;
+  remote_hint: string | null;
+  created_at: Generated<string>;
+  last_seen_at: Generated<string>;
+  probed_at: string | null;
+}
+
+// ── project_worktrees ────────────────────────────────────────────
+export interface ProjectWorktrees {
+  id: string;
+  project_id: string;
+  rel_path: string;
+  abs_path: string;
+  branch: string | null;
+  head: string | null;
+  is_master: Generated<number>;
+  locked: Generated<number>;
+  owner_lane: string | null;
+  dirty_state: Generated<string>;
+  ahead: number | null;
+  behind: number | null;
+  probed_at: string | null;
+  probe_ok: Generated<number>;
+}

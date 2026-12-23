@@ -293,4 +293,6 @@ export interface DB {
   cron_job_state: import("./schema-core").CronJobState;
   maintenance_state: import("./schema-core").MaintenanceState;
   npc_action_events: import("./schema-core").NpcActionEvents;
+  projects: import("./schema-core").Projects;
+  project_worktrees: import("./schema-core").ProjectWorktrees;
 }

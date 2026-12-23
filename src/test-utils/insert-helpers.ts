@@ -7546,3 +7546,61 @@ export async function insertNpcActionEvents(
   },);
   return id;
 }
+
+/** Insert a projects row. */
+export async function insertProjects(
+  db: Db,
+  root: string,
+  common_dir: string,
+  display_name: string,
+  opts?: {
+    id?: string;
+    remote_hint?: string | null;
+    created_at?: string;
+    last_seen_at?: string;
+    probed_at?: string | null;
+  },
+): Promise<string> {
+  const { id: providedId, ...restOpts } = opts ?? {};
+  const id = providedId ?? crypto.randomUUID();
+  await insertRow(db, "projects", {
+    id,
+    root,
+    common_dir,
+    display_name,
+    ...restOpts,
+  },);
+  return id;
+}
+
+/** Insert a project_worktrees row. */
+export async function insertProjectWorktrees(
+  db: Db,
+  project_id: string,
+  rel_path: string,
+  abs_path: string,
+  opts?: {
+    id?: string;
+    branch?: string | null;
+    head?: string | null;
+    is_master?: number;
+    locked?: number;
+    owner_lane?: string | null;
+    dirty_state?: string;
+    ahead?: number | null;
+    behind?: number | null;
+    probed_at?: string | null;
+    probe_ok?: number;
+  },
+): Promise<string> {
+  const { id: providedId, ...restOpts } = opts ?? {};
+  const id = providedId ?? crypto.randomUUID();
+  await insertRow(db, "project_worktrees", {
+    id,
+    project_id,
+    rel_path,
+    abs_path,
+    ...restOpts,
+  },);
+  return id;
+}

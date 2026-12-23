@@ -1429,6 +1429,32 @@ export const SCHEMA = new SchemaManifest()
     updated_at: col("text", { notNull: true, },),
     world_id: col("text",),
   },)
+  .table("project_worktrees", {
+    id: col("text", { primaryKey: true, notNull: true, },),
+    project_id: col("text", { notNull: true, },),
+    rel_path: col("text", { notNull: true, },),
+    abs_path: col("text", { notNull: true, },),
+    branch: col("text",),
+    head: col("text",),
+    is_master: col("integer", { notNull: true, hasDefault: true, },),
+    locked: col("integer", { notNull: true, hasDefault: true, },),
+    owner_lane: col("text",),
+    dirty_state: col("text", { notNull: true, hasDefault: true, },),
+    ahead: col("integer",),
+    behind: col("integer",),
+    probed_at: col("text",),
+    probe_ok: col("integer", { notNull: true, hasDefault: true, },),
+  },)
+  .table("projects", {
+    id: col("text", { primaryKey: true, notNull: true, },),
+    root: col("text", { notNull: true, },),
+    common_dir: col("text", { notNull: true, },),
+    display_name: col("text", { notNull: true, },),
+    remote_hint: col("text",),
+    created_at: col("text", { notNull: true, hasDefault: true, },),
+    last_seen_at: col("text", { notNull: true, hasDefault: true, },),
+    probed_at: col("text",),
+  },)
   .table("rag_chunk_embeddings", {
     chunk_id: col("text", { primaryKey: true, },),
     model: col("text", { notNull: true, },),
