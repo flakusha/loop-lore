@@ -22,6 +22,7 @@ import { AST_GREP_BINARY, } from "./ast-grep-executor";
 import { AST_GREP_REWRITE, AST_GREP_SEARCH, } from "./ast-grep-tools";
 import { CTX_CALL, RTK_RUN, VENDOR_COMMANDS, } from "./external-tools";
 import { MEMORY_RECALL, MEMORY_REMEMBER, } from "./memory-tools";
+import { PROJECT_WORKTREES, PROJECTS_LIST, } from "./project-tools";
 import type { ToolRegistryEntry, } from "./tool-registry";
 import { SANDBOX_RUN, WEB_SEARCH, } from "./web-tools";
 
@@ -188,6 +189,26 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     cost: "free",
     sideEffects: "none",
     minRole: ChatParticipantRole.Guest,
+    requiresExternalTools: false,
+    discoveryOnly: false,
+    vendor: null,
+  },
+  {
+    name: PROJECTS_LIST,
+    domain: "projects",
+    cost: "free",
+    sideEffects: "none",
+    minRole: ChatParticipantRole.Member,
+    requiresExternalTools: false,
+    discoveryOnly: false,
+    vendor: null,
+  },
+  {
+    name: PROJECT_WORKTREES,
+    domain: "projects",
+    cost: "free",
+    sideEffects: "none",
+    minRole: ChatParticipantRole.Member,
     requiresExternalTools: false,
     discoveryOnly: false,
     vendor: null,

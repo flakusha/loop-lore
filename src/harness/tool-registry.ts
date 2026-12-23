@@ -51,6 +51,12 @@ import {
   memoryRecallTool,
   memoryRememberTool,
 } from "./memory-tools";
+import {
+  PROJECT_WORKTREES,
+  PROJECTS_LIST,
+  projectsListTool,
+  projectWorktreesTool,
+} from "./project-tools";
 import { TOOL_REGISTRY, } from "./tool-registry-data";
 import {
   SANDBOX_RUN,
@@ -199,6 +205,8 @@ const TOOL_DEFINITIONS: Record<string, ToolDefinition> = {
   [HARNESS_RUN_TRANSCRIPT]: harnessRunTranscriptTool,
   [HARNESS_RUN_LOG_TAIL]: harnessRunLogTailTool,
   [ASK_USER]: askUserTool,
+  [PROJECTS_LIST]: projectsListTool,
+  [PROJECT_WORKTREES]: projectWorktreesTool,
 };
 
 export { toolsForWorktree, } from "./worktree-tools";

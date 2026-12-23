@@ -19,6 +19,7 @@ import {
 } from "./ast-grep-tools";
 import { createCtxCallTool, createRtkRunTool, CTX_CALL, type ExternalSpawn, RTK_RUN, } from "./external-tools";
 import { MEMORY_RECALL, MEMORY_REMEMBER, memoryRecallTool, memoryRememberTool, } from "./memory-tools";
+import { createProjectTools, PROJECT_WORKTREES, PROJECTS_LIST, } from "./project-tools";
 import { entryVisibleToRole, } from "./tool-registry";
 import { TOOL_REGISTRY, } from "./tool-registry-data";
 import { createSandboxRunTool, createWebSearchTool, type McpToolCaller, SANDBOX_RUN, WEB_SEARCH, } from "./web-tools";
@@ -50,6 +51,7 @@ export function toolsForWorktree(
     TOOL_REGISTRY.filter((entry,) => entryVisibleToRole(entry, access.role,)).map((entry,) => entry.name),
   );
 
+  const projectTools = createProjectTools(root,);
   const built: readonly (readonly [string, ToolDefinition,])[] = [
     [RTK_RUN, createRtkRunTool({ cwd: root, spawn: deps.spawn, },),],
     [CTX_CALL, createCtxCallTool({ cwd: root, spawn: deps.spawn, },),],
@@ -63,6 +65,8 @@ export function toolsForWorktree(
     [MEMORY_REMEMBER, memoryRememberTool,],
     [HARNESS_JOB_UPDATE, harnessJobUpdateTool,],
     [ASK_USER, askUserTool,],
+    [PROJECTS_LIST, projectTools[0]!,],
+    [PROJECT_WORKTREES, projectTools[1]!,],
   ];
 
   return built.filter(([name,],) => visible.has(name,)).map(([, tool,],) => tool);

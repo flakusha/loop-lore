@@ -215,6 +215,8 @@ describe("worktree tool factory", () => {
       "memory_remember",
       "job_update",
       "ask_user",
+      "projects_list",
+      "project_worktrees",
     ],);
 
     await tools[0]!.handler({ argv: ["status",], },);
@@ -249,6 +251,8 @@ describe("worktree tool factory", () => {
       "memory_remember",
       "job_update",
       "ask_user",
+      "projects_list",
+      "project_worktrees",
     ],);
   });
 
