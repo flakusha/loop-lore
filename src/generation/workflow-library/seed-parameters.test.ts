@@ -89,6 +89,13 @@ describe("deriveParameters", () => {
     expect(parameters,).toEqual([{ name: "custom_knob", type: "string", label: "custom_knob", default: "", },],);
   });
 
+  it("declares batch_size as a number defaulting to the preserved literal 1", () => {
+    const parameters = deriveParameters("txt2img-v1", graphWith("batch_size",),);
+    const batch = parameters.find((parameter,) => parameter.name === "batch_size");
+    expect(batch?.type,).toBe("number",);
+    expect(batch?.default,).toBe(1,);
+  });
+
   it("declares nothing for a body without placeholders", () => {
     const parameters = deriveParameters(
       "img2img",

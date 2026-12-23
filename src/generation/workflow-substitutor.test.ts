@@ -188,6 +188,19 @@ describe("buildSubstitutionVars", () => {
     expect(buildSubstitutionVars({ prompt: "cat", },).attention,).toBe("comfy kitchen attention",);
   });
 
+  it("defaults batch_size to 1 and passes an explicit batch through", () => {
+    expect(buildSubstitutionVars({ prompt: "cat", },).batch_size,).toBe(1,);
+    expect(buildSubstitutionVars({ prompt: "cat", batchSize: 3, },).batch_size,).toBe(3,);
+  });
+
+  it("coerces a non-finite, sub-1 or fractional batchSize to a sane integer", () => {
+    for (const bad of [0, -2, Number.NaN, Number.POSITIVE_INFINITY,]) {
+      expect(buildSubstitutionVars({ prompt: "cat", batchSize: bad, },).batch_size, `${bad}`,).toBe(1,);
+    }
+
+    expect(buildSubstitutionVars({ prompt: "cat", batchSize: 2.7, },).batch_size,).toBe(2,);
+  });
+
   it("rejects dimensions modern diffusion models cannot render", () => {
     expect(() => buildSubstitutionVars({ prompt: "cat", width: 500, },)).toThrow(/multiple of 32/,);
     expect(() => buildSubstitutionVars({ prompt: "cat", height: 768.5, },)).toThrow(RangeError,);

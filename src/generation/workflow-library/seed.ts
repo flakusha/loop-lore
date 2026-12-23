@@ -61,6 +61,7 @@ import { invalidateWorkflowRegistry, } from "./hydrate";
 import {
   baseWorkflowId,
   deriveParameters,
+  hasLiteralBatchSizeInput,
   hasUnboundPromptInput,
   refreshStalePromptBindings,
   repairParameters,
@@ -565,7 +566,7 @@ export async function seedWorkflowLibrary(
         }
 
         // No-restart update path: a row seeded from an older disk source may
-        // carry empty prompt inputs the current source binds (the qwen
+        // carry empty prompt inputs (or a literal batch_size: 1) the current source binds (the qwen
         // TextEncodeQwenImage21 case). Re-reading the source for such rows
         // only, re-bind exactly those inputs from it — the rest of the
         // stored payload (operator edits included) is preserved. This runs
@@ -574,7 +575,7 @@ export async function seedWorkflowLibrary(
         // Precedence is unchanged: this pass scans UI originals first, then
         // the API graph, so a UI original wins when present and the accepted
         // API-format graph remains the fallback source.
-        if (hasUnboundPromptInput(existing.payload,)) {
+        if (hasUnboundPromptInput(existing.payload,) || hasLiteralBatchSizeInput(existing.payload,)) {
           const fresh = await readPayload(
             join(scanDir, entry,),
             id,

@@ -200,6 +200,24 @@ describe("generateComfyUI", () => {
     expect(parsed.prompt["1"]?.class_type,).toBe("CheckpointLoaderSimple",);
   });
 
+  it("wires request n to the latent batch_size (and defaults to 1)", async () => {
+    const capture = stubComfyRun();
+    const outcome = await generateComfyUI(CONFIG, { ...OPTS, n: 3, },);
+    expect(outcome.ok,).toBe(true,);
+    const parsed = JSON.parse(capture.submitted(),) as SubmittedPrompt;
+    const latent = Object.values(parsed.prompt,).find((node,) => node.class_type === "EmptyLatentImage");
+    expect(latent?.inputs.batch_size,).toBe(3,);
+
+    const single = await generateComfyUI(CONFIG, OPTS,);
+    expect(single.ok,).toBe(true,);
+    const parsedSingle = JSON.parse(capture.submitted(),) as SubmittedPrompt;
+    const latentSingle = Object.values(parsedSingle.prompt,).find(
+      (node,) => node.class_type === "EmptyLatentImage",
+    );
+
+    expect(latentSingle?.inputs.batch_size,).toBe(1,);
+  });
+
   it("submits picked model, sampler, seed and LoRA name", async () => {
     const capture = stubComfyRun();
     const outcome = await generateComfyUI({ ...CONFIG, baseUrl: "http://127.0.0.1:9/pick-test", }, {

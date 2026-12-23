@@ -116,6 +116,21 @@ describe("build-workflow-api", () => {
     }
   });
 
+  it("binds {{batch_size}} on every built graph with a latent batch input", () => {
+    const result = buildAll({ originalsDir: ORIGINALS_DIR, outDir: scratch(), overlayPath: DEFAULT_OVERLAY, },);
+    let bound = 0;
+    for (const { id, graph, } of result.built) {
+      for (const node of Object.values(graph,)) {
+        const inputs = node.inputs as Record<string, unknown>;
+        if (inputs.batch_size !== undefined) {
+          bound++;
+          expect(inputs.batch_size, `${id} batch_size input`,).toBe("{{batch_size}}",);
+        }
+      }
+    }
+    expect(bound,).toBeGreaterThan(0,);
+  });
+
   it("reports missing, stale and extra graphs without writing", () => {
     const out = scratch();
     const result = buildAll({ originalsDir: ORIGINALS_DIR, outDir: out, overlayPath: DEFAULT_OVERLAY, },);

@@ -125,8 +125,9 @@ export function collectPlaceholders(obj: unknown,): Set<string> {
  * Shared by the file loader (`buildSubstitutionVars`) and the DB seed
  * (`seed-parameters`) so both runtime paths resolve identically.
  */
-export const PRESERVED_LITERAL_DEFAULTS: Readonly<Record<string, string>> = {
+export const PRESERVED_LITERAL_DEFAULTS: Readonly<Record<string, string | number>> = {
   attention: "comfy kitchen attention",
+  batch_size: 1,
 };
 
 /**
@@ -334,6 +335,7 @@ function assertAlignedDimension(value: number, label: string,): void {
  * @param params.scheduler
  * @param params.denoise
  * @param params.seed
+ * @param params.batchSize - latent batch size (`{{batch_size}}`); non-finite or <1 coerces to 1
  * @param params.model - checkpoint file name (`{{model}}`)
  * @param params.clip - text encoder (`{{clip}}`)
  * @param params.vae - VAE (`{{vae}}`)
@@ -353,6 +355,7 @@ export function buildSubstitutionVars(params: {
   attention?: string;
   denoise?: number;
   seed?: number;
+  batchSize?: number;
   model?: string;
   clip?: string;
   vae?: string;
@@ -363,7 +366,15 @@ export function buildSubstitutionVars(params: {
   assertAlignedDimension(params.width ?? 512, "width",);
   assertAlignedDimension(params.height ?? 512, "height",);
 
+  // The route already clamps request n to 1..4; defensively coerce
+  // non-finite/<1 (and floor fractional) values so an unbound or bogus
+  // batch can never submit an empty/invalid latent batch_size.
+  const batchSize = params.batchSize !== undefined && Number.isFinite(params.batchSize,) && params.batchSize >= 1
+    ? Math.floor(params.batchSize,)
+    : 1;
+
   const vars: SubstitutionVars = {
+    batch_size: batchSize,
     prompt: params.prompt,
     negative_prompt: params.negativePrompt ?? "",
     width: params.width ?? 512,

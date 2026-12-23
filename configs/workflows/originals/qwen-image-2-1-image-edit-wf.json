@@ -535,7 +535,7 @@
       "widgets_values_named": {
         "width": 1024,
         "height": 1024,
-        "batch_size": 1
+        "batch_size": "{{batch_size}}"
       },
       "title": "Empty Latent Image"
     },

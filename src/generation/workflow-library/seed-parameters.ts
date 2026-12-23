@@ -56,7 +56,13 @@ export function deriveParameters(id: string, body: ComfyUIWorkflow,): TemplatePa
 
   for (const name of [...placeholders,].toSorted()) {
     if (declared.has(name,)) { continue; }
-    parameters.push({ name, type: "string", label: name, default: PRESERVED_LITERAL_DEFAULTS[name] ?? "", },);
+    const preserved = PRESERVED_LITERAL_DEFAULTS[name];
+    parameters.push({
+      name,
+      type: typeof preserved === "number" ? "number" : "string",
+      label: name,
+      default: preserved ?? "",
+    },);
   }
 
   return parameters;
@@ -126,11 +132,30 @@ export function hasUnboundPromptInput(payloadText: string,): boolean {
 }
 
 /**
+ * Whether a stored payload carries a literal `batch_size: 1` latent input.
+ *
+ * Gates the same disk re-read as {@link hasUnboundPromptInput}: rows
+ * seeded before `{{batch_size}}` was bound hold the shipped literal `1`,
+ * which a Seed Now must re-bind; any other literal is an operator choice.
+ * @param payloadText - Stored row payload JSON
+ * @returns {boolean}
+ */
+export function hasLiteralBatchSizeInput(payloadText: string,): boolean {
+  const parsed = jsonParseOr<unknown>(payloadText, null,);
+  if (!parsed || typeof parsed !== "object") { return false; }
+  const body = (parsed as WorkflowPayload).body;
+  if (!body || typeof body !== "object") { return false; }
+  return Object.values(body,).some((node,) => node.inputs?.batch_size === 1);
+}
+
+/**
  * Re-bind empty prompt inputs on a stale seeded row from the fresh disk source.
  *
  * Surgical by design: only `prompt`/`negative_prompt` inputs that are empty
  * strings in the stored body AND whole-string `{{placeholder}}` bindings in
- * the fresh body are copied over; every other node input, the declared
+ * the fresh body are copied over, plus a stored literal `batch_size: 1`
+ * re-bound to a fresh `"{{batch_size}}"` (any other batch literal is an
+ * operator choice and stays untouched); every other node input, the declared
  * parameters, and all row metadata keep the operator-stored values. Missing
  * parameters for newly bound placeholders are merged in (never replacing
  * declared ones), then the payload is revalidated before writing.
@@ -173,6 +198,12 @@ export async function refreshStalePromptBindings(
         node.inputs[name] = fresh;
         changed = true;
       }
+    }
+
+    const freshBatch = freshNode.inputs?.batch_size;
+    if (node.inputs?.batch_size === 1 && freshBatch === "{{batch_size}}") {
+      node.inputs.batch_size = freshBatch;
+      changed = true;
     }
   }
 

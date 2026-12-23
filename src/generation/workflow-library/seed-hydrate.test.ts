@@ -24,7 +24,7 @@ import { insertUsers, } from "../../test-utils/insert-helpers";
 import { jsonStringifyOr, } from "../../utils";
 import type { ComfyUIWorkflow, } from "../providers/comfyui";
 import type { WorkflowPayload, } from "../template-types";
-import { collectPlaceholders, } from "../workflow-substitutor";
+import { collectPlaceholders, PRESERVED_LITERAL_DEFAULTS, } from "../workflow-substitutor";
 import { BINDINGS_FILE, } from "./binding-config";
 import {
   ensureWorkflowRegistry,
@@ -716,7 +716,15 @@ describe("seeded workflow parameters", () => {
         ...[...placeholders,]
           .filter((name,) => !declared.has(name,))
           .toSorted()
-          .map((name,) => ({ name, type: "string" as const, label: name, default: "", })),
+          .map((name,) => {
+            const preserved = PRESERVED_LITERAL_DEFAULTS[name];
+            return {
+              name,
+              type: (typeof preserved === "number" ? "number" : "string") as "number" | "string",
+              label: name,
+              default: preserved ?? "",
+            };
+          },),
       ];
 
       expect(payload.parameters,).toEqual(expected,);
@@ -844,6 +852,52 @@ describe("seeded workflow parameters", () => {
   });
 });
 
+describe("stale batch_size refresh", () => {
+  it("re-binds a stored literal batch_size 1 to {{batch_size}} via seed, preserving operator literal 2", async () => {
+    const dir = await mkdtemp(join(".tmp", "wf-stale-batch-",),);
+    const id = "stale-batch-test";
+    const graph = (batch: unknown,) => ({
+      "1": { class_type: "EmptyLatentImage", inputs: { width: 512, height: 512, batch_size: batch, }, },
+      "2": { class_type: "KSampler", inputs: { latent: ["1", 0,], }, },
+      "3": { class_type: "VAEDecode", inputs: { samples: ["2", 0,], }, },
+      "4": { class_type: "SaveImage", inputs: { images: ["3", 0,], }, },
+    });
+
+    const writeGraph = async (batch: unknown,) => {
+      await writeFile(join(dir, `${id}.json`,), JSON.stringify(graph(batch,),),);
+    };
+
+    try {
+      await writeGraph(1,);
+      const first = await seedWorkflowLibrary(db, dir,);
+      expect(first.imported,).toContain(id,);
+      const unchanged = await seedWorkflowLibrary(db, dir,);
+      expect(unchanged.refreshed,).not.toContain(id,);
+      await writeGraph("{{batch_size}}",);
+      const refreshed = await seedWorkflowLibrary(db, dir,);
+      expect(refreshed.refreshed,).toContain(id,);
+      const row = await workflowRowById(id,);
+      const payload = rowToPayload(row,)!;
+      expect(payload.body["1"]?.inputs?.batch_size,).toBe("{{batch_size}}",);
+      const batchParam = payload.parameters.find((parameter,) => parameter.name === "batch_size");
+      expect(batchParam?.default,).toBe(1,);
+      expect(batchParam?.type,).toBe("number",);
+      const editedBody = structuredClone(payload.body,);
+      (editedBody["1"]!.inputs as Record<string, unknown>).batch_size = 2;
+      await db.updateTable("prompt_templates",).set({ payload: jsonStringifyOr({ ...payload, body: editedBody, },), },)
+        .where("id", "=", id,).execute();
+
+      const afterEdit = await seedWorkflowLibrary(db, dir,);
+      expect(afterEdit.refreshed,).not.toContain(id,);
+      const kept = rowToPayload(await workflowRowById(id,),)!;
+      expect(kept.body["1"]?.inputs?.batch_size,).toBe(2,);
+    } finally {
+      await db.deleteFrom("prompt_templates",).where("id", "=", id,).execute();
+      await rm(dir, { recursive: true, force: true, },);
+    }
+  });
+});
+
 describe("rowToTemplate", () => {
   it("projects a row into a runnable template", async () => {
     const row = await workflowRowById("txt2img-v1",);
@@ -963,6 +1017,19 @@ describe("buildWorkflowGraph", () => {
     expect(latent.width,).toBe(1024,);
     expect(sampler.seed,).toBe(7,);
     expect(typeof latent.width,).toBe("number",);
+  });
+
+  it("defaults batch_size to numeric 1 on the row path; caller value wins", async () => {
+    const payload = await declaredPayload();
+    payload.parameters = [
+      ...payload.parameters,
+      { name: "batch_size", type: "number", label: "batch_size", default: 1, },
+    ];
+
+    const omitted = buildWorkflowGraph(payload, { width: 1024, },);
+    expect(inputsOf(omitted, "EmptyLatentImage",).batch_size,).toBe(1,);
+    const supplied = buildWorkflowGraph(payload, { width: 1024, batch_size: 3, },);
+    expect(inputsOf(supplied, "EmptyLatentImage",).batch_size,).toBe(3,);
   });
 
   it("drops a non-primitive param rather than stringifying it", async () => {

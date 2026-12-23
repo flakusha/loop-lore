@@ -8,6 +8,7 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 - **Generation polling restored on chat send** — the chat component lost its polling mixin spread, leaving `sendWithPreferredMode` and `checkGenerationStatus` undefined on the live send path (non-streaming sends and status polling no-op or throw); the import and spread are restored so send and poll behave as before.
+- **ComfyUI image batch size** — the image generation request `n` (1–4) now reaches ComfyUI as the latent `batch_size` instead of being ignored on that path: shipped image workflows bind `{{batch_size}}` on their latent node (default 1), and previously seeded workflows with the old literal `1` re-bind on the next workflow Seed Now without touching operator-set values.
 
 - **ComfyUI workflow preparation** - `configs/workflows/originals/` UI saves now seed before their generated API graphs (the API file is an INSERT-IF-ABSENT fallback, logged as a deprecated source), a UI original derives its `[p]`-marked parameters through the same injection the admin ingest uses, and `bun run workflows:check` fails on a missing, stale or orphaned API graph; the preparation rules are documented in `docs/spec/integrations/image-generation.md`.
 - **jscpd dedupe pass 2** — extracted shared MFA challenge-delivery flow for email/messenger channels, reused the existing VN generation guard across choices/questions/story routes, and collapsed repeated sd-templates/nsfw-moderation action boilerplate into local helpers (jscpd 3854→3832, baseline 3822 unchanged).

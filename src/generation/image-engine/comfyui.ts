@@ -129,6 +129,7 @@ export async function generateComfyUI(
       scheduler: opts.scheduler,
       denoise: opts.denoise ?? 1,
       seed: opts.seed,
+      batchSize: opts.n,
       model: opts.model ?? pins?.checkpoint ?? sdConfig.models?.checkpoint,
       diffusion: opts.diffusion ?? pins?.diffusion ?? sdConfig.models?.diffusion,
       clip: opts.clip ?? pins?.clip ?? sdConfig.models?.clip,
