@@ -76,18 +76,6 @@ export async function setAssetAsChatBackground({
   return backgroundId;
 }
 
-/**
- * Auto-sync a chat's background after its location changes.
- *
- * Resolution: the highest priority (lowest `priority` number) background whose
- * `location_id` matches the chat's new location wins; if none matches, the
- * current assignment is left untouched (a manually chosen global background).
- * Returns the resolved background row, or null when no location-scoped match.
- * @param database
- * @param chatId
- * @param locationId
- * @returns {Promise<{ id: string; name: string; priority: number; created_at: string; config: string | null; type: string; location_id: string | null; asset_id: string | null; } | null>}
- */
 async function locationWorldId(database: Kysely<DB>, locationId: string,): Promise<string | null> {
   const row = await database
     .selectFrom("locations",)
@@ -239,3 +227,4 @@ export async function getChatBackground(
 
   return null;
 }
+

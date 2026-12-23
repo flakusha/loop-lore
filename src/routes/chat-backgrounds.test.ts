@@ -28,21 +28,25 @@ import { chatsRoutes, } from "./chats";
  * @param opts
  * @param opts.priority
  * @param opts.location_id
+ * @returns The created background row id.
  */
 async function insertBg(
   db: Kysely<DB>,
   name: string,
   opts: { priority?: number; location_id?: string },
-): Promise<void> {
+): Promise<string> {
+  const id = uid();
   await db
     .insertInto("chat_backgrounds",)
     .values({
-      id: uid(),
+      id,
       name,
       priority: opts.priority ?? 0,
       location_id: opts.location_id ?? null,
     },)
     .execute();
+
+  return id;
 }
 
 /**
@@ -323,5 +327,122 @@ describe("chatBackgroundsRoutes", () => {
       .executeTakeFirst();
 
     expect(asset?.owner_id,).toBe(userId,);
+
+    // Remove the global catalog row so fallback tests below start clean.
+    await db.deleteFrom("chat_backgrounds",).where("id", "=", bgId,).execute();
+  });
+
+  test("GET resolves location-scoped fallback when the chat has no assignment", async () => {
+    const app = bgApp(db, userId,);
+    const fallbackLoc = await insertLocations(db, worldId, "Fallback Location", {},);
+    const fallbackBgId = await insertBg(db, "Fallback Location BG", { priority: 3, location_id: fallbackLoc, },);
+    const fallbackChat = uid();
+    await insertChats(db, "Fallback Chat", userId, {
+      id: fallbackChat,
+      world_id: worldId,
+      current_location_id: fallbackLoc,
+    },);
+
+    const res = await app.handle(new Request(`http://localhost/api/chats/${fallbackChat}/background`,),);
+    const body = await res.json();
+    expect(body.data,).toMatchObject({
+      id: fallbackBgId,
+      name: "Fallback Location BG",
+      resolved_from: "location",
+    },);
+  });
+
+  test("explicit chat assignment is preserved over location fallback", async () => {
+    const app = bgApp(db, userId,);
+    const fallbackLoc = await insertLocations(db, worldId, "Assigned Fallback Location", {},);
+    await insertBg(db, "Assigned Fallback BG", { priority: 1, location_id: fallbackLoc, },);
+    const manualBgId = await insertBg(db, "Manual Choice BG", { priority: 2, location_id: locId, },);
+    const assignedChat = uid();
+    await insertChats(db, "Assigned Chat", userId, {
+      id: assignedChat,
+      world_id: worldId,
+      current_location_id: fallbackLoc,
+    },);
+
+    const assignRes = await app.handle(
+      new Request(`http://localhost/api/chats/${assignedChat}/background`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ backgroundId: manualBgId, },),
+      },),
+    );
+
+    expect(assignRes.status,).toBe(200,);
+
+    const res = await app.handle(new Request(`http://localhost/api/chats/${assignedChat}/background`,),);
+    const body = await res.json();
+    expect(body.data,).toMatchObject({
+      id: manualBgId,
+      name: "Manual Choice BG",
+      resolved_from: "world",
+    },);
+  });
+
+  test("falls back to the global lowest-priority background", async () => {
+    const app = bgApp(db, userId,);
+    const globalHigh = await insertBg(db, "Global High Priority Value", { priority: 8, },);
+    const globalLow = await insertBg(db, "Global Low Priority Value", { priority: 0, },);
+    const globalWorld = await insertWorlds(db, userId, "Global Fallback World", {},);
+    const noBgLoc = await insertLocations(db, globalWorld, "Global Fallback Location", {},);
+    const globalChat = uid();
+    await insertChats(db, "Global Chat", userId, {
+      id: globalChat,
+      world_id: globalWorld,
+      current_location_id: noBgLoc,
+    },);
+
+    try {
+      const res = await app.handle(new Request(`http://localhost/api/chats/${globalChat}/background`,),);
+      const body = await res.json();
+      expect(body.data,).toMatchObject({
+        id: globalLow,
+        name: "Global Low Priority Value",
+        resolved_from: "global",
+      },);
+
+      // autoSync applies the global fallback to an unassigned chat.
+      const syncChat = uid();
+      await insertChats(db, "Global Sync Chat", userId, {
+        id: syncChat,
+        world_id: globalWorld,
+        current_location_id: noBgLoc,
+      },);
+
+      const synced = await autoSyncChatBackground(db, syncChat, noBgLoc,);
+      expect(synced?.id,).toBe(globalLow,);
+
+      // autoSync overwrites the assignment with the global fallback.
+      const manualBgId = await insertBg(db, "Global Manual BG", { priority: 1, location_id: locId, },);
+      const preserveChat = uid();
+      await insertChats(db, "Global Preserve Chat", userId, {
+        id: preserveChat,
+        world_id: globalWorld,
+        current_location_id: noBgLoc,
+      },);
+
+      const assignRes = await app.handle(
+        new Request(`http://localhost/api/chats/${preserveChat}/background`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: JSON.stringify({ backgroundId: manualBgId, },),
+        },),
+      );
+
+      expect(assignRes.status,).toBe(200,);
+      expect((await autoSyncChatBackground(db, preserveChat, noBgLoc,))?.id,).toBe(globalLow,);
+      const kept = await app.handle(new Request(`http://localhost/api/chats/${preserveChat}/background`,),);
+      const keptBody = await kept.json();
+      expect(keptBody.data,).toMatchObject({
+        id: globalLow,
+        resolved_from: "global",
+      },);
+    } finally {
+      await db.deleteFrom("chat_backgrounds",).where("id", "in", [globalHigh, globalLow,],).execute();
+    }
   });
 });

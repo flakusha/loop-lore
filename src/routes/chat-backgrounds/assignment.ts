@@ -41,7 +41,8 @@ export function assignmentRoutes(opts: HandlerOpts, prefix = "/api",) {
           },
           detail: {
             summary: "Get chat background",
-            description: "Return the chat's currently resolved background (or null).",
+            description:
+              "Return the chat's resolved background (assignment → location → global fallback, or null) with resolved_from.",
             tags: ["Chats", "Backgrounds",],
           },
         },
