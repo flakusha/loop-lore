@@ -1,6 +1,6 @@
 {
   "generatedAt": "2026-12-24T10:19:43.112Z",
-  "count": 1494,
+  "count": 1496,
   "gaps": [
     "packages/assets/src/assets/matting-routes.ts#findMattedDerivative",
     "packages/assets/src/assets/serve-handlers.ts#resolveForServe",
@@ -1187,6 +1187,8 @@
     "src/routes/rpg/progression.ts#progressionRoutes",
     "src/routes/rpg/replayability-playthroughs.ts#replayabilityPlaythroughRoutes",
     "src/routes/rpg/stats-actor.ts#statsActorRoutes",
+    "src/routes/rpg/xp-loot-schemas.ts#OptionalRollBody",
+    "src/routes/rpg/xp-loot-schemas.ts#RollBody",
     "src/routes/story-orchestration/helpers.ts#createGm",
     "src/routes/story-orchestration/helpers.ts#latestOpenTurn",
     "src/routes/story-orchestration/helpers.ts#loadChat",

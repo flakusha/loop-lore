@@ -102,6 +102,29 @@ describe("loot table routes", () => {
     expect(res.status,).toBe(404,);
   });
 
+  test("roll honours the optional characterLevel body gate", async () => {
+    const app = authedApp();
+    const created = await post(app, "/api/rpg/loot/tables", { name: "Gated", sourceType: "quest", },);
+    const { id: tableId, } = await created.json() as { id: string };
+    await post(app, `/api/rpg/loot/tables/${tableId}/entries`, {
+      itemName: "Endgame",
+      itemType: "weapon",
+      rarity: "artifact",
+      weight: 1,
+      minLevel: 20,
+    },);
+
+    // Level 1: the only entry is gated above it → 404 (no-result shape).
+    const gated = await post(app, `/api/rpg/loot/tables/${tableId}/roll`, { characterLevel: 1, },);
+    expect(gated.status,).toBe(404,);
+
+    // Level 20: the entry rolls.
+    const ungated = await post(app, `/api/rpg/loot/tables/${tableId}/roll`, { characterLevel: 20, },);
+    expect(ungated.status,).toBe(200,);
+    const result = await ungated.json() as { itemName: string };
+    expect(result.itemName,).toBe("Endgame",);
+  });
+
   test("roll of an empty table is 404", async () => {
     const app = authedApp();
     const created = await post(app, "/api/rpg/loot/tables", { name: "Empty", sourceType: "none", },);

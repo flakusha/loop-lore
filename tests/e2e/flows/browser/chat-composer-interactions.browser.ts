@@ -20,6 +20,8 @@
  *  - 🎭 impersonate toggle → banner + chat_participants.impersonate_actor_id;
  *    sending while impersonating surfaces the server outcome as a UI toast
  *  - gif-picker-button opens the GIF picker panel
+ *  - emoji-picker-button opens the emoji picker panel; Escape closes it
+ *  - schedule-button toggles the scheduling popover open and closed
  */
 
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
@@ -345,6 +347,53 @@ describe("Composer interactions (B7)", () => {
       // Escape closes it again (composer keydown surface).
       await page.press("[data-testid='gif-picker-search']", "Escape",);
       await panel.waitFor({ state: "hidden", timeout: 10_000, },);
+    } finally {
+      errors.assert();
+      errors.detach();
+      await page.close();
+    }
+  }, 60_000,);
+
+  test("emoji picker button opens the picker panel; Escape closes it", async () => {
+    const page = await ctx.openPage();
+    const errors = trackPageErrors(page, { allowlist: ERROR_ALLOWLIST, },);
+
+    try {
+      await openChat(page,);
+
+      await page.locator("[data-testid='emoji-picker-button']",).click();
+      const panel = page.locator("[data-testid='emoji-picker-panel']",);
+      await panel.waitFor({ state: "visible", timeout: 10_000, },);
+      await page.locator("[data-testid='emoji-picker-search']",).waitFor({ state: "visible", timeout: 10_000, },);
+
+      // Escape closes it again (composer keydown surface).
+      await page.press("[data-testid='emoji-picker-search']", "Escape",);
+      await panel.waitFor({ state: "hidden", timeout: 10_000, },);
+    } finally {
+      errors.assert();
+      errors.detach();
+      await page.close();
+    }
+  }, 60_000,);
+
+  test("schedule button toggles the scheduling popover open and closed", async () => {
+    const page = await ctx.openPage();
+    const errors = trackPageErrors(page, { allowlist: ERROR_ALLOWLIST, },);
+
+    try {
+      await openChat(page,);
+
+      const button = page.locator("[data-testid='schedule-button']",);
+      const menu = page.locator("[data-testid='schedule-menu']",);
+
+      await button.click();
+      await menu.waitFor({ state: "visible", timeout: 10_000, },);
+      await page.locator("[data-testid='schedule-input']",).waitFor({ state: "visible", timeout: 10_000, },);
+
+      // The button toggles: a second click closes the popover (the menu
+      // itself only closes on click-outside, not Escape).
+      await button.click();
+      await menu.waitFor({ state: "hidden", timeout: 10_000, },);
     } finally {
       errors.assert();
       errors.detach();

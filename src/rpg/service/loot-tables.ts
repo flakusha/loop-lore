@@ -140,13 +140,31 @@ function clampQuantityRange(
 }
 
 /**
+ * Effective level gate for a stored entry (`min_level`). Legacy rows may
+ * store negative or fractional values; such rows gate nothing (treated as 0).
+ * @param entry - raw stored row shape
+ * @returns the gate level, never below 0
+ */
+function effectiveMinLevel(entry: { min_level: number },): number {
+  return Number.isInteger(entry.min_level,) && entry.min_level > 0
+    ? entry.min_level
+    : 0;
+}
+
+/**
  * @param deps
  * @param lootTableId
- * @returns {Promise<{ itemName: string; description: string | null; itemType: string; rarity: string; quantity: number; } | null>}
+ * @param characterLevel - level of the character rolling the table. Entries
+ *   whose stored `min_level` exceeds it are excluded from the roll and the
+ *   weighted pick renormalises over the remaining entries (total probability
+ *   stays 1). When omitted, no level gate applies.
+ * @returns the rolled entry, or null when the table is empty, unknown, or
+ *   every entry is gated above the character's level
  */
 export async function rollLootTable(
   deps: RpgServiceDeps,
   lootTableId: string,
+  characterLevel?: number,
 ): Promise<
   {
     itemName: string;
@@ -159,11 +177,15 @@ export async function rollLootTable(
   const { database, } = deps;
 
   // Get all entries
-  const entries = await database
+  const stored = await database
     .selectFrom("loot_entries",)
     .where("loot_table_id", "=", lootTableId,)
     .selectAll()
     .execute();
+
+  const entries = stored.filter(
+    (entry,) => characterLevel === undefined || effectiveMinLevel(entry,) <= characterLevel,
+  );
 
   if (entries.length === 0) {
     return null;
@@ -178,7 +200,8 @@ export async function rollLootTable(
     .where("id", "=", lootTableId,)
     .execute();
 
-  // Weighted random selection
+  // Weighted random selection: weights sum over the level-gated entries, so
+  // the pick is uniform over them without a separate renormalisation step.
   let totalWeight = 0;
   for (const e of entries) { totalWeight += e.weight; }
   let random = Math.random() * totalWeight;

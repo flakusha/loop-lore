@@ -12,7 +12,7 @@ import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { internalError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
-import { AddEntryBody, CreateTableBody, } from "./xp-loot-schemas";
+import { AddEntryBody, CreateTableBody, OptionalRollBody, } from "./xp-loot-schemas";
 
 /**
  * @param root0
@@ -100,7 +100,7 @@ export function xpLootTablesRoutes({ database, }: HandlerOpts, prefix = "/api",)
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {
-          const result = await rollLootTable(deps, ctx.params.id,);
+          const result = await rollLootTable(deps, ctx.params.id, ctx.body?.characterLevel,);
           if (!result) { return notFoundResponse("Loot table",); }
           return jsonResponse(result,);
         } catch (error) {
@@ -108,10 +108,12 @@ export function xpLootTablesRoutes({ database, }: HandlerOpts, prefix = "/api",)
         }
       }, {
         params: t.Object({ id: t.String(), },),
+        body: OptionalRollBody,
         response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
         detail: {
           summary: "Roll loot table",
-          description: "Weighted-randomly select an entry from a loot table.",
+          description:
+            "Weighted-randomly select an entry from a loot table. Optional characterLevel excludes entries whose min_level is above it.",
           tags: ["RPG", "Loot",],
         },
       },)

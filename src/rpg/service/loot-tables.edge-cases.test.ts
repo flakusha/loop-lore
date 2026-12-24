@@ -128,3 +128,92 @@ describe("rollLootTable — quantity boundaries", () => {
     },),).rejects.toThrow();
   });
 });
+
+describe("rollLootTable — min_level gating", () => {
+  test("entries above the character's level are excluded; equal level is included", async () => {
+    const tableId = await createLootTable({ database: db, }, { name: "Gated", sourceType: "quest", },);
+    await addLootEntry({ database: db, }, {
+      lootTableId: tableId,
+      itemName: "Low",
+      itemType: "trinket",
+      rarity: "common",
+      weight: 1,
+    },);
+
+    await addLootEntry({ database: db, }, {
+      lootTableId: tableId,
+      itemName: "High",
+      itemType: "trinket",
+      rarity: "legendary",
+      weight: 1000,
+      minLevel: 20,
+    },);
+
+    // Below min_level the heavy entry cannot win regardless of the draw.
+    const below = await withRandom(0.999999, () => rollLootTable({ database: db, }, tableId, 1,),);
+    expect(below?.itemName,).toBe("Low",);
+
+    // At exactly min_level the gated entry is back in the pool.
+    const atMin = await withRandom(0.999999, () => rollLootTable({ database: db, }, tableId, 20,),);
+    expect(atMin?.itemName,).toBe("High",);
+  });
+
+  test("a level below every entry's min_level returns the empty (null) shape", async () => {
+    const tableId = await createLootTable({ database: db, }, { name: "AllGated", sourceType: "quest", },);
+    await addLootEntry({ database: db, }, {
+      lootTableId: tableId,
+      itemName: "Endgame",
+      itemType: "weapon",
+      rarity: "artifact",
+      weight: 1,
+      minLevel: 20,
+    },);
+
+    const result = await rollLootTable({ database: db, }, tableId, 1,);
+    expect(result,).toBeNull();
+  });
+
+  test("legacy negative or fractional min_level rows gate as 0", async () => {
+    const tableId = await createLootTable({ database: db, }, { name: "Legacy", sourceType: "chest", },);
+    await addLootEntry({ database: db, }, {
+      lootTableId: tableId,
+      itemName: "Weird",
+      itemType: "junk",
+      rarity: "common",
+      weight: 1,
+      minLevel: -5,
+    },);
+
+    // A level-0 character still rolls the row (gate normalised to 0).
+    const result = await withRandom(0, () => rollLootTable({ database: db, }, tableId, 0,),);
+    expect(result?.itemName,).toBe("Weird",);
+  });
+
+  test("weight distribution is unchanged when nothing is filtered", async () => {
+    const tableId = await createLootTable({ database: db, }, { name: "Ungated", sourceType: "chest", },);
+    await addLootEntry({ database: db, }, {
+      lootTableId: tableId,
+      itemName: "A",
+      itemType: "junk",
+      rarity: "common",
+      weight: 1,
+      minLevel: 0,
+    },);
+
+    await addLootEntry({ database: db, }, {
+      lootTableId: tableId,
+      itemName: "B",
+      itemType: "junk",
+      rarity: "common",
+      weight: 1,
+      minLevel: 0,
+    },);
+
+    for (const characterLevel of [undefined, 10,] as const) {
+      const first = await withRandom(0, () => rollLootTable({ database: db, }, tableId, characterLevel,),);
+      expect(first?.itemName,).toBe("A",);
+      const last = await withRandom(0.999999, () => rollLootTable({ database: db, }, tableId, characterLevel,),);
+      expect(last?.itemName,).toBe("B",);
+    }
+  });
+});
