@@ -11,7 +11,7 @@
  *   DELETE /api/templates/:id        — delete (owner only)
  */
 import { Type, } from "@sinclair/typebox";
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { TemplateModality, } from "../../db/enums";
 import { TEMPLATE_MODALITIES, UserRole, } from "../../db/enums";
@@ -99,7 +99,7 @@ export function templateCrudRoutes(
       return jsonResponse({ template: row, },);
     }, {
       body: TemplateCreateBody,
-      response: { 200: SuccessResponse, 401: ErrorResponse, },
+      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, },
       detail: { summary: "Create a prompt template", tags: ["Templates",], },
     },)
     .get(`${prefix}/templates/:id`, async (ctx,) => {
@@ -156,7 +156,7 @@ export function templateCrudRoutes(
     }, {
       params: IdParams,
       body: TemplateUpdateBody,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
       detail: { summary: "Update a prompt template", tags: ["Templates",], },
     },)
     .delete(`${prefix}/templates/:id`, async (ctx,) => {
@@ -168,7 +168,7 @@ export function templateCrudRoutes(
       return new Response(null, { status: 204, },);
     }, {
       params: IdParams,
-      response: { 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 204: t.Void(), 401: ErrorResponse, 404: ErrorResponse, },
       detail: { summary: "Delete a prompt template", tags: ["Templates",], },
     },);
 }

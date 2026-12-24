@@ -147,7 +147,7 @@ export function invitesRoutes(opts: HandlerOpts, prefix = "/api",) {
       listParams: InviteChatParams,
       revokeParams: InviteParams,
       joinParams: InviteJoinParams,
-      createResponse: { 201: InviteSchema, 401: ErrorResponse, 404: ErrorResponse, },
+      createResponse: { 201: InviteSchema, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
       listResponse: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
       revokeResponse: { 204: t.Void(), 401: ErrorResponse, 404: ErrorResponse, },
       joinResponse: {

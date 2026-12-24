@@ -177,7 +177,7 @@ export function characterAvatarsRoutes(opts: HandlerOpts, prefix = "/api",) {
     }, {
       params: ActorIdAvatarIdParams,
       response: {
-        200: SuccessResponse,
+        204: t.Void(),
         401: ErrorResponse,
         404: ErrorResponse,
       },

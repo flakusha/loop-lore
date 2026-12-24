@@ -148,7 +148,7 @@ export function characterWorldSetupRoutes(opts: HandlerOpts, prefix = "/api",) {
         {
           params: t.Object({ actorId: Id, worldId: Id, },),
           response: {
-            200: SuccessResponse,
+            204: t.Void(),
             401: ErrorResponse,
             404: ErrorResponse,
           },

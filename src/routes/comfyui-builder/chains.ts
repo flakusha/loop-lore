@@ -11,7 +11,7 @@
  *   DELETE /api/v1/comfyui-builder/chains/:id   — delete (owner only)
  */
 import { Type, } from "@sinclair/typebox";
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import {
@@ -111,7 +111,7 @@ export function builderChainRoutes(
         return new Response(null, { status: 204, },);
       },), {
       params: IdParams,
-      response: { 204: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 204: t.Void(), 401: ErrorResponse, 404: ErrorResponse, },
       detail: { summary: "Delete a builder chain", tags: ["ComfyUI Builder",], },
     },);
 }

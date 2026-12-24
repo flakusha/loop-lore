@@ -121,9 +121,8 @@ function decodeCursor(cursor: string,): { createdAt: string; id: string } | null
  * Encode the next page cursor. Returns undefined when the page is the last
  * (fewer rows than `limit`).
  * @param lastRow
- * @param _requestedLimit - reserved for future use; not consumed today
  */
-function encodeNextCursor(lastRow: MemoryAuditRow, _requestedLimit: number,): string | undefined {
+function encodeNextCursor(lastRow: MemoryAuditRow,): string | undefined {
   // Cursor encodes the last seen (created_at, id) so ties on
   // created_at (possible at second resolution) advance correctly via
   // the compound comparison in the query.
@@ -279,7 +278,7 @@ export async function listAuditLog(
   }
 
   const nextCursor = hasMore && entries.length > 0
-    ? encodeNextCursor(entries[entries.length - 1]!, limit,)
+    ? encodeNextCursor(entries[entries.length - 1]!,)
     : undefined;
 
   return { entries, nextCursor, };

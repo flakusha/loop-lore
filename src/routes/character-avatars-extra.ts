@@ -16,7 +16,7 @@
  * avatar-config overrides. The overlapping CRUD/select/config routes stay
  * in the flat file — registering them here too would double-register.
  */
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { requireAssetOwner, } from "../assets/controller";
 import { unlinkAsset, } from "../assets/service";
 import { AvatarService, } from "../characters/services/avatar-service";
@@ -103,7 +103,7 @@ export function characterAvatarsExtraPlugin(opts: HandlerOpts, prefix = "/api",)
     }, {
       params: ActorIdAssetIdParams,
       response: {
-        200: SuccessResponse,
+        204: t.Void(),
         401: ErrorResponse,
         404: ErrorResponse,
       },

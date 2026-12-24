@@ -199,7 +199,9 @@ export function apiKeysRoutes({ database, config: cfg, }: ConfigHandlerOpts, pre
         return new Response(null, { status: 204, },);
       },), {
       response: {
+        204: t.Void(),
         401: ErrorResponse,
+        404: ErrorResponse,
       },
       detail: {
         summary: "Delete a stored API key",

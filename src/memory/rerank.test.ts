@@ -7,7 +7,7 @@
  */
 
 import type { Database, } from "bun:sqlite";
-import { afterAll, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { clearModelRoleOverride, resolveModelRole, } from "../admin/model-roles";
 import type { Config, } from "../config/schema";
@@ -23,9 +23,10 @@ import { setRoutingCatalog, } from "../models/grading-characteristics-catalog";
 import type { GradingCharacteristicRow, } from "../models/grading-shadow";
 import { recordRanking, } from "../models/rankings";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { insertModelRoleOverrides, } from "../test-utils/insert-helpers";
+import { insertActorMemories, insertActors, insertModelRoleOverrides, } from "../test-utils/insert-helpers";
 import { OPENROUTER_BASE_URL, resolveBackgroundEndpoint, } from "./background-transport";
 import {
+  fetchMemoryTexts,
   honkboxRerankTarget,
   rerankViaLlamaCpp,
   resolveRerankModel,
@@ -460,5 +461,54 @@ describe("rerank routing signal", () => {
     } finally {
       setRoutingCatalog([],);
     }
+  });
+});
+
+describe("fetchMemoryTexts", () => {
+  let db: Kysely<DB>;
+  let sqlite: Database;
+
+  beforeEach(async () => {
+    const created = await createTestDb();
+    db = created.db;
+    sqlite = created.sqlite;
+  },);
+
+  afterEach(async () => {
+    await db.destroy();
+    sqlite.close();
+  },);
+
+  async function seedMemories(): Promise<{ first: string; second: string; third: string }> {
+    const actorId = crypto.randomUUID();
+    await insertActors(db, "memory-actor", { id: actorId, },);
+    const first = await insertActorMemories(db, actorId, "first memory text", { id: crypto.randomUUID(), },);
+    const second = await insertActorMemories(db, actorId, "second memory text", { id: crypto.randomUUID(), },);
+    const third = await insertActorMemories(db, actorId, "third memory text", { id: crypto.randomUUID(), },);
+    return { first, second, third, };
+  }
+
+  test("returns contents in the requested id order", async () => {
+    const { first, second, third, } = await seedMemories();
+
+    expect(await fetchMemoryTexts(db, [third, first, second,],),).toEqual([
+      "third memory text",
+      "first memory text",
+      "second memory text",
+    ],);
+  });
+
+  test("returns [] for an empty id list", async () => {
+    await seedMemories();
+    expect(await fetchMemoryTexts(db, [],),).toEqual([],);
+  });
+
+  test("throws when any requested id has no actor_memories row", async () => {
+    const { first, } = await seedMemories();
+    const missing = crypto.randomUUID();
+
+    await expect(fetchMemoryTexts(db, [first, missing,],),).rejects.toThrow(
+      `actor_memories has no row for ${missing}.`,
+    );
   });
 });

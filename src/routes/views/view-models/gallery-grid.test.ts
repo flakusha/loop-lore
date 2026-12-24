@@ -8,7 +8,15 @@
  */
 import { describe, expect, test, } from "bun:test";
 import type { AssetType, } from "../../../db/enums";
-import { buildGalleryAssetItems, type GalleryAssetRow, previewForAssetType, } from "./gallery-grid";
+import {
+  buildGalleryAssetItems,
+  buildGalleryGridViewModel,
+  buildGallerySearchViewModel,
+  type GalleryAssetRow,
+  type GalleryBuilderArgs,
+  type GalleryFacets,
+  previewForAssetType,
+} from "./gallery-grid";
 
 const ALL_TYPES: AssetType[] = ["image", "audio", "video", "model", "memory", "other",];
 
@@ -65,5 +73,92 @@ describe("gallery-grid preview cells", () => {
     expect(item?.previewLabel,).toBe("Audio",);
     expect(item?.filename,).toBe(hostileFilename,);
     expect(item?.thumbUrl,).toBeNull();
+  });
+});
+
+/** Builder args with two rows (one tagged and NSFW) for pass-through assertions. */
+function builderArgs(overrides: Partial<GalleryBuilderArgs> = {},): GalleryBuilderArgs {
+  return {
+    rows: [
+      { ...row("image",), id: "asset-1", },
+      { ...row("audio",), id: "asset-2", filename: "track.mp3", },
+    ],
+    tagMap: new Map([["asset-1", ["global", "mine",],],],),
+    nsfwIds: new Set(["asset-1",],),
+    page: 1,
+    pageSize: 24,
+    hasMore: false,
+    facets: { types: { image: 1, audio: 1, }, tags: { mine: 1, }, },
+    ...overrides,
+  };
+}
+
+describe("gallery-grid view-model builders", () => {
+  test("grid builder projects page rows and echoes pagination and facets", () => {
+    const facets: GalleryFacets = { types: { image: 3, audio: 2, }, tags: { archive: 4, }, };
+    const vm = buildGalleryGridViewModel(builderArgs({ page: 2, pageSize: 24, hasMore: true, facets, },),);
+
+    expect(vm.page,).toBe(2,);
+    expect(vm.pageSize,).toBe(24,);
+    expect(vm.hasMore,).toBe(true,);
+    expect(vm.facets,).toEqual(facets,);
+    expect(vm.assets.map((item,) => item.id),).toEqual(["asset-1", "asset-2",],);
+    expect(vm.assets[0]?.tags,).toEqual(["global", "mine",],);
+    expect(vm.assets[0]?.nsfw,).toBe(true,);
+    expect(vm.assets[1]?.tags,).toEqual([],);
+    expect(vm.assets[1]?.nsfw,).toBe(false,);
+  });
+
+  test("grid builder returns an empty page with echoed page metadata", () => {
+    const vm = buildGalleryGridViewModel(builderArgs({
+      rows: [],
+      tagMap: new Map(),
+      nsfwIds: new Set(),
+      page: 3,
+      pageSize: 24,
+      hasMore: false,
+      facets: { types: {}, tags: {}, },
+    },),);
+
+    expect(vm,).toEqual({
+      assets: [],
+      page: 3,
+      pageSize: 24,
+      hasMore: false,
+      facets: { types: {}, tags: {}, },
+    },);
+  });
+
+  test("search builder projects rows and carries search pagination and facets", () => {
+    const facets: GalleryFacets = { types: { image: 1, }, tags: { search: 1, }, };
+    const vm = buildGallerySearchViewModel(builderArgs({ page: 4, pageSize: 12, hasMore: true, facets, },),);
+
+    expect(vm.page,).toBe(4,);
+    expect(vm.pageSize,).toBe(12,);
+    expect(vm.hasMore,).toBe(true,);
+    expect(vm.facets,).toEqual(facets,);
+    expect(vm.assets.map((item,) => item.id),).toEqual(["asset-1", "asset-2",],);
+    expect(vm.assets[0]?.tags,).toEqual(["global", "mine",],);
+    expect(vm.assets[0]?.nsfw,).toBe(true,);
+  });
+
+  test("search builder returns an empty result set with empty facets", () => {
+    const vm = buildGallerySearchViewModel(builderArgs({
+      rows: [],
+      tagMap: new Map(),
+      nsfwIds: new Set(),
+      page: 1,
+      pageSize: 24,
+      hasMore: false,
+      facets: { types: {}, tags: {}, },
+    },),);
+
+    expect(vm,).toEqual({
+      assets: [],
+      page: 1,
+      pageSize: 24,
+      hasMore: false,
+      facets: { types: {}, tags: {}, },
+    },);
   });
 });

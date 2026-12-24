@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import type { TranslatorFn, } from "../../i18n/types";
 import { requestAuth, } from "./handler-context";
 
 // ── Auth helpers ──────────────────────────────────────────────
@@ -127,15 +126,4 @@ export class StaleChatKeyError extends Error {
     super(msg, options,);
     this.name = "StaleChatKeyError";
   }
-}
-
-/**
- * Create a translated error message.
- * If `t` is provided, translates the key; otherwise returns the key as-is.
- * @param key
- * @param t
- * @returns {string}
- */
-export function translateError(key: string, t?: TranslatorFn,): string {
-  return t ? t(key,) : key;
 }

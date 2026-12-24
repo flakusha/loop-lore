@@ -82,23 +82,13 @@ function effectiveSecret(configured?: string,): string {
 
 let cachedSecret: string | null = null;
 /**
- * Resolve (and memoize) the secret; test hook below busts the cache.
+ * Resolve (and memoize) the secret.
  * @param configured
  */
 function secret(configured?: string,): string {
   if (configured) { return effectiveSecret(configured,); }
   cachedSecret ??= effectiveSecret();
   return cachedSecret;
-}
-
-/**
- * Bust the memoized secret + key. Test-only; called when env flips mid-process.
- * @returns {void}
- */
-export function resetTelemetryPiiSecretCache(): void {
-  cachedSecret = null;
-  hmacKeyPromise = null;
-  keySecret = null;
 }
 
 let hmacKeyPromise: Promise<CryptoKey> | null = null;

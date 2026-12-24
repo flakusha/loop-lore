@@ -86,7 +86,10 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         return jsonNoContent();
       },
-      { params: MessageIdParams, response: { 204: t.Void(), 401: ErrorResponse, 404: ErrorResponse, }, },
+      {
+        params: MessageIdParams,
+        response: { 204: t.Void(), 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      },
     )
     // ── Edit message content (user messages only) ─────────────
     .patch(
@@ -279,7 +282,7 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
       {
         params: MessageIdParams,
         body: MessageStatusUpdateBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, },
       },
     );
 }

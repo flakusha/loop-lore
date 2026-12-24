@@ -12,7 +12,7 @@
  * ComfyUI video generation route (epic-video-generation Phase A).
  */
 import { Type, } from "@sinclair/typebox";
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { TemplateModality, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
@@ -145,7 +145,7 @@ export function modalityTemplateRoutes(
         return jsonResponse({ template: row, },);
       },), {
       body: ModalityCreateBody,
-      response: { 200: SuccessResponse, 401: ErrorResponse, },
+      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, },
       detail: { summary: `Create a ${modality} template`, tags: ["Templates",], },
     },)
     .get(`${base}/:id`, (ctx,) =>
@@ -191,7 +191,7 @@ export function modalityTemplateRoutes(
       },), {
       params: IdParams,
       body: ModalityUpdateBody,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
       detail: { summary: `Update a ${modality} template`, tags: ["Templates",], },
     },)
     .delete(`${base}/:id`, (ctx,) =>
@@ -202,7 +202,7 @@ export function modalityTemplateRoutes(
         return new Response(null, { status: 204, },);
       },), {
       params: IdParams,
-      response: { 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 204: t.Void(), 401: ErrorResponse, 404: ErrorResponse, },
       detail: { summary: `Delete a ${modality} template`, tags: ["Templates",], },
     },)
     .post(`${base}/:id/apply`, (ctx,) =>
