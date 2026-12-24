@@ -3,7 +3,7 @@
 
 import type { TranslatorFn, } from "../../i18n/types";
 import type { Logger, } from "../../logger";
-import { requestAuth, } from "./handler-context";
+import { type AuthFields, requestAuth, } from "./handler-context";
 import { ErrorCode, type ErrorCodeLike, HttpStatus, type HttpStatusCode, } from "./status";
 import type { ApiResponseMeta, JsonErrorOptions, } from "./types";
 
@@ -193,4 +193,27 @@ export function requireUserId(ctx: unknown,): string | Response {
   }
 
   return userId;
+}
+
+/** Auth fields {@link requireAuth} hands back once a userId is present. */
+export interface RequiredAuth {
+  userId: string;
+  userRole: AuthFields["userRole"];
+  t: AuthFields["t"];
+}
+
+/**
+ * Single-parse variant of {@link requireUserId}: reads the derive's auth
+ * fields once and hands back identity, role and translator together, or the
+ * same localized 401 Response `requireUserId` builds.
+ * @param ctx
+ * @returns auth fields with a non-null userId, or a 401 Response
+ */
+export function requireAuth(ctx: unknown,): RequiredAuth | Response {
+  const { userId, userRole, t, } = requestAuth(ctx,);
+  if (typeof userId !== "string") {
+    return unauthorizedResponse(t?.("errors.unauthorized",) ?? "Unauthorized",);
+  }
+
+  return { userId, userRole, t, };
 }

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 //! Emoji shortcode rendering and autocomplete — mirrors the htmx/Alpine
 //! client (`src/frontend/alpine/chat-utils/emoji.ts` and
 //! `emoji-autocomplete.ts`) so both clients produce identical output.

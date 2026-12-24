@@ -23,8 +23,7 @@
 import { Elysia, t, } from "elysia";
 import { NsfwModerationService, } from "../../nsfw/moderation-service";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { jsonError, jsonResponse, parsePaginationParams, requireUserId, } from "../http-utils";
-import { requestAuth, } from "../http-utils/handler-context";
+import { jsonError, jsonResponse, parsePaginationParams, requireAuth, requireUserId, } from "../http-utils";
 import { moderationClientError, moderationServerError, requireAdminUsers, requireModerationReview, } from "./shared";
 import type { HandlerOpts, } from "./types";
 
@@ -54,12 +53,12 @@ export function appealsRoutes(opts: HandlerOpts, prefix = "/api",) {
       // action that targeted them. The service does NOT verify the
       // caller owns `actionId`; we enforce that here.
       .post(`${prefix}/nsfw/moderation/appeals`, async (ctx,) => {
-        const userId = requireUserId(ctx,);
-        if (typeof userId !== "string") { return userId; }
+        const auth = requireAuth(ctx,);
+        if (auth instanceof Response) { return auth; }
+        const { userId, userRole, } = auth;
         const { actionId, reason, } = ctx.body as { actionId: string; reason: string };
         try {
           // Caller MUST own the action they're appealing, OR be an admin.
-          const { userRole, } = requestAuth(ctx,);
           const isAdmin = userRole === "admin" || userRole === "solo" || userRole === "tester";
           if (!isAdmin) {
             const action = await opts.database

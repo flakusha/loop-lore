@@ -21,6 +21,7 @@ export {
   jsonError,
   notFoundResponse,
   notOwnerResponse,
+  requireAuth,
   requireUserId,
   unauthorizedResponse,
 } from "./errors";

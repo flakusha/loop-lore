@@ -21,7 +21,7 @@ import { LocationEdgeError, } from "../../locations/edge-core";
 import { assertReachableHop, } from "../../locations/hop-validation";
 import { type MovementPattern, NpcNavigationService, } from "../../rpg/npc-navigation";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { HttpStatus, internalError, jsonError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
+import { HttpStatus, internalError, jsonError, jsonResponse, notFoundResponse, requireAuth, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { requireNsfwActorAccess, } from "../nsfw/shared";
 import { requireWorldAccess, requireWorldOwner, } from "../worlds/access";
@@ -215,9 +215,9 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
     },)
     // ── Process movement tick ────────────────────────────
     .post(`${R}/worlds/:worldId/tick`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
-      const { userRole, } = requestAuth(ctx,);
+      const auth = requireAuth(ctx,);
+      if (auth instanceof Response) { return auth; }
+      const { userId, userRole, } = auth;
       const denied = await requireWorldOwner(database, ctx.params.worldId, userId, userRole,);
       if (denied) { return denied; }
       try {

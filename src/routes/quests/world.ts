@@ -24,8 +24,7 @@ export const WorldQuestListResponse = ListResponse(QuestResponse,);
 export function questWorldRoutes({ database, }: { database: Kysely<DB> }, prefix = "/api",) {
   return new Elysia({ name: "quests-world", },)
     .get(`${prefix}/worlds/:worldId/quests`, async (ctx,) => {
-      const { userId, } = requestAuth(ctx,);
-      const { userRole, } = requestAuth(ctx,);
+      const { userId, userRole, } = requestAuth(ctx,);
       const pagination = parsePaginationParams(
         { page: ctx.query?.page, size: ctx.query?.pageSize, },
         { defaultPageSize: 20, },
@@ -57,8 +56,7 @@ export function questWorldRoutes({ database, }: { database: Kysely<DB> }, prefix
     .post(
       `${prefix}/worlds/:worldId/quests`,
       async (ctx,) => {
-        const { userId, } = requestAuth(ctx,);
-        const { userRole, } = requestAuth(ctx,);
+        const { userId, userRole, } = requestAuth(ctx,);
         return handleCreateQuest(
           database,
           ctx.params.worldId as string,

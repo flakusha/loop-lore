@@ -11,7 +11,7 @@
  */
 import { describe, expect, test, } from "bun:test";
 import type { Logger, } from "../../logger";
-import { internalError, internalErrorResponse, jsonError, } from "./errors";
+import { internalError, internalErrorResponse, jsonError, requireAuth, requireUserId, } from "./errors";
 import { HttpStatus, } from "./status";
 
 /** Body shape every error helper produces. */
@@ -123,5 +123,34 @@ describe("jsonError status-code invariant", () => {
       expect(body.code.length,).toBeGreaterThan(0,);
       expect(body.meta.api_version,).toBe("1",);
     }
+  });
+});
+
+describe("requireAuth", () => {
+  test("an anonymous context answers the byte-identical 401 requireUserId builds", async () => {
+    const auth = requireAuth({},);
+    expect(auth,).toBeInstanceOf(Response,);
+    expect((auth as Response).status,).toBe(401,);
+    const fromAuth = await (auth as Response).text();
+    const fromRequire = await (requireUserId({},) as Response).text();
+    expect(fromAuth,).toBe(fromRequire,);
+  });
+
+  test("an authenticated context returns userId, userRole and translator together", () => {
+    const t = (key: string,) => `T:${key}`;
+    const auth = requireAuth({ userId: "u1", userRole: "admin", t, },);
+    expect(auth,).not.toBeInstanceOf(Response,);
+    expect((auth as Exclude<typeof auth, Response>).userId,).toBe("u1",);
+    expect((auth as Exclude<typeof auth, Response>).userRole,).toBe("admin",);
+    expect((auth as Exclude<typeof auth, Response>).t?.("errors.unauthorized",),).toBe("T:errors.unauthorized",);
+  });
+
+  test("a bare userId still passes through with null role and undefined translator", () => {
+    const auth = requireAuth({ userId: "u2", },);
+    expect(auth,).not.toBeInstanceOf(Response,);
+    const fields = auth as Exclude<typeof auth, Response>;
+    expect(fields.userId,).toBe("u2",);
+    expect(fields.userRole,).toBeNull();
+    expect(fields.t,).toBeUndefined();
   });
 });

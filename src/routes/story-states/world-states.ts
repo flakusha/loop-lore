@@ -33,8 +33,7 @@ const worldStatesListResponse = t.Object({
 export function storyWorldStateRoutes({ database, }: { database: Kysely<DB> }, prefix = "/api",) {
   return new Elysia({ name: "story-states-world", },)
     .get(`${prefix}/worlds/:worldId/states`, async (ctx,) => {
-      const { userId, } = requestAuth(ctx,);
-      const { userRole, } = requestAuth(ctx,);
+      const { userId, userRole, } = requestAuth(ctx,);
       const { worldId, } = ctx.params;
       const pagination = parsePaginationParams(
         { page: ctx.query?.page, size: ctx.query?.pageSize, },
@@ -67,8 +66,7 @@ export function storyWorldStateRoutes({ database, }: { database: Kysely<DB> }, p
       },
     },)
     .post(`${prefix}/worlds/:worldId/states`, async (ctx,) => {
-      const { userId, } = requestAuth(ctx,);
-      const { userRole, } = requestAuth(ctx,);
+      const { userId, userRole, } = requestAuth(ctx,);
       const { worldId, } = ctx.params;
       return handleWorldStates(
         database,

@@ -16,8 +16,7 @@ import type { Db, } from "../db";
 import { listAuditLog, type MemoryAuditAction, } from "../memory/audit";
 import { parseIntOr, } from "../utils/parse-number";
 import { checkOwnership, entityPaths, } from "./entity-routes/context";
-import { jsonError, jsonResponse, requireUserId, } from "./http-utils";
-import { requestAuth, } from "./http-utils/handler-context";
+import { jsonError, jsonResponse, requireAuth, } from "./http-utils";
 
 /**
  * Compile-time allowlist of audit actions. Mirrors `MemoryAuditAction` in
@@ -57,9 +56,9 @@ export function memoryAuditRoutes(opts: { database: Db }, prefix = "/api/v1",): 
   return new Elysia({ name: "memory-audit", },)
     .get(`${basePath}/audit`, async (ctx,) => {
       const parentId = (ctx.params as Record<string, string | undefined>)[parentParam];
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
-      const { userRole, } = requestAuth(ctx,);
+      const auth = requireAuth(ctx,);
+      if (auth instanceof Response) { return auth; }
+      const { userId, userRole, } = auth;
       if (!parentId) { return jsonError("Memory not found", 404,); }
 
       const ownershipOk = await checkOwnership(

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 495
+// size-allow: 507
 import type {
   ChatState,
 } from "./types";
@@ -70,6 +70,20 @@ const harnessTurnCancelUrl = (turnId: string,) => `/api/v1/harness/turns/${encod
 
 /** In-flight harness turn id per chat, learned from `harness-turn-started` frames. */
 const activeHarnessTurnIds = new Map<string, string>();
+
+// POST /api/v1/generation/cancel payload: the success envelope from
+// generation-routes/cancel.ts `{ok: true, chatId, reason, source, detail}` or
+// the shared jsonError envelope `{error, code, meta}` (no `ok` field).
+type GenerationCancelPayload =
+  | { ok: true; chatId: string; reason: string; source: string; detail: string }
+  | { ok?: false; error?: string };
+
+function isGenerationCancelPayload(value: unknown,): value is GenerationCancelPayload {
+  if (typeof value !== "object" || value === null) { return false; }
+  const v = value as Record<string, unknown>;
+  if ("ok" in v) { return v.ok === true; }
+  return typeof v.error === "string";
+}
 
 /** Session-scoped replay cursor key for a chat's generation stream. */
 const sseSeqKey = (chatId: string,) => `loop-lore:gen:chat:${chatId}:lastSeq`;
@@ -475,7 +489,8 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
         ),
       },);
 
-      const data = await safeResponseJson(response,) as any;
+      const parsed: unknown = await safeResponseJson(response,);
+      const data = isGenerationCancelPayload(parsed,) ? parsed : null;
       if (data === null) { throw new Error("Malformed JSON response",); }
 
       if (response.ok && data.ok) {
@@ -483,7 +498,7 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
       } else {
         this.$dispatch?.("show-toast", {
           type: "error",
-          message: data.error ?? t("toasts.failedCancelGeneration",),
+          message: (data.ok ? undefined : data.error) ?? t("toasts.failedCancelGeneration",),
         },);
       }
     } catch {

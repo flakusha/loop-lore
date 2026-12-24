@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 //! Browser storage access for the transfer context.
 //!
 //! The egui app and the htmx/Alpine frontend share these values: both read

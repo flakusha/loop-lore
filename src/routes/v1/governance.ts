@@ -18,7 +18,7 @@ import { metrics, } from "../../api-governance/telemetry/collector";
 import { exportOtlp, } from "../../api-governance/telemetry/otlp";
 import { renderPrometheus, } from "../../api-governance/telemetry/prometheus";
 import { can, } from "../../users/permissions";
-import { ErrorCode, HttpStatus, jsonError, requireUserId, } from "../http-utils";
+import { ErrorCode, HttpStatus, jsonError, requireAuth, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { governanceStubRoutes, } from "./governance-stubs";
 
@@ -174,10 +174,10 @@ export function governanceEndpoints(prefix = "/api/v1",) {
       .get(
         `${prefix}/metrics`,
         (ctx,) => {
-          const auth = requestAuth(ctx,);
-          const userId = requireUserId(auth,);
-          if (typeof userId !== "string") { return userId; }
-          if (!can(auth.userRole, "admin.system",)) {
+          const auth = requireAuth(ctx,);
+          if (auth instanceof Response) { return auth; }
+          const { userRole, } = auth;
+          if (!can(userRole, "admin.system",)) {
             return jsonError("Admin access required", HttpStatus.Forbidden, ErrorCode.Forbidden,);
           }
 

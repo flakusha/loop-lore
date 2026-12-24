@@ -6,7 +6,7 @@ import { chatsWithoutModerationBlock, } from "../../chat/service/moderation-visi
 import { ChatVisibility, } from "../../db/enums";
 import { WorldVisibility, } from "../../db/enums-story";
 import { can, } from "../../users/permissions";
-import { jsonError, jsonPaginated, requireUserId, } from "../http-utils";
+import { jsonError, jsonPaginated, requireAuth, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { log, } from "./log";
 import { type HandlerOpts, JoinableQuery, NearbyQuery, } from "./types";
@@ -126,9 +126,9 @@ export function joinableRoutes(opts: HandlerOpts, prefix = "/api",) {
       .get(
         `${prefix}/chats/joinable/nearby`,
         async (ctx,) => {
-          const userId = requireUserId(ctx,);
-          if (typeof userId !== "string") { return userId; }
-          const { userRole, } = requestAuth(ctx,);
+          const auth = requireAuth(ctx,);
+          if (auth instanceof Response) { return auth; }
+          const { userId, userRole, } = auth;
 
           const query = ctx.query as typeof NearbyQuery.static;
           const radius = query.radius ?? 10;

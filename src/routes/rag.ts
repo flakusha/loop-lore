@@ -43,11 +43,24 @@ import {
   notFoundResponse,
   requireUserId,
   routeSpec,
+  requireAuth,
 } from "./http-utils";
-import { type HandlerOpts, requestAuth, } from "./http-utils/handler-context";
 import { requireWorldAccess, requireWorldOwner, } from "./worlds/access";
 
 import { Elysia, t, } from "elysia";
+
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 879
+/**
+ * World-scoped RAG HTTP surface: upload/ingest, document read, and retrieval.
+ *
+ * Uploads require world mutation access (`requireWorldOwner`) or, with a
+ * `chatId`, chat access (the world is derived from the chat row); reads and
+ * retrieval require world access (`requireWorldAccess`). Uploads default to
+ * lexical-only ingestion unless an embed hook is configured on the route.
+ */
 
 const MAX_ROUTE_TOP_K = 20;
 const DEFAULT_ROUTE_TOP_K = 8;
@@ -487,8 +500,9 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
 
   return new Elysia({ name: "rag", },)
     .post(`${prefix}/rag/documents`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (userId instanceof Response) { return userId; }
+      const auth = requireAuth(ctx,);
+      if (auth instanceof Response) { return auth; }
+      const { userId, userRole, } = auth;
 
       const limit = uploadLimiter.consume(userId,);
       if (!limit.allowed) {
@@ -508,8 +522,6 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
 
       const parsed = await parseRagUpload(ctx.request, rag.uploadMaxBytes, extractPdf ?? extractPdfText,);
       if (parsed instanceof Response) { return parsed; }
-
-      const { userRole, } = requestAuth(ctx,);
 
       // Chat scope wins when both are sent: the chat row supplies the world
       // and chat access is the sharing boundary retrieval filters on.
@@ -592,8 +604,9 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
       }, result.status === "ingested" ? HttpStatus.Created : HttpStatus.OK,);
     }, { parse: "none", },)
     .get(`${prefix}/rag/documents/:id`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (userId instanceof Response) { return userId; }
+      const auth = requireAuth(ctx,);
+      if (auth instanceof Response) { return auth; }
+      const { userId, userRole, } = auth;
 
       const row = await database
         .selectFrom("rag_documents",)
@@ -619,7 +632,6 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
         return notFoundResponse("Document not found",);
       }
 
-      const { userRole, } = requestAuth(ctx,);
       if (row.scope_chat_id) {
         // Chat scope is the sharing boundary (R2-1): world access alone must
         // not expose another chat document by id.
@@ -666,13 +678,13 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
       },);
     },)
     .get(`${prefix}/rag/documents`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (userId instanceof Response) { return userId; }
+      const auth = requireAuth(ctx,);
+      if (auth instanceof Response) { return auth; }
+      const { userId, userRole, } = auth;
 
       const url = new URL(ctx.request.url,);
       const worldId = stringField(url.searchParams.get("worldId",),);
       const chatId = stringField(url.searchParams.get("chatId",),);
-      const { userRole, } = requestAuth(ctx,);
 
       // Same scope gates as query: chat wins, else world behind access check.
       let scopeColumn: "scope_world_id" | "scope_chat_id";
@@ -787,13 +799,12 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
       },
     },)
     .post(`${prefix}/rag/query`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (userId instanceof Response) { return userId; }
+      const auth = requireAuth(ctx,);
+      if (auth instanceof Response) { return auth; }
+      const { userId, userRole, } = auth;
 
       const parsed = await parseRagQuery(ctx.request,);
       if (parsed instanceof Response) { return parsed; }
-
-      const { userRole, } = requestAuth(ctx,);
       const scope = await resolveQueryScope(userId, userRole, parsed.worldId, parsed.chatId,);
       if (scope instanceof Response) { return scope; }
 
@@ -829,13 +840,12 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
       },
     },)
     .post(`${prefix}/rag/query/stream`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (userId instanceof Response) { return userId; }
+      const auth = requireAuth(ctx,);
+      if (auth instanceof Response) { return auth; }
+      const { userId, userRole, } = auth;
 
       const parsed = await parseRagQuery(ctx.request,);
       if (parsed instanceof Response) { return parsed; }
-
-      const { userRole, } = requestAuth(ctx,);
       const scope = await resolveQueryScope(userId, userRole, parsed.worldId, parsed.chatId,);
       if (scope instanceof Response) { return scope; }
 
@@ -918,10 +928,10 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
       },
     },)
     .delete(`${prefix}/rag/documents/:id`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (userId instanceof Response) { return userId; }
+      const auth = requireAuth(ctx,);
+      if (auth instanceof Response) { return auth; }
+      const { userId, userRole, } = auth;
 
-      const { userRole, } = requestAuth(ctx,);
       const authorized = await authorizeDocumentManage(ctx.params.id, userId, userRole,);
       if (authorized instanceof Response) { return authorized; }
 
@@ -938,10 +948,10 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
       },),
     },)
     .post(`${prefix}/rag/documents/:id/reindex`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (userId instanceof Response) { return userId; }
+      const auth = requireAuth(ctx,);
+      if (auth instanceof Response) { return auth; }
+      const { userId, userRole, } = auth;
 
-      const { userRole, } = requestAuth(ctx,);
       const authorized = await authorizeDocumentManage(ctx.params.id, userId, userRole,);
       if (authorized instanceof Response) { return authorized; }
 
@@ -990,8 +1000,9 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
       },),
     },)
     .get(`${prefix}/rag/retrieve`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (userId instanceof Response) { return userId; }
+      const auth = requireAuth(ctx,);
+      if (auth instanceof Response) { return auth; }
+      const { userId, userRole, } = auth;
 
       const url = new URL(ctx.request.url,);
       const query = (url.searchParams.get("q",) ?? "").trim();
@@ -1008,7 +1019,6 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
         },);
       }
 
-      const { userRole, } = requestAuth(ctx,);
       const denied = await requireWorldAccess(database, worldId, userId, userRole,);
       if (denied) { return denied; }
 

@@ -11,8 +11,7 @@ import {
   QuestUpdateBody,
   SuccessResponse,
 } from "../../validation/schemas";
-import { requireUserId, } from "../http-utils";
-import { requestAuth, } from "../http-utils/handler-context";
+import { requireAuth, } from "../http-utils";
 import { handleAbandonQuest, handleAcceptQuest, handleQuest, } from "./handlers";
 
 /**
@@ -24,9 +23,9 @@ import { handleAbandonQuest, handleAcceptQuest, handleQuest, } from "./handlers"
 export function questCrudRoutes({ database, }: { database: Kysely<DB> }, prefix = "/api",) {
   return new Elysia({ name: "quests-crud", },)
     .get(`${prefix}/quests/:id`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
-      const { userRole, } = requestAuth(ctx,);
+      const auth = requireAuth(ctx,);
+      if (auth instanceof Response) { return auth; }
+      const { userId, userRole, } = auth;
       return handleQuest(database, "GET", ctx.params.id, userId, userRole,);
     }, {
       params: t.Object({ id: Id, },),
@@ -42,9 +41,9 @@ export function questCrudRoutes({ database, }: { database: Kysely<DB> }, prefix 
       },
     },)
     .put(`${prefix}/quests/:id`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
-      const { userRole, } = requestAuth(ctx,);
+      const auth = requireAuth(ctx,);
+      if (auth instanceof Response) { return auth; }
+      const { userId, userRole, } = auth;
       return handleQuest(
         database,
         "PUT",
@@ -68,9 +67,9 @@ export function questCrudRoutes({ database, }: { database: Kysely<DB> }, prefix 
       },
     },)
     .post(`${prefix}/quests/:id/accept`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
-      const { userRole, } = requestAuth(ctx,);
+      const auth = requireAuth(ctx,);
+      if (auth instanceof Response) { return auth; }
+      const { userId, userRole, } = auth;
       return handleAcceptQuest(
         database,
         ctx.params.id,
@@ -94,9 +93,9 @@ export function questCrudRoutes({ database, }: { database: Kysely<DB> }, prefix 
       },
     },)
     .delete(`${prefix}/quests/:id`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
-      const { userRole, } = requestAuth(ctx,);
+      const auth = requireAuth(ctx,);
+      if (auth instanceof Response) { return auth; }
+      const { userId, userRole, } = auth;
       return handleAbandonQuest(database, ctx.params.id, userId, userRole,);
     }, {
       params: t.Object({ id: Id, },),

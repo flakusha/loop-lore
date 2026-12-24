@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 //! JSON client for the loop-lore v1 API — the only integration surface.
 //!
 //! Same-origin requests: the browser attaches the session cookie, and the

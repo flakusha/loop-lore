@@ -79,9 +79,10 @@ import {
   forbiddenResponse,
   jsonResponse,
   notFoundResponse,
+  requireAuth,
   requireUserId,
 } from "./http-utils";
-import { type ConfigHandlerOpts, requestAuth, } from "./http-utils/handler-context";
+import { type ConfigHandlerOpts, } from "./http-utils/handler-context";
 import { inheritedHiddenAssetIds, } from "./views/gallery";
 import { applyGalleryAssetFilters, } from "./views/gallery-query";
 
@@ -329,9 +330,9 @@ export function assetsRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia 
         .post(
           `${prefix}/assets/batch-download`,
           async (ctx,) => {
-            const userId = requireUserId(ctx,);
-            if (typeof userId !== "string") { return userId; }
-            const { userRole, } = requestAuth(ctx,);
+            const auth = requireAuth(ctx,);
+            if (auth instanceof Response) { return auth; }
+            const { userId, userRole, } = auth;
             const body = ctx.body as typeof AssetBatchIdsBody.static;
             const ids = [...new Set(body.ids,),];
 
@@ -387,9 +388,9 @@ export function assetsRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia 
         .post(
           `${prefix}/assets/download-all`,
           async (ctx,) => {
-            const userId = requireUserId(ctx,);
-            if (typeof userId !== "string") { return userId; }
-            const { userRole, } = requestAuth(ctx,);
+            const auth = requireAuth(ctx,);
+            if (auth instanceof Response) { return auth; }
+            const { userId, userRole, } = auth;
             const body = ctx.body as typeof AssetDownloadAllBody.static;
             const isAdmin = can(userRole ?? null, "admin.character",);
 
@@ -522,9 +523,9 @@ export function assetsRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia 
         .post(
           `${prefix}/assets/lifecycle/prune`,
           async (ctx,) => {
-            const userId = requireUserId(ctx,);
-            if (typeof userId !== "string") { return userId; }
-            const { userRole, } = requestAuth(ctx,);
+            const auth = requireAuth(ctx,);
+            if (auth instanceof Response) { return auth; }
+            const { userRole, } = auth;
             if (!can(userRole ?? null, "admin.character",)) { return forbiddenResponse("Admin access required",); }
             const body = ctx.body as typeof AssetLifecycleSweepBody.static;
             const result = await pruneOrphanAssets({
@@ -544,9 +545,9 @@ export function assetsRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia 
         .post(
           `${prefix}/assets/lifecycle/evict`,
           async (ctx,) => {
-            const userId = requireUserId(ctx,);
-            if (typeof userId !== "string") { return userId; }
-            const { userRole, } = requestAuth(ctx,);
+            const auth = requireAuth(ctx,);
+            if (auth instanceof Response) { return auth; }
+            const { userRole, } = auth;
             if (!can(userRole ?? null, "admin.character",)) { return forbiddenResponse("Admin access required",); }
             const body = ctx.body as typeof AssetQuotaEvictBody.static;
             const lifecycle = config.assets.lifecycle;

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 //! Browser-side transfer context shared with the htmx/Alpine frontend.
 //!
 //! The contract lives in exactly two places — this module and

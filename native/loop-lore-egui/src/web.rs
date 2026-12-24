@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 //! wasm entry: mount the egui app into the htmx page's canvas.
 //!
 //! The htmx page hosts a single `<canvas id="egui-canvas">` and loads this

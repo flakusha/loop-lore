@@ -16,7 +16,7 @@ describeOrSkip("chatActions utility functions", () => {
     });
 
     test("returns empty string for null", () => {
-      expect(chatActions.formattedGenerationTime!(null as any,),).toBe("",);
+      expect(chatActions.formattedGenerationTime!(null as unknown as number,),).toBe("",);
     });
 
     test("returns ms for values under 1000", () => {

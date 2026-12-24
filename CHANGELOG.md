@@ -19,6 +19,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 - **RAG uploads now embed in production** — the production mount wires the embedding provider into the RAG upload route (previously lexical-only), chat-scoped uploads prefix their source id with the chat id so identical filenames in different chats cannot collide, and uploads are rate-limited per user (10/min, 429 with `Retry-After`).
 - **World bible, world directive, and shadow-note visibility** — a world's description/lore now enter the RPG prompt as a budgeted constant block, worlds gain a `system_prompt` global directive (below per-chat overrides, above per-character world setup) editable in the world wizard, and shadow notes accept `visibility` (`hidden` = GM-only injection, `user_visible` = shared) at create time in the GM panel.
 
+- **Story-item route contracts are explicit** — `DELETE /api/worlds/:worldId/item-instances/:instanceId` answers 404 for an unknown instance (success stays 204), item-instance transfers reject bad quantities or missing/ambiguous destinations with 400, unknown source/definition/location/actor with 404 and a concurrent stock loss with 409, and instance creation validates the item and location against the target world and persists `ownerActorId`; the OpenAPI reference is regenerated.
+
 ### Added
 
 - **Prompt-interceptor plugin seam** - plugins can register prompt interceptors (core/local origins only) whose contributions assemble into a budgeted `pluginPrompt` section placed after RAG, isolated per interceptor (a failing one is logged and skipped) and capped; template chats without the section get the contributions appended as a trailing system message, and generation emits an observe-only `generation.prompt_assembled` event carrying token and section names, never content.
@@ -448,6 +450,8 @@ First stable release. An operator can install loop-lore, gate who runs what, imp
 ## [0.1.0] - 2026-11-09
 
 First release. Clean-room reimplementation of SillyTavern-style RPG chat.
+
+- **Story-item route contracts are explicit** — `DELETE /api/worlds/:worldId/item-instances/:instanceId` answers 404 for an unknown instance (success stays 204), item-instance transfers reject bad quantities or missing/ambiguous destinations with 400, unknown source/definition/location/actor with 404 and a concurrent stock loss with 409, and instance creation validates the item and location against the target world and persists `ownerActorId`; the OpenAPI reference is regenerated.
 
 ### Added
 

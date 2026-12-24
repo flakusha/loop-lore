@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 //! The egui application: one focused chat screen.
 //!
 //! The whole client is a chat list, a transcript and a composer, bound to
