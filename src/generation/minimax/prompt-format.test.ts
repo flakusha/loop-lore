@@ -8,6 +8,7 @@
 import { describe, expect, it, } from "bun:test";
 import { existsSync, } from "node:fs";
 import {
+  assembleMinimaxPrompt,
   minimaxModeForWorkflow,
   validateMinimaxPrompt,
 } from "./prompt-format";
@@ -157,5 +158,132 @@ describe("minimaxModeForWorkflow", () => {
     for (const id of [undefined, "sdxl-v1", "txt2video", "minimax-h3-image-t2i-v1",]) {
       expect(minimaxModeForWorkflow(id,),).toBeNull();
     }
+  });
+});
+
+describe("assembleMinimaxPrompt", () => {
+  it("assembles the FL2VA grammar with alignment, style, shots, narration and camera", () => {
+    const result = assembleMinimaxPrompt({
+      mode: "fl2va",
+      shots: [
+        {
+          description: "  A cyclist waits at the curb.  ",
+          startMs: 0,
+          narration: "Rain begins.",
+          camera: "Wide static.",
+        },
+        { description: "The umbrella opens.", startMs: 2_100, },
+        { description: "A final wide shot.", startMs: 65_432, },
+      ],
+      style: " Cinematic 35mm. ",
+      soundscape: " Rain on pavement. ",
+      music: " Low piano. ",
+      durationSeconds: 70,
+    },);
+
+    expect(result,).toEqual({
+      ok: true,
+      prompt: [
+        "How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 3) aligns with the 70.00-second mark of the target video.",
+        "",
+        "integrated_multimodal_description:\nCinematic 35mm.\n\n[Shot 1] A cyclist waits at the curb.\nNarration: Rain begins.\nCamera: Wide static.\n\n[Shot 2] At 00:02.100 — The umbrella opens.\n\n[Shot 3] At 01:05.432 — A final wide shot.",
+        "overall_soundscape:\nRain on pavement.",
+        "non_diegetic_music:\nLow piano.",
+      ].join("\n\n",),
+    },);
+
+    if (result.ok) {
+      expect(validateMinimaxPrompt(result.prompt, "fl2va",),).toEqual({ ok: true, missing: [], },);
+    }
+  });
+
+  it("assembles the REF2VA grammar with reference labels and retention rows", () => {
+    const result = assembleMinimaxPrompt({
+      mode: "ref2va",
+      shots: [
+        { description: "A yellow plane climbs.", startMs: 0, },
+        { description: "The propeller fills the frame.", startMs: 2_000, camera: "Close-up.", },
+      ],
+      references: ["<Picture 1>", "<Picture 2>",],
+      soundscape: "Straining engine.",
+      music: "Tense strings.",
+    },);
+
+    expect(result,).toEqual({
+      ok: true,
+      prompt: [
+        "subject_definitions:\n<Subject 1> is shown in <Picture 1>.\n<Subject 2> is shown in <Picture 2>.",
+        "summary:\nA yellow plane climbs.",
+        "retention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved\n<Subject 2> (appears in [Shot 1]): fully_preserved",
+        "detailed_description:\n[Shot 1] A yellow plane climbs.\n\n[Shot 2] At 00:02.000 — The propeller fills the frame.\nCamera: Close-up.",
+        "overall_soundscape:\nStraining engine.",
+        "non_diegetic_music:\nTense strings.",
+      ].join("\n\n",),
+    },);
+
+    if (result.ok) {
+      expect(
+        validateMinimaxPrompt(result.prompt, "ref2va", { references: ["<Picture 1>", "<Picture 2>",], },),
+      ).toEqual({ ok: true, missing: [], },);
+    }
+  });
+
+  it("fills N/A sections for REF2VA without references or endpoints", () => {
+    const result = assembleMinimaxPrompt({
+      mode: "ref2va",
+      shots: [{ description: "A lone figure walks.", startMs: 0, },],
+    },);
+
+    expect(result,).toEqual({
+      ok: true,
+      prompt: [
+        "subject_definitions:\nN/A",
+        "summary:\nA lone figure walks.",
+        "retention_analysis:\nN/A",
+        "detailed_description:\n[Shot 1] A lone figure walks.",
+        "overall_soundscape:\nN/A",
+        "non_diegetic_music:\nN/A",
+      ].join("\n\n",),
+    },);
+
+    if (result.ok) {
+      expect(validateMinimaxPrompt(result.prompt, "ref2va",).ok,).toBe(true,);
+    }
+  });
+
+  it("clamps non-positive and non-finite cut offsets to 00:00.000", () => {
+    const cutLine = (startMs: number,) => {
+      const result = assembleMinimaxPrompt({
+        mode: "fl2va",
+        shots: [{ description: "Opening.", startMs: 0, }, { description: "Cut.", startMs, },],
+      },);
+
+      return result.ok ? result.prompt.split("\n",).find((line,) => line.startsWith("[Shot 2]",)) : null;
+    };
+
+    expect(cutLine(-5,),).toBe("[Shot 2] At 00:00.000 — Cut.",);
+    expect(cutLine(Number.NaN,),).toBe("[Shot 2] At 00:00.000 — Cut.",);
+    expect(cutLine(59_999,),).toBe("[Shot 2] At 00:59.999 — Cut.",);
+    expect(cutLine(60_000,),).toBe("[Shot 2] At 01:00.000 — Cut.",);
+  });
+
+  it("reports shot_order when cut times are not strictly increasing", () => {
+    const result = assembleMinimaxPrompt({
+      mode: "fl2va",
+      shots: [
+        { description: "One.", startMs: 0, },
+        { description: "Two.", startMs: 5_000, },
+        { description: "Three.", startMs: 2_000, },
+      ],
+    },);
+
+    expect(result,).toEqual({ ok: false, missing: ["shot_order",], },);
+  });
+
+  it("reports shot_1 when no shots are supplied", () => {
+    expect(assembleMinimaxPrompt({ mode: "fl2va", shots: [], },),).toEqual({
+      ok: false,
+      missing: ["shot_1",],
+    },);
   });
 });

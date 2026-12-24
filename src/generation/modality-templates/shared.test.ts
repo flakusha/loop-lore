@@ -6,7 +6,12 @@
  * profile matching precedence and `{{variable}}` substitution.
  */
 import { describe, expect, test, } from "bun:test";
-import { matchModalityProfile, resolveModalityTemplate, } from "./shared";
+import {
+  detailVerbosity,
+  matchModalityProfile,
+  pickModalityTemplate,
+  resolveModalityTemplate,
+} from "./shared";
 
 interface FakeProfile {
   id: string;
@@ -46,6 +51,74 @@ describe("matchModalityProfile", () => {
   test("no options resolves the default profile", () => {
     expect(matchModalityProfile(REGISTRY, {},).id,).toBe("beta",);
   });
+
+  test("tie between two matching patterns resolves to the first rule", () => {
+    const registry = {
+      ...REGISTRY,
+      modelMatching: [
+        { pattern: "model", profileId: "alpha", },
+        { pattern: "special", profileId: "beta", },
+      ],
+    };
+
+    expect(matchModalityProfile(registry, { modelName: "special-model", },).id,).toBe("alpha",);
+  });
+
+  test("empty modelMatching list falls through to the default profile", () => {
+    const registry = { ...REGISTRY, modelMatching: [], };
+    expect(matchModalityProfile(registry, { modelName: "first-model", },).id,).toBe("beta",);
+  });
+});
+
+type DetailLevel = "instant" | "balanced" | "detailed";
+
+const TEMPLATES: Record<DetailLevel, string> = {
+  instant: "short body",
+  balanced: "balanced body",
+  detailed: "detailed body",
+};
+
+describe("pickModalityTemplate", () => {
+  test.each([
+    ["instant", "short body",],
+    ["balanced", "balanced body",],
+    ["detailed", "detailed body",],
+  ],)("picks the requested %s body", (detail, expected,) => {
+    expect(pickModalityTemplate(TEMPLATES, detail,),).toBe(expected,);
+  },);
+
+  test("unknown detail level falls back to the balanced body", () => {
+    expect(pickModalityTemplate(TEMPLATES, "ultra" as DetailLevel,),).toBe("balanced body",);
+  });
+
+  test("absent requested body falls back to balanced; empty string is kept", () => {
+    const partial = { balanced: "balanced body", } as Record<DetailLevel, string>;
+    expect(pickModalityTemplate(partial, "detailed",),).toBe("balanced body",);
+    expect(pickModalityTemplate({ ...TEMPLATES, detailed: "", }, "detailed",),).toBe("",);
+  });
+
+  test("explicit override wins, including an empty override", () => {
+    expect(pickModalityTemplate(TEMPLATES, "instant", "override body",),).toBe("override body",);
+    expect(pickModalityTemplate(TEMPLATES, "instant", "",),).toBe("",);
+  });
+
+  test("missing requested and balanced bodies return undefined", () => {
+    const empty = {} as Record<DetailLevel, string>;
+    expect(pickModalityTemplate(empty, "detailed",),).toBeUndefined();
+  });
+});
+
+describe("detailVerbosity", () => {
+  test.each([
+    ["instant", "short",],
+    ["balanced", "concise",],
+    ["detailed", "detailed",],
+    ["", "detailed",],
+    ["ultra", "detailed",],
+    ["Instant", "detailed",],
+  ],)("maps %s to %s", (detail, expected,) => {
+    expect(detailVerbosity(detail,),).toBe(expected,);
+  },);
 });
 
 describe("resolveModalityTemplate", () => {
