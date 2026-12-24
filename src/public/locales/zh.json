@@ -2050,7 +2050,39 @@
     "exportRenpy": "将所选导出到 Ren'Py",
     "filterByType": "按类型筛选",
     "filterByStatus": "按状态筛选",
-    "sortChats": "排序聊天"
+    "sortChats": "排序聊天",
+    "allStatus": "全部状态",
+    "sortRecent": "最近",
+    "sortName": "名称",
+    "sortUnread": "未读",
+    "sortPinnedFirst": "置顶优先",
+    "minMessages": "最小消息数",
+    "maxMessages": "最大消息数",
+    "updatedSince": "更新时间自",
+    "selectChatItem": "选择聊天",
+    "browseVariants": "浏览变体",
+    "forwardMessage": "转发消息",
+    "summarizeMessage": "总结消息",
+    "pinMessage": "置顶消息",
+    "flagMessage": "举报消息",
+    "flagContent": "举报内容",
+    "notificationList": "通知列表",
+    "moreActions": "更多操作",
+    "splitReuniteParty": "拆分 / 重新合并队伍",
+    "mobileComposer": "移动端消息编辑器",
+    "clearSearch": "清除搜索",
+    "matches": "处匹配",
+    "memoryType": "记忆类型",
+    "uploading": "上传中…",
+    "imagePromptThisMessage": "此消息",
+    "imagePromptLastMessages": "最近消息",
+    "imagePromptCharacter": "角色",
+    "imagePromptLabel": "图像提示词",
+    "imagePromptGenerate": "生成",
+    "initImage": "初始图像（img2img）",
+    "clearInitImage": "清除初始图像",
+    "statusActive": "活跃",
+    "statusArchived": "已归档"
   },
   "personas": {
     "title": "Personas",
@@ -2162,7 +2194,10 @@
     "lookupTurn": "Lookup",
     "noTurnSelected": "No turn selected.",
     "toggleGmAssistant": "切换 GM 与助手面板",
-    "toggleAssistantPanel": "切换助手面板"
+    "toggleAssistantPanel": "切换助手面板",
+    "toggleQuestLog": "切换任务日志",
+    "toggleParticipantPanel": "切换参与者面板",
+    "closeGmAssistant": "关闭 GM 与助手面板"
   },
   "crypto": {
     "encryptionNotConfigured": "Encryption not configured",
@@ -3510,6 +3545,14 @@
     "paused": "Generation is paused by the operator - try again later.",
     "filterPlaceholder": "Filter turns…"
   },
+
+  "emojiPicker": {
+    "insert": "插入表情符号",
+    "title": "表情符号选择器",
+    "search": "搜索表情符号",
+    "choices": "表情符号选项",
+    "suggestions": "表情符号建议"
+  },
   "gameCanvas": {
     "analysis": "Moved: {moved} · Added: {added} · Removed: {removed}",
     "kindCoords": " — {kind} ({x}, {y})",
@@ -3517,7 +3560,8 @@
     "refresh": "Refresh",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
-    "zoomReset": "Reset zoom"
+    "zoomReset": "Reset zoom",
+    "gridAria": "游戏状态网格。左右箭头在棋子之间移动；回车或空格选择当前棋子；加号和减号缩放，0 重置缩放。"
   },
   "vn": {
     "customAction": "Custom action",

@@ -9,10 +9,10 @@
   x-trap="_variantsOpen"
   data-testid="variants-modal"
 >
-  <div class="modal-panel" role="dialog" aria-modal="true" aria-label="Browse variants">
+  <div class="modal-panel" role="dialog" aria-modal="true" :aria-label="t('chats.browseVariants')">
     <div class="modal-header">
       <h3>Variants</h3>
-      <button class="btn-icon btn-xs" @click="closeVariants()" aria-label="Close">✕</button>
+      <button class="btn-icon btn-xs" @click="closeVariants()" :aria-label="t('common.close')">✕</button>
     </div>
     <div class="modal-body">
       <div x-show="_variantsLoading">Loading…</div>

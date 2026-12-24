@@ -2050,7 +2050,39 @@
     "exportRenpy": "تصدير المحدد إلى Ren'Py",
     "filterByType": "تصفية حسب النوع",
     "filterByStatus": "تصفية حسب الحالة",
-    "sortChats": "ترتيب المحادثات"
+    "sortChats": "ترتيب المحادثات",
+    "allStatus": "كل الحالات",
+    "sortRecent": "الأحدث",
+    "sortName": "الاسم",
+    "sortUnread": "غير مقروءة",
+    "sortPinnedFirst": "المثبتة أولاً",
+    "minMessages": "الحد الأدنى لعدد الرسائل",
+    "maxMessages": "الحد الأقصى لعدد الرسائل",
+    "updatedSince": "محدَّث منذ",
+    "selectChatItem": "اختر المحادثة",
+    "browseVariants": "استعراض البدائل",
+    "forwardMessage": "إعادة توجيه الرسالة",
+    "summarizeMessage": "تلخيص الرسالة",
+    "pinMessage": "تثبيت الرسالة",
+    "flagMessage": "الإبلاغ عن الرسالة",
+    "flagContent": "الإبلاغ عن المحتوى",
+    "notificationList": "قائمة الإشعارات",
+    "moreActions": "إجراءات إضافية",
+    "splitReuniteParty": "تقسيم / إعادة جمع المجموعة",
+    "mobileComposer": "محرر الرسائل للجوال",
+    "clearSearch": "مسح البحث",
+    "matches": "تطابقات",
+    "memoryType": "نوع الذاكرة",
+    "uploading": "جارٍ الرفع…",
+    "imagePromptThisMessage": "هذه الرسالة",
+    "imagePromptLastMessages": "الرسائل الأخيرة",
+    "imagePromptCharacter": "الشخصية",
+    "imagePromptLabel": "موجه الصورة",
+    "imagePromptGenerate": "توليد",
+    "initImage": "الصورة الأولية (img2img)",
+    "clearInitImage": "مسح الصورة الأولية",
+    "statusActive": "نشطة",
+    "statusArchived": "مؤرشفة"
   },
   "personas": {
     "title": "Personas",
@@ -2162,7 +2194,10 @@
     "lookupTurn": "Lookup",
     "noTurnSelected": "No turn selected.",
     "toggleGmAssistant": "تبديل لوحة مدير اللعبة والمساعد",
-    "toggleAssistantPanel": "تبديل لوحة المساعد"
+    "toggleAssistantPanel": "تبديل لوحة المساعد",
+    "toggleQuestLog": "تبديل سجل المهام",
+    "toggleParticipantPanel": "تبديل لوحة المشاركين",
+    "closeGmAssistant": "إغلاق لوحة GM والمساعد"
   },
   "crypto": {
     "encryptionNotConfigured": "Encryption not configured",
@@ -3510,6 +3545,14 @@
     "paused": "Generation is paused by the operator - try again later.",
     "filterPlaceholder": "Filter turns…"
   },
+
+  "emojiPicker": {
+    "insert": "إدراج إيموجي",
+    "title": "منتقي الإيموجي",
+    "search": "البحث عن إيموجي",
+    "choices": "خيارات الإيموجي",
+    "suggestions": "اقتراحات الإيموجي"
+  },
   "gameCanvas": {
     "analysis": "Moved: {moved} · Added: {added} · Removed: {removed}",
     "kindCoords": " — {kind} ({x}, {y})",
@@ -3517,7 +3560,8 @@
     "refresh": "Refresh",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
-    "zoomReset": "Reset zoom"
+    "zoomReset": "Reset zoom",
+    "gridAria": "شبكة حالة اللعبة. السهم الأيسر أو الأيمن ينتقل بين الرموز؛ Enter أو المسطرة يحدد الرمز الحالي؛ زائد وناقص للتكبير، 0 يعيد الضبط."
   },
   "vn": {
     "customAction": "Custom action",

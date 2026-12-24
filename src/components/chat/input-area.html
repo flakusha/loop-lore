@@ -129,8 +129,8 @@
       <button
         type="button"
         class="btn btn-ghost"
-        title="Insert emoji"
-        aria-label="Insert emoji"
+        :title="t('emojiPicker.insert')"
+        :aria-label="t('emojiPicker.insert')"
         :disabled="!activeChat"
         @click.prevent.stop="toggleEmojiPicker()"
         data-testid="emoji-picker-button"
@@ -140,7 +140,7 @@
           class="emoji-picker-panel"
           role="dialog"
           aria-modal="true"
-          aria-label="Emoji picker"
+          :aria-label="t('emojiPicker.title')"
           x-trap-return="[data-testid='emoji-picker-button']"
           x-trap="_emojiPickerOpen"
           @click.outside="closeEmojiPicker()"
@@ -151,15 +151,15 @@
             type="text"
             x-model="_emojiPickerQuery"
             @input="filterEmojiPicker()"
-            placeholder="Search emoji"
-            aria-label="Search emoji"
+            :placeholder="t('emojiPicker.search')"
+            :aria-label="t('emojiPicker.search')"
             @keydown.enter.prevent="insertEmojiAtIndex(_emojiPickerActiveIndex)"
             @keydown.escape="$event.stopPropagation(); closeEmojiPicker()"
             @keydown.arrow-down.prevent="moveEmojiPickerSelection(1)"
             @keydown.arrow-up.prevent="moveEmojiPickerSelection(-1)"
             data-testid="emoji-picker-search"
           />
-          <div class="emoji-picker-grid" role="listbox" aria-label="Emoji choices">
+          <div class="emoji-picker-grid" role="listbox" :aria-label="t('emojiPicker.choices')">
             <template x-for="(emo, emoIdx) in _emojiPickerResults" :key="emo.name">
               <button
                 type="button"
@@ -250,7 +250,7 @@
         x-transition:enter-end="opacity-100 transform translate-y-0"
         class="slash-autocomplete emoji-autocomplete"
         role="listbox"
-        aria-label="Emoji suggestions"
+        :aria-label="t('emojiPicker.suggestions')"
         :aria-activedescendant="_showEmojiPopover ? 'emoji-option-' + _emojiActiveIndex : null"
         @click.outside="hideEmojiPopover()"
         data-testid="emoji-autocomplete"

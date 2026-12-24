@@ -2042,7 +2042,39 @@
     "exportRenpy": "Export selected to Ren'Py",
     "filterByType": "Filter by type",
     "filterByStatus": "Filter by status",
-    "sortChats": "Sort chats"
+    "sortChats": "Sort chats",
+    "allStatus": "All status",
+    "sortRecent": "Recent",
+    "sortName": "Name",
+    "sortUnread": "Unread",
+    "sortPinnedFirst": "Pinned first",
+    "minMessages": "Minimum message count",
+    "maxMessages": "Maximum message count",
+    "updatedSince": "Updated since",
+    "selectChatItem": "Select chat",
+    "browseVariants": "Browse variants",
+    "forwardMessage": "Forward message",
+    "summarizeMessage": "Summarize message",
+    "pinMessage": "Pin message",
+    "flagMessage": "Flag message",
+    "flagContent": "Flag content",
+    "notificationList": "Notification list",
+    "moreActions": "More actions",
+    "splitReuniteParty": "Split / reunite party",
+    "mobileComposer": "Mobile message composer",
+    "clearSearch": "Clear search",
+    "matches": "matches",
+    "memoryType": "Memory type",
+    "uploading": "Uploading…",
+    "imagePromptThisMessage": "This message",
+    "imagePromptLastMessages": "Last messages",
+    "imagePromptCharacter": "Character",
+    "imagePromptLabel": "Image prompt",
+    "imagePromptGenerate": "Generate",
+    "initImage": "Init image (img2img)",
+    "clearInitImage": "Clear init image",
+    "statusActive": "Active",
+    "statusArchived": "Archived"
   },
   "participants": {
     "title": "Participants",
@@ -2181,7 +2213,10 @@
     "noToolCalls": "No tool calls yet",
     "assistant": "Assistant",
     "toggleGmAssistant": "Toggle GM & Assistant Panel",
-    "toggleAssistantPanel": "Toggle Assistant Panel"
+    "toggleAssistantPanel": "Toggle Assistant Panel",
+    "toggleQuestLog": "Toggle Quest Log",
+    "toggleParticipantPanel": "Toggle Participant Panel",
+    "closeGmAssistant": "Close GM & Assistant Panel"
   },
   "crypto": {
     "encryptionNotConfigured": "Encryption not configured",
@@ -2245,6 +2280,14 @@
     "revoke": "Revoke",
     "expires": "Expires"
   },
+
+  "emojiPicker": {
+    "insert": "Insert emoji",
+    "title": "Emoji picker",
+    "search": "Search emoji",
+    "choices": "Emoji choices",
+    "suggestions": "Emoji suggestions"
+  },
   "gameCanvas": {
     "analysis": "Moved: {moved} · Added: {added} · Removed: {removed}",
     "kindCoords": " — {kind} ({x}, {y})",
@@ -2252,7 +2295,8 @@
     "refresh": "Refresh",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
-    "zoomReset": "Reset zoom"
+    "zoomReset": "Reset zoom",
+    "gridAria": "Game state grid. Left or Right arrow moves between tokens; Enter or Space selects the current token; plus and minus zoom, 0 resets zoom."
   },
   "mood": {
     "adjustHappiness": "Adjust Happiness",

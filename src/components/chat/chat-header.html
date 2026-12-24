@@ -399,7 +399,7 @@
         @click.outside="open = false"
         @keydown.escape.window="open = false"
         role="region"
-        aria-label="Notification list"
+        :aria-label="t('chats.notificationList')"
         data-testid="notifications-bell-dropdown"
       >
         <div class="notif-header">
@@ -542,8 +542,8 @@
     >
       <button
         class="btn-icon"
-        title="More actions"
-        aria-label="More actions"
+        :title="t('chats.moreActions')"
+        :aria-label="t('chats.moreActions')"
         @click="overflowOpen = !overflowOpen"
         data-testid="chat-overflow-toggle"
       >
@@ -633,8 +633,8 @@
           <!-- Party split / reunite execution (T8 group-chat viewer) -->
           <button
             class="btn-icon"
-            title="Split / reunite party"
-            aria-label="Split / reunite party"
+            :title="t('chats.splitReuniteParty')"
+            :aria-label="t('chats.splitReuniteParty')"
             @click="window.openPartySplit()"
             x-show="$store.ui.hasActiveChat && $store.chat?.currentChat?.type === 'group'"
             data-testid="party-split-toggle"
@@ -658,8 +658,8 @@
             :class="$store.ui.showGmPanel && $store.ui.gmAssistantTab === 'quests' ? 'gm-toggle-active' : ''"
             @click="window.openGmAssistantTab('quests')"
             x-show="$store.ui.hasActiveChat && $store.chat?.currentChat?.mode === 'story'"
-            title="Quest Log"
-            aria-label="Toggle Quest Log"
+            :title="t('story.questLog')"
+            :aria-label="t('story.toggleQuestLog')"
             data-testid="quest-log-toggle"
           >
             📜
@@ -669,8 +669,8 @@
             :class="$store.ui.showGmPanel && $store.ui.gmAssistantTab === 'story' ? 'gm-toggle-active' : ''"
             @click="window.openGmAssistantTab('story')"
             x-show="$store.ui.hasActiveChat && $store.chat?.currentChat?.type === 'group'"
-            title="Participants"
-            aria-label="Toggle Participant Panel"
+            :title="t('story.participants')"
+            :aria-label="t('story.toggleParticipantPanel')"
             data-testid="participant-toggle"
           >
             👥

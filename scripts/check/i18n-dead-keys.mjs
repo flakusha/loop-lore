@@ -93,11 +93,22 @@ export function extractStringLiterals(text,) {
   let m;
   while ((m = quoted.exec(text,)) !== null) {
     out.add(m[2],);
+    // Template attributes wrap inner quoted literals (x-text="... t('key')"),
+    // so scan the captured body one level deeper.
+    for (const inner of extractStringLiterals(m[2],)) {
+      out.add(inner,);
+    }
   }
   // backtick literals with no interpolation
   const backtick = /`((?:\\.|[^`$])*)`/g;
   while ((m = backtick.exec(text,)) !== null) {
     out.add(m[1],);
+  }
+  // t('ns.key') / t("ns.key") calls: robust against quote-pairing drift in
+  // template prose (apostrophes) that desyncs the plain literal scanner.
+  const tcall = /\bt\(\s*(['"])([\w.-]+)\1\s*[,)]/g;
+  while ((m = tcall.exec(text,)) !== null) {
+    out.add(m[2],);
   }
   return out;
 }

@@ -8,7 +8,7 @@
   data-testid="init-image-attachment"
 >
   <label class="init-image-label">
-    <span>Init image (img2img)</span>
+    <span x-text="t('chats.initImage')"></span>
     <input
       type="file"
       accept="image/*"
@@ -24,7 +24,7 @@
         type="button"
         data-testid="init-image-clear"
         @click="clearInitImage()"
-        aria-label="Clear init image"
+        :aria-label="t('chats.clearInitImage')"
       >
         ✕
       </button>
@@ -32,7 +32,7 @@
   </template>
 
   <template x-if="_initImage?.uploading">
-    <span class="init-image-uploading" data-testid="init-image-uploading">Uploading…</span>
+    <span class="init-image-uploading" data-testid="init-image-uploading" x-text="t('chats.uploading')"></span>
   </template>
 
   <template x-if="_initImage?.error">

@@ -17,7 +17,7 @@
   :aria-label="t('chat.characterInfo')"
   data-testid="character-info-panel"
 >
-  <button class="btn-icon" @click="$store.ui.showCharacterInfo = false" title="Close" aria-label="Close">&times;</button>
+  <button class="btn-icon" @click="$store.ui.showCharacterInfo = false" :title="t('common.close')" :aria-label="t('common.close')">&times;</button>
   <div class="panel-content">
     <div class="nav-section-title">{{{t("chat.characterInfo")}}}</div>
     <template x-if="currentCharacter">

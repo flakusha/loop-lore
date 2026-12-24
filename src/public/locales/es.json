@@ -2050,7 +2050,39 @@
     "exportRenpy": "Exportar la selección a Ren'Py",
     "filterByType": "Filtrar por tipo",
     "filterByStatus": "Filtrar por estado",
-    "sortChats": "Ordenar chats"
+    "sortChats": "Ordenar chats",
+    "allStatus": "Todos los estados",
+    "sortRecent": "Recientes",
+    "sortName": "Nombre",
+    "sortUnread": "No leídos",
+    "sortPinnedFirst": "Fijados primero",
+    "minMessages": "Número mínimo de mensajes",
+    "maxMessages": "Número máximo de mensajes",
+    "updatedSince": "Actualizado desde",
+    "selectChatItem": "Seleccionar chat",
+    "browseVariants": "Explorar variantes",
+    "forwardMessage": "Reenviar mensaje",
+    "summarizeMessage": "Resumir mensaje",
+    "pinMessage": "Fijar mensaje",
+    "flagMessage": "Reportar mensaje",
+    "flagContent": "Reportar contenido",
+    "notificationList": "Lista de notificaciones",
+    "moreActions": "Más acciones",
+    "splitReuniteParty": "Dividir / reunir el grupo",
+    "mobileComposer": "Redactor de mensajes móvil",
+    "clearSearch": "Borrar búsqueda",
+    "matches": "coincidencias",
+    "memoryType": "Tipo de memoria",
+    "uploading": "Subiendo…",
+    "imagePromptThisMessage": "Este mensaje",
+    "imagePromptLastMessages": "Últimos mensajes",
+    "imagePromptCharacter": "Personaje",
+    "imagePromptLabel": "Prompt de imagen",
+    "imagePromptGenerate": "Generar",
+    "initImage": "Imagen inicial (img2img)",
+    "clearInitImage": "Quitar imagen inicial",
+    "statusActive": "Activo",
+    "statusArchived": "Archivados"
   },
   "personas": {
     "title": "Personas",
@@ -2162,7 +2194,10 @@
     "lookupTurn": "Lookup",
     "noTurnSelected": "No turn selected.",
     "toggleGmAssistant": "Alternar panel de GM y asistente",
-    "toggleAssistantPanel": "Alternar panel de asistente"
+    "toggleAssistantPanel": "Alternar panel de asistente",
+    "toggleQuestLog": "Alternar registro de misiones",
+    "toggleParticipantPanel": "Alternar panel de participantes",
+    "closeGmAssistant": "Cerrar panel de GM y asistente"
   },
   "crypto": {
     "encryptionNotConfigured": "Encryption not configured",
@@ -3510,6 +3545,14 @@
     "paused": "Generation is paused by the operator - try again later.",
     "filterPlaceholder": "Filter turns…"
   },
+
+  "emojiPicker": {
+    "insert": "Insertar emoji",
+    "title": "Selector de emojis",
+    "search": "Buscar emojis",
+    "choices": "Opciones de emojis",
+    "suggestions": "Sugerencias de emojis"
+  },
   "gameCanvas": {
     "analysis": "Moved: {moved} · Added: {added} · Removed: {removed}",
     "kindCoords": " — {kind} ({x}, {y})",
@@ -3517,7 +3560,8 @@
     "refresh": "Refresh",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
-    "zoomReset": "Reset zoom"
+    "zoomReset": "Reset zoom",
+    "gridAria": "Cuadrícula del estado del juego. Las flechas izquierda o derecha se mueven entre fichas; Entrar o Espacio selecciona la ficha actual; más y menos hacen zoom, 0 restablece el zoom."
   },
   "vn": {
     "customAction": "Custom action",

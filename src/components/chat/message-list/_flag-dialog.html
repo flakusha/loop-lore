@@ -9,10 +9,10 @@
   x-trap="_flagDialog.open"
   data-testid="flag-dialog"
 >
-  <div class="modal-panel" role="dialog" aria-modal="true" aria-label="Flag content">
+  <div class="modal-panel" role="dialog" aria-modal="true" :aria-label="t('chats.flagContent')">
     <div class="modal-header">
       <h3>{{{t("chats.flagTitle")}}}</h3>
-      <button class="btn-icon btn-xs" @click="closeFlagDialog()" aria-label="Close">✕</button>
+      <button class="btn-icon btn-xs" @click="closeFlagDialog()" :aria-label="t('common.close')">✕</button>
     </div>
     <div class="modal-body">
       <p class="modal-hint">{{{t("chats.flagHint")}}}</p>

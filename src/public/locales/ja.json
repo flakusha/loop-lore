@@ -2050,7 +2050,39 @@
     "exportRenpy": "選択をRen'Pyにエクスポート",
     "filterByType": "タイプで絞り込み",
     "filterByStatus": "ステータスで絞り込み",
-    "sortChats": "チャットを並べ替え"
+    "sortChats": "チャットを並べ替え",
+    "allStatus": "すべてのステータス",
+    "sortRecent": "最新",
+    "sortName": "名前",
+    "sortUnread": "未読",
+    "sortPinnedFirst": "ピン留め済みを先頭",
+    "minMessages": "最小メッセージ数",
+    "maxMessages": "最大メッセージ数",
+    "updatedSince": "更新日（以降）",
+    "selectChatItem": "チャットを選択",
+    "browseVariants": "バリアントを表示",
+    "forwardMessage": "メッセージを転送",
+    "summarizeMessage": "メッセージを要約",
+    "pinMessage": "メッセージをピン留め",
+    "flagMessage": "メッセージを通報",
+    "flagContent": "コンテンツを通報",
+    "notificationList": "通知リスト",
+    "moreActions": "その他の操作",
+    "splitReuniteParty": "パーティを分割 / 再結合",
+    "mobileComposer": "モバイルメッセージ入力",
+    "clearSearch": "検索をクリア",
+    "matches": "件一致",
+    "memoryType": "メモリタイプ",
+    "uploading": "アップロード中…",
+    "imagePromptThisMessage": "このメッセージ",
+    "imagePromptLastMessages": "最近のメッセージ",
+    "imagePromptCharacter": "キャラクター",
+    "imagePromptLabel": "画像プロンプト",
+    "imagePromptGenerate": "生成",
+    "initImage": "初期画像（img2img）",
+    "clearInitImage": "初期画像を解除",
+    "statusActive": "アクティブ",
+    "statusArchived": "アーカイブ済み"
   },
   "personas": {
     "title": "Personas",
@@ -2162,7 +2194,10 @@
     "lookupTurn": "Lookup",
     "noTurnSelected": "No turn selected.",
     "toggleGmAssistant": "GM・アシスタントパネルの切り替え",
-    "toggleAssistantPanel": "アシスタントパネルの切り替え"
+    "toggleAssistantPanel": "アシスタントパネルの切り替え",
+    "toggleQuestLog": "クエストログの切り替え",
+    "toggleParticipantPanel": "参加者パネルの切り替え",
+    "closeGmAssistant": "GM・アシスタントパネルを閉じる"
   },
   "crypto": {
     "encryptionNotConfigured": "Encryption not configured",
@@ -3510,6 +3545,14 @@
     "paused": "Generation is paused by the operator - try again later.",
     "filterPlaceholder": "Filter turns…"
   },
+
+  "emojiPicker": {
+    "insert": "絵文字を挿入",
+    "title": "絵文字ピッカー",
+    "search": "絵文字を検索",
+    "choices": "絵文字の選択肢",
+    "suggestions": "絵文字の候補"
+  },
   "gameCanvas": {
     "analysis": "Moved: {moved} · Added: {added} · Removed: {removed}",
     "kindCoords": " — {kind} ({x}, {y})",
@@ -3517,7 +3560,8 @@
     "refresh": "Refresh",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
-    "zoomReset": "Reset zoom"
+    "zoomReset": "Reset zoom",
+    "gridAria": "ゲーム状態グリッド。左右の矢印でトークン間を移動し、Enterまたはスペースで現在のトークンを選択、プラスとマイナスでズーム、0でズームをリセットします。"
   },
   "vn": {
     "customAction": "Custom action",

@@ -2050,7 +2050,39 @@
     "exportRenpy": "Exportar a seleção para Ren'Py",
     "filterByType": "Filtrar por tipo",
     "filterByStatus": "Filtrar por estado",
-    "sortChats": "Ordenar conversas"
+    "sortChats": "Ordenar conversas",
+    "allStatus": "Todos os estados",
+    "sortRecent": "Recentes",
+    "sortName": "Nome",
+    "sortUnread": "Não lidas",
+    "sortPinnedFirst": "Fixados primeiro",
+    "minMessages": "Número mínimo de mensagens",
+    "maxMessages": "Número máximo de mensagens",
+    "updatedSince": "Atualizado desde",
+    "selectChatItem": "Selecionar conversa",
+    "browseVariants": "Navegar variantes",
+    "forwardMessage": "Encaminhar mensagem",
+    "summarizeMessage": "Resumir mensagem",
+    "pinMessage": "Fixar mensagem",
+    "flagMessage": "Denunciar mensagem",
+    "flagContent": "Denunciar conteúdo",
+    "notificationList": "Lista de notificações",
+    "moreActions": "Mais ações",
+    "splitReuniteParty": "Dividir / reunir o grupo",
+    "mobileComposer": "Editor de mensagens móvel",
+    "clearSearch": "Limpar pesquisa",
+    "matches": "correspondências",
+    "memoryType": "Tipo de memória",
+    "uploading": "Enviando…",
+    "imagePromptThisMessage": "Esta mensagem",
+    "imagePromptLastMessages": "Últimas mensagens",
+    "imagePromptCharacter": "Personagem",
+    "imagePromptLabel": "Prompt de imagem",
+    "imagePromptGenerate": "Gerar",
+    "initImage": "Imagem inicial (img2img)",
+    "clearInitImage": "Limpar imagem inicial",
+    "statusActive": "Ativo",
+    "statusArchived": "Arquivadas"
   },
   "personas": {
     "title": "Personas",
@@ -2162,7 +2194,10 @@
     "lookupTurn": "Lookup",
     "noTurnSelected": "No turn selected.",
     "toggleGmAssistant": "Alternar painel de GM e assistente",
-    "toggleAssistantPanel": "Alternar painel de assistente"
+    "toggleAssistantPanel": "Alternar painel de assistente",
+    "toggleQuestLog": "Alternar registro de missões",
+    "toggleParticipantPanel": "Alternar painel de participantes",
+    "closeGmAssistant": "Fechar painel de GM e assistente"
   },
   "crypto": {
     "encryptionNotConfigured": "Encryption not configured",
@@ -3510,6 +3545,14 @@
     "paused": "Generation is paused by the operator - try again later.",
     "filterPlaceholder": "Filter turns…"
   },
+
+  "emojiPicker": {
+    "insert": "Inserir emoji",
+    "title": "Seletor de emojis",
+    "search": "Pesquisar emoji",
+    "choices": "Opções de emojis",
+    "suggestions": "Sugestões de emojis"
+  },
   "gameCanvas": {
     "analysis": "Moved: {moved} · Added: {added} · Removed: {removed}",
     "kindCoords": " — {kind} ({x}, {y})",
@@ -3517,7 +3560,8 @@
     "refresh": "Refresh",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
-    "zoomReset": "Reset zoom"
+    "zoomReset": "Reset zoom",
+    "gridAria": "Grade do estado do jogo. Seta esquerda ou direita move entre peças; Enter ou Espaço seleciona a peça atual; mais e menos dão zoom, 0 redefine o zoom."
   },
   "vn": {
     "customAction": "Custom action",

@@ -47,7 +47,7 @@
   >
     <span
       style="font-size: 12px; color: var(--text-secondary)"
-      x-text="`${selectedChats.length} selected`"
+      x-text="selectedChats.length + ' ' + t('chats.bulkSelected')"
     ></span>
     <button class="btn-xs" @click="batchArchive()" title='{{{t("tooltips.archiveSelected")}}}'>
       📦 {{{t("common.archive")}}}
@@ -80,9 +80,9 @@
       @change="applyChatFilters()"
       aria-label='{{{t("chats.filterByType")}}}'
     >
-      <option value="all">All types</option>
-      <option value="direct">Direct</option>
-      <option value="group">Group</option>
+      <option value="all" x-text="t('chats.allTypes')"></option>
+      <option value="direct" x-text="t('chats.direct')"></option>
+      <option value="group" x-text="t('chats.group')"></option>
     </select>
     <select
       class="form-input"
@@ -91,9 +91,9 @@
       @change="applyChatFilters()"
       aria-label='{{{t("chats.filterByStatus")}}}'
     >
-      <option value="all">All status</option>
-      <option value="active">Active</option>
-      <option value="archived">Archived</option>
+      <option value="all" x-text="t('chats.allStatus')"></option>
+      <option value="active" x-text="t('chats.statusActive')"></option>
+      <option value="archived" x-text="t('chats.statusArchived')"></option>
     </select>
     <select
       class="form-input"
@@ -102,10 +102,10 @@
       @change="applyChatFilters()"
       aria-label='{{{t("chats.sortChats")}}}'
     >
-      <option value="recent">Recent</option>
-      <option value="name">Name</option>
-      <option value="unread">Unread</option>
-      <option value="pinned-first">Pinned first</option>
+      <option value="recent" x-text="t('chats.sortRecent')"></option>
+      <option value="name" x-text="t('chats.sortName')"></option>
+      <option value="unread" x-text="t('chats.sortUnread')"></option>
+      <option value="pinned-first" x-text="t('chats.sortPinnedFirst')"></option>
     </select>
     <select
       class="form-input"
@@ -114,7 +114,7 @@
       @change="applyChatFilters()"
       aria-label="Filter by world"
     >
-      <option value="">All worlds</option>
+      <option value="" x-text="t('chats.allWorlds')"></option>
       <template x-for="w in _worlds" :key="w.id">
         <option :value="w.id" x-text="w.name"></option>
       </template>
@@ -127,7 +127,7 @@
       placeholder="Min msgs"
       x-model="_chatMinMessages"
       @change="applyChatFilters()"
-      aria-label="Minimum message count"
+      :aria-label="t('chats.minMessages')"
     />
     <input
       class="form-input"
@@ -137,7 +137,7 @@
       placeholder="Max msgs"
       x-model="_chatMaxMessages"
       @change="applyChatFilters()"
-      aria-label="Maximum message count"
+      :aria-label="t('chats.maxMessages')"
     />
     <input
       class="form-input"
@@ -145,7 +145,7 @@
       type="date"
       x-model="_chatUpdatedSince"
       @change="applyChatFilters()"
-      aria-label="Updated since"
+      :aria-label="t('chats.updatedSince')"
     />
   </div>
   <!-- Active filters as removable chips (TASK-chat-room-filters) -->
@@ -206,8 +206,8 @@
             <span class="nav-item-actions">
               <button
                 class="btn-icon btn-xs"
-                title="Rename"
-                aria-label="Rename"
+                :title="t('chats.rename')"
+                :aria-label="t('chats.rename')"
                 @click.prevent="renameChat(result.chatId)"
               >
                 ✏️
@@ -307,7 +307,7 @@
               :checked="selectedChats.includes(chat.id)"
               @change="toggleChatSelection(chat.id)"
               style="margin: 0 0 0 var(--space-2); flex-shrink: 0"
-              aria-label="Select chat"
+              :aria-label="t('chats.selectChatItem')"
             />
             <a
               class="nav-item"
@@ -321,8 +321,8 @@
             <span class="nav-item-actions">
               <button
                 class="btn-icon btn-xs"
-                :title="chat.isPinned === 'pinned' ? 'Unpin' : 'Pin'"
-                :aria-label="chat.isPinned === 'pinned' ? 'Unpin' : 'Pin'"
+                :title="chat.isPinned === 'pinned' ? t('chats.unpin') : t('chats.pin')"
+                :aria-label="chat.isPinned === 'pinned' ? t('chats.unpin') : t('chats.pin')"
                 @click.prevent="toggleChatPin(chat.id)"
                 :style="chat.isPinned === 'pinned' ? 'color:var(--accent-yellow)' : ''"
                 x-text="chat.isPinned === 'pinned' ? '★' : '☆'"
@@ -337,13 +337,18 @@
               >
                 ↩
               </button>
-              <button class="btn-icon btn-xs" title="Rename" aria-label="Rename" @click.prevent="renameChat(chat.id)">
+              <button
+                class="btn-icon btn-xs"
+                :title="t('chats.rename')"
+                :aria-label="t('chats.rename')"
+                @click.prevent="renameChat(chat.id)"
+              >
                 ✏️
               </button>
               <button
                 class="btn-icon btn-xs"
-                title="Delete"
-                aria-label="Delete"
+                :title="t('tooltips.delete')"
+                :aria-label="t('tooltips.delete')"
                 @click.prevent="deleteChat(chat.id, $event)"
               >
                 🗑

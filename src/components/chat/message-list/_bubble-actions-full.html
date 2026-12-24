@@ -93,8 +93,8 @@
     <button
       class="btn-icon-action"
       @click="openVariants(msg.id)"
-      title="Browse variants"
-      aria-label="Browse variants"
+      x-bind:title="t('chats.browseVariants')"
+      x-bind:aria-label="t('chats.browseVariants')"
       data-testid="browse-variants"
     >
       ⋯
@@ -170,7 +170,7 @@
     class="btn-icon-action"
     @click="forwardMessage(msg.id)"
     x-bind:title="t('chats.forward')"
-    aria-label="Forward message"
+    x-bind:aria-label="t('chats.forwardMessage')"
   >
     ➦
   </button>
@@ -178,15 +178,15 @@
     class="btn-icon-action"
     @click="runMessageAiAction(msg.id, 'summarize')"
     x-bind:title="t('chats.aiSummarize')"
-    aria-label="Summarize message"
+    x-bind:aria-label="t('chats.summarizeMessage')"
   >
     📝
   </button>
   <button
     class="btn-icon-action"
     @click="pinMessage(msg.id)"
-    title="Pin message"
-    aria-label="Pin message"
+    x-bind:title="t('chats.pinMessage')"
+    x-bind:aria-label="t('chats.pinMessage')"
   >
     📌
   </button>
@@ -194,7 +194,7 @@
     class="btn-icon-action"
     @click="openFlagDialog('message', msg.id, activeChat)"
     x-bind:title="t('chats.flag')"
-    aria-label="Flag message"
+    x-bind:aria-label="t('chats.flagMessage')"
     data-testid="flag-message"
   >
     🚩

@@ -2050,7 +2050,39 @@
     "exportRenpy": "선택 항목을 Ren'Py로 내보내기",
     "filterByType": "유형별 필터",
     "filterByStatus": "상태별 필터",
-    "sortChats": "채팅 정렬"
+    "sortChats": "채팅 정렬",
+    "allStatus": "모든 상태",
+    "sortRecent": "최근",
+    "sortName": "이름",
+    "sortUnread": "읽지 않음",
+    "sortPinnedFirst": "고정 항목 먼저",
+    "minMessages": "최소 메시지 수",
+    "maxMessages": "최대 메시지 수",
+    "updatedSince": "이후 업데이트",
+    "selectChatItem": "채팅 선택",
+    "browseVariants": "변형 탐색",
+    "forwardMessage": "메시지 전달",
+    "summarizeMessage": "메시지 요약",
+    "pinMessage": "메시지 고정",
+    "flagMessage": "메시지 신고",
+    "flagContent": "콘텐츠 신고",
+    "notificationList": "알림 목록",
+    "moreActions": "더 많은 작업",
+    "splitReuniteParty": "파티 분할 / 재결합",
+    "mobileComposer": "모바일 메시지 작성기",
+    "clearSearch": "검색 지우기",
+    "matches": "개 일치",
+    "memoryType": "메모리 유형",
+    "uploading": "업로드 중…",
+    "imagePromptThisMessage": "이 메시지",
+    "imagePromptLastMessages": "최근 메시지",
+    "imagePromptCharacter": "캐릭터",
+    "imagePromptLabel": "이미지 프롬프트",
+    "imagePromptGenerate": "생성",
+    "initImage": "초기 이미지 (img2img)",
+    "clearInitImage": "초기 이미지 지우기",
+    "statusActive": "활성",
+    "statusArchived": "보관됨"
   },
   "personas": {
     "title": "Personas",
@@ -2162,7 +2194,10 @@
     "lookupTurn": "Lookup",
     "noTurnSelected": "No turn selected.",
     "toggleGmAssistant": "GM 및 어시스턴트 패널 전환",
-    "toggleAssistantPanel": "어시스턴트 패널 전환"
+    "toggleAssistantPanel": "어시스턴트 패널 전환",
+    "toggleQuestLog": "퀘스트 로그 전환",
+    "toggleParticipantPanel": "참가자 패널 전환",
+    "closeGmAssistant": "GM · 어시스턴트 패널 닫기"
   },
   "crypto": {
     "encryptionNotConfigured": "Encryption not configured",
@@ -3510,6 +3545,14 @@
     "paused": "Generation is paused by the operator - try again later.",
     "filterPlaceholder": "Filter turns…"
   },
+
+  "emojiPicker": {
+    "insert": "이모지 삽입",
+    "title": "이모지 선택기",
+    "search": "이모지 검색",
+    "choices": "이모지 선택지",
+    "suggestions": "이모지 추천"
+  },
   "gameCanvas": {
     "analysis": "Moved: {moved} · Added: {added} · Removed: {removed}",
     "kindCoords": " — {kind} ({x}, {y})",
@@ -3517,7 +3560,8 @@
     "refresh": "Refresh",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
-    "zoomReset": "Reset zoom"
+    "zoomReset": "Reset zoom",
+    "gridAria": "게임 상태 그리드. 왼쪽/오른쪽 화살표로 토큰 사이를 이동하고, Enter 또는 스페이스로 현재 토큰을 선택하며, 플러스와 마이너스로 확대/축소, 0으로 초기화합니다."
   },
   "vn": {
     "customAction": "Custom action",

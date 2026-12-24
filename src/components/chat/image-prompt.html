@@ -10,7 +10,7 @@
       @click="applyImagePromptPreset('message')"
       data-testid="image-prompt-preset-message"
     >
-      This message
+      <span x-text="t('chats.imagePromptThisMessage')"></span>
     </button>
     <button
       type="button"
@@ -18,7 +18,7 @@
       @click="applyImagePromptPreset('last')"
       data-testid="image-prompt-preset-last"
     >
-      Last messages
+      <span x-text="t('chats.imagePromptLastMessages')"></span>
     </button>
     <label class="form-label" for="image-prompt-last-n">N</label>
     <input
@@ -37,7 +37,7 @@
       @click="applyImagePromptPreset('character')"
       data-testid="image-prompt-preset-character"
     >
-      Character
+      <span x-text="t('chats.imagePromptCharacter')"></span>
     </button>
     <button
       type="button"
@@ -45,7 +45,7 @@
       @click="applyImagePromptPreset('custom')"
       data-testid="image-prompt-preset-custom"
     >
-      Clear
+      <span x-text="t('common.clear')"></span>
     </button>
   </div>
 
@@ -53,7 +53,7 @@
     class="form-input"
     rows="3"
     maxlength="2000"
-    aria-label="Image prompt"
+    :aria-label="t('chats.imagePromptLabel')"
     x-model="_imagePromptText"
     data-testid="image-prompt-text"
   ></textarea>
@@ -65,7 +65,7 @@
       @click="submitImagePrompt()"
       data-testid="image-prompt-generate"
     >
-      Generate
+      <span x-text="t('chats.imagePromptGenerate')"></span>
     </button>
     <button
       type="button"
@@ -73,7 +73,7 @@
       @click="closeImagePrompt()"
       data-testid="image-prompt-cancel"
     >
-      Cancel
+      <span x-text="t('common.cancel')"></span>
     </button>
   </div>
 </section>

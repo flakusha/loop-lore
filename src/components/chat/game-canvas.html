@@ -98,7 +98,7 @@
       class="game-canvas__canvas"
       tabindex="0"
       role="application"
-      aria-label="Game state grid. Left or Right arrow moves between tokens; Enter or Space selects the current token; plus and minus zoom, 0 resets zoom."
+      :aria-label="t('gameCanvas.gridAria')"
       @click="onCanvasClick($event)"
       @keydown="onCanvasKeydown($event)"
       data-testid="game-canvas-grid"

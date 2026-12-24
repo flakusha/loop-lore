@@ -2050,7 +2050,39 @@
     "exportRenpy": "Auswahl nach Ren'Py exportieren",
     "filterByType": "Nach Typ filtern",
     "filterByStatus": "Nach Status filtern",
-    "sortChats": "Chats sortieren"
+    "sortChats": "Chats sortieren",
+    "allStatus": "Alle Status",
+    "sortRecent": "Neueste",
+    "sortName": "Name",
+    "sortUnread": "Ungelesen",
+    "sortPinnedFirst": "Angepinnet zuerst",
+    "minMessages": "Minimale Nachrichtenzahl",
+    "maxMessages": "Maximale Nachrichtenzahl",
+    "updatedSince": "Aktualisiert seit",
+    "selectChatItem": "Chat auswählen",
+    "browseVariants": "Varianten durchsehen",
+    "forwardMessage": "Nachricht weiterleiten",
+    "summarizeMessage": "Nachricht zusammenfassen",
+    "pinMessage": "Nachricht anpinnen",
+    "flagMessage": "Nachricht melden",
+    "flagContent": "Inhalt melden",
+    "notificationList": "Benachrichtigungsliste",
+    "moreActions": "Weitere Aktionen",
+    "splitReuniteParty": "Gruppe trennen / vereinen",
+    "mobileComposer": "Mobiler Nachrichteneditor",
+    "clearSearch": "Suche löschen",
+    "matches": "Treffer",
+    "memoryType": "Speichertyp",
+    "uploading": "Wird hochgeladen…",
+    "imagePromptThisMessage": "Diese Nachricht",
+    "imagePromptLastMessages": "Letzte Nachrichten",
+    "imagePromptCharacter": "Charakter",
+    "imagePromptLabel": "Bild-Prompt",
+    "imagePromptGenerate": "Generieren",
+    "initImage": "Ausgangsbild (img2img)",
+    "clearInitImage": "Ausgangsbild entfernen",
+    "statusActive": "Aktiv",
+    "statusArchived": "Archiviert"
   },
   "personas": {
     "title": "Personas",
@@ -2162,7 +2194,10 @@
     "lookupTurn": "Lookup",
     "noTurnSelected": "No turn selected.",
     "toggleGmAssistant": "GM- und Assistant-Panel umschalten",
-    "toggleAssistantPanel": "Assistant-Panel umschalten"
+    "toggleAssistantPanel": "Assistant-Panel umschalten",
+    "toggleQuestLog": "Questlog umschalten",
+    "toggleParticipantPanel": "Teilnehmerpanel umschalten",
+    "closeGmAssistant": "GM- & Assistant-Panel schließen"
   },
   "crypto": {
     "encryptionNotConfigured": "Encryption not configured",
@@ -3510,6 +3545,14 @@
     "paused": "Generation is paused by the operator - try again later.",
     "filterPlaceholder": "Filter turns…"
   },
+
+  "emojiPicker": {
+    "insert": "Emoji einfügen",
+    "title": "Emoji-Auswahl",
+    "search": "Emoji suchen",
+    "choices": "Emoji-Auswahlmöglichkeiten",
+    "suggestions": "Emoji-Vorschläge"
+  },
   "gameCanvas": {
     "analysis": "Moved: {moved} · Added: {added} · Removed: {removed}",
     "kindCoords": " — {kind} ({x}, {y})",
@@ -3517,7 +3560,8 @@
     "refresh": "Refresh",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
-    "zoomReset": "Reset zoom"
+    "zoomReset": "Reset zoom",
+    "gridAria": "Spielzustands-Raster. Pfeil links oder rechts bewegt zwischen Token; Enter oder Leertaste wählt das aktuelle Token; Plus und Minus zoomen, 0 setzt den Zoom zurück."
   },
   "vn": {
     "customAction": "Custom action",

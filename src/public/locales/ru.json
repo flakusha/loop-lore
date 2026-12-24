@@ -2050,7 +2050,39 @@
     "exportRenpy": "Экспортировать выбранные в Ren'Py",
     "filterByType": "Фильтровать по типу",
     "filterByStatus": "Фильтровать по статусу",
-    "sortChats": "Сортировать чаты"
+    "sortChats": "Сортировать чаты",
+    "allStatus": "Все статусы",
+    "sortRecent": "Недавние",
+    "sortName": "Имя",
+    "sortUnread": "Непрочитанные",
+    "sortPinnedFirst": "Сначала закреплённые",
+    "minMessages": "Минимальное количество сообщений",
+    "maxMessages": "Максимальное количество сообщений",
+    "updatedSince": "Обновлено начиная с",
+    "selectChatItem": "Выбрать чат",
+    "browseVariants": "Просмотреть варианты",
+    "forwardMessage": "Переслать сообщение",
+    "summarizeMessage": "Суммировать сообщение",
+    "pinMessage": "Закрепить сообщение",
+    "flagMessage": "Пожаловаться на сообщение",
+    "flagContent": "Пожаловаться на контент",
+    "notificationList": "Список уведомлений",
+    "moreActions": "Другие действия",
+    "splitReuniteParty": "Разделить / воссоединить группу",
+    "mobileComposer": "Мобильный редактор сообщений",
+    "clearSearch": "Очистить поиск",
+    "matches": "совпадений",
+    "memoryType": "Тип памяти",
+    "uploading": "Загрузка…",
+    "imagePromptThisMessage": "Это сообщение",
+    "imagePromptLastMessages": "Последние сообщения",
+    "imagePromptCharacter": "Персонаж",
+    "imagePromptLabel": "Промпт изображения",
+    "imagePromptGenerate": "Сгенерировать",
+    "initImage": "Начальное изображение (img2img)",
+    "clearInitImage": "Убрать начальное изображение",
+    "statusActive": "Активные",
+    "statusArchived": "В архиве"
   },
   "personas": {
     "title": "Personas",
@@ -2162,7 +2194,10 @@
     "lookupTurn": "Lookup",
     "noTurnSelected": "No turn selected.",
     "toggleGmAssistant": "Показать/скрыть панель GM и ассистента",
-    "toggleAssistantPanel": "Показать/скрыть панель ассистента"
+    "toggleAssistantPanel": "Показать/скрыть панель ассистента",
+    "toggleQuestLog": "Переключить журнал заданий",
+    "toggleParticipantPanel": "Переключить панель участников",
+    "closeGmAssistant": "Закрыть панель GM и ассистента"
   },
   "crypto": {
     "encryptionNotConfigured": "Encryption not configured",
@@ -3510,6 +3545,14 @@
     "paused": "Generation is paused by the operator - try again later.",
     "filterPlaceholder": "Filter turns…"
   },
+
+  "emojiPicker": {
+    "insert": "Вставить эмодзи",
+    "title": "Выбор эмодзи",
+    "search": "Поиск эмодзи",
+    "choices": "Варианты эмодзи",
+    "suggestions": "Подсказки эмодзи"
+  },
   "gameCanvas": {
     "analysis": "Moved: {moved} · Added: {added} · Removed: {removed}",
     "kindCoords": " — {kind} ({x}, {y})",
@@ -3517,7 +3560,8 @@
     "refresh": "Refresh",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
-    "zoomReset": "Reset zoom"
+    "zoomReset": "Reset zoom",
+    "gridAria": "Сетка состояния игры. Стрелка влево или вправо перемещается между фишками; Enter или пробел выбирает текущую фишку; плюс и минус масштабируют, 0 сбрасывает масштаб."
   },
   "vn": {
     "customAction": "Custom action",
