@@ -250,11 +250,16 @@ describe("chatBackgroundsRoutes", () => {
     );
 
     expect(emptyBody.status,).toBe(400,);
+    const emptyJson = await emptyBody.json();
+    expect(emptyJson.error,).toBe("no fields to update",);
 
-    // Elysia strips unknown keys (additionalProperties: false) before the
-    // handler, so an unknown-only body arrives empty and is rejected by the
-    // route layer with 400 "no fields to update" (same convention as the
-    // settings PATCH key allowlist — 400, never a silent merge).
+    // The parse hook stashes the untouched raw body, so keys outside the
+    // update allowlist are rejected with 400 naming the key (settings PATCH
+    // key-allowlist convention) — even though the body schema mirror strips
+    // them before the handler.
+    const before = await db.selectFrom("chat_backgrounds",).selectAll()
+      .where("id", "=", bgId,).executeTakeFirst();
+
     const unknownField = await app.handle(
       new Request(`http://localhost/api/backgrounds/${bgId}`, {
         method: "PATCH",
@@ -264,6 +269,28 @@ describe("chatBackgroundsRoutes", () => {
     );
 
     expect(unknownField.status,).toBe(400,);
+    const unknownBody = await unknownField.json();
+    expect(unknownBody.error,).toBe("Unknown background keys are not allowed",);
+    expect(unknownBody.details.rejectedKeys,).toEqual(["bogus",],);
+    expect(
+      await db.selectFrom("chat_backgrounds",).selectAll().where("id", "=", bgId,).executeTakeFirst(),
+    ).toEqual(before,);
+
+    // A valid field plus an unknown key is also 400, with the row unchanged.
+    const mixed = await app.handle(
+      new Request(`http://localhost/api/backgrounds/${bgId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ name: "Renamed", sneaky: "x", },),
+      },),
+    );
+
+    expect(mixed.status,).toBe(400,);
+    const mixedBody = await mixed.json();
+    expect(mixedBody.details.rejectedKeys,).toEqual(["sneaky",],);
+    expect(
+      await db.selectFrom("chat_backgrounds",).selectAll().where("id", "=", bgId,).executeTakeFirst(),
+    ).toEqual(before,);
   });
 
   test("set / get / remove background for a chat", async () => {

@@ -12,6 +12,32 @@ import { jsonResponse, requireUserId, } from "../http-utils";
 import { BACKGROUND_TYPES, ChatBackgroundCreateBody, ChatBackgroundUpdateBody, } from "./shared";
 import type { HandlerOpts, } from "./types";
 
+const UPDATE_ALLOWED_KEYS = [
+  "name",
+  "type",
+  "locationId",
+  "worldId",
+  "assetId",
+  "config",
+  "priority",
+] as const;
+
+/**
+ * The 400 envelope for keys outside the update allowlist (settings.ts
+ * convention: name the rejected keys and echo the allowlist).
+ * @param rejectedKeys
+ * @returns Response
+ */
+function updateKeysRejectedResponse(rejectedKeys: string[],): Response {
+  return jsonResponse(
+    {
+      error: "Unknown background keys are not allowed",
+      details: { rejectedKeys, allowedKeys: [...UPDATE_ALLOWED_KEYS,], },
+    },
+    400,
+  );
+}
+
 /**
  * @param opts
  * @param prefix
@@ -101,6 +127,23 @@ export function catalogRoutes(opts: HandlerOpts, prefix = "/api",) {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
+
+          // The body schema mirror strips unknown keys (additionalProperties:
+          // false) before the handler, so `ctx.body` alone would silently
+          // drop them. Re-check the untouched raw body stashed by the parse
+          // hook below and reject keys outside the allowlist with 400
+          // (settings.ts allowlist convention) before any DB write. An
+          // unknown-only body hits this too; `{}` still falls through to the
+          // "no fields to update" 400.
+          const rawBody = (ctx as { rawBody?: unknown }).rawBody;
+          const rejectedKeys = typeof rawBody === "object" && rawBody !== null
+            ? Object.keys(rawBody,).filter(
+              (key,) => !(UPDATE_ALLOWED_KEYS as readonly string[]).includes(key,),
+            ).sort()
+            : [];
+
+          if (rejectedKeys.length > 0) { return updateKeysRejectedResponse(rejectedKeys,); }
+
           const body = ctx.body as {
             name?: string;
             type?: string;
@@ -164,6 +207,14 @@ export function catalogRoutes(opts: HandlerOpts, prefix = "/api",) {
             summary: "Update chat background",
             description: "Update mutable fields of a background asset, including clearing its world or location scope.",
             tags: ["Chats", "Backgrounds",],
+          },
+          // Keep the raw request body: the framework strips unknown keys of
+          // the body schema (dropping them), and the update allowlist has to
+          // be checked against the untouched request (consent.ts precedent).
+          parse: async (parseCtx,) => {
+            const raw = await parseCtx.request.json().catch(() => undefined);
+            Object.assign(parseCtx, { rawBody: raw, },);
+            return raw;
           },
         },
       )
