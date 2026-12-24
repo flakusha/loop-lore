@@ -1429,6 +1429,11 @@
       "saving": "保存中...",
       "save": "保存许可",
       "cancel": "取消",
+      "delete": "删除许可",
+      "deleteConfirm": "移除此世界的许可？该世界将变为无许可状态。",
+      "deleting": "删除中...",
+      "deleteFailed": "删除许可失败。",
+      "deleteNetworkError": "删除许可时发生网络错误。",
       "useFlagsLoadFailed": "加载使用标记失败。当前无法编辑使用标记。",
       "useFlags": {
         "view": "查看/读取",

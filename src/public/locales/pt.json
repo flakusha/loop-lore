@@ -1429,6 +1429,11 @@
       "saving": "Salvando...",
       "save": "Salvar licença",
       "cancel": "Cancelar",
+      "delete": "Excluir licença",
+      "deleteConfirm": "Remover a licença deste mundo? O mundo ficará sem licença.",
+      "deleting": "Excluindo...",
+      "deleteFailed": "Falha ao excluir a licença.",
+      "deleteNetworkError": "Erro de rede ao excluir a licença.",
       "useFlagsLoadFailed": "Falha ao carregar os indicadores de uso. Não é possível editá-los agora.",
       "useFlags": {
         "view": "Visualizar/ler",

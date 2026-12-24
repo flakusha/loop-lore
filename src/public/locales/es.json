@@ -1429,6 +1429,11 @@
       "saving": "Guardando...",
       "save": "Guardar licencia",
       "cancel": "Cancelar",
+      "delete": "Eliminar licencia",
+      "deleteConfirm": "¿Eliminar la licencia de este mundo? El mundo quedará sin licencia.",
+      "deleting": "Eliminando...",
+      "deleteFailed": "No se pudo eliminar la licencia.",
+      "deleteNetworkError": "Error de red al eliminar la licencia.",
       "useFlagsLoadFailed": "No se pudieron cargar los indicadores de uso. Los indicadores de uso no se pueden editar ahora.",
       "useFlags": {
         "view": "Ver/leer",

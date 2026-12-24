@@ -17,8 +17,13 @@ import {
 type ApiOptions = RequestInit & { allowNon2xx?: boolean };
 type StubFetch = (url: string, opts?: ApiOptions,) => Promise<Response>;
 
-const g = globalThis as unknown as { apiFetch?: StubFetch };
+const g = globalThis as unknown as {
+  apiFetch?: StubFetch;
+  confirm?: (message: string,) => boolean;
+};
+
 const originalFetch = g.apiFetch;
+const originalConfirm = g.confirm;
 
 let calls: { url: string; opts?: ApiOptions }[] = [];
 let handler: StubFetch = async () => Response.json({},);
@@ -52,11 +57,13 @@ beforeEach(() => {
     return handler(url, opts,);
   };
 
+  g.confirm = () => true;
   state = worldLicense("w1",);
 },);
 
 afterEach(() => {
   g.apiFetch = originalFetch;
+  g.confirm = originalConfirm;
 },);
 
 test("init loads license and use-flag vocabulary", async () => {
@@ -192,6 +199,10 @@ test("read-only panel blocks opening the editor and sending a PUT", async () => 
   await readOnly.save();
   expect(calls.some((c,) => c.opts?.method === "PUT"),).toBe(false,);
   expect(readOnly.saveError,).toBe(false,);
+
+  await readOnly.removeLicense();
+  expect(calls.some((c,) => c.opts?.method === "DELETE"),).toBe(false,);
+  expect(readOnly.deleteError,).toBe(false,);
 });
 
 test("buildLicensePayload sends exactly one nonempty SPDX id or custom text", () => {
@@ -381,7 +392,84 @@ test("flagLabel falls back to the raw flag when no translation exists", () => {
   expect(state.flagLabel("unmapped_flag",),).toBe("unmapped_flag",);
 });
 
-test("panel wiring is included in world detail and admin worlds detail without delete", () => {
+test("removeLicense confirms, sends DELETE, and refreshes to the unlicensed state", async () => {
+  let confirmed = "";
+  g.confirm = (message,) => {
+    confirmed = message;
+    return true;
+  };
+
+  let licenseGets = 0;
+  let deleteCalls = 0;
+  handler = async (url, opts,) => {
+    if (url.endsWith("/use-flags",)) { return Response.json({ data: ["view",], },); }
+    if (opts?.method === "DELETE") {
+      deleteCalls += 1;
+      return new Response(null, { status: 204, },);
+    }
+
+    licenseGets += 1;
+    return Response.json(licenseGets === 1 ? SPDX_LICENSE : null,);
+  };
+
+  await state.init();
+  state.startEdit();
+  await state.removeLicense();
+
+  expect(confirmed,).toBe(t("worlds.license.deleteConfirm",),);
+  expect(deleteCalls,).toBe(1,);
+  expect(calls.filter((c,) => c.opts?.method === "DELETE"),).toEqual([
+    {
+      url: "/api/v1/worlds/w1/license",
+      opts: { method: "DELETE", headers: { Accept: "application/json", }, allowNon2xx: true, },
+    },
+  ],);
+
+  expect(state.license,).toBeNull();
+  expect(state.editing,).toBe(false,);
+  expect(state.deleting,).toBe(false,);
+  expect(state.deleteError,).toBe(false,);
+  expect(state.deleteMessage,).toBeNull();
+});
+
+test("a declined confirmation sends no DELETE", async () => {
+  g.confirm = () => false;
+  state.license = SPDX_LICENSE;
+
+  await state.removeLicense();
+
+  expect(calls,).toEqual([],);
+  expect(state.license,).toEqual(SPDX_LICENSE,);
+});
+
+test("removeLicense surfaces server errors and tolerates an already-unlicensed 404", async () => {
+  state.license = SPDX_LICENSE;
+
+  handler = async () => Response.json({ error: "Forbidden", }, { status: 403, },);
+  await state.removeLicense();
+  expect(state.deleteError,).toBe(true,);
+  expect(state.deleteMessage,).toBe("Forbidden",);
+  expect(state.license,).toEqual(SPDX_LICENSE,);
+
+  handler = async () => new Response(null, { status: 500, },);
+  await state.removeLicense();
+  expect(state.deleteMessage,).toBe(t("worlds.license.deleteFailed",),);
+
+  handler = async () => new Response(null, { status: 404, },);
+  await state.removeLicense();
+  expect(state.deleteError,).toBe(false,);
+  expect(state.license,).toBeNull();
+
+  handler = async () => {
+    throw new Error("offline",);
+  };
+
+  await state.removeLicense();
+  expect(state.deleteError,).toBe(true,);
+  expect(state.deleteMessage,).toBe(t("worlds.license.deleteNetworkError",),);
+});
+
+test("panel wiring is included in world detail and admin worlds detail with delete", () => {
   const panel = readFileSync(
     join(import.meta.dir, "..", "..", "components", "world-license-panel.html",),
     "utf8",
@@ -406,7 +494,10 @@ test("panel wiring is included in world detail and admin worlds detail without d
   expect(panel,).toContain('@submit.prevent="save()"',);
   expect(panel,).toContain('data-testid="world-license-save"',);
   expect(panel,).toContain('data-testid="world-license-cancel"',);
-  expect(panel,).not.toContain("DELETE",);
+  expect(panel,).toContain('@click="removeLicense()"',);
+  expect(panel,).toContain('data-testid="world-license-delete"',);
+  expect(panel,).toContain('data-testid="world-license-delete-error"',);
+  expect(panel,).not.toContain("There is no delete action",);
   expect(worldDetail,).toContain("{{> world-license-panel.html}}",);
   expect(worldDetail,).toContain("canEditLicense: '{{worldCanEdit}}' === 'true'",);
   expect(adminWorlds,).toContain("{{> world-license-panel.html}}",);

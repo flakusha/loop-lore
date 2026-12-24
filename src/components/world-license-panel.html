@@ -5,9 +5,10 @@
 
   Loads GET /api/v1/worlds/:worldId/license (200 null = unlicensed) and the
   use-flag vocabulary from GET .../license/use-flags; saves replacement
-  terms with PUT .../license. Host scope supplies `worldId` and
+  terms with PUT .../license and removes a license with DELETE .../license
+  (behind a confirmation). Host scope supplies `worldId` and
   `canEditLicense` (world detail wrapper or admin worlds-panel detail
-  wrapper). There is no delete action.
+  wrapper).
 -->
 <section
   class="panel world-license-panel"
@@ -81,6 +82,15 @@
           </template>
         </dd>
       </dl>
+      <p
+        x-show="deleteError && deleteMessage"
+        x-cloak
+        class="form-error"
+        role="alert"
+        x-text="deleteMessage"
+        data-testid="world-license-delete-error"
+      >
+      </p>
       <button
         type="button"
         class="btn btn-secondary btn-sm"
@@ -89,6 +99,17 @@
         x-cloak
         x-text="t('worlds.license.edit')"
         data-testid="world-license-edit"
+      >
+      </button>
+      <button
+        type="button"
+        class="btn btn-danger btn-sm"
+        @click="removeLicense()"
+        x-show="canEdit"
+        x-cloak
+        :disabled="deleting"
+        x-text="deleting ? t('worlds.license.deleting') : t('worlds.license.delete')"
+        data-testid="world-license-delete"
       >
       </button>
     </div>

@@ -17,6 +17,7 @@ import { createTestDb, } from "../test-utils/create-test-db";
 import { insertUsers, insertWorlds, } from "../test-utils/insert-helpers";
 import {
   applyLicenseOnImport,
+  deleteWorldLicense,
   getWorldLicense,
   isValidSpdxId,
   LicenseError,
@@ -108,6 +109,27 @@ describe("setWorldLicense / getWorldLicense", () => {
 
   test("rejects an unknown world", async () => {
     await expect(setWorldLicense(db, "nope", { spdxId: "MIT", },),).rejects.toBeInstanceOf(LicenseError,);
+  });
+});
+
+describe("deleteWorldLicense", () => {
+  test("removes the row and returns the world to the unlicensed state", async () => {
+    await setWorldLicense(db, "w1", { spdxId: "MIT", },);
+
+    expect(await deleteWorldLicense(db, "w1",),).toBe(true,);
+    expect(await getWorldLicense(db, "w1",),).toBeNull();
+    expect(
+      await db.selectFrom("world_licenses",).selectAll().where("world_id", "=", "w1",).execute(),
+    ).toEqual([],);
+
+    // A later license can be set fresh without conflicting with old terms.
+    const fresh = await setWorldLicense(db, "w1", { spdxId: "CC-BY-4.0", },);
+    expect(fresh.spdxId,).toBe("CC-BY-4.0",);
+  });
+
+  test("returns false when the world has no license", async () => {
+    expect(await deleteWorldLicense(db, "w1",),).toBe(false,);
+    expect(await getWorldLicense(db, "w1",),).toBeNull();
   });
 });
 

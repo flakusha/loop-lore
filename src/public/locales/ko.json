@@ -1429,6 +1429,11 @@
       "saving": "저장 중...",
       "save": "라이선스 저장",
       "cancel": "취소",
+      "delete": "라이선스 삭제",
+      "deleteConfirm": "이 월드의 라이선스를 삭제할까요? 월드가 라이선스 없음 상태가 됩니다.",
+      "deleting": "삭제 중...",
+      "deleteFailed": "라이선스를 삭제하지 못했습니다.",
+      "deleteNetworkError": "라이선스를 삭제하는 중 네트워크 오류가 발생했습니다.",
       "useFlagsLoadFailed": "사용 플래그를 불러오지 못했습니다. 지금은 사용 플래그를 편집할 수 없습니다.",
       "useFlags": {
         "view": "보기/읽기",

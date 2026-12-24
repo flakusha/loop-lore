@@ -143,6 +143,19 @@ export async function getWorldLicense(db: Kysely<DB>, worldId: string,): Promise
 }
 
 /**
+ * Remove a world's license so it returns to the unlicensed empty state.
+ * @param db Kysely handle
+ * @param worldId the world to unlicense
+ * @returns whether a license row was removed
+ */
+export async function deleteWorldLicense(db: Kysely<DB>, worldId: string,): Promise<boolean> {
+  const result = await db.deleteFrom("world_licenses",).where("world_id", "=", worldId,)
+    .executeTakeFirst();
+
+  return result.numDeletedRows > 0n;
+}
+
+/**
  * Decode a raw row's JSON columns into the domain shape.
  * @param row raw `world_licenses` row
  * @returns the decoded license

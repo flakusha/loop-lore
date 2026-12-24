@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 300
+// size-allow: 350
 
 /**
  * World license display + owner/admin editor (W08).
@@ -9,7 +9,9 @@
  * `/license/use-flags` vocabulary, then replaces the terms with PUT
  * /api/v1/worlds/:worldId/license. Exactly one nonempty SPDX id or custom
  * license text is sent; the field the server validates is selected by
- * `draft.mode`, and the other is sent as null. There is no DELETE route.
+ * `draft.mode`, and the other is sent as null. An owner/admin can also remove
+ * the license with DELETE /api/v1/worlds/:worldId/license behind a confirmation
+ * dialog (204 on success, 404 when no license is set).
  *
  * Registered on globalThis as `worldLicense` so the shared
  * `components/world-license-panel.html` partial works on both the world
@@ -79,6 +81,9 @@ export interface WorldLicenseState {
   saving: boolean;
   saveError: boolean;
   saveMessage: string | null;
+  deleting: boolean;
+  deleteError: boolean;
+  deleteMessage: string | null;
   draft: WorldLicenseDraft;
   init(): Promise<void>;
   loadLicense(): Promise<void>;
@@ -87,6 +92,7 @@ export interface WorldLicenseState {
   startEdit(): void;
   cancelEdit(): void;
   save(): Promise<void>;
+  removeLicense(): Promise<void>;
   flagLabel(flag: string,): string;
 }
 
@@ -228,6 +234,9 @@ export function createWorldLicense(worldId: string, canEdit = true,): WorldLicen
     saving: false,
     saveError: false,
     saveMessage: null,
+    deleting: false,
+    deleteError: false,
+    deleteMessage: null,
     draft: emptyDraft(),
 
     async init() {
@@ -365,6 +374,50 @@ export function createWorldLicense(worldId: string, canEdit = true,): WorldLicen
         this.saveMessage = t("worlds.license.networkError",);
       } finally {
         this.saving = false;
+      }
+    },
+
+    async removeLicense() {
+      if (!this.canEdit || this.deleting) { return; }
+      if (!confirm(t("worlds.license.deleteConfirm",),)) { return; }
+
+      this.deleting = true;
+      this.deleteError = false;
+      this.deleteMessage = null;
+      try {
+        const res = await apiFetch(baseUrl, {
+          method: "DELETE",
+          headers: { Accept: "application/json", },
+          allowNon2xx: true,
+        },);
+
+        if (res.status === 404) {
+          // Already unlicensed (e.g. another tab removed it): settle on the
+          // same 200-null empty state as a normal delete.
+          this.editing = false;
+          await this.refresh();
+          return;
+        }
+
+        if (!res.ok) {
+          const body = await safeResponseJson(res,);
+          const fallback = res.status === 403
+            ? t("worlds.license.forbidden",)
+            : t("worlds.license.deleteFailed",);
+
+          this.deleteError = true;
+          this.deleteMessage = errorMessageFromBody(body,) ?? fallback;
+          return;
+        }
+
+        this.editing = false;
+        await this.refresh();
+      } catch (error) {
+        log.warn("license delete failed", { error: String(error,), },);
+        this.deleteError = true;
+        this.deleteMessage = t("worlds.license.deleteNetworkError",);
+      } finally {
+        this.deleting = false;
       }
     },
 

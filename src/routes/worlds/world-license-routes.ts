@@ -15,6 +15,7 @@ import { Elysia, t, } from "elysia";
 import { LicenseKind, UseFlag, } from "../../db/enums-story";
 import { ErrorResponse, } from "../../validation/schemas";
 import {
+  deleteWorldLicense,
   getWorldLicense,
   LicenseError,
   LicenseViolationError,
@@ -28,6 +29,7 @@ import {
   extractAuth,
   HttpStatus,
   jsonError,
+  jsonNoContent,
   jsonResponse,
   routeAuthError,
   routeDetail,
@@ -163,6 +165,33 @@ export function worldLicenseRoutes(opts: HandleOpts, prefix = "/api",) {
         ...routeDetail({
           summary: "Replace world license",
           description: "Set the world's license. Provide exactly one of spdxId or licenseText. Owner/admin only.",
+          tags: ["Worlds",],
+        },),
+      },
+    )
+    .delete(
+      `${prefix}/worlds/:worldId/license`,
+      async (ctx,) => {
+        const deleted = await deleteWorldLicense(database, ctx.params.worldId as string,);
+        if (!deleted) {
+          // Mirror the manifest / validate-import 404 and sibling world deletes
+          // that 404 on a missing target, rather than silently succeeding.
+          return jsonError({ message: "World has no license", status: HttpStatus.NotFound, },);
+        }
+
+        return jsonNoContent();
+      },
+      {
+        beforeHandle: [ownerGate,],
+        response: {
+          204: t.Void(),
+          403: ErrorResponse,
+          404: ErrorResponse,
+          ...routeAuthError(),
+        },
+        ...routeDetail({
+          summary: "Delete world license",
+          description: "Remove the world's license. Owner/admin only. Returns 404 when no license is set.",
           tags: ["Worlds",],
         },),
       },

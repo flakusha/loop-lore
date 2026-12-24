@@ -1525,6 +1525,11 @@
       "saving": "Saving...",
       "save": "Save license",
       "cancel": "Cancel",
+      "delete": "Delete license",
+      "deleteConfirm": "Remove this world's license? The world will become unlicensed.",
+      "deleting": "Deleting...",
+      "deleteFailed": "Failed to delete the license.",
+      "deleteNetworkError": "Network error while deleting the license.",
       "useFlagsLoadFailed": "Failed to load use flags. Use flags cannot be edited right now.",
       "useFlags": {
         "view": "View/read",

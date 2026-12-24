@@ -1429,6 +1429,11 @@
       "saving": "Speichern...",
       "save": "Lizenz speichern",
       "cancel": "Abbrechen",
+      "delete": "Lizenz löschen",
+      "deleteConfirm": "Die Lizenz dieser Welt entfernen? Die Welt wird dann lizenzfrei sein.",
+      "deleting": "Lizenz wird gelöscht...",
+      "deleteFailed": "Lizenz konnte nicht gelöscht werden.",
+      "deleteNetworkError": "Netzwerkfehler beim Löschen der Lizenz.",
       "useFlagsLoadFailed": "Nutzungsflags konnten nicht geladen werden. Nutzungsflags können derzeit nicht bearbeitet werden.",
       "useFlags": {
         "view": "Ansehen/Lesen",

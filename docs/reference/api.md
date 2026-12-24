@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-461 of 1205 operations have no `summary`/`description` in the spec; those rows render as `—`.
+461 of 1206 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -1155,6 +1155,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | PUT | /api/v1/worlds/{worldId}/items/{itemId} | Update item definition |
 | GET | /api/v1/worlds/{worldId}/items/{itemId}/instances | List instances of item |
 | POST | /api/v1/worlds/{worldId}/items/generate | Generate item definitions |
+| DELETE | /api/v1/worlds/{worldId}/license | Delete world license |
 | GET | /api/v1/worlds/{worldId}/license | Read world license |
 | PUT | /api/v1/worlds/{worldId}/license | Replace world license |
 | GET | /api/v1/worlds/{worldId}/license/manifest | License manifest |

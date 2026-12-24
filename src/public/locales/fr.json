@@ -1429,6 +1429,11 @@
       "saving": "Enregistrement...",
       "save": "Enregistrer la licence",
       "cancel": "Annuler",
+      "delete": "Supprimer la licence",
+      "deleteConfirm": "Supprimer la licence de ce monde ? Le monde deviendra sans licence.",
+      "deleting": "Suppression...",
+      "deleteFailed": "Impossible de supprimer la licence.",
+      "deleteNetworkError": "Erreur réseau lors de la suppression de la licence.",
       "useFlagsLoadFailed": "Impossible de charger les indicateurs d'utilisation. Ils ne peuvent pas être modifiés pour le moment.",
       "useFlags": {
         "view": "Voir/lire",
