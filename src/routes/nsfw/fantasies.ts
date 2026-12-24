@@ -4,6 +4,7 @@
 import { Elysia, } from "elysia";
 import { FantasyService, } from "../../rpg/fantasies/service";
 import { internalError, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import {
   log,
   nsfwAccessErrorResponse,
@@ -31,7 +32,7 @@ async function authorizeFantasyWrite(
   const actorId = (body.actorId as string) ?? "";
   const chatId = (body.chatId as string) ?? null;
 
-  const ownership = await requireNsfwActorAccess(database, actorId, ctx,);
+  const ownership = await requireNsfwActorAccess(database, actorId, requestAuth(ctx,),);
   if (typeof ownership !== "string") { return ownership; }
 
   const consent = await requireNsfwRouteAccess(database, config, userId, {
@@ -58,7 +59,7 @@ export function fantasyRoutes(opts: HandlerOpts, prefix = "/api",) {
       .get(
         `${prefix}/nsfw/fantasies/:actorId`,
         async (ctx,) => {
-          const auth = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
+          const auth = await requireNsfwActorAccess(database, ctx.params.actorId, requestAuth(ctx,),);
           if (typeof auth !== "string") { return auth; }
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
@@ -135,7 +136,7 @@ export function fantasyRoutes(opts: HandlerOpts, prefix = "/api",) {
               .executeTakeFirst();
 
             if (fantasy) {
-              const ownership = await requireNsfwActorAccess(database, fantasy.actor_id, ctx,);
+              const ownership = await requireNsfwActorAccess(database, fantasy.actor_id, requestAuth(ctx,),);
               if (typeof ownership !== "string") { return ownership; }
             }
 

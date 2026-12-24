@@ -8,8 +8,8 @@ import { getLogger, type Logger, } from "../../logger";
 import { canAccessNsfw, } from "../../middleware/nsfw-gate/access";
 import { checkNsfwWithConsent, } from "../../middleware/nsfw-gate/consent";
 import { checkActorOwnership, } from "../actor-auth";
-import { forbiddenResponse, jsonError, requireUserId, } from "../http-utils";
-import { requestAuth, } from "../http-utils/handler-context";
+import { forbiddenResponse, jsonError, unauthorizedResponse, } from "../http-utils";
+import type { AuthFields, } from "../http-utils/handler-context";
 
 /**
  * Logger bound to the NSFW routes module namespace.
@@ -57,20 +57,24 @@ export function toNsfwRouteAccessFailure(reason: string | undefined,): NsfwRoute
 
 /**
  * Require the caller to own `targetActor` (or be admin/solo). Returns userId on success, else a Response.
+ * Callers pass the auth fields they already parsed via `requestAuth(ctx)` — the
+ * helper never re-derives them from the raw context.
  * @param database
  * @param targetActor
- * @param ctx
+ * @param auth - auth fields the caller already parsed (`requestAuth(ctx)`)
  * @returns {Promise<string | Response>}
  */
 export async function requireNsfwActorAccess(
   database: Kysely<DB>,
   targetActor: string,
-  ctx: unknown,
+  auth: AuthFields,
 ): Promise<string | Response> {
-  const userId = requireUserId(ctx,);
-  if (typeof userId !== "string") { return userId; }
-  const { userRole, } = requestAuth(ctx,);
-  const ok = await checkActorOwnership(database, targetActor, userId, userRole ?? null,);
+  const userId = auth.userId;
+  if (!userId) {
+    return unauthorizedResponse(auth.t?.("errors.unauthorized",) ?? "Unauthorized",);
+  }
+
+  const ok = await checkActorOwnership(database, targetActor, userId, auth.userRole ?? null,);
   if (!ok) { return forbiddenResponse(); }
   return userId;
 }

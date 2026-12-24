@@ -58,7 +58,7 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
             const chatId = (body.chatId as string) ?? null;
             const locationId = (body.locationId as string) ?? null;
 
-            const ownership = await requireNsfwActorAccess(database, actorId, ctx,);
+            const ownership = await requireNsfwActorAccess(database, actorId, requestAuth(ctx,),);
             if (typeof ownership !== "string") { return ownership; }
 
             const participants = Array.isArray(body.participants,) ? (body.participants as string[]) : [];

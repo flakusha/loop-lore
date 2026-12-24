@@ -4,6 +4,7 @@
 import { Elysia, t, } from "elysia";
 import { BodySystemService, } from "../../rpg/body-systems/service";
 import { internalError, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import {
   log,
   nsfwAccessErrorResponse,
@@ -62,7 +63,7 @@ export function bodyRoutes(opts: HandlerOpts, prefix = "/api",) {
       .get(
         `${prefix}/nsfw/body/:actorId`,
         async (ctx,) => {
-          const auth = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
+          const auth = await requireNsfwActorAccess(database, ctx.params.actorId, requestAuth(ctx,),);
           if (typeof auth !== "string") { return auth; }
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
@@ -79,7 +80,7 @@ export function bodyRoutes(opts: HandlerOpts, prefix = "/api",) {
       .put(
         `${prefix}/nsfw/body/:actorId`,
         async (ctx,) => {
-          const auth = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
+          const auth = await requireNsfwActorAccess(database, ctx.params.actorId, requestAuth(ctx,),);
           if (typeof auth !== "string") { return auth; }
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }

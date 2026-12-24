@@ -27,6 +27,7 @@ import { checkMechanicEnabled, RpgMechanic, } from "../../rpg/service/world-gate
 import { getXpHistory, } from "../../rpg/service/xp.js";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { requireNsfwActorAccess, } from "../nsfw/shared";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
@@ -96,7 +97,7 @@ export function progressionRoutes({ database, }: HandlerOpts, prefix = "/api",):
   ): Promise<any> => {
     const userId = requireUserId(ctx,);
     if (typeof userId !== "string") { return userId; }
-    const access = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
+    const access = await requireNsfwActorAccess(database, ctx.params.actorId, requestAuth(ctx,),);
     if (typeof access !== "string") { return access; }
     try {
       return await handler(ctx.params.actorId,);
