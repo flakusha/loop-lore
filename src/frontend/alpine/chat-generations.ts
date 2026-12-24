@@ -44,12 +44,7 @@ import { chatGenerationPolling, harnessPayload, } from "./chat-generation-pollin
 
 import { addTableCardLabels, } from "./chat-utils/table-cards";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 496
-
 const log = rootLog.child({ module: "chat", },);
-const getDOMPurify = () => globalThis.__DOMPurify as { sanitize(html: string, config?: unknown,): string } | undefined;
 const getDOMPurify = () => globalThis.__DOMPurify as { sanitize(html: string, config?: unknown,): string } | undefined;
 
 // Bounded reconnect for a hard-closed EventSource: 500ms, 1s, 2s, 4s, 5s cap.
