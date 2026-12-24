@@ -173,6 +173,8 @@ export async function generateComfyUI(
         max: event.max,
         node: event.node,
       },);
+
+      opts.onProgress?.(event,);
     },
   },);
 

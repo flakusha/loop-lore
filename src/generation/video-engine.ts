@@ -13,12 +13,14 @@
  * submits it, polls to completion, and downloads the video sink.
  */
 
+import { randomUUID, } from "node:crypto";
 import { mimeFromExtension, } from "../assets/service/detect";
 import type { VideoProviderConfig, } from "../config/schema";
 import { getChildLogger, } from "../logger";
 import { ComfyUIClient, } from "./providers/comfyui";
 import type { ComfyUIModelOverrides, } from "./providers/comfyui-model-discovery";
 import { pickVideoSink, } from "./providers/comfyui-poll";
+import type { ComfyUIProgressEvent, } from "./providers/comfyui-progress";
 import { orderByMediaHistory, recordMediaOutcome, } from "./routing/media-history";
 import { loadComfyUIWorkflow, } from "./workflow-loader";
 
@@ -89,6 +91,9 @@ export interface VideoFailoverOptions {
   isCancelled?: () => boolean;
   /** Aborts the remote wait and its sleep when the generation is cancelled. */
   signal?: AbortSignal;
+  /** Optional ComfyUI progress sink; when set, the client subscribes to the
+   * progress socket (per-call clientId) for the remote wait. */
+  onProgress?: (event: ComfyUIProgressEvent,) => void;
 }
 
 /** Remote prompt still executing per job id, for best-effort interruption. */
@@ -152,6 +157,7 @@ export async function generateVideoWithFailover(
       options.jobId,
       options.isCancelled,
       options.signal,
+      options.onProgress,
     );
 
     if (outcome.ok) {
@@ -232,11 +238,15 @@ async function runCandidate(
   jobId?: string,
   isCancelled?: () => boolean,
   signal?: AbortSignal,
+  onProgress?: (event: ComfyUIProgressEvent,) => void,
 ): Promise<VideoGenOutcome> {
   const client = new ComfyUIClient({
     baseUrl: candidate.baseUrl,
     timeout: candidate.generationTimeout,
     apiKey,
+    // Progress socket only when a sink wants it: waitForFiles subscribes
+    // per prompt when clientId is present; no sink = unchanged behavior.
+    ...(onProgress ? { clientId: randomUUID(), onProgress, } : {}),
   },);
 
   const pins = request.modelPins?.[candidate.name];

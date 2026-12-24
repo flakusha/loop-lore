@@ -23,6 +23,10 @@ export interface ChatCoreGenerationState {
   _streamContent: string;
   /** Latest harness job-status line pushed over the per-chat SSE stream (empty = none). */
   _jobStatusLine: string;
+  /** Latest `generation.progress` line (percent/stage) from the SSE stream (empty = none). */
+  _generationProgressLine: string;
+  /** Intermediate preview URL from a `generation.progress` event (null = none). */
+  _generationProgressPreview: string | null;
   /** Pending-message banner state for the active chat (null when answered/removed). */
   pendingMessage: ChatPendingMessage | null;
   /** Answer draft for the parked question. */

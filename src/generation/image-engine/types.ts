@@ -3,6 +3,7 @@
 
 import type { LoRAConfig, } from "../../generation/lora/types";
 import type { ComfyUIModelOverrides, } from "../providers/comfyui-model-discovery";
+import type { ComfyUIProgressEvent, } from "../providers/comfyui-progress";
 /**
  * Reference image for the ComfyUI `img2img` workflow. ComfyUI-path-only —
  * other providers ignore it. The caller resolves and authorizes the owning
@@ -60,6 +61,9 @@ export interface ImageGenOptions {
   apiKey?: string;
   /** Honkbox grid-sweep axes; when set, `n` is not sent (one count mode). */
   readonly gridAxes?: readonly GridSweepAxisInput[];
+  /** Optional ComfyUI progress sink (server-internal numeric samples);
+   * the route maps them onto the generation SSE stream. */
+  onProgress?: (event: ComfyUIProgressEvent,) => void;
 }
 
 /** One honkbox grid-sweep axis: a closed parameter name plus its sweep values. */

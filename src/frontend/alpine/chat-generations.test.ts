@@ -290,6 +290,8 @@ interface GenHost {
   _streamContent: string;
   _streamToolCalls: string[];
   _jobStatusLine: string;
+  _generationProgressLine: string;
+  _generationProgressPreview: string | null;
   pendingMessage: { askId: string; question: string; createdAt: string } | null;
   pendingMessageAnswer: string;
   applyPendingMessageState(raw: string,): void;
@@ -313,6 +315,8 @@ function genHost(): GenHost {
     _streamContent: "",
     _streamToolCalls: [],
     _jobStatusLine: "",
+    _generationProgressLine: "",
+    _generationProgressPreview: null,
     pendingMessage: null,
     pendingMessageAnswer: "",
     applyPendingMessageState: chatPendingMessage.applyPendingMessageState!,
@@ -460,6 +464,43 @@ describeOrSkip("connectGenerationSSE", () => {
     expect(host.pendingMessageAnswer,).toBe("",);
   });
 
+  test("generation.progress renders percent/stage and a preview only when carried", () => {
+    const container = { innerHTML: "", };
+    stubGlobals(container, (html,) => html,);
+    const host = genHost();
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+    const es = FakeEventSource.instances[0]!;
+
+    es.emit(
+      "generation.progress",
+      JSON.stringify({
+        type: "generation.progress",
+        promptId: "p1",
+        percent: 42,
+        stage: "KSampler",
+      },),
+    );
+
+    expect(host._generationProgressLine,).toBe("42% · KSampler",);
+    expect(host._generationProgressPreview,).toBeNull();
+    expect(container.innerHTML,).toContain("42% · KSampler",);
+    expect(container.innerHTML,).not.toContain("<img",);
+
+    es.emit(
+      "generation.progress",
+      JSON.stringify({
+        type: "generation.progress",
+        promptId: "p1",
+        percent: null,
+        stage: "VAEDecode",
+        preview: { assetRef: "/api/v1/assets/a1/raw", },
+      },),
+    );
+
+    expect(host._generationProgressLine,).toBe("VAEDecode",);
+    expect(container.innerHTML,).toContain("<img",);
+    expect(container.innerHTML,).toContain("/api/v1/assets/a1/raw",);
+  });
   test("done reloads on the current chat", async () => {
     stubGlobals({ innerHTML: "", }, (html,) => html,);
     const host = genHost();

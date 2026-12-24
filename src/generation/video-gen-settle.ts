@@ -32,6 +32,7 @@ import {
   NEVER_DISCARDED,
   registerDiscardOnCancel,
 } from "./cancellation-actions/side-effects";
+import { emitGenerationProgressToChat, } from "./generation-progress";
 import { isGenerationHeld, } from "./global-hold";
 import { composeVideoBackends, } from "./video-backend-instances";
 import {
@@ -202,6 +203,13 @@ async function runVideoRender(job: {
           jobId: job.jobId,
           isCancelled: () => isDiscarded(job.jobId, job.discard, job.chatId,),
           signal: job.discard.signal,
+          ...(job.chatId
+            ? {
+              onProgress: (event,) => {
+                emitGenerationProgressToChat(job.chatId!, event, { jobId: job.jobId, },);
+              },
+            }
+            : {}),
         },).then(
           (settled,) => {
             outcome = settled;

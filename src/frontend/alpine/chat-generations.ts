@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 507
+// size-allow: 545
 import type {
   ChatState,
 } from "./types";
@@ -39,10 +39,12 @@ import {
   trackTelemetry,
 } from "./telemetry";
 
-import { chatGenerationPolling, } from "./chat-generation-polling";
+import { chatGenerationPolling, harnessPayload, } from "./chat-generation-polling";
 import { wireHarnessStreamFrames, } from "./chat-harness-stream-frames";
 
 import { addTableCardLabels, } from "./chat-utils/table-cards";
+
+import { escapeHtml, } from "../html-escape";
 
 const log = rootLog.child({ module: "chat", },);
 const getDOMPurify = () => globalThis.__DOMPurify as { sanitize(html: string, config?: unknown,): string } | undefined;
@@ -310,6 +312,40 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
         activeHarnessTurnIds.delete(chatId,);
       },);
 
+      // Additive ComfyUI progress (P0-iii): percent/stage beside status
+      // events; an intermediate preview img only when the event carries one
+      // (current ComfyUI surfaces expose none, so usually absent).
+      es.addEventListener("generation.progress", (event: MessageEvent,) => {
+        if (isStale() || self._generationEventSource !== es) { return; }
+        if (!acceptFrame(event,)) { return; }
+        const payload = harnessPayload(event.data,);
+        const rawPercent = payload["percent"];
+        const percent = typeof rawPercent === "number" && Number.isFinite(rawPercent,)
+          ? Math.min(100, Math.max(0, Math.round(rawPercent,),),)
+          : null;
+
+        const stage = typeof payload["stage"] === "string" ? payload["stage"] : "";
+        self._generationProgressLine = [
+          percent === null ? "" : `${percent}%`,
+          stage,
+        ].filter(Boolean,).join(" · ",);
+
+        const preview = payload["preview"];
+        const previewRecord = preview !== null && typeof preview === "object"
+          ? preview as Record<string, unknown>
+          : null;
+
+        const dataUrl = previewRecord?.["dataUrl"];
+        const assetRef = previewRecord?.["assetRef"];
+        self._generationProgressPreview = typeof dataUrl === "string" && dataUrl.startsWith("data:image/",)
+          ? dataUrl
+          : typeof assetRef === "string" && assetRef.startsWith("/",)
+          ? assetRef
+          : null;
+
+        self.renderStreamContainer();
+      },);
+
       // `harness-turn-end` and `stream-done` are both terminal for a stream;
       // whichever arrives first completes it, and the other is a no-op.
       let completed = false;
@@ -550,7 +586,15 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
       ? `<div class="job-status-line">⚙ ${this._jobStatusLine}</div>`
       : "";
 
-    const html = `${statusHtml}${this._streamToolCalls.join("",)}${this._streamContent}`;
+    const progressHtml = this._generationProgressLine
+      ? `<div class="job-status-line">${escapeHtml(this._generationProgressLine,)}</div>`
+      : "";
+
+    const previewHtml = this._generationProgressPreview
+      ? `<img class="generation-progress-preview" src="${escapeHtml(this._generationProgressPreview,)}" alt="">`
+      : "";
+
+    const html = `${statusHtml}${progressHtml}${previewHtml}${this._streamToolCalls.join("",)}${this._streamContent}`;
     if (DOMPurify) {
       // eslint-disable-next-line no-restricted-syntax -- sanitized pattern: DOMPurify.sanitize(html, SANITIZE_CONFIG) + addTableCardLabels; text-only fallback below when sanitizer is unavailable
       container.innerHTML = addTableCardLabels(DOMPurify.sanitize(html, SANITIZE_CONFIG,),);
@@ -580,6 +624,8 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
     this._streamToolCalls = [];
     this._streamContent = "";
     this._jobStatusLine = "";
+    this._generationProgressLine = "";
+    this._generationProgressPreview = null;
     const container = document.querySelector("#stream-container",);
     if (container) { container.replaceChildren(); }
   },

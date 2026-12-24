@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // One linear request pipeline; phase extraction would scatter the flow.
-// size-allow: 604
+// size-allow: 615
 import type { Kysely, } from "kysely";
 import { extractImageMetadata, } from "../assets/metadata";
 import { getAssetData, getOwnedAsset, persistGeneratedImages, } from "../assets/service";
@@ -18,6 +18,7 @@ import { getLogger, } from "../logger";
 import { canAccessNsfw, } from "../middleware/nsfw-gate/access";
 import { resolveActorAccess, } from "../routes/actor-access";
 import { resolveStoredComfyUIModelPins, } from "../routes/comfyui-models";
+import { emitGenerationProgressToChat, } from "./generation-progress";
 import { isGenerationHeld, } from "./global-hold";
 
 import { registerDiscardOnCancel, } from "./cancellation-actions/side-effects";
@@ -671,6 +672,13 @@ export async function handleImageGeneration(
       vae: req.vae,
       clipVision: req.clip_vision,
       modelPins,
+      ...(resolvedChatId
+        ? {
+          onProgress: (event,) => {
+            emitGenerationProgressToChat(resolvedChatId, event,);
+          },
+        }
+        : {}),
     },
     userApiKeyResolver({ userId, config, db, },),
   );
