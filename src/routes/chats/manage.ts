@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import {
   checkChatAccess,
   checkChatSettingsAccess,
@@ -12,7 +12,14 @@ import {
 } from "../../chat/service";
 import { getOwnedTemplate, } from "../../generation/template-service";
 import { jsonParseOr, } from "../../utils";
-import { ChatIdParams, ChatMigrateBody, ChatRenameBody, ChatUpdateBody, } from "../../validation/schemas";
+import {
+  ChatIdParams,
+  ChatMigrateBody,
+  ChatRenameBody,
+  ChatUpdateBody,
+  ErrorResponse,
+  SuccessResponse,
+} from "../../validation/schemas";
 import {
   extractAuth,
   forbiddenResponse as forbidden,
@@ -72,7 +79,17 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonCreated({ newChatId: result.newChatId, sourceChatId: result.sourceChatId, },);
         },
-        { body: ChatMigrateBody, params: ChatIdParams, },
+        {
+          body: ChatMigrateBody,
+          params: ChatIdParams,
+          response: {
+            201: SuccessResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+          },
+        },
       )
       .get(
         `${prefix}/chats/:id`,
@@ -92,7 +109,7 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
             character_id: result.characterId,
           },);
         },
-        { params: ChatIdParams, },
+        { params: ChatIdParams, response: { 200: SuccessResponse, 404: ErrorResponse, }, },
       )
       .put(
         `${prefix}/chats/:id`,
@@ -176,7 +193,18 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse({ ok: true, },);
         },
-        { body: ChatUpdateBody, params: ChatIdParams, },
+        {
+          body: ChatUpdateBody,
+          params: ChatIdParams,
+          response: {
+            200: SuccessResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            409: ErrorResponse,
+          },
+        },
       )
       .post(
         `${prefix}/chats/:id/rename`,
@@ -224,7 +252,11 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse({ ok: true, },);
         },
-        { body: ChatRenameBody, params: ChatIdParams, },
+        {
+          body: ChatRenameBody,
+          params: ChatIdParams,
+          response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
+        },
       )
       .use(convertToGroupRoutes(opts, prefix,),)
       .delete(
@@ -250,7 +282,10 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonNoContent();
         },
-        { params: ChatIdParams, },
+        {
+          params: ChatIdParams,
+          response: { 204: t.Void(), 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+        },
       )
       .use(gmGuidanceRoutes(opts, prefix,),)
       .use(promptTemplateRoutes(opts, prefix,),)

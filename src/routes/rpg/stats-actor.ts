@@ -17,6 +17,7 @@ import {
 } from "../../rpg/service/character-stats.js";
 import { checkMechanicEnabled, checkRpgEnabled, RpgMechanic, } from "../../rpg/service/world-gate.js";
 import type { StatBlock, } from "../../rpg/stats.js";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { requireActorAccess, } from "../actor-auth.js";
 import { internalError, jsonCreated, jsonError, jsonResponse, notFoundResponse, } from "../http-utils.js";
 import { log, } from "./log.js";
@@ -60,6 +61,7 @@ export function statsActorRoutes(opts: HandlerOpts, prefix = "/api",) {
           }
         },
         {
+          response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 500: ErrorResponse, },
           detail: {
             summary: "Get character stats",
             description: "Retrieve RPG stats for an actor. Returns 404 if no stats exist.",
@@ -121,6 +123,14 @@ export function statsActorRoutes(opts: HandlerOpts, prefix = "/api",) {
         },
         {
           body: StatsCreateBody,
+          response: {
+            201: SuccessResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            409: ErrorResponse,
+            500: ErrorResponse,
+          },
           detail: {
             summary: "Create character stats",
             description: "Initialize RPG stats for an actor. Returns 409 if stats already exist.",
@@ -189,6 +199,14 @@ export function statsActorRoutes(opts: HandlerOpts, prefix = "/api",) {
         },
         {
           body: StatsUpdateBody,
+          response: {
+            200: SuccessResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            500: ErrorResponse,
+          },
           detail: {
             summary: "Update character stats",
             description:

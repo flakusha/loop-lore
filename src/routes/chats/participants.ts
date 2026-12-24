@@ -10,6 +10,8 @@ import {
   ChatParticipantParams,
   ChatParticipantRoleSchema,
   ChatParticipantUpdateBody,
+  ErrorResponse,
+  SuccessResponse,
 } from "../../validation/schemas";
 import { resolveActorAccess, } from "../actor-access";
 import {
@@ -80,7 +82,7 @@ export function participantRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse(participants,);
         },
-        { params: ChatIdParams, },
+        { params: ChatIdParams, response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, }, },
       )
       .post(
         `${prefix}/chats/:id/participants`,
@@ -175,6 +177,13 @@ export function participantRoutes(opts: HandlerOpts, prefix = "/api",) {
             actorId: t.String({ minLength: 1, },),
             role: t.Optional(ChatParticipantRoleSchema,),
           },),
+          response: {
+            201: SuccessResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+          },
         },
       )
       .put(
@@ -210,7 +219,11 @@ export function participantRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse({ ok: true, },);
         },
-        { params: ChatParticipantParams, body: ChatParticipantUpdateBody, },
+        {
+          params: ChatParticipantParams,
+          body: ChatParticipantUpdateBody,
+          response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+        },
       )
       .delete(
         `${prefix}/chats/:id/participants/:actorId`,
@@ -258,7 +271,10 @@ export function participantRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonNoContent();
         },
-        { params: ChatParticipantParams, },
+        {
+          params: ChatParticipantParams,
+          response: { 204: t.Void(), 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+        },
       )
   );
 }
