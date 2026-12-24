@@ -28,6 +28,7 @@ import {
   insertChatParticipants,
   insertChats,
   insertLocations,
+  insertPersonas,
   insertUsers,
   insertWorlds,
 } from "../../test-utils/insert-helpers";
@@ -36,6 +37,7 @@ import type { HandlerOpts, } from "./types";
 
 const OWNER_ID = randomUUID();
 const OUTSIDER_ID = randomUUID();
+const STRANGER_ID = randomUUID();
 const CHAT_ID = randomUUID();
 const WORLD_ID = randomUUID();
 const LOCATION_ID = randomUUID();
@@ -59,6 +61,8 @@ async function seed(db: Kysely<DB>,): Promise<void> {
   await insertActors(db, "Owner", { id: OWNER_ID, user_id: OWNER_ID, owner_id: OWNER_ID, } as never,);
   await insertUsers(db, `out-${OUTSIDER_ID}`, "Outsider", { id: OUTSIDER_ID, } as never,);
   await insertActors(db, "Outsider", { id: OUTSIDER_ID, user_id: OUTSIDER_ID, owner_id: OUTSIDER_ID, } as never,);
+  await insertUsers(db, `str-${STRANGER_ID}`, "Stranger", { id: STRANGER_ID, } as never,);
+  await insertActors(db, "Stranger", { id: STRANGER_ID, user_id: STRANGER_ID, owner_id: STRANGER_ID, } as never,);
 
   await insertWorlds(db, OWNER_ID, "World", { id: WORLD_ID, } as never,);
   await insertChats(db, "Party", OWNER_ID, {
@@ -145,12 +149,53 @@ describe("extrasRoutes — owners-set authority (epic-chat-multi-ownership)", ()
     await db.destroy();
   });
 
-  test("PUT /persona 404: non-owner participant without an owners row", async () => {
+  test("PUT /persona 200: non-owner participant sets their own persona", async () => {
     const { db, } = await createTestDb();
     await seed(db,);
 
     const res = await putPersona(db, OUTSIDER_ID, { personaId: null, },);
+    expect(res.status,).toBe(200,);
+
+    await db.destroy();
+  });
+
+  test("PUT /persona 404: caller with no participant row", async () => {
+    const { db, } = await createTestDb();
+    await seed(db,);
+
+    const res = await putPersona(db, STRANGER_ID, { personaId: null, },);
     expect(res.status,).toBe(404,);
+
+    await db.destroy();
+  });
+
+  test("PUT /persona 200: writes only the caller row, never another participant row", async () => {
+    const { db, } = await createTestDb();
+    await seed(db,);
+    const ownerPersonaId = randomUUID();
+    const outsiderPersonaId = randomUUID();
+    await insertPersonas(db, OWNER_ID, "Owner Persona", { id: ownerPersonaId, },);
+    await insertPersonas(db, OUTSIDER_ID, "Outsider Persona", { id: outsiderPersonaId, },);
+    await db
+      .updateTable("chat_participants",)
+      .set({ persona_id: ownerPersonaId, },)
+      .where("chat_id", "=", CHAT_ID,)
+      .where("actor_id", "=", OWNER_ID,)
+      .execute();
+
+    const res = await putPersona(db, OUTSIDER_ID, { personaId: outsiderPersonaId, },);
+    expect(res.status,).toBe(200,);
+
+    const rows = await db
+      .selectFrom("chat_participants",)
+      .select(["actor_id", "persona_id",],)
+      .where("chat_id", "=", CHAT_ID,)
+      .where("actor_id", "in", [OWNER_ID, OUTSIDER_ID,],)
+      .execute();
+
+    const personaByActor = new Map(rows.map((row,): [string, string | null,] => [row.actor_id, row.persona_id,]),);
+    expect(personaByActor.get(OWNER_ID,),).toBe(ownerPersonaId,);
+    expect(personaByActor.get(OUTSIDER_ID,),).toBe(outsiderPersonaId,);
 
     await db.destroy();
   });
@@ -167,12 +212,49 @@ describe("extrasRoutes — owners-set authority (epic-chat-multi-ownership)", ()
     await db.destroy();
   });
 
-  test("PUT /impersonate 404: non-owner participant without an owners row", async () => {
+  test("PUT /impersonate 200: non-owner participant clears their own impersonation", async () => {
     const { db, } = await createTestDb();
     await seed(db,);
 
     const res = await putImpersonate(db, OUTSIDER_ID, { impersonateActorId: null, },);
+    expect(res.status,).toBe(200,);
+
+    await db.destroy();
+  });
+
+  test("PUT /impersonate 404: non-participant is denied", async () => {
+    const { db, } = await createTestDb();
+    await seed(db,);
+
+    const res = await putImpersonate(db, STRANGER_ID, { impersonateActorId: null, },);
     expect(res.status,).toBe(404,);
+
+    await db.destroy();
+  });
+
+  test("PUT /impersonate 200: writes only the caller row, never another participant row", async () => {
+    const { db, } = await createTestDb();
+    await seed(db,);
+    // The owner row is impersonating the outsider actor; the outsider clearing
+    // their own impersonation must leave the owner row untouched.
+    await db
+      .updateTable("chat_participants",)
+      .set({ impersonate_actor_id: OUTSIDER_ID, },)
+      .where("chat_id", "=", CHAT_ID,)
+      .where("actor_id", "=", OWNER_ID,)
+      .execute();
+
+    const res = await putImpersonate(db, OUTSIDER_ID, { impersonateActorId: null, },);
+    expect(res.status,).toBe(200,);
+
+    const ownerRow = await db
+      .selectFrom("chat_participants",)
+      .select(["impersonate_actor_id",],)
+      .where("chat_id", "=", CHAT_ID,)
+      .where("actor_id", "=", OWNER_ID,)
+      .executeTakeFirstOrThrow();
+
+    expect(ownerRow.impersonate_actor_id,).toBe(OUTSIDER_ID,);
 
     await db.destroy();
   });

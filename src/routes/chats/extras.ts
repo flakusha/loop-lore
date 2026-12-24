@@ -191,19 +191,22 @@ export function extrasRoutes(opts: HandlerOpts, prefix = "/api",) {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const id = (ctx.params as { id: string }).id;
           const body = ctx.body as typeof ChatPersonaUpdateBody.static;
 
-          const denied = await requireChatManager(database, id, userId, userRole,);
-          if (denied) { return denied; }
-
-          await database
+          // Any authenticated participant sets their OWN persona: the write is
+          // keyed by (chat_id, actor_id = caller), so nobody edits another
+          // participant row. A missing row answers 404 like updateImpersonation.
+          const updated = await database
             .updateTable("chat_participants",)
             .set({ persona_id: body.personaId ?? null, },)
             .where("chat_id", "=", id,)
             .where("actor_id", "=", userId,)
-            .execute();
+            .executeTakeFirst();
+
+          if (updated.numUpdatedRows === 0n) {
+            return jsonError("You are not a participant of this chat", HttpStatus.NotFound, "not_found" as never,);
+          }
 
           return jsonResponse({ ok: true, },);
         },
@@ -218,20 +221,22 @@ export function extrasRoutes(opts: HandlerOpts, prefix = "/api",) {
           const id = (ctx.params as { id: string }).id;
           const body = ctx.body as typeof ChatImpersonateBody.static;
 
-          const denied = await requireChatManager(database, id, userId, userRole,);
-          if (denied) { return denied; }
-
           // The typed discriminator: a present, non-null `assistantActorId`
-          // routes the write to the assistant leg; anything else is the user
-          // leg, untouched.
-          const result = body.assistantActorId
-            ? await updateAssistantImpersonation(database, {
+          // routes the write to the manager-only assistant leg; anything else
+          // is the participant-self user leg, guarded by the service.
+          let result: ServiceError | undefined;
+          if (body.assistantActorId) {
+            const denied = await requireChatManager(database, id, userId, userRole,);
+            if (denied) { return denied; }
+            result = await updateAssistantImpersonation(database, {
               chatId: id,
               assistant: { kind: "assistant", actorId: body.assistantActorId, },
               impersonateActorId: body.impersonateActorId ?? null,
               principalUserId: userId,
-            },)
-            : await updateImpersonation(database, id, userId, body.impersonateActorId ?? null,);
+            },);
+          } else {
+            result = await updateImpersonation(database, id, userId, body.impersonateActorId ?? null,);
+          }
 
           if (result && "code" in result) { return impersonationErrorResponse(result,); }
 
