@@ -19,8 +19,13 @@ const RELATIVE_IMPORT = /(?:from\s+|import\s*\(\s*|require\s*\(\s*)["'](\.[^"']*
  * pre-existing app-relative imports (dominantly db/schema, db/enums,
  * config/schema, logger, routes/http-utils, generation, utils, crypto) pending
  * the assets decoupling project; any increase beyond 192 is a new escape.
+ *
+ * Re-pinned 2026-12-24 from 192 to 193 (measured production count): the
+ * image-edit SSE progress stream (progress-stream.ts) imports sseData and
+ * API_META from the app tree, net +1 after the routes.ts wiring. Moving
+ * those helpers into a package is part of the decoupling project above.
  */
-const MAX_APP_RELATIVE_IMPORTS = 192;
+const MAX_APP_RELATIVE_IMPORTS = 193;
 
 /** Relative imports from assets that resolve into the app's `src/` tree. */
 function appRelativeImports(root: string, files: string[],): string[] {
