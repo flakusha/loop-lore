@@ -14,7 +14,12 @@ import { mkdir, mkdtemp, rm, stat, utimes, writeFile, } from "node:fs/promises";
 import { join, } from "node:path";
 import { createLogger, } from "../../logger/index.js";
 import { NotFoundError, } from "../../routes/http-utils/status";
-import { configureWorkflowLoaderDirs, getWorkflowLoader, resetWorkflowLoaderForTests, } from "./loader.js";
+import {
+  configureWorkflowLoaderDirs,
+  describeUnloadableWorkflow,
+  getWorkflowLoader,
+  resetWorkflowLoaderForTests,
+} from "./loader.js";
 
 /** The fixture dir of this run. It is per-run (mkdtemp), so a leftover file
  * of an earlier run cannot poison the exact-set assertion and two parallel
@@ -37,6 +42,11 @@ const WORKFLOW_NOTE_ONLY = {
   "1": { class_type: "Note", inputs: { text: "PLACEHOLDER", }, },
 };
 
+/** An upstream editor save: UI format (nodes array), not an API graph. */
+const WORKFLOW_UI_FORMAT = {
+  nodes: [{ id: 1, type: "KSampler", pos: [0, 0,], size: [0, 0,], inputs: [], outputs: [], },],
+};
+
 async function fixtures(): Promise<void> {
   await mkdir(DIR, { recursive: true, },);
   await writeFile(`${DIR}/txt2img.json`, JSON.stringify(WORKFLOW,),);
@@ -45,6 +55,7 @@ async function fixtures(): Promise<void> {
   await writeFile(`${DIR}/readme.txt`, "ignored",);
   await writeFile(`${DIR}/deadnode.json`, JSON.stringify(WORKFLOW_WITH_DEAD_NODE,),);
   await writeFile(`${DIR}/noteonly.json`, JSON.stringify(WORKFLOW_NOTE_ONLY,),);
+  await writeFile(`${DIR}/uiformat.json`, JSON.stringify(WORKFLOW_UI_FORMAT,),);
 }
 
 beforeAll(async () => {
@@ -194,5 +205,30 @@ describe("multi-dir loader (operator folder + shipped corpus)", () => {
       await rm(operator, { recursive: true, force: true, },);
       resetWorkflowLoaderForTests();
     }
+  });
+});
+
+describe("describeUnloadableWorkflow", () => {
+  it("names UI format and the seed remedy for upstream editor saves", async () => {
+    await fixtures();
+    const loader = getWorkflowLoader(DIR,);
+    // The loader skips the file rather than loading or converting it.
+    expect(await loader.listWorkflows(),).not.toContain("uiformat",);
+    expect(await loader.getRawWorkflow("uiformat",),).toBeNull();
+
+    const message = describeUnloadableWorkflow(WORKFLOW_UI_FORMAT,);
+    expect(message,).toContain("ComfyUI UI format",);
+    expect(message,).toContain("/api/admin/comfyui-workflows/folder/seed",);
+    expect(message,).not.toContain("Invalid workflow format",);
+  });
+
+  it("keeps the generic message for input that is still-invalid either way", () => {
+    expect(describeUnloadableWorkflow(WORKFLOW_WITH_DEAD_NODE,),)
+      .toBe("Invalid workflow format, skipping",);
+
+    expect(describeUnloadableWorkflow(WORKFLOW_NOTE_ONLY,),)
+      .toBe("Invalid workflow format, skipping",);
+
+    expect(describeUnloadableWorkflow({},),).toBe("Invalid workflow format, skipping",);
   });
 });

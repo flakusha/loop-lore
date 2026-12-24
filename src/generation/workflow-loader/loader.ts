@@ -6,6 +6,7 @@ import { extname, isAbsolute, join, } from "node:path";
 import { getLogger, } from "../../logger";
 import { NotFoundError, } from "../../routes/http-utils/status";
 import { jsonParseOr, } from "../../utils";
+import { sniffWorkflowFormat, } from "../comfyui-params/ingest";
 import type { ComfyUIWorkflow, } from "../providers/comfyui";
 import {
   applyNodeOverrides,
@@ -35,6 +36,26 @@ interface WorkflowMeta {
 function defaultLoaderDirs(): string[] {
   const fromEnv = process.env[WORKFLOWS_DIR_ENV]?.trim();
   return fromEnv ? [fromEnv, DEFAULT_WORKFLOWS_DIR,] : [DEFAULT_WORKFLOWS_DIR,];
+}
+
+/**
+ * Explain why a parsed workflow file is not loadable, so an operator who
+ * saved an upstream editor graph gets an actionable hint instead of the
+ * generic rejection. The loader never converts — UI-format files enter the
+ * library through the admin workflow seed, which runs the UI-format ingest.
+ * @param parsed - Parsed workflow JSON of unknown shape
+ * @returns The warning message for the unloadable workflow
+ */
+export function describeUnloadableWorkflow(parsed: unknown,): string {
+  try {
+    if (sniffWorkflowFormat(parsed,) === "ui") {
+      return "Workflow is in ComfyUI UI format (nodes array); the loader only runs API-format graphs — re-export from ComfyUI with Export (API), or seed it through the admin workflow library (POST /api/admin/comfyui-workflows/folder/seed), which converts UI-format files";
+    }
+  } catch {
+    // Not recognizably UI format either (ambiguous/unrecognized) — generic message.
+  }
+
+  return "Invalid workflow format, skipping";
 }
 
 /** */
@@ -199,7 +220,7 @@ class WorkflowLoader {
         }
 
         if (!isValidWorkflow(parsed,)) {
-          getLogger().warn({ message: "Invalid workflow format, skipping", file: filename, },);
+          getLogger().warn({ message: describeUnloadableWorkflow(parsed,), file: filename, },);
           continue;
         }
 
