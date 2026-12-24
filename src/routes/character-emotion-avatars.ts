@@ -10,6 +10,7 @@
 import { Elysia, t, } from "elysia";
 import { AvatarService, } from "../characters/services/avatar-service";
 import { EmotionAvatarService, } from "../characters/services/emotion-avatar-service";
+import { resolveEmotionCatalog, } from "../characters/services/emotion-avatar-service/emotions";
 import { INVALID_SEED_MESSAGE, isValidSeed, } from "../characters/services/emotion-avatar-service/seed";
 import { EmotionType, } from "../db/enums";
 import {
@@ -268,5 +269,10 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
         }),);
 
         return jsonResponse(emotions,);
-      },),);
+      },),)
+    // ── Get built-in emotion catalog ────────────────────────────
+    .get(
+      `${prefix}/emotions/catalog`,
+      (ctx,) => withUserAuth(ctx, async (_userId,) => jsonResponse(resolveEmotionCatalog(),),),
+    );
 }
