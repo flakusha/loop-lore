@@ -51,9 +51,11 @@ function parsePart(value: unknown, index: number,): { ok: true; part: RigPart } 
   for (const key of ["z", "x", "y", "anchorX", "anchorY",] as const) {
     if (!isFiniteNumber(v[key],)) { return { ok: false, error: `parts[${index}].${key} must be a finite number`, }; }
   }
+
   if (v.enabled !== undefined && typeof v.enabled !== "boolean") {
     return { ok: false, error: `parts[${index}].enabled must be a boolean`, };
   }
+
   const part: RigPart = {
     id: v.id.trim(),
     assetId: v.assetId.trim(),
@@ -63,6 +65,7 @@ function parsePart(value: unknown, index: number,): { ok: true; part: RigPart } 
     anchorX: v.anchorX as number,
     anchorY: v.anchorY as number,
   };
+
   if (typeof v.enabled === "boolean") { part.enabled = v.enabled; }
   return { ok: true, part, };
 }
@@ -80,13 +83,16 @@ function parsePose(
     if (!enabled || Object.values(enabled,).some((entry,) => typeof entry !== "boolean")) {
       return { ok: false, error: `poses.${name}.enabled must be a boolean map`, };
     }
+
     for (const partId of Object.keys(enabled,)) {
       if (!knownPartIds.has(partId,)) {
         return { ok: false, error: `poses.${name}.enabled references unknown part "${partId}"`, };
       }
     }
+
     pose.enabled = enabled as unknown as Record<string, boolean>;
   }
+
   if (v.offsets !== undefined) {
     const offsetsRaw = asObject(v.offsets,);
     if (!offsetsRaw) { return { ok: false, error: `poses.${name}.offsets must be an object`, }; }
@@ -95,25 +101,31 @@ function parsePose(
       if (!knownPartIds.has(k,)) {
         return { ok: false, error: `poses.${name}.offsets references unknown part "${k}"`, };
       }
+
       const o = asObject(raw,);
       if (!o) { return { ok: false, error: `poses.${name}.offsets.${k} must be an object`, }; }
       if (o.x !== undefined && !isFiniteNumber(o.x,)) {
         return { ok: false, error: `poses.${name}.offsets.${k}.x must be a finite number`, };
       }
+
       if (o.y !== undefined && !isFiniteNumber(o.y,)) {
         return { ok: false, error: `poses.${name}.offsets.${k}.y must be a finite number`, };
       }
+
       const entry: { x?: number; y?: number } = {};
       if (isFiniteNumber(o.x,)) { entry.x = o.x; }
       if (isFiniteNumber(o.y,)) { entry.y = o.y; }
       offsets[k] = entry;
     }
+
     pose.offsets = offsets;
   }
+
   // Preserve unknown keys for forward-compat.
   for (const [k, val,] of Object.entries(v,)) {
     if (k !== "enabled" && k !== "offsets") { pose[k] = val; }
   }
+
   return { ok: true, pose, };
 }
 
@@ -127,15 +139,19 @@ function parseExpressionOverride(
   if (v.visible !== undefined && typeof v.visible !== "boolean") {
     return { ok: false, error: `expressions.${expr}.${partId}.visible must be a boolean`, };
   }
+
   if (v.assetId !== undefined && !isNonEmptyString(v.assetId,)) {
     return { ok: false, error: `expressions.${expr}.${partId}.assetId must be a non-empty string`, };
   }
+
   if (v.x !== undefined && !isFiniteNumber(v.x,)) {
     return { ok: false, error: `expressions.${expr}.${partId}.x must be a finite number`, };
   }
+
   if (v.y !== undefined && !isFiniteNumber(v.y,)) {
     return { ok: false, error: `expressions.${expr}.${partId}.y must be a finite number`, };
   }
+
   const override: RigExpressionLayerOverride = {};
   if (typeof v.visible === "boolean") { override.visible = v.visible; }
   if (typeof v.assetId === "string") { override.assetId = v.assetId.trim(); }
@@ -144,6 +160,7 @@ function parseExpressionOverride(
   for (const [k, val,] of Object.entries(v,)) {
     if (!(k in override)) { override[k] = val; }
   }
+
   return { ok: true, override, };
 }
 
@@ -160,10 +177,12 @@ function parseExpression(
     if (!knownPartIds.has(partId,)) {
       return { ok: false, error: `expressions.${name} references unknown part "${partId}"`, };
     }
+
     const parsed = parseExpressionOverride(raw, name, partId,);
     if (!parsed.ok) { return parsed; }
     expression[partId] = parsed.override;
   }
+
   return { ok: true, expression, };
 }
 
@@ -193,6 +212,7 @@ export function parseRigManifest(value: unknown,): RigManifestParseResult {
   if (root.parts.length > MAX_RIG_PARTS) {
     return { ok: false, error: `parts must not exceed ${MAX_RIG_PARTS} entries`, };
   }
+
   const parts: RigPart[] = [];
   const seenIds = new Set<string>();
   for (let i = 0; i < root.parts.length; i++) {
@@ -222,6 +242,7 @@ export function parseRigManifest(value: unknown,): RigManifestParseResult {
     if (poseEntries.length > MAX_RIG_POSES) {
       return { ok: false, error: `poses must not exceed ${MAX_RIG_POSES} entries`, };
     }
+
     const poses: Record<string, RigPose> = {};
     for (const [name, raw,] of poseEntries) {
       if (!isNonEmptyString(name,)) { return { ok: false, error: "poses has empty name", }; }
@@ -229,6 +250,7 @@ export function parseRigManifest(value: unknown,): RigManifestParseResult {
       if (!parsed.ok) { return parsed; }
       poses[name] = parsed.pose;
     }
+
     manifest.poses = poses;
   }
 
@@ -239,6 +261,7 @@ export function parseRigManifest(value: unknown,): RigManifestParseResult {
     if (expressionEntries.length > MAX_RIG_EXPRESSIONS) {
       return { ok: false, error: `expressions must not exceed ${MAX_RIG_EXPRESSIONS} entries`, };
     }
+
     const expressions: Record<string, RigExpression> = {};
     for (const [name, raw,] of expressionEntries) {
       if (!isNonEmptyString(name,)) { return { ok: false, error: "expressions has empty name", }; }
@@ -246,6 +269,7 @@ export function parseRigManifest(value: unknown,): RigManifestParseResult {
       if (!parsed.ok) { return parsed; }
       expressions[name] = parsed.expression;
     }
+
     manifest.expressions = expressions;
   }
 
