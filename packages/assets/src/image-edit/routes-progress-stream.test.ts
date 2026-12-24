@@ -12,6 +12,7 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../../../src/db/schema";
 import { createLogger, } from "../../../../src/logger";
 import { createTestDb, } from "../../../../src/test-utils/create-test-db";
+import { streamImageEditProgress, } from "./progress-stream";
 import { comfyuiProvider, handleRun, } from "./routes";
 import { templateRegistry, } from "./template-registry";
 import type {
@@ -78,7 +79,7 @@ async function readFrames(res: Response,): Promise<SseFrame[]> {
   expect(res.headers.get("content-type",),).toContain("text/event-stream",);
   const text = await res.text();
   return text.trimEnd().split("\n\n",).map((frame,) => {
-    const [eventLine, dataLine,] = frame.split("\n",);
+    const [eventLine = "", dataLine = "",] = frame.split("\n",);
     return {
       event: eventLine.replace(/^event: /, "",),
       data: JSON.parse(dataLine.replace(/^data: /, "",),),
@@ -160,5 +161,31 @@ describe("POST /api/v1/image-edit/run SSE progress", () => {
     },);
 
     expect(received?.onProgress,).toBeUndefined();
+  });
+
+  test("streamImageEditProgress is opt-in and emits progress frames directly", async () => {
+    expect(streamImageEditProgress(
+      new Request("http://localhost/api/v1/image-edit/run", {
+        method: "POST",
+        headers: { accept: "application/json", },
+      },),
+      async () => results,
+    ),).toBeNull();
+
+    const res = streamImageEditProgress(
+      new Request("http://localhost/api/v1/image-edit/run", {
+        method: "POST",
+        headers: { accept: "text/event-stream", },
+      },),
+      async (onProgress,) => {
+        onProgress({ status: "running", progress: 0.25, },);
+        return results;
+      },
+    );
+
+    if (!res) { throw new Error("expected SSE response",); }
+    const frames = await readFrames(res,);
+    expect(frames.map((frame,) => frame.event),).toEqual(["progress", "done",],);
+    expect(frames[0]?.data,).toEqual({ status: "running", progress: 0.25, },);
   });
 });
