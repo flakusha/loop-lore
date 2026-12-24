@@ -174,6 +174,56 @@ describe("projectRoutes — admin.system self-guard", () => {
     }
   });
 
+  it("granted user sees only the granted worktree; rollup visible-only; sibling 404s", async () => {
+    const first = await hit("admin", "/api/v1/projects",);
+    const id = ((await first.json()) as { projects: Array<{ id: string }> }).projects[0]!.id;
+
+    const list = await hit("member", "/api/v1/projects", "user", "u-granted",);
+    const body = await list.json() as {
+      projects: Array<{ worktrees: Array<{ ref: string }>; rollup: { worktrees: number } }>;
+    };
+
+    expect(body.projects,).toHaveLength(1,);
+    expect(body.projects[0]?.worktrees.map((w,) => w.ref),).toEqual(["feat-sib",],);
+    expect(body.projects[0]?.rollup.worktrees,).toBe(1,);
+
+    const bare = await hit("member", `/api/v1/projects/${id}`, "user", "u-granted",);
+    const bareBody = await bare.json() as { rollup: { worktrees: number } };
+    expect(bareBody.rollup.worktrees,).toBe(1,);
+
+    const wts = await hit("member", `/api/v1/projects/${id}/worktrees`, "user", "u-granted",);
+    const wtBody = await wts.json() as { worktrees: Array<{ ref: string }> };
+    expect(wtBody.worktrees.map((w,) => w.ref),).toEqual(["feat-sib",],);
+    expect((await hit("member", `/api/v1/projects/${id}/worktrees/feat-sib`, "user", "u-granted",)).status,).toBe(200,);
+    expect((await hit("member", `/api/v1/projects/${id}/worktrees/master`, "user", "u-granted",)).status,).toBe(404,);
+
+    // Cache-mutation safety: the scoped reads above must not shrink admin.
+    const adminList = await hit("admin", "/api/v1/projects",);
+    const adminBody = await adminList.json() as { projects: Array<{ worktrees: Array<{ ref: string }> }> };
+    expect(adminBody.projects[0]?.worktrees.map((w,) => w.ref),).toContain("master",);
+    expect(adminBody.projects[0]?.worktrees,).toHaveLength(2,);
+  });
+
+  it("granted user cache-tier list (probe fails) filters identically", async () => {
+    await hit("admin", "/api/v1/projects",);
+    clearProjectProbeCache();
+    const hidden = join(master, ".git.hidden3",);
+    await rename(join(master, ".git",), hidden,);
+    try {
+      const res = await hit("member", "/api/v1/projects", "user", "u-granted",);
+      expect(res.status,).toBe(200,);
+      const body = await res.json() as {
+        projects: Array<{ freshness: string; worktrees: Array<{ ref: string }>; rollup: { worktrees: number } }>;
+      };
+
+      expect(body.projects[0]?.freshness,).toBe("cached",);
+      expect(body.projects[0]?.worktrees.map((w,) => w.ref),).toEqual(["feat-sib",],);
+      expect(body.projects[0]?.rollup.worktrees,).toBe(1,);
+    } finally {
+      await rename(hidden, join(master, ".git",),);
+    }
+  });
+
   it("serves external agents only their own agent worktrees", async () => {
     const first = await hit("admin", "/api/v1/projects",);
     const id = ((await first.json()) as { projects: Array<{ id: string }> }).projects[0]!.id;
@@ -480,9 +530,20 @@ describe("projectRoutes — llra_ agent-token bridge (real auth chain)", () => {
     expect((await bridgedHit(`/api/v1/projects/${id}`, ownerRaw,)).status,).toBe(200,);
     expect((await bridgedHit(`/api/v1/projects/${id}/worktrees`, ownerRaw,)).status,).toBe(200,);
     expect((await bridgedHit(`/api/v1/projects/${id}/worktrees/feat-sib`, ownerRaw,)).status,).toBe(200,);
-    // Scope gates PROJECT visibility (D-3: projectInScope admits the whole
-    // summary once one owned worktree matches); the empty-scope stranger
-    // test below pins the 404 side on these same routes.
+    expect((await bridgedHit(`/api/v1/projects/${id}/worktrees/master`, ownerRaw,)).status,).toBe(404,);
+
+    const ownedList = await bridgedHit("/api/v1/projects", ownerRaw,);
+    const ownedBody = await ownedList.json() as {
+      projects: Array<{ worktrees: Array<{ ref: string }>; rollup: { worktrees: number } }>;
+    };
+
+    expect(ownedBody.projects[0]?.worktrees.map((w,) => w.ref),).toEqual(["feat-sib",],);
+    expect(ownedBody.projects[0]?.rollup.worktrees,).toBe(1,);
+    const ownedBare = await bridgedHit(`/api/v1/projects/${id}`, ownerRaw,);
+    expect(((await ownedBare.json()) as { rollup: { worktrees: number } }).rollup.worktrees,).toBe(1,);
+    // Worktree-granular scope: only the owned feat-sib worktree is
+    // embedded (master sibling filtered out, rollup recomputed);
+    // the empty-scope stranger test below pins the 404 side.
   });
 
   it("a valid llra_ token with no rsi rows gets the empty scope (other project 404s)", async () => {

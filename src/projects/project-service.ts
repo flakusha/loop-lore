@@ -615,6 +615,23 @@ export function projectInScope(
   return worktrees.some((w,) => scope.worktreeRefs.has(w.ref,) || scope.worktreeAbsPaths.has(w.absPath,));
 }
 
+/**
+ * Worktree-granular copy for a scoped principal: only scope-matching
+ * worktrees survive; rollup recomputed over the visible subset.
+ * Undefined scope returns input unchanged; input never mutated.
+ */
+export function filterSummaryToScope(
+  summary: ProjectSummary,
+  scope: ProjectScope | undefined,
+): ProjectSummary {
+  if (scope === undefined) { return summary; }
+  const worktrees = summary.worktrees.filter((w,) =>
+    scope.worktreeRefs.has(w.ref,) || scope.worktreeAbsPaths.has(w.absPath,)
+  );
+
+  return { ...summary, worktrees, rollup: rollupOf(worktrees,), };
+}
+
 /** Build a non-live summary from cache rows (facts are probe-only: empty). */
 function summaryFromRows(
   project: ProjectRowShape,
@@ -672,7 +689,7 @@ export async function listCachedProjects(
       .where("project_id", "=", project.id,)
       .execute();
 
-    const summary = summaryFromRows(project, rows, "cached",);
+    const summary = filterSummaryToScope(summaryFromRows(project, rows, "cached",), scope,);
     if (projectInScope(scope, summary.worktrees,)) { out.push(summary,); }
   }
 
@@ -724,13 +741,16 @@ export async function syncProjectById(
 
   for (const row of rows) {
     try {
-      return await syncProject(database, row.abs_path, ownerLaneFor, opts,);
+      const live = filterSummaryToScope(await syncProject(database, row.abs_path, ownerLaneFor, opts,), scope,);
+      // Scoped live probe with zero visible worktrees reads as missing.
+      if (!projectInScope(scope, live.worktrees,)) { return null; }
+      return live;
     } catch {
       // Try the next cached worktree path before falling back to stale.
     }
   }
 
-  return summaryFromRows(project, rows, "cache-stale",);
+  return filterSummaryToScope(summaryFromRows(project, rows, "cache-stale",), scope,);
 }
 
 const LEDGER_TAIL_BYTES = 256 * 1024;

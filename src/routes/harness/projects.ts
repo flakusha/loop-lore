@@ -29,6 +29,7 @@ import type { DB, } from "../../db/schema";
 import { type PermissionCtx, requirePermission, } from "../../middleware/permissions";
 import { toPrincipalKind, } from "../../middleware/principal-kind";
 import {
+  filterSummaryToScope,
   ledgerOwnerLaneFor,
   listCachedProjects,
   projectInScope,
@@ -155,7 +156,10 @@ export function projectRoutes(
           const ownerLaneFor = ledgerOwnerLaneFor(repoRoot,);
           let live: ProjectSummary | null = null;
           try {
-            live = await syncProject(database, repoRoot, ownerLaneFor, { forceProbe: probeForced(ctx,), },);
+            live = filterSummaryToScope(
+              await syncProject(database, repoRoot, ownerLaneFor, { forceProbe: probeForced(ctx,), },),
+              scope,
+            );
           } catch {
             // Not inside a git checkout: fall through to the cache tier.
           }

@@ -82,7 +82,13 @@ describe("project tools — bound root", () => {
       >;
     };
 
-    expect(body.projects[0]?.worktrees,).toHaveLength(2,);
+    // Bound-root confinement is worktree-granular: only the bound
+    // master worktree is serialized, its feat sibling filtered out.
+    expect(body.projects[0]?.worktrees,).toHaveLength(1,);
+    expect((body.projects[0]?.worktrees as Array<{ ref: string }> | undefined)?.map((w,) => w.ref),).toEqual([
+      "master",
+    ],);
+
     expect(body.projects[0]?.remotes,).toEqual([{
       name: "cred",
       fetchUrl: "https://github.example/o/r.git",
@@ -94,8 +100,15 @@ describe("project tools — bound root", () => {
 
     const detail = await worktrees.handler({ projectId: body.projects[0]!.id, }, ctx(),);
     expect(detail.isError,).not.toBe(true,);
-    const summary = JSON.parse(detail.content,) as { id: string };
+    const summary = JSON.parse(detail.content,) as {
+      id: string;
+      worktrees: Array<{ ref: string }>;
+      rollup: { worktrees: number };
+    };
+
     expect(summary.id,).toBe(body.projects[0]!.id,);
+    expect(summary.worktrees.map((w,) => w.ref),).toEqual(["master",],);
+    expect(summary.rollup.worktrees,).toBe(1,);
     expect(detail.content,).not.toContain("SECRET_TOKEN",);
     expect(detail.content,).not.toContain("SECRET2",);
   });

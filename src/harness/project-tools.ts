@@ -8,12 +8,16 @@
  * Scope: tools are factory-bound to one server-resolved worktree root (the
  * same root `toolsForWorktree` resolves through principal-scope upstream),
  * never to a caller-supplied path. `project_worktrees` additionally refuses
- * any project whose worktree list does not contain that bound root.
+ * any project whose worktree list does not contain that bound root, and
+ * both tools serialize only the bound worktree (siblings filtered out
+ * via a single-entry absPath scope, rollup recomputed over it).
  */
 import type { ToolDefinition, ToolResult, } from "../plugins/types";
 import {
+  filterSummaryToScope,
   ledgerOwnerLaneFor,
   listCachedProjects,
+  type ProjectScope,
   syncProject,
   syncProjectById,
 } from "../projects/project-service";
@@ -36,6 +40,14 @@ function refusal(code: string, message: string,): ToolResult {
  * @returns `[projects_list, project_worktrees]` in spawn order
  */
 export function createProjectTools(root: string | null,): readonly [ToolDefinition, ToolDefinition,] {
+  // Bound-root confinement at worktree granularity: siblings of the bound
+  // worktree are filtered out (single-entry absPath scope), not just the
+  // project gate. Null root keeps an empty scope; handlers refuse first.
+  const scope: ProjectScope = {
+    worktreeRefs: new Set(),
+    worktreeAbsPaths: new Set(root === null ? [] : [root,],),
+  };
+
   const listTool: ToolDefinition = {
     name: PROJECTS_LIST,
     description: "List the scoped project containing this worktree (live probe, cache-stale fallback). Read-only.",
@@ -44,10 +56,10 @@ export function createProjectTools(root: string | null,): readonly [ToolDefiniti
       if (root === null) { return refusal("projects_unscoped", "project tools require a worktree-bound execution",); }
       if (!ctx?.db) { return refusal("projects_unbound", "project tools require an execution context",); }
       try {
-        const summary = await syncProject(ctx.db, root, ledgerOwnerLaneFor(root,),);
+        const summary = filterSummaryToScope(await syncProject(ctx.db, root, ledgerOwnerLaneFor(root,),), scope,);
         return { content: jsonStringifyOr({ projects: [summary,], },), isError: false, };
       } catch {
-        const cached = await listCachedProjects(ctx.db,);
+        const cached = await listCachedProjects(ctx.db, scope,);
         const own = cached.find((p,) => p.worktrees.some((w,) => w.absPath === root));
         if (own === undefined) { return refusal("project_not_found", "no cached project contains this worktree",); }
         return {
@@ -78,7 +90,7 @@ export function createProjectTools(root: string | null,): readonly [ToolDefiniti
         return refusal("scope_refused", "project is outside this worktree's scope",);
       }
 
-      return { content: jsonStringifyOr(summary,), isError: false, };
+      return { content: jsonStringifyOr(filterSummaryToScope(summary, scope,),), isError: false, };
     },
   };
 

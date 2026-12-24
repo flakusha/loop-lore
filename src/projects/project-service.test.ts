@@ -17,9 +17,11 @@ import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-
 import { appTmpRoot, } from "../test-utils/tmp-root";
 import {
   clearProjectProbeCache,
+  filterSummaryToScope,
   ledgerOwnerLaneFor,
   listCachedProjects,
   probeProject,
+  type ProjectScope,
   syncProject,
   syncProjectById,
 } from "./project-service";
@@ -314,6 +316,47 @@ describe("syncProjectById — identityKey + stale cache", () => {
     }
 
     expect(await syncProjectById(fixture.db, "prj_missing",),).toBeNull();
+  });
+});
+
+describe("worktree-granular scope filtering", () => {
+  const scopeFeatTree: ProjectScope = { worktreeRefs: new Set(["feat-tree",],), worktreeAbsPaths: new Set(), };
+
+  it("filters cache-tier and live-by-id summaries; rollup covers visible only", async () => {
+    const synced = await syncProject(fixture.db, master,);
+    const cached = await listCachedProjects(fixture.db, scopeFeatTree,);
+    expect(cached,).toHaveLength(1,);
+    expect(cached[0]?.worktrees.map((w,) => w.ref),).toEqual(["feat-tree",],);
+    // feat-sib is dirty in the full summary; visible-only rollup excludes it.
+    expect(cached[0]?.rollup,).toEqual(expect.objectContaining({ worktrees: 1, dirty: 0, },),);
+
+    const live = await syncProjectById(fixture.db, synced.id, undefined, undefined, scopeFeatTree,);
+    expect(live?.worktrees.map((w,) => w.ref),).toEqual(["feat-tree",],);
+    expect(live?.rollup.worktrees,).toBe(1,);
+    expect(live?.rollup.dirty,).toBe(0,);
+
+    const none: ProjectScope = { worktreeRefs: new Set(), worktreeAbsPaths: new Set(), };
+    expect(await syncProjectById(fixture.db, synced.id, undefined, undefined, none,),).toBeNull();
+    expect(await listCachedProjects(fixture.db, none,),).toEqual([],);
+  });
+
+  it("filtered copies never mutate probed/cached input; admin reads stay full", async () => {
+    clearProjectProbeCache();
+    const full = await syncProject(fixture.db, master,);
+    expect(full.worktrees,).toHaveLength(3,);
+    const filtered = filterSummaryToScope(full, scopeFeatTree,);
+    expect(filtered,).not.toBe(full,);
+    expect(filtered.worktrees.map((w,) => w.ref),).toEqual(["feat-tree",],);
+    expect(full.worktrees,).toHaveLength(3,);
+    expect(filterSummaryToScope(full, undefined,),).toBe(full,);
+
+    const scoped = await syncProjectById(fixture.db, full.id, undefined, undefined, scopeFeatTree,);
+    expect(scoped?.worktrees,).toHaveLength(1,);
+    // Probe-cache tier: the scoped read above must not shrink this.
+    const adminProbed = await syncProject(fixture.db, master,);
+    expect(adminProbed.worktrees,).toHaveLength(3,);
+    const adminCached = await listCachedProjects(fixture.db,);
+    expect(adminCached[0]?.worktrees,).toHaveLength(3,);
   });
 });
 
