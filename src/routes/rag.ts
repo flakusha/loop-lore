@@ -49,15 +49,6 @@ import { requireWorldAccess, requireWorldOwner, } from "./worlds/access";
 
 import { Elysia, t, } from "elysia";
 
-// size-allow: 931
-/**
- * World-scoped RAG HTTP surface: upload/ingest, document read, and retrieval.
- *
- * Uploads require world mutation access (`requireWorldOwner`) or, with a
- * `chatId`, chat access (the world is derived from the chat row); reads and
- * retrieval require world access (`requireWorldAccess`). Uploads default to
- * lexical-only ingestion unless an embed hook is configured on the route.
- */
 const MAX_ROUTE_TOP_K = 20;
 const DEFAULT_ROUTE_TOP_K = 8;
 const DEFAULT_LIST_PAGE = 1;

@@ -174,10 +174,10 @@ export function governanceEndpoints(prefix = "/api/v1",) {
       .get(
         `${prefix}/metrics`,
         (ctx,) => {
-          const userId = requireUserId(requestAuth(ctx,),);
+          const auth = requestAuth(ctx,);
+          const userId = requireUserId(auth,);
           if (typeof userId !== "string") { return userId; }
-          const { userRole, } = requestAuth(ctx,);
-          if (!can(userRole, "admin.system",)) {
+          if (!can(auth.userRole, "admin.system",)) {
             return jsonError("Admin access required", HttpStatus.Forbidden, ErrorCode.Forbidden,);
           }
 

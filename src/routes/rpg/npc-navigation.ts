@@ -48,10 +48,11 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
   return new Elysia({ name: "rpg-npc-navigation", },)
     // ── Get movement state ───────────────────────────────
     .get(`${R}/actors/:actorId/state`, async (ctx,) => {
+      const auth = requestAuth(ctx,);
       const userId = await requireNsfwActorAccess(
         database,
         ctx.params.actorId,
-        requestAuth(ctx,),
+        auth,
       );
 
       if (typeof userId !== "string") { return userId; }
@@ -75,16 +76,17 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
     },)
     // ── Update movement state ────────────────────────────
     .put(`${R}/actors/:actorId/state`, async (ctx,) => {
+      const auth = requestAuth(ctx,);
       const userId = await requireNsfwActorAccess(
         database,
         ctx.params.actorId,
-        requestAuth(ctx,),
+        auth,
       );
 
       if (typeof userId !== "string") { return userId; }
       try {
         const body = ctx.body as { worldId: string; updates: { currentLocationId?: string | null } };
-        const worldErr = await requireWorldAccess(database, body.worldId, userId, requestAuth(ctx,).userRole ?? null,);
+        const worldErr = await requireWorldAccess(database, body.worldId, userId, auth.userRole ?? null,);
         if (worldErr) { return worldErr; }
         const nextLocationId = body.updates.currentLocationId;
         if (typeof nextLocationId === "string") {
@@ -96,7 +98,7 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
               database,
               body.worldId,
               userId,
-              requestAuth(ctx,).userRole ?? null,
+              auth.userRole ?? null,
             )) === null;
 
             await assertReachableHop(database, {
@@ -133,10 +135,11 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
     },)
     // ── Set movement pattern ─────────────────────────────
     .post(`${R}/actors/:actorId/pattern`, async (ctx,) => {
+      const auth = requestAuth(ctx,);
       const userId = await requireNsfwActorAccess(
         database,
         ctx.params.actorId,
-        requestAuth(ctx,),
+        auth,
       );
 
       if (typeof userId !== "string") { return userId; }
@@ -152,7 +155,7 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
           };
         };
 
-        const worldErr = await requireWorldAccess(database, body.worldId, userId, requestAuth(ctx,).userRole ?? null,);
+        const worldErr = await requireWorldAccess(database, body.worldId, userId, auth.userRole ?? null,);
         if (worldErr) { return worldErr; }
 
         const targetErr = await findInvalidPatternTarget(database, ctx.params.actorId, body.worldId, body.config,);
@@ -177,16 +180,17 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
     },)
     // ── Move to location ─────────────────────────────────
     .post(`${R}/actors/:actorId/move`, async (ctx,) => {
+      const auth = requestAuth(ctx,);
       const userId = await requireNsfwActorAccess(
         database,
         ctx.params.actorId,
-        requestAuth(ctx,),
+        auth,
       );
 
       if (typeof userId !== "string") { return userId; }
       try {
         const body = ctx.body as { worldId: string; targetLocationId: string };
-        const worldErr = await requireWorldAccess(database, body.worldId, userId, requestAuth(ctx,).userRole ?? null,);
+        const worldErr = await requireWorldAccess(database, body.worldId, userId, auth.userRole ?? null,);
         if (worldErr) { return worldErr; }
         const result = await svc().moveToLocation(ctx.params.actorId, body.worldId, body.targetLocationId,);
         return jsonResponse(result,);
