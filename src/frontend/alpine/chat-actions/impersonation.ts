@@ -91,28 +91,42 @@ export const impersonation: Partial<ChatState> & ThisType<ChatState> = {
       if (data === null) { throw new Error("Malformed JSON response",); }
       // Stale-response guard: the user switched chats while this fetch was in flight.
       if (this.activeChat !== chatId) { return; }
-      const participants = data.data || [];
-      const me = participants.find(
-        (p: { actor_id: string; display_name?: string },) =>
-          p.actor_id === this.userRole || p.display_name === this.userDisplayName,
-      );
+      const participants: {
+        actor_id?: string;
+        display_name?: string;
+        impersonate_actor_id?: string | null;
+      }[] = data.data || [];
 
-      if (!me) {
-        const selfParticipant = participants.find(
-          (p: { impersonate_actor_id?: string | null },) => !!p.impersonate_actor_id,
+      const userId = typeof this.userId === "string" ? this.userId : "";
+      let me: (typeof participants)[number] | undefined;
+      if (userId) {
+        me = participants.find((p,) => p.actor_id === userId);
+        if (!me) {
+          this.impersonationActive = false;
+          this.impersonatingActorId = null;
+          return;
+        }
+      } else {
+        // ponytail: legacy role/name resolution only while userId is empty (loadUserInfo races chat boot).
+        me = participants.find(
+          (p,) => p.actor_id === this.userRole || p.display_name === this.userDisplayName,
         );
 
-        if (selfParticipant) {
-          this.impersonationActive = true;
-          this.impersonatingActorId = selfParticipant.impersonate_actor_id!;
-        }
+        if (!me) {
+          const selfParticipant = participants.find((p,) => !!p.impersonate_actor_id);
 
-        return;
+          if (selfParticipant) {
+            this.impersonationActive = true;
+            this.impersonatingActorId = selfParticipant.impersonate_actor_id!;
+          }
+
+          return;
+        }
       }
 
       if (me.impersonate_actor_id) {
         this.impersonationActive = true;
-        this.impersonatingActorId = me.impersonate_actor_id as string;
+        this.impersonatingActorId = me.impersonate_actor_id;
       } else {
         this.impersonationActive = false;
         this.impersonatingActorId = null;

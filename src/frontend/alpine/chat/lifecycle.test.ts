@@ -146,6 +146,7 @@ function makeCtx(overrides: Record<string, unknown> = {},): Record<string, unkno
     chats: [{ id: "c1", name: "Chat", }, { id: "c2", name: "Other", },],
     userDisplayName: "",
     userRole: "solo",
+    userId: "",
     $dispatch: mock(() => {},),
     ...overrides,
   };
@@ -350,28 +351,32 @@ describeOrSkip("chatLifecycle.destroy", () => {
 },);
 
 describeOrSkip("chatLifecycle.loadUserInfo", () => {
-  test("sets display name and role on success", async () => {
-    fetchHandler = () => Response.json({ display_name: "Alice", username: "alice", role: "gm", },);
+  test("sets user id, display name and role on success", async () => {
+    fetchHandler = () => Response.json({ id: "user-1", display_name: "Alice", username: "alice", role: "gm", },);
+
     const ctx = makeCtx();
     await chatLifecycle.loadUserInfo!.call(ctx,);
+    expect(ctx.userId,).toBe("user-1",);
     expect(ctx.userDisplayName,).toBe("Alice",);
     expect(ctx.userRole,).toBe("gm",);
     expect(uiStore.userRole,).toBe("gm",);
   });
 
-  test("falls back to username then t", async () => {
+  test("falls back to username then t and leaves userId empty without an id", async () => {
     fetchHandler = () => Response.json({ username: "bob", },);
     const ctx = makeCtx();
     await chatLifecycle.loadUserInfo!.call(ctx,);
     expect(ctx.userDisplayName,).toBe("bob",);
     expect(ctx.userRole,).toBe("solo",);
+    expect(ctx.userId,).toBe("",);
   });
 
   test("swallows non-ok responses silently", async () => {
     fetchHandler = () => new Response("{}", { status: 500, },);
-    const ctx = makeCtx({ userDisplayName: "keep", },);
+    const ctx = makeCtx({ userDisplayName: "keep", userId: "keep-id", },);
     await chatLifecycle.loadUserInfo!.call(ctx,);
     expect(ctx.userDisplayName,).toBe("keep",);
+    expect(ctx.userId,).toBe("keep-id",);
   });
 
   test("swallows network errors", async () => {

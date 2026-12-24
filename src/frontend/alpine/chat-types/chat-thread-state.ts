@@ -48,6 +48,8 @@ export interface ChatCoreChatThreadState {
   galleryTotal: number;
   userDisplayName: string;
   userRole: string;
+  /** Authenticated user id from /api/v1/auth/me, matched against participant actor_id. */
+  userId?: string;
   currentCharacter: {
     id: string;
     display_name?: string;

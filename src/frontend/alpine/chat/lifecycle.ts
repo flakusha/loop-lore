@@ -237,6 +237,7 @@ export const chatLifecycle: Partial<ChatState> & ThisType<ChatState> = {
       if (res.ok) {
         const user = await safeResponseJson(res,) as any;
         if (user === null) { throw new Error("Malformed JSON response",); }
+        this.userId = typeof user.id === "string" ? user.id : "";
         this.userDisplayName = user.display_name || user.username || t("common.user",);
         this.userRole = user.role || "solo";
         // Sync role to UI store so cross-component consumers (e.g. command

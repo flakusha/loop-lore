@@ -103,6 +103,7 @@ export const chatInlineState: Record<string, unknown> & ThisType<ChatState & Alp
   galleryBulkTagBusy: false,
   userDisplayName: t("common.user",),
   userRole: "solo",
+  userId: "",
   currentCharacter: null as {
     id: string;
     display_name?: string;

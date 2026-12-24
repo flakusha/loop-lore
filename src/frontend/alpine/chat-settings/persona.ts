@@ -51,21 +51,14 @@ export const personaActions: Partial<ChatState> & ThisType<ChatState> = {
    */
   async toggleImpersonation() {
     if (!this.activeChat) { return; }
-    const actorId = this._impersonatingActorId;
+    const actorId = this.impersonationActive ? null : this.currentCharacter?.id ?? null;
+    if (!this.impersonationActive && !actorId) { return; }
     try {
-      if (actorId && this.impersonationActive) {
-        await apiFetch(`/api/v1/chats/${this.activeChat}/impersonate`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json", },
-          body: jsonBody({ impersonateActorId: actorId, },),
-        },);
-      } else {
-        await apiFetch(`/api/v1/chats/${this.activeChat}/impersonate`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json", },
-          body: jsonBody({ impersonateActorId: null, },),
-        },);
-      }
+      await apiFetch(`/api/v1/chats/${this.activeChat}/impersonate`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: jsonBody({ impersonateActorId: actorId, },),
+      },);
     } catch {
       /* non-critical */
     }
@@ -92,9 +85,20 @@ export const personaActions: Partial<ChatState> & ThisType<ChatState> = {
           return;
         }
 
-        const me = Array.isArray(participants,)
-          ? participants.find((p: any,) => p.role_in_chat === "owner")
-          : null;
+        const rows = Array.isArray(participants,)
+          ? participants as {
+            actor_id?: string;
+            role_in_chat?: string;
+            persona_id?: string | null;
+            impersonate_actor_id?: string | null;
+          }[]
+          : [];
+
+        const userId = typeof this.userId === "string" ? this.userId : "";
+        // ponytail: owner-role fallback only while userId is empty (loadUserInfo races chat boot).
+        const me = userId
+          ? rows.find((p,) => p.actor_id === userId)
+          : rows.find((p,) => p.role_in_chat === "owner");
 
         if (me) {
           this._selectedPersonaId = me.persona_id || null;
