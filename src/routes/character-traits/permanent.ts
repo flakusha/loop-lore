@@ -105,7 +105,7 @@ export function permanentTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
       return jsonNoContent();
     }, {
       params: ActorIdTraitParams,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 204: t.Void(), 401: ErrorResponse, 404: ErrorResponse, },
       detail: {
         summary: "Delete trait",
         description: "Delete a permanent trait from an actor.",

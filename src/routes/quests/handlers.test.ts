@@ -254,12 +254,18 @@ describe("quest handlers", () => {
     test("abandons quest for owner", async () => {
       const res = await handleAbandonQuest(db, "quest-3", "owner", "user",);
       expect(res.status,).toBe(204,);
+      expect(await res.text(),).toBe("",);
       const row = await db.selectFrom("quests",).select("status",).where("id", "=", "quest-3",).executeTakeFirst();
       expect(row!.status,).toBe("abandoned",);
     });
 
     test("404 for missing quest", async () => {
       const res = await handleAbandonQuest(db, "nope", "owner", "user",);
+      expect(res.status,).toBe(404,);
+    });
+
+    test("404 for stranger", async () => {
+      const res = await handleAbandonQuest(db, "quest-3", "other", "user",);
       expect(res.status,).toBe(404,);
     });
   });

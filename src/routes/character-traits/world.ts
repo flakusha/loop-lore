@@ -8,7 +8,6 @@ import { Elysia, t, } from "elysia";
 import { TraitsService, } from "../../characters/services/traits-service";
 import {
   ErrorResponse,
-  SuccessResponse,
   TraitResponse,
   WorldTraitCreateBody,
 } from "../../validation/schemas";
@@ -91,7 +90,7 @@ export function worldTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
       return jsonNoContent();
     }, {
       params: ActorIdWorldTraitParams,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 204: t.Void(), 401: ErrorResponse, 404: ErrorResponse, },
       detail: {
         summary: "Delete world trait",
         description: "Delete a world-scoped trait from an actor.",

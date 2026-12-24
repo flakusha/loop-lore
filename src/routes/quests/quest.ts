@@ -9,10 +9,14 @@ import {
   Id,
   QuestResponse,
   QuestUpdateBody,
-  SuccessResponse,
 } from "../../validation/schemas";
 import { requireAuth, } from "../http-utils";
 import { handleAbandonQuest, handleAcceptQuest, handleQuest, } from "./handlers";
+
+import { requestAuth, } from "../http-utils/handler-context";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
  * @param root0
@@ -100,7 +104,7 @@ export function questCrudRoutes({ database, }: { database: Kysely<DB> }, prefix 
     }, {
       params: t.Object({ id: Id, },),
       response: {
-        200: SuccessResponse,
+        204: t.Void(),
         401: ErrorResponse,
         404: ErrorResponse,
       },

@@ -287,6 +287,7 @@ describe("quest routes", () => {
     );
 
     expect(deleted.status,).toBe(204,);
+    expect(await deleted.text(),).toBe("",);
     const refetched = await authed.handle(
       new Request(`http://localhost/api/quests/${DOOMED_ID}`,),
     );
@@ -309,6 +310,14 @@ describe("quest routes", () => {
     );
 
     expect(res.status,).toBe(404,);
+  });
+
+  test("DELETE quest returns 401 without auth", async () => {
+    const res = await makeApp(db,).handle(
+      new Request(`http://localhost/api/quests/${DOOMED_ID}`, { method: "DELETE", },),
+    );
+
+    expect(res.status,).toBe(401,);
   });
 
   test("GET world quests exposes completed/failed history and filters by ?status=", async () => {
