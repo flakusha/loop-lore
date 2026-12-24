@@ -20,7 +20,7 @@ import { APP_NAME, APP_VERSION, } from "../../config/constants";
 import type { Config, } from "../../config/schema";
 import { type AdminInstanceIdentity, buildAdminFederationView, } from "../../federation/admin-federation-view";
 import { readAdminStorageUsage, } from "../../federation/admin-storage-accessor";
-import { publicOriginOf, } from "../../federation/gossip";
+import { getGossipIngestSummary, publicOriginOf, } from "../../federation/gossip";
 import { listWorkloadPeers, } from "../../federation/peer-registry";
 import { listPerformanceBudgets, } from "../../federation/performance-quota-store";
 import { ErrorResponse, } from "../../validation/schemas";
@@ -77,7 +77,7 @@ export function federationUsageRoutes(opts: AdminFederationRouteOpts, prefix = "
 
         return jsonResponse({
           enabled: true,
-          ...buildAdminFederationView({ peers, budgets, storage, instance, },),
+          ...buildAdminFederationView({ peers, budgets, storage, instance, gossipIngest: getGossipIngestSummary(), },),
         },);
       },);
     }, { response: { 200: t.Any(), 403: ErrorResponse, }, },);

@@ -19,6 +19,7 @@
 import type { PeerWorkloadClass, } from "../db/enums";
 import { PEER_WORKLOAD_CLASSES, } from "../db/enums-federation";
 import type { AdminStorageUsage, } from "./admin-storage-accessor";
+import type { GossipIngestSummary, } from "./gossip";
 import { peerCircuitOpen, peerLoad, } from "./peer-health";
 import type { WorkloadPeer, } from "./peer-registry";
 import { performanceQuotaUsage, } from "./performance-quota";
@@ -155,6 +156,8 @@ export interface AdminFederationView {
   readonly storage: AdminStorageUsage | null;
   /** This instance's identity, or null when the caller supplied none. */
   readonly instance: AdminInstanceIdentity | null;
+  /** Last gossip enrolment ingest outcome, or null before the first poll. */
+  readonly gossipIngest: GossipIngestSummary | null;
 }
 
 /**
@@ -168,6 +171,7 @@ export interface AdminFederationView {
  * @param options.budgets Budget rows from `listPerformanceBudgets`.
  * @param options.storage Result of the storage accessor, nullable.
  * @param options.instance This instance's identity, nullable.
+ * @param options.gossipIngest Last gossip poll's enrolment ingest outcome, nullable.
  * @returns {AdminFederationView}
  */
 export function buildAdminFederationView(options: {
@@ -175,10 +179,12 @@ export function buildAdminFederationView(options: {
   budgets: readonly PerformanceBudget[];
   storage?: AdminStorageUsage | null;
   instance?: AdminInstanceIdentity | null;
+  gossipIngest?: GossipIngestSummary | null;
 },): AdminFederationView {
   return {
     peers: options.peers.map((peer,) => projectPeerForAdmin(peer, options.budgets,)),
     storage: options.storage ?? null,
     instance: options.instance ?? null,
+    gossipIngest: options.gossipIngest ?? null,
   };
 }

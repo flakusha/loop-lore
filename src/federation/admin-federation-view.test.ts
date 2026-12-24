@@ -81,6 +81,21 @@ describe("admin federation view", () => {
   test("omitting the instance yields null rather than a partial block", () => {
     expect(buildAdminFederationView({ peers: [], budgets: [], },).instance,).toBeNull();
   });
+
+  test("omitting the gossip ingest summary yields null rather than a zero row", () => {
+    const view = buildAdminFederationView({ peers: [], budgets: [], },);
+    expect(view.gossipIngest,).toBeNull();
+  });
+
+  test("surfaces the last gossip ingest summary, including dropped counts", () => {
+    const view = buildAdminFederationView({
+      peers: [],
+      budgets: [],
+      gossipIngest: { stored: 3, dropped: 2, },
+    },);
+
+    expect(view.gossipIngest,).toEqual({ stored: 3, dropped: 2, },);
+  });
 });
 
 describe("admin storage accessor", () => {

@@ -19,6 +19,7 @@ import type { Config, } from "../../config/schema";
 import { PeerWorkloadClass, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { upsertPeer, } from "../../federation/coordinator";
+import { resetGossipService, } from "../../federation/gossip";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { federationUsageRoutes, } from "./federation-usage";
 
@@ -38,6 +39,7 @@ interface UsageBody {
   } | null;
   peers: { origin: string; hasSharedToken: boolean }[];
   storage: { totalBytes: number } | null;
+  gossipIngest: { stored: number; dropped: number } | null;
 }
 
 /**
@@ -95,6 +97,9 @@ async function readUsage(app: Elysia,): Promise<{ status: number; body: UsageBod
 beforeEach(() => {
   resetAdvertisedBindForTests();
   resetHealthCache();
+  // The gossip singleton is process-global: a sibling suite may have left
+  // one behind, which would move the additive gossipIngest assertion.
+  resetGossipService();
 },);
 
 describe("federation usage route", () => {
@@ -118,6 +123,8 @@ describe("federation usage route", () => {
     expect(body.peers[0]?.origin,).toBe(REMOTE,);
     expect(body.peers[0]?.hasSharedToken,).toBe(false,);
     expect(body.storage?.totalBytes,).toBe(0,);
+    // No gossip poll has run in this process: the additive field stays null.
+    expect(body.gossipIngest,).toBeNull();
     await db.destroy();
   });
 

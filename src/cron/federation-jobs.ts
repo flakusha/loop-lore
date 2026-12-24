@@ -50,7 +50,7 @@ export function federationJobs(): CronJobDef[] {
           // eslint-disable-next-line local/options-object-params -- seam shape is the positional GossipServiceOptions signature (sender, entries, opts)
           ingestInstanceProjectEntries: async (senderInstanceId, entries, opts,) => {
             const { ingestGossipInstanceProjects, } = await import("../projects/project-service");
-            await ingestGossipInstanceProjects(database, senderInstanceId, entries, opts,);
+            return await ingestGossipInstanceProjects(database, senderInstanceId, entries, opts,);
           },
           pruneStaleInstanceProjects: async () => {
             const { pruneStaleInstanceProjects, } = await import("../projects/project-service");

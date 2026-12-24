@@ -10,13 +10,8 @@ import { afterEach, beforeAll, describe, expect, test, } from "bun:test";
 import { resetAdvertisedBindForTests, setAdvertisedBind, } from "../config/advertised-bind";
 import type { FederationPeerTrustConfig, } from "../config/schema";
 import { createLogger, } from "../logger";
-import {
-  getGossipOrigins,
-  getGossipService,
-  GossipService,
-  publicOriginOf,
-  resetGossipService,
-} from "./gossip";
+import { getGossipOrigins, getGossipService, publicOriginOf, resetGossipService, } from "./gossip";
+import { GossipService, } from "./gossip-service";
 import type { PeerFetch, } from "./peer-fetch";
 import type { PeerPinVerifier, } from "./spki-pin";
 
@@ -512,6 +507,7 @@ describe("GossipService — instance_projects ingest seam", () => {
       ingestInstanceProjectEntries: async (senderInstanceId, rawEntries, opts,) => {
         if (failIngest) { throw new Error("ingest boom",); }
         seen.push({ sender: senderInstanceId, entries: rawEntries, total: opts?.instanceProjectsTotal, },);
+        return { stored: 0, dropped: 0, };
       },
     },);
 
@@ -524,6 +520,44 @@ describe("GossipService — instance_projects ingest seam", () => {
     failIngest = true;
     const second = await svc.pollOnce();
     expect(second.alive,).toBe(3,);
+    svc.stop();
+  });
+
+  test("ingest summary is retained per poll and null before the first poll; polls without an ingestable advertisement report zeroed counts", async () => {
+    const c = clock();
+    const entries = [{ instanceId: "peer-inst:9", projectId: "prj-unknown", caps: ["rag",], },];
+    let summary: { stored: number; dropped: number } = { stored: 0, dropped: 2, };
+    const { fetchImpl, } = stubFetch({
+      "https://peer.example.com": {
+        body: { instanceId: "peer-inst:9", peers: [], instanceProjects: entries, instanceProjectsTotal: 1, },
+      },
+      "https://plain.example.com": { body: { instanceId: "plain:2", peers: [], }, },
+    },);
+
+    const svc = new GossipService({
+      seeds: ["https://peer.example.com", "https://plain.example.com",],
+      trusted: [],
+      trustByOrigin: {},
+      selfOrigin: "http://localhost:3000",
+      now: c.now,
+      fetchImpl,
+      ingestInstanceProjectEntries: async () => {
+        if (svc.currentTick >= 2) { summary = { stored: 1, dropped: 0, }; }
+        return summary;
+      },
+    },);
+
+    // Additive field is present (null) before the first poll.
+    expect(svc.ingestSummary,).toBeNull();
+
+    const first = await svc.pollOnce();
+    expect(first.alive,).toBe(2,);
+    // Unknown-project batch still drops, and the counts are retained.
+    expect(svc.ingestSummary,).toEqual({ stored: 0, dropped: 2, },);
+
+    const second = await svc.pollOnce();
+    expect(second.alive,).toBe(2,);
+    expect(svc.ingestSummary,).toEqual({ stored: 1, dropped: 0, },);
     svc.stop();
   });
 
