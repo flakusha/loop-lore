@@ -33,6 +33,9 @@ export interface ShutdownResources {
   /** Instance-dir lock; released on graceful shutdown only (a crash leaves
    * the file for the next boot's dead-pid reclaim). */
   instanceLock?: { release(): void };
+  /** Boot self-announce handle; revoked (best-effort) on graceful stop so
+   * own `instance_projects` rows do not linger stale after a clean exit. */
+  selfAnnounce?: { stop(): void; revoke(): Promise<void> };
 }
 
 /** Shutdown wiring options. */
@@ -58,6 +61,7 @@ export function registerShutdownHandlers(
     httpServer,
     httpsServer,
     instanceLock,
+    selfAnnounce,
     logger,
   } = resources;
 
@@ -88,6 +92,16 @@ export function registerShutdownHandlers(
     try {
       domainConfigWatcher?.__close?.();
       backgroundServices.stop();
+      // Self-announce revoke is best-effort: rows left behind read stale
+      // after INSTANCE_PROJECT_STALE_MS, never a teardown failure.
+      if (selfAnnounce) {
+        try {
+          await selfAnnounce.revoke();
+        } catch (err) {
+          logger.error("[shutdown] instance-project self-revoke failed; continuing teardown", asError(err,),);
+        }
+      }
+
       getScheduler()?.stop();
       await flushActiveStore();
       // Drain the durable job journal before anything exits: put/release writes

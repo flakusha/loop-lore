@@ -20,9 +20,8 @@
 import { Elysia, } from "elysia";
 import { hasUnhealthyProviders, } from "../admin/provider-health";
 import { computeBuildIdentity, } from "../build/identity";
-import { getAdvertisedBind, } from "../config/advertised-bind";
+import { instanceIdFor, } from "../config/advertised-bind";
 import { APP_NAME, APP_VERSION, } from "../config/constants";
-import type { Config, } from "../config/schema";
 import { getGossipOrigins, publicOriginOf, } from "../federation/gossip";
 import { resolveLocalActor, } from "../federation/local-webfinger";
 import { declaredWorkloadClasses, isRelayNode, } from "../federation/peer-capabilities";
@@ -43,17 +42,6 @@ export interface FederationRouteOpts extends MeshRouteOpts {
   peerWorkTransport?: PeerWorkTransport;
   /** Local executor seam for tests; production uses the normal provider chain. */
   runWorkload?: PeerWorkExecutor;
-}
-
-/**
- * Stable instance identifier — the host plus the port actually bound when
- * known (ephemeral binds advertise their real port), else the configured
- * port. Not a secret.
- * @param config
- */
-function instanceId(config: Config,): string {
-  const { host, port, } = config.server;
-  return `${host}:${getAdvertisedBind()?.httpPort ?? port}`;
 }
 
 /** Coarse health verdict from provider health — ok | degraded. */
@@ -157,7 +145,7 @@ export function federationRoutes(opts: FederationRouteOpts,): Elysia {
         services: { outbound: [], inbound: [], },
         openRegistrations: config.auth.registrationOpen,
         usage: { users: {}, },
-        metadata: { instanceId: instanceId(config,), },
+        metadata: { instanceId: instanceIdFor(config.server,), },
       },);
     },
     {
@@ -174,7 +162,7 @@ export function federationRoutes(opts: FederationRouteOpts,): Elysia {
     async () => {
       const identity = await computeBuildIdentity();
       return jsonResponse({
-        instanceId: instanceId(config,),
+        instanceId: instanceIdFor(config.server,),
         nodeRole: config.federation?.nodeRole ?? "instance",
         software: {
           name: APP_NAME,

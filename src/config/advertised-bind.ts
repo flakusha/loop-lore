@@ -39,6 +39,17 @@ export function getAdvertisedBind(): AdvertisedBind | undefined {
   return advertisedBind;
 }
 
+/**
+ * Stable instance identifier — the host plus the port actually bound when
+ * known (ephemeral binds advertise their real port), else the configured
+ * port. Not a secret. Single source for `/api/instance-state` and the
+ * boot self-announce (`src/projects/self-announce.ts`).
+ * @param server - configured server bind (host/port)
+ */
+export function instanceIdFor(server: { host: string; port: number },): string {
+  return `${server.host}:${getAdvertisedBind()?.httpPort ?? server.port}`;
+}
+
 /** Test-only reset: clear the stored bind so derivations fall back to config. */
 export function resetAdvertisedBindForTests(): void {
   advertisedBind = undefined;

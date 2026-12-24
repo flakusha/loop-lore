@@ -5,7 +5,6 @@
 import { serve, } from "bun";
 import { applyStoredAgeGateConfig, initAgeGate, } from "../age-gate/controller";
 import { initAssistantQuota, } from "../assistant/quota/engine";
-import { setAdvertisedBind, } from "../config/advertised-bind";
 import { ensureTlsCerts, } from "../config/cert";
 import { applyConfigChange, initConfigHotApply, onConfigChange, } from "../config/hot-apply";
 import { applyHotConfig, } from "../config/hot-apply-consumers";
@@ -26,7 +25,6 @@ import { seedDefaultActors, } from "../db/seed";
 import { createApp, } from "../elysia-app";
 import { featuresForOpts, } from "../features/surface";
 import { bootstrapPeersFromConfig, } from "../federation/bootstrap-peers";
-import { isRelayNode, } from "../federation/peer-capabilities";
 import { initializeProviders, } from "../generation";
 import { isGenerationHeld, } from "../generation/global-hold";
 import { initDefaultHooks, } from "../generation/hooks";
@@ -85,6 +83,19 @@ import { setStartupReady, } from "./startup-checks";
 
 import { createResponsePolicy, } from "./response-policy";
 
+// size-allow: 395
+// Cohesive boot composition root: splitting the linear startup sequence would obscure ordering.
+// size-allow: 380
+// Cohesive boot composition root: splitting the linear startup sequence would obscure ordering.
+
+import { startSelfAnnounce, } from "../projects/self-announce";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 410
+// Cohesive boot composition root: splitting the linear startup sequence would obscure ordering.
+// size-allow: 380
+// Cohesive boot composition root: splitting the linear startup sequence would obscure ordering.
 // size-allow: 395
 // Cohesive boot composition root: splitting the linear startup sequence would obscure ordering.
 // size-allow: 380
@@ -446,6 +457,16 @@ export async function start() {
   // real listeners (ephemeral binds included) instead of configured defaults.
   setAdvertisedBind({ httpPort: httpServer.port, httpsPort: httpsServer?.port, },);
 
+  // Boot self-announce (D-5): enrol this instance on every registered
+  // project + heartbeat. After listeners open so `instanceIdFor` sees the
+  // bound port; fail-soft inside (never blocks/fails boot). Caps reuse the
+  // federation-declared workload classes (the instance-state vocabulary).
+  // Opt out with LOOP_LORE_NO_SELF_ANNOUNCE=1.
+  const selfAnnounce = await startSelfAnnounce(database, {
+    instanceId: instanceIdFor(config.server,),
+    caps: declaredWorkloadClasses(config,),
+  },);
+
   // Admin — seed system config defaults + wire DB log transport
   const { seedDefaults, } = await import("../admin/config");
   await seedDefaults(database, config,);
@@ -603,6 +624,7 @@ export async function start() {
     httpsServer,
     logger,
     instanceLock,
+    selfAnnounce,
   }, {
     // Under supervision an uncaught exception must stay a hard crash so the
     // watchdog sees the non-zero exit. Signal-triggered clean exits are intact.
