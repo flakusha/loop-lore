@@ -19,7 +19,7 @@
 >
   <button class="btn-icon" @click="$store.ui.showCharacterInfo = false" title="Close" aria-label="Close">&times;</button>
   <div class="panel-content">
-    <div class="nav-section-title">Character Info</div>
+    <div class="nav-section-title">{{{t("chat.characterInfo")}}}</div>
     <template x-if="currentCharacter">
       <div x-data="characterDuplicatePrefill()">
         <div style="display: flex; align-items: center; gap: var(--space-2)">
