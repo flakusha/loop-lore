@@ -20,7 +20,13 @@ import {
   setFetch,
 } from "./api";
 import { PANE_HINTS, PANE_LABELS, PANE_ORDER, } from "./panes";
-import { formatInstanceLine, formatProjectLine, formatWorktreeLine, HarnessProjects, } from "./projects";
+import {
+  formatInstanceLine,
+  formatProjectLine,
+  formatRemoteLine,
+  formatWorktreeLine,
+  HarnessProjects,
+} from "./projects";
 
 const PROJECT: ProjectSummary = {
   id: "prj-1",
@@ -521,5 +527,45 @@ describe("loadProjects", () => {
 
     expect(calls[0],).toEqual({ path: "/api/v1/projects", method: "GET", },);
     expect(result,).toEqual({ ok: true, data: { projects: [PROJECT,], }, },);
+  });
+});
+
+describe("formatRemoteLine", () => {
+  it("prefers the fetch URL over the push URL", () => {
+    const line = formatRemoteLine({
+      name: "origin",
+      fetchUrl: "https://f.example/repo.git",
+      pushUrl: "https://p.example/repo.git",
+    },);
+
+    expect(line,).toBe("  remote origin https://f.example/repo.git",);
+  });
+
+  it("falls back to the push URL when the fetch URL is absent", () => {
+    const line = formatRemoteLine({
+      name: "origin",
+      fetchUrl: null,
+      pushUrl: "https://p.example/repo.git",
+    },);
+
+    expect(line,).toBe("  remote origin https://p.example/repo.git",);
+  });
+
+  it("renders an empty URL when neither remote URL is known", () => {
+    const line = formatRemoteLine({ name: "upstream", fetchUrl: null, pushUrl: null, },);
+
+    expect(line,).toBe("  remote upstream ",);
+  });
+
+  it("escapes braces and truncates long fields", () => {
+    const line = formatRemoteLine({
+      name: "{evil}",
+      fetchUrl: `https://example.invalid/${"a".repeat(60,)}`,
+    },);
+
+    expect(line,).toContain("{open}evil{close}",);
+    expect(line,).not.toContain("{evil}",);
+    expect(line,).toContain("…",);
+    expect(line,).not.toContain("a".repeat(48,),);
   });
 });
