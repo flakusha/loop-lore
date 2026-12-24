@@ -891,6 +891,12 @@ export const SCHEMA = new SchemaManifest()
     created_at: col("text", { notNull: true, hasDefault: true, },),
     resolved_at: col("text",),
   },)
+  .table("instance_projects", {
+    instance_id: col("text", { notNull: true, },),
+    project_id: col("text", { notNull: true, },),
+    caps: col("text", { notNull: true, hasDefault: true, },),
+    last_heartbeat_at: col("text", { notNull: true, },),
+  },)
   .table("instance_storage_budgets", {
     id: col("text", { primaryKey: true, hasDefault: true, },),
     asset_class: col("text", { notNull: true, hasDefault: true, },),

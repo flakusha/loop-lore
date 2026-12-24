@@ -20,6 +20,13 @@
  * read as 404, indistinguishable from missing.
  * Summaries are tier-labelled: the locally-probed project is LIVE, the
  * rest are CACHE rows with their stored probe stamps.
+ *
+ * D-5 enrolment (same guard): `POST .../enrol` (announce/upsert),
+ * `POST .../heartbeat`, `DELETE .../enrol?instanceId=` and
+ * `GET .../instances` (read-time stale flag). Writes additionally
+ * require a write-capable kind (admin/internal-service/external-agent);
+ * granted users are read-only here (403). Project scope is re-checked
+ * per request: out-of-scope and unknown projects both read 404.
  */
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
@@ -29,14 +36,20 @@ import type { DB, } from "../../db/schema";
 import { type PermissionCtx, requirePermission, } from "../../middleware/permissions";
 import { toPrincipalKind, } from "../../middleware/principal-kind";
 import {
+  enrolInstanceProject,
   filterSummaryToScope,
+  instanceCapsError,
+  instanceIdError,
   ledgerOwnerLaneFor,
   listCachedProjects,
+  listInstanceProjects,
   projectInScope,
   type ProjectScope,
   type ProjectSummary,
+  revokeInstanceProject,
   syncProject,
   syncProjectById,
+  touchInstanceProjectHeartbeat,
 } from "../../projects/project-service";
 import { can, } from "../../users/permissions";
 import { ErrorResponse, } from "../../validation/schemas";
@@ -135,6 +148,84 @@ async function resolveProjectScope(
 /** Scope for a handler ctx (handler ctx types do not carry the derive fields). */
 function scopeFor(database: Kysely<DB>, ctx: unknown,): Promise<ProjectScope | undefined> {
   return resolveProjectScope(database, ctx as ScopedCtx,);
+}
+
+/** 404 body, indistinguishable for missing vs out-of-scope projects. */
+function projectNotFound(projectId: string,): ReturnType<typeof jsonError> {
+  return jsonError({
+    message: `Project "${projectId}" not found`,
+    status: HttpStatus.NotFound,
+    code: ErrorCode.NotFound,
+  },);
+}
+
+/**
+ * Whether the registered project is visible under `scope`, from cached
+ * registry rows only (no live probe — enrolment must not probe git).
+ * Unknown project and out-of-scope both read false (the route 404s).
+ */
+async function projectVisible(
+  database: Kysely<DB>,
+  projectId: string,
+  scope: ProjectScope | undefined,
+): Promise<boolean> {
+  const project = await database
+    .selectFrom("projects",)
+    .select("id",)
+    .where("id", "=", projectId,)
+    .executeTakeFirst();
+
+  if (project === undefined) { return false; }
+  if (scope === undefined) { return true; }
+
+  const rows = await database
+    .selectFrom("project_worktrees",)
+    .select("abs_path",)
+    .where("project_id", "=", projectId,)
+    .execute();
+
+  return projectInScope(scope, rows.map((r,) => ({ ref: basename(r.abs_path,), absPath: r.abs_path, })),);
+}
+
+/**
+ * D-5 write gate: admin/internal-service/external-agent may enrol;
+ * granted user kinds are read-only and get 403 (enrol is a write).
+ * External-agent project scope is re-checked per request below, so an
+ * out-of-scope project still reads 404, never 403.
+ */
+function writeKindError(ctx: ScopedCtx,): Response | undefined {
+  if (can(ctx.userRole, "admin.system",)) { return undefined; }
+  const kind = typeof ctx.principalKind === "string" ? toPrincipalKind(ctx.principalKind,) : null;
+  if (kind === "internal-service" || kind === "external-agent") { return undefined; }
+  return jsonError({
+    message: "Forbidden",
+    status: HttpStatus.Forbidden,
+    code: ErrorCode.Forbidden,
+  },);
+}
+
+/** Request body as a record; non-object bodies read as empty (validation 422s). */
+function bodyRecord(ctx: unknown,): Record<string, unknown> {
+  const body = (ctx as { body?: unknown }).body;
+  return typeof body === "object" && body !== null ? body as Record<string, unknown> : {};
+}
+
+/** 422 for a bounded-input validation failure (D-5 instanceId/caps). */
+function validationError(message: string,): ReturnType<typeof jsonError> {
+  return jsonError({
+    message,
+    status: HttpStatus.UnprocessableEntity,
+    code: ErrorCode.ValidationError,
+  },);
+}
+
+/** 404 for a heartbeat/revoke naming no enrolment row. */
+function instanceNotFound(projectId: string, instanceId: string,): ReturnType<typeof jsonError> {
+  return jsonError({
+    message: `Instance "${instanceId}" is not enrolled in project "${projectId}"`,
+    status: HttpStatus.NotFound,
+    code: ErrorCode.NotFound,
+  },);
 }
 
 /**
@@ -254,6 +345,101 @@ export function projectRoutes(
           }
 
           return jsonResponse(worktree,);
+        }, {
+          response: { 200: summaryBody, 403: ErrorResponse, 404: ErrorResponse, },
+        },)
+        .post(`${prefix}/projects/:projectId/enrol`, async (ctx,) => {
+          const denied = writeKindError(ctx as ScopedCtx,);
+          if (denied !== undefined) { return denied; }
+          const { projectId, } = ctx.params as { projectId: string };
+          const scope = await scopeFor(database, ctx,);
+          if (!(await projectVisible(database, projectId, scope,))) { return projectNotFound(projectId,); }
+
+          const body = bodyRecord(ctx,);
+          const idMessage = instanceIdError(body.instanceId,);
+          if (idMessage !== null) { return validationError(idMessage,); }
+          const capsMessage = instanceCapsError(body.caps,);
+          if (capsMessage !== null) { return validationError(capsMessage,); }
+
+          const enrolled = await enrolInstanceProject(database, {
+            instanceId: body.instanceId as string,
+            projectId,
+            caps: body.caps as string[] | undefined,
+          },);
+
+          return jsonResponse(enrolled,);
+        }, {
+          response: {
+            200: summaryBody,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },)
+        .post(`${prefix}/projects/:projectId/heartbeat`, async (ctx,) => {
+          const denied = writeKindError(ctx as ScopedCtx,);
+          if (denied !== undefined) { return denied; }
+          const { projectId, } = ctx.params as { projectId: string };
+          const scope = await scopeFor(database, ctx,);
+          if (!(await projectVisible(database, projectId, scope,))) { return projectNotFound(projectId,); }
+
+          const body = bodyRecord(ctx,);
+          const idMessage = instanceIdError(body.instanceId,);
+          if (idMessage !== null) { return validationError(idMessage,); }
+
+          const touched = await touchInstanceProjectHeartbeat(database, {
+            instanceId: body.instanceId as string,
+            projectId,
+          },);
+
+          if (touched === null) { return instanceNotFound(projectId, body.instanceId as string,); }
+
+          return jsonResponse({
+            instanceId: touched.instanceId,
+            projectId: touched.projectId,
+            lastHeartbeatAt: touched.lastHeartbeatAt,
+          },);
+        }, {
+          response: {
+            200: summaryBody,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },)
+        .delete(`${prefix}/projects/:projectId/enrol`, async (ctx,) => {
+          const denied = writeKindError(ctx as ScopedCtx,);
+          if (denied !== undefined) { return denied; }
+          const { projectId, } = ctx.params as { projectId: string };
+          const scope = await scopeFor(database, ctx,);
+          if (!(await projectVisible(database, projectId, scope,))) { return projectNotFound(projectId,); }
+
+          const instanceId = (ctx.query as { instanceId?: unknown }).instanceId;
+          const idMessage = instanceIdError(instanceId,);
+          if (idMessage !== null) { return validationError(idMessage,); }
+
+          const revoked = await revokeInstanceProject(database, {
+            instanceId: instanceId as string,
+            projectId,
+          },);
+
+          if (!revoked) { return instanceNotFound(projectId, instanceId as string,); }
+
+          return jsonResponse({ instanceId: instanceId as string, projectId, revoked: true, },);
+        }, {
+          response: {
+            200: summaryBody,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },)
+        .get(`${prefix}/projects/:projectId/instances`, async (ctx,) => {
+          const { projectId, } = ctx.params as { projectId: string };
+          const scope = await scopeFor(database, ctx,);
+          if (!(await projectVisible(database, projectId, scope,))) { return projectNotFound(projectId,); }
+
+          return jsonResponse({ instances: await listInstanceProjects(database, projectId,), },);
         }, {
           response: { 200: summaryBody, 403: ErrorResponse, 404: ErrorResponse, },
         },),);

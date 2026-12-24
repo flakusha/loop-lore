@@ -69,6 +69,7 @@ import * as m66 from "./067_user_email_unique";
 import * as m67 from "./068_npc_action_events_world_created_index";
 import * as m68 from "./069_chat_backgrounds_world_id";
 import * as m68 from "./069_project_registry";
+import * as m69 from "./070_instance_projects";
 import * as m7 from "./008_mesh_federation";
 import * as m8 from "./009_ivss";
 import * as m9 from "./010_agent";
@@ -145,4 +146,5 @@ export const schemaMigrations: Record<string, Migration> = {
   "068_npc_action_events_world_created_index": m67,
   "069_chat_backgrounds_world_id": m68,
   "069_project_registry": m68,
+  "070_instance_projects": m69,
 };

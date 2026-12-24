@@ -7604,3 +7604,20 @@ export async function insertProjectWorktrees(
   },);
   return id;
 }
+
+/** Insert a instance_projects row. */
+export async function insertInstanceProjects(
+  db: Db,
+  instance_id: string,
+  project_id: string,
+  last_heartbeat_at: string,
+  opts?: { caps?: string },
+): Promise<void> {
+  const { ...restOpts } = opts ?? {};
+  await insertRow(db, "instance_projects", {
+    instance_id,
+    project_id,
+    last_heartbeat_at,
+    ...restOpts,
+  },);
+}

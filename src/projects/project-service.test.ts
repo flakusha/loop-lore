@@ -17,13 +17,19 @@ import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-
 import { appTmpRoot, } from "../test-utils/tmp-root";
 import {
   clearProjectProbeCache,
+  enrolInstanceProject,
   filterSummaryToScope,
+  instanceCapsError,
+  instanceIdError,
   ledgerOwnerLaneFor,
   listCachedProjects,
+  listInstanceProjects,
   probeProject,
   type ProjectScope,
+  revokeInstanceProject,
   syncProject,
   syncProjectById,
+  touchInstanceProjectHeartbeat,
 } from "./project-service";
 
 let fixture: TestDb;
@@ -512,5 +518,59 @@ describe("ledgerOwnerLaneFor — bounded tail resolver", () => {
     } finally {
       await rm(ledger, { force: true, },);
     }
+  });
+});
+
+describe("instance_projects enrolment (D-5 service)", () => {
+  it("enrol upserts caps+heartbeat, touch bumps only, list flags stale, revoke deletes", async () => {
+    const summary = await syncProject(fixture.db, master,);
+    const projectId = summary.id;
+    const instanceId = "svc-inst:1";
+
+    const enrolled = await enrolInstanceProject(fixture.db, { instanceId, projectId, caps: ["chat",], },);
+    expect(enrolled.caps,).toEqual(["chat",],);
+    expect(Number.isNaN(Date.parse(enrolled.lastHeartbeatAt,),),).toBe(false,);
+
+    const again = await enrolInstanceProject(fixture.db, { instanceId, projectId, caps: ["rag",], },);
+    expect(again.caps,).toEqual(["rag",],);
+    expect(await listInstanceProjects(fixture.db, projectId,),).toHaveLength(1,);
+
+    const backdated = new Date(Date.now() - 600_000,).toISOString();
+    await fixture.db.updateTable("instance_projects",)
+      .set({ last_heartbeat_at: backdated, },)
+      .where("instance_id", "=", instanceId,)
+      .execute();
+
+    const touched = await touchInstanceProjectHeartbeat(fixture.db, { instanceId, projectId, },);
+    expect(touched?.lastHeartbeatAt !== undefined && touched.lastHeartbeatAt > backdated,).toBe(true,);
+    expect(touched?.caps,).toEqual(["rag",],);
+    expect(await touchInstanceProjectHeartbeat(fixture.db, { instanceId: "svc-inst:missing", projectId, },),)
+      .toBeNull();
+
+    const fresh = await listInstanceProjects(fixture.db, projectId,);
+    expect(fresh[0]?.stale,).toBe(false,);
+
+    await fixture.db.updateTable("instance_projects",)
+      .set({ last_heartbeat_at: backdated, },)
+      .where("instance_id", "=", instanceId,)
+      .execute();
+
+    const stale = await listInstanceProjects(fixture.db, projectId,);
+    expect(stale[0]?.stale,).toBe(true,);
+
+    expect(await revokeInstanceProject(fixture.db, { instanceId, projectId, },),).toBe(true,);
+    expect(await listInstanceProjects(fixture.db, projectId,),).toEqual([],);
+    expect(await revokeInstanceProject(fixture.db, { instanceId, projectId, },),).toBe(false,);
+  });
+
+  it("validators bound instanceId and caps", () => {
+    expect(instanceIdError("",),).not.toBeNull();
+    expect(instanceIdError("x".repeat(257,),),).not.toBeNull();
+    expect(instanceIdError("ok:1",),).toBeNull();
+    expect(instanceCapsError(undefined,),).toBeNull();
+    expect(instanceCapsError("nope",),).not.toBeNull();
+    expect(instanceCapsError(Array.from({ length: 33, }, () => "cap",),),).not.toBeNull();
+    expect(instanceCapsError(["x".repeat(129,),],),).not.toBeNull();
+    expect(instanceCapsError(["chat",],),).toBeNull();
   });
 });

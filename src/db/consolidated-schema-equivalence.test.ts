@@ -95,8 +95,8 @@ describe("consolidated migration baseline", () => {
       return [...source.matchAll(/\.createTable\("([^"]+)",\)/g,),].map((m,) => m[1]!);
     },);
 
-    expect(creates.length,).toBe(274,);
-    expect(new Set(creates,).size,).toBe(274,);
+    expect(creates.length,).toBe(275,);
+    expect(new Set(creates,).size,).toBe(275,);
     expect([...SCHEMA.tableNames,].sort(),).toEqual([...creates,].sort(),);
 
     const sqlite = new Database(":memory:",);

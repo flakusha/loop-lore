@@ -295,4 +295,5 @@ export interface DB {
   npc_action_events: import("./schema-core").NpcActionEvents;
   projects: import("./schema-core").Projects;
   project_worktrees: import("./schema-core").ProjectWorktrees;
+  instance_projects: import("./schema-core").InstanceProjects;
 }

@@ -810,3 +810,165 @@ export function ledgerOwnerLaneFor(repoRoot: string,): (ref: string,) => string 
 
   return (ref: string,): string | null => lanes.get(ref,) ?? null;
 }
+
+// ── instance_projects enrolment (D-5) ─────────────────────────────────────
+
+/** Heartbeat age past which an enrolment reads stale at list time. */
+export const INSTANCE_PROJECT_STALE_MS = 300_000;
+export const INSTANCE_ID_MAX_LEN = 256;
+export const INSTANCE_CAPS_MAX_COUNT = 32;
+export const INSTANCE_CAPS_MAX_LEN = 128;
+
+/** One instance enrolment row (D-5), caps decoded from stored JSON. */
+export interface InstanceProject {
+  instanceId: string;
+  projectId: string;
+  caps: string[];
+  lastHeartbeatAt: string;
+}
+
+/** Enrolment row plus read-time staleness (age > INSTANCE_PROJECT_STALE_MS). */
+export interface InstanceProjectListEntry extends InstanceProject {
+  stale: boolean;
+}
+
+/** Validation message for an instance id value, or null when valid. */
+export function instanceIdError(value: unknown,): string | null {
+  if (typeof value !== "string" || value.trim() === "") { return "instanceId must be a non-empty string"; }
+  if (value.length > INSTANCE_ID_MAX_LEN) { return `instanceId exceeds ${INSTANCE_ID_MAX_LEN} characters`; }
+  if (/[\u0000-\u001f\u007f]/.test(value,)) { return "instanceId must not contain control characters"; }
+  return null;
+}
+
+/** Validation message for a caps value (undefined = none), or null when valid. */
+export function instanceCapsError(value: unknown,): string | null {
+  if (value === undefined) { return null; }
+  if (!Array.isArray(value,)) { return "caps must be an array of strings"; }
+  if (value.length > INSTANCE_CAPS_MAX_COUNT) { return `caps exceeds ${INSTANCE_CAPS_MAX_COUNT} entries`; }
+  for (const cap of value) {
+    if (typeof cap !== "string" || cap.trim() === "") { return "caps entries must be non-empty strings"; }
+    if (cap.length > INSTANCE_CAPS_MAX_LEN) { return `caps entries exceed ${INSTANCE_CAPS_MAX_LEN} characters`; }
+  }
+
+  return null;
+}
+
+/** Decode stored caps JSON; only enrol writes rows, so garbage reads as []. */
+function parseCaps(text: string,): string[] {
+  const parsed: unknown = jsonParseOr(text, [],);
+  return Array.isArray(parsed,) ? parsed.filter((c,): c is string => typeof c === "string") : [];
+}
+
+/** Map one registry row to the wire shape. */
+function toInstanceProject(
+  row: { instance_id: string; project_id: string; caps: string; last_heartbeat_at: string },
+): InstanceProject {
+  return {
+    instanceId: row.instance_id,
+    projectId: row.project_id,
+    caps: parseCaps(row.caps,),
+    lastHeartbeatAt: row.last_heartbeat_at,
+  };
+}
+
+/**
+ * Announce/enrol an instance on a project: upserts the row, refreshing
+ * `caps` and `last_heartbeat_at`. The project row must already exist
+ * (FK) — enrol never auto-registers a project.
+ */
+export async function enrolInstanceProject(
+  database: Kysely<DB>,
+  input: { instanceId: string; projectId: string; caps?: string[] },
+): Promise<InstanceProject> {
+  const now = new Date().toISOString();
+  const capsResult = safeJsonStringify(input.caps ?? [],);
+  if (!capsResult.ok) { throw new Error("caps must be JSON-serializable",); }
+  const caps = capsResult.value;
+  await database
+    .insertInto("instance_projects",)
+    .values({
+      instance_id: input.instanceId,
+      project_id: input.projectId,
+      caps,
+      last_heartbeat_at: now,
+    },)
+    .onConflict((oc,) => oc.columns(["instance_id", "project_id",],).doUpdateSet({ caps, last_heartbeat_at: now, },))
+    .execute();
+
+  const row = await database
+    .selectFrom("instance_projects",)
+    .selectAll()
+    .where("instance_id", "=", input.instanceId,)
+    .where("project_id", "=", input.projectId,)
+    .executeTakeFirst();
+
+  return toInstanceProject(row!,);
+}
+
+/**
+ * Bump an enrolment's heartbeat stamp only. Null when no row exists
+ * (the route maps that to 404 — heartbeat never creates a row).
+ */
+export async function touchInstanceProjectHeartbeat(
+  database: Kysely<DB>,
+  input: { instanceId: string; projectId: string },
+): Promise<InstanceProject | null> {
+  const now = new Date().toISOString();
+  const result = await database
+    .updateTable("instance_projects",)
+    .set({ last_heartbeat_at: now, },)
+    .where("instance_id", "=", input.instanceId,)
+    .where("project_id", "=", input.projectId,)
+    .executeTakeFirst();
+
+  if (result.numUpdatedRows === 0n) { return null; }
+
+  const row = await database
+    .selectFrom("instance_projects",)
+    .selectAll()
+    .where("instance_id", "=", input.instanceId,)
+    .where("project_id", "=", input.projectId,)
+    .executeTakeFirst();
+
+  return row === undefined ? null : toInstanceProject(row,);
+}
+
+/**
+ * Enrolments for one project, `stale` computed at read (age past
+ * INSTANCE_PROJECT_STALE_MS, or an unparseable stamp). Rows are never
+ * deleted on a timer.
+ */
+export async function listInstanceProjects(
+  database: Kysely<DB>,
+  projectId: string,
+): Promise<InstanceProjectListEntry[]> {
+  const rows = await database
+    .selectFrom("instance_projects",)
+    .selectAll()
+    .where("project_id", "=", projectId,)
+    .orderBy("instance_id", "asc",)
+    .execute();
+
+  const now = Date.now();
+  return rows.map((row,) => {
+    const stamp = parseExpiryMs(row.last_heartbeat_at,);
+    return {
+      ...toInstanceProject(row,),
+      stale: stamp === null || now - stamp > INSTANCE_PROJECT_STALE_MS,
+    };
+  },);
+}
+
+/** Delete one enrolment; true when a row was removed. */
+export async function revokeInstanceProject(
+  database: Kysely<DB>,
+  input: { instanceId: string; projectId: string },
+): Promise<boolean> {
+  const result = await database
+    .deleteFrom("instance_projects",)
+    .where("instance_id", "=", input.instanceId,)
+    .where("project_id", "=", input.projectId,)
+    .executeTakeFirst();
+
+  return result.numDeletedRows > 0n;
+}

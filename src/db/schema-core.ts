@@ -2745,3 +2745,11 @@ export interface ProjectWorktrees {
   probed_at: string | null;
   probe_ok: Generated<number>;
 }
+
+// ── instance_projects ────────────────────────────────────────────
+export interface InstanceProjects {
+  instance_id: string;
+  project_id: string;
+  caps: Generated<string>;
+  last_heartbeat_at: string;
+}

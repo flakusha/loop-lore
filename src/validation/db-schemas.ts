@@ -4631,3 +4631,11 @@ export const ProjectWorktreesSchema = t.Object({
   probed_at: t.Optional(t.String(),),
   probe_ok: t.Optional(t.Number(),),
 },);
+
+// ── instance_projects ────────────────────────────────────────────
+export const InstanceProjectsSchema = t.Object({
+  instance_id: t.String(),
+  project_id: t.String(),
+  last_heartbeat_at: t.String(),
+  caps: t.Optional(t.String(),),
+},);

@@ -65,6 +65,71 @@ function hit(
   return app(role, kind, userId, credentialId,).handle(new Request(`http://localhost${path}`,),);
 }
 
+/** Hit a path with a method/body on a fresh mounted app. */
+function hitWith(
+  role: string | null,
+  method: string,
+  path: string,
+  body?: unknown,
+  kind?: PrincipalKindLiteral,
+  userId?: string,
+  credentialId?: string,
+): Promise<Response> {
+  return app(role, kind, userId, credentialId,).handle(
+    new Request(`http://localhost${path}`, {
+      method,
+      headers: body === undefined ? {} : { "content-type": "application/json", },
+      body: body === undefined ? undefined : JSON.stringify(body,),
+    },),
+  );
+}
+
+/** The seeded project's registry id, as admin sees it. */
+async function adminProjectId(): Promise<string> {
+  const res = await hit("admin", "/api/v1/projects",);
+  return ((await res.json()) as { projects: Array<{ id: string }> }).projects[0]!.id;
+}
+
+/** A second registered project no fixture principal is scoped into. */
+async function ensureForeignProject(): Promise<string> {
+  const id = "prj_foreign";
+  await fixture.db
+    .insertInto("projects",)
+    .values({
+      id,
+      root: join(projectRoot, "foreign-master",),
+      common_dir: join(projectRoot, "foreign-master", ".git",),
+      display_name: "Foreign",
+    },)
+    .onConflict((oc,) => oc.column("id",).doNothing())
+    .execute();
+
+  await fixture.db
+    .insertInto("project_worktrees",)
+    .values({
+      id: `wt-${id}`,
+      project_id: id,
+      rel_path: "foreign-master",
+      abs_path: join(projectRoot, "foreign-master",),
+    },)
+    .onConflict((oc,) => oc.column("id",).doNothing())
+    .execute();
+
+  return id;
+}
+
+/** Backdate one enrolment row past the 300 s stale threshold. */
+async function backdateEnrolment(instanceId: string, projectId: string,): Promise<string> {
+  const stamp = new Date(Date.now() - 600_000,).toISOString();
+  await fixture.db.updateTable("instance_projects",)
+    .set({ last_heartbeat_at: stamp, },)
+    .where("instance_id", "=", instanceId,)
+    .where("project_id", "=", projectId,)
+    .execute();
+
+  return stamp;
+}
+
 /** All four project routes, addressed at an id admin would 404. */
 const ALL_ROUTES = [
   "/api/v1/projects",
@@ -404,6 +469,247 @@ describe("projectRoutes — admin.system self-guard", () => {
   });
 });
 
+describe("projectRoutes — D-5 instance enrolment (injected principals)", () => {
+  it("admin enrol/heartbeat/list/revoke lifecycle, stale computed at read", async () => {
+    const id = await adminProjectId();
+    const instanceId = "inst-a:9001";
+
+    const enrol = await hitWith("admin", "POST", `/api/v1/projects/${id}/enrol`, {
+      instanceId,
+      caps: ["chat", "rag",],
+    },);
+
+    expect(enrol.status,).toBe(200,);
+    const enrolled = await enrol.json() as {
+      instanceId: string;
+      projectId: string;
+      caps: string[];
+      lastHeartbeatAt: string;
+    };
+
+    expect(enrolled.instanceId,).toBe(instanceId,);
+    expect(enrolled.projectId,).toBe(id,);
+    expect(enrolled.caps,).toEqual(["chat", "rag",],);
+    expect(Number.isNaN(Date.parse(enrolled.lastHeartbeatAt,),),).toBe(false,);
+
+    const backdated = await backdateEnrolment(instanceId, id,);
+    const beat = await hitWith("admin", "POST", `/api/v1/projects/${id}/heartbeat`, { instanceId, },);
+    expect(beat.status,).toBe(200,);
+    const touched = await beat.json() as { instanceId: string; projectId: string; lastHeartbeatAt: string };
+    expect(touched.lastHeartbeatAt > backdated,).toBe(true,);
+
+    const list = await hit("admin", `/api/v1/projects/${id}/instances`,);
+    expect(list.status,).toBe(200,);
+    const listed = (await list.json()) as {
+      instances: Array<{ instanceId: string; caps: string[]; lastHeartbeatAt: string; stale: boolean }>;
+    };
+
+    expect(listed.instances,).toHaveLength(1,);
+    expect(listed.instances[0]?.stale,).toBe(false,);
+
+    await backdateEnrolment(instanceId, id,);
+    const staleList = await hit("admin", `/api/v1/projects/${id}/instances`,);
+    const staleBody = (await staleList.json()) as { instances: Array<{ stale: boolean }> };
+    expect(staleBody.instances[0]?.stale,).toBe(true,);
+
+    const revoke = await hitWith(
+      "admin",
+      "DELETE",
+      `/api/v1/projects/${id}/enrol?instanceId=${encodeURIComponent(instanceId,)}`,
+    );
+
+    expect(revoke.status,).toBe(200,);
+    expect(await revoke.json() as Record<string, unknown>,).toEqual(expect.objectContaining({
+      instanceId,
+      projectId: id,
+      revoked: true,
+    },),);
+
+    const after = await hit("admin", `/api/v1/projects/${id}/instances`,);
+    expect(((await after.json()) as { instances: unknown[] }).instances,).toEqual([],);
+    expect((await hitWith("admin", "POST", `/api/v1/projects/${id}/heartbeat`, { instanceId, },)).status,).toBe(404,);
+    expect(
+      (await hitWith(
+        "admin",
+        "DELETE",
+        `/api/v1/projects/${id}/enrol?instanceId=${encodeURIComponent(instanceId,)}`,
+      )).status,
+    ).toBe(404,);
+  });
+
+  it("admin: unknown project 404s (no auto-register); bad instanceId/caps 422", async () => {
+    const id = await adminProjectId();
+    expect(
+      (await hitWith("admin", "POST", "/api/v1/projects/prj_missing/enrol", {
+        instanceId: "inst-x:1",
+      },)).status,
+    ).toBe(404,);
+
+    expect((await hitWith("admin", "POST", `/api/v1/projects/${id}/enrol`, {},)).status,).toBe(422,);
+    expect(
+      (await hitWith("admin", "POST", `/api/v1/projects/${id}/enrol`, {
+        instanceId: "x".repeat(257,),
+      },)).status,
+    ).toBe(422,);
+
+    expect(
+      (await hitWith("admin", "POST", `/api/v1/projects/${id}/enrol`, {
+        instanceId: "inst-x:1",
+        caps: Array.from({ length: 33, }, () => "cap",),
+      },)).status,
+    ).toBe(422,);
+
+    expect(
+      (await hitWith("admin", "POST", `/api/v1/projects/${id}/enrol`, {
+        instanceId: "inst-x:1",
+        caps: ["x".repeat(129,),],
+      },)).status,
+    ).toBe(422,);
+
+    expect((await hitWith("admin", "POST", `/api/v1/projects/${id}/heartbeat`, {},)).status,).toBe(422,);
+  });
+
+  it("granted user reads instances in-scope but enrol/heartbeat/revoke are 403", async () => {
+    const id = await adminProjectId();
+    const foreign = await ensureForeignProject();
+    expect(
+      (await hitWith("admin", "POST", `/api/v1/projects/${id}/enrol`, {
+        instanceId: "inst-u:1",
+      },)).status,
+    ).toBe(200,);
+
+    const list = await hit("member", `/api/v1/projects/${id}/instances`, "user", "u-granted",);
+    expect(list.status,).toBe(200,);
+    expect(((await list.json()) as { instances: Array<{ instanceId: string }> }).instances.map((i,) => i.instanceId),)
+      .toContain("inst-u:1",);
+
+    expect((await hit("member", `/api/v1/projects/${foreign}/instances`, "user", "u-granted",)).status,).toBe(404,);
+    expect(
+      (await hitWith(
+        "member",
+        "POST",
+        `/api/v1/projects/${id}/enrol`,
+        {
+          instanceId: "inst-u:2",
+        },
+        "user",
+        "u-granted",
+      )).status,
+    ).toBe(403,);
+
+    expect(
+      (await hitWith(
+        "member",
+        "POST",
+        `/api/v1/projects/${id}/heartbeat`,
+        {
+          instanceId: "inst-u:1",
+        },
+        "user",
+        "u-granted",
+      )).status,
+    ).toBe(403,);
+
+    expect(
+      (await hitWith(
+        "member",
+        "POST",
+        `/api/v1/projects/${id}/enrol`,
+        {
+          instanceId: "inst-u:2",
+        },
+        "user-worktree",
+        "u-granted",
+      )).status,
+    ).toBe(403,);
+
+    expect(
+      (await hitWith(
+        "member",
+        "DELETE",
+        `/api/v1/projects/${id}/enrol?instanceId=${encodeURIComponent("inst-u:1",)}`,
+        undefined,
+        "user",
+        "u-granted",
+      )).status,
+    ).toBe(403,);
+
+    // No resolved principal kind: the existing guard chain pins 403.
+    expect(
+      (await hitWith("member", "POST", `/api/v1/projects/${id}/enrol`, {
+        instanceId: "inst-u:3",
+      },)).status,
+    ).toBe(403,);
+  });
+
+  it("external-agent enrols only its own-scope project; foreign reads 404", async () => {
+    const id = await adminProjectId();
+    const foreign = await ensureForeignProject();
+    const cred = "agent-token-1";
+
+    expect(
+      (await hitWith(
+        "member",
+        "POST",
+        `/api/v1/projects/${id}/enrol`,
+        {
+          instanceId: "inst-ea:1",
+        },
+        "external-agent",
+        "u1",
+        cred,
+      )).status,
+    ).toBe(200,);
+
+    expect(
+      (await hitWith(
+        "member",
+        "POST",
+        `/api/v1/projects/${foreign}/enrol`,
+        {
+          instanceId: "inst-ea:1",
+        },
+        "external-agent",
+        "u1",
+        cred,
+      )).status,
+    ).toBe(404,);
+
+    expect((await hit("member", `/api/v1/projects/${id}/instances`, "external-agent", "u1", cred,)).status,).toBe(200,);
+    expect((await hit("member", `/api/v1/projects/${foreign}/instances`, "external-agent", "u1", cred,)).status,).toBe(
+      404,
+    );
+
+    expect(
+      (await hitWith(
+        "member",
+        "POST",
+        `/api/v1/projects/${foreign}/heartbeat`,
+        {
+          instanceId: "inst-ea:1",
+        },
+        "external-agent",
+        "u1",
+        cred,
+      )).status,
+    ).toBe(404,);
+
+    expect(
+      (await hitWith(
+        "member",
+        "POST",
+        `/api/v1/projects/${id}/heartbeat`,
+        {
+          instanceId: "inst-ea:missing",
+        },
+        "external-agent",
+        "u1",
+        cred,
+      )).status,
+    ).toBe(404,);
+  });
+});
+
 /**
  * Real-bridge end-to-end: the app wired like prod (real `authenticateRequest`
  * derive + real `requireAuthGuard`), so a presented `llra_` bearer exercises
@@ -462,10 +768,15 @@ function bridgedApp(): Elysia {
 }
 
 /** Hit the bridged app, optionally bearing a raw token. */
-function bridgedHit(path: string, raw?: string,): Promise<Response> {
+function bridgedHit(path: string, raw?: string, method = "GET", body?: unknown,): Promise<Response> {
   return bridgedApp().handle(
     new Request(`http://localhost${path}`, {
-      headers: raw === undefined ? {} : { authorization: `Bearer ${raw}`, },
+      method,
+      headers: {
+        ...(raw === undefined ? {} : { authorization: `Bearer ${raw}`, }),
+        ...(body === undefined ? {} : { "content-type": "application/json", }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body,),
     },),
   );
 }
@@ -610,5 +921,99 @@ describe("projectRoutes — llra_ agent-token bridge (real auth chain)", () => {
     const adminList = await hit("admin", "/api/v1/projects",);
     expect(((await adminList.json()) as { projects: Array<{ commonDir: unknown }> }).projects[0]?.commonDir,)
       .toBe(realCommonDir,);
+  });
+
+  it("llra_ enrol/heartbeat/list/revoke on its own project (bridge engages on writes)", async () => {
+    const id = await adminProjectId();
+    const instanceId = "inst-bridge:1";
+
+    const enrol = await bridgedHit(`/api/v1/projects/${id}/enrol`, ownerRaw, "POST", {
+      instanceId,
+      caps: ["chat",],
+    },);
+
+    expect(enrol.status,).toBe(200,);
+    expect(((await enrol.json()) as { instanceId: string; projectId: string }).instanceId,).toBe(instanceId,);
+
+    const backdated = await backdateEnrolment(instanceId, id,);
+    const beat = await bridgedHit(`/api/v1/projects/${id}/heartbeat`, ownerRaw, "POST", { instanceId, },);
+    expect(beat.status,).toBe(200,);
+    expect(((await beat.json()) as { lastHeartbeatAt: string }).lastHeartbeatAt > backdated,).toBe(true,);
+
+    const list = await bridgedHit(`/api/v1/projects/${id}/instances`, ownerRaw,);
+    expect(list.status,).toBe(200,);
+    const listed = (await list.json()) as { instances: Array<{ instanceId: string; stale: boolean }> };
+    expect(listed.instances.map((i,) => i.instanceId),).toContain(instanceId,);
+    expect(listed.instances.find((i,) => i.instanceId === instanceId)?.stale,).toBe(false,);
+
+    await backdateEnrolment(instanceId, id,);
+    const staleList = await bridgedHit(`/api/v1/projects/${id}/instances`, ownerRaw,);
+    const staleBody = (await staleList.json()) as { instances: Array<{ instanceId: string; stale: boolean }> };
+    expect(staleBody.instances.find((i,) => i.instanceId === instanceId)?.stale,).toBe(true,);
+
+    const revoke = await bridgedHit(
+      `/api/v1/projects/${id}/enrol?instanceId=${encodeURIComponent(instanceId,)}`,
+      ownerRaw,
+      "DELETE",
+    );
+
+    expect(revoke.status,).toBe(200,);
+
+    const after = await bridgedHit(`/api/v1/projects/${id}/instances`, ownerRaw,);
+    expect(((await after.json()) as { instances: Array<{ instanceId: string }> }).instances.map((i,) => i.instanceId),)
+      .not.toContain(instanceId,);
+  });
+
+  it("llra_ out-of-scope enrol/heartbeat/instances 404; unknown instance 404", async () => {
+    const id = await adminProjectId();
+    const foreign = await ensureForeignProject();
+
+    expect(
+      (await bridgedHit(`/api/v1/projects/${foreign}/enrol`, ownerRaw, "POST", {
+        instanceId: "inst-bridge:2",
+      },)).status,
+    ).toBe(404,);
+
+    expect((await bridgedHit(`/api/v1/projects/${foreign}/instances`, ownerRaw,)).status,).toBe(404,);
+    expect(
+      (await bridgedHit(`/api/v1/projects/${id}/enrol`, strangerRaw, "POST", {
+        instanceId: "inst-bridge:3",
+      },)).status,
+    ).toBe(404,);
+
+    expect(
+      (await bridgedHit(`/api/v1/projects/${id}/heartbeat`, ownerRaw, "POST", {
+        instanceId: "inst-bridge:missing",
+      },)).status,
+    ).toBe(404,);
+  });
+
+  it("llri_ enrol/instances resolve to the empty scope (404); anon and bogus llra_ stay 401", async () => {
+    const id = await adminProjectId();
+
+    expect(
+      (await bridgedHit(`/api/v1/projects/${id}/enrol`, llriRaw, "POST", {
+        instanceId: "inst-llri:1",
+      },)).status,
+    ).toBe(404,);
+
+    expect((await bridgedHit(`/api/v1/projects/${id}/instances`, llriRaw,)).status,).toBe(404,);
+    expect(
+      (await bridgedHit(`/api/v1/projects/${id}/heartbeat`, llriRaw, "POST", {
+        instanceId: "inst-llri:1",
+      },)).status,
+    ).toBe(404,);
+
+    expect(
+      (await bridgedHit(`/api/v1/projects/${id}/enrol`, undefined, "POST", {
+        instanceId: "inst-anon:1",
+      },)).status,
+    ).toBe(401,);
+
+    expect(
+      (await bridgedHit(`/api/v1/projects/${id}/enrol`, `${AGENT_TOKEN_PREFIX}deadbeef`, "POST", {
+        instanceId: "inst-bogus:1",
+      },)).status,
+    ).toBe(401,);
   });
 });

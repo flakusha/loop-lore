@@ -340,11 +340,17 @@ describe("isIntegrationAgentPath", () => {
     expect(isIntegrationAgentPath("/api/v1/capabilitiesx",),).toBe(false,);
   });
 
-  test("the four scoped project read shapes are integration-agent paths (segment-exact)", () => {
+  test("the scoped project shapes are integration-agent paths (segment-exact)", () => {
     expect(isIntegrationAgentPath("/api/v1/projects",),).toBe(true,);
     expect(isIntegrationAgentPath("/api/v1/projects/prj_1",),).toBe(true,);
     expect(isIntegrationAgentPath("/api/v1/projects/prj_1/worktrees",),).toBe(true,);
     expect(isIntegrationAgentPath("/api/v1/projects/prj_1/worktrees/feat-sib",),).toBe(true,);
+    // D-5 enrolment shapes: exactly three segments, no deeper nesting.
+    expect(isIntegrationAgentPath("/api/v1/projects/prj_1/enrol",),).toBe(true,);
+    expect(isIntegrationAgentPath("/api/v1/projects/prj_1/heartbeat",),).toBe(true,);
+    expect(isIntegrationAgentPath("/api/v1/projects/prj_1/instances",),).toBe(true,);
+    expect(isIntegrationAgentPath("/api/v1/projects/prj_1/enrol/extra",),).toBe(false,);
+    expect(isIntegrationAgentPath("/api/v1/projects/prj_1/instances/extra",),).toBe(false,);
     expect(isIntegrationAgentPath("/api/projects",),).toBe(true,);
     expect(isIntegrationAgentPath("/api/v1/projectsx",),).toBe(false,);
     expect(isIntegrationAgentPath("/api/v1/projects/prj_1/extra",),).toBe(false,);

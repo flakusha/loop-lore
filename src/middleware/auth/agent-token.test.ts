@@ -134,6 +134,9 @@ describe("resolveAgentTokenAuth — branch routing", () => {
         "/api/v1/projects/prj_1",
         "/api/v1/projects/prj_1/worktrees",
         "/api/v1/projects/prj_1/worktrees/feat-sib",
+        "/api/v1/projects/prj_1/enrol",
+        "/api/v1/projects/prj_1/heartbeat",
+        "/api/v1/projects/prj_1/instances",
         "/api/v1/projects/",
       ] as const
     ) {

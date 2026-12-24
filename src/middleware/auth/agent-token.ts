@@ -14,7 +14,7 @@
  * live `rsi_agent_worktrees` rows.
  *
  * Surface confinement is STRICTER than the integration seam: the bridge
- * engages ONLY on the four scoped project shapes (`isScopedProjectPath`,
+ * engages ONLY on the scoped project shapes (`isScopedProjectPath`,
  * the same predicate the guard whitelist uses). An `llra_` bearer anywhere
  * else is not this seam's business — it falls through to the unchanged JWT
  * chain (which rejects it as a presented-but-invalid token), exactly as
@@ -28,10 +28,11 @@
  * SCOPE CHOICE: `AgentTokenScope` tiers (`agent:worktree`, `agent:check`,
  * `agent:commit`, `agent:finalize`, `agent:tickets`) gate the agent-API
  * mutation surfaces via `requireAgentScope`'s exact-tier check. This
- * bridge deliberately does NOT gate on tier: the project reads are
- * read-only and already confined to the token's OWN worktree rows — the
- * narrowest scope available — so any valid `llra_` tier may read its own
- * scope. Gating on a tier would invent a mapping no evidence supports.
+ * bridge deliberately does NOT gate on tier: the project shapes (reads
+ * and the D-5 enrolment writes) are already confined to the token's OWN
+ * worktree rows — the narrowest scope available — so any valid `llra_`
+ * tier may use them, with per-request project-scope checks in the
+ * handlers. Gating on a tier would invent a mapping no evidence supports.
  */
 import type { Kysely, } from "kysely";
 import {
