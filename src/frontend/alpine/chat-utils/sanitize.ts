@@ -29,6 +29,7 @@ export const SANITIZE_CONFIG = {
     "blockquote",
     "table",
     "thead",
+    "tbody",
     "td",
     "th",
     "tr",

@@ -10,6 +10,7 @@
  */
 
 import { afterAll, afterEach, describe, expect, it, } from "bun:test";
+import { marked, } from "marked";
 import { chatUtilsRender, } from "./render";
 
 type VendorGlobals = { __marked?: unknown; __DOMPurify?: unknown };
@@ -128,6 +129,7 @@ describe("chatUtilsRender.renderMarkdown", () => {
         "blockquote",
         "table",
         "thead",
+        "tbody",
         "td",
         "th",
         "tr",
@@ -189,6 +191,25 @@ describe("chatUtilsRender.renderMarkdown", () => {
 
     expect(out,).toMatch(/<td[^>]*data-label="Name"[^>]*>Alice/,);
     expect(out,).toMatch(/<td[^>]*data-label="Score"[^>]*>7/,);
+  });
+
+  it("keeps the marked table tbody wrapper when sanitizing a GFM pipe table", () => {
+    (globalThis as VendorGlobals).__marked = marked;
+    (globalThis as VendorGlobals).__DOMPurify = {
+      // DOMPurify contract for the allowlist: drop disallowed tags, keep children.
+      sanitize: (html: string, config: { ALLOWED_TAGS: string[] },) => {
+        const allowed = new Set(config.ALLOWED_TAGS,);
+        return html.replace(
+          /<(\/?)([a-zA-Z][a-zA-Z0-9]*)\b[^>]*>/g,
+          (tag: string, _close: string, name: string,) => allowed.has(name.toLowerCase(),) ? tag : "",
+        );
+      },
+    };
+
+    const out = chatUtilsRender.renderMarkdown!("| Name | Score |\n| --- | --- |\n| Alice | 7 |",);
+
+    expect(out,).toContain("<tbody>",);
+    expect(out,).toContain("</tbody>",);
   });
 });
 
