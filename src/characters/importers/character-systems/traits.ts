@@ -139,7 +139,14 @@ export async function importTraits(
     }
   }
 
-  await importLocationTraits(traitsService, actorId, data.location ?? [], result,);
+  // Parsed JSON is untrusted: a non-array section must not abort the import
+  // (TS casts make it look like an array).
+  const locationTraits = Array.isArray(data.location,) ? data.location : [];
+  if (data.location != null && !Array.isArray(data.location,)) {
+    result.errors.push("Skipped malformed location traits: expected a list.",);
+  }
+
+  await importLocationTraits(traitsService, actorId, locationTraits, result,);
 
   if (worldId) {
     const worldTraits = Array.isArray(data.world,) ? data.world : [];

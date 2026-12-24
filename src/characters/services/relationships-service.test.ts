@@ -409,6 +409,37 @@ describe("RelationshipsService", () => {
       expect(await svc.getRelationship(to, from,),).toBeUndefined();
     });
 
+    it("persists isBidirectional on update when provided", async () => {
+      const [from, to,] = await makeActors("rel-write-update-bidir-set",);
+      await svc.createRelationship({
+        actorId: from,
+        targetActorId: to,
+        relationshipType: "friend",
+      },);
+
+      await svc.updateRelationship(from, to, undefined, { isBidirectional: true, },);
+
+      const forward = await svc.getRelationship(from, to,);
+      expect(forward?.isBidirectional,).toBe(true,);
+    });
+
+    it("leaves isBidirectional unchanged when omitted from an update", async () => {
+      const [from, to,] = await makeActors("rel-write-update-bidir-keep",);
+      await svc.createRelationship({
+        actorId: from,
+        targetActorId: to,
+        relationshipType: "ally",
+        isBidirectional: true,
+      },);
+
+      await svc.updateRelationship(from, to, undefined, { standing: 40, },);
+
+      const forward = await svc.getRelationship(from, to,);
+      const reverse = await svc.getRelationship(to, from,);
+      expect(forward?.isBidirectional,).toBe(true,);
+      expect(reverse?.isBidirectional,).toBe(true,);
+    });
+
     it("throws for updates and deletes of a missing relationship", async () => {
       const [from, to,] = await makeActors("rel-write-missing",);
 

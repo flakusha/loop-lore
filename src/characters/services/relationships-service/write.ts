@@ -160,6 +160,10 @@ export async function updateRelationship(
     updateData.familiarity = Math.max(0, Math.min(100, opts.familiarity,),);
   }
 
+  if (opts.isBidirectional !== undefined) {
+    updateData.is_bidirectional = opts.isBidirectional ? 1 : 0;
+  }
+
   if (opts.metadata !== undefined) {
     updateData.metadata = jsonStringifyOr(opts.metadata,);
   }
