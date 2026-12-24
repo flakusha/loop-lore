@@ -17,6 +17,7 @@ import { jsonResponse, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { authorizeMessageDelete, } from "./delete-authorization";
 import { log, } from "./helpers";
+import { captureVariantPosition, shiftSelectionAfterRemoval, } from "./swipe-selection";
 import type { HandlerOpts, } from "./types";
 
 /** Body union of the three bulk endpoints; each handler reads its own fields. */
@@ -86,6 +87,8 @@ export function bulkRoutes(opts: HandlerOpts, prefix = "/api",) {
             continue;
           }
 
+          const removedVariant = await captureVariantPosition(database, id,);
+
           if (hard) {
             await database.deleteFrom("messages",).where("id", "=", id,).execute();
           } else {
@@ -95,6 +98,8 @@ export function bulkRoutes(opts: HandlerOpts, prefix = "/api",) {
               .where("id", "=", id,)
               .execute();
           }
+
+          if (removedVariant) { await shiftSelectionAfterRemoval(database, removedVariant,); }
 
           succeeded.push(id,);
         }

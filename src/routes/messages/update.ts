@@ -26,6 +26,7 @@ import { ErrorCode, HttpStatus, jsonError, jsonNoContent, jsonResponse, requireU
 import { requestAuth, } from "../http-utils/handler-context";
 import { authorizeMessageDelete, } from "./delete-authorization";
 import { isServiceError, log, serviceErrorToResponse, } from "./helpers";
+import { captureVariantPosition, shiftSelectionAfterRemoval, } from "./swipe-selection";
 import type { HandlerOpts, } from "./types";
 
 /**
@@ -62,12 +63,15 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
           return notFound(reqAuth.t?.("messages.messageNotFound",) ?? "Message not found",);
         }
 
+        const removedVariant = await captureVariantPosition(database, id,);
+
         if (hardDelete) {
           // GDPR / right-to-be-forgotten path: real DELETE wipes the row
           // (ciphertext + plaintext shadow); the migration-068
           // `messages_fts_ad` trigger removes the FTS row, and FK rows in
           // `message_attachments` cascade.
           await database.deleteFrom("messages",).where("id", "=", id,).execute();
+          if (removedVariant) { await shiftSelectionAfterRemoval(database, removedVariant,); }
           log().info("Message hard-deleted", { messageId: id, userId: actorId, },);
           return jsonNoContent();
         }
@@ -77,6 +81,8 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
           .set({ visibility: "hidden_by_user", hidden_by: actorId, },)
           .where("id", "=", id,)
           .execute();
+
+        if (removedVariant) { await shiftSelectionAfterRemoval(database, removedVariant,); }
 
         return jsonNoContent();
       },
@@ -233,6 +239,10 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
           },);
         }
 
+        const removedVariant = body.visibility !== "visible"
+          ? await captureVariantPosition(database, id,)
+          : null;
+
         await database
           .updateTable("messages",)
           .set({
@@ -241,6 +251,8 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
           },)
           .where("id", "=", id,)
           .execute();
+
+        if (removedVariant) { await shiftSelectionAfterRemoval(database, removedVariant,); }
 
         return jsonResponse({ ok: true, },);
       },

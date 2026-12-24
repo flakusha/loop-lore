@@ -11,6 +11,7 @@ import { ChatIdParams, ErrorResponse, MessageIdParams, SuccessResponse, } from "
 import { jsonResponse, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { structuralReferences, } from "./message-fk-survey";
+import { captureVariantPosition, shiftSelectionAfterRemoval, } from "./swipe-selection";
 import type { HandlerOpts, } from "./types";
 
 /**
@@ -87,11 +88,15 @@ export function archivingRoutes(opts: HandlerOpts, prefix = "/api",) {
         const auth = await loadAuthorizedMessage(ctx, database, id,);
         if (!auth.ok) { return auth.response; }
 
+        const removedVariant = await captureVariantPosition(database, id,);
+
         await database
           .updateTable("messages",)
           .set({ archived_at: new Date().toISOString(), visibility: "auto_hidden", },)
           .where("id", "=", id,)
           .execute();
+
+        if (removedVariant) { await shiftSelectionAfterRemoval(database, removedVariant,); }
 
         return jsonResponse({ ok: true, },);
       },

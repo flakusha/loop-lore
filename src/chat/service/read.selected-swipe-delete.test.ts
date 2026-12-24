@@ -141,12 +141,12 @@ describe("listMessages — selected_swipe_index clamp on variant delete", () => 
       .toMatchObject({ variantIndex: 0, totalVariants: 1, },);
   });
 
-  test("deleting a lower-index NON-selected variant keeps the persisted index (numeric equality, no shift)", async () => {
-    // Documented semantics: read.ts clamps the persisted index against the
-    // visible sibling count only — no ticket in .plan/tickets documents any
-    // index-shift-on-delete behavior, so current behavior (the selection
-    // stays numerically equal and now points at the NEXT variant by swipe
-    // order) is pinned here. Flagged as an ambiguity in the lane report.
+  test("deleting a lower-index NON-selected variant clamps the readback against the shrunken set", async () => {
+    // OUT-OF-BAND row removal (raw DB delete, bypassing the delete routes):
+    // read.ts clamps the persisted index against the visible sibling count
+    // only. Route-level deletes/hides go through routes/messages/swipe-selection.ts,
+    // which shifts the persisted index itself (see swipe-selection.test.ts);
+    // this test pins only the readback backstop for rows removed directly.
     const { chatId, variantIds, } = await setupVariants(2, 3,);
     await tdb.db.deleteFrom("messages",).where("id", "=", variantIds[0]!,).execute();
     expect(await readVariantState(chatId, variantIds[1]!,),)
