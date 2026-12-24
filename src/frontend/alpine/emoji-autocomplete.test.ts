@@ -116,14 +116,23 @@ describe("emojiPicker slice", () => {
       _emojiPickerActiveIndex: 0,
     };
 
+    const closedSiblings: string[] = [];
+
     Object.assign(ctx, {
       closeEmojiPicker: emojiPicker.closeEmojiPicker,
       filterEmojiPicker: emojiPicker.filterEmojiPicker,
+      closeGifPicker: () => {
+        closedSiblings.push("gif",);
+      },
+      closeSchedulePicker: () => {
+        closedSiblings.push("schedule",);
+      },
     },);
 
     emojiPicker.toggleEmojiPicker!.call(ctx as never,);
     expect(ctx._emojiPickerOpen,).toBe(true,);
     expect(ctx._emojiPickerResults.length,).toBeGreaterThan(0,);
+    expect(closedSiblings,).toEqual(["gif", "schedule",],);
     emojiPicker.closeEmojiPicker!.call(ctx as never,);
     expect(ctx._emojiPickerOpen,).toBe(false,);
   });
