@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-460 of 1200 operations have no `summary`/`description` in the spec; those rows render as `—`.
+461 of 1201 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -640,6 +640,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/emoji | List emoji shortcodes |
 | GET | /api/v1/emotions | List emotion definitions |
 | POST | /api/v1/emotions | Create emotion definition |
+| GET | /api/v1/emotions/catalog | — |
 | GET | /api/v1/emotions/prompt-modifier/{emotion} | — |
 | GET | /api/v1/emotions/types | — |
 | GET | /api/v1/encryption/status | Get encryption status |
