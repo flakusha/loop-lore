@@ -19,3 +19,17 @@ export const ChatBackgroundCreateBody = t.Object({
   config: OptionalNullableString,
   priority: t.Optional(t.Number(),),
 },);
+
+/** Partial update of a background row; every field is optional and nullable scope fields can be cleared. */
+export const ChatBackgroundUpdateBody = t.Object(
+  {
+    name: t.Optional(t.String(),),
+    type: t.Optional(t.String(),),
+    locationId: OptionalNullableString,
+    worldId: OptionalNullableString,
+    assetId: OptionalNullableString,
+    config: OptionalNullableString,
+    priority: t.Optional(t.Number(),),
+  },
+  { additionalProperties: false, },
+);

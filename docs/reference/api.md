@@ -52,6 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
+// hint: Logic changed on both sides. Requires understanding intent of each change.
 461 of 1204 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
@@ -417,6 +418,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/auth/register | Register |
 | GET | /api/v1/backgrounds | List chat backgrounds |
 | POST | /api/v1/backgrounds | Create chat background |
+| PATCH | /api/v1/backgrounds/{id} | Update chat background |
 | GET | /api/v1/battle/{id} | Read persisted battle |
 | POST | /api/v1/battle/equipment/calculate | Calculate equipment modifiers |
 | POST | /api/v1/battle/equipment/calculate-from-items | Calculate modifiers from world item IDs |

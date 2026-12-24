@@ -175,6 +175,97 @@ describe("chatBackgroundsRoutes", () => {
       },);
   });
 
+  test("background catalog PATCH updates, clears scope, and 404s missing rows", async () => {
+    const app = bgApp(db, userId,);
+
+    const created = await app.handle(
+      new Request("http://localhost/api/backgrounds", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ name: "Patchable", locationId: locId, worldId, priority: 2, },),
+      },),
+    );
+
+    expect(created.status,).toBe(201,);
+    const bgId = (await created.json()).id as string;
+
+    const renamed = await app.handle(
+      new Request(`http://localhost/api/backgrounds/${bgId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ name: "  Renamed  ", priority: 7, },),
+      },),
+    );
+
+    expect(renamed.status,).toBe(200,);
+    expect(
+      (await renamed.json()).data as {
+        id: string;
+        name: string;
+        priority: number;
+        location_id: string | null;
+        world_id: string | null;
+      },
+    )
+      .toMatchObject({ id: bgId, name: "Renamed", priority: 7, location_id: locId, world_id: worldId, },);
+
+    const cleared = await app.handle(
+      new Request(`http://localhost/api/backgrounds/${bgId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ worldId: null, locationId: null, },),
+      },),
+    );
+
+    expect(cleared.status,).toBe(200,);
+    expect((await cleared.json()).data as { world_id: string | null; location_id: string | null },)
+      .toMatchObject({ world_id: null, location_id: null, },);
+
+    const missing = await app.handle(
+      new Request(`http://localhost/api/backgrounds/${uid()}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ name: "Ghost", },),
+      },),
+    );
+
+    expect(missing.status,).toBe(404,);
+
+    const blankName = await app.handle(
+      new Request(`http://localhost/api/backgrounds/${bgId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ name: "   ", },),
+      },),
+    );
+
+    expect(blankName.status,).toBe(400,);
+
+    const emptyBody = await app.handle(
+      new Request(`http://localhost/api/backgrounds/${bgId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({},),
+      },),
+    );
+
+    expect(emptyBody.status,).toBe(400,);
+
+    // Elysia strips unknown keys (additionalProperties: false) before the
+    // handler, so an unknown-only body arrives empty and is rejected by the
+    // route layer with 400 "no fields to update" (same convention as the
+    // settings PATCH key allowlist — 400, never a silent merge).
+    const unknownField = await app.handle(
+      new Request(`http://localhost/api/backgrounds/${bgId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ bogus: true, },),
+      },),
+    );
+
+    expect(unknownField.status,).toBe(400,);
+  });
+
   test("set / get / remove background for a chat", async () => {
     const app = bgApp(db, userId,);
     await insertBg(db, "Forest", { priority: 1, location_id: locId, },);
