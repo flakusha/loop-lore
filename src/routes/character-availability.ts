@@ -7,7 +7,7 @@
  * API endpoints for managing character availability status,
  * usage policies, activity restrictions, and content policies.
  */
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { jsonStringifyOr, } from "../utils";
@@ -139,7 +139,7 @@ export function characterAvailabilityRoutes(opts: HandlerOpts, prefix = "/api",)
         params: ActorIdParams,
         body: AvailabilityBody,
         ...routeSpec({
-          response: { 200: SuccessResponse, },
+          response: { 200: SuccessResponse, 201: t.Object({ id: t.String(), },), },
           summary: "Create or update character availability",
           description:
             "Upserts availability settings for an actor including status, usage policy, activity restrictions, content policy, and NSFW policy.",

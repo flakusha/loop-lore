@@ -22,7 +22,7 @@ import {
 } from "../crypto";
 import { getLogger, type Logger, } from "../logger";
 import { notFound, } from "../validation/middleware";
-import { SuccessResponse, } from "../validation/schemas";
+import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "./http-utils";
 import { type ConfigHandlerOpts, requestAuth, } from "./http-utils/handler-context";
 
@@ -94,6 +94,10 @@ export function messageEncryptionRoutes(opts: ConfigHandlerOpts, prefix = "/api"
     }, {
       response: {
         200: SuccessResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        500: ErrorResponse,
+        501: ErrorResponse,
       },
       detail: {
         summary: "Get chat encryption key",

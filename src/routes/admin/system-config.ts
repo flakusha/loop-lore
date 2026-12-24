@@ -260,6 +260,7 @@ export function systemConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       }, {
         response: {
           204: t.Void(),
+          400: ErrorResponse,
           403: ErrorResponse,
         },
       },)
