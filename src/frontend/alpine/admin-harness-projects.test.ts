@@ -87,6 +87,10 @@ function state(): HarnessProjectsState {
     loadingHarnessProjects: false,
     harnessProjectsError: "",
     harnessProjectsUnavailable: false,
+    selectedHarnessProjectId: "",
+    harnessProjectInstances: [],
+    loadingHarnessProjectInstances: false,
+    harnessProjectInstancesError: "",
   };
 }
 
@@ -150,5 +154,124 @@ describe("loadHarnessProjects", () => {
     expect(s.harnessProjectsUnavailable,).toBe(false,);
     expect(s.harnessProjectsError,).toBe("You do not have permission to view harness data.",);
     expect(s.harnessProjects,).toEqual([],);
+  });
+});
+
+const FRESH = {
+  instanceId: "inst-fresh",
+  projectId: "prj-1",
+  caps: ["code",],
+  lastHeartbeatAt: "2026-12-24T00:00:00.000Z",
+  stale: false,
+};
+
+const STALE = {
+  instanceId: "inst-stale",
+  projectId: "prj-1",
+  caps: [],
+  lastHeartbeatAt: "2026-12-23T00:00:00.000Z",
+  stale: true,
+};
+
+const confirmHost = globalThis as unknown as { confirm?: (message?: string,) => boolean };
+const originalConfirm = confirmHost.confirm;
+
+afterEach(() => {
+  confirmHost.confirm = originalConfirm;
+},);
+
+describe("harness project instances", () => {
+  test("mixed stale/fresh rows decode with caps and exactly one stale row", async () => {
+    handler = async () => Response.json({ instances: [FRESH, STALE,], },);
+    const s = state();
+    await harnessProjects.selectHarnessProject.call(s, "prj-1",);
+
+    expect(calls,).toEqual(["/api/v1/projects/prj-1/instances",],);
+    expect(s.harnessProjectInstances,).toEqual([FRESH, STALE,],);
+    expect(s.harnessProjectInstances.filter((i,) => i.stale),).toHaveLength(1,);
+    expect(s.harnessProjectInstancesError,).toBe("",);
+    expect(s.loadingHarnessProjectInstances,).toBe(false,);
+  });
+
+  test("empty array lands on the empty state payload", async () => {
+    handler = async () => Response.json({ instances: [], },);
+    const s = state();
+    await harnessProjects.selectHarnessProject.call(s, "prj-1",);
+
+    expect(s.harnessProjectInstances,).toEqual([],);
+    expect(s.harnessProjectInstancesError,).toBe("",);
+  });
+
+  test("fetch failure sets the section error and keeps the projects list", async () => {
+    handler = async () => Response.json({ error: "boom", }, { status: 500, },);
+    const s = state();
+    s.harnessProjects = [PROJECT,];
+    await harnessProjects.selectHarnessProject.call(s, "prj-1",);
+
+    expect(s.harnessProjectInstancesError,).not.toBe("",);
+    expect(s.harnessProjects,).toEqual([PROJECT,],);
+  });
+
+  test("selection change refetches instances for the new project", async () => {
+    handler = async () => Response.json({ instances: [], },);
+    const s = state();
+    await harnessProjects.selectHarnessProject.call(s, "prj-1",);
+    await harnessProjects.selectHarnessProject.call(s, "prj-2",);
+
+    expect(calls,).toEqual(["/api/v1/projects/prj-1/instances", "/api/v1/projects/prj-2/instances",],);
+    expect(s.selectedHarnessProjectId,).toBe("prj-2",);
+  });
+
+  test("revoke issues DELETE for the instance then refetches the list", async () => {
+    confirmHost.confirm = () => true;
+    const deletes: string[] = [];
+    let listed = false;
+    handler = async (url, opts,) => {
+      if (opts?.method === "DELETE") {
+        deletes.push(url,);
+        return Response.json({ revoked: true, },);
+      }
+
+      listed = true;
+      return Response.json({ instances: listed && deletes.length > 0 ? [] : [FRESH,], },);
+    };
+
+    const s = state();
+    s.selectedHarnessProjectId = "prj-1";
+    s.harnessProjectInstances = [FRESH,];
+    await harnessProjects.revokeHarnessProjectInstance.call(s, "inst-fresh",);
+
+    expect(deletes,).toEqual(["/api/v1/projects/prj-1/enrol?instanceId=inst-fresh",],);
+    expect(calls.at(-1,),).toBe("/api/v1/projects/prj-1/instances",);
+    expect(s.harnessProjectInstances,).toEqual([],);
+    expect(s.harnessProjectInstancesError,).toBe("",);
+  });
+
+  test("revoke 404 refetches without surfacing an error", async () => {
+    confirmHost.confirm = () => true;
+    handler = async (_url, opts,) =>
+      opts?.method === "DELETE"
+        ? Response.json({ error: "gone", }, { status: 404, },)
+        : Response.json({ instances: [], },);
+
+    const s = state();
+    s.selectedHarnessProjectId = "prj-1";
+    s.harnessProjectInstances = [FRESH,];
+    await harnessProjects.revokeHarnessProjectInstance.call(s, "inst-fresh",);
+
+    expect(calls,).toContain("/api/v1/projects/prj-1/enrol?instanceId=inst-fresh",);
+    expect(calls.at(-1,),).toBe("/api/v1/projects/prj-1/instances",);
+    expect(s.harnessProjectInstances,).toEqual([],);
+    expect(s.harnessProjectInstancesError,).toBe("",);
+  });
+
+  test("revoke declined at confirm sends nothing", async () => {
+    confirmHost.confirm = () => false;
+    handler = async () => Response.json({ instances: [FRESH,], },);
+    const s = state();
+    s.selectedHarnessProjectId = "prj-1";
+    await harnessProjects.revokeHarnessProjectInstance.call(s, "inst-fresh",);
+
+    expect(calls,).toEqual([],);
   });
 });

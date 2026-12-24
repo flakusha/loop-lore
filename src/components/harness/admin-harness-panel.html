@@ -863,6 +863,13 @@
         <div style="display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap">
           <strong x-text="project.displayName"></strong>
           <span class="chip" data-testid="harness-project-tier" x-text="project.freshness"></span>
+          <button
+            class="btn btn-secondary btn-sm"
+            data-testid="harness-project-instances-toggle"
+            @click="selectHarnessProject(project.id)"
+          >
+            {{{t("harness.projects.instances")}}}
+          </button>
           <span
             style="font-size: 11px; color: var(--text-secondary)"
             x-show="project.rollup.lastActivityAt"
@@ -906,6 +913,70 @@
               style="font-size: 12px; color: var(--text-secondary)"
               x-text="remote.name + ' ' + (remote.fetchUrl ?? remote.pushUrl ?? '')"
             >
+            </div>
+          </template>
+        </div>
+        <div
+          x-show="selectedHarnessProjectId === project.id"
+          style="margin-top: var(--space-2)"
+          data-testid="harness-project-instances"
+        >
+          <div style="font-size: 12px; font-weight: 600">{{{t("harness.projects.instances")}}}</div>
+          <div
+            x-show="loadingHarnessProjectInstances"
+            style="font-size: 12px; color: var(--text-secondary)"
+            data-testid="harness-project-instances-loading"
+          >
+            {{{t("harness.projects.instancesLoading")}}}
+          </div>
+          <div
+            x-show="harnessProjectInstancesError !== ''"
+            style="font-size: 12px; color: var(--warning, #b45309)"
+            data-testid="harness-project-instances-error"
+            x-text="harnessProjectInstancesError"
+          >
+          </div>
+          <div
+            x-show="!loadingHarnessProjectInstances && harnessProjectInstancesError === '' && harnessProjectInstances.length === 0"
+            style="font-size: 12px; color: var(--text-secondary)"
+            data-testid="harness-project-instances-empty"
+          >
+            {{{t("harness.projects.instancesEmpty")}}}
+          </div>
+          <template x-for="instance in harnessProjectInstances" :key="instance.instanceId">
+            <div
+              style="margin-top: var(--space-1); display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap"
+              data-testid="harness-project-instance-row"
+            >
+              <span x-text="instance.instanceId"></span>
+              <template x-for="cap in instance.caps" :key="cap">
+                <span class="chip" data-testid="harness-project-instance-cap" x-text="cap"></span>
+              </template>
+              <span
+                x-show="instance.caps.length === 0"
+                style="font-size: 11px; color: var(--text-secondary)"
+                data-testid="harness-project-instance-no-caps"
+              >
+                {{{t("harness.projects.noCaps")}}}
+              </span>
+              <span
+                style="font-size: 11px; color: var(--text-secondary)"
+                x-text="t('harness.projects.lastHeartbeat') + ': ' + instance.lastHeartbeatAt"
+              ></span>
+              <span
+                x-show="instance.stale"
+                class="chip"
+                style="color: var(--warning, #b45309); border: 1px solid var(--warning, #b45309)"
+                data-testid="harness-project-instance-stale"
+                x-text="t('harness.projects.stale')"
+              ></span>
+              <button
+                class="btn btn-secondary btn-sm"
+                data-testid="harness-project-instance-revoke"
+                @click="revokeHarnessProjectInstance(instance.instanceId)"
+              >
+                {{{t("harness.projects.revoke")}}}
+              </button>
             </div>
           </template>
         </div>

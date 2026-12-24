@@ -3000,7 +3000,16 @@
       "unpushed": "Unpushed",
       "locked": "Locked",
       "lastActivity": "Last activity",
-      "remotes": "Remotes"
+      "remotes": "Remotes",
+      "instances": "Instances",
+      "instancesLoading": "Loading instances…",
+      "instancesEmpty": "No instances enrolled.",
+      "instancesLoadFailed": "Could not load instances.",
+      "lastHeartbeat": "Last heartbeat",
+      "stale": "Stale",
+      "noCaps": "no caps",
+      "revoke": "Revoke",
+      "revokeConfirm": "Revoke enrolment for {instanceId}?"
     },
     "repoAccess": {
       "status": "Repo access:",
