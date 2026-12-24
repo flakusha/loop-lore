@@ -409,6 +409,27 @@ describe("age-gate controller", () => {
       expect(res.status,).toBe(400,);
       expect(await res.text(),).toContain("verification mode is not supported",);
     });
+
+    test("rejects an unsupported mode without touching runtime or system_config", async () => {
+      const tdb = await createTestDb();
+      try {
+        initAgeGate({ enabled: true, minimumAge: 18, mode: AgeGateMode.SelfDeclaration, },);
+
+        const res = await handleAdminUpdateConfig(tdb.db, "admin", {
+          mode: "verification",
+        },);
+
+        expect(res.status,).toBe(400,);
+        expect(getRuntimeConfig().mode,).toBe(AgeGateMode.SelfDeclaration,);
+
+        const stored = await tdb.db.selectFrom("system_config",).select("value",)
+          .where("key", "=", "ageGate.mode",).executeTakeFirst();
+
+        expect(stored,).toBeUndefined();
+      } finally {
+        await tdb.db.destroy();
+      }
+    });
   });
 
   describe("Elysia routes", () => {
