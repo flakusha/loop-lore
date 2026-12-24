@@ -30,16 +30,6 @@ import {
 import { safeResponseJson, } from "../../utils";
 import { jsonParseOr, } from "./json";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-/**
- * Chat generation polling logic — recovery status poll and preferred-mode send.
- *
- * Extracted from chat-generations.ts; methods are merged into the
- * chatGenerations object at call time, so `this` still resolves to the
- * full ChatState.
- */
-
 const log = rootLog.child({ module: "chat", },);
 
 /** Parse one harness frame body; malformed data yields an empty payload. */
