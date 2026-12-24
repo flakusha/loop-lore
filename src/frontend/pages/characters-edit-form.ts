@@ -14,6 +14,7 @@ import { avatarFocusPosition, } from "../alpine/avatar-focus";
 import { jsonBody, } from "../alpine/json";
 import { createFocalLoader, makeExplicitRowFetcher, } from "../avatar-focal";
 import { feFetch, } from "../fe-fetch";
+import { escapeHtml, } from "../html-escape";
 import { showToast, t, } from "../ui";
 import { type ActorPinTosGuard, buildActorPin, createActorPinTosGuard, } from "./actor-pin";
 import { readAlternateGreetings, } from "./characters-edit-alternate-greetings";
@@ -332,6 +333,7 @@ function syncRigActionButtons(status: RigStatusLike, manifestAssetId: string,): 
     btn.disabled = !ready;
   }
 }
+
 function setRigStatusText(text: string,): void {
   const status = document.getElementById("char-rig-status",);
   if (status) { status.textContent = text; }
@@ -342,6 +344,7 @@ function ensureRigReady(): boolean {
   showToast("error", "Attach a valid rig manifest first.",);
   return false;
 }
+
 async function fetchRig(actorId: string,): Promise<RigGetLike> {
   const res = await feFetch(`/api/v1/actors/${actorId}/rig`,);
   const data: unknown = await safeResponseJson(res,);
@@ -402,27 +405,31 @@ globalThis.attachRigManifest = function(actorId: string,) {
           showToast("error", "Pick a .json rig manifest file (rig-manifest/v1).",);
           return;
         }
-        const probeRes = await fetch(`/api/v1/assets/${encodeURIComponent(asset.id,)}/raw`,);
+
+        const probeRes = await feFetch(`/api/v1/assets/${encodeURIComponent(asset.id,)}/raw`,);
         const probeData: unknown = await safeResponseJson(probeRes,);
         let version: unknown;
         if (probeData && typeof probeData === "object" && "version" in probeData) {
           version = probeData.version;
         }
+
         if (!probeRes.ok || version !== "rig-manifest/v1") {
           showToast("error", "Selected asset is not a rig-manifest/v1 JSON manifest.",);
           return;
         }
 
-        const res = await fetch(`/api/v1/actors/${actorId}/rig`, {
+        const res = await feFetch(`/api/v1/actors/${actorId}/rig`, {
           method: "PUT",
           headers: { "Content-Type": "application/json", },
-          body: JSON.stringify({ manifestAssetId: asset.id, },),
+          body: jsonBody({ manifestAssetId: asset.id, },),
         },);
+
         const data: unknown = await safeResponseJson(res,);
         if (!res.ok || !data || typeof data !== "object") {
           showToast("error", errorMessage(data, `Failed to attach rig manifest (${res.status})`,),);
           return;
         }
+
         let manifestId = asset.id;
         if ("rig" in data) {
           const rigValue = data.rig;
@@ -433,10 +440,9 @@ globalThis.attachRigManifest = function(actorId: string,) {
             manifestId = rigValue.manifestAssetId;
           }
         }
-        const section = document.getElementById("char-rig-section",);
-        if (section) { section.dataset.rigManifestAssetId = manifestId; }
-        const status = document.getElementById("char-rig-status",);
-        if (status) { status.textContent = `Manifest: ${asset.filename || manifestId} (${manifestId})`; }
+
+        syncRigActionButtons("ok", manifestId,);
+        setRigStatusText(`Manifest: ${asset.filename || manifestId} (${manifestId})`,);
         showToast("success", "Rig manifest attached",);
       } catch (err) {
         showToast("error", err instanceof Error ? err.message : "Failed to attach rig manifest",);
@@ -447,30 +453,46 @@ globalThis.attachRigManifest = function(actorId: string,) {
 
 globalThis.detachRigManifest = async function(actorId: string,) {
   try {
-    const res = await fetch(`/api/v1/actors/${actorId}/rig`, { method: "DELETE", },);
+    const res = await feFetch(`/api/v1/actors/${actorId}/rig`, { method: "DELETE", },);
     if (!res.ok && res.status !== 204) {
       const data: unknown = await safeResponseJson(res,);
       showToast("error", errorMessage(data, "Failed to detach rig",),);
       return;
     }
-    const section = document.getElementById("char-rig-section",);
-    if (section) { section.dataset.rigManifestAssetId = ""; }
-    const status = document.getElementById("char-rig-status",);
-    if (status) { status.textContent = "Manifest: None"; }
+
+    syncRigActionButtons("missing", "",);
+    setRigStatusText("Manifest: None",);
     const canvas = document.getElementById("char-rig-preview",) as HTMLCanvasElement | null;
     if (canvas) {
       const ctx = canvas.getContext("2d",);
       if (ctx) { ctx.clearRect(0, 0, canvas.width, canvas.height,); }
       canvas.style.display = "none";
     }
+
     showToast("success", "Rig manifest detached",);
   } catch (err) {
     showToast("error", err instanceof Error ? err.message : "Failed to detach rig",);
   }
 };
 
+globalThis.refreshRigStatus = async function(actorId: string,) {
+  try {
+    const data = await fetchRig(actorId,);
+    setRigStatusText(rigStatusText(data,),);
+    const status: RigStatusLike = data.rigStatus ?? "missing";
+    const id = status === "ok"
+      ? String(data.rig?.manifestAssetId ?? "",)
+      : (status === "invalid" && typeof data.manifestAssetId === "string" ? data.manifestAssetId : "");
+
+    syncRigActionButtons(status, id,);
+  } catch {
+    // fail-soft: server-rendered status remains
+  }
+};
+
 globalThis.previewRigManifest = async function(actorId: string,) {
   try {
+    if (!ensureRigReady()) { return; }
     await renderRigToCanvas(actorId,);
     showToast("success", "Rig preview rendered",);
   } catch (err) {
@@ -480,18 +502,20 @@ globalThis.previewRigManifest = async function(actorId: string,) {
 
 globalThis.useRigAsAvatar = async function(actorId: string,) {
   try {
+    if (!ensureRigReady()) { return; }
     const { canvas, } = await renderRigToCanvas(actorId,);
     const blobPromise = Promise.withResolvers<Blob | null>();
     canvas.toBlob(blobPromise.resolve, "image/png",);
     const blob = await blobPromise.promise;
     if (!blob) { throw new Error("Failed to render avatar image",); }
     const form = new FormData();
-    form.append("file", blob, "rig-avatar.png",);
-    const res = await fetch("/api/v1/assets", { method: "POST", body: form, },);
+    form.append("file", blob, `rig-avatar-${sanitizeFileNamePart(actorId,)}.png`,);
+    const res = await feFetch("/api/v1/assets", { method: "POST", body: form, },);
     const data: unknown = await safeResponseJson(res,);
     if (!res.ok || !data || typeof data !== "object" || typeof (data as { id?: unknown }).id !== "string") {
       throw new Error(errorMessage(data, "Failed to upload composed avatar",),);
     }
+
     const id = (data as { id: string }).id;
     const hidden = document.querySelector<HTMLInputElement>("#char-avatar-id",);
     if (hidden) { hidden.value = id; }
@@ -502,6 +526,7 @@ globalThis.useRigAsAvatar = async function(actorId: string,) {
         escapeHtml(id,)
       }/thumb" style="width:100%;height:100%;object-fit:cover" alt="Avatar" />`;
     }
+
     showToast("success", "Composed avatar ready (save character to apply)",);
   } catch (err) {
     showToast("error", err instanceof Error ? err.message : "Failed to use rig as avatar",);
@@ -510,6 +535,7 @@ globalThis.useRigAsAvatar = async function(actorId: string,) {
 
 globalThis.saveRigAsEmotionAvatar = async function(actorId: string,) {
   try {
+    if (!ensureRigReady()) { return; }
     const emotion = document.querySelector<HTMLSelectElement>("#char-rig-emotion",)?.value || "neutral";
     const { canvas, } = await renderRigToCanvas(actorId,);
     const blobPromise = Promise.withResolvers<Blob | null>();
@@ -517,8 +543,8 @@ globalThis.saveRigAsEmotionAvatar = async function(actorId: string,) {
     const blob = await blobPromise.promise;
     if (!blob) { throw new Error("Failed to render avatar image",); }
     const form = new FormData();
-    form.append("file", blob, "rig-avatar.png",);
-    const uploadRes = await fetch("/api/v1/assets", { method: "POST", body: form, },);
+    form.append("file", blob, `rig-emotion-${sanitizeFileNamePart(actorId,)}-${sanitizeFileNamePart(emotion,)}.png`,);
+    const uploadRes = await feFetch("/api/v1/assets", { method: "POST", body: form, },);
     const uploadData: unknown = await safeResponseJson(uploadRes,);
     if (
       !uploadRes.ok || !uploadData || typeof uploadData !== "object" ||
@@ -526,6 +552,7 @@ globalThis.saveRigAsEmotionAvatar = async function(actorId: string,) {
     ) {
       throw new Error(errorMessage(uploadData, "Failed to upload composed avatar",),);
     }
+
     const imageUrl = (uploadData as { id: string }).id;
     const createRes = await feFetch(`/api/v1/actors/${actorId}/avatars`, {
       method: "POST",
