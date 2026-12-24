@@ -358,6 +358,25 @@ describe("worktree-granular scope filtering", () => {
     const adminCached = await listCachedProjects(fixture.db,);
     expect(adminCached[0]?.worktrees,).toHaveLength(3,);
   });
+
+  it("stripCommonDir scope nulls commonDir on copies only (live, cached, input)", async () => {
+    clearProjectProbeCache();
+    const full = await syncProject(fixture.db, master,);
+    const stripScope: ProjectScope = { ...scopeFeatTree, stripCommonDir: true, };
+    const filtered = filterSummaryToScope(full, stripScope,);
+    expect(filtered.commonDir,).toBeNull();
+    expect(full.commonDir,).not.toBeNull();
+    expect(filterSummaryToScope(full, scopeFeatTree,).commonDir,).toBe(full.commonDir,);
+
+    const cached = await listCachedProjects(fixture.db, stripScope,);
+    expect(cached[0]?.commonDir,).toBeNull();
+    const live = await syncProjectById(fixture.db, full.id, undefined, undefined, stripScope,);
+    expect(live?.commonDir,).toBeNull();
+
+    // Cache/probe tiers keep the real value for unstripped readers.
+    expect((await syncProject(fixture.db, master,)).commonDir,).toBe(full.commonDir,);
+    expect((await listCachedProjects(fixture.db,))[0]?.commonDir,).toBe(full.commonDir,);
+  });
 });
 
 describe("syncProject — 5 s probe cache", () => {

@@ -78,7 +78,7 @@ export interface ProjectSummary {
   identityKey: string;
   displayName: string;
   root: string;
-  commonDir: string;
+  commonDir: string | null;
   freshness: ProjectFreshness;
   probedAt: string | null;
   rollup: { worktrees: number; dirty: number; unpushedCommits: number; locked: number; lastActivityAt: string | null };
@@ -398,13 +398,14 @@ export function probeProject(
 /** Upsert the probed project + worktrees into the registry cache (idempotent). */
 async function upsertCache(database: Kysely<DB>, summary: ProjectSummary,): Promise<void> {
   const now = summary.probedAt ?? new Date().toISOString();
+  const commonDir = summary.commonDir!; // invariant: only unstripped probes reach cache writes
   // One-time rekey: rows written under the old hash id (or a stale UUID)
   // for this same common dir are replaced, never duplicated. The live
   // probe below re-inserts fresh worktree rows under the canonical id.
   const stale = await database
     .selectFrom("projects",)
     .select(["id",],)
-    .where("common_dir", "=", summary.commonDir,)
+    .where("common_dir", "=", commonDir,)
     .where("id", "!=", summary.id,)
     .execute();
 
@@ -418,7 +419,7 @@ async function upsertCache(database: Kysely<DB>, summary: ProjectSummary,): Prom
     .values({
       id: summary.id,
       root: summary.root,
-      common_dir: summary.commonDir,
+      common_dir: commonDir,
       display_name: summary.displayName,
       remote_hint: summary.remotes[0]?.fetchUrl ?? summary.remotes[0]?.pushUrl ?? null,
       last_seen_at: now,
@@ -427,7 +428,7 @@ async function upsertCache(database: Kysely<DB>, summary: ProjectSummary,): Prom
     .onConflict((oc,) =>
       oc.column("id",).doUpdateSet({
         root: summary.root,
-        common_dir: summary.commonDir,
+        common_dir: commonDir,
         display_name: summary.displayName,
         remote_hint: summary.remotes[0]?.fetchUrl ?? summary.remotes[0]?.pushUrl ?? null,
         last_seen_at: now,
@@ -524,7 +525,8 @@ function cachedProbe(
 
 /** Remember a fresh probe under every alias a caller may present. */
 function rememberProbe(summary: ProjectSummary, repoRoot: string,): void {
-  if (!probeCache.has(summary.commonDir,) && probeCache.size >= PROBE_CACHE_MAX) {
+  const commonDir = summary.commonDir!; // invariant: only unstripped probes are remembered
+  if (!probeCache.has(commonDir,) && probeCache.size >= PROBE_CACHE_MAX) {
     const oldest = probeCache.keys().next().value;
     if (oldest !== undefined) {
       probeCache.delete(oldest,);
@@ -534,17 +536,17 @@ function rememberProbe(summary: ProjectSummary, repoRoot: string,): void {
     }
   }
 
-  probeCache.set(summary.commonDir, { summary, expiresAt: Date.now() + PROBE_CACHE_TTL_MS, },);
+  probeCache.set(commonDir, { summary, expiresAt: Date.now() + PROBE_CACHE_TTL_MS, },);
   const aliases = [
     resolve(repoRoot,),
-    summary.commonDir,
+    commonDir,
     summary.id,
     summary.identityKey,
     summary.root,
     ...summary.worktrees.map((w,) => w.absPath),
   ];
 
-  for (const alias of aliases) { probeCacheAliases.set(alias, summary.commonDir,); }
+  for (const alias of aliases) { probeCacheAliases.set(alias, commonDir,); }
 }
 
 /**
@@ -604,6 +606,8 @@ interface WorktreeRowShape {
 export interface ProjectScope {
   readonly worktreeRefs: ReadonlySet<string>;
   readonly worktreeAbsPaths: ReadonlySet<string>;
+  /** External-agent scopes only: null `commonDir` on filtered copies. */
+  readonly stripCommonDir?: boolean;
 }
 
 /** Whether any worktree matches the scope; undefined scope admits all. */
@@ -618,7 +622,9 @@ export function projectInScope(
 /**
  * Worktree-granular copy for a scoped principal: only scope-matching
  * worktrees survive; rollup recomputed over the visible subset.
- * Undefined scope returns input unchanged; input never mutated.
+ * Undefined scope returns input unchanged; input never mutated. A
+ * `stripCommonDir` scope (external-agent only) also nulls `commonDir`
+ * on the copy — the cached/probed summary keeps the real value.
  */
 export function filterSummaryToScope(
   summary: ProjectSummary,
@@ -629,7 +635,8 @@ export function filterSummaryToScope(
     scope.worktreeRefs.has(w.ref,) || scope.worktreeAbsPaths.has(w.absPath,)
   );
 
-  return { ...summary, worktrees, rollup: rollupOf(worktrees,), };
+  const base = scope.stripCommonDir === true ? { ...summary, commonDir: null, } : summary;
+  return { ...base, worktrees, rollup: rollupOf(worktrees,), };
 }
 
 /** Build a non-live summary from cache rows (facts are probe-only: empty). */

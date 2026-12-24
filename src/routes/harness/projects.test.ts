@@ -578,4 +578,37 @@ describe("projectRoutes — llra_ agent-token bridge (real auth chain)", () => {
   it("an llra_ token on a non-project path is unaffected (never reaches a handler)", async () => {
     expect((await bridgedHit("/api/v1/chats", ownerRaw,)).status,).toBe(401,);
   });
+
+  it("external-agent reads strip commonDir (null); admin and granted users retain it", async () => {
+    const first = await hit("admin", "/api/v1/projects",);
+    const adminBody = await first.json() as { projects: Array<{ id: string; commonDir: string | null }> };
+    const id = adminBody.projects[0]!.id;
+    const realCommonDir = adminBody.projects[0]!.commonDir;
+    expect(realCommonDir,).not.toBeNull();
+
+    const list = await bridgedHit("/api/v1/projects", ownerRaw,);
+    expect(((await list.json()) as { projects: Array<{ commonDir: unknown }> }).projects[0]?.commonDir,).toBeNull();
+
+    const bare = await bridgedHit(`/api/v1/projects/${id}`, ownerRaw,);
+    expect(((await bare.json()) as { commonDir: unknown }).commonDir,).toBeNull();
+
+    const worktrees = await bridgedHit(`/api/v1/projects/${id}/worktrees`, ownerRaw,);
+    expect(((await worktrees.json()) as { commonDir: unknown }).commonDir,).toBeNull();
+
+    const single = await bridgedHit(`/api/v1/projects/${id}/worktrees/feat-sib`, ownerRaw,);
+    expect(single.status,).toBe(200,);
+    expect(await single.json() as Record<string, unknown>,).not.toHaveProperty("commonDir",);
+
+    // Granted user (non-external kind) retains the real value.
+    const granted = await hit("member", "/api/v1/projects", "user", "u-granted",);
+    expect(((await granted.json()) as { projects: Array<{ commonDir: unknown }> }).projects[0]?.commonDir,)
+      .toBe(realCommonDir,);
+
+    // Cache safety: admin reads after the stripped reads are unchanged.
+    const adminAfter = await hit("admin", `/api/v1/projects/${id}`,);
+    expect(((await adminAfter.json()) as { commonDir: unknown }).commonDir,).toBe(realCommonDir,);
+    const adminList = await hit("admin", "/api/v1/projects",);
+    expect(((await adminList.json()) as { projects: Array<{ commonDir: unknown }> }).projects[0]?.commonDir,)
+      .toBe(realCommonDir,);
+  });
 });

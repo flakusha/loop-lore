@@ -123,6 +123,7 @@ async function resolveProjectScope(
       return {
         worktreeRefs: new Set(rows.map((r,) => basename(r.path,)),),
         worktreeAbsPaths: new Set(rows.map((r,) => r.path),),
+        stripCommonDir: true,
       };
     }
 
@@ -167,7 +168,12 @@ export function projectRoutes(
           const cached = await listCachedProjects(database, scope,);
           const projects = (live === null
             ? cached
-            : [live, ...cached.filter((p,) => p.id !== live!.id && p.commonDir !== live!.commonDir),])
+            : [
+              live,
+              ...cached.filter((p,) =>
+                p.id !== live!.id && (live!.commonDir === null || p.commonDir !== live!.commonDir)
+              ),
+            ])
             .filter((p,) => projectInScope(scope, p.worktrees,));
 
           return jsonResponse({ projects, },);
