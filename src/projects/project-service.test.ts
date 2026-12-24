@@ -19,6 +19,7 @@ import {
   clearProjectProbeCache,
   enrolInstanceProject,
   filterSummaryToScope,
+  INSTANCE_PROJECT_PRUNE_AFTER_MS,
   instanceCapsError,
   instanceIdError,
   InstanceProjectCredentialConflictError,
@@ -27,6 +28,7 @@ import {
   listInstanceProjects,
   probeProject,
   type ProjectScope,
+  pruneStaleInstanceProjects,
   revokeInstanceProject,
   syncProject,
   syncProjectById,
@@ -684,6 +686,66 @@ describe("instance_projects enrolment (D-5 service)", () => {
       .executeTakeFirst();
 
     expect(rebound?.credential_id,).toBeNull();
+  });
+
+  it("prune deletes only credential-NULL rows older than the cutoff; boundary and credential-bound rows kept", async () => {
+    const summary = await syncProject(fixture.db, master,);
+    const projectId = summary.id;
+    await fixture.db.deleteFrom("instance_projects",).execute();
+    const nowMs = Date.now();
+    const enrolStale = async (
+      instanceId: string,
+      heartbeatMsAgo: number,
+      caller?: { credentialId: string },
+    ): Promise<void> => {
+      await enrolInstanceProject(fixture.db, { instanceId, projectId, ...(caller ? { caller, } : {}), },);
+      await fixture.db
+        .updateTable("instance_projects",)
+        .set({ last_heartbeat_at: new Date(nowMs - heartbeatMsAgo,).toISOString(), },)
+        .where("instance_id", "=", instanceId,)
+        .execute();
+    };
+
+    await enrolStale("prune-old", INSTANCE_PROJECT_PRUNE_AFTER_MS + 1,);
+    await enrolStale("prune-boundary", INSTANCE_PROJECT_PRUNE_AFTER_MS,);
+    await enrolStale("prune-fresh", 1_000,);
+    await enrolStale("prune-cred", INSTANCE_PROJECT_PRUNE_AFTER_MS + 1_000, { credentialId: "cred-owner", },);
+
+    expect(await pruneStaleInstanceProjects(fixture.db, { now: () => nowMs, },),).toBe(1,);
+
+    const remaining = await fixture.db
+      .selectFrom("instance_projects",)
+      .selectAll()
+      .orderBy("instance_id", "asc",)
+      .execute();
+
+    expect(remaining.map((r,) => r.instance_id),).toEqual(["prune-boundary", "prune-cred", "prune-fresh",],);
+    expect(remaining.find((r,) => r.instance_id === "prune-cred")?.credential_id,).toBe("cred-owner",);
+  });
+
+  it("prune honours injected maxAgeMs; empty table returns 0", async () => {
+    const summary = await syncProject(fixture.db, master,);
+    const projectId = summary.id;
+    await fixture.db.deleteFrom("instance_projects",).execute();
+    expect(await pruneStaleInstanceProjects(fixture.db,),).toBe(0,);
+
+    const nowMs = Date.now();
+    const enrolStale = async (instanceId: string, heartbeatMsAgo: number,): Promise<void> => {
+      await enrolInstanceProject(fixture.db, { instanceId, projectId, },);
+      await fixture.db
+        .updateTable("instance_projects",)
+        .set({ last_heartbeat_at: new Date(nowMs - heartbeatMsAgo,).toISOString(), },)
+        .where("instance_id", "=", instanceId,)
+        .execute();
+    };
+
+    await enrolStale("prune-custom-old", 2_000,);
+    await enrolStale("prune-custom-fresh", 500,);
+
+    expect(await pruneStaleInstanceProjects(fixture.db, { now: () => nowMs, maxAgeMs: 1_000, },),).toBe(1,);
+    expect((await listInstanceProjects(fixture.db, projectId,)).map((r,) => r.instanceId),).toEqual([
+      "prune-custom-fresh",
+    ],);
   });
 
   it("validators bound instanceId and caps", () => {

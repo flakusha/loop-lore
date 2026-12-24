@@ -526,4 +526,37 @@ describe("GossipService — instance_projects ingest seam", () => {
     expect(second.alive,).toBe(3,);
     svc.stop();
   });
+
+  test("prune seam runs at poll end; prune failure never fails the poll", async () => {
+    const c = clock();
+    let pruneCalls = 0;
+    let failPrune = false;
+    const { fetchImpl, } = stubFetch({
+      "https://peer.example.com": { body: { peers: [], }, },
+    },);
+
+    const svc = new GossipService({
+      seeds: ["https://peer.example.com",],
+      trusted: [],
+      trustByOrigin: {},
+      selfOrigin: "http://localhost:3000",
+      now: c.now,
+      fetchImpl,
+      pruneStaleInstanceProjects: async () => {
+        pruneCalls += 1;
+        if (failPrune) { throw new Error("prune boom",); }
+        return 3;
+      },
+    },);
+
+    const first = await svc.pollOnce();
+    expect(first.alive,).toBe(1,);
+    expect(pruneCalls,).toBe(1,);
+
+    failPrune = true;
+    const second = await svc.pollOnce();
+    expect(second,).toEqual({ tick: 2, polled: 1, alive: 1, discovered: 0, },);
+    expect(pruneCalls,).toBe(2,);
+    svc.stop();
+  });
 });

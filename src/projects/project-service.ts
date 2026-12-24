@@ -824,6 +824,16 @@ export function ledgerOwnerLaneFor(repoRoot: string,): (ref: string,) => string 
 
 /** Heartbeat age past which an enrolment reads stale at list time. */
 export const INSTANCE_PROJECT_STALE_MS = 300_000;
+
+/**
+ * Heartbeat age past which a credential-NULL enrolment is pruned as an
+ * orphan at gossip poll end: 7 days, far past the 300 s stale window.
+ * Orphan cleanup only -- revocation of live senders stays with the
+ * gossip sweep, which cannot reach rows under a dead instanceId (they
+ * never appear in a complete advertisement). Credential-bound rows
+ * are never pruned.
+ */
+export const INSTANCE_PROJECT_PRUNE_AFTER_MS = 604_800_000;
 export const INSTANCE_ID_MAX_LEN = 256;
 export const INSTANCE_CAPS_MAX_COUNT = 32;
 export const INSTANCE_CAPS_MAX_LEN = 128;
@@ -1078,7 +1088,8 @@ export async function touchInstanceProjectHeartbeat(
 /**
  * Enrolments for one project, `stale` computed at read (age past
  * INSTANCE_PROJECT_STALE_MS, or an unparseable stamp). Rows are never
- * deleted on a timer.
+ * deleted at read time; very stale credential-NULL rows are pruned at
+ * gossip poll end (see pruneStaleInstanceProjects).
  */
 export async function listInstanceProjects(
   database: Kysely<DB>,
@@ -1123,6 +1134,32 @@ export async function revokeInstanceProject(
   const result = await query.executeTakeFirst();
 
   return result.numDeletedRows > 0n;
+}
+
+/**
+ * Delete credential-NULL enrolments whose heartbeat is strictly older
+ * than the prune cutoff (now - maxAgeMs; default
+ * INSTANCE_PROJECT_PRUNE_AFTER_MS). Single DELETE, returns rows removed.
+ * All heartbeat writers stamp Date.toISOString() (fixed-width UTC), so
+ * the lexicographic text comparison is chronological. No writer emits
+ * an unparseable stamp; one comparing below the cutoff (e.g. "" ) is
+ * removed, one above survives (reads flag it stale either way).
+ */
+export async function pruneStaleInstanceProjects(
+  database: Kysely<DB>,
+  opts?: { now?: () => number; maxAgeMs?: number },
+): Promise<number> {
+  const cutoff = toDate(
+    (opts?.now?.() ?? Date.now()) - (opts?.maxAgeMs ?? INSTANCE_PROJECT_PRUNE_AFTER_MS),
+  ).toISOString();
+
+  const result = await database
+    .deleteFrom("instance_projects",)
+    .where("credential_id", "is", null,)
+    .where("last_heartbeat_at", "<", cutoff,)
+    .executeTakeFirst();
+
+  return Number(result.numDeletedRows,);
 }
 
 // ── gossip transport for instance_projects ───────────────────────────────

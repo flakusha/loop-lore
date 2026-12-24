@@ -75,6 +75,8 @@ export interface GossipServiceOptions {
     entries: unknown,
     opts?: { instanceProjectsTotal?: unknown },
   ) => Promise<void>;
+  /** Best-effort stale-enrolment prune seam, run at poll end; never fails the poll. */
+  pruneStaleInstanceProjects?: () => Promise<number>;
 }
 
 /**
@@ -107,6 +109,7 @@ export class GossipService {
   private readonly maxTableSize: number;
   private readonly pinVerify: PeerPinVerifier;
   private ingestInstanceProjectEntries: GossipServiceOptions["ingestInstanceProjectEntries"];
+  private pruneStaleInstanceProjects?: GossipServiceOptions["pruneStaleInstanceProjects"];
   private tick = 0;
 
   /** @param opts */
@@ -133,6 +136,7 @@ export class GossipService {
     this.fetchImpl = opts.fetchImpl ?? fetchPeerAdvertisement;
     this.pinVerify = opts.pinVerify ?? createPeerPinVerifier({ ttlMs: opts.ttl, },);
     this.ingestInstanceProjectEntries = opts.ingestInstanceProjectEntries;
+    this.pruneStaleInstanceProjects = opts.pruneStaleInstanceProjects;
   }
 
   /**
@@ -150,6 +154,13 @@ export class GossipService {
     ingestInstanceProjectEntries: NonNullable<GossipServiceOptions["ingestInstanceProjectEntries"]>,
   ): void {
     this.ingestInstanceProjectEntries = ingestInstanceProjectEntries;
+  }
+
+  /** Refresh the stale-enrolment prune seam (singleton hot-reload path). */
+  updateInstanceProjectPrune(
+    pruneStaleInstanceProjects: NonNullable<GossipServiceOptions["pruneStaleInstanceProjects"]>,
+  ): void {
+    this.pruneStaleInstanceProjects = pruneStaleInstanceProjects;
   }
 
   /**
@@ -288,6 +299,23 @@ export class GossipService {
     },),);
 
     this.table.sweep();
+
+    // Best-effort orphan prune for enrolments under dead instanceIds --
+    // unreachable by the revocation sweep. Never fails the poll
+    // (mirrors the ingest-seam isolation above).
+    if (this.pruneStaleInstanceProjects) {
+      try {
+        const deleted = await this.pruneStaleInstanceProjects();
+        if (deleted > 0) {
+          getLog().warn("gossip stale instance-project prune deleted rows", { deleted, },);
+        }
+      } catch (error) {
+        getLog().warn("gossip stale instance-project prune failed", {
+          error: String(error,),
+        },);
+      }
+    }
+
     return { tick, polled: known.length, alive, discovered, };
   }
 
@@ -365,12 +393,17 @@ export function getGossipService(opts: {
     entries: unknown,
     opts?: { instanceProjectsTotal?: unknown },
   ) => Promise<void>;
+  pruneStaleInstanceProjects?: () => Promise<number>;
 },): GossipService {
   singleton ??= new GossipService(opts,);
   singleton.updateSelfOrigin(opts.selfOrigin,);
   singleton.updateConfig(opts,);
   if (opts.ingestInstanceProjectEntries) {
     singleton.updateInstanceProjectIngest(opts.ingestInstanceProjectEntries,);
+  }
+
+  if (opts.pruneStaleInstanceProjects) {
+    singleton.updateInstanceProjectPrune(opts.pruneStaleInstanceProjects,);
   }
 
   return singleton;

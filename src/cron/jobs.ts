@@ -217,6 +217,10 @@ export function defaultJobs(): CronJobDef[] {
             const { ingestGossipInstanceProjects, } = await import("../projects/project-service");
             await ingestGossipInstanceProjects(database, senderInstanceId, entries, opts,);
           },
+          pruneStaleInstanceProjects: async () => {
+            const { pruneStaleInstanceProjects, } = await import("../projects/project-service");
+            return pruneStaleInstanceProjects(database,);
+          },
         },);
 
         service.start();
