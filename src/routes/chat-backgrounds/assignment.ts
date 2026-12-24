@@ -42,7 +42,7 @@ export function assignmentRoutes(opts: HandlerOpts, prefix = "/api",) {
           detail: {
             summary: "Get chat background",
             description:
-              "Return the chat's resolved background (assignment → location → global fallback, or null) with resolved_from.",
+              "Return the chat's resolved background (assignment → location → world → global fallback, or null) with resolved_from.",
             tags: ["Chats", "Backgrounds",],
           },
         },
@@ -77,7 +77,7 @@ export function assignmentRoutes(opts: HandlerOpts, prefix = "/api",) {
           },
           detail: {
             summary: "Set chat background",
-            description: "Assign a background asset to a chat (overrides location resolution).",
+            description: "Assign a background asset to a chat (overrides fallback resolution).",
             tags: ["Chats", "Backgrounds",],
           },
         },
@@ -101,7 +101,7 @@ export function assignmentRoutes(opts: HandlerOpts, prefix = "/api",) {
           },
           detail: {
             summary: "Remove chat background",
-            description: "Clear a chat's assigned background (falls back to location resolution).",
+            description: "Clear a chat's assigned background (falls back to location/world resolution).",
             tags: ["Chats", "Backgrounds",],
           },
         },

@@ -52,6 +52,7 @@ export function catalogRoutes(opts: HandlerOpts, prefix = "/api",) {
             name: string;
             type?: string;
             locationId?: string | null;
+            worldId?: string | null;
             assetId?: string | null;
             config?: string | null;
             priority?: number | null;
@@ -71,6 +72,7 @@ export function catalogRoutes(opts: HandlerOpts, prefix = "/api",) {
               name,
               type: body.type ?? "static",
               location_id: body.locationId ?? null,
+              world_id: body.worldId ?? null,
               asset_id: body.assetId ?? null,
               config: body.config ?? null,
               priority: body.priority ?? 0,
@@ -88,7 +90,7 @@ export function catalogRoutes(opts: HandlerOpts, prefix = "/api",) {
           },
           detail: {
             summary: "Create chat background",
-            description: "Create a background asset, optionally scoped to a location.",
+            description: "Create a background asset, optionally scoped to a location or world.",
             tags: ["Chats", "Backgrounds",],
           },
         },

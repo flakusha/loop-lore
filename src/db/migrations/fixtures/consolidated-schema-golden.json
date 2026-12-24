@@ -5080,7 +5080,7 @@
       "type": "table",
       "name": "chat_backgrounds",
       "tbl_name": "chat_backgrounds",
-      "sql": "CREATE TABLE chat_backgrounds (id text primary key, name text not null, type text default 'static' not null, location_id text references locations (id) on delete set null, asset_id text references assets (id) on delete set null, config text, priority integer default 0 not null, created_at text default (datetime('now')) not null)"
+      "sql": "CREATE TABLE chat_backgrounds (id text primary key, name text not null, type text default 'static' not null, location_id text references locations (id) on delete set null, asset_id text references assets (id) on delete set null, config text, priority integer default 0 not null, created_at text default (datetime('now')) not null, world_id text references worlds (id) on delete set null)"
     },
     {
       "type": "table",
@@ -14493,11 +14493,29 @@
           "notnull": 1,
           "dflt_value": "datetime('now')",
           "pk": 0
+        },
+        {
+          "cid": 8,
+          "name": "world_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
         }
       ],
       "foreignKeys": [
         {
           "id": 0,
+          "seq": 0,
+          "table": "worlds",
+          "from": "world_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "SET NULL",
+          "match": "NONE"
+        },
+        {
+          "id": 1,
           "seq": 0,
           "table": "assets",
           "from": "asset_id",
@@ -14507,7 +14525,7 @@
           "match": "NONE"
         },
         {
-          "id": 1,
+          "id": 2,
           "seq": 0,
           "table": "locations",
           "from": "location_id",

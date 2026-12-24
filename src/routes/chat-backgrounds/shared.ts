@@ -14,6 +14,7 @@ export const ChatBackgroundCreateBody = t.Object({
   name: t.String(),
   type: t.Optional(t.String(),),
   locationId: OptionalNullableString,
+  worldId: OptionalNullableString,
   assetId: OptionalNullableString,
   config: OptionalNullableString,
   priority: t.Optional(t.Number(),),

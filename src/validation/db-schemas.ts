@@ -2311,6 +2311,7 @@ export const ChatBackgroundsSchema = t.Object({
   config: t.Optional(t.String(),),
   priority: t.Optional(t.Number(),),
   created_at: t.Optional(t.String(),),
+  world_id: t.Optional(t.String(),),
 },);
 
 // ── chat_invites ────────────────────────────────────────────

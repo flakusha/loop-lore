@@ -2729,6 +2729,7 @@ export const SCHEMA = new SchemaManifest()
     config: col("text",),
     priority: col("integer", { notNull: true, hasDefault: true, },),
     created_at: col("text", { notNull: true, hasDefault: true, },),
+    world_id: col("text",),
   },)
   .table("chat_branches", {
     id: col("text", { primaryKey: true, },),

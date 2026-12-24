@@ -28,12 +28,13 @@ import { chatsRoutes, } from "./chats";
  * @param opts
  * @param opts.priority
  * @param opts.location_id
+ * @param opts.world_id
  * @returns The created background row id.
  */
 async function insertBg(
   db: Kysely<DB>,
   name: string,
-  opts: { priority?: number; location_id?: string },
+  opts: { priority?: number; location_id?: string; world_id?: string },
 ): Promise<string> {
   const id = uid();
   await db
@@ -43,6 +44,7 @@ async function insertBg(
       name,
       priority: opts.priority ?? 0,
       location_id: opts.location_id ?? null,
+      world_id: opts.world_id ?? null,
     },)
     .execute();
 
@@ -155,7 +157,7 @@ describe("chatBackgroundsRoutes", () => {
       new Request("http://localhost/api/backgrounds", {
         method: "POST",
         headers: { "Content-Type": "application/json", },
-        body: JSON.stringify({ name: "Tavern Night", locationId: locId, priority: 5, },),
+        body: JSON.stringify({ name: "Tavern Night", locationId: locId, worldId, priority: 5, },),
       },),
     );
 
@@ -164,11 +166,13 @@ describe("chatBackgroundsRoutes", () => {
 
     const listed = await app.handle(new Request("http://localhost/api/backgrounds",),);
     const listBody = await listed.json();
-    expect((listBody.data as { id: string; name: string; location_id: string | null }[])[0],).toMatchObject({
-      id: bgId,
-      name: "Tavern Night",
-      location_id: locId,
-    },);
+    expect((listBody.data as { id: string; name: string; location_id: string | null; world_id: string | null }[])[0],)
+      .toMatchObject({
+        id: bgId,
+        name: "Tavern Night",
+        location_id: locId,
+        world_id: worldId,
+      },);
   });
 
   test("set / get / remove background for a chat", async () => {
@@ -443,6 +447,134 @@ describe("chatBackgroundsRoutes", () => {
       },);
     } finally {
       await db.deleteFrom("chat_backgrounds",).where("id", "in", [globalHigh, globalLow,],).execute();
+    }
+  });
+
+  test("world-scoped default beats same-world location and global tiers", async () => {
+    const app = bgApp(db, userId,);
+    const tierWorld = await insertWorlds(db, userId, "World Tier World", {},);
+    const worldLoc = await insertLocations(db, tierWorld, "World Tier Location", {},);
+    const siblingLoc = await insertLocations(db, tierWorld, "World Tier Sibling", {},);
+    const worldBg = await insertBg(db, "World Tier Default", { priority: 9, world_id: tierWorld, },);
+    const siblingBg = await insertBg(db, "World Tier Sibling BG", { priority: 0, location_id: siblingLoc, },);
+    const globalBg = await insertBg(db, "World Tier Global", { priority: 0, },);
+    const tierChat = uid();
+    await insertChats(db, "World Tier Chat", userId, {
+      id: tierChat,
+      world_id: tierWorld,
+      current_location_id: worldLoc,
+    },);
+
+    try {
+      const res = await app.handle(new Request(`http://localhost/api/chats/${tierChat}/background`,),);
+      const body = await res.json();
+      expect(body.data,).toMatchObject({
+        id: worldBg,
+        name: "World Tier Default",
+        resolved_from: "world",
+      },);
+
+      const syncChat = uid();
+      await insertChats(db, "World Tier Sync Chat", userId, {
+        id: syncChat,
+        world_id: tierWorld,
+        current_location_id: worldLoc,
+      },);
+
+      expect((await autoSyncChatBackground(db, syncChat, worldLoc,))?.id,).toBe(worldBg,);
+    } finally {
+      await db.deleteFrom("chat_backgrounds",).where("id", "in", [worldBg, siblingBg, globalBg,],).execute();
+    }
+  });
+
+  test("location-scoped background beats the world-scoped default", async () => {
+    const app = bgApp(db, userId,);
+    const tierWorld = await insertWorlds(db, userId, "Location Beats World", {},);
+    const worldLoc = await insertLocations(db, tierWorld, "Location Beats World Loc", {},);
+    const locBg = await insertBg(db, "Location Beats World BG", { priority: 9, location_id: worldLoc, },);
+    const worldBg = await insertBg(db, "World Default Loses To Location", { priority: 1, world_id: tierWorld, },);
+    const tierChat = uid();
+    await insertChats(db, "Location Beats World Chat", userId, {
+      id: tierChat,
+      world_id: tierWorld,
+      current_location_id: worldLoc,
+    },);
+
+    try {
+      const res = await app.handle(new Request(`http://localhost/api/chats/${tierChat}/background`,),);
+      const body = await res.json();
+      expect(body.data,).toMatchObject({
+        id: locBg,
+        name: "Location Beats World BG",
+        resolved_from: "location",
+      },);
+    } finally {
+      await db.deleteFrom("chat_backgrounds",).where("id", "in", [locBg, worldBg,],).execute();
+    }
+  });
+
+  test("world-less chat skips the world tier and falls through to global", async () => {
+    const app = bgApp(db, userId,);
+    const freshWorld = await insertWorlds(db, userId, "Worldless Fresh World", {},);
+    const worldBg = await insertBg(db, "Worldless Skipped World BG", { priority: 0, world_id: worldId, },);
+    const globalBg = await insertBg(db, "Worldless Global Fallback", { priority: 0, },);
+    const worldlessLoc = await insertLocations(db, freshWorld, "Worldless Chat Location", {},);
+    const worldlessChat = uid();
+    await insertChats(db, "Worldless Chat", userId, {
+      id: worldlessChat,
+      world_id: null,
+      current_location_id: worldlessLoc,
+    },);
+
+    try {
+      const res = await app.handle(new Request(`http://localhost/api/chats/${worldlessChat}/background`,),);
+      const body = await res.json();
+      expect(body.data,).toMatchObject({
+        id: globalBg,
+        name: "Worldless Global Fallback",
+        resolved_from: "global",
+      },);
+    } finally {
+      await db.deleteFrom("chat_backgrounds",).where("id", "in", [worldBg, globalBg,],).execute();
+    }
+  });
+
+  test("explicit assignment beats the world-scoped default", async () => {
+    const app = bgApp(db, userId,);
+    const assignedWorld = await insertWorlds(db, userId, "Assigned World", {},);
+    const assignedLoc = await insertLocations(db, assignedWorld, "Assigned World Location", {},);
+    const worldBg = await insertBg(db, "Assigned World Default", { priority: 0, world_id: assignedWorld, },);
+    const manualBg = await insertBg(db, "Assigned World Manual", { priority: 5, world_id: assignedWorld, },);
+    const assignedChat = uid();
+    await insertChats(db, "Assigned World Chat", userId, {
+      id: assignedChat,
+      world_id: assignedWorld,
+      current_location_id: assignedLoc,
+    },);
+
+    try {
+      const assignRes = await app.handle(
+        new Request(`http://localhost/api/chats/${assignedChat}/background`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: JSON.stringify({ backgroundId: manualBg, },),
+        },),
+      );
+
+      expect(assignRes.status,).toBe(200,);
+
+      const res = await app.handle(new Request(`http://localhost/api/chats/${assignedChat}/background`,),);
+      const body = await res.json();
+      expect(body.data,).toMatchObject({
+        id: manualBg,
+        name: "Assigned World Manual",
+        resolved_from: "world",
+      },);
+
+      // autoSync overwrites the assignment with the resolved world default.
+      expect((await autoSyncChatBackground(db, assignedChat, assignedLoc,))?.id,).toBe(worldBg,);
+    } finally {
+      await db.deleteFrom("chat_backgrounds",).where("id", "in", [worldBg, manualBg,],).execute();
     }
   });
 });

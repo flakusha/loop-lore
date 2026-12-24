@@ -3068,6 +3068,7 @@ export async function insertChatBackgrounds(
     config?: string | null;
     priority?: number;
     created_at?: string;
+    world_id?: string | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};

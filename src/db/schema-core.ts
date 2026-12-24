@@ -1094,6 +1094,7 @@ export interface ChatBackgrounds {
   config: string | null;
   priority: Generated<number>;
   created_at: Generated<string>;
+  world_id: string | null;
 }
 
 // ── chat_invites ────────────────────────────────────────────

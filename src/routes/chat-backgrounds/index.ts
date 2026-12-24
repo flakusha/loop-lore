@@ -3,10 +3,10 @@
 
 // src/routes/chat-backgrounds/
 //
-// Chat backgrounds — location-scoped (or global) background assets, and the
-// per-chat assignment that drives what the chat UI displays. When a chat's
-// `current_location_id` changes, `autoSyncChatBackground` resolves the highest
-// priority background whose `location_id` matches and updates the assignment.
+// Chat backgrounds — location-scoped, world-scoped, or global background
+// assets, and the per-chat assignment that drives what the chat UI displays.
+// When a chat's `current_location_id` changes, `autoSyncChatBackground`
+// resolves the highest priority matching background and updates the assignment.
 //
 // Barrel facade — registration point/name (`chat-backgrounds`) preserved so the
 // `elysia-app.ts` wiring is unchanged. Public data helpers are re-exported for

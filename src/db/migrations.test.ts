@@ -808,3 +808,40 @@ describe("017_plugin_state_origin_key — composite identity", () => {
     }
   });
 });
+
+// ── Migration 069 — chat_backgrounds world scope ─────────────
+
+describe("069_chat_backgrounds_world_id — nullable world scope", () => {
+  test("up() preserves existing rows with NULL world_id; down() drops the column", async () => {
+    const { db: sqlite, kysely, } = createTestKysely();
+    try {
+      const all = await loadAllMigrations();
+      for (const ancestor of MIGRATION_NAMES.slice(0, MIGRATION_NAMES.indexOf("069_chat_backgrounds_world_id",),)) {
+        await all[ancestor]!.up(kysely,);
+      }
+
+      await sql`INSERT INTO chat_backgrounds (id, name) VALUES ('legacy-bg', 'Legacy')`.execute(kysely,);
+
+      const migration = all["069_chat_backgrounds_world_id"]!;
+      await migration.up(kysely,);
+
+      const columns = sqlite.query("PRAGMA table_info(chat_backgrounds)",).all() as Array<
+        { name: string; notnull: number }
+      >;
+
+      expect(columns.find((c,) => c.name === "world_id")?.notnull,).toBe(0,);
+      const legacy = sqlite.query("SELECT world_id FROM chat_backgrounds WHERE id = 'legacy-bg'",).get() as {
+        world_id: string | null;
+      };
+
+      expect(legacy.world_id,).toBeNull();
+
+      await migration.down!(kysely,);
+      const downColumns = sqlite.query("PRAGMA table_info(chat_backgrounds)",).all() as Array<{ name: string }>;
+      expect(downColumns.some((c,) => c.name === "world_id"),).toBe(false,);
+    } finally {
+      await kysely.destroy();
+      sqlite.close();
+    }
+  });
+});

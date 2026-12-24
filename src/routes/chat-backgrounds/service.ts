@@ -101,6 +101,7 @@ export async function resolveChatBackground(
     type: string;
     location_id: string | null;
     asset_id: string | null;
+    world_id: string | null;
     resolved_from: ChatBackgroundResolvedFrom;
   }) | null
 > {
@@ -117,6 +118,20 @@ export async function resolveChatBackground(
   if (!match) {
     const worldId = await locationWorldId(database, locationId,);
     if (worldId) {
+      // Dedicated world default: a world-scoped row with no location.
+      match = await database
+        .selectFrom("chat_backgrounds",)
+        .selectAll()
+        .where("world_id", "=", worldId,)
+        .where("location_id", "is", null,)
+        .orderBy("priority", "asc",)
+        .orderBy("created_at", "asc",)
+        .executeTakeFirst();
+
+      if (match) {
+        resolved_from = "world";
+      }
+
       const worldLocs = await database
         .selectFrom("locations",)
         .select("id",)
@@ -124,7 +139,7 @@ export async function resolveChatBackground(
         .execute();
 
       const ids = worldLocs.map((r,) => r.id);
-      if (ids.length > 0) {
+      if (!match && ids.length > 0) {
         match = await database
           .selectFrom("chat_backgrounds",)
           .selectAll()
@@ -143,6 +158,7 @@ export async function resolveChatBackground(
       .selectFrom("chat_backgrounds",)
       .selectAll()
       .where("location_id", "is", null,)
+      .where("world_id", "is", null,)
       .orderBy("priority", "asc",)
       .orderBy("created_at", "asc",)
       .executeTakeFirst();
@@ -207,7 +223,7 @@ export async function getChatBackground(
     if (locId && row.location_id === locId) {
       resolved_from = "location";
     } else if (row.location_id === null) {
-      resolved_from = "global";
+      resolved_from = row.world_id ? "world" : "global";
     } else {
       resolved_from = "world";
     }
@@ -227,4 +243,3 @@ export async function getChatBackground(
 
   return null;
 }
-
