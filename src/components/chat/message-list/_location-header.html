@@ -18,8 +18,8 @@
     <button
       class="btn-icon btn-xs"
       @click="toggleStoryMap()"
-      title="Story map"
-      aria-label="Story map"
+      :title="t('chat.storyMap')"
+      :aria-label="t('chat.storyMap')"
       data-testid="location-header-map"
     >
       🗺️
@@ -27,8 +27,8 @@
     <button
       class="btn-icon btn-xs"
       @click="transferToSection(_currentSectionId)"
-      title="Transfer here"
-      aria-label="Transfer here"
+      :title="t('chat.transferHere')"
+      :aria-label="t('chat.transferHere')"
       data-testid="location-header-transfer"
     >
       ⤵

@@ -19,7 +19,7 @@
   <template x-if="msg.actor_id && impersonatedActorIds().has(msg.actor_id)">
     <span
       class="impersonation-badge"
-      title="Human-played"
+      :title="t('chats.humanPlayed')"
       data-testid="impersonation-badge"
     >🎭</span>
   </template>

@@ -474,7 +474,7 @@
         x-model="harnessProfileFormName"
         :disabled="harnessProfileEditingName !== ''"
         :placeholder="t('harness.column.profile')"
-        aria-label="Profile name"
+        :aria-label="t('harness.profileForm.nameLabel')"
         data-testid="harness-profile-form-name"
       />
       <input
@@ -483,14 +483,14 @@
         type="text"
         x-model="harnessProfileFormFlavor"
         :placeholder="t('harness.column.flavor')"
-        aria-label="Harness flavor"
+        :aria-label="t('harness.profileForm.flavorLabel')"
         data-testid="harness-profile-form-flavor"
       />
       <select
         class="form-input"
         style="font-size: 12px; width: 180px"
         x-model="harnessProfileFormAuthMode"
-        aria-label="Auth mode"
+        :aria-label="t('harness.profileForm.authModeLabel')"
         data-testid="harness-profile-form-auth-mode"
       >
         <option value="">—</option>
@@ -506,7 +506,7 @@
         type="text"
         x-model="harnessProfileFormModel"
         placeholder="provider/id"
-        aria-label="Model (provider/id)"
+        :aria-label="t('harness.profileForm.modelLabel')"
         data-testid="harness-profile-form-model"
       />
       <button

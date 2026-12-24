@@ -12,8 +12,8 @@
     <input
       class="form-input"
       type="text"
-      placeholder="Search by name or description…"
-      aria-label="Search locations by name or description"
+      :placeholder="t('worlds.exploreSearchPlaceholder')"
+      :aria-label="t('worlds.exploreSearchLabel')"
       x-model="search"
       data-testid="loc-explorer-search"
       style="flex: 1 1 200px; min-width: 0"
@@ -21,7 +21,7 @@
     <select
       class="form-input"
       x-model="filterStatus"
-      aria-label="Filter by publication status"
+      :aria-label="t('worlds.exploreFilterStatusLabel')"
       data-testid="loc-explorer-status"
       style="flex: 0 1 140px"
     >
@@ -33,7 +33,7 @@
     <select
       class="form-input"
       x-model="filterHasState"
-      aria-label="Filter by state presence"
+      :aria-label="t('worlds.exploreFilterStateLabel')"
       style="flex: 0 1 130px"
     >
       <option value="">State: any</option>
@@ -43,7 +43,7 @@
     <select
       class="form-input"
       x-model="filterAtmosphere"
-      aria-label="Filter by atmosphere"
+      :aria-label="t('worlds.exploreFilterAtmosphereLabel')"
       style="flex: 0 1 140px"
       :disabled="atmosphereOptions.length === 0"
     >
@@ -55,7 +55,7 @@
     <select
       class="form-input"
       x-model="filterWeather"
-      aria-label="Filter by weather"
+      :aria-label="t('worlds.exploreFilterWeatherLabel')"
       style="flex: 0 1 130px"
       :disabled="weatherOptions.length === 0"
     >
@@ -67,7 +67,7 @@
     <select
       class="form-input"
       x-model="filterTimeOfDay"
-      aria-label="Filter by time of day"
+      :aria-label="t('worlds.exploreFilterTimeLabel')"
       style="flex: 0 1 130px"
       :disabled="timeOfDayOptions.length === 0"
     >
@@ -91,7 +91,7 @@
     >
       Clear filters
     </button>
-    <div role="group" aria-label="Explorer view" style="display: flex; gap: var(--space-1)">
+    <div role="group" :aria-label="t('worlds.exploreViewLabel')" style="display: flex; gap: var(--space-1)">
       <button
         type="button"
         class="btn btn-ghost btn-sm"

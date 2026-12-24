@@ -98,8 +98,14 @@
       </label>
 
       <label class="form-label">
-        <span>Tick interval (ms)</span>
-        <input type="number" min="1000" step="1000" x-model.number="autoDraft.tickIntervalMs" placeholder="Inherit" />
+        <span x-text="t('autonomy.tickInterval')"></span>
+        <input
+          type="number"
+          min="1000"
+          step="1000"
+          x-model.number="autoDraft.tickIntervalMs"
+          :placeholder="t('autonomy.inheritPlaceholder')"
+        />
         <small
           class="autonomy-hint"
           x-show="ownValue('tickIntervalMs') === ''"
@@ -110,8 +116,13 @@
       </label>
 
       <label class="form-label">
-        <span>Per-user cap (per minute)</span>
-        <input type="number" min="0" x-model.number="autoDraft.perUserCap" placeholder="Inherit" />
+        <span x-text="t('autonomy.perUserCap')"></span>
+        <input
+          type="number"
+          min="0"
+          x-model.number="autoDraft.perUserCap"
+          :placeholder="t('autonomy.inheritPlaceholder')"
+        />
         <small
           class="autonomy-hint"
           x-show="ownValue('perUserCap') === ''"
@@ -122,8 +133,13 @@
       </label>
 
       <label class="form-label">
-        <span>Per-agent cap (per minute)</span>
-        <input type="number" min="0" x-model.number="autoDraft.perAgentCap" placeholder="Inherit" />
+        <span x-text="t('autonomy.perAgentCap')"></span>
+        <input
+          type="number"
+          min="0"
+          x-model.number="autoDraft.perAgentCap"
+          :placeholder="t('autonomy.inheritPlaceholder')"
+        />
         <small
           class="autonomy-hint"
           x-show="ownValue('perAgentCap') === ''"

@@ -211,7 +211,16 @@
     "duplicateCharacter": "Duplicate…",
     "duplicateCharacterHint": "Start a new character from this one in the composer",
     "duplicateCharacterNeedsChat": "Select a chat to duplicate a character",
-    "openInEgui": "In der experimentellen egui-Oberfläche öffnen"
+    "openInEgui": "In der experimentellen egui-Oberfläche öffnen",
+    "storyMap": "Story map",
+    "narrative": "Narrative",
+    "narrativePlaceholder": "Narrative for the transfer (e.g. the party rides north…)",
+    "transferHere": "Transfer here",
+    "partySplitBadgeTitle": "Actors are in different locations",
+    "moveAllMessagesHere": "Move all messages here (bulk)",
+    "sectionLabelPlaceholder": "Section label (e.g. The Dark Forest)",
+    "sectionDescriptionPlaceholder": "Description (optional)",
+    "jumpToSection": "Jump to section"
   },
   "actor": {
     "pin": {
@@ -362,7 +371,8 @@
     "comfyuiModels": "ComfyUI video models",
     "nsfwMaxRatingHint": "This is your own ceiling. Each character content rating still caps what can be shown, so raising it here never unlocks content that character does not allow.",
     "tablesAsCards": "Tables as cards",
-    "tabs": "Einstellungs-Tabs"
+    "tabs": "Einstellungs-Tabs",
+    "providerApiKeys": "Provider API keys"
   },
   "admin": {
     "configurationTitle": "Konfiguration",
@@ -1086,7 +1096,8 @@
     "sourceUpdateUnknown": "Version unbekannt",
     "sourceUpdateApplyButton": "Ausgewählte Felder übernehmen",
     "sourceUpdateApplying": "Wird übernommen...",
-    "sourceUpdateFailed": "Quellen-Update fehlgeschlagen"
+    "sourceUpdateFailed": "Quellen-Update fehlgeschlagen",
+    "systemsPastePlaceholder": "Paste exported systems JSON"
   },
   "characterSources": {
     "charactersKind": "Charaktere",
@@ -1449,7 +1460,23 @@
         "train_model": "Modell trainieren",
         "remove_attribution": "Namensnennung entfernen"
       }
-    }
+    },
+    "exploreSearchPlaceholder": "Search by name or description…",
+    "exploreSearchLabel": "Search locations by name or description",
+    "exploreFilterStatusLabel": "Filter by publication status",
+    "exploreFilterStateLabel": "Filter by state presence",
+    "exploreFilterAtmosphereLabel": "Filter by atmosphere",
+    "exploreFilterWeatherLabel": "Filter by weather",
+    "exploreFilterTimeLabel": "Filter by time of day",
+    "exploreViewLabel": "Explorer view",
+    "edgeModeLabel": "Edge mode",
+    "gameHoursLabel": "Game hours",
+    "costJsonLabel": "Cost JSON",
+    "itemShortDescriptionPlaceholder": "Short description",
+    "itemValuePlaceholder": "Value",
+    "itemWeightPlaceholder": "Weight",
+    "searchLocationsPlaceholder": "Search locations…",
+    "routeNamePlaceholder": "Route name"
   },
   "gallery": {
     "title": "Galerie",
@@ -1483,7 +1510,8 @@
     "findSimilar": "Find similar",
     "findSimilarEmpty": "No similar assets found",
     "findSimilarFailed": "Could not load similar assets",
-    "findSimilarDistance": "Distance {distance}"
+    "findSimilarDistance": "Distance {distance}",
+    "searchAssetsLabel": "Search assets"
   },
   "blog": {
     "title": "Blog",
@@ -2092,7 +2120,8 @@
     "initImage": "Ausgangsbild (img2img)",
     "clearInitImage": "Ausgangsbild entfernen",
     "statusActive": "Aktiv",
-    "statusArchived": "Archiviert"
+    "statusArchived": "Archiviert",
+    "humanPlayed": "Human-played"
   },
   "personas": {
     "title": "Personas",
@@ -3102,6 +3131,12 @@
       "background-aux": "Background aux",
       "allowed": "allowed",
       "denied": "not permitted"
+    },
+    "profileForm": {
+      "nameLabel": "Profile name",
+      "flavorLabel": "Harness flavor",
+      "authModeLabel": "Auth mode",
+      "modelLabel": "Model (provider/id)"
     }
   },
   "branches": {
@@ -3348,7 +3383,8 @@
       "loadFailed": "Failed to load skills.",
       "xpFailed": "Failed to add skill XP.",
       "specializeFailed": "Failed to specialize skill.",
-      "specializeNameRequired": "Enter a specialization name."
+      "specializeNameRequired": "Enter a specialization name.",
+      "expand": "Expand skills"
     },
     "professions": {
       "loadFailed": "Failed to load professions.",
@@ -3356,8 +3392,10 @@
       "assignPickDiscipline": "Pick a discipline first.",
       "xpFailed": "Failed to add profession XP.",
       "specializeFailed": "Failed to specialize profession.",
-      "specializeNameRequired": "Enter a specialization name."
-    }
+      "specializeNameRequired": "Enter a specialization name.",
+      "expand": "Expand professions"
+    },
+    "specializationNamePlaceholder": "Specialization name"
   },
   "partySplit": {
     "title": "Party Split",
@@ -3444,7 +3482,8 @@
     "relationshipsUnknownActor": "Unknown character",
     "relationshipsStanding": "Standing",
     "relationshipsTrust": "Trust",
-    "relationshipsFamiliarity": "Familiarity"
+    "relationshipsFamiliarity": "Familiarity",
+    "searchPlaceholder": "Search NPCs..."
   },
   "availability": {
     "title": "Availability",
@@ -3555,7 +3594,6 @@
     "paused": "Generation is paused by the operator - try again later.",
     "filterPlaceholder": "Filter turns…"
   },
-
   "emojiPicker": {
     "insert": "Emoji einfügen",
     "title": "Emoji-Auswahl",
@@ -3612,7 +3650,18 @@
     "loading": "Wird verarbeitet…",
     "issues": "Probleme",
     "suggestions": "Verbesserungen",
-    "noIssues": "Keine Probleme gefunden."
+    "noIssues": "Keine Probleme gefunden.",
+    "title": "Text tools",
+    "correctSpelling": "Correct spelling",
+    "improveWording": "Improve wording",
+    "expand": "Expand",
+    "strictRewrite": "Strict rewrite",
+    "creativeRewrite": "Creative rewrite",
+    "chatStyle": "Chat style",
+    "groupStyle": "Group style",
+    "undo": "Undo — restore text ({depth} step{steps} back)",
+    "hidePreview": "Hide preview",
+    "previewMarkdown": "Preview markdown"
   },
   "pwa": {
     "install": "App installieren",
@@ -3692,7 +3741,6 @@
     "moveFragmentUp": "Move fragment up",
     "moveFragmentDown": "Move fragment down"
   },
-
   "audioPlayer": {
     "play": "Abspielen",
     "pause": "Pausieren",
@@ -3704,5 +3752,11 @@
     "volume": "Lautstärke",
     "playbackSpeed": "Wiedergabegeschwindigkeit",
     "seek": "Position"
+  },
+  "autonomy": {
+    "tickInterval": "Tick interval (ms)",
+    "perUserCap": "Per-user cap (per minute)",
+    "perAgentCap": "Per-agent cap (per minute)",
+    "inheritPlaceholder": "Inherit"
   }
 }

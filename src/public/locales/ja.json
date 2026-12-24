@@ -211,7 +211,16 @@
     "duplicateCharacter": "Duplicate…",
     "duplicateCharacterHint": "Start a new character from this one in the composer",
     "duplicateCharacterNeedsChat": "Select a chat to duplicate a character",
-    "openInEgui": "実験的なeguiフロントエンドで開く"
+    "openInEgui": "実験的なeguiフロントエンドで開く",
+    "storyMap": "Story map",
+    "narrative": "Narrative",
+    "narrativePlaceholder": "Narrative for the transfer (e.g. the party rides north…)",
+    "transferHere": "Transfer here",
+    "partySplitBadgeTitle": "Actors are in different locations",
+    "moveAllMessagesHere": "Move all messages here (bulk)",
+    "sectionLabelPlaceholder": "Section label (e.g. The Dark Forest)",
+    "sectionDescriptionPlaceholder": "Description (optional)",
+    "jumpToSection": "Jump to section"
   },
   "actor": {
     "pin": {
@@ -362,7 +371,8 @@
     "comfyuiModels": "ComfyUI video models",
     "nsfwMaxRatingHint": "This is your own ceiling. Each character content rating still caps what can be shown, so raising it here never unlocks content that character does not allow.",
     "tablesAsCards": "Tables as cards",
-    "tabs": "設定タブ"
+    "tabs": "設定タブ",
+    "providerApiKeys": "Provider API keys"
   },
   "admin": {
     "configurationTitle": "設定",
@@ -1086,7 +1096,8 @@
     "sourceUpdateUnknown": "バージョン不明",
     "sourceUpdateApplyButton": "選択したフィールドを適用",
     "sourceUpdateApplying": "適用中...",
-    "sourceUpdateFailed": "ソースの更新に失敗しました"
+    "sourceUpdateFailed": "ソースの更新に失敗しました",
+    "systemsPastePlaceholder": "Paste exported systems JSON"
   },
   "characterSources": {
     "charactersKind": "キャラクター",
@@ -1449,7 +1460,23 @@
         "train_model": "モデルの学習",
         "remove_attribution": "帰属表示の削除"
       }
-    }
+    },
+    "exploreSearchPlaceholder": "Search by name or description…",
+    "exploreSearchLabel": "Search locations by name or description",
+    "exploreFilterStatusLabel": "Filter by publication status",
+    "exploreFilterStateLabel": "Filter by state presence",
+    "exploreFilterAtmosphereLabel": "Filter by atmosphere",
+    "exploreFilterWeatherLabel": "Filter by weather",
+    "exploreFilterTimeLabel": "Filter by time of day",
+    "exploreViewLabel": "Explorer view",
+    "edgeModeLabel": "Edge mode",
+    "gameHoursLabel": "Game hours",
+    "costJsonLabel": "Cost JSON",
+    "itemShortDescriptionPlaceholder": "Short description",
+    "itemValuePlaceholder": "Value",
+    "itemWeightPlaceholder": "Weight",
+    "searchLocationsPlaceholder": "Search locations…",
+    "routeNamePlaceholder": "Route name"
   },
   "gallery": {
     "title": "ギャラリー",
@@ -1483,7 +1510,8 @@
     "findSimilar": "Find similar",
     "findSimilarEmpty": "No similar assets found",
     "findSimilarFailed": "Could not load similar assets",
-    "findSimilarDistance": "Distance {distance}"
+    "findSimilarDistance": "Distance {distance}",
+    "searchAssetsLabel": "Search assets"
   },
   "blog": {
     "title": "ブログ",
@@ -2092,7 +2120,8 @@
     "initImage": "初期画像（img2img）",
     "clearInitImage": "初期画像を解除",
     "statusActive": "アクティブ",
-    "statusArchived": "アーカイブ済み"
+    "statusArchived": "アーカイブ済み",
+    "humanPlayed": "Human-played"
   },
   "personas": {
     "title": "Personas",
@@ -3102,6 +3131,12 @@
       "background-aux": "Background aux",
       "allowed": "allowed",
       "denied": "not permitted"
+    },
+    "profileForm": {
+      "nameLabel": "Profile name",
+      "flavorLabel": "Harness flavor",
+      "authModeLabel": "Auth mode",
+      "modelLabel": "Model (provider/id)"
     }
   },
   "branches": {
@@ -3348,7 +3383,8 @@
       "loadFailed": "Failed to load skills.",
       "xpFailed": "Failed to add skill XP.",
       "specializeFailed": "Failed to specialize skill.",
-      "specializeNameRequired": "Enter a specialization name."
+      "specializeNameRequired": "Enter a specialization name.",
+      "expand": "Expand skills"
     },
     "professions": {
       "loadFailed": "Failed to load professions.",
@@ -3356,8 +3392,10 @@
       "assignPickDiscipline": "Pick a discipline first.",
       "xpFailed": "Failed to add profession XP.",
       "specializeFailed": "Failed to specialize profession.",
-      "specializeNameRequired": "Enter a specialization name."
-    }
+      "specializeNameRequired": "Enter a specialization name.",
+      "expand": "Expand professions"
+    },
+    "specializationNamePlaceholder": "Specialization name"
   },
   "partySplit": {
     "title": "Party Split",
@@ -3444,7 +3482,8 @@
     "relationshipsUnknownActor": "Unknown character",
     "relationshipsStanding": "Standing",
     "relationshipsTrust": "Trust",
-    "relationshipsFamiliarity": "Familiarity"
+    "relationshipsFamiliarity": "Familiarity",
+    "searchPlaceholder": "Search NPCs..."
   },
   "availability": {
     "title": "Availability",
@@ -3555,7 +3594,6 @@
     "paused": "Generation is paused by the operator - try again later.",
     "filterPlaceholder": "Filter turns…"
   },
-
   "emojiPicker": {
     "insert": "絵文字を挿入",
     "title": "絵文字ピッカー",
@@ -3612,7 +3650,18 @@
     "loading": "処理中…",
     "issues": "問題",
     "suggestions": "提案",
-    "noIssues": "問題は見つかりませんでした。"
+    "noIssues": "問題は見つかりませんでした。",
+    "title": "Text tools",
+    "correctSpelling": "Correct spelling",
+    "improveWording": "Improve wording",
+    "expand": "Expand",
+    "strictRewrite": "Strict rewrite",
+    "creativeRewrite": "Creative rewrite",
+    "chatStyle": "Chat style",
+    "groupStyle": "Group style",
+    "undo": "Undo — restore text ({depth} step{steps} back)",
+    "hidePreview": "Hide preview",
+    "previewMarkdown": "Preview markdown"
   },
   "pwa": {
     "install": "アプリをインストール",
@@ -3692,7 +3741,6 @@
     "moveFragmentUp": "Move fragment up",
     "moveFragmentDown": "Move fragment down"
   },
-
   "audioPlayer": {
     "play": "再生",
     "pause": "一時停止",
@@ -3704,5 +3752,11 @@
     "volume": "音量",
     "playbackSpeed": "再生速度",
     "seek": "シーク"
+  },
+  "autonomy": {
+    "tickInterval": "Tick interval (ms)",
+    "perUserCap": "Per-user cap (per minute)",
+    "perAgentCap": "Per-agent cap (per minute)",
+    "inheritPlaceholder": "Inherit"
   }
 }

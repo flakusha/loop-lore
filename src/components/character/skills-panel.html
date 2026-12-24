@@ -13,7 +13,7 @@
       class="btn btn-secondary btn-xs"
       @click="showSkillsPanel = !showSkillsPanel; if (showSkillsPanel) { loadSkills() }"
       :aria-expanded="showSkillsPanel"
-      title="Expand skills"
+      :title="t('rpg.skills.expand')"
     >
       <span x-text="showSkillsPanel ? '-' : '+'"></span>
     </button>
@@ -132,7 +132,7 @@
               <input
                 type="text"
                 x-model="skillSpecName"
-                placeholder="Specialization name"
+                :placeholder="t('rpg.specializationNamePlaceholder')"
                 data-testid="rpg-skill-spec-name"
               />
               <button

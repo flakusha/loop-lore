@@ -6,7 +6,7 @@
       class="btn-icon-action"
       :class="_hamburgerOpen[msg.id] ? 'action-active' : ''"
       @click="_hamburgerOpen[msg.id] = !_hamburgerOpen[msg.id]"
-      title="Actions"
+      :title="t('common.actions')"
     >
       ⋮
     </button>

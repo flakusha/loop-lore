@@ -24,7 +24,7 @@
   <button
     type="button"
     class="btn btn-ghost btn-sm"
-    title="Text tools"
+    :title="t('textTools.title')"
     :disabled="enhancing"
     @click.prevent="open = !open"
     data-testid="text-toolbar-menu"
@@ -38,40 +38,40 @@
         class="prompt-improve-level"
         @click.prevent="open = false; enhance('spellcheck')"
         data-testid="text-toolbar-spellcheck"
+        x-text="t('textTools.correctSpelling')"
       >
-        Correct spelling
       </button>
       <button
         type="button"
         class="prompt-improve-level"
         @click.prevent="open = false; enhance('wording')"
         data-testid="text-toolbar-wording"
+        x-text="t('textTools.improveWording')"
       >
-        Improve wording
       </button>
       <button
         type="button"
         class="prompt-improve-level"
         @click.prevent="open = false; enhance('expand')"
         data-testid="text-toolbar-expand"
+        x-text="t('textTools.expand')"
       >
-        Expand
       </button>
       <button
         type="button"
         class="prompt-improve-level"
         @click.prevent="open = false; enhance('strict')"
         data-testid="text-toolbar-strict"
+        x-text="t('textTools.strictRewrite')"
       >
-        Strict rewrite
       </button>
       <button
         type="button"
         class="prompt-improve-level"
         @click.prevent="open = false; enhance('creative')"
         data-testid="text-toolbar-creative"
+        x-text="t('textTools.creativeRewrite')"
       >
-        Creative rewrite
       </button>
       <button
         type="button"
@@ -87,8 +87,8 @@
         x-show="chatId"
         @click.prevent="open = false; enhance('style-chat')"
         data-testid="text-toolbar-style-chat"
+        x-text="t('textTools.chatStyle')"
       >
-        Chat style
       </button>
       <button
         type="button"
@@ -96,8 +96,8 @@
         x-show="chatId"
         @click.prevent="open = false; enhance('style-group')"
         data-testid="text-toolbar-style-group"
+        x-text="t('textTools.groupStyle')"
       >
-        Group style
       </button>
       <button
         type="button"
@@ -106,14 +106,14 @@
         @click.prevent="open = false; undo()"
         data-testid="text-toolbar-undo"
       >
-        <span x-text="'Undo — restore text (' + undoDepth + ' step' + (undoDepth === 1 ? '' : 's') + ' back)'"></span>
+        <span x-text="t('textTools.undo', { depth: undoDepth, steps: undoDepth === 1 ? '' : 's' })"></span>
       </button>
       <button
         type="button"
         class="prompt-improve-level"
         @click.prevent="open = false; togglePreview()"
         data-testid="text-toolbar-preview"
-        x-text="showPreview ? 'Hide preview' : 'Preview markdown'"
+        x-text="showPreview ? t('textTools.hidePreview') : t('textTools.previewMarkdown')"
       >
       </button>
     </div>

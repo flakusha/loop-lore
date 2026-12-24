@@ -30,7 +30,7 @@
           x-model="newItemDesc"
           rows="2"
           style="flex: 1"
-          placeholder="Short description"
+          :placeholder="t('worlds.itemShortDescriptionPlaceholder')"
           @input="autoResize($el)"
         ></textarea>
         <div x-data="textToolbar({ target: '#item-desc' })">
@@ -121,7 +121,7 @@
               rows="2"
               style="font-size: var(--fs-base-sm)"
               x-model="editItemDesc"
-              placeholder="Description"
+              :placeholder="t('worlds.description')"
               @input="autoResize($el)"
             ></textarea>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2)">
@@ -154,7 +154,7 @@
                 style="font-size: var(--fs-base-sm)"
                 x-model.number="editItemValue"
                 min="0"
-                placeholder="Value"
+                :placeholder="t('worlds.itemValuePlaceholder')"
               />
               <input
                 class="form-input"
@@ -162,7 +162,7 @@
                 style="font-size: var(--fs-base-sm)"
                 x-model.number="editItemWeight"
                 min="0"
-                placeholder="Weight"
+                :placeholder="t('worlds.itemWeightPlaceholder')"
               />
             </div>
             <button
@@ -201,7 +201,7 @@
                 min="1"
                 style="font-size: var(--fs-base-sm); width: 80px"
                 x-model.number="placeQuantity"
-                placeholder="Qty"
+                :placeholder="t('worlds.inventoryTransferQty')"
               />
               <button
                 class="btn btn-secondary btn-xs"

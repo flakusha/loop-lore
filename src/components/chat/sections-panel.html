@@ -34,7 +34,7 @@
         <span
           x-show="partySplit"
           class="party-split-badge"
-          title="Actors are in different locations"
+          :title="t('chat.partySplitBadgeTitle')"
           data-testid="party-split-badge"
         >
           ⚔️ Split party
@@ -49,7 +49,7 @@
               class="btn btn-xs"
               :class="{ 'btn-primary': _transitionType === 'walk' }"
               @click="setTransitionType('walk')"
-              title="Walk"
+              :title="t('worlds.travelMethodWalk')"
             >
               🚶 Walk
             </button>
@@ -57,7 +57,7 @@
               class="btn btn-xs"
               :class="{ 'btn-primary': _transitionType === 'teleport' }"
               @click="setTransitionType('teleport')"
-              title="Teleport"
+              :title="t('worlds.travelMethodTeleport')"
             >
               ⚡ Teleport
             </button>
@@ -65,7 +65,7 @@
               class="btn btn-xs"
               :class="{ 'btn-primary': _transitionType === 'narrative' }"
               @click="setTransitionType('narrative')"
-              title="Narrative"
+              :title="t('chat.narrative')"
             >
               📖 Narrative
             </button>
@@ -76,7 +76,7 @@
             x-model="_narrativeText"
             x-show="_transitionType === 'narrative'"
             x-cloak
-            placeholder="Narrative for the transfer (e.g. the party rides north…)"
+            :placeholder="t('chat.narrativePlaceholder')"
             data-testid="narrative-input"
           />
         </div>
@@ -103,7 +103,7 @@
             <button
               class="btn-icon btn-xs"
               @click.stop="transferToSection(s.id)"
-              title="Transfer here"
+              :title="t('chat.transferHere')"
               data-testid="story-map-transfer"
             >
               ⤵
@@ -111,7 +111,7 @@
             <button
               class="btn-icon btn-xs"
               @click.stop="confirm('Move all messages to this section?') && bulkAssignToSection(s.id)"
-              title="Move all messages here (bulk)"
+              :title="t('chat.moveAllMessagesHere')"
               data-testid="story-map-bulk"
             >
               ⤴
@@ -142,9 +142,14 @@
         class="form-input"
         type="text"
         x-model="_newSectionLabel"
-        placeholder="Section label (e.g. The Dark Forest)"
+        :placeholder="t('chat.sectionLabelPlaceholder')"
       />
-      <input class="form-input" type="text" x-model="_newSectionDesc" placeholder="Description (optional)" />
+      <input
+        class="form-input"
+        type="text"
+        x-model="_newSectionDesc"
+        :placeholder="t('chat.sectionDescriptionPlaceholder')"
+      />
       <button class="btn btn-primary btn-xs" @click="createSection()" :disabled="!_newSectionLabel.trim()">
         Add section
       </button>
@@ -159,7 +164,7 @@
           style="display: flex; gap: var(--space-2); align-items: center; justify-content: space-between; cursor: pointer"
           :class="{ 'active-section': s.id === _activeSectionId }"
           @click="jumpToSection(s.id)"
-          title="Jump to section"
+          :title="t('chat.jumpToSection')"
         >
           <div style="display: grid; gap: 1px">
             <span style="font-weight: 600" x-text="s.label"></span>
@@ -170,18 +175,25 @@
             ></span>
           </div>
           <div style="display: flex; gap: var(--space-1)">
-            <button class="btn-icon btn-xs" @click.stop="moveSection(s.id, -1)" :disabled="i === 0" title="Move up">
+            <button
+              class="btn-icon btn-xs"
+              @click.stop="moveSection(s.id, -1)"
+              :disabled="i === 0"
+              :title="t('branches.moveUp')"
+            >
               &uarr;
             </button>
             <button
               class="btn-icon btn-xs"
               @click.stop="moveSection(s.id, 1)"
               :disabled="i === _sections.length - 1"
-              title="Move down"
+              :title="t('branches.moveDown')"
             >
               &darr;
             </button>
-            <button class="btn-icon btn-xs" @click.stop="deleteSection(s.id)" title="Delete">&times;</button>
+            <button class="btn-icon btn-xs" @click.stop="deleteSection(s.id)" :title="t('common.delete')">
+              &times;
+            </button>
           </div>
         </div>
       </template>

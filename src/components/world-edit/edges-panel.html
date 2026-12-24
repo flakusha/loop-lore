@@ -131,7 +131,7 @@
               class="form-select"
               style="flex: 0 1 120px"
               x-model="editDrafts[edge.id].mode"
-              aria-label="Edge mode"
+              :aria-label="t('worlds.edgeModeLabel')"
             >
               {{> edge-mode-options.html }}
             </select>
@@ -142,7 +142,7 @@
               min="0"
               step="0.5"
               x-model.number="editDrafts[edge.id].gameHours"
-              aria-label="Game hours"
+              :aria-label="t('worlds.gameHoursLabel')"
             />
             <label class="form-label" style="display: flex; gap: 6px; align-items: center">
               <input type="checkbox" x-model="editDrafts[edge.id].requiresDiscovery" />
@@ -154,7 +154,7 @@
               type="text"
               placeholder='{"gold":5}'
               x-model="editDrafts[edge.id].costJson"
-              aria-label="Cost JSON"
+              :aria-label="t('worlds.costJsonLabel')"
             />
             <button
               class="btn btn-primary"

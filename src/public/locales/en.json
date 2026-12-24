@@ -294,7 +294,16 @@
       "button": "Convert to Group…",
       "confirm": "Convert this solo chat into a group chat? The chat type cannot be reverted, though its history is kept."
     },
-    "openInEgui": "Open in the experimental egui frontend"
+    "openInEgui": "Open in the experimental egui frontend",
+    "storyMap": "Story map",
+    "narrative": "Narrative",
+    "narrativePlaceholder": "Narrative for the transfer (e.g. the party rides north…)",
+    "transferHere": "Transfer here",
+    "partySplitBadgeTitle": "Actors are in different locations",
+    "moveAllMessagesHere": "Move all messages here (bulk)",
+    "sectionLabelPlaceholder": "Section label (e.g. The Dark Forest)",
+    "sectionDescriptionPlaceholder": "Description (optional)",
+    "jumpToSection": "Jump to section"
   },
   "actor": {
     "pin": {
@@ -445,7 +454,8 @@
     "backupRestored": "Backup verified and restored.",
     "backupRecoverFailed": "Recovery failed: integrity check did not pass.",
     "backupConfirmRequired": "Recovery requires explicit confirmation.",
-    "tabs": "Settings tabs"
+    "tabs": "Settings tabs",
+    "providerApiKeys": "Provider API keys"
   },
   "admin": {
     "configurationTitle": "Configuration",
@@ -1182,7 +1192,8 @@
     "sourceUpdateUnknown": "Version unknown",
     "sourceUpdateApplyButton": "Apply selected fields",
     "sourceUpdateApplying": "Applying...",
-    "sourceUpdateFailed": "Source update failed"
+    "sourceUpdateFailed": "Source update failed",
+    "systemsPastePlaceholder": "Paste exported systems JSON"
   },
   "characterSources": {
     "charactersKind": "Characters",
@@ -1545,7 +1556,23 @@
         "train_model": "Train model",
         "remove_attribution": "Remove attribution"
       }
-    }
+    },
+    "exploreSearchPlaceholder": "Search by name or description…",
+    "exploreSearchLabel": "Search locations by name or description",
+    "exploreFilterStatusLabel": "Filter by publication status",
+    "exploreFilterStateLabel": "Filter by state presence",
+    "exploreFilterAtmosphereLabel": "Filter by atmosphere",
+    "exploreFilterWeatherLabel": "Filter by weather",
+    "exploreFilterTimeLabel": "Filter by time of day",
+    "exploreViewLabel": "Explorer view",
+    "edgeModeLabel": "Edge mode",
+    "gameHoursLabel": "Game hours",
+    "costJsonLabel": "Cost JSON",
+    "itemShortDescriptionPlaceholder": "Short description",
+    "itemValuePlaceholder": "Value",
+    "itemWeightPlaceholder": "Weight",
+    "searchLocationsPlaceholder": "Search locations…",
+    "routeNamePlaceholder": "Route name"
   },
   "gallery": {
     "title": "Gallery",
@@ -1579,7 +1606,8 @@
     "characterInfo": "Character Info",
     "chatSettings": "Chat Settings",
     "toggleGallery": "Toggle Gallery",
-    "userPreferences": "User Preferences"
+    "userPreferences": "User Preferences",
+    "searchAssetsLabel": "Search assets"
   },
   "blog": {
     "title": "Blog",
@@ -1745,7 +1773,8 @@
       "loadFailed": "Failed to load skills.",
       "xpFailed": "Failed to add skill XP.",
       "specializeFailed": "Failed to specialize skill.",
-      "specializeNameRequired": "Enter a specialization name."
+      "specializeNameRequired": "Enter a specialization name.",
+      "expand": "Expand skills"
     },
     "professions": {
       "loadFailed": "Failed to load professions.",
@@ -1753,8 +1782,10 @@
       "assignPickDiscipline": "Pick a discipline first.",
       "xpFailed": "Failed to add profession XP.",
       "specializeFailed": "Failed to specialize profession.",
-      "specializeNameRequired": "Enter a specialization name."
-    }
+      "specializeNameRequired": "Enter a specialization name.",
+      "expand": "Expand professions"
+    },
+    "specializationNamePlaceholder": "Specialization name"
   },
   "chats": {
     "title": "Chats",
@@ -2084,7 +2115,8 @@
     "initImage": "Init image (img2img)",
     "clearInitImage": "Clear init image",
     "statusActive": "Active",
-    "statusArchived": "Archived"
+    "statusArchived": "Archived",
+    "humanPlayed": "Human-played"
   },
   "participants": {
     "title": "Participants",
@@ -2290,7 +2322,6 @@
     "revoke": "Revoke",
     "expires": "Expires"
   },
-
   "emojiPicker": {
     "insert": "Insert emoji",
     "title": "Emoji picker",
@@ -3478,6 +3509,12 @@
         "goose": "Goose runs with the credentials and providers configured in Goose itself — direct API access is billed under the provider API terms, not a subscription agreement.",
         "kiro": "Kiro runs with the credentials and providers configured in Kiro itself — direct API access is billed under the provider API terms, not a subscription agreement."
       }
+    },
+    "profileForm": {
+      "nameLabel": "Profile name",
+      "flavorLabel": "Harness flavor",
+      "authModeLabel": "Auth mode",
+      "modelLabel": "Model (provider/id)"
     }
   },
   "keys": {
@@ -3551,7 +3588,8 @@
     "relationshipsUnknownActor": "Unknown character",
     "relationshipsStanding": "Standing",
     "relationshipsTrust": "Trust",
-    "relationshipsFamiliarity": "Familiarity"
+    "relationshipsFamiliarity": "Familiarity",
+    "searchPlaceholder": "Search NPCs..."
   },
   "availability": {
     "title": "Availability",
@@ -3636,7 +3674,18 @@
     "loading": "Working…",
     "issues": "Issues",
     "suggestions": "Suggestions",
-    "noIssues": "No issues found."
+    "noIssues": "No issues found.",
+    "title": "Text tools",
+    "correctSpelling": "Correct spelling",
+    "improveWording": "Improve wording",
+    "expand": "Expand",
+    "strictRewrite": "Strict rewrite",
+    "creativeRewrite": "Creative rewrite",
+    "chatStyle": "Chat style",
+    "groupStyle": "Group style",
+    "undo": "Undo — restore text ({depth} step{steps} back)",
+    "hidePreview": "Hide preview",
+    "previewMarkdown": "Preview markdown"
   },
   "pwa": {
     "install": "Install app",
@@ -3703,5 +3752,11 @@
     "volume": "Volume",
     "playbackSpeed": "Playback speed",
     "seek": "Seek"
+  },
+  "autonomy": {
+    "tickInterval": "Tick interval (ms)",
+    "perUserCap": "Per-user cap (per minute)",
+    "perAgentCap": "Per-agent cap (per minute)",
+    "inheritPlaceholder": "Inherit"
   }
 }
