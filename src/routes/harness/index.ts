@@ -58,21 +58,6 @@ import { harnessTurnCancelRoutes, } from "./turn-cancel";
 
 import { projectRoutes, } from "./projects";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 258
-/**
- * Harness exec-log read API + admin harness settings read/write.
- *
- * error text and process ids, so it is not public data. The log itself is
- * append-only from inside the process (`harness/exec-log.ts`), never by
- * HTTP. `/harness/settings` is the admin settings surface — read side is
- * the store view; the write side persists the enable flag and per-profile
- * ToS greyzone acknowledgements through the existing config save path
- * (`saveHarnessAdminSettings` → `system_config`, round-tripped through
- * `validateAcpProfiles`).
- */
-
 /**
  * Build the harness route plugin.
  * @param opts - injected database handle (the settings write path persists

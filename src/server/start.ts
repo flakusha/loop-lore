@@ -73,33 +73,14 @@ import {
   initRepoAccessSettings,
 } from "../integrations/harness/repo-access";
 
+import { instanceIdFor, setAdvertisedBind, } from "../config/advertised-bind";
+import { declaredWorkloadClasses, isRelayNode, } from "../federation/peer-capabilities";
 import { setLimitHitEventsEnabled, } from "../generation/routing/limit-hit";
 import { initHarnessTurnQueue, } from "../integrations/harness/queue";
 import { getHarnessRuntime, initHarnessRuntime, refreshHarnessGradingScores, } from "../integrations/harness/runtime";
-import { setStartupReady, } from "./startup-checks";
-
-// size-allow: 380
-// Cohesive boot composition root: splitting the linear startup sequence would obscure ordering.
-
-import { createResponsePolicy, } from "./response-policy";
-
-// size-allow: 395
-// Cohesive boot composition root: splitting the linear startup sequence would obscure ordering.
-// size-allow: 380
-// Cohesive boot composition root: splitting the linear startup sequence would obscure ordering.
-
 import { startSelfAnnounce, } from "../projects/self-announce";
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 410
-// Cohesive boot composition root: splitting the linear startup sequence would obscure ordering.
-// size-allow: 380
-// Cohesive boot composition root: splitting the linear startup sequence would obscure ordering.
-// size-allow: 395
-// Cohesive boot composition root: splitting the linear startup sequence would obscure ordering.
-// size-allow: 380
-// Cohesive boot composition root: splitting the linear startup sequence would obscure ordering.
+import { createResponsePolicy, } from "./response-policy";
+import { setStartupReady, } from "./startup-checks";
 
 /** Warn loudly when BYOK is on but no master secret can seal stored keys. */
 function warnByokWithoutSecret(config: Config, logger: ReturnType<typeof getLogger>,): void {

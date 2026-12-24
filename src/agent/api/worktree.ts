@@ -32,19 +32,6 @@ import type { AgentRouteOpts, RemoveArgs, SpawnArgs, SpawnResult, } from "./type
 
 import { readConfiguredTreeDir, } from "../../integrations/harness/repo-access/worktree-roots";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 256
-/**
- * `POST /api/v1/agent/worktrees` — TTY-free spawn with sandbox caps.
- *
- * no prompts, no `giwt gpg-unlock` call. Worktrees live at
- * `tree/agent-<uuid>/` under the git toplevel and are registered in
- * `rsi_agent_worktrees` for the concurrency caps and the idle sweeper.
- * Over-cap spawns wait on the FIFO slot queue and surface their position
- * instead of failing instantly.
- */
-
 /** Git ref / branch names we accept from an agent — no options or traversal. */
 const REF_RE = /^(?!-)[A-Za-z0-9._/-]+$/;
 

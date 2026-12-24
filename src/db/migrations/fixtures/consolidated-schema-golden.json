@@ -1082,6 +1082,18 @@
     },
     {
       "type": "index",
+      "name": "idx_instance_projects_heartbeat",
+      "tbl_name": "instance_projects",
+      "sql": "CREATE INDEX idx_instance_projects_heartbeat ON instance_projects (last_heartbeat_at)"
+    },
+    {
+      "type": "index",
+      "name": "idx_instance_projects_project",
+      "tbl_name": "instance_projects",
+      "sql": "CREATE INDEX idx_instance_projects_project ON instance_projects (project_id)"
+    },
+    {
+      "type": "index",
       "name": "idx_integration_tokens_issuer",
       "tbl_name": "integration_tokens",
       "sql": "CREATE INDEX idx_integration_tokens_issuer ON integration_tokens (issuer_admin_user_id)"
@@ -1775,6 +1787,18 @@
       "name": "idx_proactive_messaging_chat_actor",
       "tbl_name": "proactive_messaging_config",
       "sql": "CREATE INDEX idx_proactive_messaging_chat_actor on proactive_messaging_config (chat_id, actor_id)"
+    },
+    {
+      "type": "index",
+      "name": "idx_project_worktrees_project",
+      "tbl_name": "project_worktrees",
+      "sql": "CREATE INDEX idx_project_worktrees_project ON project_worktrees (project_id)"
+    },
+    {
+      "type": "index",
+      "name": "idx_project_worktrees_project_rel",
+      "tbl_name": "project_worktrees",
+      "sql": "CREATE UNIQUE INDEX idx_project_worktrees_project_rel ON project_worktrees (project_id, rel_path)"
     },
     {
       "type": "index",
@@ -3422,6 +3446,12 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_instance_projects_1",
+      "tbl_name": "instance_projects",
+      "sql": ""
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_instance_storage_budgets_1",
       "tbl_name": "instance_storage_budgets",
       "sql": ""
@@ -3904,6 +3934,18 @@
       "type": "index",
       "name": "sqlite_autoindex_professions_1",
       "tbl_name": "professions",
+      "sql": ""
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_project_worktrees_1",
+      "tbl_name": "project_worktrees",
+      "sql": ""
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_projects_1",
+      "tbl_name": "projects",
       "sql": ""
     },
     {
@@ -5402,6 +5444,12 @@
     },
     {
       "type": "table",
+      "name": "instance_projects",
+      "tbl_name": "instance_projects",
+      "sql": "CREATE TABLE instance_projects (instance_id text not null, project_id text not null references projects (id) on delete cascade, caps text default '[]' not null, last_heartbeat_at text not null, credential_id text, constraint pk_instance_projects primary key (instance_id, project_id))"
+    },
+    {
+      "type": "table",
       "name": "instance_storage_budgets",
       "tbl_name": "instance_storage_budgets",
       "sql": "CREATE TABLE instance_storage_budgets (id text default (lower(hex(randomblob(16)))) primary key, asset_class text default 'total' not null, soft_limit_bytes integer, hard_limit_bytes integer, eviction_policy text default 'none' not null, updated_at text default (datetime('now')) not null, constraint ck_instance_storage_budgets_asset_class check (asset_class IN ('total','image','audio','video','model','other')), constraint ck_instance_storage_budgets_eviction_policy check (eviction_policy IN ('none','oldest-first')))"
@@ -5939,6 +5987,18 @@
       "name": "professions",
       "tbl_name": "professions",
       "sql": "CREATE TABLE professions (id text primary key, actor_id text not null references actors (id) on delete cascade, discipline text not null, level integer default 1 not null, experience integer default 0 not null, title text default 'apprentice' not null, created_at text not null, updated_at text not null, world_id text references worlds (id) on delete cascade)"
+    },
+    {
+      "type": "table",
+      "name": "project_worktrees",
+      "tbl_name": "project_worktrees",
+      "sql": "CREATE TABLE project_worktrees (id text not null primary key, project_id text not null references projects (id) on delete cascade, rel_path text not null, abs_path text not null, branch text, head text, is_master integer default 0 not null, locked integer default 0 not null, owner_lane text, dirty_state text default 'unknown' not null, ahead integer, behind integer, probed_at text, probe_ok integer default 0 not null)"
+    },
+    {
+      "type": "table",
+      "name": "projects",
+      "tbl_name": "projects",
+      "sql": "CREATE TABLE projects (id text not null primary key, root text not null, common_dir text not null, display_name text not null, remote_hint text, created_at text default (datetime('now')) not null, last_seen_at text default (datetime('now')) not null, probed_at text)"
     },
     {
       "type": "table",
@@ -20792,6 +20852,62 @@
       ],
       "foreignKeys": []
     },
+    "instance_projects": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "instance_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "project_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 2
+        },
+        {
+          "cid": 2,
+          "name": "caps",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "'[]'",
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "last_heartbeat_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "credential_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "projects",
+          "from": "project_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "CASCADE",
+          "match": "NONE"
+        }
+      ]
+    },
     "instance_storage_budgets": {
       "info": [
         {
@@ -26602,6 +26718,94 @@
         }
       ]
     },
+    "npc_action_events": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "world_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "chat_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "tick_index",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "kind",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "actor_ref",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "subject_ref",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 7,
+          "name": "summary",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 8,
+          "name": "created_at",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "worlds",
+          "from": "world_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "CASCADE",
+          "match": "NONE"
+        }
+      ]
+    },
     "npc_memories": {
       "info": [
         {
@@ -28527,6 +28731,203 @@
           "match": "NONE"
         }
       ]
+    },
+    "project_worktrees": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "project_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "rel_path",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "abs_path",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "branch",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "head",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "is_master",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "cid": 7,
+          "name": "locked",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "cid": 8,
+          "name": "owner_lane",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 9,
+          "name": "dirty_state",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "'unknown'",
+          "pk": 0
+        },
+        {
+          "cid": 10,
+          "name": "ahead",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 11,
+          "name": "behind",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 12,
+          "name": "probed_at",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 13,
+          "name": "probe_ok",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": "0",
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "projects",
+          "from": "project_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "CASCADE",
+          "match": "NONE"
+        }
+      ]
+    },
+    "projects": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "root",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "common_dir",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "display_name",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "remote_hint",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "datetime('now')",
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "last_seen_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "datetime('now')",
+          "pk": 0
+        },
+        {
+          "cid": 7,
+          "name": "probed_at",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": []
     },
     "prompt_templates": {
       "info": [
@@ -36222,94 +36623,6 @@
         }
       ],
       "foreignKeys": []
-    },
-    "npc_action_events": {
-      "info": [
-        {
-          "cid": 0,
-          "name": "id",
-          "type": "TEXT",
-          "notnull": 0,
-          "dflt_value": null,
-          "pk": 1
-        },
-        {
-          "cid": 1,
-          "name": "world_id",
-          "type": "TEXT",
-          "notnull": 1,
-          "dflt_value": null,
-          "pk": 0
-        },
-        {
-          "cid": 2,
-          "name": "chat_id",
-          "type": "TEXT",
-          "notnull": 0,
-          "dflt_value": null,
-          "pk": 0
-        },
-        {
-          "cid": 3,
-          "name": "tick_index",
-          "type": "INTEGER",
-          "notnull": 1,
-          "dflt_value": null,
-          "pk": 0
-        },
-        {
-          "cid": 4,
-          "name": "kind",
-          "type": "TEXT",
-          "notnull": 1,
-          "dflt_value": null,
-          "pk": 0
-        },
-        {
-          "cid": 5,
-          "name": "actor_ref",
-          "type": "TEXT",
-          "notnull": 0,
-          "dflt_value": null,
-          "pk": 0
-        },
-        {
-          "cid": 6,
-          "name": "subject_ref",
-          "type": "TEXT",
-          "notnull": 0,
-          "dflt_value": null,
-          "pk": 0
-        },
-        {
-          "cid": 7,
-          "name": "summary",
-          "type": "TEXT",
-          "notnull": 1,
-          "dflt_value": null,
-          "pk": 0
-        },
-        {
-          "cid": 8,
-          "name": "created_at",
-          "type": "INTEGER",
-          "notnull": 1,
-          "dflt_value": null,
-          "pk": 0
-        }
-      ],
-      "foreignKeys": [
-        {
-          "id": 0,
-          "seq": 0,
-          "table": "worlds",
-          "from": "world_id",
-          "to": "id",
-          "on_update": "NO ACTION",
-          "on_delete": "CASCADE",
-          "match": "NONE"
-        }
-      ]
     }
   }
 }

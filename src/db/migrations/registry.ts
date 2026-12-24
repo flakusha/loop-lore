@@ -4,6 +4,14 @@ import type { Migration, } from "kysely/migration";
 
 import * as m0 from "./001_core";
 import * as m1 from "./002_worlds";
+import * as m2 from "./003_actors";
+import * as m3 from "./004_characters";
+import * as m4 from "./005_chat";
+import * as m5 from "./006_crafting_rpg";
+import * as m6 from "./007_generation_assets";
+import * as m7 from "./008_mesh_federation";
+import * as m8 from "./009_ivss";
+import * as m9 from "./010_agent";
 import * as m10 from "./011_locations_factions_npc";
 import * as m11 from "./012_content_blog";
 import * as m12 from "./013_moderation_nsfw";
@@ -14,7 +22,6 @@ import * as m16 from "./017_plugin_state_origin_key";
 import * as m17 from "./018_harness_runs_calls";
 import * as m18 from "./019_restart_sweep_owner_slug";
 import * as m19 from "./020_background_jobs";
-import * as m2 from "./003_actors";
 import * as m20 from "./021_scenario_fragments_provider_job_id";
 import * as m21 from "./022_lore_access_profile";
 import * as m22 from "./023_harness_queue_turn_priority_model";
@@ -25,7 +32,6 @@ import * as m26 from "./027_harness_queue_turns_worktree_ref";
 import * as m27 from "./028_user_worktree_grants";
 import * as m28 from "./029_grading_characteristics";
 import * as m29 from "./030_harness_queue_live_turn_key";
-import * as m3 from "./004_characters";
 import * as m30 from "./031_game_states_location_id";
 import * as m31 from "./032_mesh_peer_node_role";
 import * as m32 from "./033_character_stats_actor_unique";
@@ -36,7 +42,6 @@ import * as m36 from "./037_mfa_totp_factor";
 import * as m37 from "./038_harness_queue_turn_effort";
 import * as m38 from "./039_acp_session_effort";
 import * as m39 from "./040_harness_run_join_keys";
-import * as m4 from "./005_chat";
 import * as m40 from "./041_data_migrations_pk_from_version";
 import * as m41 from "./042_branch_scoped_snapshots";
 import * as m42 from "./043_pending_messages";
@@ -47,7 +52,6 @@ import * as m46 from "./047_actor_source_columns";
 import * as m47 from "./048_harness_external_transcripts";
 import * as m48 from "./049_asset_phash";
 import * as m49 from "./050_lore_fts";
-import * as m5 from "./006_crafting_rpg";
 import * as m50 from "./051_harness_queue_persona";
 import * as m51 from "./052_hot_path_indexes";
 import * as m52 from "./053_rag_chunks";
@@ -58,7 +62,6 @@ import * as m56 from "./057_assets_archive_flag";
 import * as m57 from "./058_maintenance_state";
 import * as m58 from "./059_harness_usage_flavor";
 import * as m59 from "./060_battle_prose";
-import * as m6 from "./007_generation_assets";
 import * as m60 from "./061_world_system_prompt";
 import * as m61 from "./062_quest_offered_giver_assignee";
 import * as m62 from "./063_selected_swipe_index";
@@ -68,12 +71,9 @@ import * as m65 from "./066_plan_item_due_priority_recurrence";
 import * as m66 from "./067_user_email_unique";
 import * as m67 from "./068_npc_action_events_world_created_index";
 import * as m68 from "./069_chat_backgrounds_world_id";
-import * as m68 from "./070_project_registry";
-import * as m69 from "./071_instance_projects";
-import * as m7 from "./008_mesh_federation";
-import * as m70 from "./072_instance_projects_credential_id";
-import * as m8 from "./009_ivss";
-import * as m9 from "./010_agent";
+import * as m69 from "./070_project_registry";
+import * as m70 from "./071_instance_projects";
+import * as m71 from "./072_instance_projects_credential_id";
 
 /** Migration name (filename without .ts) -> module, in declared order. Static list so compiled bundles need no directory scan. Add entries when adding migration files. */
 export const schemaMigrations: Record<string, Migration> = {
@@ -146,7 +146,7 @@ export const schemaMigrations: Record<string, Migration> = {
   "067_user_email_unique": m66,
   "068_npc_action_events_world_created_index": m67,
   "069_chat_backgrounds_world_id": m68,
-  "071_instance_projects": m69,
-  "070_project_registry": m68,
-  "072_instance_projects_credential_id": m70,
+  "070_project_registry": m69,
+  "071_instance_projects": m70,
+  "072_instance_projects_credential_id": m71,
 };
