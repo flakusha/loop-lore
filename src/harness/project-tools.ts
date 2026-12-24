@@ -12,6 +12,7 @@
  * both tools serialize only the bound worktree (siblings filtered out
  * via a single-entry absPath scope, rollup recomputed over it).
  */
+import { getChildLogger, } from "../logger";
 import type { ToolDefinition, ToolResult, } from "../plugins/types";
 import {
   filterSummaryToScope,
@@ -21,6 +22,12 @@ import {
   syncProject,
   syncProjectById,
 } from "../projects/project-service";
+import {
+  announceInstanceProject,
+  getSelfAnnounceIdentity,
+  selfAnnounceEnabled,
+  type SelfAnnounceIdentity,
+} from "../projects/self-announce";
 import { jsonStringifyOr, } from "../utils";
 
 /** Canonical read tool name — also a TOOL_REGISTRY row. */
@@ -55,8 +62,45 @@ export function createProjectTools(root: string | null,): readonly [ToolDefiniti
     handler: async (_params, ctx,) => {
       if (root === null) { return refusal("projects_unscoped", "project tools require a worktree-bound execution",); }
       if (!ctx?.db) { return refusal("projects_unbound", "project tools require an execution context",); }
+      // Announce-on-register snapshot (same gate as GET /projects): ids
+      // registered before this sync, using the recorded boot identity.
+      // Fail-soft: any failure here skips announcing, never the read.
+      let knownProjectIds: ReadonlySet<string> | null = null;
+      let announceIdentity: SelfAnnounceIdentity | undefined;
       try {
-        const summary = filterSummaryToScope(await syncProject(ctx.db, root, ledgerOwnerLaneFor(root,),), scope,);
+        if (selfAnnounceEnabled()) {
+          announceIdentity = getSelfAnnounceIdentity();
+          if (announceIdentity !== undefined) {
+            const rows = await ctx.db.selectFrom("projects",).select("id",).execute();
+            knownProjectIds = new Set(rows.map((r,) => r.id),);
+          }
+        }
+      } catch (error) {
+        getChildLogger("harness/project-tools",)?.warn(
+          "announce-on-register snapshot failed; skipping announce",
+          { error: String(error,), },
+        );
+
+        knownProjectIds = null;
+        announceIdentity = undefined;
+      }
+
+      try {
+        const synced = await syncProject(ctx.db, root, ledgerOwnerLaneFor(root,),);
+        const summary = filterSummaryToScope(synced, scope,);
+        // Announce only a project this sync NEWLY created. The helper is
+        // credential-preserving and fail-soft, so this cannot fail the tool.
+        if (
+          knownProjectIds !== null && announceIdentity !== undefined &&
+          !knownProjectIds.has(synced.id,)
+        ) {
+          await announceInstanceProject(ctx.db, {
+            instanceId: announceIdentity.instanceId,
+            caps: announceIdentity.caps,
+            projectId: synced.id,
+          },);
+        }
+
         return { content: jsonStringifyOr({ projects: [summary,], },), isError: false, };
       } catch {
         const cached = await listCachedProjects(ctx.db, scope,);

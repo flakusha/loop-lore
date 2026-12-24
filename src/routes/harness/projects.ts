@@ -60,6 +60,7 @@ import {
 } from "../../projects/project-service";
 import {
   announceInstanceProject,
+  announceInstanceProjectIfAbsent,
   getSelfAnnounceIdentity,
   selfAnnounceEnabled,
   type SelfAnnounceIdentity,
@@ -286,6 +287,30 @@ export function projectRoutes(
   },
   prefix: string = "/api/v1",
 ) {
+  // Canonical-id announce (rekey edge): syncProjectById may create the
+  // canonical project row (upsertCache deletes stale-id rows), which the
+  // list-route snapshot cannot see on a later list call — by then the
+  // canonical id is already known, so no enrolment would ever land.
+  // Enrolment-absence plus the preserving path make this safe on every
+  // detail/worktrees read: existing rows are never rewritten here.
+  const announceCanonicalIfAbsent = async (projectId: string,): Promise<void> => {
+    try {
+      if (!selfAnnounceEnabled()) { return; }
+      const identity = resolveSelfAnnounceIdentity();
+      if (identity === undefined) { return; }
+      await announceInstanceProjectIfAbsent(database, {
+        instanceId: identity.instanceId,
+        caps: identity.caps,
+        projectId,
+      },);
+    } catch (error) {
+      getChildLogger("routes/harness/projects",)?.warn(
+        "announce-on-register (canonical) failed; continuing read",
+        { error: String(error,), projectId, },
+      );
+    }
+  };
+
   return new Elysia({ name: "harness-projects", },)
     .guard({ beforeHandle: projectGuard, }, (app,) =>
       app
@@ -327,9 +352,9 @@ export function projectRoutes(
           }
 
           // Announce only a project this sync NEWLY created. Existing-project
-          // syncs write no enrolment: that gate is the safety point — an
-          // announce on every sync would churn heartbeats and the bypass
-          // caller would rebind credential-bound rows to NULL. The helper is
+          // syncs write no enrolment: that gate avoids heartbeat churn on
+          // every sync. The helper is credential-preserving (never rebinds
+          // a row a concurrent credential enrolment bound mid-probe) and
           // fail-soft (logs, never throws), so this cannot fail the read.
           if (
             live !== null && knownProjectIds !== null && announceIdentity !== undefined &&
@@ -372,6 +397,8 @@ export function projectRoutes(
             },);
           }
 
+          await announceCanonicalIfAbsent(summary.id,);
+
           // Bare detail: project summary without embedded worktree detail.
           return jsonResponse({
             id: summary.id,
@@ -402,6 +429,8 @@ export function projectRoutes(
             },);
           }
 
+          await announceCanonicalIfAbsent(summary.id,);
+
           return jsonResponse(summary,);
         }, {
           response: { 200: summaryBody, 403: ErrorResponse, 404: ErrorResponse, },
@@ -429,6 +458,8 @@ export function projectRoutes(
               code: ErrorCode.NotFound,
             },);
           }
+
+          await announceCanonicalIfAbsent(summary.id,);
 
           return jsonResponse(worktree,);
         }, {

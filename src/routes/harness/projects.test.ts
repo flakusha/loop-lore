@@ -1155,6 +1155,46 @@ describe("projectRoutes — announce-on-register", () => {
     clearProjectProbeCache();
   }
 
+  /** Replace the canonical registry row with a stale-id row (same common_dir, no enrolment). */
+  async function makeStaleRegistry(canonical: string, stale: string,): Promise<void> {
+    const row = await fixture.db
+      .selectFrom("projects",)
+      .selectAll()
+      .where("id", "=", canonical,)
+      .executeTakeFirst();
+
+    expect(row,).toBeDefined();
+    await unregisterMaster(canonical,);
+    await fixture.db
+      .insertInto("projects",)
+      .values({
+        id: stale,
+        root: row!.root,
+        common_dir: row!.common_dir,
+        display_name: row!.display_name,
+        remote_hint: null,
+        probed_at: row!.probed_at,
+      },)
+      .execute();
+
+    await fixture.db
+      .insertInto("project_worktrees",)
+      .values({ id: `wt-${stale}`, project_id: stale, rel_path: "master", abs_path: master, },)
+      .execute();
+
+    clearProjectProbeCache();
+  }
+
+  /** Raw enrolment row for (instance, project), if any. */
+  async function enrolmentRow(instanceId: string, projectId: string,) {
+    return fixture.db
+      .selectFrom("instance_projects",)
+      .selectAll()
+      .where("instance_id", "=", instanceId,)
+      .where("project_id", "=", projectId,)
+      .executeTakeFirst();
+  }
+
   it("registering a NEW project enrols this instance (credential NULL, caps stored)", async () => {
     const id = await adminProjectId();
     await unregisterMaster(id,);
@@ -1209,6 +1249,58 @@ describe("projectRoutes — announce-on-register", () => {
     expect(raw?.credential_id,).toBe("cred-announce",);
     expect(JSON.parse(raw!.caps,) as string[],).toEqual(["rag",],);
     expect(raw?.last_heartbeat_at,).toBe(stamp,);
+  });
+
+  it("detail read creating canonical id via rekey enrols it once; second read writes nothing", async () => {
+    const canonical = await adminProjectId();
+    const stale = "prj-stale-rekey";
+    await makeStaleRegistry(canonical, stale,);
+
+    const res = await announceHit({ instanceId: selfId, caps: ["chat",], }, `/api/v1/projects/${stale}`,);
+    expect(res.status,).toBe(200,);
+
+    const raw = await enrolmentRow(selfId, canonical,);
+    expect(raw?.credential_id,).toBeNull();
+    expect(JSON.parse(raw!.caps,) as string[],).toEqual(["chat",],);
+    expect(
+      await fixture.db.selectFrom("projects",).select("id",).where("id", "=", stale,).executeTakeFirst(),
+    ).toBeUndefined();
+
+    // Bind + backdate, then a second detail read must write nothing.
+    const stamp = "2000-01-01T00:00:00.000Z";
+    await fixture.db.updateTable("instance_projects",)
+      .set({ credential_id: "cred-rekey", caps: JSON.stringify(["rag",],), last_heartbeat_at: stamp, },)
+      .where("instance_id", "=", selfId,)
+      .where("project_id", "=", canonical,)
+      .execute();
+
+    const again = await announceHit({ instanceId: selfId, caps: ["chat",], }, `/api/v1/projects/${canonical}`,);
+    expect(again.status,).toBe(200,);
+    const after = await enrolmentRow(selfId, canonical,);
+    expect(after?.credential_id,).toBe("cred-rekey",);
+    expect(JSON.parse(after!.caps,) as string[],).toEqual(["rag",],);
+    expect(after?.last_heartbeat_at,).toBe(stamp,);
+  });
+
+  it("rekey detail read under LOOP_LORE_NO_SELF_ANNOUNCE=1 creates canonical row but no enrolment", async () => {
+    const canonical = await adminProjectId();
+    const stale = "prj-stale-rekey-optout";
+    await makeStaleRegistry(canonical, stale,);
+    const previous = process.env.LOOP_LORE_NO_SELF_ANNOUNCE;
+    process.env.LOOP_LORE_NO_SELF_ANNOUNCE = "1";
+    try {
+      const res = await announceHit({ instanceId: selfId, caps: ["chat",], }, `/api/v1/projects/${stale}`,);
+      expect(res.status,).toBe(200,);
+    } finally {
+      if (previous === undefined) { delete process.env.LOOP_LORE_NO_SELF_ANNOUNCE; }
+      else { process.env.LOOP_LORE_NO_SELF_ANNOUNCE = previous; }
+    }
+
+    const project = await fixture.db.selectFrom("projects",).select("id",).where("id", "=", canonical,)
+      .executeTakeFirst();
+
+    expect(project?.id,).toBe(canonical,);
+    expect(await enrolmentRow(selfId, canonical,),).toBeUndefined();
   });
 
   it("LOOP_LORE_NO_SELF_ANNOUNCE=1: registration succeeds, no enrolment", async () => {

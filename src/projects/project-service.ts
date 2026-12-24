@@ -917,10 +917,21 @@ function credentialBindable(
  * (FK) — enrol never auto-registers a project. A non-bypass caller binds
  * the row to its credential and conflicts (typed error -> route 409) over
  * a row bound to another credential; a bypass caller rebinds any row.
+ * With `preserveCredentialBinding`, inserts bind credential NULL and the
+ * conflict update touches ONLY caps + heartbeat (the gossip-ingest shape):
+ * a concurrent credential enrolment landing mid-announce is never rebound
+ * to NULL. Callers validate instanceId/caps via
+ * {@link instanceIdError}/{@link instanceCapsError} before opting in.
  */
 export async function enrolInstanceProject(
   database: Kysely<DB>,
-  input: { instanceId: string; projectId: string; caps?: string[]; caller?: InstanceProjectCaller },
+  input: {
+    instanceId: string;
+    projectId: string;
+    caps?: string[];
+    caller?: InstanceProjectCaller;
+    preserveCredentialBinding?: boolean;
+  },
 ): Promise<InstanceProject> {
   const now = new Date().toISOString();
   const capsResult = safeJsonStringify(input.caps ?? [],);
@@ -938,6 +949,29 @@ export async function enrolInstanceProject(
       .where("instance_id", "=", input.instanceId,)
       .where("project_id", "=", input.projectId,)
       .executeTakeFirst();
+
+  if (input.preserveCredentialBinding) {
+    // Credential-preserving upsert (gossip-ingest shape): insert binds
+    // NULL; conflict updates caps + heartbeat only, never credential_id.
+    await database
+      .insertInto("instance_projects",)
+      .values({
+        instance_id: input.instanceId,
+        project_id: input.projectId,
+        caps,
+        last_heartbeat_at: now,
+        credential_id: null,
+      },)
+      .onConflict((oc,) =>
+        oc.columns(["instance_id", "project_id",],).doUpdateSet({
+          caps,
+          last_heartbeat_at: now,
+        },)
+      )
+      .execute();
+
+    return toInstanceProject((await selectRow())!,);
+  }
 
   if (caller.bypassCredentialBinding) {
     await database

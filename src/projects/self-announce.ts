@@ -50,7 +50,9 @@ export function selfAnnounceEnabled(env: Record<string, string | undefined> = pr
  * Enrol this instance on every project currently in the registry
  * (FK requires registered projects; an empty registry is a no-op).
  * Upsert: a restart refreshes caps + heartbeat. Invalid instanceId/caps
- * enrol nothing (logged) rather than throwing into boot.
+ * enrol nothing (logged) rather than throwing into boot. Boot keeps
+ * bypass semantics deliberately: boot is internal authority and may
+ * rebind rows to NULL; announce-on-register must not (preserving path).
  * @returns the enrolment rows written, in project-id order
  */
 export async function announceInstanceProjects(
@@ -119,8 +121,10 @@ export function resetSelfAnnounceIdentityForTests(): void {
 
 /**
  * Enrol this instance on ONE newly registered project (announce-on-register),
- * reusing the boot bypass caller (credential NULL) via
- * {@link enrolInstanceProject}. Fail-soft: invalid instanceId/caps or any
+ * via the credential-preserving enrol path (insert binds NULL; conflict
+ * updates only caps + heartbeat, never `credential_id` — unlike the boot
+ * bypass, a credential enrolment landing mid-announce survives intact).
+ * Fail-soft: invalid instanceId/caps or any
  * enrol failure (e.g. unknown-project FK) logs and returns null — never
  * throws into the registration request.
  * @returns the enrolment row written, or null when not enrolled
@@ -154,7 +158,7 @@ export async function announceInstanceProject(
       instanceId: opts.instanceId,
       projectId: opts.projectId,
       caps: opts.caps,
-      caller: BOOT_CALLER,
+      preserveCredentialBinding: true,
     },);
   } catch (error) {
     getChildLogger("projects/self-announce",)?.warn("announce-on-register failed", {
@@ -164,6 +168,39 @@ export async function announceInstanceProject(
 
     return null;
   }
+}
+
+/**
+ * Announce-on-register for a project that may already have an enrolment
+ * (canonical-id creation after a rekey): enrols only when no row exists
+ * for (instance, project) — one indexed PK lookup — via the
+ * credential-preserving {@link announceInstanceProject}. Fail-soft like
+ * that helper (logs, returns null, never throws into the read).
+ * @returns the enrolment row written, or null when already enrolled / not enrolled
+ */
+export async function announceInstanceProjectIfAbsent(
+  database: Kysely<DB>,
+  opts: { instanceId: string; caps?: string[]; projectId: string },
+): Promise<InstanceProject | null> {
+  try {
+    const existing = await database
+      .selectFrom("instance_projects",)
+      .select("instance_id",)
+      .where("instance_id", "=", opts.instanceId,)
+      .where("project_id", "=", opts.projectId,)
+      .executeTakeFirst();
+
+    if (existing !== undefined) { return null; }
+  } catch (error) {
+    getChildLogger("projects/self-announce",)?.warn("announce-on-register presence check failed", {
+      projectId: opts.projectId,
+      error: String(error,),
+    },);
+
+    return null;
+  }
+
+  return announceInstanceProject(database, opts,);
 }
 
 /**

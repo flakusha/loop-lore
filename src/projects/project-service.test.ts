@@ -615,6 +615,77 @@ describe("instance_projects enrolment (D-5 service)", () => {
     expect(await revokeInstanceProject(fixture.db, { instanceId, projectId, caller: callerB, },),).toBe(true,);
   });
 
+  it("preserving enrol: bound row keeps credential, new row binds NULL, caps+heartbeat refresh", async () => {
+    const summary = await syncProject(fixture.db, master,);
+    const projectId = summary.id;
+    const boundId = "svc-inst:preserve-bound";
+    const freshId = "svc-inst:preserve-fresh";
+
+    await enrolInstanceProject(fixture.db, {
+      instanceId: boundId,
+      projectId,
+      caps: ["chat",],
+      caller: { credentialId: "cred-owner", },
+    },);
+
+    const backdated = new Date(Date.now() - 600_000,).toISOString();
+    await fixture.db.updateTable("instance_projects",)
+      .set({ last_heartbeat_at: backdated, },)
+      .where("instance_id", "=", boundId,)
+      .execute();
+
+    const again = await enrolInstanceProject(fixture.db, {
+      instanceId: boundId,
+      projectId,
+      caps: ["rag",],
+      preserveCredentialBinding: true,
+    },);
+
+    expect(again.caps,).toEqual(["rag",],);
+    expect(again.lastHeartbeatAt > backdated,).toBe(true,);
+    const boundRaw = await fixture.db
+      .selectFrom("instance_projects",)
+      .selectAll()
+      .where("instance_id", "=", boundId,)
+      .where("project_id", "=", projectId,)
+      .executeTakeFirst();
+
+    expect(boundRaw?.credential_id,).toBe("cred-owner",);
+    expect(JSON.parse(boundRaw!.caps,) as string[],).toEqual(["rag",],);
+
+    await enrolInstanceProject(fixture.db, {
+      instanceId: freshId,
+      projectId,
+      caps: ["chat",],
+      preserveCredentialBinding: true,
+    },);
+
+    const freshRaw = await fixture.db
+      .selectFrom("instance_projects",)
+      .selectAll()
+      .where("instance_id", "=", freshId,)
+      .where("project_id", "=", projectId,)
+      .executeTakeFirst();
+
+    expect(freshRaw?.credential_id,).toBeNull();
+
+    // Bypass path unchanged: it still rebinds the bound row to NULL.
+    await enrolInstanceProject(fixture.db, {
+      instanceId: boundId,
+      projectId,
+      caller: { credentialId: null, bypassCredentialBinding: true, },
+    },);
+
+    const rebound = await fixture.db
+      .selectFrom("instance_projects",)
+      .selectAll()
+      .where("instance_id", "=", boundId,)
+      .where("project_id", "=", projectId,)
+      .executeTakeFirst();
+
+    expect(rebound?.credential_id,).toBeNull();
+  });
+
   it("validators bound instanceId and caps", () => {
     expect(instanceIdError("",),).not.toBeNull();
     expect(instanceIdError("x".repeat(257,),),).not.toBeNull();

@@ -30,6 +30,7 @@ import {
 } from "./project-service";
 import {
   announceInstanceProject,
+  announceInstanceProjectIfAbsent,
   announceInstanceProjects,
   getSelfAnnounceIdentity,
   INSTANCE_PROJECT_HEARTBEAT_MS,
@@ -473,6 +474,48 @@ describe("announceInstanceProject (announce-on-register)", () => {
     expect(raw?.credential_id,).toBeNull();
     // The sibling project is untouched.
     expect(await listInstanceProjects(db, "prj-b",),).toEqual([],);
+  });
+
+  test("credential-bound pre-existing row survives announce (snapshot race regression)", async () => {
+    await seedProject("prj-a",);
+    await enrolInstanceProject(db, {
+      instanceId: self,
+      projectId: "prj-a",
+      caps: ["rag",],
+      caller: { credentialId: "cred-race", },
+    },);
+
+    const row = await announceInstanceProject(db, { instanceId: self, caps: ["chat",], projectId: "prj-a", },);
+    expect(row?.caps,).toEqual(["chat",],);
+    const raw = await db
+      .selectFrom("instance_projects",)
+      .selectAll()
+      .where("instance_id", "=", self,)
+      .where("project_id", "=", "prj-a",)
+      .executeTakeFirst();
+
+    expect(raw?.credential_id,).toBe("cred-race",);
+    expect(JSON.parse(raw!.caps,) as string[],).toEqual(["chat",],);
+  });
+
+  test("announceInstanceProjectIfAbsent enrols once; second call writes nothing", async () => {
+    await seedProject("prj-a",);
+    const row = await announceInstanceProjectIfAbsent(db, {
+      instanceId: self,
+      caps: ["chat",],
+      projectId: "prj-a",
+    },);
+
+    expect(row?.projectId,).toBe("prj-a",);
+    await backdate(self, "prj-a",);
+
+    expect(
+      await announceInstanceProjectIfAbsent(db, { instanceId: self, caps: ["rag",], projectId: "prj-a", },),
+    ).toBeNull();
+
+    const listed = await listInstanceProjects(db, "prj-a",);
+    expect(listed[0]?.caps,).toEqual(["chat",],);
+    expect(listed[0]?.stale,).toBe(true,);
   });
 
   test("invalid instanceId is a no-op (null, no rows, no throw)", async () => {
