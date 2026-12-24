@@ -11,6 +11,30 @@
 export interface RoomMember {
   peerId: string;
   userId: string;
+  /** Recording consent; defaults to false on join (never opt-out). */
+  consented?: boolean;
+}
+
+/** Config slice the recording gate needs (structural subset of RemoteMediaConfig). */
+export interface RecordingGateConfig {
+  recording: string;
+  consentAllParty: boolean;
+}
+
+/**
+ * Recording is allowed only when recording mode is "consented", the room is
+ * non-empty, and — when all-party consent is required — every member has
+ * consented. Empty room never records (no members to consent).
+ */
+export function isRecordingAllowed(
+  config: RecordingGateConfig,
+  members: readonly { consented?: boolean }[],
+): boolean {
+  return (
+    config.recording === "consented" &&
+    members.length > 0 &&
+    (!config.consentAllParty || members.every((m,) => m.consented === true))
+  );
 }
 
 export type JoinError = "invalid_room" | "invalid_peer" | "duplicate_peer" | "room_full";
@@ -48,7 +72,7 @@ export class RoomRegistry {
 
     if (room.has(member.peerId,)) { return { ok: false, error: "duplicate_peer", }; }
     if (room.size >= this.#maxParticipants) { return { ok: false, error: "room_full", }; }
-    room.set(member.peerId, { ...member, },);
+    room.set(member.peerId, { ...member, consented: member.consented ?? false, },);
     return { ok: true, members: [...room.values(),], };
   }
 
@@ -57,6 +81,14 @@ export class RoomRegistry {
     const room = this.#rooms.get(roomId,);
     if (!room || !room.delete(peerId,)) { return false; }
     if (room.size === 0) { this.#rooms.delete(roomId,); }
+    return true;
+  }
+
+  /** Update one member's recording consent; false when peer unknown. */
+  setConsent(roomId: string, peerId: string, granted: boolean,): boolean {
+    const member = this.#rooms.get(roomId,)?.get(peerId,);
+    if (!member) { return false; }
+    member.consented = granted;
     return true;
   }
 

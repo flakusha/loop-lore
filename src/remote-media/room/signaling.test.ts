@@ -5,7 +5,7 @@ import { describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { AuthConfig, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
-import { parseRemoteMediaConfig, } from "../config";
+import { parseRemoteMediaConfig, type RemoteMediaConfig, } from "../config";
 import {
   createRoomGateway,
   isMeshRoomEnabled,
@@ -13,12 +13,28 @@ import {
   type RoomSocketData,
 } from "./signaling";
 
-function makeGateway(env: Readonly<Record<string, string | undefined>>, userId: string | null = "u1",) {
+interface MakeGatewayOpts {
+  config?: RemoteMediaConfig;
+  /** `null` = omit the checker entirely (fail-closed absent case). */
+  canJoinChat?: ((userId: string, roomId: string,) => Promise<boolean> | boolean) | null;
+  peerIds?: string[];
+  logger?: unknown;
+}
+
+function makeGateway(
+  env: Readonly<Record<string, string | undefined>>,
+  userId: string | null = "u1",
+  opts: MakeGatewayOpts = {},
+) {
+  const peerIds = [...(opts.peerIds ?? ["peer-1",]),];
   return createRoomGateway({
-    config: parseRemoteMediaConfig(env,),
+    config: opts.config ?? parseRemoteMediaConfig(env,),
     database: {} as Kysely<DB>,
     authConfig: {} as AuthConfig,
-    peerIdFactory: () => "peer-1",
+    logger: opts.logger as never,
+    // Default: allow (Phase-0 tests predate the gate); deny/absent covered in signaling-gates.test.ts.
+    canJoinChat: opts.canJoinChat === null ? undefined : (opts.canJoinChat ?? (() => true)),
+    peerIdFactory: () => peerIds.shift() ?? "peer-x",
     authenticateRequest: (() =>
       userId
         ? { context: { userId, userRole: "user", sessionId: null, }, }

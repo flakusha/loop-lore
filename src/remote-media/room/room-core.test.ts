@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { describe, expect, test, } from "bun:test";
-import { isValidRoomId, RoomRegistry, } from "./room-core";
+import { isRecordingAllowed, isValidRoomId, RoomRegistry, } from "./room-core";
 
-const member = (peerId: string, userId = `u-${peerId}`,) => ({ peerId, userId, });
+const member = (peerId: string, userId = `u-${peerId}`,) => ({ peerId, userId, consented: false, });
 
 describe("RoomRegistry", () => {
   test("join lists members and rejects duplicate peer", () => {
@@ -56,6 +56,16 @@ describe("RoomRegistry", () => {
     },);
   });
 
+  test("join defaults consent to false; setConsent updates only known peers", () => {
+    const reg = new RoomRegistry(3,);
+    reg.join("chat-1", { peerId: "p1", userId: "u1", },);
+    expect(reg.members("chat-1",),).toEqual([{ peerId: "p1", userId: "u1", consented: false, },],);
+    expect(reg.setConsent("chat-1", "p1", true,),).toBe(true,);
+    expect(reg.members("chat-1",)[0]?.consented,).toBe(true,);
+    expect(reg.setConsent("chat-1", "ghost", true,),).toBe(false,);
+    expect(reg.setConsent("nope", "p1", true,),).toBe(false,);
+  });
+
   test("leave removes member and drops empty room", () => {
     const reg = new RoomRegistry(3,);
     reg.join("chat-1", member("p1",),);
@@ -65,5 +75,28 @@ describe("RoomRegistry", () => {
     expect(reg.leave("chat-1", "p1",),).toBe(false,);
     expect(reg.leave("chat-1", "p2",),).toBe(true,);
     expect(reg.hasRoom("chat-1",),).toBe(false,);
+  });
+});
+
+describe("isRecordingAllowed", () => {
+  const allParty = { recording: "consented", consentAllParty: true, };
+  const noAllParty = { recording: "consented", consentAllParty: false, };
+
+  test("all-party: every member must consent; empty room never records", () => {
+    expect(isRecordingAllowed(allParty, [],),).toBe(false,);
+    expect(isRecordingAllowed(allParty, [{ consented: true, },],),).toBe(true,);
+    expect(isRecordingAllowed(allParty, [{ consented: true, }, { consented: false, },],),).toBe(false,);
+    expect(isRecordingAllowed(allParty, [{},],),).toBe(false,);
+  });
+
+  test("consentAllParty=false: non-empty room records without consent", () => {
+    expect(isRecordingAllowed(noAllParty, [],),).toBe(false,);
+    expect(isRecordingAllowed(noAllParty, [{ consented: false, },],),).toBe(true,);
+  });
+
+  test("recording off: never allowed regardless of consent", () => {
+    const off = { recording: "off", consentAllParty: true, };
+    expect(isRecordingAllowed(off, [{ consented: true, },],),).toBe(false,);
+    expect(isRecordingAllowed({ ...off, consentAllParty: false, }, [{ consented: true, },],),).toBe(false,);
   });
 });

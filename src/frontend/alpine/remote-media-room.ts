@@ -18,6 +18,9 @@
  *     <button @click="leaveRoom" x-show="joined">Leave</button>
  *     <button @click="toggleMic" x-show="joined" x-text="micOn ? 'Mute mic' : 'Unmute mic'"></button>
  *     <button @click="toggleCam" x-show="joined" x-text="camOn ? 'Cam off' : 'Cam on'"></button>
+ *     <button @click="toggleConsent" x-show="joined && consentToggleVisible()" x-text="consented ? t('chats.mediaConsentGranted') : t('chats.mediaConsentToggle')"></button>
+ *     <button @click="requestRecording" x-show="joined && recordingAllowed" x-text="t('chats.mediaRecordStart')"></button>
+ *     <span x-show="joined && recordingAllowed"><span aria-hidden="true" style="color:red">●</span> <span x-text="t('chats.mediaRecording')"></span></span>
  *     <p x-show="error" x-text="error"></p>
  *     <video x-ref="localVideo" autoplay muted playsinline></video>
  *     <template x-for="peer in peers" :key="peer.peerId">
@@ -38,6 +41,9 @@ interface RemotePeer {
 interface IceConfigResponse {
   iceServers: RTCIceServer[];
   maxParticipants: number;
+  recording?: string;
+  consentAllParty?: boolean;
+  mediamtx?: { whipBase?: string; whepBase?: string };
 }
 
 export function remoteMediaRoomFactory() {
@@ -45,6 +51,8 @@ export function remoteMediaRoomFactory() {
     joined: false,
     micOn: true,
     camOn: true,
+    consented: false,
+    recordingAllowed: false,
     error: "",
     peers: [] as RemotePeer[],
     $el: undefined as unknown as HTMLElement,
@@ -53,6 +61,9 @@ export function remoteMediaRoomFactory() {
     _ws: null as WebSocket | null,
     _localStream: null as MediaStream | null,
     _iceServers: [] as RTCIceServer[],
+    _recording: "",
+    _consentAllParty: false,
+    _selfId: "",
 
     /** */
     initRoom(roomId?: string,) {
@@ -84,6 +95,8 @@ export function remoteMediaRoomFactory() {
       }
 
       this._iceServers = res.data.iceServers;
+      this._recording = res.data.recording ?? "";
+      this._consentAllParty = res.data.consentAllParty ?? false;
       try {
         this._localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true, },);
       } catch {
@@ -123,6 +136,25 @@ export function remoteMediaRoomFactory() {
       this._localStream?.getTracks().forEach((t,) => t.stop());
       this._localStream = null;
       this.joined = false;
+      this.consented = false;
+      this.recordingAllowed = false;
+      this._selfId = "";
+    },
+
+    /** Consent toggle shows when all-party consent is required or recording is enabled. */
+    consentToggleVisible() {
+      return this._consentAllParty || (this._recording !== "" && this._recording !== "off");
+    },
+
+    /** */
+    toggleConsent() {
+      this.consented = !this.consented;
+      this._send({ type: "consent", granted: this.consented, },);
+    },
+
+    /** Ask the server to start recording; server replies error/recording-state. */
+    requestRecording() {
+      this._send({ type: "record-start", },);
     },
 
     /** */
@@ -165,7 +197,23 @@ export function remoteMediaRoomFactory() {
     /** */
     async _onSignal(msg: Record<string, unknown>,) {
       const type = msg.type;
+      if (type === "consent") {
+        if (String(msg.peerId,) === this._selfId) { this.consented = msg.granted === true; }
+        return;
+      }
+
+      if (type === "recording-state") {
+        this.recordingAllowed = msg.allowed === true;
+        return;
+      }
+
+      if (type === "error") {
+        this.error = String(msg.message ?? "",);
+        return;
+      }
+
       if (type === "peers") {
+        this._selfId = String(msg.self ?? "",);
         for (const m of msg.peers as Array<{ peerId: string }>) {
           const peer = this._peer(m.peerId,);
           const offer = await peer.pc.createOffer();

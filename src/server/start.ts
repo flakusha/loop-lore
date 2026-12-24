@@ -5,6 +5,7 @@
 import { serve, } from "bun";
 import { applyStoredAgeGateConfig, initAgeGate, } from "../age-gate/controller";
 import { initAssistantQuota, } from "../assistant/quota/engine";
+import { checkChatAccess, } from "../chat/service";
 import { ensureTlsCerts, } from "../config/cert";
 import { applyConfigChange, initConfigHotApply, onConfigChange, } from "../config/hot-apply";
 import { applyHotConfig, } from "../config/hot-apply-consumers";
@@ -248,6 +249,9 @@ export async function start() {
     database,
     authConfig: config.auth,
     logger,
+    // Room joins fail closed without this checker (see signaling.ts).
+    // roomId IS the chatId; role is null (owner/participant/public arms apply).
+    canJoinChat: async (userId, roomId,) => (await checkChatAccess(database, roomId, userId, null,)).ok,
   },);
 
   const combinedWebsocket = combineWebsocketHandlers(terminalGateway.websocket, roomGateway.websocket,);
