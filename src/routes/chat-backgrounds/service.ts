@@ -219,7 +219,7 @@ export async function getChatBackground(
     if (locId && row.location_id === locId) {
       resolved_from = "location";
     } else if (row.location_id === null) {
-      resolved_from = "world";
+      resolved_from = "global";
     } else {
       resolved_from = "world";
     }
