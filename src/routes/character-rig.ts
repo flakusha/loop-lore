@@ -55,7 +55,7 @@ function rigErrorResponse(err: RigServiceError,): Response {
  */
 export function characterRigRoutes(opts: ConfigHandlerOpts, prefix = "/api",) {
   const { database, config, } = opts;
-  const uploadDir = config.assets.uploadDir;
+  const uploadDir = config.assets?.uploadDir ?? "";
 
   return new Elysia({ name: "character-rig", },)
     .get(
