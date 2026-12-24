@@ -9,7 +9,7 @@
  * dedicated "not available for your account yet" state.
  */
 import { escapeMarkup, } from "../markup";
-import { loadProjects, type ProjectSummary, } from "./api";
+import { type InstanceProjectListEntry, loadProjectInstances, loadProjects, type ProjectSummary, } from "./api";
 
 /** Cap free-text fields so one long subject cannot flood the frame. */
 const MAX_TEXT = 48;
@@ -66,6 +66,51 @@ export function formatRemoteLine(remote: ProjectSummary["remotes"][number],): st
   return `  remote ${escapeMarkup(short(remote.name,),)} ${escapeMarkup(short(url,),)}`;
 }
 
+/**
+ * Format one enrolment row: instance id, caps (muted `none` when empty),
+ * last heartbeat and a stale tag only when the server flagged it stale.
+ * @param instance - one enrolled-instance entry from the instances payload
+ * @returns blessed markup for the instance line
+ */
+export function formatInstanceLine(instance: InstanceProjectListEntry,): string {
+  const caps = instance.caps.length === 0
+    ? "{gray-fg}none{/gray-fg}"
+    : `[${instance.caps.map((cap,) => escapeMarkup(short(cap,),)).join(", ",)}]`;
+
+  const stale = instance.stale ? "  {yellow-fg}stale{/yellow-fg}" : "";
+  return `  ${escapeMarkup(short(instance.instanceId,),)}  ${caps}  ${
+    escapeMarkup(short(instance.lastHeartbeatAt,),)
+  }${stale}`;
+}
+
+/** Per-project instances section state; a failure never breaks the list. */
+type InstanceSection =
+  | { state: "loading" }
+  | { state: "error"; error: string }
+  | { state: "loaded"; instances: InstanceProjectListEntry[] };
+
+/**
+ * Render one instances section: loading, error, empty or one row per
+ * enrolment.
+ * @param section - the section state, or undefined before it loads
+ * @returns blessed markup lines for the section body
+ */
+function formatInstanceSection(section: InstanceSection | undefined,): string[] {
+  if (section === undefined || section.state === "loading") {
+    return ["  {gray-fg}loading instances…{/gray-fg}",];
+  }
+
+  if (section.state === "error") {
+    return [`  {red-fg}instances unavailable: ${escapeMarkup(short(section.error,),)}{/red-fg}`,];
+  }
+
+  if (section.instances.length === 0) {
+    return ["  {gray-fg}no instances enrolled{/gray-fg}",];
+  }
+
+  return section.instances.map((instance,) => formatInstanceLine(instance,));
+}
+
 /** Observation only: no writes, no spawn or sync actions. */
 export class HarnessProjects {
   private items: ProjectSummary[] = [];
@@ -73,6 +118,8 @@ export class HarnessProjects {
   private error: string | null = null;
   /** True when the server answered the D-3 501 stub for this account. */
   private unavailable = false;
+  /** Enrolment sections keyed by project id, fetched alongside the list. */
+  private instances = new Map<string, InstanceSection>();
 
   /** @returns the loaded projects, in list order */
   getItems(): ProjectSummary[] {
@@ -98,6 +145,7 @@ export class HarnessProjects {
     const result = await loadProjects(sessionToken,);
     if (!result.ok) {
       this.items = [];
+      this.instances.clear();
       this.unavailable = result.status === 501;
       this.error = this.unavailable ? null : result.error;
       return;
@@ -107,6 +155,28 @@ export class HarnessProjects {
     this.unavailable = false;
     // A malformed wire body must not leave the list undefined.
     this.items = Array.isArray(result.data.projects,) ? result.data.projects : [];
+    await this.loadInstances(sessionToken,);
+  }
+
+  /**
+   * Fetch enrolments for every listed project. The pane has no cursor or
+   * selection (see handleInput), so instances render per project in the
+   * list and refetch whenever the project list reloads. A failure lands
+   * on the section of that project only.
+   * @param sessionToken - admin session token
+   */
+  private async loadInstances(sessionToken: string | undefined,): Promise<void> {
+    this.instances = new Map(this.items.map((project,) => [project.id, { state: "loading", } as InstanceSection,]),);
+    for (const project of this.items) {
+      const result = await loadProjectInstances(project.id, sessionToken,);
+
+      this.instances.set(
+        project.id,
+        result.ok && Array.isArray(result.data.instances,)
+          ? { state: "loaded", instances: result.data.instances, }
+          : { state: "error", error: result.ok ? "malformed response" : result.error, },
+      );
+    }
   }
 
   /** Read-only pane: navigation keys change nothing. */
@@ -151,6 +221,8 @@ export class HarnessProjects {
       for (const remote of project.remotes) {
         lines.push(formatRemoteLine(remote,),);
       }
+
+      lines.push("  instances", ...formatInstanceSection(this.instances.get(project.id,),),);
     }
 
     lines.push(`{gray-fg}[Tab] switch list{/gray-fg}`,);

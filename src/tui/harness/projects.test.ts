@@ -10,9 +10,15 @@
 import { afterEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../../utils";
 import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
-import { loadProjects, type ProjectSummary, setFetch, } from "./api";
+import {
+  type InstanceProjectListEntry,
+  loadProjectInstances,
+  loadProjects,
+  type ProjectSummary,
+  setFetch,
+} from "./api";
 import { PANE_HINTS, PANE_LABELS, PANE_ORDER, } from "./panes";
-import { formatProjectLine, formatWorktreeLine, HarnessProjects, } from "./projects";
+import { formatInstanceLine, formatProjectLine, formatWorktreeLine, HarnessProjects, } from "./projects";
 
 const PROJECT: ProjectSummary = {
   id: "prj-1",
@@ -61,6 +67,57 @@ function route(body: unknown,): Call[] {
 
   setFetch(fetchStub as Parameters<typeof setFetch>[0],);
   return calls;
+}
+
+const FRESH: InstanceProjectListEntry = {
+  instanceId: "inst-fresh",
+  projectId: "prj-1",
+  caps: ["chat", "rag",],
+  lastHeartbeatAt: "2026-12-24T00:00:00.000Z",
+  stale: false,
+};
+
+const STALE: InstanceProjectListEntry = {
+  instanceId: "inst-stale",
+  projectId: "prj-1",
+  caps: [],
+  lastHeartbeatAt: "2026-12-23T00:00:00.000Z",
+  stale: true,
+};
+
+/**
+ * Answer the project list and per-project instances from fixtures.
+ * @param instances - payload for the instances route, or an Error for a 500
+ * @param projects - project list payload (mutable via the returned getter)
+ * @returns recorded calls plus a setter swapping the list payload
+ */
+function routeWithInstances(
+  instances: unknown,
+  projects: unknown,
+): { calls: Call[]; setProjects: (next: unknown,) => void } {
+  const calls: Call[] = [];
+  let list = projects;
+  const fetchStub = async (url: string, opts?: SafeFetchOptions,) => {
+    const path = new URL(url,).pathname;
+    calls.push({ path, method: opts?.method ?? "GET", },);
+    if (path.endsWith("/instances",)) {
+      return instances instanceof Error
+        ? { ok: false, error: instances, status: 500, serverMessage: "boom", headers: new Headers(), } as FetchResult<
+          unknown
+        >
+        : { ok: true, data: { instances, }, status: 200, headers: new Headers(), } as FetchResult<unknown>;
+    }
+
+    return { ok: true, data: list, status: 200, headers: new Headers(), } as FetchResult<unknown>;
+  };
+
+  setFetch(fetchStub as Parameters<typeof setFetch>[0],);
+  return {
+    calls,
+    setProjects: (next,) => {
+      list = next;
+    },
+  };
 }
 
 /** A fetch stub answering the D-3 501 stub. */
@@ -116,6 +173,54 @@ describe("HarnessProjects", () => {
     expect(rows,).not.toContain("/home/flak/git-ai/loop-lore",);
   });
 
+  it("renders instances with caps and the stale tag on the stale row only", async () => {
+    const { calls, } = routeWithInstances([FRESH, STALE,], { projects: [PROJECT,], },);
+    const pane = new HarnessProjects();
+
+    await pane.load("tok",);
+
+    expect(calls,).toContainEqual({ path: "/api/v1/projects/prj-1/instances", method: "GET", },);
+    const lines = pane.render(80, true,);
+    const fresh = lines.find((line,) => line.includes("inst-fresh",))!;
+    const stale = lines.find((line,) => line.includes("inst-stale",))!;
+    expect(fresh,).toContain("[chat, rag]",);
+    expect(fresh,).not.toContain("stale",);
+    expect(stale,).toContain("{gray-fg}none{/gray-fg}",);
+    expect(stale,).toContain("{yellow-fg}stale{/yellow-fg}",);
+    expect(stale,).toContain(STALE.lastHeartbeatAt,);
+  });
+
+  it("renders the empty state when no instances are enrolled", async () => {
+    routeWithInstances([], { projects: [PROJECT,], },);
+    const pane = new HarnessProjects();
+
+    await pane.load("tok",);
+
+    expect(pane.render(80, true,).join("\n",),).toContain("no instances enrolled",);
+  });
+
+  it("renders a section error on instances failure and keeps the list", async () => {
+    routeWithInstances(new Error("boom",), { projects: [PROJECT,], },);
+    const pane = new HarnessProjects();
+
+    await pane.load("tok",);
+
+    const rows = pane.render(80, true,).join("\n",);
+    expect(rows,).toContain("instances unavailable:",);
+    expect(rows,).toContain("loop-lore",);
+  });
+
+  it("refetches instances for the new project id when the list reloads", async () => {
+    const { calls, setProjects, } = routeWithInstances([], { projects: [PROJECT,], },);
+    const pane = new HarnessProjects();
+
+    await pane.load("tok",);
+    setProjects({ projects: [{ ...PROJECT, id: "prj-2", },], },);
+    await pane.load("tok",);
+
+    expect(calls,).toContainEqual({ path: "/api/v1/projects/prj-2/instances", method: "GET", },);
+  });
+
   it("renders the dedicated stub state on 501", async () => {
     stub501();
     const pane = new HarnessProjects();
@@ -136,6 +241,18 @@ describe("HarnessProjects", () => {
     expect(line,).toContain("{open}evil{close}",);
     expect(line,).not.toContain("{evil}",);
     expect(worktree,).toContain("{open}evil{close}",);
+    expect(formatInstanceLine({ ...FRESH, instanceId: "{evil}", caps: ["{evil}",], },),).not.toContain("{evil}",);
+  });
+});
+
+describe("loadProjectInstances", () => {
+  it("reads the instances endpoint for one project", async () => {
+    const { calls, } = routeWithInstances([FRESH,], { projects: [], },);
+
+    const result = await loadProjectInstances("prj-1", "tok",);
+
+    expect(calls[0],).toEqual({ path: "/api/v1/projects/prj-1/instances", method: "GET", },);
+    expect(result,).toEqual({ ok: true, data: { instances: [FRESH,], }, },);
   });
 });
 

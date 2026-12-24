@@ -12,6 +12,7 @@ import type {
   LedgerView,
   ModelsView,
   PendingPermissionsResponse,
+  ProjectInstancesView,
   ProjectsView,
   QueueView,
   ReportsView,
@@ -97,6 +98,19 @@ export async function loadProjects(
   sessionToken: string | undefined,
 ): Promise<HarnessFetchResult<ProjectsView>> {
   return doFetch(`${API_BASE}/api/v1/projects`, sessionToken,);
+}
+
+/**
+ * Load the instances enrolled on one project (caps, heartbeat, stale flag).
+ * @param projectId - the project whose enrolments to list
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the instance list
+ */
+export async function loadProjectInstances(
+  projectId: string,
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<ProjectInstancesView>> {
+  return doFetch(`${API_BASE}/api/v1/projects/${encodeURIComponent(projectId,)}/instances`, sessionToken,);
 }
 
 /** Server-side report filters/pagination the reports route accepts. */
