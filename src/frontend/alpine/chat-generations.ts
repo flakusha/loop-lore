@@ -35,12 +35,11 @@ import {
 } from "./i18n";
 
 import { safeResponseJson, } from "../../utils";
-import { escapeHtml, } from "../html-escape";
 import {
   trackTelemetry,
 } from "./telemetry";
 
-import { chatGenerationPolling, harnessPayload, } from "./chat-generation-polling";
+import { chatGenerationPolling, } from "./chat-generation-polling";
 import { wireHarnessStreamFrames, } from "./chat-harness-stream-frames";
 
 import { addTableCardLabels, } from "./chat-utils/table-cards";
