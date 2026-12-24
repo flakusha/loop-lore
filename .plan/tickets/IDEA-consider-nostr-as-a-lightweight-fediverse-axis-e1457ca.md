@@ -3,7 +3,7 @@
 
 # IDEA: Consider Nostr as a lightweight fediverse axis (duplicate registry entry)
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** Low
 **Effort:** Small
 **Epic:** (none — proposed epic never materialized)
@@ -19,7 +19,9 @@ Stubbed from the local `refs/issues` registry because this issue id has no disti
 
 **Acceptance Criteria:**
 
-- [ ] Reconcile this stub with the canonical issue `e1457ca` when the issue registry is reachable; if it is confirmed as a duplicate of `bf0e083`, close one entry and merge both ticket rows rather than keeping two open copies.
+- [x] Reconcile this stub with the canonical issue `e1457ca` when the issue registry is reachable; if it is confirmed as a duplicate of `bf0e083`, close one entry and merge both ticket rows rather than keeping two open copies.
+
+**Resolution:** Closed as a duplicate (2026-12-24 Wave 4 format-debt lane). Same scope/title as bf0e083 / IDEA-consider-nostr-as-a-lightweight-fediverse-axis.md, which is kept as the canonical, fuller ticket; this stub made no technical claims beyond the recorded title.
 
 ## Related Files
 

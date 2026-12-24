@@ -10,11 +10,15 @@
 **Epic:** epic-external-harness-acp
 **Caveats:** security, authorization, fail-closed defaults, stale state
 
-## Summary
+**Summary:**
 
 Non-programming surfaces (chat/RPG/general/aux) must exclude `coding-plan-restricted` providers unless an admin non-programming acknowledgement is in force. On the branch: `src/generation/routing/pool.ts` builds the candidate pool with the ToS surface filter applied before ranking (`instanceRestriction` proves api-key/byok/local entitlements; unknown subscription-capable flavors fail closed), the registry threads strict-select pin precedence, and the non-programming ack lives in the harness admin-settings store with admission predicates (`nonprogrammingTosDenied`/`nonprogrammingTosDenialCode`, denial code `tos_nonprogramming_unacknowledged:<name>`) plus the admin UI toggle.
 
-## Acceptance Criteria
+**Context:**
+
+Implemented on branch autorouting-slices-1-6 only, NOT on dev: 924de0b2b (gate non-programming surfaces by ToS restriction), 565bf5c3c (strict-select pin threading and ToS pool builder) - see Status Note above. Pending landing with the umbrella TASK-autorouting-slices-1-11-landing-tracker (Dependencies below); follow-up harness profile authMode proof is recorded in Residuals/Follow-ups below.
+
+**Acceptance Criteria:**
 
 - [x] Candidate pool + ToS surface filter in `pool.ts` (`buildCandidatePool`, `isExcludedFromNonProgramming`, named pool-denial errors)
 - [x] Strict-select pin precedence threaded through registry/prepare-generation (`565bf5c3c`)
@@ -23,6 +27,9 @@ Non-programming surfaces (chat/RPG/general/aux) must exclude `coding-plan-restri
 - [ ] Landed on dev (flip to Done with landing SHA)
 
 **Dependencies:** umbrella TASK-autorouting-slices-1-11-landing-tracker. Follow-up stacked separately: harness profile `authMode` proof so `providerTosRestriction(flavor, authMode)`'s unrestricted branch is reachable for harness profiles.
+
+
+git issue: f15f7a2
 
 ## Residuals/Follow-ups
 
