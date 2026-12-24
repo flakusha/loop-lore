@@ -8,6 +8,7 @@ import {
   MAX_RIG_PARTS,
   MAX_RIG_POSES,
   parseRigManifest,
+  RIG_MANIFEST_VERSION,
   sortRigPartsForDraw,
 } from "./index";
 
@@ -27,6 +28,7 @@ const VALID = {
 describe("parseRigManifest", () => {
   test("accepts a valid v1 manifest", () => {
     const res = parseRigManifest(VALID,);
+    expect(RIG_MANIFEST_VERSION,).toBe("rig-manifest/v1",);
     expect(res.ok,).toBe(true,);
     if (!res.ok) { return; }
     expect(res.manifest.version,).toBe("rig-manifest/v1",);
@@ -75,6 +77,7 @@ describe("parseRigManifest", () => {
         { id: "dup", assetId: "a2", z: 1, x: 0, y: 0, anchorX: 0, anchorY: 0, },
       ],
     },);
+
     expect(res.ok,).toBe(false,);
     if (res.ok) { return; }
     expect(res.error,).toContain("duplicates",);
@@ -92,6 +95,7 @@ describe("parseRigManifest", () => {
       ...VALID,
       expressions: { happy: { head: { visible: "yes", }, }, },
     },);
+
     expect(res.ok,).toBe(false,);
     if (res.ok) { return; }
     expect(res.error,).toContain("visible",);
@@ -103,6 +107,7 @@ describe("parseRigManifest", () => {
       baseSize: { w: 512, h: 512, },
       parts: [{ id: "only", assetId: "a1", z: 0, x: 0, y: 0, anchorX: 0.5, anchorY: 1, },],
     },);
+
     expect(res.ok,).toBe(true,);
   });
 
@@ -118,6 +123,7 @@ describe("parseRigManifest", () => {
       ...VALID,
       baseSize: { w: MAX_RIG_BASE_DIMENSION, h: MAX_RIG_BASE_DIMENSION, },
     },);
+
     expect(res.ok,).toBe(true,);
   });
 
@@ -131,6 +137,7 @@ describe("parseRigManifest", () => {
       anchorX: 0,
       anchorY: 0,
     }),);
+
     const res = parseRigManifest({ ...VALID, parts, },);
     expect(res.ok,).toBe(false,);
     if (res.ok) { return; }
@@ -142,6 +149,7 @@ describe("parseRigManifest", () => {
     for (let i = 0; i < MAX_RIG_POSES + 1; i++) {
       poses[i === 0 ? "idle" : `pose${i}`] = { enabled: { body: true, }, };
     }
+
     const res = parseRigManifest({ ...VALID, poses, },);
     expect(res.ok,).toBe(false,);
     if (res.ok) { return; }
@@ -153,6 +161,7 @@ describe("parseRigManifest", () => {
     for (let i = 0; i < MAX_RIG_EXPRESSIONS + 1; i++) {
       expressions[`e${i}`] = { body: { visible: true, }, };
     }
+
     const res = parseRigManifest({ ...VALID, expressions, },);
     expect(res.ok,).toBe(false,);
     if (res.ok) { return; }
@@ -164,6 +173,7 @@ describe("parseRigManifest", () => {
       ...VALID,
       poses: { idle: { enabled: { body: true, typo: true, }, }, },
     },);
+
     expect(res.ok,).toBe(false,);
     if (res.ok) { return; }
     expect(res.error,).toContain("unknown part",);
@@ -175,6 +185,7 @@ describe("parseRigManifest", () => {
       ...VALID,
       poses: { idle: { offsets: { missing: { x: 1, }, }, }, },
     },);
+
     expect(res.ok,).toBe(false,);
     if (res.ok) { return; }
     expect(res.error,).toContain("unknown part",);
@@ -186,6 +197,7 @@ describe("parseRigManifest", () => {
       ...VALID,
       expressions: { happy: { ghost: { visible: true, }, }, },
     },);
+
     expect(res.ok,).toBe(false,);
     if (res.ok) { return; }
     expect(res.error,).toContain("unknown part",);
@@ -197,6 +209,7 @@ describe("parseRigManifest", () => {
       ...VALID,
       metadata: { author: "test", custom: { nested: true, }, schemaHint: 2, },
     },);
+
     expect(res.ok,).toBe(true,);
     if (!res.ok) { return; }
     expect(res.manifest.metadata?.custom,).toEqual({ nested: true, },);
@@ -208,6 +221,7 @@ describe("parseRigManifest", () => {
       ...VALID,
       poses: { idle: { enabled: { body: true, }, transition: "ease", }, },
     },);
+
     expect(res.ok,).toBe(true,);
     if (!res.ok) { return; }
     expect((res.manifest.poses?.idle as Record<string, unknown>)["transition"],).toBe("ease",);
@@ -226,6 +240,7 @@ describe("sortRigPartsForDraw", () => {
         { id: "bottom", assetId: "a1", z: 0, x: 0, y: 0, anchorX: 0, anchorY: 0, },
       ],
     },);
+
     expect(res.ok,).toBe(true,);
     if (!res.ok) { return; }
     expect(sortRigPartsForDraw(res.manifest,).map((p,) => p.id),).toEqual(["bottom", "mid-b", "mid-a", "top",],);

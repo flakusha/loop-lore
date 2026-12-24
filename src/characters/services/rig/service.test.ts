@@ -19,7 +19,13 @@ import { AssetType, } from "../../../db/enums-content";
 import type { DB, } from "../../../db/schema";
 import { createTestDb, destroyTestDb, } from "../../../test-utils/create-test-db";
 import { createTestActors, } from "../test-helpers";
-import { attachRigManifest, detachRigManifest, getAttachedRigManifest, getAttachedRigStatus, } from "./service";
+import {
+  attachRigManifest,
+  detachRigManifest,
+  getAttachedRigManifest,
+  getAttachedRigStatus,
+  RIG_MANIFEST_LABEL,
+} from "./service";
 
 function validManifest(bodyAssetId: string, headAssetId: string,) {
   return {
@@ -113,6 +119,8 @@ describe("rig manifest service", () => {
   },);
 
   test("attach stores link and get returns manifest", async () => {
+    expect(RIG_MANIFEST_LABEL,).toBe("rig_manifest",);
+
     const asset = await makeManifestAsset(
       db,
       uploadDir,

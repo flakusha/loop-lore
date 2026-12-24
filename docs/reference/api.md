@@ -142,6 +142,9 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/actors/{actorId}/relationships/{targetActorId} | Get actor relationship |
 | PUT | /api/v1/actors/{actorId}/relationships/{targetActorId} | Update actor relationship |
 | POST | /api/v1/actors/{actorId}/relationships/events | Log relationship event |
+| DELETE | /api/v1/actors/{actorId}/rig | Detach actor rig manifest |
+| GET | /api/v1/actors/{actorId}/rig | Get actor rig manifest |
+| PUT | /api/v1/actors/{actorId}/rig | Attach actor rig manifest |
 | GET | /api/v1/actors/{actorId}/source-update | Check an imported character for source updates |
 | POST | /api/v1/actors/{actorId}/source-update/apply | Apply selected source-update fields to an imported character |
 | GET | /api/v1/actors/{actorId}/systems/export | Export character systems data as JSON |
