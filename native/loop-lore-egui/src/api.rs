@@ -674,7 +674,10 @@ pub struct ChatBackground {
 
 impl ChatBackground {
   pub fn asset_url(&self) -> Option<String> {
-    self.asset_id.as_ref().map(|id| format!("/api/v1/assets/{}/raw", encode_url_component(id)))
+    self
+      .asset_id
+      .as_ref()
+      .map(|id| format!("/api/v1/assets/{}/raw", encode_url_component(id)))
   }
 }
 
@@ -689,14 +692,39 @@ pub fn parse_chat_background(raw: &str) -> Result<Option<ChatBackground>, String
     return Ok(None);
   }
   let row = data.as_object().ok_or("background data is not an object")?;
-  let id = row.get("id").and_then(serde_json::Value::as_str).ok_or("id missing")?.to_string();
-  let name = row.get("name").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
-  let ty = row.get("type").and_then(serde_json::Value::as_str).unwrap_or("static").to_string();
-  let location_id = row.get("location_id").and_then(serde_json::Value::as_str).map(str::to_string);
-  let asset_id = row.get("asset_id").and_then(serde_json::Value::as_str).map(str::to_string);
-  let config = row.get("config").and_then(serde_json::Value::as_str).map(str::to_string);
+  let id = row
+    .get("id")
+    .and_then(serde_json::Value::as_str)
+    .ok_or("id missing")?
+    .to_string();
+  let name = row
+    .get("name")
+    .and_then(serde_json::Value::as_str)
+    .unwrap_or("")
+    .to_string();
+  let ty = row
+    .get("type")
+    .and_then(serde_json::Value::as_str)
+    .unwrap_or("static")
+    .to_string();
+  let location_id = row
+    .get("location_id")
+    .and_then(serde_json::Value::as_str)
+    .map(str::to_string);
+  let asset_id = row
+    .get("asset_id")
+    .and_then(serde_json::Value::as_str)
+    .map(str::to_string);
+  let config = row
+    .get("config")
+    .and_then(serde_json::Value::as_str)
+    .map(str::to_string);
   let priority = row.get("priority").and_then(serde_json::Value::as_i64).unwrap_or(0);
-  let created_at = row.get("created_at").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
+  let created_at = row
+    .get("created_at")
+    .and_then(serde_json::Value::as_str)
+    .unwrap_or("")
+    .to_string();
   Ok(Some(ChatBackground {
     id,
     name,

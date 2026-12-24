@@ -18,7 +18,7 @@ import {
 } from "../test-utils/insert-helpers";
 import { uid, } from "../utils";
 import { autoSyncChatBackground, chatBackgroundsRoutes, } from "./chat-backgrounds";
-import { setAssetAsChatBackground, } from "./chat-backgrounds/service";
+import { resolveChatBackground, setAssetAsChatBackground, } from "./chat-backgrounds/service";
 import { chatsRoutes, } from "./chats";
 
 /**
@@ -225,6 +225,32 @@ describe("chatBackgroundsRoutes", () => {
     await insertLocationById(db, worldId, "Far Away", farAway,);
     const resolved = await autoSyncChatBackground(db, chatId, farAway,);
     expect(resolved,).not.toBeNull();
+  });
+
+  test("resolveChatBackground names location, world, and global tiers", async () => {
+    const locA = uid();
+    const locB = uid();
+    await insertLocationById(db, worldId, "Tier A", locA,);
+    await insertLocationById(db, worldId, "Tier B", locB,);
+    await insertBg(db, "Tier A Glow", { priority: 1, location_id: locA, },);
+
+    const direct = await resolveChatBackground(db, locA,);
+    expect(direct?.resolved_from,).toBe("location",);
+    expect(direct?.name,).toBe("Tier A Glow",);
+
+    const viaWorld = await resolveChatBackground(db, locB,);
+    expect(viaWorld?.resolved_from,).toBe("world",);
+
+    await insertWorlds(db, userId, "Tierless World", {},);
+    const otherWorldId =
+      (await db.selectFrom("worlds",).select("id",).where("name", "=", "Tierless World",).executeTakeFirst())!.id;
+    const lone = uid();
+    await insertLocationById(db, otherWorldId, "Lone", lone,);
+    await insertBg(db, "Everywhere", { priority: 1, },);
+
+    const viaGlobal = await resolveChatBackground(db, lone,);
+    expect(viaGlobal?.resolved_from,).toBe("global",);
+    expect(viaGlobal?.name,).toBe("Everywhere",);
   });
 
   test("integration: PUT /api/chats/:id/location auto-syncs background", async () => {
