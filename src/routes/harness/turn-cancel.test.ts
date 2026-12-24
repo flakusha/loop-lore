@@ -231,7 +231,9 @@ describe("harnessTurnCancelRoutes", () => {
     const { status, body, } = await cancel({ userId: null, turnId: "turn-anon", },);
 
     expect(status,).toBe(401,);
-    expect(body,).not.toMatchObject({ state: "cancelled", },);
+    expect(body,).toMatchObject({ error: "Unauthorized", code: "UNAUTHORIZED", },);
+    expect(body,).not.toHaveProperty("turnId",);
+    expect(body,).not.toHaveProperty("state",);
   });
 
   it("rejects a malformed body with the validation error", async () => {

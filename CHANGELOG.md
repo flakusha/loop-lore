@@ -7,6 +7,7 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ## [Unreleased]
 
+- **Unknown item-definition deletes answer 404** — `DELETE /api/worlds/:worldId/items/:itemId` now returns the same 404 envelope as the other definition routes when the id does not resolve (previously a silent 204); a successful delete stays 204 and the route schema declares `204: t.Void()` so OpenAPI matches the actual body.
 - **Generation polling restored on chat send** — the chat component lost its polling mixin spread, leaving `sendWithPreferredMode` and `checkGenerationStatus` undefined on the live send path (non-streaming sends and status polling no-op or throw); the import and spread are restored so send and poll behave as before.
 - **ComfyUI image batch size** — the image generation request `n` (1–4) now reaches ComfyUI as the latent `batch_size` instead of being ignored on that path: shipped image workflows bind `{{batch_size}}` on their latent node (default 1), and previously seeded workflows with the old literal `1` re-bind on the next workflow Seed Now without touching operator-set values.
 

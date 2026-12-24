@@ -230,6 +230,8 @@ describe("story-items handlers coverage", () => {
     const createdBody: { id: string } = await created.json();
     const denied = await handleDeleteDefinition(db, worldId, createdBody.id, stranger, "user",);
     expect(denied.status,).toBe(404,);
+    const missing = await handleDeleteDefinition(db, worldId, uid(), owner, "user",);
+    expect(missing.status,).toBe(404,);
     const deleted = await handleDeleteDefinition(db, worldId, createdBody.id, owner, "user",);
     expect(deleted.status,).toBe(204,);
     const gone = await handleDefinition(db, "GET", worldId, createdBody.id, owner, "user",);

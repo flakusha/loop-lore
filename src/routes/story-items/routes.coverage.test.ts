@@ -180,6 +180,14 @@ describe("story-items route coverage", () => {
     expect(gone.status,).toBe(404,);
   });
 
+  test("DELETE /worlds/:worldId/items/:itemId 404s an unknown id and deletes nothing", async () => {
+    const res = await req("DELETE", `/api/worlds/${worldId}/items/${uid()}`, owner, "user",);
+
+    expect(res.status,).toBe(404,);
+    const body: { error: string } = await res.json();
+    expect(body.error,).toMatch(/not found/,);
+  });
+
   test("item definition routes 404 a stranger who does not own the world", async () => {
     const itemId = await createDefinition("Relic",);
 

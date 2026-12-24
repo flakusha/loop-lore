@@ -9,7 +9,6 @@ import {
   Id,
   ListResponse,
   StoryItemResponse,
-  SuccessResponse,
 } from "../../validation/schemas";
 import { parsePaginationParams, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
@@ -68,7 +67,7 @@ export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB>
     }, {
       params: t.Object({ worldId: Id, itemId: Id, },),
       response: {
-        200: SuccessResponse,
+        204: t.Void(),
         401: ErrorResponse,
         404: ErrorResponse,
       },
