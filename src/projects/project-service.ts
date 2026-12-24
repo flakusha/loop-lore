@@ -27,6 +27,7 @@ import {
 import { isRecord, jsonParseOr, safeJsonStringify, } from "../utils";
 import { parseExpiryMs, } from "../utils/date";
 import { parseIntOr, } from "../utils/parse-number";
+import { sumWorktreeDiskBytes, type WorktreeDiskOptions, } from "./worktree-disk";
 
 const PROBE_TIMEOUT_MS = 5_000;
 const PROBE_MAX_BUFFER = 256 * 1024;
@@ -61,6 +62,8 @@ export interface ProjectWorktreeSummary {
   ownerLane: string | null;
   recentCommits: ProjectCommitFact[];
   diffShortstat: string | null;
+  /** Probe-only bounded disk sum (live tier); null cached/unknown/bare. */
+  diskBytes: number | null;
   freshness: ProjectFreshness;
   probedAt: string | null;
 }
@@ -309,9 +312,9 @@ function probeAheadBehind(absPath: string,): { ahead: number | null; behind: num
   }
 }
 
-/** Roll-up computed at read time, never stored (A§1.4).
- * ponytail: no disk-sum — no bounded cheap source (registry holds only
- * spawn-time agent-worktree bytes); a recursive walk is unbounded cost.
+/** Roll-up computed at read time, never stored (A§1.4). Disk stays
+ * per-worktree (`diskBytes`, live probe only) — no rollup total, which
+ * would need null-semantics for unknown/cached worktrees.
  * `lastActivityAt` reuses already-probed stamps only (no new probes). */
 function rollupOf(worktrees: ProjectWorktreeSummary[],): ProjectSummary["rollup"] {
   let lastActivityAt: string | null = null;
@@ -345,6 +348,7 @@ function rollupOf(worktrees: ProjectWorktreeSummary[],): ProjectSummary["rollup"
 export function probeProject(
   repoRoot: string,
   ownerLaneFor?: (ref: string,) => string | null,
+  diskOpts?: WorktreeDiskOptions,
 ): ProjectSummary {
   const entries = parseWorktreePorcelain(probeGit(["worktree", "list", "--porcelain",], repoRoot,),);
   const master = entries.find((e,) => e.isMaster) ?? entries[0];
@@ -376,6 +380,7 @@ export function probeProject(
       ownerLane: (entry.branch !== null ? ownerLaneFor?.(entry.branch,) : undefined) ?? ownerLaneFor?.(ref,) ?? null,
       recentCommits: entry.bare ? [] : probeRecentCommits(entry.path,),
       diffShortstat: entry.bare ? null : probeDiffShortstat(entry.path,),
+      diskBytes: entry.bare ? null : sumWorktreeDiskBytes(entry.path, diskOpts,),
       freshness: "live" as const,
       probedAt,
     };
@@ -477,6 +482,8 @@ async function upsertCache(database: Kysely<DB>, summary: ProjectSummary,): Prom
 export interface SyncProjectOptions {
   /** Bypass the 5 s in-memory probe cache and re-probe (`?probe=1`). */
   forceProbe?: boolean;
+  /** Bounded disk-sum caps for the live probe (tests inject tiny caps). */
+  disk?: WorktreeDiskOptions;
 }
 
 const PROBE_CACHE_TTL_MS = 5_000;
@@ -570,7 +577,7 @@ export async function syncProject(
     if (cached !== null) { return cached; }
   }
 
-  const summary = probeProject(repoRoot, ownerLaneFor,);
+  const summary = probeProject(repoRoot, ownerLaneFor, opts?.disk,);
   rememberProbe(summary, repoRoot,);
   await upsertCache(database, summary,);
   return summary;
@@ -660,6 +667,7 @@ function summaryFromRows(
     ownerLane: row.owner_lane,
     recentCommits: [],
     diffShortstat: null,
+    diskBytes: null,
     freshness,
     probedAt: row.probed_at,
   }));

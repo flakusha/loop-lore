@@ -34,6 +34,7 @@ export interface HarnessProjectWorktree {
   ownerLane: string | null;
   recentCommits: { sha: string; subject: string; date: string }[];
   diffShortstat: string | null;
+  diskBytes?: number | null;
 }
 
 /** Shape of one project in the list payload (mirrors ProjectSummary). */

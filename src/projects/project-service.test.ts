@@ -100,6 +100,7 @@ describe("probeProject — LIVE tier", () => {
     expect(byRef.get("feat-sib",)?.dirtyState,).toBe("dirty",);
     expect(byRef.get("feat-sib",)?.dirtyFiles,).toBeGreaterThanOrEqual(1,);
     expect(byRef.get("feat-sib",)?.freshness,).toBe("live",);
+    expect(summary.worktrees.every((w,) => typeof w.diskBytes === "number" && w.diskBytes! > 0),).toBe(true,);
     expect(byRef.get("feat-sib",)?.absPath.startsWith(projectRoot,),).toBe(true,);
   });
 });
@@ -127,6 +128,7 @@ describe("syncProject — registry cache", () => {
     expect(cached[0]?.probedAt,).not.toBeNull();
     expect(cached[0]?.worktrees,).toHaveLength(3,);
     expect(cached[0]?.worktrees.every((w,) => w.freshness === "cached"),).toBe(true,);
+    expect(cached[0]?.worktrees.every((w,) => w.diskBytes === null),).toBe(true,);
     expect(cached[0]?.rollup.dirty,).toBe(1,);
     expect(cached[0]?.remotes,).toEqual([],);
   });
@@ -338,6 +340,10 @@ describe("worktree-granular scope filtering", () => {
 
     const live = await syncProjectById(fixture.db, synced.id, undefined, undefined, scopeFeatTree,);
     expect(live?.worktrees.map((w,) => w.ref),).toEqual(["feat-tree",],);
+    expect(typeof live?.worktrees[0]?.diskBytes,).toBe("number",);
+    expect(live?.worktrees[0]?.diskBytes,).toBeGreaterThan(0,);
+    const extFiltered = filterSummaryToScope(synced, { ...scopeFeatTree, stripCommonDir: true, },);
+    expect(extFiltered.worktrees[0]?.diskBytes,).toBe(synced.worktrees.find((w,) => w.ref === "feat-tree")?.diskBytes,);
     expect(live?.rollup.worktrees,).toBe(1,);
     expect(live?.rollup.dirty,).toBe(0,);
 

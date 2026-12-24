@@ -38,6 +38,7 @@ const PROJECT: ProjectSummary = {
     ownerLane: "lane-a",
     recentCommits: [{ sha: "abc123", subject: "feat: thing", date: "2026-12-24T00:00:00.000Z", },],
     diffShortstat: "3 files changed",
+    diskBytes: 4096,
     freshness: "live",
     probedAt: "2026-12-24T00:00:00.000Z",
   },],
