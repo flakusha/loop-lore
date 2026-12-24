@@ -54,17 +54,6 @@ import { resolveUserWorktreeGrant, } from "../../integrations/harness/repo-acces
 import { ChatParticipantRole, } from "../../db/enums";
 import { can, } from "../../users/permissions";
 
-// size-allow: 305
-// Raised from default 250: principal-scope threading (scope+principal on the
-// --worktree command path) grew this cohesive command file this branch.
-/**
- * /rtk and /ctx — chat commands for the opt-in rtk/lean-ctx tools.
- *
- * so argv, allowlists, path scope, env scrubbing and timeouts cannot drift.
- * Output comes back as a system message: dispatchCommand inserts it into the
- * chat row set, which is what the web assistant and TUI both render.
- */
-
 /** Chat rows stay readable; the tool result itself is already capped at 64 KiB. */
 const CHAT_OUTPUT_LIMIT = 8000;
 

@@ -57,19 +57,6 @@ import { onValidationError, } from "./validation";
 
 import { modelDownloadRoutes, } from "./routes/admin/model-download";
 
-// size-allow: 270
-/**
- * Elysia App Builder
- *
- * Creates the Elysia HTTP application. Public routes and migrated
- * route modules are registered first. Everything else falls through
- * to the catch-all handler which delegates to the existing dispatch
- * logic (handleApiRequest, static files).
- *
- * Uses closure injection (not .state()/.decorate()) to avoid Elysia's
- * complex type inference issues when merging plugins.
- */
-
 export interface AppDeps {
   database: Db;
   config: Config;
