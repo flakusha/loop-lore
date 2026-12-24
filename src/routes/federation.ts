@@ -30,7 +30,11 @@ import { createLocalPeerWorkExecutor, type PeerWorkExecutor, } from "../federati
 import { createRelayForwarder, } from "../federation/relay-forwarding";
 import { buildHostMetaXrd, HOST_META_PATH, WEBFINGER_PATH, } from "../federation/webfinger";
 import { getChildLogger, } from "../logger";
-import { listOwnInstanceProjectsForGossip, } from "../projects/project-service";
+import {
+  countOwnInstanceProjectsForGossip,
+  GOSSIP_INSTANCE_PROJECTS_MAX_ENTRIES,
+  listOwnInstanceProjectsForGossip,
+} from "../projects/project-service";
 import { selfAnnounceEnabled, } from "../projects/self-announce";
 import { type MeshRouteOpts, mountMeshApi, } from "./federation-mesh";
 import { mountPeerWorkApi, } from "./federation-peer-work";
@@ -164,10 +168,20 @@ export function federationRoutes(opts: FederationRouteOpts,): Elysia {
     async () => {
       const identity = await computeBuildIdentity();
       const selfInstanceId = instanceIdFor(config.server,);
-      let ownInstanceProjects: Awaited<ReturnType<typeof listOwnInstanceProjectsForGossip>> = [];
+      let gossipSection: {
+        instanceProjects: Awaited<ReturnType<typeof listOwnInstanceProjectsForGossip>>;
+        instanceProjectsTotal: number;
+      } | null = null;
+
       if (selfAnnounceEnabled()) {
         try {
-          ownInstanceProjects = await listOwnInstanceProjectsForGossip(opts.database, selfInstanceId,);
+          const ownInstanceProjects = await listOwnInstanceProjectsForGossip(opts.database, selfInstanceId,);
+          // The list is capped; only a full list needs the uncapped count.
+          const instanceProjectsTotal = ownInstanceProjects.length < GOSSIP_INSTANCE_PROJECTS_MAX_ENTRIES
+            ? ownInstanceProjects.length
+            : await countOwnInstanceProjectsForGossip(opts.database, selfInstanceId,);
+
+          gossipSection = { instanceProjects: ownInstanceProjects, instanceProjectsTotal, };
         } catch (error) {
           getChildLogger("routes/federation",)?.warn("instance-state enrolment section omitted: list failed", {
             error: String(error,),
@@ -177,7 +191,7 @@ export function federationRoutes(opts: FederationRouteOpts,): Elysia {
 
       return jsonResponse({
         instanceId: selfInstanceId,
-        ...(ownInstanceProjects.length > 0 ? { instanceProjects: ownInstanceProjects, } : {}),
+        ...(gossipSection !== null ? gossipSection : {}),
         nodeRole: config.federation?.nodeRole ?? "instance",
         software: {
           name: APP_NAME,

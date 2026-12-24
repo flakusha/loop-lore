@@ -8,7 +8,11 @@ import type { Db, } from "../db";
 import { setPeerState, } from "../federation/coordinator";
 import { savePeerWorkload, } from "../federation/peer-registry";
 import { PeerWorkErrorCode, readPeerWorkErrorCode, } from "../federation/peer-work-wire";
-import { enrolInstanceProject, } from "../projects/project-service";
+import {
+  enrolInstanceProject,
+  ingestGossipInstanceProjects,
+  listInstanceProjects,
+} from "../projects/project-service";
 import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
 import { federationRoutes, } from "./federation";
 
@@ -156,44 +160,133 @@ describe("federation.nodeRole", () => {
 });
 
 describe("federation instance-state enrolment gossip section", () => {
-  test("advertises own enrolments; omitted when empty and when self-announce opted out", async () => {
+  test(
+    "advertises own enrolments and total; empty complete section; omitted when self-announce opted out",
+    async () => {
+      fixture = await createTestDb();
+      const db = fixture.db;
+      const app = federationRoutes({ config: config("instance",), database: db as Db, },);
+      const readState = async (): Promise<{ instanceProjects?: unknown[]; instanceProjectsTotal?: number }> =>
+        (await (await app.handle(new Request("http://localhost/api/instance-state",),)).json()) as {
+          instanceProjects?: unknown[];
+          instanceProjectsTotal?: number;
+        };
+
+      expect(await readState(),).toMatchObject({ instanceProjects: [], instanceProjectsTotal: 0, },);
+
+      await db
+        .insertInto("projects",)
+        .values({
+          id: "prj-a",
+          root: "/srv/prj-a",
+          common_dir: "/srv/prj-a.git",
+          display_name: "prj-a",
+          remote_hint: null,
+          probed_at: null,
+        },)
+        .execute();
+
+      const selfId = instanceIdFor({ host: "127.0.0.1", port: 0, },);
+      await enrolInstanceProject(db, { instanceId: selfId, projectId: "prj-a", caps: ["rag",], },);
+
+      const advertised = await readState();
+      expect(advertised.instanceProjectsTotal,).toBe(1,);
+      expect(advertised.instanceProjects,).toEqual([
+        { instanceId: selfId, projectId: "prj-a", caps: ["rag",], lastHeartbeatAt: expect.any(String,), },
+      ],);
+
+      const previous = process.env.LOOP_LORE_NO_SELF_ANNOUNCE;
+      process.env.LOOP_LORE_NO_SELF_ANNOUNCE = "1";
+      try {
+        expect(await readState(),).not.toHaveProperty("instanceProjects",);
+        expect(await readState(),).not.toHaveProperty("instanceProjectsTotal",);
+      } finally {
+        if (previous === undefined) { delete process.env.LOOP_LORE_NO_SELF_ANNOUNCE; }
+        else { process.env.LOOP_LORE_NO_SELF_ANNOUNCE = previous; }
+      }
+    },
+    { timeout: 30_000, },
+  );
+
+  test("instanceProjectsTotal is the uncapped own count when the list truncates", async () => {
     fixture = await createTestDb();
     const db = fixture.db;
     const app = federationRoutes({ config: config("instance",), database: db as Db, },);
-    const readState = async (): Promise<{ instanceProjects?: unknown[] }> =>
-      (await (await app.handle(new Request("http://localhost/api/instance-state",),)).json()) as {
-        instanceProjects?: unknown[];
-      };
-
-    expect(await readState(),).not.toHaveProperty("instanceProjects",);
-
-    await db
-      .insertInto("projects",)
-      .values({
-        id: "prj-a",
-        root: "/srv/prj-a",
-        common_dir: "/srv/prj-a.git",
-        display_name: "prj-a",
-        remote_hint: null,
-        probed_at: null,
-      },)
-      .execute();
-
     const selfId = instanceIdFor({ host: "127.0.0.1", port: 0, },);
-    await enrolInstanceProject(db, { instanceId: selfId, projectId: "prj-a", caps: ["rag",], },);
+    const total = 65;
+    for (let i = 0; i < total; i++) {
+      const projectId = `prj-${String(i,).padStart(2, "0",)}`;
+      await db
+        .insertInto("projects",)
+        .values({
+          id: projectId,
+          root: `/srv/${projectId}`,
+          common_dir: `/srv/${projectId}.git`,
+          display_name: projectId,
+          remote_hint: null,
+          probed_at: null,
+        },)
+        .execute();
 
-    const advertised = await readState();
-    expect(advertised.instanceProjects,).toEqual([
-      { instanceId: selfId, projectId: "prj-a", caps: ["rag",], lastHeartbeatAt: expect.any(String,), },
-    ],);
-
-    const previous = process.env.LOOP_LORE_NO_SELF_ANNOUNCE;
-    process.env.LOOP_LORE_NO_SELF_ANNOUNCE = "1";
-    try {
-      expect(await readState(),).not.toHaveProperty("instanceProjects",);
-    } finally {
-      if (previous === undefined) { delete process.env.LOOP_LORE_NO_SELF_ANNOUNCE; }
-      else { process.env.LOOP_LORE_NO_SELF_ANNOUNCE = previous; }
+      await enrolInstanceProject(db, { instanceId: selfId, projectId, caps: ["rag",], },);
     }
+
+    const advertised = (await (await app.handle(new Request("http://localhost/api/instance-state",),)).json()) as {
+      instanceProjects?: unknown[];
+      instanceProjectsTotal?: number;
+    };
+
+    expect(advertised.instanceProjects,).toHaveLength(64,);
+    expect(advertised.instanceProjectsTotal,).toBe(total,);
   }, { timeout: 30_000, },);
+
+  test("complete gossip advertisement deletes absent NULL row, credential-bound survives", async () => {
+    fixture = await createTestDb();
+    const db = fixture.db;
+    const sender = "peer-inst:9";
+
+    for (const projectId of ["prj-a", "prj-b", "prj-c",]) {
+      await db
+        .insertInto("projects",)
+        .values({
+          id: projectId,
+          root: `/srv/${projectId}`,
+          common_dir: `/srv/${projectId}.git`,
+          display_name: projectId,
+          remote_hint: null,
+          probed_at: null,
+        },)
+        .execute();
+    }
+
+    await ingestGossipInstanceProjects(db, sender, [
+      { instanceId: sender, projectId: "prj-a", caps: [], },
+      { instanceId: sender, projectId: "prj-b", caps: [], },
+    ], { instanceProjectsTotal: 2, },);
+
+    await enrolInstanceProject(db, {
+      instanceId: sender,
+      projectId: "prj-b",
+      caps: [],
+      caller: { credentialId: "cred-x", },
+    },);
+
+    await enrolInstanceProject(db, { instanceId: sender, projectId: "prj-c", caps: [], },);
+
+    const result = await ingestGossipInstanceProjects(db, sender, [
+      { instanceId: sender, projectId: "prj-a", caps: [], },
+    ], { instanceProjectsTotal: 1, },);
+
+    expect(result.deleted,).toBe(1,);
+    expect(await listInstanceProjects(db, "prj-c",),).toEqual([],);
+
+    const bound = await db
+      .selectFrom("instance_projects",)
+      .select("credential_id",)
+      .where("instance_id", "=", sender,)
+      .where("project_id", "=", "prj-b",)
+      .executeTakeFirst();
+
+    expect(bound?.credential_id,).toBe("cred-x",);
+  });
 });

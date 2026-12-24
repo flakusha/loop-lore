@@ -212,9 +212,10 @@ export function defaultJobs(): CronJobDef[] {
           trusted,
           trustByOrigin,
           selfOrigin: publicOriginOf(config.server,),
-          ingestInstanceProjectEntries: async (senderInstanceId, entries,) => {
+          // eslint-disable-next-line local/options-object-params -- seam shape is the positional GossipServiceOptions signature (sender, entries, opts)
+          ingestInstanceProjectEntries: async (senderInstanceId, entries, opts,) => {
             const { ingestGossipInstanceProjects, } = await import("../projects/project-service");
-            await ingestGossipInstanceProjects(database, senderInstanceId, entries,);
+            await ingestGossipInstanceProjects(database, senderInstanceId, entries, opts,);
           },
         },);
 

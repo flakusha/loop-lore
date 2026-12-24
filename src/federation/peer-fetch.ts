@@ -25,6 +25,8 @@ export interface InstanceAdvertisement {
   peers?: unknown;
   /** Gossiped instance_projects enrolments of the advertising peer. */
   instanceProjects?: unknown;
+  /** Own enrolment row count (uncapped); completeness signal for revocation. */
+  instanceProjectsTotal?: unknown;
   /** Workload classes the peer accepts or forwards (`PeerWorkloadClass` strings). */
   capabilities?: unknown;
   /** Declared node role; unknown values are read as `instance`. */

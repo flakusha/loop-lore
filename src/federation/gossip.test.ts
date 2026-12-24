@@ -492,35 +492,38 @@ describe("GossipService — instance_projects ingest seam", () => {
   test("advertised enrolments reach ingest with the declared sender id; absent section skips it; ingest failure never fails the poll", async () => {
     const c = clock();
     const entries = [{ instanceId: "peer-inst:9", projectId: "prj-a", caps: ["rag",], },];
-    const seen: { sender: unknown; entries: unknown }[] = [];
+    const seen: { sender: unknown; entries: unknown; total: unknown }[] = [];
     let failIngest = false;
     const { fetchImpl, } = stubFetch({
       "https://peer.example.com": {
-        body: { instanceId: "peer-inst:9", peers: [], instanceProjects: entries, },
+        body: { instanceId: "peer-inst:9", peers: [], instanceProjects: entries, instanceProjectsTotal: 1, },
       },
       "https://plain.example.com": { body: { instanceId: "plain:2", peers: [], }, },
+      "https://gone.example.com": { body: { instanceId: "gone:1", peers: [], instanceProjectsTotal: 0, }, },
     },);
 
     const svc = new GossipService({
-      seeds: ["https://peer.example.com", "https://plain.example.com",],
+      seeds: ["https://peer.example.com", "https://plain.example.com", "https://gone.example.com",],
       trusted: [],
       trustByOrigin: {},
       selfOrigin: "http://localhost:3000",
       now: c.now,
       fetchImpl,
-      ingestInstanceProjectEntries: async (senderInstanceId, rawEntries,) => {
+      ingestInstanceProjectEntries: async (senderInstanceId, rawEntries, opts,) => {
         if (failIngest) { throw new Error("ingest boom",); }
-        seen.push({ sender: senderInstanceId, entries: rawEntries, },);
+        seen.push({ sender: senderInstanceId, entries: rawEntries, total: opts?.instanceProjectsTotal, },);
       },
     },);
 
     const first = await svc.pollOnce();
-    expect(first.alive,).toBe(2,);
-    expect(seen,).toEqual([{ sender: "peer-inst:9", entries, },],);
+    expect(first.alive,).toBe(3,);
+    expect(seen,).toContainEqual({ sender: "peer-inst:9", entries, total: 1, },);
+    expect(seen,).toContainEqual({ sender: "gone:1", entries: undefined, total: 0, },);
+    expect(seen,).toHaveLength(2,);
 
     failIngest = true;
     const second = await svc.pollOnce();
-    expect(second.alive,).toBe(2,);
+    expect(second.alive,).toBe(3,);
     svc.stop();
   });
 });

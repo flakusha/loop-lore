@@ -70,7 +70,11 @@ export interface GossipServiceOptions {
   /** Pin-verdict seam (injectable for tests); default: cached node:tls SPKI pre-flight. */
   pinVerify?: PeerPinVerifier;
   /** Ingest seam for gossiped instance_projects enrolments (sender-bound). */
-  ingestInstanceProjectEntries?: (senderInstanceId: unknown, entries: unknown,) => Promise<void>;
+  ingestInstanceProjectEntries?: (
+    senderInstanceId: unknown,
+    entries: unknown,
+    opts?: { instanceProjectsTotal?: unknown },
+  ) => Promise<void>;
 }
 
 /**
@@ -253,11 +257,15 @@ export class GossipService {
       if (!this.table.recordHeartbeat(peer.origin, tick,)) { return; }
       alive += 1;
       const advertisement = body as InstanceAdvertisement | null;
-      if (this.ingestInstanceProjectEntries && advertisement?.instanceProjects !== undefined) {
+      if (
+        this.ingestInstanceProjectEntries &&
+        (advertisement?.instanceProjects !== undefined || advertisement?.instanceProjectsTotal !== undefined)
+      ) {
         try {
           await this.ingestInstanceProjectEntries(
             advertisement.instanceId,
             advertisement.instanceProjects,
+            { instanceProjectsTotal: advertisement.instanceProjectsTotal, },
           );
         } catch (error) {
           getLog().warn("gossip instance-project ingest failed", {
@@ -352,7 +360,11 @@ export function getGossipService(opts: {
   trustByOrigin: Record<string, FederationPeerTrustConfig | undefined>;
   selfOrigin: string;
   ttl?: number;
-  ingestInstanceProjectEntries?: (senderInstanceId: unknown, entries: unknown,) => Promise<void>;
+  ingestInstanceProjectEntries?: (
+    senderInstanceId: unknown,
+    entries: unknown,
+    opts?: { instanceProjectsTotal?: unknown },
+  ) => Promise<void>;
 },): GossipService {
   singleton ??= new GossipService(opts,);
   singleton.updateSelfOrigin(opts.selfOrigin,);
