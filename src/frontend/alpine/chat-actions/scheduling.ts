@@ -59,7 +59,16 @@ export const schedulingActions: Partial<ScheduledState & ReminderState> & ThisTy
 
   /** @returns {void} */
   toggleSchedulePicker() {
-    this._scheduleOpen = !this._scheduleOpen;
+    if (this._scheduleOpen) {
+      this._scheduleOpen = false;
+
+      return;
+    }
+
+    // Mutually exclusive composer popovers: opening one closes the others.
+    this.closeEmojiPicker();
+    this.closeGifPicker();
+    this._scheduleOpen = true;
   },
 
   /** @returns {void} */

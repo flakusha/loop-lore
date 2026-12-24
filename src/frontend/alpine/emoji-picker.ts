@@ -9,11 +9,15 @@
  * `chat/bootstrap.ts`, so the composer sees one combined state object.
  */
 
+import type { ScheduledState, } from "./chat-types/scheduled-state";
 import type { EmojiCandidate, } from "./emoji-autocomplete";
 import { filterEmojiCandidates, } from "./emoji-autocomplete";
 import type { ChatState, } from "./types";
 
-export const emojiPicker: Partial<ChatState> & ThisType<ChatState> = {
+/** Composer ctx also carries the schedule slice so this picker can close it. */
+type EmojiCtx = ChatState & ScheduledState;
+
+export const emojiPicker: Partial<ChatState> & ThisType<EmojiCtx> = {
   _emojiPickerOpen: false,
   _emojiPickerQuery: "",
   _emojiPickerResults: [] as EmojiCandidate[],
@@ -30,6 +34,9 @@ export const emojiPicker: Partial<ChatState> & ThisType<ChatState> = {
       return;
     }
 
+    // Mutually exclusive composer popovers: opening one closes the others.
+    this.closeGifPicker();
+    this.closeSchedulePicker();
     this._emojiPickerOpen = true;
     this._emojiPickerQuery = "";
     this._emojiPickerResults = filterEmojiCandidates("",);

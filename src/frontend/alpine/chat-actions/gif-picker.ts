@@ -16,6 +16,7 @@
  */
 import { safeResponseJson, } from "../../../utils";
 import type { GifPickerState, GifResult, } from "../chat-types/gif-picker-state";
+import type { ScheduledState, } from "../chat-types/scheduled-state";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
 import { log as rootLog, } from "../logger";
@@ -30,7 +31,7 @@ const GIF_SEARCH_LIMIT = 12;
 /** Hard cap on downloaded GIF bytes before re-upload. */
 const MAX_GIF_BYTES = 8 * 1024 * 1024;
 
-type GifCtx = ChatState & GifPickerState;
+type GifCtx = ChatState & GifPickerState & ScheduledState;
 
 export const gifPicker: Partial<GifPickerState> & ThisType<GifCtx> = {
   _gifOpen: false,
@@ -43,6 +44,9 @@ export const gifPicker: Partial<GifPickerState> & ThisType<GifCtx> = {
    * @returns {void}
    */
   openGifPicker() {
+    // Mutually exclusive composer popovers: opening one closes the others.
+    this.closeEmojiPicker();
+    this.closeSchedulePicker();
     this._gifOpen = true;
     this._gifActiveIndex = 0;
   },
