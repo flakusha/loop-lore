@@ -7,10 +7,10 @@
  * Event-based progress calculation, milestone detection, reward
  * distribution, and the public processEvent / advanceProgress paths.
  */
-import type { QuestProgressEntry, QuestState, } from "./types";
+import { selectActiveQuests, } from "../shared/story-utils";
 import type { WorldEvent, } from "../types";
 import { applyProgress, calculateProgress, } from "./progress-steps";
-import { selectActiveQuests, } from "../shared/story-utils";
+import type { QuestProgressEntry, QuestState, } from "./types";
 
 /**
  * Get completion percentage for a quest

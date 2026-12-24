@@ -6,14 +6,14 @@
 // declared in loaders.d.ts but never implemented. Fields mirror the fields
 // serveCharacterEditForm renders; the PUT contract is ActorUpdateBody.
 import "./characters-edit-avatar-files";
+import { safeResponseJson, } from "../../utils";
 import { avatarFocusPosition, } from "../alpine/avatar-focus";
+import { jsonBody, } from "../alpine/json";
 import { createFocalLoader, makeExplicitRowFetcher, } from "../avatar-focal";
 import { feFetch, } from "../fe-fetch";
-import { jsonBody, } from "../alpine/json";
-import { readAlternateGreetings, } from "./characters-edit-alternate-greetings";
-import { safeResponseJson, } from "../../utils";
 import { showToast, t, } from "../ui";
 import { type ActorPinTosGuard, buildActorPin, createActorPinTosGuard, } from "./actor-pin";
+import { readAlternateGreetings, } from "./characters-edit-alternate-greetings";
 
 let actorPinTosGuard: ActorPinTosGuard | undefined;
 

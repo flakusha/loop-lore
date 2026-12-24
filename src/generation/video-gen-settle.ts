@@ -22,8 +22,7 @@ import {
   honkboxQueueDecision,
   isHonkboxFeatureEnabled,
 } from "../integrations/honkbox/capabilities";
-import {
-} from "../integrations/honkbox/endpoint";
+import {} from "../integrations/honkbox/endpoint";
 import { readEffectiveLlamaSwapConfig, } from "../llm/llama-swap-effective-config";
 import { releaseModelsForRender, } from "../llm/llama-swap-release";
 import { getChildLogger, } from "../logger";

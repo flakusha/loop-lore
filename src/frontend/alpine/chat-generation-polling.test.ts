@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, expect, mock, test, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import type { TranslationMap, } from "../i18n";
-import { chatGenerationPolling, } from "./chat-generation-polling";
+import { chatGenerationPolling, harnessPayload, } from "./chat-generation-polling";
 import { createLogger, } from "./logger";
 import type { ChatState, } from "./types";
 
@@ -98,3 +98,16 @@ describeOrSkip("checkGenerationStatus translated label", () => {
     expect(h.generationLabel,).toBe("Character is responding...",);
   });
 },);
+
+test("harnessPayload parses a JSON object frame body", () => {
+  expect(harnessPayload('{"status":"done","n":2}',),).toEqual({ status: "done", n: 2, },);
+  expect(harnessPayload("{}",),).toEqual({},);
+});
+
+test("harnessPayload yields an empty payload for malformed or non-object bodies", () => {
+  expect(harnessPayload("not json",),).toEqual({},);
+  expect(harnessPayload("",),).toEqual({},);
+  expect(harnessPayload("42",),).toEqual({},);
+  expect(harnessPayload("null",),).toEqual({},);
+  expect(harnessPayload('"text"',),).toEqual({},);
+});

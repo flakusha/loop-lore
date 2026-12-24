@@ -1,13 +1,13 @@
-import type { ChatState, } from "./types";
-import type { TranslationMap, } from "../i18n";
-import { SANITIZE_CONFIG, } from "./chat-utils/sanitize";
 import { afterAll, beforeAll, expect, mock, test, vi, } from "bun:test";
+import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
+import type { TranslationMap, } from "../i18n";
 import { chatActions, } from "./chat-actions";
 import { chatGenerationPolling, } from "./chat-generation-polling";
 import { chatGenerations, } from "./chat-generations";
 import { chatPendingMessage, } from "./chat-pending-message";
+import { SANITIZE_CONFIG, } from "./chat-utils/sanitize";
 import { createLogger, } from "./logger";
-import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
+import type { ChatState, } from "./types";
 
 describeOrSkip("chatActions utility functions", () => {
   describeOrSkip("formattedGenerationTime", () => {
@@ -1319,6 +1319,7 @@ describeOrSkip("renderStreamContainer", () => {
     expect(container.innerHTML,).not.toContain("onerror=",);
     expect(container.innerHTML,).not.toContain("javascript:",);
   });
+
   test("sanitizes full HTML (including status line) when DOMPurify is available", () => {
     const container = { innerHTML: "", replaceChildren: () => {}, };
     const seen: { html: string; config: unknown }[] = [];
