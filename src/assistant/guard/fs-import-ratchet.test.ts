@@ -131,6 +131,19 @@ const BASELINE = [
   // allowlist through the interceptor instead of resolving actual symlinks),
   // same deliberate interception-proof form as worktree-scope.ts above.
   "src/integrations/harness/repo-access/principal-scope.ts",
+  // Scoped-projects repo-access roots: worktree-root config reads resolve
+  // server-principal worktree paths (configured tree dir / registry), never
+  // a tool-param path — same unreachable-from-command-handler class as
+  // principal-scope above.
+  "src/integrations/harness/repo-access/worktree-roots.ts",
+  // Scoped-projects probe + registry: file I/O targets the server-resolved
+  // instance registry and worktree roots (routes/cron/self-announce/project-
+  // tools callers); the repo-access tier is principal-gated server-side,
+  // never steered by a tool param into arbitrary paths.
+  "src/projects/project-service.ts",
+  // Bounded disk-usage walk behind the scoped probe: stats server-resolved
+  // worktree roots only, called solely from project-service above.
+  "src/projects/worktree-disk.ts",
   // ACP fs-read bridge: its `open` must observe the REAL filesystem — the
   // bridge serves the agent's reads inside the profile's sandbox root, and
   // `open` sits in the interceptor's WRITE member list, so a policed call
