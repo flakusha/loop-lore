@@ -1137,7 +1137,7 @@ impl EguiApp {
             let image =
               egui::ColorImage::from_rgba_unmultiplied([pixels.width as usize, pixels.height as usize], &pixels.rgba);
             let handle = ctx.load_texture(
-              &format!("{BACKGROUND_THUMB_PREFIX}{background_id}:{asset_id}"),
+              format!("{BACKGROUND_THUMB_PREFIX}{background_id}:{asset_id}"),
               image,
               egui::TextureOptions::default(),
             );
