@@ -74,7 +74,7 @@ export function stationInstanceRoutes(opts: HandlerOpts, svc: StationsService, R
         const instances = await svc.listInstances(worldId, locationId,);
         return jsonResponse({ data: instances, },);
       }, {
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, },
         detail: { summary: "List station instances", tags: ["RPG", "Crafting",], },
       },)
       // ── Create station instance ─────────────────────────
@@ -109,7 +109,13 @@ export function stationInstanceRoutes(opts: HandlerOpts, svc: StationsService, R
         }
       }, {
         body: CreateStationInstanceBody,
-        response: { 201: SuccessResponse, 401: ErrorResponse, },
+        response: {
+          201: SuccessResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          500: ErrorResponse,
+        },
         detail: { summary: "Create station instance", tags: ["RPG", "Crafting",], },
       },)
       // ── Update station instance ─────────────────────────
@@ -128,7 +134,13 @@ export function stationInstanceRoutes(opts: HandlerOpts, svc: StationsService, R
         return jsonResponse(updated,);
       }, {
         body: UpdateStationInstanceBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: {
+          200: SuccessResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          500: ErrorResponse,
+        },
         detail: { summary: "Update station instance", tags: ["RPG", "Crafting",], },
       },)
       // ── Delete station instance ─────────────────────────
@@ -143,7 +155,7 @@ export function stationInstanceRoutes(opts: HandlerOpts, svc: StationsService, R
         await svc.deleteInstance(existing.worldId, id,);
         return jsonResponse({ deleted: true, },);
       }, {
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
         detail: { summary: "Delete station instance", tags: ["RPG", "Crafting",], },
       },)
   );

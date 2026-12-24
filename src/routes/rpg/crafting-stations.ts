@@ -73,7 +73,7 @@ export function craftingStationRoutes(opts: HandlerOpts, prefix = "/api",): Elys
         const stations = await svc.listStationDefs(worldId, type as never,);
         return jsonResponse({ data: stations, },);
       }, {
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, },
         detail: { summary: "List station definitions", tags: ["RPG", "Crafting",], },
       },)
       // ── Create station definition ───────────────────────
@@ -116,7 +116,13 @@ export function craftingStationRoutes(opts: HandlerOpts, prefix = "/api",): Elys
         }
       }, {
         body: CreateStationDefBody,
-        response: { 201: SuccessResponse, 401: ErrorResponse, },
+        response: {
+          201: SuccessResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          500: ErrorResponse,
+        },
         detail: { summary: "Create station definition", tags: ["RPG", "Crafting",], },
       },)
       // ── Get station definition ──────────────────────────
@@ -128,7 +134,7 @@ export function craftingStationRoutes(opts: HandlerOpts, prefix = "/api",): Elys
         if (!station) { return jsonError("Station not found", HttpStatus.NotFound,); }
         return jsonResponse(station,);
       }, {
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
         detail: { summary: "Get station definition", tags: ["RPG", "Crafting",], },
       },)
       // ── Update station definition ───────────────────────
@@ -147,7 +153,13 @@ export function craftingStationRoutes(opts: HandlerOpts, prefix = "/api",): Elys
         return jsonResponse(updated,);
       }, {
         body: UpdateStationDefBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: {
+          200: SuccessResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          500: ErrorResponse,
+        },
         detail: { summary: "Update station definition", tags: ["RPG", "Crafting",], },
       },)
       // ── Delete station definition ───────────────────────
@@ -162,7 +174,7 @@ export function craftingStationRoutes(opts: HandlerOpts, prefix = "/api",): Elys
         await svc.deleteStationDef(id,);
         return jsonResponse({ deleted: true, },);
       }, {
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
         detail: { summary: "Delete station definition", tags: ["RPG", "Crafting",], },
       },)
       // ── Station instances (sibling sub-plugin) ─────────

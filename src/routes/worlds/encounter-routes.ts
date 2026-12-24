@@ -150,7 +150,7 @@ export function encounterRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         body: CreateTemplateBody,
         ...routeSpec({
-          response: { 201: t.Object({ data: t.Any(), },), },
+          response: { 201: t.Object({ data: t.Any(), },), 403: ErrorResponse, },
           summary: "Create an encounter template",
           description: "Add a world-scoped template to this world's roll pool.",
           tags: ["Worlds",],
