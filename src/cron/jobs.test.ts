@@ -551,6 +551,7 @@ describe("federation jobs", () => {
         retried: number;
         dead: number;
       };
+
       expect(drained.checked,).toBe(0,);
       expect(drained.delivered,).toBe(0,);
       const reconcile = await scheduler.runOnce("federation.storage-reconcile",) as {
@@ -558,6 +559,7 @@ describe("federation jobs", () => {
         vanished: number;
         orphans: number;
       };
+
       expect(reconcile.status,).toBe("in-sync",);
       expect(reconcile.vanished,).toBe(0,);
       expect(reconcile.orphans,).toBe(0,);
