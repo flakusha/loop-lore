@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 280
 
 /**
- * Phase-0 remote-media config (env-gated spikes only).
+ * Remote-media config (env-gated; Phase-0 spikes + Phase-1 TURN/integration knobs).
  *
- * Deliberately NOT the Phase-1 `remoteMedia.*` schema section: no config
- * class, no route wiring. Following the telemetry-config convention, invalid
- * values fail closed (`enabled=false`) and are reported in `issues` instead
- * of throwing at boot. `issues` never contains secret values.
+ * Deliberately NOT the `remoteMedia.*` schema section: no config class, no
+ * route wiring. Following the telemetry-config convention, invalid values
+ * fail closed (`enabled=false`) and are reported in `issues` instead of
+ * throwing at boot. `issues` never contains secret values.
  */
 export type RemoteMediaProvider = "none" | "mesh" | "livekit";
+export type RemoteMediaTurnMode = "static" | "ephemeral-coturn";
+export type RemoteMediaRecording = "off" | "consented";
 
 export interface RemoteMediaConfig {
   enabled: boolean;
@@ -19,9 +22,16 @@ export interface RemoteMediaConfig {
   turnUsername?: string;
   /** From env only; never log — use {@link redactedRemoteMediaConfig}. */
   turnCredential?: string;
+  turnMode: RemoteMediaTurnMode;
+  /** Ephemeral-turn HMAC secret, from env only; never log. */
+  turnSecret?: string;
+  turnTtlSec: number;
   maxParticipants: number;
-  /** Phase 0 accepts only "off"; anything else fails closed. */
-  recording: "off";
+  recording: RemoteMediaRecording;
+  consentAllParty: boolean;
+  mediamtxWhipBase?: string;
+  mediamtxWhepBase?: string;
+  federationAllowRemotePublishers: boolean;
   /** Validation problems (secret-free); non-empty implies `enabled=false`. */
   issues: string[];
 }
@@ -36,6 +46,9 @@ const DEFAULT_MAX_PARTICIPANTS = 8;
 const MIN_MAX_PARTICIPANTS = 2;
 const MAX_MAX_PARTICIPANTS = 100;
 const DEFAULT_STUN_URL = "stun:stun.cloudflare.com:3478";
+const DEFAULT_TURN_TTL_SEC = 3600;
+const MIN_TURN_TTL_SEC = 60;
+const MAX_TURN_TTL_SEC = 172800;
 const TURN_URL_RE = /^(stuns?|turns?):/i;
 
 export const remoteMediaEnvKeys = {
@@ -44,9 +57,59 @@ export const remoteMediaEnvKeys = {
   turnUrls: "REMOTE_MEDIA_TURN_URLS",
   turnUsername: "REMOTE_MEDIA_TURN_USERNAME",
   turnCredential: "REMOTE_MEDIA_TURN_CREDENTIAL",
+  turnMode: "REMOTE_MEDIA_TURN_MODE",
+  turnSecret: "REMOTE_MEDIA_TURN_SECRET",
+  turnTtlSec: "REMOTE_MEDIA_TURN_TTL_SEC",
   maxParticipants: "REMOTE_MEDIA_MAX_PARTICIPANTS",
   recording: "REMOTE_MEDIA_RECORDING",
+  consentAllParty: "REMOTE_MEDIA_CONSENT_REQUIRE_ALL_PARTY",
+  mediamtxWhipBase: "REMOTE_MEDIA_MEDIAMTX_WHIP_BASE",
+  mediamtxWhepBase: "REMOTE_MEDIA_MEDIAMTX_WHEP_BASE",
+  federationAllowRemotePublishers: "REMOTE_MEDIA_FEDERATION_ALLOW_REMOTE_PUBLISHERS",
 } as const;
+
+function parseBoolFlag(
+  raw: string | undefined,
+  defaultValue: boolean,
+  key: string,
+  issues: string[],
+): boolean {
+  const value = raw?.trim().toLowerCase();
+  if (value === undefined || value === "") { return defaultValue; }
+  if (value === "1" || value === "true") { return true; }
+  if (value === "0" || value === "false") { return false; }
+  issues.push(`${key} must be 1/true or 0/false`,);
+  return defaultValue;
+}
+
+function parseMediamtxBase(
+  raw: string | undefined,
+  key: string,
+  issues: string[],
+): string | undefined {
+  const value = raw?.trim();
+  if (value === undefined || value === "") { return undefined; }
+  let url: URL;
+  try {
+    url = new URL(value,);
+  } catch {
+    issues.push(`${key} must be a valid http(s) URL`,);
+    return undefined;
+  }
+
+  if (
+    (url.protocol !== "http:" && url.protocol !== "https:") ||
+    url.username !== "" ||
+    url.password !== "" ||
+    url.search !== "" ||
+    url.hash !== ""
+  ) {
+    issues.push(`${key} must be an http(s) URL without credentials, query, or fragment`,);
+    return undefined;
+  }
+
+  return value;
+}
 
 /**
  * Parse remote-media config from an explicit env map (parallel-safe: never
@@ -77,9 +140,12 @@ export function parseRemoteMediaConfig(
     }
   }
 
+  let recording: RemoteMediaRecording = "off";
   const recordingRaw = env[remoteMediaEnvKeys.recording]?.trim().toLowerCase();
-  if (recordingRaw !== undefined && recordingRaw !== "" && recordingRaw !== "off") {
-    issues.push(`${remoteMediaEnvKeys.recording} only accepts "off" in Phase 0`,);
+  if (recordingRaw === "consented") {
+    recording = "consented";
+  } else if (recordingRaw !== undefined && recordingRaw !== "" && recordingRaw !== "off") {
+    issues.push(`${remoteMediaEnvKeys.recording} must be one of: off, consented`,);
   }
 
   let maxParticipants = DEFAULT_MAX_PARTICIPANTS;
@@ -120,6 +186,64 @@ export function parseRemoteMediaConfig(
     );
   }
 
+  let turnMode: RemoteMediaTurnMode = "static";
+  const turnModeRaw = env[remoteMediaEnvKeys.turnMode]?.trim().toLowerCase();
+  if (turnModeRaw !== undefined && turnModeRaw !== "") {
+    if (turnModeRaw === "static" || turnModeRaw === "ephemeral-coturn") {
+      turnMode = turnModeRaw;
+    } else {
+      issues.push(`${remoteMediaEnvKeys.turnMode} must be one of: static, ephemeral-coturn`,);
+    }
+  }
+
+  const turnSecret = env[remoteMediaEnvKeys.turnSecret]?.trim() || undefined;
+  if (turnMode === "ephemeral-coturn" && enabled && turnSecret === undefined) {
+    issues.push(
+      `${remoteMediaEnvKeys.turnSecret} is required when ${remoteMediaEnvKeys.turnMode} is ephemeral-coturn`,
+    );
+  }
+
+  let turnTtlSec = DEFAULT_TURN_TTL_SEC;
+  const ttlRaw = env[remoteMediaEnvKeys.turnTtlSec]?.trim();
+  if (ttlRaw !== undefined && ttlRaw !== "") {
+    const parsed = Number(ttlRaw,);
+    if (
+      Number.isInteger(parsed,) && parsed >= MIN_TURN_TTL_SEC && parsed <= MAX_TURN_TTL_SEC
+    ) {
+      turnTtlSec = parsed;
+    } else {
+      issues.push(
+        `${remoteMediaEnvKeys.turnTtlSec} must be an integer between ${MIN_TURN_TTL_SEC} and ${MAX_TURN_TTL_SEC}`,
+      );
+    }
+  }
+
+  const consentAllParty = parseBoolFlag(
+    env[remoteMediaEnvKeys.consentAllParty],
+    true,
+    remoteMediaEnvKeys.consentAllParty,
+    issues,
+  );
+
+  const federationAllowRemotePublishers = parseBoolFlag(
+    env[remoteMediaEnvKeys.federationAllowRemotePublishers],
+    false,
+    remoteMediaEnvKeys.federationAllowRemotePublishers,
+    issues,
+  );
+
+  const mediamtxWhipBase = parseMediamtxBase(
+    env[remoteMediaEnvKeys.mediamtxWhipBase],
+    remoteMediaEnvKeys.mediamtxWhipBase,
+    issues,
+  );
+
+  const mediamtxWhepBase = parseMediamtxBase(
+    env[remoteMediaEnvKeys.mediamtxWhepBase],
+    remoteMediaEnvKeys.mediamtxWhepBase,
+    issues,
+  );
+
   if (enabled && provider === "none") {
     issues.push(`${remoteMediaEnvKeys.enabled} requires a provider other than "none"`,);
   }
@@ -130,8 +254,15 @@ export function parseRemoteMediaConfig(
     turnUrls,
     turnUsername,
     turnCredential,
+    turnMode,
+    turnSecret,
+    turnTtlSec,
     maxParticipants,
-    recording: "off",
+    recording,
+    consentAllParty,
+    mediamtxWhipBase,
+    mediamtxWhepBase,
+    federationAllowRemotePublishers,
     issues,
   };
 }
@@ -146,9 +277,13 @@ export function loadRemoteMediaConfig(
 /**
  * Derive RTCIceServer-shaped entries. Empty when disabled. STUN comes from an
  * explicit `stun:` URL, else the host part of the first TURN URL, else the
- * default Cloudflare STUN. Credentials are attached only when both are set.
+ * default Cloudflare STUN. Credentials are attached only when both are set;
+ * `creds` (e.g. ephemeral coturn credentials) override the static env ones.
  */
-export function toIceServers(config: RemoteMediaConfig,): IceServer[] {
+export function toIceServers(
+  config: RemoteMediaConfig,
+  creds?: { username: string; credential: string },
+): IceServer[] {
   if (!config.enabled) { return []; }
 
   const stunUrls = config.turnUrls.filter((u,) => /^stuns?:/i.test(u,));
@@ -165,9 +300,11 @@ export function toIceServers(config: RemoteMediaConfig,): IceServer[] {
   const servers: IceServer[] = [{ urls: stunUrls, },];
   if (turnUrls.length > 0) {
     const turnServer: IceServer = { urls: turnUrls, };
-    if (config.turnUsername !== undefined && config.turnCredential !== undefined) {
-      turnServer.username = config.turnUsername;
-      turnServer.credential = config.turnCredential;
+    const username = creds?.username ?? config.turnUsername;
+    const credential = creds?.credential ?? config.turnCredential;
+    if (username !== undefined && credential !== undefined) {
+      turnServer.username = username;
+      turnServer.credential = credential;
     }
 
     servers.push(turnServer,);
@@ -184,5 +321,6 @@ export function redactedRemoteMediaConfig(config: RemoteMediaConfig,): RemoteMed
     issues: [...config.issues,],
     turnUsername: config.turnUsername === undefined ? undefined : "[redacted]",
     turnCredential: config.turnCredential === undefined ? undefined : "[redacted]",
+    turnSecret: config.turnSecret === undefined ? undefined : "[redacted]",
   };
 }
