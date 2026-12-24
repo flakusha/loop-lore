@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * 071_instance_projects_credential_id — bind enrolment rows to the
+ * 072_instance_projects_credential_id — bind enrolment rows to the
  * enroling credential (D-5 hardening).
  *
  * `credential_id` is the `agent_tokens`/`integration_tokens` row id of the

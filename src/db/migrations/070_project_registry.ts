@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * 069_project_registry — project/worktree registry cache (P1 scoped projects).
+ * 070_project_registry — project/worktree registry cache (P1 scoped projects).
  * CACHE, never source of truth: live `git worktree list --porcelain` outranks
  * these rows. Rows carry `probed_at` so stale entries render as last-seen.
  */

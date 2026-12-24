@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * 070_instance_projects — instance enrolment registry (D-5).
+ * 071_instance_projects — instance enrolment registry (D-5).
  * One row per (instance, project) enrolment: `caps` is a JSON string array,
  * `last_heartbeat_at` the last announce/heartbeat ISO stamp. Staleness is
  * computed at read time from the heartbeat age; rows are never swept.
