@@ -7,7 +7,7 @@ import type { TranslatorFn, } from "../../i18n/types";
 import { canAccessNsfw, getActorContentRating, isNsfwRating, } from "../../middleware/nsfw-gate";
 import { can, } from "../../users/permissions";
 import { jsonParseOr, } from "../../utils";
-import { ChatCreateBody, } from "../../validation/schemas";
+import { ChatCreateBody, ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import {
   badRequestResponse as badRequest,
   forbiddenResponse as forbidden,
@@ -209,7 +209,16 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonCreated({ id: newChatId, },);
         },
-        { body: ChatCreateBody, },
+        {
+          body: ChatCreateBody,
+          response: {
+            201: SuccessResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+          },
+        },
       )
   );
 }

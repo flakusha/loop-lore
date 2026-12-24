@@ -32,6 +32,8 @@ import {
   BranchMergeInitiateBody,
   BranchMergeParams,
   BranchMergePreviewBody,
+  ErrorResponse,
+  SuccessResponse,
 } from "../../validation/schemas";
 import {
   HttpStatus,
@@ -96,21 +98,57 @@ export function branchMergeRoutes(opts: HandlerOpts, prefix = "/api",) {
     .post(`${prefix}/chats/:id/branch-merges`, handleInitiate(database, config,), {
       params: ChatIdParams.params,
       body: BranchMergeInitiateBody,
+      response: {
+        201: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        409: ErrorResponse,
+        502: ErrorResponse,
+      },
       detail: { summary: "Initiate a conversation content merge", tags: ["Chats",], },
     },)
     .post(`${prefix}/chats/:id/branch-merges/:mergeId/preview`, handlePreview(database, config,), {
       params: BranchMergeParams,
       body: BranchMergePreviewBody,
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        409: ErrorResponse,
+        502: ErrorResponse,
+      },
       detail: { summary: "Build a merge preview", tags: ["Chats",], },
     },)
     .post(`${prefix}/chats/:id/branch-merges/:mergeId/confirm`, handleConfirm(database, config,), {
       params: BranchMergeParams,
       body: BranchMergeConfirmBody,
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        409: ErrorResponse,
+        502: ErrorResponse,
+      },
       detail: { summary: "Confirm a merge and materialise the result", tags: ["Chats",], },
     },)
     .post(`${prefix}/chats/:id/branch-merges/:mergeId/continue`, handleContinue(database, config,), {
       params: BranchMergeParams,
       body: BranchMergeContinueBody,
+      response: {
+        201: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        409: ErrorResponse,
+        502: ErrorResponse,
+      },
       detail: { summary: "Continue from a confirmed merge", tags: ["Chats",], },
     },);
 }

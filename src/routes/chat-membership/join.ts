@@ -9,6 +9,7 @@ import { ChatParticipantRole, ChatVisibility, } from "../../db/enums";
 import { WorldVisibility, } from "../../db/enums-story";
 import type { DB, } from "../../db/schema";
 import { can, } from "../../users/permissions";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { forbiddenResponse as forbidden, jsonCreated, jsonError, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { log, } from "./log";
@@ -227,6 +228,12 @@ export function joinRoutes(opts: HandlerOpts, prefix = "/api",) {
         },
         {
           params: t.Object({ id: t.String({ format: "uuid", },), },),
+          response: {
+            201: SuccessResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+          },
         },
       )
   );

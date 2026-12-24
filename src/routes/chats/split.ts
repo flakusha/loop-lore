@@ -8,6 +8,7 @@ import { type Context, Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import { reuniteChats, splitParty, } from "../../chat/service";
 import type { DB, } from "../../db/schema";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import {
   HttpStatus,
   jsonCreated,
@@ -48,12 +49,32 @@ export function partySplitRoutes(opts: HandlerOpts, prefix = "/api",) {
       .post(
         `${prefix}/chats/:id/split`,
         handleSplit(database,),
-        { params: ChatIdParams.params, body: splitBody, },
+        {
+          params: ChatIdParams.params,
+          body: splitBody,
+          response: {
+            201: SuccessResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+          },
+        },
       )
       .post(
         `${prefix}/chats/:id/reunite`,
         handleReunite(database,),
-        { params: ChatIdParams.params, body: reuniteBody, },
+        {
+          params: ChatIdParams.params,
+          body: reuniteBody,
+          response: {
+            200: SuccessResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+          },
+        },
       )
   );
 }
