@@ -6,7 +6,7 @@
 **Status:** Done
 **Priority:** High
 **Effort:** Small
-**Epic:** epic-telemetry
+**Epic:** epic-logging
 **Caveats:** security, partial failure, stale state, observability
 
 **Context:**

@@ -6,7 +6,7 @@
 **Status:** Not Started
 **Priority:** Medium
 **Effort:** Medium
-**Epic:** epic-frontend
+**Epic:** epic-frontend-settings
 **Caveats:** accessibility, partial failure, stale state, localization, observability
 
 **Context:**
