@@ -36,6 +36,8 @@ const BASE: EditFormValues = {
   voiceSampleFilename: null,
   actorPinProvider: "pin-prov",
   actorPinModel: "pin-model",
+  rigManifestAssetId: "",
+  rigManifestName: "",
 };
 
 describe("views/character-edit-form", () => {
