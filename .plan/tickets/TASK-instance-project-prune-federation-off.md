@@ -1,0 +1,24 @@
+<!-- SPDX-License-Identifier: Apache-2.0-->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors-->
+
+# TASK: Instance project prune federation off
+
+**Status:** Not Started
+**Priority:** Medium
+**Effort:** Small
+**Epic:** epic-scoped-projects-project-worktree-ecosystem
+**Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
+
+**Summary:**
+
+Land the ungated local cron prune variant for instance projects (prune runs even with federation off), canonical commit `c0d57b445` on the unlanded `gapclosing-1224` stack.
+
+**Context:**
+
+Filed by the 2026-12-24 plan reconciliation (Cluster P, A3; plan D-d). The gossip-piggyback prune `e6d242542` IS on dev but does NOT close this ticket - only the ungated cron variant (`c0d57b445`, currently only on `gapclosing-1224`) satisfies it. Implementation waits for gapclosing to land first (landing tracker A13 flips this ticket with SHAs). Git issue `8f847c7`.
+
+**Acceptance Criteria:**
+
+- [ ] Ungated cron prune variant landed on dev (canonical `c0d57b445` or verified equivalent), prunes with federation off
+- [ ] Tests cover prune firing with federation disabled and enabled
+- [ ] Ticket flipped with landing SHA by the gapclosing actualization tracker; `e6d242542` never cited as closing evidence
