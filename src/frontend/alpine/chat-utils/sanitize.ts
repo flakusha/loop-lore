@@ -32,6 +32,8 @@ export const SANITIZE_CONFIG = {
     "tbody",
     "td",
     "th",
+    "tfoot",
+    "caption",
     "tr",
     "hr",
     "img",
