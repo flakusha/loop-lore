@@ -244,6 +244,7 @@ describe("chatBackgroundsRoutes", () => {
     await insertWorlds(db, userId, "Tierless World", {},);
     const otherWorldId =
       (await db.selectFrom("worlds",).select("id",).where("name", "=", "Tierless World",).executeTakeFirst())!.id;
+
     const lone = uid();
     await insertLocationById(db, otherWorldId, "Lone", lone,);
     await insertBg(db, "Everywhere", { priority: 1, },);
