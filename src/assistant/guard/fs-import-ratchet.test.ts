@@ -140,9 +140,13 @@ const BASELINE = [
   // instance registry and worktree roots (routes/cron/self-announce/project-
   // tools callers); the repo-access tier is principal-gated server-side,
   // never steered by a tool param into arbitrary paths.
-  "src/projects/project-service.ts",
+  // Split shards of the scoped-projects probe (moved from project-service
+  // above): project-identity mints/reads the registry id file, project-sync
+  // walks worktree roots; same callers, same gating as the original entry.
+  "src/projects/project-identity.ts",
+  "src/projects/project-sync.ts",
   // Bounded disk-usage walk behind the scoped probe: stats server-resolved
-  // worktree roots only, called solely from project-service above.
+  // worktree roots only, called solely from the project shards above.
   "src/projects/worktree-disk.ts",
   // ACP fs-read bridge: its `open` must observe the REAL filesystem — the
   // bridge serves the agent's reads inside the profile's sandbox root, and
