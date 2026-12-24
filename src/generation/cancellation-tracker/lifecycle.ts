@@ -310,6 +310,7 @@ export async function failGeneration({ attemptId, error, db, }: FailGenerationOp
         attemptId,
         originalError: error.message,
       },);
+
       return;
     }
   } catch (dbError: unknown) {

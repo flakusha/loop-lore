@@ -360,6 +360,7 @@ describe("selectOpenWebUiActivePath — total timestamp ordering", () => {
       { id: "b", parentId: null, timestamp: undefined, },
       { id: "a", parentId: null, timestamp: undefined, },
     ], null,);
+
     expect(flat.ids,).toEqual(["a", "b",],);
 
     const tree = selectOpenWebUiActivePath([
@@ -367,6 +368,7 @@ describe("selectOpenWebUiActivePath — total timestamp ordering", () => {
       { id: "b", parentId: "r", timestamp: undefined, },
       { id: "a", parentId: "r", timestamp: undefined, },
     ], null,);
+
     expect(tree.ids,).toEqual(["r", "a",],);
   });
 });

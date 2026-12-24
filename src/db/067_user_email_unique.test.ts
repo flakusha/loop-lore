@@ -47,6 +47,7 @@ describe("067_user_email_unique", () => {
   test("earliest duplicate keeps the email, later rows are NULLed", async () => {
     const { rows, } = await sql<{ id: string; email: string | null }>`SELECT id, email FROM users ORDER BY rowid`
       .execute(db,);
+
     expect(rows,).toEqual([
       { id: "u-first", email: "dup@example.com", },
       { id: "u-second", email: null, },
@@ -66,6 +67,7 @@ describe("067_user_email_unique", () => {
   test("multiple NULL emails remain allowed", async () => {
     await sql`INSERT INTO users (id, username, display_name, email) VALUES (${"u-null-c"}, ${"nullc"}, ${"Null C"}, ${null})`
       .execute(db,);
+
     const { rows, } = await sql<{ n: number }>`SELECT COUNT(*) AS n FROM users WHERE email IS NULL`.execute(db,);
     expect(rows[0]?.n,).toBe(4,);
   });

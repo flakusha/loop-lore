@@ -253,9 +253,17 @@ export async function readNsfwRankings(
   limit = 50,
   now: Date = new Date(),
 ): Promise<NsfwRankingView[]> {
-  const groups = await Promise.all(
+  const settled = await Promise.allSettled(
     NSFW_METRICS.map((metric,) => latestRankings(db, { scope: "instance", metric, },)),
   );
+
+  const groups = settled.map((result,) => {
+    if (result.status === "rejected") {
+      throw result.reason;
+    }
+
+    return result.value;
+  },);
 
   return groups
     .flat()
