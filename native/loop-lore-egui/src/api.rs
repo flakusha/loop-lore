@@ -742,6 +742,7 @@ pub fn parse_chat_background(raw: &str) -> Result<Option<ChatBackground>, String
     created_at,
   }))
 }
+
 #[cfg(test)]
 mod tests {
   use super::*;

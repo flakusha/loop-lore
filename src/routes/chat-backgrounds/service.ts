@@ -181,6 +181,18 @@ export async function resolveChatBackground(
   return { ...match, resolved_from, };
 }
 
+/**
+ * Auto-sync a chat's background after its location changes.
+ *
+ * Resolution (`resolveChatBackground`): highest-priority location match wins,
+ * then the world default (`world_id` matching the location's world,
+ * `location_id IS NULL`), then another location in the same world, then the
+ * global scope (`location_id` and `world_id` both NULL), then any row. The
+ * winning row replaces the chat's assignment (see `setChatBackground`).
+ * @param database
+ * @param chatId
+ * @param locationId
+ */
 export async function autoSyncChatBackground(
   database: Kysely<DB>,
   chatId: string,

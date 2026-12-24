@@ -113,7 +113,7 @@ interface BackgroundCondition {
 - [ ] Implement background image serving (optimized, WebP/AVIF)
 - [x] Add background selector in chat settings
 - [ ] Add background preview in character editor
-- [ ] Implement fallback chain (location → world → default)
+- [x] Implement fallback chain (location → world → default)
 
 ### Phase 3: Parallax System
 
@@ -190,7 +190,7 @@ Med–High — multiple rendering modes, performance concerns, location system i
 - `src/db/migrations/005_chat.ts`, `src/db/schema-core.ts` — `chat_backgrounds` and `chat_background_assignments` tables.
 - `src/routes/chat-backgrounds/catalog.ts` — catalog list/create endpoints (`GET/POST /api/backgrounds`).
 - `src/routes/chat-backgrounds/assignment.ts` — per-chat background assignment (`GET/POST/DELETE /api/chats/:id/background`).
-- `src/routes/chat-backgrounds/service.ts` — fallback resolution (`resolveFallbackBackground`), `getChatBackground` (`resolved_from: "assignment" | "location" | "global"`), and `autoSyncChatBackground` (applies the global fallback to unassigned chats while preserving existing assignments).
+- `src/routes/chat-backgrounds/service.ts` — fallback resolution (`resolveChatBackground`: location → world default (`world_id`, migration 069) → same-world location → global → any-row catch-all), `getChatBackground` (`resolved_from: "location" | "world" | "global"` by row scope), and `autoSyncChatBackground` (writes the resolved row as the chat assignment).
 - `src/routes/chats/extras.ts` — `writeChatLocation` calls `autoSyncChatBackground` on location change.
 - `src/routes/chat-backgrounds.test.ts` — route and fallback tests.
 - `src/frontend/alpine/chat-backgrounds.ts` — background state, API wiring, preload + 200ms crossfade via `swapBackground`, reduced-motion instant swap.
@@ -204,7 +204,7 @@ Med–High — multiple rendering modes, performance concerns, location system i
 
 ## Known gaps / not implemented
 
-- World-tier fallback: `chat_backgrounds` has no `world` column (`src/db/schema-core.ts:1088-1097`); resolution is location → global default only.
+- World-tier fallback is implemented as a superset of the landed gaps scheme: location → world default (`chat_backgrounds.world_id`, migration 069) → same-world location scan → global (`location_id`/`world_id` NULL) → any-row catch-all.
 - `chat_background_assignments.conditions`: the table stores only `(id, chat_id, background_id, created_at)`; conditional backgrounds are not implemented.
 - Catalog CRUD: only `GET`/`POST /api/backgrounds` exist; `PUT`/`DELETE` are not implemented.
 - Default background seeds (forest, castle, city, space, underwater): no seed data exists.
