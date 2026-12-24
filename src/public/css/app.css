@@ -756,6 +756,12 @@ body {
   animation: messageIn 0.2s ease-out;
 }
 
+/* Let the flex child shrink below its content min-content so a wide chat
+   table scrolls inside its own table box instead of overflowing the message. */
+.message-content {
+  min-width: 0;
+}
+
 @keyframes messageIn {
   from {
     opacity: 0;
@@ -835,6 +841,7 @@ body {
 
 .system-message .content {
   flex: 0 1 auto;
+  min-width: 0;
   font-size: 14px;
   line-height: 1.6;
 }
@@ -869,6 +876,10 @@ body {
   border: 1px solid var(--border-default);
   text-align: left;
   vertical-align: top;
+
+  /* Long unbreakable cell text (URLs, ids, code) wraps inside the cell
+     rather than widening the table or being clipped by the card row. */
+  overflow-wrap: anywhere;
 }
 
 .message-content table th,
