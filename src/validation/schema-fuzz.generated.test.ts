@@ -2574,6 +2574,12 @@ describe("OptionalNullableString [routes/chat-sections/types]", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_chatSections_types.OptionalNullableString,));
 });
 
+describe("OptionalRollBody", () => {
+  test("accepts generated values", async () => checkAllValid(routes_rpg_xpLootSchemas.OptionalRollBody,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_xpLootSchemas.OptionalRollBody,));
+});
+
 describe("OutfitGenerateBody", () => {
   test("accepts generated values", async () => checkAllValid(validation_wardrobe.OutfitGenerateBody,));
 
@@ -2911,6 +2917,12 @@ describe("ReviewDecisionBody", () => {
   test("accepts generated values", async () => checkAllValid(validation_actors.ReviewDecisionBody,));
 
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_actors.ReviewDecisionBody,));
+});
+
+describe("RollBody", () => {
+  test("accepts generated values", async () => checkAllValid(routes_rpg_xpLootSchemas.RollBody,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_xpLootSchemas.RollBody,));
 });
 
 describe("runIdParams", () => {
@@ -3589,4 +3601,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 559 schemas discovered across 680 module(s).
+// 561 schemas discovered across 681 module(s).
