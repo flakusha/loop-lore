@@ -1,6 +1,6 @@
 import { describe, expect, test, } from "bun:test";
 import { uiSettingDefaults, } from "../../../../packages/core/src/config/sections/user-settings";
-import { chatPreferencePayload, writeChatPreferenceLocals, } from "./chat";
+import { chat, chatPreferencePayload, writeChatPreferenceLocals, } from "./chat";
 
 const FLAGS = {
   enterToSend: false,
@@ -98,6 +98,29 @@ describe("chat preference sharing", () => {
       expect(chatPreferencePayload({ ...FLAGS, tablesAsCards: false, },).tablesAsCards,).toBe(
         false,
       );
+    } finally {
+      restore();
+    }
+  });
+
+  test("saveChat persists the tables-as-cards flag through the settings composition", async () => {
+    const written = new Map<string, string>();
+    const restore = mockLocalStorage(written,);
+    try {
+      let saved: Record<string, unknown> | undefined;
+      const api = Object.assign(chat(), {
+        ...FLAGS,
+        tablesAsCards: true,
+        localInferenceOptIn: false,
+        persistSettings: async (payload: Record<string, unknown>,) => {
+          saved = payload;
+        },
+      },);
+
+      await api.saveChat?.();
+      expect(written.get("chat-tables-as-cards",),).toBe("1",);
+      expect(saved?.tablesAsCards,).toBe(true,);
+      expect(saved?.detailLevel,).toBe("Basic",);
     } finally {
       restore();
     }
