@@ -18,9 +18,13 @@ import {
 import type { DB, } from "../db/schema";
 import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
 import {
+  enrolInstanceProject,
+  GOSSIP_INSTANCE_PROJECTS_MAX_ENTRIES,
+  ingestGossipInstanceProjects,
   INSTANCE_PROJECT_STALE_MS,
   instanceIdError,
   listInstanceProjects,
+  listOwnInstanceProjectsForGossip,
   revokeInstanceProject,
 } from "./project-service";
 import {
@@ -212,5 +216,122 @@ describe("instanceIdFor derivation", () => {
     setAdvertisedBind({ httpPort: 4010, },);
     expect(instanceIdFor({ host: "127.0.0.1", port: 3000, },),).toBe("127.0.0.1:4010",);
     expect(instanceIdError(instanceIdFor({ host: "127.0.0.1", port: 3000, },),),).toBeNull();
+  });
+});
+
+describe("gossip instance_projects transport", () => {
+  const sender = "peer-inst:9";
+
+  test("sender collects only own rows, bounded by the gossip cap", async () => {
+    await seedProject("prj-a",);
+    await seedProject("prj-b",);
+    await announceInstanceProjects(db, { instanceId: sender, caps: ["chat",], },);
+    await announceInstanceProjects(db, { instanceId: "other:1", caps: ["rag",], },);
+
+    const own = await listOwnInstanceProjectsForGossip(db, sender,);
+    expect(own.map((row,) => row.projectId),).toEqual(["prj-a", "prj-b",],);
+    expect(own[0]?.caps,).toEqual(["chat",],);
+    expect(GOSSIP_INSTANCE_PROJECTS_MAX_ENTRIES,).toBe(64,);
+    const nobody = await listOwnInstanceProjectsForGossip(db, "nobody:1",);
+    expect(nobody,).toEqual([],);
+  });
+
+  test("valid gossip enrolment stored credential-NULL; receipt stamp drives staleness", async () => {
+    await seedProject("prj-a",);
+    const entry = { instanceId: sender, projectId: "prj-a", caps: ["rag",], };
+    const backdated = Date.now() - 600_000;
+    const stale = await ingestGossipInstanceProjects(db, sender, [entry,], { now: () => backdated, },);
+    expect(stale,).toEqual({ stored: 1, dropped: 0, },);
+    expect((await listInstanceProjects(db, "prj-a",))[0]?.stale,).toBe(true,);
+    const raw = await db
+      .selectFrom("instance_projects",)
+      .select("credential_id",)
+      .where("instance_id", "=", sender,)
+      .where("project_id", "=", "prj-a",)
+      .executeTakeFirst();
+
+    expect(raw?.credential_id,).toBeNull();
+
+    const fresh = await ingestGossipInstanceProjects(db, sender, [{ ...entry, caps: ["chat",], },],);
+    expect(fresh,).toEqual({ stored: 1, dropped: 0, },);
+    const listed = await listInstanceProjects(db, "prj-a",);
+    expect(listed[0]?.stale,).toBe(false,);
+    expect(listed[0]?.caps,).toEqual(["chat",],);
+  });
+
+  test("forged instanceId entries dropped and never stored; invalid sender drops the batch", async () => {
+    await seedProject("prj-a",);
+    const result = await ingestGossipInstanceProjects(db, sender, [
+      { instanceId: "victim:1", projectId: "prj-a", caps: ["rag",], },
+      { instanceId: sender, projectId: "prj-a", caps: ["chat",], },
+    ],);
+
+    expect(result,).toEqual({ stored: 1, dropped: 1, },);
+    const listed = await listInstanceProjects(db, "prj-a",);
+    expect(listed.map((row,) => row.instanceId),).toEqual([sender,],);
+
+    const badSender = await ingestGossipInstanceProjects(db, null, [
+      { instanceId: sender, projectId: "prj-a", caps: [], },
+    ],);
+
+    expect(badSender,).toEqual({ stored: 0, dropped: 1, },);
+  });
+
+  test("gossip refresh preserves credential binding on an existing row (raw-row assert)", async () => {
+    await seedProject("prj-a",);
+    await enrolInstanceProject(db, {
+      instanceId: sender,
+      projectId: "prj-a",
+      caps: ["chat",],
+      caller: { credentialId: "cred-a", },
+    },);
+
+    const result = await ingestGossipInstanceProjects(db, sender, [
+      { instanceId: sender, projectId: "prj-a", caps: ["rag",], },
+    ],);
+
+    expect(result,).toEqual({ stored: 1, dropped: 0, },);
+    const raw = await db
+      .selectFrom("instance_projects",)
+      .selectAll()
+      .where("instance_id", "=", sender,)
+      .where("project_id", "=", "prj-a",)
+      .executeTakeFirst();
+
+    expect(raw?.credential_id,).toBe("cred-a",);
+    expect((await listInstanceProjects(db, "prj-a",))[0]?.caps,).toEqual(["rag",],);
+  });
+
+  test("unknown project skipped and invalid caps dropped individually, siblings stored", async () => {
+    await seedProject("prj-a",);
+    await seedProject("prj-b",);
+    const result = await ingestGossipInstanceProjects(db, sender, [
+      { instanceId: sender, projectId: "prj-unknown", caps: [], },
+      { instanceId: sender, projectId: "prj-a", caps: Array.from({ length: 33, }, () => "cap",), },
+      { instanceId: sender, projectId: "prj-b", caps: ["rag",], },
+      "garbage",
+    ],);
+
+    expect(result,).toEqual({ stored: 1, dropped: 3, },);
+    expect(await listInstanceProjects(db, "prj-a",),).toEqual([],);
+    expect(await listInstanceProjects(db, "prj-b",),).toHaveLength(1,);
+  });
+
+  test("entries beyond the gossip cap are dropped", async () => {
+    await seedProject("prj-a",);
+    const filler = Array.from({ length: GOSSIP_INSTANCE_PROJECTS_MAX_ENTRIES, }, () => ({
+      instanceId: sender,
+      projectId: "prj-unknown",
+      caps: [],
+    }),);
+
+    const result = await ingestGossipInstanceProjects(db, sender, [
+      ...filler,
+      { instanceId: sender, projectId: "prj-a", caps: [], },
+    ],);
+
+    expect(result.stored,).toBe(0,);
+    expect(result.dropped,).toBe(GOSSIP_INSTANCE_PROJECTS_MAX_ENTRIES + 1,);
+    expect(await listInstanceProjects(db, "prj-a",),).toEqual([],);
   });
 });

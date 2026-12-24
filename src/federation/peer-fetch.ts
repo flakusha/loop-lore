@@ -19,8 +19,12 @@ export const PEER_FETCH_TIMEOUT_MS = 5_000;
 
 /** Minimal shape of a peer `/api/instance-state` advertisement. */
 export interface InstanceAdvertisement {
+  /** Declared instance id of the advertising peer (sender binding). */
+  instanceId?: unknown;
   /** Mesh origins known to the advertising peer. */
   peers?: unknown;
+  /** Gossiped instance_projects enrolments of the advertising peer. */
+  instanceProjects?: unknown;
   /** Workload classes the peer accepts or forwards (`PeerWorkloadClass` strings). */
   capabilities?: unknown;
   /** Declared node role; unknown values are read as `instance`. */

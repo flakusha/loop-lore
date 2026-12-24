@@ -487,3 +487,40 @@ describe("GossipService — spki pin gate", () => {
     expect(summary,).toEqual({ tick: 1, polled: 1, alive: 0, discovered: 0, },);
   });
 });
+
+describe("GossipService — instance_projects ingest seam", () => {
+  test("advertised enrolments reach ingest with the declared sender id; absent section skips it; ingest failure never fails the poll", async () => {
+    const c = clock();
+    const entries = [{ instanceId: "peer-inst:9", projectId: "prj-a", caps: ["rag",], },];
+    const seen: { sender: unknown; entries: unknown }[] = [];
+    let failIngest = false;
+    const { fetchImpl, } = stubFetch({
+      "https://peer.example.com": {
+        body: { instanceId: "peer-inst:9", peers: [], instanceProjects: entries, },
+      },
+      "https://plain.example.com": { body: { instanceId: "plain:2", peers: [], }, },
+    },);
+
+    const svc = new GossipService({
+      seeds: ["https://peer.example.com", "https://plain.example.com",],
+      trusted: [],
+      trustByOrigin: {},
+      selfOrigin: "http://localhost:3000",
+      now: c.now,
+      fetchImpl,
+      ingestInstanceProjectEntries: async (senderInstanceId, rawEntries,) => {
+        if (failIngest) { throw new Error("ingest boom",); }
+        seen.push({ sender: senderInstanceId, entries: rawEntries, },);
+      },
+    },);
+
+    const first = await svc.pollOnce();
+    expect(first.alive,).toBe(2,);
+    expect(seen,).toEqual([{ sender: "peer-inst:9", entries, },],);
+
+    failIngest = true;
+    const second = await svc.pollOnce();
+    expect(second.alive,).toBe(2,);
+    svc.stop();
+  });
+});

@@ -69,6 +69,8 @@ export interface GossipServiceOptions {
   fetchImpl?: PeerFetch;
   /** Pin-verdict seam (injectable for tests); default: cached node:tls SPKI pre-flight. */
   pinVerify?: PeerPinVerifier;
+  /** Ingest seam for gossiped instance_projects enrolments (sender-bound). */
+  ingestInstanceProjectEntries?: (senderInstanceId: unknown, entries: unknown,) => Promise<void>;
 }
 
 /**
@@ -100,6 +102,7 @@ export class GossipService {
   private readonly maxPayloadPeers: number;
   private readonly maxTableSize: number;
   private readonly pinVerify: PeerPinVerifier;
+  private ingestInstanceProjectEntries: GossipServiceOptions["ingestInstanceProjectEntries"];
   private tick = 0;
 
   /** @param opts */
@@ -125,6 +128,7 @@ export class GossipService {
     this.maxTableSize = opts.maxTableSize ?? MAX_TABLE_SIZE;
     this.fetchImpl = opts.fetchImpl ?? fetchPeerAdvertisement;
     this.pinVerify = opts.pinVerify ?? createPeerPinVerifier({ ttlMs: opts.ttl, },);
+    this.ingestInstanceProjectEntries = opts.ingestInstanceProjectEntries;
   }
 
   /**
@@ -135,6 +139,13 @@ export class GossipService {
    */
   updateSelfOrigin(selfOrigin: string,): void {
     if (this.selfOrigin !== selfOrigin) { this.selfOrigin = selfOrigin; }
+  }
+
+  /** Refresh the enrolment ingest seam (singleton hot-reload path). */
+  updateInstanceProjectIngest(
+    ingestInstanceProjectEntries: NonNullable<GossipServiceOptions["ingestInstanceProjectEntries"]>,
+  ): void {
+    this.ingestInstanceProjectEntries = ingestInstanceProjectEntries;
   }
 
   /**
@@ -241,7 +252,22 @@ export class GossipService {
       if (!ok) { return; }
       if (!this.table.recordHeartbeat(peer.origin, tick,)) { return; }
       alive += 1;
-      const advertised = (body as InstanceAdvertisement | null)?.peers;
+      const advertisement = body as InstanceAdvertisement | null;
+      if (this.ingestInstanceProjectEntries && advertisement?.instanceProjects !== undefined) {
+        try {
+          await this.ingestInstanceProjectEntries(
+            advertisement.instanceId,
+            advertisement.instanceProjects,
+          );
+        } catch (error) {
+          getLog().warn("gossip instance-project ingest failed", {
+            origin: peer.origin,
+            error: String(error,),
+          },);
+        }
+      }
+
+      const advertised = advertisement?.peers;
       if (!Array.isArray(advertised,)) { return; }
       for (const raw of advertised.slice(0, this.maxPayloadPeers,)) {
         const origin = canonicalOrigin(raw,);
@@ -326,10 +352,15 @@ export function getGossipService(opts: {
   trustByOrigin: Record<string, FederationPeerTrustConfig | undefined>;
   selfOrigin: string;
   ttl?: number;
+  ingestInstanceProjectEntries?: (senderInstanceId: unknown, entries: unknown,) => Promise<void>;
 },): GossipService {
   singleton ??= new GossipService(opts,);
   singleton.updateSelfOrigin(opts.selfOrigin,);
   singleton.updateConfig(opts,);
+  if (opts.ingestInstanceProjectEntries) {
+    singleton.updateInstanceProjectIngest(opts.ingestInstanceProjectEntries,);
+  }
+
   return singleton;
 }
 

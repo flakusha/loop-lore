@@ -2,11 +2,13 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { afterEach, describe, expect, test, } from "bun:test";
+import { instanceIdFor, } from "../config/advertised-bind";
 import type { Config, FederationConfig, } from "../config/schema";
 import type { Db, } from "../db";
 import { setPeerState, } from "../federation/coordinator";
 import { savePeerWorkload, } from "../federation/peer-registry";
 import { PeerWorkErrorCode, readPeerWorkErrorCode, } from "../federation/peer-work-wire";
+import { enrolInstanceProject, } from "../projects/project-service";
 import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
 import { federationRoutes, } from "./federation";
 
@@ -150,5 +152,48 @@ describe("federation.nodeRole", () => {
 
     const state = await app.handle(new Request("http://localhost/api/instance-state",),);
     expect(await state.json(),).toMatchObject({ nodeRole: "instance", capabilities: ["chat",], },);
+  }, { timeout: 30_000, },);
+});
+
+describe("federation instance-state enrolment gossip section", () => {
+  test("advertises own enrolments; omitted when empty and when self-announce opted out", async () => {
+    fixture = await createTestDb();
+    const db = fixture.db;
+    const app = federationRoutes({ config: config("instance",), database: db as Db, },);
+    const readState = async (): Promise<{ instanceProjects?: unknown[] }> =>
+      (await (await app.handle(new Request("http://localhost/api/instance-state",),)).json()) as {
+        instanceProjects?: unknown[];
+      };
+
+    expect(await readState(),).not.toHaveProperty("instanceProjects",);
+
+    await db
+      .insertInto("projects",)
+      .values({
+        id: "prj-a",
+        root: "/srv/prj-a",
+        common_dir: "/srv/prj-a.git",
+        display_name: "prj-a",
+        remote_hint: null,
+        probed_at: null,
+      },)
+      .execute();
+
+    const selfId = instanceIdFor({ host: "127.0.0.1", port: 0, },);
+    await enrolInstanceProject(db, { instanceId: selfId, projectId: "prj-a", caps: ["rag",], },);
+
+    const advertised = await readState();
+    expect(advertised.instanceProjects,).toEqual([
+      { instanceId: selfId, projectId: "prj-a", caps: ["rag",], lastHeartbeatAt: expect.any(String,), },
+    ],);
+
+    const previous = process.env.LOOP_LORE_NO_SELF_ANNOUNCE;
+    process.env.LOOP_LORE_NO_SELF_ANNOUNCE = "1";
+    try {
+      expect(await readState(),).not.toHaveProperty("instanceProjects",);
+    } finally {
+      if (previous === undefined) { delete process.env.LOOP_LORE_NO_SELF_ANNOUNCE; }
+      else { process.env.LOOP_LORE_NO_SELF_ANNOUNCE = previous; }
+    }
   }, { timeout: 30_000, },);
 });

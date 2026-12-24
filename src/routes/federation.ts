@@ -30,6 +30,8 @@ import { createLocalPeerWorkExecutor, type PeerWorkExecutor, } from "../federati
 import { createRelayForwarder, } from "../federation/relay-forwarding";
 import { buildHostMetaXrd, HOST_META_PATH, WEBFINGER_PATH, } from "../federation/webfinger";
 import { getChildLogger, } from "../logger";
+import { listOwnInstanceProjectsForGossip, } from "../projects/project-service";
+import { selfAnnounceEnabled, } from "../projects/self-announce";
 import { type MeshRouteOpts, mountMeshApi, } from "./federation-mesh";
 import { mountPeerWorkApi, } from "./federation-peer-work";
 import { meshIntelEnabled, mountMeshIntelApi, } from "./honeypot-intel";
@@ -161,8 +163,21 @@ export function federationRoutes(opts: FederationRouteOpts,): Elysia {
     "/api/instance-state",
     async () => {
       const identity = await computeBuildIdentity();
+      const selfInstanceId = instanceIdFor(config.server,);
+      let ownInstanceProjects: Awaited<ReturnType<typeof listOwnInstanceProjectsForGossip>> = [];
+      if (selfAnnounceEnabled()) {
+        try {
+          ownInstanceProjects = await listOwnInstanceProjectsForGossip(opts.database, selfInstanceId,);
+        } catch (error) {
+          getChildLogger("routes/federation",)?.warn("instance-state enrolment section omitted: list failed", {
+            error: String(error,),
+          },);
+        }
+      }
+
       return jsonResponse({
-        instanceId: instanceIdFor(config.server,),
+        instanceId: selfInstanceId,
+        ...(ownInstanceProjects.length > 0 ? { instanceProjects: ownInstanceProjects, } : {}),
         nodeRole: config.federation?.nodeRole ?? "instance",
         software: {
           name: APP_NAME,

@@ -201,7 +201,7 @@ export function defaultJobs(): CronJobDef[] {
       name: "federation.gossip",
       schedule: "* * * * *",
       enabled: true,
-      run: async ({ config, features, logger, },) => {
+      run: async ({ config, database, features, logger, },) => {
         if (!features.federation || !config.federation.enabled) { return { skipped: "federation.disabled", }; }
         const { getGossipService, publicOriginOf, } = await import("../federation/gossip");
         const trusted = config.federation.peers.map((peer,) => peer.origin);
@@ -212,6 +212,10 @@ export function defaultJobs(): CronJobDef[] {
           trusted,
           trustByOrigin,
           selfOrigin: publicOriginOf(config.server,),
+          ingestInstanceProjectEntries: async (senderInstanceId, entries,) => {
+            const { ingestGossipInstanceProjects, } = await import("../projects/project-service");
+            await ingestGossipInstanceProjects(database, senderInstanceId, entries,);
+          },
         },);
 
         service.start();
