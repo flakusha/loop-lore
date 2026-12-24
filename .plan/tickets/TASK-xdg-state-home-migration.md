@@ -3,11 +3,12 @@
 
 # TASK: Migrate runtime state root to XDG state-home with per-instance subdirectories
 
-**Status:** Not Started
+**Status:** Done (landed 274411a8f)
 **Priority:** high
 **Effort:** Large
 **Epic:** epic-multi-instance-reconciliation
 **Tags:** instance, xdg, state-dir, data-dir, migration, packaging
+Evidence note: see Reconciliation note at end of file.
 **Caveats:** default-path change relocates existing installs, sqlite single-writer constraint, windows path shapes
 
 **Summary:**
@@ -48,3 +49,7 @@ Open questions for the operator (research section 5): which knob is authoritativ
 - [ ] Migrations, seed scripts, `.tmp` scratch, generated static assets, and config files are NOT moved into state-home.
 - [ ] The operator guide documents the new locations, the env knobs, and the legacy copy-over procedure.
 - [ ] Tests passing, documentation updated.
+
+## Reconciliation note (2026-12-24, W1-6)
+
+Status actualized to `Done (landed 274411a8f)`: the SHA is a verified dev ancestor and the header lagged the landing. The AC checkboxes above predate the landing and were not re-audited in this pass.
