@@ -624,7 +624,7 @@
             <li class="notification-bell__item" :class="{ unread: !n.read }" @click="goTo(n.link)">
               <span class="notification-bell__type" x-text="iconFor(n.type)"></span>
               <span class="notification-bell__title" x-text="n.title"></span>
-              <button type="button" class="notification-bell__dismiss" @click.stop="dismiss(n.id)" aria-label="Dismiss">×</button>
+              <button type="button" class="notification-bell__dismiss" @click.stop="dismiss(n.id)" aria-label='{{{t("tooltips.dismiss")}}}'>×</button>
             </li>
           </template>
           <li class="notification-bell__empty" x-show="items.length === 0">No notifications</li>

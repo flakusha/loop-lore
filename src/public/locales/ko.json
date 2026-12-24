@@ -210,7 +210,8 @@
     },
     "duplicateCharacter": "Duplicate…",
     "duplicateCharacterHint": "Start a new character from this one in the composer",
-    "duplicateCharacterNeedsChat": "Select a chat to duplicate a character"
+    "duplicateCharacterNeedsChat": "Select a chat to duplicate a character",
+    "openInEgui": "실험적 egui 프론트엔드에서 열기"
   },
   "actor": {
     "pin": {
@@ -360,7 +361,8 @@
     "workflows": "Workflows",
     "comfyuiModels": "ComfyUI video models",
     "nsfwMaxRatingHint": "This is your own ceiling. Each character content rating still caps what can be shown, so raising it here never unlocks content that character does not allow.",
-    "tablesAsCards": "Tables as cards"
+    "tablesAsCards": "Tables as cards",
+    "tabs": "설정 탭"
   },
   "admin": {
     "configurationTitle": "설정",
@@ -2043,7 +2045,12 @@
     "noViewers": "No viewers",
     "galleryBulkTagPlaceholder": "Tag for selection…",
     "galleryBulkTagAdd": "Add tag",
-    "galleryBulkTagRemove": "Remove tag"
+    "galleryBulkTagRemove": "Remove tag",
+    "searchMessages": "메시지 검색",
+    "exportRenpy": "선택 항목을 Ren'Py로 내보내기",
+    "filterByType": "유형별 필터",
+    "filterByStatus": "상태별 필터",
+    "sortChats": "채팅 정렬"
   },
   "personas": {
     "title": "Personas",
@@ -2153,7 +2160,9 @@
     "turnLookup": "Story Turn Lookup",
     "turnIdPlaceholder": "Turn ID",
     "lookupTurn": "Lookup",
-    "noTurnSelected": "No turn selected."
+    "noTurnSelected": "No turn selected.",
+    "toggleGmAssistant": "GM 및 어시스턴트 패널 전환",
+    "toggleAssistantPanel": "어시스턴트 패널 전환"
   },
   "crypto": {
     "encryptionNotConfigured": "Encryption not configured",
@@ -3581,7 +3590,9 @@
   },
   "config": {
     "saved": "Saved",
-    "loading": "Loading configuration..."
+    "loading": "Loading configuration...",
+    "groups": "설정 그룹",
+    "sections": "설정 섹션"
   },
   "ivss": {
     "title": "IVSS Authoring",
@@ -3626,5 +3637,18 @@
     "moveShotDown": "Move shot down",
     "moveFragmentUp": "Move fragment up",
     "moveFragmentDown": "Move fragment down"
+  },
+
+  "audioPlayer": {
+    "play": "재생",
+    "pause": "일시정지",
+    "stop": "정지",
+    "mute": "음소거",
+    "unmute": "음소거 해제",
+    "loop": "반복",
+    "looping": "반복 중",
+    "volume": "볼륨",
+    "playbackSpeed": "재생 속도",
+    "seek": "탐색"
   }
 }

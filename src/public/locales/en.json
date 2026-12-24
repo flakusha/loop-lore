@@ -293,9 +293,9 @@
       "description": "Convert this solo chat into a group chat so more participants can join. The existing character stays, and the history is preserved. This cannot be undone.",
       "button": "Convert to Group…",
       "confirm": "Convert this solo chat into a group chat? The chat type cannot be reverted, though its history is kept."
-    }
+    },
+    "openInEgui": "Open in the experimental egui frontend"
   },
-
   "actor": {
     "pin": {
       "provider": "Pinned Provider",
@@ -444,7 +444,8 @@
     "backupDrift": "Some backups differ from the server.",
     "backupRestored": "Backup verified and restored.",
     "backupRecoverFailed": "Recovery failed: integrity check did not pass.",
-    "backupConfirmRequired": "Recovery requires explicit confirmation."
+    "backupConfirmRequired": "Recovery requires explicit confirmation.",
+    "tabs": "Settings tabs"
   },
   "admin": {
     "configurationTitle": "Configuration",
@@ -2036,7 +2037,12 @@
     "seenCount": "{count} seen",
     "processingCount": "{count} processing",
     "noViewers": "No viewers",
-    "outboxDiscardConfirm": "Discard this queued message? It will not be sent."
+    "outboxDiscardConfirm": "Discard this queued message? It will not be sent.",
+    "searchMessages": "Search messages",
+    "exportRenpy": "Export selected to Ren'Py",
+    "filterByType": "Filter by type",
+    "filterByStatus": "Filter by status",
+    "sortChats": "Sort chats"
   },
   "participants": {
     "title": "Participants",
@@ -2173,7 +2179,9 @@
     "toolCalls": "Recent Tool Calls",
     "noCommands": "No commands available",
     "noToolCalls": "No tool calls yet",
-    "assistant": "Assistant"
+    "assistant": "Assistant",
+    "toggleGmAssistant": "Toggle GM & Assistant Panel",
+    "toggleAssistantPanel": "Toggle Assistant Panel"
   },
   "crypto": {
     "encryptionNotConfigured": "Encryption not configured",
@@ -2376,8 +2384,8 @@
     "voiceMustBeAudio": "Voice sample must be an audio file",
     "voiceUploadFailed": "Voice sample upload failed",
     "voiceSelectedApply": "Selected",
-    "voiceUploadedApply": " {name} — attach on save",
-    "voiceRemovedApply": "Voice sample uploaded — save to apply",
+    "voiceUploadedApply": "Voice sample uploaded — save to apply",
+    "voiceRemovedApply": "Voice sample removed — save to apply",
     "chooseFromGallery": "Voice sample removed — save to apply:Choose from gallery",
     "authorNoteSaved": "Author's note saved",
     "authorNoteCleared": "Author's note cleared",
@@ -2665,10 +2673,6 @@
     "avatarUploadFailed": "Avatar upload failed",
     "avatarUploadedApply": "Avatar uploaded — save to apply",
     "avatarClearedApply": "Avatar cleared — save to apply",
-    "voiceMustBeAudio": "Voice sample must be an audio file",
-    "voiceUploadFailed": "Voice sample upload failed",
-    "voiceUploadedApply": "Voice sample uploaded — save to apply",
-    "voiceRemovedApply": "Voice sample removed — save to apply",
     "voiceSelected": "Selected: {name} — attach on save",
     "assetUnlinked": "Asset unlinked",
     "failedUnlinkAsset": "Failed to unlink asset",
@@ -2853,7 +2857,6 @@
     "degradedHint": "Some query parts could not be applied; results may be incomplete.",
     "noResultsInEmpty": "No {surface} results"
   },
-
   "rag": {
     "title": "Knowledge",
     "scopeLabel": "World scope",
@@ -3585,12 +3588,12 @@
     "install": "Install app",
     "dismiss": "Dismiss install prompt"
   },
-
   "config": {
     "saved": "Saved",
-    "loading": "Loading configuration..."
+    "loading": "Loading configuration...",
+    "groups": "Config groups",
+    "sections": "Config sections"
   },
-
   "ivss": {
     "title": "IVSS Authoring",
     "working": "Working…",
@@ -3634,5 +3637,17 @@
     "moveShotDown": "Move shot down",
     "moveFragmentUp": "Move fragment up",
     "moveFragmentDown": "Move fragment down"
+  },
+  "audioPlayer": {
+    "play": "Play",
+    "pause": "Pause",
+    "stop": "Stop",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "loop": "Loop",
+    "looping": "Looping",
+    "volume": "Volume",
+    "playbackSpeed": "Playback speed",
+    "seek": "Seek"
   }
 }

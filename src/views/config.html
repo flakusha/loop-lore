@@ -60,7 +60,12 @@
         <template x-if="!loading">
           <div>
             <!-- Group tabs (domains) -->
-            <div class="world-edit-tabs" role="tablist" aria-label="Config groups" data-testid="config-groups">
+            <div
+              class="world-edit-tabs"
+              role="tablist"
+              aria-label='{{{t("config.groups")}}}'
+              data-testid="config-groups"
+            >
               <template x-for="g in groups" :key="g.group">
                 <button
                   class="world-edit-tab"
@@ -79,7 +84,7 @@
             <div
               class="world-edit-tabs"
               role="tablist"
-              aria-label="Config sections"
+              aria-label='{{{t("config.sections")}}}'
               style="flex-wrap: wrap; gap: 2px; border-bottom: none; margin-top: var(--space-2)"
               data-testid="config-sections"
             >

@@ -210,7 +210,8 @@
     },
     "duplicateCharacter": "Duplicate…",
     "duplicateCharacterHint": "Start a new character from this one in the composer",
-    "duplicateCharacterNeedsChat": "Select a chat to duplicate a character"
+    "duplicateCharacterNeedsChat": "Select a chat to duplicate a character",
+    "openInEgui": "在实验性 egui 前端中打开"
   },
   "actor": {
     "pin": {
@@ -360,7 +361,8 @@
     "workflows": "Workflows",
     "comfyuiModels": "ComfyUI video models",
     "nsfwMaxRatingHint": "This is your own ceiling. Each character content rating still caps what can be shown, so raising it here never unlocks content that character does not allow.",
-    "tablesAsCards": "Tables as cards"
+    "tablesAsCards": "Tables as cards",
+    "tabs": "设置标签页"
   },
   "admin": {
     "configurationTitle": "配置",
@@ -2043,7 +2045,12 @@
     "noViewers": "No viewers",
     "galleryBulkTagPlaceholder": "Tag for selection…",
     "galleryBulkTagAdd": "Add tag",
-    "galleryBulkTagRemove": "Remove tag"
+    "galleryBulkTagRemove": "Remove tag",
+    "searchMessages": "搜索消息",
+    "exportRenpy": "将所选导出到 Ren'Py",
+    "filterByType": "按类型筛选",
+    "filterByStatus": "按状态筛选",
+    "sortChats": "排序聊天"
   },
   "personas": {
     "title": "Personas",
@@ -2153,7 +2160,9 @@
     "turnLookup": "Story Turn Lookup",
     "turnIdPlaceholder": "Turn ID",
     "lookupTurn": "Lookup",
-    "noTurnSelected": "No turn selected."
+    "noTurnSelected": "No turn selected.",
+    "toggleGmAssistant": "切换 GM 与助手面板",
+    "toggleAssistantPanel": "切换助手面板"
   },
   "crypto": {
     "encryptionNotConfigured": "Encryption not configured",
@@ -3581,7 +3590,9 @@
   },
   "config": {
     "saved": "Saved",
-    "loading": "Loading configuration..."
+    "loading": "Loading configuration...",
+    "groups": "配置分组",
+    "sections": "配置分区"
   },
   "ivss": {
     "title": "IVSS Authoring",
@@ -3626,5 +3637,18 @@
     "moveShotDown": "Move shot down",
     "moveFragmentUp": "Move fragment up",
     "moveFragmentDown": "Move fragment down"
+  },
+
+  "audioPlayer": {
+    "play": "播放",
+    "pause": "暂停",
+    "stop": "停止",
+    "mute": "静音",
+    "unmute": "取消静音",
+    "loop": "循环",
+    "looping": "循环中",
+    "volume": "音量",
+    "playbackSpeed": "播放速度",
+    "seek": "进度"
   }
 }

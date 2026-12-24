@@ -210,7 +210,8 @@
     },
     "duplicateCharacter": "Duplicate…",
     "duplicateCharacterHint": "Start a new character from this one in the composer",
-    "duplicateCharacterNeedsChat": "Select a chat to duplicate a character"
+    "duplicateCharacterNeedsChat": "Select a chat to duplicate a character",
+    "openInEgui": "Abrir en la interfaz egui experimental"
   },
   "actor": {
     "pin": {
@@ -360,7 +361,8 @@
     "workflows": "Workflows",
     "comfyuiModels": "ComfyUI video models",
     "nsfwMaxRatingHint": "This is your own ceiling. Each character content rating still caps what can be shown, so raising it here never unlocks content that character does not allow.",
-    "tablesAsCards": "Tables as cards"
+    "tablesAsCards": "Tables as cards",
+    "tabs": "Pestañas de ajustes"
   },
   "admin": {
     "configurationTitle": "Configuración",
@@ -2043,7 +2045,12 @@
     "noViewers": "No viewers",
     "galleryBulkTagPlaceholder": "Tag for selection…",
     "galleryBulkTagAdd": "Add tag",
-    "galleryBulkTagRemove": "Remove tag"
+    "galleryBulkTagRemove": "Remove tag",
+    "searchMessages": "Buscar mensajes",
+    "exportRenpy": "Exportar la selección a Ren'Py",
+    "filterByType": "Filtrar por tipo",
+    "filterByStatus": "Filtrar por estado",
+    "sortChats": "Ordenar chats"
   },
   "personas": {
     "title": "Personas",
@@ -2153,7 +2160,9 @@
     "turnLookup": "Story Turn Lookup",
     "turnIdPlaceholder": "Turn ID",
     "lookupTurn": "Lookup",
-    "noTurnSelected": "No turn selected."
+    "noTurnSelected": "No turn selected.",
+    "toggleGmAssistant": "Alternar panel de GM y asistente",
+    "toggleAssistantPanel": "Alternar panel de asistente"
   },
   "crypto": {
     "encryptionNotConfigured": "Encryption not configured",
@@ -3581,7 +3590,9 @@
   },
   "config": {
     "saved": "Saved",
-    "loading": "Loading configuration..."
+    "loading": "Loading configuration...",
+    "groups": "Grupos de configuración",
+    "sections": "Secciones de configuración"
   },
   "ivss": {
     "title": "IVSS Authoring",
@@ -3626,5 +3637,18 @@
     "moveShotDown": "Move shot down",
     "moveFragmentUp": "Move fragment up",
     "moveFragmentDown": "Move fragment down"
+  },
+
+  "audioPlayer": {
+    "play": "Reproducir",
+    "pause": "Pausar",
+    "stop": "Detener",
+    "mute": "Silenciar",
+    "unmute": "Activar sonido",
+    "loop": "Repetir",
+    "looping": "Repitiendo",
+    "volume": "Volumen",
+    "playbackSpeed": "Velocidad de reproducción",
+    "seek": "Desplazar"
   }
 }

@@ -210,7 +210,8 @@
     },
     "duplicateCharacter": "Duplicate…",
     "duplicateCharacterHint": "Start a new character from this one in the composer",
-    "duplicateCharacterNeedsChat": "Select a chat to duplicate a character"
+    "duplicateCharacterNeedsChat": "Select a chat to duplicate a character",
+    "openInEgui": "実験的なeguiフロントエンドで開く"
   },
   "actor": {
     "pin": {
@@ -360,7 +361,8 @@
     "workflows": "Workflows",
     "comfyuiModels": "ComfyUI video models",
     "nsfwMaxRatingHint": "This is your own ceiling. Each character content rating still caps what can be shown, so raising it here never unlocks content that character does not allow.",
-    "tablesAsCards": "Tables as cards"
+    "tablesAsCards": "Tables as cards",
+    "tabs": "設定タブ"
   },
   "admin": {
     "configurationTitle": "設定",
@@ -2043,7 +2045,12 @@
     "noViewers": "No viewers",
     "galleryBulkTagPlaceholder": "Tag for selection…",
     "galleryBulkTagAdd": "Add tag",
-    "galleryBulkTagRemove": "Remove tag"
+    "galleryBulkTagRemove": "Remove tag",
+    "searchMessages": "メッセージを検索",
+    "exportRenpy": "選択をRen'Pyにエクスポート",
+    "filterByType": "タイプで絞り込み",
+    "filterByStatus": "ステータスで絞り込み",
+    "sortChats": "チャットを並べ替え"
   },
   "personas": {
     "title": "Personas",
@@ -2153,7 +2160,9 @@
     "turnLookup": "Story Turn Lookup",
     "turnIdPlaceholder": "Turn ID",
     "lookupTurn": "Lookup",
-    "noTurnSelected": "No turn selected."
+    "noTurnSelected": "No turn selected.",
+    "toggleGmAssistant": "GM・アシスタントパネルの切り替え",
+    "toggleAssistantPanel": "アシスタントパネルの切り替え"
   },
   "crypto": {
     "encryptionNotConfigured": "Encryption not configured",
@@ -3581,7 +3590,9 @@
   },
   "config": {
     "saved": "Saved",
-    "loading": "Loading configuration..."
+    "loading": "Loading configuration...",
+    "groups": "設定グループ",
+    "sections": "設定セクション"
   },
   "ivss": {
     "title": "IVSS Authoring",
@@ -3626,5 +3637,18 @@
     "moveShotDown": "Move shot down",
     "moveFragmentUp": "Move fragment up",
     "moveFragmentDown": "Move fragment down"
+  },
+
+  "audioPlayer": {
+    "play": "再生",
+    "pause": "一時停止",
+    "stop": "停止",
+    "mute": "ミュート",
+    "unmute": "ミュート解除",
+    "loop": "ループ",
+    "looping": "ループ中",
+    "volume": "音量",
+    "playbackSpeed": "再生速度",
+    "seek": "シーク"
   }
 }

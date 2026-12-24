@@ -23,8 +23,8 @@
     -->
     <button
       class="btn-icon"
-      title="Open in the experimental egui frontend"
-      aria-label="Open in the experimental egui frontend"
+      title='{{{t("chat.openInEgui")}}}'
+      aria-label='{{{t("chat.openInEgui")}}}'
       data-testid="open-in-egui"
     >
       &#128187;
@@ -50,8 +50,8 @@
     </button>
     <button
       class="btn-icon"
-      title="Search messages"
-      aria-label="Search messages"
+      title='{{{t("chats.searchMessages")}}}'
+      aria-label='{{{t("chats.searchMessages")}}}'
       @click="window.toggleMessageSearch()"
       x-show="$store.ui.hasActiveChat"
       data-testid="toggle-message-search"
@@ -81,8 +81,8 @@
       class="btn-icon"
       :class="$store.ui.showGmPanel ? 'gm-toggle-active' : ''"
       @click="$store.ui.showGmPanel = !$store.ui.showGmPanel"
-      title="GM & Assistant"
-      aria-label="Toggle GM & Assistant Panel"
+      title='{{{t("story.gmAssistant")}}}'
+      aria-label='{{{t("story.toggleGmAssistant")}}}'
       data-testid="gm-toggle"
     >
       🎭
@@ -92,8 +92,8 @@
       :class="$store.ui.showGmPanel && $store.ui.gmAssistantTab === 'assistant' ? 'gm-toggle-active' : ''"
       @click="window.openGmAssistantTab('assistant')"
       x-show="$store.ui.hasActiveChat"
-      title="Assistant"
-      aria-label="Toggle Assistant Panel"
+      title='{{{t("story.assistant")}}}'
+      aria-label='{{{t("story.toggleAssistantPanel")}}}'
       data-testid="assistant-toggle"
     >
       🤖
@@ -106,8 +106,8 @@
     >
       <button
         class="btn-icon"
-        title="Side Channels"
-        aria-label="Side Channels"
+        title='{{{t("sideChannels.title")}}}'
+        aria-label='{{{t("sideChannels.title")}}}'
         @click="window.toggleSideChannels()"
         data-testid="side-channels-toggle"
       >

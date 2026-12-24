@@ -23,12 +23,19 @@
         class="form-input chat-list-search"
         type="search"
         placeholder="Filter…"
-        aria-label="Filter chats"
+        aria-label='{{{t("tooltips.filterChats")}}}'
         x-model="_chatFilter"
         @input="searchChats(_chatFilter)"
         style="width: 140px; font-size: 12px; height: 26px"
       />
-      <button class="btn-icon" @click="$store.ui.showChatList = false" title="Close" aria-label="Close">&times;</button>
+      <button
+        class="btn-icon"
+        @click="$store.ui.showChatList = false"
+        title='{{{t("tooltips.close")}}}'
+        aria-label='{{{t("tooltips.close")}}}'
+      >
+        &times;
+      </button>
     </div>
   </div>
   <!-- Batch action bar -->
@@ -42,13 +49,24 @@
       style="font-size: 12px; color: var(--text-secondary)"
       x-text="`${selectedChats.length} selected`"
     ></span>
-    <button class="btn-xs" @click="batchArchive()" title="Archive selected">📦 Archive</button>
-    <button class="btn-xs" @click="batchDelete()" title="Delete selected" style="color: var(--accent-red)">
-      🗑 Delete
+    <button class="btn-xs" @click="batchArchive()" title='{{{t("tooltips.archiveSelected")}}}'>
+      📦 {{{t("common.archive")}}}
     </button>
-    <button class="btn-xs" @click="batchExport()" title="Export selected">📥 Export</button>
-    <button class="btn-xs" @click="batchExportRenpy()" title="Export selected to Ren'Py">🎬 Ren'Py</button>
-    <button class="btn-xs" @click="selectedChats = []" title="Clear selection">✕ Clear</button>
+    <button
+      class="btn-xs"
+      @click="batchDelete()"
+      title='{{{t("tooltips.deleteSelected")}}}'
+      style="color: var(--accent-red)"
+    >
+      🗑 {{{t("common.delete")}}}
+    </button>
+    <button class="btn-xs" @click="batchExport()" title='{{{t("tooltips.exportSelected")}}}'>
+      📥 {{{t("common.export")}}}
+    </button>
+    <button class="btn-xs" @click="batchExportRenpy()" title='{{{t("chats.exportRenpy")}}}'>🎬 Ren'Py</button>
+    <button class="btn-xs" @click="selectedChats = []" title='{{{t("tooltips.clearSelection")}}}'>
+      ✕ {{{t("common.clear")}}}
+    </button>
   </div>
   <!-- Filters bar (server-side GET /api/v1/chats params) -->
   <div
@@ -60,7 +78,7 @@
       style="font-size: 12px; height: 26px; flex: 1; min-width: 0"
       x-model="_chatType"
       @change="applyChatFilters()"
-      aria-label="Filter by type"
+      aria-label='{{{t("chats.filterByType")}}}'
     >
       <option value="all">All types</option>
       <option value="direct">Direct</option>
@@ -71,7 +89,7 @@
       style="font-size: 12px; height: 26px; flex: 1; min-width: 0"
       x-model="_chatStatus"
       @change="applyChatFilters()"
-      aria-label="Filter by status"
+      aria-label='{{{t("chats.filterByStatus")}}}'
     >
       <option value="all">All status</option>
       <option value="active">Active</option>
@@ -82,7 +100,7 @@
       style="font-size: 12px; height: 26px; flex: 1; min-width: 0"
       x-model="_chatSort"
       @change="applyChatFilters()"
-      aria-label="Sort chats"
+      aria-label='{{{t("chats.sortChats")}}}'
     >
       <option value="recent">Recent</option>
       <option value="name">Name</option>
