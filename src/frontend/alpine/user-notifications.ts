@@ -11,6 +11,7 @@
 
 import { safeResponseJson, } from "../../utils";
 import { NotificationsEvent, NotificationsRefresh, } from "../../validation/schemas/responses";
+import { t, } from "./i18n";
 import { jsonBody, jsonParseOr, } from "./json";
 import { NOTIFICATION_TYPE_ICONS, notificationTypeList, } from "./notification-types";
 import type { NotificationBellState, NotificationPrefsState, } from "./types";
@@ -77,8 +78,14 @@ globalThis.notificationsBell = function(): NotificationBellState {
      * @returns {void}
      */
     connect() {
-      if (bellStream) { return; }
-      bellStream = new EventSource("/api/v1/notifications/stream",);
+      // One EventSource per page (an SSE connection is per-tab, not per
+      // component instance), but every instance binds its own listener so a
+      // late-mounted bell still receives events instead of silently never
+      // connecting.
+      if (!bellStream) {
+        bellStream = new EventSource("/api/v1/notifications/stream",);
+      }
+
       bellStream.addEventListener("notifications", (ev: MessageEvent,) => {
         let valid = true;
         const data = parseOr(
@@ -135,13 +142,19 @@ globalThis.notificationsBell = function(): NotificationBellState {
      */
     async markRead(id: string,) {
       try {
-        await apiFetch(`/api/v1/notifications/${id}`, {
+        const res = await apiFetch(`/api/v1/notifications/${id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json", },
           body: jsonBody({ read: true, },),
         },);
+
+        if (!res.ok) {
+          globalThis.showToast("error", t("toasts.failed",),);
+          return;
+        }
       } catch {
-        return; // flaky network / non-2xx: keep state, no unhandled rejection
+        globalThis.showToast("error", t("toasts.networkError",),);
+        return;
       }
 
       this.items = Array.from(this.items, (i,) => (i.id === id ? { ...i, read: 1, } : i),);
@@ -156,9 +169,14 @@ globalThis.notificationsBell = function(): NotificationBellState {
      */
     async markAllRead() {
       try {
-        await apiFetch("/api/v1/notifications/read-all", { method: "PATCH", },);
+        const res = await apiFetch("/api/v1/notifications/read-all", { method: "PATCH", },);
+        if (!res.ok) {
+          globalThis.showToast("error", t("toasts.failed",),);
+          return;
+        }
       } catch {
-        return; // flaky network / non-2xx: keep state, no unhandled rejection
+        globalThis.showToast("error", t("toasts.networkError",),);
+        return;
       }
 
       this.items = Array.from(this.items, (i,) => ({ ...i, read: 1, }),);
@@ -172,9 +190,14 @@ globalThis.notificationsBell = function(): NotificationBellState {
      */
     async dismiss(id: string,) {
       try {
-        await apiFetch(`/api/v1/notifications/${id}`, { method: "DELETE", },);
+        const res = await apiFetch(`/api/v1/notifications/${id}`, { method: "DELETE", },);
+        if (!res.ok) {
+          globalThis.showToast("error", t("toasts.failed",),);
+          return;
+        }
       } catch {
-        return; // flaky network / non-2xx: keep state, no unhandled rejection
+        globalThis.showToast("error", t("toasts.networkError",),);
+        return;
       }
 
       const filteredItems: typeof this.items = [];

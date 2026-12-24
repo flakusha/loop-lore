@@ -81,12 +81,16 @@ let toasts: { type: string; message: string }[] = [];
 
 class FakeEventSource {
   static instances: FakeEventSource[] = [];
+  // Never reset: lets late-file tests reach the module-level shared stream
+  // that persists across beforeEach() resets.
+  static all: FakeEventSource[] = [];
   url: string;
   closed = false;
   listeners = new Map<string, ((ev: { data: string },) => void)[]>();
   constructor(url: string,) {
     this.url = url;
     FakeEventSource.instances.push(this,);
+    FakeEventSource.all.push(this,);
   }
   addEventListener(type: string, cb: (ev: { data: string },) => void,) {
     const list = this.listeners.get(type,) ?? [];
@@ -176,12 +180,6 @@ describe("notificationsBell connect", () => {
     expect(source.url,).toBe("/api/v1/notifications/stream",);
   });
 
-  test("connect is guarded by bellStream singleton", () => {
-    const bell2 = bellFactory();
-    bell2.connect();
-    expect(FakeEventSource.instances.length,).toBe(0,);
-  });
-
   test("SSE notifications event updates items and unreadCount", () => {
     const src = (FakeEventSource.instances[0] ?? source) as FakeEventSource;
     sseBell.items = [{ id: "old", type: "system", title: "old", body: null, link: null, read: 0, },];
@@ -266,6 +264,65 @@ describe("notificationsBell markRead/markAllRead/dismiss", () => {
     expect(calls[0]!.url,).toBe("/api/v1/notifications/read-all",);
     expect(bell.unreadCount,).toBe(0,);
     expect(bell.items[0]!.read,).toBe(1,);
+  });
+
+  test("markRead keeps state and toasts on non-ok response", async () => {
+    handler = async () => new Response(null, { status: 404, },);
+    const bell = bellFactory();
+    bell.items = [{ id: "1", type: "system", title: "a", body: null, link: null, read: 0, },];
+    bell.unreadCount = 1;
+
+    await bell.markRead("1",);
+    expect(bell.items[0]!.read,).toBe(0,);
+    expect(bell.unreadCount,).toBe(1,);
+    expect(toasts.length,).toBeGreaterThan(0,);
+    expect(toasts[0]!.type,).toBe("error",);
+  });
+
+  test("markRead keeps state and toasts on network failure", async () => {
+    handler = async () => {
+      throw new Error("offline",);
+    };
+
+    const bell = bellFactory();
+    bell.items = [{ id: "1", type: "system", title: "a", body: null, link: null, read: 0, },];
+    bell.unreadCount = 1;
+
+    await bell.markRead("1",);
+    expect(bell.items[0]!.read,).toBe(0,);
+    expect(bell.unreadCount,).toBe(1,);
+    expect(toasts.length,).toBeGreaterThan(0,);
+    expect(toasts[0]!.type,).toBe("error",);
+  });
+
+  test("markAllRead keeps state and toasts on non-ok response", async () => {
+    handler = async () => new Response(null, { status: 404, },);
+    const bell = bellFactory();
+    bell.items = [{ id: "1", type: "system", title: "a", body: null, link: null, read: 0, },];
+    bell.unreadCount = 1;
+
+    await bell.markAllRead();
+    expect(bell.items[0]!.read,).toBe(0,);
+    expect(bell.unreadCount,).toBe(1,);
+    expect(toasts.length,).toBeGreaterThan(0,);
+    expect(toasts[0]!.type,).toBe("error",);
+  });
+
+  test("dismiss keeps the item and toasts on non-ok response", async () => {
+    handler = async () => new Response(null, { status: 404, },);
+    const bell = bellFactory();
+    bell.items = [
+      { id: "1", type: "system", title: "a", body: null, link: null, read: 0, },
+      { id: "2", type: "system", title: "b", body: null, link: null, read: 1, },
+    ];
+
+    bell.unreadCount = 1;
+
+    await bell.dismiss("1",);
+    expect(bell.items.length,).toBe(2,);
+    expect(bell.unreadCount,).toBe(1,);
+    expect(toasts.length,).toBeGreaterThan(0,);
+    expect(toasts[0]!.type,).toBe("error",);
   });
 
   test("dismiss removes item and recomputes count", async () => {
@@ -451,5 +508,38 @@ describe("notificationsBell app badge sync", () => {
     await bell.markAllRead();
     expect(bell.unreadCount,).toBe(0,);
     await Promise.resolve();
+  });
+});
+
+// Placed last on purpose: the module-level stream singleton persists across
+// tests, so this describe runs only after the SSE-connect tests have created
+// it and asserts reuse + per-instance listener binding against that shared
+// stream (reachable via the never-reset FakeEventSource.all registry).
+describe("notificationsBell stream binding per instance", () => {
+  test("a second bell reuses the shared stream and binds its own listener", () => {
+    const before = FakeEventSource.all.length;
+    const bellA = bellFactory();
+    const bellB = bellFactory();
+    bellA.connect();
+    bellB.connect();
+
+    // No new SSE connection even with two fresh component instances.
+    expect(FakeEventSource.all.length,).toBe(before,);
+
+    const shared = FakeEventSource.all[FakeEventSource.all.length - 1] as FakeEventSource;
+    shared.emit(
+      "notifications",
+      JSON.stringify({
+        unreadCount: 3,
+        items: [
+          { id: "p", type: "system", title: "p", body: null, link: null, read: 0, },
+        ],
+      },),
+    );
+
+    expect(bellA.items.map((i,) => i.id),).toEqual(["p",],);
+    expect(bellB.items.map((i,) => i.id),).toEqual(["p",],);
+    expect(bellA.unreadCount,).toBe(3,);
+    expect(bellB.unreadCount,).toBe(3,);
   });
 });
