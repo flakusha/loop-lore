@@ -1401,6 +1401,11 @@
     "mapZonesInvalid": "Enter whole numbers for the rectangle.",
     "mapZonesSaveFailed": "Could not save the zone.",
     "mapZonesDeleteFailed": "Could not delete the zone.",
+    "namePlaceholder": "例如：遗忘之境",
+    "descriptionPlaceholder": "世界卡片的简短摘要",
+    "lorePlaceholder": "完整的设定描述...",
+    "importBundleHint": "导入 .world.json 包（世界 + 地点 + 设定 + 任务 + 状态）",
+    "new": "+ 新建",
     "license": {
       "title": "世界许可",
       "loading": "正在加载许可...",

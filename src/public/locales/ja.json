@@ -1401,6 +1401,11 @@
     "mapZonesInvalid": "Enter whole numbers for the rectangle.",
     "mapZonesSaveFailed": "Could not save the zone.",
     "mapZonesDeleteFailed": "Could not delete the zone.",
+    "namePlaceholder": "例：忘れられた王国",
+    "descriptionPlaceholder": "ワールドカードに表示する短い概要",
+    "lorePlaceholder": "設定の詳細な説明...",
+    "importBundleHint": ".world.json バンドルをインポート（ワールド＋場所＋ロア＋クエスト＋ステート）",
+    "new": "+ 新規",
     "license": {
       "title": "ワールドのライセンス",
       "loading": "ライセンスを読み込み中...",

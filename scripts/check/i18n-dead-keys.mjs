@@ -88,9 +88,9 @@ export function collectFiles(dir,) {
 export function extractStringLiterals(text,) {
   /** @type {Set<string>} */
   const out = new Set();
+  let m;
   // double/single quoted
   const quoted = /(["'])((?:\\.|(?!\1)[\s\S])*?)\1/g;
-  let m;
   while ((m = quoted.exec(text,)) !== null) {
     out.add(m[2],);
     // Template attributes wrap inner quoted literals (x-text="... t('key')"),
@@ -98,6 +98,13 @@ export function extractStringLiterals(text,) {
     for (const inner of extractStringLiterals(m[2],)) {
       out.add(inner,);
     }
+  }
+  // straight single/double-quoted literal fallback for prose with apostrophes
+  for (const quotedSimple of [
+    /"((?:\\.|[^"\\])*)"/g,
+    /'((?:\\.|[^'\\])*)'/g,
+  ]) {
+    while ((m = quotedSimple.exec(text,)) !== null) { out.add(m[1],); }
   }
   // backtick literals with no interpolation
   const backtick = /`((?:\\.|[^`$])*)`/g;

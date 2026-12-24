@@ -1401,6 +1401,11 @@
     "mapZonesInvalid": "Enter whole numbers for the rectangle.",
     "mapZonesSaveFailed": "Could not save the zone.",
     "mapZonesDeleteFailed": "Could not delete the zone.",
+    "namePlaceholder": "مثال: المملكة المنسية",
+    "descriptionPlaceholder": "ملخص قصير لبطاقة العالم",
+    "lorePlaceholder": "وصف كامل لإعدادات العالم...",
+    "importBundleHint": "استيراد حزمة .world.json (العالم + المواقع + السجل + المهام + الحالات)",
+    "new": "+ جديد",
     "license": {
       "title": "ترخيص العالم",
       "loading": "جارٍ تحميل الترخيص...",

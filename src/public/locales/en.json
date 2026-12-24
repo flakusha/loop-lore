@@ -1497,6 +1497,11 @@
     "wizardCreate": "Create world",
     "wizardFailed": "Failed to create world",
     "wizardNameRequired": "A world name is required.",
+    "namePlaceholder": "e.g., The Forgotten Realm",
+    "descriptionPlaceholder": "Short summary for the world card",
+    "lorePlaceholder": "Full setting description...",
+    "importBundleHint": "Import a .world.json bundle (world + locations + lore + quests + states)",
+    "new": "+ New",
     "license": {
       "title": "World license",
       "loading": "Loading license...",
