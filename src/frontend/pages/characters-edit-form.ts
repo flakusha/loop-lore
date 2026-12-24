@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 312
+// size-allow: 525
 // ── Character edit form (served at /character/:id/edit) ────────────
 // Wire the edit form's Save / Upload Avatar / Remove buttons, which were
 // declared in loaders.d.ts but never implemented. Fields mirror the fields
