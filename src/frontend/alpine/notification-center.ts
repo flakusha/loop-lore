@@ -103,7 +103,7 @@ globalThis.notificationCenter = function(): NotificationCenterState {
      * @param item
      */
     async onOpen(item: NotificationCenterItem,) {
-      if (!item.read && !(await patchNotifications(item.id,))) {
+      if (!item.read && !(await patchNotifications(item.id, jsonBody({ read: true, },),))) {
         globalThis.showToast("error", t("toasts.failed",),);
       } else if (!item.read) {
         item.read = 1;

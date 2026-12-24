@@ -24,7 +24,16 @@ import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { ISOLATED, } from "../../test-utils/isolate-only";
 
-const database = {} as Kysely<DB>;
+// Minimal Kysely stub: the SUT queries `chats` (post-insert effects) and
+// `messages` (context stats) inline; both resolve to undefined rows in tests.
+const database = {
+  selectFrom: () => ({
+    select: () => ({
+      where: () => ({ executeTakeFirst: async () => undefined, }),
+    }),
+  }),
+  fn: { sum: () => ({ as: () => "total_tokens", }), },
+} as unknown as Kysely<DB>;
 const config = {} as Config;
 const request = new Request("http://localhost/api/v1/chats/c/messages", { method: "POST", },);
 
