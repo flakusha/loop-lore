@@ -4,6 +4,7 @@
 import { describe, expect, test, } from "bun:test";
 import { sql, } from "kysely";
 import { InteractionOutcome, } from "../../db/enums";
+import { loadOpenFailedChecks, } from "../../immersion/pending-consequences";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertCharacterStats, insertChats, insertUsers, } from "../../test-utils/insert-helpers";
 import { getRecentInteractions, resolveInteraction, } from "./service";
@@ -230,5 +231,64 @@ describe("interaction service", () => {
 
     expect(resolution?.outcome,).toBe(InteractionOutcome.CriticalFailure,);
     expect(resolution?.margin,).toBe(-9,);
+  });
+
+  test("a failed check writes exactly one open failed-check consequence", async () => {
+    const { db, } = await createTestDb();
+    await insertUsers(db, "user-1", "User 1", { id: "user-1", },);
+    await insertActors(db, "Actor 1", { id: "actor-1", user_id: "user-1", owner_id: "user-1", },);
+    await insertChats(db, "Chat 1", "user-1", { id: "chat-1", },);
+    await withForcedDie(1, async () => {
+      await resolveInteraction(db, {
+        command: "hide",
+        category: "stealth",
+        actorId: "actor-1",
+        chatId: "chat-1",
+        skill: "stealth",
+        difficulty: 10,
+      },);
+    },);
+
+    const rows = await db
+      .selectFrom("immersion_failed_checks",)
+      .selectAll()
+      .where("chat_id", "=", "chat-1",)
+      .execute();
+
+    expect(rows,).toHaveLength(1,);
+    expect(rows[0]?.actor_id,).toBe("actor-1",);
+    expect(rows[0]?.blocked_action,).toBe("stealth",);
+    expect(rows[0]?.source,).toBe("dice",);
+    expect(rows[0]?.reason,).toContain("stealth check failed",);
+    expect(rows[0]?.resolved_at,).toBeNull();
+
+    // The consumer side reads the row back through the default loader.
+    const open = await loadOpenFailedChecks(db, { chatId: "chat-1", actorId: "actor-1", },);
+    expect(open,).toHaveLength(1,);
+    expect(open[0]?.blockedAction,).toBe("stealth",);
+  });
+
+  test("a successful check writes no failed-check consequence", async () => {
+    const { db, } = await createTestDb();
+    await insertUsers(db, "user-1", "User 1", { id: "user-1", },);
+    await insertActors(db, "Actor 1", { id: "actor-1", user_id: "user-1", owner_id: "user-1", },);
+    await insertChats(db, "Chat 1", "user-1", { id: "chat-1", },);
+    await withForcedDie(20, async () => {
+      await resolveInteraction(db, {
+        command: "study",
+        category: "intellect",
+        actorId: "actor-1",
+        chatId: "chat-1",
+        skill: "intellect",
+        difficulty: 10,
+      },);
+    },);
+
+    const rows = await db
+      .selectFrom("immersion_failed_checks",)
+      .selectAll()
+      .execute();
+
+    expect(rows,).toEqual([],);
   });
 });

@@ -144,6 +144,52 @@ describe("battles service", () => {
     expect(reloaded!.log,).toHaveLength(1,);
   });
 
+  it("a missed attack roll writes exactly one failed-check consequence", async () => {
+    const chatId = uid();
+    const battle = await startBattle({ database: db, }, {
+      chatId,
+      createdBy,
+      combatants: [makeCombatant("alice", "Alice", false, 30,), makeCombatant("orc", "Orc", true, 30,),],
+    },);
+
+    // A forced natural 1 always misses regardless of bonuses.
+    const original = crypto.getRandomValues;
+    Object.defineProperty(crypto, "getRandomValues", {
+      configurable: true,
+      value: (array: Uint32Array,) => {
+        array[0] = 0;
+        return array;
+      },
+    },);
+
+    let result: Awaited<ReturnType<typeof performAttack>>;
+    try {
+      result = await performAttack({ database: db, }, {
+        battleId: battle.id,
+        attackerId: "alice",
+        targetId: "orc",
+        attackAbility: "str",
+        damageDice: 1,
+        damageSides: 8,
+      },);
+    } finally {
+      Object.defineProperty(crypto, "getRandomValues", { configurable: true, value: original, },);
+    }
+
+    expect(result.attack.hit,).toBe(false,);
+    const rows = await db
+      .selectFrom("immersion_failed_checks",)
+      .selectAll()
+      .where("chat_id", "=", chatId,)
+      .execute();
+
+    expect(rows,).toHaveLength(1,);
+    expect(rows[0]?.actor_id,).toBe("alice",);
+    expect(rows[0]?.blocked_action,).toBe("attack",);
+    expect(rows[0]?.source,).toBe("battle",);
+    expect(rows[0]?.resolved_at,).toBeNull();
+  });
+
   it("performAttack errors when attacker or target is not in the roster", async () => {
     const chatId = uid();
     const battle = await startBattle({ database: db, }, {

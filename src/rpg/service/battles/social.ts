@@ -25,6 +25,7 @@ import { abilityModifier, } from "../../../rpg/stats.js";
 import { clampReputation, } from "../../../schemas/reputation.js";
 import { log, } from "../log.js";
 import type { RpgServiceDeps, } from "../types.js";
+import { recordBattleConsequence, } from "./consequence.js";
 import { persistBattle, requireActiveBattle, } from "./persistence.js";
 import {
   BattleStatus,
@@ -168,6 +169,14 @@ export async function performSocialAction(
     BattleStatus.Active,
     battle.updatedAt,
   );
+
+  // Failed-check consequence producer (immersion gate WI-3): the negotiate
+  // roll is the only die-backed social verb; a failed check records an open
+  // consequence so follow-up claims naming the action are flagged. Best-effort
+  // audit write — the battle already persisted above.
+  if (skillCheck && !skillCheck.success) {
+    await recordBattleConsequence(deps.database, battle.chatId, actor.id, params.action, outcome,);
+  }
 
   log().debug("Battle social action", {
     battleId: battle.id,

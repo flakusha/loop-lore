@@ -16,6 +16,7 @@ import {
 } from "../../../rpg/combat.js";
 import { log, } from "../log.js";
 import type { RpgServiceDeps, } from "../types.js";
+import { recordBattleConsequence, } from "./consequence.js";
 import { persistBattle, requireActiveBattle, } from "./persistence.js";
 import { readLiveWearAccrual, reconcileBattleWear, } from "./reconciliation.js";
 import { applyVictoryXpLeg, } from "./rewards.js";
@@ -89,6 +90,13 @@ export async function performAttack(
     over ? BattleStatus.Completed : BattleStatus.Active,
     battle.updatedAt,
   );
+
+  // Failed-check consequence producer (immersion gate WI-3): a missed attack
+  // roll is a failed check for the attack action. Best-effort audit write
+  // like the D5-B wear settlement — resolution already persisted.
+  if (!attack.hit) {
+    await recordBattleConsequence(deps.database, battle.chatId, params.attackerId, "attack", attack.narration,);
+  }
 
   if (over) {
     log().info("Battle completed", { battleId: battle.id, winner, },);

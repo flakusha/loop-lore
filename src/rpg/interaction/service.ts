@@ -9,6 +9,7 @@ import type { DB, } from "../../db/schema";
 import { jsonStringifyOr, safeJsonParse, } from "../../utils";
 import { rollDice, } from "../dice";
 import { AdvantageMode, } from "../dice/types";
+import { recordFailedInteractionCheck, } from "./failed-check";
 import { findMissingMaterials, } from "./materials";
 import { getAbilityModifier, parseInteractionModifiers, } from "./modifiers";
 import { awardSkillUsageXp, } from "./skill-usage-xp.js";
@@ -215,6 +216,10 @@ export async function resolveInteraction(
     difficulty: params.difficulty,
     success: outcome !== InteractionOutcome.Failure && outcome !== InteractionOutcome.CriticalFailure,
   },);
+
+  // Failed-check consequence producer (WI-3): best-effort audit write like
+  // the XP leg above — resolution already persisted.
+  await recordFailedInteractionCheck(database, { params, outcome, roll, },);
 
   return {
     id,
