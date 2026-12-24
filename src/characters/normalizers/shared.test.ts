@@ -7,10 +7,13 @@
 
 import { describe, expect, it, } from "bun:test";
 import {
+  buildLorebook,
   cardObject,
   cardOptionalText,
   cardText,
   cardTextList,
+  extractEnvelope,
+  normalizeLorebookEntry,
 } from "./shared";
 
 describe("cardText", () => {
@@ -69,5 +72,173 @@ describe("cardTextList", () => {
     expect(cardTextList(undefined,),).toBeUndefined();
     expect(cardTextList("a,b",),).toBeUndefined();
     expect(cardTextList({ 0: "a", },),).toBeUndefined();
+  });
+});
+
+describe("extractEnvelope", () => {
+  it("unwraps a plain-object data envelope", () => {
+    const inner = { name: "Alice", desc: "A character", };
+    const out = extractEnvelope({ data: inner, spec: "chara_card_v3", },);
+    expect(out,).toBe(inner,);
+    expect(out,).toEqual({ name: "Alice", desc: "A character", },);
+  });
+
+  it("passes flat card data through unchanged", () => {
+    const flat = { name: "Bob", };
+    expect(extractEnvelope(flat,),).toBe(flat,);
+  });
+
+  it("does not unwrap arrays or primitives in data", () => {
+    const raw = { data: ["not a card",], };
+    expect(extractEnvelope(raw,),).toBe(raw,);
+    expect(extractEnvelope({ data: "text", },),).toEqual({ data: "text", },);
+  });
+});
+
+describe("normalizeLorebookEntry", () => {
+  it("applies defaults for every missing field", () => {
+    expect(normalizeLorebookEntry({},),).toEqual({
+      keys: [],
+      content: "",
+      enabled: true,
+      insertion_order: 0,
+      case_sensitive: false,
+      name: "",
+      priority: 0,
+      id: 0,
+      comment: undefined,
+      selective: false,
+      constant: false,
+      position: "before_char",
+      use_regex: undefined,
+      extensions: undefined,
+    },);
+  });
+
+  it("maps present values and rejects non-boolean/non-numeric overrides", () => {
+    const extensions = { depth: 2, };
+    expect(normalizeLorebookEntry({
+      keys: ["alpha", 4, "beta",],
+      content: 42,
+      enabled: false,
+      insertion_order: "3",
+      case_sensitive: true,
+      name: "Tavern",
+      priority: 5,
+      id: 9,
+      comment: "note",
+      selective: true,
+      constant: true,
+      position: "after_char",
+      use_regex: false,
+      extensions,
+    },),).toEqual({
+      keys: ["alpha", "beta",],
+      content: "",
+      enabled: false,
+      insertion_order: 0,
+      case_sensitive: true,
+      name: "Tavern",
+      priority: 5,
+      id: 9,
+      comment: "note",
+      selective: true,
+      constant: true,
+      position: "after_char",
+      use_regex: false,
+      extensions,
+    },);
+  });
+
+  it("falls back to before_char for unknown positions and true for non-boolean enabled", () => {
+    const out = normalizeLorebookEntry({ enabled: "false", position: "somewhere", comment: 7, use_regex: true, },);
+    expect(out.enabled,).toBe(true,);
+    expect(out.position,).toBe("before_char",);
+    expect(out.comment,).toBeUndefined();
+    expect(out.use_regex,).toBe(true,);
+  });
+});
+
+describe("buildLorebook", () => {
+  it("returns empty metadata and no entries for an empty book", () => {
+    expect(buildLorebook({},),).toEqual({
+      name: undefined,
+      description: undefined,
+      scan_depth: undefined,
+      token_budget: undefined,
+      recursive_scanning: undefined,
+      entries: [],
+    },);
+  });
+
+  it("maps metadata and normalizes each entry, skipping non-objects", () => {
+    expect(buildLorebook({
+      name: "Book",
+      description: "Lore",
+      scan_depth: 4,
+      token_budget: 200,
+      recursive_scanning: true,
+      entries: [
+        { name: "e1", keys: ["k",], content: "c", enabled: false, insertion_order: 3, },
+        "bad",
+        null,
+      ],
+    },),).toEqual({
+      name: "Book",
+      description: "Lore",
+      scan_depth: 4,
+      token_budget: 200,
+      recursive_scanning: true,
+      entries: [
+        {
+          keys: ["k",],
+          content: "c",
+          enabled: false,
+          insertion_order: 3,
+          case_sensitive: false,
+          name: "e1",
+          priority: 0,
+          id: 0,
+          comment: undefined,
+          selective: false,
+          constant: false,
+          position: "before_char",
+          use_regex: undefined,
+          extensions: undefined,
+        },
+        {
+          keys: [],
+          content: "",
+          enabled: true,
+          insertion_order: 0,
+          case_sensitive: false,
+          name: "",
+          priority: 0,
+          id: 0,
+          comment: undefined,
+          selective: false,
+          constant: false,
+          position: "before_char",
+          use_regex: undefined,
+          extensions: undefined,
+        },
+        {
+          keys: [],
+          content: "",
+          enabled: true,
+          insertion_order: 0,
+          case_sensitive: false,
+          name: "",
+          priority: 0,
+          id: 0,
+          comment: undefined,
+          selective: false,
+          constant: false,
+          position: "before_char",
+          use_regex: undefined,
+          extensions: undefined,
+        },
+      ],
+    },);
   });
 });
