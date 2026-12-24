@@ -114,7 +114,31 @@ export const chatWorld: Partial<ChatState> & ThisType<ChatState> = {
     this.loadingError = null;
     // Another chat is a fresh surface: drop the zoom the user applied.
     (this as { resetChatZoom?: () => void }).resetChatZoom?.();
+    // Remote-media room is per-chat: leave it before the swap and retarget it
+    // after, mirroring the per-chat resets below. Guarded — the room panel
+    // may be absent (older mounts) or Alpine unavailable (unit tests), and a
+    // same-chat reselect must not drop a live room.
+    const roomEl = typeof document?.querySelector === "function"
+      ? document.querySelector<HTMLElement>('[data-testid="remote-media-room"]',)
+      : null;
+
+    const roomAlpine = globalThis.Alpine as unknown as {
+      $data?: (el: HTMLElement,) => Record<string, unknown> | undefined;
+    } | undefined;
+
+    const roomData = roomEl ? roomAlpine?.$data?.(roomEl,) : undefined;
+    if (
+      this.activeChat !== null && this.activeChat !== chatId &&
+      roomData?.joined === true && typeof roomData.leaveRoom === "function"
+    ) {
+      (roomData.leaveRoom as () => void).call(roomData,);
+    }
+
     this.activeChat = chatId;
+    if (typeof roomData?.initRoom === "function") {
+      (roomData.initRoom as (id: string,) => void).call(roomData, chatId,);
+    }
+
     this.restoreComposerDraft();
     getLogger().setBindings({ chatId, },);
     Alpine.store("ui",).hasActiveChat = true;

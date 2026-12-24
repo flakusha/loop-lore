@@ -8,4 +8,13 @@ export {
   remoteMediaEnvKeys,
   toIceServers,
 } from "./config";
-export type { IceServer, RemoteMediaConfig, RemoteMediaProvider, } from "./config";
+export type {
+  IceServer,
+  RemoteMediaConfig,
+  RemoteMediaProvider,
+  RemoteMediaRecording,
+  RemoteMediaTurnMode,
+} from "./config";
+export { buildWhepUrl, buildWhipUrl, isValidStreamKey, } from "./mediamtx";
+export { mintEphemeralTurnCredentials, } from "./turn-creds";
+export type { EphemeralTurnCredentials, } from "./turn-creds";
