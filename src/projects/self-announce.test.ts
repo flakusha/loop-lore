@@ -320,7 +320,8 @@ describe("gossip instance_projects transport", () => {
       "garbage",
     ],);
 
-    expect(result,).toEqual({ stored: 1, dropped: 3, },);
+    expect(result,).toEqual({ stored: 1, dropped: 3, droppedUnknownProject: 1, },);
+    expect(await listInstanceProjects(db, "prj-unknown",),).toEqual([],);
     expect(await listInstanceProjects(db, "prj-a",),).toEqual([],);
     expect(await listInstanceProjects(db, "prj-b",),).toHaveLength(1,);
   });
@@ -340,6 +341,7 @@ describe("gossip instance_projects transport", () => {
 
     expect(result.stored,).toBe(0,);
     expect(result.dropped,).toBe(GOSSIP_INSTANCE_PROJECTS_MAX_ENTRIES + 1,);
+    expect(result.droppedUnknownProject,).toBe(GOSSIP_INSTANCE_PROJECTS_MAX_ENTRIES,);
     expect(result.deleted,).toBeUndefined();
     expect(await listInstanceProjects(db, "prj-a",),).toEqual([],);
   });
@@ -442,7 +444,7 @@ describe("gossip instance_projects transport", () => {
       { instanceId: sender, projectId: "prj-unknown", caps: [], },
     ], { instanceProjectsTotal: 2, },);
 
-    expect(unknownListed,).toEqual({ stored: 1, dropped: 1, deleted: 1, },);
+    expect(unknownListed,).toEqual({ stored: 1, dropped: 1, deleted: 1, droppedUnknownProject: 1, },);
     expect(await listInstanceProjects(db, "prj-b",),).toEqual([],);
   });
 });

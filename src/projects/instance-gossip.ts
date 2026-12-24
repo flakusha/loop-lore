@@ -25,6 +25,8 @@ export interface GossipInstanceProjectIngestSummary {
   dropped: number;
   /** Revoked rows swept; present only when rows were deleted (additive-safe). */
   deleted?: number;
+  /** Entries dropped because their project is absent from the local registry; present only when > 0. */
+  droppedUnknownProject?: number;
 }
 
 /**
@@ -132,6 +134,7 @@ export async function ingestGossipInstanceProjects(
   const now = toDate(opts?.now?.() ?? Date.now(),).toISOString();
   const knownProjects = new Map<string, boolean>();
   let stored = 0;
+  let droppedUnknownProject = 0;
   let dropped = total - Math.min(total, GOSSIP_INSTANCE_PROJECTS_MAX_ENTRIES,);
   const entries = rawEntries.slice(0, GOSSIP_INSTANCE_PROJECTS_MAX_ENTRIES,);
   // Deletion is allowed only for a provably complete advertisement:
@@ -194,6 +197,7 @@ export async function ingestGossipInstanceProjects(
     }
 
     if (!known) {
+      droppedUnknownProject++;
       drop("unknown project", false,);
       continue;
     }
@@ -242,5 +246,8 @@ export async function ingestGossipInstanceProjects(
     },);
   }
 
-  return deleted > 0 ? { stored, dropped, deleted, } : { stored, dropped, };
+  const summary: GossipInstanceProjectIngestSummary = { stored, dropped, };
+  if (deleted > 0) { summary.deleted = deleted; }
+  if (droppedUnknownProject > 0) { summary.droppedUnknownProject = droppedUnknownProject; }
+  return summary;
 }
