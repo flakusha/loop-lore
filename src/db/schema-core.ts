@@ -2752,4 +2752,5 @@ export interface InstanceProjects {
   project_id: string;
   caps: Generated<string>;
   last_heartbeat_at: string;
+  credential_id: string | null;
 }

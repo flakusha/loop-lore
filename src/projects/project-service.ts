@@ -10,7 +10,7 @@
  * summaries read registry rows with their stored `probedAt` stamp.
  * Probes are argv-only git, never fetch, bounded by timeout + stdout cap.
  */
-import type { Kysely, } from "kysely";
+import { type ExpressionBuilder, type Kysely, } from "kysely";
 import { execFileSync, } from "node:child_process";
 import { createHash, randomUUID, } from "node:crypto";
 import { closeSync, fstatSync, openSync, readSync, writeFileSync, } from "node:fs";
@@ -840,6 +840,23 @@ export interface InstanceProjectListEntry extends InstanceProject {
   stale: boolean;
 }
 
+/**
+ * Caller credential for enrolment lifecycle binding (D-5 hardening):
+ * `credentialId` is the caller's server-resolved token row id (`null` for
+ * JWT admin / internal-service, which carry no token credential);
+ * `bypassCredentialBinding` is true for admin/internal-service callers,
+ * which may enrol over, heartbeat and revoke any row and rebind it to
+ * their (null) credential. Omitting the caller preserves the legacy
+ * unbound behaviour (binds NULL, touches any row) for internal callers.
+ */
+export interface InstanceProjectCaller {
+  credentialId: string | null;
+  bypassCredentialBinding?: boolean;
+}
+
+/** Thrown by enrol when a non-bypass caller hits a row owned by another credential. */
+export class InstanceProjectCredentialConflictError extends Error {}
+
 /** Validation message for an instance id value, or null when valid. */
 export function instanceIdError(value: unknown,): string | null {
   if (typeof value !== "string" || value.trim() === "") { return "instanceId must be a non-empty string"; }
@@ -880,54 +897,136 @@ function toInstanceProject(
 }
 
 /**
+ * Lifecycle guard for a non-bypass caller: the row is unbound (NULL) or
+ * bound to the caller's credential. Parenthesized via `eb.or` — a raw
+ * `and ... or ...` fragment would escape the instance/project filters.
+ */
+function credentialBindable(
+  eb: ExpressionBuilder<DB, "instance_projects">,
+  credentialId: string | null,
+): ReturnType<typeof eb.or> | ReturnType<typeof eb> {
+  return credentialId === null
+    ? eb("credential_id", "is", null,)
+    : eb.or([eb("credential_id", "is", null,), eb("credential_id", "=", credentialId,),],);
+}
+
+/**
  * Announce/enrol an instance on a project: upserts the row, refreshing
  * `caps` and `last_heartbeat_at`. The project row must already exist
- * (FK) — enrol never auto-registers a project.
+ * (FK) — enrol never auto-registers a project. A non-bypass caller binds
+ * the row to its credential and conflicts (typed error -> route 409) over
+ * a row bound to another credential; a bypass caller rebinds any row.
  */
 export async function enrolInstanceProject(
   database: Kysely<DB>,
-  input: { instanceId: string; projectId: string; caps?: string[] },
+  input: { instanceId: string; projectId: string; caps?: string[]; caller?: InstanceProjectCaller },
 ): Promise<InstanceProject> {
   const now = new Date().toISOString();
   const capsResult = safeJsonStringify(input.caps ?? [],);
   if (!capsResult.ok) { throw new Error("caps must be JSON-serializable",); }
   const caps = capsResult.value;
-  await database
-    .insertInto("instance_projects",)
-    .values({
-      instance_id: input.instanceId,
-      project_id: input.projectId,
-      caps,
-      last_heartbeat_at: now,
-    },)
-    .onConflict((oc,) => oc.columns(["instance_id", "project_id",],).doUpdateSet({ caps, last_heartbeat_at: now, },))
-    .execute();
+  const caller: InstanceProjectCaller = input.caller ?? { credentialId: null, bypassCredentialBinding: true, };
+  const credentialId = caller.credentialId ?? null;
+  const selectRow = async (): Promise<
+    | { instance_id: string; project_id: string; caps: string; last_heartbeat_at: string; credential_id: string | null }
+    | undefined
+  > =>
+    database
+      .selectFrom("instance_projects",)
+      .selectAll()
+      .where("instance_id", "=", input.instanceId,)
+      .where("project_id", "=", input.projectId,)
+      .executeTakeFirst();
 
-  const row = await database
-    .selectFrom("instance_projects",)
-    .selectAll()
-    .where("instance_id", "=", input.instanceId,)
-    .where("project_id", "=", input.projectId,)
-    .executeTakeFirst();
+  if (caller.bypassCredentialBinding) {
+    await database
+      .insertInto("instance_projects",)
+      .values({
+        instance_id: input.instanceId,
+        project_id: input.projectId,
+        caps,
+        last_heartbeat_at: now,
+        credential_id: credentialId,
+      },)
+      .onConflict((oc,) =>
+        oc.columns(["instance_id", "project_id",],).doUpdateSet({
+          caps,
+          last_heartbeat_at: now,
+          credential_id: credentialId,
+        },)
+      )
+      .execute();
 
-  return toInstanceProject(row!,);
+    return toInstanceProject((await selectRow())!,);
+  }
+
+  // ponytail: three single statements (conditional update, insert-or-nothing,
+  // re-read/retry once) instead of a transaction — SQLite serializes writers,
+  // so a concurrent enrol only re-reads as a conflict or a bindable NULL row.
+  const conditionalUpdate = async (): Promise<bigint> => {
+    const result = await database
+      .updateTable("instance_projects",)
+      .set({ caps, last_heartbeat_at: now, credential_id: credentialId, },)
+      .where("instance_id", "=", input.instanceId,)
+      .where("project_id", "=", input.projectId,)
+      .where((eb,) => credentialBindable(eb, credentialId,))
+      .executeTakeFirst();
+
+    return result.numUpdatedRows;
+  };
+
+  if ((await conditionalUpdate()) === 0n) {
+    const inserted = await database
+      .insertInto("instance_projects",)
+      .values({
+        instance_id: input.instanceId,
+        project_id: input.projectId,
+        caps,
+        last_heartbeat_at: now,
+        credential_id: credentialId,
+      },)
+      .onConflict((oc,) => oc.columns(["instance_id", "project_id",],).doNothing())
+      .executeTakeFirst();
+
+    if (Number(inserted?.numInsertedOrUpdatedRows ?? 0n,) === 0) {
+      const row = await selectRow();
+      if (
+        row === undefined || (row.credential_id !== null && row.credential_id !== credentialId) ||
+        (await conditionalUpdate()) === 0n
+      ) {
+        throw new InstanceProjectCredentialConflictError(
+          `Instance "${input.instanceId}" is already enrolled under a different credential in project "${input.projectId}"`,
+        );
+      }
+    }
+  }
+
+  return toInstanceProject((await selectRow())!,);
 }
 
 /**
  * Bump an enrolment's heartbeat stamp only. Null when no row exists
- * (the route maps that to 404 — heartbeat never creates a row).
+ * (the route maps that to 404 — heartbeat never creates a row). A
+ * non-bypass caller whose credential differs from the row's non-NULL
+ * binding also reads null (route 404) — existence is never leaked.
  */
 export async function touchInstanceProjectHeartbeat(
   database: Kysely<DB>,
-  input: { instanceId: string; projectId: string },
+  input: { instanceId: string; projectId: string; caller?: InstanceProjectCaller },
 ): Promise<InstanceProject | null> {
   const now = new Date().toISOString();
-  const result = await database
+  const caller: InstanceProjectCaller = input.caller ?? { credentialId: null, bypassCredentialBinding: true, };
+  let query = database
     .updateTable("instance_projects",)
     .set({ last_heartbeat_at: now, },)
     .where("instance_id", "=", input.instanceId,)
-    .where("project_id", "=", input.projectId,)
-    .executeTakeFirst();
+    .where("project_id", "=", input.projectId,);
+
+  if (!caller.bypassCredentialBinding) {
+    query = query.where((eb,) => credentialBindable(eb, caller.credentialId ?? null,));
+  }
+
+  const result = await query.executeTakeFirst();
 
   if (result.numUpdatedRows === 0n) { return null; }
 
@@ -967,16 +1066,26 @@ export async function listInstanceProjects(
   },);
 }
 
-/** Delete one enrolment; true when a row was removed. */
+/**
+ * Delete one enrolment; true when a row was removed. A non-bypass caller
+ * whose credential differs from the row's non-NULL binding deletes
+ * nothing (false -> route 404), indistinguishable from an unknown row.
+ */
 export async function revokeInstanceProject(
   database: Kysely<DB>,
-  input: { instanceId: string; projectId: string },
+  input: { instanceId: string; projectId: string; caller?: InstanceProjectCaller },
 ): Promise<boolean> {
-  const result = await database
+  const caller: InstanceProjectCaller = input.caller ?? { credentialId: null, bypassCredentialBinding: true, };
+  let query = database
     .deleteFrom("instance_projects",)
     .where("instance_id", "=", input.instanceId,)
-    .where("project_id", "=", input.projectId,)
-    .executeTakeFirst();
+    .where("project_id", "=", input.projectId,);
+
+  if (!caller.bypassCredentialBinding) {
+    query = query.where((eb,) => credentialBindable(eb, caller.credentialId ?? null,));
+  }
+
+  const result = await query.executeTakeFirst();
 
   return result.numDeletedRows > 0n;
 }

@@ -7611,7 +7611,7 @@ export async function insertInstanceProjects(
   instance_id: string,
   project_id: string,
   last_heartbeat_at: string,
-  opts?: { caps?: string },
+  opts?: { caps?: string; credential_id?: string | null },
 ): Promise<void> {
   const { ...restOpts } = opts ?? {};
   await insertRow(db, "instance_projects", {

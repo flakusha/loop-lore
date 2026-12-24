@@ -783,6 +783,7 @@ function bridgedHit(path: string, raw?: string, method = "GET", body?: unknown,)
 
 describe("projectRoutes — llra_ agent-token bridge (real auth chain)", () => {
   let ownerRaw = "";
+  let secondRaw = "";
   let strangerRaw = "";
   let revokedRaw = "";
   let expiredRaw = "";
@@ -806,6 +807,23 @@ describe("projectRoutes — llra_ agent-token bridge (real auth chain)", () => {
     },);
 
     strangerRaw = stranger.raw;
+
+    // Second credential scoped onto the same project: its rsi row path is
+    // unique (peer/feat-sib) but the basename matches the project's
+    // feat-sib worktree, so project scope resolves identically.
+    const second = mintAgentToken();
+    const secondId = await insertAgentTokens(fixture.db, second.hash, AgentTokenScope.Worktree, {
+      id: "agent-token-2",
+      expires_at: second.expiresAt,
+    },);
+
+    secondRaw = second.raw;
+    await fixture.db.insertInto("rsi_agent_worktrees",).values({
+      id: randomUUID(),
+      token_id: secondId,
+      branch: "feat-sib",
+      path: join(projectRoot, "peer", "feat-sib",),
+    },).execute();
 
     const revoked = mintAgentToken();
     await insertAgentTokens(fixture.db, revoked.hash, AgentTokenScope.Worktree, {
@@ -962,6 +980,87 @@ describe("projectRoutes — llra_ agent-token bridge (real auth chain)", () => {
     const after = await bridgedHit(`/api/v1/projects/${id}/instances`, ownerRaw,);
     expect(((await after.json()) as { instances: Array<{ instanceId: string }> }).instances.map((i,) => i.instanceId),)
       .not.toContain(instanceId,);
+  });
+
+  it("credential binding: A enrols, B enrol 409 / heartbeat+revoke 404, A lifecycle, B enrols after revoke", async () => {
+    const id = await adminProjectId();
+    const instanceId = "inst-cred:1";
+    const enrolUrl = `/api/v1/projects/${id}/enrol`;
+
+    const enrol = await bridgedHit(enrolUrl, ownerRaw, "POST", { instanceId, caps: ["chat",], },);
+    expect(enrol.status,).toBe(200,);
+    const enrolled = await enrol.json() as Record<string, unknown>;
+    expect(enrolled,).not.toHaveProperty("credentialId",);
+    expect(enrolled,).not.toHaveProperty("credential_id",);
+
+    const conflict = await bridgedHit(enrolUrl, secondRaw, "POST", { instanceId, },);
+    expect(conflict.status,).toBe(409,);
+    expect(((await conflict.json()) as { code?: string }).code,).toBe("CONFLICT",);
+
+    expect((await bridgedHit(`/api/v1/projects/${id}/heartbeat`, secondRaw, "POST", { instanceId, },)).status,).toBe(
+      404,
+    );
+
+    expect(
+      (await bridgedHit(`${enrolUrl}?instanceId=${encodeURIComponent(instanceId,)}`, secondRaw, "DELETE",)).status,
+    ).toBe(404,);
+
+    expect((await bridgedHit(`/api/v1/projects/${id}/heartbeat`, ownerRaw, "POST", { instanceId, },)).status,).toBe(
+      200,
+    );
+
+    expect(
+      (await bridgedHit(`${enrolUrl}?instanceId=${encodeURIComponent(instanceId,)}`, ownerRaw, "DELETE",)).status,
+    ).toBe(200,);
+
+    expect((await bridgedHit(enrolUrl, secondRaw, "POST", { instanceId, },)).status,).toBe(200,);
+    expect(
+      (await bridgedHit(`${enrolUrl}?instanceId=${encodeURIComponent(instanceId,)}`, secondRaw, "DELETE",)).status,
+    ).toBe(200,);
+  });
+
+  it("credential binding: admin enrol over A-owned row rebinds to NULL, B may then heartbeat", async () => {
+    const id = await adminProjectId();
+    const instanceId = "inst-cred:admin";
+
+    expect((await bridgedHit(`/api/v1/projects/${id}/enrol`, ownerRaw, "POST", { instanceId, },)).status,).toBe(200,);
+    expect(
+      (await hitWith("admin", "POST", `/api/v1/projects/${id}/enrol`, { instanceId, caps: ["rag",], },)).status,
+    ).toBe(200,);
+
+    // Rebound to NULL (admin carries no credential): project-scope rule only.
+    expect((await bridgedHit(`/api/v1/projects/${id}/heartbeat`, secondRaw, "POST", { instanceId, },)).status,).toBe(
+      200,
+    );
+
+    expect(
+      (await bridgedHit(
+        `/api/v1/projects/${id}/enrol?instanceId=${encodeURIComponent(instanceId,)}`,
+        secondRaw,
+        "DELETE",
+      )).status,
+    ).toBe(200,);
+  });
+
+  it("credential binding: same credential enrols two instances, heartbeat each 200", async () => {
+    const id = await adminProjectId();
+
+    for (const instanceId of ["inst-cred:x", "inst-cred:y",]) {
+      expect((await bridgedHit(`/api/v1/projects/${id}/enrol`, ownerRaw, "POST", { instanceId, },)).status,).toBe(200,);
+      expect((await bridgedHit(`/api/v1/projects/${id}/heartbeat`, ownerRaw, "POST", { instanceId, },)).status,).toBe(
+        200,
+      );
+    }
+
+    for (const instanceId of ["inst-cred:x", "inst-cred:y",]) {
+      expect(
+        (await bridgedHit(
+          `/api/v1/projects/${id}/enrol?instanceId=${encodeURIComponent(instanceId,)}`,
+          ownerRaw,
+          "DELETE",
+        )).status,
+      ).toBe(200,);
+    }
   });
 
   it("llra_ out-of-scope enrol/heartbeat/instances 404; unknown instance 404", async () => {

@@ -71,6 +71,7 @@ import * as m68 from "./069_chat_backgrounds_world_id";
 import * as m68 from "./069_project_registry";
 import * as m69 from "./070_instance_projects";
 import * as m7 from "./008_mesh_federation";
+import * as m70 from "./071_instance_projects_credential_id";
 import * as m8 from "./009_ivss";
 import * as m9 from "./010_agent";
 
@@ -147,4 +148,5 @@ export const schemaMigrations: Record<string, Migration> = {
   "069_chat_backgrounds_world_id": m68,
   "069_project_registry": m68,
   "070_instance_projects": m69,
+  "071_instance_projects_credential_id": m70,
 };

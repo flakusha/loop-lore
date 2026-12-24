@@ -4638,4 +4638,5 @@ export const InstanceProjectsSchema = t.Object({
   project_id: t.String(),
   last_heartbeat_at: t.String(),
   caps: t.Optional(t.String(),),
+  credential_id: t.Optional(t.String(),),
 },);

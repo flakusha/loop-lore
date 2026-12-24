@@ -896,6 +896,7 @@ export const SCHEMA = new SchemaManifest()
     project_id: col("text", { notNull: true, },),
     caps: col("text", { notNull: true, hasDefault: true, },),
     last_heartbeat_at: col("text", { notNull: true, },),
+    credential_id: col("text",),
   },)
   .table("instance_storage_budgets", {
     id: col("text", { primaryKey: true, hasDefault: true, },),

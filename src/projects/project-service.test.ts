@@ -21,6 +21,7 @@ import {
   filterSummaryToScope,
   instanceCapsError,
   instanceIdError,
+  InstanceProjectCredentialConflictError,
   ledgerOwnerLaneFor,
   listCachedProjects,
   listInstanceProjects,
@@ -567,6 +568,51 @@ describe("instance_projects enrolment (D-5 service)", () => {
     expect(await revokeInstanceProject(fixture.db, { instanceId, projectId, },),).toBe(true,);
     expect(await listInstanceProjects(fixture.db, projectId,),).toEqual([],);
     expect(await revokeInstanceProject(fixture.db, { instanceId, projectId, },),).toBe(false,);
+  });
+
+  it("credential binding: owner lifecycle, other credential conflict/404-collapse, admin rebind to NULL", async () => {
+    const summary = await syncProject(fixture.db, master,);
+    const projectId = summary.id;
+    const callerA = { credentialId: "cred-a", };
+    const callerB = { credentialId: "cred-b", };
+    const admin = { credentialId: null, bypassCredentialBinding: true, };
+    const instanceId = "svc-inst:cred";
+
+    const enrolled = await enrolInstanceProject(fixture.db, { instanceId, projectId, caller: callerA, },);
+    expect(enrolled,).not.toHaveProperty("credentialId",);
+    expect(enrolled,).not.toHaveProperty("credential_id",);
+    expect((await listInstanceProjects(fixture.db, projectId,)).find((r,) => r.instanceId === instanceId),)
+      .not.toHaveProperty("credentialId",);
+
+    await expect(enrolInstanceProject(fixture.db, { instanceId, projectId, caller: callerB, },),)
+      .rejects.toBeInstanceOf(InstanceProjectCredentialConflictError,);
+
+    expect(await touchInstanceProjectHeartbeat(fixture.db, { instanceId, projectId, caller: callerB, },),).toBeNull();
+    expect(await revokeInstanceProject(fixture.db, { instanceId, projectId, caller: callerB, },),).toBe(false,);
+
+    // Same credential, second instance on the same project: both owned.
+    await enrolInstanceProject(fixture.db, { instanceId: "svc-inst:cred-2", projectId, caller: callerA, },);
+    expect((await touchInstanceProjectHeartbeat(fixture.db, { instanceId, projectId, caller: callerA, },))?.instanceId,)
+      .toBe(instanceId,);
+
+    expect(
+      (await touchInstanceProjectHeartbeat(fixture.db, { instanceId: "svc-inst:cred-2", projectId, caller: callerA, },))
+        ?.instanceId,
+    ).toBe("svc-inst:cred-2",);
+
+    // Admin enrol over the A-owned row succeeds and rebinds to NULL.
+    await enrolInstanceProject(fixture.db, { instanceId, projectId, caller: admin, },);
+    expect((await touchInstanceProjectHeartbeat(fixture.db, { instanceId, projectId, caller: callerB, },))?.instanceId,)
+      .toBe(instanceId,);
+
+    expect(await revokeInstanceProject(fixture.db, { instanceId: "svc-inst:cred-2", projectId, caller: admin, },),)
+      .toBe(true,);
+
+    // After revoke the other credential enrols fresh and owns the row.
+    expect(await revokeInstanceProject(fixture.db, { instanceId, projectId, caller: callerB, },),).toBe(true,);
+    await enrolInstanceProject(fixture.db, { instanceId, projectId, caller: callerB, },);
+    expect(await touchInstanceProjectHeartbeat(fixture.db, { instanceId, projectId, caller: callerA, },),).toBeNull();
+    expect(await revokeInstanceProject(fixture.db, { instanceId, projectId, caller: callerB, },),).toBe(true,);
   });
 
   it("validators bound instanceId and caps", () => {

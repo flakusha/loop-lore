@@ -26,7 +26,11 @@
  * `GET .../instances` (read-time stale flag). Writes additionally
  * require a write-capable kind (admin/internal-service/external-agent);
  * granted users are read-only here (403). Project scope is re-checked
- * per request: out-of-scope and unknown projects both read 404.
+ * per request: out-of-scope and unknown projects both read 404. Rows are
+ * bound to the enroling credential: a different external-agent credential
+ * re-enrolling reads 409, and heartbeat/revoke read 404 (never leaked);
+ * admin/internal-service bypass and rebind (to NULL, their credential id).
+ * NULL-credential rows follow the project-scope rule only.
  */
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
@@ -40,6 +44,8 @@ import {
   filterSummaryToScope,
   instanceCapsError,
   instanceIdError,
+  type InstanceProjectCaller,
+  InstanceProjectCredentialConflictError,
   ledgerOwnerLaneFor,
   listCachedProjects,
   listInstanceProjects,
@@ -204,6 +210,30 @@ function writeKindError(ctx: ScopedCtx,): Response | undefined {
   },);
 }
 
+/**
+ * Enrolment-lifecycle caller (D-5 hardening): the credential the enroling
+ * principal owns the row with. External-agent callers carry their
+ * server-resolved token row id (`credentialId`, minted by the llra_/llri_
+ * seams); JWT admin and internal-service carry none (null) and bypass
+ * binding — they may enrol over any row and rebind it. Other kinds never
+ * reach the service (`writeKindError` 403s them first); the legacy unbound
+ * default is returned for completeness.
+ */
+function callerFor(ctx: ScopedCtx,): InstanceProjectCaller {
+  if (can(ctx.userRole, "admin.system",)) {
+    return { credentialId: ctx.credentialId ?? null, bypassCredentialBinding: true, };
+  }
+
+  const kind = typeof ctx.principalKind === "string" ? toPrincipalKind(ctx.principalKind,) : null;
+  if (kind === "internal-service") {
+    return { credentialId: ctx.credentialId ?? null, bypassCredentialBinding: true, };
+  }
+
+  if (kind === "external-agent") { return { credentialId: ctx.credentialId ?? null, }; }
+
+  return { credentialId: null, bypassCredentialBinding: true, };
+}
+
 /** Request body as a record; non-object bodies read as empty (validation 422s). */
 function bodyRecord(ctx: unknown,): Record<string, unknown> {
   const body = (ctx as { body?: unknown }).body;
@@ -361,18 +391,32 @@ export function projectRoutes(
           const capsMessage = instanceCapsError(body.caps,);
           if (capsMessage !== null) { return validationError(capsMessage,); }
 
-          const enrolled = await enrolInstanceProject(database, {
-            instanceId: body.instanceId as string,
-            projectId,
-            caps: body.caps as string[] | undefined,
-          },);
+          try {
+            const enrolled = await enrolInstanceProject(database, {
+              instanceId: body.instanceId as string,
+              projectId,
+              caps: body.caps as string[] | undefined,
+              caller: callerFor(ctx as ScopedCtx,),
+            },);
 
-          return jsonResponse(enrolled,);
+            return jsonResponse(enrolled,);
+          } catch (error) {
+            if (error instanceof InstanceProjectCredentialConflictError) {
+              return jsonError({
+                message: error.message,
+                status: HttpStatus.Conflict,
+                code: ErrorCode.Conflict,
+              },);
+            }
+
+            throw error;
+          }
         }, {
           response: {
             200: summaryBody,
             403: ErrorResponse,
             404: ErrorResponse,
+            409: ErrorResponse,
             422: ErrorResponse,
           },
         },)
@@ -390,6 +434,7 @@ export function projectRoutes(
           const touched = await touchInstanceProjectHeartbeat(database, {
             instanceId: body.instanceId as string,
             projectId,
+            caller: callerFor(ctx as ScopedCtx,),
           },);
 
           if (touched === null) { return instanceNotFound(projectId, body.instanceId as string,); }
@@ -421,6 +466,7 @@ export function projectRoutes(
           const revoked = await revokeInstanceProject(database, {
             instanceId: instanceId as string,
             projectId,
+            caller: callerFor(ctx as ScopedCtx,),
           },);
 
           if (!revoked) { return instanceNotFound(projectId, instanceId as string,); }
