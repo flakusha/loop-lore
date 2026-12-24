@@ -59,6 +59,17 @@ import { honkboxEndpointForVideo, } from "./video-settle-honkbox";
 
 export { honkboxEndpointForVideo, };
 
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 286
+// Cohesive settle continuation: dispatch-gate admission, failover, persistence and terminal marks are one sequence.
+/**
+ * persistence, and terminal job marks. Split from video-gen-route.ts to keep
+ * the size gate green; behavior unchanged.
+ */
+export { honkboxEndpointForVideo, };
+
 /**
  * Read the probed honkbox queue verdict for a local render. The probe is the
  * shared cached capabilities read — no second transport, no per-render probe
