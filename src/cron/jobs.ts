@@ -8,25 +8,10 @@
 // lifecycle belong to the registry. Bodies stay import-lazy (dynamic import)
 // so loading the catalog never pulls heavy service graphs eagerly.
 
-import type { Config, } from "../config/schema";
 import { safeJsonStringify, } from "../utils";
+import { federationJobs, } from "./federation-jobs";
 import { defineJob, } from "./registry";
 import type { CronJobDef, } from "./types";
-
-/**
- * Per-origin TLS trust overrides, shared by the gossip, resync, and outbox
- * jobs — each hands the same map to its federation service entry point.
- * @param config
- * @returns Trust overrides keyed by peer origin.
- */
-function trustByOriginOf(config: Config,): Record<string, Config["federation"]["peers"][number]["trust"]> {
-  const trustByOrigin: Record<string, Config["federation"]["peers"][number]["trust"]> = {};
-  for (const peer of config.federation.peers) {
-    trustByOrigin[peer.origin] = peer.trust;
-  }
-
-  return trustByOrigin;
-}
 
 /**
  * The default job set wired by `startScheduler` when no explicit list is
@@ -197,101 +182,7 @@ export function defaultJobs(): CronJobDef[] {
         return summary;
       },
     },),
-    defineJob({
-      name: "federation.gossip",
-      schedule: "* * * * *",
-      enabled: true,
-      run: async ({ config, database, features, logger, },) => {
-        if (!features.federation || !config.federation.enabled) { return { skipped: "federation.disabled", }; }
-        const { getGossipService, publicOriginOf, } = await import("../federation/gossip");
-        const trusted = config.federation.peers.map((peer,) => peer.origin);
-        const trustByOrigin = trustByOriginOf(config,);
-
-        const service = getGossipService({
-          seeds: config.federation.seeds,
-          trusted,
-          trustByOrigin,
-          selfOrigin: publicOriginOf(config.server,),
-          // eslint-disable-next-line local/options-object-params -- seam shape is the positional GossipServiceOptions signature (sender, entries, opts)
-          ingestInstanceProjectEntries: async (senderInstanceId, entries, opts,) => {
-            const { ingestGossipInstanceProjects, } = await import("../projects/project-service");
-            await ingestGossipInstanceProjects(database, senderInstanceId, entries, opts,);
-          },
-          pruneStaleInstanceProjects: async () => {
-            const { pruneStaleInstanceProjects, } = await import("../projects/project-service");
-            return pruneStaleInstanceProjects(database,);
-          },
-        },);
-
-        service.start();
-        const summary = await service.pollOnce();
-        logger.info("federation gossip poll complete", { module: "cron", ...summary, },);
-        return summary;
-      },
-    },),
-    defineJob({
-      name: "federation.resync",
-      schedule: "@hourly",
-      enabled: true,
-      // Lazy like the gossip body above: keeps coordinator out of the import graph until the job fires.
-      run: async ({ config, database, features, logger, },) => {
-        if (!features.federation || !config.federation.enabled) { return { skipped: "federation.disabled", }; }
-        const { runResyncPass, } = await import("../federation/coordinator");
-        const { sweepExpiredReservations, } = await import("../federation/sharing");
-
-        const summary = await runResyncPass(database, { trustByOrigin: trustByOriginOf(config,), },);
-        const expired = await sweepExpiredReservations(database,);
-        logger.info("federation resync pass complete", { module: "cron", ...summary, expired, },);
-        return { ...summary, expired, };
-      },
-    },),
-    defineJob({
-      name: "federation.outbox-drain",
-      schedule: "*/2 * * * *",
-      enabled: true,
-      run: async ({ config, database, features, logger, },) => {
-        if (!features.federation || !config.federation.enabled) { return { skipped: "federation.disabled", }; }
-        const { runMeshOutboxPass, } = await import("../federation/outbox");
-
-        const summary = await runMeshOutboxPass(database, {
-          trustByOrigin: trustByOriginOf(config,),
-          meshPsk: config.federation.meshPsk,
-        },);
-
-        logger.info("federation outbox drain complete", { module: "cron", ...summary, },);
-        return summary;
-      },
-    },),
-    defineJob({
-      name: "federation.storage-reconcile",
-      schedule: "@hourly",
-      enabled: true,
-      run: async ({ config, database, features, logger, },) => {
-        if (!features.federation || !config.federation.enabled) { return { skipped: "federation.disabled", }; }
-        const { reconcileStorageUsage, } = await import("../federation/storage-reconcile");
-
-        const report = await reconcileStorageUsage({
-          database,
-          uploadDir: config.assets.uploadDir,
-        },);
-
-        if (report.status === "in-sync") {
-          logger.info("storage reconcile complete", {
-            module: "cron",
-            dbBytes: report.dbBytes,
-            diskBytes: report.diskBytes,
-          },);
-        }
-
-        return {
-          status: report.status,
-          dbBytes: report.dbBytes,
-          diskBytes: report.diskBytes,
-          vanished: report.vanishedIds.length,
-          orphans: report.orphanPaths.length,
-        };
-      },
-    },),
+    ...federationJobs(),
     defineJob({
       name: "providers.health-rescan",
       schedule: "*/15 * * * *",
@@ -408,6 +299,20 @@ export function defaultJobs(): CronJobDef[] {
         const { pruneRankings, } = await import("../models/rankings");
         const deleted = await pruneRankings(database,);
         logger.info("ranking prune complete", { module: "cron", deleted, },);
+        return { deleted, };
+      },
+    },),
+    defineJob({
+      name: "projects.instance-prune",
+      // Always-on: stale credential-NULL enrolment rows must prune even when
+      // the federation-gated gossip job is skipped on local-only instances.
+      schedule: "0 3 * * *",
+      enabled: true,
+      catchUp: true,
+      run: async ({ database, logger, },) => {
+        const { pruneStaleInstanceProjects, } = await import("../projects/project-service");
+        const deleted = await pruneStaleInstanceProjects(database,);
+        logger.info("instance project prune complete", { module: "cron", deleted, },);
         return { deleted, };
       },
     },),

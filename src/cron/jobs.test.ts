@@ -53,6 +53,7 @@ describe("cron default jobs", () => {
       "chat.scheduled",
       "nsfw.status-sweep",
       "models.rankings-prune",
+      "projects.instance-prune",
       "models.news-poll",
       "models.reaction-grade",
       "models.global-import",
@@ -219,6 +220,69 @@ describe("cron default jobs", () => {
     expect(job,).toBeDefined();
     expect(job?.schedule,).toBe("0 4 * * 0",);
     expect(job?.enabled,).toBe(true,);
+  });
+
+  test("projects.instance-prune registers daily and prunes ungated with federation off", async () => {
+    const { db, sqlite, } = await createTestDb();
+    const { enrolInstanceProject, } = await import("../projects/project-service");
+
+    try {
+      await db
+        .insertInto("projects",)
+        .values({
+          id: "prune-job-project",
+          root: "/tmp/prune-job-project",
+          common_dir: "/tmp/prune-job-project",
+          display_name: "Prune Job Project",
+        },)
+        .execute();
+
+      await enrolInstanceProject(db, { instanceId: "prune-job-stale", projectId: "prune-job-project", },);
+      await enrolInstanceProject(db, { instanceId: "prune-job-fresh", projectId: "prune-job-project", },);
+      const nowMs = Date.now();
+      await db
+        .updateTable("instance_projects",)
+        .set({ last_heartbeat_at: new Date(nowMs - 604_800_001,).toISOString(), },)
+        .where("instance_id", "=", "prune-job-stale",)
+        .execute();
+
+      const job = defaultJobs().find((j,) => j.name === "projects.instance-prune");
+      expect(job,).toBeDefined();
+      expect(job?.schedule,).toBe("0 3 * * *",);
+      expect(job?.enabled,).toBe(true,);
+
+      const config = {
+        ...configSchema.defaults,
+        federation: {
+          ...configSchema.defaults.federation,
+          enabled: false,
+        },
+      };
+
+      const scheduler = startScheduler({
+        database: db,
+        config,
+        features: resolveFeatures("local-only",),
+        logger: createLogger({ level: "fatal", },),
+        jobs: defaultJobs(),
+        cronImpl: () => stubFactory(),
+      },);
+
+      try {
+        expect(await scheduler.runOnce("projects.instance-prune",),).toEqual({ deleted: 1, },);
+        const remaining = await db
+          .selectFrom("instance_projects",)
+          .select("instance_id",)
+          .orderBy("instance_id", "asc",)
+          .execute();
+
+        expect(remaining.map((r,) => r.instance_id),).toEqual(["prune-job-fresh",],);
+      } finally {
+        scheduler.stop();
+      }
+    } finally {
+      sqlite.close();
+    }
   });
 
   test("locations.tick replays mint no duplicates and follow MAX+1", async () => {
