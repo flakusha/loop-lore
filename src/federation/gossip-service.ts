@@ -197,6 +197,7 @@ export class GossipService {
     let discovered = 0;
     let ingestStored = 0;
     let ingestDropped = 0;
+    let ingestDroppedUnknownProject = 0;
     // allSettled: a throwing custom fetchImpl still resolves the round
     // (the default seam never throws, but injected ones may).
     await Promise.allSettled(known.map(async (peer,) => {
@@ -240,6 +241,7 @@ export class GossipService {
 
           ingestStored += summary.stored;
           ingestDropped += summary.dropped;
+          ingestDroppedUnknownProject += summary.droppedUnknownProject ?? 0;
         } catch (error) {
           getLog().warn("gossip instance-project ingest failed", {
             origin: peer.origin,
@@ -267,6 +269,7 @@ export class GossipService {
     // nothing (no ingestable advertisement) report zeroed counts.
     if (this.ingestInstanceProjectEntries) {
       this.lastIngest = { stored: ingestStored, dropped: ingestDropped, };
+      if (ingestDroppedUnknownProject > 0) { this.lastIngest.droppedUnknownProject = ingestDroppedUnknownProject; }
     }
 
     // Best-effort orphan prune for enrolments under dead instanceIds --
@@ -285,7 +288,9 @@ export class GossipService {
       }
     }
 
-    return { tick, polled: known.length, alive, discovered, };
+    const summary: GossipPollSummary = { tick, polled: known.length, alive, discovered, };
+    if (ingestDroppedUnknownProject > 0) { summary.ingestDroppedUnknownProject = ingestDroppedUnknownProject; }
+    return summary;
   }
 
   /**

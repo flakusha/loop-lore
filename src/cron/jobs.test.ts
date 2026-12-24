@@ -601,4 +601,55 @@ describe("federation jobs", () => {
       sqlite.close();
     }
   });
+
+  test("gossip poll summary surfaces unknown-project ingest drops", async () => {
+    const { db, sqlite, } = await createTestDb();
+    const server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: () =>
+        Response.json({
+          instanceId: "peer-inst:9",
+          peers: [],
+          instanceProjects: [{ instanceId: "peer-inst:9", projectId: "prj-missing", caps: ["chat",], },],
+          instanceProjectsTotal: 1,
+        },),
+    },);
+
+    const config = {
+      ...configSchema.defaults,
+      server: { ...configSchema.defaults.server, host: "localhost", port: 1, },
+      federation: {
+        enabled: true,
+        seeds: [`http://127.0.0.1:${server.port}`,],
+        peers: [],
+        meshPsk: "",
+        duplication: { mode: "trusted" as const, peers: [], },
+      },
+    };
+
+    const scheduler = startScheduler({
+      database: db,
+      config,
+      logger: createLogger({ level: "fatal", },),
+      jobs: defaultJobs(),
+      cronImpl: () => stubFactory(),
+    },);
+
+    try {
+      const gossip = await scheduler.runOnce("federation.gossip",) as {
+        tick: number;
+        ingestDroppedUnknownProject?: number;
+      };
+
+      expect(gossip.tick,).toBeGreaterThan(0,);
+      expect(gossip.ingestDroppedUnknownProject,).toBe(1,);
+    } finally {
+      scheduler.stop();
+      server.stop();
+      const { resetGossipService, } = await import("../federation/gossip");
+      resetGossipService();
+      sqlite.close();
+    }
+  });
 });

@@ -32,6 +32,8 @@ export interface GossipPollSummary {
   alive: number;
   /** New origins learned this poll. */
   discovered: number;
+  /** Gossiped enrolments dropped this poll for unknown projects; present only when > 0. */
+  ingestDroppedUnknownProject?: number;
 }
 
 /** Enrolment ingest outcome retained from the last poll (operator-facing). */
@@ -40,6 +42,8 @@ export interface GossipIngestSummary {
   stored: number;
   /** Entries dropped this poll (unknown projects, malformed, over cap). */
   dropped: number;
+  /** Entries dropped because their project is absent from the local registry; present only when > 0. */
+  droppedUnknownProject?: number;
 }
 
 /** Options for constructing a GossipService. */

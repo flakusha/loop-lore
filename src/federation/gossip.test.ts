@@ -513,6 +513,7 @@ describe("GossipService — instance_projects ingest seam", () => {
 
     const first = await svc.pollOnce();
     expect(first.alive,).toBe(3,);
+    expect(first.ingestDroppedUnknownProject,).toBeUndefined();
     expect(seen,).toContainEqual({ sender: "peer-inst:9", entries, total: 1, },);
     expect(seen,).toContainEqual({ sender: "gone:1", entries: undefined, total: 0, },);
     expect(seen,).toHaveLength(2,);
@@ -558,6 +559,45 @@ describe("GossipService — instance_projects ingest seam", () => {
     const second = await svc.pollOnce();
     expect(second.alive,).toBe(2,);
     expect(svc.ingestSummary,).toEqual({ stored: 1, dropped: 0, },);
+    svc.stop();
+  });
+
+  test("ingest droppedUnknownProject counts accumulate into the poll summary", async () => {
+    const c = clock();
+    const { fetchImpl, } = stubFetch({
+      "https://peer.example.com": {
+        body: {
+          instanceId: "peer-inst:9",
+          peers: [],
+          instanceProjects: [{ instanceId: "peer-inst:9", projectId: "prj-x", caps: ["chat",], },],
+          instanceProjectsTotal: 1,
+        },
+      },
+      "https://plain.example.com": {
+        body: {
+          instanceId: "plain:2",
+          peers: [],
+          instanceProjects: [{ instanceId: "plain:2", projectId: "prj-y", caps: ["chat",], },],
+          instanceProjectsTotal: 1,
+        },
+      },
+    },);
+
+    const svc = new GossipService({
+      seeds: ["https://peer.example.com", "https://plain.example.com",],
+      trusted: [],
+      trustByOrigin: {},
+      selfOrigin: "http://localhost:3000",
+      now: c.now,
+      fetchImpl,
+      ingestInstanceProjectEntries: async (senderInstanceId,) =>
+        senderInstanceId === "peer-inst:9"
+          ? { stored: 0, dropped: 0, droppedUnknownProject: 2, }
+          : { stored: 0, dropped: 0, droppedUnknownProject: 1, },
+    },);
+
+    const summary = await svc.pollOnce();
+    expect(summary.ingestDroppedUnknownProject,).toBe(3,);
     svc.stop();
   });
 
