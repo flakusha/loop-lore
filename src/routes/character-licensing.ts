@@ -200,6 +200,8 @@ export function characterLicensingRoutes(opts: HandlerOpts, prefix = "/api",) {
       body: LicensingBody,
       response: {
         200: SuccessResponse,
+        201: SuccessResponse,
+        400: ErrorResponse,
         401: ErrorResponse,
         404: ErrorResponse,
       },

@@ -67,8 +67,10 @@ export function importRoutes(opts: HandlerOpts, prefix = "/api",) {
         },), {
         params: ActorIdParams,
         response: {
-          200: SuccessResponse,
+          201: SuccessResponse,
+          400: ErrorResponse,
           401: ErrorResponse,
+          403: ErrorResponse,
         },
         detail: {
           summary: "Import character systems data from body",
@@ -142,8 +144,10 @@ export function importRoutes(opts: HandlerOpts, prefix = "/api",) {
         params: ActorIdParams,
         body: CharacterSystemsImportUrlBody,
         response: {
-          200: SuccessResponse,
+          201: SuccessResponse,
+          400: ErrorResponse,
           401: ErrorResponse,
+          403: ErrorResponse,
         },
         detail: {
           summary: "Import character systems data from URL",

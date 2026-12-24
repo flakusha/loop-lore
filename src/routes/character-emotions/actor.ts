@@ -192,6 +192,7 @@ export function actorRoutes(opts: HandlerOpts, prefix = "/api",) {
         body: CharacterEmotionBody,
         response: {
           200: SuccessResponse,
+          201: SuccessResponse,
           401: ErrorResponse,
           404: ErrorResponse,
         },

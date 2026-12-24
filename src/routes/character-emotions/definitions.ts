@@ -106,7 +106,7 @@ export function definitionRoutes(opts: HandlerOpts, prefix = "/api",) {
         },), {
         body: EmotionDefinitionCreateBody,
         response: {
-          200: SuccessResponse,
+          201: SuccessResponse,
           401: ErrorResponse,
           403: ErrorResponse,
           409: ErrorResponse,
