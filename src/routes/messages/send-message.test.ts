@@ -34,6 +34,7 @@ const database = {
   }),
   fn: { sum: () => ({ as: () => "total_tokens", }), },
 } as unknown as Kysely<DB>;
+
 const config = {} as Config;
 const request = new Request("http://localhost/api/v1/chats/c/messages", { method: "POST", },);
 
