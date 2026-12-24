@@ -347,6 +347,7 @@ describe("configured spawn root (D-2)", () => {
     }
   }, 30_000,);
 });
+
 describe("idle worktree cleanup", () => {
   test("removes a 25h-old row and keeps a fresh one", async () => {
     const token = await tokenWithWorktreeScope();

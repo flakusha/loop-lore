@@ -42,7 +42,7 @@ export function isPeerWorkloadClass(value: unknown,): value is PeerWorkloadClass
  * @returns {PeerWorkloadClass[]}
  */
 export function declaredWorkloadClasses(config: Config,): PeerWorkloadClass[] {
-  const configured = config.federation.workloadOffload?.classes;
+  const configured = config.federation?.workloadOffload?.classes;
   const seen = new Set<PeerWorkloadClass>();
   if (isRelayNode(config,)) { seen.add(PeerWorkloadClass.Relay,); }
 

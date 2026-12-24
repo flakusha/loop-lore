@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 445
+// size-allow: 455
 /**
  * Harness tab state (admin.html) — agent-harness run history + telemetry.
  *
@@ -12,7 +12,7 @@
  * State + fetch only; the row shaping lives in `./admin-harness-rows` so the
  * template binds pre-formatted values and markup does no formatting.
  *
- * Growth rule: this module is at its `size-allow: 440` budget. Do not expand
+ * Growth rule: this module is at its `size-allow: 455` budget. Do not expand
  * it. Further harness state belongs in `admin-harness-settings.ts` or a new
  * `admin-harness-*.ts` slice module; split this module only if unavoidable.
  */

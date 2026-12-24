@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-452 of 1192 operations have no `summary`/`description` in the spec; those rows render as `—`.
+460 of 1200 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -877,6 +877,14 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/proactive-messaging/record-sent | Record proactive message sent |
 | POST | /api/v1/proactive-messaging/reset-backoff | Reset proactive messaging backoff |
 | POST | /api/v1/proactive-messaging/send | Send a proactive message |
+| GET | /api/v1/projects | — |
+| GET | /api/v1/projects/{projectId} | — |
+| DELETE | /api/v1/projects/{projectId}/enrol | — |
+| POST | /api/v1/projects/{projectId}/enrol | — |
+| POST | /api/v1/projects/{projectId}/heartbeat | — |
+| GET | /api/v1/projects/{projectId}/instances | — |
+| GET | /api/v1/projects/{projectId}/worktrees | — |
+| GET | /api/v1/projects/{projectId}/worktrees/{ref} | — |
 | GET | /api/v1/providers | List active providers |
 | GET | /api/v1/providers/{name}/restriction | Resolve a provider name's ToS restriction and per-use verdicts |
 | POST | /api/v1/questions/{id}/answer | Answer an RPG question |

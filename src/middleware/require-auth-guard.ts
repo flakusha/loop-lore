@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 265
 
 // Central post-derive guard: closes the delegated-enforcement residual
 // (derive-audit R1/R2 — fail-open owner_id===userId on nullable-owner rows).

@@ -35,6 +35,7 @@ export const DYNAMIC_PREFIXES = [
   "frontend.keynav.actions.", // t(`frontend.keynav.actions.${action}`) (settings/keynav.ts, keynav-help.ts)
   "frontend.keynav.editor.", // t(`frontend.keynav.editor.${reason}`) (settings/keynav.ts)
   "harness.usage.", // t(`harness.usage.${value}`) (admin-harness-profile-crud.ts)
+  "harness.projects.", // t('harness.projects.*') literals in admin-harness-panel.html templates (gate literal scan covers .ts sources)
   "characterSources.health.", // t(`characterSources.health.${health}`) (character-sources.ts)
   "worlds.license.useFlags.", // t(`worlds.license.useFlags.${flag}`) (world-license.ts)
   "worlds.wizardStep", // t(`worlds.wizardStep${Cap(id)}`) (world-create-wizard.ts), no trailing dot

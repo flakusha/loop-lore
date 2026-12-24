@@ -42,6 +42,7 @@ export async function up(database: Kysely<unknown>,): Promise<void> {
   await sql`CREATE UNIQUE INDEX idx_project_worktrees_project_rel ON project_worktrees (project_id, rel_path)`.execute(
     database,
   );
+
   await sql`CREATE INDEX idx_project_worktrees_project ON project_worktrees (project_id)`.execute(database,);
 }
 
