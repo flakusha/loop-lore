@@ -36,6 +36,7 @@ import {
 } from "../../../../src/validation/schemas";
 import { resolveEditApiKey, } from "./credentials";
 import type { NodeDiscovery, } from "./node-availability";
+import { streamImageEditProgress, } from "./progress-stream";
 import {
   createHonkboxEditProvider,
   HONKBOX_EDIT_CAPABILITY_UNAVAILABLE,
@@ -59,6 +60,7 @@ import {
 import { parseLoraString, } from "./templates/builtin/lora";
 import type {
   ImageEditBackend,
+  ImageEditExecuteOpts,
   ImageEditProvider,
   ImageEditRequest,
   WorkflowTemplate,
@@ -305,8 +307,16 @@ export async function handleRun(
     const config = loadConfig();
     const apiKey = await resolveEditApiKey({ userId: opts?.userId, config, db, },);
 
+    const execute = (onProgress?: ImageEditExecuteOpts["onProgress"],) =>
+      provider.execute(body, template, { ownerId: opts?.userId ?? "", apiKey, onProgress, },);
+
+    // Accepting SSE keeps every pre-execute gate above (auth, validation,
+    // preflight, BYOK) on the original JSON error shapes.
+    const stream = streamImageEditProgress(request, (onProgress,) => execute(onProgress,),);
+    if (stream) { return stream; }
+
     // The gate above guarantees `userId`; the owner is never read from the body.
-    const results = await provider.execute(body, template, { ownerId: opts?.userId ?? "", apiKey, },);
+    const results = await execute();
     return jsonResponse({ data: results, },);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error,);
