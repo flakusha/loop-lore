@@ -13,6 +13,7 @@ import type { Kysely, } from "kysely";
 import { getConfigValue, } from "../../admin/config";
 import type { AsyncStore, } from "../../async/store";
 import { computeContextStats, } from "../../chat";
+import { ProactiveMessagingService, } from "../../chat/proactive";
 import { updateMessageVisibility, } from "../../chat/service";
 import type { Config, } from "../../config/schema";
 import type { ContentEncoding, } from "../../db/enums";
@@ -124,6 +125,19 @@ export async function sendUserMessage(params: SendMessageParams,): Promise<Respo
   // (attachments, mentions, moderation, auto-reply) can double-fire.
   if (inserted.replayedId) {
     return jsonCreated({ id: inserted.replayedId, context: {}, },);
+  }
+
+  // ── Proactive-messaging backoff reset ────────────────────────
+  // BUG-send-intake-side-effects-before-row: this runs AFTER
+  // `insertUserMessageRow` succeeded (and NOT on a race replay, where the
+  // winning request already reset the backoff), so a rejected insert
+  // (foreign parentId → 403, swipe exhaustion → 503) leaves the anti-spam
+  // backoff untouched. When the user responds, reset the backoff for every
+  // character with proactive messaging enabled in this chat.
+  const proactive = new ProactiveMessagingService(database,);
+  const proactiveConfigs = await proactive.getChatConfigs(chatId,);
+  for (const pc of proactiveConfigs) {
+    if (pc.enabled) { await proactive.resetBackoff(chatId, pc.actorId,); }
   }
 
   const explicitAttachments = body.attachments ?? [];
