@@ -19,6 +19,7 @@ import {
 import { uid, } from "../utils";
 import { autoSyncChatBackground, chatBackgroundsRoutes, } from "./chat-backgrounds";
 import { resolveChatBackground, setAssetAsChatBackground, } from "./chat-backgrounds/service";
+import { ChatBackgroundUpdateBody, } from "./chat-backgrounds/shared";
 import { chatsRoutes, } from "./chats";
 
 /**
@@ -291,6 +292,38 @@ describe("chatBackgroundsRoutes", () => {
     expect(
       await db.selectFrom("chat_backgrounds",).selectAll().where("id", "=", bgId,).executeTakeFirst(),
     ).toEqual(before,);
+  });
+
+  test("ChatBackgroundUpdateBody allows only the documented update keys", async () => {
+    expect(Object.keys(ChatBackgroundUpdateBody.properties,),).toEqual([
+      "name",
+      "type",
+      "locationId",
+      "worldId",
+      "assetId",
+      "config",
+      "priority",
+    ],);
+
+    expect(ChatBackgroundUpdateBody.additionalProperties,).toBe(false,);
+
+    const schemaApp = new Elysia().post(
+      "/update",
+      ({ body, },) => body,
+      { body: ChatBackgroundUpdateBody, },
+    );
+
+    const accepted = await schemaApp.handle(
+      new Request("http://localhost/update", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ name: "Valid", worldId: null, priority: 3, },),
+      },),
+    );
+
+    expect(accepted.status,).toBe(200,);
+
+    expect(await accepted.json(),).toEqual({ name: "Valid", worldId: null, priority: 3, },);
   });
 
   test("set / get / remove background for a chat", async () => {

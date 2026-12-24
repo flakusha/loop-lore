@@ -1309,6 +1309,13 @@ describe("ChatBackgroundRow", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.ChatBackgroundRow,));
 });
 
+describe("ChatBackgroundUpdateBody", () => {
+  test("accepts generated values", async () => checkAllValid(routes_chatBackgrounds_shared.ChatBackgroundUpdateBody,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(routes_chatBackgrounds_shared.ChatBackgroundUpdateBody,));
+});
+
 describe("ChatCreateBody", () => {
   test("accepts generated values", async () => checkAllValid(validation_chat.ChatCreateBody,));
 
@@ -3582,4 +3589,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 558 schemas discovered across 680 module(s).
+// 559 schemas discovered across 680 module(s).
