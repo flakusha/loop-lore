@@ -18,9 +18,6 @@ import { t, } from "./i18n";
 
 import { safeResponseJson, } from "../../utils";
 
-// size-allow: 370
-// ── Admin analytics tab (admin.html) — FEAT-059 dashboard charts ──
-
 interface ConversationOverview {
   totalMessages: number;
   totalTokens: number;

@@ -8,12 +8,14 @@
  * this file supplies the shadow-notes configuration and chains the
  * shadow-only reveal endpoint onto the shared plugin.
  */
+import { t, } from "elysia";
 import { checkChatSettingsAccess, } from "../../chat/service";
 import { registerContentVersion, } from "../../db/content-version";
 import { ShadowNoteStatus, ShadowNoteVisibility, } from "../../db/enums-gm";
 import { assertValidWrite, } from "../../db/validators/enforce";
 import { getChildLogger, } from "../../logger";
 import { jsonParseOr, safeJsonStringify, } from "../../utils";
+import { ErrorResponse, } from "../../validation/schemas";
 import {
   forbiddenResponse as forbidden,
   jsonNoContent,
@@ -175,7 +177,16 @@ export function shadowRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonNoContent();
         },
-        { params: NoteIdParams, body: RevealBody, },
+        {
+          params: NoteIdParams,
+          body: RevealBody,
+          response: {
+            204: t.Void(),
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+          },
+        },
       )
   );
 }

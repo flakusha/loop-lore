@@ -23,6 +23,7 @@ import { PlanItemKind, PlanItemState, PlanLinkRelation, RecurrenceUnit, } from "
 import type { DB, } from "../db/schema";
 import { createPlanningService, type PlanningService, } from "../planning/service";
 import { asError, } from "../utils";
+import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { extractAuth, jsonError, jsonResponse, requireUserId, } from "./http-utils";
 
 const PlanItemResponseSchema = t.Object({
@@ -132,6 +133,11 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
           recurrence_interval: t.Optional(t.Union([t.Number(), t.Null(),],),),
           quest_id: t.Optional(t.Union([t.String(), t.Null(),],),),
         },),
+        response: {
+          201: SuccessResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+        },
       },
     )
     .get(
@@ -249,7 +255,15 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
         const link = await service.addLink(ctx.params.id, toId, relation,);
         return jsonResponse(link, 201,);
       },
-      { body: t.Object({ to_id: t.String(), relation: t.String(), },), },
+      {
+        body: t.Object({ to_id: t.String(), relation: t.String(), },),
+        response: {
+          201: SuccessResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          404: ErrorResponse,
+        },
+      },
     )
     .get(
       `${prefix}/plans/:id/links`,

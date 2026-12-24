@@ -10,14 +10,16 @@
  * configuration (see `./shadow`, `./whitenotes`).
  */
 import type { TSchema, } from "@sinclair/typebox";
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import { checkChatSettingsAccess, } from "../../chat/service";
 import type { DB, } from "../../db/schema";
 import { uid, } from "../../utils";
 import {
   ChatIdParams,
+  ErrorResponse,
   PaginationQuery,
+  SuccessResponse,
 } from "../../validation/schemas";
 import {
   forbiddenResponse as forbidden,
@@ -117,7 +119,15 @@ export function gmNoteRoutes<Body,>(
           const total = countResult?.total ?? 0;
           return jsonResponse({ items, total, page, pageSize, },);
         },
-        { params: ChatIdParams, query: PaginationQuery, },
+        {
+          params: ChatIdParams,
+          query: PaginationQuery,
+          response: {
+            200: SuccessResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+          },
+        },
       )
       .post(
         base,
@@ -141,7 +151,16 @@ export function gmNoteRoutes<Body,>(
 
           return jsonCreated({ id: noteId, },);
         },
-        { params: ChatIdParams, body: config.bodySchema, },
+        {
+          params: ChatIdParams,
+          body: config.bodySchema,
+          response: {
+            201: SuccessResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+          },
+        },
       )
       .delete(
         `${base}/:noteId`,
@@ -166,7 +185,15 @@ export function gmNoteRoutes<Body,>(
 
           return jsonNoContent();
         },
-        { params: NoteIdParams, },
+        {
+          params: NoteIdParams,
+          response: {
+            204: t.Void(),
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+          },
+        },
       )
   );
 }

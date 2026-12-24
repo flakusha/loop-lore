@@ -57,30 +57,6 @@ import type { AdminRouteOpts, } from "./types";
 
 import type { PermissionGuardCtx, } from "../http-utils/auth-narrowing";
 
-// size-allow: 446
-// Cohesive honkbox admin surface: lifecycle reads and catalog/download proxies
-// share the scrubbed view types and one plugin registration; a route split is
-// tracked as a follow-up.
-/**
- * GET /api/v1/admin/honkbox/models|catalog|fit|downloads — read-only admin
- * surface over the L1 model-lifecycle bridge (PLAN-honkbox-model-lifecycle
- * endpoint and cached-probe seams, and an explicit unavailable state at
- * HTTP 200 — never a 500, never fake-empty success. The bridge reads stay
- * GET-only; the only writes are the cycle-3 download create/cancel proxies.
- *
- * Cycle 2b/3/4 proxies (via the honkbox catalog/download clients): remote
- * catalog search/detail reads gated on advertised `model_catalog_search`
- * sources, managed-download create gated on an advertised implemented
- * and cancel gated on the advertised cancel flag with upstream
- * 204/404/409 passed through. Progress stays the honkbox poll contract
- * (no SSE); a poll-observed `done` triggers one provider rescan per
- * download id (cycle 4, see observeDoneDownloads).
- *
- * Bridge `detail` strings are never forwarded (a transport error can embed
- * the endpoint URL) and `data` passes through a route-layer scrub dropping
- * URL/path/credential-shaped keys, since the bridge returns parsed `unknown`.
- */
-
 /** Auth fields populated by the global derive; tests inject the same shape. */
 type Ctx = PermissionGuardCtx;
 
