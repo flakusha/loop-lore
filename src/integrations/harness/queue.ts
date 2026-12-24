@@ -89,8 +89,6 @@ import { type AdmissionLease, type SharedAdmissionBudget, sharedAdmissionBudget,
 
 import { asError, } from "../../utils";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // size-allow: 660
 // Raised from 534: slice-1 interrupt seam + slice-4 run/call recording landed
 // in this same cohesive queue lifecycle file (finalize gate fix 2026-12-13).

@@ -45,8 +45,6 @@ import {
   ROUTING_DECISION_OBSERVABILITY_ENV,
 } from "../routing/decision-record";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
  * Resolution-branch coverage for the provider registry
  * (src/generation/providers/registry.ts).
@@ -60,8 +58,6 @@ import {
 
 import { clearCachedInputTokens, noteCachedInputTokens, } from "../routing/router";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
  * Resolution-branch coverage for the provider registry
  * (src/generation/providers/registry.ts).
@@ -72,8 +68,6 @@ import { clearCachedInputTokens, noteCachedInputTokens, } from "../routing/route
  * All provider names are `sm-cov-*` unique so the shared global
  * registry is never polluted for other test files.
  */
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
  * Resolution-branch coverage for the provider registry
  * (src/generation/providers/registry.ts).

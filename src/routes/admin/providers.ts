@@ -34,9 +34,6 @@ import {
 import { nonprogrammingUseAcked, } from "../../integrations/harness/admin-settings";
 import { isTosUseClass, } from "../../integrations/harness/admin-settings-validation";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 /**
  * @param opts
  * @param opts.database

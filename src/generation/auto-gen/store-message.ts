@@ -34,8 +34,6 @@ import type { GenDeps, } from "./deps";
 
 import { storeNpcMovement, } from "./store-npc-movement";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
  * Message-storage step for auto-generation.
  *

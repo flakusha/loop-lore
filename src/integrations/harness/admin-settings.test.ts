@@ -46,11 +46,6 @@ import { ProfileRegistry, } from "./profile-registry";
 import { HARNESS_TOS_UNACKNOWLEDGED, ProfileSelector, type TurnRequirement, } from "./profile-selector";
 import { UsageLedger, } from "./usage-ledger";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
  * admin-settings store tests: layering (file flag vs override), stored-row
  * leniency, and the save round-trip — valid acknowledgements pass
@@ -61,13 +56,9 @@ import { UsageLedger, } from "./usage-ledger";
  * Serial-by-file: the module-level settings singleton is shared, so every
  * case resets it first.
  */
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 import { legacyAckedUses, resolveAckedUse, } from "./admin-settings-validation";
 import { TOS_MATRIX_VERSION, } from "./provider-tos";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
  * admin-settings store tests: layering (file flag vs override), stored-row
  * leniency, and the save round-trip — valid acknowledgements pass
@@ -78,10 +69,6 @@ import { TOS_MATRIX_VERSION, } from "./provider-tos";
  * Serial-by-file: the module-level settings singleton is shared, so every
  * case resets it first.
  */
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
  * admin-settings store tests: layering (file flag vs override), stored-row
  * leniency, and the save round-trip — valid acknowledgements pass
@@ -92,8 +79,6 @@ import { TOS_MATRIX_VERSION, } from "./provider-tos";
  * Serial-by-file: the module-level settings singleton is shared, so every
  * case resets it first.
  */
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
  * admin-settings store tests: layering (file flag vs override), stored-row
  * leniency, and the save round-trip — valid acknowledgements pass

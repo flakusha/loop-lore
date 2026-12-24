@@ -34,8 +34,6 @@ import type { HandlerOpts, } from "./types";
 import { checkMechanicEnabled, RpgMechanic, } from "../../rpg/service/world-gate";
 import { requestAuth, } from "../http-utils/handler-context";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
  * Skills progression routes — actor-scoped skill tree, prerequisites, XP and
  * specialization. Split from `skills.ts` to keep both files under the 250-line
@@ -58,7 +56,7 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
       const userId = await requireNsfwActorAccess(
         database,
         ctx.params.actorId,
-        requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+        requestAuth(ctx,),
       );
 
       if (typeof userId !== "string") { return userId; }
@@ -84,7 +82,7 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
       const userId = await requireNsfwActorAccess(
         database,
         ctx.params.actorId,
-        requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+        requestAuth(ctx,),
       );
 
       if (typeof userId !== "string") { return userId; }
@@ -115,7 +113,7 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
       const userId = await requireNsfwActorAccess(
         database,
         ctx.params.actorId,
-        requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+        requestAuth(ctx,),
       );
 
       if (typeof userId !== "string") { return userId; }
@@ -142,7 +140,7 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
       const userId = await requireNsfwActorAccess(
         database,
         body.actorId,
-        requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+        requestAuth(ctx,),
       );
 
       if (typeof userId !== "string") { return userId; }

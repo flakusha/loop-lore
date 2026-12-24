@@ -27,8 +27,6 @@ import { ragContextSection, } from "./rag-context";
 
 import { ragCounterSamples, ragRetrieveResultSamples, resetRagCounters, } from "../../../observability/rag-counters";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
 
  * End-to-end proving tests for the RAG context path:

@@ -65,7 +65,7 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
           const actorId = await requireNsfwActorAccess(
             database,
             body.actorId,
-            requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+            requestAuth(ctx,),
           );
 
           if (typeof actorId !== "string") { return actorId; }
@@ -117,7 +117,7 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
             const actorErr = await requireNsfwActorAccess(
               database,
               actorId,
-              requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+              requestAuth(ctx,),
             );
 
             if (typeof actorErr !== "string") { return actorErr; }
@@ -223,7 +223,7 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
               const actorErr = await requireNsfwActorAccess(
                 database,
                 body.actorId,
-                requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+                requestAuth(ctx,),
               );
 
               if (typeof actorErr !== "string") { return actorErr; }

@@ -49,8 +49,6 @@ import { requireWorldAccess, requireWorldOwner, } from "./worlds/access";
 
 import { Elysia, t, } from "elysia";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // size-allow: 931
 /**
  * World-scoped RAG HTTP surface: upload/ingest, document read, and retrieval.

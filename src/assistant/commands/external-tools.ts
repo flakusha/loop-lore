@@ -54,8 +54,6 @@ import { resolveUserWorktreeGrant, } from "../../integrations/harness/repo-acces
 import { ChatParticipantRole, } from "../../db/enums";
 import { can, } from "../../users/permissions";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // size-allow: 305
 // Raised from default 250: principal-scope threading (scope+principal on the
 // --worktree command path) grew this cohesive command file this branch.

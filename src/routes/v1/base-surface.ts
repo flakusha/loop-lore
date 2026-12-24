@@ -46,8 +46,6 @@ import { usersRoutes, } from "../users";
 
 import { workflowSelectionRoutes, } from "../workflow-selection/catalog";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
  * v1 baseSurface barrel (split out: one Elysia chain per file keeps TS2589 away).
  */

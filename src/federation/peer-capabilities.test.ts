@@ -22,8 +22,6 @@ import {
   parseNodeRole,
 } from "./peer-capabilities";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
  * The closed workload-class enum and the declared vs advertised split.
  * Declared comes from config (what we will run for others); advertised comes

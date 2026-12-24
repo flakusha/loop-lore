@@ -30,8 +30,6 @@ import { uid, } from "../../utils";
 import { equipmentRoutes, } from "./equipment";
 import { claimLootRoll, lootWritebackRoutes, persistRolledLoot, } from "./loot-writeback";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
  * Battle Equipment loot route tests.
  *

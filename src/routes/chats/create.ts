@@ -20,9 +20,6 @@ import { seedWelcomeMessages, } from "./create-seed";
 import { resolveVariantOverrides, } from "./create-variant";
 import type { HandlerOpts, } from "./types";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 /** Auth fields injected by the global derive; kept out of Elysia's inferred ctx. */
 interface AuthContext {
   userId: string | null;

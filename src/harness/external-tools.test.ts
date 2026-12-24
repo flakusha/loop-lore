@@ -30,9 +30,6 @@ import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import type { ExternalToolScope, } from "./tool-scope";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 function stream(text: string,): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>({
     start(controller,) {

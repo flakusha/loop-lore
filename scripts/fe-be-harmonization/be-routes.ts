@@ -25,7 +25,7 @@ function isBeFile(p: string,): boolean {
 }
 
 /** String constants usable inside route templates (prefix, R from sibling schemas). */
-function routeConsts(src: string, dir: string, prefix: string,): Map<string, string> {
+export function routeConsts(src: string, dir: string, prefix: string,): Map<string, string> {
   const consts = new Map<string, string>();
   for (const cm of src.matchAll(/const (\w+) =\s*"([^"]+)"/g,)) {
     consts.set(cm[1] ?? "", cm[2] ?? "",);
@@ -65,14 +65,33 @@ function resolveRouteConsts(s: string, consts: Map<string, string>,): string {
   return out;
 }
 
+const ROUTE_RECEIVERS: Record<string, true> = {
+  app: true,
+  routes: true,
+  server: true,
+  api: true,
+  router: true,
+  elysia: true,
+};
+
 /** Literal route registrations in one file (skips .all catch-alls). */
-function literalBeRoutes(src: string, rel: string, consts: Map<string, string>, out: BeRoute[],): void {
+export function literalBeRoutes(
+  src: string,
+  rel: string,
+  consts: Map<string, string>,
+  out: BeRoute[],
+): void {
   const re =
     /\.(get|post|put|patch|delete|all)\s*\(\s*(`(?:[^`\\]|\\.)*`|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[A-Za-z_$][\w$]*)/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(src,)) !== null) {
     const verb = ((m[1] ?? "get") as string).toUpperCase();
     if (verb === "ALL") { continue; }
+    // Receiver must plausibly be an Elysia chain: a chain continuation (preceded
+    // by whitespace or a closing call) or a known route receiver. Rejects
+    // collection calls like `acc.get(key)` / `this.routeIndex.get(key)`.
+    const recv = /([A-Za-z_$][\w$]*)$/.exec(src.slice(0, m.index,),)?.[1] ?? "";
+    if (recv !== "" && ROUTE_RECEIVERS[recv] !== true) { continue; }
     const arg = m[2] ?? "";
     // Bare identifier: `const R = `${prefix}/rpg/professions`` + `.post(R, ...)`.
     // routeConsts() already captures R; resolve it here. Unknown names (e.g.
@@ -83,7 +102,10 @@ function literalBeRoutes(src: string, rel: string, consts: Map<string, string>, 
       ? resolveRouteConsts(consts.get(arg,) ?? "", consts,)
       : null;
     if (raw === null) { continue; }
-    if (!raw.startsWith("/",) && !raw.includes("${",)) { continue; }
+    // Path must be rooted (or a leading route-param placeholder like `${R}/x`);
+    // arbitrary template expressions (`${label(...)}\0...`) are not routes.
+    const rootedPlaceholder = /^\$\{[A-Za-z_$][\w$]*\}\//.test(raw,);
+    if (!raw.startsWith("/",) && !rootedPlaceholder) { continue; }
     const win = callExtent(src, m.index,);
     out.push({
       method: verb,

@@ -30,8 +30,6 @@ import {
 import { MAX_ABILITY_BONUS, } from "../../worlds/resource-core";
 import { resourceRoutes, } from "./resource-routes";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
  * src/routes/worlds/resource-routes.test.ts — the two route-level invariants
  * the extraction endpoints must not lose:

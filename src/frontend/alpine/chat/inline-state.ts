@@ -25,8 +25,6 @@ import { chatSearch, } from "./search";
 import { professions, } from "../professions";
 import { skillTree, } from "../skill-tree";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // Chat inline state: core fields, getters, and panel mixins (incl. RPG
 // questions) spread into chatState(). Extracted from bootstrap.ts.
 

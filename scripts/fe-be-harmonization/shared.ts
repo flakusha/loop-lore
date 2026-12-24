@@ -129,3 +129,65 @@ export function samePath(a: string, b: string,): boolean {
   if (sa.length !== sb.length) { return false; }
   return sa.every((x, i,) => x === sb[i] || x.startsWith(":",) || (sb[i] ?? "").startsWith(":",));
 }
+
+interface RouteSpecificity {
+  literals: number;
+  params: number;
+  wildcards: number;
+}
+
+/** Count literal, `:param`, and `*` wildcard segments in a normalized route path. */
+export function routeSpecificity(routePath: string,): RouteSpecificity {
+  let literals = 0;
+  let params = 0;
+  let wildcards = 0;
+  for (const seg of routePath.split("/",)) {
+    if (seg === "") { continue; }
+    if (seg.includes("*",)) { wildcards++; }
+    else if (seg.startsWith(":",)) { params++; }
+    else { literals++; }
+  }
+  return { literals, params, wildcards, };
+}
+
+function compareSpecificity(a: RouteSpecificity, b: RouteSpecificity,): number {
+  if (a.literals !== b.literals) { return b.literals - a.literals; }
+  if (a.wildcards !== b.wildcards) { return a.wildcards - b.wildcards; }
+  return a.params - b.params;
+}
+
+/** Most-specific tier among routes that already match the same FE path. */
+export function mostSpecificRoutes<T extends { path: string },>(routes: T[],): T[] {
+  if (routes.length <= 1) { return [...routes,]; }
+  let best = routes[0]!;
+  let bestSpec = routeSpecificity(best.path,);
+  let top: T[] = [best,];
+  for (const r of routes.slice(1,)) {
+    const spec = routeSpecificity(r.path,);
+    const cmp = compareSpecificity(spec, bestSpec,);
+    if (cmp < 0) {
+      best = r;
+      bestSpec = spec;
+      top = [r,];
+    } else if (cmp === 0) {
+      top.push(r,);
+    }
+  }
+  return top;
+}
+
+interface SelectedBeRoute<T,> {
+  route: T;
+  methodMismatch: boolean;
+}
+
+/** Pick the best-specificity route for an FE call; method absence stays checked across all matches. */
+export function selectBeRoute<T extends { method: string; path: string },>(
+  same: T[],
+  method: string,
+): SelectedBeRoute<T> {
+  const methodMatches = same.filter((r,) => r.method === method);
+  const pool = methodMatches.length > 0 ? methodMatches : same;
+  const best = mostSpecificRoutes(pool,);
+  return { route: best[0]!, methodMismatch: methodMatches.length === 0, };
+}

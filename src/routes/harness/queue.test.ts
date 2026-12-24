@@ -41,8 +41,6 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, } from "node:fs";
 import { basename, join, } from "node:path";
 import { setTurnWorktreeListerForTests, } from "../../integrations/harness/repo-access/principal-scope";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
  * Route tests for the harness turn queue surface
  * an uncomposed queue reads 503 (the surface is inert when the integration

@@ -38,7 +38,7 @@ import {
 } from "./fe-be-harmonization/external-calls";
 import { scanFe, } from "./fe-be-harmonization/fe-calls";
 import { scanSchemas, } from "./fe-be-harmonization/schemas";
-import { REPORT, samePath, } from "./fe-be-harmonization/shared";
+import { REPORT, samePath, selectBeRoute, } from "./fe-be-harmonization/shared";
 
 const fe = scanFe();
 const be = scanBe();
@@ -56,14 +56,14 @@ for (const c of fe) {
     );
     continue;
   }
-  if (!same.some((r,) => r.method === c.method)) {
+  const { route, methodMismatch, } = selectBeRoute(same, c.method,);
+  if (methodMismatch) {
     blocking.push(
       `${c.file}:${c.line} [blocking] method mismatch: FE ${c.method} ${c.raw} vs BE ${
         same.map((r,) => r.method).join("/",)
       }; align method.`,
     );
   }
-  const route = same.find((r,) => r.method === c.method) ?? same[0]!;
   const checkKeys = (keys: string[], schemaName: string | null, kind: string,): void => {
     if (!schemaName || keys.length === 0) { return; }
     const s = schemas.get(schemaName,);

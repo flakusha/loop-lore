@@ -27,8 +27,7 @@ import {
 } from "../../frontend/alpine/admin-harness-schema";
 import type { TosUseClass, } from "../../generation/routing/task-signal";
 import { getRun, listRuns, stats, } from "../../harness/query";
-import type { HarnessResult, HarnessTaskType, } from "../../harness/types";
-import { HARNESS_RESULTS, HARNESS_TASK_TYPES, toDetail, toSummary, } from "../../harness/types";
+import { toDetail, toSummary, } from "../../harness/types";
 import {
   saveHarnessAdminSettings,
   saveNonprogrammingTosAck,
@@ -40,57 +39,22 @@ import { requirePermission, } from "../../middleware/permissions";
 import { asError, } from "../../utils";
 import { parseIntOr, } from "../../utils/parse-number";
 import { ErrorResponse, } from "../../validation/schemas";
-import { ErrorCode, HttpStatus, type HttpStatusCode, jsonError, jsonResponse, } from "../http-utils";
+import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "../http-utils";
 import { fileReadErrorCode, fileReadErrorStatus, harnessRunFile, } from "./file-read";
-import { harnessRunFiles, type SandboxFilesError, } from "./files";
-import { resultSchema, runIdParams, taskTypeSchema, } from "./query-schema";
+import { harnessRunFiles, } from "./files";
+import {
+  asResult,
+  asTaskType,
+  filesErrorStatus,
+  resultSchema,
+  runIdParams,
+  taskTypeSchema,
+} from "./query-schema";
 import { reportRoutes, } from "./reports";
 import { profileRoutes, } from "./settings-profiles";
 import { settingsWithAvailability, unknownFlavor, } from "./settings-view";
 import { harnessTranscriptRoutes, } from "./transcripts";
 import { harnessTurnCancelRoutes, } from "./turn-cancel";
-
-/**
- * Narrow a validated query value to the closed `HarnessTaskType` union.
- * @param value - the `?taskType=` query value, already validated by the schema
- * @returns the matching task type, or undefined when it is absent.
- */
-function asTaskType(value: unknown,): HarnessTaskType | undefined {
-  if (typeof value !== "string") { return undefined; }
-  // The exported list is the source of truth for the union; a second copy here
-  // is a membership check that silently rots the day a task type is added.
-  return HARNESS_TASK_TYPES.find((k,) => k === value);
-}
-
-/**
- * Narrow a validated query value to the closed `HarnessResult` union.
- * @param value - the `?result=` query value, already validated by the schema
- * @returns the matching result, or undefined when it is absent.
- */
-function asResult(value: unknown,): HarnessResult | undefined {
-  if (typeof value !== "string") { return undefined; }
-  return HARNESS_RESULTS.find((k,) => k === value);
-}
-
-/**
- * HTTP status for each listing refusal. `escape` is a bad request (the client
- * asked for something outside the sandbox), missing runs/sandboxes/dirs are
- * not found, and an `io` failure is a server-side problem.
- * @param refusal - the listing refusal.
- * @returns the matching HTTP status.
- */
-function filesErrorStatus(refusal: SandboxFilesError,): HttpStatusCode {
-  switch (refusal.kind) {
-    case "escape":
-      return HttpStatus.BadRequest;
-    case "no-run":
-    case "no-sandbox":
-    case "not-found":
-      return HttpStatus.NotFound;
-    case "io":
-      return HttpStatus.InternalServerError;
-  }
-}
 
 /**
  * Build the harness route plugin.

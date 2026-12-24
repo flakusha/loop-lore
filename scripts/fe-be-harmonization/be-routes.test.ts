@@ -8,8 +8,17 @@
  */
 
 import { describe, expect, test, } from "bun:test";
-import { expandEntityFactories, scanBe, } from "./be-routes";
+import { expandEntityFactories, literalBeRoutes, routeConsts, scanBe, } from "./be-routes";
 import { type BeRoute, samePath, } from "./shared";
+
+const MAP_GET_FIXTURE = [
+  "const key = `${label(row.provider,)}\\u0000${decision}`;",
+  "function collect(rows) {",
+  "  const acc = new Map();",
+  "  for (const row of rows) { const a = acc.get(key,); if (!a) { acc.set(key, 1,); } }",
+  '  return new Elysia().get("/fixture/chain", () => "ok",);',
+  "}",
+].join("\n",);
 
 const HELPER_FIXTURE = `
 interface EntityConfig { parentPrefix: string; parentParam: string; entityPath: string; }
@@ -77,6 +86,15 @@ describe("expandEntityFactories", () => {
     expect(blockingFinding("POST", "/actors/:param/lore-entries", routes,),).toBeNull();
     expect(blockingFinding("PATCH", "/actors/:param/lore-entries", routes,),).toBe("method mismatch",);
     expect(blockingFinding("DELETE", "/actors/:param/lore-entries", routes,),).toBe("method mismatch",);
+  });
+});
+
+describe("literalBeRoutes", () => {
+  test("ignores Map.get(key) but keeps chained route registrations", () => {
+    const consts = routeConsts(MAP_GET_FIXTURE, "/nonexistent", "/api",);
+    const routes: BeRoute[] = [];
+    literalBeRoutes(MAP_GET_FIXTURE, "fixture.ts", consts, routes,);
+    expect(routes.map((r,) => `${r.method} ${r.path}`),).toEqual(["GET /fixture/chain",],);
   });
 });
 

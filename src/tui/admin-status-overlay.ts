@@ -30,8 +30,6 @@ import { type Component, matchesKey, } from "./pi";
 
 import { LOCAL_SERVER_STARTING, } from "./local-server";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
  * Admin dashboard: six independent GETs plus one confirmed cron run. Each
  * section degrades to its own line: a non-admin sees "admin only" instead of a

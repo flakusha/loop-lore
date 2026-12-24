@@ -26,8 +26,6 @@ import {
   setTurnWorktreeListerForTests,
 } from "./principal-scope";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // repo-access/principal-scope.test.ts — the per-kind root resolution matrix.
 //
 // Resource contract (parallel-safe): the detector is replaced with a seam

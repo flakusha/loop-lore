@@ -24,6 +24,7 @@ import { requestAuth, } from "../http-utils/handler-context";
 import { requireNsfwActorAccess, } from "../nsfw/shared";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
+import { requireTraitActorAccess, } from "./world-location-traits-access";
 import {
   actorIdQuery,
   idParams,
@@ -43,33 +44,6 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
   const svc = (): WorldLocationTraitsService => new WorldLocationTraitsService(database,);
   const R = `${prefix}/rpg/world-location-traits`;
 
-  /**
-   * Resolve the actor owning a by-id trait so PUT/DELETE get the same
-   * ownership gate as the list/create routes, which carry an actor id.
-   * @param table
-   * @param id
-   * @param ctx
-   * @returns the userId, or a 404/401/403 response
-   */
-  async function requireTraitActorAccess(
-    table: "character_world_traits" | "character_location_traits",
-    id: string,
-    ctx: unknown,
-  ): Promise<string | Response> {
-    const row = await database
-      .selectFrom(table,)
-      .select("actor_id",)
-      .where("id", "=", id,)
-      .executeTakeFirst();
-
-    if (!row) { return notFoundResponse("Trait",); }
-    return requireNsfwActorAccess(
-      database,
-      row.actor_id,
-      requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
-    );
-  }
-
   return new Elysia({ name: "rpg-world-location-traits", },)
     // ── World traits: list ───────────────────────────────
     .get(`${R}/worlds/:worldId`, async (ctx,) => {
@@ -77,7 +51,7 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
       const userId = await requireNsfwActorAccess(
         database,
         actorId,
-        requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+        requestAuth(ctx,),
       );
 
       if (typeof userId !== "string") { return userId; }
@@ -103,7 +77,7 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
       const userId = await requireNsfwActorAccess(
         database,
         body.actor_id,
-        requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+        requestAuth(ctx,),
       );
 
       if (typeof userId !== "string") { return userId; }
@@ -126,7 +100,7 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
     // ── World trait: update ──────────────────────────────
     .put(`${R}/world/:id`, async (ctx,) => {
       try {
-        const access = await requireTraitActorAccess("character_world_traits", ctx.params.id, ctx,);
+        const access = await requireTraitActorAccess(database, "character_world_traits", ctx.params.id, ctx,);
         if (typeof access !== "string") { return access; }
         const trait = await svc().updateWorldTrait(ctx.params.id, ctx.body as never,);
         if (!trait) { return notFoundResponse("World trait",); }
@@ -153,7 +127,7 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
     // ── World trait: delete ──────────────────────────────
     .delete(`${R}/world/:id`, async (ctx,) => {
       try {
-        const access = await requireTraitActorAccess("character_world_traits", ctx.params.id, ctx,);
+        const access = await requireTraitActorAccess(database, "character_world_traits", ctx.params.id, ctx,);
         if (typeof access !== "string") { return access; }
         const ok = await svc().deleteWorldTrait(ctx.params.id,);
         if (!ok) { return notFoundResponse("World trait",); }
@@ -176,7 +150,7 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
       const userId = await requireNsfwActorAccess(
         database,
         actorId,
-        requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+        requestAuth(ctx,),
       );
 
       if (typeof userId !== "string") { return userId; }
@@ -202,7 +176,7 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
       const userId = await requireNsfwActorAccess(
         database,
         body.actor_id,
-        requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+        requestAuth(ctx,),
       );
 
       if (typeof userId !== "string") { return userId; }
@@ -225,7 +199,7 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
     // ── Location trait: update ───────────────────────────
     .put(`${R}/location/:id`, async (ctx,) => {
       try {
-        const access = await requireTraitActorAccess("character_location_traits", ctx.params.id, ctx,);
+        const access = await requireTraitActorAccess(database, "character_location_traits", ctx.params.id, ctx,);
         if (typeof access !== "string") { return access; }
         const trait = await svc().updateLocationTrait(ctx.params.id, ctx.body as never,);
         if (!trait) { return notFoundResponse("Location trait",); }
@@ -252,7 +226,7 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
     // ── Location trait: delete ───────────────────────────
     .delete(`${R}/location/:id`, async (ctx,) => {
       try {
-        const access = await requireTraitActorAccess("character_location_traits", ctx.params.id, ctx,);
+        const access = await requireTraitActorAccess(database, "character_location_traits", ctx.params.id, ctx,);
         if (typeof access !== "string") { return access; }
         const ok = await svc().deleteLocationTrait(ctx.params.id,);
         if (!ok) { return notFoundResponse("Location trait",); }
@@ -274,7 +248,7 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
       const userId = await requireNsfwActorAccess(
         database,
         ctx.params.actorId,
-        requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+        requestAuth(ctx,),
       );
 
       if (typeof userId !== "string") { return userId; }

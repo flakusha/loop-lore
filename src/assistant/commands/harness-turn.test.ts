@@ -27,8 +27,6 @@ import "./harness-turn";
 import { getBuffer, removeBuffer, } from "../../generation/stream-buffer";
 import type { HarnessAdapterFactory, } from "../../integrations/harness/adapter-types";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
  * `/harness` command tests (TASK-harness-production-dispatch-path-runturn-caller-tasktype-mem):
  * the production caller of the outbound ACP stack.

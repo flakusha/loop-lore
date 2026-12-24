@@ -75,7 +75,7 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
       const userId = await requireNsfwActorAccess(
         database,
         body.actorId,
-        requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+        requestAuth(ctx,),
       );
 
       if (typeof userId !== "string") { return userId; }
@@ -104,7 +104,7 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
       const userId = await requireNsfwActorAccess(
         database,
         ctx.params.actorId,
-        requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+        requestAuth(ctx,),
       );
 
       if (typeof userId !== "string") { return userId; }

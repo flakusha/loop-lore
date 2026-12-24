@@ -21,20 +21,12 @@ import type {
 } from "../../integrations/harness/repo-access/principal-scope";
 import { principalKind, } from "../../middleware/principal-kind";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import type {
   ResolveUserWorktreeGrantInput,
   UserWorktreeGrantResolution,
 } from "../../integrations/harness/repo-access/user-worktree-grants";
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 interface CallRecord {
   readonly name: string;

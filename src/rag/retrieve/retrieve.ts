@@ -34,8 +34,6 @@ import { scanVectorCandidates, } from "./vector";
 
 import { recordRagRetrieve, } from "../../observability/rag-counters";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
  * Hybrid RAG retrieval: scoped FTS + exact cosine candidates, fused, then
  * optionally reranked and packed into a token budget.

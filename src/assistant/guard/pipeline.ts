@@ -41,8 +41,6 @@ import type { SandboxContext, } from "./sandbox";
 
 import { asError, } from "../../utils";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
  * The assistant tool guard — Layer 1 → Layer 2 → Layer 3 → handler → audit.
  *

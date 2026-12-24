@@ -32,8 +32,6 @@ import { requestAuth, } from "../http-utils/handler-context";
 import { invalidPayloadOnError, } from "./setup-shared";
 import type { AdminRouteOpts, } from "./types";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
  * Admin llama-swap discovery/setup.
  *
