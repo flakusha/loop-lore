@@ -95,3 +95,113 @@ describe("chatVoiceNoteMethods", () => {
     expect(calls.length,).toBe(0,);
   });
 });
+
+/** SpeechRecognition stand-in for the dictation tests below. */
+class FakeSpeechRecognition {
+  static latest: FakeSpeechRecognition | null = null;
+
+  lang = "";
+  continuous = false;
+  interimResults = false;
+  onresult: ((event: unknown,) => void) | null = null;
+  onerror: ((event: unknown,) => void) | null = null;
+  onend: (() => void) | null = null;
+  stopped = false;
+
+  constructor() {
+    FakeSpeechRecognition.latest = this;
+  }
+
+  start(): void {}
+  stop(): void {
+    this.stopped = true;
+    this.onend?.();
+  }
+
+  abort(): void {
+    this.onend?.();
+  }
+
+  emit(text: string, isFinal: boolean,): void {
+    const result = Object.assign([{ transcript: text, },], { isFinal, },);
+    this.onresult?.({ resultIndex: 0, results: [result,], },);
+  }
+
+  emitError(error: string,): void {
+    this.onerror?.({ error, },);
+  }
+}
+
+/** One recognition result segment with a single alternative. */
+function dictationState(toasts: string[],): ChatState {
+  const input = { value: "Hello", focus: () => {}, };
+  (globalThis as { showToast?: unknown }).showToast = (message: string,) => {
+    toasts.push(message,);
+  };
+
+  return makeState({
+    $refs: { messageInput: input, },
+    autoResize: () => {},
+    saveComposerDraft: () => {},
+  },);
+}
+
+describe("toggleDictation", () => {
+  const g = globalThis as { SpeechRecognition?: unknown };
+  const originalShowToast = (globalThis as { showToast?: unknown }).showToast;
+
+  afterEach(() => {
+    delete g.SpeechRecognition;
+    (globalThis as { showToast?: unknown }).showToast = originalShowToast;
+    FakeSpeechRecognition.latest = null;
+  },);
+
+  test("interim paints into the composer and final commits on stop", () => {
+    g.SpeechRecognition = FakeSpeechRecognition;
+    const toasts: string[] = [];
+    const state = dictationState(toasts,);
+    const input = (state as unknown as {
+      $refs: { messageInput: { value: string } };
+    }).$refs.messageInput;
+
+    state.toggleDictation();
+    expect(state._dictating,).toBe(true,);
+    const fake = FakeSpeechRecognition.latest!;
+
+    fake.emit("wor", false,);
+    expect(input.value,).toBe("Hello wor",);
+
+    fake.emit("world", true,);
+    expect(input.value,).toBe("Hello world",);
+
+    state.toggleDictation();
+    expect(fake.stopped,).toBe(true,);
+    expect(state._dictating,).toBe(false,);
+    expect(state._dictationSession,).toBe(null,);
+    expect(input.value,).toBe("Hello world",);
+    expect(toasts,).toEqual([],);
+  });
+
+  test("without SpeechRecognition it toasts unsupported and stays idle", () => {
+    delete g.SpeechRecognition;
+    const toasts: string[] = [];
+    const state = dictationState(toasts,);
+
+    state.toggleDictation();
+
+    expect(state._dictating,).toBe(false,);
+    expect(state._dictationSession,).toBe(null,);
+    expect(toasts.join(" ",),).toContain("voiceUnsupported",);
+  });
+
+  test("a not-allowed error toasts microphone-denied", () => {
+    g.SpeechRecognition = FakeSpeechRecognition;
+    const toasts: string[] = [];
+    const state = dictationState(toasts,);
+
+    state.toggleDictation();
+    FakeSpeechRecognition.latest!.emitError("not-allowed",);
+
+    expect(toasts.join(" ",),).toContain("voiceMicDenied",);
+  });
+});

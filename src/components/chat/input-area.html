@@ -365,6 +365,21 @@
         :class="{ 'voice-recording': _voiceRecording }"
         data-testid="voice-note-button"
       >🎙️</button>
+      <!-- Live dictation into the composer via SpeechRecognition (P0-ii);
+           hidden where unsupported, the voice-note button above is the
+           fallback mic path there. -->
+      <button
+        type="button"
+        class="btn btn-ghost"
+        x-show="_dictationSupported"
+        :title="_dictating ? t('chats.dictateStop') : t('chats.dictateStart')"
+        :aria-label="_dictating ? t('chats.dictateStop') : t('chats.dictateStart')"
+        :aria-pressed="_dictating"
+        :disabled="!activeChat || _voiceRecording"
+        @click.prevent="toggleDictation()"
+        :class="{ 'voice-recording': _dictating }"
+        data-testid="dictate-button"
+      >🗣️</button>
       <button
         type="button"
         class="btn btn-ghost"

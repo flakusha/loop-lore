@@ -10,9 +10,52 @@
  * audio attachments with an inline `<audio controls>` player.
  */
 import { safeResponseJson, } from "../../utils";
+import {
+  createDictationSession,
+  getSpeechRecognitionCtor,
+} from "./chat-dictation";
+import type { DictationSession, } from "./chat-dictation";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import type { ChatState, } from "./types";
+
+/**
+ * Composer textarea for the chat state, when Alpine has mounted it.
+ * @param state - chat state facade
+ * @returns the textarea element, or undefined
+ */
+function composerInput(
+  state: ChatState,
+): HTMLTextAreaElement | undefined {
+  return state.$refs?.messageInput as HTMLTextAreaElement | undefined;
+}
+
+/**
+ * Paint the committed dictation base plus the live interim fragment.
+ * @param state - chat state facade
+ * @param interim - unstable transcript fragment ("" to paint base only)
+ */
+function paintDictation(state: ChatState, interim: string,): void {
+  const input = composerInput(state,);
+  if (!input) { return; }
+  const base = state._dictationBase;
+  const sep = base && interim && !/[\s]$/.test(base,) ? " " : "";
+  input.value = base + sep + interim;
+  state.autoResize(input,);
+}
+
+/**
+ * Commit a final transcript fragment into the dictation base.
+ * @param state - chat state facade
+ * @param text - final transcript fragment
+ */
+function commitDictationFinal(state: ChatState, text: string,): void {
+  const base = state._dictationBase;
+  const sep = base && !/[\s]$/.test(base,) ? " " : "";
+  state._dictationBase = base + sep + text;
+  paintDictation(state, "",);
+  state.saveComposerDraft();
+}
 
 export const chatVoiceNoteMethods: Partial<ChatState> & ThisType<ChatState> = {
   /** */
@@ -23,6 +66,73 @@ export const chatVoiceNoteMethods: Partial<ChatState> & ThisType<ChatState> = {
 
   /** */
   _voiceChunks: [] as Blob[],
+
+  /** */
+  _dictating: false as boolean,
+
+  /** */
+  _dictationSupported: (getSpeechRecognitionCtor() !== undefined) as boolean,
+
+  /** */
+  _dictationSession: null as DictationSession | null,
+
+  /** */
+  _dictationBase: "" as string,
+
+  /**
+   * Toggle live dictation into the composer (P0-ii). Interim results
+   * paint into the textarea; finals commit into the draft base. When
+   * SpeechRecognition is unavailable this toasts unsupported and the
+   * MediaRecorder voice-note button remains the mic path.
+   */
+  toggleDictation() {
+    if (this._dictationSession) {
+      this._dictationSession.stop();
+      return;
+    }
+
+    if (!this.activeChat || this._voiceRecording) { return; }
+    const input = composerInput(this,);
+    if (!input) { return; }
+
+    const lang = typeof document !== "undefined"
+      ? document.documentElement?.lang ?? ""
+      : "";
+
+    const session = createDictationSession({
+      lang: lang || undefined,
+      callbacks: {
+        onInterim: (text,) => paintDictation(this, text,),
+        onFinal: (text,) => commitDictationFinal(this, text,),
+        onError: (error,) => {
+          const key = error === "not-allowed" ||
+              error === "service-not-allowed"
+            ? "chats.voiceMicDenied"
+            : "chats.dictateFailed";
+
+          globalThis.showToast?.(t(key,), "error",);
+        },
+        onEnd: () => {
+          this._dictationSession = null;
+          this._dictating = false;
+          paintDictation(this, "",);
+        },
+      },
+    },);
+
+    if (!session.supported) {
+      globalThis.showToast?.(t("chats.voiceUnsupported",), "error",);
+      return;
+    }
+
+    this._dictationBase = input.value;
+    this._dictationSession = session;
+    if (session.start()) {
+      this._dictating = true;
+    } else {
+      this._dictationSession = null;
+    }
+  },
 
   /**
    * Start capturing a voice note via MediaRecorder.
