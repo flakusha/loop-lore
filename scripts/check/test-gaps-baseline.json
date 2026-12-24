@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-24T09:44:19.332Z",
-  "count": 1495,
+  "generatedAt": "2026-12-24T10:19:43.112Z",
+  "count": 1494,
   "gaps": [
     "packages/assets/src/assets/matting-routes.ts#findMattedDerivative",
     "packages/assets/src/assets/serve-handlers.ts#resolveForServe",
@@ -313,7 +313,6 @@
     "src/chat/proactive/db-helpers.ts#rowToConfig",
     "src/chat/proactive/db-helpers.ts#selectChatConfigs",
     "src/chat/proactive/db-helpers.ts#selectConfig",
-    "src/chat/proactive/index.ts#ProactiveMessagingService",
     "src/chat/proactive/timing.ts#PROACTIVE_FREQUENCY_MS",
     "src/chat/pruning/constants.ts#DECISION_KEYWORDS",
     "src/chat/pruning/constants.ts#EMOTION_KEYWORDS",
@@ -532,6 +531,7 @@
     "src/frontend/alpine/chat-battle.ts#chatBattle",
     "src/frontend/alpine/chat-drafts.ts#defaultDraftStore",
     "src/frontend/alpine/chat-guards.ts#requireActiveChat",
+    "src/frontend/alpine/chat-harness-stream-frames.ts#wireHarnessStreamFrames",
     "src/frontend/alpine/chat-keys.ts#chatKeys",
     "src/frontend/alpine/chat-music-links.ts#chatMusicLinks",
     "src/frontend/alpine/chat-settings/actor-models.ts#actorModelActions",
@@ -1168,7 +1168,6 @@
     "src/routes/messages/helpers.ts#serviceErrorToResponse",
     "src/routes/messages/source-message.ts#loadSourcePlaintext",
     "src/routes/messages/swipe-race-insert.ts#MAX_INSERT_ATTEMPTS",
-    "src/routes/messages/translate-inbound.ts#translateInboundContent",
     "src/routes/notifications/stream.ts#KEEPALIVE_MS",
     "src/routes/notifications/stream.ts#POLL_INTERVAL_MS",
     "src/routes/nsfw-moderation/preferences.ts#preferencesRoutes",
