@@ -9,7 +9,14 @@
  * dedicated "not available for your account yet" state.
  */
 import { escapeMarkup, } from "../markup";
-import { type InstanceProjectListEntry, loadProjectInstances, loadProjects, type ProjectSummary, } from "./api";
+import { MenuList, } from "../menu";
+import {
+  type InstanceProjectListEntry,
+  loadProjectInstances,
+  loadProjects,
+  type ProjectSummary,
+  revokeProjectInstance,
+} from "./api";
 
 /** Cap free-text fields so one long subject cannot flood the frame. */
 const MAX_TEXT = 48;
@@ -83,6 +90,15 @@ export function formatInstanceLine(instance: InstanceProjectListEntry,): string 
   }${stale}`;
 }
 
+/**
+ * Stable identity of one instance row across reloads/reorders.
+ * @param row - the flattened instance row
+ * @returns projectId and instanceId joined by a NUL separator
+ */
+function rowKey(row: InstanceRow,): string {
+  return `${row.projectId}\u0000${row.instance.instanceId}`;
+}
+
 /** Per-project instances section state; a failure never breaks the list. */
 type InstanceSection =
   | { state: "loading" }
@@ -95,7 +111,7 @@ type InstanceSection =
  * @param section - the section state, or undefined before it loads
  * @returns blessed markup lines for the section body
  */
-function formatInstanceSection(section: InstanceSection | undefined,): string[] {
+function formatInstanceSection(section: InstanceSection | undefined, selectedIndex = -1,): string[] {
   if (section === undefined || section.state === "loading") {
     return ["  {gray-fg}loading instances…{/gray-fg}",];
   }
@@ -108,10 +124,22 @@ function formatInstanceSection(section: InstanceSection | undefined,): string[] 
     return ["  {gray-fg}no instances enrolled{/gray-fg}",];
   }
 
-  return section.instances.map((instance,) => formatInstanceLine(instance,));
+  return section.instances.map((instance, index,) => {
+    const line = formatInstanceLine(instance,);
+    return index === selectedIndex ? `> ${line.slice(2,)}` : line;
+  },);
 }
 
-/** Observation only: no writes, no spawn or sync actions. */
+/** One flattened instance row, in render order across all projects. */
+interface InstanceRow {
+  projectId: string;
+  instance: InstanceProjectListEntry;
+}
+
+/**
+ * Projects list plus per-project enrolment sections. Observations are
+ * read-only except enrolment revoke (two-step `r`), mirroring the web panel.
+ */
 export class HarnessProjects {
   private items: ProjectSummary[] = [];
   /** Last load failure, rendered as a message, never thrown. */
@@ -120,6 +148,26 @@ export class HarnessProjects {
   private unavailable = false;
   /** Enrolment sections keyed by project id, fetched alongside the list. */
   private instances = new Map<string, InstanceSection>();
+  /** Shared cursor over the flattened instance rows (arrows + j/k, wraps). */
+  private readonly menu: MenuList;
+  /** Session token from the last load, reused by the revoke key. */
+  private token: string | undefined;
+  /** Row identity armed for revoke confirm (projectId + instanceId), if any. */
+  private armedKey: string | null = null;
+  /** True while a revoke DELETE is in flight — further presses are ignored. */
+  private revoking = false;
+  /** Last revoke failure, rendered under its project section only. */
+  private revokeError: { projectId: string; error: string } | null = null;
+
+  constructor() {
+    this.menu = new MenuList({
+      rows: () => this.instanceRows().map((row,) => formatInstanceLine(row.instance,)),
+      onSelect: () => {
+        /* revoke acts on the explicit `r` key, not on Enter */
+      },
+      vi: true,
+    },);
+  }
 
   /** @returns the loaded projects, in list order */
   getItems(): ProjectSummary[] {
@@ -142,10 +190,14 @@ export class HarnessProjects {
    * @throws never — a failure lands on the rendered message
    */
   async load(sessionToken: string | undefined,): Promise<void> {
+    this.token = sessionToken;
     const result = await loadProjects(sessionToken,);
     if (!result.ok) {
       this.items = [];
       this.instances.clear();
+      this.menu.resetCursor();
+      this.armedKey = null;
+      this.revokeError = null;
       this.unavailable = result.status === 501;
       this.error = this.unavailable ? null : result.error;
       return;
@@ -159,29 +211,128 @@ export class HarnessProjects {
   }
 
   /**
-   * Fetch enrolments for every listed project. The pane has no cursor or
-   * selection (see handleInput), so instances render per project in the
-   * list and refetch whenever the project list reloads. A failure lands
-   * on the section of that project only.
+   * Fetch enrolments for every listed project; instances render per
+   * project in the list and refetch whenever the project list reloads.
+   * A failure lands on the section of that project only. The cursor is
+   * re-keyed by row identity after the reload.
    * @param sessionToken - admin session token
    */
   private async loadInstances(sessionToken: string | undefined,): Promise<void> {
+    const selected = this.selectedRow();
+    const selectedIndex = this.menu.getCursor();
     this.instances = new Map(this.items.map((project,) => [project.id, { state: "loading", } as InstanceSection,]),);
     for (const project of this.items) {
-      const result = await loadProjectInstances(project.id, sessionToken,);
+      await this.loadProjectInstancesInto(project.id, sessionToken,);
+    }
 
-      this.instances.set(
-        project.id,
-        result.ok && Array.isArray(result.data.instances,)
-          ? { state: "loaded", instances: result.data.instances, }
-          : { state: "error", error: result.ok ? "malformed response" : result.error, },
-      );
+    this.restoreCursor(selected, selectedIndex,);
+  }
+
+  /**
+   * Fetch enrolments for one project into its section.
+   * @param projectId - project to fetch instances for
+   * @param sessionToken - admin session token
+   */
+  private async loadProjectInstancesInto(projectId: string, sessionToken: string | undefined,): Promise<void> {
+    const result = await loadProjectInstances(projectId, sessionToken,);
+
+    this.instances.set(
+      projectId,
+      result.ok && Array.isArray(result.data.instances,)
+        ? { state: "loaded", instances: result.data.instances, }
+        : { state: "error", error: result.ok ? "malformed response" : result.error, },
+    );
+  }
+
+  /**
+   * Put the cursor back on `selected` by identity after the rows changed,
+   * or clamp to the nearest valid index when that row vanished.
+   * @param selected - row selected before the reload, if any
+   * @param selectedIndex - cursor index before the reload
+   */
+  private restoreCursor(selected: InstanceRow | undefined, selectedIndex: number,): void {
+    const rows = this.instanceRows();
+    if (rows.length === 0) {
+      this.menu.resetCursor();
+      this.armedKey = null;
+      return;
+    }
+
+    const key = selected === undefined ? null : rowKey(selected,);
+    const index = key === null ? -1 : rows.findIndex((row,) => rowKey(row,) === key);
+    this.menu.setCursor(index >= 0 ? index : selectedIndex,);
+  }
+
+  /**
+   * Instance cursor keys (arrows + j/k) move through the flattened
+   * instance rows; `r` arms revoke on the selected row and a second `r`
+   * confirms — any other key (incl. Esc) disarms without acting.
+   * @param data - raw key data from pi-tui
+   */
+  handleInput(data: string,): void {
+    if (this.armedKey !== null) {
+      this.armedKey = null;
+      if (data === "r" && !this.revoking) { void this.revokeSelected(); }
+
+      return;
+    }
+
+    if (data === "r") {
+      if (this.revoking) { return; }
+
+      const row = this.selectedRow();
+      if (row !== undefined) { this.armedKey = rowKey(row,); }
+
+      return;
+    }
+
+    this.menu.handleInput(data,);
+  }
+
+  /** @returns the instance row under the cursor, if any */
+  selectedRow(): InstanceRow | undefined {
+    return this.instanceRows()[this.menu.getCursor()];
+  }
+
+  /**
+   * Revoke the cursor row, then refetch its project section. A 404 means
+   * the row is already gone, so it refetches silently like success; any
+   * other failure lands under that section only, cursor unchanged.
+   * @throws never — a refusal lands on the rendered section error
+   */
+  async revokeSelected(): Promise<void> {
+    const row = this.selectedRow();
+    if (row === undefined || this.revoking) { return; }
+
+    const selected = row;
+    const selectedIndex = this.menu.getCursor();
+    this.revoking = true;
+    try {
+      const result = await revokeProjectInstance(row.projectId, row.instance.instanceId, this.token,);
+      if (!result.ok && result.status !== 404) {
+        this.revokeError = { projectId: row.projectId, error: result.error, };
+        return;
+      }
+
+      if (this.revokeError?.projectId === row.projectId) { this.revokeError = null; }
+      await this.loadProjectInstancesInto(row.projectId, this.token,);
+      this.restoreCursor(selected, selectedIndex,);
+    } finally {
+      this.revoking = false;
     }
   }
 
-  /** Read-only pane: navigation keys change nothing. */
-  handleInput(_data: string,): void {
-    /* ponytail: no cursor — the overlay frame clips the block to the viewport */
+  /** @returns every loaded instance row across projects, in render order */
+  private instanceRows(): InstanceRow[] {
+    const rows: InstanceRow[] = [];
+    for (const project of this.items) {
+      const section = this.instances.get(project.id,);
+      if (section?.state !== "loaded") { continue; }
+
+      for (const instance of section.instances) { rows.push({ projectId: project.id, instance, },); }
+    }
+
+    return rows;
   }
 
   /**
@@ -212,6 +363,8 @@ export class HarnessProjects {
 
     const marker = focused ? " ←" : "";
     const lines: string[] = [`{bold}Projects${marker}{/bold}`,];
+    const cursor = this.menu.getCursor();
+    let rowOffset = 0;
     for (const project of this.items) {
       lines.push(formatProjectLine(project,),);
       for (const worktree of project.worktrees) {
@@ -222,10 +375,32 @@ export class HarnessProjects {
         lines.push(formatRemoteLine(remote,),);
       }
 
-      lines.push("  instances", ...formatInstanceSection(this.instances.get(project.id,),),);
+      const section = this.instances.get(project.id,);
+      const inSection = cursor - rowOffset;
+      const selectedIndex = section?.state === "loaded" && inSection >= 0 && inSection < section.instances.length
+        ? inSection
+        : -1;
+
+      lines.push("  instances", ...formatInstanceSection(section, selectedIndex,),);
+      if (section?.state === "loaded") { rowOffset += section.instances.length; }
+      if (this.revokeError?.projectId === project.id) {
+        lines.push(`  {red-fg}revoke failed: ${escapeMarkup(short(this.revokeError.error,),)}{/red-fg}`,);
+      }
     }
 
-    lines.push(`{gray-fg}[Tab] switch list{/gray-fg}`,);
+    const selected = this.selectedRow();
+    if (this.armedKey !== null && selected !== undefined) {
+      lines.push(
+        `{yellow-fg}press r again to confirm revoke ${escapeMarkup(short(selected.instance.instanceId,),)}{/yellow-fg}`,
+      );
+    }
+
+    if (selected !== undefined) {
+      lines.push(`{gray-fg}[Up/Down] move  [j/k] move  [r] revoke  [Tab] switch list{/gray-fg}`,);
+    } else {
+      lines.push(`{gray-fg}[Tab] switch list{/gray-fg}`,);
+    }
+
     return lines;
   }
 }

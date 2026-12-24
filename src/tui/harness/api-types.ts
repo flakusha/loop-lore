@@ -97,6 +97,13 @@ export interface ProjectInstancesView {
   instances: InstanceProjectListEntry[];
 }
 
+/** Revoke acknowledgement from `DELETE /api/v1/projects/:id/enrol` (routes/harness/projects.ts). */
+export interface ProjectInstanceRevokeView {
+  instanceId: string;
+  projectId: string;
+  revoked: boolean;
+}
+
 /** Tooling report wire shapes, derived from the canonical admin schema. */
 export type ReportRow = Static<typeof HarnessReportRowSchema>;
 export type ReportsView = Static<typeof HarnessReportsResponse>;

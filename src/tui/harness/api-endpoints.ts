@@ -6,12 +6,13 @@
  * endpoint, thin over the ./api-fetch primitives.
  */
 import { API_BASE, } from "../chat";
-import { doFetch, doFetchText, type HarnessFetchResult, } from "./api-fetch";
+import { buildResult, doFetch, doFetchText, type HarnessFetchResult, postAction, } from "./api-fetch";
 import type {
   EscalationsView,
   LedgerView,
   ModelsView,
   PendingPermissionsResponse,
+  ProjectInstanceRevokeView,
   ProjectInstancesView,
   ProjectsView,
   QueueView,
@@ -111,6 +112,29 @@ export async function loadProjectInstances(
   sessionToken: string | undefined,
 ): Promise<HarnessFetchResult<ProjectInstancesView>> {
   return doFetch(`${API_BASE}/api/v1/projects/${encodeURIComponent(projectId,)}/instances`, sessionToken,);
+}
+
+/**
+ * Revoke one enrolment from a project (DELETE …/enrol?instanceId=…,
+ * mirroring the web panel); a 404 means the row is already gone.
+ * @param projectId - project holding the enrolment
+ * @param instanceId - enrolled instance to revoke
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the revoke acknowledgement
+ */
+export async function revokeProjectInstance(
+  projectId: string,
+  instanceId: string,
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<ProjectInstanceRevokeView>> {
+  const raw = await postAction<ProjectInstanceRevokeView>(
+    `${API_BASE}/api/v1/projects/${encodeURIComponent(projectId,)}/enrol?instanceId=${encodeURIComponent(instanceId,)}`,
+    sessionToken,
+    undefined,
+    "DELETE",
+  );
+
+  return buildResult(raw,);
 }
 
 /** Server-side report filters/pagination the reports route accepts. */

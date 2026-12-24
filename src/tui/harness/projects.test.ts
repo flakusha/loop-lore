@@ -10,11 +10,13 @@
 import { afterEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../../utils";
 import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
+import { tick, until, } from "../test-support";
 import {
   type InstanceProjectListEntry,
   loadProjectInstances,
   loadProjects,
   type ProjectSummary,
+  revokeProjectInstance,
   setFetch,
 } from "./api";
 import { PANE_HINTS, PANE_LABELS, PANE_ORDER, } from "./panes";
@@ -134,8 +136,77 @@ function stub501(): void {
   setFetch(fetchStub as Parameters<typeof setFetch>[0],);
 }
 
+/** A recorded global-fetch (postAction) call. */
+interface FetchCall {
+  url: string;
+  method: string;
+}
+
+const ORIGINAL_FETCH = globalThis.fetch;
+
+/**
+ * Mutable-instances GET route (via the setFetch seam) plus, optionally, a
+ * global-fetch DELETE stub for revoke. A successful (or 404) DELETE drops
+ * the instance from the mutable list, like the server would.
+ * @param initial - instances served by the GET route
+ * @param projects - project list payload
+ * @param deleteStatus - status for the DELETE stub (default 200)
+ * @returns recorded calls and a setter for the served instances
+ */
+function revokableRoute(
+  initial: InstanceProjectListEntry[],
+  projects: unknown,
+  deleteStatus = 200,
+  gate?: Promise<void>,
+): { getCalls: Call[]; deleteCalls: FetchCall[]; setInstances: (next: InstanceProjectListEntry[],) => void } {
+  let current = [...initial,];
+  const getCalls: Call[] = [];
+  const fetchStub = async (url: string, opts?: SafeFetchOptions,) => {
+    const path = new URL(url,).pathname;
+    getCalls.push({ path, method: opts?.method ?? "GET", },);
+    if (path.endsWith("/instances",)) {
+      return { ok: true, data: { instances: current, }, status: 200, headers: new Headers(), } as FetchResult<unknown>;
+    }
+
+    return { ok: true, data: projects, status: 200, headers: new Headers(), } as FetchResult<unknown>;
+  };
+
+  setFetch(fetchStub as Parameters<typeof setFetch>[0],);
+  const deleteCalls: FetchCall[] = [];
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit,) => {
+    const url = String(input,);
+    deleteCalls.push({ url, method: init?.method ?? "GET", },);
+    if (gate !== undefined) { await gate; }
+    if (deleteStatus === 200 || deleteStatus === 404) {
+      const instanceId = new URL(url,).searchParams.get("instanceId",);
+      current = current.filter((entry,) => entry.instanceId !== instanceId);
+    }
+
+    return new Response(
+      JSON.stringify(
+        deleteStatus === 200
+          ? { instanceId: new URL(url,).searchParams.get("instanceId",), projectId: "prj-1", revoked: true, }
+          : { error: "boom", },
+      ),
+      {
+        status: deleteStatus,
+        headers: { "content-type": "application/json", },
+      },
+    );
+  }) as typeof globalThis.fetch;
+
+  return {
+    getCalls,
+    deleteCalls,
+    setInstances: (next,) => {
+      current = [...next,];
+    },
+  };
+}
+
 afterEach(() => {
   setFetch(safeFetch,);
+  globalThis.fetch = ORIGINAL_FETCH;
 },);
 
 describe("projects pane registration", () => {
@@ -253,6 +324,192 @@ describe("loadProjectInstances", () => {
 
     expect(calls[0],).toEqual({ path: "/api/v1/projects/prj-1/instances", method: "GET", },);
     expect(result,).toEqual({ ok: true, data: { instances: [FRESH,], }, },);
+  });
+});
+
+describe("HarnessProjects cursor", () => {
+  it("selects the first instance row and wraps at both ends (arrows and j/k)", async () => {
+    revokableRoute([FRESH, STALE,], { projects: [PROJECT,], },);
+    const pane = new HarnessProjects();
+    await pane.load("tok",);
+
+    expect(pane.selectedRow()?.instance.instanceId,).toBe("inst-fresh",);
+    let lines = pane.render(80, true,);
+    expect(lines.find((line,) => line.startsWith("> ",)),).toContain("inst-fresh",);
+    expect(lines.filter((line,) => line.startsWith("> ",)),).toHaveLength(1,);
+
+    pane.handleInput("j",);
+    expect(pane.selectedRow()?.instance.instanceId,).toBe("inst-stale",);
+    pane.handleInput("j",); // wraps past the end, like sibling MenuList panes
+    expect(pane.selectedRow()?.instance.instanceId,).toBe("inst-fresh",);
+    pane.handleInput("k",); // wraps past the start
+    expect(pane.selectedRow()?.instance.instanceId,).toBe("inst-stale",);
+    pane.handleInput("\u001b[B",); // Down arrow wraps to the first row
+    expect(pane.selectedRow()?.instance.instanceId,).toBe("inst-fresh",);
+    lines = pane.render(80, true,);
+    expect(lines.find((line,) => line.startsWith("> ",)),).toContain("inst-fresh",);
+  });
+
+  it("moves across project boundaries in render order", async () => {
+    const second = { ...PROJECT, id: "prj-2", displayName: "other", };
+    const other: InstanceProjectListEntry = { ...FRESH, instanceId: "inst-other", projectId: "prj-2", };
+    // Two projects, one instance each: stub by project path.
+    const fetchStub = async (url: string,) => {
+      const path = new URL(url,).pathname;
+      if (path.endsWith("/instances",)) {
+        return {
+          ok: true,
+          data: { instances: path.includes("/prj-2/",) ? [other,] : [FRESH,], },
+          status: 200,
+          headers: new Headers(),
+        } as FetchResult<unknown>;
+      }
+
+      return { ok: true, data: { projects: [PROJECT, second,], }, status: 200, headers: new Headers(), } as FetchResult<
+        unknown
+      >;
+    };
+
+    setFetch(fetchStub as Parameters<typeof setFetch>[0],);
+    const pane = new HarnessProjects();
+    await pane.load("tok",);
+
+    expect(pane.selectedRow()?.instance.instanceId,).toBe("inst-fresh",);
+    pane.handleInput("j",);
+    expect(pane.selectedRow()?.instance.instanceId,).toBe("inst-other",);
+    expect(pane.selectedRow()?.projectId,).toBe("prj-2",);
+    const marked = pane.render(80, true,).find((line,) => line.startsWith("> ",))!;
+    expect(marked,).toContain("inst-other",);
+  });
+
+  it("is a no-op when no instances exist", async () => {
+    const { deleteCalls, } = revokableRoute([], { projects: [PROJECT,], },);
+    const pane = new HarnessProjects();
+    await pane.load("tok",);
+
+    pane.handleInput("j",);
+    pane.handleInput("r",);
+    pane.handleInput("r",);
+    await tick(3,);
+    expect(pane.selectedRow(),).toBe(undefined,);
+    expect(deleteCalls,).toHaveLength(0,);
+    expect(pane.render(80, true,).some((line,) => line.startsWith("> ",)),).toBe(false,);
+  });
+
+  it("keeps the cursor on the same instanceId across a reordered reload", async () => {
+    const { setInstances, } = revokableRoute([FRESH, STALE,], { projects: [PROJECT,], },);
+    const pane = new HarnessProjects();
+    await pane.load("tok",);
+    pane.handleInput("j",); // inst-stale
+
+    setInstances([STALE, FRESH,],);
+    await pane.load("tok",);
+
+    expect(pane.selectedRow()?.instance.instanceId,).toBe("inst-stale",);
+  });
+
+  it("clamps to the nearest row when the selected instance vanishes, and clears when all do", async () => {
+    const { setInstances, } = revokableRoute([FRESH, STALE,], { projects: [PROJECT,], },);
+    const pane = new HarnessProjects();
+    await pane.load("tok",);
+    pane.handleInput("j",); // inst-stale at index 1
+
+    setInstances([FRESH,],);
+    await pane.load("tok",);
+    expect(pane.selectedRow()?.instance.instanceId,).toBe("inst-fresh",);
+
+    setInstances([],);
+    await pane.load("tok",);
+    expect(pane.selectedRow(),).toBe(undefined,);
+  });
+});
+
+describe("HarnessProjects revoke", () => {
+  it("arms on r, disarms on Esc/other keys without firing, and confirm encodes ids into the DELETE", async () => {
+    const weird: InstanceProjectListEntry = { ...FRESH, instanceId: "inst/a b", };
+    const { deleteCalls, } = revokableRoute([weird,], { projects: [{ ...PROJECT, },], },);
+    const pane = new HarnessProjects();
+    await pane.load("tok",);
+
+    pane.handleInput("r",);
+    expect(pane.render(80, true,).join("\n",),).toContain("press r again to confirm revoke inst/a b",);
+    pane.handleInput("\u001b",); // Esc disarms
+    expect(pane.render(80, true,).join("\n",),).not.toContain("confirm revoke",);
+
+    pane.handleInput("r",);
+    pane.handleInput("j",); // any other key disarms too
+    await tick(3,);
+    expect(deleteCalls,).toHaveLength(0,);
+
+    pane.handleInput("r",);
+    pane.handleInput("r",); // confirm
+    await until(() => deleteCalls.length === 1);
+    expect(deleteCalls[0]?.method,).toBe("DELETE",);
+    expect(deleteCalls[0]?.url,).toContain("/api/v1/projects/prj-1/enrol?instanceId=inst%2Fa%20b",);
+    await until(() => pane.selectedRow() === undefined);
+    expect(pane.render(80, true,).join("\n",),).toContain("no instances enrolled",);
+  });
+
+  it("refetches silently on 404 (row already gone)", async () => {
+    const { deleteCalls, } = revokableRoute([FRESH,], { projects: [PROJECT,], }, 404,);
+    const pane = new HarnessProjects();
+    await pane.load("tok",);
+
+    pane.handleInput("r",);
+    pane.handleInput("r",);
+    await until(() => deleteCalls.length === 1 && pane.selectedRow() === undefined);
+
+    const rows = pane.render(80, true,).join("\n",);
+    expect(rows,).not.toContain("revoke failed",);
+    expect(rows,).toContain("loop-lore",);
+  });
+
+  it("lands a 500 on the project section only, list and cursor intact", async () => {
+    const { deleteCalls, } = revokableRoute([FRESH, STALE,], { projects: [PROJECT,], }, 500,);
+    const pane = new HarnessProjects();
+    await pane.load("tok",);
+
+    pane.handleInput("r",);
+    pane.handleInput("r",);
+    await until(() => deleteCalls.length === 1);
+    await tick(5,);
+
+    const rows = pane.render(80, true,).join("\n",);
+    expect(rows,).toContain("revoke failed: boom",);
+    expect(rows,).toContain("loop-lore",);
+    expect(rows,).toContain("inst-fresh",);
+    expect(pane.selectedRow()?.instance.instanceId,).toBe("inst-fresh",);
+  });
+
+  it("fires exactly one DELETE when r is pressed repeatedly during flight", async () => {
+    const { promise, resolve, } = Promise.withResolvers<void>();
+    const { deleteCalls, } = revokableRoute([FRESH,], { projects: [PROJECT,], }, 200, promise,);
+    const pane = new HarnessProjects();
+    await pane.load("tok",);
+
+    pane.handleInput("r",);
+    pane.handleInput("r",); // in flight now
+    pane.handleInput("r",);
+    pane.handleInput("r",);
+    resolve();
+    await until(() => pane.selectedRow() === undefined);
+    await tick(3,);
+    expect(deleteCalls,).toHaveLength(1,);
+  });
+});
+
+describe("revokeProjectInstance", () => {
+  it("DELETEs the enrol endpoint with encoded ids and returns the ack", async () => {
+    const { deleteCalls, } = revokableRoute([], { projects: [], },);
+
+    const result = await revokeProjectInstance("prj/1", "inst a", "tok",);
+
+    expect(deleteCalls[0],).toEqual({
+      url: expect.stringContaining("/api/v1/projects/prj%2F1/enrol?instanceId=inst%20a",),
+      method: "DELETE",
+    },);
+
+    expect(result.ok && result.data.revoked,).toBe(true,);
   });
 });
 

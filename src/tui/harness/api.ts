@@ -40,6 +40,7 @@ export {
   loadSettings,
   loadStats,
   loadUsage,
+  revokeProjectInstance,
 } from "./api-endpoints";
 export type { HarnessQueueFilters, HarnessReportFilters, HarnessRunFilters, } from "./api-endpoints";
 export { buildResult, doFetch, doFetchText, postAction, setFetch, } from "./api-fetch";
@@ -60,6 +61,7 @@ export type {
   PendingPermissionsResponse,
   PermissionDecision,
   PermissionDecisionResponse,
+  ProjectInstanceRevokeView,
   ProjectInstancesView,
   ProjectSummary,
   ProjectsView,
