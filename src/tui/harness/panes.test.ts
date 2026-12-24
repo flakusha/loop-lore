@@ -2,10 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * PANE_HINTS regression: the settings header hint must advertise every key
- * the settings handlers actually consume, each exactly once, so the header
- * (panes.ts) cannot drift from the pane's own inline hint or from the
- * action controller. Implemented settings keys, by handler site:
+ * PANE_HINTS regression: each pane's header hint must advertise every key
+ * that pane's handlers actually consume, so the header (panes.ts) cannot
+ * drift from the pane's own inline hint or from its action controller.
+ * The settings pane keys are checked exhaustively, key by handler site:
  * `e` index.ts settings dispatch (toggleEnabled draft), `space` index.ts
  * (toggleSelectedAck), `s` index.ts (beginSaveConfirm), `r`
  * harness-settings.ts handleInput (toggleRepoAccess), `d`/`t`/`m`
@@ -18,10 +18,13 @@
 import { afterEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../../utils";
 import type { FetchResult, } from "../../utils/safe-fetch/types";
-import { setFetch, type SettingsProfile, type SettingsView, } from "./api";
+import { type ProjectSummary, setFetch, type SettingsProfile, type SettingsView, } from "./api";
+import { HarnessReports, } from "./harness-reports";
 import { HarnessSettings, } from "./harness-settings";
 import { PANE_HINTS, } from "./panes";
+import { HarnessProjects, } from "./projects";
 import { HarnessSettingsActions, } from "./settings-actions";
+const ORIGINAL_FETCH = globalThis.fetch;
 
 const PROFILE: SettingsProfile = {
   name: "omp-main",
@@ -135,5 +138,182 @@ describe("settings pane hint", () => {
     const inline = rows.find((row,) => row.includes("[e] enable",));
     expect(inline,).toBeDefined();
     expect(hintKeys(PANE_HINTS.settings,).sort(),).toEqual(hintKeys(inline!,).sort(),);
+  });
+});
+
+describe("reports pane hint", () => {
+  const REPORT_ROW = {
+    ts: "2026-12-24T00:00:00Z",
+    source: "check",
+    category: "tooling_failure",
+    tool: "bun test",
+    detail: "one failing suite",
+    count: 1,
+  };
+
+  /** Fetch URLs seen by the stubbed reports route. */
+  let reportFetches: string[];
+  /** Stub the reports route: one row on the page, 60 rows total (two pages). */
+  function stubReports(): void {
+    reportFetches = [];
+    const fetchStub = async (url: string,) => {
+      reportFetches.push(url,);
+      return {
+        ok: true,
+        data: { items: [REPORT_ROW,], total: 60, },
+        status: 200,
+        headers: new Headers(),
+      } as FetchResult<unknown>;
+    };
+
+    setFetch(fetchStub as Parameters<typeof setFetch>[0],);
+  }
+
+  it("lists every implemented reports key exactly once", () => {
+    expect(hintKeys(PANE_HINTS.reports,),).toEqual(["n", "p", "f", "c", "Tab",],);
+  });
+
+  /** Fresh loaded pane, so each probe starts from offset 0 and no filters. */
+  async function freshReports(): Promise<HarnessReports> {
+    const reports = new HarnessReports();
+    await reports.load("tok",);
+    return reports;
+  }
+
+  it("advertises every key HarnessReports consumes", async () => {
+    stubReports();
+    // Probe behaviorally: a consumed key triggers a reload fetch (paging
+    // and filter cycling both hit the route). Each key gets a fresh pane
+    // so prior probes cannot mask consumption; the prev-page key only
+    // pages once a page is loaded, so it is probed from page 2.
+    const consumed: string[] = [];
+    for (
+      const [key, prep,] of [
+        ["n", async (_pane: HarnessReports,) => {/* page 1: next pages forward */},],
+        ["p", async (pane: HarnessReports,) => {
+          pane.handleInput("n",);
+          await settle();
+        },],
+        ["f", async (_pane: HarnessReports,) => {/* filters cycle from page 1 */},],
+        ["c", async (_pane: HarnessReports,) => {/* filters cycle from page 1 */},],
+      ] as const
+    ) {
+      reportFetches.length = 0;
+      const pane = await freshReports();
+      await prep(pane,);
+      reportFetches.length = 0;
+      pane.handleInput(key,);
+      await settle();
+      if (reportFetches.length > 0) { consumed.push(key,); }
+    }
+
+    const idle = await freshReports();
+    reportFetches.length = 0;
+    idle.handleInput("x",);
+    await settle();
+
+    expect(consumed,).toEqual(["n", "p", "f", "c",],);
+    expect(reportFetches.length,).toBe(0,);
+    for (const key of consumed) {
+      expect(hintKeys(PANE_HINTS.reports,),).toContain(key,);
+    }
+  });
+
+  it("matches the reports pane's own inline focused hint", async () => {
+    stubReports();
+    const reports = new HarnessReports();
+    await reports.load("tok",);
+
+    const rows = reports.render(80, true,);
+    const inline = rows.find((row,) => row.includes("[n]",));
+    expect(inline,).toBeDefined();
+    expect(hintKeys(PANE_HINTS.reports,).sort(),).toEqual(hintKeys(inline!,).sort(),);
+  });
+});
+
+describe("projects pane hint", () => {
+  const INSTANCE = {
+    instanceId: "inst-1",
+    projectId: "p1",
+    caps: [],
+    lastHeartbeatAt: "2026-12-24T00:00:00Z",
+    stale: false,
+  };
+
+  const PROJECT: ProjectSummary = {
+    id: "p1",
+    identityKey: "key-1",
+    displayName: "Loop Lore",
+    root: "/repo",
+    commonDir: null,
+    freshness: "cached",
+    probedAt: null,
+    rollup: { worktrees: 0, dirty: 0, unpushedCommits: 0, locked: 0, lastActivityAt: null, },
+    worktrees: [],
+    remotes: [],
+  };
+
+  /** Fetch URLs seen by the stubbed projects routes. */
+  let projectFetches: string[];
+  /** Stub the projects list and per-project instances routes. */
+  function stubProjects(): void {
+    projectFetches = [];
+    const fetchStub = async (url: string,) => {
+      projectFetches.push(url,);
+      const data = url.includes("/instances",) ? { instances: [INSTANCE,], } : { projects: [PROJECT,], };
+      return { ok: true, data, status: 200, headers: new Headers(), } as FetchResult<unknown>;
+    };
+
+    setFetch(fetchStub as Parameters<typeof setFetch>[0],);
+  }
+
+  it("lists every implemented projects key exactly once", () => {
+    expect(hintKeys(PANE_HINTS.projects,),).toEqual(["r", "j/k", "Tab",],);
+  });
+
+  it("advertises the revoke key the projects pane consumes", async () => {
+    stubProjects();
+    const projects = new HarnessProjects();
+    await projects.load("tok",);
+
+    // Two-step revoke: the first r press only arms; the second fires the
+    // DELETE. postAction goes through global fetch, not the setFetch seam,
+    // so the DELETE needs its own stub (mirrors projects.test.ts).
+    const deleteCalls: string[] = [];
+    globalThis.fetch = (async (input: string | URL | Request,) => {
+      const url = String(input,);
+      deleteCalls.push(url,);
+      return new Response(JSON.stringify({ instanceId: "inst-1", projectId: "p1", revoked: true, },), {
+        status: 200,
+        headers: { "content-type": "application/json", },
+      },);
+    }) as typeof globalThis.fetch;
+
+    try {
+      projects.handleInput("r",);
+      deleteCalls.length = 0;
+      projects.handleInput("r",);
+      await settle();
+
+      expect(deleteCalls.some((url,) => url.includes("/enrol",)),).toBe(true,);
+    } finally {
+      globalThis.fetch = ORIGINAL_FETCH;
+    }
+
+    expect(hintKeys(PANE_HINTS.projects,),).toContain("r",);
+  });
+
+  it("matches the projects pane's own inline focused hint", async () => {
+    stubProjects();
+    const projects = new HarnessProjects();
+    await projects.load("tok",);
+
+    const rows = projects.render(80, true,);
+    const inline = rows.find((row,) => row.includes("[r] revoke",));
+    expect(inline,).toBeDefined();
+    // The inline hint also lists the arrow keys; every header key must
+    // appear there (subset, not equality, because of [Up/Down]).
+    const inlineKeys = hintKeys(inline!,).filter((key,) => key !== "Up/Down").sort();
+    expect(hintKeys(PANE_HINTS.projects,).sort(),).toEqual(inlineKeys,);
   });
 });

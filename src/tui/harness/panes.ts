@@ -51,8 +51,8 @@ export const PANE_HINTS: Record<PaneFocus, string> = {
   settings:
     "[e] enable  [r] repo  [space] ack  [n] nonprog  [[]/[]] use  [a] add  [E] edit  [d] delete  [t] profile  [m] metrics  [s] save  [Tab] next",
   ledger: "[Tab] next",
-  reports: "[Tab] next",
+  reports: "[n] next  [p] prev  [f] source  [c] category  [Tab] next",
   tail: "[Tab] next",
   files: "[Enter] open  [Backspace] up  [Tab] next",
-  projects: "[Tab] next",
+  projects: "[r] revoke  [j/k] move  [Tab] next",
 };

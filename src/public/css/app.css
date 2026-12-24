@@ -953,6 +953,33 @@ body {
   opacity: 0.75;
 }
 
+/* Fenced code blocks (`<pre><code>` from markdown): keep `white-space: pre`
+   but let one long line scroll inside the bubble instead of overflowing the
+   message card, including inside tables-as-cards cells (block-level `td`). */
+.message-content pre,
+.system-message pre,
+.thinking-content pre,
+[id="stream-container"] pre {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  padding: var(--space-2);
+  background: var(--bg-tertiary);
+  border-radius: var(--radius-sm);
+}
+
+/* Code inherits the block's box: no second background/border inside the pre. */
+.message-content pre code,
+.system-message pre code,
+.thinking-content pre code,
+[id="stream-container"] pre code {
+  display: block;
+  padding: 0;
+  background: none;
+  font-family: var(--font-mono, monospace);
+  font-size: 13px;
+}
+
 /* Harness job-status journal rows: compact muted machine one-liner (not italic prose) */
 .system-message .job-status-row {
   display: flex;

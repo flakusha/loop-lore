@@ -43,6 +43,10 @@ impl Default for FrontendContext {
 
 impl FrontendContext {
   /// Build a context for the current chat and the htmx page it came from.
+  ///
+  /// Host-test-only helper: the wasm app receives its context from
+  /// `storage::load_context` and never constructs one directly.
+  #[cfg(test)]
   pub fn new(active_chat_id: Option<String>, return_to: impl Into<String>) -> Self {
     Self {
       version: CONTEXT_VERSION,

@@ -41,6 +41,7 @@ import {
 } from "./telemetry";
 
 import { chatGenerationPolling, harnessPayload, } from "./chat-generation-polling";
+import { wireHarnessStreamFrames, } from "./chat-harness-stream-frames";
 
 import { addTableCardLabels, } from "./chat-utils/table-cards";
 
@@ -255,42 +256,24 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
         self.activeAttemptId = chatId;
       },);
 
-      es.addEventListener("harness-chunk", (event: MessageEvent,) => {
-        const text = isStale() ? "" : harnessPayload(event.data,)["text"];
-        if (typeof text !== "string" || !text) { return; }
-        self._streamContent += escapeHtml(text,).replace(/\n/g, "<br>",);
-        self.renderStreamContainer();
-      },);
-
-      es.addEventListener("harness-thinking", (event: MessageEvent,) => {
-        const text = isStale() ? "" : harnessPayload(event.data,)["text"];
-        if (typeof text !== "string" || !text) { return; }
-        self._streamContent += `<div class="harness-thinking">${escapeHtml(text,).replace(/\n/g, "<br>",)}</div>`;
-        self.renderStreamContainer();
+      // Harness frames share the stream-update guard pattern (owner-stream
+      // check + replay cursor) and render into the same containers.
+      wireHarnessStreamFrames(es, {
+        accept: (event,) => !(isStale() || self._generationEventSource !== es) && acceptFrame(event,),
+        appendContent: (html,) => {
+          self._streamContent += html;
+          self.renderStreamContainer();
+        },
+        appendToolCall: (html,) => {
+          self._streamToolCalls.push(html,);
+          self.renderStreamContainer();
+        },
       },);
 
       es.addEventListener("tool_call", (event: MessageEvent,) => {
         if (isStale() || self._generationEventSource !== es) { return; }
         if (!acceptFrame(event,)) { return; }
         self._streamToolCalls.push(event.data,);
-        self.renderStreamContainer();
-      },);
-
-      es.addEventListener("harness-tool-call", (event: MessageEvent,) => {
-        if (isStale()) { return; }
-        const payload = harnessPayload(event.data,);
-        const name = typeof payload["name"] === "string" ? payload["name"] : "tool";
-        const kind = typeof payload["kind"] === "string" && payload["kind"] ? ` · ${payload["kind"]}` : "";
-        self._streamToolCalls.push(`<div class="harness-tool-call">${escapeHtml(name,)}${escapeHtml(kind,)}</div>`,);
-        self.renderStreamContainer();
-      },);
-
-      es.addEventListener("harness-tool-result", (event: MessageEvent,) => {
-        if (isStale()) { return; }
-        const payload = harnessPayload(event.data,);
-        const status = typeof payload["status"] === "string" ? payload["status"] : "";
-        const failed = payload["toolError"] === true ? " (error)" : "";
-        self._streamToolCalls.push(`<div class="harness-tool-result">${escapeHtml(status,)}${failed}</div>`,);
         self.renderStreamContainer();
       },);
 

@@ -146,6 +146,10 @@ impl BattleCardState {
   }
 
   /// Set the card `id` to an explicit state.
+  ///
+  /// Host-test-only helper: the app flips cards via [`Self::toggle`], so the
+  /// wasm build carries neither this method nor [`Self::is_empty`].
+  #[cfg(test)]
   pub fn set_expanded(&mut self, id: &str, expanded: bool) {
     if expanded {
       self.expanded.insert(id.to_owned());
@@ -160,6 +164,7 @@ impl BattleCardState {
   }
 
   /// Whether no card is expanded.
+  #[cfg(test)]
   #[must_use]
   pub fn is_empty(&self) -> bool {
     self.expanded.is_empty()

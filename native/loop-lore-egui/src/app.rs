@@ -1151,7 +1151,7 @@ impl EguiApp {
           egui::ColorImage::from_rgba_unmultiplied([pixels.width as usize, pixels.height as usize], &pixels.rgba);
         self.evict_gallery_texture();
         let handle = ctx.load_texture(
-          &format!("gallery:{}", pixels.asset_id),
+          format!("gallery:{}", pixels.asset_id),
           image,
           egui::TextureOptions::default(),
         );

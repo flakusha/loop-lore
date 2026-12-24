@@ -488,6 +488,53 @@ describeOrSkip("connectGenerationSSE", () => {
     expect(host.isGenerating,).toBe(true,);
   });
 
+  test("harness frames from a superseded stream instance are ignored", () => {
+    stubGlobals({ innerHTML: "", }, (html,) => html,);
+    const host = genHost();
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+    const superseded = FakeEventSource.instances[0]!;
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+    const live = FakeEventSource.instances[1]!;
+    expect(host._generationEventSource,).toBe(live,);
+
+    superseded.emit("harness-chunk", JSON.stringify({ text: "ghost-text", },), "1",);
+    superseded.emit("harness-thinking", JSON.stringify({ text: "ghost-thought", },), "2",);
+    superseded.emit("harness-tool-call", JSON.stringify({ name: "ghost-tool", },), "3",);
+    superseded.emit("harness-tool-result", JSON.stringify({ status: "ghost-done", },), "4",);
+
+    expect(host._streamContent,).toBe("",);
+    expect(host._streamToolCalls,).toEqual([],);
+    // A superseded instance must not advance the replay cursor.
+    expect(sessionStore.getItem("loop-lore:gen:chat:chat-1:lastSeq",),).toBeNull();
+  });
+
+  test("replayed harness frames are ignored and fresh ones apply once", () => {
+    const container = { innerHTML: "", };
+    stubGlobals(container, (html,) => html,);
+    const host = genHost();
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+    const es = FakeEventSource.instances[0]!;
+
+    es.emit("harness-chunk", JSON.stringify({ text: "first", },), "5",);
+    es.emit("harness-chunk", JSON.stringify({ text: "first-replayed", },), "5",);
+    expect(host._streamContent,).toBe("first",);
+
+    es.emit("harness-thinking", JSON.stringify({ text: "thought", },), "6",);
+    es.emit("harness-thinking", JSON.stringify({ text: "thought-replayed", },), "6",);
+    expect(host._streamContent,).toBe('first<div class="harness-thinking">thought</div>',);
+
+    es.emit("harness-tool-call", JSON.stringify({ name: "grep", },), "7",);
+    es.emit("harness-tool-call", JSON.stringify({ name: "grep-replayed", },), "7",);
+    es.emit("harness-tool-result", JSON.stringify({ status: "completed", },), "8",);
+    es.emit("harness-tool-result", JSON.stringify({ status: "completed-replayed", },), "8",);
+    expect(host._streamToolCalls,).toEqual([
+      '<div class="harness-tool-call">grep</div>',
+      '<div class="harness-tool-result">completed</div>',
+    ],);
+
+    expect(sessionStore.getItem("loop-lore:gen:chat:chat-1:lastSeq",),).toBe("8",);
+  });
+
   test("harness-turn-end clears generating state like stream-done", async () => {
     stubGlobals({ innerHTML: "", }, (html,) => html,);
     const host = genHost();
