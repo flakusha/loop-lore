@@ -24,6 +24,7 @@ import { initAlpineStores, } from "./stores";
 // Each import registers a globalThis.* function that Alpine picks up as x-data.
 import "./alpine/index";
 import "./alpine/game-canvas";
+import "./alpine/remote-media-room";
 import { registerFocusDirectives, } from "./alpine/focus";
 
 // ── 9. UI utilities (sidebar, toast, modal) ─────────────────────

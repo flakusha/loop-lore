@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 425
+// size-allow: 435
 // Cohesive boot composition root: splitting the linear startup sequence would obscure ordering.
 import { serve, } from "bun";
 import { applyStoredAgeGateConfig, initAgeGate, } from "../age-gate/controller";
@@ -45,6 +45,8 @@ import { loadCharacteristicsCatalog, setRoutingCatalog, } from "../models/gradin
 import { loadRankingOverrides, } from "../models/ranking-overrides";
 import { applyStoredNsfwConfig, initNsfwRuntimeConfig, } from "../nsfw/runtime-config";
 import { loadAllPlugins, } from "../plugins";
+import { loadRemoteMediaConfig, } from "../remote-media/config";
+import { createRoomGateway, isRoomIceRequest, isRoomUpgradeRequest, } from "../remote-media/room/signaling";
 import { configureDocsNav, } from "../routes/views/layout";
 import {
   applyEnvironmentOverrides,
@@ -57,6 +59,7 @@ import { ServerExternalManager, } from "../services/server-external-manager";
 import { asError, } from "../utils";
 import { resolveBindHost, } from "./bind-host";
 import { seedDynamicContent, } from "./boot-seed";
+import { combineWebsocketHandlers, } from "./combined-ws";
 import { createRequestHandler, handleApiRequest, } from "./handler";
 import { initAssetCompression, } from "./init-asset-compression";
 import { initBackgroundServices, } from "./init-background-services";
@@ -237,9 +240,25 @@ export async function start() {
     rootDir: process.cwd(),
   },);
 
+  // ── Remote-media mesh room (Phase-0 P0-i) ─────────────────
+  // Env-gated fail-closed: the gateway 404s both endpoints unless
+  // REMOTE_MEDIA_ENABLED + provider=mesh; mount never bypasses that gate.
+  const roomGateway = createRoomGateway({
+    config: loadRemoteMediaConfig(),
+    database,
+    authConfig: config.auth,
+    logger,
+  },);
+
+  const combinedWebsocket = combineWebsocketHandlers(terminalGateway.websocket, roomGateway.websocket,);
+
   const handleRequest = createRequestHandler(app, config, logger, database, responsePolicy, {
     isUpgrade: isTerminalUpgradeRequest,
     gateway: terminalGateway,
+  }, {
+    isUpgrade: isRoomUpgradeRequest,
+    isIce: isRoomIceRequest,
+    gateway: roomGateway,
   },);
 
   // ── Readiness gate ─────────────────────────────────────────
@@ -410,8 +429,8 @@ export async function start() {
   const httpServer = serve({
     port: config.server.port,
     hostname: bindAddress,
-    fetch: (request, server,) => handleGatedRequest(request, server,),
-    websocket: terminalGateway.websocket,
+    fetch: (request, server,) => handleGatedRequest(request, server as unknown as Bun.Server<TerminalSocketData>,),
+    websocket: combinedWebsocket,
   },);
 
   serverLogger.info(`HTTP  → http://${bindAddress}:${httpServer.port}`,);
@@ -425,8 +444,8 @@ export async function start() {
       port: httpsPort,
       hostname: bindAddress,
       tls: { key: Bun.file(tlsFiles.key,), cert: Bun.file(tlsFiles.cert,), },
-      fetch: (request, server,) => handleGatedRequest(request, server,),
-      websocket: terminalGateway.websocket,
+      fetch: (request, server,) => handleGatedRequest(request, server as unknown as Bun.Server<TerminalSocketData>,),
+      websocket: combinedWebsocket,
     },);
 
     serverLogger.info(`HTTPS → https://${bindAddress}:${httpsServer.port}`,);

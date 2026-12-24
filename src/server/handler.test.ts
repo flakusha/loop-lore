@@ -36,8 +36,15 @@ import { createApp, } from "../elysia-app";
 import { enterSafeMode, resetIntegrityState, } from "../integrity/state";
 import { createLogger, } from "../logger";
 import { registry, } from "../plugins";
+import { parseRemoteMediaConfig, } from "../remote-media/config";
+import { createRoomGateway, } from "../remote-media/room/signaling";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { handleApiRequest, handleTerminalUpgradeRequest, } from "./handler";
+import {
+  handleApiRequest,
+  handleRoomIceRequest,
+  handleRoomUpgradeRequest,
+  handleTerminalUpgradeRequest,
+} from "./handler";
 import { createResponsePolicy, } from "./response-policy";
 
 /** Minimal config for the response policy: only the fields it reads. */
@@ -327,6 +334,36 @@ describe("handleTerminalUpgradeRequest", () => {
     expect(seen[0]?.get("X-Request-Id",),).toBeTruthy();
     expect(seen[0]?.get("X-Content-Type-Options",),).toBe("nosniff",);
     expect(calls,).toEqual(["upgrade",],);
+  });
+});
+
+describe("remote-media room mount (disabled by default)", () => {
+  const gateway = () =>
+    createRoomGateway({
+      config: parseRemoteMediaConfig({},),
+      database: db,
+      authConfig: config.auth,
+    },);
+
+  test("ICE endpoint 404s when remote-media is not mesh-enabled", async () => {
+    const res = await handleRoomIceRequest(
+      new Request("http://localhost/api/v1/remote-media/ice",),
+      gateway(),
+      upgradePolicy,
+    );
+
+    expect(res.status,).toBe(404,);
+  });
+
+  test("room upgrade 404s when remote-media is not mesh-enabled", async () => {
+    const request = new Request("http://localhost/api/v1/remote-media/room?roomId=chat-1", {
+      headers: { upgrade: "websocket", },
+    },);
+
+    const server = {} as Parameters<typeof handleRoomUpgradeRequest>[1];
+    const res = await handleRoomUpgradeRequest(request, server, gateway(), upgradePolicy,);
+
+    expect(res?.status,).toBe(404,);
   });
 });
 

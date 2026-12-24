@@ -10,6 +10,7 @@ import type { getLogger, } from "../logger";
 import { generateNonce, } from "../middleware/csp-nonce";
 import { applyRequestId, resolveRequestId, } from "../middleware/request-id";
 import { dispatchPluginRoute, type PluginCaller, } from "../plugins";
+import type { RoomSocketData, } from "../remote-media/room/signaling";
 import { applyDeprecationHeaders, } from "../routes/middleware/deprecation-headers";
 import { governanceAfterHook, governanceBeforeHook, } from "../routes/v1/governance";
 import { createResponsePolicy, type ResponsePolicy, } from "./response-policy";
@@ -52,8 +53,33 @@ export function createRequestHandler(
       ) => Promise<Response | undefined>;
     };
   },
+  room?: {
+    isUpgrade: (request: Request,) => boolean;
+    isIce: (request: Request,) => boolean;
+    gateway: {
+      handleRoomUpgrade: (
+        request: Request,
+        server: Bun.Server<RoomSocketData>,
+        headers: Headers,
+      ) => Promise<Response | undefined>;
+      handleRoomIce: (request: Request,) => Promise<Response>;
+    };
+  },
 ): (request: Request, server?: Bun.Server<TerminalSocketData>,) => Promise<Response | undefined> {
   return async (request: Request, server?: Bun.Server<TerminalSocketData>,): Promise<Response | undefined> => {
+    if (room && room.isIce(request,)) {
+      return handleRoomIceRequest(request, room.gateway, policy,);
+    }
+
+    if (room && server && room.isUpgrade(request,)) {
+      return handleRoomUpgradeRequest(
+        request,
+        server as unknown as Bun.Server<RoomSocketData>,
+        room.gateway,
+        policy,
+      );
+    }
+
     if (terminal && server && terminal.isUpgrade(request,)) {
       return handleTerminalUpgradeRequest(request, server, terminal.gateway, policy,);
     }
@@ -132,6 +158,56 @@ export async function handleTerminalUpgradeRequest(
     return undefined;
   }
 
+  const response = await policy.apply(request, result, requestId,);
+  policy.log(request, response.status, requestId, startMs,);
+  return response;
+}
+
+/**
+ * Room upgrade handling — mirrors the terminal wrapper: safe mode refuses
+ * the write-capable GET, the gateway itself 404s unless mesh-enabled.
+ */
+export async function handleRoomUpgradeRequest(
+  request: Request,
+  server: Bun.Server<RoomSocketData>,
+  gateway: {
+    handleRoomUpgrade: (
+      request: Request,
+      server: Bun.Server<RoomSocketData>,
+      headers: Headers,
+    ) => Promise<Response | undefined>;
+  },
+  policy: ResponsePolicy,
+): Promise<Response | undefined> {
+  const requestId = resolveRequestId(request.headers,);
+  const startMs = performance.now();
+
+  if (getIntegrityState().safeMode) {
+    const refusal = await policy.apply(request, safeModeResponse(), requestId,);
+    policy.log(request, refusal.status, requestId, startMs,);
+    return refusal;
+  }
+
+  const result = await gateway.handleRoomUpgrade(request, server, policy.handshakeHeaders(request, requestId,),);
+  if (result === undefined) {
+    policy.log(request, 101, requestId, startMs,);
+    return undefined;
+  }
+
+  const response = await policy.apply(request, result, requestId,);
+  policy.log(request, response.status, requestId, startMs,);
+  return response;
+}
+
+/** ICE config handling: gateway 404s unless mesh-enabled; policy still applies. */
+export async function handleRoomIceRequest(
+  request: Request,
+  gateway: { handleRoomIce: (request: Request,) => Promise<Response> },
+  policy: ResponsePolicy,
+): Promise<Response> {
+  const requestId = resolveRequestId(request.headers,);
+  const startMs = performance.now();
+  const result = await gateway.handleRoomIce(request,);
   const response = await policy.apply(request, result, requestId,);
   policy.log(request, response.status, requestId, startMs,);
   return response;
