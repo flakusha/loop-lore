@@ -25,6 +25,7 @@ import { musicLinksRoutes, } from "../music-links";
 import { scheduledRoutes, } from "../scheduled";
 import { vnGenerateRoutes, } from "../vn-generate";
 import { voiceNoteRoutes, } from "../voice-notes";
+import { voiceTranscribeRoutes, } from "../voice-transcribe";
 import { worldInvitesRoutes, } from "../world-invites";
 
 /**
@@ -58,7 +59,8 @@ export function chatsSurface(opts: RegisterPluginsOpts,) {
       .use(invitesRoutes(handleOpts, prefix,),)
       .use(worldInvitesRoutes(handleOpts, prefix,),)
       .use(vnGenerateRoutes({ database, config, }, prefix,),)
-      .use(voiceNoteRoutes(handleOpts, prefix,),),
+      .use(voiceNoteRoutes(handleOpts, prefix,),)
+      .use(voiceTranscribeRoutes(handleOpts, prefix,),),
   );
 
   return app;

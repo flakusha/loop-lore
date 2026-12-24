@@ -94,6 +94,73 @@ describe("chatVoiceNoteMethods", () => {
     await state.stopVoiceRecordingAndSend();
     expect(calls.length,).toBe(0,);
   });
+
+  test("when SpeechRecognition is unsupported the sent note also fills the composer via transcribe", async () => {
+    const g = globalThis as { AudioContext?: unknown };
+    const originalAudioContext = g.AudioContext;
+    class FakeAudioContext {
+      async decodeAudioData() {
+        return {
+          sampleRate: 8000,
+          numberOfChannels: 1,
+          length: 3,
+          getChannelData: () => new Float32Array([0, 0.5, -0.5,],),
+        };
+      }
+
+      async close() {}
+    }
+    g.AudioContext = FakeAudioContext;
+
+    try {
+      const recorder = {
+        mimeType: "audio/webm",
+        stop: () => {},
+        onstop: null as (() => void) | null,
+        stream: { getTracks: () => [], },
+      } as unknown as MediaRecorder;
+
+      (recorder as unknown as { stop: () => void }).stop = () => {
+        (recorder as unknown as { onstop: (() => void) | null }).onstop?.();
+      };
+
+      const input = { value: "Hi", focus: () => {}, };
+      const state = makeState({
+        _voiceRecording: true,
+        _voiceRecorder: recorder,
+        _voiceChunks: [new Blob([new Uint8Array(8,),],),],
+        _dictationSupported: false,
+        $refs: { messageInput: input, },
+        autoResize: () => {},
+        saveComposerDraft: () => {},
+      },);
+
+      const urls: string[] = [];
+      globalThis.apiFetch = (async (url: string,) => {
+        urls.push(url,);
+        if (url.includes("/transcribe",)) {
+          return new Response(
+            JSON.stringify({ transcript: "hello from note", },),
+            { status: 200, },
+          );
+        }
+
+        if (url.includes("voice-notes",)) {
+          return new Response(JSON.stringify({ id: "asset-1", },), { status: 201, },);
+        }
+
+        return new Response(JSON.stringify({ id: "msg-1", },), { status: 201, },);
+      }) as unknown as typeof fetch;
+
+      await state.stopVoiceRecordingAndSend();
+
+      expect(urls.some((u,) => u.includes("/chats/chat-1/voice-notes/transcribe",)),).toBe(true,);
+      expect(urls.some((u,) => u.includes("/chats/chat-1/messages",)),).toBe(true,);
+      expect(input.value,).toBe("Hi hello from note",);
+    } finally {
+      g.AudioContext = originalAudioContext;
+    }
+  });
 });
 
 /** SpeechRecognition stand-in for the dictation tests below. */
