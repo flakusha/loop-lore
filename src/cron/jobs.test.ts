@@ -3,6 +3,9 @@
 
 import { describe, expect, mock, test, } from "bun:test";
 import { randomUUID, } from "node:crypto";
+import { mkdtempSync, rmSync, } from "node:fs";
+import { tmpdir, } from "node:os";
+import { join, } from "node:path";
 import { configSchema, } from "../config/schema-class";
 import { resolveFeatures, } from "../features/resolve";
 import { TravelRouteService, } from "../locations/routes";
@@ -513,6 +516,54 @@ describe("federation jobs", () => {
       }
     } finally {
       scheduler.stop();
+      sqlite.close();
+    }
+  });
+
+  test("outbox-drain and storage-reconcile run enabled against a migrated db", async () => {
+    const { db, sqlite, } = await createTestDb();
+    const uploadDir = mkdtempSync(join(tmpdir(), "loop-lore-fed-jobs-",),);
+    const config = {
+      ...configSchema.defaults,
+      server: { ...configSchema.defaults.server, host: "localhost", port: 1, },
+      assets: { ...configSchema.defaults.assets, uploadDir, },
+      federation: {
+        enabled: true,
+        seeds: [],
+        peers: [],
+        meshPsk: "",
+        duplication: { mode: "trusted" as const, peers: [], },
+      },
+    };
+
+    const scheduler = startScheduler({
+      database: db,
+      config,
+      logger: createLogger({ level: "fatal", },),
+      jobs: defaultJobs(),
+      cronImpl: () => stubFactory(),
+    },);
+
+    try {
+      const drained = await scheduler.runOnce("federation.outbox-drain",) as {
+        checked: number;
+        delivered: number;
+        retried: number;
+        dead: number;
+      };
+      expect(drained.checked,).toBe(0,);
+      expect(drained.delivered,).toBe(0,);
+      const reconcile = await scheduler.runOnce("federation.storage-reconcile",) as {
+        status: string;
+        vanished: number;
+        orphans: number;
+      };
+      expect(reconcile.status,).toBe("in-sync",);
+      expect(reconcile.vanished,).toBe(0,);
+      expect(reconcile.orphans,).toBe(0,);
+    } finally {
+      scheduler.stop();
+      rmSync(uploadDir, { recursive: true, force: true, },);
       sqlite.close();
     }
   });
