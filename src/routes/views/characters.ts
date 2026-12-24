@@ -200,6 +200,7 @@ async function serveCharacterEditForm(
       .orderBy("asset_links.sort_order", "asc",)
       .orderBy("asset_links.created_at", "asc",)
       .executeTakeFirst();
+
     if (rigLink) {
       rigManifestAssetId = rigLink.manifestAssetId;
       rigManifestName = rigLink.manifestFilename ?? "";

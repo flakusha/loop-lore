@@ -69,10 +69,12 @@ interface FakeEl {
   textContent: string;
   style: Record<string, string>;
   checked: boolean;
+  dataset: Record<string, string>;
+  disabled: boolean;
 }
 
 function makeEl(value = "",): FakeEl {
-  return { value, innerHTML: "", textContent: "", style: {}, checked: false, };
+  return { value, innerHTML: "", textContent: "", style: {}, checked: false, dataset: {}, disabled: false, };
 }
 
 const host = globalThis as unknown as {
@@ -84,6 +86,8 @@ const originalDocument = host.document;
 const originalLocation = host.location;
 let els: Map<string, FakeEl>;
 let altGreetingEls: FakeEl[];
+let rigButtons: FakeEl[];
+let appendedNodes: unknown[];
 let assignedUrls: string[];
 
 const page = globalThis as unknown as {
@@ -106,10 +110,22 @@ beforeEach(() => {
   feHandler = null;
   els = new Map();
   altGreetingEls = [];
+  rigButtons = [];
+  appendedNodes = [];
   assignedUrls = [];
   host.document = {
     querySelector: (sel: string,) => (sel.startsWith("#",) ? els.get(sel.slice(1,),) ?? null : null),
-    querySelectorAll: (sel: string,) => (sel === ".alt-greeting-input" ? altGreetingEls : []),
+    querySelectorAll: (sel: string,) => {
+      if (sel === ".alt-greeting-input") { return altGreetingEls; }
+      if (sel.includes("data-rig-action",)) { return rigButtons; }
+      return [];
+    },
+    getElementById: (id: string,) => els.get(id,) ?? null,
+    body: {
+      append: (...nodes: unknown[]) => {
+        appendedNodes.push(...nodes,);
+      },
+    },
     createElement: () => makeEl(),
   } as unknown as Document;
 
@@ -838,5 +854,476 @@ describeOrSkip("saveCharacterEdit actor-pin ToS warning", () => {
     await page.saveCharacterEdit("actor-aria",);
     expect(assignedUrls,).toEqual(["/views/characters",],);
     expect(toastCalls,).toEqual([{ type: "success", message: "Character saved", },],);
+  });
+},);
+
+type RigGlobals = {
+  attachRigManifest: (actorId: string,) => void;
+  detachRigManifest: (actorId: string,) => Promise<void>;
+  refreshRigStatus: (actorId: string,) => Promise<void>;
+  previewRigManifest: (actorId: string,) => Promise<void>;
+  useRigAsAvatar: (actorId: string,) => Promise<void>;
+  saveRigAsEmotionAvatar: (actorId: string,) => Promise<void>;
+  downloadRigPng: (actorId: string,) => Promise<void>;
+};
+
+const rigPage = globalThis as unknown as RigGlobals;
+
+function makeCanvasStub() {
+  const draws: unknown[][] = [];
+  let clearRects = 0;
+
+  return {
+    width: 0,
+    height: 0,
+    style: {} as Record<string, string>,
+    draws,
+    get clearRects() {
+      return clearRects;
+    },
+    getContext: () => ({
+      clearRect: () => {
+        clearRects++;
+      },
+      drawImage: (...args: unknown[]) => {
+        draws.push(args,);
+      },
+    }),
+    toBlob: (cb: (blob: Blob | null,) => void,) => {
+      cb(new Blob(["png",], { type: "image/png", },),);
+    },
+  };
+}
+
+const RIG_OK = {
+  rigStatus: "ok",
+  rig: {
+    manifestAssetId: "m1",
+    manifest: {
+      version: "rig-manifest/v1",
+      name: "suzu",
+      baseSize: { w: 8, h: 9, },
+      parts: [{ id: "body", assetId: "a1", z: 0, x: 1, y: 2, anchorX: 0.5, anchorY: 1, },],
+    },
+  },
+};
+
+describeOrSkip("rig manifest actions", () => {
+  let canvas: ReturnType<typeof makeCanvasStub>;
+  let anchor: { href: string; download: string; clicked: boolean; removed: boolean };
+  let pickerAccept: string | null;
+  let pickerOnSelect: ((asset: { id: string; filename?: string },) => Promise<void>) | null;
+  let refreshEvents: CustomEvent[];
+  let imageShouldFail: boolean;
+
+  class FakeImage {
+    onload: (() => void) | null = null;
+    onerror: ((e?: unknown,) => void) | null = null;
+    private _src = "";
+
+    set src(v: string,) {
+      this._src = v;
+      queueMicrotask(() => {
+        if (imageShouldFail) { this.onerror?.(); }
+        else { this.onload?.(); }
+      },);
+    }
+
+    get src(): string {
+      return this._src;
+    }
+  }
+
+  const originalDispatch = globalsExtra["dispatchEvent"];
+
+  function seedRig(status: string, id: string,) {
+    const section = makeEl();
+    section.dataset["rigStatus"] = status;
+    section.dataset["rigManifestAssetId"] = id;
+    els.set("char-rig-section", section,);
+    els.set("char-rig-status", makeEl(),);
+    canvas = makeCanvasStub();
+    els.set("char-rig-preview", canvas as unknown as FakeEl,);
+    const btn = makeEl();
+    btn.disabled = true;
+    rigButtons = [btn,];
+    els.set("avatar-preview", makeEl(),);
+    els.set("char-avatar-id", makeEl(),);
+
+    return { section, btn, };
+  }
+
+  function jsonResponse(body: unknown, status = 200,): Response {
+    return new Response(JSON.stringify(body,), { status, headers: { "Content-Type": "application/json", }, },);
+  }
+
+  function rigGetHandler(payload: unknown,) {
+    feHandler = (url,) => (url.endsWith("/rig",)
+      ? jsonResponse(payload,)
+      : jsonResponse({}, 404,));
+  }
+
+  beforeEach(() => {
+    imageShouldFail = false;
+    pickerAccept = null;
+    pickerOnSelect = null;
+    refreshEvents = [];
+    anchor = { href: "", download: "", clicked: false, removed: false, };
+    globalsExtra["Image"] = FakeImage;
+    globalsExtra["openAssetPicker"] = (
+      opts: { accept: string; onSelect: (a: { id: string; filename?: string },) => Promise<void> },
+    ) => {
+      pickerAccept = opts.accept;
+      pickerOnSelect = opts.onSelect;
+    };
+
+    globalsExtra["dispatchEvent"] = (event: Event,) => {
+      if (event instanceof CustomEvent) { refreshEvents.push(event,); }
+
+      return true;
+    };
+
+    const doc = host.document as unknown as Record<string, unknown>;
+    doc["createElement"] = (tag: string,) => {
+      if (tag === "a") {
+        return {
+          get href() {
+            return anchor.href;
+          },
+          set href(v: string,) {
+            anchor.href = v;
+          },
+          get download() {
+            return anchor.download;
+          },
+          set download(v: string,) {
+            anchor.download = v;
+          },
+          click: () => {
+            anchor.clicked = true;
+          },
+          remove: () => {
+            anchor.removed = true;
+          },
+        };
+      }
+
+      return makeEl();
+    };
+  },);
+
+  afterEach(() => {
+    delete globalsExtra["Image"];
+    delete globalsExtra["openAssetPicker"];
+    globalsExtra["dispatchEvent"] = originalDispatch;
+  },);
+
+  test("refreshRigStatus syncs dataset, status text, and button enablement on ok", async () => {
+    await import("./characters-edit-form");
+    const { section, btn, } = seedRig("missing", "",);
+    rigGetHandler(RIG_OK,);
+
+    await rigPage.refreshRigStatus("actor-1",);
+
+    expect(section.dataset["rigStatus"],).toBe("ok",);
+    expect(section.dataset["rigManifestAssetId"],).toBe("m1",);
+    expect(btn.disabled,).toBe(false,);
+    expect(els.get("char-rig-status",)!.textContent,).toBe("Manifest: suzu (m1)",);
+    expect(toastCalls,).toEqual([],);
+  });
+
+  test("refreshRigStatus keeps the invalid id and disables actions", async () => {
+    await import("./characters-edit-form");
+    const { section, btn, } = seedRig("missing", "",);
+    rigGetHandler({ rigStatus: "invalid", rigError: "bad json", manifestAssetId: "m-bad", },);
+
+    await rigPage.refreshRigStatus("actor-1",);
+
+    expect(section.dataset["rigStatus"],).toBe("invalid",);
+    expect(section.dataset["rigManifestAssetId"],).toBe("m-bad",);
+    expect(btn.disabled,).toBe(true,);
+    expect(els.get("char-rig-status",)!.textContent,).toBe("Rig manifest invalid: bad json (m-bad)",);
+  });
+
+  test("refreshRigStatus fails soft when the rig fetch fails", async () => {
+    await import("./characters-edit-form");
+    const { section, } = seedRig("missing", "",);
+    els.get("char-rig-status",)!.textContent = "server-rendered";
+    feHandler = () => jsonResponse({ message: "boom", }, 500,);
+
+    await rigPage.refreshRigStatus("actor-1",);
+
+    expect(section.dataset["rigStatus"],).toBe("missing",);
+    expect(els.get("char-rig-status",)!.textContent,).toBe("server-rendered",);
+    expect(toastCalls,).toEqual([],);
+  });
+
+  test("previewRigManifest renders parts to the canvas when ready", async () => {
+    await import("./characters-edit-form");
+    seedRig("ok", "m1",);
+    rigGetHandler(RIG_OK,);
+
+    await rigPage.previewRigManifest("actor-1",);
+
+    expect(fetchCalls.map((c,) => c.url),).toEqual(["/api/v1/actors/actor-1/rig",],);
+    expect(canvas.width,).toBe(8,);
+    expect(canvas.height,).toBe(9,);
+    expect(canvas.clearRects,).toBe(1,);
+    expect(canvas.draws,).toHaveLength(1,);
+    expect(canvas.style["display"],).toBe("block",);
+    expect(els.get("char-rig-status",)!.textContent,).toBe("Manifest: suzu (m1)",);
+    expect(toastCalls,).toEqual([{ type: "success", message: "Rig preview rendered", },],);
+  });
+
+  test("previewRigManifest blocks without a ready rig and makes no fetch", async () => {
+    await import("./characters-edit-form");
+    seedRig("missing", "",);
+
+    await rigPage.previewRigManifest("actor-1",);
+
+    expect(fetchCalls,).toEqual([],);
+    expect(toastCalls,).toEqual([{ type: "error", message: "Attach a valid rig manifest first.", },],);
+  });
+
+  test("previewRigManifest surfaces an invalid manifest reason", async () => {
+    await import("./characters-edit-form");
+    seedRig("ok", "m1",);
+    rigGetHandler({ rigStatus: "invalid", rigError: "corrupt", manifestAssetId: "m1", },);
+
+    await rigPage.previewRigManifest("actor-1",);
+
+    expect(els.get("char-rig-status",)!.textContent,).toBe("Rig manifest invalid: corrupt (m1)",);
+    expect(toastCalls,).toEqual([{ type: "error", message: "Rig manifest invalid: corrupt", },],);
+  });
+
+  test("previewRigManifest reports a missing manifest on the server", async () => {
+    await import("./characters-edit-form");
+    seedRig("ok", "m1",);
+    rigGetHandler({ rigStatus: "missing", },);
+
+    await rigPage.previewRigManifest("actor-1",);
+
+    expect(toastCalls,).toEqual([{ type: "error", message: "No rig manifest attached", },],);
+  });
+
+  test("previewRigManifest reports an image load failure", async () => {
+    await import("./characters-edit-form");
+    seedRig("ok", "m1",);
+    rigGetHandler(RIG_OK,);
+    imageShouldFail = true;
+
+    await rigPage.previewRigManifest("actor-1",);
+
+    expect(toastCalls[0]?.type,).toBe("error",);
+    expect(toastCalls[0]?.message,).toContain("Failed to load image:",);
+  });
+
+  test("attachRigManifest probes, attaches, and syncs state on a json pick", async () => {
+    await import("./characters-edit-form");
+    const { section, btn, } = seedRig("missing", "",);
+    feHandler = (url, opts,) => {
+      if (url === "/api/v1/assets/asset-9/raw") { return jsonResponse({ version: "rig-manifest/v1", },); }
+      if (url === "/api/v1/actors/actor-1/rig" && opts?.method === "PUT") {
+        return jsonResponse({ rig: { manifestAssetId: "m9", }, },);
+      }
+
+      return jsonResponse({}, 404,);
+    };
+
+    rigPage.attachRigManifest("actor-1",);
+    expect(pickerAccept,).toBe("other",);
+    await pickerOnSelect!({ id: "asset-9", filename: "rig.json", },);
+
+    expect(fetchCalls.map((c,) => c.url),).toEqual(["/api/v1/assets/asset-9/raw", "/api/v1/actors/actor-1/rig",],);
+    expect(JSON.parse(fetchCalls[1]!.opts!.body as string,),).toEqual({ manifestAssetId: "asset-9", },);
+    expect(section.dataset["rigManifestAssetId"],).toBe("m9",);
+    expect(section.dataset["rigStatus"],).toBe("ok",);
+    expect(btn.disabled,).toBe(false,);
+    expect(els.get("char-rig-status",)!.textContent,).toBe("Manifest: rig.json (m9)",);
+    expect(toastCalls,).toEqual([{ type: "success", message: "Rig manifest attached", },],);
+  });
+
+  test("attachRigManifest rejects a non-json pick without fetching", async () => {
+    await import("./characters-edit-form");
+    seedRig("missing", "",);
+
+    rigPage.attachRigManifest("actor-1",);
+    await pickerOnSelect!({ id: "a1", filename: "pic.png", },);
+
+    expect(fetchCalls,).toEqual([],);
+    expect(toastCalls,).toEqual([{ type: "error", message: "Pick a .json rig manifest file (rig-manifest/v1).", },],);
+  });
+
+  test("attachRigManifest rejects a probe that is not a rig manifest", async () => {
+    await import("./characters-edit-form");
+    const { section, } = seedRig("missing", "",);
+    feHandler = () => jsonResponse({ version: "other", },);
+
+    rigPage.attachRigManifest("actor-1",);
+    await pickerOnSelect!({ id: "asset-9", filename: "rig.json", },);
+
+    expect(fetchCalls.map((c,) => c.url),).toEqual(["/api/v1/assets/asset-9/raw",],);
+    expect(section.dataset["rigManifestAssetId"],).toBe("",);
+    expect(toastCalls,).toEqual([{
+      type: "error",
+      message: "Selected asset is not a rig-manifest/v1 JSON manifest.",
+    },],);
+  });
+
+  test("attachRigManifest surfaces the server error when the PUT fails", async () => {
+    await import("./characters-edit-form");
+    const { section, } = seedRig("missing", "",);
+    feHandler = (url, opts,) => {
+      if (url.endsWith("/raw",)) { return jsonResponse({ version: "rig-manifest/v1", },); }
+      if (opts?.method === "PUT") { return jsonResponse({ message: "asset is not a manifest", }, 400,); }
+
+      return jsonResponse({}, 404,);
+    };
+
+    rigPage.attachRigManifest("actor-1",);
+    await pickerOnSelect!({ id: "asset-9", filename: "rig.json", },);
+
+    expect(section.dataset["rigManifestAssetId"],).toBe("",);
+    expect(toastCalls,).toEqual([{ type: "error", message: "asset is not a manifest", },],);
+  });
+
+  test("attachRigManifest reports a probe network failure", async () => {
+    await import("./characters-edit-form");
+    seedRig("missing", "",);
+    feHandler = () => {
+      throw new Error("offline",);
+    };
+
+    rigPage.attachRigManifest("actor-1",);
+    await pickerOnSelect!({ id: "asset-9", filename: "rig.json", },);
+
+    expect(toastCalls,).toEqual([{ type: "error", message: "offline", },],);
+  });
+
+  test("detachRigManifest clears state, disables actions, and hides the canvas", async () => {
+    await import("./characters-edit-form");
+    const { section, btn, } = seedRig("ok", "m1",);
+    feHandler = () => jsonResponse({},);
+
+    await rigPage.detachRigManifest("actor-1",);
+
+    expect(fetchCalls[0]?.opts?.method,).toBe("DELETE",);
+    expect(section.dataset["rigManifestAssetId"],).toBe("",);
+    expect(section.dataset["rigStatus"],).toBe("missing",);
+    expect(btn.disabled,).toBe(true,);
+    expect(els.get("char-rig-status",)!.textContent,).toBe("Manifest: None",);
+    expect(canvas.clearRects,).toBe(1,);
+    expect(canvas.style["display"],).toBe("none",);
+    expect(toastCalls,).toEqual([{ type: "success", message: "Rig manifest detached", },],);
+  });
+
+  test("detachRigManifest keeps state when the DELETE fails", async () => {
+    await import("./characters-edit-form");
+    const { section, } = seedRig("ok", "m1",);
+    feHandler = () => jsonResponse({ message: "nope", }, 500,);
+
+    await rigPage.detachRigManifest("actor-1",);
+
+    expect(section.dataset["rigManifestAssetId"],).toBe("m1",);
+    expect(section.dataset["rigStatus"],).toBe("ok",);
+    expect(toastCalls,).toEqual([{ type: "error", message: "nope", },],);
+  });
+
+  test("useRigAsAvatar uploads the composed canvas and points the avatar at it", async () => {
+    await import("./characters-edit-form");
+    seedRig("ok", "m1",);
+    feHandler = (url, opts,) => {
+      if (url === "/api/v1/actors/actor-1/rig") { return jsonResponse(RIG_OK,); }
+      if (url === "/api/v1/assets" && opts?.method === "POST") { return jsonResponse({ id: "up-1", },); }
+
+      return jsonResponse({}, 404,);
+    };
+
+    await rigPage.useRigAsAvatar("actor-1",);
+
+    expect(els.get("char-avatar-id",)!.value,).toBe("up-1",);
+    expect(els.get("avatar-preview",)!.innerHTML,).toContain("/api/v1/assets/up-1/thumb",);
+    const upload = fetchCalls.find((c,) => c.url === "/api/v1/assets")!;
+    const body = upload.opts!.body as FormData;
+    expect(body instanceof FormData,).toBe(true,);
+    expect((body.get("file",) as File).name,).toBe("rig-avatar-actor-1.png",);
+    expect(toastCalls,).toEqual([{ type: "success", message: "Composed avatar ready (save character to apply)", },],);
+  });
+
+  test("useRigAsAvatar blocks without a ready rig and makes no fetch", async () => {
+    await import("./characters-edit-form");
+    seedRig("missing", "",);
+
+    await rigPage.useRigAsAvatar("actor-1",);
+
+    expect(fetchCalls,).toEqual([],);
+    expect(toastCalls,).toEqual([{ type: "error", message: "Attach a valid rig manifest first.", },],);
+  });
+
+  test("saveRigAsEmotionAvatar uploads, creates the variant, and dispatches refresh", async () => {
+    await import("./characters-edit-form");
+    seedRig("ok", "m1",);
+    els.set("char-rig-emotion", makeEl("happy",),);
+    feHandler = (url, opts,) => {
+      if (url === "/api/v1/actors/actor-1/rig") { return jsonResponse(RIG_OK,); }
+      if (url === "/api/v1/assets" && opts?.method === "POST") { return jsonResponse({ id: "up-2", },); }
+      if (url === "/api/v1/actors/actor-1/avatars" && opts?.method === "POST") { return jsonResponse({},); }
+
+      return jsonResponse({}, 404,);
+    };
+
+    await rigPage.saveRigAsEmotionAvatar("actor-1",);
+
+    const upload = fetchCalls.find((c,) => c.url === "/api/v1/assets")!;
+    expect(((upload.opts!.body as FormData).get("file",) as File).name,).toBe("rig-emotion-actor-1-happy.png",);
+    const create = fetchCalls.find((c,) => c.url === "/api/v1/actors/actor-1/avatars")!;
+    expect(JSON.parse(create.opts!.body as string,),).toEqual({ image_url: "up-2", emotion: "happy", },);
+    expect(refreshEvents,).toHaveLength(1,);
+    expect(refreshEvents[0]?.type,).toBe("emotion-avatars:refresh",);
+    expect(refreshEvents[0]?.detail,).toEqual({ actorId: "actor-1", },);
+    expect(toastCalls,).toEqual([{ type: "success", message: "Emotion avatar saved (happy).", },],);
+  });
+
+  test("saveRigAsEmotionAvatar stops when the composed upload fails", async () => {
+    await import("./characters-edit-form");
+    seedRig("ok", "m1",);
+    els.set("char-rig-emotion", makeEl("happy",),);
+    feHandler = (url,) => {
+      if (url === "/api/v1/actors/actor-1/rig") { return jsonResponse(RIG_OK,); }
+      if (url === "/api/v1/assets") { return jsonResponse({}, 500,); }
+
+      return jsonResponse({}, 404,);
+    };
+
+    await rigPage.saveRigAsEmotionAvatar("actor-1",);
+
+    expect(fetchCalls.some((c,) => c.url.endsWith("/avatars",)),).toBe(false,);
+    expect(toastCalls,).toEqual([{ type: "error", message: "Failed to upload composed avatar", },],);
+  });
+
+  test("downloadRigPng clicks a sanitized download anchor with the composed blob", async () => {
+    await import("./characters-edit-form");
+    seedRig("ok", "m1",);
+    rigGetHandler(RIG_OK,);
+
+    await rigPage.downloadRigPng("actor 1",);
+
+    expect(anchor.clicked,).toBe(true,);
+    expect(anchor.removed,).toBe(true,);
+    expect(anchor.download,).toBe("rig-avatar-actor-1.png",);
+    expect(anchor.href.startsWith("blob:",),).toBe(true,);
+    expect(appendedNodes,).toHaveLength(1,);
+    expect(toastCalls,).toEqual([{ type: "success", message: "Rig PNG downloaded", },],);
+  });
+
+  test("downloadRigPng blocks without a ready rig and makes no fetch", async () => {
+    await import("./characters-edit-form");
+    seedRig("missing", "",);
+
+    await rigPage.downloadRigPng("actor-1",);
+
+    expect(fetchCalls,).toEqual([],);
+    expect(anchor.clicked,).toBe(false,);
+    expect(toastCalls,).toEqual([{ type: "error", message: "Attach a valid rig manifest first.", },],);
   });
 },);
