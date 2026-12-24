@@ -250,6 +250,7 @@ describe("createRequestHandler — app.fetch rejection", () => {
     const out = await handle(
       new Request("https://localhost/api/v1/ping", { headers: { "x-request-id": "rid-reject", }, },),
     );
+
     if (out === undefined) { throw new Error("expected a response",); }
     expect(out.status,).toBe(500,);
     expect(out.headers.get("X-Request-Id",),).toBe("rid-reject",);

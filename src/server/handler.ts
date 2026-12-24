@@ -83,6 +83,7 @@ export function createRequestHandler(
       // onError (or any fetch rejection) would bypass policy/logging (G-07).
       response = new Response("Internal Server Error", { status: 500, },);
     }
+
     response = await policy.apply(taggedRequest, response, requestId,);
 
     // Access logging is best-effort; never let its rejection (e.g. the
