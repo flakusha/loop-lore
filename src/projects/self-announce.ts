@@ -10,7 +10,10 @@
  * the bypass caller (credential NULL).
  *
  * Everything here is fail-soft: announcing must never block or fail boot.
- * Projects registered after boot announce at the next boot (no watcher).
+ * Projects registered after boot enrol at registration time via
+ * {@link announceInstanceProject} (wired in the harness projects route);
+ * the heartbeat tick re-lists own rows, so those rows are then touched
+ * like boot-announced ones.
  */
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
@@ -94,6 +97,75 @@ export async function announceInstanceProjects(
   return enrolled;
 }
 
+/** Identity announced at boot (this instance's id + caps), for announce-on-register. */
+export interface SelfAnnounceIdentity {
+  instanceId: string;
+  caps: string[];
+}
+
+let bootIdentity: SelfAnnounceIdentity | undefined;
+
+/** Boot identity recorded by {@link startSelfAnnounce} (a copy; undefined pre-boot or after stop). */
+export function getSelfAnnounceIdentity(): SelfAnnounceIdentity | undefined {
+  return bootIdentity === undefined
+    ? undefined
+    : { instanceId: bootIdentity.instanceId, caps: [...bootIdentity.caps,], };
+}
+
+/** Test-only reset: clear the boot identity (mirrors `resetAdvertisedBindForTests`). */
+export function resetSelfAnnounceIdentityForTests(): void {
+  bootIdentity = undefined;
+}
+
+/**
+ * Enrol this instance on ONE newly registered project (announce-on-register),
+ * reusing the boot bypass caller (credential NULL) via
+ * {@link enrolInstanceProject}. Fail-soft: invalid instanceId/caps or any
+ * enrol failure (e.g. unknown-project FK) logs and returns null — never
+ * throws into the registration request.
+ * @returns the enrolment row written, or null when not enrolled
+ */
+export async function announceInstanceProject(
+  database: Kysely<DB>,
+  opts: { instanceId: string; caps?: string[]; projectId: string },
+): Promise<InstanceProject | null> {
+  const idError = instanceIdError(opts.instanceId,);
+  if (idError !== null) {
+    getChildLogger("projects/self-announce",)?.warn("announce-on-register skipped: invalid instanceId", {
+      error: idError,
+      projectId: opts.projectId,
+    },);
+
+    return null;
+  }
+
+  const capsErr = instanceCapsError(opts.caps,);
+  if (capsErr !== null) {
+    getChildLogger("projects/self-announce",)?.warn("announce-on-register skipped: invalid caps", {
+      error: capsErr,
+      projectId: opts.projectId,
+    },);
+
+    return null;
+  }
+
+  try {
+    return await enrolInstanceProject(database, {
+      instanceId: opts.instanceId,
+      projectId: opts.projectId,
+      caps: opts.caps,
+      caller: BOOT_CALLER,
+    },);
+  } catch (error) {
+    getChildLogger("projects/self-announce",)?.warn("announce-on-register failed", {
+      projectId: opts.projectId,
+      error: String(error,),
+    },);
+
+    return null;
+  }
+}
+
 /**
  * One heartbeat tick: touch every enrolment row this instance currently
  * holds. Re-listing own rows means a revoked row drops out and is never
@@ -174,11 +246,26 @@ export async function startSelfAnnounce(
   database: Kysely<DB>,
   opts: { instanceId: string; caps?: string[]; env?: Record<string, string | undefined> },
 ): Promise<SelfAnnounceHandle | undefined> {
-  if (!selfAnnounceEnabled(opts.env,)) { return undefined; }
+  if (!selfAnnounceEnabled(opts.env,)) {
+    bootIdentity = undefined;
+    return undefined;
+  }
 
   try {
     const enrolled = await announceInstanceProjects(database, opts,);
-    const stop = startInstanceProjectHeartbeat(database, { instanceId: opts.instanceId, },);
+    const heartbeatStop = startInstanceProjectHeartbeat(database, { instanceId: opts.instanceId, },);
+    if (instanceIdError(opts.instanceId,) === null) {
+      bootIdentity = {
+        instanceId: opts.instanceId,
+        caps: enrolled[0]?.caps ?? (instanceCapsError(opts.caps,) === null ? [...(opts.caps ?? []),] : []),
+      };
+    }
+
+    const stop = (): void => {
+      heartbeatStop();
+      if (bootIdentity?.instanceId === opts.instanceId) { bootIdentity = undefined; }
+    };
+
     const projectIds = enrolled.map((row,) => row.projectId);
     return {
       stop,

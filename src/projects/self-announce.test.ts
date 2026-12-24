@@ -18,6 +18,7 @@ import {
 import type { DB, } from "../db/schema";
 import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
 import {
+  countOwnInstanceProjectsForGossip,
   enrolInstanceProject,
   GOSSIP_INSTANCE_PROJECTS_MAX_ENTRIES,
   ingestGossipInstanceProjects,
@@ -28,8 +29,11 @@ import {
   revokeInstanceProject,
 } from "./project-service";
 import {
+  announceInstanceProject,
   announceInstanceProjects,
+  getSelfAnnounceIdentity,
   INSTANCE_PROJECT_HEARTBEAT_MS,
+  resetSelfAnnounceIdentityForTests,
   selfAnnounceEnabled,
   startInstanceProjectHeartbeat,
   startSelfAnnounce,
@@ -46,6 +50,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   resetAdvertisedBindForTests();
+  resetSelfAnnounceIdentityForTests();
   await destroyTestDb(fixture,);
 },);
 
@@ -232,6 +237,8 @@ describe("gossip instance_projects transport", () => {
     expect(own.map((row,) => row.projectId),).toEqual(["prj-a", "prj-b",],);
     expect(own[0]?.caps,).toEqual(["chat",],);
     expect(GOSSIP_INSTANCE_PROJECTS_MAX_ENTRIES,).toBe(64,);
+    expect(await countOwnInstanceProjectsForGossip(db, sender,),).toBe(2,);
+    expect(await countOwnInstanceProjectsForGossip(db, "nobody:1",),).toBe(0,);
     const nobody = await listOwnInstanceProjectsForGossip(db, "nobody:1",);
     expect(nobody,).toEqual([],);
   });
@@ -332,6 +339,178 @@ describe("gossip instance_projects transport", () => {
 
     expect(result.stored,).toBe(0,);
     expect(result.dropped,).toBe(GOSSIP_INSTANCE_PROJECTS_MAX_ENTRIES + 1,);
+    expect(result.deleted,).toBeUndefined();
     expect(await listInstanceProjects(db, "prj-a",),).toEqual([],);
+  });
+
+  test("complete advertisement deletes absent credential-NULL rows; empty complete list deletes all", async () => {
+    await seedProject("prj-a",);
+    await seedProject("prj-b",);
+    const initial = await ingestGossipInstanceProjects(db, sender, [
+      { instanceId: sender, projectId: "prj-a", caps: [], },
+      { instanceId: sender, projectId: "prj-b", caps: [], },
+    ], { instanceProjectsTotal: 2, },);
+
+    expect(initial,).toEqual({ stored: 2, dropped: 0, },);
+
+    const revoked = await ingestGossipInstanceProjects(db, sender, [
+      { instanceId: sender, projectId: "prj-a", caps: [], },
+    ], { instanceProjectsTotal: 1, },);
+
+    expect(revoked,).toEqual({ stored: 1, dropped: 0, deleted: 1, },);
+    expect((await listInstanceProjects(db, "prj-a",)).map((row,) => row.projectId),).toEqual(["prj-a",],);
+    expect(await listInstanceProjects(db, "prj-b",),).toEqual([],);
+
+    const emptied = await ingestGossipInstanceProjects(db, sender, [], { instanceProjectsTotal: 0, },);
+    expect(emptied,).toEqual({ stored: 0, dropped: 0, deleted: 1, },);
+    expect(await listInstanceProjects(db, "prj-a",),).toEqual([],);
+  });
+
+  test("truncated and legacy advertisements never delete absent rows", async () => {
+    await seedProject("prj-a",);
+    await seedProject("prj-b",);
+    await ingestGossipInstanceProjects(db, sender, [
+      { instanceId: sender, projectId: "prj-a", caps: [], },
+      { instanceId: sender, projectId: "prj-b", caps: [], },
+    ], { instanceProjectsTotal: 2, },);
+
+    const truncated = await ingestGossipInstanceProjects(db, sender, [
+      { instanceId: sender, projectId: "prj-a", caps: [], },
+    ], { instanceProjectsTotal: 5, },);
+
+    expect(truncated,).toEqual({ stored: 1, dropped: 0, },);
+    expect((await listInstanceProjects(db, "prj-b",)).map((row,) => row.instanceId),).toEqual([sender,],);
+
+    const legacy = await ingestGossipInstanceProjects(db, sender, [
+      { instanceId: sender, projectId: "prj-a", caps: [], },
+    ],);
+
+    expect(legacy,).toEqual({ stored: 1, dropped: 0, },);
+    expect((await listInstanceProjects(db, "prj-b",)).map((row,) => row.instanceId),).toEqual([sender,],);
+  });
+
+  test("complete list never deletes credential-bound or other-instance rows (raw-row assert)", async () => {
+    await seedProject("prj-a",);
+    await seedProject("prj-b",);
+    await seedProject("prj-c",);
+    await enrolInstanceProject(db, {
+      instanceId: sender,
+      projectId: "prj-b",
+      caps: [],
+      caller: { credentialId: "cred-x", },
+    },);
+
+    await enrolInstanceProject(db, { instanceId: sender, projectId: "prj-c", caps: [], },);
+    await enrolInstanceProject(db, { instanceId: "other:1", projectId: "prj-c", caps: [], },);
+
+    const result = await ingestGossipInstanceProjects(db, sender, [
+      { instanceId: sender, projectId: "prj-a", caps: [], },
+    ], { instanceProjectsTotal: 1, },);
+
+    expect(result,).toEqual({ stored: 1, dropped: 0, deleted: 1, },);
+
+    const bound = await db
+      .selectFrom("instance_projects",)
+      .select("credential_id",)
+      .where("instance_id", "=", sender,)
+      .where("project_id", "=", "prj-b",)
+      .executeTakeFirst();
+
+    expect(bound?.credential_id,).toBe("cred-x",);
+    expect((await listInstanceProjects(db, "prj-c",)).map((row,) => row.instanceId),).toEqual(["other:1",],);
+  });
+
+  test("one malformed entry suppresses batch deletions; unknown-but-listed stays present", async () => {
+    await seedProject("prj-a",);
+    await seedProject("prj-b",);
+    await ingestGossipInstanceProjects(db, sender, [
+      { instanceId: sender, projectId: "prj-a", caps: [], },
+      { instanceId: sender, projectId: "prj-b", caps: [], },
+    ], { instanceProjectsTotal: 2, },);
+
+    const malformed = await ingestGossipInstanceProjects(db, sender, [
+      { instanceId: sender, projectId: "prj-a", caps: [], },
+      "garbage",
+    ], { instanceProjectsTotal: 2, },);
+
+    expect(malformed,).toEqual({ stored: 1, dropped: 1, },);
+    expect((await listInstanceProjects(db, "prj-b",)).map((row,) => row.instanceId),).toEqual([sender,],);
+
+    const unknownListed = await ingestGossipInstanceProjects(db, sender, [
+      { instanceId: sender, projectId: "prj-a", caps: [], },
+      { instanceId: sender, projectId: "prj-unknown", caps: [], },
+    ], { instanceProjectsTotal: 2, },);
+
+    expect(unknownListed,).toEqual({ stored: 1, dropped: 1, deleted: 1, },);
+    expect(await listInstanceProjects(db, "prj-b",),).toEqual([],);
+  });
+});
+
+/**
+ * announce-on-register (scoped-projects P1 follow-up) — separate block:
+ * the gossip-revocation lane added its tests above in this shared file.
+ */
+describe("announceInstanceProject (announce-on-register)", () => {
+  const self = "127.0.0.1:4010";
+
+  test("enrols a single project: caps stored, credential NULL, fresh heartbeat", async () => {
+    await seedProject("prj-a",);
+    await seedProject("prj-b",);
+
+    const row = await announceInstanceProject(db, { instanceId: self, caps: ["chat",], projectId: "prj-a", },);
+    expect(row?.projectId,).toBe("prj-a",);
+    expect(row?.caps,).toEqual(["chat",],);
+    const listed = await listInstanceProjects(db, "prj-a",);
+    expect(listed,).toHaveLength(1,);
+    expect(listed[0]?.stale,).toBe(false,);
+    const raw = await db
+      .selectFrom("instance_projects",)
+      .select("credential_id",)
+      .where("instance_id", "=", self,)
+      .where("project_id", "=", "prj-a",)
+      .executeTakeFirst();
+
+    expect(raw?.credential_id,).toBeNull();
+    // The sibling project is untouched.
+    expect(await listInstanceProjects(db, "prj-b",),).toEqual([],);
+  });
+
+  test("invalid instanceId is a no-op (null, no rows, no throw)", async () => {
+    await seedProject("prj-a",);
+    expect(await announceInstanceProject(db, { instanceId: "", caps: ["chat",], projectId: "prj-a", },),).toBeNull();
+    expect(await db.selectFrom("instance_projects",).selectAll().execute(),).toEqual([],);
+  });
+
+  test("invalid caps is a no-op (null, no rows, no throw)", async () => {
+    await seedProject("prj-a",);
+    const caps = Array.from({ length: 33, }, () => "cap",);
+    expect(await announceInstanceProject(db, { instanceId: self, caps, projectId: "prj-a", },),).toBeNull();
+    expect(await db.selectFrom("instance_projects",).selectAll().execute(),).toEqual([],);
+  });
+
+  test("unknown project (FK failure) returns null instead of throwing", async () => {
+    expect(await announceInstanceProject(db, { instanceId: self, caps: ["chat",], projectId: "prj-missing", },),)
+      .toBeNull();
+
+    expect(await db.selectFrom("instance_projects",).selectAll().execute(),).toEqual([],);
+  });
+
+  test("post-boot announced row is picked up by the next heartbeat tick", async () => {
+    await seedProject("prj-a",);
+    await announceInstanceProject(db, { instanceId: self, caps: ["chat",], projectId: "prj-a", },);
+    await backdate(self, "prj-a",);
+    expect((await listInstanceProjects(db, "prj-a",))[0]?.stale,).toBe(true,);
+
+    expect(await touchAnnouncedInstanceProjects(db, self,),).toBe(1,);
+    expect((await listInstanceProjects(db, "prj-a",))[0]?.stale,).toBe(false,);
+  });
+
+  test("startSelfAnnounce records the boot identity; stop clears it", async () => {
+    await seedProject("prj-a",);
+    const handle = await startSelfAnnounce(db, { instanceId: self, caps: ["chat",], env: {}, },);
+    expect(getSelfAnnounceIdentity(),).toEqual({ instanceId: self, caps: ["chat",], },);
+
+    handle!.stop();
+    expect(getSelfAnnounceIdentity(),).toBeUndefined();
   });
 });

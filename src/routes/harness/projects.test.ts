@@ -1116,3 +1116,130 @@ describe("projectRoutes — llra_ agent-token bridge (real auth chain)", () => {
     ).toBe(401,);
   });
 });
+
+/**
+ * announce-on-register (scoped-projects P1 follow-up): a project newly
+ * created by the list sync enrols this instance immediately; re-syncs of
+ * existing projects must not rewrite enrolment. Runs last: it deletes and
+ * re-creates the shared master registry row.
+ */
+describe("projectRoutes — announce-on-register", () => {
+  const selfId = "127.0.0.1:4010";
+
+  /** Admin app whose announce identity resolves to `identity` (or none). */
+  function announceApp(identity: { instanceId: string; caps: string[] } | undefined,): Elysia {
+    const built = new Elysia({},)
+      .derive(() => ({ userId: "u1", userRole: "admin", principalKind: undefined, credentialId: null, }))
+      .use(projectRoutes({
+        database: fixture.db,
+        repoRoot: master,
+        resolveSelfAnnounceIdentity: () => identity,
+      },),);
+
+    return built as unknown as Elysia;
+  }
+
+  /** Hit a path on the announce-wired admin app. */
+  function announceHit(
+    identity: { instanceId: string; caps: string[] } | undefined,
+    path = "/api/v1/projects",
+  ): Promise<Response> {
+    return announceApp(identity,).handle(new Request(`http://localhost${path}`,),);
+  }
+
+  /** Remove the master project from the registry so the next list sync re-creates it. */
+  async function unregisterMaster(id: string,): Promise<void> {
+    await fixture.db.deleteFrom("instance_projects",).where("project_id", "=", id,).execute();
+    await fixture.db.deleteFrom("project_worktrees",).where("project_id", "=", id,).execute();
+    await fixture.db.deleteFrom("projects",).where("id", "=", id,).execute();
+    clearProjectProbeCache();
+  }
+
+  it("registering a NEW project enrols this instance (credential NULL, caps stored)", async () => {
+    const id = await adminProjectId();
+    await unregisterMaster(id,);
+
+    const res = await announceHit({ instanceId: selfId, caps: ["chat",], },);
+    expect(res.status,).toBe(200,);
+
+    const raw = await fixture.db
+      .selectFrom("instance_projects",)
+      .selectAll()
+      .where("instance_id", "=", selfId,)
+      .where("project_id", "=", id,)
+      .executeTakeFirst();
+
+    expect(raw?.credential_id,).toBeNull();
+    expect(JSON.parse(raw!.caps,) as string[],).toEqual(["chat",],);
+
+    const listed = await announceHit(undefined, `/api/v1/projects/${id}/instances`,);
+    const body = (await listed.json()) as { instances: unknown[] };
+    expect(body.instances,).toHaveLength(1,);
+  });
+
+  it("re-syncing an existing project does not rewrite enrolment (credential binding preserved)", async () => {
+    const id = await adminProjectId();
+    const stamp = "2000-01-01T00:00:00.000Z";
+    const bound = {
+      instance_id: selfId,
+      project_id: id,
+      caps: JSON.stringify(["rag",],),
+      last_heartbeat_at: stamp,
+      credential_id: "cred-announce",
+    };
+
+    await fixture.db
+      .insertInto("instance_projects",)
+      .values(bound,)
+      .onConflict((oc,) => oc.columns(["instance_id", "project_id",],).doUpdateSet(bound,))
+      .execute();
+
+    clearProjectProbeCache();
+
+    const res = await announceHit({ instanceId: selfId, caps: ["chat",], },);
+    expect(res.status,).toBe(200,);
+
+    const raw = await fixture.db
+      .selectFrom("instance_projects",)
+      .selectAll()
+      .where("instance_id", "=", selfId,)
+      .where("project_id", "=", id,)
+      .executeTakeFirst();
+
+    expect(raw?.credential_id,).toBe("cred-announce",);
+    expect(JSON.parse(raw!.caps,) as string[],).toEqual(["rag",],);
+    expect(raw?.last_heartbeat_at,).toBe(stamp,);
+  });
+
+  it("LOOP_LORE_NO_SELF_ANNOUNCE=1: registration succeeds, no enrolment", async () => {
+    const id = await adminProjectId();
+    await unregisterMaster(id,);
+    const previous = process.env.LOOP_LORE_NO_SELF_ANNOUNCE;
+    process.env.LOOP_LORE_NO_SELF_ANNOUNCE = "1";
+    try {
+      const res = await announceHit({ instanceId: selfId, caps: ["chat",], },);
+      expect(res.status,).toBe(200,);
+    } finally {
+      if (previous === undefined) { delete process.env.LOOP_LORE_NO_SELF_ANNOUNCE; }
+      else { process.env.LOOP_LORE_NO_SELF_ANNOUNCE = previous; }
+    }
+
+    const project = await fixture.db.selectFrom("projects",).select("id",).where("id", "=", id,).executeTakeFirst();
+    expect(project?.id,).toBe(id,);
+    expect(
+      await fixture.db.selectFrom("instance_projects",).selectAll().where("instance_id", "=", selfId,).execute(),
+    ).toEqual([],);
+  });
+
+  it("announce failure (invalid instance id) does not fail registration", async () => {
+    const id = await adminProjectId();
+    await unregisterMaster(id,);
+
+    const res = await announceHit({ instanceId: "", caps: ["chat",], },);
+    expect(res.status,).toBe(200,);
+
+    const project = await fixture.db.selectFrom("projects",).select("id",).where("id", "=", id,).executeTakeFirst();
+    expect(project?.id,).toBe(id,);
+    expect(await fixture.db.selectFrom("instance_projects",).selectAll().execute(),).toEqual([],);
+  });
+});

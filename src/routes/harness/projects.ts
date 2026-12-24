@@ -37,6 +37,7 @@ import type { Kysely, } from "kysely";
 import { sql, } from "kysely";
 import { basename, } from "node:path";
 import type { DB, } from "../../db/schema";
+import { getChildLogger, } from "../../logger";
 import { type PermissionCtx, requirePermission, } from "../../middleware/permissions";
 import { toPrincipalKind, } from "../../middleware/principal-kind";
 import {
@@ -57,6 +58,12 @@ import {
   syncProjectById,
   touchInstanceProjectHeartbeat,
 } from "../../projects/project-service";
+import {
+  announceInstanceProject,
+  getSelfAnnounceIdentity,
+  selfAnnounceEnabled,
+  type SelfAnnounceIdentity,
+} from "../../projects/self-announce";
 import { can, } from "../../users/permissions";
 import { ErrorResponse, } from "../../validation/schemas";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "../http-utils";
@@ -263,11 +270,20 @@ function instanceNotFound(projectId: string, instanceId: string,): ReturnType<ty
  * @param opts - injected database handle and probe root (server cwd default)
  * @param opts.database - registry cache handle
  * @param opts.repoRoot - any worktree path of the local project
+ * @param opts.resolveSelfAnnounceIdentity - announce-on-register identity resolver (per request; defaults to the boot identity)
  * @param prefix - mount prefix, matching the parent plugin
  * @returns The Elysia plugin, ready for `.use()`.
  */
 export function projectRoutes(
-  { database, repoRoot = process.cwd(), }: { database: Kysely<DB>; repoRoot?: string },
+  {
+    database,
+    repoRoot = process.cwd(),
+    resolveSelfAnnounceIdentity = getSelfAnnounceIdentity,
+  }: {
+    database: Kysely<DB>;
+    repoRoot?: string;
+    resolveSelfAnnounceIdentity?: () => SelfAnnounceIdentity | undefined;
+  },
   prefix: string = "/api/v1",
 ) {
   return new Elysia({ name: "harness-projects", },)
@@ -276,6 +292,30 @@ export function projectRoutes(
         .get(`${prefix}/projects`, async (ctx,) => {
           const scope = await scopeFor(database, ctx,);
           const ownerLaneFor = ledgerOwnerLaneFor(repoRoot,);
+          // Announce-on-register snapshot: project ids registered before this
+          // sync. Fail-soft: any failure here skips announcing, never the read.
+          let knownProjectIds: ReadonlySet<string> | null = null;
+          let announceIdentity: SelfAnnounceIdentity | undefined;
+          try {
+            if (selfAnnounceEnabled()) {
+              announceIdentity = resolveSelfAnnounceIdentity();
+              if (announceIdentity !== undefined) {
+                const rows = await database.selectFrom("projects",).select("id",).execute();
+                knownProjectIds = new Set(rows.map((r,) => r.id),);
+              }
+            }
+          } catch (error) {
+            getChildLogger("routes/harness/projects",)?.warn(
+              "announce-on-register snapshot failed; skipping announce",
+              {
+                error: String(error,),
+              },
+            );
+
+            knownProjectIds = null;
+            announceIdentity = undefined;
+          }
+
           let live: ProjectSummary | null = null;
           try {
             live = filterSummaryToScope(
@@ -284,6 +324,22 @@ export function projectRoutes(
             );
           } catch {
             // Not inside a git checkout: fall through to the cache tier.
+          }
+
+          // Announce only a project this sync NEWLY created. Existing-project
+          // syncs write no enrolment: that gate is the safety point — an
+          // announce on every sync would churn heartbeats and the bypass
+          // caller would rebind credential-bound rows to NULL. The helper is
+          // fail-soft (logs, never throws), so this cannot fail the read.
+          if (
+            live !== null && knownProjectIds !== null && announceIdentity !== undefined &&
+            !knownProjectIds.has(live.id,)
+          ) {
+            await announceInstanceProject(database, {
+              instanceId: announceIdentity.instanceId,
+              caps: announceIdentity.caps,
+              projectId: live.id,
+            },);
           }
 
           const cached = await listCachedProjects(database, scope,);
