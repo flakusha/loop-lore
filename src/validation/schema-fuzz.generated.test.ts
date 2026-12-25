@@ -3167,6 +3167,13 @@ describe("StoryItemInstanceListResponse", () => {
     checkJsonRoundTrip(routes_storyItems_instances.StoryItemInstanceListResponse,));
 });
 
+describe("StoryItemInstanceUpdateBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_storyItems.StoryItemInstanceUpdateBody,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_storyItems.StoryItemInstanceUpdateBody,));
+});
+
 describe("StoryItemResponse", () => {
   test("accepts generated values", async () => checkAllValid(validation_storyItems.StoryItemResponse,));
 
@@ -3658,4 +3665,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 570 schemas discovered across 683 module(s).
+// 571 schemas discovered across 683 module(s).
