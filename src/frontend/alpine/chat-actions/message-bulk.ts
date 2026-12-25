@@ -14,6 +14,7 @@ import type {
   MessageBulkSelection,
   MessageBulkState,
 } from "../chat-types/message-bulk-state";
+import { reduceSelection, selectAllVisible, } from "../chat-utils/selection";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
 import { jsonBody, } from "../json";
@@ -40,22 +41,15 @@ export function reduceMessageSelection(
   shiftKey = false,
 ): MessageBulkSelection {
   if (!messageId) { return selection; }
+  const result = reduceSelection(
+    selection.selectedMessageIds,
+    selection.anchorId,
+    visibleIds,
+    shiftKey,
+    messageId,
+  );
 
-  const selected = new Set(selection.selectedMessageIds,);
-  if (shiftKey && selection.anchorId) {
-    const from = visibleIds.indexOf(selection.anchorId,);
-    const to = visibleIds.indexOf(messageId,);
-    if (from >= 0 && to >= 0) {
-      const [lo, hi,] = from <= to ? [from, to,] : [to, from,];
-      for (const id of visibleIds.slice(lo, hi + 1,)) { selected.add(id,); }
-      return { selectedMessageIds: [...selected,], anchorId: selection.anchorId, };
-    }
-  }
-
-  if (selected.has(messageId,)) { selected.delete(messageId,); }
-  else { selected.add(messageId,); }
-
-  return { selectedMessageIds: [...selected,], anchorId: messageId, };
+  return { selectedMessageIds: result.ids, anchorId: result.anchor, };
 }
 
 type MessageBulkCtx = ChatState & MessageBulkState;
@@ -97,7 +91,7 @@ export const messageBulk: Partial<MessageBulkState> & ThisType<MessageBulkCtx> =
   },
 
   selectAllVisibleMessages() {
-    this.selectedMessageIds = [...new Set((this.groupedMessages ?? []).map((m,) => m.id),),];
+    this.selectedMessageIds = selectAllVisible((this.groupedMessages ?? []).map((m,) => m.id),);
   },
 
   clearMessageSelection() {

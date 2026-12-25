@@ -10,6 +10,7 @@ import { safeResponseJson, } from "../../../utils";
 import { t, } from "../i18n";
 import { jsonBody, } from "../json";
 import type { ChatState, } from "../types";
+import { clearSelection, reduceSelection, selectAllVisible, } from "./selection";
 
 /** Max selected assets one bulk tag operation may touch. */
 const GALLERY_BULK_TAG_LIMIT = 20;
@@ -25,47 +26,29 @@ export const chatUtilsGalleryBatch: ChatUtilsGalleryBatch = {
    */
   toggleGalleryAssetSelection(assetId: string, shiftKey = false,): void {
     if (!assetId) { return; }
-    const selected = new Set(this.selectedAssetIds,);
+    const result = reduceSelection(
+      this.selectedAssetIds,
+      this._gallerySelectionAnchorId,
+      this.galleryAssets.map((a,) => a.id),
+      shiftKey,
+      assetId,
+    );
 
-    if (shiftKey && this._gallerySelectionAnchorId) {
-      const ids = this.galleryAssets.map((a,) => a.id);
-      const from = ids.indexOf(this._gallerySelectionAnchorId,);
-      const to = ids.indexOf(assetId,);
-      if (from !== -1 && to !== -1) {
-        const [start, end,] = from <= to ? [from, to,] : [to, from,];
-        for (let i = start; i <= end; i++) {
-          const id = ids[i];
-          if (id) { selected.add(id,); }
-        }
-
-        this.selectedAssetIds = [...selected,];
-        return;
-      }
-    }
-
-    if (selected.has(assetId,)) {
-      selected.delete(assetId,);
-    } else {
-      selected.add(assetId,);
-    }
-
-    this._gallerySelectionAnchorId = assetId;
-    this.selectedAssetIds = [...selected,];
+    this.selectedAssetIds = result.ids;
+    this._gallerySelectionAnchorId = result.anchor;
   },
 
   /** Select every asset currently loaded in the gallery sidebar. */
   selectAllVisibleGalleryAssets(): void {
-    const selected = new Set(this.selectedAssetIds,);
-    for (const asset of this.galleryAssets) {
-      if (asset.id) { selected.add(asset.id,); }
-    }
-
-    this.selectedAssetIds = [...selected,];
+    const visible = selectAllVisible(this.galleryAssets.map((a,) => a.id),);
+    const merged = new Set(this.selectedAssetIds,);
+    for (const id of visible) { if (id) { merged.add(id,); } }
+    this.selectedAssetIds = [...merged,];
   },
 
   /** Drop the whole gallery selection and the shift-click anchor. */
   clearGalleryAssetSelection(): void {
-    this.selectedAssetIds = [];
+    this.selectedAssetIds = clearSelection();
     this._gallerySelectionAnchorId = null;
   },
 

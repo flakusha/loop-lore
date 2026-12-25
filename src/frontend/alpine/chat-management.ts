@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // size-allow: 260
 import { safeResponseJson, } from "../../utils";
+import { reduceSelection, } from "./chat-utils/selection";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
@@ -124,13 +125,10 @@ export const chatManagement: Partial<ChatState> & ThisType<ChatState> = {
     }
   },
 
-  toggleChatSelection(chatId: string,) {
-    const idx = this.selectedChats.indexOf(chatId,);
-    if (idx === -1) {
-      this.selectedChats.push(chatId,);
-    } else {
-      this.selectedChats.splice(idx, 1,);
-    }
+  toggleChatSelection(chatId: string, shiftKey = false,) {
+    const visibleIds = this.chats.map((c,) => c.id);
+    const next = reduceSelection(this.selectedChats, null, visibleIds, shiftKey, chatId,);
+    this.selectedChats = next.ids;
   },
 
   async batchArchive() {
