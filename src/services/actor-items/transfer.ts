@@ -38,6 +38,8 @@ interface SourceRow {
   metadata: string | null;
   sort_order: number;
   item_id: string | null;
+  durability: number;
+  max_durability: number;
 }
 
 /**
@@ -60,6 +62,8 @@ function transferRowValues(
     weight: source.weight,
     tags: source.tags,
     metadata: source.metadata,
+    durability: source.durability,
+    max_durability: source.max_durability,
     sort_order: source.sort_order,
     equipped: EquipState.Unequipped,
   };
@@ -103,6 +107,8 @@ export async function transferItems(
         "metadata",
         "sort_order",
         "item_id",
+        "durability",
+        "max_durability",
       ],)
       .where("actor_id", "=", fromActorId,)
       .where("id", "=", itemId,)
@@ -128,7 +134,7 @@ export async function transferItems(
     // source value/weight/tags/metadata (BH3-07). JS equality so NULLs match.
     const candidates = await txDb
       .selectFrom("actor_items",)
-      .select(["id", "quantity", "value", "weight", "tags", "metadata",],)
+      .select(["id", "quantity", "value", "weight", "tags", "metadata", "durability", "max_durability",],)
       .where("actor_id", "=", toActorId,)
       .where("name", "=", source.name,)
       .where("item_type", "=", source.item_type,)
@@ -136,7 +142,8 @@ export async function transferItems(
 
     const existing = candidates.find((c,) =>
       c.value === source.value && c.weight === source.weight &&
-      c.tags === source.tags && c.metadata === source.metadata
+      c.tags === source.tags && c.metadata === source.metadata &&
+      c.durability === source.durability && c.max_durability === source.max_durability
     );
 
     // The destination row only absorbs up to the linked definition cap

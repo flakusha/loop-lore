@@ -103,6 +103,7 @@ import * as validation_responsesInteraction from "@/validation/schemas/responses
 import * as validation_settings from "@/validation/schemas/settings";
 import * as validation_story from "@/validation/schemas/story";
 import * as validation_storyItems from "@/validation/schemas/story-items";
+import * as validation_storyItemsPreview from "@/validation/schemas/story-items-preview";
 import * as validation_telemetry from "@/validation/schemas/telemetry";
 import * as validation_templates from "@/validation/schemas/templates";
 import * as validation_users from "@/validation/schemas/users";
@@ -1835,6 +1836,14 @@ describe("GenerateBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_xpLootSchemas.GenerateBody,));
 });
 
+describe("GeneratedStoryItemPreviewResponse", () => {
+  test("accepts generated values", async () =>
+    checkAllValid(validation_storyItemsPreview.GeneratedStoryItemPreviewResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_storyItemsPreview.GeneratedStoryItemPreviewResponse,));
+});
+
 describe("GeneratedStoryItemResponse", () => {
   test("accepts generated values", async () => checkAllValid(validation_storyItems.GeneratedStoryItemResponse,));
 
@@ -1845,6 +1854,14 @@ describe("GenerateStoryItemBody", () => {
   test("accepts generated values", async () => checkAllValid(validation_storyItems.GenerateStoryItemBody,));
 
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_storyItems.GenerateStoryItemBody,));
+});
+
+describe("GenerateStoryItemsPreviewResponse", () => {
+  test("accepts generated values", async () =>
+    checkAllValid(validation_storyItemsPreview.GenerateStoryItemsPreviewResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_storyItemsPreview.GenerateStoryItemsPreviewResponse,));
 });
 
 describe("GenerateStoryItemsResponse", () => {
@@ -3194,6 +3211,27 @@ describe("StoryItemInstanceUpdateBody", () => {
     checkJsonRoundTrip(validation_storyItems.StoryItemInstanceUpdateBody,));
 });
 
+describe("StoryItemPlacementListResponse", () => {
+  test("accepts generated values", async () => checkAllValid(validation_storyItems.StoryItemPlacementListResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_storyItems.StoryItemPlacementListResponse,));
+});
+
+describe("StoryItemPlacementRequestResponse", () => {
+  test("accepts generated values", async () => checkAllValid(validation_storyItems.StoryItemPlacementRequestResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_storyItems.StoryItemPlacementRequestResponse,));
+});
+
+describe("StoryItemPlacementResolveResponse", () => {
+  test("accepts generated values", async () => checkAllValid(validation_storyItems.StoryItemPlacementResolveResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_storyItems.StoryItemPlacementResolveResponse,));
+});
+
 describe("StoryItemResponse", () => {
   test("accepts generated values", async () => checkAllValid(validation_storyItems.StoryItemResponse,));
 
@@ -3685,4 +3723,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 574 schemas discovered across 685 module(s).
+// 579 schemas discovered across 690 module(s).

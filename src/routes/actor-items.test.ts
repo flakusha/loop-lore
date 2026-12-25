@@ -7,7 +7,8 @@ import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { insertActors, insertUsers, } from "../test-utils/insert-helpers";
+import { insertActorItems, insertActors, insertUsers, } from "../test-utils/insert-helpers";
+import { uid, } from "../utils";
 import { actorItemsRoutes, } from "./actor-items";
 
 /**
@@ -105,5 +106,118 @@ describe("actorItemsRoutes", () => {
     );
 
     expect(res.status,).toBe(404,);
+  });
+
+  test("create rejects equipped with 400 and does not insert", async () => {
+    const res = await makeApp(db, "user1",).handle(
+      new Request("http://localhost/api/actors/user1/items", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ name: "Cheat Blade", equipped: "equipped", },),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+    const rows = await db
+      .selectFrom("actor_items",)
+      .select("id",)
+      .where("actor_id", "=", "user1",)
+      .where("name", "=", "Cheat Blade",)
+      .execute();
+
+    expect(rows.length,).toBe(0,);
+  });
+
+  test("create rejects equipped: null with 400 (key presence counts)", async () => {
+    const res = await makeApp(db, "user1",).handle(
+      new Request("http://localhost/api/actors/user1/items", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ name: "Null Equip", equipped: null, },),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+  });
+
+  test("update rejects equipped with 400 and preserves equipped state", async () => {
+    const id = await insertActorItems(db, "user1", "Put Cheat", "misc", { quantity: 1, },);
+    const res = await makeApp(db, "user1",).handle(
+      new Request(`http://localhost/api/actors/user1/items/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ equipped: "equipped", },),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+    const row = await db
+      .selectFrom("actor_items",)
+      .select("equipped",)
+      .where("id", "=", id,)
+      .executeTakeFirst();
+
+    expect(row?.equipped,).toBe("unequipped",);
+  });
+
+  test("create without equipped succeeds with default unequipped", async () => {
+    const res = await makeApp(db, "user1",).handle(
+      new Request("http://localhost/api/actors/user1/items", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ name: "Plain Club", quantity: 1, },),
+      },),
+    );
+
+    expect(res.status,).toBe(201,);
+    const body = await res.json() as { equipped: string };
+    expect(body.equipped,).toBe("unequipped",);
+  });
+
+  test("update without equipped succeeds", async () => {
+    const id = await insertActorItems(db, "user1", "Renamable Rock", "misc", { quantity: 1, },);
+    const res = await makeApp(db, "user1",).handle(
+      new Request(`http://localhost/api/actors/user1/items/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ description: "updated", },),
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+    const row = await db
+      .selectFrom("actor_items",)
+      .select(["description", "equipped",],)
+      .where("id", "=", id,)
+      .executeTakeFirst();
+
+    expect(row?.description,).toBe("updated",);
+    expect(row?.equipped,).toBe("unequipped",);
+  });
+
+  test("gameplay equip route still works", async () => {
+    const equipActorId = uid();
+    await insertActors(db, "Equip Hero", {
+      id: equipActorId as never,
+      actor_type: "character" as never,
+      user_id: "user1",
+      owner_id: "user1",
+      agent_type: "ai" as never,
+      settings: "{}" as never,
+    },);
+
+    const id = await insertActorItems(db, equipActorId, "Real Sword", "weapon", { quantity: 1, },);
+    const res = await makeApp(db, "user1",).handle(
+      new Request(`http://localhost/api/actors/${equipActorId}/items/${id}/equip`, { method: "POST", },),
+    );
+
+    expect(res.status,).toBe(200,);
+    const row = await db
+      .selectFrom("actor_items",)
+      .select("equipped",)
+      .where("id", "=", id,)
+      .executeTakeFirst();
+
+    expect(row?.equipped,).toBe("equipped",);
   });
 });

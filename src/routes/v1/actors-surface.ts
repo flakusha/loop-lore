@@ -37,6 +37,7 @@ import { npcMovementRoutes, } from "../npc-movement";
 import { questsRoutes, } from "../quests";
 import { rpgRoutes, } from "../rpg";
 import { storyItemsRoutes, } from "../story-items";
+import { actorInventoryRoutes, } from "../story-items/actor-inventory";
 import { storyStatesRoutes, } from "../story-states";
 import { storyTurnsRoutes, } from "../story-turns";
 import { tradeRoutes, } from "../trade";
@@ -88,6 +89,7 @@ export function actorsSurface(opts: RegisterPluginsOpts,) {
       .use(storyTurnsRoutes(handleOpts, prefix,),)
       .use(storyStatesRoutes({ database, }, prefix,),)
       .use(storyItemsRoutes({ database, }, prefix,),)
+      .use(actorInventoryRoutes({ database, }, prefix,),)
       .use(craftingRecipeRoutes(handleOpts, prefix,),)
       .use(craftingStationRoutes(handleOpts, prefix,),)
       .use(craftingAttemptRoutes(handleOpts, prefix,),)

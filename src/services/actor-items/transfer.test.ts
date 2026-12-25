@@ -323,3 +323,85 @@ describe("transferItems — full-quantity transfer", () => {
     });
   });
 });
+
+describe("transferItems — durability preservation", () => {
+  test("damaged item keeps durability and max_durability after transfer", async () => {
+    const wornId = await insertActorItems(db, fromActor, "Worn Shield", "consumable", {
+      quantity: 1,
+      durability: 35,
+      max_durability: 80,
+    },);
+
+    const result = await transferItems(db, fromActor, toActor, wornId, 1,);
+    expect(result.ok,).toBe(true,);
+
+    const target = await db
+      .selectFrom("actor_items",)
+      .select(["durability", "max_durability",],)
+      .where("actor_id", "=", toActor,)
+      .where("name", "=", "Worn Shield",)
+      .executeTakeFirst();
+
+    expect(target?.durability,).toBe(35,);
+    expect(target?.max_durability,).toBe(80,);
+  });
+
+  test("damaged source does not merge into undamaged target stack", async () => {
+    await insertActorItems(db, toActor, "Iron Blade", "consumable", {
+      quantity: 2,
+      durability: 100,
+      max_durability: 100,
+    },);
+
+    const damagedId = await insertActorItems(db, fromActor, "Iron Blade", "consumable", {
+      quantity: 1,
+      durability: 40,
+      max_durability: 100,
+    },);
+
+    await transferItems(db, fromActor, toActor, damagedId, 1,);
+
+    const targetRows = await db
+      .selectFrom("actor_items",)
+      .select(["quantity", "durability", "max_durability",],)
+      .where("actor_id", "=", toActor,)
+      .where("name", "=", "Iron Blade",)
+      .execute();
+
+    expect(targetRows.length,).toBe(2,);
+    const moved = targetRows.find((r,) => r.durability === 40);
+    expect(moved?.quantity,).toBe(1,);
+    expect(moved?.max_durability,).toBe(100,);
+    const undamaged = targetRows.find((r,) => r.durability === 100);
+    expect(undamaged?.quantity,).toBe(2,);
+  });
+
+  test("stacks with equal durability still merge", async () => {
+    await insertActorItems(db, toActor, "Oak Staff", "consumable", {
+      quantity: 2,
+      durability: 60,
+      max_durability: 80,
+    },);
+
+    const sourceId = await insertActorItems(db, fromActor, "Oak Staff", "consumable", {
+      quantity: 3,
+      durability: 60,
+      max_durability: 80,
+    },);
+
+    const result = await transferItems(db, fromActor, toActor, sourceId, 2,);
+    expect(result.ok,).toBe(true,);
+
+    const targetRows = await db
+      .selectFrom("actor_items",)
+      .select(["quantity", "durability", "max_durability",],)
+      .where("actor_id", "=", toActor,)
+      .where("name", "=", "Oak Staff",)
+      .execute();
+
+    expect(targetRows.length,).toBe(1,);
+    expect(targetRows[0]!.quantity,).toBe(4,);
+    expect(targetRows[0]!.durability,).toBe(60,);
+    expect(targetRows[0]!.max_durability,).toBe(80,);
+  });
+});

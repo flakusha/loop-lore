@@ -82,6 +82,86 @@
     </button>
   </div>
 
+  <div style="margin-bottom: var(--space-3)">
+    <button class="btn btn-secondary" @click="showGenerateForm = !showGenerateForm">
+      <span x-text="showGenerateForm ? 'Hide Generator' : 'Generate with Preview'"></span>
+    </button>
+  </div>
+
+  <div class="add-location-form" x-show="showGenerateForm" x-cloak>
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3)">
+      <div class="form-group">
+        <label class="form-label" for="gen-item-category">Category</label>
+        <select class="form-input" id="gen-item-category" x-model="genCategory">
+          <option value="">Any</option>
+          <option value="weapon">Weapon</option>
+          <option value="armor">Armor</option>
+          <option value="consumable">Consumable</option>
+          <option value="key_item">Key Item</option>
+          <option value="quest_item">Quest Item</option>
+          <option value="material">Material</option>
+          <option value="tool">Tool</option>
+          <option value="container">Container</option>
+          <option value="treasure">Treasure</option>
+          <option value="book">Book</option>
+          <option value="other">Other</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="gen-item-rarity">Rarity</label>
+        <select class="form-input" id="gen-item-rarity" x-model="genRarity">
+          <option value="">Any</option>
+          <option value="common">Common</option>
+          <option value="uncommon">Uncommon</option>
+          <option value="rare">Rare</option>
+          <option value="epic">Epic</option>
+          <option value="legendary">Legendary</option>
+          <option value="unique">Unique</option>
+        </select>
+      </div>
+    </div>
+    <div style="display: grid; grid-template-columns: 1fr 2fr; gap: var(--space-3)">
+      <div class="form-group">
+        <label class="form-label" for="gen-item-count">Count</label>
+        <input class="form-input" type="number" id="gen-item-count" x-model.number="genCount" min="1" max="20" />
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="gen-item-seed">Seed</label>
+        <input
+          class="form-input"
+          type="text"
+          id="gen-item-seed"
+          x-model="genSeed"
+          placeholder="Leave blank for a random seed"
+        />
+      </div>
+    </div>
+    <button class="btn btn-primary" @click="previewGenerate()" :disabled="previewingItems">
+      <span x-text="previewingItems ? 'Previewing…' : 'Preview'"></span>
+    </button>
+
+    <div x-show="previewItems.length > 0" style="margin-top: var(--space-3)">
+      <div class="form-label" style="margin-bottom: var(--space-2)">Preview (not saved yet)</div>
+      <template x-for="(p, idx) in previewItems" :key="idx">
+        <div style="display: flex; justify-content: space-between; padding: var(--space-2) 0; border-bottom: 1px solid var(--border-default)">
+          <span x-text="p.name"></span>
+          <span
+            style="font-size: var(--fs-base-sm)"
+            x-text="p.category + ' · ' + p.rarity + ' · ' + p.value + (p.name_conflict ? ' · name conflict (renamed on persist)' : '')"
+          ></span>
+        </div>
+      </template>
+      <button
+        class="btn btn-primary"
+        style="margin-top: var(--space-3)"
+        @click="confirmGenerateItems()"
+        :disabled="confirmingItems"
+      >
+        <span x-text="confirmingItems ? 'Generating…' : 'Confirm Generate'"></span>
+      </button>
+    </div>
+  </div>
+
   <div x-show="loadingItems" class="empty-state" style="padding: var(--space-8)">
     <div class="icon">⏳</div>
     <div class="title">Loading items...</div>

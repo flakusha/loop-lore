@@ -13,6 +13,7 @@ import { AssetLinkEntity, EquipState, } from "../db/enums";
 import { actorItemsGameplayRoutes, } from "./actor-items/service";
 import { createEntityRoutes, } from "./entity-routes";
 import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
+import { HttpStatus, type HttpStatusCode, } from "./http-utils/status";
 
 /**
  * Additive grid DTO enrichment: resolve `imageUrl` for rows linked to an
@@ -94,6 +95,17 @@ export function actorItemsRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Ely
       },
       createRequired: ["name",],
       enrichListRows: enrichWithDefinitionImages,
+      writeGuard: async ({ body, },): Promise<
+        { ok: true } | { ok: false; status: HttpStatusCode; message: string }
+      > =>
+        Object.hasOwn(body, "equipped",)
+          ? {
+            ok: false,
+            status: HttpStatus.BadRequest,
+            message:
+              "equipped is managed by the gameplay equip/unequip routes (/items/:itemId/equip or /items/:itemId/unequip)",
+          }
+          : { ok: true, },
     },
     opts,
     prefix,

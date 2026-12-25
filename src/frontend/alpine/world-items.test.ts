@@ -16,12 +16,35 @@ const originalConfirm = globalThis.confirm;
 /**
  * @param overrides
  */
-function ctx(overrides?: Partial<WorldEditState>,): WorldEditState {
+type PreviewCtx = WorldEditState & {
+  showGenerateForm: boolean;
+  genCategory: string;
+  genRarity: string;
+  genCount: number;
+  genSeed: string;
+  previewItems: {
+    world_id: string;
+    name: string;
+    category: string;
+    rarity: string;
+    value: number;
+    weight: number;
+    name_conflict: boolean;
+  }[];
+  previewingItems: boolean;
+  confirmingItems: boolean;
+  previewBody: Record<string, unknown> | null;
+  buildGenerateBody(): Record<string, unknown>;
+  previewGenerate(): Promise<void>;
+  confirmGenerateItems(): Promise<void>;
+};
+
+function ctx(overrides?: Partial<PreviewCtx>,): PreviewCtx {
   return {
     ...(worldItems as WorldEditState),
     worldId: "w1",
     ...overrides,
-  };
+  } as PreviewCtx;
 }
 
 /**
@@ -232,5 +255,77 @@ describe("worldItems.destroyInstance", () => {
     expect(fetchCalls[0]!.url,).toBe("/api/v1/worlds/w1/item-instances/inst-1",);
     expect(fetchCalls[0]!.opts?.method,).toBe("DELETE",);
     expect(fetchCalls.map((f,) => f.url),).toContain("/api/v1/worlds/w1/items/item-1/instances",);
+  });
+});
+
+describe("worldItems.buildGenerateBody", () => {
+  test("omits blank optional filters and trims the seed", () => {
+    const c = ctx({ genCategory: "", genRarity: "rare", genCount: 4, genSeed: "  seed-a  ", },);
+    expect(c.buildGenerateBody(),).toEqual({ count: 4, rarity: "rare", seed: "seed-a", },);
+  });
+});
+
+describe("worldItems preview flow", () => {
+  const previewItems = {
+    items: [
+      {
+        world_id: "w1",
+        name: "Rare Iron Sword",
+        category: "weapon",
+        rarity: "rare",
+        value: 150,
+        weight: 3,
+        name_conflict: true,
+      },
+    ],
+  };
+
+  test("previewGenerate pins a blank seed, POSTs the preview endpoint and maps items", async () => {
+    mockFetch(200, previewItems,);
+    const c = ctx({ genCount: 1, },);
+    await c.previewGenerate();
+
+    expect(fetchCalls[0]!.url,).toBe("/api/v1/worlds/w1/items/generate-preview",);
+    expect(fetchCalls[0]!.opts?.method,).toBe("POST",);
+    expect(c.genSeed.length,).toBeGreaterThan(0,);
+    expect(JSON.parse(fetchCalls[0]!.opts?.body as string,),).toMatchObject({ seed: c.genSeed, count: 1, },);
+    expect(c.previewItems,).toHaveLength(1,);
+    expect(c.previewItems[0]!.name,).toBe("Rare Iron Sword",);
+    expect(c.previewItems[0]!.name_conflict,).toBe(true,);
+    expect(c.previewingItems,).toBe(false,);
+  });
+
+  test("confirmGenerateItems posts the exact preview body then reloads", async () => {
+    fetchHandler = (url: string,) => {
+      if (url.endsWith("/generate-preview",)) { return Response.json(previewItems, { status: 200, },); }
+      if (url.endsWith("/items/generate",)) {
+        return Response.json({ items: [{ id: "item-9", },], }, {
+          status: 201,
+        },);
+      }
+
+      return Response.json(sampleItems, { status: 200, },);
+    };
+
+    const c = ctx({ genCategory: "weapon", genRarity: "rare", genCount: 1, genSeed: "same-seed", },);
+    await c.previewGenerate();
+    await c.confirmGenerateItems();
+
+    expect(fetchCalls.map((f,) => f.url),).toEqual([
+      "/api/v1/worlds/w1/items/generate-preview",
+      "/api/v1/worlds/w1/items/generate",
+      "/api/v1/worlds/w1/items",
+    ],);
+
+    expect(fetchCalls[1]!.opts?.body,).toBe(fetchCalls[0]!.opts?.body,);
+    expect(c.previewItems,).toHaveLength(0,);
+    expect(c.showGenerateForm,).toBe(false,);
+    expect(c.items,).toHaveLength(1,);
+  });
+
+  test("confirmGenerateItems is a no-op without a preview", async () => {
+    const c = ctx();
+    await c.confirmGenerateItems();
+    expect(fetchCalls,).toHaveLength(0,);
   });
 });
