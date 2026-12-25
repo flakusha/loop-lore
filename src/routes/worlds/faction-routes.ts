@@ -78,7 +78,6 @@ export function factionRoutes(opts: HandleOpts, prefix = "/api",) {
           alignment: t.Optional(t.String(),),
         },),
         ...routeSpec({
-// hint: Logic changed on both sides. Requires understanding intent of each change.
           response: { 201: t.Object({ id: t.String(), },), ...Errors, 422: ErrorResponse, },
           summary: "Create faction",
           description: "Define a faction in a world.",

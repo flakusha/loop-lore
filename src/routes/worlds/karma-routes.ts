@@ -94,7 +94,6 @@ export function karmaRoutes(opts: HandleOpts, prefix = "/api",) {
           reason: t.Optional(t.String({ maxLength: 2000, },),),
         },),
         ...routeSpec({
-// hint: Logic changed on both sides. Requires understanding intent of each change.
           response: { ...DataResponse, ...Errors, 422: ErrorResponse, },
           summary: "Record karma event",
           description: "Fold a karma delta into overall and its category.",
