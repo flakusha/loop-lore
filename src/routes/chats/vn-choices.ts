@@ -13,6 +13,7 @@ import type { Kysely, } from "kysely";
 import { dismissVnChoice, listVnChoices, selectVnChoice, } from "../../chat/service/vn-choices";
 import { createCustomVnChoice, } from "../../chat/service/vn-choices-custom";
 import type { DB, } from "../../db/schema";
+import { ErrorResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
 import { statusFor, } from "./branch-shared";
 import type { HandlerOpts, } from "./types";
@@ -41,22 +42,59 @@ export function vnChoiceRoutes(opts: HandlerOpts, prefix = "/api",) {
       .get(
         `${prefix}/chats/:id/vn-choices`,
         handleListVnChoices(database,),
-        { params: tChatIdParams, },
+        {
+          params: tChatIdParams,
+          response: {
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },
       )
       .post(
         `${prefix}/chats/:id/vn-choices/:choiceId/select`,
         handleSelectVnChoice(database,),
-        { params: tChoiceIdParams, },
+        {
+          params: tChoiceIdParams,
+          response: {
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },
       )
       .post(
         `${prefix}/chats/:id/vn-choices/custom`,
         handleCreateCustomChoice(database,),
-        { params: tChatIdParams, body: CustomChoiceBodySchema, },
+        {
+          params: tChatIdParams,
+          body: CustomChoiceBodySchema,
+          response: {
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },
       )
       .post(
         `${prefix}/chats/:id/vn-choices/:choiceId/dismiss`,
         handleDismissVnChoice(database,),
-        { params: tChoiceIdParams, },
+        {
+          params: tChoiceIdParams,
+          response: {
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },
       )
   );
 }

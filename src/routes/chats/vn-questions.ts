@@ -15,6 +15,7 @@ import type { Kysely, } from "kysely";
 import { checkChatAccess, } from "../../chat/service";
 import { answerVnQuestion, dismissVnQuestion, listVnQuestions, } from "../../chat/service/vn-questions";
 import type { DB, } from "../../db/schema";
+import { ErrorResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { serviceErrorToResponse, } from "../messages/helpers";
 import { statusFor, } from "./branch-shared";
@@ -95,17 +96,47 @@ export function vnQuestionRoutes(opts: HandlerOpts, prefix = "/api",) {
       .get(
         `${prefix}/chats/:id/vn-questions`,
         handleListVnQuestions(database,),
-        { params: tChatIdParams, },
+        {
+          params: tChatIdParams,
+          response: {
+            200: t.Object({ questions: t.Array(t.Unknown(),), },),
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },
       )
       .post(
         `${prefix}/chats/:id/vn-questions/:questionId/answer`,
         handleAnswerVnQuestion(database,),
-        { params: tAnswerParams, body: AnswerBodySchema, },
+        {
+          params: tAnswerParams,
+          body: AnswerBodySchema,
+          response: {
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },
       )
       .post(
         `${prefix}/chats/:id/vn-questions/:questionId/dismiss`,
         handleDismissVnQuestion(database,),
-        { params: tAnswerParams, },
+        {
+          params: tAnswerParams,
+          response: {
+            200: t.Object({ dismissed: t.String(), },),
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },
       )
   );
 }

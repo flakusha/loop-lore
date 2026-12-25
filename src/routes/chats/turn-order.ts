@@ -16,6 +16,7 @@
  */
 import { Elysia, t, } from "elysia";
 import { checkChatAccess, resolveGroupTurnOrder, } from "../../chat/service";
+import { ErrorResponse, } from "../../validation/schemas";
 import { jsonResponse, notFoundResponse as notFound, requireUserId, } from "../http-utils";
 import type { HandlerOpts, } from "./types";
 
@@ -44,7 +45,10 @@ export function turnOrderRoutes(opts: HandlerOpts, prefix = "/api",) {
           const turnOrder = await resolveGroupTurnOrder(database, id,);
           return jsonResponse({ turnOrder, },);
         },
-        { params: t.Object({ id: t.String({ minLength: 1, },), },), },
+        {
+          params: t.Object({ id: t.String({ minLength: 1, },), },),
+          response: { 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
+        },
       )
   );
 }
