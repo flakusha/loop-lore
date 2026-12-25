@@ -3,7 +3,7 @@
 
 import { Elysia, t, } from "elysia";
 import { can, } from "../../users/permissions";
-import { ErrorResponse, SuccessResponse, WorldCreateBody, WorldUpdateBody, } from "../../validation/schemas";
+import { ErrorResponse, WorldCreateBody, WorldUpdateBody, } from "../../validation/schemas";
 import { buildWorldBundle, } from "../export-shared";
 import { prettyJson, } from "../export-shared/helpers";
 import {
@@ -165,7 +165,7 @@ export function worldRoutes(opts: HandleOpts, prefix = "/api",) {
         body: WorldUpdateBody,
         ...routeSpec({
           response: {
-            200: SuccessResponse,
+            200: t.Object({ ok: t.Boolean(), },),
             400: ErrorResponse,
             403: ErrorResponse,
             422: ErrorResponse,
@@ -200,7 +200,11 @@ export function worldRoutes(opts: HandleOpts, prefix = "/api",) {
       },
       routeSpec({
         response: {
-          200: SuccessResponse,
+          200: t.Object({
+            ok: t.Boolean(),
+            locations_initialized: t.Number(),
+            npcs_initialized: t.Number(),
+          },),
           403: ErrorResponse,
         },
         summary: "Initialize world states",

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, } from "../../validation/schemas";
 import { extractAuth, routeSpec, } from "../http-utils";
 import {
   handleCreateLocation,
@@ -113,7 +113,7 @@ export function locationRoutes(opts: HandleOpts, prefix = "/api",) {
       },
       {
         ...routeSpec({
-          response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, },
+          response: { 200: t.Object({ ok: t.Boolean(), },), 400: ErrorResponse, 403: ErrorResponse, },
           summary: "Update location",
           description: "Update a location's properties.",
           tags: ["Worlds",],
@@ -136,7 +136,12 @@ export function locationRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         body: t.Object({ newParentId: t.Union([t.String(), t.Null(),],), },),
         ...routeSpec({
-          response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
+          response: {
+            200: t.Object({ ok: t.Boolean(), },),
+            400: ErrorResponse,
+            403: ErrorResponse,
+            422: ErrorResponse,
+          },
           summary: "Move location",
           description:
             "Move a location (and its subtree) under a new parent. Rejects self-parents, cycles and cross-world parents with 400.",
