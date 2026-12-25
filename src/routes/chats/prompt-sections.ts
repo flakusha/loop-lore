@@ -7,7 +7,12 @@ import {
   PromptSectionActorNotFoundError,
 } from "../../assistant/prompt-section-metrics";
 import { checkChatAccess, } from "../../chat/service";
-import { ChatIdParams, PromptSectionsQuery, } from "../../validation/schemas";
+import {
+  ChatIdParams,
+  ErrorResponse,
+  PromptSectionsQuery,
+  SuccessResponse,
+} from "../../validation/schemas";
 import {
   HttpStatus,
   jsonError,
@@ -77,6 +82,13 @@ export function promptSectionsRoutes(opts: HandlerOpts, prefix = "/api",) {
       {
         params: ChatIdParams,
         query: PromptSectionsQuery,
+        response: {
+          200: SuccessResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+        },
         detail: { summary: "Preview prompt section token metrics", tags: ["Chats",], },
       },
     );

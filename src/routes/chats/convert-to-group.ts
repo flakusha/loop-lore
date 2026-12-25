@@ -3,7 +3,7 @@
 
 import { Elysia, } from "elysia";
 import { convertChatToGroup, } from "../../chat/service";
-import { ChatIdParams, } from "../../validation/schemas";
+import { ChatIdParams, ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import {
   HttpStatus,
   type HttpStatusCode,
@@ -49,7 +49,18 @@ export function convertToGroupRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse({ ok: true, chatId: result.chatId, addedParticipantIds: result.addedParticipantIds, },);
         },
-        { params: ChatIdParams, },
+        {
+          params: ChatIdParams,
+          response: {
+            200: SuccessResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            409: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },
       )
   );
 }

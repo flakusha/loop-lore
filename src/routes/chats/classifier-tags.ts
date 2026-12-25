@@ -21,7 +21,12 @@ import {
   writeActiveTags,
 } from "../../aux-pipeline/class-tag-vocab";
 import { checkChatSettingsAccess, } from "../../chat/service";
-import { ChatIdParams, ClassifierTagsUpdateBody, } from "../../validation/schemas";
+import {
+  ChatIdParams,
+  ClassifierTagsUpdateBody,
+  ErrorResponse,
+  SuccessResponse,
+} from "../../validation/schemas";
 import {
   badRequestResponse,
   forbiddenResponse,
@@ -59,7 +64,15 @@ export function classifierTagRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         return jsonResponse({ vocabulary, active, },);
       },
-      { params: ChatIdParams, },
+      {
+        params: ChatIdParams,
+        response: {
+          200: SuccessResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          422: ErrorResponse,
+        },
+      },
     )
     .put(
       `${prefix}/chats/:id/classifier-tags`,
@@ -87,6 +100,16 @@ export function classifierTagRoutes(opts: HandlerOpts, prefix = "/api",) {
         await writeActiveTags(database, chatId, active,);
         return jsonResponse({ ok: true, active, },);
       },
-      { body: ClassifierTagsUpdateBody, params: ChatIdParams, },
+      {
+        body: ClassifierTagsUpdateBody,
+        params: ChatIdParams,
+        response: {
+          200: SuccessResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          422: ErrorResponse,
+        },
+      },
     );
 }
