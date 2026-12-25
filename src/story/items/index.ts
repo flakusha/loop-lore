@@ -15,10 +15,10 @@ import type { Kysely, Transaction, } from "kysely";
 import type { ItemCategory, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import {
+  approveDefinition as approveDefinitionDispatch,
   createDefinition as createDefinitionDispatch,
   getDefinition as getDefinitionDispatch,
   listDefinitions as listDefinitionsDispatch,
-  approveDefinition as approveDefinitionDispatch,
   listPendingDefinitions as listPendingDefinitionsDispatch,
 } from "./definitions";
 import { generateAndPersistItems as generateItemsDispatch, } from "./generate";
@@ -47,7 +47,6 @@ import type {
   ItemState,
   TransferResult,
 } from "./types";
-
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors

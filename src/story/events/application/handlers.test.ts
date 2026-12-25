@@ -57,6 +57,7 @@ beforeAll(async () => {
     "weapon",
     { id: itemId, approved_at: new Date().toISOString(), } as never,
   );
+
   items = new ItemsService(db,);
 },);
 
@@ -155,6 +156,7 @@ describe("applyItemTransfer", () => {
       "weapon",
       { id: dupId, approved_at: new Date().toISOString(), } as never,
     );
+
     await expect(
       applyItemTransfer(db, items, worldId, transferEvent({ itemName: "Iron Sw", },),),
     ).resolves.toBeUndefined();
@@ -180,6 +182,7 @@ describe("applyItemTransfer — pending definitions", () => {
       .where("item_id", "=", pendingId,)
       .where("owner_actor_id", "=", actorB,)
       .execute();
+
     expect(dest.length,).toBe(0,);
   });
 
@@ -187,6 +190,7 @@ describe("applyItemTransfer — pending definitions", () => {
     const approvedId = await insertItems(db, worldId, "Tempered Blade", "weapon", {
       approved_at: new Date().toISOString(),
     },);
+
     const wId = uid();
     await insertWorldItems(db, worldId, approvedId, { id: wId, owner_actor_id: actorA, quantity: 2, } as never,);
 
@@ -204,6 +208,7 @@ describe("applyItemTransfer — pending definitions", () => {
       .where("item_id", "=", approvedId,)
       .where("owner_actor_id", "=", actorB,)
       .executeTakeFirst();
+
     expect(dest?.quantity,).toBe(2,);
   });
 });

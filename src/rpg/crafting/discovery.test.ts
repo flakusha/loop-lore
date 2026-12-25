@@ -75,6 +75,7 @@ async function seed(
     "consumable",
     { id: materialItemId, approved_at: new Date().toISOString(), } as never,
   );
+
   await insertItems(
     db,
     worldId,

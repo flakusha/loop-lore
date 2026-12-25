@@ -43,6 +43,7 @@ describe("073_actor_items_item_link", () => {
       const indexes = sqlite.query(
         "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='actor_items'",
       ).all() as { name: string }[];
+
       expect(indexes.map((i,) => i.name),).toContain("idx_actor_items_item_id",);
 
       const worldsCols = (await sql<{ name: string }>`SELECT name FROM pragma_table_info('worlds')`.execute(db,)).rows;
@@ -79,6 +80,7 @@ describe("073_actor_items_item_link", () => {
       const itemCols = (await sql<{ name: string }>`SELECT name FROM pragma_table_info('actor_items')`.execute(db,))
         .rows
         .map((c,) => c.name);
+
       expect(itemCols,).not.toContain("item_id",);
       await migration.up(db as unknown as Kysely<unknown>,);
 
@@ -86,6 +88,7 @@ describe("073_actor_items_item_link", () => {
         .selectFrom("actor_items",)
         .select(["name", "item_id",],)
         .execute();
+
       const byName = new Map(linked.map((r,) => [r.name, r.item_id,]),);
       expect(byName.get("Iron Sword",),).toBe(uniqueItem,);
       expect(byName.get("Mushroom",),).toBeNull();
@@ -95,6 +98,7 @@ describe("073_actor_items_item_link", () => {
       const tables = sqlite.query(
         "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'actor_items%'",
       ).all() as { name: string }[];
+
       expect(tables.map((t,) => t.name).sort(),).toEqual(["actor_items",],);
     } finally {
       await db.destroy();

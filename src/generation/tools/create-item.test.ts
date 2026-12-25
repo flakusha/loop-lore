@@ -15,7 +15,7 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertChats, insertUsers, insertWorlds, } from "../../test-utils/insert-helpers";
-import { itemCreationTool, } from "./create-item";
+import { itemCreationTool, previewItemCreation, } from "./create-item";
 
 describe("create_item tool", () => {
   let db: Kysely<DB>;
@@ -53,6 +53,12 @@ describe("create_item tool", () => {
   afterEach(async () => {
     await db?.destroy();
   },);
+
+  test("previewItemCreation confirms only on explicit confirmed:true", async () => {
+    expect(await previewItemCreation({ confirmed: true, },),).toEqual({ confirmed: true, },);
+    expect(await previewItemCreation({},),).toEqual({ confirmed: false, },);
+    expect(await previewItemCreation({ confirmed: "yes", },),).toEqual({ confirmed: false, },);
+  });
 
   test("creates an item in the chat's world with defaults", async () => {
     await insertChats(db, "World chat", userId, { id: "chat-1", world_id: "world-a", } as never,);

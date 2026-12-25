@@ -65,8 +65,20 @@ describe("crafting attempt lifecycle", () => {
     await insertActors(db, "Crafter", { id: actorId, user_id: userId, } as never,);
     materialItemId = uid();
     outputItemId = uid();
-    await insertItems(db, worldId, "Ore", "consumable", { id: materialItemId, } as never,);
-    await insertItems(db, worldId, "Ingot", "material", { id: outputItemId, } as never,);
+    await insertItems(
+      db,
+      worldId,
+      "Ore",
+      "consumable",
+      { id: materialItemId, approved_at: new Date().toISOString(), } as never,
+    );
+    await insertItems(
+      db,
+      worldId,
+      "Ingot",
+      "material",
+      { id: outputItemId, approved_at: new Date().toISOString(), } as never,
+    );
 
     recipeId = uid();
     const now = new Date().toISOString();

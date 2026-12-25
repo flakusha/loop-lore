@@ -9,11 +9,13 @@ import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
+import { approveDefinition, listPendingDefinitions, } from "../../story/items/definitions";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertItems, insertUsers, insertWorlds, } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
 import { storyItemDefinitionsRoutes, } from "./definitions";
 import { storyItemInstanceRoutes, } from "./instances";
+import { handleApproveDefinition, handlePendingDefinitions, } from "./review";
 
 const BASE = "http://localhost";
 
@@ -117,5 +119,26 @@ describe("item definition review surface (074)", () => {
     );
 
     expect(live.status,).toBe(201,);
+  });
+
+  test("direct handlers + service fns: list pending, approve stamps approved_at", async () => {
+    const freshPendingId = await insertItems(db, worldId, "Direct Pending", "misc",);
+
+    const pending = await listPendingDefinitions({ db, }, worldId,);
+    expect(pending.map((row,) => row.id),).toContain(freshPendingId,);
+
+    const listRes = await handlePendingDefinitions(db, worldId, ownerId, "user",);
+    expect(listRes.status,).toBe(200,);
+
+    const approvedId = await approveDefinition({ db, }, worldId, freshPendingId,);
+    expect(approvedId,).toBe(freshPendingId,);
+
+    const row = await db.selectFrom("items",).select("approved_at",).where("id", "=", freshPendingId,)
+      .executeTakeFirst();
+    expect(row?.approved_at,).not.toBeNull();
+
+    const approveRes = await handleApproveDefinition(db, worldId, freshPendingId, ownerId, "user",);
+    expect(approveRes.status,).toBe(200,);
+    expect(await approveRes.json(),).toMatchObject({ ok: true, id: freshPendingId, },);
   });
 });

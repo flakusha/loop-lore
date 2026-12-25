@@ -219,6 +219,7 @@ describe("loadKnownEntities / isKnownEntity", () => {
     // allowedNames is checked against the lowercased name only.
     expect(isKnownEntity("EPHEMERAL-NPC", known, [], [], new Set(["ephemeral-npc",],),),).toBe(true,);
   });
+
   test("a pending (unapproved) definition is not offered as a known entity", async () => {
     const ownerId = await insertUsers(db, "owner-pendingguard", "Pendingguard",);
     const wid = await insertWorlds(db, ownerId, "Pendingguard",);

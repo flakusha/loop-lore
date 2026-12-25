@@ -87,6 +87,7 @@ async function seed(opts: SeedOpts = {},): Promise<Seed> {
     "consumable",
     { id: materialItemId, approved_at: new Date().toISOString(), } as never,
   );
+
   await insertItems(
     db,
     worldId,
@@ -94,6 +95,7 @@ async function seed(opts: SeedOpts = {},): Promise<Seed> {
     "material",
     { id: outputItemId, approved_at: new Date().toISOString(), } as never,
   );
+
   const recipeId = uid();
   const now = new Date().toISOString();
   await db.insertInto("crafting_recipes",).values({
@@ -675,6 +677,7 @@ test("a pending material definition cannot be consumed as a crafting material", 
     created_at: now,
     updated_at: now,
   },).execute();
+
   await s.db.insertInto("crafting_recipe_materials",).values({
     id: uid(),
     recipe_id: pendingRecipeId,
@@ -693,9 +696,11 @@ test("a pending material definition cannot be consumed as a crafting material", 
   await expect(
     withRandom(0, () => svc.attemptCraft({ actorId: s.actorId, worldId: s.worldId, recipeId: pendingRecipeId, },),),
   ).rejects.toThrow(/Item not found/,);
+
   // The approved recipe still crafts with the same stock.
   await expect(
     withRandom(0, () => svc.attemptCraft({ actorId: s.actorId, worldId: s.worldId, recipeId: s.recipeId, },),),
   ).resolves.toBeDefined();
+
   await s.db.destroy();
 });

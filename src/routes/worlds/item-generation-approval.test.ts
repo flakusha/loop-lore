@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
+import { ItemGenerationApproval, } from "../../db/enums-story/world";
 import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertUsers, insertWorlds, } from "../../test-utils/insert-helpers";
@@ -47,6 +48,12 @@ describe("world itemGenerationApproval setting", () => {
   afterAll(async () => {
     await sqlite.close();
   },);
+
+  test("ItemGenerationApproval enum carries exactly the review_queue/auto_approve modes", () => {
+    expect(ItemGenerationApproval.ReviewQueue,).toBe("review_queue",);
+    expect(ItemGenerationApproval.AutoApprove,).toBe("auto_approve",);
+    expect(Object.values(ItemGenerationApproval,),).toHaveLength(2,);
+  });
 
   test("a created world defaults to review_queue", async () => {
     const res = await appWithAuth(db, ownerId, "user",).handle(
