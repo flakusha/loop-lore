@@ -59,6 +59,7 @@ export function keyManagementRoutes({ database, }: { database: Kysely<DB> }, pre
       response: {
         200: SuccessResponse,
         401: ErrorResponse,
+        500: ErrorResponse,
       },
       detail: {
         summary: "List actor encryption keys",
@@ -114,7 +115,10 @@ export function keyManagementRoutes({ database, }: { database: Kysely<DB> }, pre
         body: t.Object({ name: t.String(), },),
         response: {
           200: SuccessResponse,
+          400: ErrorResponse,
           401: ErrorResponse,
+          422: ErrorResponse,
+          500: ErrorResponse,
         },
         detail: {
           summary: "Generate a new named encryption key",
@@ -156,6 +160,7 @@ export function keyManagementRoutes({ database, }: { database: Kysely<DB> }, pre
       response: {
         200: SuccessResponse,
         401: ErrorResponse,
+        500: ErrorResponse,
       },
       detail: {
         summary: "Rotate the primary encryption key",
@@ -207,8 +212,10 @@ export function keyManagementRoutes({ database, }: { database: Kysely<DB> }, pre
         params: t.Object({ id: t.String(), },),
         response: {
           200: SuccessResponse,
+          400: ErrorResponse,
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Revoke an encryption key",

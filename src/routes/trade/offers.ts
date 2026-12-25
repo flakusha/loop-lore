@@ -67,6 +67,7 @@ export function tradeOfferRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
           400: ErrorResponse,
           401: ErrorResponse,
           403: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Create trade offer",
@@ -110,8 +111,10 @@ export function tradeOfferRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
               },),
             ),
           },),
+          400: ErrorResponse,
           401: ErrorResponse,
           403: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "List trade offers",
@@ -149,6 +152,7 @@ export function tradeOfferRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
           400: ErrorResponse,
           401: ErrorResponse,
           403: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Accept trade offer",
@@ -200,6 +204,7 @@ export function tradeOfferRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
           400: ErrorResponse,
           401: ErrorResponse,
           403: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Counter trade offer",
@@ -237,6 +242,7 @@ export function tradeOfferRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
           400: ErrorResponse,
           401: ErrorResponse,
           403: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Cancel trade offer",

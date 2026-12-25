@@ -120,6 +120,7 @@ export function messageReactionsRoutes(opts: HandlerOpts, prefix = "/api",) {
             200: t.Array(t.Object({ emoji: t.String(), count: t.Number(), userReacted: t.Boolean(), },),),
             401: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Get grouped reactions for a message",
@@ -206,8 +207,10 @@ export function messageReactionsRoutes(opts: HandlerOpts, prefix = "/api",) {
           body: t.Object({ emoji: t.String(), },),
           response: {
             200: SuccessResponse,
+            400: ErrorResponse,
             401: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Toggle a reaction on a message",
@@ -243,6 +246,7 @@ export function messageReactionsRoutes(opts: HandlerOpts, prefix = "/api",) {
             200: SuccessResponse,
             401: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Remove all user reactions from a message",

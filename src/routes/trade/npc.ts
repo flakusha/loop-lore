@@ -66,6 +66,7 @@ export function npcTradeRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
           401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Buy from NPC",
@@ -118,6 +119,7 @@ export function npcTradeRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
           401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Sell to NPC",

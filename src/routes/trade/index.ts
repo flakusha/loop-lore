@@ -99,6 +99,8 @@ export function tradeRoutes({ database, }: { database: Db }, prefix = "/api",) {
           401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
+          500: ErrorResponse,
         },
         detail: {
           summary: "Actor currency balance",
@@ -149,6 +151,8 @@ export function tradeRoutes({ database, }: { database: Db }, prefix = "/api",) {
           401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
+          500: ErrorResponse,
         },
         detail: {
           summary: "Execute trade",
