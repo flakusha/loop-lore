@@ -16,6 +16,7 @@ import {
   getActiveBattle,
   performHeal,
 } from "../../rpg/service/battles";
+import { parseIntOr, } from "../../utils/parse-number";
 import { findCombatant, formatBattle, formatRosterNames, } from "./battle-utils";
 import { type CommandResult, registerCommand, } from "./registry";
 
@@ -103,6 +104,6 @@ registerCommand("heal", async (args, ctx,): Promise<CommandResult> => {
  */
 function parseNonNegativeInt(raw: string | undefined,): number | null {
   if (!raw) { return null; }
-  const n = Number.parseInt(raw, 10,);
-  return Number.isFinite(n,) && n >= 0 ? n : null;
+  const n = parseIntOr(raw, -1,);
+  return n >= 0 ? n : null;
 }

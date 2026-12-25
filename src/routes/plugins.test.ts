@@ -1,6 +1,7 @@
 /**
  * Tests for routes/plugins.ts — Plugin Management Routes
  */
+import type { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
@@ -113,6 +114,38 @@ describe("POST /api/plugins/:name/enable", () => {
     expect(registry.isEnabled("disable-me",),).toBe(true,);
   });
 
+  test("enabling a same-name community plugin leaves a disabled core row alone", async () => {
+    const name = "cross-origin-enable";
+    await db
+      .insertInto("plugin_state",)
+      .values({ name, origin: "core", status: "disabled", },)
+      .execute();
+
+    registry.register({
+      manifest: { name, version: "1.0", description: "", author: "test", },
+      origin: "community",
+      directory: "/tmp",
+    },);
+
+    registry.setEnabled(name, false,);
+
+    const app = createPluginApp(db, "admin",);
+    const res = await app.handle(
+      new Request(`http://localhost/api/plugins/${name}/enable`, { method: "POST", },),
+    );
+
+    expect(res.status,).toBe(200,);
+    const rows = await db
+      .selectFrom("plugin_state",)
+      .select(["origin", "status",],)
+      .where("name", "=", name,)
+      .execute();
+
+    expect(rows,).toHaveLength(2,);
+    expect(rows.find((r,) => r.origin === "core")?.status,).toBe("disabled",);
+    expect(rows.find((r,) => r.origin === "community")?.status,).toBe("active",);
+  });
+
   test("returns 400 for already enabled plugin", async () => {
     const app = createPluginApp(db, "admin",);
     const res = await app.handle(
@@ -189,6 +222,7 @@ describe("POST /api/plugins/:name/enable — deferred onLoad", () => {
             method: "GET",
             path: "/deferred/dynamic",
             handler: async () => new Response("dynamic",),
+            requiresAuth: false,
           },);
         },
       },
@@ -346,6 +380,28 @@ describe("plugin config routes (FEAT-051)", () => {
     },);
 
     registry.setEnabled("cfg-plugin", true,);
+
+    registry.register({
+      manifest: {
+        name: "cfg-default-plugin",
+        version: "1.0",
+        description: "",
+        author: "test",
+        config: { endpoint: "https://default.example", apiKey: "manifest-secret", },
+        configSchema: {
+          type: "object",
+          properties: {
+            endpoint: { type: "string", },
+            apiKey: { type: "string", writeOnly: true, },
+          },
+          required: ["endpoint", "apiKey",],
+        },
+      },
+      origin: "core",
+      directory: "/tmp",
+    },);
+
+    registry.setEnabled("cfg-default-plugin", true,);
   },);
 
   afterAll(async () => {
@@ -429,6 +485,33 @@ describe("plugin config routes (FEAT-051)", () => {
     expect(get.status,).toBe(200,);
     const body = (await get.json()) as { config: Record<string, unknown> };
     expect(body.config,).toEqual({ token: "s3cret", },);
+  });
+
+  test("GET exposes default presence without values and PUT may omit required defaults", async () => {
+    const app = createPluginApp(db, "admin",);
+    const get = await app.handle(
+      new Request("http://localhost/api/plugins/cfg-default-plugin/config",),
+    );
+
+    expect(get.status,).toBe(200,);
+    const body = (await get.json()) as { config: Record<string, unknown>; form: unknown[] };
+    expect(body.form,).toEqual([
+      { key: "endpoint", type: "string", required: true, writeOnly: false, hasDefault: true, },
+      { key: "apiKey", type: "string", required: true, writeOnly: true, hasDefault: true, },
+    ],);
+
+    expect(JSON.stringify(body.form,),).not.toContain("default.example",);
+    expect(JSON.stringify(body.form,),).not.toContain("manifest-secret",);
+
+    const put = await app.handle(
+      new Request("http://localhost/api/plugins/cfg-default-plugin/config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: jsonStringifyOr({},),
+      },),
+    );
+
+    expect(put.status,).toBe(200,);
   });
 });
 
@@ -867,5 +950,108 @@ describe("plugin lifecycle routes — discover / install / uninstall", () => {
     );
 
     expect(refused.status,).toBe(400,);
+  });
+});
+
+describe("plugin state persistence failures", () => {
+  let db: Kysely<DB>;
+  let sqlite: Database;
+
+  beforeAll(async () => {
+    ({ db, sqlite, } = await createTestDb());
+  },);
+
+  afterAll(async () => {
+    registry.unregisterAll();
+    await db.destroy();
+  },);
+
+  test("enable returns 500 and restores the disabled state when the state write fails", async () => {
+    registry.register({
+      manifest: { name: "persist-enable", version: "1.0", description: "", author: "test", },
+      origin: "core",
+      directory: "/tmp",
+    },);
+
+    registry.setEnabled("persist-enable", false,);
+
+    sqlite.run(
+      "CREATE TRIGGER lane_b_state_insert_down BEFORE INSERT ON plugin_state BEGIN SELECT RAISE(ABORT, 'state down'); END;",
+    );
+
+    try {
+      const app = createPluginApp(db, "admin",);
+      const res = await app.handle(
+        new Request("http://localhost/api/plugins/persist-enable/enable", { method: "POST", },),
+      );
+
+      expect(res.status,).toBe(500,);
+      expect(registry.isEnabled("persist-enable",),).toBe(false,);
+    } finally {
+      sqlite.run("DROP TRIGGER lane_b_state_insert_down;",);
+    }
+  });
+
+  test("disable returns 500 and restores the enabled state when the state write fails", async () => {
+    registry.register({
+      manifest: { name: "persist-disable", version: "1.0", description: "", author: "test", },
+      origin: "core",
+      directory: "/tmp",
+    },);
+
+    registry.setEnabled("persist-disable", true,);
+
+    sqlite.run(
+      "CREATE TRIGGER lane_b_state_insert_down BEFORE INSERT ON plugin_state BEGIN SELECT RAISE(ABORT, 'state down'); END;",
+    );
+
+    try {
+      const app = createPluginApp(db, "admin",);
+      const res = await app.handle(
+        new Request("http://localhost/api/plugins/persist-disable/disable", { method: "POST", },),
+      );
+
+      expect(res.status,).toBe(500,);
+      expect(registry.isEnabled("persist-disable",),).toBe(true,);
+    } finally {
+      sqlite.run("DROP TRIGGER lane_b_state_insert_down;",);
+    }
+  });
+
+  test("uninstall returns 500 and keeps the plugin and its approval row when the delete fails", async () => {
+    registry.register({
+      manifest: { name: "persist-uninstall", version: "1.0", description: "", author: "test", },
+      origin: "community",
+      directory: "/tmp",
+    },);
+
+    registry.setEnabled("persist-uninstall", false,);
+    await db
+      .insertInto("plugin_state",)
+      .values({ name: "persist-uninstall", origin: "community", status: "disabled", },)
+      .execute();
+
+    sqlite.run(
+      "CREATE TRIGGER lane_b_state_delete_down BEFORE DELETE ON plugin_state BEGIN SELECT RAISE(ABORT, 'state down'); END;",
+    );
+
+    try {
+      const app = createPluginApp(db, "admin",);
+      const res = await app.handle(
+        new Request("http://localhost/api/plugins/persist-uninstall", { method: "DELETE", },),
+      );
+
+      expect(res.status,).toBe(500,);
+      expect(registry.getPlugin("persist-uninstall",),).toBeDefined();
+      const row = await db
+        .selectFrom("plugin_state",)
+        .select("status",)
+        .where("name", "=", "persist-uninstall",)
+        .executeTakeFirst();
+
+      expect(row?.status,).toBe("disabled",);
+    } finally {
+      sqlite.run("DROP TRIGGER lane_b_state_delete_down;",);
+    }
   });
 });

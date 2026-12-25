@@ -13,6 +13,7 @@ import type { InternalHandle, } from "./internal-handle";
  */
 export class RunningHandles {
   readonly #byProvider = new Map<string, Set<InternalHandle<unknown>>>();
+  readonly #drainWaiters = new Map<string, Array<() => void>>();
 
   /**
    * @param {string} provider
@@ -35,7 +36,26 @@ export class RunningHandles {
    * @returns {void}
    */
   untrack(provider: string, handle: InternalHandle<unknown>,): void {
-    this.#byProvider.get(provider,)?.delete(handle,);
+    const set = this.#byProvider.get(provider,);
+    if (!set) { return; }
+    set.delete(handle,);
+    if (set.size > 0) { return; }
+    const waiters = this.#drainWaiters.get(provider,);
+    if (waiters) {
+      this.#drainWaiters.delete(provider,);
+      for (const resolve of waiters) { resolve(); }
+    }
+  }
+
+  /** Resolves once no handles remain tracked for `provider`. */
+  drain(provider: string,): Promise<void> {
+    const set = this.#byProvider.get(provider,);
+    if (!set || set.size === 0) { return Promise.resolve(); }
+    const { promise, resolve, } = Promise.withResolvers<void>();
+    const waiters = this.#drainWaiters.get(provider,) ?? [];
+    waiters.push(resolve,);
+    this.#drainWaiters.set(provider, waiters,);
+    return promise;
   }
 
   /** Cancel every dispatched handle of `provider`; returns the handles hit. */

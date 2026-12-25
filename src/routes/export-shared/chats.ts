@@ -1,9 +1,37 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import type { Kysely, } from "kysely";
+import type { DB, } from "../../db/schema";
 import { resolveMessageContentForRender, } from "../messages/render-message-content";
 import { addChecksum, prettyJson, } from "./helpers";
 import type { ExportContext, } from "./types";
+
+/**
+ * Base query for one chat's exportable message rows (no status/visibility
+ * filter; callers add their own).
+ * @param database
+ * @param chatId
+ */
+export function exportMessageRowsQuery(database: Kysely<DB>, chatId: string,) {
+  return database
+    .selectFrom("messages",)
+    .innerJoin("actors", "actors.id", "messages.actor_id",)
+    .select([
+      "messages.id",
+      "messages.chat_id",
+      "messages.content",
+      "messages.content_encoding",
+      "messages.key_id",
+      "messages.role",
+      "messages.created_at",
+      "messages.model_id",
+      "messages.token_count_total",
+      "messages.attachments",
+      "actors.display_name",
+    ],)
+    .where("messages.chat_id", "=", chatId,);
+}
 
 /**
  * Export the user's chats (optionally filtered by chat ids) into
@@ -25,20 +53,7 @@ export async function exportChatsToZip(ctx: ExportContext,): Promise<void> {
   const chatsFolder = ctx.zip.folder("chats",);
 
   for (const chat of chats) {
-    const rows = await ctx.database
-      .selectFrom("messages",)
-      .innerJoin("actors", "actors.id", "messages.actor_id",)
-      .select([
-        "messages.id",
-        "messages.chat_id",
-        "messages.content",
-        "messages.content_encoding",
-        "messages.key_id",
-        "messages.role",
-        "messages.created_at",
-        "actors.display_name",
-      ],)
-      .where("messages.chat_id", "=", chat.id,)
+    const rows = await exportMessageRowsQuery(ctx.database, chat.id,)
       .orderBy("messages.created_at", "asc",)
       .execute();
 

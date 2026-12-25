@@ -22,6 +22,8 @@ export interface ChatMoodState {
   _emotionAvatarsByActor: Record<string, { emotion: string; avatarId: string; assetId: string }[]>;
   /** Per-author base portraits for group chats, keyed by actor id. */
   _actorBaseAvatars: Record<string, string>;
+  /** CSS object-position per asset id ("" = no explicit focal row). */
+  _avatarFocalStyles: Record<string, string>;
   _currentEmotionAvatar: string | null;
   _emotionGenRunning: boolean;
   _emotionGenStatus: string | null;
@@ -39,6 +41,17 @@ export interface ChatMoodState {
     emotion?: string | null;
     avatar_asset_id?: string | null;
     /** Author actor id (messages.actor_id) — selects the per-actor map. */
+    actor_id?: string | null;
+  },): string | null;
+  /**
+   * CSS object-position for a message avatar, or null when the asset has no
+   * explicit chat_bubble focal row (browser default centering).
+   * @param msg - The message being rendered.
+   */
+  avatarFocalStyle(msg: {
+    role?: string;
+    emotion?: string | null;
+    avatar_asset_id?: string | null;
     actor_id?: string | null;
   },): string | null;
   selectEmotionAvatar(emotion: string,): string | null;

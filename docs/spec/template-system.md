@@ -9,7 +9,7 @@ Status: Largely implemented (FEAT-065). Config-driven override layer shipped via
 
 ## Implemented
 
-- Unified DB table `prompt_templates` — owner-scoped rows, `modality` CHECK (`llm|image|video|audio`), JSON `payload` column carrying the per-modality shape, `chats.prompt_template_id` FK (`src/db/migrations/001_init.ts`, `src/db/schema-core.ts`). Note: the spec's `template_variables` side table was NOT built — variables live in the payload JSON.
+- Unified DB table `prompt_templates` — owner-scoped rows, `modality` CHECK (`llm|image|video|audio`), JSON `payload` column carrying the per-modality shape, `chats.prompt_template_id` FK (`src/db/migrations/001_core.ts`, `src/db/schema-core.ts`). Note: the spec's `template_variables` side table was NOT built — variables live in the payload JSON.
 - Service — `src/generation/template-service/` (crud / resolve / apply) + `src/generation/template-types.ts` (per-modality payload contract).
 - Routes — `src/routes/templates/` (CRUD, apply, transfer) plus admin custom profiles stored under `system_config` key `prompt_templates` (`src/routes/admin-templates/`).
 - LLM wiring — `src/assistant/prompt/template-render.ts` (`assembleWithTemplate`); image wiring — `src/generation/image-gen-route.ts` (`getOwnedTemplate`); model→template matching for image profiles in `src/generation/prompt-templates/` (`resolution.ts`, `profiles.ts`).

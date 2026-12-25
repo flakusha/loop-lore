@@ -30,10 +30,8 @@ export type EntityDb = Kysely<Record<string, EntityRow>>;
  * @returns The database seen through the config-driven entity table boundary.
  */
 export function entityDb(database: Db,): EntityDb {
-  // The one cast for config-driven tables: the entity table name comes from
-  // config, so it is not part of the static schema and Kysely needs the
-  // widened table map to resolve it at runtime.
-  return database as unknown as EntityDb;
+  // Config-driven table name is not in the static schema, so widen the table map.
+  return database as EntityDb;
 }
 
 /** Auth fields the app-level derive attaches to the request context. */

@@ -12,12 +12,9 @@ import type { Kysely, } from "kysely";
 import { approve, getPendingReviews, reject, submitForReview, } from "../../characters/service/approval";
 import type { DB, } from "../../db";
 import { can, } from "../../users/permissions";
-import { Id, ReviewDecisionBody, } from "../../validation/schemas";
+import { ErrorResponse, Id, ReviewDecisionBody, SuccessResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
-
-interface HandlerOpts {
-  database: Kysely<DB>;
-}
+import { type HandlerOpts, requestAuth, } from "../http-utils/handler-context";
 
 /** A decision service call: both `approve` and `reject` take the
  * same arguments and return the same Result shape.
@@ -36,11 +33,11 @@ type ReviewDecisionFn = (opts: {
  * @param ctx the Elysia request context
  * @returns the caller id, or the refusal response to return as-is
  */
-function requireCharacterReviewer(ctx: any,): string | Response {
-  const userId = requireUserId(ctx,);
+function requireCharacterReviewer(ctx: unknown,): string | Response {
+  const auth = requestAuth(ctx,);
+  const userId = requireUserId(auth,);
   if (typeof userId !== "string") { return userId; }
-  const userRole = ctx.userRole as string | null;
-  if (!can(userRole, "admin.character",)) {
+  if (!can(auth.userRole, "admin.character",)) {
     return jsonError({ message: "Forbidden", status: HttpStatus.Forbidden, },);
   }
 
@@ -57,7 +54,7 @@ function requireCharacterReviewer(ctx: any,): string | Response {
  * @param reviewState the state to echo on success
  */
 async function reviewDecision(
-  ctx: any,
+  ctx: { params: { id: string }; body?: { reason?: string } },
   database: Kysely<DB>,
   decide: ReviewDecisionFn,
   reviewState: string,
@@ -65,8 +62,8 @@ async function reviewDecision(
   const userId = requireCharacterReviewer(ctx,);
   if (userId instanceof Response) { return userId; }
 
-  const actorId = ctx.params.id as string;
-  const body = ctx.body as { reason?: string };
+  const actorId = ctx.params.id;
+  const body = ctx.body;
   const result = await decide({ database, actorId, adminId: userId, reason: body?.reason, },);
 
   if (!result.ok) {
@@ -87,11 +84,12 @@ export function approvalRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "characters-approval", },)
     .post(
       `${prefix}/characters/:id/submit-for-review`,
-      async (ctx: any,) => {
-        const userId = requireUserId(ctx,);
+      async (ctx,) => {
+        const auth = requestAuth(ctx,);
+        const userId = requireUserId(auth,);
         if (typeof userId !== "string") { return userId; }
 
-        const actorId = ctx.params.id as string;
+        const actorId = ctx.params.id;
         const result = await submitForReview({ database, actorId, userId, },);
 
         if (!result.ok) {
@@ -103,33 +101,50 @@ export function approvalRoutes(opts: HandlerOpts, prefix = "/api",) {
       {
         params: t.Object({ id: Id, },),
         detail: { summary: "Submit character for review", tags: ["Characters", "Approval",], },
+        response: {
+          400: ErrorResponse,
+          401: ErrorResponse,
+          422: ErrorResponse,
+        },
       },
     )
     .post(
       `${prefix}/characters/:id/approve`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         return await reviewDecision(ctx, database, approve, "approved",);
       },
       {
         params: t.Object({ id: Id, },),
         body: ReviewDecisionBody,
         detail: { summary: "Approve character", tags: ["Characters", "Approval",], },
+        response: {
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          422: ErrorResponse,
+        },
       },
     )
     .post(
       `${prefix}/characters/:id/reject`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         return await reviewDecision(ctx, database, reject, "rejected",);
       },
       {
         params: t.Object({ id: Id, },),
         body: ReviewDecisionBody,
         detail: { summary: "Reject character", tags: ["Characters", "Approval",], },
+        response: {
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          422: ErrorResponse,
+        },
       },
     )
     .get(
       `${prefix}/characters/pending-reviews`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const reviewer = requireCharacterReviewer(ctx,);
         if (reviewer instanceof Response) { return reviewer; }
 
@@ -143,6 +158,12 @@ export function approvalRoutes(opts: HandlerOpts, prefix = "/api",) {
       },
       {
         detail: { summary: "List pending character reviews", tags: ["Characters", "Approval",], },
+        response: {
+          200: SuccessResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          500: ErrorResponse,
+        },
       },
     );
 }

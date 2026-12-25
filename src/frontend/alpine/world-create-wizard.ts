@@ -15,6 +15,7 @@
  * labels. There is no weather or clock engine in this build, so nothing
  * simulates them — the review step labels them as author-set.
  */
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
@@ -37,6 +38,8 @@ export interface WizardLocation {
 export interface WizardPrefill {
   name?: unknown;
   description?: unknown;
+  systemPrompt?: unknown;
+  system_prompt?: unknown;
   kind?: unknown;
   style?: unknown;
   visibility?: unknown;
@@ -50,6 +53,7 @@ export interface WorldCreateWizardState {
   step: number;
   name: string;
   description: string;
+  systemPrompt: string;
   kind: string;
   style: string;
   visibility: string;
@@ -117,6 +121,7 @@ export function buildWorldCreateWizard(): WorldCreateWizardState {
     step: 0,
     name: "",
     description: "",
+    systemPrompt: "",
     kind: "rpg",
     style: "fantasy",
     visibility: "private",
@@ -147,6 +152,7 @@ export function buildWorldCreateWizard(): WorldCreateWizardState {
       this.editWorldId = worldId;
       this.name = str(world.name, "",);
       this.description = str(world.description, "",);
+      this.systemPrompt = str(world.systemPrompt ?? world.system_prompt, "",);
       const kind = str(world.kind, "rpg",);
       this.kind = kind === "chat" ? "chat" : "rpg";
       this.style = str(world.style, "fantasy",);
@@ -213,6 +219,7 @@ export function buildWorldCreateWizard(): WorldCreateWizardState {
           body: jsonBody({
             name: this.name.trim(),
             description: this.description,
+            ...(this.systemPrompt.trim() ? { systemPrompt: this.systemPrompt.trim(), } : {}),
             kind: this.kind,
             visibility: this.visibility,
             rpgEnabled: this.kind === "rpg" && this.rpgEnabled,
@@ -221,9 +228,14 @@ export function buildWorldCreateWizard(): WorldCreateWizardState {
           },),
         },);
 
-        const worldId = res.ok ? readString(await res.json(), "id",) : null;
+        const body = res.ok ? await safeResponseJson(res,) : null;
+        if (res.ok && body === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
+        const worldId = readString(body, "id",);
         if (worldId === null) {
-          this.error = readString(await res.json().catch(() => null), "error",) ?? t("worlds.wizardFailed",);
+          this.error = readString(await safeResponseJson(res,), "error",) ?? t("worlds.wizardFailed",);
           return;
         }
 
@@ -273,6 +285,7 @@ export function buildWorldCreateWizard(): WorldCreateWizardState {
           body: jsonBody({
             name: this.name.trim(),
             description: this.description,
+            ...(this.systemPrompt.trim() ? { systemPrompt: this.systemPrompt.trim(), } : {}),
             kind: this.kind,
             visibility: this.visibility,
             rpgEnabled: this.kind === "rpg" && this.rpgEnabled,
@@ -282,7 +295,7 @@ export function buildWorldCreateWizard(): WorldCreateWizardState {
         },);
 
         if (!res.ok) {
-          this.error = readString(await res.json().catch(() => null), "error",) ?? t("worlds.wizardFailed",);
+          this.error = readString(await safeResponseJson(res,), "error",) ?? t("worlds.wizardFailed",);
         }
       } catch (error) {
         log.warn("wizard world save failed", { error: String(error,), },);

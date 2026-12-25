@@ -16,12 +16,13 @@
 import { Elysia, t, } from "elysia";
 import { ChatIdParams, ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import {
   handleGetContext,
   handleRegenerateMessage,
   validateRegenerateBody,
 } from "./handlers";
-import type { AuthContext, HandlerOpts, } from "./types";
+import type { HandlerOpts, } from "./types";
 
 export type { HandlerOpts, } from "./types";
 
@@ -44,8 +45,8 @@ export function chatContextRoutes(opts: HandlerOpts, prefix = "/api",): Elysia {
       `${prefix}/chats/:id/context`,
       async (ctx,) => {
         const { id: chatId, } = ctx.params;
-        const auth = ctx as unknown as AuthContext;
-        return handleGetContext(database, chatId, auth.userId, auth.userRole, config,);
+        const { userId, userRole, } = requestAuth(ctx,);
+        return handleGetContext(database, chatId, userId, userRole, config,);
       },
       {
         params: ChatIdParams,
@@ -65,14 +66,14 @@ export function chatContextRoutes(opts: HandlerOpts, prefix = "/api",): Elysia {
           return jsonError({ message: "chatId and messageId are required", status: HttpStatus.BadRequest, },);
         }
 
-        const auth = ctx as unknown as AuthContext;
+        const { userId, userRole, } = requestAuth(ctx,);
         return handleRegenerateMessage(
           database,
           input.chatId,
           input.messageId,
           input.parentId,
-          auth.userId,
-          auth.userRole,
+          userId,
+          userRole,
         );
       },
       {

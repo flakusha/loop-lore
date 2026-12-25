@@ -1,27 +1,26 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+// size-allow: 270
+import { Elysia, t, } from "elysia";
 import {
   applyDurabilityDamage,
   calculateEquipmentModifiers,
   canEquipItem,
   type CombatStats,
   type EquipmentItem,
-  generateLoot,
-  type LootTableEntry,
   repairItem,
   toEquipmentItem,
 } from "../../battle";
-import { ItemsService, } from "../../story/items";
 import { jsonParseOr, } from "../../utils";
-import { SuccessResponse, } from "../../validation/schemas";
-import { resolveActorAccess, } from "../actor-access";
-import { jsonError, jsonResponse, requireUserId, } from "../http-utils";
-import { HttpStatus, } from "../http-utils/status";
-import { assertWorldOwner, } from "../rpg/crafting-station-instances";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { log, } from "./log";
+import { lootWritebackRoutes, } from "./loot-writeback";
 import type { HandlerOpts, } from "./types";
+
+/** Any-object schema: validates the value is a JSON object without pinning its fields. */
+const JsonObject = t.Record(t.String(), t.Any(),);
 
 /**
  * @param opts
@@ -33,18 +32,21 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "battle-equipment", },)
     .post(
       `${prefix}/battle/equipment/calculate`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
+          const userId = requireUserId(ctx,);
+          if (typeof userId !== "string") { return userId; }
+
           const body = ctx.body as { items: EquipmentItem[] };
           const modifiers = calculateEquipmentModifiers(body.items,);
           return jsonResponse(modifiers,);
         } catch (error) {
-          log().error("Failed to calculate equipment modifiers", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to calculate equipment modifiers", error,);
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        body: t.Object({ items: t.Array(JsonObject,), },),
+        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
         detail: {
           summary: "Calculate equipment modifiers",
           description: "Calculate stat modifiers from equipped items.",
@@ -54,17 +56,30 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/equipment/calculate-from-items`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         try {
+          const userId = requireUserId(ctx,);
+          if (typeof userId !== "string") { return userId; }
+
           const body = ctx.body as { itemIds: string[]; equipped?: Record<string, boolean> };
+
           if (!Array.isArray(body.itemIds,) || body.itemIds.length === 0) {
             return jsonError("itemIds must be a non-empty array", 400,);
           }
 
           const rows = await database
             .selectFrom("items",)
-            .select(["id", "name", "description", "category", "rarity", "properties",],)
-            .where("id", "in", body.itemIds,)
+            .innerJoin("worlds", "worlds.id", "items.world_id",)
+            .select([
+              "items.id",
+              "items.name",
+              "items.description",
+              "items.category",
+              "items.rarity",
+              "items.properties",
+            ],)
+            .where("items.id", "in", body.itemIds,)
+            .where("worlds.owner_id", "=", userId,)
             .execute();
 
           const byId = new Map<string, (typeof rows)[number]>();
@@ -91,12 +106,16 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse(calculateEquipmentModifiers(equipment,),);
         } catch (error) {
-          log().error("Failed to calculate modifiers from item IDs", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to calculate modifiers from item IDs", error,);
         }
       },
       {
-        response: { 200: SuccessResponse, 400: SuccessResponse, },
+        response: {
+          200: SuccessResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          500: ErrorResponse,
+        },
         detail: {
           summary: "Calculate modifiers from world item IDs",
           description: "Resolve world item definitions and compute equipment stat modifiers.",
@@ -106,8 +125,11 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/equipment/can-equip`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
+          const userId = requireUserId(ctx,);
+          if (typeof userId !== "string") { return userId; }
+
           const body = ctx.body as {
             item: EquipmentItem;
             characterLevel: number;
@@ -117,12 +139,16 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
           const result = canEquipItem(body.item, body.characterLevel, body.characterStats,);
           return jsonResponse(result,);
         } catch (error) {
-          log().error("Failed to check equip eligibility", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to check equip eligibility", error,);
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        body: t.Object({
+          item: JsonObject,
+          characterLevel: t.Number(),
+          characterStats: JsonObject,
+        },),
+        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
         detail: {
           summary: "Check if item can be equipped",
           description: "Check level and stat requirements for equipment.",
@@ -132,18 +158,24 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/equipment/durability`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
+          const userId = requireUserId(ctx,);
+          if (typeof userId !== "string") { return userId; }
+
           const body = ctx.body as { item: EquipmentItem; damage: number };
           const updated = applyDurabilityDamage(body.item, body.damage,);
           return jsonResponse(updated,);
         } catch (error) {
-          log().error("Failed to apply durability damage", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to apply durability damage", error,);
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        body: t.Object({
+          item: JsonObject,
+          damage: t.Number(),
+        },),
+        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
         detail: {
           summary: "Apply durability damage",
           description: "Reduce item durability from combat usage.",
@@ -153,8 +185,11 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/equipment/repair`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
+          const userId = requireUserId(ctx,);
+          if (typeof userId !== "string") { return userId; }
+
           const body = ctx.body as {
             item: EquipmentItem;
             repairAmount: number;
@@ -164,12 +199,16 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
           const result = repairItem(body.item, body.repairAmount, body.goldCost,);
           return jsonResponse(result,);
         } catch (error) {
-          log().error("Failed to repair item", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to repair item", error,);
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        body: t.Object({
+          item: JsonObject,
+          repairAmount: t.Number(),
+          goldCost: t.Number(),
+        },),
+        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
         detail: {
           summary: "Repair item durability",
           description: "Restore item durability at a gold cost.",
@@ -177,85 +216,5 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
         },
       },
     )
-    .post(
-      `${prefix}/battle/equipment/loot`,
-      async (ctx: any,) => {
-        try {
-          const body = ctx.body as {
-            lootTable: LootTableEntry[];
-            monsterLevel: number;
-            worldId: string;
-            actorId?: string;
-            locationId?: string;
-          };
-
-          const { lootTable, monsterLevel, worldId, actorId, locationId, } = body;
-          const loot = generateLoot(lootTable, monsterLevel,);
-          // Persistence path requires authentication and ownership proofs.
-          // The non-persistence branch (no worldId, or no destination) needs
-          // no guard — no row is written and the response is just the rolled
-          // drops. BUG-battle-equipment-loot-no-auth-guard.
-          if (!worldId || (!actorId && !locationId)) {
-            return jsonResponse(loot,);
-          }
-
-          const userId = requireUserId(ctx,);
-          if (typeof userId !== "string") { return userId; }
-          const deny = await assertWorldOwner(database, userId, worldId,);
-          if (deny) { return deny; }
-          if (actorId) {
-            const denyActor = await resolveActorAccess(database, actorId, userId,);
-            if (denyActor) { return denyActor; }
-          } else if (locationId) {
-            const location = await database.selectFrom("locations",)
-              .select("world_id",)
-              .where("id", "=", locationId,)
-              .executeTakeFirst();
-
-            if (!location) {
-              return jsonError("Location not found", HttpStatus.NotFound,);
-            }
-
-            if (location.world_id !== worldId) {
-              return jsonError("Location does not belong to world", HttpStatus.BadRequest,);
-            }
-            // worldId was already verified to be owned by the caller via
-            // `assertWorldOwner`; the location's world_id match enforces
-            // that the caller cannot drop loot into a foreign world by
-            // mismatching the two ids.
-          }
-
-          // Persist drops that reference real item definitions.
-          const items = new ItemsService(database,);
-          const worldItemIds: string[] = [];
-          for (const drop of loot) {
-            const id = actorId
-              ? await items.giveToNpc(drop.itemId, actorId, worldId, drop.quantity,)
-              : await items.placeInLocation(drop.itemId, locationId!, worldId, drop.quantity,);
-
-            worldItemIds.push(id,);
-          }
-
-          return jsonResponse({ loot, worldItemIds, },);
-        } catch (error) {
-          log().error("Failed to generate loot", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
-        }
-      },
-      {
-        response: {
-          200: SuccessResponse,
-          400: SuccessResponse,
-          401: SuccessResponse,
-          403: SuccessResponse,
-          404: SuccessResponse,
-        },
-        detail: {
-          summary: "Generate loot from table",
-          description:
-            "Roll loot drops based on monster level and loot table; persists instances when worldId + destination given.",
-          tags: ["Battle",],
-        },
-      },
-    );
+    .use(lootWritebackRoutes(opts, prefix,),);
 }

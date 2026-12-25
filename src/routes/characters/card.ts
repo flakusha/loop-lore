@@ -3,13 +3,14 @@
 
 import { Elysia, t, } from "elysia";
 import { cardExtensions, cardTags, } from "../../characters/card-settings";
-import { can, } from "../../users/permissions";
 import { jsonParseOr, } from "../../utils";
 import {
   ActorIdParams,
   ErrorResponse,
 } from "../../validation/schemas";
-import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
+import { jsonResponse, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
+import { loadVisibleActor, } from "./read";
 import type { HandlerOpts, } from "./types";
 
 /**
@@ -23,28 +24,10 @@ export function cardRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "characters-card", },)
     .get(
       `${prefix}/actors/:actorId/card`,
-      async (ctx: any,) => {
-        const actor = await database
-          .selectFrom("actors",)
-          .selectAll()
-          .where("id", "=", ctx.params.actorId,)
-          .executeTakeFirst();
-
-        if (!actor) {
-          return jsonError({
-            message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
-            status: HttpStatus.NotFound,
-          },);
-        }
-
-        // Solo role is admin-equivalent for own actors
-        const isAdminOrSolo = can(ctx.userRole, "admin.character",);
-        if (!isAdminOrSolo && actor.visibility !== "public" && actor.user_id !== ctx.userId) {
-          return jsonError({
-            message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
-            status: HttpStatus.NotFound,
-          },);
-        }
+      async (ctx,) => {
+        const loaded = await loadVisibleActor(database, ctx.params.actorId, requestAuth(ctx,),);
+        if (!loaded.ok) { return loaded.response; }
+        const { actor, } = loaded;
 
         const tags = cardTags(actor.settings,) ?? [];
         const card = {
@@ -82,6 +65,7 @@ export function cardRoutes(opts: HandlerOpts, prefix = "/api",) {
           200: t.Any(),
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Get character card",

@@ -59,6 +59,24 @@ export class InviteUsedUpError extends Error {
 }
 
 /**
+ * Raised by a portal when its guarded consume matched no row because the
+ * invite was revoked or expired after the pre-flight read.
+ */
+export class InviteInactiveError extends Error {
+  constructor(readonly reason: InviteStatus,) {
+    super(`Invite is no longer redeemable (${reason})`,);
+    this.name = "InviteInactiveError";
+  }
+}
+
+/** Map an inactive-invite race to its public error, or null when still capped. */
+function inactiveOutcome(error: InviteInactiveError,): { ok: false; error: InviteError } | null {
+  if (error.reason === InviteStatus.Revoked) { return { ok: false, error: revokedError(), }; }
+  if (error.reason === InviteStatus.Expired) { return { ok: false, error: expiredError(), }; }
+  return null;
+}
+
+/**
  * Report an invite as used up and retire it when the state machine allows.
  * Shared by the pre-flight cap check and the raced-consume path so both end in
  * the same status.
@@ -155,7 +173,9 @@ export async function redeemInviteCode<Invite extends RedeemableInvite,>(
   try {
     await portals.insertMemberAndConsumeUse(invite, input.actorId,);
   } catch (error) {
-    if (!(error instanceof InviteUsedUpError)) { throw error; }
+    const inactive = error instanceof InviteInactiveError ? inactiveOutcome(error,) : null;
+    if (inactive) { return inactive; }
+    if (!(error instanceof InviteUsedUpError) && !(error instanceof InviteInactiveError)) { throw error; }
     return await exhaustedOutcome(portals, invite,);
   }
 

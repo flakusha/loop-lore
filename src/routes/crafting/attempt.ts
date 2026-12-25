@@ -88,7 +88,7 @@ const craftAttemptSchema = t.Object({
 export function craftingAttemptRoutes({ database, }: { database: Db }, prefix = "/api",): Elysia {
   const svc = () => new CraftingProcessService(database,);
   return new Elysia({ name: "crafting-attempts", },)
-    .post(`${prefix}/worlds/:worldId/craft`, async (ctx: any,) => {
+    .post(`${prefix}/worlds/:worldId/craft`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const body = ctx.body as {
@@ -130,7 +130,7 @@ export function craftingAttemptRoutes({ database, }: { database: Db }, prefix = 
         tags: ["Crafting",],
       },
     },)
-    .get(`${prefix}/worlds/:worldId/actors/:actorId/craft-attempts`, async (ctx: any,) => {
+    .get(`${prefix}/worlds/:worldId/actors/:actorId/craft-attempts`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const denied = await resolveActorAccess(database, ctx.params.actorId, userId,);
@@ -151,7 +151,7 @@ export function craftingAttemptRoutes({ database, }: { database: Db }, prefix = 
         tags: ["Crafting",],
       },
     },)
-    .get(`${prefix}/worlds/:worldId/craft-attempts/:attemptId`, async (ctx: any,) => {
+    .get(`${prefix}/worlds/:worldId/craft-attempts/:attemptId`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const attempt = await svc().getAttempt(ctx.params.attemptId,);

@@ -132,6 +132,14 @@ describe("wouldNPCSurrender", () => {
     const r = wouldNPCSurrender(NEUTRAL, 30, 100, wins,);
     expect(r.confidence,).toBe(20,);
   });
+
+  test("a zero max health is treated as zero health, not NaN", () => {
+    // healthPercent 0 lands in the lowest band (+40); NaN used to skip every
+    // band and report 0. Surrender itself is random, so only confidence is pinned.
+    const r = wouldNPCSurrender(NEUTRAL, 0, 0, [],);
+
+    expect(r.confidence,).toBe(40,);
+  });
 });
 
 describe("shouldRememberBattle", () => {

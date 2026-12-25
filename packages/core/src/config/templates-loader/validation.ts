@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { PROMPT_PURPOSES, } from "@/prompts/purposes";
-import { jsonStringifyOr, } from "@/utils";
+import { PROMPT_PURPOSES, } from "../../../../../src/prompts/purposes";
+import { jsonStringifyOr, } from "../../utils/safe-json";
 import {
   type ChatFormatTemplate,
   type MergeStrategy,
 } from "../sections/templates";
+import { levenshtein, } from "./classifiers-validation";
 import { validateEntityTemplatePosition, } from "./entity-position";
 
 // ── Validation ────────────────────────────────────────────────
@@ -240,26 +241,4 @@ export function warnUnknownPromptPurposes(systemPrompts: unknown,): void {
       );
     }
   }
-}
-
-/**
- * Small Levenshtein distance (iterative, single row).
- * @param a
- * @param b
- */
-function levenshtein(a: string, b: string,): number {
-  let prev: number[] = Array.from({ length: b.length + 1, }, (_, i,) => i,);
-  for (let i = 1; i <= a.length; i++) {
-    const curr: number[] = [i,];
-    for (let j = 1; j <= b.length; j++) {
-      const above = prev[j] ?? 0;
-      const left = curr[j - 1] ?? 0;
-      const diag = prev[j - 1] ?? 0;
-      curr[j] = Math.min(above + 1, left + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1),);
-    }
-
-    prev = curr;
-  }
-
-  return prev[b.length] ?? 0;
 }

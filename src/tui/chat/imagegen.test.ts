@@ -10,7 +10,8 @@ import { mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import { TUI_DEFAULTS, } from "../../config/sections/tui";
-import { generateImage, handleSend, uploadAsset, } from "./api";
+import { generateImage, uploadAsset, } from "./api";
+import { handleSend, } from "./send";
 import type { ChatHost, ChatMessage, } from "./types";
 
 interface Captured {
@@ -107,7 +108,7 @@ describe("generateImage", () => {
     }) as unknown as typeof fetch;
 
     const result = await generateImage(makeHost({ chatId: null, },), "a cat",);
-    expect(result,).toEqual({ ok: false, error: "No active chat. Create or select a chat first.", },);
+    expect(result,).toEqual({ ok: false, error: "No active chat. Press F1 to pick one, or create a chat first.", },);
   });
 
   it("errors without fetching on a blank prompt", async () => {

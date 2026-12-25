@@ -68,6 +68,8 @@ export default withMermaid(defineConfig({
             { text: 'Worlds', link: '/guide/worlds' },
             { text: 'Gallery', link: '/guide/gallery' },
             { text: 'Settings', link: '/guide/settings' },
+            { text: 'Multi-factor Authentication', link: '/guide/mfa' },
+            { text: 'State and Instances', link: '/guide/state-and-instances' },
             { text: 'Browser Models', link: '/guide/local-models' },
           ],
         },
@@ -200,6 +202,8 @@ export default withMermaid(defineConfig({
           collapsed: false,
           items: [
             { text: 'API Overview', link: '/reference/api' },
+            { text: 'Config Schema', link: '/reference/config-schema.json' },
+            { text: 'Rust API (rustdoc)', link: '/rustdoc/loop_lore_native/index.html' },
           ],
         },
       ],
@@ -306,8 +310,8 @@ export default withMermaid(defineConfig({
     },
 
     footer: {
-      message: 'Released under the AGPL-3.0 License.',
-      copyright: 'Copyright © 2024-present Loop Lore Contributors',
+      message: 'Released under the LGPL-3.0-or-later License.',
+      copyright: `Copyright © 2024-${new Date().getFullYear()} Loop Lore Contributors`,
     },
   },
 

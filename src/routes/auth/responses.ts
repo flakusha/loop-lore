@@ -1,21 +1,14 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// escapeHtml: the canonical server-side helper (`Bun.escapeHTML` since the
+// Bun.escapeHTML adoption), imported from ../views/escape-html and re-exported
+// below — strictly stricter than this module's old four-character copy, one
+// escape table instead of a duplicate.
+import { authCookieName, readNamedCookie, } from "../../config/instance-cookie";
 import type { TranslatorFn, } from "../../i18n/types";
-import { LL_TOKEN, } from "../../regex/cookies";
 import { type HttpStatusCode, jsonError, } from "../http-utils";
-
-/**
- * @param str
- * @returns `str` with the five HTML-significant characters escaped
- */
-function escapeHtml(str: string,): string {
-  return str
-    .replaceAll("&", "&amp;",)
-    .replaceAll("<", "&lt;",)
-    .replaceAll(">", "&gt;",)
-    .replaceAll('"', "&quot;",);
-}
+import { escapeHtml, } from "../views/escape-html";
 
 /**
  * @param msg
@@ -120,9 +113,7 @@ function errorResponse(
  * @returns the `ll_token` cookie value, or null when absent
  */
 function getTokenFromCookie(request: Request,): string | null {
-  const cookieHeader = request.headers.get("Cookie",);
-  if (!cookieHeader) { return null; }
-  return LL_TOKEN.exec(cookieHeader,)?.[1] ?? null;
+  return readNamedCookie(request.headers.get("Cookie",), authCookieName(),);
 }
 
 export {

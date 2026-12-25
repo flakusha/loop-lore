@@ -160,9 +160,7 @@ describe("E2E: character → mood → emotion → NSFW policy", () => {
       nsfwConfig: {
         allowNsfw: true,
         nsfwMinAge: 18,
-        defaultNsfwScope: "chat",
         consentRequired: true,
-        auditLogging: true,
         useLlmClassifier: false,
       },
       db,
@@ -188,9 +186,7 @@ describe("E2E: character → mood → emotion → NSFW policy", () => {
       nsfwConfig: {
         allowNsfw: true,
         nsfwMinAge: 18,
-        defaultNsfwScope: "chat",
         consentRequired: true,
-        auditLogging: true,
         useLlmClassifier: false,
       },
       db,
@@ -214,9 +210,7 @@ describe("E2E: character → mood → emotion → NSFW policy", () => {
       nsfwConfig: {
         allowNsfw: true,
         nsfwMinAge: 18,
-        defaultNsfwScope: "chat",
         consentRequired: true,
-        auditLogging: true,
         useLlmClassifier: false,
       },
       db,
@@ -251,9 +245,7 @@ describe("E2E: character → mood → emotion → NSFW policy", () => {
       nsfwConfig: {
         allowNsfw: true,
         nsfwMinAge: 18,
-        defaultNsfwScope: "chat",
         consentRequired: true,
-        auditLogging: true,
         useLlmClassifier: false,
       },
       db,
@@ -284,9 +276,7 @@ describe("E2E: character → mood → emotion → NSFW policy", () => {
       nsfwConfig: {
         allowNsfw: true,
         nsfwMinAge: 18,
-        defaultNsfwScope: "chat",
         consentRequired: true,
-        auditLogging: true,
         useLlmClassifier: false,
       },
       db,
@@ -313,9 +303,7 @@ describe("E2E: character → mood → emotion → NSFW policy", () => {
       nsfwConfig: {
         allowNsfw: true,
         nsfwMinAge: 18,
-        defaultNsfwScope: "chat",
         consentRequired: true,
-        auditLogging: true,
         useLlmClassifier: false,
       },
       db,

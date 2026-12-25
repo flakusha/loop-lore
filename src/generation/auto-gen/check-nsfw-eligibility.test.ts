@@ -36,9 +36,7 @@ function makeConfig(allowNsfw = true,): Config {
     nsfw: {
       allowNsfw,
       nsfwMinAge: 18,
-      defaultNsfwScope: "chat",
       consentRequired: true,
-      auditLogging: false,
       useLlmClassifier: false,
     },
   } as unknown as Config;

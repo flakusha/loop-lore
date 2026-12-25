@@ -23,6 +23,7 @@ import type {
   GrowthAxis as GrowthAxisT,
   GrowthEntryStatus as GrowthEntryStatusT,
 } from "../../characters/spec/growth";
+import { ErrorResponse, } from "../../validation/schemas";
 import { type HandlerOpts, requireActorAccess, } from "../actor-auth";
 import { jsonError, jsonResponse, } from "../http-utils";
 import { errResponse, getBoolean, getNumber, getString, listLogQuery, upsertArcBody, } from "./helpers";
@@ -64,6 +65,14 @@ export function characterGrowthRoutes(opts: HandlerOpts, prefix = "/api",) {
       }
     }, {
       query: t.Object({ actorId: t.String(), },),
+      response: {
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        409: ErrorResponse,
+        422: ErrorResponse,
+        500: ErrorResponse,
+      },
       detail: {
         summary: "Get character arc + growth mode",
         description: "Read the current arc stage and growth-mode toggle for an actor.",
@@ -98,6 +107,14 @@ export function characterGrowthRoutes(opts: HandlerOpts, prefix = "/api",) {
     }, {
       query: t.Object({ actorId: t.String(), },),
       body: upsertArcBody,
+      response: {
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        409: ErrorResponse,
+        422: ErrorResponse,
+        500: ErrorResponse,
+      },
       detail: {
         summary: "Set character arc stage",
         description:
@@ -135,6 +152,14 @@ export function characterGrowthRoutes(opts: HandlerOpts, prefix = "/api",) {
       }
     }, {
       query: listLogQuery,
+      response: {
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        409: ErrorResponse,
+        422: ErrorResponse,
+        500: ErrorResponse,
+      },
       detail: {
         summary: "List growth log entries",
         description:
@@ -167,6 +192,14 @@ export function characterGrowthRoutes(opts: HandlerOpts, prefix = "/api",) {
     }, {
       params: t.Object({ entryId: t.String(), },),
       query: t.Object({ actorId: t.String(), },),
+      response: {
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        409: ErrorResponse,
+        422: ErrorResponse,
+        500: ErrorResponse,
+      },
       detail: {
         summary: "Confirm a pending growth_log entry",
         description: "Author/owner/GM applies a pending LLM-assist proposal.",
@@ -198,6 +231,14 @@ export function characterGrowthRoutes(opts: HandlerOpts, prefix = "/api",) {
     }, {
       params: t.Object({ entryId: t.String(), },),
       query: t.Object({ actorId: t.String(), },),
+      response: {
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        409: ErrorResponse,
+        422: ErrorResponse,
+        500: ErrorResponse,
+      },
       detail: {
         summary: "Reject a pending growth_log entry",
         description: "Author/owner/GM rejects a pending LLM-assist proposal.",

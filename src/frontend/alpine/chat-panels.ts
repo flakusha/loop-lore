@@ -57,6 +57,7 @@ g2.openGmAssistantTab = function(tab: string,) {
     } else {
       store.gmAssistantTab = tab;
       store.showGmPanel = true;
+      if (tab === "assistant") { globalThis.dispatchEvent(new CustomEvent("assistant-tab-opened",),); }
     }
   } catch {
     /* store not ready */
@@ -69,10 +70,10 @@ export const chatPanels: Partial<ChatState> & ThisType<ChatState> = {
   _toggleCharacterInfoHandler: null as (() => void) | null,
   _toggleMemoryPanelHandler: null as (() => void) | null,
   _openChatSettingsHandler: null as (() => void) | null,
+  _assistantTabHandler: null as (() => void) | null,
   _panelClickHandler: null as ((e: MouseEvent,) => void) | null,
   _keydownHandler: null as ((e: KeyboardEvent,) => void) | null,
   _observer: null as MutationObserver | null,
-
   /**
    * @returns {void}
    */
@@ -114,6 +115,12 @@ export const chatPanels: Partial<ChatState> & ThisType<ChatState> = {
 
     document.addEventListener("open-chat-settings", this._openChatSettingsHandler,);
 
+    this._assistantTabHandler = () => {
+      void (this as unknown as { loadHarnessAssistantStatus?: () => Promise<void> }).loadHarnessAssistantStatus?.();
+    };
+
+    document.addEventListener("assistant-tab-opened", this._assistantTabHandler,);
+
     this._panelClickHandler = (e: MouseEvent,) => {
       const target = e.target as HTMLElement;
       const ui = Alpine.store("ui",);
@@ -150,6 +157,10 @@ export const chatPanels: Partial<ChatState> & ThisType<ChatState> = {
 
     this._keydownHandler = (e: KeyboardEvent,) => {
       if (e.key === "Escape") {
+        // One Esc closes one layer (PLAN C §6): the in-chat search bar listens
+        // on window and owns Esc while it is open, and the composer popover
+        // stops propagation before this document handler runs.
+        if (this._msgSearchOpen) { return; }
         if (Alpine.store("ui",).showGmPanel) { Alpine.store("ui",).showGmPanel = false; }
         else if (Alpine.store("ui",).showChatList) { Alpine.store("ui",).showChatList = false; }
         else if (Alpine.store("ui",).showGallery) { Alpine.store("ui",).showGallery = false; }
@@ -191,6 +202,10 @@ export const chatPanels: Partial<ChatState> & ThisType<ChatState> = {
 
     if (this._openChatSettingsHandler) {
       document.removeEventListener("open-chat-settings", this._openChatSettingsHandler,);
+    }
+
+    if (this._assistantTabHandler) {
+      document.removeEventListener("assistant-tab-opened", this._assistantTabHandler,);
     }
 
     if (this._panelClickHandler) { document.removeEventListener("click", this._panelClickHandler, true,); }

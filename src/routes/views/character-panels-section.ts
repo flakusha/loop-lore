@@ -30,6 +30,25 @@ export function panelsSection(
             <section x-data="actorAvailabilityFactory(actorId)" data-testid="character-availability" style="margin-top:var(--space-4)">${
     loadBody("availability-panel.html",)
   }</section>
+            <section x-data="actorSourceUpdateFactory(actorId)" data-testid="character-source-update" style="margin-top:var(--space-4)">
+              <h4 class="licensing-title" x-text="t('characters.sourceUpdateTitle')"></h4>
+              <button type="button" class="btn btn-secondary btn-sm" @click="check()" :disabled="checking" x-text="checking ? t('characters.sourceUpdateChecking') : t('characters.sourceUpdateCheckButton')"></button>
+              <p x-show="status === 'update_available'" x-text="t('characters.sourceUpdateUpdateAvailable')"></p>
+              <p x-show="status === 'current'" x-text="t('characters.sourceUpdateCurrent')"></p>
+              <p x-show="status === 'unknown'" x-text="t('characters.sourceUpdateUnknown')"></p>
+              <p class="licensing-error" x-show="error" x-text="error"></p>
+              <ul x-show="diff.length > 0">
+                <template x-for="item in diff" :key="item.field">
+                  <li>
+                    <label>
+                      <input type="checkbox" :checked="isSelected(item.field)" @change="toggleField(item.field, $event.target.checked)">
+                      <span x-text="item.field"></span>: <span x-text="item.remoteValue"></span>
+                    </label>
+                  </li>
+                </template>
+              </ul>
+              <button type="button" class="btn btn-primary btn-sm" x-show="diff.length > 0" @click="apply()" :disabled="applying" x-text="applying ? t('characters.sourceUpdateApplying') : t('characters.sourceUpdateApplyButton')"></button>
+            </section>
             <section x-data="actorEntitiesFactory(actorId, 'notes')" data-testid="character-notes" style="margin-top:var(--space-4)">${
     loadBody("entities-panel.html",)
   }</section>

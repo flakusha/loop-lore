@@ -7,8 +7,10 @@
  */
 import { t, } from "elysia";
 import { getLogger, type Logger, } from "../../logger";
+import { NSFWContentRating, } from "../../schemas";
 import { can, } from "../../users/permissions";
-import { forbiddenResponse, requireUserId, } from "../http-utils";
+import { forbiddenResponse, internalError, jsonError, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 
 /**
  * @returns {Logger}
@@ -18,14 +20,52 @@ export function log(): Logger {
 }
 
 /**
+ * Driver/infra failures carry SQL text, table/column names, or fs paths in
+ * their message (and usually a string `code`) — never echo those to a
+ * client. The moderation service throws plain curated domain Errors,
+ * which carry neither.
+ * @param error
+ * @returns {boolean}
+ */
+function isInfraError(error: unknown,): boolean {
+  if (!(error instanceof Error)) { return true; }
+  if ("code" in error && typeof error.code === "string" && error.code !== "") { return true; }
+  return /sqlite|constraint failed|no such (table|column)|database is locked|disk i\/o/i.test(error.message,);
+}
+
+/**
+ * Answer a failed moderation write: curated service denials keep their
+ * message at 400; infra failures are logged and answered with a generic
+ * 500 so driver text never reaches the wire.
+ * @param operation
+ * @param error
+ * @returns {Response}
+ */
+export function moderationClientError(operation: string, error: unknown,): Response {
+  if (isInfraError(error,)) { return internalError(log(), operation, error,); }
+  return jsonError({ message: error instanceof Error ? error.message : "Request failed", status: 400, },);
+}
+
+/**
+ * Logged generic 500 for failed moderation reads — the wire never
+ * carries the caught message.
+ * @param operation
+ * @param error
+ * @returns {Response}
+ */
+export function moderationServerError(operation: string, error: unknown,): Response {
+  return internalError(log(), operation, error,);
+}
+
+/**
  * Require an authenticated admin caller. Returns userId on success, else a Response.
  * @param ctx
  * @returns {string | Response}
  */
-export function requireAdmin(ctx: any,): string | Response {
+export function requireAdmin(ctx: unknown,): string | Response {
   const userId = requireUserId(ctx,);
   if (typeof userId !== "string") { return userId; }
-  if (!can(ctx.userRole, "admin.system",)) {
+  if (!can(requestAuth(ctx,).userRole, "admin.system",)) {
     return forbiddenResponse();
   }
 
@@ -41,10 +81,10 @@ export function requireAdmin(ctx: any,): string | Response {
  * @param ctx
  * @returns {string | Response}
  */
-export function requireAdminUsers(ctx: any,): string | Response {
+export function requireAdminUsers(ctx: unknown,): string | Response {
   const userId = requireUserId(ctx,);
   if (typeof userId !== "string") { return userId; }
-  if (!can(ctx.userRole, "admin.users",)) {
+  if (!can(requestAuth(ctx,).userRole, "admin.users",)) {
     return forbiddenResponse();
   }
 
@@ -63,10 +103,10 @@ export function requireAdminUsers(ctx: any,): string | Response {
  * @param ctx
  * @returns {string | Response}
  */
-export function requireModerationReview(ctx: any,): string | Response {
+export function requireModerationReview(ctx: unknown,): string | Response {
   const userId = requireUserId(ctx,);
   if (typeof userId !== "string") { return userId; }
-  if (!can(ctx.userRole, "moderation.review",) && !can(ctx.userRole, "admin.system",)) {
+  if (!can(requestAuth(ctx,).userRole, "moderation.review",) && !can(requestAuth(ctx,).userRole, "admin.system",)) {
     return forbiddenResponse();
   }
 
@@ -86,10 +126,10 @@ export function requireModerationReview(ctx: any,): string | Response {
  * @param ctx
  * @returns {string | Response}
  */
-export function requireModerationAction(ctx: any,): string | Response {
+export function requireModerationAction(ctx: unknown,): string | Response {
   const userId = requireUserId(ctx,);
   if (typeof userId !== "string") { return userId; }
-  if (!can(ctx.userRole, "moderation.action",) && !can(ctx.userRole, "admin.system",)) {
+  if (!can(requestAuth(ctx,).userRole, "moderation.action",) && !can(requestAuth(ctx,).userRole, "admin.system",)) {
     return forbiddenResponse();
   }
 
@@ -102,10 +142,10 @@ export function requireModerationAction(ctx: any,): string | Response {
  * @param targetUserId
  * @returns {string | Response}
  */
-export function requireOwnOrAdmin(ctx: any, targetUserId: string,): string | Response {
+export function requireOwnOrAdmin(ctx: unknown, targetUserId: string,): string | Response {
   const userId = requireUserId(ctx,);
   if (typeof userId !== "string") { return userId; }
-  if (targetUserId !== userId && !can(ctx.userRole, "admin.system",)) {
+  if (targetUserId !== userId && !can(requestAuth(ctx,).userRole, "admin.system",)) {
     return forbiddenResponse();
   }
 
@@ -118,7 +158,10 @@ const CLOSED = { additionalProperties: false, };
 export const userIdParam = t.Object({ userId: t.String(), },);
 export const updatePrefsBody = t.Object({
   nsfwEnabled: t.Optional(t.Boolean(),),
-  maxRating: t.Optional(t.String(),),
+  // Trust boundary for the rating vocabulary: only the core enum is accepted.
+  // The DB column stays free text (legacy rows); enforcement maps unknown
+  // persisted values to NSFW_MILD in middleware/nsfw-gate/consent.ts.
+  maxRating: t.Optional(t.Enum(NSFWContentRating,),),
   nsfwBlurMedia: t.Optional(t.Boolean(),),
 },);
 export const blockBody = t.Object({

@@ -9,7 +9,6 @@ import { TraitsService, } from "../../characters/services/traits-service";
 import {
   ErrorResponse,
   LocationTraitCreateBody,
-  SuccessResponse,
   TraitResponse,
 } from "../../validation/schemas";
 import { type HandlerOpts, requireActorAccess, } from "../actor-auth";
@@ -100,7 +99,7 @@ export function locationTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
       return jsonNoContent();
     }, {
       params: ActorIdLocationTraitParams,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 204: t.Void(), 401: ErrorResponse, 404: ErrorResponse, },
       detail: {
         summary: "Delete location trait",
         description: "Delete a location-scoped trait from an actor.",

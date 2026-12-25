@@ -13,6 +13,7 @@ import {
   parsePagination,
   withPermissionAuth,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
 /**
@@ -39,8 +40,8 @@ export function worldEventsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       // ── World event log ─────────────────────────────────────
       .get(
         `${prefix}/admin/world-events`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             const url = new URL(ctx.request.url,);
             const { page, pageSize, } = parsePagination(url.searchParams,);
             const worldId = url.searchParams.get("world_id",);
@@ -66,6 +67,7 @@ export function worldEventsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           response: {
             200: AdminPaginatedEnvelope(AdminWorldEventRow,),
             400: ErrorResponse,
+            401: ErrorResponse,
             403: ErrorResponse,
           },
         },

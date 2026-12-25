@@ -101,7 +101,7 @@ describe("Quests flow E2E", () => {
       // Category select: choose "bounty" (narrative axis).
       const categorySelect = page.locator("select[x-model='createCategory']",);
       await categorySelect.selectOption("bounty",);
-      await page.getByRole("button", { name: "Create", },).click();
+      await page.getByTestId("create-quest-submit",).click();
       // Reload so the list re-fetches and renders the new quest.
       await gotoQuests(page, WORLD_ID,);
       await page.getByText(NEW_QUEST_NAME,).waitFor({ state: "visible", timeout: 20_000, },);

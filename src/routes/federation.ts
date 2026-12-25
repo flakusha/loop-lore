@@ -18,40 +18,49 @@
  * No secrets, user identifiers, counts, or internal topology are exposed.
  */
 import { Elysia, } from "elysia";
+import { hasUnhealthyProviders, } from "../admin/provider-health";
 import { computeBuildIdentity, } from "../build/identity";
+import { instanceIdFor, } from "../config/advertised-bind";
 import { APP_NAME, APP_VERSION, } from "../config/constants";
-import type { Config, } from "../config/schema";
-import { getGossipOrigins, } from "../federation/gossip";
+import { getGossipOrigins, publicOriginOf, } from "../federation/gossip";
 import { resolveLocalActor, } from "../federation/local-webfinger";
-import { declaredWorkloadClasses, } from "../federation/peer-capabilities";
-import { createLocalPeerWorkExecutor, } from "../federation/peer-work-execute";
+import { declaredWorkloadClasses, isRelayNode, } from "../federation/peer-capabilities";
+import { type PeerWorkTransport, } from "../federation/peer-work-client";
+import { createLocalPeerWorkExecutor, type PeerWorkExecutor, } from "../federation/peer-work-execute";
+import { createRelayForwarder, } from "../federation/relay-forwarding";
 import { buildHostMetaXrd, HOST_META_PATH, WEBFINGER_PATH, } from "../federation/webfinger";
+import { getChildLogger, } from "../logger";
+import {
+  countOwnInstanceProjectsForGossip,
+  GOSSIP_INSTANCE_PROJECTS_MAX_ENTRIES,
+  listOwnInstanceProjectsForGossip,
+} from "../projects/project-service";
+import { selfAnnounceEnabled, } from "../projects/self-announce";
 import { type MeshRouteOpts, mountMeshApi, } from "./federation-mesh";
 import { mountPeerWorkApi, } from "./federation-peer-work";
+import { meshIntelEnabled, mountMeshIntelApi, } from "./honeypot-intel";
 import { HttpStatus, jsonResponse, } from "./http-utils";
 
 const NODEINFO_SCHEMA = "http://nodeinfo.diaspora.software/ns/schema/2.1";
 
-/**
- * Stable instance identifier — derived from server config, not a secret.
- * @param config
- */
-function instanceId(config: Config,): string {
-  const { host, port, } = config.server;
-  return `${host}:${port}`;
+export interface FederationRouteOpts extends MeshRouteOpts {
+  /** Transport seam for relay forwards; production uses the peer client default. */
+  peerWorkTransport?: PeerWorkTransport;
+  /** Local executor seam for tests; production uses the normal provider chain. */
+  runWorkload?: PeerWorkExecutor;
 }
 
 /** Coarse health verdict from provider health — ok | degraded. */
 type CoarseState = "ok" | "degraded";
 function coarseState(): CoarseState {
-  return "ok";
+  return hasUnhealthyProviders() ? "degraded" : "ok";
 }
 
 /**
  * @param opts
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
  */
-export function federationRoutes(opts: MeshRouteOpts,): Elysia {
+export function federationRoutes(opts: FederationRouteOpts,): Elysia {
   const { config, } = opts;
   const app = new Elysia();
 
@@ -59,8 +68,10 @@ export function federationRoutes(opts: MeshRouteOpts,): Elysia {
     return app;
   }
 
-  const origin = config.server.publicOrigin ??
-    `${config.server.tls?.cert ? "https" : "http"}://${config.server.host}:${config.server.port}`;
+  // Resolved per request: the advertised bind is stored only after the
+  // listeners open, which happens after federationRoutes is mounted, so a
+  // boot-time capture would freeze the configured (possibly ephemeral) port.
+  const originOf = () => publicOriginOf(config.server,);
 
   // RFC 6415 host-meta pointer. WebFinger itself lives at a fixed RFC 7033
   // path, so this document is a hint for legacy resolvers — it lists no
@@ -68,7 +79,7 @@ export function federationRoutes(opts: MeshRouteOpts,): Elysia {
   app.get(
     HOST_META_PATH,
     () =>
-      new Response(buildHostMetaXrd(origin,), {
+      new Response(buildHostMetaXrd(originOf(),), {
         headers: { "content-type": "application/xrd+xml; charset=utf-8", },
       },),
     {
@@ -91,7 +102,7 @@ export function federationRoutes(opts: MeshRouteOpts,): Elysia {
         return jsonResponse({ error: "resource query parameter is required", }, HttpStatus.BadRequest,);
       }
 
-      const match = await resolveLocalActor({ database: opts.database, origin, resource, },);
+      const match = await resolveLocalActor({ database: opts.database, origin: originOf(), resource, },);
       if (!match) { return new Response(null, { status: HttpStatus.NotFound, },); }
       return Response.json(match.jrd, {
         headers: { "content-type": "application/jrd+json; charset=utf-8", },
@@ -113,7 +124,7 @@ export function federationRoutes(opts: MeshRouteOpts,): Elysia {
         links: [
           {
             rel: NODEINFO_SCHEMA,
-            href: `${origin}/nodeinfo/2.1`,
+            href: `${originOf()}/nodeinfo/2.1`,
           },
         ],
       },);
@@ -140,7 +151,7 @@ export function federationRoutes(opts: MeshRouteOpts,): Elysia {
         services: { outbound: [], inbound: [], },
         openRegistrations: config.auth.registrationOpen,
         usage: { users: {}, },
-        metadata: { instanceId: instanceId(config,), },
+        metadata: { instanceId: instanceIdFor(config.server,), },
       },);
     },
     {
@@ -156,8 +167,32 @@ export function federationRoutes(opts: MeshRouteOpts,): Elysia {
     "/api/instance-state",
     async () => {
       const identity = await computeBuildIdentity();
+      const selfInstanceId = instanceIdFor(config.server,);
+      let gossipSection: {
+        instanceProjects: Awaited<ReturnType<typeof listOwnInstanceProjectsForGossip>>;
+        instanceProjectsTotal: number;
+      } | null = null;
+
+      if (selfAnnounceEnabled()) {
+        try {
+          const ownInstanceProjects = await listOwnInstanceProjectsForGossip(opts.database, selfInstanceId,);
+          // The list is capped; only a full list needs the uncapped count.
+          const instanceProjectsTotal = ownInstanceProjects.length < GOSSIP_INSTANCE_PROJECTS_MAX_ENTRIES
+            ? ownInstanceProjects.length
+            : await countOwnInstanceProjectsForGossip(opts.database, selfInstanceId,);
+
+          gossipSection = { instanceProjects: ownInstanceProjects, instanceProjectsTotal, };
+        } catch (error) {
+          getChildLogger("routes/federation",)?.warn("instance-state enrolment section omitted: list failed", {
+            error: String(error,),
+          },);
+        }
+      }
+
       return jsonResponse({
-        instanceId: instanceId(config,),
+        instanceId: selfInstanceId,
+        ...(gossipSection !== null ? gossipSection : {}),
+        nodeRole: config.federation?.nodeRole ?? "instance",
         software: {
           name: APP_NAME,
           version: APP_VERSION,
@@ -181,10 +216,31 @@ export function federationRoutes(opts: MeshRouteOpts,): Elysia {
   );
 
   mountMeshApi(app, opts,);
+  if (meshIntelEnabled()) { mountMeshIntelApi(app, opts,); }
+
+  // A relay participates in discovery, the registry and the workload wire,
+  // but never registers a local executor: its only outcome is a next hop.
+  const isRelay = isRelayNode(config,);
+  getChildLogger("federation/routes",)?.info("federation node role resolved", {
+    nodeRole: isRelay ? "relay" : "instance",
+    workload: isRelay ? "forward" : "execute",
+    capabilities: declaredWorkloadClasses(config,),
+  },);
+
   mountPeerWorkApi(app, {
     ...opts,
     encryptionKey: config.byoKey?.encryptionKey ?? "",
-    runWorkload: createLocalPeerWorkExecutor({ config, },),
+    ...(isRelay
+      ? {
+        relay: createRelayForwarder({
+          database: opts.database,
+          config,
+          publicOrigin: originOf,
+          encryptionKey: config.byoKey?.encryptionKey ?? "",
+          ...(opts.peerWorkTransport === undefined ? {} : { transport: opts.peerWorkTransport, }),
+        },),
+      }
+      : { runWorkload: opts.runWorkload ?? createLocalPeerWorkExecutor({ config, },), }),
   },);
 
   return app;

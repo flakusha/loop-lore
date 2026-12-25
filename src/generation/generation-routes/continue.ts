@@ -7,6 +7,7 @@ import { GenerationStatus, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { forbiddenResponse, jsonError, jsonResponse, requireUserId, } from "../../routes/http-utils";
 import { getPartialContent, } from "../continuation";
+import { isGenerationHeld, } from "../global-hold";
 import type { ContinueResponse, } from "../types";
 
 // ── Route: Continue generation ────────────────────────────
@@ -64,6 +65,12 @@ export async function handleContinueGeneration(
 
   // Authorization: only admin, creator, or a participant may continue a
   // generation in this chat (BUG-generation-control-plane-routes-lack-authorization).
+  if (await isGenerationHeld(db,)) {
+    return Response.json({ error: "Generation is paused by the operator - try again later", status: 409, }, {
+      status: 409,
+    },);
+  }
+
   const access = await checkChatAccess(db, chatId, authUserId, userRole,);
   if (!access.ok) { return forbiddenResponse(); }
 

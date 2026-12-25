@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { BUILTIN_PROFILES, } from "../../generation/prompt-templates";
+import { ErrorResponse, } from "../../validation/schemas";
 import {
   HttpStatus,
   jsonError,
   jsonResponse,
   withPermissionAuth,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { loadStoredTemplates, log, saveStoredTemplates, } from "./shared";
 
 /**
@@ -27,8 +29,8 @@ export function removeRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
       // ── Delete custom profile ─────────────────────────────
       .delete(
         `${prefix}/admin/templates/:id`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.settings", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.settings", async () => {
             const { id, } = ctx.params as { id: string };
 
             if (id in BUILTIN_PROFILES) {
@@ -51,6 +53,15 @@ export function removeRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
             log().info(`Custom profile deleted: ${id}`,);
             return jsonResponse({ ok: true, },);
           },);
+        },
+        {
+          response: {
+            200: t.Object({ ok: t.Boolean(), },),
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+          },
         },
       )
   );

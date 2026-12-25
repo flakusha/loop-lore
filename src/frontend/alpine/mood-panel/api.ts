@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // ── Mood Panel — standalone async API functions ──
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import { jsonBody, } from "../json";
 import type { EmotionDefinition, EmotionLogEntry, MoodState, } from "./types";
@@ -13,7 +14,15 @@ import type { EmotionDefinition, EmotionLogEntry, MoodState, } from "./types";
 export async function fetchMood(actorId: string,): Promise<MoodState | null> {
   try {
     const res = await apiFetch(`/api/v1/actors/${actorId}/mood`,);
-    if (res.ok) { return await res.json(); }
+    if (res.ok) {
+      const body = await safeResponseJson(res,);
+      if (body === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
+      return body as MoodState;
+    }
+
     return null;
   } catch {
     return null;
@@ -27,7 +36,15 @@ export async function fetchMood(actorId: string,): Promise<MoodState | null> {
 export async function fetchEmotions(actorId: string,): Promise<EmotionLogEntry[]> {
   try {
     const res = await apiFetch(`/api/v1/actors/${actorId}/emotions`,);
-    if (res.ok) { return await res.json(); }
+    if (res.ok) {
+      const body = await safeResponseJson(res,);
+      if (body === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
+      return body as EmotionLogEntry[];
+    }
+
     return [];
   } catch {
     return [];
@@ -40,7 +57,15 @@ export async function fetchEmotions(actorId: string,): Promise<EmotionLogEntry[]
 export async function fetchEmotionDefs(): Promise<EmotionDefinition[]> {
   try {
     const res = await apiFetch("/api/v1/emotions",);
-    if (res.ok) { return await res.json(); }
+    if (res.ok) {
+      const body = await safeResponseJson(res,);
+      if (body === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
+      return body as EmotionDefinition[];
+    }
+
     return [];
   } catch {
     return [];
@@ -65,7 +90,15 @@ export async function applyHappinessDelta(
       body: jsonBody({ delta, worldId, },),
     },);
 
-    if (res.ok) { return await res.json(); }
+    if (res.ok) {
+      const body = await safeResponseJson(res,);
+      if (body === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
+      return body as number;
+    }
+
     return null;
   } catch {
     return null;

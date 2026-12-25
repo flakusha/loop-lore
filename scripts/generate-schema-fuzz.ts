@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 321
+// size-allow: 381
 
 /**
  * generate-schema-fuzz.ts — emits src/validation/schema-fuzz.generated.test.ts.
@@ -92,8 +92,16 @@ export interface Found {
  * generated artifact must be formatted like any other source file. Formatting
  * the RENDERED TEXT (not the written file) keeps --check honest: write and
  * compare paths see identical normalized bytes.
+ *
+ * SCHEMA_FUZZ_SKIP_FORMAT=1 returns the text unformatted: the smoke-test
+ * fixture asserts import-guard behaviour, not formatting, and skipping the
+ * spawn keeps the per-test budget free of a bunx dprint startup.
+ * @throws when the dprint fmt child exits non-zero
  */
 function format(source: string,): string {
+  if (process.env.SCHEMA_FUZZ_SKIP_FORMAT === "1") {
+    return source;
+  }
   const proc = Bun.spawnSync({
     cmd: [
       "bunx",
@@ -125,8 +133,9 @@ function format(source: string,): string {
  * future module can never cross-wire another module's schemas.
  */
 export function aliasFor(module: string,): string {
-  // Strip ALL path separators so "routes/api-keys" → "routesApiKeys"
-  const noSlash = module.replace(/\//gu, "_",);
+  // Strip ALL path separators so "routes/api-keys" → "routesApiKeys"; dots
+  // (e.g. "routes/ivss/authoring.schemas") are likewise not identifier-safe.
+  const noSlash = module.replace(/[\/\.]/gu, "_",);
   const camel = noSlash.replace(/-([a-z])/gu, (_, c: string,) => c.toUpperCase(),);
   return /^[A-Za-z_$]/u.test(camel,) ? camel : `_${camel}`;
 }
@@ -242,9 +251,9 @@ export function titleFor(f: Found,): string {
  */
 export function casesFor(f: Found,): string[] {
   const ref = `${aliasFor(f.module,)}.${f.name}`;
-  const cases = [`  test("accepts generated values", () => checkAllValid(${ref}));`,];
+  const cases = [`  test("accepts generated values", async () => checkAllValid(${ref},),);`,];
   if (isJsonRoundTrippable(f.schema,)) {
-    cases.push("", `  test("survives a JSON round-trip", () => checkJsonRoundTrip(${ref}));`,);
+    cases.push("", `  test("survives a JSON round-trip", async () => checkJsonRoundTrip(${ref},),);`,);
   }
   return cases;
 }
@@ -271,7 +280,7 @@ const PREAMBLE = `// SPDX-License-Identifier: LGPL-3.0-or-later
 import type { TSchema, } from "@sinclair/typebox";
 import { Value, } from "@sinclair/typebox/value";
 import { describe, expect, test, } from "bun:test";
-import fc from "fast-check";
+import * as fc from "fast-check";
 
 import { schemaToArbitrary, } from "@/test-utils/schema-arbitrary";
 `;
@@ -282,16 +291,16 @@ const BODY = `
 const FC_RUNS = { numRuns: ${FC_RUNS.numRuns}, seed: ${FC_RUNS.seed}, };
 
 /** Every generated value must satisfy its own schema. */
-function checkAllValid(schema: TSchema): void {
-  fc.assert(
+async function checkAllValid(schema: TSchema): Promise<void> {
+  await fc.assert(
     fc.property(schemaToArbitrary(schema), (v) => Value.Check(schema, v) === true),
     FC_RUNS,
   );
 }
 
 /** JSON.stringify must be lossless — no dropped keys, no coerced values. */
-function checkJsonRoundTrip(schema: TSchema): void {
-  fc.assert(
+async function checkJsonRoundTrip(schema: TSchema): Promise<void> {
+  await fc.assert(
     fc.property(schemaToArbitrary(schema), (v) => {
       const round: unknown = JSON.parse(JSON.stringify(v));
       expect(round).toEqual(v);

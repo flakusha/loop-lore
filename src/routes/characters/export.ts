@@ -26,6 +26,7 @@ import {
   ErrorResponse,
 } from "../../validation/schemas";
 import { HttpStatus, jsonError, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
 
 /**
@@ -37,7 +38,8 @@ export function exportRoutes(opts: HandlerOpts, prefix = "/api",) {
   const { database, } = opts;
 
   return new Elysia({ name: "characters-export", },)
-    .get(`${prefix}/actors/:actorId/export`, async (ctx: any,) => {
+    .get(`${prefix}/actors/:actorId/export`, async (ctx,) => {
+      const { userId, userRole, t: tr, } = requestAuth(ctx,);
       const format = ctx.query.format ?? "json";
 
       const actor = await database
@@ -48,7 +50,7 @@ export function exportRoutes(opts: HandlerOpts, prefix = "/api",) {
 
       if (!actor) {
         return jsonError({
-          message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+          message: tr?.("characters.actorNotFound",) ?? "Actor not found",
           status: HttpStatus.NotFound,
         },);
       }
@@ -57,17 +59,17 @@ export function exportRoutes(opts: HandlerOpts, prefix = "/api",) {
       // the cross-user branch requires `export.any` (tranche 2 makes the old
       // broad `admin.character` bypass expressible per role). Cross-user
       // denials keep the 404 shape so outsiders cannot probe for existence.
-      const isCrossUser = actor.user_id !== ctx.userId;
+      const isCrossUser = actor.user_id !== userId;
       if (isCrossUser) {
-        if (actor.visibility !== "public" && !can(ctx.userRole, "export.any",)) {
+        if (actor.visibility !== "public" && !can(userRole, "export.any",)) {
           return jsonError({
-            message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+            message: tr?.("characters.actorNotFound",) ?? "Actor not found",
             status: HttpStatus.NotFound,
           },);
         }
-      } else if (!can(ctx.userRole, "export.own",)) {
+      } else if (!can(userRole, "export.own",)) {
         return jsonError({
-          message: ctx.t?.("errors.forbidden",) ?? "Forbidden",
+          message: tr?.("errors.forbidden",) ?? "Forbidden",
           status: HttpStatus.Forbidden,
         },);
       }
@@ -259,6 +261,7 @@ export function exportRoutes(opts: HandlerOpts, prefix = "/api",) {
         200: t.Any(),
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
     },);
 }

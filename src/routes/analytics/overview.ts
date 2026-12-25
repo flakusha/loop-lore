@@ -7,7 +7,6 @@ import { sql, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { hashId, } from "../../telemetry/service";
 import { jsonResponse, requireUserId, } from "../http-utils";
-import type { AnalyticsCtx, } from "./types";
 
 const COST_PER_1K_TOKENS = 0.002;
 
@@ -15,7 +14,7 @@ const COST_PER_1K_TOKENS = 0.002;
 const LATENCY_BUCKETS = ["<500ms", "500-1000ms", "1000-2000ms", "2000-5000ms", ">5000ms",] as const;
 
 // GET /api/analytics/overview — aggregate stats across the caller's chats.
-export async function overviewHandler(db: Kysely<DB>, ctx: AnalyticsCtx,): Promise<Response> {
+export async function overviewHandler(db: Kysely<DB>, ctx: unknown,): Promise<Response> {
   const userId = requireUserId(ctx,);
   if (typeof userId !== "string") { return userId; }
   const telemetryUserId = hashId(userId,) ?? "";
@@ -26,6 +25,8 @@ export async function overviewHandler(db: Kysely<DB>, ctx: AnalyticsCtx,): Promi
     .where("chats.created_by", "=", userId,)
     .groupBy("chats.id",)
     .select([
+      "chats.id",
+      "chats.name",
       sql<number>`count(messages.id)`.as("totalMessages",),
       sql<number>`coalesce(sum(messages.token_count_total), 0)`.as("totalTokens",),
       sql<number>`coalesce(sum(CASE WHEN messages.role = 'user' THEN messages.token_count_total ELSE 0 END), 0)`
@@ -45,20 +46,17 @@ export async function overviewHandler(db: Kysely<DB>, ctx: AnalyticsCtx,): Promi
     system: overview.reduce((sum, row,) => sum + Number(row.systemTokens ?? 0,), 0,),
   };
 
-  const topChats = await db
-    .selectFrom("chats",)
-    .leftJoin("messages", "messages.chat_id", "chats.id",)
-    .where("chats.created_by", "=", userId,)
-    .groupBy("chats.id",)
-    .select([
-      "chats.id",
-      "chats.name",
-      sql<number>`coalesce(sum(messages.token_count_total), 0)`.as("totalTokens",),
-      sql<number>`count(messages.id)`.as("totalMessages",),
-    ],)
-    .orderBy("totalTokens", "desc",)
-    .limit(5,)
-    .execute();
+  // TODO(perf): topChats derives from the same grouped rows as the overview
+  // aggregate — one chats⋈messages scan instead of two.
+  const topChats = overview
+    .map((row,) => ({
+      id: row.id,
+      name: row.name,
+      totalTokens: Number(row.totalTokens ?? 0,),
+      totalMessages: Number(row.totalMessages ?? 0,),
+    }))
+    .sort((a, b,) => b.totalTokens - a.totalTokens)
+    .slice(0, 5,);
 
   // Bucket generation latencies in the same query as the aggregate so the
   // dashboard histogram costs no extra round-trip.

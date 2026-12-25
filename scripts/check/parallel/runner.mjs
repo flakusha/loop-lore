@@ -10,7 +10,9 @@
  * `checks` table exported by gates.mjs.
  */
 
-import { DEFAULT_GATE_TIMEOUT_MS, runGateWithTimeout, } from "../gate-timeout.mjs";
+import { applyCargoTargetDir, } from "../../cargo-target-dir.mjs";
+import { freeSpaceWarning, } from "../free-space.mjs";
+import { resolveGateTimeoutMs, runGateWithTimeout, } from "../gate-timeout.mjs";
 import { MAX_OUTPUT_CHARS, PROJECT_ROOT, TEST_POOL, } from "./config.mjs";
 import { noopReason, } from "./context.mjs";
 import { ADVISORY_GATES, checks, TEST_CHUNK_GATE_NAMES, } from "./gates.mjs";
@@ -36,16 +38,8 @@ import { ADVISORY_GATES, checks, TEST_CHUNK_GATE_NAMES, } from "./gates.mjs";
 // finalizations on heavy gates is the shape that has NOT been re-measured.
 // Pass --jobs N to take that on explicitly.
 const DEFAULT_JOBS = 4;
-function parseJobs() {
-  const flagIdx = process.argv.indexOf("--jobs",);
-  let raw;
-  if (flagIdx !== -1 && flagIdx + 1 < process.argv.length) {
-    raw = process.argv[flagIdx + 1];
-  } else if (process.env.CHECK_JOBS !== undefined) {
-    raw = process.env.CHECK_JOBS;
-  } else {
-    raw = `${DEFAULT_JOBS}`;
-  }
+function parseJobs(rawFlag,) {
+  const raw = rawFlag ?? process.env.CHECK_JOBS ?? `${DEFAULT_JOBS}`;
   const parsed = Number.parseInt(raw, 10,);
   if (!Number.isFinite(parsed,) || parsed < 1) {
     console.error(
@@ -62,7 +56,12 @@ function parseJobs() {
   }
   return parsed;
 }
-const JOBS = Math.min(parseJobs(), Object.keys(checks,).length,);
+export let JOBS = DEFAULT_JOBS;
+
+/** Apply the jobs flag parsed once by the entry point, capped at gate count. */
+export function configureRunner({ jobs, },) {
+  JOBS = Math.min(parseJobs(jobs,), Object.keys(checks,).length,);
+}
 
 // giwt reconciles .plan/ against the git issue CLI by shelling out to
 // `git issue ls --all --format oneline` with a hard 10s budget (~3.2k issues;
@@ -88,48 +87,6 @@ export const GIWT_ISSUE_CLI_UNAVAILABLE = "git issue CLI unavailable";
 // not found, 126 found but not executable. This is the only structural signal
 // that a gate never STARTED, as opposed to ran and rendered a verdict.
 const COULD_NOT_START_EXIT_CODES = new Set([126, 127,],);
-
-// Per-gate budget overrides, keyed by gate name. Every gate NOT listed here
-// gets the default (DEFAULT_GATE_TIMEOUT_MS, itself overridable by
-// CHECK_GATE_TIMEOUT_MS). Only the genuinely slow gates are named: the browser
-// baseline drives Playwright over the whole surface, and the coverage gate runs
-// the suite under instrumentation. 15 min is already generous for the rest --
-// the light-gate chunk finishes in seconds.
-//
-// ponytail: these are wall-clock budgets, not measured quantiles. A host that
-// legitimately needs longer raises CHECK_GATE_TIMEOUT_MS once instead of
-// widening this table gate by gate.
-const GATE_TIMEOUT_MS = {
-  "coverage - per-module line %": 30 * 60 * 1000,
-  // The unit chunk IS the former mega gate's runtime (~97% of its test
-  // files); it inherits the same 30-minute budget. The other chunk gates
-  // measure 13-20s (e2e), 1s (plugins) and 35s (scripts) — the 15-minute
-  // default is generous headroom for a loaded host.
-  "tests - unit (src)": 30 * 60 * 1000,
-  "e2e - browser (baseline)": 45 * 60 * 1000,
-  "md - lint": 1200 * 1000,
-};
-
-/**
- * Resolve a gate's wall-clock budget: explicit per-gate entry, else
- * CHECK_GATE_TIMEOUT_MS, else the 15 min default. An invalid env value warns
- * and falls back rather than failing the run over a typo.
- */
-function resolveGateTimeoutMs(name,) {
-  const perGate = Object.hasOwn(GATE_TIMEOUT_MS, name,) ? GATE_TIMEOUT_MS[name] : undefined;
-  if (perGate !== undefined) { return perGate; }
-  const raw = process.env.CHECK_GATE_TIMEOUT_MS;
-  if (raw === undefined) { return DEFAULT_GATE_TIMEOUT_MS; }
-  const parsed = Number.parseInt(raw, 10,);
-  if (!Number.isFinite(parsed,) || parsed < 1) {
-    console.error(
-      `warn: Invalid CHECK_GATE_TIMEOUT_MS value ${JSON.stringify(raw,)}; ` +
-        `using ${DEFAULT_GATE_TIMEOUT_MS}ms.`,
-    );
-    return DEFAULT_GATE_TIMEOUT_MS;
-  }
-  return parsed;
-}
 
 // oxlint-disable-next-line func-style
 // Exported so tests can drive the real advisory-flag wiring; a hand-built
@@ -284,7 +241,18 @@ async function runPool(entries, slots,) {
   return results;
 }
 
-export async function runAllChecks() {
+export async function runAllChecks(notes = [],) {
+  // One cargo target dir per WORKTREE (hash of PROJECT_ROOT), not per run:
+  // gate children (the Rust clippy/fmt/test gates and any build stage they
+  // invoke) inherit this through the environment, so a concurrent finalize in
+  // another worktree compiles into its own directory instead of serializing
+  // on the shared target lock, while re-runs of this worktree stay warm.
+  // Explicit CARGO_TARGET_DIR wins; see scripts/cargo-target-dir.mjs.
+  applyCargoTargetDir(PROJECT_ROOT,);
+  // Advisory (never gating): when the filesystem holding this worktree's
+  // cargo target dir is low on space, say so once near the banner and record
+  // the note in the report's nonBlocking channel. Nothing is ever deleted.
+  const freeSpaceNote = freeSpaceWarning(process.env.CARGO_TARGET_DIR,);
   const allEntries = Object.entries(checks,);
   const lightEntries = allEntries.filter(([name,],) => !TEST_POOL_NAMES.has(name,) && !SOLO_GATE_SET.has(name,));
   const testEntries = allEntries.filter(([name,],) => TEST_POOL_NAMES.has(name,));
@@ -298,6 +266,10 @@ export async function runAllChecks() {
   console.log(
     `Running ${total} checks: light pool concurrency=${JOBS}, test pool concurrency=${TEST_POOL}, then ${soloEntries.length} solo gate(s) (override: --jobs N / CHECK_JOBS=N, CHECK_TEST_POOL=N)...\n`,
   );
+  if (freeSpaceNote !== undefined) {
+    console.warn(freeSpaceNote.message,);
+    notes.push(freeSpaceNote,);
+  }
   const lightResults = await runPool(lightEntries, JOBS,);
   const testResults = await runPool(testEntries, TEST_POOL,);
   const soloResults = [];

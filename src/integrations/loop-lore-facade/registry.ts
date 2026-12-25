@@ -5,7 +5,7 @@
 // the runFacadeOp composition root (authz -> rate budget -> handler -> audit).
 // Result-shape precedent: src/integrations/registry.ts (RegisterError).
 
-import { toErrorMessage, } from "../../utils";
+import { safeResponseJson, toErrorMessage, } from "../../utils";
 import { writeFacadeAudit, } from "./audit";
 import { authorizeFacadeOp, } from "./authz";
 import { consumeFacadeBudget, } from "./rate-limit";
@@ -75,7 +75,7 @@ export function createFacadeRegistry(): FacadeRegistry {
  * @returns the parsed JSON body (null on non-JSON bodies) with status
  */
 export async function facadeResultFromResponse(res: Response,): Promise<FacadeResult> {
-  const json: unknown = await res.json().catch(() => null);
+  const json: unknown = await safeResponseJson(res,) ?? null;
   return { ok: res.status < 400, status: res.status, json, };
 }
 

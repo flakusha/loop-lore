@@ -24,6 +24,8 @@ import { initAlpineStores, } from "./stores";
 // Each import registers a globalThis.* function that Alpine picks up as x-data.
 import "./alpine/index";
 import "./alpine/game-canvas";
+import "./alpine/remote-media-room";
+import { registerFocusDirectives, } from "./alpine/focus";
 
 // ── 9. UI utilities (sidebar, toast, modal) ─────────────────────
 import "./ui";
@@ -32,6 +34,7 @@ import "./ui";
 import "./asset-preview";
 // ── 10a. TASK-001: centered asset preview modal + avatar centerer ──
 import "./components/asset-preview-modal";
+import "./components/asset-picker";
 import "./components/avatar-centerer";
 // ── 10b. TASK-023: 3D view mode switcher (orbit/first-person/cinematic) ──
 import "./scene/view-mode";
@@ -63,6 +66,7 @@ import {
 const g = globalThis as Record<string, unknown>;
 g.htmx = htmx;
 g.Alpine = Alpine;
+registerFocusDirectives(Alpine,);
 // TASK-025: text effects reachable as window.applyFx / window.isFxActive.
 g.applyFx = applyFx;
 g.isFxActive = isFxActive;
@@ -149,13 +153,14 @@ document.addEventListener("DOMContentLoaded", () => {
 },);
 
 document.addEventListener("htmx:after:swap", (e: Event,) => {
-  // htmx dispatches afterSwap on each settled element (bubbles to document);
-  // detail.target is the swap target. Hydrate both subtrees — each call is
-  // a scoped querySelectorAll, so over-coverage costs one extra scan.
-  const detail = (e as CustomEvent<{ target?: Element }>).detail;
+  // htmx 2 dispatches { ctx } where ctx.target is the swapped element; e.target
+  // is the still-connected source element. Hydrate both subtrees — each call
+  // is a scoped querySelectorAll, so over-coverage costs one extra scan.
+  const detail = (e as CustomEvent<{ ctx?: { target?: Element } }>).detail;
+  const swappedTarget = detail?.ctx?.target;
   const swappedRoots = [
     e.target instanceof Element ? e.target : null,
-    detail?.target instanceof Element && detail.target !== e.target ? detail.target : null,
+    swappedTarget instanceof Element && swappedTarget !== e.target ? swappedTarget : null,
   ];
 
   for (const swapped of swappedRoots) {

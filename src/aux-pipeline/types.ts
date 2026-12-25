@@ -25,7 +25,11 @@ export type AuxTaskName =
   | "rag-ask"
   | "carriage"
   | "adapt"
-  | "immersion-audit";
+  | "immersion-audit"
+  | "image-prompt"
+  | "minimax-prompt"
+  | "battle-summary"
+  | "context-compaction";
 
 /** Per-call options for `callAux`. All optional — runner defaults apply. */
 export interface AuxCallOptions {
@@ -41,6 +45,15 @@ export interface AuxCallOptions {
   userId?: string;
   /** Chat ID for telemetry context. */
   chatId?: string;
+  /**
+   * Per-call model pin (provider name). With `provider`/`model` set, the
+   * call dispatches exactly that single candidate — no role resolution, no
+   * telemetry scoring — still ToS-checked (failure returns null, never
+   * throws) and still debited to the caller pool via callWithFailover.
+   */
+  provider?: string;
+  /** Per-call model pin (model id). Pair with `provider`; see above. */
+  model?: string;
   /**
    * Explicit task id threaded past the provider boundary (mock/e2e detection).
    * Optional: `callAux` defaults it to its positional `task` argument, so a

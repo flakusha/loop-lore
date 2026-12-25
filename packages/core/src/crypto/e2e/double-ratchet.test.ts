@@ -24,6 +24,8 @@ import {
   encodeEphemeralPayload,
   type EphemeralRatchetWirePayload,
 } from "./double-ratchet";
+import { deriveChainKey, } from "./double-ratchet-chain";
+import { KEY_LENGTH, NONCE_LENGTH, } from "./double-ratchet-constants";
 import {
   exportPrivateJwk,
   exportPublicJwk,
@@ -235,3 +237,49 @@ describe("per-message ephemeral ECDH — interop with foundation primitives", ()
 // tests can read them without re-running the setup.
 void alicePubJwk;
 void aliceKp;
+
+describe("deriveChainKey — direct KAT + boundaries", () => {
+  /** 32-byte ascending seed 0x00..0x1f, shared by every vector below. */
+  const ascending32 = (): Uint8Array => {
+    const out = new Uint8Array(32,);
+    for (let i = 0; i < 32; i++) {
+      out[i] = i;
+    }
+
+    return out;
+  };
+
+  const hex = (b: Uint8Array,): string => Buffer.from(b,).toString("hex",);
+
+  test("KEY_LENGTH / NONCE_LENGTH are stable wire constants", () => {
+    expect(KEY_LENGTH,).toBe(32,);
+    expect(NONCE_LENGTH,).toBe(12,);
+  });
+
+  test("deriveChainKey(0x00..0x1f, index 0) matches the reference HKDF", async () => {
+    const key = await deriveChainKey(ascending32(), 0,);
+    expect(key.byteLength,).toBe(KEY_LENGTH,);
+    expect(hex(key,),).toBe(
+      "aace6440e4313821dd0756d7348d71ca3692640d6b900712fdbe3089447da48d",
+    );
+  });
+
+  test("chain index is bound as an 8-byte big-endian salt", async () => {
+    expect(hex(await deriveChainKey(ascending32(), 1,),),).toBe(
+      "9e80778ffa23e8ffe5205d9f27c3fc90846c0be93652868bb0eaf030713280ef",
+    );
+    expect(hex(await deriveChainKey(ascending32(), 255,),),).toBe(
+      "4cb7cfeee085c14d14f801b1dc09b9381ca648c7909bcce5efe9a86e64a79366",
+    );
+    expect(hex(await deriveChainKey(ascending32(), 256,),),).toBe(
+      "af5737ca039bf097bdfb0ddd109c9ef198fc3a874f13dbadca82897c89a0ef5d",
+    );
+  });
+
+  test("same input is deterministic and different indices diverge", async () => {
+    const a = await deriveChainKey(ascending32(), 7,);
+    const b = await deriveChainKey(ascending32(), 7,);
+    expect(hex(a,),).toBe(hex(b,),);
+    expect(hex(a,),).not.toBe(hex(await deriveChainKey(ascending32(), 8,),),);
+  });
+});

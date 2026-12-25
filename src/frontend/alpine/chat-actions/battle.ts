@@ -14,10 +14,12 @@ import type {
   BattleItemView,
   BattleLogEntryView,
   BattleRollView,
+  BattleSummaryView,
   BattleView,
   EnvironmentalEffect,
 } from "../../battle/panel";
 
+import { showBattleResultOverlay, } from "../../vn/battle-result-overlay";
 import type { ActionHandler, } from "./dispatch";
 
 export type { ActionHandler, };
@@ -59,6 +61,8 @@ function renderBattleFromPayload(
     ? raw.environmentalEffects.filter(isEffectShape,)
     : [];
 
+  const rawSummary = payload?.summary;
+  const summary = isSummaryShape(rawSummary,) ? rawSummary : undefined;
   const view: BattleView = {
     id: raw.id,
     status: raw.status,
@@ -68,10 +72,13 @@ function renderBattleFromPayload(
     items: Array.isArray(raw.items,) ? raw.items.filter(isItemShape,) : [],
     log,
     environmentalEffects,
+    ...(summary ? { summary, } : {}),
   };
 
   const panel = ctx as { renderBattlePanel(view: BattleView,): void } | null;
   panel?.renderBattlePanel(view,);
+  // Terminal summary in VN mode: result overlay over the stage (no-op in chat).
+  if (summary) { showBattleResultOverlay(summary,); }
 }
 
 /**
@@ -166,6 +173,29 @@ function isLogEntryShape(value: unknown,): value is BattleLogEntryView {
 
 /**
  * @param value
+ * @returns true when `value` has the shape of a deterministic battle summary.
+ */
+function isSummaryShape(value: unknown,): value is BattleSummaryView {
+  if (!value || typeof value !== "object") { return false; }
+  const v = value as Record<string, unknown>;
+  const winnerOk = v.winner === null || v.winner === "player" || v.winner === "enemy";
+  const proseOk = v.prose === undefined || typeof v.prose === "string";
+  const stringList = (x: unknown,): x is string[] => Array.isArray(x,) && x.every((item,) => typeof item === "string");
+
+  return (
+    typeof v.battleId === "string" &&
+    typeof v.over === "boolean" &&
+    winnerOk &&
+    typeof v.rounds === "number" &&
+    stringList(v.survivors,) &&
+    stringList(v.fallen,) &&
+    stringList(v.lines,) &&
+    proseOk
+  );
+}
+
+/**
+ * @param value
  * @returns true when `value` has the shape of a battle roll summary.
  */
 function isRollShape(value: unknown,): value is BattleRollView {
@@ -191,7 +221,12 @@ export const battleActionHandlers: Record<string, ActionHandler> = {
   "battle-status": (ctx, payload,) => {
     renderBattleFromPayload(ctx, payload,);
   },
-  "battle-ended": (ctx,) => {
+  "battle-ended": (ctx, payload,) => {
+    if (payload?.battle) {
+      renderBattleFromPayload(ctx, payload,);
+      return;
+    }
+
     (ctx as { renderBattlePanel(view: unknown,): void }).renderBattlePanel(null,);
   },
 };

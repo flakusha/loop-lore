@@ -4,11 +4,13 @@
 // size-allow: 264
 
 import type { Kysely, } from "kysely";
+import { sql, } from "kysely";
 import { PublicationStatus, } from "../../db/enums-story";
 import { LOCATION_DEPTH_LIMIT, } from "../../db/enums-story/world";
 import type { DB, } from "../../db/schema";
 import { LocationTreeService, } from "../../locations";
 import { getLogger, } from "../../logger";
+import { escapeLike, } from "../../search/query";
 import { safeJsonStringify, uid, } from "../../utils";
 import { notFound, } from "../../validation/middleware";
 import {
@@ -47,6 +49,8 @@ export async function handleListLocations(
   const worldErr = await requireWorldAccess(database, worldId, userId, userRole, { allowGuest: true, },);
   if (worldErr) { return worldErr; }
 
+  page = Number.isFinite(page,) ? Math.max(1, Math.floor(page,),) : 1;
+  pageSize = Number.isFinite(pageSize,) ? Math.min(Math.max(1, Math.floor(pageSize,),), 200,) : 20;
   const offset = (page - 1) * pageSize;
   let countQuery = database
     .selectFrom("locations",)
@@ -60,9 +64,9 @@ export async function handleListLocations(
 
   const trimmedQ = q?.trim() ?? "";
   if (trimmedQ) {
-    const like = `%${trimmedQ}%`;
-    countQuery = countQuery.where("name", "like", like,);
-    listQuery = listQuery.where("name", "like", like,);
+    const like = `%${escapeLike(trimmedQ,)}%`;
+    countQuery = countQuery.where(sql<boolean>`name like ${like} escape '\\'`,);
+    listQuery = listQuery.where(sql<boolean>`name like ${like} escape '\\'`,);
   }
 
   const countResult = await countQuery.executeTakeFirst();

@@ -13,7 +13,12 @@ import { rateLimitResponse, } from "../routes/auth/request";
 import { getClientIp, } from "../routes/auth/shared";
 import { safeJsonStringify, } from "../utils";
 import { createRateLimiter, } from "./rate-limit";
-import { GUEST_READ_SHAPES, isGuestReadPath, stripApiVersion, } from "./require-auth-guard";
+import {
+  effectiveGuardMethod,
+  GUEST_READ_SHAPES,
+  isGuestReadPath,
+  stripApiVersion,
+} from "./require-auth-guard";
 
 /**
  * Per-IP rate limiting + audit logging for the guest read tier
@@ -159,7 +164,8 @@ export function createGuestReadLimiter(
   async function guard(ctx: GuestReadGuardCtx,): Promise<Response | undefined> {
     if (ctx.userId) { return undefined; }
     if (ctx.userRole !== "guest") { return undefined; }
-    if (ctx.request.method.toUpperCase() !== "GET") { return undefined; }
+    // HEAD is served by the GET handler, so it consumes the same budget.
+    if (effectiveGuardMethod(ctx.request.method,) !== "GET") { return undefined; }
     const pathname = new URL(ctx.request.url,).pathname;
     const stripped = stripApiVersion(pathname,);
     if (stripped === null || !isGuestReadPath(stripped,)) { return undefined; }

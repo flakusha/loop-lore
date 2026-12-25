@@ -14,7 +14,16 @@
       hx-on::after:swap="window.openModal('import-modal')"
       data-testid="import-character"
     >
-      Import Card
+      {{{t("characters.importCharacter")}}}
+    </button>
+    <button
+      class="btn btn-secondary"
+      hx-get="/partials/character-sources/search"
+      hx-target="#app-root"
+      hx-swap="innerHTML"
+      data-testid="find-character-source"
+    >
+      {{{t("characterSources.title")}}}
     </button>
     <button
       class="btn btn-secondary"
@@ -24,7 +33,7 @@
       hx-on::after:swap="window.openModal('export-modal')"
       data-testid="export-character"
     >
-      Export All
+      {{{t("characters.exportAll")}}}
     </button>
     <button
       class="btn btn-primary"
@@ -34,7 +43,7 @@
       hx-on::after:swap="window.openModal('create-modal')"
       data-testid="create-character"
     >
-      + New
+      {{{t("characters.newCharacter")}}}
     </button>
   </div>
 </header>
@@ -42,12 +51,16 @@
 <div class="app-layout">
   <main class="main-content">
     <div class="chat-area" style="overflow-y: auto">
-      <div class="list-toolbar" x-data="{ view: localStorage.getItem('character-view') || 'grid' }">
+      <div
+        class="list-toolbar"
+        x-data="{ view: localStorage.getItem('character-view') || 'grid' }"
+        x-init="document.getElementById('character-grid').className = view === 'grid' ? 'character-grid' : 'character-grid list-view'"
+      >
         <div
           data-search-url="/dynamic/characters/search"
           data-target-id="character-grid"
-          data-search-placeholder="{{{t("characters.searchCharacters")}}}"
-          data-search-label="{{{t("characters.searchCharacters")}}}"
+          data-search-placeholder='{{{t("characters.searchCharacters")}}}'
+          data-search-label='{{{t("characters.searchCharacters")}}}'
           style="display: contents"
         >
           {{> filter-bar.html}}
@@ -56,6 +69,8 @@
           class="btn btn-secondary btn-sm"
           x-on:click="view = view === 'grid' ? 'list' : 'grid'; localStorage.setItem('character-view', view); document.getElementById('character-grid').className = view === 'grid' ? 'character-grid' : 'character-grid list-view'"
           :title="view === 'grid' ? t('characters.switchToList') : t('characters.switchToGrid')"
+          :aria-label="view === 'grid' ? t('characters.switchToList') : t('characters.switchToGrid')"
+          :aria-pressed="view === 'list' ? 'true' : 'false'"
           data-testid="view-toggle"
         >
           <span x-show="view === 'grid'">☰</span>

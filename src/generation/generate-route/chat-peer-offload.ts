@@ -37,7 +37,8 @@ import type { runPeerWorkload, } from "../../federation/peer-work-client";
 import { type PeerWorkMessage, type PeerWorkRunRequest, } from "../../federation/peer-work-wire";
 import { readPeerWorkloadToken, } from "../../federation/peer-workload-token";
 import { getChildLogger, } from "../../logger";
-import type { ChunkEvent, GenerateResponse, } from "../providers/types";
+import type { ChunkEvent, GenerateRequest, GenerateResponse, } from "../providers/types";
+import { getSchedulerManager, } from "../scheduler";
 import type { GenerationMessage, } from "../types";
 
 /** The one sticky workload class, and the affinity scope of every pin. */
@@ -57,6 +58,8 @@ export interface ChatPeerOffloadOptions {
   providerName: string;
   modelId: string;
   messages: readonly GenerationMessage[];
+  tools?: GenerateRequest["tools"];
+  params?: GenerateRequest["params"];
   temperature?: number;
   maxTokens?: number;
   signal?: AbortSignal;
@@ -68,13 +71,44 @@ export interface ChatPeerOffloadOptions {
 }
 
 /**
+ * Pure eligibility guard: can this request travel the peer wire unchanged?
+ *
+ * Returns `false` when any message carries inline `images` or `tool_calls`,
+ * when non-empty `tools` are requested (tool execution stays local), or when
+ * `params` carries any key other than `temperature`/`maxTokens`/`stream` —
+ * the peer wire forwards only `{ role, content }` messages, those two
+ * sampling params, and `stream` is the transport mode (a peer run streams
+ * via `onChunk` by nature), not a provider parameter.
+ */
+export function isPeerWireCompatible(input: {
+  messages: readonly GenerationMessage[];
+  tools?: GenerateRequest["tools"];
+  params?: GenerateRequest["params"];
+},): boolean {
+  for (const message of input.messages) {
+    if (message.images !== undefined || message.tool_calls !== undefined) { return false; }
+  }
+
+  if (input.tools !== undefined && input.tools.length > 0) { return false; }
+
+  if (input.params !== undefined) {
+    for (const key of Object.keys(input.params,)) {
+      if (key === "temperature" || key === "maxTokens" || key === "stream") { continue; }
+      if (input.params[key as keyof GenerateRequest["params"]] !== undefined) { return false; }
+    }
+  }
+
+  return true;
+}
+
+/**
  * Dispatch one chat turn to a peer, or to the caller's unchanged local path.
  *
- * Never throws for a peer-side reason: a peer that fails before emitting
- * anything is retried locally exactly once inside `dispatchPeerWorkload`, and a
- * peer that fails after emitting throws `PeerWorkPartialOutputError` so the
- * caller reports the turn failed rather than silently re-generating a reply the
- * client is already holding half of.
+ * A peer transport failure before any output is retried locally exactly once
+ * inside `dispatchPeerWorkload`; a failure after emitting throws
+ * `PeerWorkPartialOutputError`, and a quota 429 throws `PeerWorkQuotaError`
+ * without a local retry, so the caller never silently re-generates a reply the
+ * client is already holding (or adds load to a saturated swarm).
  *
  * @param options
  * @returns {Promise<GenerateResponse>}
@@ -85,14 +119,16 @@ export async function dispatchChatGeneration(options: ChatPeerOffloadOptions,): 
   if (config.federation?.enabled !== true) { return local(); }
   if (!declaredWorkloadClasses(config,).includes(CLASS,)) { return local(); }
 
-  // The peer wire is `{ role, content }` only, so a turn carrying inline images
-  // or tool calls would be silently mangled outbound. Those stay local.
-  for (const message of options.messages) {
-    if (message.images !== undefined || message.tool_calls !== undefined) { return local(); }
+  // The peer wire is `{ role, content }` only, so a turn carrying inline
+  // images, tool calls, tools, or unsupported sampling params would be
+  // silently mangled outbound. Those stay local.
+  if (!isPeerWireCompatible({ messages: options.messages, tools: options.tools, params: options.params, },)) {
+    return local();
   }
 
   const log = getChildLogger("generation/chat-peer-offload",);
   const assignment = await readWorkAssignment(database, { affinityKey: chatId, workloadClass: CLASS, },);
+  const scheduler = getSchedulerManager();
   const decision = resolvePeerRoute({
     federationEnabled: true,
     workloadClass: CLASS,
@@ -100,6 +136,10 @@ export async function dispatchChatGeneration(options: ChatPeerOffloadOptions,): 
     peers: await listWorkloadPeers(database,),
     matrix: await readAssignmentMatrix(database,),
     assignment,
+    localLoad: {
+      inFlight: scheduler.inFlight,
+      maxConcurrency: scheduler.capacityFor(options.providerName,),
+    },
   },);
 
   let localRan = false;
@@ -143,8 +183,8 @@ export async function dispatchChatGeneration(options: ChatPeerOffloadOptions,): 
     model: options.modelId,
     messages,
     params: {
-      ...(options.temperature === undefined ? {} : { temperature: options.temperature, }),
-      ...(options.maxTokens === undefined ? {} : { maxTokens: options.maxTokens, }),
+      temperature: options.temperature ?? options.params?.temperature,
+      maxTokens: options.maxTokens ?? options.params?.maxTokens,
     },
   };
 

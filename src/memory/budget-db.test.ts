@@ -11,6 +11,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import type { Kysely, } from "kysely";
+import { PROMPT_DEFAULTS, } from "../config/sections/prompt";
 import type { MemoryType, PinnedState, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
@@ -121,12 +122,15 @@ describe("getMemoriesWithinBudget", () => {
 
   it("returns an empty list for an actor with no memories", async () => {
     await insertActors(db, "Empty Actor", { id: "actor-empty", } as never,);
-    const result = await getMemoriesWithinBudget(db, "actor-empty", {},);
+    const result = await getMemoriesWithinBudget(db, "actor-empty", { maxTokens: PROMPT_DEFAULTS.memoryTokenBudget, },);
     expect(result,).toEqual([],);
   });
 
   it("returns an empty list for an unknown actor id", async () => {
-    const result = await getMemoriesWithinBudget(db, "actor-who-does-not-exist", {},);
+    const result = await getMemoriesWithinBudget(db, "actor-who-does-not-exist", {
+      maxTokens: PROMPT_DEFAULTS.memoryTokenBudget,
+    },);
+
     expect(result,).toEqual([],);
   });
 

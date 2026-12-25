@@ -3,8 +3,8 @@
 
 # TASK: credentials-story-decision-record
 
-**Status:** Not Started
-**Blocker:** HELD — ticket-file collision with dev: dev filed this ticket as `d7fd5c36a` (Not Started skeleton) while the branch re-filed it with the Done + Decision-record content (`85a5a3db9` ADR slice + `eedd65bb1` issuer-model ADR). Owner at landing: merge the ticket file toward the branch content (Done + ADR pointer), do NOT keep the dev skeleton. Next: land `credentials-decision-record`, then flip this ticket to Done with the landing sha.
+**Status:** Done
+**Landing:** ADR landed on dev in `cf35d88fc` (docs(plan): credentials issuer model ADR); the dev skeleton was superseded by the branch's Done + ADR content at landing. Verified 2026-12-14: ADR present at `docs/plan-gen/adr/ADR-credentials-issuer-model.md`.
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-principal-scoped-credentials
@@ -17,10 +17,12 @@ Resolve epic-principal-scoped-credentials §5 Q4 (admin-issued scoped tokens vs 
 
 **Acceptance Criteria:**
 
-- [ ] ADR records the Q4 decision (token shape, issuer model, tier vocabulary) with rationale for both BYOK and federation scenarios
-- [ ] One issuer, one credential table, FacadeScope tier vocabulary documented
-- [ ] Verification seam design fail-closed and a sibling of `authenticate`/`requireAuthGuard`
+- [x] ADR records the Q4 decision (token shape, issuer model, tier vocabulary) with rationale for both BYOK and federation scenarios (verified 2026-12-14: ADR present on dev).
+- [x] One issuer, one credential table, FacadeScope tier vocabulary documented (verified 2026-12-14: ADR present on dev).
+- [x] Verification seam design fail-closed and a sibling of `authenticate`/`requireAuthGuard` (verified 2026-12-14: ADR present on dev).
 
 **Context:**
 
 (fill in before starting: why this change, constraints, alternatives considered.)
+
+**Resolved:** 2026-11-20 registry-driven close: git issue 70801ad (registry tip: 65828760f Konstantin Fedotov Auto-closed: appended .md marker marks TASK-CREDENTIALS-STORY-DECISION-)

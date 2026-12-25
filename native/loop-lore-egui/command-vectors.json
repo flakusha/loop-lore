@@ -106,6 +106,9 @@
       "requiredRole": "member"
     },
     {
+      "name": "voice"
+    },
+    {
       "name": "whatif",
       "requiredRole": "member"
     },
@@ -148,6 +151,10 @@
     },
     {
       "name": "improve"
+    },
+    {
+      "name": "imgedit",
+      "requiredRole": "member"
     },
     {
       "name": "forage"
@@ -219,6 +226,9 @@
       "name": "ooc"
     },
     {
+      "name": "poll"
+    },
+    {
       "name": "quest"
     },
     {
@@ -288,6 +298,9 @@
     },
     {
       "name": "doctor"
+    },
+    {
+      "name": "search"
     }
   ],
   "roleGate": [
@@ -371,6 +384,7 @@
         "priority",
         "skip",
         "harness",
+        "voice",
         "whatif",
         "workflow",
         "orchestrate",
@@ -383,6 +397,7 @@
         "import",
         "add",
         "improve",
+        "imgedit",
         "forage",
         "evaluate",
         "persuade",
@@ -402,6 +417,7 @@
         "modify",
         "narrate",
         "ooc",
+        "poll",
         "quest",
         "rag-search",
         "rag-ask",
@@ -421,7 +437,8 @@
         "world-get",
         "world-update",
         "world-delete",
-        "doctor"
+        "doctor",
+        "search"
       ]
     },
     {
@@ -473,7 +490,8 @@
         "rag-preview",
         "stats",
         "summarize",
-        "world-update"
+        "world-update",
+        "search"
       ]
     },
     {

@@ -16,6 +16,10 @@ Pattern: rotating single victims per run — admin/news.test.ts (weight-change, 
 
 Proposed directions: raise/relax the hard 5000ms test timeout budget, or serialize the unit suite (or its timing-sensitive subset) in finalize phase-2.
 
+**Related:** .plan/tickets/BUG-i-o-heavy-db-test-files-exceed-bun-s-5s-default-per-test-tim.md
+
+The class ticket's "raise/relax the hard 5000ms budget" direction has a measured, targeted implementation (file-level setDefaultTimeout(30_000,) in the 6 I/O-heavy files, branch fix-test-file-timeouts-2026-12-03) and the diagnostic research note is .tmp/research/test-timeout-budgets-2026-12-03.md.
+
 **Context:**
 
 (fill in before starting: why this change, constraints, alternatives considered.)

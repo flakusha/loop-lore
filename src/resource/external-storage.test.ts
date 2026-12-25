@@ -11,6 +11,7 @@ import type { DB, } from "../db/schema";
 import { QuotaExceededError, } from "../generation/quota-engine";
 import { createLogger, } from "../logger";
 import { createTestDb, destroyTestDb, } from "../test-utils/create-test-db";
+import { deleteBackupForOwner, } from "./backup-records";
 import {
   addStorageResource,
   backupHooks,
@@ -303,6 +304,63 @@ describe("external-storage", () => {
     await backupHooks.onChatEnd(testDb, { ownerId: "u", resourceType: "chat", payload: "x", },);
     expect(calls,).toBe(1,);
     registerBackupHook("onChatEnd", prior,);
+  });
+});
+
+describe("deleteBackupForOwner", () => {
+  test("owner delete removes the stored object", async () => {
+    const written = await writeBackup(testDb, { resourceType: "chat", ownerId: "del-owner", payload: '{"d":1}', },);
+    const result = await deleteBackupForOwner(testDb, "del-owner", written.id,);
+    expect(result,).toEqual({ deleted: true, reason: "deleted", },);
+    const row = await testDb
+      .selectFrom("backup_records",)
+      .select(["id",],)
+      .where("id", "=", written.id,)
+      .executeTakeFirst();
+
+    expect(row,).toBeUndefined();
+  });
+
+  test("non-owner cannot delete and the object stays", async () => {
+    const written = await writeBackup(testDb, { resourceType: "chat", ownerId: "del-owner", payload: '{"d":2}', },);
+    const result = await deleteBackupForOwner(testDb, "someone-else", written.id,);
+    expect(result,).toEqual({ deleted: false, reason: "not owner", },);
+    const row = await testDb
+      .selectFrom("backup_records",)
+      .select(["id",],)
+      .where("id", "=", written.id,)
+      .executeTakeFirst();
+
+    expect(row?.id,).toBe(written.id,);
+  });
+
+  test("unknown id reports not found", async () => {
+    const result = await deleteBackupForOwner(testDb, "del-owner", "no-such-backup",);
+    expect(result,).toEqual({ deleted: false, reason: "backup not found", },);
+  });
+
+  test("a failed delete throws and leaves the row", async () => {
+    const written = await writeBackup(testDb, { resourceType: "chat", ownerId: "del-owner", payload: '{"d":3}', },);
+    testSqlite.exec(
+      "CREATE TRIGGER block_backup_delete_direct BEFORE DELETE ON backup_records " +
+        "BEGIN SELECT RAISE(ABORT, 'simulated backup failure'); END;",
+    );
+
+    try {
+      await expect(deleteBackupForOwner(testDb, "del-owner", written.id,),).rejects.toThrow(
+        "simulated backup failure",
+      );
+
+      const row = await testDb
+        .selectFrom("backup_records",)
+        .select(["id",],)
+        .where("id", "=", written.id,)
+        .executeTakeFirst();
+
+      expect(row?.id,).toBe(written.id,);
+    } finally {
+      testSqlite.exec("DROP TRIGGER block_backup_delete_direct;",);
+    }
   });
 });
 

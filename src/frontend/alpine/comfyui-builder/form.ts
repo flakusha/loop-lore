@@ -5,6 +5,7 @@
  * Editor half of the Builder tab: create/edit a chain from registry
  * templates, order the steps, bind per-stage params, save.
  */
+import { safeResponseJson, } from "../../../utils";
 import { jsonBody, } from "../json";
 import { BUILDER_PATH, } from "./shared";
 import type { ComfyuiBuilder, } from "./types";
@@ -148,7 +149,7 @@ export const builderFormState: Partial<ComfyuiBuilder> & ThisType<ComfyuiBuilder
         return;
       }
 
-      const data = await res.json().catch(() => null) as { error?: string; message?: string } | null;
+      const data = await safeResponseJson(res,) as { error?: string; message?: string } | null;
       this.saveError = data?.error ?? data?.message ?? "Failed to save chain";
     } catch {
       this.saveError = "Network error saving chain";

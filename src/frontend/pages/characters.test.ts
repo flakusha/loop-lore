@@ -8,7 +8,12 @@
  *
  * Source-level assertion - exercises the DOM walk via a minimal stub.
  */
-import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import "../alpine/i18n.test-helper";
+import { afterEach, beforeEach, describe, expect, test as bunTest, } from "bun:test";
+import { describeOrSkip, } from "../../test-utils/isolate-only";
+
+// Serial: tests swap globalThis fetch/htmx/DOM per test — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 // Stub the DOM just enough for exportCharacter's traversal to work.
 type FakeEl = {
@@ -319,8 +324,12 @@ describe("characters.ts exportCharacter", () => {
 
 // ── behavioral edge cases ──────────────────────────────────
 
-describe("characters.ts page actions", () => {
+// ISOLATED-only: these async tests swap fetch/document/htmx/Alpine per test;
+// under a shared-process --concurrent run another file interleaves at await
+// points and swaps the same globals mid-test (passes alone and serially).
+describeOrSkip("characters.ts page actions", () => {
   let doc: FakeDoc;
+  let originalAlpine: unknown;
 
   beforeEach(async () => {
     captured = [];
@@ -348,6 +357,12 @@ describe("characters.ts page actions", () => {
       },
     };
 
+    // Production ensureModal() calls Alpine.initTree when Alpine exists;
+    // pin a complete stub so an Alpine shape leaked by an earlier file in
+    // a shared-process run (e.g. store-only) cannot break this suite.
+    originalAlpine = (globalThis as { Alpine?: unknown }).Alpine;
+    (globalThis as { Alpine?: unknown }).Alpine = { store: () => ({}), initTree: () => {}, };
+
     (globalThis as { fetch: unknown }).fetch = (url: string, opts?: FetchOpts,) => {
       fetchCalls.push({ url, opts, },);
       return fetchImpl(url, opts,);
@@ -357,6 +372,7 @@ describe("characters.ts page actions", () => {
   },);
 
   afterEach(() => {
+    (globalThis as { Alpine?: unknown }).Alpine = originalAlpine;
     (globalThis as { document: unknown }).document = realDoc;
     (globalThis as { fetch: unknown }).fetch = realFetch;
     (globalThis as { htmx: unknown }).htmx = realHtmx;
@@ -445,6 +461,30 @@ describe("characters.ts page actions", () => {
       expect(fetchCalls.length,).toBe(0,);
     });
 
+    test("empty detail partial does not mount into container", async () => {
+      let mounted = "sentinel";
+      const container = el("div",);
+      Object.defineProperty(container, "innerHTML", {
+        get: () => mounted,
+        set: (v: string,) => {
+          mounted = v;
+        },
+        configurable: true,
+      },);
+
+      doc.selectors.set("#modal-container", container,);
+      doc.selectors.delete("#character-detail-modal",);
+      routeFetch({
+        "/partials/characters/detail-modal": () => new Response("", { status: 200, },),
+      },);
+
+      await mod.selectCharacterCard("a1",);
+
+      expect(mounted,).toBe("sentinel",); // missing/empty partial => no mount
+      expect(toasts(doc,),).toEqual([{ type: "error", message: "Character detail unavailable", },],);
+      expect(fetchCalls.some((c,) => c.url.includes("/api/v1/actors/",)),).toBe(false,);
+    });
+
     test("lazy-inits modal from partial then populates fields, gallery, and mood", async () => {
       const container = el("div",);
       doc.selectors.set("#modal-container", container,);
@@ -488,6 +528,60 @@ describe("characters.ts page actions", () => {
       expect(modal._qs["[data-field='mood-bar']"]!.style.backgroundColor,).toBe("var(--accent-green,)",);
       expect(modal._qs["[data-field='mood-happiness']"]!.textContent,).toBe("80%",);
       expect(modal._qs["[data-field='journey']"]!.innerHTML,).toContain("crisis",);
+    });
+
+    test("avatar id with path and quote chars is percent-encoded in the src", async () => {
+      const modal = makeModal();
+      doc.selectors.set("#character-detail-modal", modal,);
+      routeFetch({
+        "/api/v1/actors/a1": () => jsonResponse({ display_name: "Alice", avatar_asset_id: '../a/b"x', },),
+        "/api/v1/actors/a1/avatars": () => jsonResponse([],),
+      },);
+
+      await mod.selectCharacterCard("a1",);
+      const src = modal._qs["[data-field='avatar']"]!.innerHTML;
+      expect(src,).toContain("/api/v1/assets/..%2Fa%2Fb%22x/thumb",);
+      expect(src,).not.toContain("/../",);
+      expect(src,).not.toMatch(/assets\/[^/]*"[^/]*\/thumb/,);
+    });
+
+    test("hostile card input never reaches the innerHTML sinks", async () => {
+      // The partial path is a fixed allowlisted string: a hostile actor id
+      // must not change what is fetched or injected into #modal-container.
+      const container = el("div",);
+      doc.selectors.set("#modal-container", container,);
+      doc.selectors.delete("#character-detail-modal",);
+      const hostileId = "a1";
+      routeFetch({
+        "/partials/characters/detail-modal": () => {
+          doc.selectors.set("#character-detail-modal", makeModal(),);
+          return new Response("<div id='character-detail-modal'></div>", { status: 200, },);
+        },
+        "/api/v1/actors/a1": () =>
+          jsonResponse({
+            display_name: "<script>alert(1)</script>",
+            description: `<img src=x onerror=alert(2)>`,
+            avatar_asset_id: `"><a href="javascript:alert(3)">c</a>`,
+          },),
+        "/api/v1/actors/a1/avatars": () => jsonResponse([],),
+      },);
+
+      await mod.selectCharacterCard(hostileId,);
+      // Allowlisted partial: the container got exactly the server partial,
+      // with no id-derived markup mixed in by the client.
+      expect(container.innerHTML,).toBe("<div id='character-detail-modal'></div>",);
+      const modal = doc.selectors.get("#character-detail-modal",)!;
+      // Text fields go through textContent (inert by construction)...
+      expect(modal._qs["[data-field='name']"]!.textContent,).toBe("<script>alert(1)</script>",);
+      expect(modal._qs["[data-field='description']"]!.textContent,).toBe(`<img src=x onerror=alert(2)>`,);
+      // ...the avatar markup escapes + percent-encodes the id, so neither
+      // the script tag nor the javascript: href materializes in the DOM.
+      const avatar = modal._qs["[data-field='avatar']"]!.innerHTML;
+      expect(avatar,).not.toContain("<script",);
+      expect(avatar,).not.toContain("javascript:",);
+      expect(avatar,).not.toContain(`<a href`,);
+      expect(avatar,).not.toContain("<img src=x",);
+      expect(avatar,).toContain("%22%3E%3Ca%20href%3D%22javascript%3Aalert(3)%22%3E",);
     });
 
     test("actor fetch 404 → error toast, modal left closed", async () => {
@@ -836,4 +930,4 @@ describe("characters.ts page actions", () => {
       expect(toasts(doc,),).toEqual([{ type: "error", message: "Failed to unlink asset", },],);
     });
   });
-});
+},);

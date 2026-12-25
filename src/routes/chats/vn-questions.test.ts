@@ -9,22 +9,24 @@
  * chat exists), and a question id belonging to ANOTHER chat is rejected
  * rather than answered.
  */
-import { describe, expect, test, } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
 import type { Config, } from "../../config/schema";
 import { createConfigSchema, } from "../../config/schema-class";
 import type { DB, } from "../../db/schema";
-import { createTestDb, } from "../../test-utils/create-test-db";
+import { createTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import {
   insertActors,
   insertChatParticipants,
   insertChats,
+  insertModerationActions,
   insertUsers,
   insertVnQuestions,
 } from "../../test-utils/insert-helpers";
 import { chatsRoutes, } from "./index";
+import { guardVnChat, parseVnSceneIndex, type VnCtx, } from "./vn-questions";
 
 const OWNER_ID = randomUUID();
 const PARTICIPANT_ID = randomUUID();
@@ -409,5 +411,135 @@ describe("guarded VN questions routes under /api/v1", () => {
     expect(body.locationId ?? null,).toBeNull();
 
     await db.destroy();
+  });
+});
+
+/**
+ * Direct unit tests for the shared VN guards: `guardVnChat` (requireUserId
+ * short-circuit + checkChatAccess mapping) and `parseVnSceneIndex`
+ * (non-negative integer or 400). Complements the route-level tests above
+ * by pinning the exact refusal reasons of the helper itself.
+ */
+
+function vnCtx(userId: string | null, chatId: string, userRole?: string | null, sceneIndex?: unknown,): VnCtx {
+  return {
+    userId,
+    userRole: userRole ?? null,
+    params: { id: chatId, },
+    query: { sceneIndex, },
+  } as unknown as VnCtx;
+}
+
+describe("guardVnChat", () => {
+  let db: Kysely<DB>;
+  let sqlite: TestDb["sqlite"];
+  let ownerId: string;
+  let participantId: string;
+  let outsiderId: string;
+  let privateChatId: string;
+  let publicChatId: string;
+
+  beforeAll(async () => {
+    ({ db, sqlite, } = await createTestDb());
+    ownerId = randomUUID();
+    participantId = randomUUID();
+    outsiderId = randomUUID();
+    await insertUsers(db, "vn-owner", "Owner", { id: ownerId, } as never,);
+    await insertUsers(db, "vn-participant", "Participant", { id: participantId, } as never,);
+    await insertUsers(db, "vn-outsider", "Outsider", { id: outsiderId, } as never,);
+    // chat_participants.actor_id is an FK into actors, so every chat member
+    // needs a same-id actor row (mirrors the seed() helper above).
+    await insertActors(db, "Owner Actor", { id: ownerId, user_id: ownerId, owner_id: ownerId, } as never,);
+    await insertActors(
+      db,
+      "Participant Actor",
+      { id: participantId, user_id: participantId, owner_id: ownerId, } as never,
+    );
+
+    await insertActors(db, "Outsider Actor", { id: outsiderId, user_id: outsiderId, owner_id: outsiderId, } as never,);
+
+    privateChatId = await insertChats(db, "Private chat", ownerId, { visibility: "private", },);
+    publicChatId = await insertChats(db, "Public chat", ownerId, { visibility: "public", },);
+    await insertChatParticipants(db, privateChatId, participantId,);
+  },);
+
+  afterAll(async () => {
+    await sqlite.close();
+  },);
+
+  test("a missing userId short-circuits with the 401 response", async () => {
+    const result = await guardVnChat(db, vnCtx(null, privateChatId,),);
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) { expect(result.response.status,).toBe(401,); }
+  });
+
+  test("a participant passes through with their identity and chat id", async () => {
+    const result = await guardVnChat(db, vnCtx(participantId, privateChatId, "member",),);
+    expect(result,).toEqual({ ok: true, userId: participantId, chatId: privateChatId, },);
+  });
+
+  test("the chat creator passes through", async () => {
+    const result = await guardVnChat(db, vnCtx(ownerId, privateChatId, "member",),);
+    expect(result.ok,).toBe(true,);
+  });
+
+  test("an unknown chat id maps to the not_found 404 response", async () => {
+    const result = await guardVnChat(db, vnCtx(outsiderId, randomUUID(), "member",),);
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) {
+      expect(result.response.status,).toBe(404,);
+      const body = await result.response.json() as { error: string };
+      expect(body.error,).toBe("Chat not found",);
+    }
+  });
+
+  test("an outsider on a private chat reads as not_found, not forbidden", async () => {
+    const result = await guardVnChat(db, vnCtx(outsiderId, privateChatId, "member",),);
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) { expect(result.response.status,).toBe(404,); }
+  });
+
+  test("an outsider on a public chat passes without membership", async () => {
+    const result = await guardVnChat(db, vnCtx(outsiderId, publicChatId, "member",),);
+    expect(result.ok,).toBe(true,);
+  });
+
+  test("a banned participant is refused with the forbidden 403", async () => {
+    const bannedId = randomUUID();
+    await insertUsers(db, "vn-banned", "Banned", { id: bannedId, } as never,);
+    await insertActors(db, "Banned Actor", { id: bannedId, user_id: bannedId, owner_id: bannedId, } as never,);
+    await insertChatParticipants(db, publicChatId, bannedId,);
+    await insertModerationActions(db, "ban", bannedId, ownerId, "spam", "chat", {
+      scope_id: publicChatId,
+    },);
+
+    const result = await guardVnChat(db, vnCtx(bannedId, publicChatId, "member",),);
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) {
+      expect(result.response.status,).toBe(403,);
+      const body = await result.response.json() as { error: string };
+      expect(body.error,).toBe("User is banned",);
+    }
+  });
+});
+
+describe("parseVnSceneIndex", () => {
+  test("accepts non-negative integer strings, including 0 and empty-string 0", () => {
+    for (const [raw, expected,] of [["0", 0,], ["3", 3,], ["", 0,], [" 2 ", 2,], ["1e2", 100,],] as const) {
+      const result = parseVnSceneIndex(vnCtx("u", "c", undefined, raw,),);
+      expect(result,).toEqual({ ok: true, sceneIndex: expected, },);
+    }
+  });
+
+  test("rejects non-numeric, fractional, negative and absent values with the 400", async () => {
+    for (const raw of ["1abc", "1.5", "-1", "abc", undefined, "NaN", "Infinity",]) {
+      const result = parseVnSceneIndex(vnCtx("u", "c", undefined, raw,),);
+      expect(result.ok,).toBe(false,);
+      if (!result.ok) {
+        expect(result.response.status,).toBe(400,);
+        const body = await result.response.json() as { error: string };
+        expect(body.error,).toBe("sceneIndex must be a non-negative integer",);
+      }
+    }
   });
 });

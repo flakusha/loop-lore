@@ -6,24 +6,4 @@
 // downloadAsset, deleteAssetPreview) live in ../asset-preview.ts (core
 // bundle) so every page shares one implementation.
 
-import { filterCards, } from "./shared";
-
-globalThis.filterAssets = function() {
-  const query = document.querySelector<HTMLInputElement>("#asset-search",)?.value ?? "";
-  const type = document.querySelector<HTMLSelectElement>("#asset-type-filter",)?.value ?? "all";
-  filterCards({
-    containerId: "#asset-grid",
-    cardSelector: ".asset-card",
-    nameSelector: ".name",
-    descSelector: ".type",
-    query,
-    emptyIcon: "📁",
-    emptyTitle: "No assets match your filters",
-    emptyStyle: "grid-column: 1 / -1;",
-    matchExtra: (card,) =>
-      type === "all" ||
-      (card.querySelector(".file-icon",)?.textContent === "🎵" && type === "audio") ||
-      (card.querySelector(".file-icon",)?.textContent === "🎬" && type === "video") ||
-      (!!card.querySelector("img",) && type === "image"),
-  },);
-};
+// Gallery page search is server-driven via /dynamic/gallery/search.

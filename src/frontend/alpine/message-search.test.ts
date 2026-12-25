@@ -2,14 +2,16 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
+import { serveStaticPartial, } from "../../routes/views/static-partials";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
-import { messageSearch, } from "./message-search";
+import { focusMessageById, messageSearch, SEARCH_NAV_MAX_OLDER_PAGES, } from "./message-search";
+import type { ChatState, } from "./types";
 
 // ── Mock apiFetch (message-search imports ./htmx) ──
 // DOM-touching highlight/scroll helpers are stubbed per-context below, so no
 // document stubbing is needed and CSS.escape is never reached.
 let fetchCalls: { url: string; opts: RequestInit }[] = [];
-let fetchHandler: ((url: string, opts: RequestInit,) => Response) | null = null;
+let fetchHandler: ((url: string, opts: RequestInit,) => Response | Promise<Response>) | null = null;
 
 if (ISOLATED) {
   mock.module("./htmx", () => ({
@@ -45,6 +47,7 @@ function searchCtx(overrides: Record<string, unknown> = {},): Record<string, unk
     _msgSearchIndex: 0,
     _msgSearchLoading: false,
     _msgSearchDebounce: null,
+    _msgSearchToken: 0,
     $refs: {},
     applyMessageSearchHighlights: mock(() => {},),
     applySearchMatchActive: mock(() => {},),
@@ -71,10 +74,10 @@ describeOrSkip("messageSearch.runMessageSearch", () => {
   });
 
   test("maps results and totals on success", async () => {
-    mockFetch(200, { results: [{ messageId: "m1", }, { messageId: "m2", },], total: 2, },);
+    mockFetch(200, { messages: [{ messageId: "m1", }, { messageId: "m2", },], },);
     const ctx = searchCtx({ _msgSearchQuery: "hello", },);
     await messageSearch.runMessageSearch!.call(ctx,);
-    expect(fetchCalls[0]!.url,).toContain("/api/v1/messages/search?chatId=chat-1&q=hello&limit=50",);
+    expect(fetchCalls[0]!.url,).toContain("/api/v1/search?chatId=chat-1&q=hello&limit=50",);
     expect(ctx._msgSearchMatches,).toEqual(["m1", "m2",],);
     expect(ctx._msgSearchTotal,).toBe(2,);
     expect(ctx._msgSearchIndex,).toBe(0,);
@@ -84,7 +87,7 @@ describeOrSkip("messageSearch.runMessageSearch", () => {
   });
 
   test("defaults the total to the match count", async () => {
-    mockFetch(200, { results: [{ messageId: "m1", },], },);
+    mockFetch(200, { messages: [{ messageId: "m1", },], },);
     const ctx = searchCtx({ _msgSearchQuery: "x", },);
     await messageSearch.runMessageSearch!.call(ctx,);
     expect(ctx._msgSearchTotal,).toBe(1,);
@@ -111,11 +114,56 @@ describeOrSkip("messageSearch.runMessageSearch", () => {
   });
 
   test("encodes chat ids and unicode queries", async () => {
-    mockFetch(200, { results: [], total: 0, },);
+    mockFetch(200, { messages: [], },);
     const ctx = searchCtx({ activeChat: "chat/1", _msgSearchQuery: "酒場", },);
     await messageSearch.runMessageSearch!.call(ctx,);
     expect(fetchCalls[0]!.url,).toContain(`chatId=${encodeURIComponent("chat/1",)}`,);
     expect(fetchCalls[0]!.url,).toContain(`q=${encodeURIComponent("酒場",)}`,);
+  });
+
+  // X-9: in-chat search sends plain terms only; DSL is not parsed client-side.
+  test("passes DSL-shaped query through verbatim as q", async () => {
+    mockFetch(200, { messages: [], },);
+    const ctx = searchCtx({ _msgSearchQuery: "in:messages from:me hello", },);
+    await messageSearch.runMessageSearch!.call(ctx,);
+    const url = fetchCalls[0]!.url;
+    expect(url,).toContain(`q=${encodeURIComponent("in:messages from:me hello",)}`,);
+    expect(url,).not.toContain("from=me",);
+  });
+
+  // Regression: an older query's response landing after a newer one used to
+  // overwrite the matches with its stale result set.
+  test("drops a stale response when a newer query supersedes it", async () => {
+    const { promise: gate, resolve: open, } = Promise.withResolvers<void>();
+    fetchHandler = (url,) => {
+      if (url.includes("q=old",)) {
+        return gate.then(() => Response.json({ messages: [{ messageId: "stale", },], },));
+      }
+
+      return Promise.resolve(Response.json({ messages: [{ messageId: "fresh", },], },),);
+    };
+
+    const ctx = searchCtx({ _msgSearchQuery: "old", },);
+    const stale = messageSearch.runMessageSearch!.call(ctx,);
+    ctx._msgSearchQuery = "fresh";
+    await messageSearch.runMessageSearch!.call(ctx,);
+    open();
+    await stale;
+
+    expect(ctx._msgSearchMatches,).toEqual(["fresh",],);
+    expect(ctx._msgSearchLoading,).toBe(false,);
+  });
+
+  // Regression: a response for the chat the user already left must not
+  // highlight or scroll against the new chat's list.
+  test("drops a response after the active chat changed", async () => {
+    fetchHandler = () => Promise.resolve(Response.json({ messages: [{ messageId: "a", },], },),);
+    const ctx = searchCtx({ _msgSearchQuery: "x", },);
+    const pending = messageSearch.runMessageSearch!.call(ctx,);
+    ctx.activeChat = "chat-2";
+    await pending;
+    expect(ctx._msgSearchMatches,).toEqual([],);
+    expect(ctx._msgSearchLoading,).toBe(false,);
   });
 },);
 
@@ -151,6 +199,14 @@ describeOrSkip("messageSearch navigation", () => {
     expect(prev,).toHaveBeenCalledTimes(1,);
   });
 },);
+
+// The picker header link is static markup; assert it through the same partial
+// server the app uses rather than reading the template file as text.
+test("asset picker header links to the scoped search page", () => {
+  const markup = serveStaticPartial("chat/message-list/_bubble-stats-debug-picker",);
+  expect(markup,).not.toBeNull();
+  expect(markup,).toContain('href="/views/search?in=assets"',);
+});
 
 describeOrSkip("messageSearch open/close", () => {
   test("closeMessageSearch resets every field", () => {
@@ -296,6 +352,7 @@ function rawCtx(overrides: Record<string, unknown> = {},): Record<string, unknow
     _msgSearchIndex: 0,
     _msgSearchLoading: false,
     _msgSearchDebounce: null,
+    _msgSearchToken: 0,
     $refs: {},
     applyMessageSearchHighlights: mock(() => {},),
     applySearchMatchActive: mock(() => {},),
@@ -342,6 +399,27 @@ describeOrSkip("messageSearch highlight helpers (real implementations)", () => {
     expect(stale.classes.has("search-match",),).toBe(false,);
   });
 
+  // Regression: a non-empty search used to leave the previous query's
+  // .search-match classes on bubbles that no longer match.
+  test("applyMessageSearchHighlights clears previous marks before re-marking", () => {
+    const staleMark = fakeElement(["search-match",],);
+    const fresh = fakeElement();
+    const scope = fakeScope({
+      ".search-match": [staleMark,],
+      '[data-message-id="m2"]': [fresh,],
+    },);
+
+    const ctx = rawCtx({
+      _msgSearchMatches: ["m2",],
+      $refs: { messageList: scope, },
+      applySearchMatchActive: mock(() => {},),
+    },);
+
+    messageSearch.applyMessageSearchHighlights!.call(ctx,);
+    expect(staleMark.classes.has("search-match",),).toBe(false,);
+    expect(fresh.classes.has("search-match",),).toBe(true,);
+  });
+
   test("applyMessageSearchHighlights falls back to document without $refs.messageList", () => {
     const match = fakeElement();
     domHost.document = {
@@ -382,6 +460,120 @@ describeOrSkip("messageSearch highlight helpers (real implementations)", () => {
     const ctx = rawCtx({ _msgSearchMatches: ["m1",], $refs: { messageList: scope, }, },);
     messageSearch.scrollToSearchMatch!.call(ctx, 5,);
     expect(scope.querySelector,).not.toHaveBeenCalled();
+  });
+},);
+
+describeOrSkip("messageSearch older-hit navigation", () => {
+  beforeEach(() => {
+    domHost.CSS = { escape: (value: string,) => value, };
+  },);
+
+  afterEach(() => {
+    domHost.CSS = realCss;
+    domHost.document = realDocument;
+  },);
+
+  test("loads older pages with scroll suppression, then highlights and scrolls", async () => {
+    const el = fakeElement();
+    let present = false;
+    const scope = {
+      querySelector: mock(() => (present ? el : null)),
+      querySelectorAll: mock(() => []),
+    };
+
+    const seenOpts: unknown[] = [];
+    const loadOlderMessages = mock(async (opts: unknown,) => {
+      seenOpts.push(opts,);
+      if (seenOpts.length >= 2) { present = true; }
+    },);
+
+    const ctx = rawCtx({
+      _msgSearchMatches: ["old-1",],
+      hasMoreMessages: true,
+      loadOlderMessages,
+      $refs: { messageList: scope, },
+      $nextTick: (fn: () => void,) => fn(),
+    },);
+
+    await messageSearch.scrollToSearchMatch!.call(ctx, 0,);
+    expect(loadOlderMessages,).toHaveBeenCalledTimes(2,);
+    expect(seenOpts[0],).toEqual({ preserveScroll: false, },);
+    expect(ctx.applyMessageSearchHighlights as ReturnType<typeof mock>,).toHaveBeenCalledTimes(1,);
+    expect(el.scrollIntoView,).toHaveBeenCalledWith({ behavior: "smooth", block: "center", },);
+    expect(ctx._msgSearchNeedsOlder,).toBe(false,);
+  });
+
+  test("stops at the page bound and flags the explicit continue", async () => {
+    const scope = {
+      querySelector: mock(() => null),
+      querySelectorAll: mock(() => []),
+    };
+
+    const loadOlderMessages = mock(async () => {},);
+    const ctx = rawCtx({
+      _msgSearchMatches: ["old-1",],
+      hasMoreMessages: true,
+      loadOlderMessages,
+      $refs: { messageList: scope, },
+      $nextTick: (fn: () => void,) => fn(),
+    },);
+
+    const outcome = await messageSearch.scrollToSearchMatch!.call(ctx, 0,);
+    expect(loadOlderMessages,).toHaveBeenCalledTimes(SEARCH_NAV_MAX_OLDER_PAGES,);
+    expect(ctx._msgSearchNeedsOlder,).toBe(true,);
+    expect(outcome,).toBe("needs-older",);
+  });
+
+  test("stops when history is exhausted without flagging continue", async () => {
+    const scope = {
+      querySelector: mock(() => null),
+      querySelectorAll: mock(() => []),
+    };
+
+    const ctx = rawCtx({
+      _msgSearchMatches: ["old-1",],
+      hasMoreMessages: true,
+      $refs: { messageList: scope, },
+      $nextTick: (fn: () => void,) => fn(),
+    },);
+
+    const loadOlderMessages = mock(async () => {
+      ctx.hasMoreMessages = false;
+    },);
+
+    ctx.loadOlderMessages = loadOlderMessages;
+    const outcome = await messageSearch.scrollToSearchMatch!.call(ctx, 0,);
+    expect(loadOlderMessages,).toHaveBeenCalledTimes(1,);
+    expect(ctx._msgSearchNeedsOlder,).toBe(false,);
+    expect(outcome,).toBe("exhausted",);
+  });
+
+  test("continueSearchLoadOlder resumes navigation to the current match", async () => {
+    const el = fakeElement();
+    let present = false;
+    const scope = {
+      querySelector: mock(() => (present ? el : null)),
+      querySelectorAll: mock(() => []),
+    };
+
+    const loadOlderMessages = mock(async () => {
+      present = true;
+    },);
+
+    const ctx = rawCtx({
+      _msgSearchMatches: ["old-1",],
+      _msgSearchNeedsOlder: true,
+      hasMoreMessages: true,
+      loadOlderMessages,
+      $refs: { messageList: scope, },
+      $nextTick: (fn: () => void,) => fn(),
+    },);
+
+    ctx.scrollToSearchMatch = (idx: number,) => messageSearch.scrollToSearchMatch!.call(ctx, idx,);
+    messageSearch.continueSearchLoadOlder!.call(ctx,);
+    await new Promise((resolve,) => setTimeout(resolve, 0,));
+    expect(ctx._msgSearchNeedsOlder,).toBe(false,);
+    expect(el.scrollIntoView,).toHaveBeenCalled();
   });
 },);
 
@@ -462,5 +654,49 @@ describeOrSkip("messageSearch global toggle", () => {
     g.Alpine = { $data, };
     (g.toggleMessageSearch as () => void)();
     expect($data,).toHaveBeenCalledWith(el,);
+  });
+},);
+
+describeOrSkip("focusMessageById", () => {
+  test("seeds a single-match state and scrolls to the anchor", async () => {
+    const scroll = mock(async () => "landed");
+    const highlight = mock(() => {},);
+    const ctx = rawCtx({
+      activeChat: "c1",
+      scrollToSearchMatch: scroll,
+      applyMessageSearchHighlights: highlight,
+    },);
+
+    await focusMessageById(ctx as unknown as ChatState, "m-7",);
+    expect(ctx._msgSearchMatches,).toEqual(["m-7",],);
+    expect(ctx._msgSearchIndex,).toBe(0,);
+    expect(highlight,).toHaveBeenCalledTimes(1,);
+    expect(scroll,).toHaveBeenCalledWith(0,);
+  });
+
+  test("drops an unreachable id when the walk stops short", async () => {
+    const ctx = rawCtx();
+    ctx.scrollToSearchMatch = mock(async () => {
+      ctx._msgSearchNeedsOlder = true;
+      return "needs-older";
+    },);
+
+    await focusMessageById(ctx as unknown as ChatState, "gone",);
+    expect(ctx._msgSearchMatches,).toEqual([],);
+    expect(ctx._msgSearchTotal,).toBe(0,);
+    expect(ctx._msgSearchNeedsOlder,).toBe(false,);
+    expect(ctx.applyMessageSearchHighlights,).toHaveBeenCalledTimes(2,);
+  });
+
+  test("clears fake match state when the id is unreachable and history is exhausted", async () => {
+    const ctx = rawCtx();
+    ctx.scrollToSearchMatch = mock(async () => "exhausted");
+
+    await focusMessageById(ctx as unknown as ChatState, "gone",);
+    expect(ctx._msgSearchMatches,).toEqual([],);
+    expect(ctx._msgSearchTotal,).toBe(0,);
+    expect(ctx._msgSearchIndex,).toBe(0,);
+    expect(ctx._msgSearchNeedsOlder,).toBe(false,);
+    expect(ctx.applyMessageSearchHighlights,).toHaveBeenCalledTimes(2,);
   });
 },);

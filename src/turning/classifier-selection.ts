@@ -51,11 +51,24 @@ export interface ClassifierCandidate {
   displayName: string;
 }
 
+/**
+ * Sentinel actorId the classifier returns to end the round with no next
+ * speaker. Always offered as a candidate alongside the participants.
+ */
+export const TURN_SELECTION_STOP = "STOP";
+
+/** Candidate entry advertising the STOP sentinel to the classifier. */
+export const TURN_SELECTION_STOP_CANDIDATE: ClassifierCandidate = {
+  actorId: TURN_SELECTION_STOP,
+  displayName: "end the round (no next actor)",
+};
+
 /** System prompt for the selection-shaped `intent` task call. */
 export const TURN_SELECTION_PROMPT = [
   "You are a turn director for a roleplay chat. Pick which participant should",
   "take the next beat and what kind of beat it is.",
   'Respond with ONLY JSON: {"actorId":"<id>","beatType":"dialogue|action|narration"}.',
+  `To end the round with no next speaker, respond {"actorId":"${TURN_SELECTION_STOP}","beatType":"narration"}.`,
   "Rules: actorId MUST be copied exactly from the candidate list; beatType is",
   'one of "dialogue" (they speak), "action" (they act/move), "narration" (they',
   "describe the scene). No prose, no markdown fences.",
@@ -94,11 +107,21 @@ export function parseTurnSelection(
   const json = extractJsonObject(content,);
   if (!json) { return null; }
   const parsed = jsonParseOr<Partial<TurnClassifierPick>>(json, {},);
-  if (typeof parsed.actorId !== "string" || typeof parsed.beatType !== "string") { return null; }
+  if (typeof parsed.actorId !== "string") { return null; }
   const actorId = parsed.actorId.trim();
   if (!candidates.some((c,) => c.actorId === actorId)) { return null; }
-  if (!TURN_BEAT_TYPES.includes(parsed.beatType as TurnBeatType,)) { return null; }
-  return { actorId, beatType: parsed.beatType, };
+  const hasBeatType = typeof parsed.beatType === "string" &&
+    TURN_BEAT_TYPES.includes(parsed.beatType as TurnBeatType,);
+
+  if (actorId === TURN_SELECTION_STOP) {
+    // STOP ends the round; its beat is irrelevant, but a supplied invalid
+    // beat is still a malformed verdict and gets discarded (fail-open).
+    if (parsed.beatType !== undefined && !hasBeatType) { return null; }
+    return { actorId, beatType: hasBeatType ? parsed.beatType as TurnBeatType : "narration", };
+  }
+
+  if (!hasBeatType) { return null; }
+  return { actorId, beatType: parsed.beatType as TurnBeatType, };
 }
 
 /** Options for {@link resolveTurnClassifierPick}. */
@@ -132,7 +155,8 @@ export async function resolveTurnClassifierPick(
 ): Promise<TurnClassifierPick | null> {
   if (opts.participants.length === 0) { return null; }
   try {
-    const labels = opts.participants
+    const candidates = [...opts.participants, TURN_SELECTION_STOP_CANDIDATE,];
+    const labels = candidates
       .map((c,) => `- ${c.actorId}: ${c.displayName}`)
       .join("\n",);
 
@@ -148,7 +172,7 @@ export async function resolveTurnClassifierPick(
     },);
 
     if (!result) { return null; }
-    const pick = parseTurnSelection(result.content, opts.participants,);
+    const pick = parseTurnSelection(result.content, candidates,);
     if (!pick) {
       log().debug("Classifier verdict discarded (unknown label)", { chatId: opts.chatId, },);
     }

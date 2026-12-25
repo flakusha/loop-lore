@@ -10,37 +10,11 @@
  */
 
 import { Elysia, } from "elysia";
-import { isChatOwner, } from "../chat/service";
-import type { Config, } from "../config/schema";
-import type { Db, } from "../db";
-import { can, } from "../users/permissions";
 import { notFound, } from "../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { HttpStatus, jsonError, jsonPaginated, jsonResponse, parsePaginationParams, } from "./http-utils";
-
-/**
- * Chat ownership (owners set) or admin check; returns true when allowed.
- * Routes stay thin: existence + admin shape here, ownership in the service.
- * @param database
- * @param chatId
- * @param userId
- * @param userRole
- */
-async function checkChatOwnership(
-  database: Db,
-  chatId: string,
-  userId: string | null,
-  userRole: string | null,
-): Promise<boolean> {
-  if (userId === null) { return can(userRole, "admin.chat",); }
-  const chat = await database
-    .selectFrom("chats",)
-    .select(["id",],)
-    .where("id", "=", chatId,)
-    .executeTakeFirst();
-
-  return !!chat && ((await isChatOwner(database, chatId, userId,)) || can(userRole, "admin.chat",));
-}
+import { checkChatOwnership, } from "./http-utils/chat-ownership";
+import { type ConfigHandlerOpts, requestAuth, } from "./http-utils/handler-context";
 
 /**
  * @param opts
@@ -49,10 +23,13 @@ async function checkChatOwnership(
  * @param prefix
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
  */
-export function storyTurnsRoutes(opts: { database: Db; config: Config }, prefix = "/api",): Elysia {
+export function storyTurnsRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia {
   return new Elysia({ name: "story-turns", },)
-    .get(`${prefix}/chats/:id/story-turns`, async (ctx: any,) => {
-      const { params, userId, userRole, request, } = ctx;
+    .get(`${prefix}/chats/:id/story-turns`, async (ctx,) => {
+      const auth = requestAuth(ctx,);
+      const { params, request, } = ctx;
+      const userId = auth.userId;
+      const userRole = auth.userRole;
       const chatId = params.id as string;
 
       const hasAccess = await checkChatOwnership(
@@ -63,7 +40,7 @@ export function storyTurnsRoutes(opts: { database: Db; config: Config }, prefix 
       );
 
       if (!hasAccess) {
-        return jsonError(ctx.t?.("chats.chatNotFound",) ?? "Chat not found", HttpStatus.NotFound,);
+        return jsonError(auth.t?.("chats.chatNotFound",) ?? "Chat not found", HttpStatus.NotFound,);
       }
 
       const searchParams = new URL(request.url,).searchParams;
@@ -109,8 +86,11 @@ export function storyTurnsRoutes(opts: { database: Db; config: Config }, prefix 
         tags: ["Story Turns",],
       },
     },)
-    .get(`${prefix}/chats/:id/story-turns/:turnId`, async (ctx: any,) => {
-      const { params, userId, userRole, } = ctx;
+    .get(`${prefix}/chats/:id/story-turns/:turnId`, async (ctx,) => {
+      const auth = requestAuth(ctx,);
+      const { params, } = ctx;
+      const userId = auth.userId;
+      const userRole = auth.userRole;
       const chatId = params.id as string;
       const turnId = params.turnId as string;
 
@@ -122,7 +102,7 @@ export function storyTurnsRoutes(opts: { database: Db; config: Config }, prefix 
       );
 
       if (!hasAccess) {
-        return jsonError(ctx.t?.("story.storyTurnNotFound",) ?? "Story turn not found", HttpStatus.NotFound,);
+        return jsonError(auth.t?.("story.storyTurnNotFound",) ?? "Story turn not found", HttpStatus.NotFound,);
       }
 
       const turn = await opts.database

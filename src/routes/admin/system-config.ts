@@ -8,10 +8,11 @@ import {
   deleteConfig,
   getAllConfig,
   importConfigFromText,
+  isSecretConfigKeyName,
   REQUIRES_RESTART_KEYS,
-  SECRET_KEY_PATTERN,
   setConfig,
 } from "../../admin/config";
+import { validateEditableConfigValue, } from "../../admin/config-keys";
 import {
   CLASSIFIER_TAG_VOCABULARY_KEY,
   validateTagVocabulary,
@@ -19,7 +20,8 @@ import {
 } from "../../aux-pipeline/class-tag-vocab";
 import { HOT_APPLY_PATHS, } from "../../config/hot-apply";
 import { jsonSchema, } from "../../config/schema-class";
-import { safeJsonParse, } from "../../utils";
+import { getLogger, } from "../../logger";
+import { asError, safeJsonParse, } from "../../utils";
 import {
   AdminSystemConfigBody,
   AdminSystemConfigImportBody,
@@ -35,6 +37,7 @@ import {
   requirePermissionUserId,
   withPermissionAuth,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 /**
  * @param opts
@@ -45,8 +48,8 @@ export function systemConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
   return (
     new Elysia({ name: "admin-system-config", },)
       // -- Config JSON Schema (single source: section *Meta) --
-      .get(`${prefix}/admin/config-schema`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .get(`${prefix}/admin/config-schema`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         return jsonResponse({
@@ -61,15 +64,15 @@ export function systemConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         },
       },)
       // -- Export persisted system_config rows (yaml/toml) --
-      .get(`${prefix}/admin/system-config/export`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .get(`${prefix}/admin/system-config/export`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const format = ctx.query?.format === "toml" ? "toml" : "yaml";
         const rows = await getAllConfig(opts.database,);
         const body: Record<string, string> = {};
         for (const row of rows) {
-          body[row.key] = SECRET_KEY_PATTERN.test(row.key,) ? "***REDACTED***" : row.value;
+          body[row.key] = isSecretConfigKeyName(row.key,) ? "***REDACTED***" : row.value;
         }
 
         try {
@@ -116,14 +119,14 @@ export function systemConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         },
       },)
       // -- System configuration -------------------------------
-      .get(`${prefix}/admin/system-config`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .get(`${prefix}/admin/system-config`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const configs = await getAllConfig(opts.database,);
         const decorated = configs.map((c,) => ({
           ...decorateConfigEntry(c,),
-          value: SECRET_KEY_PATTERN.test(c.key,) ? "***REDACTED***" : c.value,
+          value: isSecretConfigKeyName(c.key,) ? "***REDACTED***" : c.value,
         }));
 
         return jsonResponse(decorated,);
@@ -135,9 +138,14 @@ export function systemConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       },)
       .patch(
         `${prefix}/admin/system-config`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             const { key, value, description, } = ctx.body as { key: string; value: string; description?: string };
+
+            const invalid = validateEditableConfigValue(key, value,);
+            if (invalid !== null) {
+              return jsonError(invalid, HttpStatus.BadRequest, ErrorCode.BadRequest,);
+            }
 
             // The classifier tag vocabulary is a structured config value: it
             // must parse as a validated JSON string[] before it can persist.
@@ -156,13 +164,13 @@ export function systemConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             return jsonResponse({ ok: true, requires_restart: requiresRestart, },);
           },);
         },
-        { body: AdminSystemConfigBody, response: { 200: SuccessResponse, 403: ErrorResponse, }, },
+        { body: AdminSystemConfigBody, response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, }, },
       )
       // -- Import YAML/TOML config into system_config --
       .post(
         `${prefix}/admin/system-config/import`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             const { format, content, } = ctx.body as { format: "yaml" | "toml"; content: string };
             try {
               const results = await importConfigFromText(opts.database, content, format,);
@@ -194,8 +202,21 @@ export function systemConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
                 results,
               },);
             } catch (error) {
+              const err = asError(error,);
+              getLogger().error({
+                message: "System config import failed to parse",
+                format,
+                error: err.message,
+              },);
+
+              // Echo only a safe position hint, never the raw parser message.
+              const pos = err.message.match(/line (\d+)(?: column (\d+))?/i,);
+              const position = pos === null
+                ? ""
+                : ` near line ${pos[1]}${pos[2] === undefined ? "" : ` column ${pos[2]}`}`;
+
               return jsonError({
-                message: `Failed to parse ${format} payload: ${(error as Error).message}`,
+                message: `Failed to parse ${format} payload${position}`,
                 status: HttpStatus.BadRequest,
                 code: ErrorCode.ValidationError,
               },);
@@ -204,8 +225,8 @@ export function systemConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         },
         { body: AdminSystemConfigImportBody, response: { 200: t.Any(), 400: ErrorResponse, 403: ErrorResponse, }, },
       )
-      .delete(`${prefix}/admin/system-config/:key`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .delete(`${prefix}/admin/system-config/:key`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const key = ctx.params.key as string;
@@ -215,10 +236,31 @@ export function systemConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         }
 
         await deleteConfig(opts.database, key,);
+
+        try {
+          await opts.database
+            .insertInto("log_entries",)
+            .values({
+              id: crypto.randomUUID(),
+              level: 6,
+              timestamp: Date.now(),
+              time: new Date().toISOString(),
+              message: `System config key deleted: ${key}`,
+              module: "admin-system-config",
+              action: "system-config.delete",
+              event_type: "admin",
+              entity_type: "system",
+            },)
+            .execute();
+        } catch {
+          // Audit trail is best-effort; delete still succeeds.
+        }
+
         return jsonNoContent();
       }, {
         response: {
           204: t.Void(),
+          400: ErrorResponse,
           403: ErrorResponse,
         },
       },)

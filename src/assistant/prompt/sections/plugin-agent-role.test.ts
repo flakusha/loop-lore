@@ -1,92 +1,69 @@
-import { afterAll, beforeEach, describe, expect, test, } from "bun:test";
-import { registry, } from "../../../plugins/registry";
-import type { AssembleContext, } from "../types";
-import { pluginAgentRoleSection, } from "./plugin-agent-role";
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * @param agentRole
+ * Agent-role rendering: voice is injected, expertise is not, and examples
+ * stay scoped messages instead of being flattened into the system prompt.
  */
-function makeContext(agentRole: string | null,): AssembleContext {
-  return {
-    db: {} as never,
-    actor: {
-      id: "actor-1",
-      display_name: "Test",
-      system_prompt: null,
-      description: null,
-      personality: null,
-      scenario: null,
-      post_history_instructions: null,
-      mes_example: null,
-      agent_role: agentRole,
-    },
-    chat: { id: "chat-1", mode: "chat", world_id: null, current_location_id: null, },
-    params: {} as never,
-    isStory: false,
-    tokenBudget: 32_000,
-  };
-}
+import { describe, expect, test, } from "bun:test";
+import type { AgentRoleDefinition, } from "../../../../packages/plugins/src/plugins/types";
+import { buildAgentRoleMessages, } from "./plugin-agent-role";
 
-afterAll(() => {
-  registry.unregisterAll();
-},);
+const baseRole: AgentRoleDefinition = {
+  id: "role-reviewer",
+  name: "Reviewer",
+  description: "Reviews code for correctness.",
+  scenario: "A pull request is waiting for review.",
+  systemPrompt: "You review code.",
+  tools: [],
+};
 
-describe("pluginAgentRoleSection", () => {
-  beforeEach(() => {
-    registry.unregisterAll();
-  },);
-
-  test("disabled when actor has no agent_role", () => {
-    const ctx = makeContext(null,);
-    expect(pluginAgentRoleSection.enabled(ctx,),).toBe(false,);
+describe("buildAgentRoleMessages", () => {
+  test("renders the system prompt as a scoped system message", () => {
+    const messages = buildAgentRoleMessages(baseRole,);
+    expect(messages,).toHaveLength(1,);
+    expect(messages[0]!.role,).toBe("system",);
+    expect(messages[0]!.content,).toContain("plugin_agent_role",);
+    expect(messages[0]!.content,).toContain("You review code.",);
   });
 
-  test("enabled when actor has an agent_role", () => {
-    const ctx = makeContext("card-battler",);
-    expect(pluginAgentRoleSection.enabled(ctx,),).toBe(true,);
-  });
-
-  test("injects role system prompt when role is registered", async () => {
-    registry.register({
-      manifest: { name: "card-battle", version: "1.0.0", description: "", author: "t", },
-      origin: "core",
-      directory: "/tmp/card-battle",
+  test("injects voice but never expertise", () => {
+    const messages = buildAgentRoleMessages({
+      ...baseRole,
+      voice: { personality: "Dry and exacting.", mesExample: "USER: why?\nASSISTANT: because.", },
     },);
 
-    registry.addAgentRoles("card-battle", [
-      {
-        id: "card-battler",
-        name: "Card Battler",
-        description: "Card combat NPC",
-        systemPrompt: "You are a fierce card battler.",
-        tools: ["play_card_battle",],
-      },
-    ],);
-
-    const msgs = await pluginAgentRoleSection.build(makeContext("card-battler",),);
-    expect(msgs,).toHaveLength(1,);
-    expect(msgs[0]!.role,).toBe("system",);
-    expect(msgs[0]!.content,).toContain("You are a fierce card battler.",);
-    expect(msgs[0]!.content,).toContain("<plugin_agent_role>",);
+    const system = messages[0]!.content;
+    expect(system,).toContain("Dry and exacting.",);
+    expect(system,).toContain("USER: why?",);
+    expect(system,).not.toContain(baseRole.description,);
+    expect(system,).not.toContain(baseRole.scenario!,);
   });
 
-  test("returns empty when role id not registered", async () => {
-    const msgs = await pluginAgentRoleSection.build(makeContext("missing-role",),);
-    expect(msgs,).toEqual([],);
-  });
-
-  test("returns empty when registered role has no systemPrompt", async () => {
-    registry.register({
-      manifest: { name: "p", version: "1.0.0", description: "", author: "t", },
-      origin: "community",
-      directory: "/tmp/p",
+  test("renders examples as scoped assistant few-shots", () => {
+    const messages = buildAgentRoleMessages({
+      ...baseRole,
+      examples: ["Hello there!", "", "A second greeting.",],
     },);
 
-    registry.addAgentRoles("p", [
-      { id: "empty", name: "Empty", description: "", systemPrompt: "", tools: [], },
-    ],);
+    const assistant = messages.filter((message,) => message.role === "assistant");
+    expect(assistant,).toHaveLength(2,);
+    expect(assistant[0]!.content,).toContain("plugin_agent_role_example",);
+    expect(assistant[0]!.content,).toContain("Hello there!",);
+  });
 
-    const msgs = await pluginAgentRoleSection.build(makeContext("empty",),);
-    expect(msgs,).toEqual([],);
+  test("renders post-history instructions last as a user-role note", () => {
+    const messages = buildAgentRoleMessages({
+      ...baseRole,
+      voice: { postHistoryInstructions: "Always end with a verdict line.", },
+    },);
+
+    const last = messages[messages.length - 1]!;
+    expect(last.role,).toBe("user",);
+    expect(last.content,).toContain("Always end with a verdict line.",);
+  });
+
+  test("returns nothing for a role with no text", () => {
+    expect(buildAgentRoleMessages({ ...baseRole, systemPrompt: "", },),).toEqual([],);
   });
 });

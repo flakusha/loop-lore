@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
 import { getLogger, } from "../logger";
@@ -20,7 +21,11 @@ export const chatWorld: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch("/api/v1/worlds?pageSize=50",);
       if (!res.ok) { return; }
-      const body = await res.json();
+      const body = await safeResponseJson(res,) as Record<string, any>;
+      if (body === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       const rows = (body.data || []) as { id: string; name: string; kind?: string }[];
       const worlds: { id: string; name: string }[] = [];
       for (const w of rows) {
@@ -48,7 +53,11 @@ export const chatWorld: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch(`/api/v1/worlds/${worldId}/chats`,);
       if (!res.ok) { return; }
-      const body = await res.json();
+      const body = await safeResponseJson(res,) as Record<string, any>;
+      if (body === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       this._worldChats = { ...this._worldChats, [worldId]: body.data || [], };
     } catch {
       this._worldChats = { ...this._worldChats, [worldId]: [], };
@@ -105,7 +114,31 @@ export const chatWorld: Partial<ChatState> & ThisType<ChatState> = {
     this.loadingError = null;
     // Another chat is a fresh surface: drop the zoom the user applied.
     (this as { resetChatZoom?: () => void }).resetChatZoom?.();
+    // Remote-media room is per-chat: leave it before the swap and retarget it
+    // after, mirroring the per-chat resets below. Guarded — the room panel
+    // may be absent (older mounts) or Alpine unavailable (unit tests), and a
+    // same-chat reselect must not drop a live room.
+    const roomEl = typeof document?.querySelector === "function"
+      ? document.querySelector<HTMLElement>('[data-testid="remote-media-room"]',)
+      : null;
+
+    const roomAlpine = globalThis.Alpine as unknown as {
+      $data?: (el: HTMLElement,) => Record<string, unknown> | undefined;
+    } | undefined;
+
+    const roomData = roomEl ? roomAlpine?.$data?.(roomEl,) : undefined;
+    if (
+      this.activeChat !== null && this.activeChat !== chatId &&
+      roomData?.joined === true && typeof roomData.leaveRoom === "function"
+    ) {
+      (roomData.leaveRoom as () => void).call(roomData,);
+    }
+
     this.activeChat = chatId;
+    if (typeof roomData?.initRoom === "function") {
+      (roomData.initRoom as (id: string,) => void).call(roomData, chatId,);
+    }
+
     this.restoreComposerDraft();
     getLogger().setBindings({ chatId, },);
     Alpine.store("ui",).hasActiveChat = true;
@@ -154,6 +187,7 @@ export const chatWorld: Partial<ChatState> & ThisType<ChatState> = {
     this._activeSectionId = null;
     this._background = null;
     this._locations = [];
+    this._locationStates = [];
     this._selectedLocationId = "";
     this._chatWorldId = null;
     this._chatCurrentLocationId = null;
@@ -172,6 +206,7 @@ export const chatWorld: Partial<ChatState> & ThisType<ChatState> = {
       this.loadGalleryAssets(),
       this.loadCharacterInfo(),
       this.loadMood(),
+      this.loadLocations(),
     ],);
 
     if (selectReload.some((r,) => r.status === "rejected")) { throw new Error("select chat reload failed",); }
@@ -185,6 +220,7 @@ export const chatWorld: Partial<ChatState> & ThisType<ChatState> = {
       this.loadChatKey(chatId, this._activeChatEncryptionLevel,),
       this.loadImpersonationState(),
       this._loadCommandList?.() ?? Promise.resolve(),
+      this.loadPendingMessage?.(chatId,),
     ],);
 
     if (postLoad.some((r,) => r.status === "rejected")) { throw new Error("select chat post-load failed",); }

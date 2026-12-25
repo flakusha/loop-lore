@@ -91,17 +91,11 @@ export async function main(): Promise<number> {
 
   // Human-facing report block on stdout; the summary is the product of this
   // script and the test suite asserts on it, so it stays a direct write.
-  // eslint-disable-next-line no-console
   console.log("--- backfill:messages:search-tokens summary ---",);
-  // eslint-disable-next-line no-console
   console.log(`candidates    : ${summary.candidates}`,);
-  // eslint-disable-next-line no-console
   console.log(`${summary.dryRun ? "would index" : "indexed"}     : ${summary.indexed}`,);
-  // eslint-disable-next-line no-console
   console.log(`skipped       : ${summary.skipped}`,);
-  // eslint-disable-next-line no-console
   console.log(`undecryptable : ${summary.undecryptable}`,);
-  // eslint-disable-next-line no-console
   console.log(`resume cursor : --after-rowid ${summary.cursor}`,);
   return 0;
 }

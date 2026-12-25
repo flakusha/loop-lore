@@ -27,7 +27,7 @@ export function agencyBalanceRoute(
   return new Elysia({ name: "agency-balance", },)
     .get(
       `${prefix}/agency/balance`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const authUserId = requireUserId(ctx,);
         if (typeof authUserId !== "string") { return authUserId; }
         const worldId = (ctx.query as { world_id?: string | null } | null)?.world_id ?? null;

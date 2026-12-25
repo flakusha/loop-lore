@@ -26,7 +26,7 @@ import {
   resetTurnActions,
 } from "../../rpg/combat";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { internalError, jsonResponse, requireUserId, } from "../http-utils";
 import { ActionBody, CombatantSchema, InitCombatantBody, InitiativeBody, StatusBody, } from "./combat-schemas";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
@@ -42,7 +42,7 @@ export function combatStatusRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia
   return (
     new Elysia({ name: "rpg-combat-status", },)
       // ── Status ─────────────────────────────────────────────
-      .post(`${R}/status`, (ctx: any,) => {
+      .post(`${R}/status`, (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {
@@ -57,12 +57,11 @@ export function combatStatusRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia
             }),),
           },);
         } catch (error) {
-          log().error("Failed to evaluate combat status", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to evaluate combat status", error,);
         }
       }, {
         body: StatusBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Evaluate combat status",
           description: "Report whether combat is over and each combatant's dead/incapacitated state.",
@@ -70,7 +69,7 @@ export function combatStatusRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia
         },
       },)
       // ── Action economy ─────────────────────────────────────
-      .post(`${R}/action`, (ctx: any,) => {
+      .post(`${R}/action`, (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {
@@ -84,12 +83,11 @@ export function combatStatusRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia
           const updated = body.consume ? consumeAction(body.combatant, body.type,) : body.combatant;
           return jsonResponse({ allowed, updated, },);
         } catch (error) {
-          log().error("Failed to resolve action", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to resolve action", error,);
         }
       }, {
         body: ActionBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Check/consume an action",
           description: "Check whether a combatant can take an action type, optionally consuming it.",
@@ -97,7 +95,7 @@ export function combatStatusRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia
         },
       },)
       // ── Init combatant ─────────────────────────────────────
-      .post(`${R}/init-combatant`, (ctx: any,) => {
+      .post(`${R}/init-combatant`, (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {
@@ -123,12 +121,11 @@ export function combatStatusRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia
 
           return jsonResponse({ combatant, },);
         } catch (error) {
-          log().error("Failed to init combatant", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to init combatant", error,);
         }
       }, {
         body: InitCombatantBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Initialize a combatant",
           description: "Build a Combatant from base fields with default action economy.",
@@ -136,38 +133,36 @@ export function combatStatusRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia
         },
       },)
       // ── Turn/round reset ───────────────────────────────────
-      .post(`${R}/reset-turn`, (ctx: any,) => {
+      .post(`${R}/reset-turn`, (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {
           const body = ctx.body as { combatant: Combatant };
           return jsonResponse({ updated: resetTurnActions(body.combatant,), },);
         } catch (error) {
-          log().error("Failed to reset turn", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to reset turn", error,);
         }
       }, {
         body: t.Object({ combatant: CombatantSchema, },),
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Reset turn actions",
           description: "Restore a combatant's actions for a new turn.",
           tags: ["RPG", "Combat",],
         },
       },)
-      .post(`${R}/reset-round`, (ctx: any,) => {
+      .post(`${R}/reset-round`, (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {
           const body = ctx.body as { combatants: Combatant[] };
           return jsonResponse({ updated: resetRoundReactions(body.combatants,), },);
         } catch (error) {
-          log().error("Failed to reset round", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to reset round", error,);
         }
       }, {
         body: InitiativeBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Reset round reactions",
           description: "Restore reactions for all combatants at the start of a round.",

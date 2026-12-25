@@ -6,13 +6,13 @@
 // Command registry — maps command names to handler functions.
 
 import type { Kysely, } from "kysely";
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { TObject, } from "@sinclair/typebox";
 import type { Config, } from "../../config/schema";
 import type { ChatParticipantRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import type { ExternalToolScope, } from "../../harness/tool-scope";
+import type { RepoAccessPrincipal, } from "../../integrations/harness/repo-access/principal-scope";
 import type { CapabilityTag, ToolLimits, } from "../capabilities";
 import { DEFAULT_LIMITS, } from "../capabilities";
 import type { PipeEmit, } from "./pipe";
@@ -23,7 +23,18 @@ export interface CommandContext {
   /** Active chat summary — `worldId` is the chat's resolved world (not the chat type) */
   activeChat?: { id: string; mode?: string; type?: string; worldId?: string };
   currentCharacter?: { id: string; name: string; display_name?: string };
-  messages?: { id: string; role: string; content: string; created_at: string }[];
+  messages?: {
+    id: string;
+    role: string;
+    content: string;
+    created_at: string;
+  }[];
+  /**
+   * Compaction summary available at dispatch time — the latest valid summary
+   * checkpoint's text on the active branch, threaded by the slash-command
+   * dispatch. Drives `{{summary}}`; absent → renders empty.
+   */
+  summary?: string;
   /** The calling participant's role in the chat (from `chat_participants`). */
   roleInChat?: ChatParticipantRole;
   /**
@@ -46,6 +57,13 @@ export interface CommandContext {
    * permissions — fail closed.
    */
   userRole?: string | null;
+  /**
+   * Caller-supplied cwd/env scope for external tools. Unset on legacy callers;
+   * see `src/harness/tool-scope.ts` for the guard contract.
+   */
+  scope?: ExternalToolScope;
+  /** Server-issued repo scope from the request boundary; never from body/args. */
+  readonly principal?: RepoAccessPrincipal;
 }
 
 /** Result returned by a command handler */
@@ -57,6 +75,12 @@ export interface CommandResult {
   actionPayload?: Record<string, unknown>;
   /** Whether to prevent sending the message to the LLM */
   handled: boolean;
+  /**
+   * Set for handlers that display untrusted output (tool/file contents).
+   * Such rows stay visible in chat but are stored as `tool_result`, which the
+   * prompt history excludes, so they cannot be replayed as system instructions.
+   */
+  untrusted?: boolean;
   /**
    * What this command pipes into the next `|` stage's `{{pipe}}` macro.
    * Omitted = the system message pipes through (empty when none).
@@ -283,4 +307,40 @@ export function getCommandValves(name: string,): TObject | undefined {
  */
 export function getCommandNetworkHosts(name: string,): string[] | undefined {
   return handlers.get(name.toLowerCase(),)?.allowedNetworkHosts;
+}
+
+/** One read-only entry of the command capability manifest. */
+export interface CommandCapabilityManifestEntry {
+  name: string;
+  /** Summary pointer from existing metadata: the commands.<name> i18n key. */
+  summary: string;
+  /** Existing grouping: the first declared capability tag. */
+  category: string;
+  capabilities: CapabilityTag[];
+  requiredRole?: ChatParticipantRole;
+}
+
+/**
+ * Derive the read-only capability manifest from the live registry.
+ * Covers exactly the advertised commands (listCommands(), stubs excluded)
+ * once each, in registration order. Pure derivation: no handler, parser, or
+ * dispatch behavior changes. No mutatesState field is emitted: the registry
+ * carries no such flag, so it is omitted rather than invented.
+ * @returns Manifest entries with non-empty name/summary/category.
+ */
+export function listCommandCapabilityManifest(): CommandCapabilityManifestEntry[] {
+  const manifest: CommandCapabilityManifestEntry[] = [];
+  for (const [name, registration,] of handlers) {
+    if (!registration.available) { continue; }
+    const capabilities = registration.capabilities ?? [];
+    manifest.push({
+      name,
+      summary: "commands." + name,
+      category: capabilities[0] ?? "uncategorized",
+      capabilities: [...capabilities,],
+      ...(registration.requiredRole ? { requiredRole: registration.requiredRole, } : {}),
+    },);
+  }
+
+  return manifest;
 }

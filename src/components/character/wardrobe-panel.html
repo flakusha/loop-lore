@@ -2,11 +2,6 @@
 <!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
 
 <!--
-  SPDX-License-Identifier: LGPL-3.0-or-later
-  SPDX-FileCopyrightText: 2026 Loop Lore Contributors
--->
-
-<!--
   Wardrobe manager for character info: outfit CRUD + variant grid grouped
   by outfit × emotion. Bound to the `actorWardrobeFactory` Alpine plugin.
 -->
@@ -52,7 +47,7 @@
   <p x-show="message" x-text="message" class="wardrobe-message"></p>
   <p x-show="error" x-text="error" class="wardrobe-error"></p>
 
-  <table data-testid="wardrobe-items-table">
+  <table class="admin-table" data-testid="wardrobe-items-table">
     <thead>
       <tr>
         <th>Name</th>
@@ -85,7 +80,13 @@
         <ul style="list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2)">
           <template x-for="variant in group.variants" :key="variant.id">
             <li style="border: 1px solid var(--border-default); border-radius: var(--radius-md); padding: var(--space-1) var(--space-2)">
-              <span x-text="variant.tags?.emotion || variant.label || '—'"></span>
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                @click="window.openAssetPreview(variant.assetId)"
+              >
+                <span x-text="variant.tags?.emotion || variant.label || '—'"></span>
+              </button>
             </li>
           </template>
         </ul>

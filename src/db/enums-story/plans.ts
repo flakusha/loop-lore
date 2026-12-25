@@ -34,6 +34,15 @@ export const PlanLinkRelation = {
 /** */
 export type PlanLinkRelation = (typeof PlanLinkRelation)[keyof typeof PlanLinkRelation];
 
+// ── Plan Recurrence ────────────────────────────────────────
+export const RecurrenceUnit = {
+  Day: "day",
+  Week: "week",
+  Month: "month",
+} as const;
+/** */
+export type RecurrenceUnit = (typeof RecurrenceUnit)[keyof typeof RecurrenceUnit];
+
 // ── State Machine ──────────────────────────────────────────
 
 const planItemStateDef: StateDef<PlanItemState> = {

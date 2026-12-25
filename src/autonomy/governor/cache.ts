@@ -30,6 +30,8 @@ function cacheKey(scope: AutonomyScope, limitName: GovernorLimitName,): string {
   return `${scope.kind}|${scope.id}|${limitName}`;
 }
 
+const BUDGET_CACHE_MAX_ENTRIES = 256;
+
 /** Read-through cache over `autonomy_budget` rows. */
 export class BudgetCache {
   readonly #entries = new Map<string, CacheEntry>();
@@ -37,6 +39,18 @@ export class BudgetCache {
 
   constructor(ttlMs: number,) {
     this.#ttlMs = ttlMs;
+  }
+
+  #prune(nowMs: number,): void {
+    for (const [key, entry,] of this.#entries) {
+      if (entry.expiresAtMs <= nowMs) { this.#entries.delete(key,); }
+    }
+
+    while (this.#entries.size >= BUDGET_CACHE_MAX_ENTRIES && this.#entries.size > 0) {
+      const oldestKey = this.#entries.keys().next().value;
+      if (oldestKey === undefined) { break; }
+      this.#entries.delete(oldestKey,);
+    }
   }
 
   /**
@@ -53,6 +67,7 @@ export class BudgetCache {
     { scope, limitName, nowMs, }: { scope: AutonomyScope; limitName: GovernorLimitName; nowMs: number },
   ): Promise<BudgetRow | null> {
     const key = cacheKey(scope, limitName,);
+    this.#prune(nowMs,);
     const cached = this.#entries.get(key,);
     if (cached && cached.expiresAtMs > nowMs) { return cached.row; }
 
@@ -64,7 +79,10 @@ export class BudgetCache {
       .where("limit_name", "=", limitName,)
       .executeTakeFirst();
 
-    if (!row) { return null; }
+    if (!row) {
+      this.#entries.delete(key,);
+      return null;
+    }
 
     const budget: BudgetRow = {
       scope_kind: row.scope_kind as BudgetRow["scope_kind"],
@@ -92,6 +110,13 @@ export class BudgetCache {
     row: BudgetRow,
     nowMs: number,
   ): void {
+    this.#prune(nowMs,);
+    while (this.#entries.size >= BUDGET_CACHE_MAX_ENTRIES && this.#entries.size > 0) {
+      const oldestKey = this.#entries.keys().next().value;
+      if (oldestKey === undefined) { break; }
+      this.#entries.delete(oldestKey,);
+    }
+
     this.#entries.set(cacheKey(scope, limitName,), {
       row,
       expiresAtMs: nowMs + this.#ttlMs,

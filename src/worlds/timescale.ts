@@ -23,6 +23,7 @@
  * every epoch change (and on default-row creation) so `listEpochs` can
  * report distinct epochs with the instant each began.
  */
+import { sql, } from "kysely";
 import type { Kysely, Selectable, } from "kysely";
 import type { DB, } from "../db/schema";
 import type { WorldTimescale, } from "../db/schema-story";
@@ -143,7 +144,11 @@ export function createTimescaleService(db: Kysely<DB>, options: TimescaleOptions
       anchor_at: stamp,
       created_at: stamp,
       updated_at: stamp,
-    },).execute();
+    },)
+      // A concurrent first-touch (two advances racing the absent row) inserts
+      // twice without this; the loser no-ops and both re-read below.
+      .onConflict((oc,) => oc.column("world_id",).doNothing())
+      .execute();
 
     await db
       .insertInto("world_timescale_history",)
@@ -244,14 +249,25 @@ export function createTimescaleService(db: Kysely<DB>, options: TimescaleOptions
 
       const row = await ensureRow(worldId,);
       const worldMinutes = realMinutes * row.scale_size;
-      const advancedMinutes = row.advanced_minutes + worldMinutes;
+      // SQL-side increment: a read-modify-write here loses concurrent advances
+      // (conditions ticks race manual advances on busy worlds). The re-read
+      // after the UPDATE returns the post-increment clock.
       await db
         .updateTable("world_timescale",)
-        .set({ advanced_minutes: advancedMinutes, updated_at: now().toISOString(), },)
+        .set({
+          advanced_minutes: sql<number>`advanced_minutes + ${worldMinutes}`,
+          updated_at: now().toISOString(),
+        },)
         .where("world_id", "=", worldId,)
         .execute();
 
-      return { worldMinutes, advancedMinutes, scaleSize: row.scale_size, epoch: row.epoch, };
+      const updated = await ensureRow(worldId,);
+      return {
+        worldMinutes,
+        advancedMinutes: updated.advanced_minutes,
+        scaleSize: updated.scale_size,
+        epoch: updated.epoch,
+      };
     },
 
     /**

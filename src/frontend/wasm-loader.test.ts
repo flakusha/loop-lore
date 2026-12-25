@@ -13,13 +13,20 @@ import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
 import type { WasmNativeModule, } from "./wasm-loader";
 // Static import: bun hoists mock.module above imports, so the fe-fetch stub
 // registers before ./wasm-loader evaluates (see asset-preview.test.ts).
-import { __buildWasmWrapperForTest, getWasmModule, isWasmAvailable, } from "./wasm-loader";
+import { __buildWasmWrapperForTest, __resetWasmModuleForTest, getWasmModule, isWasmAvailable, } from "./wasm-loader";
 
 if (ISOLATED) {
-  mock.module("./fe-fetch", () => ({
-    feFetch: async () => new Response("{}", { status: 404, },),
-    getCsrfToken: () => "",
-  }),);
+  mock.module("./fe-fetch", () => {
+    const state = { count: 0, };
+    (globalThis as Record<string, unknown>).__wasmFeFetchState = state;
+    return {
+      feFetch: async () => {
+        state.count++;
+        return new Response("{}", { status: 404, },);
+      },
+      getCsrfToken: () => "",
+    };
+  },);
 }
 
 /** Scripted C ABI exports backed by a real WebAssembly.Memory. */
@@ -87,6 +94,22 @@ function build(overrides: Record<string, unknown> = {},): WasmNativeModule {
 }
 
 describeOrSkip("wasm-loader — module load", () => {
+  test("concurrent first callers share one fetch", async () => {
+    __resetWasmModuleForTest();
+    const state = (globalThis as unknown as Record<string, { count: number } | undefined>).__wasmFeFetchState!;
+    state.count = 0;
+    const results = await Promise.all([
+      getWasmModule(),
+      getWasmModule(),
+      getWasmModule(),
+      getWasmModule(),
+      getWasmModule(),
+    ],);
+
+    expect(state.count,).toBe(1,);
+    expect(results.every((m,) => m === null),).toBe(true,);
+  });
+
   test("null when the wasm asset is missing", async () => {
     await expect(getWasmModule(),).resolves.toBeNull();
   });

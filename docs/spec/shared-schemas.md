@@ -10,7 +10,7 @@
 - `ReputationScore` — −100…+100, tiers hostile → devoted, modifiers, decay — `src/schemas/reputation.ts`.
 - `ConsentState` — consent_given/aware/scope + audit trail — `src/schemas/consent.ts` (this spec's old "aspirational" gap note is stale — the file exists).
 - `NSFWContentRating` — 5-tier enum + enforcement contract (effective limit = min of character/user/chat; generation/render/storage checkpoints) — `src/schemas/nsfw-rating.ts`.
-- Consumers: NSFW gating `src/nsfw/`, generation boundary `src/generation/auto-gen.ts`, age-gate weakest-link `src/middleware/nsfw-gate/consent.ts`, consent ledger `nsfw_consent_state` (migration 069).
+- Consumers: NSFW gating `src/nsfw/`, generation boundary `src/generation/auto-gen/`, age-gate weakest-link `src/middleware/nsfw-gate/consent.ts`, consent ledger `nsfw_consent_state` (migration 069).
 
 ## Epics
 

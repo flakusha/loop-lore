@@ -29,8 +29,14 @@ interface ProfileLedger {
   dispatches: number[];
   /** `[timestamp, tokens]` pairs (for the tokensPerDay window). */
   tokens: Array<[number, number,]>;
+  /** Externally reported exhaustion with no known reset — blocks until a reset is known. */
+  quotaExhausted: boolean;
   /** Externally reported quota reset (epoch ms), or null. */
   quotaResetAt: number | null;
+  /** Latest reported context-window fill, or null when never reported. */
+  contextUsed: number | null;
+  /** Latest reported context-window size, or null when never reported. */
+  contextSize: number | null;
 }
 
 /** Verdict for one profile against its configured limits. */
@@ -54,6 +60,10 @@ export interface HarnessUsageSnapshot {
   tokensInDay: number;
   /** Last reported quota reset (epoch ms), or null. */
   quotaResetAt: number | null;
+  /** Latest reported context-window fill, or null when never reported. */
+  contextUsed: number | null;
+  /** Latest reported context-window size, or null when never reported. */
+  contextSize: number | null;
 }
 
 /** */
@@ -82,6 +92,19 @@ export class UsageLedger {
   }
 
   /**
+   * Record the latest context-window fill reported for a profile. A null
+   * field means unreported and leaves the stored value untouched — absent
+   * is never fabricated as zero.
+   * @param profile - profile name
+   * @param context - reported fill (`used`) and window (`size`), each or null
+   */
+  recordContext(profile: string, context: { used: number | null; size: number | null },): void {
+    const entry = this.entry(profile,);
+    if (context.used !== null) { entry.contextUsed = Math.max(0, context.used,); }
+    if (context.size !== null) { entry.contextSize = Math.max(0, context.size,); }
+  }
+
+  /**
    * Fold external quota reports in: an exhausted report blocks the profile
    * until its window resets; null reports leave the ledger as sole authority.
    * @param profile - profile name
@@ -92,6 +115,7 @@ export class UsageLedger {
     const entry = this.entry(profile,);
     for (const r of reports) {
       if (r.status !== "exhausted") { continue; }
+      entry.quotaExhausted = true;
       const resetMs = r.resetsAt !== null ? parseExpiryMs(r.resetsAt,) : null;
       // Keep the furthest reset — the strictest known blocker wins.
       if (entry.quotaResetAt === null || (resetMs !== null && resetMs > entry.quotaResetAt)) {
@@ -110,12 +134,13 @@ export class UsageLedger {
     const now = this.clock();
     const entry = this.entry(profile,);
     this.prune(entry, now,);
-    if (entry.quotaResetAt !== null) {
-      if (now < entry.quotaResetAt) {
+    if (entry.quotaExhausted) {
+      if (entry.quotaResetAt !== null && now >= entry.quotaResetAt) {
+        entry.quotaExhausted = false;
+        entry.quotaResetAt = null;
+      } else {
         return { allowed: false, reason: "quota", retryAtMs: entry.quotaResetAt, };
       }
-
-      entry.quotaResetAt = null;
     }
 
     if (limits?.rpm !== undefined && entry.dispatches.length >= limits.rpm) {
@@ -160,6 +185,8 @@ export class UsageLedger {
         dispatchesInWindow,
         tokensInDay,
         quotaResetAt: entry.quotaResetAt,
+        contextUsed: entry.contextUsed,
+        contextSize: entry.contextSize,
       },);
     }
 
@@ -174,7 +201,15 @@ export class UsageLedger {
   private entry(profile: string,): ProfileLedger {
     let e = this.profiles.get(profile,);
     if (!e) {
-      e = { dispatches: [], tokens: [], quotaResetAt: null, };
+      e = {
+        dispatches: [],
+        tokens: [],
+        quotaExhausted: false,
+        quotaResetAt: null,
+        contextUsed: null,
+        contextSize: null,
+      };
+
       this.profiles.set(profile, e,);
     }
 

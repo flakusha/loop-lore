@@ -4,8 +4,5 @@
 
 nsfw:
   allowNsfw: true
-  nsfwMinAge: 18
-  defaultNsfwScope: "chat" # chat | user | world
   consentRequired: true
-  auditLogging: false
   useLlmClassifier: true # LLM safety filter for extreme content — on by default

@@ -16,7 +16,44 @@
     </div>
   </template>
 
-  <template x-if="!fedForbidden && fedUsage.enabled === false">
+  <!-- This instance: read-only identity. The badge is the explicit on/off notice. -->
+  <template x-if="!fedForbidden">
+    <div
+      class="card"
+      data-testid="fed-instance"
+      style="margin-bottom: var(--space-5); padding: var(--space-4)"
+    >
+      <div style="display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap">
+        <strong>{{{t("admin.federation")}}}</strong>
+        <template x-if="fedUsageLoaded">
+          <span
+            class="badge"
+            data-testid="fed-instance-status"
+            x-text="fedUsage.enabled ? t('common.enabled') : t('admin.federationOff')"
+          ></span>
+        </template>
+      </div>
+      <template x-if="fedInstance">
+        <div style="font-size: 13px; color: var(--text-secondary); margin-top: var(--space-2)">
+          <div>
+            <span>{{{t("admin.federationColumn.origin")}}}</span>
+            <strong style="font-family: monospace" x-text="fedInstance.instanceId"></strong>
+            <code x-text="fedInstance.origin"></code>
+          </div>
+          <div>
+            <span>{{{t("admin.role")}}}</span>
+            <span x-text="fedInstance.nodeRole"></span>
+            <span>{{{t("admin.localModels.version")}}}</span>
+            <span x-text="fedInstance.software.name + ' ' + fedInstance.software.version"></span>
+            <span>{{{t("watchdog.state")}}}</span>
+            <span x-text="fedInstance.state"></span>
+          </div>
+        </div>
+      </template>
+    </div>
+  </template>
+
+  <template x-if="!fedForbidden && fedUsageLoaded && fedUsage.enabled === false">
     <div class="empty-state" data-testid="fed-disabled">
       <div class="title">{{{t("admin.federationOff")}}}</div>
       <div class="description">{{{t("admin.federationOffHint")}}}</div>
@@ -65,6 +102,21 @@
               x-show="peer.hasSharedToken"
               x-text="t('admin.federationTokenStored')"
             ></span>
+            <button
+              class="btn"
+              @click="openFederationOrigin(peer.origin)"
+              data-testid="fed-open-origin"
+              x-text="t('worlds.tradeOpen')"
+            >
+            </button>
+            <button
+              class="btn"
+              @click="copyFederationOrigin(peer.origin)"
+              data-testid="fed-copy-origin"
+              x-text="t('chat.copy')"
+            >
+            </button>
+            <span class="badge" x-show="fedCopiedOrigin === peer.origin">✓</span>
           </div>
           <div style="font-size: 12px; color: var(--text-secondary); margin-top: var(--space-2)">
             <span x-text="t('admin.federationDeclaredClasses')"></span>

@@ -68,6 +68,9 @@ export interface HarnessRunRow {
   tools: number;
   branch: string;
   gitSha: string;
+  // Instance slug that recorded the run; the dash when the run predates
+  // per-instance attribution.
+  instanceId: string;
 }
 
 /** One per-model rollup row, pre-formatted. */
@@ -113,12 +116,23 @@ export interface HarnessGapRow {
  * @param taskType - Selected task type, or "" for all
  * @param result - Selected result, or "" for all
  * @param limit - Page size to request
+ * @param exact - Exact-match filters the server ANDs in (`model`, `profile`);
+ *   blank/whitespace values are omitted, values are trimmed before sending
  * @returns Query string including the leading `?`
  */
-export function buildRunsQuery(taskType: string, result: string, limit: number,): string {
+export function buildRunsQuery(
+  taskType: string,
+  result: string,
+  limit: number,
+  exact?: { model?: string; profile?: string },
+): string {
   const params = new URLSearchParams({ limit: String(limit,), },);
   if (taskType) { params.set("taskType", taskType,); }
   if (result) { params.set("result", result,); }
+  const model = exact?.model?.trim() ?? "";
+  if (model) { params.set("model", model,); }
+  const profile = exact?.profile?.trim() ?? "";
+  if (profile) { params.set("profile", profile,); }
   return `?${params.toString()}`;
 }
 
@@ -169,6 +183,7 @@ export function buildRunRows(runs: HarnessRunSummary[],): HarnessRunRow[] {
     tools: run.toolCount,
     branch: textOrDash(run.branch,),
     gitSha: textOrDash(run.gitSha,),
+    instanceId: textOrDash(run.instanceId,),
   }));
 }
 

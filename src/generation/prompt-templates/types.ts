@@ -69,6 +69,16 @@ export interface ImageModelProfileRegistry {
   modelMatching?: { pattern: string; profileId: string }[];
 }
 
+/**
+ * Canonical LLM message shape produced by every prompt-template modality
+ * (image, audio, video). Modality-specific types alias this one so the
+ * duplicated `{ role, content }` definition lives in a single place.
+ */
+export interface PromptTemplateMessage {
+  role: "system" | "user";
+  content: string;
+}
+
 /** Variables substituted into templates */
 export interface TemplateContext {
   charName: string;

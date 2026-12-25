@@ -18,10 +18,11 @@ import { linkAsset, } from "../../assets/service/links";
 import type { AssetRecord, } from "../../assets/service/types";
 import { AssetAlphaStatus, AssetLinkEntity, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { isGenerationHeld, } from "../../generation/global-hold";
 import { getLogger, } from "../../logger";
 import { uid, } from "../../utils";
 import { safeFromUint8Array, } from "../../utils/safe-buffer";
-import { getJob, listJobs, storeJob, } from "./job-store";
+import { getJob, listJobs, settleJob, storeJob, } from "./job-store";
 import type {
   MattingJob,
   MattingJobId,
@@ -73,6 +74,10 @@ export class MattingService {
 
     const provider = this.#resolveProvider();
     if (!provider) { return { ok: false, error: "not_eligible", }; }
+
+    // Global hold: checked only after the asset is known, owned and eligible,
+    // so a paused system never masks a 404/403/not_eligible refusal.
+    if (await isGenerationHeld(this.#database,)) { return { ok: false, error: "generation_paused", }; }
 
     const jobId = uid() as MattingJobId;
     const job: MattingJob = {
@@ -126,6 +131,8 @@ export class MattingService {
     try {
       const source = await this.#readSourceFile(job.assetId,);
       const matted = await provider.removeBackground(source,);
+      // A fallback chain may have served the cut-out with another backend.
+      job.providerName = provider.name;
       const mattedAsset = await this.#storeDerivative(job, matted,);
       await this.#setAlphaStatus(job.assetId, AssetAlphaStatus.Matted,);
       job.status = "completed";
@@ -141,7 +148,7 @@ export class MattingService {
       await this.#setAlphaStatus(job.assetId, fallback,).catch(() => undefined);
       getLogger().warn({ event: "matting.job_failed", jobId: job.id, error: job.error, },);
     } finally {
-      job.completedAt = new Date().toISOString();
+      settleJob(job,);
     }
   }
 

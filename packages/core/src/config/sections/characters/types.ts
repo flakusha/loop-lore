@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import type { ActorVisibility, ContentRating, UserRole, } from "@/db/enums";
+import type { GrowthMode, } from "../../../../../../src/characters/spec/growth";
+import type { ActorVisibility, ContentRating, UserRole, } from "../../../../../../src/db/enums";
 
 /** */
 export interface CharacterTemplate {
@@ -19,10 +20,22 @@ export interface CharacterTemplate {
   scenario?: string;
   /** Welcome message */
   welcome_message?: string;
+  /** Alternate greetings shown in the new-chat picker (primary fallback first) */
+  alternate_greetings?: string[];
   /** System prompt override */
   system_prompt?: string;
+  /** Post-history instructions */
+  post_history_instructions?: string;
   /** Example dialogue */
   mes_example?: string;
+  /** Creator notes / author commentary */
+  creator_notes?: string;
+  /** Character version string */
+  character_version?: string;
+  /** Author growth toggle; default "dynamic" */
+  growth_mode?: GrowthMode;
+  /** Opt-in LLM-assist pass; default false */
+  llm_assist_enabled?: boolean;
   /** Tags for classification */
   tags?: string[];
   /** Creator attribution */

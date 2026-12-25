@@ -3,21 +3,27 @@
 
 // src/config/load/load.ts — Config load pipeline
 
-import { findMainRepoRoot, } from "@/utils/git-worktree";
 import fs from "node:fs";
 import path from "node:path";
+import { findMainRepoRoot, } from "../../utils/git-worktree";
 import type { Config, } from "../schema";
 import { createConfigSchema, validate, } from "../schema-class";
+import type { ServerBind, } from "../state-dir";
 import { findExpansionFile, runTemplateExpansion, validateExpansionConfigErrors, } from "../template-expansion";
 import { loadTemplateConfig, } from "../templates-loader";
 import { DEFAULT_CONFIG_FILES, ENV_MAP, LOCAL_CONFIG_FILES, } from "./constants";
+import { warnUnsupportedDbType, } from "./db-warnings";
 import { loadDomainConfigs, } from "./domain";
 import { applyEnvironmentOverrides, applyProviderEnvVars, liftFlatEnvKeys, } from "./env";
-import { ensureFirstBootPiiSecrets, } from "./first-boot";
-import { findConfigFile, firstExisting, } from "./fs";
-import { deepMerge, normalizeConfig, parseFileContent, } from "./parse";
+import { ensureFirstBootPiiSecrets, resolveFirstBootInstanceDir, } from "./first-boot";
+import { domainConfigsDir, explicitConfigFile, findConfigFile, firstExisting, } from "./fs";
+import { loadInstanceEnvFile, } from "./instance-env";
+import { seedInstanceEnvFile, } from "./instance-env-seed";
+import { deepMerge, normalizeConfig, parseFileContent, parseFiniteNumber, } from "./parse";
 import { validatePiiSafety, } from "./pii-safety";
 import { validateAuthSafety, validateDatabaseSafety, } from "./safety";
+import { backupStateBeforeSlugChange, } from "./state-backup-trigger";
+import { applyConfigUpgrade, upgradePromotedConfig, } from "./upgrade-config";
 
 /**
  * @param config
@@ -27,14 +33,45 @@ export function validateConfig(config: Config,): void {
   validate(config,);
 }
 
+/** Read-only options for {@link loadConfig}. */
+export interface LoadConfigOptions {
+  /** Skip first-boot secret promotion and promotion-file upgrades. Default false. */
+  skipFirstBootPromotion?: boolean;
+}
+
 /**
- * @param cwd
+ * Server bind as `applyEnvironmentOverrides` will leave it: PORT/HOST win over
+ * the loaded config file. Every slug consumer in this module must resolve the
+ * same instance dir the runtime does, including the seeding/backup calls that
+ * run before the overrides are applied.
+ * @param server - server bind loaded so far
+ * @param env - environment to read
+ * @returns the effective bind
+ * @throws {Error} when PORT is not a non-negative finite number
+ */
+function effectiveServerBind(server: Config["server"], env: NodeJS.ProcessEnv = process.env,): ServerBind {
+  const host = env.HOST ?? server.host;
+  if (env.PORT === undefined) { return { host, port: server.port, }; }
+  const port = parseFiniteNumber(env.PORT, Number.NaN, 0,);
+  if (Number.isNaN(port,)) {
+    // Same contract as applyEnvironmentOverrides, but before any state write.
+    throw new Error(
+      `Environment variable PORT must be a non-negative finite number, got ${JSON.stringify(env.PORT,)}`,
+    );
+  }
+  return { host, port, };
+}
+
+/**
+ * @param cwd - project root to search for config files
+ * @param options - read-only callers can suppress promotion writes
  * @returns void
  * @throws {Error} If any config file (default/main/local/env) fails to parse or validation fails.
  */
-export function loadConfig(cwd?: string,): Config {
+export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Config {
   const directory = cwd ?? process.cwd();
   const mainRoot = findMainRepoRoot(directory,);
+  const explicit = explicitConfigFile(directory,);
   let config: Config = structuredClone(createConfigSchema().defaults,);
 
   // 1. Load config.default.* if present — team-shared defaults (committed to git)
@@ -54,7 +91,7 @@ export function loadConfig(cwd?: string,): Config {
 
   // 2. Load main config file (config.yaml / config.yml / config.toml)
   //    Priority: .yaml > .yml > .toml (first found wins)
-  const mainFound = findConfigFile(directory,);
+  const mainFound = explicit ?? findConfigFile(directory,);
   if (mainFound) {
     try {
       const content = fs.readFileSync(mainFound.path, "utf8",);
@@ -69,7 +106,12 @@ export function loadConfig(cwd?: string,): Config {
 
   // 2.5. Load domain-specific config files (config.<domain>.yaml/yml/toml)
   //      These override the main config per domain.
-  config = loadDomainConfigs(directory, config,);
+  config = loadDomainConfigs(
+    directory,
+    config,
+    explicit ? domainConfigsDir(directory, explicit.path,) : undefined,
+    mainRoot ?? undefined,
+  );
 
   // 3. Load config.local.* if present — per-developer overrides (gitignored)
   //    Priority: .yaml > .yml > .toml (first found wins)
@@ -106,11 +148,16 @@ export function loadConfig(cwd?: string,): Config {
   }
 
   const envConfigPath = firstExisting(envConfigCandidates,);
+  // A flat AUTH_REQUIRED key in the env file is the same operator auth-mode
+  // override as the process env var; liftFlatEnvKeys() consumes the key, so
+  // record its presence before the merge.
+  let authRequiredFromEnvFile = false;
   if (envConfigPath) {
     const ext = envConfigPath.split(".",).pop() as string;
     try {
       const content = fs.readFileSync(envConfigPath, "utf8",);
       const parsed = parseFileContent(content, ext,);
+      authRequiredFromEnvFile = typeof parsed === "object" && parsed !== null && "AUTH_REQUIRED" in parsed;
       // Flat ENV_MAP-style keys (TELEMETRY_PII_SECRET, ...) hoist to their
       // nested config paths; explicit nested keys in the same file win.
       config = deepMerge(
@@ -124,9 +171,38 @@ export function loadConfig(cwd?: string,): Config {
     }
   }
 
+  // 4.5. Auto-seed per-instance env file before overrides
+  if (!options?.skipFirstBootPromotion) {
+    // Effective bind (PORT/HOST included) so the seeded/backed-up instance dir
+    // is the one loadInstanceEnvFile and the runtime resolve below.
+    const effectiveBind = effectiveServerBind(config.server,);
+    backupStateBeforeSlugChange(process.env, effectiveBind,);
+    seedInstanceEnvFile(process.env, effectiveBind, {
+      auth: {
+        required: config.auth?.required,
+        jwtSecret: config.auth?.jwtSecret,
+        csrfSecret: config.auth?.csrfSecret,
+        adminUsername: config.auth?.adminUsername,
+        adminPassword: config.auth?.adminPassword,
+      },
+      encryption: {
+        required: config.encryption?.required,
+        serverEncryptionKey: config.encryption?.serverEncryptionKey,
+      },
+    }, {
+      skipFirstBootPromotion: false,
+    },);
+  }
+
   // 5. Apply env var overrides — highest priority
   config = applyEnvironmentOverrides(config, ENV_MAP,);
   applyProviderEnvVars(config,);
+
+  // 5.5. Load the per-instance env file (<instanceDir>/env) into process.env
+  //      for keys not already set. Runs after config is final so the
+  //      instance slug matches the runtime dir; feeds call-time env readers
+  //      that bypass config (HONKBOX_API_KEY, HONKBOX_BASE_URL).
+  loadInstanceEnvFile(process.env, { host: config.server.host, port: config.server.port, },);
 
   // 6. Load template configs from configs/templates/ directory
   config.templates = loadTemplateConfig(directory,);
@@ -153,10 +229,33 @@ export function loadConfig(cwd?: string,): Config {
     );
   }
 
+  // The unsupported-db-type warning fires BEFORE validation: the runtime is
+  // always SQLite, so the operator must see that even when a later check
+  // aborts the boot.
+  warnUnsupportedDbType(config.db?.type,);
   validateConfig(config,);
   validateDatabaseSafety(config,);
-  validateAuthSafety(config,);
-  config = ensureFirstBootPiiSecrets(directory, config,);
+  // process.env also holds the per-instance env file by now (loaded above), so
+  // this covers process env + instance env; the flat env-file key was recorded
+  // before liftFlatEnvKeys() consumed it.
+  const authModeEnvExplicit = authRequiredFromEnvFile || process.env.AUTH_REQUIRED !== undefined;
+  validateAuthSafety(config, { authModeEnvExplicit, },);
+  // Read-only callers (token lookup) must not create or rewrite local secrets.
+  if (!options.skipFirstBootPromotion) {
+    const firstBootDir = resolveFirstBootInstanceDir({ host: config.server.host, port: config.server.port, },);
+    config = ensureFirstBootPiiSecrets(directory, config, firstBootDir,);
+    const upgraded = upgradePromotedConfig({ directory: firstBootDir, inMemoryConfig: config, },);
+    if (upgraded.addedKeys.length > 0) {
+      config = applyConfigUpgrade({ config, upgraded, },);
+    }
+
+    // Promotion/upgrade merged values in AFTER the validation above; re-check
+    // the merged result so a bad promoted value cannot reach the runtime.
+    validateConfig(config,);
+    validateDatabaseSafety(config,);
+    validateAuthSafety(config, { authModeEnvExplicit, },);
+  }
+
   validatePiiSafety(config,);
   return config;
 }

@@ -35,10 +35,10 @@ const BASE = "http://localhost";
  * @param userId
  * @param userRole
  */
-function appWithAuth(db: Kysely<DB>, userId: string | null, userRole: string | null,): Elysia {
+function appWithAuth(db: Kysely<DB>, userId: string | null, userRole: string | null,) {
   return new Elysia({ name: "test-worlds-timelines", },)
     .derive(() => ({ userId, userRole, }))
-    .use(timelinesRoutes({ database: db, config: {} as Config, } as HandleOpts,),) as unknown as Elysia;
+    .use(timelinesRoutes({ database: db, config: {} as Config, } as HandleOpts,),);
 }
 
 /**
@@ -64,8 +64,11 @@ async function postJson(path: string, body: unknown,): Promise<Request> {
  * @param app
  * @param req
  */
-async function appHandle(app: Elysia, req: Request,): Promise<Response> {
-  return (app as unknown as { handle: (r: Request,) => Promise<Response> }).handle(req,);
+async function appHandle(
+  app: { handle: (request: Request,) => Response | Promise<Response> },
+  req: Request,
+): Promise<Response> {
+  return (app as { handle: (request: Request,) => Promise<Response> }).handle(req,);
 }
 
 describe("timelinesRoutes — auth guards (BUG-world-timelines-unauthenticated)", () => {
@@ -161,7 +164,7 @@ describe("timelinesRoutes — auth guards (BUG-world-timelines-unauthenticated)"
   test("GET list returns the owner's data", async () => {
     const app = appWithAuth(db, ownerId, "user",);
     const res = await appHandle(app, get(`/api/worlds/${worldId}/timelines`,),);
-    expect(res.status,).toBe(201,);
+    expect(res.status,).toBe(200,);
     const body = (await res.json()) as { data: { id: string; name: string }[] };
     expect(body.data,).toHaveLength(1,);
     expect(body.data[0]?.id,).toBe(primeTimelineId,);
@@ -304,7 +307,7 @@ describe("timelinesRoutes — list eventCount per branch", () => {
       get(`/api/worlds/${worldId}/timelines`,),
     );
 
-    expect(res.status,).toBe(201,);
+    expect(res.status,).toBe(200,);
     const body = (await res.json()) as { data: { id: string; eventCount: number }[] };
 
     const byId = new Map(body.data.map((row,) => [row.id, row.eventCount,]),);

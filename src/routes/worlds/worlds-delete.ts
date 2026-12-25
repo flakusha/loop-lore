@@ -19,7 +19,11 @@ export async function handleDeleteWorld(
   userId: string | null,
   userRole: string | null,
 ) {
-  const worldErr = await requireWorldOwner(database, worldId, userId, userRole,);
+  const worldErr = await requireWorldOwner(database, worldId, userId, userRole, {
+    own: "world.delete_own",
+    any: "world.delete_any",
+  },);
+
   if (worldErr) { return worldErr; }
 
   // All-or-nothing teardown
@@ -111,6 +115,11 @@ export async function handleDeleteWorld(
     await trx.deleteFrom("npc_states",).where("world_id", "=", worldId,).execute();
     await trx.deleteFrom("world_states",).where("world_id", "=", worldId,).execute();
     await trx.deleteFrom("world_lore_entries",).where("world_id", "=", worldId,).execute();
+
+    // RAG scope teardown (Y-2/B2): FK-free scope column, so the explicit
+    // delete is the only thing reclaiming these rows; chunks/embeddings/FTS
+    // follow via cascade + triggers (053_rag_chunks).
+    await trx.deleteFrom("rag_documents",).where("scope_world_id", "=", worldId,).execute();
 
     const questIds = await trx.selectFrom("quests",).select("id",).where("world_id", "=", worldId,).execute();
     const qIds = Array.from(questIds, (q,) => q.id,);

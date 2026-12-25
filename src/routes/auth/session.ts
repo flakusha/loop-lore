@@ -6,8 +6,9 @@ import { signJwt, } from "../../auth/jwt";
 import type { Config, } from "../../config/schema";
 import { UserRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { isLocale, } from "../../i18n/locale-registry";
 import type { TranslatorFn, } from "../../i18n/types";
-import { uid, } from "../../utils";
+import { jsonParseOr, uid, } from "../../utils";
 import { notFound, unauthorized, } from "../../validation/middleware";
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
 import {
@@ -15,6 +16,23 @@ import {
   setTokenCookie,
   TOKEN_COOKIE,
 } from "./shared";
+
+const LOCALE_COOKIE = "ll_locale";
+const LOCALE_COOKIE_MAX_AGE = 31_536_000;
+
+/**
+ * Set-Cookie value for the UI-locale pin: an explicit supported locale is
+ * pinned, while auto/absent clears the cookie so SSR re-negotiates from
+ * Accept-Language on the next request.
+ * @param stored - value of `users.settings.locale`
+ * @returns the Set-Cookie header value
+ */
+function localeCookie(stored: unknown,): string {
+  const pinned = typeof stored === "string" && isLocale(stored,) ? stored : null;
+  return pinned
+    ? `${LOCALE_COOKIE}=${pinned}; Path=${COOKIE_PATH}; Max-Age=${LOCALE_COOKIE_MAX_AGE}; SameSite=Lax`
+    : `${LOCALE_COOKIE}=; Path=${COOKIE_PATH}; Max-Age=0; SameSite=Lax`;
+}
 
 /**
  * Create a session row, enforce maxSessionsPerUser cap, sign a JWT, and return
@@ -41,6 +59,16 @@ async function createSessionAndCookie(
   ip: string,
   t: TranslatorFn | undefined,
 ): Promise<Response> {
+  // Fail before any DB write: a server that cannot sign the token must not
+  // insert a session row (or evict an existing one) it can never hand out.
+  const jwtSecret = config.auth.jwtSecret;
+  if (!jwtSecret) {
+    return jsonError({
+      message: t?.("auth.jwtSecretMissing",) ?? "Server misconfigured: JWT secret not set",
+      status: HttpStatus.InternalServerError,
+    },);
+  }
+
   const userAgent = request.headers.get("User-Agent",);
   const sessionId = uid();
 
@@ -75,27 +103,33 @@ async function createSessionAndCookie(
     },)
     .execute();
 
-  const jwtSecret = config.auth.jwtSecret;
-  if (!jwtSecret) {
-    return jsonError({
-      message: t?.("auth.jwtSecretMissing",) ?? "Server misconfigured: JWT secret not set",
-      status: HttpStatus.InternalServerError,
-    },);
-  }
-
   const jwtExpiresIn = config.auth.jwtExpiresIn ?? 86_400;
   const token = await signJwt({
     secret: jwtSecret,
+    issuer: config.auth.jwtIssuer,
     userId,
     role,
     sessionId,
     expiresInSeconds: jwtExpiresIn,
   },);
 
-  return new Response("OK", {
-    status: HttpStatus.OK,
-    headers: { "HX-Redirect": "/views/chat", "Set-Cookie": setTokenCookie(token, jwtExpiresIn,), },
-  },);
+  // Pin or clear the UI-locale cookie from the stored preference so a new
+  // browser renders the account locale on its first request after login.
+  const settingsRow = await database
+    .selectFrom("users",)
+    .select("settings",)
+    .where("id", "=", userId,)
+    .executeTakeFirst();
+
+  const storedLocale = settingsRow?.settings
+    ? (jsonParseOr(settingsRow.settings, {},) as Record<string, unknown>).locale
+    : undefined;
+
+  const headers = new Headers({ "HX-Redirect": "/views/chat", },);
+  headers.append("Set-Cookie", setTokenCookie(token, jwtExpiresIn,),);
+  headers.append("Set-Cookie", localeCookie(storedLocale,),);
+
+  return new Response("OK", { status: HttpStatus.OK, headers, },);
 }
 
 /**

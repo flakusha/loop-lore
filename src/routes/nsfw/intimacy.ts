@@ -4,7 +4,8 @@
 import { Elysia, } from "elysia";
 import { IntimacyService, } from "../../rpg/intimacy/service";
 import { NsfwIntimacyActionBody, } from "../../validation/schemas";
-import { jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import {
   checkNsfwTargetAccess,
   log,
@@ -27,8 +28,8 @@ export function intimacyRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "nsfw-intimacy", },)
       .get(
         `${prefix}/nsfw/intimacy/:actorId/:targetId`,
-        async (ctx: any,) => {
-          const auth = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
+        async (ctx,) => {
+          const auth = await requireNsfwActorAccess(database, ctx.params.actorId, requestAuth(ctx,),);
           if (typeof auth !== "string") { return auth; }
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
@@ -44,15 +45,14 @@ export function intimacyRoutes(opts: HandlerOpts, prefix = "/api",) {
 
             return jsonResponse(pair,);
           } catch (error) {
-            log().error("Failed to get intimacy pair", error instanceof Error ? error : undefined,);
-            return jsonError("Internal server error", 500,);
+            return internalError(log(), "Failed to get intimacy pair", error,);
           }
         },
       )
       .get(
         `${prefix}/nsfw/intimacy/:actorId`,
-        async (ctx: any,) => {
-          const auth = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
+        async (ctx,) => {
+          const auth = await requireNsfwActorAccess(database, ctx.params.actorId, requestAuth(ctx,),);
           if (typeof auth !== "string") { return auth; }
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
@@ -67,14 +67,13 @@ export function intimacyRoutes(opts: HandlerOpts, prefix = "/api",) {
 
             return jsonResponse(pairs,);
           } catch (error) {
-            log().error("Failed to get actor pairs", error instanceof Error ? error : undefined,);
-            return jsonError("Internal server error", 500,);
+            return internalError(log(), "Failed to get actor pairs", error,);
           }
         },
       )
       .post(
         `${prefix}/nsfw/intimacy/action`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           try {
             const userId = requireUserId(ctx,);
             if (typeof userId !== "string") { return userId; }
@@ -83,12 +82,12 @@ export function intimacyRoutes(opts: HandlerOpts, prefix = "/api",) {
             const actorId = (body.actorId as string) ?? "";
             const targetActorId = (body.targetActorId as string) ?? "";
 
-            const ownership = await requireNsfwActorAccess(database, actorId, ctx,);
+            const ownership = await requireNsfwActorAccess(database, actorId, requestAuth(ctx,),);
             if (typeof ownership !== "string") { return ownership; }
 
             if (
               targetActorId &&
-              !(await checkNsfwTargetAccess(database, targetActorId, userId, ctx.userRole ?? null, chatId,))
+              !(await checkNsfwTargetAccess(database, targetActorId, userId, requestAuth(ctx,).userRole, chatId,))
             ) {
               return jsonError("Forbidden", 403,);
             }
@@ -118,8 +117,7 @@ export function intimacyRoutes(opts: HandlerOpts, prefix = "/api",) {
 
             return jsonResponse(result,);
           } catch (error) {
-            log().error("Failed to apply intimacy action", error instanceof Error ? error : undefined,);
-            return jsonError("Internal server error", 500,);
+            return internalError(log(), "Failed to apply intimacy action", error,);
           }
         },
         { body: NsfwIntimacyActionBody, },

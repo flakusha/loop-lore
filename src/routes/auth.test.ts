@@ -6,7 +6,14 @@
  */
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import type { RateLimiter, } from "../middleware/rate-limit";
+import { clearSmk, } from "../test-utils/encryption";
 import { authPublicRoutes, createRegisterLimiter, } from "./auth";
+
+// Key-less suite: the preload tops an SMK up globally, so re-disable it here
+// (this hook is registered after the preload hook and wins).
+beforeEach(async () => {
+  await clearSmk();
+},);
 
 // ── Helpers ───────────────────────────────────────────────────
 
@@ -247,6 +254,26 @@ describe("POST /api/auth/register", () => {
 
     const body = await res.text();
     expect(body,).toContain("Password must be at least 6 characters.",);
+  });
+
+  test("returns error for password too long", async () => {
+    const app = makeApp(makeDb(), makeConfig(),);
+
+    const req = makeRequest(`username=testuser&password=${"a".repeat(257,)}`,);
+    const res = await app.handle(req,);
+
+    const body = await res.text();
+    expect(body,).toContain("Password is too long.",);
+  });
+
+  test("returns error for oversized body", async () => {
+    const app = makeApp(makeDb(), makeConfig(),);
+
+    const req = makeRequest(`username=testuser&password=secret123&pad=${"x".repeat(5000,)}`,);
+    const res = await app.handle(req,);
+
+    const body = await res.text();
+    expect(body,).toContain("Invalid request body",);
   });
 
   test("returns error for duplicate username", async () => {

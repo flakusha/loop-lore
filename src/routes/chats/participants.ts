@@ -2,16 +2,16 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
-import { checkChatAccess, isChatOwner, joinParty, leaveParty, } from "../../chat/service";
+import { checkChatAccess, joinParty, leaveParty, } from "../../chat/service";
 import { ChatParticipantRole, } from "../../db/enums";
-import { getLogger, type Logger, } from "../../logger";
 import { notifyChatInvite, } from "../../notifications/service";
-import { can, } from "../../users/permissions";
 import {
   ChatIdParams,
   ChatParticipantParams,
   ChatParticipantRoleSchema,
   ChatParticipantUpdateBody,
+  ErrorResponse,
+  SuccessResponse,
 } from "../../validation/schemas";
 import { resolveActorAccess, } from "../actor-access";
 import {
@@ -23,12 +23,10 @@ import {
   notFoundResponse as notFound,
   requireUserId,
 } from "../http-utils";
+import { enforceAgeGate, enforceNsfwConsentGate, } from "../messages/guards";
+import { requireChatManager, } from "./chat-manager-guard";
+import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
-
-/** */
-function log(): Logger {
-  return getLogger().child({ module: "chats", },);
-}
 
 /**
  * @param opts
@@ -36,16 +34,16 @@ function log(): Logger {
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, { [x: string]: { chats: { ":id": { participants: { ...; }; }; }; }; } & { ...; } & { ...; } & { ...; }, { ...; }, { ...; }>}
  */
 export function participantRoutes(opts: HandlerOpts, prefix = "/api",) {
-  const { database, } = opts;
+  const { database, config, } = opts;
 
   return (
     new Elysia({ name: "chats-participants", },)
       .get(
         `${prefix}/chats/:id/participants`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const id = (ctx.params as { id: string }).id;
 
           const access = await checkChatAccess(database, id, userId, userRole,);
@@ -73,32 +71,30 @@ export function participantRoutes(opts: HandlerOpts, prefix = "/api",) {
               // variants to THAT actor's portrait (additive — existing
               // consumers ignore unknown fields).
               "actors.avatar_asset_id",
+              // Actor kind for the member-grid facet: same `agent_type` the
+              // picker's kind filter reads, so the member list can facet with
+              // the shared filterActorsByKind helper (additive — existing
+              // consumers ignore unknown fields).
+              "actors.agent_type",
             ],)
             .where("chat_participants.chat_id", "=", id,)
             .execute();
 
           return jsonResponse(participants,);
         },
-        { params: ChatIdParams, },
+        { params: ChatIdParams, response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, }, },
       )
       .post(
         `${prefix}/chats/:id/participants`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const id = (ctx.params as { id: string }).id;
           const body = ctx.body as { actorId: string; role?: ChatParticipantRole };
 
-          const chat = await database
-            .selectFrom("chats",)
-            .select("created_by",)
-            .where("id", "=", id,)
-            .executeTakeFirst();
-
-          if (!chat || (!can(userRole, "admin.chat",) && !(await isChatOwner(database, id, userId,)))) {
-            return notFound("Chat not found",);
-          }
+          const denied = await requireChatManager(database, id, userId, userRole,);
+          if (denied) { return denied; }
 
           // Trust boundary: the invited actor must exist and belong to the
           // inviter. Cross-user joins go through the invite-code flow
@@ -110,6 +106,24 @@ export function participantRoutes(opts: HandlerOpts, prefix = "/api",) {
             .select("user_id",)
             .where("id", "=", body.actorId,)
             .executeTakeFirst();
+
+          // Age gate: fail-closed for participant-add (theme-5 send-time parity).
+          const ageRejection = await enforceAgeGate(database, userId,);
+          if (ageRejection) { return ageRejection; }
+
+          // Same verdict as send, after ownership/actor resolution and before
+          // any membership, key-distribution or invite side effect. The guard
+          // skips the verdict entirely for non-NSFW chats/actors.
+          const consentRejection = await enforceNsfwConsentGate({
+            database,
+            config,
+            userId,
+            chatId: id,
+            actorId: body.actorId,
+            surface: "participant_add",
+          },);
+
+          if (consentRejection) { return consentRejection; }
 
           const result = await joinParty(database, {
             chatId: id,
@@ -163,26 +177,26 @@ export function participantRoutes(opts: HandlerOpts, prefix = "/api",) {
             actorId: t.String({ minLength: 1, },),
             role: t.Optional(ChatParticipantRoleSchema,),
           },),
+          response: {
+            201: SuccessResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+          },
         },
       )
       .put(
         `${prefix}/chats/:id/participants/:actorId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const { id, actorId, } = ctx.params as { id: string; actorId: string };
           const body = ctx.body as typeof ChatParticipantUpdateBody.static;
 
-          const chat = await database
-            .selectFrom("chats",)
-            .select("created_by",)
-            .where("id", "=", id,)
-            .executeTakeFirst();
-
-          if (!chat || (!can(userRole, "admin.chat",) && !(await isChatOwner(database, id, userId,)))) {
-            return notFound("Chat not found",);
-          }
+          const denied = await requireChatManager(database, id, userId, userRole,);
+          if (denied) { return denied; }
 
           const updates: Record<string, unknown> = {};
           if (typeof body.talkativity === "number") {
@@ -205,25 +219,22 @@ export function participantRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse({ ok: true, },);
         },
-        { params: ChatParticipantParams, body: ChatParticipantUpdateBody, },
+        {
+          params: ChatParticipantParams,
+          body: ChatParticipantUpdateBody,
+          response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+        },
       )
       .delete(
         `${prefix}/chats/:id/participants/:actorId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const { id, actorId, } = ctx.params as { id: string; actorId: string };
 
-          const chat = await database
-            .selectFrom("chats",)
-            .select("created_by",)
-            .where("id", "=", id,)
-            .executeTakeFirst();
-
-          if (!chat || (!can(userRole, "admin.chat",) && !(await isChatOwner(database, id, userId,)))) {
-            return notFound("Chat not found",);
-          }
+          const denied = await requireChatManager(database, id, userId, userRole,);
+          if (denied) { return denied; }
 
           // The chat's encryption tier decides whether the leave rotates the
           // chat key (the `beforeRemove` hook below).
@@ -260,7 +271,10 @@ export function participantRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonNoContent();
         },
-        { params: ChatParticipantParams, },
+        {
+          params: ChatParticipantParams,
+          response: { 204: t.Void(), 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+        },
       )
   );
 }

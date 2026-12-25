@@ -1,0 +1,259 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+/** F7 settings: account state, one-key actions and token clearing on sign-out. */
+import { afterEach, describe, expect, it, } from "bun:test";
+import { safeFetch, } from "../utils";
+import type { FetchResult, SafeFetchOptions, } from "../utils/safe-fetch/types";
+import { setFetch, } from "./account-api";
+import { LOCAL_SERVER_STARTING, } from "./local-server";
+import { SettingsOverlay, } from "./settings-overlay";
+
+const flush = (): Promise<void> => {
+  const { promise, resolve, } = Promise.withResolvers<void>();
+  setImmediate(resolve,);
+  return promise;
+};
+
+function meOk(username: string, display: string,): FetchResult<unknown> {
+  return {
+    ok: true,
+    data: { id: "u1", username, display_name: display, role: "admin", },
+    status: 200,
+    headers: new Headers(),
+  };
+}
+
+const offline: FetchResult<unknown> = { ok: false, error: new Error("offline",), status: 401, headers: new Headers(), };
+
+function stub(result: (url: string, options: SafeFetchOptions,) => Promise<FetchResult<unknown>>,): void {
+  setFetch(
+    <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> =>
+      result(url, options ?? {},) as Promise<FetchResult<T>>,
+  );
+}
+
+function makeOverlay(overrides: Partial<{
+  clearToken: () => void;
+  readToken: () => string | undefined;
+  onSessionTokenChange: () => void;
+}> = {},): { overlay: SettingsOverlay; calls: string[] } {
+  const calls: string[] = [];
+  const overlay = new SettingsOverlay({
+    sessionToken: "tok",
+    onSignIn: () => calls.push("sign-in",),
+    onKeys: () => calls.push("keys",),
+    onAdmin: () => calls.push("admin",),
+    onModels: () => calls.push("models",),
+    onRefresh: () => calls.push("refresh",),
+    clearToken: overrides.clearToken,
+    readToken: overrides.readToken,
+    onSessionTokenChange: overrides.onSessionTokenChange,
+  },);
+
+  return { overlay, calls, };
+}
+
+afterEach(() => {
+  setFetch(safeFetch,);
+},);
+
+describe("SettingsOverlay", () => {
+  it("shows /auth/me state and dispatches action letters while focused", async () => {
+    stub(() =>
+      Promise.resolve({
+        ok: true,
+        data: { id: "u1", username: "alice", display_name: "Alice", role: "admin", },
+        status: 200,
+        headers: new Headers(),
+      },)
+    );
+
+    const { overlay, calls, } = makeOverlay();
+    overlay.show();
+    await flush();
+
+    expect(overlay.render(70,).join("\n",),).toContain("Signed in as Alice (admin)",);
+    expect(overlay.render(70,).join("\n",),).toContain("o: Sign out",);
+
+    for (const key of ["i", "b", "a", "m", "r",]) { overlay.handleInput(key,); }
+    expect(calls,).toEqual(["sign-in", "keys", "admin", "models", "refresh",],);
+  });
+
+  it("signs out: revokes the session, clears the token and notifies the host", async () => {
+    const methods: (string | undefined)[] = [];
+    stub((_url, options,) => {
+      methods.push(options.method,);
+      return options.method === "POST"
+        ? Promise.resolve({ ok: true, data: true, status: 200, headers: new Headers(), } as const,)
+        : Promise.resolve({ ok: false, error: new Error("offline",), status: 401, headers: new Headers(), } as const,);
+    },);
+
+    let cleared = 0;
+    let notified = 0;
+    const { overlay, } = makeOverlay({
+      clearToken: () => cleared++,
+      readToken: () => undefined,
+      onSessionTokenChange: () => notified++,
+    },);
+
+    overlay.show();
+    await flush();
+    overlay.handleInput("o",);
+    await flush();
+    await flush();
+
+    expect(methods,).toContain("POST",);
+    expect(cleared,).toBe(1,);
+    expect(notified,).toBe(1,);
+    expect(overlay.render(70,).join("\n",),).toContain("Signed out",);
+  });
+
+  it("keeps the local token when the server refuses sign-out", async () => {
+    stub((_url, options,) =>
+      options.method === "POST"
+        ? Promise.resolve(
+          { ok: false, error: new Error("server refused",), status: 500, headers: new Headers(), } as const,
+        )
+        : Promise.resolve({
+          ok: true,
+          data: { id: "u1", username: "alice", display_name: "Alice", role: "admin", },
+          status: 200,
+          headers: new Headers(),
+        },)
+    );
+
+    let cleared = 0;
+    let notified = 0;
+    const { overlay, } = makeOverlay({
+      clearToken: () => cleared++,
+      readToken: () => undefined,
+      onSessionTokenChange: () => notified++,
+    },);
+
+    overlay.show();
+    await flush();
+    overlay.handleInput("o",);
+    await flush();
+    await flush();
+
+    expect(cleared,).toBe(0,);
+    expect(notified,).toBe(0,);
+    const rows = overlay.render(70,).join("\n",);
+    expect(rows,).toContain("HTTP 500",);
+    expect(rows,).toContain("Signed in as Alice",);
+  });
+
+  it("warns when a config token still resolves after sign-out", async () => {
+    stub((_url, options,) =>
+      options.method === "POST"
+        ? Promise.resolve({ ok: true, data: true, status: 200, headers: new Headers(), } as const,)
+        : Promise.resolve({ ok: false, error: new Error("offline",), status: 401, headers: new Headers(), } as const,)
+    );
+
+    const { overlay, } = makeOverlay({
+      clearToken: () => {},
+      readToken: () => "cfg-token",
+    },);
+
+    overlay.show();
+    await flush();
+    overlay.handleInput("o",);
+    await flush();
+    await flush();
+
+    expect(overlay.render(70,).join("\n",),).toContain("remove [tui].sessionToken from config",);
+  });
+
+  it("joins the full-screen dismiss chain", () => {
+    const { overlay, } = makeOverlay();
+    expect(overlay.dismiss(),).toBe(false,);
+    overlay.show();
+    expect(overlay.isVisible(),).toBe(true,);
+    expect(overlay.dismiss(),).toBe(true,);
+    expect(overlay.isVisible(),).toBe(false,);
+  });
+
+  it("a stale /auth/me response loses to the newer one after hide + reopen", async () => {
+    const pending: Promise<FetchResult<unknown>>[] = [];
+    stub(() => {
+      const next = pending.shift();
+      return (next ?? Promise.resolve(offline,)) as Promise<FetchResult<unknown>>;
+    },);
+
+    const slow = Promise.withResolvers<FetchResult<unknown>>();
+    const fast = Promise.withResolvers<FetchResult<unknown>>();
+    pending.push(slow.promise, fast.promise,);
+
+    const { overlay, } = makeOverlay();
+    overlay.show();
+    await flush(); // refresh #1 has issued its /auth/me -> slow response
+    overlay.hide();
+    overlay.show();
+    await flush(); // refresh #2 has issued its /auth/me -> fast response
+    slow.resolve(meOk("alice", "Alice",),);
+    fast.resolve(meOk("bob", "Bob",),);
+    await flush();
+
+    const rows = overlay.render(70,).join("\n",);
+    expect(rows,).toContain("Signed in as Bob (admin)",);
+    expect(rows,).not.toContain("Alice",);
+  });
+
+  it("an /auth/me response arriving after hide does not write account or status", async () => {
+    const me = Promise.withResolvers<FetchResult<unknown>>();
+    stub(() => me.promise as Promise<FetchResult<unknown>>);
+
+    const { overlay, } = makeOverlay();
+    overlay.show();
+    overlay.hide();
+    me.resolve(meOk("alice", "Alice",),);
+    await flush();
+
+    expect(overlay.isVisible(),).toBe(false,);
+    expect(overlay.render(70,).join("\n",),).not.toContain("Signed in as",);
+  });
+
+  it("sign-out resolved after hide still revokes locally but leaves the reopen status intact", async () => {
+    const logoutCall = Promise.withResolvers<FetchResult<unknown>>();
+    const meResponses: FetchResult<unknown>[] = [meOk("alice", "Alice",), offline,];
+    stub((_url, options,) => {
+      if (options.method === "POST") {
+        return logoutCall.promise as Promise<FetchResult<unknown>>;
+      }
+
+      return Promise.resolve(meResponses.shift() ?? offline,);
+    },);
+
+    let cleared = 0;
+    let notified = 0;
+    const { overlay, } = makeOverlay({
+      clearToken: () => cleared++,
+      readToken: () => undefined,
+      onSessionTokenChange: () => notified++,
+    },);
+
+    overlay.show();
+    await flush();
+    expect(overlay.render(70,).join("\n",),).toContain("Signed in as Alice",);
+
+    overlay.handleInput("o",);
+    overlay.hide();
+    logoutCall.resolve({ ok: true, data: true, status: 200, headers: new Headers(), },);
+    await flush();
+    await flush();
+
+    expect(cleared,).toBe(1,);
+    expect(notified,).toBe(1,);
+    expect(meResponses.length,).toBe(1,); // sign-out fired no /auth/me while hidden
+    const hiddenRows = overlay.render(70,).join("\n",);
+    expect(hiddenRows,).not.toContain(LOCAL_SERVER_STARTING,);
+    expect(hiddenRows,).not.toContain("Signed out",);
+
+    overlay.show();
+    await flush();
+    const rows = overlay.render(70,).join("\n",);
+    expect(rows,).toContain("i: Sign in",); // fresh /auth/me after reopen
+    expect(rows,).not.toContain("Signed out",);
+  });
+});

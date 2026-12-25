@@ -7,6 +7,7 @@ import type { DB, } from "../../db/schema";
 import { adminViewGuard, } from "../../middleware/admin-gate";
 import { requirePermission, } from "../../middleware/permissions";
 import { SuccessResponse, } from "../../validation/schemas";
+import { requestAuth, } from "../http-utils/handler-context";
 import { ALLOWED_VIEWS, } from "./constants";
 import { serveEguiFrontendPage, } from "./egui";
 import { serveNsfwModerationAudit, } from "./nsfw-audit";
@@ -24,145 +25,157 @@ import {
  * @param database
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, { character: { ":slug": { get: { ...; }; }; }; } & ... 8 more ... & { ...; }, { ...; }, { ...; }>}
  */
+/** HX-Request header decides fragment vs full layout. */
+function isHtmxRequest(ctx: { request: Request },): boolean {
+  return ctx.request.headers.get("HX-Request",) === "true";
+}
+
+/** Render the served view, or the router's plain 404 when it is missing. */
+function served(result: Response | null,): Response {
+  return result ?? new Response("Not found", { status: 404, },);
+}
+
 export function pagesRoutes(database: Kysely<DB>,) {
   const nsfwGuard = requirePermission("admin.system",);
   return new Elysia({ name: "views-pages", },)
     // ── Character routes ───────────────────────────────────────
-    .get("/character/:slug", (ctx: any,) => {
-      const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
-      const result = serveCharacterChatList(ctx.params.slug, isHtmx, ctx.userId, ctx.sessionId, ctx.request,);
-      if (result) { return result; }
-      return new Response("Not found", { status: 404, },);
+    .get("/character/:slug", (ctx,) => {
+      const isHtmx = isHtmxRequest(ctx,);
+      const auth = requestAuth(ctx,);
+      const result = serveCharacterChatList(ctx.params.slug, isHtmx, auth.userId, auth.sessionId, ctx.request,);
+      return served(result,);
     }, {
       response: { 200: SuccessResponse, },
     },)
-    .get("/character/:slug/edit", async (ctx: any,) => {
-      const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
+    .get("/character/:slug/edit", async (ctx,) => {
+      const isHtmx = isHtmxRequest(ctx,);
+      const auth = requestAuth(ctx,);
       const result = await serveCharacterEdit(
         ctx.params.slug,
         database,
         isHtmx,
-        ctx.userId,
-        ctx.sessionId,
+        auth.userId,
+        auth.sessionId,
         ctx.request,
-        ctx.t,
+        auth.t,
       );
 
-      if (result) { return result; }
-      return new Response("Not found", { status: 404, },);
+      return served(result,);
     }, {
       response: { 200: SuccessResponse, },
     },)
-    .get("/character/:slug/:chatId", (ctx: any,) => {
-      const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
+    .get("/character/:slug/:chatId", (ctx,) => {
+      const isHtmx = isHtmxRequest(ctx,);
+      const auth = requestAuth(ctx,);
       const result = serveCharacterChat(
         ctx.params.slug,
         ctx.params.chatId,
         isHtmx,
-        ctx.userId,
-        ctx.sessionId,
+        auth.userId,
+        auth.sessionId,
         ctx.request,
       );
 
-      if (result) { return result; }
-      return new Response("Not found", { status: 404, },);
+      return served(result,);
     }, {
       response: { 200: SuccessResponse, },
     },)
-    .get("/characters/:id/edit", async (ctx: any,) => {
-      const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
+    .get("/characters/:id/edit", async (ctx,) => {
+      const isHtmx = isHtmxRequest(ctx,);
+      const auth = requestAuth(ctx,);
       const result = await serveCharacterEdit(
         ctx.params.id,
         database,
         isHtmx,
-        ctx.userId,
-        ctx.sessionId,
+        auth.userId,
+        auth.sessionId,
         ctx.request,
-        ctx.t,
+        auth.t,
       );
 
-      if (result) { return result; }
-      return new Response("Not found", { status: 404, },);
+      return served(result,);
     }, {
       response: { 200: SuccessResponse, },
     },)
     // ── World routes ───────────────────────────────────────────
-    .get("/worlds", (ctx: any,) => {
-      const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
-      const result = serveWorldsList(isHtmx, ctx.userId, ctx.sessionId, ctx.request, ctx.t,);
-      if (result) { return result; }
-      return new Response("Not found", { status: 404, },);
+    .get("/worlds", (ctx,) => {
+      const isHtmx = isHtmxRequest(ctx,);
+      const auth = requestAuth(ctx,);
+      const result = serveWorldsList(isHtmx, auth.userId, auth.sessionId, ctx.request, auth.t,);
+      return served(result,);
     }, {
       response: { 200: SuccessResponse, },
     },)
-    .get("/worlds/:id", async (ctx: any,) => {
-      const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
+    .get("/worlds/:id", async (ctx,) => {
+      const isHtmx = isHtmxRequest(ctx,);
+      const auth = requestAuth(ctx,);
       const result = await serveWorldDetail(
         ctx.params.id,
         database,
         isHtmx,
-        ctx.userId,
-        ctx.sessionId,
+        auth.userId,
+        auth.sessionId,
         ctx.request,
-        ctx.t,
+        auth.t,
+        auth.userRole,
       );
 
-      if (result) { return result; }
-      return new Response("Not found", { status: 404, },);
+      return served(result,);
     }, {
       response: { 200: SuccessResponse, },
     },)
-    .get("/worlds/:id/edit", async (ctx: any,) => {
-      const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
+    .get("/worlds/:id/edit", async (ctx,) => {
+      const isHtmx = isHtmxRequest(ctx,);
+      const auth = requestAuth(ctx,);
       const result = await serveWorldEdit(
         ctx.params.id,
         database,
         isHtmx,
-        ctx.userId,
-        ctx.sessionId,
+        auth.userId,
+        auth.sessionId,
         ctx.request,
-        ctx.t,
+        auth.t,
       );
 
-      if (result) { return result; }
-      return new Response("Not found", { status: 404, },);
+      return served(result,);
     }, {
       response: { 200: SuccessResponse, },
     },)
     // ── Admin view (302 redirect for unauthenticated UX) ─────────
     .guard({ beforeHandle: adminViewGuard, }, (app,) =>
-      app.get("/views/admin", (ctx: any,) => {
-        const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
-        const result = serveView("admin", isHtmx, ctx.userId, ctx.sessionId, ctx.request, ctx.t,);
-        if (result) { return result; }
-        return new Response("Not found", { status: 404, },);
+      app.get("/views/admin", (ctx,) => {
+        const isHtmx = isHtmxRequest(ctx,);
+        const auth = requestAuth(ctx,);
+        const result = serveView("admin", isHtmx, auth.userId, auth.sessionId, ctx.request, auth.t,);
+        return served(result,);
       }, {
         response: { 200: SuccessResponse, },
       },),)
     // ── NSFW moderation (defense-in-depth: admin.system) ─────
     .guard({ beforeHandle: nsfwGuard, }, (app,) =>
-      app.get("/views/nsfw-moderation", async (ctx: any,) => {
-        const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
-        const targetUserId = (ctx.query?.userId as string | undefined) || (ctx.userId as string);
+      app.get("/views/nsfw-moderation", async (ctx,) => {
+        const isHtmx = isHtmxRequest(ctx,);
+        const auth = requestAuth(ctx,);
+        const query = ctx.query as { userId?: unknown } | undefined;
+        const targetUserId = (typeof query?.userId === "string" ? query.userId : undefined) || (auth.userId ?? "");
         const result = await serveNsfwModerationAudit(
           database,
-          targetUserId ?? "",
+          targetUserId,
           isHtmx,
-          ctx.userId,
-          ctx.sessionId,
+          auth.userId,
+          auth.sessionId,
           ctx.request,
-          ctx.t,
+          auth.t,
         );
 
-        if (result) { return result; }
-        return new Response("Not found", { status: 404, },);
+        return served(result,);
       }, {
         response: { 200: SuccessResponse, },
       },),)
     // ── View templates (non-admin) ──────────────────────────────
-    .get("/views/:name", (ctx: any,) => {
-      const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
-      const name = ctx.params.name as string;
+    .get("/views/:name", (ctx,) => {
+      const isHtmx = isHtmxRequest(ctx,);
+      const name = ctx.params.name;
 
       // Redirect .html extensions to clean path; non-allowed views to /views/
       const cleanName = name.replace(/\.html?$/i, "",);
@@ -179,9 +192,9 @@ export function pagesRoutes(database: Kysely<DB>,) {
         return new Response(null, { status: 302, headers: { Location: "/views/", }, },);
       }
 
-      const result = serveView(name, isHtmx, ctx.userId, ctx.sessionId, ctx.request, ctx.t,);
-      if (result) { return result; }
-      return new Response("Not found", { status: 404, },);
+      const auth = requestAuth(ctx,);
+      const result = serveView(name, isHtmx, auth.userId, auth.sessionId, ctx.request, auth.t,);
+      return served(result,);
     }, {
       response: { 200: SuccessResponse, },
     },)

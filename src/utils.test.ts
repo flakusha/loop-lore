@@ -2,11 +2,17 @@
 import { describe, expect, test, } from "bun:test";
 import {
   asError,
+  asNumber,
+  asRecord,
   assertNever,
+  asString,
+  clamp01,
   type FetchFailure,
+  isRecord,
   safeFetch,
   safeFetchWithRetry,
   secureToken,
+  sleep,
   toErrorMessage,
   uid,
 } from "./utils.ts";
@@ -59,6 +65,80 @@ describe("utils.ts", () => {
     test("throws with unhandled case message", () => {
       expect(() => assertNever({ __brand: "unknown", } as never,)).toThrow("Unhandled case",);
     });
+
+    test("handles circular values without throwing a second error", () => {
+      const circular: { self?: unknown } = {};
+      circular.self = circular;
+      expect(() => assertNever(circular as never,)).toThrow("Unhandled case: [object Object]",);
+    });
+  });
+});
+
+describe("record narrowing", () => {
+  test("isRecord accepts only a non-null, non-array object", () => {
+    expect(isRecord({ a: 1, },),).toBe(true,);
+    expect(isRecord(null,),).toBe(false,);
+    expect(isRecord([1, 2,],),).toBe(false,);
+    expect(isRecord("str",),).toBe(false,);
+    expect(isRecord(7,),).toBe(false,);
+  });
+
+  test("asRecord returns the object view, or undefined", () => {
+    const value = { a: 1, };
+    expect(asRecord(value,),).toBe(value,);
+    expect(asRecord(null,),).toBeUndefined();
+    expect(asRecord([1, 2,],),).toBeUndefined();
+    expect(asRecord("str",),).toBeUndefined();
+  });
+});
+
+describe("asString", () => {
+  test("returns non-empty strings and undefined otherwise", () => {
+    expect(asString("value",),).toBe("value",);
+    expect(asString("",),).toBeUndefined();
+    expect(asString(42,),).toBeUndefined();
+    expect(asString(null,),).toBeUndefined();
+  });
+});
+
+describe("asNumber", () => {
+  test("returns finite numbers and undefined otherwise", () => {
+    expect(asNumber(3,),).toBe(3,);
+    expect(asNumber(0,),).toBe(0,);
+    expect(asNumber(-1.5,),).toBe(-1.5,);
+    expect(asNumber("3",),).toBeUndefined();
+    expect(asNumber(Number.NaN,),).toBeUndefined();
+    expect(asNumber(Number.POSITIVE_INFINITY,),).toBeUndefined();
+    expect(asNumber(undefined,),).toBeUndefined();
+  });
+});
+
+describe("clamp01", () => {
+  test("clamps finite numbers into [0, 1]", () => {
+    expect(clamp01(0.5,),).toBe(0.5,);
+    expect(clamp01(0,),).toBe(0,);
+    expect(clamp01(1,),).toBe(1,);
+    expect(clamp01(2,),).toBe(1,);
+    expect(clamp01(-1,),).toBe(0,);
+  });
+
+  test("returns 0 for non-numbers and non-finite values", () => {
+    for (const value of [undefined, null, "0.5", Number.NaN, Number.POSITIVE_INFINITY,]) {
+      expect(clamp01(value,),).toBe(0,);
+    }
+  });
+});
+
+describe("sleep", () => {
+  test("resolves after the delay, not synchronously", async () => {
+    let resolved = false;
+    const pending = sleep(5,).then(() => {
+      resolved = true;
+    },);
+
+    expect(resolved,).toBe(false,);
+    await pending;
+    expect(resolved,).toBe(true,);
   });
 });
 

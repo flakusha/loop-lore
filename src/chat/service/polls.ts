@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 460
+// size-allow: 468
 // Cohesive single-purpose poll service (types + logic together).
 
 /**
@@ -12,10 +12,11 @@
  * double-votes at the schema level). Closed polls reject votes with a
  * `conflict` ServiceError (HTTP 409 at the route layer).
  */
-import { type Kysely, sql, } from "kysely";
+import { type Kysely, sql, type Transaction, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { can, } from "../../users/permissions";
 import { jsonParseOr, safeJsonStringify, uid, } from "../../utils";
+import { parseExpiryMs, } from "../../utils/date";
 import { checkChatAccess, } from "./access";
 import { isChatOwner, } from "./owners-core";
 import type { ServiceError, } from "./types";
@@ -42,12 +43,21 @@ export interface MessagePoll {
   viewerOptionIdxs: number[];
 }
 
-/** */
-export interface CreatePollParams {
+/** Parameters every single-poll operation shares. */
+export interface PollParams {
   database: Kysely<DB>;
   messageId: string;
   userId: string;
   userRole: string | null;
+}
+
+/** Result every single-poll operation returns. */
+export type PollResult =
+  | { ok: true; poll: MessagePoll }
+  | { ok: false; error: ServiceError };
+
+/** */
+export interface CreatePollParams extends PollParams {
   question: string;
   options: string[];
   multi: boolean;
@@ -55,36 +65,21 @@ export interface CreatePollParams {
 }
 
 /** */
-export type CreatePollResult =
-  | { ok: true; poll: MessagePoll }
-  | { ok: false; error: ServiceError };
+export type CreatePollResult = PollResult;
 
 /** */
-export interface VotePollParams {
-  database: Kysely<DB>;
-  messageId: string;
-  userId: string;
-  userRole: string | null;
+export interface VotePollParams extends PollParams {
   optionIdx: number;
 }
 
 /** */
-export type VotePollResult =
-  | { ok: true; poll: MessagePoll }
-  | { ok: false; error: ServiceError };
+export type VotePollResult = PollResult;
 
 /** */
-export interface ClosePollParams {
-  database: Kysely<DB>;
-  messageId: string;
-  userId: string;
-  userRole: string | null;
-}
+export type ClosePollParams = PollParams;
 
 /** */
-export type ClosePollResult =
-  | { ok: true; poll: MessagePoll }
-  | { ok: false; error: ServiceError };
+export type ClosePollResult = PollResult;
 
 /** */
 export interface ListPollsParams {
@@ -100,17 +95,10 @@ export type ListPollsResult =
   | { ok: false; error: ServiceError };
 
 /** */
-export interface GetPollParams {
-  database: Kysely<DB>;
-  messageId: string;
-  userId: string;
-  userRole: string | null;
-}
+export type GetPollParams = PollParams;
 
 /** */
-export type GetPollResult =
-  | { ok: true; poll: MessagePoll }
-  | { ok: false; error: ServiceError };
+export type GetPollResult = PollResult;
 
 // ── Limits ─────────────────────────────────────────────────────────────────
 
@@ -175,6 +163,13 @@ async function resolveMessageAccess(
   return { ok: true, chatId: msg.chat_id, };
 }
 
+/** A poll is closed once explicitly closed or past its closes_at deadline. */
+function isPollClosed(closedAt: string | null, closesAt: string | null,): boolean {
+  if (closedAt !== null) { return true; }
+  const deadline = parseExpiryMs(closesAt,);
+  return deadline !== null && deadline <= Date.now();
+}
+
 /** Fetch a poll row with tallies and the viewer's votes. */
 async function hydratePoll(
   database: Kysely<DB>,
@@ -204,29 +199,7 @@ async function hydratePoll(
     .where("poll_id", "=", pollId,)
     .execute();
 
-  const tallies = new Map<number, number>();
-  const viewerOptionIdxs: number[] = [];
-  for (const v of votes) {
-    tallies.set(v.option_idx, (tallies.get(v.option_idx,) ?? 0) + 1,);
-    if (v.user_id === viewerId) { viewerOptionIdxs.push(v.option_idx,); }
-  }
-
-  let options: string[] = [];
-  const parsed: unknown = jsonParseOr(poll.options, null,);
-  if (Array.isArray(parsed,)) { options = parsed.filter((o,): o is string => typeof o === "string"); }
-
-  return {
-    id: poll.id,
-    messageId,
-    question: poll.question,
-    options,
-    multi: poll.multi !== 0,
-    closed: poll.closed_at !== null,
-    closesAt: poll.closes_at,
-    createdBy: poll.created_by,
-    tallies: Array.from(tallies, ([optionIdx, count,],) => ({ optionIdx, count, }),),
-    viewerOptionIdxs,
-  };
+  return buildMessagePoll(poll, messageId, votes, viewerId,);
 }
 
 /** Is this user allowed to close the poll (creator, chat owner, admin)? */
@@ -243,6 +216,92 @@ async function canClosePoll(
 }
 
 // ── Service ────────────────────────────────────────────────────────────────
+
+/** Poll row fields shared by every single-poll query and the chat list. */
+interface PollRowFields {
+  id: string;
+  question: string;
+  options: string;
+  multi: number;
+  closes_at: string | null;
+  closed_at: string | null;
+  created_by: string;
+}
+
+/** Parse a poll options JSON column into its string options. */
+function parsePollOptions(optionsJson: string,): string[] {
+  const parsed: unknown = jsonParseOr(optionsJson, null,);
+  return Array.isArray(parsed,) ? parsed.filter((o,): o is string => typeof o === "string") : [];
+}
+
+/** Build a MessagePoll from a poll row + its votes (hydrate + list share this). */
+function buildMessagePoll(
+  row: PollRowFields,
+  messageId: string,
+  votes: { user_id: string; option_idx: number }[],
+  viewerId: string,
+): MessagePoll {
+  const tallies = new Map<number, number>();
+  const viewerOptionIdxs: number[] = [];
+  for (const v of votes) {
+    tallies.set(v.option_idx, (tallies.get(v.option_idx,) ?? 0) + 1,);
+    if (v.user_id === viewerId) { viewerOptionIdxs.push(v.option_idx,); }
+  }
+
+  return {
+    id: row.id,
+    messageId,
+    question: row.question,
+    options: parsePollOptions(row.options,),
+    multi: row.multi !== 0,
+    closed: isPollClosed(row.closed_at, row.closes_at,),
+    closesAt: row.closes_at,
+    createdBy: row.created_by,
+    tallies: Array.from(tallies, ([optionIdx, count,],) => ({ optionIdx, count, }),),
+    viewerOptionIdxs,
+  };
+}
+
+/** Fetch a poll row by its message id (all fields the single-poll ops need). */
+async function loadPollByMessage(
+  database: Kysely<DB>,
+  messageId: string,
+): Promise<PollRowFields | undefined> {
+  return await database
+    .selectFrom("message_polls",)
+    .select(["id", "question", "options", "multi", "closes_at", "closed_at", "created_by",],)
+    .where("message_id", "=", messageId,)
+    .executeTakeFirst();
+}
+
+/** Hydrate a poll, or the shared poll-not-found result when it vanished. */
+async function hydratePollResult(
+  database: Kysely<DB>,
+  pollId: string,
+  messageId: string,
+  userId: string,
+): Promise<PollResult> {
+  const poll = await hydratePoll(database, pollId, messageId, userId,);
+  if (!poll) {
+    return { ok: false, error: { code: "not_found", message: "Poll not found", }, };
+  }
+
+  return { ok: true, poll, };
+}
+
+/** Insert one vote row (unique constraint dedups double-votes); db or trx. */
+async function insertPollVote(
+  db: Kysely<DB> | Transaction<DB>,
+  pollId: string,
+  userId: string,
+  optionIdx: number,
+): Promise<void> {
+  await db
+    .insertInto("poll_votes",)
+    .values({ id: uid(), poll_id: pollId, user_id: userId, option_idx: optionIdx, },)
+    .onConflict((oc,) => oc.doNothing())
+    .execute();
+}
 
 /**
  * Create the poll attached to a message (one per message).
@@ -329,17 +388,13 @@ export async function votePoll(
   const access = await resolveMessageAccess(database, messageId, userId, userRole,);
   if (!access.ok) { return access; }
 
-  const poll = await database
-    .selectFrom("message_polls",)
-    .select(["id", "options", "multi", "closed_at",],)
-    .where("message_id", "=", messageId,)
-    .executeTakeFirst();
+  const poll = await loadPollByMessage(database, messageId,);
 
   if (!poll) {
     return { ok: false, error: { code: "not_found", message: "Poll not found", }, };
   }
 
-  if (poll.closed_at !== null) {
+  if (isPollClosed(poll.closed_at, poll.closes_at,)) {
     return {
       ok: false,
       error: { code: "conflict", message: "Poll is closed", },
@@ -356,27 +411,42 @@ export async function votePoll(
     };
   }
 
-  if (poll.multi === 0) {
-    // Single choice: replace the voter's previous option.
-    await database
-      .deleteFrom("poll_votes",)
-      .where("poll_id", "=", poll.id,)
-      .where("user_id", "=", userId,)
-      .execute();
+  // Re-check closed state inside the write transaction: the check above
+  // is a stale read by the time a multi-choice insert (or the single-
+  // choice replace) lands, so a poll closed in between would still take
+  // the vote. Single choice also replaces the previous option atomically
+  // so two concurrent votes cannot both land or drop a vote (the unique
+  // constraint on (poll_id, user_id, option_idx) makes the insert the
+  // sole authority).
+  const closedNow = await database.transaction().execute(async (trx,) => {
+    const fresh = await trx
+      .selectFrom("message_polls",)
+      .select(["closed_at", "closes_at",],)
+      .where("id", "=", poll.id,)
+      .executeTakeFirst();
+
+    if (!fresh || isPollClosed(fresh.closed_at, fresh.closes_at,)) { return true; }
+
+    if (poll.multi === 0) {
+      await trx
+        .deleteFrom("poll_votes",)
+        .where("poll_id", "=", poll.id,)
+        .where("user_id", "=", userId,)
+        .execute();
+    }
+
+    await insertPollVote(trx, poll.id, userId, optionIdx,);
+    return false;
+  },);
+
+  if (closedNow) {
+    return {
+      ok: false,
+      error: { code: "conflict", message: "Poll is closed", },
+    };
   }
 
-  await database
-    .insertInto("poll_votes",)
-    .values({ id: uid(), poll_id: poll.id, user_id: userId, option_idx: optionIdx, },)
-    .onConflict((oc,) => oc.doNothing())
-    .execute();
-
-  const hydrated = await hydratePoll(database, poll.id, messageId, userId,);
-  if (!hydrated) {
-    return { ok: false, error: { code: "not_found", message: "Poll not found", }, };
-  }
-
-  return { ok: true, poll: hydrated, };
+  return await hydratePollResult(database, poll.id, messageId, userId,);
 }
 
 /**
@@ -391,11 +461,7 @@ export async function closePoll(
   const access = await resolveMessageAccess(database, messageId, userId, userRole,);
   if (!access.ok) { return access; }
 
-  const poll = await database
-    .selectFrom("message_polls",)
-    .select(["id", "closed_at", "created_by",],)
-    .where("message_id", "=", messageId,)
-    .executeTakeFirst();
+  const poll = await loadPollByMessage(database, messageId,);
 
   if (!poll) {
     return { ok: false, error: { code: "not_found", message: "Poll not found", }, };
@@ -424,12 +490,7 @@ export async function closePoll(
       .execute();
   }
 
-  const hydrated = await hydratePoll(database, poll.id, messageId, userId,);
-  if (!hydrated) {
-    return { ok: false, error: { code: "not_found", message: "Poll not found", }, };
-  }
-
-  return { ok: true, poll: hydrated, };
+  return await hydratePollResult(database, poll.id, messageId, userId,);
 }
 
 /**
@@ -443,22 +504,12 @@ export async function getMessagePoll(
   const access = await resolveMessageAccess(database, messageId, userId, userRole,);
   if (!access.ok) { return access; }
 
-  const row = await database
-    .selectFrom("message_polls",)
-    .select("id",)
-    .where("message_id", "=", messageId,)
-    .executeTakeFirst();
-
+  const row = await loadPollByMessage(database, messageId,);
   if (!row) {
     return { ok: false, error: { code: "not_found", message: "Poll not found", }, };
   }
 
-  const poll = await hydratePoll(database, row.id, messageId, userId,);
-  if (!poll) {
-    return { ok: false, error: { code: "not_found", message: "Poll not found", }, };
-  }
-
-  return { ok: true, poll, };
+  return await hydratePollResult(database, row.id, messageId, userId,);
 }
 
 /** A vote row as it is needed to build the per-poll tallies. */
@@ -523,31 +574,9 @@ export async function listChatPolls(
     }
   }
 
-  const polls: MessagePoll[] = rows.map((row,) => {
-    const tallies = new Map<number, number>();
-    const viewerOptionIdxs: number[] = [];
-    for (const vote of votesByPoll.get(row.id,) ?? []) {
-      tallies.set(vote.option_idx, (tallies.get(vote.option_idx,) ?? 0) + 1,);
-      if (vote.user_id === userId) { viewerOptionIdxs.push(vote.option_idx,); }
-    }
-
-    let options: string[] = [];
-    const parsed: unknown = jsonParseOr(row.options, null,);
-    if (Array.isArray(parsed,)) { options = parsed.filter((o,): o is string => typeof o === "string"); }
-
-    return {
-      id: row.id,
-      messageId: row.message_id,
-      question: row.question,
-      options,
-      multi: row.multi !== 0,
-      closed: row.closed_at !== null,
-      closesAt: row.closes_at,
-      createdBy: row.created_by,
-      tallies: Array.from(tallies, ([optionIdx, count,],) => ({ optionIdx, count, }),),
-      viewerOptionIdxs,
-    };
-  },);
+  const polls: MessagePoll[] = rows.map((row,) =>
+    buildMessagePoll(row, row.message_id, votesByPoll.get(row.id,) ?? [], userId,)
+  );
 
   return { ok: true, polls, };
 }

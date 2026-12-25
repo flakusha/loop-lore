@@ -16,6 +16,7 @@ import { ErrorResponse, MessageAiActionBody, } from "../../validation/schemas";
 import { Id, } from "../../validation/schemas/primitives";
 import { jsonResponse, requireUserId, } from "../http-utils";
 import type { HttpStatusCode, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { loadSourcePlaintext, } from "./source-message";
 import type { HandlerOpts, } from "./types";
 
@@ -70,7 +71,8 @@ export function aiActionRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "messages-ai-action", },)
     .post(
       `${prefix}/chats/:id/messages/:messageId/ai-action`,
-      async (ctx: any,) => {
+      async (ctx,) => {
+        const reqAuth = requestAuth(ctx,);
         const actorId = requireUserId(ctx,);
         if (typeof actorId !== "string") { return actorId; }
         const { id: chatId, messageId, } = ctx.params as { id: string; messageId: string };
@@ -80,7 +82,7 @@ export function aiActionRoutes(opts: HandlerOpts, prefix = "/api",) {
           chatId,
           messageId,
           actorId,
-          userRole: ctx.userRole as string | null,
+          userRole: reqAuth.userRole,
         },);
 
         if (!loaded.ok) { return loaded.response; }

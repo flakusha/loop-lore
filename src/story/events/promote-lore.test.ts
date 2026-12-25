@@ -19,7 +19,7 @@ import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertUsers, insertWorlds, } from "../../test-utils/insert-helpers";
 import { applyEvents, } from "./application";
-import { promoteEventToLore, } from "./promote-lore";
+import { KNOWN_SUBJECT_KINDS, normalizeAudienceScope, promoteEventToLore, } from "./promote-lore";
 
 /** */
 async function setupWorld() {
@@ -227,5 +227,87 @@ describe("promoteEventToLore — rarity → priority mapping", () => {
     } finally {
       sqlite.close();
     }
+  });
+});
+
+describe("normalizeAudienceScope — event audience scope validation", () => {
+  test("undefined, null, and non-object values are rejected", () => {
+    expect(normalizeAudienceScope(undefined,),).toBeNull();
+    expect(normalizeAudienceScope(null,),).toBeNull();
+    expect(normalizeAudienceScope("world",),).toBeNull();
+    expect(normalizeAudienceScope(42,),).toBeNull();
+  });
+
+  test("a scope without a subject normalizes to a subject-less scope", () => {
+    const bare = normalizeAudienceScope({ extra: true, },);
+    expect(bare,).not.toBeNull();
+    expect(bare,).toStrictEqual({},);
+
+    // A top-level boolean `requires_presence` is honoured on the no-subject
+    // path exactly like on subject-bearing scopes.
+    expect(normalizeAudienceScope({ requires_presence: true, },),)
+      .toStrictEqual({ requires_presence: true, },);
+
+    expect(normalizeAudienceScope({ requires_presence: false, },),)
+      .toStrictEqual({ requires_presence: false, },);
+
+    expect(normalizeAudienceScope({ requires_presence: "yes", extra: 1, },),)
+      .toStrictEqual({},);
+  });
+
+  test("a non-object subject is rejected", () => {
+    expect(normalizeAudienceScope({ subject: "world", },),).toBeNull();
+    expect(normalizeAudienceScope({ subject: null, },),).toBeNull();
+    expect(normalizeAudienceScope({ subject: 7, },),).toBeNull();
+  });
+
+  test("an unknown subject kind is rejected", () => {
+    expect(normalizeAudienceScope({ subject: { kind: "npc", }, },),).toBeNull();
+  });
+
+  test("KNOWN_SUBJECT_KINDS lists exactly the documented kinds", () => {
+    expect(Object.keys(KNOWN_SUBJECT_KINDS,).sort(),).toEqual(
+      ["location", "profession", "race", "world",],
+    );
+  });
+
+  test("a world subject normalizes with only the kind preserved", () => {
+    expect(normalizeAudienceScope({ subject: { kind: "world", extra: 1, }, },),)
+      .toEqual({ subject: { kind: "world", }, },);
+  });
+
+  test("a location subject requires a valid UUID locationId", () => {
+    const ok = normalizeAudienceScope({
+      subject: { kind: "location", locationId: "123e4567-e89b-12d3-a456-426614174000", },
+    },);
+
+    expect(ok,).toStrictEqual({
+      subject: { kind: "location", locationId: "123e4567-e89b-12d3-a456-426614174000", },
+    },);
+
+    expect(normalizeAudienceScope({ subject: { kind: "location", locationId: "not-a-uuid", }, },),).toBeNull();
+    expect(normalizeAudienceScope({ subject: { kind: "location", }, },),).toBeNull();
+    expect(normalizeAudienceScope({ subject: { kind: "location", locationId: 42, }, },),).toBeNull();
+  });
+
+  test("profession and race subjects require a non-empty string value", () => {
+    expect(normalizeAudienceScope({ subject: { kind: "profession", profession: "blacksmith", }, },),)
+      .toEqual({ subject: { kind: "profession", profession: "blacksmith", }, },);
+
+    expect(normalizeAudienceScope({ subject: { kind: "profession", profession: "   ", }, },),).toBeNull();
+    expect(normalizeAudienceScope({ subject: { kind: "profession", profession: 3, }, },),).toBeNull();
+
+    expect(normalizeAudienceScope({ subject: { kind: "race", race: "elf", }, },),)
+      .toEqual({ subject: { kind: "race", race: "elf", }, },);
+
+    expect(normalizeAudienceScope({ subject: { kind: "race", race: "", }, },),).toBeNull();
+  });
+
+  test("a boolean requires_presence is carried through, other types are dropped", () => {
+    expect(normalizeAudienceScope({ subject: { kind: "world", }, requires_presence: false, },),)
+      .toStrictEqual({ subject: { kind: "world", }, requires_presence: false, },);
+
+    expect(normalizeAudienceScope({ subject: { kind: "world", }, requires_presence: "yes", },),)
+      .toEqual({ subject: { kind: "world", }, },);
   });
 });

@@ -20,7 +20,7 @@
 import { Elysia, t, } from "elysia";
 import { type AchievementCategory, AchievementsService, } from "../../rpg/achievements";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { jsonError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
+import { internalError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
 import {
   achievementBody,
   listAchievementsQuery,
@@ -41,7 +41,7 @@ export function achievementsRoutes({ database, }: HandlerOpts, prefix = "/api",)
 
   return new Elysia({ name: "rpg-achievements", },)
     // ── Definitions: list ────────────────────────────────
-    .get(R, async (ctx: any,) => {
+    .get(R, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
@@ -53,12 +53,11 @@ export function achievementsRoutes({ database, }: HandlerOpts, prefix = "/api",)
         const achievements = await svc().listAchievements(category, includeSecret ?? false,);
         return jsonResponse({ achievements, },);
       } catch (error) {
-        log().error("Failed to list achievements", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to list achievements", error,);
       }
     }, {
       query: listAchievementsQuery,
-      response: { 200: SuccessResponse, 401: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "List achievements",
         description: "List achievement definitions, optionally filtered by category or including secret ones.",
@@ -66,7 +65,7 @@ export function achievementsRoutes({ database, }: HandlerOpts, prefix = "/api",)
       },
     },)
     // ── Definitions: create ──────────────────────────────
-    .post(R, async (ctx: any,) => {
+    .post(R, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
@@ -74,12 +73,11 @@ export function achievementsRoutes({ database, }: HandlerOpts, prefix = "/api",)
         const achievement = await svc().createAchievement(body as never,);
         return jsonResponse(achievement, 201,);
       } catch (error) {
-        log().error("Failed to create achievement", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to create achievement", error,);
       }
     }, {
       body: achievementBody,
-      response: { 201: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, },
+      response: { 201: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Create achievement",
         description: "Create a new achievement definition.",
@@ -87,7 +85,7 @@ export function achievementsRoutes({ database, }: HandlerOpts, prefix = "/api",)
       },
     },)
     // ── Definitions: get one ─────────────────────────────
-    .get(`${R}/:id`, async (ctx: any,) => {
+    .get(`${R}/:id`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
@@ -95,12 +93,11 @@ export function achievementsRoutes({ database, }: HandlerOpts, prefix = "/api",)
         if (!achievement) { return notFoundResponse("Achievement",); }
         return jsonResponse(achievement,);
       } catch (error) {
-        log().error("Failed to get achievement", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to get achievement", error,);
       }
     }, {
       params: t.Object({ id: t.String(), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Get achievement",
         description: "Get a single achievement definition by id.",
@@ -108,7 +105,7 @@ export function achievementsRoutes({ database, }: HandlerOpts, prefix = "/api",)
       },
     },)
     // ── Definitions: update ──────────────────────────────
-    .put(`${R}/:id`, async (ctx: any,) => {
+    .put(`${R}/:id`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
@@ -116,13 +113,18 @@ export function achievementsRoutes({ database, }: HandlerOpts, prefix = "/api",)
         const achievement = await svc().updateAchievement(ctx.params.id, body,);
         return jsonResponse(achievement,);
       } catch (error) {
-        log().error("Failed to update achievement", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to update achievement", error,);
       }
     }, {
       params: t.Object({ id: t.String(), },),
       body: updateAchievementBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Update achievement",
         description: "Update an achievement definition's properties.",
@@ -130,7 +132,7 @@ export function achievementsRoutes({ database, }: HandlerOpts, prefix = "/api",)
       },
     },)
     // ── Definitions: delete ──────────────────────────────
-    .delete(`${R}/:id`, async (ctx: any,) => {
+    .delete(`${R}/:id`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
@@ -139,12 +141,11 @@ export function achievementsRoutes({ database, }: HandlerOpts, prefix = "/api",)
         await svc().deleteAchievement(ctx.params.id,);
         return jsonResponse({ ok: true, },);
       } catch (error) {
-        log().error("Failed to delete achievement", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to delete achievement", error,);
       }
     }, {
       params: t.Object({ id: t.String(), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Delete achievement",
         description: "Delete an achievement definition.",

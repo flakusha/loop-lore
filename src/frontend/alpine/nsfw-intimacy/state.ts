@@ -17,6 +17,7 @@
  * grant and `dispatchIntimacy` re-enters the same gated POST.
  */
 
+import { safeResponseJson, } from "../../../utils";
 import { applyIntimacyAction, grantIntimacyConsent, } from "../../nsfw/intimacy-api";
 import { renderIntimacyPanel, } from "../../nsfw/intimacy-interface";
 import { reduceIntimacyFlow, } from "../../nsfw/intimacy-scene";
@@ -259,7 +260,11 @@ export const intimacyState: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      const chat = (await res.json()) as { current_location_id?: string | null };
+      const chat = (await safeResponseJson(res,)) as { current_location_id?: string | null };
+      if (chat === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       const locationId = typeof chat.current_location_id === "string" && chat.current_location_id.length > 0
         ? chat.current_location_id
         : null;

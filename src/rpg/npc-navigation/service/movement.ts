@@ -6,6 +6,8 @@
  */
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../../db";
+import { LocationEdgeError, } from "../../../locations/edge-core";
+import { assertReachableHop, } from "../../../locations/hop-validation";
 import { getRpgLog, } from "../../shared/rpg-service-utils";
 import {
   getMovementState,
@@ -82,6 +84,38 @@ export async function moveToLocation(
   }
 
   const fromLocationId = state.currentLocationId;
+
+  // Same-world + adjacency, matching the player edge-hop. A destination in
+  // another world, or one no edge/stored connection reaches, is refused with
+  // a structured error instead of a silent no-op.
+  try {
+    await assertReachableHop(db, {
+      worldId,
+      fromId: fromLocationId,
+      toId: targetLocationId,
+      actorId,
+      bypassDiscovery: false,
+    },);
+  } catch (error) {
+    if (!(error instanceof LocationEdgeError)) { throw error; }
+
+    getLog().warn("NPC move rejected", {
+      actorId,
+      worldId,
+      from: fromLocationId,
+      to: targetLocationId,
+      code: error.code,
+    },);
+
+    return {
+      success: false,
+      actorId,
+      fromLocationId,
+      toLocationId: targetLocationId,
+      pattern: state.movementPattern,
+      errors: [`${error.code}: ${error.message}`,],
+    };
+  }
 
   // Update location
   // ponytail: clock is not pinned here. `moveToLocation` is reached

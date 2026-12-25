@@ -8,8 +8,8 @@
 **Acceptance Criteria:** (none captured)
 
 
-**Status:** Not Started
-**Status Note:** 2026-11-09 reconcile: verified open — no `items/generate` or `generate-llm` endpoints in `src/routes/`; requires workflow-stack convergence per ticket. Carried, not built in T10 lane.
+**Status:** In Progress
+**Status Note:** 2026-12-20 (blocksplay Lane C): procedural generation shipped — `POST /api/worlds/:worldId/items/generate` (templateId/category/rarity/seed/count) over the built-in template set (`ITEMS_DEFAULTS`, the same set `seedItemTemplates` seeds), seeded-RNG deterministic, balance/drift caps enforced via `src/story/items/balance.ts`, world-scoped definitions persisted idempotently; authZ mirrors story-items handlers (404 for non-owners). Residuals: LLM path (`/generate-llm` via creative-studio workflow), generation UI/preview, provisioning dashboard surfacing, and story-introduced in-place mechanism remain open below.
 **Priority:** P2 — Medium
 **Effort:** Medium
 **Epic:** epic-item-systems-unification
@@ -53,16 +53,26 @@ No task currently covers **item generation** — creating new items procedurally
 
 ## Acceptance Criteria
 
-- [ ] Procedural generation endpoint creates items from templates + randomization
+- [x] Procedural generation endpoint creates items from templates + randomization (2026-12-20: `POST /api/worlds/:worldId/items/generate`, seeded RNG — deterministic per seed, no `Math.random`)
 - [ ] LLM generation endpoint creates items from natural language descriptions
 - [ ] Generation UI in world-edit items tab with preview-before-create
-- [ ] Batch generation (multiple items in one request)
-- [ ] Generated items respect world's item type taxonomy (unified enums)
+- [x] Batch generation (multiple items in one request) (`count` 1–20)
+- [x] Generated items respect world's item type taxonomy (unified `ItemCategory`/`ItemRarity` enums from the template set)
 - [ ] Generated items appear in provisioning dashboard as unallocated
 - [ ] LLM generation dispatches via the item workflow template with confirmation + quality gates (no parallel generation UX)
-- [ ] Manual creation and generated items share validation + taxonomy + provisioning flow
+- [x] Manual creation and generated items share validation + taxonomy + provisioning flow (same `createDefinition` rows/enums; generated rows are world-scoped unallocated definitions — dashboard surfacing itself tracked by `TASK-item-provisioning-dashboard`)
 - [ ] Story-introduced items reuse the unified in-place mechanism
 - [ ] `bun test src/` green; `bun run check` green
+
+## Implementation (2026-12-20, blocksplay Lane C)
+
+- Service: `src/story/items/generate.ts` (`generateItemDefinitions` pure + `generateAndPersistItems`), exported via `src/story/items/index.ts` (`ItemsService.generateDefinitions`).
+- Route: `POST /api/worlds/:worldId/items/generate` in `src/routes/story-items/generate.ts`, schemas in `src/validation/schemas/story-items.ts`; authZ reuses `checkWorldOwnership` (404 for stranger/missing world).
+- Determinism: FNV-1a + mulberry32 seeded RNG; same seed + pool reproduces name/stats/value; re-persisting a seed returns the existing row (name collisions with other generations get a deterministic numeric suffix).
+- Balance: template effects clamped to the category power budget, one seeded `stat_delta` affix effect added within remaining budget, drift multipliers clamped to `driftCapFor(rarity, category)`; `validateItemPower` gates persistence.
+- World scope: templates without a `world` restriction clone into the target world (seeding convention); restricted templates for another world are rejected (`ItemTemplateWorldMismatchError`). Generated provenance (`templateId`, `seed`, affixes, rarity) recorded in `properties.generated`.
+- Verified: 121 pass across `src/story/items/`, `src/routes/story-items/`, `src/items/seed/` suites; backend+frontend typecheck; ESLint 0 errors on touched files (options-object warnings match existing handler style); dprint clean; schema fuzz regenerated (553 schemas); `docs/reference/api.md` regenerated.
+- Residuals (ACs above left unchecked): LLM `/generate-llm` via the creative-studio workflow (no parallel LLM harness built), generation UI with preview-before-create (API-only this lane), provisioning dashboard surfacing, story-introduced in-place mechanism, and full `bun run check` at finalize.
 
 ## Files to Create
 

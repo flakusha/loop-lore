@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { BUILTIN_PROFILES, type ImageModelProfile, } from "../../generation/prompt-templates";
+import { ErrorResponse, } from "../../validation/schemas";
 import {
   HttpStatus,
   jsonError,
   jsonResponse,
   withPermissionAuth,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { loadStoredTemplates, log, mergeProfiles, saveStoredTemplates, } from "./shared";
 
 /**
@@ -27,8 +29,8 @@ export function createRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
       // ── Create custom profile ─────────────────────────────
       .post(
         `${prefix}/admin/templates`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.settings", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.settings", async () => {
             const body = ctx.body as {
               id: string;
               name: string;
@@ -93,6 +95,15 @@ export function createRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
             log().info(`Custom profile created: ${body.id}`,);
             return jsonResponse({ ok: true, profileId: body.id, },);
           },);
+        },
+        {
+          response: {
+            200: t.Object({ ok: t.Boolean(), profileId: t.String(), },),
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            422: ErrorResponse,
+          },
         },
       )
   );

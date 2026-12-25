@@ -3,10 +3,19 @@
 
 import { Elysia, t, } from "elysia";
 import { can, } from "../../users/permissions";
-import { ErrorResponse, SuccessResponse, WorldCreateBody, WorldUpdateBody, } from "../../validation/schemas";
+import { ErrorResponse, WorldCreateBody, WorldUpdateBody, } from "../../validation/schemas";
 import { buildWorldBundle, } from "../export-shared";
 import { prettyJson, } from "../export-shared/helpers";
-import { extractAuth, HttpStatus, jsonError, parsePaginationParams, } from "../http-utils";
+import {
+  extractAuth,
+  HttpStatus,
+  jsonError,
+  parsePaginationParams,
+  routeAuthError,
+  routeDetail,
+  routeSpec,
+} from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { requireWorldOwner, } from "./access";
 import type { HandleOpts, } from "./types";
 import {
@@ -29,7 +38,7 @@ export function worldRoutes(opts: HandleOpts, prefix = "/api",) {
   return new Elysia({ name: "worlds-crud", },)
     .get(
       `${prefix}/worlds`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const pagination = parsePaginationParams(
           { page: ctx.query?.page, size: ctx.query?.pageSize, },
@@ -53,26 +62,26 @@ export function worldRoutes(opts: HandleOpts, prefix = "/api",) {
             },),
           },),
           400: ErrorResponse,
-          401: ErrorResponse,
+          ...routeAuthError(),
         },
-        detail: {
+        ...routeDetail({
           summary: "List worlds",
           description:
             "List all worlds visible to the authenticated user. Optional q filters by name substring (case-insensitive).",
           tags: ["Worlds",],
-        },
+        },),
       },
     )
     .post(
       `${prefix}/worlds`,
-      async (ctx: any,) => {
-        const { userId, userRole, } = extractAuth(ctx,);
+      async (ctx,) => {
+        const { userId, userRole, t: tFn, } = requestAuth(ctx,);
         // Unauthenticated callers fall through to handleCreateWorld, which
         // returns the pinned 401 — the capability gate only judges callers
         // with an identity (deny-closed via can() for null/unknown roles).
         if (userId && !can(userRole, "world.create",)) {
           return jsonError({
-            message: ctx.t?.("errors.forbidden",) ?? "Forbidden",
+            message: tFn?.("errors.forbidden",) ?? "Forbidden",
             status: HttpStatus.Forbidden,
           },);
         }
@@ -83,38 +92,35 @@ export function worldRoutes(opts: HandleOpts, prefix = "/api",) {
         body: WorldCreateBody,
         response: {
           201: t.Object({ id: t.String(), },),
-          401: ErrorResponse,
+          ...routeAuthError(),
           403: ErrorResponse,
+          422: ErrorResponse,
         },
-        detail: {
+        ...routeDetail({
           summary: "Create world",
           description: "Create a new world. Requires authentication.",
           tags: ["Worlds",],
-        },
+        },),
       },
     )
     .get(
       `${prefix}/worlds/:worldId`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         return handleGetWorld(database, ctx.params.worldId as string, userId, userRole,);
       },
-      {
+      routeSpec({
         response: {
           200: t.Any(),
-          401: ErrorResponse,
-          404: ErrorResponse,
         },
-        detail: {
-          summary: "Get world",
-          description: "Get a world by ID with its locations.",
-          tags: ["Worlds",],
-        },
-      },
+        summary: "Get world",
+        description: "Get a world by ID with its locations.",
+        tags: ["Worlds",],
+      },),
     )
     .get(
       `${prefix}/worlds/:worldId/export`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldId = ctx.params.worldId as string;
         const denied = await requireWorldOwner(database, worldId, userId, userRole,);
@@ -132,23 +138,20 @@ export function worldRoutes(opts: HandleOpts, prefix = "/api",) {
           },
         },);
       },
-      {
+      routeSpec({
         response: {
           200: t.Any(),
-          401: ErrorResponse,
-          404: ErrorResponse,
+          403: ErrorResponse,
         },
-        detail: {
-          summary: "Export world",
-          description:
-            "Download a world (locations, lore, quests, states) as a round-trippable WorldBundle JSON, importable via POST /api/import/world. Owner only.",
-          tags: ["Worlds",],
-        },
-      },
+        summary: "Export world",
+        description:
+          "Download a world (locations, lore, quests, states) as a round-trippable WorldBundle JSON, importable via POST /api/import/world. Owner only.",
+        tags: ["Worlds",],
+      },),
     )
     .put(
       `${prefix}/worlds/:worldId`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         return handleUpdateWorld(
           database,
@@ -160,54 +163,53 @@ export function worldRoutes(opts: HandleOpts, prefix = "/api",) {
       },
       {
         body: WorldUpdateBody,
-        response: {
-          200: SuccessResponse,
-          401: ErrorResponse,
-          404: ErrorResponse,
-        },
-        detail: {
+        ...routeSpec({
+          response: {
+            200: t.Object({ ok: t.Boolean(), },),
+            400: ErrorResponse,
+            403: ErrorResponse,
+            422: ErrorResponse,
+          },
           summary: "Update world",
           description: "Update a world's properties. Owner or admin only.",
           tags: ["Worlds",],
-        },
+        },),
       },
     )
     .delete(
       `${prefix}/worlds/:worldId`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         return handleDeleteWorld(database, ctx.params.worldId as string, userId, userRole,);
       },
-      {
+      routeSpec({
         response: {
           204: t.Void(),
-          401: ErrorResponse,
-          404: ErrorResponse,
+          403: ErrorResponse,
         },
-        detail: {
-          summary: "Delete world",
-          description: "Delete a world and all its locations. Owner or admin only.",
-          tags: ["Worlds",],
-        },
-      },
+        summary: "Delete world",
+        description: "Delete a world and all its locations. Owner or admin only.",
+        tags: ["Worlds",],
+      },),
     )
     .post(
       `${prefix}/worlds/:worldId/initialize-states`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         return handleInitializeStates(database, ctx.params.worldId as string, userId, userRole,);
       },
-      {
+      routeSpec({
         response: {
-          200: SuccessResponse,
-          401: ErrorResponse,
-          404: ErrorResponse,
+          200: t.Object({
+            ok: t.Boolean(),
+            locations_initialized: t.Number(),
+            npcs_initialized: t.Number(),
+          },),
+          403: ErrorResponse,
         },
-        detail: {
-          summary: "Initialize world states",
-          description: "Initialize default state machines for a world's locations and NPCs.",
-          tags: ["Worlds",],
-        },
-      },
+        summary: "Initialize world states",
+        description: "Initialize default state machines for a world's locations and NPCs.",
+        tags: ["Worlds",],
+      },),
     );
 }

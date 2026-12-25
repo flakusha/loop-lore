@@ -7,6 +7,8 @@ import type { AdvantageMode, DiceRollResult, } from "../dice";
 export interface InteractionModifier {
   source: string;
   value: number;
+  /** Optional semantic role (e.g. "advantage" / "disadvantage"). */
+  type?: string;
 }
 
 export interface InteractionContext {

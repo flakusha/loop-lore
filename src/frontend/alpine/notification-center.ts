@@ -14,33 +14,35 @@ import { toDate, } from "../../utils/date";
 import { formatDisplayDate, } from "./chat-utils/time";
 import { t, } from "./i18n";
 import { jsonBody, jsonParseOr, } from "./json";
+import { NOTIFICATION_TYPE_ICONS, notificationTypeList, } from "./notification-types";
 import type { NotificationCenterItem, NotificationCenterState, } from "./types";
 
-const TYPE_ICONS: Record<string, string> = {
-  mention: "@",
-  quest_update: "Q",
-  item_offer: "$",
-  world_event: "W",
-  chat_invite: "→",
-  character_update: "C",
-  gm_action: "G",
-  system: "i",
-  blog_post: "B",
-  blog_comment: "✎",
-};
+/**
+ * PATCH one notification (or read-all) and report whether the server accepted
+ * it. Returns false on any non-2xx response or network failure so callers only
+ * mutate local state after the request actually succeeded.
+ * @param path API path relative to the notifications root
+ * @param body optional JSON body; omitted for the read-all endpoint
+ * @returns {Promise<boolean>} true when the PATCH returned a 2xx status
+ */
+async function patchNotifications(path: string, body?: string,): Promise<boolean> {
+  try {
+    const res = await apiFetch(
+      `/api/v1/notifications/${path}`,
+      body === undefined
+        ? { method: "PATCH", }
+        : {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json", },
+          body,
+        },
+    );
 
-const TYPE_LABELS: Record<string, string> = {
-  mention: t("notifications.typeMention",),
-  quest_update: t("notifications.typeQuestUpdate",),
-  item_offer: t("notifications.typeItemOffer",),
-  world_event: t("notifications.typeWorldEvent",),
-  chat_invite: t("notifications.typeChatInvite",),
-  character_update: t("notifications.typeCharacterUpdate",),
-  gm_action: t("notifications.typeGmAction",),
-  system: t("notifications.typeSystem",),
-  blog_post: t("notifications.typeBlogPost",),
-  blog_comment: t("notifications.typeBlogComment",),
-};
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
 
 globalThis.notificationCenter = function(): NotificationCenterState {
   return {
@@ -50,7 +52,7 @@ globalThis.notificationCenter = function(): NotificationCenterState {
     filter: "all",
     showFilters: false,
     prefs: {} as Record<string, boolean>,
-    types: Array.from(Object.keys(TYPE_LABELS,), (key,) => ({ key, label: TYPE_LABELS[key] ?? key, }),),
+    types: notificationTypeList(),
 
     /**
      * @returns {void}
@@ -101,17 +103,10 @@ globalThis.notificationCenter = function(): NotificationCenterState {
      * @param item
      */
     async onOpen(item: NotificationCenterItem,) {
-      if (!item.read) {
+      if (!item.read && !(await patchNotifications(item.id, jsonBody({ read: true, },),))) {
+        globalThis.showToast("error", t("toasts.failed",),);
+      } else if (!item.read) {
         item.read = 1;
-        try {
-          await apiFetch(`/api/v1/notifications/${item.id}`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json", },
-            body: jsonBody({ read: true, },),
-          },);
-        } catch {
-          /* ignore */
-        }
       }
 
       if (item.link) { globalThis.location.assign(item.link,); }
@@ -122,14 +117,9 @@ globalThis.notificationCenter = function(): NotificationCenterState {
      * @param id
      */
     async markRead(id: string,) {
-      try {
-        await apiFetch(`/api/v1/notifications/${id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json", },
-          body: jsonBody({ read: true, },),
-        },);
-      } catch {
-        /* ignore */
+      if (!(await patchNotifications(id,))) {
+        globalThis.showToast("error", t("toasts.failed",),);
+        return;
       }
 
       const item = this.items.find((n,) => n.id === id);
@@ -140,10 +130,9 @@ globalThis.notificationCenter = function(): NotificationCenterState {
      * @returns {Promise<void>}
      */
     async markAllRead() {
-      try {
-        await apiFetch("/api/v1/notifications/read-all", { method: "PATCH", },);
-      } catch {
-        /* ignore */
+      if (!(await patchNotifications("read-all",))) {
+        globalThis.showToast("error", t("toasts.failed",),);
+        return;
       }
 
       this.items = Array.from(this.items, (n,) => ({ ...n, read: 1, }),);
@@ -195,7 +184,7 @@ globalThis.notificationCenter = function(): NotificationCenterState {
      * @returns {string}
      */
     iconFor(type: string,): string {
-      return TYPE_ICONS[type] ?? "i";
+      return NOTIFICATION_TYPE_ICONS[type] ?? "i";
     },
 
     /**

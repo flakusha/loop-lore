@@ -37,18 +37,25 @@
       type="button"
       class="btn btn-secondary"
       @click="toggle()"
-      :aria-label="playing ? 'Pause' : 'Play'"
-      x-text="playing ? 'Pause' : 'Play'"
+      :aria-label="playing ? t('audioPlayer.pause') : t('audioPlayer.play')"
+      x-text="playing ? t('audioPlayer.pause') : t('audioPlayer.play')"
     >
     </button>
-    <button type="button" class="btn btn-secondary" @click="stop()" aria-label="Stop">Stop</button>
+    <button
+      type="button"
+      class="btn btn-secondary"
+      @click="stop()"
+      :aria-label="t('audioPlayer.stop')"
+      x-text="t('audioPlayer.stop')"
+    >
+    </button>
     <button
       type="button"
       class="btn btn-secondary"
       @click="toggleMute()"
       :aria-pressed="muted"
-      :aria-label="muted ? 'Unmute' : 'Mute'"
-      x-text="muted ? 'Unmute' : 'Mute'"
+      :aria-label="muted ? t('audioPlayer.unmute') : t('audioPlayer.mute')"
+      x-text="muted ? t('audioPlayer.unmute') : t('audioPlayer.mute')"
     >
     </button>
     <button
@@ -56,8 +63,8 @@
       class="btn btn-secondary"
       @click="toggleLoop()"
       :aria-pressed="loop"
-      aria-label="Loop"
-      x-text="loop ? 'Looping' : 'Loop'"
+      :aria-label="t('audioPlayer.loop')"
+      x-text="loop ? t('audioPlayer.looping') : t('audioPlayer.loop')"
     >
     </button>
     <input
@@ -68,13 +75,13 @@
       step="0.05"
       :value="volume"
       @input="setVolume(Number($event.target.value))"
-      aria-label="Volume"
+      :aria-label="t('audioPlayer.volume')"
     />
     <button
       type="button"
       class="btn btn-secondary"
       @click="cycleSpeed()"
-      aria-label="Playback speed"
+      :aria-label="t('audioPlayer.playbackSpeed')"
       x-text="`${speed}x`"
     >
     </button>
@@ -88,7 +95,7 @@
     step="0.1"
     :value="currentTime"
     @input="seekTo(Number($event.target.value))"
-    aria-label="Seek"
+    :aria-label="t('audioPlayer.seek')"
   />
 
   <p class="audio-player-time" x-text="`${Math.floor(currentTime)} / ${Math.floor(duration)}s`"></p>

@@ -21,4 +21,8 @@ src/generation/hooks/nsfw-hook.ts:68 bare catch{} around getEffectiveNsfw falls 
 
 - [x] Implementation complete
 - [x] Tests passing
-- [ ] Documentation updated
+- [x] Documentation updated
+
+## Amendment (2026-12-19, W6 — NS-failopen-policy)
+
+Operator ruling settled the policy: infrastructure errors in the NSFW gate fail open with an audited `verdict_unavailable` row; content verdicts remain fail closed; no config knob. The hook fails open with audit and `docs/spec/nsfw.md` documents the policy. Evidence: `PLAN-fail-open-1218.md`, lane W3 note `FIXED-chat-core-fixes-1218-laneW3.md`.

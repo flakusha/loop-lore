@@ -72,8 +72,8 @@
         @click="togglePause()"
         data-testid="gm-pause"
       >
-        <span x-show="running">{{icon:player-pause}}</span>
-        <span x-show="!running">{{icon:player-play}}</span>
+        <span x-show="running">⏸️</span>
+        <span x-show="!running">▶️</span>
         <span x-text="running ? t('story.pause') : t('story.resume')"></span>
       </button>
       <button class="btn btn-sm btn-ghost" @click="stepTurn()" data-testid="gm-step">{{{t("story.step")}}}</button>

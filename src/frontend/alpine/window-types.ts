@@ -14,11 +14,14 @@ import type {
   NotificationCenterState,
   NotificationPrefsState,
   OmniSearchState,
+  RagPanelState,
   WorldEditState,
 } from "./types";
 // Imported from the component (not the types barrel): the barrel is part of the
 // backend typecheck program, and re-exporting it would drag the component —
 // and its DOM globals — into that project.
+import type { UiLocaleSelection, } from "../i18n";
+import type { CharacterSourcesState, } from "./character-sources";
 import type { KeynavHelpState, } from "./keynav-help";
 
 declare global {
@@ -33,6 +36,7 @@ declare global {
       currentTheme: string;
       sidebarOpen: boolean;
       currentLocale: string;
+      localeMode: UiLocaleSelection;
       localeStrings: Record<string, unknown>;
       init: () => void;
       /** Unsubscribe for the app-global keynav `goto-*` consumers. */
@@ -50,6 +54,8 @@ declare global {
     notificationPrefs: () => NotificationPrefsState;
     notificationCenter: () => NotificationCenterState;
     omniSearch: () => OmniSearchState;
+    ragPanel: () => RagPanelState;
+    characterSources: () => CharacterSourcesState;
     chatState: () => AlpineState<ChatState>;
     worldEditState: () => AlpineState<WorldEditState>;
     adminPage: () => unknown;
@@ -74,7 +80,8 @@ declare global {
     __: (key: string, fallback?: string,) => string;
     __localeStrings: Record<string, string>;
     __THEMES: { id: string; name: string; file: string }[];
-    apiFetch: (url: string, options?: RequestInit,) => Promise<Response>;
+    apiFetch: (url: string, options?: RequestInit & { allowNon2xx?: boolean },) => Promise<Response>;
+    safeResponseJson: (response: Response,) => Promise<unknown>;
     toggleSidebar: () => void;
     toggleMessageSearch: () => void;
     closeSidebar: () => void;
@@ -91,6 +98,8 @@ declare global {
   var notificationPrefs: Window["notificationPrefs"];
   var notificationCenter: Window["notificationCenter"];
   var omniSearch: Window["omniSearch"];
+  var ragPanel: Window["ragPanel"];
+  var characterSources: Window["characterSources"];
   var __USER_ID: string | undefined;
   var __SESSION_ID: string | undefined;
 }

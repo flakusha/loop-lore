@@ -10,27 +10,31 @@
  */
 
 import { ContextCompactor, } from "../generation/context-compactor";
+import { defaultTokenCount, } from "../generation/context-window-config";
 import type { GenerationMessage, } from "../generation/gen-types-options";
 import { PRIORITY, SECTION_LOSSLESSNESS, } from "./prompt/types";
 import type { Losslessness, PromptSectionReport, } from "./prompt/types";
+import { wrapSection, } from "./xml-utils";
 
 /**
  * Compact conversation history when prompt exceeds token budget.
  *
  * After the assembler drops low-priority sections, if the remaining messages
  * still exceed the budget, the ContextCompactor summarizes the older messages
- * (all but the last 10) into a single system message.
+ * (all but the configured keep-last window) into a single system message.
  * @param messages - Assembled message list (mutated in place)
  * @param tokenBudget - Maximum token budget
- * @returns Summary text if compaction occurred, undefined otherwise
+ * @returns Result object: `compacted` flags whether compaction occurred,
+ *   `summary` carries the summary text when it did, and `compactedTokens`
+ *   is the total token count removed from the message list (0 when nothing
+ *   was compacted).
  */
 export async function compactPromptHistory(
   messages: GenerationMessage[],
   tokenBudget: number,
-): Promise<string | undefined> {
-  const compactor = new ContextCompactor({ threshold: 0.85, keepLast: 10, },);
+): Promise<{ compacted: boolean; summary?: string; compactedTokens: number }> {
+  const compactor = new ContextCompactor();
   const total = compactor.totalTokens(messages,);
-  if (total <= tokenBudget * 0.85) { return undefined; }
 
   const {
     messages: compacted,
@@ -38,12 +42,22 @@ export async function compactPromptHistory(
     summary,
   } = await compactor.compact(messages, tokenBudget,);
 
-  if (!didCompact) { return undefined; }
+  // Bail out when the compacted list is not smaller than the input: the
+  // extractive summary can cost more than the short messages it replaced,
+  // and a "compaction" that grows the prompt is worse than none.
+  const afterTokens = compactor.totalTokens(compacted,);
+  if (!didCompact || afterTokens >= total) {
+    return { compacted: false, compactedTokens: 0, summary: undefined, };
+  }
 
   // Replace the message list contents with the compacted version
   messages.length = 0;
   messages.push(...compacted,);
-  return summary;
+  return {
+    compacted: true,
+    summary,
+    compactedTokens: total - afterTokens,
+  };
 }
 
 /**
@@ -76,6 +90,66 @@ export function applyBudgetDrops(
   }
 
   return { totalTokens: remaining, droppedTokens: 0, droppedSections, };
+}
+
+/**
+ * Trim the OLDEST conversation-history messages until the prompt fits.
+ *
+ * Rank-0 sections are immune to {@link dropOverBudgetSections} by design, so
+ * a long chat history alone can still exceed the total budget. `sections` and
+ * `messages` are 1:1 lockstep and history arrives oldest-first, so walking
+ * forward drops the oldest turns first. Every turn — including the newest —
+ * is dropped WHOLE; history may become empty when the budget cannot hold
+ * even the most recent exchange. No turn is ever partially cut.
+ *
+ * NOT taken (operator decision, kept as an experimental option behind a
+ * future flag, not implemented): partial cut — keep the tail of the newest
+ * turn when at least some context is required, prefixing a truncation
+ * marker and updating the section report in lockstep.
+ *
+ * This function only reclaims chat-history tokens, so it cannot make the
+ * prompt fit when rank-0 non-history sections alone already exceed the
+ * budget; any remaining excess is exactly what that non-history content
+ * costs beyond the budget and `overBudgetTokens` reports it downstream.
+ * @param messages
+ * @param sections
+ * @param totalTokens
+ * @param tokenBudget
+ * @returns the remaining token total, the trimmed token count, and the
+ *   section names dropped whole (one `"chatHistory"` entry per dropped turn)
+ */
+export function trimHistoryToBudget(
+  messages: GenerationMessage[],
+  sections: PromptSectionReport[],
+  totalTokens: number,
+  tokenBudget: number,
+): { totalTokens: number; droppedTokens: number; droppedSections: string[] } {
+  let remaining = totalTokens;
+  let droppedTokens = 0;
+  const droppedSections: string[] = [];
+  if (remaining <= tokenBudget) {
+    return { totalTokens: remaining, droppedTokens, droppedSections, };
+  }
+
+  const history: number[] = [];
+  for (let i = 0; i < messages.length; i++) {
+    const section = sections[i];
+    if (section && !section.dropped && section.name === "chatHistory") { history.push(i,); }
+  }
+
+  // Drop oldest turns whole; the newest turn is dropped whole too when it
+  // alone still exceeds the budget (never partially cut).
+  let firstKept = 0;
+  while (remaining > tokenBudget && firstKept < history.length) {
+    const section = sections[history[firstKept]!]!;
+    section.dropped = true;
+    remaining -= section.tokens;
+    droppedTokens += section.tokens;
+    droppedSections.push(section.name,);
+    firstKept++;
+  }
+
+  return { totalTokens: remaining, droppedTokens, droppedSections, };
 }
 
 /**
@@ -150,15 +224,109 @@ export function reorderPromptMessages(
   sections: PromptSectionReport[],
 ): GenerationMessage[] {
   const finalMessages: GenerationMessage[] = [];
+  const liveSections: PromptSectionReport[] = [];
+  const droppedSections: PromptSectionReport[] = [];
   let sysEnd = 0;
   for (const [i, msg,] of messages.entries()) {
-    if (sections[i]?.dropped) { continue; }
+    const section = sections[i]!;
+    if (section.dropped) {
+      droppedSections.push(section,);
+      continue;
+    }
+
     if (msg.role === "system") {
-      finalMessages.splice(sysEnd++, 0, msg,);
+      finalMessages.splice(sysEnd, 0, msg,);
+      liveSections.splice(sysEnd, 0, section,);
+      sysEnd++;
     } else {
       finalMessages.push(msg,);
+      liveSections.push(section,);
     }
   }
 
+  // Keep the report index-aligned with the messages it describes: live rows
+  // in message order, dropped rows trailing.
+  sections.length = 0;
+  sections.push(...liveSections, ...droppedSections,);
+
   return finalMessages;
+}
+
+/**
+ * Re-derive the section report after {@link ContextCompactor} rewrote the
+ * message list, so the debug/metrics breakdown describes the prompt actually
+ * sent: surviving messages get refreshed rows, the summary message gets its
+ * own row, and folded rows stay visible as dropped.
+ *
+ * Precondition: `original` and `sections` are index-aligned (the assembler's
+ * reorder keeps them in lockstep) and `compacted` reuses the surviving message
+ * objects.
+ * @param original - message list before compaction
+ * @param sections - section report aligned with `original`
+ * @param compacted - message list returned by the compactor
+ * @returns the re-derived report
+ */
+export function reconcileSectionsAfterCompaction(
+  original: readonly GenerationMessage[],
+  sections: readonly PromptSectionReport[],
+  compacted: readonly GenerationMessage[],
+): PromptSectionReport[] {
+  const byMessage = new Map<GenerationMessage, PromptSectionReport>();
+  for (const [i, message,] of original.entries()) {
+    const section = sections[i];
+    if (section) { byMessage.set(message, section,); }
+  }
+
+  const survivors = new Set(compacted,);
+  const report: PromptSectionReport[] = [];
+  for (const message of compacted) {
+    const section = byMessage.get(message,);
+    const content = message.content ?? "";
+    report.push({
+      name: section?.name ?? "conversationSummary",
+      chars: content.length,
+      tokens: defaultTokenCount(content,),
+      dropped: false,
+    },);
+  }
+
+  for (const [i, message,] of original.entries()) {
+    const section = sections[i];
+    if (section && !survivors.has(message,)) { report.push({ ...section, dropped: true, },); }
+  }
+
+  return report;
+}
+
+/**
+ * Cap a prior-run recall prefix into a stable leading band.
+ *
+ * Summaries are newest first; the wrapper and the kept lines are byte-stable
+ * across turns, and older summaries collapse to one count line. Nothing here
+ * touches the generic chat-compaction path.
+ * @param prefix - wrapped prefix from `buildHarnessMemoryPrefix`
+ * @param tokenBudget - maximum tokens for the band
+ * @returns the capped prefix, or "" when there was none
+ */
+export function compactHarnessRecallPrefix(prefix: string, tokenBudget: number,): string {
+  if (!prefix) { return ""; }
+  const match = /^<prior-harness-runs>\s*([\s\S]*?)\s*<\/prior-harness-runs>$/.exec(prefix.trim(),);
+  if (!match) { return prefix; }
+
+  const lines = (match[1] ?? "").split("\n",).map((line,) => line.trim()).filter((line,) => line.length > 0);
+  const kept: string[] = [];
+  let tokens = defaultTokenCount("<prior-harness-runs></prior-harness-runs>",);
+  for (const line of lines) {
+    const cost = defaultTokenCount(line,);
+    if (kept.length > 0 && tokens + cost > tokenBudget) { break; }
+    kept.push(line,);
+    tokens += cost;
+  }
+
+  if (kept.length === lines.length) { return prefix; }
+  const omitted = lines.length - kept.length;
+  return wrapSection(
+    "prior-harness-runs",
+    `${kept.join("\n",)}\n- ${omitted} older run${omitted === 1 ? "" : "s"} omitted`,
+  );
 }

@@ -31,10 +31,20 @@ export interface GalleryAssetItem {
   sizeBytes: number;
   createdAt: string;
   thumbUrl: string | null;
+  /** Preview cell for non-image assets — derived from the type, not the filename. */
+  previewIcon: string;
+  /** Visible type label used as the preview cell's accessible name. */
+  previewLabel: string;
   /** Visible tag names — global plus the viewer's own user-scoped tags. */
   tags: string[];
   /** v1 rating signal: linked to an NSFW-rated actor (coverable by the user blur preference). */
   nsfw: boolean;
+}
+
+/** Type and tag facet counts over the matched, visible result set. */
+export interface GalleryFacets {
+  types: Record<string, number>;
+  tags: Record<string, number>;
 }
 
 /** The paginated grid. `page`/`pageSize` echo the request the rows came from. */
@@ -42,13 +52,43 @@ export interface GalleryGridViewModel {
   assets: GalleryAssetItem[];
   page: number;
   pageSize: number;
+  /** True when another page exists. */
+  hasMore?: boolean;
+  /** Facet counts for the matched result set. */
+  facets?: GalleryFacets;
 }
 
 /** The paginated search result set. `page`/`pageSize` echo the request the rows came from. */
-export interface GallerySearchViewModel {
-  assets: GalleryAssetItem[];
-  page: number;
-  pageSize: number;
+export interface GallerySearchViewModel extends GalleryGridViewModel {
+  hasMore: boolean;
+  facets: GalleryFacets;
+}
+
+/** Icon + type label for an asset with no bitmap thumbnail. */
+export interface GalleryAssetPreview {
+  icon: string;
+  label: string;
+}
+
+/**
+ * @param assetType - the persisted asset type, never the user-supplied filename
+ * @returns the fixed preview cell for that type
+ */
+export function previewForAssetType(assetType: AssetType,): GalleryAssetPreview {
+  switch (assetType) {
+    case "image":
+      return { icon: "🖼️", label: "Image", };
+    case "audio":
+      return { icon: "🎵", label: "Audio", };
+    case "video":
+      return { icon: "🎬", label: "Video", };
+    case "model":
+      return { icon: "📄", label: "Model", };
+    case "memory":
+      return { icon: "📄", label: "Memory", };
+    case "other":
+      return { icon: "📄", label: "Other", };
+  }
 }
 
 /**
@@ -65,16 +105,21 @@ export function buildGalleryAssetItems(
     nsfwIds: ReadonlySet<string>;
   },
 ): GalleryAssetItem[] {
-  return Array.from(rows, (row,) => ({
-    id: row.id,
-    filename: row.filename,
-    assetType: row.asset_type,
-    sizeBytes: row.size_bytes,
-    createdAt: row.created_at,
-    thumbUrl: row.asset_type === "image" ? `/api/v1/assets/${row.id}/thumb` : null,
-    tags: [...(tagMap.get(row.id,) ?? []),],
-    nsfw: nsfwIds.has(row.id,),
-  }),);
+  return Array.from(rows, (row,) => {
+    const preview = previewForAssetType(row.asset_type,);
+    return {
+      id: row.id,
+      filename: row.filename,
+      assetType: row.asset_type,
+      sizeBytes: row.size_bytes,
+      createdAt: row.created_at,
+      thumbUrl: row.asset_type === "image" ? `/api/v1/assets/${row.id}/thumb` : null,
+      previewIcon: preview.icon,
+      previewLabel: preview.label,
+      tags: [...(tagMap.get(row.id,) ?? []),],
+      nsfw: nsfwIds.has(row.id,),
+    };
+  },);
 }
 
 /** Shared projection inputs for the grid and search builders. */
@@ -89,6 +134,10 @@ export interface GalleryBuilderArgs {
   page: number;
   /** The page size the query used. */
   pageSize: number;
+  /** True when another page exists. */
+  hasMore: boolean;
+  /** Facet counts for the matched result set. */
+  facets: GalleryFacets;
 }
 
 /**
@@ -98,7 +147,13 @@ export interface GalleryBuilderArgs {
  * @returns {GalleryGridViewModel}
  */
 export function buildGalleryGridViewModel(args: GalleryBuilderArgs,): GalleryGridViewModel {
-  return { assets: buildGalleryAssetItems(args,), page: args.page, pageSize: args.pageSize, };
+  return {
+    assets: buildGalleryAssetItems(args,),
+    page: args.page,
+    pageSize: args.pageSize,
+    hasMore: args.hasMore,
+    facets: args.facets,
+  };
 }
 
 /**
@@ -108,5 +163,11 @@ export function buildGalleryGridViewModel(args: GalleryBuilderArgs,): GalleryGri
  * @returns {GallerySearchViewModel}
  */
 export function buildGallerySearchViewModel(args: GalleryBuilderArgs,): GallerySearchViewModel {
-  return buildGalleryGridViewModel(args,);
+  return {
+    assets: buildGalleryAssetItems(args,),
+    page: args.page,
+    pageSize: args.pageSize,
+    hasMore: args.hasMore,
+    facets: args.facets,
+  };
 }

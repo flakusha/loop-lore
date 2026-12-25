@@ -16,10 +16,7 @@ import { safeJsonParse, } from "../utils";
 import { notFound, } from "../validation/middleware";
 import { ErrorResponse, } from "../validation/schemas";
 import { jsonResponse, requireUserId, } from "./http-utils";
-
-interface HandlerOpts {
-  database: Kysely<DB>;
-}
+import { type HandlerOpts, requestAuth, } from "./http-utils/handler-context";
 
 /**
  * World access (owner, admin, member, or public+authenticated). Returns a denied Response or null when OK.
@@ -67,11 +64,11 @@ export function locationExplorerRoutes(opts: HandlerOpts, prefix = "/api/v1",) {
       // ── Explore tree (all locations + states, no paging) ─
       .get(
         `${prefix}/worlds/:worldId/location-explorer`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const worldId = ctx.params.worldId as string;
-          const worldErr = await requireWorldAccess(database, worldId, userId, ctx.userRole as string | null,);
+          const worldErr = await requireWorldAccess(database, worldId, userId, requestAuth(ctx,).userRole,);
           if (worldErr) { return worldErr; }
 
           const locations = await database
@@ -106,12 +103,12 @@ export function locationExplorerRoutes(opts: HandlerOpts, prefix = "/api/v1",) {
       // ── Location detail (resolved connections + states) ──
       .get(
         `${prefix}/worlds/:worldId/locations/:locId/details`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const worldId = ctx.params.worldId as string;
           const locId = ctx.params.locId as string;
-          const worldErr = await requireWorldAccess(database, worldId, userId, ctx.userRole as string | null,);
+          const worldErr = await requireWorldAccess(database, worldId, userId, requestAuth(ctx,).userRole,);
           if (worldErr) { return worldErr; }
 
           const location = await database

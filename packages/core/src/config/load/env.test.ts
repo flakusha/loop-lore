@@ -5,8 +5,9 @@
 // liftFlatEnvKeys, applyProviderEnvVars).
 
 import { describe, expect, test, } from "bun:test";
-import type { Config, } from "../schema";
+import { type Config, PROVIDER_AUTH_MODES, } from "../schema";
 import { createConfigSchema, } from "../schema-class";
+import { envJsonSchema, } from "../schema-class/env-schema";
 import { ENV_MAP, } from "./constants";
 import { applyEnvironmentOverrides, applyProviderEnvVars, liftFlatEnvKeys, } from "./env";
 
@@ -69,6 +70,28 @@ describe("applyEnvironmentOverrides", () => {
     }
   });
 
+  test("rejects a malformed numeric env value instead of coercing to 0", () => {
+    const restore = withEnv({ LL_TEST_PORT: "nope", },);
+    try {
+      expect(() => applyEnvironmentOverrides(freshConfig(), { LL_TEST_PORT: "server.port", },)).toThrow(
+        /must be a non-negative finite number/,
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  test("rejects a negative numeric env value", () => {
+    const restore = withEnv({ LL_TEST_PORT: "-1", },);
+    try {
+      expect(() => applyEnvironmentOverrides(freshConfig(), { LL_TEST_PORT: "server.port", },)).toThrow(
+        /must be a non-negative finite number/,
+      );
+    } finally {
+      restore();
+    }
+  });
+
   test("coerces boolean strings for boolean-typed paths (last write wins)", () => {
     const restore = withEnv({ LL_TEST_A: "true", LL_TEST_B: "false", LL_TEST_C: "1", LL_TEST_D: "0", },);
     try {
@@ -85,11 +108,34 @@ describe("applyEnvironmentOverrides", () => {
     }
   });
 
-  test("keeps unrecognized boolean strings as strings", () => {
-    const restore = withEnv({ LL_TEST_FLAG: "yes", },);
+  test("rejects a blank numeric env value instead of coercing to 0", () => {
+    const restore = withEnv({ LL_TEST_PORT: "", },);
     try {
-      const result = applyEnvironmentOverrides(freshConfig(), { LL_TEST_FLAG: "server.trustProxy", },);
-      expect(result.server.trustProxy as unknown as string,).toBe("yes",);
+      expect(() => applyEnvironmentOverrides(freshConfig(), { LL_TEST_PORT: "server.port", },)).toThrow(
+        /must be a non-negative finite number/,
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  test("rejects a negative numeric env value instead of clamping it", () => {
+    const restore = withEnv({ LL_TEST_PORT: "-1", },);
+    try {
+      expect(() => applyEnvironmentOverrides(freshConfig(), { LL_TEST_PORT: "server.port", },)).toThrow(
+        /must be a non-negative finite number/,
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  test("rejects an unrecognized boolean env value", () => {
+    const restore = withEnv({ LL_TEST_FLAG: "maybe", },);
+    try {
+      expect(() => applyEnvironmentOverrides(freshConfig(), { LL_TEST_FLAG: "server.trustProxy", },)).toThrow(
+        /Cannot coerce/,
+      );
     } finally {
       restore();
     }
@@ -149,6 +195,54 @@ describe("applyEnvironmentOverrides", () => {
     } finally {
       restore();
     }
+  });
+
+  test("parses JSON-array env values for array-typed federation paths", () => {
+    const restore = withEnv({
+      FEDERATION_SEEDS: '["http://127.0.0.1:7001"]',
+      FEDERATION_PEERS: '[{"origin": "http://127.0.0.1:7001"}]',
+    },);
+    try {
+      const result = applyEnvironmentOverrides(freshConfig(), ENV_MAP,);
+      expect(result.federation.seeds,).toEqual(["http://127.0.0.1:7001",],);
+      expect(result.federation.peers,).toEqual([{ origin: "http://127.0.0.1:7001", },],);
+    } finally {
+      restore();
+    }
+  });
+
+  test("parses comma-list env values for array-typed paths", () => {
+    const restore = withEnv({ FEDERATION_WORKLOADOFFLOAD_CLASSES: "image, chat", },);
+    try {
+      const result = applyEnvironmentOverrides(freshConfig(), ENV_MAP,);
+      expect(result.federation.workloadOffload?.classes,).toEqual(["image", "chat",],);
+    } finally {
+      restore();
+    }
+  });
+
+  test("rejects malformed JSON for array-typed paths instead of setting a string", () => {
+    const restore = withEnv({ FEDERATION_SEEDS: '["http://a"', },);
+    try {
+      expect(() => applyEnvironmentOverrides(freshConfig(), ENV_MAP,)).toThrow(/Cannot coerce .* to array/,);
+    } finally {
+      restore();
+    }
+  });
+});
+
+// ── envJsonSchema flat-key types ────────────────────────────
+
+describe("envJsonSchema flat types", () => {
+  test("types array, number, boolean and string flat keys from schema defaults", () => {
+    const schema = envJsonSchema();
+    const props = schema.properties as Record<string, { type: unknown }>;
+    expect(props.FEDERATION_SEEDS?.type,).toEqual(["array", "string",],);
+    expect(props.FEDERATION_PEERS?.type,).toEqual(["array", "string",],);
+    expect(props.SERVER_PORT?.type,).toEqual(["number", "string",],);
+    expect(props.FEDERATION_ENABLED?.type,).toEqual(["boolean", "string",],);
+    expect(props.MESH_PSK?.type,).toBe("string",);
+    expect(schema.type,).toBe("object",);
   });
 });
 
@@ -251,6 +345,20 @@ describe("applyProviderEnvVars", () => {
     }
   });
 
+  test("repeated application stays idempotent (hot reload runs loadConfig again)", () => {
+    const restore = withEnv({ LLM_PROVIDER_BASE_URL: "http://localhost:1234/v1", },);
+    try {
+      const config = freshConfig();
+      applyProviderEnvVars(config,);
+      applyProviderEnvVars(config,);
+      const providers = config.generation.providers.openaiCompatible;
+      expect(providers.length,).toBe(1,);
+      expect(providers[0]?.baseUrl,).toBe("http://localhost:1234/v1",);
+    } finally {
+      restore();
+    }
+  });
+
   test("applies all LLM_PROVIDER_* env vars", () => {
     const restore = withEnv({
       LLM_PROVIDER_BASE_URL: "http://llm:8080/v1",
@@ -283,11 +391,60 @@ describe("applyProviderEnvVars", () => {
     }
   });
 
+  test("subscription auth mode + credential env NAME load; credential value stays out of config", () => {
+    const restore = withEnv({
+      LLM_PROVIDER_BASE_URL: "http://llm:8080/v1",
+      LLM_PROVIDER_NAME: "sub-prov",
+      LLM_PROVIDER_AUTH_MODE: "subscription",
+      LLM_PROVIDER_SUBSCRIPTION_CREDENTIAL_ENV: "MY_SUB_TOKEN",
+      MY_SUB_TOKEN: "super-secret-sub-value",
+    },);
+    try {
+      const config = freshConfig();
+      applyProviderEnvVars(config,);
+      const provider = config.generation.providers.openaiCompatible.find((p,) => p.name === "sub-prov");
+      expect(provider,).toMatchObject({ authMode: "subscription", subscriptionCredentialEnv: "MY_SUB_TOKEN", },);
+      expect(JSON.stringify(config.generation.providers,),).not.toContain("super-secret-sub-value",);
+    } finally {
+      restore();
+    }
+  });
+
+  test("unknown LLM_PROVIDER_AUTH_MODE fails config load", () => {
+    const restore = withEnv({
+      LLM_PROVIDER_BASE_URL: "http://llm:8080/v1",
+      LLM_PROVIDER_AUTH_MODE: "bogus-mode",
+    },);
+    try {
+      const config = freshConfig();
+      expect(() => applyProviderEnvVars(config,)).toThrow(/LLM_PROVIDER_AUTH_MODE/,);
+    } finally {
+      restore();
+    }
+  });
+
   test("falls back to defaults for non-numeric TIMEOUT and RETRIES", () => {
     const restore = withEnv({
       LLM_PROVIDER_BASE_URL: "http://localhost/v1",
       LLM_PROVIDER_TIMEOUT: "not-a-number",
       LLM_PROVIDER_RETRIES: "NaN-ish",
+    },);
+
+    try {
+      const config = freshConfig();
+      applyProviderEnvVars(config,);
+      expect(config.generation.providers.openaiCompatible[0]?.timeout,).toBe(30_000,);
+      expect(config.generation.providers.openaiCompatible[0]?.retries,).toBe(3,);
+    } finally {
+      restore();
+    }
+  });
+
+  test("falls back for non-finite or negative TIMEOUT and RETRIES", () => {
+    const restore = withEnv({
+      LLM_PROVIDER_BASE_URL: "http://localhost/v1",
+      LLM_PROVIDER_TIMEOUT: "Infinity",
+      LLM_PROVIDER_RETRIES: "-3",
     },);
 
     try {
@@ -447,6 +604,124 @@ describe("documented auth secret env names", () => {
       const result = applyEnvironmentOverrides(freshConfig(), ENV_MAP,);
       expect(result.auth.jwtSecret,).toBe("documented-secret-value",);
       expect(result.auth.csrfSecret,).toBe("documented-csrf-value",);
+    } finally {
+      restore();
+    }
+  });
+});
+
+describe("JWT issuer env name", () => {
+  test("AUTH_JWT_ISSUER maps onto auth.jwtIssuer", () => {
+    expect(ENV_MAP.AUTH_JWT_ISSUER,).toBe("auth.jwtIssuer",);
+  });
+
+  test("setting AUTH_JWT_ISSUER yields the same effective AuthConfig value as the old env read", () => {
+    const restore = withEnv({ AUTH_JWT_ISSUER: "loop-lore", },);
+    try {
+      const result = applyEnvironmentOverrides(freshConfig(), ENV_MAP,);
+      expect(result.auth.jwtIssuer,).toBe("loop-lore",);
+    } finally {
+      restore();
+    }
+  });
+
+  test("auth.jwtIssuer defaults to the legacy-mode empty string", () => {
+    expect(freshConfig().auth.jwtIssuer,).toBe("",);
+  });
+});
+
+describe("LLM_PROVIDER_AUTH_MODE contract (PROVIDER_AUTH_MODES frozen list)", () => {
+  test("PROVIDER_AUTH_MODES is exactly the shipped three-mode list, in order", () => {
+    expect([...PROVIDER_AUTH_MODES,],).toEqual(["api-key", "subscription", "subscription-signin",],);
+  });
+
+  test("each listed mode is accepted and lands on the provider", () => {
+    for (const mode of PROVIDER_AUTH_MODES) {
+      const restore = withEnv({
+        LLM_PROVIDER_BASE_URL: "http://llm:8080/v1",
+        LLM_PROVIDER_AUTH_MODE: mode,
+      },);
+      try {
+        const config = freshConfig();
+        applyProviderEnvVars(config,);
+        expect(config.generation.providers.openaiCompatible[0]?.authMode,).toBe(mode,);
+      } finally {
+        restore();
+      }
+    }
+  });
+
+  test("mode matching normalizes case but never admits other spellings", () => {
+    const restore = withEnv({
+      LLM_PROVIDER_BASE_URL: "http://llm:8080/v1",
+      LLM_PROVIDER_AUTH_MODE: " Subscription ",
+    },);
+    try {
+      const config = freshConfig();
+      applyProviderEnvVars(config,);
+      expect(config.generation.providers.openaiCompatible[0]?.authMode,).toBe("subscription",);
+    } finally {
+      restore();
+    }
+  });
+
+  test("an unlisted value is rejected with the exact error text (fails closed)", () => {
+    const restore = withEnv({
+      LLM_PROVIDER_BASE_URL: "http://llm:8080/v1",
+      LLM_PROVIDER_AUTH_MODE: "bogus",
+    },);
+    try {
+      expect(() => applyProviderEnvVars(freshConfig(),)).toThrow(
+        'LLM_PROVIDER_AUTH_MODE: unknown auth mode "bogus". Expected one of: api-key, subscription, subscription-signin',
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  test("case sensitivity: letter-case is normalized away, other spellings still fail", () => {
+    // The env loader lowercases and trims before matching, so "Api-Key" is
+    // admitted; underscore/no-dash spellings are not in the list and fail.
+    for (const [mode, ok,] of [["Api-Key", true,], ["API_KEY", false,], ["apiKey", false,],] as const) {
+      const restore = withEnv({
+        LLM_PROVIDER_BASE_URL: "http://llm:8080/v1",
+        LLM_PROVIDER_AUTH_MODE: mode,
+      },);
+      try {
+        const config = freshConfig();
+        if (ok) {
+          applyProviderEnvVars(config,);
+          expect(config.generation.providers.openaiCompatible[0]?.authMode,).toBe("api-key",);
+        } else {
+          expect(() => applyProviderEnvVars(config,)).toThrow(/unknown auth mode/,);
+        }
+      } finally {
+        restore();
+      }
+    }
+  });
+
+  test("empty string is a present-but-unrecognised value and fails closed", () => {
+    const restore = withEnv({
+      LLM_PROVIDER_BASE_URL: "http://llm:8080/v1",
+      LLM_PROVIDER_AUTH_MODE: "",
+    },);
+    try {
+      expect(() => applyProviderEnvVars(freshConfig(),)).toThrow(/unknown auth mode ""/,);
+    } finally {
+      restore();
+    }
+  });
+
+  test("unset authMode leaves the provider unproven (authMode undefined)", () => {
+    const restore = withEnv({
+      LLM_PROVIDER_BASE_URL: "http://llm:8080/v1",
+      LLM_PROVIDER_AUTH_MODE: undefined,
+    },);
+    try {
+      const config = freshConfig();
+      applyProviderEnvVars(config,);
+      expect(config.generation.providers.openaiCompatible[0]?.authMode,).toBeUndefined();
     } finally {
       restore();
     }

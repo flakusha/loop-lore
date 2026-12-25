@@ -5,7 +5,7 @@
  * Federation peer-registry enums (TASK-federation-peer-registry-workload-columns).
  *
  * - `PeerWorkloadClass`: the closed set of workload classes an instance can
- *   accept. Advertised on the wire as `capabilities`.
+ *   accept or forward. Advertised on the wire as `capabilities`.
  * - `PeerInstanceKind`: operator-facing label for what a peer is for.
  * - `PeerAuthMode`: how a peer authenticates the workload wire.
  * - `PeerLinkKind`: DERIVED from the peer origin host, never stored.
@@ -19,11 +19,16 @@ export const PeerWorkloadClass = {
   Translation: "translation",
   Embedding: "embedding",
   Vision: "vision",
+  Relay: "relay",
 } as const;
 export type PeerWorkloadClass = (typeof PeerWorkloadClass)[keyof typeof PeerWorkloadClass];
 
 /** Stable iteration order for the advertisement and tests. */
 export const PEER_WORKLOAD_CLASSES: readonly PeerWorkloadClass[] = Object.values(PeerWorkloadClass,);
+
+/** Node role advertised in `/api/instance-state` and persisted per peer. */
+export type PeerNodeRole = "instance" | "relay";
+export const PEER_NODE_ROLES: readonly PeerNodeRole[] = ["instance", "relay",];
 
 export const PeerInstanceKind = {
   Business: "business",

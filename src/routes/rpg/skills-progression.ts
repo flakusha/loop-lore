@@ -18,7 +18,7 @@ import { LevelServiceError, } from "../../rpg/level/types.js";
 import { type SkillCategory, SkillsService, } from "../../rpg/skills";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { checkActorOwnership, } from "../actor-auth";
-import { jsonError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
+import { internalError, jsonError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
 import { requireNsfwActorAccess, } from "../nsfw/shared";
 import { log, } from "./log";
 import {
@@ -32,9 +32,8 @@ import {
 import type { HandlerOpts, } from "./types";
 
 import { checkMechanicEnabled, RpgMechanic, } from "../../rpg/service/world-gate";
+import { requestAuth, } from "../http-utils/handler-context";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
  * Skills progression routes — actor-scoped skill tree, prerequisites, XP and
  * specialization. Split from `skills.ts` to keep both files under the 250-line
@@ -53,21 +52,25 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
 
   return new Elysia({ name: "rpg-skills-progression", },)
     // ── Actor skills ─────────────────────────────────────
-    .get(`${R}/actors/:actorId`, async (ctx: any,) => {
-      const userId = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
+    .get(`${R}/actors/:actorId`, async (ctx,) => {
+      const userId = await requireNsfwActorAccess(
+        database,
+        ctx.params.actorId,
+        requestAuth(ctx,),
+      );
+
       if (typeof userId !== "string") { return userId; }
       try {
         const { worldId, } = ctx.query as { worldId?: string };
         const skills = await svc().getActorSkills(ctx.params.actorId, worldId,);
         return jsonResponse({ skills, },);
       } catch (error) {
-        log().error("Failed to get actor skills", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to get actor skills", error,);
       }
     }, {
       params: actorParams,
       query: actorSkillsQuery,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Get actor skills",
         description: "Get all skills for an actor, optionally scoped to a world.",
@@ -75,8 +78,13 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
       },
     },)
     // ── Actor skills by category ─────────────────────────
-    .get(`${R}/actors/:actorId/category/:category`, async (ctx: any,) => {
-      const userId = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
+    .get(`${R}/actors/:actorId/category/:category`, async (ctx,) => {
+      const userId = await requireNsfwActorAccess(
+        database,
+        ctx.params.actorId,
+        requestAuth(ctx,),
+      );
+
       if (typeof userId !== "string") { return userId; }
       try {
         const { worldId, } = ctx.query as { worldId?: string };
@@ -88,13 +96,12 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
 
         return jsonResponse({ skills, },);
       } catch (error) {
-        log().error("Failed to get skills by category", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to get skills by category", error,);
       }
     }, {
       params: categoryParams,
       query: actorSkillsQuery,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Get actor skills by category",
         description: "Get an actor's skills filtered by category.",
@@ -102,21 +109,25 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
       },
     },)
     // ── Actor skill tree ─────────────────────────────────
-    .get(`${R}/actors/:actorId/tree`, async (ctx: any,) => {
-      const userId = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
+    .get(`${R}/actors/:actorId/tree`, async (ctx,) => {
+      const userId = await requireNsfwActorAccess(
+        database,
+        ctx.params.actorId,
+        requestAuth(ctx,),
+      );
+
       if (typeof userId !== "string") { return userId; }
       try {
         const { worldId, } = ctx.query as { worldId?: string };
         const tree = await svc().buildSkillTree(ctx.params.actorId, worldId,);
         return jsonResponse({ tree, },);
       } catch (error) {
-        log().error("Failed to build skill tree", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to build skill tree", error,);
       }
     }, {
       params: actorParams,
       query: actorSkillsQuery,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Build actor skill tree",
         description: "Build the skill tree for an actor, optionally scoped to a world.",
@@ -124,20 +135,30 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
       },
     },)
     // ── Check prerequisites ──────────────────────────────
-    .post(`${R}/prerequisites/check`, async (ctx: any,) => {
+    .post(`${R}/prerequisites/check`, async (ctx,) => {
       const body = ctx.body as { actorId: string; prerequisites: string[]; worldId?: string };
-      const userId = await requireNsfwActorAccess(database, body.actorId, ctx,);
+      const userId = await requireNsfwActorAccess(
+        database,
+        body.actorId,
+        requestAuth(ctx,),
+      );
+
       if (typeof userId !== "string") { return userId; }
       try {
         const result = await svc().checkPrerequisites(body.actorId, body.prerequisites, body.worldId,);
         return jsonResponse(result,);
       } catch (error) {
-        log().error("Failed to check prerequisites", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to check prerequisites", error,);
       }
     }, {
       body: checkPrerequisitesBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Check skill prerequisites",
         description: "Check whether an actor meets a set of skill prerequisites.",
@@ -145,14 +166,14 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
       },
     },)
     // ── Add XP ───────────────────────────────────────────
-    .post(`${R}/:id/xp`, async (ctx: any,) => {
+    .post(`${R}/:id/xp`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
         const skill = await svc().getSkill(ctx.params.id,);
         if (
           !skill ||
-          !(await checkActorOwnership(database, skill.actorId, userId, ctx.userRole ?? null,))
+          !(await checkActorOwnership(database, skill.actorId, userId, requestAuth(ctx,).userRole,))
         ) {
           return notFoundResponse("Skill",);
         }
@@ -178,13 +199,19 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
           return notFoundResponse("Skill",);
         }
 
-        log().error("Failed to add XP", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to add XP", error,);
       }
     }, {
       params: t.Object({ id: t.String(), },),
       body: xpBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Add skill XP",
         description: "Add XP to a skill, possibly triggering level-ups.",
@@ -192,14 +219,14 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
       },
     },)
     // ── Specialize ───────────────────────────────────────
-    .post(`${R}/:id/specialize`, async (ctx: any,) => {
+    .post(`${R}/:id/specialize`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
         const existing = await svc().getSkill(ctx.params.id,);
         if (
           !existing ||
-          !(await checkActorOwnership(database, existing.actorId, userId, ctx.userRole ?? null,))
+          !(await checkActorOwnership(database, existing.actorId, userId, requestAuth(ctx,).userRole,))
         ) {
           return notFoundResponse("Skill",);
         }
@@ -208,13 +235,18 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
         const skill = await svc().specializeSkill(ctx.params.id, body.specialization,);
         return jsonResponse(skill,);
       } catch (error) {
-        log().error("Failed to specialize skill", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to specialize skill", error,);
       }
     }, {
       params: t.Object({ id: t.String(), },),
       body: specializeBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Specialize skill",
         description: "Specialize a skill to unlock enhanced effects.",

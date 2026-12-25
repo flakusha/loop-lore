@@ -20,6 +20,10 @@ export interface ChatCoreOutputStyleState {
     | "western";
   /** How strongly the style is imposed (0–1). */
   _outputStyleIntensity: number;
+  /** Point-of-view valve ("" = unset). */
+  _outputStylePov: "" | "first" | "third" | "second" | "narrator";
+  /** Verbosity valve ("" = unset). */
+  _outputStyleVerbosity: "" | "terse" | "balanced" | "lush";
   /** Hidden carriage opt-in (flat TOML episode context). */
   _carriageEnabled: boolean;
   /** Story tier of the two-tier custom instructions ("" = unset). */

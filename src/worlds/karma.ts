@@ -184,6 +184,19 @@ export async function adjustFactionStanding(
   options: AdjustFactionStandingOptions,
 ): Promise<ActorFactionStanding> {
   const stamp = (options.now ?? new Date()).toISOString();
+  // Standing is world-scoped: the FK pair checks existence only, so a faction
+  // from another world would otherwise get a row stamped with this world.
+  const faction = await options.db
+    .selectFrom("factions",)
+    .select("world_id",)
+    .where("id", "=", options.factionId,)
+    .executeTakeFirst();
+
+  if (!faction) { throw new FactionError("not-found", `faction ${options.factionId} does not exist`,); }
+  if (faction.world_id !== options.worldId) {
+    throw new FactionError("invalid-input", `faction ${options.factionId} is not in world ${options.worldId}`,);
+  }
+
   // The delta is folded in by the database, not read-computed-written. A
   // concurrent adjust used to read the same `standing`, add its own delta, and
   // write the absolute result back, so the second write clobbered the first.
@@ -250,24 +263,25 @@ async function ensureProfile(
   const world = await db.selectFrom("worlds",).select("id",).where("id", "=", worldId,).executeTakeFirst();
   if (!world) { throw new FactionError("not-found", `world ${worldId} does not exist`,); }
 
-  const id = uid();
+  // `(world_id, actor_id)` is unique and two first-touches can race past the
+  // read above: the insert loses gracefully and both callers re-read the row.
   await db
     .insertInto("karma_profiles",)
     .values({
-      id,
+      id: uid(),
       world_id: worldId,
       actor_id: actorId,
       overall: 0,
       categories_json: "{}",
       updated_at: new Date().toISOString(),
     },)
+    .onConflict((oc,) => oc.columns(["world_id", "actor_id",],).doNothing())
     .execute();
 
-  const created = await db
+  return await db
     .selectFrom("karma_profiles",)
     .selectAll()
-    .where("id", "=", id,)
+    .where("world_id", "=", worldId,)
+    .where("actor_id", "=", actorId,)
     .executeTakeFirstOrThrow();
-
-  return created;
 }

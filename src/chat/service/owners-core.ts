@@ -9,6 +9,7 @@
 import type { Kysely, } from "kysely";
 import { ChatParticipantRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { can, } from "../../users/permissions";
 import { buildOwnersAuditMeta, type OwnersChangeEvent, } from "./owners-events";
 
 /**
@@ -34,6 +35,33 @@ export async function isChatOwner(
     .executeTakeFirst();
 
   return !!row;
+}
+
+/**
+ * Chat-manager predicate — ONE rule for the chats-route guard
+ * (`requireChatManager`) and the assistant impersonation leg: the chat exists
+ * AND the user holds `admin.chat` or an owners row.
+ * @param {Kysely<DB>} database
+ * @param {string} chatId
+ * @param {string} userId
+ * @param {string | null} userRole
+ * @returns {Promise<boolean>}
+ */
+export async function isChatManager(
+  database: Kysely<DB>,
+  chatId: string,
+  userId: string,
+  userRole: string | null,
+): Promise<boolean> {
+  const chat = await database
+    .selectFrom("chats",)
+    .select("id",)
+    .where("id", "=", chatId,)
+    .executeTakeFirst();
+
+  if (!chat) { return false; }
+  if (can(userRole, "admin.chat",)) { return true; }
+  return isChatOwner(database, chatId, userId,);
 }
 
 /**
@@ -100,8 +128,10 @@ export async function resolveActorOwningUser(
 }
 
 /**
- * Demote a removed owner's participant row to member (mirror of the
- * transfer demotion). No-op when the user has no participant row.
+ * Demote the participant rows of a removed owner (and every actor that user
+ * owns) to member. Participant rows are keyed by ACTOR id, so a user id must
+ * be resolved through `actors` first (persona `user_id`, adopted `owner_id`).
+ * No-op when the user has no participant row.
  * @param {Kysely<DB>} trx
  * @param {string} chatId
  * @param {string} userId
@@ -112,11 +142,19 @@ export async function demoteOwnerParticipantRole(
   chatId: string,
   userId: string,
 ): Promise<void> {
+  const owned = await trx
+    .selectFrom("actors",)
+    .select("id",)
+    .where((eb,) => eb.or([eb("user_id", "=", userId,), eb("owner_id", "=", userId,),],))
+    .execute();
+
+  const actorIds = [userId, ...owned.map((row,) => row.id),];
+
   await trx
     .updateTable("chat_participants",)
     .set({ role_in_chat: ChatParticipantRole.Member, },)
     .where("chat_id", "=", chatId,)
-    .where("actor_id", "=", userId,)
+    .where("actor_id", "in", actorIds,)
     .where("role_in_chat", "=", ChatParticipantRole.Owner,)
     .execute();
 }

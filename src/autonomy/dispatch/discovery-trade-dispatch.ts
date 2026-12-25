@@ -35,9 +35,11 @@
  * on this tick is reported one tick late. The composition root owns the
  * list; this only states the requirement.
  */
+import { NpcActionKind, } from "../../db/enums-agency";
 import { discoveryDb, runDiscoveryTick, runTradeTick, } from "../../rpg/world-discovery";
 import { readTickIndex, } from "../scheduler/types";
 import type { AutonomyDispatch, AutonomyDispatchContext, AutonomyDispatchResult, } from "../scheduler/types";
+import { recordNpcActionEventsSafe, } from "./npc-action-events";
 
 /** Options for {@link createDiscoveryTradeDispatch}. */
 export interface DiscoveryTradeDispatchOptions {
@@ -79,6 +81,31 @@ export function createDiscoveryTradeDispatch(opts: DiscoveryTradeDispatchOptions
       // a no-op the reader cannot see. Trade is included so a world whose only
       // movement is a convoy still reports as having dispatched.
       const dispatched = discovery.events + trade.events + discovery.explored;
+      await recordNpcActionEventsSafe(ctx.db, {
+        worldId: ctx.worldId,
+        chatId: ctx.chatId,
+        tickIndex: tick,
+        nowMs: ctx.nowMs,
+        events: [
+          ...(discovery.explored > 0 || discovery.events > 0
+            ? [{
+              kind: NpcActionKind.Discovery,
+              actorRef: null,
+              subjectRef: null,
+              summary: `discovery tick ${tick}: ${discovery.explored} explored, ${discovery.discovered} discovered`,
+            },]
+            : []),
+          ...(trade.events > 0
+            ? [{
+              kind: NpcActionKind.Trade,
+              actorRef: null,
+              subjectRef: null,
+              summary: `trade tick ${tick}: ${trade.events} events, ${trade.convoys} convoys`,
+            },]
+            : []),
+        ],
+      },);
+
       if (dispatched > 0) { return { dispatched, }; }
       return { skipped: DISCOVERY_SKIP.Idle, };
     },

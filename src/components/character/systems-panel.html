@@ -2,11 +2,6 @@
 <!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
 
 <!--
-  SPDX-License-Identifier: LGPL-3.0-or-later
-  SPDX-FileCopyrightText: 2026 Loop Lore Contributors
--->
-
-<!--
   Systems export / import panel for character info. Bound to the
   `actorSystemsFactory` Alpine plugin.
 -->
@@ -49,7 +44,7 @@
     <textarea
       x-model="importPreview"
       rows="8"
-      placeholder="Paste exported systems JSON"
+      :placeholder="t('characters.systemsPastePlaceholder')"
       x-init="autoResize($el)"
       @input="autoResize($el)"
     ></textarea>

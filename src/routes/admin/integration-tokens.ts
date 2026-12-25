@@ -16,22 +16,24 @@
  * Integration-token principals can NEVER reach this surface — the auth chain
  * confines `external-agent` to `integrations/` paths, so tokens cannot mint
  * or revoke tokens (privilege-escalation proof pinned in tests).
+ *
+ * Audit-log and revoke bodies live in ./token-shared.ts (shared with
+ * agent-tokens); only the table/audit-kind config differs here.
  */
 import { Elysia, t, } from "elysia";
-import type { Db, } from "../../db";
 import type { IntegrationTokenScope, } from "../../db/enums";
-import { logEntryEnvelope, } from "../../db/log-entries";
-import { getChildLogger, } from "../../logger";
 import { mintIntegrationToken, } from "../../middleware/auth/integration-token";
 import { can, } from "../../users/permissions";
-import { safeJsonStringify, } from "../../utils";
 import { toDate, } from "../../utils/date";
-import { forbiddenResponse, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { forbiddenResponse, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
+import { auditTokenAction, integrationTokenAuditKind, revokeTokenRow, } from "./token-shared";
 import type { AdminRouteOpts, } from "./types";
 
-/** TypeBox body for minting — expiry OPTIONAL, default non-expiring (open ADR
- * lifetime question; the schema never presumes an answer). The tier union is
- * the FacadeScope vocabulary (IntegrationTokenScope values). */
+/** TypeBox body for minting — expiry OPTIONAL; omitted -> 24h default,
+ * requested instants clamped to 7d by the mint helper. The tier union is the
+ * FacadeScope vocabulary (IntegrationTokenScope values). */
 const MintBody = t.Object({
   name: t.String({ minLength: 1, maxLength: 120, },),
   scopes: t.Union([t.Literal("read",), t.Literal("chat-write",),],),
@@ -72,38 +74,6 @@ function toView(row: {
   };
 }
 
-/** Best-effort audit row for mint/revoke (same sink as the facade audit). */
-async function auditTokenAction(
-  database: Db,
-  action: string,
-  adminId: string,
-  tokenId: string,
-): Promise<void> {
-  const meta = safeJsonStringify({ issuerAdminUserId: adminId, },);
-  try {
-    await database
-      .insertInto("log_entries",)
-      .values({
-        ...logEntryEnvelope(6,),
-        message: `admin integration-token ${action}`,
-        module: "admin",
-        event_type: "admin.integration_token",
-        action,
-        entity_type: "integration_token",
-        entity_id: tokenId,
-        user_id: adminId,
-        meta: meta.ok ? meta.value : "{}",
-      },)
-      .execute();
-  } catch (error) {
-    getChildLogger("admin.integration-tokens",)?.error(
-      "integration-token audit write failed",
-      error instanceof Error ? error : undefined,
-      { tokenId, },
-    );
-  }
-}
-
 /**
  * Integration-token admin CRUD plugin (mounts under the admin barrel).
  * @param opts - database/config threaded like every admin plugin
@@ -116,15 +86,15 @@ export function integrationTokenRoutes(opts: AdminRouteOpts, prefix = "/api",) {
   return new Elysia({ name: "admin-integration-tokens", },)
     .post(
       `${prefix}/admin/integration-tokens`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const adminId = requireUserId(ctx,);
         if (typeof adminId !== "string") { return adminId; }
-        if (!can(ctx.userRole ?? null, "admin.system",)) { return forbiddenResponse(); }
+        if (!can(requestAuth(ctx,).userRole ?? null, "admin.system",)) { return forbiddenResponse(); }
 
         const body = ctx.body as { name: string; scopes: "read" | "chat-write"; expiresAt?: string };
-        // A present-but-unparseable expiry would corrupt every future lookup
-        // (the seam fails closed on it) — reject at mint time instead.
-        let expiresAt: string | null = null;
+        // An unparseable instant cannot be clamped — keep the existing 400 at
+        // the trust boundary before mintIntegrationToken stamps the expiry.
+        let requestedExpiresAt: string | undefined;
         if (body.expiresAt !== undefined) {
           const parsed = toDate(body.expiresAt,);
           if (Number.isNaN(parsed.getTime(),)) {
@@ -134,10 +104,10 @@ export function integrationTokenRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             }, 400,);
           }
 
-          expiresAt = parsed.toISOString();
+          requestedExpiresAt = parsed.toISOString();
         }
 
-        const { raw, hash, } = mintIntegrationToken();
+        const { raw, hash, expiresAt, } = mintIntegrationToken(requestedExpiresAt,);
         const id = crypto.randomUUID();
         await db.insertInto("integration_tokens",).values({
           id,
@@ -148,21 +118,30 @@ export function integrationTokenRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           expires_at: expiresAt,
         },).execute();
 
-        await auditTokenAction(db, "mint", adminId, id,);
+        await auditTokenAction(db, integrationTokenAuditKind, "mint", adminId, id,);
 
         // The ONE response carrying the raw token — shown exactly once.
         return jsonResponse({
           data: { id, name: body.name, scopes: body.scopes, expiresAt, token: raw, },
         },);
       },
-      { body: MintBody, },
+      {
+        body: MintBody,
+        response: {
+          200: SuccessResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          422: ErrorResponse,
+        },
+      },
     )
     .get(
       `${prefix}/admin/integration-tokens`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const adminId = requireUserId(ctx,);
         if (typeof adminId !== "string") { return adminId; }
-        if (!can(ctx.userRole ?? null, "admin.system",)) { return forbiddenResponse(); }
+        if (!can(requestAuth(ctx,).userRole ?? null, "admin.system",)) { return forbiddenResponse(); }
 
         // List is cross-admin and SECRET-FREE: no token_hash, no raw token.
         const rows = await db
@@ -182,38 +161,32 @@ export function integrationTokenRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
         return jsonResponse({ data: rows.map((row,) => toView(row,)), },);
       },
+      {
+        response: {
+          200: SuccessResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+        },
+      },
     )
     .delete(
       `${prefix}/admin/integration-tokens/:id`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const adminId = requireUserId(ctx,);
         if (typeof adminId !== "string") { return adminId; }
-        if (!can(ctx.userRole ?? null, "admin.system",)) { return forbiddenResponse(); }
+        if (!can(requestAuth(ctx,).userRole ?? null, "admin.system",)) { return forbiddenResponse(); }
 
-        const row = await db
-          .selectFrom("integration_tokens",)
-          .select(["id", "revoked_at",],)
-          .where("id", "=", ctx.params.id,)
-          .executeTakeFirst();
-
-        if (!row) { return notFoundResponse(); }
-
-        // Row-VALUE revocation (documented refinement of the ADR's "row
-        // deletion"): the row stays as the audit trail. Idempotent on repeat.
-        if (row.revoked_at === null) {
-          const revokedAt = new Date().toISOString();
-          await db
-            .updateTable("integration_tokens",)
-            .set({ revoked_at: revokedAt, },)
-            .where("id", "=", row.id,)
-            .execute();
-
-          await auditTokenAction(db, "revoke", adminId, row.id,);
-          return jsonResponse({ data: { id: row.id, revokedAt, }, },);
-        }
-
-        return jsonResponse({ data: { id: row.id, revokedAt: row.revoked_at, }, },);
+        return revokeTokenRow(db, "integration_tokens", integrationTokenAuditKind, adminId, ctx.params.id,);
       },
-      { params: t.Object({ id: t.String({ minLength: 1, },), },), },
+      {
+        params: t.Object({ id: t.String({ minLength: 1, },), },),
+        response: {
+          200: SuccessResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+        },
+      },
     );
 }

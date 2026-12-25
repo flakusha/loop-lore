@@ -95,6 +95,58 @@ test("ternary branches are both checked", () => {
   expect(out,).toContain("errors.serverError",);
 });
 
+test("human-readable literal passed to t() — exit 1 with literal listed", () => {
+  const { code, out, } = runFixture({
+    "src/public/locales/en.json": EN_JSON,
+    "src/app.ts": 't("Show pinned messages")\n',
+  },);
+  expect(code,).toBe(1,);
+  expect(out,).toContain("Show pinned messages",);
+});
+
+test("sole non-dotted literal passed to t() — exit 1 with literal listed", () => {
+  const { code, out, } = runFixture({
+    "src/public/locales/en.json": EN_JSON,
+    "src/app.ts": 't("msgs")\n',
+  },);
+  expect(code,).toBe(1,);
+  expect(out,).toContain("msgs",);
+});
+
+test("sole dotted literal still resolves as a catalog key — exit 0", () => {
+  const { code, } = runFixture({
+    "src/public/locales/en.json": EN_JSON,
+    "src/app.ts": 't("greetings.hello")\n',
+  },);
+  expect(code,).toBe(0,);
+});
+
+test("non-dotted literal embedded in a ternary is not flagged", () => {
+  const { code, out, } = runFixture({
+    "src/public/locales/en.json": EN_JSON,
+    "src/app.ts": 't(isNew ? "msgs" : "others")\n',
+  },);
+  expect(code,).toBe(0,);
+  expect(out,).not.toContain("msgs",);
+});
+
+test("literal inside a comment is not flagged", () => {
+  const { code, out, } = runFixture({
+    "src/public/locales/en.json": EN_JSON,
+    "src/app.ts": '// t("msgs") is a placeholder\n/* t("others") */\n',
+  },);
+  expect(code,).toBe(0,);
+  expect(out,).not.toContain("msgs",);
+});
+
+test("params values are not mistaken for keys or literals", () => {
+  const { code, } = runFixture({
+    "src/public/locales/en.json": EN_JSON,
+    "src/app.ts": 't("greetings.hello", { name: "Bob", },)\n',
+  },);
+  expect(code,).toBe(0,);
+});
+
 test("runtime registry: every registered command resolves to a commands.<name> key", () => {
   // Runs the gate in-tree (cwd = project root) so the dynamic registry
   // import resolves the real command barrel. A registered command without

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { getLogger, } from "@/logger";
+import { getLogger, } from "../../logger";
 import type { AvatarTemplateConfig, } from "../sections/templates";
 import { findExpansionFile, parseExpansionFile, } from "./discovery.js";
 import { expandAvatarConfig, } from "./expand.js";
@@ -48,7 +48,7 @@ export function runTemplateExpansion(
   // Find expansion file
   const expansionPath = findExpansionFile(cwd,);
   if (!expansionPath) {
-    log.debug("No expansion config found, using base config",);
+    log.debug(`No expansion config found under ${cwd}, using base config`,);
     return { config: avatarConfig, result, };
   }
 

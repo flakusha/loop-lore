@@ -12,6 +12,7 @@
  */
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
+import { parseExpiryMs, } from "../utils/date";
 import { latestRankings, } from "./rankings";
 
 /** Board score attached to one provider-listed model (null when unknown). `metric` names the board measure so the badge tells quality_score apart from arena_score and pass_at_1. */
@@ -33,11 +34,30 @@ type ScoreRow = Awaited<ReturnType<typeof latestRankings>>[number];
 async function scoreIndex(db: Kysely<DB>,): Promise<Map<string, ScoreRow>> {
   const rows = await latestRankings(db, { scope: "global", },);
   const index = new Map<string, ScoreRow>();
+  const now = Date.now();
   for (const row of rows) {
+    if (row.expires_at !== null) {
+      const expiry = parseExpiryMs(row.expires_at,);
+      if (expiry === null || expiry <= now) { continue; }
+    }
+
     index.set(`${row.subject_key.toLowerCase()}|${row.metric}`, row,);
   }
 
   return index;
+}
+
+/**
+ * True when a board subject key and a provider model id name the same model.
+ * Empty strings never match: `"x".includes("")` is true, so a blank subject
+ * would otherwise score every model and a blank id would match every row.
+ * @param bare - subject key without the metric suffix
+ * @param needle - lowercased provider model id
+ */
+function subjectMatches(bare: string, needle: string,): boolean {
+  const leaf = bare.replace(/^hf:/, "",).split("|",)[0] ?? "";
+  if (leaf === "" || needle === "") { return false; }
+  return bare.includes(needle,) || needle.includes(leaf,);
 }
 
 /**
@@ -56,8 +76,7 @@ export async function globalScoresForModels(
     const needle = id.toLowerCase();
     let hit: ScoreRow | null = null;
     for (const [subject, row,] of index) {
-      const bare = subject.slice(0, subject.lastIndexOf("|",),);
-      if (bare.includes(needle,) || needle.includes(bare.replace(/^hf:/, "",).split("|",)[0] ?? "",)) {
+      if (subjectMatches(subject.slice(0, subject.lastIndexOf("|",),), needle,)) {
         hit = row;
         break;
       }

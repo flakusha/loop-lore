@@ -34,7 +34,7 @@ export function wardrobeBindingRoutes(opts: HandlerOpts, prefix = "/api",) {
   const { database, } = opts;
 
   return new Elysia({ name: "wardrobe-bindings", },)
-    .get(`${prefix}/actors/:actorId/wardrobe/:itemId/bindings`, async (ctx: any,) => {
+    .get(`${prefix}/actors/:actorId/wardrobe/:itemId/bindings`, async (ctx,) => {
       const owned = await requireOwnedWardrobeItem(ctx, opts,);
       if (owned instanceof Response) { return owned; }
       const { actorId, itemId, } = owned;
@@ -53,7 +53,7 @@ export function wardrobeBindingRoutes(opts: HandlerOpts, prefix = "/api",) {
         tags: ["Wardrobe",],
       },
     },)
-    .post(`${prefix}/actors/:actorId/wardrobe/:itemId/bindings`, async (ctx: any,) => {
+    .post(`${prefix}/actors/:actorId/wardrobe/:itemId/bindings`, async (ctx,) => {
       const owned = await requireOwnedWardrobeItem(ctx, opts,);
       if (owned instanceof Response) { return owned; }
       const { actorId, itemId, } = owned;
@@ -85,7 +85,7 @@ export function wardrobeBindingRoutes(opts: HandlerOpts, prefix = "/api",) {
         tags: ["Wardrobe",],
       },
     },)
-    .delete(`${prefix}/actors/:actorId/wardrobe/:itemId/bindings/:bindingId`, async (ctx: any,) => {
+    .delete(`${prefix}/actors/:actorId/wardrobe/:itemId/bindings/:bindingId`, async (ctx,) => {
       const owned = await requireOwnedActor(ctx, database,);
       if (owned instanceof Response) { return owned; }
       const { actorId, } = owned;

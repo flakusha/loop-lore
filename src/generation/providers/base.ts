@@ -30,6 +30,8 @@ import { ProviderError, } from "./types";
  * provider-specific fields the dispatchers need.
  */
 export interface BaseProviderState {
+  /** Registry instance name (usage-discovery cache key); optional for hand-built test states. */
+  name?: string;
   baseUrl: string;
   apiKey: string | undefined;
   defaultModel: string;
@@ -67,6 +69,51 @@ export interface BaseProviderOptions<S extends BaseProviderState,> {
   dispatchers: BaseProviderDispatchers<S>;
   /** Optional type-narrowed factory for the concrete state shape. */
   buildState?: (base: BaseProviderState,) => S;
+}
+
+const ENV_VAR_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/**
+ * Resolve the effective credential: `subscriptionCredentialEnv` (subscription
+ * instances) or `apiKeyEnv` (env value, fail-closed when the named var is
+ * malformed/missing/empty) wins over inline `apiKey`.
+ * Error messages name the variable only — never its value.
+ * @param config provider instance config
+ * @throws {ProviderError} when `apiKeyEnv` is malformed or the named env var is unset/empty.
+ */
+function resolveApiKey(config: ProviderInstanceConfig,): string | undefined {
+  // Subscription credential ref wins for subscription-auth instances: the
+  // value is read here (construction) and lives only in provider state —
+  // never in the serializable config / shared chat, actor, or harness state.
+  const isSubscription = config.authMode === "subscription" || config.authMode === "subscription-signin" ||
+    config.subscriptionCredentialEnv !== undefined;
+
+  const ref = isSubscription && config.subscriptionCredentialEnv ? config.subscriptionCredentialEnv : config.apiKeyEnv;
+  const refField = ref === config.subscriptionCredentialEnv && config.subscriptionCredentialEnv
+    ? "subscriptionCredentialEnv"
+    : "apiKeyEnv";
+
+  if (!ref) { return config.apiKey; }
+  if (!ENV_VAR_NAME.test(ref,)) {
+    throw new ProviderError(
+      `Invalid ${refField} name for provider ${config.name}: ${ref}`,
+      undefined,
+      400,
+      false,
+    );
+  }
+
+  const value = process.env[ref];
+  if (!value) {
+    throw new ProviderError(
+      `${refField} ${ref} for provider ${config.name} is not set (or empty) in the process environment`,
+      undefined,
+      400,
+      false,
+    );
+  }
+
+  return value;
 }
 
 /**
@@ -116,8 +163,9 @@ export abstract class BaseProvider<S extends BaseProviderState = BaseProviderSta
     }
 
     const base: BaseProviderState = {
+      name: config.name,
       baseUrl,
-      apiKey: config.apiKey,
+      apiKey: resolveApiKey(config,),
       defaultModel: config.model,
       timeout: config.timeout,
       retries: config.retries,

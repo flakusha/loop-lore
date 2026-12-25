@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 /**
  * Unit tests for LLM prompt-template rendering (FEAT-065-LLM): static
  * sections, variable substitution, enabled filtering, system prompt pick,
@@ -8,8 +7,14 @@
  */
 import { describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
+import { MessageRole, MessageStatus, MessageVisibility, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import type { LlmTemplatePayload, } from "../../generation/template-types";
+import { createTestDb, } from "../../test-utils/create-test-db";
+import { insertActors, insertChats, insertMessages, insertUsers, } from "../../test-utils/insert-helpers";
+import { uid, } from "../../utils";
+import { createAssemblyGate, } from "./carriage-isolation";
+import { findLlmTemplatePreset, } from "./presets";
 import { assembleFromTemplate, } from "./template-render";
 import type { AssembleContext, } from "./types";
 
@@ -62,6 +67,22 @@ describe("assembleFromTemplate", () => {
     expect(res.systemPrompt,).toBe("You are Seraphine.",);
     expect(res.tokenCount,).toBeGreaterThan(0,);
     expect(res.sections.every((s,) => !s.dropped),).toBe(true,);
+  });
+
+  test("surfaces the lore scan trace collected on ctx (template-path residual)", async () => {
+    const payload: LlmTemplatePayload = {
+      sections: [
+        { identifier: "", role: "user", content: "Hello", enabled: true, priority: 1, },
+      ],
+    };
+
+    const ctx = makeCtx(10_000,);
+    ctx.loreTrace = [{ entryId: "e1", reason: "admitted", matched: 2, },];
+    const res = await assembleFromTemplate(ctx, payload,);
+    expect(res.loreTrace,).toEqual([{ entryId: "e1", reason: "admitted", matched: 2, },],);
+
+    const bare = await assembleFromTemplate(makeCtx(10_000,), payload,);
+    expect(bare.loreTrace,).toBeUndefined();
   });
 
   test("drops low-priority sections over budget", async () => {
@@ -122,6 +143,16 @@ describe("assembleFromTemplate", () => {
     ctx.actor.system_prompt = "Be kind.";
     const res = await assembleFromTemplate(ctx, payload,);
     expect(res.messages[0]?.content,).toBe("A:Be kind. B:Be kind.",);
+  });
+
+  test("classifies static sections embedding volatile builtins as volatile", async () => {
+    const res = await assembleFromTemplate(makeCtx(10_000,), {
+      sections: [
+        { identifier: "", role: "user", content: "Tail: {{postHistory}}", enabled: true, priority: 1, },
+      ],
+    },);
+
+    expect(res.messages[0]?.cacheBand,).toBe("volatile",);
   });
 
   test("resolveScalarVars: persona identity feeds userName/userDescription", async () => {
@@ -226,6 +257,14 @@ describe("assembleFromTemplate", () => {
     expect(res.messages[0]?.content,).toBe("{{unknownToken}} stays",);
   });
 
+  test("{{summary}} renders empty/stable until compactor summary is threaded (Pyre #6)", async () => {
+    const res = await assembleFromTemplate(makeCtx(10_000,), {
+      sections: [{ identifier: "", role: "system", content: "recap:[{{summary}}]", enabled: true, priority: 1, },],
+    },);
+
+    expect(res.messages[0]?.content,).toBe("recap:[]",);
+  });
+
   test("matches token names exactly — inner whitespace stays literal", async () => {
     const res = await assembleFromTemplate(makeCtx(10_000,), {
       sections: [{ identifier: "", role: "system", content: "{{ charName }} stays", enabled: true, priority: 1, },],
@@ -253,5 +292,129 @@ describe("assembleFromTemplate", () => {
 
     // userName is empty without a participant row; the token still consumes.
     expect(res.messages[0]?.content,).toBe("friend of ",);
+  });
+
+  test("Story GM preset keeps volatile context after history as user messages", () => {
+    const preset = findLlmTemplatePreset("preset-story-gm",);
+    expect(preset,).toBeDefined();
+
+    const sections = preset!.sections;
+    const identifiers = sections.map((section,) => section.identifier);
+    const historyIndex = identifiers.indexOf("chatHistory",);
+    for (const identifier of ["dynamicContext", "recentEvents",]) {
+      expect(identifiers.indexOf(identifier,),).toBeGreaterThan(historyIndex,);
+      expect(sections.find((section,) => section.identifier === identifier)?.role,).toBe("user",);
+    }
+  });
+
+  test("trims oldest chatHistory turns when linked chatHistory exceeds budget", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      const userId = uid();
+      const actorId = uid();
+      const chatId = uid();
+      await insertUsers(db, `u-${userId}`, "U", { id: userId, } as never,);
+      await insertActors(db, "Heroine", { id: actorId as never, },);
+      await insertChats(db, "C", userId, { id: chatId, } as never,);
+
+      // 4 turns of ~50 tokens each (~200 chars); deterministic id order.
+      const turns = [
+        { id: "msg-1", role: MessageRole.User, content: `turn-1 ${"a".repeat(190,)}`, },
+        { id: "msg-2", role: MessageRole.Assistant, content: `turn-2 ${"b".repeat(190,)}`, },
+        { id: "msg-3", role: MessageRole.User, content: `turn-3 ${"c".repeat(190,)}`, },
+        { id: "msg-4", role: MessageRole.Assistant, content: `turn-4 ${"d".repeat(190,)}`, },
+      ];
+
+      // chatHistory only reads Confirmed turns, ordered by created_at.
+      for (const [i, turn,] of turns.entries()) {
+        await insertMessages(db, chatId, actorId, turn.role, turn.content, {
+          id: turn.id,
+          status: MessageStatus.Confirmed,
+          visibility: MessageVisibility.Visible,
+          created_at: new Date(Date.UTC(2025, 0, 1, 0, 0, i,),).toISOString(),
+        },);
+      }
+
+      const ctx = makeCtx(120,);
+      ctx.db = db;
+      ctx.chat.id = chatId;
+      ctx.actor.id = actorId;
+      ctx.params = { chatId, actorId, userId, modelId: "test-model", };
+
+      const res = await assembleFromTemplate(ctx, {
+        sections: [
+          { identifier: "", role: "system", content: "core", enabled: true, priority: 0, },
+          { identifier: "chatHistory", role: "user", content: "", enabled: true, priority: 0, },
+        ],
+      },);
+
+      expect(res.tokenCount,).toBeLessThanOrEqual(120,);
+      const keptContents = res.messages.map((m,) => m.content);
+      expect(keptContents.some((c,) => c.includes("turn-1",)),).toBe(false,);
+      expect(keptContents.some((c,) => c.includes("turn-4",)),).toBe(true,);
+
+      const droppedHistoryCount = res.sections.filter((s,) => s.name === "chatHistory" && s.dropped).length;
+      expect(droppedHistoryCount,).toBeGreaterThan(0,);
+      expect(res.compression?.droppedSections,).toEqual(
+        Array.from({ length: droppedHistoryCount, }, () => "chatHistory",),
+      );
+
+      expect(res.compression?.droppedTokens,).toBeGreaterThan(0,);
+      expect(res.compression?.compacted,).toBe(false,);
+      expect(res.compression?.compactedTokens,).toBe(0,);
+    } finally {
+      await db.destroy();
+      sqlite.close();
+    }
+  });
+
+  test("reports compression metadata when a droppable custom section exceeds budget", async () => {
+    const long = "x".repeat(600,);
+    const payload: LlmTemplatePayload = {
+      sections: [
+        { identifier: "", role: "system", content: "core", enabled: true, priority: 0, },
+        { identifier: "", role: "user", content: long, enabled: true, priority: 3, },
+      ],
+    };
+
+    const res = await assembleFromTemplate(makeCtx(50,), payload,);
+    const dropped = res.sections.find((s,) => s.name === "custom:1");
+    expect(dropped?.dropped,).toBe(true,);
+    expect(res.compression,).toEqual({
+      droppedTokens: dropped!.tokens,
+      droppedSections: ["custom:1",],
+      compacted: false,
+      compactedTokens: 0,
+    },);
+  });
+
+  test("reports zero compression metadata when template is under budget", async () => {
+    const res = await assembleFromTemplate(makeCtx(10_000,), {
+      sections: [
+        { identifier: "", role: "system", content: "core", enabled: true, priority: 0, },
+        { identifier: "", role: "user", content: "hello", enabled: true, priority: 1, },
+      ],
+    },);
+
+    expect(res.compression,).toEqual({
+      droppedTokens: 0,
+      droppedSections: [],
+      compacted: false,
+      compactedTokens: 0,
+    },);
+  });
+
+  test("returns injectables report when ctx.injectables is set and omits it when unset", async () => {
+    const payload: LlmTemplatePayload = {
+      sections: [{ identifier: "", role: "system", content: "core", enabled: true, priority: 0, },],
+    };
+
+    const withoutGate = await assembleFromTemplate(makeCtx(10_000,), payload,);
+    expect("injectables" in withoutGate,).toBe(false,);
+
+    const ctx = makeCtx(10_000,);
+    ctx.injectables = createAssemblyGate("player",);
+    const withGate = await assembleFromTemplate(ctx, payload,);
+    expect(withGate.injectables,).toEqual(ctx.injectables.report(),);
   });
 });

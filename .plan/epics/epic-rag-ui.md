@@ -6,8 +6,8 @@
 **Overview:** (see sections below)
 
 
-**Status:** Not Started
-**Status Note:** Not Started
+**Status:** In Progress
+**Status Note:** In progress on dev — S1/S2/S4 landed, remainder open (synthesis §5 D5, 2026-12-20).
 **Priority:** P2 — Medium
 **Effort:** Medium
 **Type:** Feature Epic

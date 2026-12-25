@@ -1,0 +1,209 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+<!-- Worktree grants section (Users tab) — state lives in frontend/alpine/admin-worktree-grants.ts. -->
+<div
+  x-data="adminWorktreeGrants()"
+  x-init="loadPickerUsers()"
+  style="margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--border-default, #e9ecef)"
+  data-testid="wtg-panel"
+>
+  <h3 style="font-size: 14px; font-weight: 600; margin: 0">{{{t("admin.worktreeGrants.title")}}}</h3>
+  <div style="font-size: 12px; color: var(--text-secondary); margin-top: 4px">
+    {{{t("admin.worktreeGrants.help")}}}
+  </div>
+
+  <div style="display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; margin-top: var(--space-3)">
+    <label style="font-size: 12px">
+      {{{t("admin.worktreeGrants.userLabel")}}}
+      <select
+        class="form-input"
+        style="width: auto"
+        x-model="selectedUserId"
+        @change="loadGrants()"
+        data-testid="wtg-user-select"
+      >
+        <option value="">{{{t("admin.worktreeGrants.selectUser")}}}</option>
+        <template x-for="u in pickerUsers" :key="u.id">
+          <option :value="u.id" x-text="u.username"></option>
+        </template>
+      </select>
+    </label>
+    <label style="font-size: 12px">
+      {{{t("common.search")}}}
+      <input
+        class="form-input"
+        type="text"
+        style="width: auto"
+        x-model="pickerSearch"
+        @keyup.enter="searchPickerUsers()"
+        data-testid="wtg-user-search"
+      />
+    </label>
+    <button
+      class="btn btn-secondary btn-xs"
+      :disabled="loadingUsers"
+      @click="searchPickerUsers()"
+      data-testid="wtg-user-search-btn"
+    >
+      {{{t("common.search")}}}
+    </button>
+    <button
+      class="btn btn-secondary btn-xs"
+      :disabled="loadingUsers || pickerPage <= 1"
+      @click="goPickerPage(pickerPage - 1)"
+      data-testid="wtg-user-prev"
+    >
+      {{{t("common.previous")}}}
+    </button>
+    <span style="font-size: 12px" x-text="`${pickerPage} · ${pickerTotal}`" data-testid="wtg-user-page"></span>
+    <button
+      class="btn btn-secondary btn-xs"
+      :disabled="loadingUsers || pickerPage * 100 >= pickerTotal"
+      @click="goPickerPage(pickerPage + 1)"
+      data-testid="wtg-user-next"
+    >
+      {{{t("common.next")}}}
+    </button>
+    <label style="font-size: 12px">
+      {{{t("admin.worktreeGrants.worktreeRef")}}}
+      <input
+        class="form-input"
+        type="text"
+        x-model="worktreeRef"
+        :placeholder="t('admin.worktreeGrants.worktreeRefPlaceholder')"
+        data-testid="wtg-ref-input"
+      />
+    </label>
+    <label style="font-size: 12px">
+      {{{t("admin.worktreeGrants.expiresAt")}}}
+      <input class="form-input" type="datetime-local" x-model="expiresAtInput" data-testid="wtg-expires-input" />
+    </label>
+    <button class="btn btn-primary btn-xs" :disabled="creating" @click="createGrant()" data-testid="wtg-create">
+      <span x-show="!creating">{{{t("admin.worktreeGrants.create")}}}</span>
+      <span x-show="creating">{{{t("admin.worktreeGrants.creating")}}}</span>
+    </button>
+  </div>
+  <div style="font-size: 11px; color: var(--text-secondary); margin-top: var(--space-1)">
+    {{{t("admin.worktreeGrants.expiresAtHelp")}}}
+  </div>
+
+  <div
+    x-show="error !== ''"
+    role="alert"
+    style="padding: var(--space-3); background: #dc354522; border: 1px solid #dc354544; border-radius: 4px; font-size: 12px; color: var(--color-danger, #dc3545); margin-bottom: var(--space-3); margin-top: var(--space-3)"
+    x-text="error"
+    data-testid="wtg-error"
+  >
+  </div>
+  <div
+    x-show="message !== ''"
+    role="status"
+    style="padding: var(--space-3); background: #28a74522; border: 1px solid #28a74544; border-radius: 4px; font-size: 12px; margin-bottom: var(--space-3); margin-top: var(--space-3)"
+    x-text="message"
+    data-testid="wtg-message"
+  >
+  </div>
+
+  <div
+    x-show="loadingGrants"
+    style="font-size: 12px; color: var(--text-secondary); margin-top: var(--space-3)"
+    data-testid="wtg-loading"
+  >
+    {{{t("admin.worktreeGrants.loading")}}}
+  </div>
+  <div
+    x-show="!loadingGrants && selectedUserId !== '' && grants.length === 0"
+    class="empty-state"
+    style="padding: var(--space-6); margin-top: var(--space-3)"
+    data-testid="wtg-empty"
+  >
+    <div class="title">{{{t("admin.worktreeGrants.empty")}}}</div>
+  </div>
+
+  <template x-if="grants.length > 0">
+    <table class="admin-table" style="margin-top: var(--space-3)" data-testid="wtg-table">
+      <thead>
+        <tr>
+          <th>{{{t("admin.worktreeGrants.worktreeRef")}}}</th>
+          <th>{{{t("admin.worktreeGrants.grantedBy")}}}</th>
+          <th>{{{t("admin.worktreeGrants.grantedAt")}}}</th>
+          <th>{{{t("admin.worktreeGrants.expiresAt")}}}</th>
+          <th>{{{t("admin.worktreeGrants.revokedAt")}}}</th>
+          <th>{{{t("admin.worktreeGrants.revokedBy")}}}</th>
+          <th>{{{t("admin.worktreeGrants.status")}}}</th>
+          <th>{{{t("admin.worktreeGrants.actions")}}}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <template x-for="g in grants" :key="g.id">
+          <tr>
+            <td><code x-text="g.worktreeRef"></code></td>
+            <td x-text="g.grantedBy"></td>
+            <td x-text="formatDate(g.grantedAt)"></td>
+            <td x-text="g.expiresAt ? formatDate(g.expiresAt) : '-'"></td>
+            <td x-text="g.revokedAt ? formatDate(g.revokedAt) : '-'"></td>
+            <td x-text="g.revokedBy ?? '-'"></td>
+            <td>
+              <span x-show="grantState(g) === 'active'">{{{t("admin.worktreeGrants.active")}}}</span>
+              <span x-show="grantState(g) === 'revoked'">{{{t("admin.worktreeGrants.revoked")}}}</span>
+              <span x-show="grantState(g) === 'expired'">{{{t("admin.worktreeGrants.expired")}}}</span>
+            </td>
+            <td>
+              <button
+                x-show="grantState(g) === 'active'"
+                class="btn btn-danger btn-xs"
+                @click="beginRevoke(g)"
+                data-testid="wtg-revoke"
+              >
+                {{{t("admin.worktreeGrants.revoke")}}}
+              </button>
+            </td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+  </template>
+
+  <!-- Revoke confirmation modal (repo modal contract: x-show paired with :class open). -->
+  <div
+    class="modal-overlay"
+    x-trap-close="cancelRevoke"
+    x-trap="revokeTarget !== null"
+    x-show="revokeTarget !== null"
+    x-cloak
+    :class="{ open: revokeTarget !== null }"
+    role="dialog"
+    aria-modal="true"
+    @keydown.escape.window="cancelRevoke()"
+    @click.self="cancelRevoke()"
+    data-testid="wtg-revoke-modal"
+  >
+    <div class="modal" style="max-width: 420px">
+      <div class="modal-header">
+        <h3
+          class="modal-title"
+          x-text="revokeTarget ? t('admin.worktreeGrants.revokeTitle', { ref: revokeTarget.worktreeRef }) : ''"
+        >
+        </h3>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 12px; margin: 0">{{{t("admin.worktreeGrants.revokeWarning")}}}</p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary btn-xs" :disabled="revoking" @click="cancelRevoke()">
+          {{{t("admin.worktreeGrants.cancel")}}}
+        </button>
+        <button
+          class="btn btn-danger btn-xs"
+          :disabled="revoking"
+          @click="confirmRevoke()"
+          data-testid="wtg-revoke-confirm"
+        >
+          <span x-show="!revoking">{{{t("admin.worktreeGrants.confirmRevoke")}}}</span>
+          <span x-show="revoking">{{{t("admin.worktreeGrants.revoking")}}}</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

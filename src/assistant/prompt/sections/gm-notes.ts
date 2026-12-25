@@ -72,6 +72,8 @@ export interface ShadowSteeringNote {
   content: string;
   /** Free-form activation trigger, verbatim; null when undeclared. */
   trigger: string | null;
+  /** Existing enum vocab: `hidden` = gm_only, `user_visible` = shared. */
+  visibility: string;
 }
 
 /**
@@ -91,11 +93,12 @@ export interface ShadowSteeringNote {
 export async function fetchUnrevealedShadowNotes(
   db: Kysely<DB>,
   chatId: string,
+  opts?: { visibilities?: readonly ("user_visible" | "hidden")[] },
 ): Promise<ShadowSteeringNote[]> {
   const now = new Date().toISOString();
-  const rows = await db
+  let query = db
     .selectFrom("shadow_notes",)
-    .select(["type", "content", "trigger_condition",],)
+    .select(["type", "content", "trigger_condition", "visibility",],)
     .where("chat_id", "=", chatId,)
     .where("status", "=", "hidden",)
     .where((eb,) =>
@@ -103,15 +106,19 @@ export async function fetchUnrevealedShadowNotes(
         eb("expires_at", "is", null,),
         eb("expires_at", ">", now,),
       ],)
-    )
-    .orderBy("created_at", "asc",)
-    .limit(MAX_SHADOW_NOTES,)
-    .execute();
+    );
+
+  if (opts?.visibilities?.length) {
+    query = query.where("visibility", "in", [...opts.visibilities,],);
+  }
+
+  const rows = await query.orderBy("created_at", "asc",).limit(MAX_SHADOW_NOTES,).execute();
 
   return Array.from(rows, (r,) => ({
     type: r.type,
     content: r.content,
     trigger: r.trigger_condition,
+    visibility: r.visibility ?? "user_visible",
   }),);
 }
 
@@ -160,7 +167,9 @@ export function gmNoteEntries(
       system: "gmNotes-shadow",
       id: `shadow-${i}`,
       content: n.content,
-      visibility: "gm",
+      // user_visible notes are readable by the user on the surface, so they
+      // are player-class for the assembly gate; hidden (gm_only) stays gm.
+      visibility: n.visibility === "user_visible" ? "player" : "gm",
     },);
   }
 
@@ -216,9 +225,14 @@ export const gmNotesSection: SectionBuilder = {
 
     const isGmRole = assistantRole === "gm";
 
+    // Visibility gate (gap 2.1): `hidden` notes are gm_only — fetched only
+    // for GM-role chats; `user_visible` notes are shared — the user already
+    // reads them on the surface, so injecting them leaks nothing.
     const noteResults = await Promise.allSettled([
       fetchActiveWhitenotes(ctx.db, ctx.chat.id,),
-      isGmRole ? fetchUnrevealedShadowNotes(ctx.db, ctx.chat.id,) : Promise.resolve([],),
+      fetchUnrevealedShadowNotes(ctx.db, ctx.chat.id, {
+        visibilities: isGmRole ? undefined : ["user_visible",],
+      },),
     ],);
 
     const whitenotesResult = noteResults[0];

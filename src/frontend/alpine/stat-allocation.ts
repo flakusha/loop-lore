@@ -8,6 +8,7 @@
 //   PUT /api/v1/rpg/stat-allocation/:actorId
 // Pairs with `src/components/character/stat-allocation-panel.html`.
 import { type AbilityName, ALL_ABILITIES, type StatBlock, statCost, } from "../../rpg/stats/types.js";
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
@@ -47,6 +48,7 @@ export interface StatAllocationState {
   statMin: number | null;
   statMax: number | null;
   budget: number | null;
+  requiresStats: number;
   configLoaded: boolean;
   pointBuyCost: Record<number, number>;
   catalog: CatalogTrait[];
@@ -60,6 +62,7 @@ export interface StatAllocationState {
   loadCatalog(worldId: string,): Promise<void>;
   loadStored(actorId: string,): Promise<void>;
   load(): Promise<void>;
+  canAllocate(): boolean;
   budgetRemaining(): number;
   modifier(ability: AbilityName,): number;
   nudge(ability: AbilityName, delta: number,): void;
@@ -78,6 +81,7 @@ export const statAllocation: StatAllocationState = {
   statMin: null,
   statMax: null,
   budget: null,
+  requiresStats: 0,
   configLoaded: false,
   pointBuyCost: {},
   catalog: [],
@@ -95,6 +99,7 @@ export const statAllocation: StatAllocationState = {
     this.saActorId = actorId;
     this.saWorldId = worldId;
     this.stats = defaultStats();
+    this.requiresStats = 0;
     this.selectedTraits = [];
     this.error = "";
     this.message = "";
@@ -109,11 +114,14 @@ export const statAllocation: StatAllocationState = {
       return;
     }
 
-    const config = (await res.json()) as StatConfigRead;
+    const parsed3 = await safeResponseJson(res,) as any;
+    if (parsed3 === null) { throw new Error("Malformed JSON response",); }
+    const config = parsed3 as StatConfigRead;
 
     this.statMin = config.statMin;
     this.statMax = config.statMax;
     this.budget = config.statPointBudget;
+    this.requiresStats = config.requiresStats;
     this.pointBuyCost = { ...config.pointBuyCost, };
     this.configLoaded = true;
     const clamped = { ...this.stats, };
@@ -133,16 +141,20 @@ export const statAllocation: StatAllocationState = {
       return;
     }
 
-    const traits = (await res.json()) as CatalogTrait[];
+    const parsed2 = await safeResponseJson(res,) as any;
+    if (parsed2 === null) { throw new Error("Malformed JSON response",); }
+    const traits = parsed2 as CatalogTrait[];
 
     this.catalog = Array.isArray(traits,) ? traits : [];
   },
 
   async loadStored(actorId: string,) {
-    const res = await apiFetch(`/api/v1/rpg/stat-allocation/${actorId}`, {},);
+    const res = await apiFetch(`/api/v1/rpg/stat-allocation/${actorId}`, { allowNon2xx: true, },);
 
     if (res.ok) {
-      const alloc = (await res.json()) as StatAllocationRead;
+      const parsed = await safeResponseJson(res,) as any;
+      if (parsed === null) { throw new Error("Malformed JSON response",); }
+      const alloc = parsed as StatAllocationRead;
       const clamped = { ...alloc.stats, };
       if (this.statMin !== null && this.statMax !== null) {
         for (const ability of ALL_ABILITIES) {
@@ -180,6 +192,10 @@ export const statAllocation: StatAllocationState = {
     } finally {
       this.loading = false;
     }
+  },
+
+  canAllocate() {
+    return this.requiresStats !== 0;
   },
 
   budgetRemaining() {
@@ -222,6 +238,12 @@ export const statAllocation: StatAllocationState = {
       return;
     }
 
+    if (!this.canAllocate()) {
+      this.error = t("status.allocationStatsNotRequired",);
+
+      return;
+    }
+
     this.saving = true;
     this.error = "";
     this.message = "";
@@ -233,7 +255,7 @@ export const statAllocation: StatAllocationState = {
       },);
 
       if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        const body = (await safeResponseJson(res,)) as { error?: string } | null;
 
         this.error = body?.error ?? t("status.allocationSaveFailed",);
 
@@ -264,6 +286,7 @@ export function statAllocationFactory(actorId: string, worldId: string,): StatAl
   state.statMin = null;
   state.statMax = null;
   state.budget = null;
+  state.requiresStats = 0;
   state.configLoaded = false;
   state.selectedTraits = [];
   state.pointBuyCost = {};
@@ -271,7 +294,6 @@ export function statAllocationFactory(actorId: string, worldId: string,): StatAl
   state.error = "";
   state.message = "";
   state.setBinding(actorId, worldId,);
-  void state.load();
   return state;
 }
 

@@ -12,26 +12,103 @@
  *   PUT /api/plugins/:name/config — validate + persist the config
  */
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
+import { REDACTED_MARKER, } from "../../integrations/secrets";
+import { asError } from "../../utils";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
 import { mergePluginConfig, } from "../../plugins/config-merge";
-import { readStoredPluginConfig, writeStoredPluginConfig, } from "../../plugins/config-store";
+import {
+  preserveStoredWriteOnlyConfig,
+  readStoredPluginConfig,
+  redactSecretConfigValues,
+  writeStoredPluginConfig,
+} from "../../plugins/config-store";
+import { buildConfigForm, } from "../../plugins/manifest-validator";
 import { registry, } from "../../plugins/registry";
 import type { LoadedPlugin, } from "../../plugins/types";
 import { can, } from "../../users/permissions";
 import { forbidden, } from "../../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
+
+/**
+ * Bounded body shape for a plugin config PUT: a plain object with a capped
+ * property count and key/value string lengths. Values may be scalars, arrays
+ * or flat records (mergePluginConfig nests one level).
+ */
+const PluginConfigValue = t.Union([
+  t.String({ maxLength: 4096, }),
+  t.Number(),
+  t.Boolean(),
+  t.Null(),
+  t.Array(t.Unknown(), { maxItems: 64, }),
+  t.Record(t.String({ maxLength: 128, }), t.Unknown(), { maxProperties: 16, }),
+],);
+
+const PluginConfigBody = t.Record(
+  t.String({ maxLength: 128, }),
+  PluginConfigValue,
+  { maxProperties: 64, },
+);
+
+/** Matches secret-looking config key names when a plugin declares no schema. */
+const SECRET_LOOKING_KEY = /secret|token|key|password|pass|credential|api/i;
+
+/**
+ * Redact secret-looking string values for display when the plugin declares no
+ * config schema; the stored values themselves are untouched.
+ * @param config - Stored config override.
+ * @returns A display copy with secret-looking strings replaced by the marker.
+ */
+function redactSecretLookingKeys(
+  config: Record<string, unknown>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(config,)) {
+    out[key] = SECRET_LOOKING_KEY.test(key,) && typeof value === "string" && value.length > 0
+      ? REDACTED_MARKER
+      : value;
+  }
+
+  return out;
+}
+
+/**
+ * Build the override to persist for a schema-less plugin: a submitted display
+ * marker never replaces or clears the stored value (schema-ful plugins get the
+ * equivalent treatment from `preserveStoredWriteOnlyConfig`).
+ * @param submitted - Parsed request body.
+ * @param existing - Currently stored override.
+ * @returns The effective override with markers resolved.
+ */
+function resolveStoredMarkers(
+  submitted: Record<string, unknown>,
+  existing: Record<string, unknown>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(submitted,)) {
+    if (value === REDACTED_MARKER) {
+      if (existing[key] !== undefined) { out[key] = existing[key]; }
+      continue;
+    }
+
+    out[key] = value;
+  }
+
+  return out;
+}
 
 /**
  * Resolve the admin gate and the target plugin for a config request.
  * @param ctx - Elysia context (`userRole` + `params.name`).
  * @returns The loaded plugin, or the error Response to short-circuit with.
  */
-function resolvePlugin(ctx: any,): { plugin: LoadedPlugin } | { error: Response } {
-  if (!can(ctx.userRole, "admin.system",)) {
+function resolvePlugin(ctx: { params: { name: string }; },): { plugin: LoadedPlugin } | { error: Response } {
+  const auth = requestAuth(ctx,);
+  if (!can(auth.userRole, "admin.system",)) {
     return { error: forbidden("Admin access required",), };
   }
 
@@ -53,11 +130,20 @@ export function pluginConfigRoutes({ database, }: { database: Kysely<DB> }, pref
   return new Elysia({ name: "plugin-config", },)
     .get(
       `${prefix}/plugins/:name/config`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const resolved = resolvePlugin(ctx,);
         if ("error" in resolved) { return resolved.error; }
-        const config = await readStoredPluginConfig(database, resolved.plugin.manifest.name,);
-        return jsonResponse({ config, },);
+        const stored = await readStoredPluginConfig(database, resolved.plugin.manifest.name, resolved.plugin.origin,);
+        const schema = resolved.plugin.manifest.configSchema;
+        const config = schema === undefined
+          ? redactSecretLookingKeys(stored,)
+          : redactSecretConfigValues(stored, schema,);
+
+        const form = schema === undefined
+          ? []
+          : buildConfigForm(schema, resolved.plugin.manifest.config ?? {},);
+
+        return jsonResponse({ config, form, },);
       },
       {
         response: {
@@ -74,7 +160,7 @@ export function pluginConfigRoutes({ database, }: { database: Kysely<DB> }, pref
     )
     .put(
       `${prefix}/plugins/:name/config`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const resolved = resolvePlugin(ctx,);
         if ("error" in resolved) { return resolved.error; }
         const { plugin } = resolved;
@@ -82,23 +168,35 @@ export function pluginConfigRoutes({ database, }: { database: Kysely<DB> }, pref
         // `origin` is passed so a row this write has to create lands with the
         // loader's origin default instead of silently disabling a core plugin.
         const origin = plugin.origin;
-        const body = ctx.body;
-
-        if (body === null || typeof body !== "object" || Array.isArray(body,)) {
-          return jsonError({ message: "Plugin config must be a JSON object", status: HttpStatus.BadRequest, },);
+        const schema = plugin.manifest.configSchema;
+        // Body shape (plain object, bounded key count/length) is enforced by
+        // the `PluginConfigBody` schema below; this guard additionally rejects
+        // null/array bodies that Elysia would coerce into objects.
+        const submitted = ctx.body;
+        if (submitted === null || Array.isArray(submitted,) || Object.keys(submitted,).length > 64) {
+          return jsonError({ message: "Plugin config must be a JSON object with at most 64 keys", status: HttpStatus.BadRequest, },);
         }
 
-        const stored = body as Record<string, unknown>;
+        // A PUT replaces the whole override, so keep stored write-only values
+        // the admin left blank (the client never resubmits redaction markers).
+        const stored = schema === undefined
+          ? resolveStoredMarkers(submitted, await readStoredPluginConfig(database, name, origin,),)
+          : preserveStoredWriteOnlyConfig(
+            submitted,
+            await readStoredPluginConfig(database, name, origin,),
+            schema,
+          );
 
         try {
-          // Enforce configSchema.required against defaults + stored before saving.
-          mergePluginConfig(plugin.manifest.config ?? {}, stored, plugin.manifest.configSchema,);
+          // Enforce configSchema.required against defaults + the effective
+          // override, so an omitted but stored secret still satisfies it.
+          mergePluginConfig(plugin.manifest.config ?? {}, stored, schema,);
         } catch (error) {
-          return jsonError({ message: (error as Error).message, status: HttpStatus.BadRequest, },);
+          return jsonError({ message: asError(error).message, status: HttpStatus.BadRequest, },);
         }
 
         try {
-          await writeStoredPluginConfig(database, name, stored, origin,);
+          await writeStoredPluginConfig(database, name, stored, origin, schema,);
         } catch (error) {
           getLogger().error({
             message: "Failed to persist plugin config",
@@ -110,9 +208,14 @@ export function pluginConfigRoutes({ database, }: { database: Kysely<DB> }, pref
         }
 
         getLogger().child({ module: "plugins", },).info("Plugin config updated", { plugin: name, },);
-        return jsonResponse({ config: stored, },);
+        const echoed = schema === undefined
+          ? redactSecretLookingKeys(stored,)
+          : redactSecretConfigValues(stored, schema,);
+
+        return jsonResponse({ config: echoed, },);
       },
       {
+        body: PluginConfigBody,
         response: {
           200: SuccessResponse,
           400: ErrorResponse,

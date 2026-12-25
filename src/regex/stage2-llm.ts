@@ -30,20 +30,20 @@ import { callLlm, } from "../generation/auto-gen/call-llm";
 import { createDefaultDeps, } from "../generation/auto-gen/deps";
 import type { GenerationMessage, } from "../generation/gen-types-options";
 import { resolveProvider, } from "../generation/providers/registry";
-import { createLogger, getLogger, } from "../logger";
+import { getChildLogger, type Logger, } from "../logger";
 import { safeJsonParse, safeJsonStringify, } from "../utils";
 import type { Action, ParseContext, Stage2LLMFn, TargetRef, Verb, } from "./action-parser";
 import { VERB_VALUES, } from "./action-parser";
 
-// Lazy logger init — module body must not throw when the global logger
-// has not been initialized yet (e.g. direct module import in tests).
-try {
-  getLogger();
-} catch {
-  createLogger({ level: "error", },);
+/**
+ * The module logger (null before logger init). The child is memoized per
+ * module name and shares the root's queue and transports, so every call
+ * writes into the root's file (JSONL) and DB transports.
+ * @returns the child logger, or null when no root logger exists yet
+ */
+function log(): Logger | null {
+  return getChildLogger("regex/stage2-llm",);
 }
-
-const log = getLogger().child({ module: "regex/stage2-llm", },);
 
 /** Chat id handed to `callLlm` — parsing is not chat-scoped. */
 const NO_CHAT = "__none__";
@@ -105,7 +105,7 @@ export function createStage2Parser(opts: Stage2ParserOptions,): Stage2LLMFn {
     try {
       raw = await generate({ messages, },);
     } catch (error) {
-      log.warn("stage2: generation failed — treating input as unparsed", {
+      log()?.warn("stage2: generation failed — treating input as unparsed", {
         error: error instanceof Error ? error.message : String(error,),
       },);
 
@@ -114,7 +114,7 @@ export function createStage2Parser(opts: Stage2ParserOptions,): Stage2LLMFn {
 
     const action = validateStage2Output(raw, ctx,);
     if (action === null) {
-      log.warn("stage2: model output violated the action schema — rejected", {
+      log()?.warn("stage2: model output violated the action schema — rejected", {
         contentLength: raw.length,
       },);
     }

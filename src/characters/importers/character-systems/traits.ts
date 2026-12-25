@@ -109,7 +109,14 @@ export async function importTraits(
   if (!data) { return; }
   const traitsService = TraitsService(db,);
 
-  for (const trait of data.permanent) {
+  // Parsed JSON is untrusted: a non-array section must not abort the import
+  // (TS casts make it look like an array).
+  const permanentTraits = Array.isArray(data.permanent,) ? data.permanent : [];
+  if (data.permanent != null && !Array.isArray(data.permanent,)) {
+    result.errors.push("Skipped malformed permanent traits: expected a list.",);
+  }
+
+  for (const trait of permanentTraits) {
     try {
       const existing = await traitsService.getPermanentTrait(actorId, trait.name as string,);
       if (existing) {
@@ -132,10 +139,22 @@ export async function importTraits(
     }
   }
 
-  await importLocationTraits(traitsService, actorId, data.location ?? [], result,);
+  // Parsed JSON is untrusted: a non-array section must not abort the import
+  // (TS casts make it look like an array).
+  const locationTraits = Array.isArray(data.location,) ? data.location : [];
+  if (data.location != null && !Array.isArray(data.location,)) {
+    result.errors.push("Skipped malformed location traits: expected a list.",);
+  }
+
+  await importLocationTraits(traitsService, actorId, locationTraits, result,);
 
   if (worldId) {
-    for (const trait of data.world) {
+    const worldTraits = Array.isArray(data.world,) ? data.world : [];
+    if (data.world != null && !Array.isArray(data.world,)) {
+      result.errors.push("Skipped malformed world traits: expected a list.",);
+    }
+
+    for (const trait of worldTraits) {
       try {
         const existing = await traitsService.getWorldTrait(actorId, worldId, trait.name as string,);
         if (existing) {

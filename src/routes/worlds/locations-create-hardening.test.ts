@@ -32,10 +32,10 @@ type TestDb = Awaited<ReturnType<typeof createTestDb>>;
  * @param userId
  * @param userRole
  */
-function appWithAuth(db: Kysely<DB>, userId: string | null, userRole: string | null,): Elysia {
+function appWithAuth(db: Kysely<DB>, userId: string | null, userRole: string | null,) {
   return new Elysia({ name: "test-worlds-locations-harden", },)
     .derive(() => ({ userId, userRole, }))
-    .use(locationRoutes({ database: db, config: {} as Config, } as HandleOpts,),) as unknown as Elysia;
+    .use(locationRoutes({ database: db, config: {} as Config, } as HandleOpts,),);
 }
 
 describe("location write-path hardening", () => {
@@ -198,5 +198,17 @@ describe("location write-path hardening", () => {
     expect(err?.status,).toBe(400,);
     const body = (await err?.json()) as { error?: string };
     expect(body.error ?? "",).toContain("itself",);
+  });
+
+  test("fractional/negative page params are clamped instead of 500ing", async () => {
+    const app = appWithAuth(db, ownerId, "solo",);
+    const res = await app.handle(
+      new Request(`http://localhost/api/worlds/${worldId}/locations?page=2.5&pageSize=-5`,),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as { pagination: { page: number; pageSize: number } };
+    expect(body.pagination.page,).toBe(2,);
+    expect(body.pagination.pageSize,).toBe(1,);
   });
 });

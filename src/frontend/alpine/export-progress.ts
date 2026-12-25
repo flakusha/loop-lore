@@ -8,6 +8,7 @@
 //   GET  /api/v1/export/status/:jobId (polled snapshot)
 //   GET  /api/v1/export/download/:jobId (final download)
 // Pairs with `src/components/export/export-progress-panel.html`.
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { safeJsonParse, } from "./json";
@@ -146,6 +147,9 @@ export const exportProgress: ExportProgressState = {
   },
 
   applySnapshot(snapshot: JobStatusSnapshot,) {
+    // Drop snapshots for a job this panel no longer tracks (a stale
+    // in-flight poll resolving after reset/startExport started a new job).
+    if (this.jobId && snapshot.id !== this.jobId) { return this.isTerminal(); }
     this.jobId = snapshot.id;
     this.status = snapshot.status;
     this.progress = snapshot.progress;
@@ -232,15 +236,24 @@ export const exportProgress: ExportProgressState = {
     this.stopTracking();
     if (!this.jobId) { return; }
     const tick = async () => {
-      if (!this.jobId || this.isTerminal()) {
+      // Capture the job at request start: a newer export can begin while the
+      // response is in flight (same guard idiom as chat-branches.ts).
+      const jobId = this.jobId;
+      if (!jobId || this.isTerminal()) {
         this.stopTracking();
         return;
       }
 
       try {
-        const res = await apiFetch(`/api/v1/export/status/${this.jobId}`, {},);
+        const res = await apiFetch(`/api/v1/export/status/${jobId}`, {},);
         if (!res.ok) { return; }
-        const snapshot = (await res.json()) as JobStatusSnapshot;
+        // A new export may have started while this poll was in flight;
+        // drop the stale response so it cannot overwrite the new job.
+        if (this.jobId !== jobId) { return; }
+        const snapshot = (await safeResponseJson(res,)) as JobStatusSnapshot;
+        if (snapshot === null) { throw new Error("Malformed JSON response",); }
+        // Stale-response guard: B started while A's status was in flight.
+        if (this.jobId !== jobId) { return; }
         const terminal = this.applySnapshot(snapshot,);
         if (terminal) { this.stopTracking(); }
       } catch (error) {
@@ -248,9 +261,9 @@ export const exportProgress: ExportProgressState = {
       }
     };
 
-    void tick();
+    void tick().catch(() => undefined);
     this._pollTimer = setInterval(() => {
-      void tick();
+      void tick().catch(() => undefined);
     }, POLL_INTERVAL_MS,);
   },
 

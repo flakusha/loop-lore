@@ -22,16 +22,16 @@ import { t, } from "elysia";
  * outright. Omitted seed and strategy = a fresh random base seed.
  */
 export const RegenerateEmotionAvatarsBody = t.Object({
-  emotions: t.Optional(t.Array(t.String(),),),
-  seedStrategy: t.Optional(t.String(),),
+  emotions: t.Optional(t.Array(t.String({ maxLength: 64, },), { maxItems: 64, },),),
+  seedStrategy: t.Optional(t.String({ maxLength: 32, },),),
   /** Explicit base seed for the batch; each emotion slot adds its stable ordinal. */
   seed: t.Optional(t.Integer(),),
   replace: t.Union([t.Literal("slot",), t.Literal("append",),],),
   /** Base avatar to derive variants from; omitted = the actor's primary avatar. */
-  baseAvatarId: t.Optional(t.String({ minLength: 1, },),),
+  baseAvatarId: t.Optional(t.String({ minLength: 1, maxLength: 36, },),),
 },);
 
 /** Params for actor-scoped emotion-avatar routes. */
 export const EmotionAvatarActorParams = t.Object({
-  actorId: t.String({ minLength: 1, },),
+  actorId: t.String({ minLength: 1, maxLength: 36, },),
 },);

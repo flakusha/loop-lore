@@ -33,7 +33,7 @@ export function characterAvatarsConfigPlugin(
   const { database, } = opts;
 
   return new Elysia({ name: "character-avatars-config", },)
-    .get(`${prefix}/actors/:actorId/avatars/config`, async (ctx: any,) => {
+    .get(`${prefix}/actors/:actorId/avatars/config`, async (ctx,) => {
       const userId = await requireActorAccess(ctx, database,);
       if (userId instanceof Response) { return userId; }
 
@@ -53,6 +53,7 @@ export function characterAvatarsConfigPlugin(
         200: t.Any(),
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Get avatar config",
@@ -60,7 +61,7 @@ export function characterAvatarsConfigPlugin(
         tags: ["Character Avatars",],
       },
     },)
-    .put(`${prefix}/actors/:actorId/avatars/config`, async (ctx: any,) => {
+    .put(`${prefix}/actors/:actorId/avatars/config`, async (ctx,) => {
       const userId = await requireActorAccess(ctx, database,);
       if (userId instanceof Response) { return userId; }
 
@@ -79,6 +80,7 @@ export function characterAvatarsConfigPlugin(
         201: t.Object({ id: t.String(), },),
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Update avatar config",

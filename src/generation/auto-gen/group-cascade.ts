@@ -11,6 +11,7 @@ import { selectNextGroupActor, } from "../../group-chat/turn-selector";
 import { getLogger, } from "../../logger";
 import type { Logger, } from "../../logger/types";
 import { isTelemetryEnabled, record as recordTelemetryEvent, } from "../../telemetry/service";
+import { asError, } from "../../utils";
 import { isGenerationHeld, } from "../global-hold";
 import { storyStateIsPaused, watchChatPause, } from "./cascade-pause-watcher";
 import { createDefaultDeps, type GenDeps, } from "./deps";
@@ -274,7 +275,7 @@ export async function triggerGroupCascade(opts: GroupCascadeOpts,): Promise<void
       abortSignal: pause.controller.signal,
     },);
   } catch (error) {
-    log.error("Cascade generation failed", error as Error, { chatId, depth: depth + 1, },);
+    log.error("Cascade generation failed", asError(error,), { chatId, depth: depth + 1, },);
   } finally {
     pause.stop();
   }

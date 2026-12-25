@@ -10,7 +10,7 @@ import {
   type RollModifier,
 } from "../../battle";
 import { SuccessResponse, } from "../../validation/schemas";
-import { jsonError, jsonResponse, } from "../http-utils";
+import { internalError, jsonResponse, } from "../http-utils";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
 
@@ -23,7 +23,7 @@ export function resolutionRoutes(_opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "battle-resolution", },)
     .post(
       `${prefix}/battle/resolution/damage`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             baseDamage: string;
@@ -35,8 +35,7 @@ export function resolutionRoutes(_opts: HandlerOpts, prefix = "/api",) {
           const result = calculateDamage(body.baseDamage, body.modifiers, body.isCritical, body.damageType,);
           return jsonResponse(result,);
         } catch (error) {
-          log().error("Failed to calculate damage", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to calculate damage", error,);
         }
       },
       {
@@ -50,7 +49,7 @@ export function resolutionRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/resolution/attack`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             attackBonus: number;
@@ -65,8 +64,7 @@ export function resolutionRoutes(_opts: HandlerOpts, prefix = "/api",) {
           const result = makeAttackRoll(body.attackBonus, body.targetAC, mods,);
           return jsonResponse(result,);
         } catch (error) {
-          log().error("Failed to calculate attack roll", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to calculate attack roll", error,);
         }
       },
       {
@@ -80,7 +78,7 @@ export function resolutionRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/resolution/defense`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             defenseBonus: number;
@@ -96,8 +94,7 @@ export function resolutionRoutes(_opts: HandlerOpts, prefix = "/api",) {
           const result = makeSavingThrow(body.defenseBonus, dc, mods,);
           return jsonResponse(result,);
         } catch (error) {
-          log().error("Failed to calculate defense roll", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to calculate defense roll", error,);
         }
       },
       {
@@ -111,7 +108,7 @@ export function resolutionRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/resolution/round`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             combatants: {
@@ -142,8 +139,7 @@ export function resolutionRoutes(_opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse({ round: 1, actions, summary: `Processed ${actions.length} actions`, },);
         } catch (error) {
-          log().error("Failed to process combat round", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to process combat round", error,);
         }
       },
       {

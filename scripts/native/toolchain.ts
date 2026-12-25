@@ -29,8 +29,8 @@
  * 2. `rustup` - the PATH rustc is the rustup proxy: `rustup target add`.
  * 3. `provisioned` - provision.ts downloads the version-matched official
  *    rust-std component from static.rust-lang.org, sha256-verifies it, and
- *    installs it with its OWN install.sh into a repo-local prefix under
- *    `.tmp/`. The prefix references the host install by symlink (host rustlib
+ *    installs it with its OWN install.sh into a prefix under the shared
+ *    build scratch (`BUILD_SCRATCH_ROOT`). The prefix references the host install by symlink (host rustlib
  *    + bin), and cargo is pointed at it via a one-line RUSTC wrapper adding
  *    `--sysroot` - the same mechanism rustup uses. No sudo, no copying.
  *
@@ -218,6 +218,23 @@ function rustupManages(path: string,): boolean {
   return resolved.status === 0 && resolved.stdout.trim() === path;
 }
 
+/** The fix every provisioning failure must name, including the Windows skip. */
+const WASM_STD_INSTALL_HINT = `Fix: rustup target add ${WASM_TARGET}, or point RUSTC at a toolchain that ships it.`;
+
+/**
+ * Windows cannot run `provisionWasmStd`: it spawns `sh`, makes directory
+ * symlinks and writes a `#!/bin/sh` wrapper. Pure decision so the rule is
+ * testable without mocking the host platform.
+ * @param platform platform to decide for
+ * @returns actionable blocker on Windows, null where provisioning can run
+ */
+export function windowsProvisioningBlocker(
+  platform: NodeJS.Platform = process.platform,
+): string | null {
+  if (platform !== "win32") { return null; }
+  return `cannot provision ${WASM_TARGET} std on Windows: provisioning needs POSIX sh, directory symlinks and a #!/bin/sh wrapper. ${WASM_STD_INSTALL_HINT}`;
+}
+
 /**
  * Resolve a wasm-capable toolchain, provisioning one when necessary.
  *
@@ -279,6 +296,15 @@ export function ensureWasmToolchain(
     }
   }
 
+  const windowsBlocker = windowsProvisioningBlocker();
+  if (windowsBlocker) {
+    if (options.optional) {
+      log?.(`[toolchain] ${windowsBlocker}`,);
+      return null;
+    }
+
+    throw new Error(`[toolchain] ${windowsBlocker}`,);
+  }
   try {
     const wrapper = provisionWasmStd(preferred, log,);
     log?.(`[toolchain] overlay ready: ${wrapper}`,);
@@ -286,8 +312,7 @@ export function ensureWasmToolchain(
   } catch (error: unknown) {
     const detail = error instanceof Error ? error.message : String(error,);
     const message = `cannot provision ${WASM_TARGET} std for ${preferred.path} ` +
-      `(${preferred.version}, ${preferred.host}): ${detail}. ` +
-      "Fix: rustup target add wasm32-unknown-unknown, or point RUSTC at a toolchain that ships it.";
+      `(${preferred.version}, ${preferred.host}): ${detail}. ${WASM_STD_INSTALL_HINT}`;
 
     if (options.optional) {
       log?.(`[toolchain] ${message}`,);

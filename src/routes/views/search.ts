@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 import { type Kysely, sql, } from "kysely";
-import { ActorType, AssetType, } from "../../db/enums";
+import { ActorType, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
-import { can, } from "../../users/permissions";
-import { escapeLike, } from "../message-search/helpers";
+import { escapeLike, } from "../../search/query";
 import { type ViewsViewer, visibleCharactersTo, visibleWorldsTo, } from "./access";
-import { applyGalleryAssetFilters, galleryMediaContext, GRID_PAGE_SIZE, inheritedHiddenAssetIds, } from "./gallery";
-import { renderGalleryCards, renderGalleryEmptyState, } from "./gallery-cards";
+import { buildGalleryNextPageUrl, loadGalleryPage, } from "./gallery";
+import {
+  renderGalleryCards,
+  renderGalleryEmptyState,
+  renderGalleryFacetsOob,
+  renderGalleryLoadMore,
+} from "./gallery-cards";
 import { escapeHtml, htmlResponse, } from "./layout";
 import { buildGallerySearchViewModel, type GallerySearchViewModel, } from "./view-models/gallery-grid";
 import { loadWorldListCards, renderWorldCard, } from "./worlds-list";
@@ -26,50 +30,8 @@ export async function loadGallerySearchViewModel(
     actorRole?: string | null;
   },
 ): Promise<GallerySearchViewModel> {
-  const query = params.get("q",)?.toLowerCase().trim() ?? "";
-  const type = params.get("type",) ?? "all";
-  const sort = params.get("sort",) ?? "name";
-  const entityType = params.get("entityType",) ?? null;
-  const entityId = params.get("entityId",) ?? null;
-  const tag = params.get("tag",) ?? null;
-  const page = Math.max(Number(params.get("page",) ?? "1",) || 1, 1,);
-  const isAdmin = can(actorRole ?? null, "admin.character",);
-
-  let qb = database
-    .selectFrom("assets",)
-    .selectAll("assets",);
-
-  // Same visibility + linked-entity + tag filters as the authenticated
-  // gallery grid, so the two views cannot drift apart.
-  qb = applyGalleryAssetFilters(qb, { actorId, isAdmin, entityType, entityId, tag, },);
-
-  if (query) {
-    qb = qb.where("filename", "like", `%${query}%`,);
-  }
-
-  if (type !== "all" && Object.values(AssetType,).includes(type as AssetType,)) {
-    qb = qb.where("asset_type", "=", type as AssetType,);
-  }
-
-  if (sort === "newest") { qb = qb.orderBy("created_at", "desc",); }
-  else if (sort === "oldest") { qb = qb.orderBy("created_at", "asc",); }
-  else { qb = qb.orderBy("filename", "asc",); }
-
-  const assets = await qb.limit(GRID_PAGE_SIZE,).offset((page - 1) * GRID_PAGE_SIZE,).execute();
-
-  // G6 visibility inheritance — hide private-owner's character assets from non-owners
-  const ids = Array.from(assets, (a,) => a.id,);
-  const hidden = await inheritedHiddenAssetIds(database, ids, actorId ?? null, actorRole ?? null,);
-
-  const visible: (typeof assets)[number][] = [];
-  for (const asset of assets) {
-    if (!hidden.has(asset.id,)) {
-      visible.push(asset,);
-    }
-  }
-
-  const { tagMap, nsfwIds, } = await galleryMediaContext(database, visible, actorId ?? null,);
-  return buildGallerySearchViewModel({ rows: visible, tagMap, nsfwIds, page, pageSize: GRID_PAGE_SIZE, },);
+  const data = await loadGalleryPage({ database, params, actorId, actorRole, },);
+  return buildGallerySearchViewModel(data,);
 }
 
 /**
@@ -86,11 +48,17 @@ async function serveGallerySearch(
   actorRole?: string | null,
 ): Promise<Response> {
   const viewModel = await loadGallerySearchViewModel({ database, params, actorId, actorRole, },);
-  if (viewModel.assets.length === 0) {
-    return htmlResponse(renderGalleryEmptyState("search",),);
-  }
+  const append = params.get("append",) === "1";
+  const body = viewModel.assets.length === 0
+    ? (append ? "" : renderGalleryEmptyState("search",))
+    : renderGalleryCards(viewModel, {
+      action: params.get("select",) === "1" ? "pick" : "preview",
+    },);
 
-  return htmlResponse(renderGalleryCards(viewModel,),);
+  const nextPageUrl = buildGalleryNextPageUrl("/dynamic/gallery/search", params, viewModel.page + 1,);
+  return htmlResponse(
+    `${body}${renderGalleryLoadMore(viewModel, nextPageUrl, { append, },)}${renderGalleryFacetsOob(viewModel.facets,)}`,
+  );
 }
 
 /**
@@ -114,7 +82,7 @@ async function serveCharactersSearch(
     .where(visibleCharactersTo(viewer,),);
 
   if (query) {
-    qb = qb.where("display_name", "like", `%${query}%`,);
+    qb = qb.where(sql<boolean>`display_name like ${`%${escapeLike(query,)}%`} escape '\\'`,);
   }
 
   if (sort === "newest") { qb = qb.orderBy("created_at", "desc",); }
@@ -155,6 +123,7 @@ async function serveCharactersSearch(
  * @param params
  * @param userId
  * @param userRole
+ * @param translate request translator for localized card labels
  * @returns the worlds visible to this user matching the query, as HTML
  */
 async function serveWorldsSearch(
@@ -162,6 +131,7 @@ async function serveWorldsSearch(
   params: URLSearchParams,
   userId: string | null,
   userRole: string | null,
+  translate?: (key: string,) => string,
 ): Promise<Response> {
   const query = params.get("q",)?.toLowerCase().trim() ?? "";
   const sort = params.get("sort",) ?? "name";
@@ -200,7 +170,7 @@ async function serveWorldsSearch(
   // the age. The search path used to render a bare card with a hardcoded
   // "0 chats" tag that was never a real count.
   const items = (await loadWorldListCards(database, worlds,))
-    .map((card,) => renderWorldCard(card, Date.now(),))
+    .map((card,) => renderWorldCard(card, Date.now(), translate,))
     .join("",);
 
   return htmlResponse(items,);

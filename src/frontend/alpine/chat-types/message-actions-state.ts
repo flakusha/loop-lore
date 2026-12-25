@@ -12,13 +12,26 @@ export interface GalleryAsset {
 }
 
 /**
+ * Pending Improve preview-confirm candidate: the message and chat it was
+ * generated for plus the original and proposed content shown in the modal.
+ */
+export interface ImprovePreview {
+  messageId: string;
+  chatId: string;
+  before: string;
+  after: string;
+}
+
+/**
  * Message action-row slice of chat state (merge into ChatState on
  * registration) — per-message improve + attach picker
  * (TASK-chat-feature-component-buttons).
  */
 export interface MessageActionsState {
-  /** Message id currently running an improve request (button disable guard). */
+  /** Message id currently running an improve request or PATCH (button disable guard). */
   _improvingMessageId: string | null;
+  /** Pending Improve preview; null when no preview-confirm is open. */
+  _improvePreview: ImprovePreview | null;
   /** Message id whose attach picker is open; null when closed. */
   _assetPickerFor: string | null;
   /** Gallery rows loaded for the open picker, filtered by registered kinds. */
@@ -32,6 +45,14 @@ export interface MessageActionsState {
    * @param messageId - Target message id
    */
   improveMessage(messageId: string,): Promise<void>;
+  /**
+   * Apply the previewed Improve result: PATCH the message, then splice it in
+   * place. A stale preview (message gone or edited, chat switched) closes
+   * without PATCHing.
+   */
+  acceptImprovePreview(): Promise<void>;
+  /** Discard the previewed Improve result; the message stays untouched. */
+  rejectImprovePreview(): void;
   /**
    * Open the attach picker for one message and load the chat gallery.
    * @param messageId - Message the picker will attach to

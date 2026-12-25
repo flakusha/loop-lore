@@ -13,20 +13,18 @@
  * scoped to chats the caller may access (IDOR write).
  */
 import type { Kysely, } from "kysely";
-import { createAsset, linkAsset, } from "../assets/service";
-import { checkChatAccess, } from "../chat/service";
 import { loadConfig, } from "../config/load";
-import { getDatabase, } from "../db/index";
+import { AssetType, } from "../db/enums";
 import type { DB, } from "../db/schema";
-import { forbiddenResponse, } from "../routes/http-utils";
-import { uid, } from "../utils";
+import { validateAudioGenNumericBody, } from "./audio-gen-body";
+import { beginAudioRoute, persistGeneratedAudio, } from "./audio-route-shared";
 import { generateAudio, registerAudioProviders, resolveAudioProvider, } from "./audio/engine";
+import { type AudioVoice, listAudioProviders, } from "./audio/types";
+import { refuseIfStorageFull, } from "./route-guards";
+import { resolveWorkflowForUseCase, } from "./workflow-selection";
 
 /** Max prompt length accepted per request. */
 const MAX_PROMPT = 2_000;
-
-/** Max track length accepted per request. */
-const MAX_SECONDS = 300;
 
 /** Default track length when the caller does not ask for one. */
 const DEFAULT_SECONDS = 30;
@@ -40,10 +38,39 @@ interface AudioGenBody {
   seed?: number;
   /** Audio provider id (default: first configured ComfyUI, else local). */
   provider?: string;
+  /** Generation sub-type; `tts` makes the route prefer a TTS provider. */
+  subtype?: "tts" | "sfx" | "music";
+  /** Explicit workflow id; overrides the user's stored selection and config defaults. */
+  workflow?: string;
   /** Chat the track belongs to; linkage requires access. */
   chatId?: string;
   /** Message the track belongs to; linkage requires access. */
   messageId?: string;
+  /** Optional voice direction; `speaker` selects the provider voice id. */
+  voice?: AudioVoice;
+}
+
+/** Max characters per voice direction field. */
+const MAX_VOICE_CHARS = 120;
+
+/**
+ * Narrow the optional voice block.
+ * @param raw - the request voice field
+ * @returns undefined when absent/empty, the trimmed fields when valid, null when malformed
+ */
+function parseVoice(raw: AudioGenBody["voice"],): AudioVoice | undefined | null {
+  if (raw === undefined) { return undefined; }
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw,)) { return null; }
+  const voice: AudioVoice = {};
+  for (const key of ["speaker", "emotion", "tone", "pace",] as const) {
+    const value = raw[key];
+    if (value === undefined) { continue; }
+    if (typeof value !== "string" || value.length > MAX_VOICE_CHARS) { return null; }
+    const trimmed = value.trim();
+    if (trimmed) { voice[key] = trimmed; }
+  }
+
+  return Object.keys(voice,).length > 0 ? voice : undefined;
 }
 
 /**
@@ -60,27 +87,16 @@ export async function handleAudioGeneration(
   userId?: string,
   userRole?: string | null,
 ): Promise<Response> {
-  if (!userId) {
-    return Response.json({ error: "Authentication required", status: 401, }, { status: 401, },);
-  }
+  const ctx = await beginAudioRoute<AudioGenBody>(body, database, userId, userRole,);
+  if (ctx instanceof Response) { return ctx; }
+  const { req, db, discard, } = ctx;
 
-  const req = body as AudioGenBody;
-  const db = database ?? getDatabase();
-
-  let resolvedChatId = req.chatId;
-  if (req.messageId) {
-    const msg = await db.selectFrom("messages",).select("chat_id",).where("id", "=", req.messageId,).executeTakeFirst();
-    if (!msg) { return Response.json({ error: "Message not found", status: 404, }, { status: 404, },); }
-    if (resolvedChatId && msg.chat_id !== resolvedChatId) {
-      return Response.json({ error: "Message does not belong to chat", status: 400, }, { status: 400, },);
-    }
-
-    resolvedChatId = resolvedChatId ?? msg.chat_id;
-  }
-
-  if (resolvedChatId) {
-    const access = await checkChatAccess(db, resolvedChatId, userId, userRole,);
-    if (!access.ok) { return forbiddenResponse(); }
+  const bodyCheck = validateAudioGenNumericBody(body,);
+  if (!bodyCheck.ok) {
+    return Response.json(
+      { error: `Invalid request field(s): ${bodyCheck.fields.join(", ",)}`, status: 400, },
+      { status: 400, },
+    );
   }
 
   const prompt = typeof req.prompt === "string" ? req.prompt.trim() : "";
@@ -91,19 +107,38 @@ export async function handleAudioGeneration(
     );
   }
 
-  const seconds = req.seconds ?? DEFAULT_SECONDS;
-  if (!Number.isFinite(seconds,) || seconds < 1 || seconds > MAX_SECONDS) {
+  const voice = parseVoice(req.voice,);
+  if (voice === null) {
     return Response.json(
-      { error: `seconds must be 1..${MAX_SECONDS}`, status: 400, },
+      { error: `voice fields must be strings of at most ${MAX_VOICE_CHARS} characters`, status: 400, },
       { status: 400, },
     );
   }
+
+  const seconds = req.seconds ?? DEFAULT_SECONDS;
 
   const config = loadConfig();
   // Idempotent: registers "local" plus any configured ComfyUI provider.
   registerAudioProviders(config,);
 
-  const resolved = resolveAudioProvider({ provider: req.provider, },);
+  // Pre-provider quota gate: pay nothing for a track this instance cannot
+  // store. Off by default (no budget row -> one query, no effect).
+  const quotaRefusal = await refuseIfStorageFull({
+    database: db,
+    uploadDir: config.assets.uploadDir,
+    estimatedBytes: Math.ceil(seconds * 32_000 * 2,) + 44,
+    assetType: AssetType.Audio,
+  },);
+
+  if (quotaRefusal) { return quotaRefusal; }
+
+  // A voice request or explicit tts subtype: without a provider, prefer a
+  // registered TTS provider over the ambient/music order (ComfyUI → local).
+  const wantsTts = voice !== undefined || req.subtype === "tts";
+  const provider = req.provider ??
+    (wantsTts ? listAudioProviders().find((id,) => id.startsWith("tts:",)) : undefined);
+
+  const resolved = resolveAudioProvider({ provider, },);
   if (!resolved.ok) {
     return Response.json({ error: resolved.error, status: resolved.status, }, { status: resolved.status, },);
   }
@@ -121,14 +156,35 @@ export async function handleAudioGeneration(
     );
   }
 
-  const outcome = await generateAudio({
-    request: {
-      prompt,
-      seconds: Math.round(seconds,),
-      seed: typeof req.seed === "number" && Number.isFinite(req.seed,) ? req.seed : undefined,
-    },
-    provider: req.provider,
-  },);
+  // ComfyUI provider ids are `comfyui:<workflow from config>`, so the suffix is
+  // the configured workflow to fall back to when the user has no selection.
+  const configuredWorkflow = resolved.provider.id.startsWith("comfyui:",)
+    ? resolved.provider.id.slice("comfyui:".length,)
+    : undefined;
+
+  const bodyWorkflow = typeof req.workflow === "string" && req.workflow.trim()
+    ? req.workflow.trim()
+    : undefined;
+
+  let workflow = bodyWorkflow;
+  if (!workflow) {
+    workflow = await resolveWorkflowForUseCase({
+      database: db,
+      userId: ctx.userId,
+      useCase: "audio.generate",
+      fallback: configuredWorkflow,
+    },) ?? configuredWorkflow;
+  }
+
+  const request = {
+    prompt,
+    seconds: Math.round(seconds,),
+    seed: req.seed,
+    workflow,
+    ...(voice ? { voice, } : {}),
+  };
+
+  const outcome = await generateAudio({ request, provider, },);
 
   if (!outcome.ok) {
     return Response.json(
@@ -137,47 +193,18 @@ export async function handleAudioGeneration(
     );
   }
 
-  const assetId = uid();
-  const filename = `audio-${assetId.slice(0, 8,)}.wav`;
-  const { asset, } = await createAsset({
-    database: db,
-    input: {
-      ownerId: userId,
-      filename,
-      mimeType: outcome.mimeType,
-      assetType: "audio",
-      sizeBytes: outcome.buffer.length,
-      buffer: outcome.buffer,
-      altText: `Generated audio: ${prompt}`,
-      dedupe: false,
-    },
+  return persistGeneratedAudio({
+    db,
+    userId: ctx.userId,
     uploadDir: config.assets.uploadDir,
-  },);
-
-  if (req.messageId) {
-    await linkAsset({
-      database: db,
-      assetId: asset.id,
-      link: { entityType: "message", entityId: req.messageId, label: "audio", },
-    },);
-  }
-
-  if (resolvedChatId) {
-    await linkAsset({
-      database: db,
-      assetId: asset.id,
-      link: { entityType: "chat", entityId: resolvedChatId, label: "audio", },
-    },);
-  }
-
-  return Response.json({
-    data: {
-      id: asset.id,
-      url: `/api/v1/assets/${asset.id}/raw`,
-      filename: asset.filename,
-      mimeType: asset.mime_type,
-      seconds: Math.round(seconds,),
-      provider: resolved.provider.id,
-    },
+    filenamePrefix: "audio",
+    mimeType: outcome.mimeType,
+    buffer: outcome.buffer,
+    altText: `Generated audio: ${prompt}`,
+    label: "audio",
+    messageId: req.messageId,
+    resolvedChatId: ctx.resolvedChatId,
+    discard,
+    extra: { seconds: Math.round(seconds,), provider: resolved.provider.id, },
   },);
 }

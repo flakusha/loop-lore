@@ -56,6 +56,7 @@ export const CORE_CHARACTER_FIELDS = [
   "llmAssistEnabled",
   "avatarAssetId",
   "settings",
+  "actorPin",
 ] as const;
 
 /**
@@ -89,6 +90,7 @@ export const WORLD_OVERLAY_FIELDS = [
   "name",
   "description",
   "lore",
+  "systemPrompt",
   "locationCount",
   "kind",
   "visibility",

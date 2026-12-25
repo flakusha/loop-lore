@@ -1,6 +1,11 @@
 <!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
 <!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
 
+<!--
+  FE-010: header actions use text glyphs (like the emoji toggles below),
+  not {{icon:*}} Tabler SVGs — @tabler/icons is not a dependency, so
+  copy-icons skips every icon and those buttons rendered empty.
+-->
 <header id="header-slot" class="main-header" data-testid="chat-header">
   <button
     class="hamburger"
@@ -18,8 +23,8 @@
     -->
     <button
       class="btn-icon"
-      title="Open in the experimental egui frontend"
-      aria-label="Open in the experimental egui frontend"
+      title='{{{t("chat.openInEgui")}}}'
+      aria-label='{{{t("chat.openInEgui")}}}'
       data-testid="open-in-egui"
     >
       &#128187;
@@ -31,92 +36,22 @@
       @click="$store.ui.showChatList = !$store.ui.showChatList"
       data-testid="toggle-chat-list"
     >
-      {{icon:messages}}
-    </button>
-    <button
-      class="btn-icon"
-      x-bind:title="t('gallery.toggleGallery')"
-      x-bind:aria-label="t('gallery.toggleGallery')"
-      @click="$store.ui.showGallery = !$store.ui.showGallery"
-      x-show="$store.ui.hasActiveChat"
-      data-testid="toggle-gallery"
-    >
-      {{icon:photo}}
-    </button>
-    <button
-      class="btn-icon"
-      x-bind:title="t('gallery.characterInfo')"
-      x-bind:aria-label="t('gallery.characterInfo')"
-      @click="$store.ui.showCharacterInfo = true"
-      x-show="$store.ui.hasActiveChat"
-      data-testid="toggle-character-info"
-    >
-      {{icon:info-circle}}
+      💬
     </button>
     <button
       class="btn-icon"
       x-bind:title="t('chats.memories')"
       x-bind:aria-label="t('chats.memories')"
-      @click="$store.ui.showMemoryPanel = !$store.ui.showMemoryPanel"
+      @click="document.dispatchEvent(new CustomEvent('toggle-memory-panel'))"
       x-show="$store.ui.hasActiveChat"
       data-testid="toggle-memory-panel"
     >
-      {{icon:brain}}
+      🧠
     </button>
     <button
       class="btn-icon"
-      title="Sections"
-      aria-label="Sections"
-      @click="$store.ui.showSectionsPanel = !$store.ui.showSectionsPanel"
-      x-show="$store.ui.hasActiveChat"
-      data-testid="toggle-sections-panel"
-    >
-      &sect;
-    </button>
-    <button
-      class="btn-icon"
-      title="Location"
-      aria-label="Location"
-      @click="$store.ui.showLocationPanel = !$store.ui.showLocationPanel"
-      x-show="$store.ui.hasActiveChat"
-      data-testid="toggle-location-panel"
-    >
-      &#9873;
-    </button>
-    <button
-      class="btn-icon"
-      title="Pinned Messages"
-      aria-label="Pinned Messages"
-      @click="togglePinsPanel()"
-      x-show="$store.ui.hasActiveChat"
-      data-testid="toggle-pins-panel"
-    >
-      📌
-    </button>
-    <button
-      class="btn-icon"
-      title="Music"
-      aria-label="Music"
-      @click="toggleMusicLinksPanel()"
-      x-show="$store.ui.hasActiveChat"
-      data-testid="toggle-music-links-panel"
-    >
-      🎵
-    </button>
-    <button
-      class="btn-icon"
-      title="Background"
-      aria-label="Background"
-      @click="$store.ui.showBackgroundPanel = !$store.ui.showBackgroundPanel"
-      x-show="$store.ui.hasActiveChat"
-      data-testid="toggle-background-panel"
-    >
-      &#9636;
-    </button>
-    <button
-      class="btn-icon"
-      title="Search messages"
-      aria-label="Search messages"
+      title='{{{t("chats.searchMessages")}}}'
+      aria-label='{{{t("chats.searchMessages")}}}'
       @click="window.toggleMessageSearch()"
       x-show="$store.ui.hasActiveChat"
       data-testid="toggle-message-search"
@@ -131,7 +66,7 @@
       x-show="$store.ui.hasActiveChat"
       data-testid="toggle-chat-settings"
     >
-      {{icon:settings}}
+      ⚙️
     </button>
     <button
       class="btn-icon"
@@ -140,26 +75,14 @@
       @click="window.dispatchEvent(new CustomEvent('settings-modal'))"
       data-testid="toggle-user-preferences"
     >
-      {{icon:adjustments}}
-    </button>
-    <button
-      class="btn-icon"
-      :title="window.isChatPaused($store.chat?.currentChat) ? t('chats.resumeAI') : t('chats.pauseAI')"
-      :aria-label="window.isChatPaused($store.chat?.currentChat) ? t('chats.resumeAI') : t('chats.pauseAI')"
-      @click="window.toggleGroupPause()"
-      x-show="$store.ui.hasActiveChat && $store.chat?.currentChat?.type === 'group'"
-      :style="window.isChatPaused($store.chat?.currentChat) ? 'color: #f59e0b' : ''"
-      data-testid="toggle-group-pause"
-    >
-      <span x-show="!window.isChatPaused($store.chat?.currentChat)">{{icon:player-pause}}</span>
-      <span x-show="window.isChatPaused($store.chat?.currentChat)">{{icon:player-play}}</span>
+      🎛️
     </button>
     <button
       class="btn-icon"
       :class="$store.ui.showGmPanel ? 'gm-toggle-active' : ''"
       @click="$store.ui.showGmPanel = !$store.ui.showGmPanel"
-      title="GM & Assistant"
-      aria-label="Toggle GM & Assistant Panel"
+      title='{{{t("story.gmAssistant")}}}'
+      aria-label='{{{t("story.toggleGmAssistant")}}}'
       data-testid="gm-toggle"
     >
       🎭
@@ -169,33 +92,11 @@
       :class="$store.ui.showGmPanel && $store.ui.gmAssistantTab === 'assistant' ? 'gm-toggle-active' : ''"
       @click="window.openGmAssistantTab('assistant')"
       x-show="$store.ui.hasActiveChat"
-      title="Assistant"
-      aria-label="Toggle Assistant Panel"
+      title='{{{t("story.assistant")}}}'
+      aria-label='{{{t("story.toggleAssistantPanel")}}}'
       data-testid="assistant-toggle"
     >
       🤖
-    </button>
-    <button
-      class="btn-icon"
-      :class="$store.ui.showGmPanel && $store.ui.gmAssistantTab === 'quests' ? 'gm-toggle-active' : ''"
-      @click="window.openGmAssistantTab('quests')"
-      x-show="$store.ui.hasActiveChat && $store.chat?.currentChat?.mode === 'story'"
-      title="Quest Log"
-      aria-label="Toggle Quest Log"
-      data-testid="quest-log-toggle"
-    >
-      📜
-    </button>
-    <button
-      class="btn-icon"
-      :class="$store.ui.showGmPanel && $store.ui.gmAssistantTab === 'story' ? 'gm-toggle-active' : ''"
-      @click="window.openGmAssistantTab('story')"
-      x-show="$store.ui.hasActiveChat && $store.chat?.currentChat?.type === 'group'"
-      title="Participants"
-      aria-label="Toggle Participant Panel"
-      data-testid="participant-toggle"
-    >
-      👥
     </button>
     <!-- Side-channels dropdown (C1 — group-chat matrix UI remainder) -->
     <div
@@ -205,8 +106,8 @@
     >
       <button
         class="btn-icon"
-        title="Side Channels"
-        aria-label="Side Channels"
+        title='{{{t("sideChannels.title")}}}'
+        aria-label='{{{t("sideChannels.title")}}}'
         @click="window.toggleSideChannels()"
         data-testid="side-channels-toggle"
       >
@@ -294,6 +195,15 @@
         <div class="side-channel-empty" x-show="$store.ui.branches.length === 0" data-testid="branch-empty">
           {{{t("branches.none")}}}
         </div>
+        <button
+          class="btn btn-sm btn-ghost"
+          x-show="$store.ui.branchesNextCursor"
+          @click="window.loadMoreBranches?.()"
+          :disabled="$store.ui.branchesLoadingMore"
+          data-testid="branch-menu-load-more"
+        >
+          {{{t("branches.loadMore")}}}
+        </button>
         <div class="side-channel-create">
           <button
             class="btn btn-sm btn-ghost"
@@ -330,7 +240,7 @@
         <div class="side-channels-header">
           <span>{{{t("chats.exportChat")}}}</span>
         </div>
-        <template x-for="f in ['markdown', 'json', 'html', 'text']" :key="f">
+        <template x-for="f in ['markdown', 'json', 'jsonl', 'html', 'text']" :key="f">
           <div
             class="side-channel-row"
             @click="$store.ui.showExportMenu = false; window.exportChat(f)"
@@ -341,20 +251,6 @@
         </template>
       </div>
     </div>
-    <!--
-      Party split / reunite execution (T8 group-chat viewer): branch the
-      active group chat into per-location sub-chats or merge one back.
-    -->
-    <button
-      class="btn-icon"
-      title="Split / reunite party"
-      aria-label="Split / reunite party"
-      @click="window.openPartySplit()"
-      x-show="$store.ui.hasActiveChat && $store.chat?.currentChat?.type === 'group'"
-      data-testid="party-split-toggle"
-    >
-      &#9196;
-    </button>
     <!--
       Transition-mode picker (location-transition AC6): choose a
       destination + how to get there (in-place / new chat / isolate).
@@ -473,26 +369,6 @@
         <div class="side-channel-empty" x-show="error" x-text="error" data-testid="outfit-switcher-error"></div>
       </div>
     </div>
-    <!-- Context Window Monitor -->
-    <div
-      x-data="contextWindow()"
-      x-init="$watch('$store.ui.hasActiveChat', (v) => { if (v) load($store.chat?.currentChat?.id) }); $watch('$store.chat?.currentChat?.id', (id) => { if (id) load(id) })"
-      x-show="$store.ui.hasActiveChat"
-      class="context-window-monitor"
-      data-testid="context-window-monitor"
-    >
-      <div class="context-bar-container" :title="`${formattedTokens} — ${statusText}`">
-        <div class="context-bar">
-          <div
-            class="context-bar-fill"
-            :class="statusColor"
-            :style="`width: ${Math.min(percentage, 100)}%`"
-          >
-          </div>
-        </div>
-        <span class="context-label" x-text="`${percentage}%`"></span>
-      </div>
-    </div>
     <div class="notif-bell" x-data="notificationsBell()" x-show="unreadCount > 0" data-testid="notifications-bell">
       <button
         class="btn-icon"
@@ -521,8 +397,9 @@
         class="notif-dropdown"
         x-show="open"
         @click.outside="open = false"
+        @keydown.escape.window="open = false"
         role="region"
-        aria-label="Notification list"
+        :aria-label="t('chats.notificationList')"
         data-testid="notifications-bell-dropdown"
       >
         <div class="notif-header">
@@ -651,6 +528,173 @@
         </div>
         <div class="ctx-suggestion-ok" x-show="suggestions.length === 0 && percentage <= 80">
           {{{t("chats.budgetHealthy")}}}
+        </div>
+      </div>
+    </div>
+    <!-- Overflow menu: low-frequency chat actions folded out of the ribbon -->
+    <div
+      class="side-channels-wrap"
+      x-data="{ overflowOpen: false }"
+      x-show="$store.ui.hasActiveChat"
+      @click.outside="overflowOpen = false"
+      @keydown.escape.window="overflowOpen = false"
+      data-testid="chat-overflow-wrap"
+    >
+      <button
+        class="btn-icon"
+        :title="t('chats.moreActions')"
+        :aria-label="t('chats.moreActions')"
+        @click="overflowOpen = !overflowOpen"
+        data-testid="chat-overflow-toggle"
+      >
+        &#8943;
+      </button>
+      <div
+        class="side-channels-dropdown-menu chat-overflow-menu"
+        x-show="overflowOpen"
+        x-cloak
+        data-testid="chat-overflow-menu"
+      >
+        <div class="side-channels-header">Panels</div>
+        <div class="chat-overflow-group">
+          <button
+            class="btn-icon"
+            x-bind:title="t('gallery.toggleGallery')"
+            x-bind:aria-label="t('gallery.toggleGallery')"
+            @click="$store.ui.showGallery = !$store.ui.showGallery"
+            x-show="$store.ui.hasActiveChat"
+            data-testid="toggle-gallery"
+          >
+            🖼️
+          </button>
+          <button
+            class="btn-icon"
+            x-bind:title="t('gallery.characterInfo')"
+            x-bind:aria-label="t('gallery.characterInfo')"
+            @click="$store.ui.showCharacterInfo = true"
+            x-show="$store.ui.hasActiveChat"
+            data-testid="toggle-character-info"
+          >
+            ℹ️
+          </button>
+          <button
+            class="btn-icon"
+            title="{{{t('chat.sections')}}}"
+            aria-label="{{{t('chat.sections')}}}"
+            @click="$store.ui.showSectionsPanel = !$store.ui.showSectionsPanel"
+            x-show="$store.ui.hasActiveChat"
+            data-testid="toggle-sections-panel"
+          >
+            &sect;
+          </button>
+          <button
+            class="btn-icon"
+            title="{{{t('chat.location')}}}"
+            aria-label="{{{t('chat.location')}}}"
+            @click="$store.ui.showLocationPanel = !$store.ui.showLocationPanel"
+            x-show="$store.ui.hasActiveChat"
+            data-testid="toggle-location-panel"
+          >
+            &#9873;
+          </button>
+          <button
+            class="btn-icon"
+            title="{{{t('chat.pinnedMessages')}}}"
+            aria-label="{{{t('chat.pinnedMessages')}}}"
+            @click="togglePinsPanel()"
+            x-show="$store.ui.hasActiveChat"
+            data-testid="toggle-pins-panel"
+          >
+            📌
+          </button>
+          <button
+            class="btn-icon"
+            title="{{{t('chat.music')}}}"
+            aria-label="{{{t('chat.music')}}}"
+            @click="toggleMusicLinksPanel()"
+            x-show="$store.ui.hasActiveChat"
+            data-testid="toggle-music-links-panel"
+          >
+            🎵
+          </button>
+          <button
+            class="btn-icon"
+            title="{{{t('chat.background')}}}"
+            aria-label="{{{t('chat.background')}}}"
+            @click="$store.ui.showBackgroundPanel = !$store.ui.showBackgroundPanel"
+            x-show="$store.ui.hasActiveChat"
+            data-testid="toggle-background-panel"
+          >
+            &#9636;
+          </button>
+        </div>
+        <div class="side-channels-header">Tools</div>
+        <div class="chat-overflow-group">
+          <!-- Party split / reunite execution (T8 group-chat viewer) -->
+          <button
+            class="btn-icon"
+            :title="t('chats.splitReuniteParty')"
+            :aria-label="t('chats.splitReuniteParty')"
+            @click="window.openPartySplit()"
+            x-show="$store.ui.hasActiveChat && $store.chat?.currentChat?.type === 'group'"
+            data-testid="party-split-toggle"
+          >
+            &#9196;
+          </button>
+          <button
+            class="btn-icon"
+            :title="window.isChatPaused($store.chat?.currentChat) ? t('chats.resumeAI') : t('chats.pauseAI')"
+            :aria-label="window.isChatPaused($store.chat?.currentChat) ? t('chats.resumeAI') : t('chats.pauseAI')"
+            @click="window.toggleGroupPause()"
+            x-show="$store.ui.hasActiveChat && $store.chat?.currentChat?.type === 'group'"
+            :style="window.isChatPaused($store.chat?.currentChat) ? 'color: #f59e0b' : ''"
+            data-testid="toggle-group-pause"
+          >
+            <span x-show="!window.isChatPaused($store.chat?.currentChat)">⏸️</span>
+            <span x-show="window.isChatPaused($store.chat?.currentChat)">▶️</span>
+          </button>
+          <button
+            class="btn-icon"
+            :class="$store.ui.showGmPanel && $store.ui.gmAssistantTab === 'quests' ? 'gm-toggle-active' : ''"
+            @click="window.openGmAssistantTab('quests')"
+            x-show="$store.ui.hasActiveChat && $store.chat?.currentChat?.mode === 'story'"
+            :title="t('story.questLog')"
+            :aria-label="t('story.toggleQuestLog')"
+            data-testid="quest-log-toggle"
+          >
+            📜
+          </button>
+          <button
+            class="btn-icon"
+            :class="$store.ui.showGmPanel && $store.ui.gmAssistantTab === 'story' ? 'gm-toggle-active' : ''"
+            @click="window.openGmAssistantTab('story')"
+            x-show="$store.ui.hasActiveChat && $store.chat?.currentChat?.type === 'group'"
+            :title="t('story.participants')"
+            :aria-label="t('story.toggleParticipantPanel')"
+            data-testid="participant-toggle"
+          >
+            👥
+          </button>
+          <!-- Context Window Monitor -->
+          <div
+            x-data="contextWindow()"
+            x-init="$watch('$store.ui.hasActiveChat', (v) => { if (v) load($store.chat?.currentChat?.id) }); $watch('$store.chat?.currentChat?.id', (id) => { if (id) load(id) })"
+            x-show="$store.ui.hasActiveChat"
+            class="context-window-monitor"
+            data-testid="context-window-monitor"
+          >
+            <div class="context-bar-container" :title="`${formattedTokens} — ${statusText}`">
+              <div class="context-bar">
+                <div
+                  class="context-bar-fill"
+                  :class="statusColor"
+                  :style="`width: ${Math.min(percentage, 100)}%`"
+                >
+                </div>
+              </div>
+              <span class="context-label" x-text="`${percentage}%`"></span>
+            </div>
+          </div>
         </div>
       </div>
     </div>

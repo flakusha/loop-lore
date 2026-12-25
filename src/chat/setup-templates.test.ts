@@ -111,6 +111,18 @@ describe("chat setup templates", () => {
     if (!r1.ok) { return; }
     expect(r1.template.mode,).toBe("story",);
 
+    const row = await db
+      .selectFrom("chat_setup_templates",)
+      .selectAll()
+      .where("id", "=", r1.template.id,)
+      .executeTakeFirstOrThrow();
+
+    expect(row.slug,).toBe("custom-roleplay",);
+    expect(row.name,).toBe("Custom Roleplay",);
+    expect(row.description,).toBe("A custom story template",);
+    expect(row.mode,).toBe("story",);
+    expect(row.turn_strategy,).toBe("scene_based",);
+
     const dup = await createChatSetupTemplate(db, {
       slug: "custom-roleplay",
       name: "Duplicate",
@@ -138,12 +150,29 @@ describe("chat setup templates", () => {
     if (!r.ok) { return; }
     expect(r.template.name,).toBe("After",);
     expect(JSON.parse(r.template.gm_config ?? "{}",).renderingOverride,).toBe("visual_novel",);
+
+    const row = await db
+      .selectFrom("chat_setup_templates",)
+      .selectAll()
+      .where("id", "=", "template-editable",)
+      .executeTakeFirstOrThrow();
+
+    expect(row.name,).toBe("After",);
+    expect(JSON.parse(row.gm_config ?? "{}",).renderingOverride,).toBe("visual_novel",);
   });
 
   it("deleteChatSetupTemplate removes the row", async () => {
     await createChatSetupTemplate(db, { slug: "delete-me", name: "Delete Me", },);
     const del = await deleteChatSetupTemplate(db, "template-delete-me",);
     expect(del.ok,).toBe(true,);
+
+    const row = await db
+      .selectFrom("chat_setup_templates",)
+      .selectAll()
+      .where("id", "=", "template-delete-me",)
+      .executeTakeFirst();
+
+    expect(row,).toBeUndefined();
 
     const again = await deleteChatSetupTemplate(db, "template-delete-me",);
     expect(again.ok,).toBe(false,);

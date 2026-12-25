@@ -26,6 +26,7 @@ const baseCtx = (): StatAllocationState => {
   state.statMin = 8;
   state.statMax = 15;
   state.budget = 27;
+  state.requiresStats = 1;
   state.configLoaded = true;
   state.pointBuyCost = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9, };
   state.catalog = [];
@@ -115,6 +116,25 @@ describeOrSkip("statAllocation.loadConfig", () => {
     expect(ctx.statMax,).toBe(14,);
     expect(ctx.pointBuyCost[14],).toBe(9,);
     expect(ctx.configLoaded,).toBe(true,);
+    expect(ctx.requiresStats,).toBe(1,);
+    expect(ctx.canAllocate(),).toBe(true,);
+  });
+
+  test("records requiresStats=0 worlds as not allocatable", async () => {
+    const ctx = baseCtx();
+    handler = async () =>
+      Response.json({
+        requiresStats: 0,
+        statPointBudget: 27,
+        statMin: 8,
+        statMax: 15,
+        pointBuyCost: {},
+      },);
+
+    await ctx.loadConfig("world-no-stats",);
+
+    expect(ctx.requiresStats,).toBe(0,);
+    expect(ctx.canAllocate(),).toBe(false,);
   });
 
   test("starts unconfigured and ignores nudges until loaded", async () => {
@@ -140,10 +160,125 @@ describeOrSkip("statAllocation.loadConfig", () => {
   });
 },);
 
+describeOrSkip("statAllocation.load", () => {
+  test("loads config, catalog and stored allocation in one pass", async () => {
+    const ctx = baseCtx();
+    ctx.setBinding("actor-1", "world-1",);
+    ctx.setBinding("actor-1", "world-1",);
+    handler = async (url: string,) => {
+      if (url.includes("/stat-config",)) {
+        return Response.json({
+          requiresStats: 1,
+          statPointBudget: 27,
+          statMin: 8,
+          statMax: 15,
+          pointBuyCost: { 8: 0, 15: 9, },
+        },);
+      }
+
+      if (url.includes("/trait-catalog",)) {
+        return Response.json([{ id: "trait-1", },],);
+      }
+
+      if (url.includes("/stat-allocation/actor-1",)) {
+        return Response.json({
+          stats: { str: 20, dex: 10, con: 10, int: 10, wis: 10, cha: 10, },
+          traitIds: ["trait-1",],
+        },);
+      }
+
+      return Response.json([],);
+    };
+
+    await ctx.load();
+
+    expect(ctx.loading,).toBe(false,);
+    expect(ctx.configLoaded,).toBe(true,);
+    expect(ctx.canAllocate(),).toBe(true,);
+    expect(ctx.catalog.length,).toBe(1,);
+    expect(ctx.stats.str,).toBe(15,);
+    expect(ctx.selectedTraits,).toEqual(["trait-1",],);
+  });
+
+  test("404 from loadStored is the empty state, not an error (D-B1)", async () => {
+    const ctx = baseCtx();
+    ctx.setBinding("actor-1", "world-1",);
+    handler = async (url: string,) => {
+      if (url.includes("/stat-config",)) {
+        return Response.json({
+          requiresStats: 0,
+          statPointBudget: 27,
+          statMin: 8,
+          statMax: 15,
+          pointBuyCost: {},
+        },);
+      }
+
+      if (url.includes("/trait-catalog",)) {
+        return Response.json([],);
+      }
+
+      if (url.includes("/stat-allocation/actor-1",)) {
+        return new Response("not found", { status: 404, },);
+      }
+
+      return Response.json([],);
+    };
+
+    await ctx.load();
+
+    expect(ctx.error,).toBe("",);
+    expect(ctx.configLoaded,).toBe(true,);
+    expect(ctx.canAllocate(),).toBe(false,);
+    const storedCall = calls.find((call,) => call.url.includes("/stat-allocation/actor-1",));
+    expect((storedCall?.opts as { allowNon2xx?: boolean } | undefined)?.allowNon2xx,).toBe(true,);
+  });
+
+  test("non-404 failure from loadStored surfaces an error", async () => {
+    const ctx = baseCtx();
+    ctx.setBinding("actor-1", "world-1",);
+    handler = async (url: string,) => {
+      if (url.includes("/stat-config",)) {
+        return Response.json({
+          requiresStats: 1,
+          statPointBudget: 27,
+          statMin: 8,
+          statMax: 15,
+          pointBuyCost: {},
+        },);
+      }
+
+      if (url.includes("/trait-catalog",)) {
+        return Response.json([],);
+      }
+
+      if (url.includes("/stat-allocation/actor-1",)) {
+        return new Response("boom", { status: 500, },);
+      }
+
+      return Response.json([],);
+    };
+
+    await ctx.load();
+
+    expect(ctx.error,).not.toBe("",);
+  });
+
+  test("no-ops without a world binding", async () => {
+    const ctx = baseCtx();
+
+    await ctx.load();
+
+    expect(ctx.loading,).toBe(false,);
+    expect(calls.length,).toBe(0,);
+  });
+},);
+
 describeOrSkip("statAllocation.save", () => {
   test("PUTs worldId + stats + traitIds and surfaces server error", async () => {
     const ctx = baseCtx();
     ctx.setBinding("actor-1", "world-1",);
+    ctx.requiresStats = 1;
     handler = async (url: string,) => {
       if (url.includes("/stat-allocation/",)) {
         return new Response(JSON.stringify({ error: "Point-buy cost 99 exceeds budget 27", },), { status: 422, },);
@@ -156,6 +291,18 @@ describeOrSkip("statAllocation.save", () => {
 
     expect(calls.some((call,) => call.url.includes("/api/v1/rpg/stat-allocation/actor-1",)),).toBe(true,);
     expect(ctx.error,).toContain("exceeds budget",);
+  });
+
+  test("save is blocked without a fetch when the world does not require stats", async () => {
+    const ctx = baseCtx();
+    ctx.requiresStats = 0;
+    ctx.setBinding("actor-1", "world-no-stats",);
+
+    await ctx.save();
+
+    expect(ctx.canAllocate(),).toBe(false,);
+    expect(calls.some((call,) => call.url.includes("/stat-allocation/",)),).toBe(false,);
+    expect(ctx.error,).not.toBe("",);
   });
 },);
 

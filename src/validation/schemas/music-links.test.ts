@@ -73,9 +73,9 @@ describe("MusicLinkCreateBody", () => {
     expect(Value.Check(MusicLinkCreateBody, { url: "", },),).toBe(false,);
   });
 
-  test("rejects a 100 KB url (TypeBox maxLength on format:uri)", () => {
-    // TypeBox enforces a default maximum length on URI strings; an
-    // oversize url must be rejected rather than accepted silently.
+  test("rejects a 100 KB url (schema maxLength on format:uri)", () => {
+    // The schema caps URI length explicitly (2048); an oversize url must
+    // be rejected rather than accepted silently.
     const longPath = "a".repeat(100_000,);
     const longUrl = `https://example.com/${longPath}`;
     expect(Value.Check(MusicLinkCreateBody, { url: longUrl, },),).toBe(false,);

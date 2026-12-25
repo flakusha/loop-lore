@@ -1,30 +1,28 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 276
 
 import { Elysia, t, } from "elysia";
-import { getMessageWithAccess, } from "../../chat/service";
 import {
   ChatIdParams,
   ErrorResponse,
   MessageIdParams,
+  MessageListItemSchema,
   MessagesQuery,
+  MessageVariantItemSchema,
   MessageVariantQuery,
 } from "../../validation/schemas";
-import { extractAuth, HttpStatus, jsonError, jsonResponse, } from "../http-utils";
-import {
-  enrichAttachments,
-  isServiceError,
-  parseToolCalls,
-  parseToolResultMeta,
-  serviceErrorToResponse,
-} from "./helpers";
-import { listChatMessagesPage, } from "./list-page";
-import type { MessageListQuery, } from "./list-page";
-import { resolveMessageContentForRender, } from "./render-message-content";
 import type { HandlerOpts, } from "./types";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+import {
+  getMessageHandler,
+  getMessageVariantHandler,
+  getMessageVariantsHandler,
+  listMessagesHandler,
+  MessageVariantPatchBody,
+  patchMessageVariantHandler,
+  type ReadHandlerDeps,
+} from "./read-handlers";
 
 /**
  * @param opts
@@ -38,32 +36,22 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
   // endpoints share the same array reference and avoid per-call array
   // re-traversal. `config.generation` is optional in test stubs.
   const regexTransforms = config.generation?.regexTransforms ?? [];
+  const deps: ReadHandlerDeps = { database, config, regexTransforms, };
 
   return new Elysia({ name: "messages-read", },)
     .get(
       `${prefix}/chats/:id/messages`,
-      async (ctx: any,) => {
-        // Guest-open read: public chats admit the synthetic guest tier.
-        const { userId, userRole, } = extractAuth(ctx,);
-        const { id: chatId, } = ctx.params as { id: string };
-
-        return listChatMessagesPage({
-          database,
-          config,
-          userId,
-          userRole,
-          chatId,
-          query: ctx.query as MessageListQuery,
-          request: ctx.request as Request,
-          translator: ctx.t as ((key: string,) => string) | undefined,
-          regexTransforms,
-        },);
-      },
+      async (ctx,) => listMessagesHandler(deps, ctx,),
       {
         params: ChatIdParams,
         query: MessagesQuery,
         response: {
-          200: t.Object({ data: t.Array(t.Any(),), total: t.Number(), page: t.Number(), pageSize: t.Number(), },),
+          200: t.Object({
+            data: t.Array(MessageListItemSchema,),
+            total: t.Number(),
+            page: t.Number(),
+            pageSize: t.Number(),
+          },),
           401: ErrorResponse,
         },
         detail: {
@@ -75,165 +63,35 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
     )
     .get(
       `${prefix}/messages/:id`,
-      async (ctx: any,) => {
-        // Guest-open read (single message; public-chat branch inside).
-        const { userId, userRole, } = extractAuth(ctx,);
-        const id = (ctx.params as { id: string }).id;
-
-        const msgResult = await getMessageWithAccess(
-          database,
-          id,
-          userId,
-          userRole,
-        );
-
-        if (isServiceError(msgResult,)) { return serviceErrorToResponse(msgResult,); }
-        const message = msgResult;
-
-        const attachments = await enrichAttachments(database, message.attachments as string | null,);
-        const toolCalls = parseToolCalls(message.tool_calls as string | null,);
-        const singleRow = message as { content_type?: string; metadata?: string | null };
-        const toolMeta = singleRow.content_type === "tool_result"
-          ? parseToolResultMeta(singleRow.metadata ?? null,)
-          : null;
-
-        let content: string;
-        try {
-          // BUG-regex-transform-runs-at-store-time-not-render-time: render-time transforms.
-          content = await resolveMessageContentForRender(database, message as any, regexTransforms,);
-        } catch {
-          content = "[Encrypted — unable to decrypt]";
-        }
-
-        return jsonResponse({
-          ...message,
-          content,
-          attachments,
-          tool_calls: toolCalls,
-          tool_name: toolMeta?.toolName ?? null,
-          tool_error: toolMeta?.toolError ?? false,
-        },);
-      },
-      { params: MessageIdParams, response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, }, },
+      async (ctx,) => getMessageHandler(deps, ctx,),
+      { params: MessageIdParams, response: { 200: MessageListItemSchema, 401: ErrorResponse, 404: ErrorResponse, }, },
     )
     .get(
       `${prefix}/messages/:id/variants`,
-      async (ctx: any,) => {
-        // Guest-open read (variants resolve through the same public branch).
-        const { userId, userRole, } = extractAuth(ctx,);
-        const id = (ctx.params as { id: string }).id;
-
-        const msgResult = await getMessageWithAccess(
-          database,
-          id,
-          userId,
-          userRole,
-        );
-
-        if (isServiceError(msgResult,)) { return serviceErrorToResponse(msgResult,); }
-        const message = msgResult;
-        const parentId = message.parent_id as string | null;
-
-        // BUG-get-messages-id-variants-toctou: re-authorize the parent's
-        // CURRENT chat_id. Between the initial auth above and this lookup
-        // the parent may have been moved to a chat the caller cannot read;
-        // gating variants on the stale chat_id leaked the variant body.
-        if (parentId) {
-          const recheck = await getMessageWithAccess(
-            database,
-            parentId,
-            userId,
-            userRole,
-          );
-
-          if (isServiceError(recheck,)) {
-            return serviceErrorToResponse(recheck,);
-          }
-        }
-
-        if (!parentId) { return jsonResponse([],); }
-
-        // Variants are identified by parent_id alone — they live alongside
-        // their parent, so chat_id filtering is redundant once the parent
-        // itself has been re-authorized above.
-        const variants = await database
-          .selectFrom("messages",)
-          .selectAll()
-          .where("parent_id", "=", parentId,)
-          .orderBy("swipe_index", "asc",)
-          .orderBy("created_at", "asc",)
-          .execute();
-
-        const variantPromises: Promise<Record<string, unknown>>[] = [];
-        for (const v of variants) {
-          variantPromises.push(
-            (async (): Promise<Record<string, unknown>> => {
-              try {
-                // BUG-regex-transform-runs-at-store-time-not-render-time: render-time transforms.
-                const c = await resolveMessageContentForRender(database, v, regexTransforms,);
-                return { ...v, content: c, };
-              } catch {
-                return { ...v, content: "[Encrypted — unable to decrypt]", };
-              }
-            })(),
-          );
-        }
-
-        const variantResults = await Promise.allSettled(variantPromises,);
-        const enriched: Record<string, unknown>[] = [];
-        for (const r of variantResults) {
-          if (r.status === "fulfilled") { enriched.push(r.value,); }
-        }
-
-        return jsonResponse(enriched,);
+      async (ctx,) => getMessageVariantsHandler(deps, ctx,),
+      {
+        params: MessageIdParams,
+        response: { 200: t.Array(MessageVariantItemSchema,), 401: ErrorResponse, 404: ErrorResponse, },
       },
-      { params: MessageIdParams, response: { 200: t.Array(t.Any(),), 401: ErrorResponse, 404: ErrorResponse, }, },
     )
-    // BUG-chat-minors-variant-put-never-persists: the former PUT never
-    // wrote anything — it only SELECTed siblings and returned one. Demoted
-    // to a stateless GET (matches docs/reference/api.md); the client keeps
-    // the selection locally since no selected-variant column exists.
+    // Selecting a variant by index (stateless readback by index; the
+    // persisting write is the PATCH below, migration 061).
     .get(
       `${prefix}/messages/:id/variant`,
-      async (ctx: any,) => {
-        // Guest-open read (single-variant select; same public branch).
-        const { userId, userRole, } = extractAuth(ctx,);
-        const id = (ctx.params as { id: string }).id;
-        const { variantIndex, } = ctx.query as typeof MessageVariantQuery.static;
-
-        const msgResult = await getMessageWithAccess(
-          database,
-          id,
-          userId,
-          userRole,
-        );
-
-        if (isServiceError(msgResult,)) { return serviceErrorToResponse(msgResult,); }
-        const message = msgResult;
-
-        const variants = await database
-          .selectFrom("messages",)
-          .selectAll()
-          .where("parent_id", "=", message.parent_id as string,)
-          .where("chat_id", "=", message.chat_id as string,)
-          .orderBy("swipe_index", "asc",)
-          .orderBy("created_at", "asc",)
-          .execute();
-
-        const selected = variants[variantIndex];
-        if (!selected) {
-          return jsonError({
-            message: ctx.t?.("messages.invalidVariantIndex",) ?? "Invalid variant index",
-            status: HttpStatus.BadRequest,
-          },);
-        }
-
-        return jsonResponse(selected,);
-      },
+      async (ctx,) => getMessageVariantHandler(deps, ctx,),
       {
         params: MessageIdParams,
         query: MessageVariantQuery,
-        response: { 200: t.Any(), 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+        response: { 200: MessageVariantItemSchema, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      },
+    )
+    .patch(
+      `${prefix}/messages/:id/variant`,
+      async (ctx,) => patchMessageVariantHandler(deps, ctx,),
+      {
+        params: MessageIdParams,
+        body: MessageVariantPatchBody,
+        response: { 200: MessageVariantItemSchema, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
       },
     );
 }

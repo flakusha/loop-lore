@@ -9,6 +9,7 @@
  * apart from `dispatch.ts` (the action router) so each file stays < 250L.
  */
 
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
 import { jsonBody, } from "../json";
@@ -35,7 +36,7 @@ export async function dispatchGenerationAction(
   label: string,
   chatId: string,
   opts: { stream?: boolean } = {},
-) {
+): Promise<boolean> {
   const prompt = (body.prompt as string) ?? "";
   if (!prompt && !body.assetIds) {
     ctx.$dispatch?.("show-toast", {
@@ -43,7 +44,7 @@ export async function dispatchGenerationAction(
       message: t("toasts.actionNoInput", { action: label.toLowerCase(), },),
     },);
 
-    return;
+    return false;
   }
 
   try {
@@ -51,9 +52,23 @@ export async function dispatchGenerationAction(
       method: "POST",
       headers: { "Content-Type": "application/json", },
       body: jsonBody(body,),
+      idempotencyKey: true,
     },);
 
     if (res.ok) {
+      // Give the video status panel the job id so its cancel/delay controls
+      // can act on this render without a full page reload.
+      if (endpoint === "/api/v1/generation/video") {
+        const submitted = await safeResponseJson(res,) as { data?: { jobId?: string } };
+        if (submitted === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
+        if (submitted.data?.jobId) {
+          ctx.$dispatch?.("video-job-created", { jobId: submitted.data.jobId, },);
+        }
+      }
+
       ctx.$dispatch?.("show-toast", { type: "info", message: t("toasts.actionStarted", { action: label, },), },);
       // Image/caption POSTs never write the generation buffer — arming the
       // LLM stream here ends in a terminal "No active generation". Only
@@ -61,23 +76,35 @@ export async function dispatchGenerationAction(
       if (opts.stream === true) {
         ctx.connectGenerationSSE(chatId,);
       }
+
+      return true;
     } else if (res.status === 501) {
       ctx.$dispatch?.("show-toast", {
         type: "info",
         message: t("toasts.actionNotConfigured", { action: label, },),
       },);
+
+      return false;
     } else {
-      const err = await res.json();
+      const err = await safeResponseJson(res,) as Record<string, any>;
+      if (err === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       ctx.$dispatch?.("show-toast", {
         type: "error",
         message: err.error || t("toasts.actionFailed", { action: label.toLowerCase(), },),
       },);
+
+      return false;
     }
   } catch {
     ctx.$dispatch?.("show-toast", {
       type: "error",
       message: t("toasts.actionNetworkError", { action: label.toLowerCase(), },),
     },);
+
+    return false;
   }
 }
 
@@ -102,7 +129,11 @@ export async function dispatchQuestAction(ctx: DispatchCtx, description: string,
       return;
     }
 
-    const chat = await chatRes.json();
+    const chat = await safeResponseJson(chatRes,) as Record<string, any>;
+    if (chat === null) {
+      throw new Error("Malformed JSON response",);
+    }
+
     const worldId = chat.world_id;
     if (!worldId) {
       ctx.$dispatch?.("show-toast", {
@@ -117,12 +148,17 @@ export async function dispatchQuestAction(ctx: DispatchCtx, description: string,
       method: "POST",
       headers: { "Content-Type": "application/json", },
       body: jsonBody({ chatId, description, },),
+      idempotencyKey: true,
     },);
 
     if (res.ok) {
       ctx.$dispatch?.("show-toast", { type: "info", message: t("toasts.questCreated",), },);
     } else {
-      const err = await res.json();
+      const err = await safeResponseJson(res,) as Record<string, any>;
+      if (err === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       ctx.$dispatch?.("show-toast", {
         type: "error",
         message: err.error || t("toasts.failedCreateQuest",),

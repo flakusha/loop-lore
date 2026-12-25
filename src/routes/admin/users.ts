@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
+// size-allow: 282
 import { Elysia, t, } from "elysia";
-import type { UserRole, } from "../../db/enums-core/users";
+import { sql, } from "kysely";
+import { logEntryEnvelope, } from "../../db/log-entries";
+import { redactCredentials, } from "../../integrations/secrets";
 import { getLogger, } from "../../logger";
-import { safeJsonStringify, uid, } from "../../utils";
+import { escapeLike, } from "../../search/query";
+import { jsonParseOr, safeJsonStringify, } from "../../utils";
 import {
   ADMIN_ROLES,
   AdminRoleUpdateBody,
@@ -26,6 +29,12 @@ import {
 } from "../http-utils";
 import type { AdminRouteOpts, } from "./types";
 
+import { requestAuth, } from "../http-utils/handler-context";
+import { wouldRemoveLastAdmin, } from "./last-admin";
+import { isRole, } from "./users-route-helpers";
+
+export { wouldRemoveLastAdmin, };
+
 /**
  * @param opts
  * @param prefix
@@ -39,8 +48,8 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       // ── User management ────────────────────────────────────
       .get(
         `${prefix}/admin/users`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.users", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.users", async () => {
             const url = new URL(ctx.request.url,);
             const { page, pageSize, } = parsePagination(url.searchParams,);
             const offset = (page - 1) * pageSize;
@@ -57,13 +66,19 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               .offset(offset,);
 
             if (q) {
-              const like = `%${q}%`;
+              const like = `%${escapeLike(q,)}%`;
               countQuery = countQuery.where((eb,) =>
-                eb.or([eb("username", "like", like,), eb("display_name", "like", like,),],)
+                eb.or([
+                  sql`username like ${like} escape '\\'`.$castTo<boolean>(),
+                  sql`display_name like ${like} escape '\\'`.$castTo<boolean>(),
+                ],)
               );
 
               listQuery = listQuery.where((eb,) =>
-                eb.or([eb("username", "like", like,), eb("display_name", "like", like,),],)
+                eb.or([
+                  sql`username like ${like} escape '\\'`.$castTo<boolean>(),
+                  sql`display_name like ${like} escape '\\'`.$castTo<boolean>(),
+                ],)
               );
             }
 
@@ -88,7 +103,9 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           query: PaginationQuery,
           response: {
             200: AdminPaginatedEnvelope(AdminUserRow,),
+            401: ErrorResponse,
             403: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "List users",
@@ -99,8 +116,8 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       )
       .get(
         `${prefix}/admin/users/:id`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.users", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.users", async () => {
             const { id, } = ctx.params as { id: string };
             const user = await db
               .selectFrom("users",)
@@ -120,21 +137,31 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
             if (!user) {
               return jsonError({
-                message: ctx.t?.("admin.userNotFound",) ?? "User not found",
+                message: requestAuth(ctx,).t?.("admin.userNotFound",) ?? "User not found",
                 status: HttpStatus.NotFound,
                 code: ErrorCode.NotFound,
               },);
             }
 
-            return jsonResponse(user,);
+            // BYO provider keys live in `settings` as plaintext; an admin
+            // detail response must not echo them (RA-09). Redact the parsed
+            // blob and re-serialize so the response shape stays unchanged.
+            const settings = user.settings
+              ? redactCredentials(jsonParseOr<Record<string, unknown>>(user.settings, {},),)
+              : {};
+
+            const serialized = safeJsonStringify(settings,);
+            return jsonResponse({ ...user, settings: serialized.ok ? serialized.value : "{}", },);
           },);
         },
         {
           params: UserIdParams,
           response: {
             200: t.Any(),
+            401: ErrorResponse,
             403: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Get user",
@@ -145,21 +172,44 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       )
       .patch(
         `${prefix}/admin/users/:id/role`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.users", async (userId,) => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.users", async (userId,) => {
             const { id, } = ctx.params as { id: string };
             const { role, } = ctx.body as { role: string };
 
             // Schema is a plain string (see AdminRoleUpdateBody); enforce the
             // role set here so an out-of-enum value is a 400, never a write.
-            const isRole = (r: string,): r is UserRole => (ADMIN_ROLES as readonly string[]).includes(r,);
             if (!isRole(role,)) {
               return badRequestResponse(`role must be one of: ${ADMIN_ROLES.join(", ",)}`,);
             }
 
             // Capture the prior role for the audit row (TASK-032).
             const prior = await db.selectFrom("users",).select("role",).where("id", "=", id,).executeTakeFirst();
-            await db.updateTable("users",).set({ role, },).where("id", "=", id,).execute();
+            if (!prior) {
+              return jsonError({
+                message: requestAuth(ctx,).t?.("admin.userNotFound",) ?? "User not found",
+                status: HttpStatus.NotFound,
+                code: ErrorCode.NotFound,
+              },);
+            }
+
+            // Keep the count guard and the role write in one transaction:
+            // SQLite serializes writers, so two concurrent demotions cannot
+            // both observe two admins and then both demote one.
+            const refused = await db.transaction().execute(async (trx,) => {
+              if (await wouldRemoveLastAdmin(trx, id, role,)) { return true; }
+              await trx.updateTable("users",).set({ role, },).where("id", "=", id,).execute();
+              return false;
+            },);
+
+            if (refused) {
+              return jsonError({
+                message: requestAuth(ctx,).t?.("admin.cannotDemoteLastAdmin",) ??
+                  "Cannot demote the last admin account",
+                status: HttpStatus.BadRequest,
+                code: ErrorCode.BadRequest,
+              },);
+            }
 
             // Audit event (event_type = "user.role_changed") so the admin
             // history shows who promoted/demoted whom. Errors here are
@@ -169,10 +219,7 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               await db
                 .insertInto("log_entries",)
                 .values({
-                  id: uid(),
-                  level: 30, // INFO/WARN-equivalent
-                  timestamp: Date.now() / 1000,
-                  time: new Date().toISOString(),
+                  ...logEntryEnvelope(30,), // 30 = INFO/WARN-equivalent
                   message: `Role changed: user ${id} ${prior?.role ?? "unknown"} → ${role}`,
                   module: "admin-users",
                   user_id: userId,
@@ -194,61 +241,76 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         {
           body: AdminRoleUpdateBody,
           params: UserIdParams,
-          response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+          response: {
+            200: SuccessResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
         },
       )
       .delete(
         `${prefix}/admin/users/:id`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.users", async (userId,) => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.users", async (userId,) => {
             const { id, } = ctx.params as { id: string };
 
             if (id === userId) {
               return jsonError({
-                message: ctx.t?.("admin.cannotDeleteSelf",) ?? "Cannot delete your own account",
+                message: requestAuth(ctx,).t?.("admin.cannotDeleteSelf",) ?? "Cannot delete your own account",
                 status: HttpStatus.BadRequest,
                 code: ErrorCode.BadRequest,
               },);
             }
 
-            const target = await db
-              .selectFrom("users",)
-              .select("role",)
-              .where("id", "=", id,)
-              .executeTakeFirst();
+            // Keep the existence check, the count guard and the delete in one
+            // transaction: SQLite serializes writers, so two concurrent
+            // deletes cannot both observe two admins and then both remove one.
+            const outcome = await db.transaction().execute(async (trx,) => {
+              const target = await trx
+                .selectFrom("users",)
+                .select("role",)
+                .where("id", "=", id,)
+                .executeTakeFirst();
 
-            if (!target) {
+              if (!target) { return "missing" as const; }
+              if (await wouldRemoveLastAdmin(trx, id,)) { return "refused" as const; }
+              await trx.deleteFrom("users",).where("id", "=", id,).execute();
+              return "deleted" as const;
+            },);
+
+            if (outcome === "missing") {
               return jsonError({
-                message: ctx.t?.("admin.userNotFound",) ?? "User not found",
+                message: requestAuth(ctx,).t?.("admin.userNotFound",) ?? "User not found",
                 status: HttpStatus.NotFound,
                 code: ErrorCode.NotFound,
               },);
             }
 
-            if (target.role === "admin") {
-              const remaining = await db
-                .selectFrom("users",)
-                .select(db.fn.count("id",).as("count",),)
-                .where("role", "=", "admin",)
-                .where("id", "!=", id,)
-                .executeTakeFirst();
-
-              if (!remaining || Number(remaining.count,) === 0) {
-                return jsonError({
-                  message: ctx.t?.("admin.cannotDeleteLastAdmin",) ?? "Cannot delete the last admin account",
-                  status: HttpStatus.BadRequest,
-                  code: ErrorCode.BadRequest,
-                },);
-              }
+            if (outcome === "refused") {
+              return jsonError({
+                message: requestAuth(ctx,).t?.("admin.cannotDeleteLastAdmin",) ??
+                  "Cannot delete the last admin account",
+                status: HttpStatus.BadRequest,
+                code: ErrorCode.BadRequest,
+              },);
             }
 
-            await db.deleteFrom("users",).where("id", "=", id,).execute();
             return jsonNoContent();
           },);
         },
         {
           params: UserIdParams,
-          response: { 204: t.Void(), 400: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+          response: {
+            204: t.Void(),
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
         },
       )
   );

@@ -81,6 +81,17 @@
           </div>
         </div>
         <div class="form-group">
+          <label class="form-label" for="wizard-system-prompt">Global directive (system prompt)</label>
+          <textarea
+            id="wizard-system-prompt"
+            class="form-input form-textarea"
+            rows="2"
+            x-model="systemPrompt"
+            placeholder="Standing instructions for every chat in this world (optional)..."
+            data-testid="wizard-system-prompt"
+          ></textarea>
+        </div>
+        <div class="form-group">
           <label class="form-label" for="wizard-kind">{{{ t("worlds.wizardKindLabel") }}}</label>
           <select id="wizard-kind" class="form-select" x-model="kind" aria-describedby="wizard-kind-hint">
             <option value="rpg">{{{ t("worlds.wizardKindRpg") }}}</option>

@@ -8,7 +8,7 @@
 **Acceptance Criteria:** (none captured)
 
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** High
 **Effort:** High
 **Epic:** epic-rag-document-processing
@@ -22,9 +22,9 @@ Implement RAG retrieval, context assembly, and prompt injection with citation tr
 ### RAG Retrieval
 
 - [ ] Create retrieval interface (`src/rag/retrieval.ts`)
-- [ ] Implement similarity search retrieval
-- [ ] Add hybrid search (keyword + semantic)
-- [ ] Implement reranking (cross-encoder)
+- [x] Implement similarity search retrieval
+- [x] Add hybrid search (keyword + semantic)
+- [x] Implement reranking (cross-encoder)
 - [ ] Add query intent detection
 - [ ] Implement multi-query retrieval
 
@@ -39,7 +39,7 @@ Implement RAG retrieval, context assembly, and prompt injection with citation tr
 ### Prompt Injection
 
 - [ ] Create prompt injector (`src/rag/injection.ts`)
-- [ ] Implement system prompt enhancement
+- [x] Implement system prompt enhancement
 - [ ] Add context prefix/suffix options
 - [ ] Implement template-based injection
 - [ ] Add injection position control
@@ -47,7 +47,7 @@ Implement RAG retrieval, context assembly, and prompt injection with citation tr
 ### Citation Tracking
 
 - [ ] Create citation tracker (`src/rag/citations.ts`)
-- [ ] Implement source attribution
+- [x] Implement source attribution
 - [ ] Add page/section references
 - [ ] Implement confidence scoring
 - [ ] Add citation formatting (APA, MLA, etc.)
@@ -80,15 +80,27 @@ Implement RAG retrieval, context assembly, and prompt injection with citation tr
 
 ```bash
 # RAG query
-curl -X POST http://localhost:3000/api/rag/query \
+curl -X POST http://localhost:3000/api/v1/rag/query \
   -H "Content-Type: application/json" \
-  -d '{"query": "What is the vacation policy?", "model": "gpt-4"}'
+  -d '{"query": "What is the vacation policy?"}'
 
 # Streaming RAG
-curl -X POST http://localhost:3000/api/rag/query/stream \
+curl -X POST http://localhost:3000/api/v1/rag/query/stream \
   -H "Content-Type: application/json" \
-  -d '{"query": "What is the vacation policy?", "model": "gpt-4"}'
+  -d '{"query": "What is the vacation policy?"}'
 
 # Get RAG config
-curl http://localhost:3000/api/rag/config
+curl http://localhost:3000/api/v1/rag/config
 ```
+
+## Delivered (2026-12-19)
+
+End-to-end path wired in one lane: upload -> scoped retrieval -> assistant prompt context.
+
+- **Upload API**: `POST /api/v1/rag/documents` (`src/routes/rag.ts`, mounted at `src/routes/v1/content-surface.ts:77`). JSON body or multipart text upload; the document is stored under the caller + chat + chat-world scope after `checkChatAccess` (chat scope) or world-ownership (world scope) authorization.
+- **Authorized retrieval**: `src/assistant/prompt/sections/rag-context.ts` queries `createRagService().retrieve` with the latest user message and the same scope tuple, so documents from other chats or users never enter the prompt. Registered in `src/assistant/prompt/registry.ts`.
+- **Citations**: injected chunks are numbered (`[N] title (source, chunk K)`) inside a `retrieved_context` prompt section so the model can cite them.
+- **Proving tests**: `src/assistant/prompt/sections/rag-context.test.ts` uploads fixture documents through the route, asserts the cited chunk appears in the assembled context, and asserts a source scoped to another chat/user is excluded (plus 401/404 authorization cases).
+- **Gates**: backend typecheck (changed files clean), dprint, ESLint, size (no new oversized files), targeted suites.
+
+Still open: user- or world-scoped documents are not surfaced inside a chat (retrieval matches the exact chat tuple); no POST RAG query/config/history API, no streaming RAG, and no RAG UI.

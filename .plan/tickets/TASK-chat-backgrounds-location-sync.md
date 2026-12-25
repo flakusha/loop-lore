@@ -8,7 +8,7 @@
 **Acceptance Criteria:** (none captured)
 
 
-**Status:** Done (location-sync scope)
+**Status:** Done
 **Priority:** Low
 **Effort:** Med–High
 **Epic:** epic-chat-transfer-location
@@ -102,18 +102,18 @@ interface BackgroundCondition {
 
 ### Phase 1: Schema & CRUD
 
-- [ ] Create `chat_backgrounds` table (id, name, type, location_id, asset_id, config, priority)
+- [x] Create `chat_backgrounds` table (id, name, type, location_id, asset_id, config, priority)
 - [ ] Create `chat_background_assignments` table (chat_id, background_id, conditions)
 - [ ] Add CRUD endpoints: `GET/POST/PUT/DELETE /api/backgrounds`
-- [ ] Add chat assignment: `POST /api/chats/:id/background`
+- [x] Add chat assignment: `POST /api/chats/:id/background`
 - [ ] Seed default backgrounds (forest, castle, city, space, underwater)
 
 ### Phase 2: Static Backgrounds
 
 - [ ] Implement background image serving (optimized, WebP/AVIF)
-- [ ] Add background selector in chat settings
+- [x] Add background selector in chat settings
 - [ ] Add background preview in character editor
-- [ ] Implement fallback chain (location → world → default)
+- [x] Implement fallback chain (location → world → default)
 
 ### Phase 3: Parallax System
 
@@ -132,19 +132,19 @@ interface BackgroundCondition {
 
 ### Phase 5: Location & Action Sync
 
-- [ ] Wire background to chat location state
-- [ ] Auto-switch background on location change
-- [ ] Smooth transition (crossfade, wipe, fade)
+- [x] Wire background to chat location state
+- [x] Auto-switch background on location change
+- [x] Smooth transition (crossfade, wipe, fade)
 - [ ] Action-based effects (combat shake, discovery flash)
 - [ ] Group chat: location-based background for each participant
 
 ### Phase 6: Performance & Polish
 
-- [ ] Preload next location background
+- [x] Preload next location background
 - [ ] Lazy-load heavy backgrounds (video, WebGL)
 - [ ] Low-end fallback (disable particles, parallax)
 - [ ] Background cache (IndexedDB for offline)
-- [ ] Accessibility: prefers-reduced-motion support
+- [x] Accessibility: prefers-reduced-motion support
 
 ## Files to Create
 
@@ -187,5 +187,37 @@ Med–High — multiple rendering modes, performance concerns, location system i
 
 ## Current implementation
 
-- `src/components/chat/background-panel.html` — chat background selection and location-sync UI.
-- `src/frontend/alpine/chat-backgrounds.ts` — background state and API wiring.
+- `src/db/migrations/005_chat.ts`, `src/db/schema-core.ts` — `chat_backgrounds` and `chat_background_assignments` tables.
+- `src/routes/chat-backgrounds/catalog.ts` — catalog list/create endpoints (`GET/POST /api/backgrounds`).
+- `src/routes/chat-backgrounds/assignment.ts` — per-chat background assignment (`GET/POST/DELETE /api/chats/:id/background`).
+- `src/routes/chat-backgrounds/service.ts` — fallback resolution (`resolveChatBackground`: location → world default (`world_id`, migration 069) → same-world location → global → any-row catch-all), `getChatBackground` (`resolved_from: "location" | "world" | "global"` by row scope), and `autoSyncChatBackground` (writes the resolved row as the chat assignment).
+- `src/routes/chats/extras.ts` — `writeChatLocation` calls `autoSyncChatBackground` on location change.
+- `src/routes/chat-backgrounds.test.ts` — route and fallback tests.
+- `src/frontend/alpine/chat-backgrounds.ts` — background state, API wiring, preload + 200ms crossfade via `swapBackground`, reduced-motion instant swap.
+- `src/frontend/alpine/chat-backgrounds.test.ts` — frontend background state and transition tests.
+- `src/frontend/alpine/chat/location-ambience.ts` — existing location mood/ambience tokens (the only time-of-day/weather-derived styling).
+- `src/views/chat.html` — backdrop container with `chat-background-backdrop-fading` class binding.
+- `src/public/css/app.css` — backdrop transition and `prefers-reduced-motion` override.
+- `src/components/chat/background-panel.html` — chat background selection UI with catalog thumbnails.
+- `native/loop-lore-egui/src/api.rs` — `ChatBackground`, `parse_chat_background`, `chat_background_url`, `asset_raw_url` plus four tests.
+- `native/loop-lore-egui/src/app.rs` — egui background state, fetch on chat open and stream Done, backdrop painting, static-only gating.
+
+## Known gaps / not implemented
+
+- World-tier fallback is implemented as a superset of the landed gaps scheme: location → world default (`chat_backgrounds.world_id`, migration 069) → same-world location scan → global (`location_id`/`world_id` NULL) → any-row catch-all.
+- `chat_background_assignments.conditions`: the table stores only `(id, chat_id, background_id, created_at)`; conditional backgrounds are not implemented.
+- Catalog CRUD: only `GET`/`POST /api/backgrounds` exist; `PUT`/`DELETE` are not implemented.
+- Default background seeds (forest, castle, city, space, underwater): no seed data exists.
+- Background image optimization (WebP/AVIF): backgrounds are served through the existing raw-asset route with no transcode or resize step.
+- Character-editor background preview: not implemented.
+- Parallax (Phase 3): no `parallax-renderer.ts`, multi-layer scroll, pointer parallax, or scroll depth animation.
+- Dynamic backgrounds (Phase 4): no CSS rain/snow/fog animations and no particle system; time-of-day lighting and weather sync are limited to the existing `location-ambience.ts` mood-token mapping, with no expanded lighting or world-weather integration.
+- Action-based effects (combat shake, discovery flash): not implemented.
+- Group-chat per-participant backgrounds: not implemented.
+- Heavy background lazy-loading (video, WebGL) and low-end fallback toggles: not implemented (no video/WebGL or particle/parallax renderers exist).
+- Offline background cache (IndexedDB): not implemented.
+- egui wasm typecheck: `app.rs` changes are rustfmt/clippy-host/manual-API-review only; wasm32-unknown-unknown std is missing and rustup is absent in this environment.
+
+## Notes
+
+- Status note (migrated from the **Status:** line): location-sync scope

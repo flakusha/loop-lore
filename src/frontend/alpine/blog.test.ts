@@ -2,7 +2,7 @@ import "./i18n.test-helper";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { type BlogPost, blogStore, } from "./blog";
 
-let fetchHandler: ((url: string, opts: RequestInit,) => Response) | null = null;
+let fetchHandler: ((url: string, opts: RequestInit,) => Response | Promise<Response>) | null = null;
 let originalFetch: typeof fetch;
 
 /**
@@ -367,5 +367,37 @@ describe("blogStore — visiblePosts boundaries", () => {
     blogStore._blogPosts = [makePost({ id: "p1", },), makePost({ id: "p2", tags: ["lore",], },),];
     blogStore._blogTag = "lore";
     expect(blogStore.visiblePosts().map((p,) => p.id),).toEqual(["p2",],);
+  });
+});
+
+describe("blogStore — out-of-order detail reads", () => {
+  afterEach(() => {
+    fetchHandler = null;
+    blogStore._blogPost = null;
+    blogStore._blogComments = [];
+    blogStore._blogSources = [];
+    blogStore._blogError = "";
+    blogStore._blogLoading = false;
+  },);
+
+  test("a slow earlier comments read never overwrites the newer post's comments", async () => {
+    const gates = new Map<string, () => void>();
+    fetchHandler = (url,) =>
+      new Promise<Response>((resolve,) => {
+        gates.set(url, () =>
+          resolve(Response.json({ comments: [{ id: `${url}-c`, body: "hi", },], }, { status: 200, },),),);
+      },);
+
+    const slow = blogStore.listComments("p1",);
+    const fast = blogStore.listComments("p2",);
+    for (let i = 0; i < 200 && gates.size < 2; i++) { await new Promise((r,) => setTimeout(r, 1,)); }
+    expect(gates.size,).toBe(2,);
+
+    gates.get("/api/v1/blog/posts/p2/comments",)!();
+    await fast;
+    gates.get("/api/v1/blog/posts/p1/comments",)!();
+    await slow;
+
+    expect(blogStore._blogComments.map((c,) => c.id),).toEqual(["/api/v1/blog/posts/p2/comments-c",],);
   });
 });

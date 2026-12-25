@@ -127,7 +127,9 @@ export async function autoTranslateText(options: AutoTranslateOptions,): Promise
   if (!targetLang) { return { text, translated: false, targetLang: null, }; }
   if (shouldSkipTranslation(text, targetLang,)) { return { text, translated: false, targetLang, }; }
   try {
-    const result = await runTranslate([targetLang, text,], { chatId, }, deps,);
+    // Named-lang entry point: skip positional `<text> to <lang>` parsing so
+    // prose containing ` to ` cannot steal the language slot.
+    const result = await runTranslate([text,], { chatId, namedArgs: { lang: targetLang, }, }, deps,);
     const payload = result.actionPayload as { translated?: unknown; fallback?: unknown } | undefined;
     const translated = typeof payload?.translated === "string" ? payload.translated : "";
     if (payload?.fallback === true || !translated) { return { text, translated: false, targetLang, }; }

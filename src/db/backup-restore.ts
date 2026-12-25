@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+import { randomUUID, } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { DATA_DIR, } from "../config/constants";
+import { resolveDbPath, resolveInstanceSlug, type ServerBind, } from "../config/state-dir";
 import { getLogger, } from "../logger";
-import type { Logger, } from "../logger";
+import { hasSqliteHeader, InvalidSnapshotError, validateSqliteSnapshot, } from "./backup-validation";
+import { archiveDir, } from "./reinit-archive";
 
-/** Magic bytes every SQLite 3 database file starts with. */
-const SQLITE_HEADER = "SQLite format 3\0";
-const HEADER_LENGTH = 16;
+export { hasSqliteHeader, InvalidSnapshotError, validateSqliteSnapshot, } from "./backup-validation";
+
 const BACKUP_EXTENSION = ".db";
 
 /** Minimal raw `bun:sqlite` surface the service needs (test-friendly). */
@@ -47,46 +48,32 @@ export interface RestoreDbBackupOpts {
 }
 
 /**
- * Resolve the backup directory for database snapshots. Reuses the reinit
- * archive root (backup-dir env override / data-dir sibling) under a `db/`
- * subtree so file archives and db snapshots never collide.
+ * Resolve the backup directory for database snapshots. Lives under this
+ * instance's archive root (backup-dir env override / instance-dir `backups/`)
+ * in a `db/` subtree so file archives and db snapshots never collide.
  * @returns the directory database backups are written to
  */
 export function dbBackupDir(): string {
-  const root = process.env["LOOP_LORE_BACKUP_DIR"] ??
-    path.resolve(DATA_DIR, "..", "loop-lore-data-backup",);
-
-  return path.join(root, "db",);
+  return path.join(archiveDir(), "db",);
 }
 
 /**
  * Resolve the live database file path, mirroring `src/db/index.ts` singleton
- * resolution (path env override beats the data-dir default).
+ * resolution (explicit path env override beats the XDG per-instance default).
+ * @param server - resolved server bind (loaded config.server); omit when unconfigured
  * @returns the live SQLite database file path
  */
-export function liveDbPath(): string {
-  return process.env["LOOP_LORE_DB_PATH"] ?? path.resolve(DATA_DIR, "loop-lore.db",);
+export function liveDbPath(server?: ServerBind,): string {
+  return resolveDbPath(process.env, server,);
 }
 
-/**
- * Read the first bytes of `p` and check the SQLite 3 magic header.
- * @param p - candidate file path
- * @returns true when the file starts with the SQLite 3 magic string
- */
-export function hasSqliteHeader(p: string,): boolean {
-  if (!fs.existsSync(p,)) { return false; }
-  const fd = fs.openSync(p, "r",);
+function fsyncPath(targetPath: string,): void {
+  const fd = fs.openSync(targetPath, "r",);
   try {
-    const buf = Buffer.alloc(HEADER_LENGTH,);
-    const read = fs.readSync(fd, buf, 0, HEADER_LENGTH, 0,);
-    return read === HEADER_LENGTH && buf.toString("latin1", 0, HEADER_LENGTH,) === SQLITE_HEADER;
+    fs.fsyncSync(fd,);
   } finally {
     fs.closeSync(fd,);
   }
-}
-
-function log(): Logger {
-  return getLogger().child({ module: "db-backup", },);
 }
 
 /**
@@ -101,21 +88,25 @@ export async function createDbBackup(opts: CreateDbBackupOpts,): Promise<CreateD
   const { sqlite, dir, } = opts;
   fs.mkdirSync(dir, { recursive: true, },);
   const stamp = (opts.now ?? new Date()).toISOString().replace(/[:.]/g, "-",);
-  let name = `loop-lore-${stamp}${BACKUP_EXTENSION}`;
-  let seq = 0;
-  while (fs.existsSync(path.join(dir, name,),)) {
-    seq += 1;
-    name = `loop-lore-${stamp}-${String(seq,).padStart(2, "0",)}${BACKUP_EXTENSION}`;
-  }
+  // The slug keeps two instances' snapshots apart even when they share a
+  // backup volume; random suffix makes the name race-safe (no existsSync TOCTOU).
+  const name = `loop-lore-${resolveInstanceSlug(process.env,)}-${stamp}-${
+    randomUUID().slice(0, 8,)
+  }${BACKUP_EXTENSION}`;
 
   const target = path.join(dir, name,);
-  sqlite.run("VACUUM INTO ?", target,);
-  if (!hasSqliteHeader(target,)) {
+  const tmpTarget = `${target}.tmp`;
+  sqlite.run("VACUUM INTO ?", tmpTarget,);
+  if (!hasSqliteHeader(tmpTarget,)) {
+    fs.rmSync(tmpTarget, { force: true, },);
     throw new Error(`Backup file ${name} failed SQLite header verification`,);
   }
 
+  fsyncPath(tmpTarget,);
+  fs.renameSync(tmpTarget, target,);
+  fsyncPath(dir,);
   const sizeBytes = fs.statSync(target,).size;
-  log().info("Database backup written", { name, sizeBytes, },);
+  getLogger().child({ module: "db-backup", },).info("Database backup written", { name, sizeBytes, },);
   return { name, path: target, sizeBytes, };
 }
 
@@ -129,24 +120,38 @@ export function listDbBackups(dir: string,): BackupFileMeta[] {
   const entries: BackupFileMeta[] = [];
   for (const name of fs.readdirSync(dir,)) {
     if (!name.endsWith(BACKUP_EXTENSION,)) { continue; }
-    const full = path.join(dir, name,);
     try {
-      const st = fs.statSync(full,);
+      const st = fs.statSync(path.join(dir, name,),);
       if (!st.isFile()) { continue; }
-      entries.push({
-        name,
-        sizeBytes: st.size,
-        modifiedAt: st.mtime.toISOString(),
-      },);
-    } catch {
-      /* file vanished between readdir and stat — skip */
-    }
+      entries.push({ name, sizeBytes: st.size, modifiedAt: st.mtime.toISOString(), },);
+    } catch { /* file vanished between readdir and stat — skip */ }
   }
 
-  return entries.sort((a, b,) => {
-    const byTime = a.modifiedAt.localeCompare(b.modifiedAt,);
-    return byTime !== 0 ? byTime : a.name.localeCompare(b.name,);
-  },);
+  return entries.sort((a, b,) => a.modifiedAt.localeCompare(b.modifiedAt,) || a.name.localeCompare(b.name,));
+}
+
+/**
+ * Retention prune for file snapshots: keep the newest `keep` `.db` files in
+ * `dir` (by mtime then name, oldest first from {@link listDbBackups}) and
+ * delete the rest. Returns the number deleted. Missing dirs and files that
+ * vanish between listing and unlink are no-ops — pruning never breaks the
+ * host flow.
+ * @param dir - server-derived backup directory
+ * @param keep - maximum snapshots to retain; <= 0 deletes all
+ * @returns number of snapshot files removed
+ */
+export function pruneDbSnapshots(dir: string, keep: number,): number {
+  const backups = listDbBackups(dir,);
+  const stale = keep <= 0 ? backups : backups.slice(0, Math.max(backups.length - keep, 0,),);
+  let deleted = 0;
+  for (const entry of stale) {
+    try {
+      fs.unlinkSync(path.join(dir, entry.name,),);
+      deleted += 1;
+    } catch { /* file vanished between list and unlink — nothing to do */ }
+  }
+
+  return deleted;
 }
 
 /**
@@ -159,16 +164,34 @@ export function resolveBackupPath(dir: string, name: string,): string {
     throw new Error("Invalid backup name",);
   }
 
+  const base = path.resolve(dir,);
   const resolved = path.resolve(dir, name,);
-  if (path.dirname(resolved,) !== path.resolve(dir,)) {
+  if (path.dirname(resolved,) !== base) {
     throw new Error("Invalid backup name",);
   }
 
-  if (!fs.existsSync(resolved,)) {
-    throw new Error(`Backup "${name}" not found`,);
+  // A bare name may still be a symlink pointing outside the backup directory.
+  // Resolve symlinks on both sides and re-check containment before returning.
+  let realBase: string;
+  let realTarget: string;
+  try {
+    realBase = fs.realpathSync(base,);
+    realTarget = fs.realpathSync(resolved,);
+  } catch (error) {
+    // ENOENT means missing; other FS errors are reported generically so raw
+    // absolute paths never reach callers.
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new Error(`Backup "${name}" not found`,);
+    }
+
+    throw new Error("Invalid backup name",);
   }
 
-  return resolved;
+  if (path.dirname(realTarget,) !== realBase) {
+    throw new Error("Invalid backup name",);
+  }
+
+  return realTarget;
 }
 
 /**
@@ -180,33 +203,56 @@ export function resolveBackupPath(dir: string, name: string,): string {
  * destroyed connection; replacing the file while a connection is open leaves
  * that connection writing to the unlinked inode. The safe sequence here is:
  * 1. snapshot the CURRENT live db (rollback path),
- * 2. validate the target snapshot (SQLite magic header),
- * 3. close the live handles (checkpoint/flush),
- * 4. atomically rename the snapshot over the live path (stale `-wal`/`-shm`
- *    sidecars are removed first).
+ * 2. validate the target snapshot (SQLite magic header, integrity_check, user tables),
+ * 3. copy the snapshot to a deterministic temp path (`copyFileSync` overwrites a
+ *    stale temp from an earlier run),
+ * 4. close the live handles (checkpoint/flush), remove stale `-wal`/`-shm`
+ *    sidecars, then atomically rename the temp over the live path.
  * After the close, previously captured handles are dead: the process must be
  * restarted to serve from the restored database (`restartRequired: true` in
  * the route response). This is an explicit, documented limitation — not a
  * silent fake success.
- * @throws when the target file is not a SQLite database
+ * @throws InvalidSnapshotError when the target snapshot fails validation
  * @throws when replacing the live file fails after the close
  */
 export async function restoreDbBackup(opts: RestoreDbBackupOpts,): Promise<{ preRestoreBackup: string }> {
   const { backupPath, livePath, sqlite, dir, closeDb, } = opts;
   if (!hasSqliteHeader(backupPath,)) {
-    throw new Error(`"${path.basename(backupPath,)}" is not a SQLite database file`,);
+    throw new InvalidSnapshotError("Snapshot is not a SQLite database file",);
   }
+
+  validateSqliteSnapshot(backupPath,);
 
   // Rollback path first: snapshot the current live data before touching it.
   const pre = await createDbBackup({ sqlite, dir, },);
-  await closeDb();
-  for (const sidecar of [`${livePath}-wal`, `${livePath}-shm`,]) {
-    if (fs.existsSync(sidecar,)) { fs.unlinkSync(sidecar,); }
-  }
 
+  // Copy first so a failed copy cannot close the live DB out from under callers.
+  // copyFileSync overwrites, so a stale temp from a previous run is harmless.
   const tmp = `${livePath}.restore-tmp`;
   fs.copyFileSync(backupPath, tmp,);
+  fsyncPath(tmp,);
+  fsyncPath(path.dirname(livePath,),);
+
+  // Invariant: old -wal/-shm must never sit next to the restored main DB
+  // (SQLite would apply old WAL frames to the restored file / reject on salt
+  // mismatch). But deleting sidecars after close can discard frames committed
+  // to WAL but not checkpointed into the main DB. So checkpoint the live
+  // handle first (while still open) to fold WAL into the main DB, then close,
+  // then remove sidecars. A crash between sidecar removal and rename leaves
+  // the old main DB intact (checkpointed) + the durable temp — no data loss,
+  // restore is incomplete and retryable.
+  sqlite.run("PRAGMA wal_checkpoint(TRUNCATE);",);
+  await closeDb();
+  for (const sidecar of [`${livePath}-wal`, `${livePath}-shm`,]) {
+    fs.rmSync(sidecar, { force: true, },);
+  }
+
   fs.renameSync(tmp, livePath,);
-  log().info("Database restored from backup", { backup: path.basename(backupPath,), preRestoreBackup: pre.name, },);
+  fsyncPath(path.dirname(livePath,),);
+  getLogger().child({ module: "db-backup", },).info("Database restored from backup", {
+    backup: path.basename(backupPath,),
+    preRestoreBackup: pre.name,
+  },);
+
   return { preRestoreBackup: pre.name, };
 }

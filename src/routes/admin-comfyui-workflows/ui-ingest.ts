@@ -11,6 +11,8 @@
  * the discovery error, not guessed against.
  * @module routes/admin-comfyui-workflows/ui-ingest
  */
+import { snapshotOf, } from "../../generation/comfyui-converter/object-info";
+import { verifyLiveSnapshot, } from "../../generation/comfyui-converter/schema-authority";
 import type {
   ConverterError,
   ObjectInfoSnapshot,
@@ -22,11 +24,10 @@ import {
   type IngestResult,
   ingestWorkflow,
 } from "../../generation/comfyui-params/ingest";
-import type { ComfyUINodeInfo, } from "../../generation/providers/comfyui";
 import { CATEGORIES, } from "../../generation/workflow-library/validate";
-import { ComfyUIEditProvider, } from "../../image-edit/providers/comfyui-provider";
 import type { ImageEditCategory, TemplateParameter, } from "../../image-edit/types";
 import type { UiFormatUpload, WorkflowMetaInput, } from "./payload";
+import { cachedNodeInfo, } from "./shared";
 
 /** What the UI-format ingest path needs beyond the upload itself. */
 export interface UiIngestDeps {
@@ -65,41 +66,26 @@ export function outputKindOf(meta: WorkflowMetaInput,): string {
     : "image";
 }
 
-/**
- * Project live `/object_info` node info onto the pinned snapshot shape.
- *
- * Live entries carry `display_name`/`category`/`output` the converter never
- * reads; the snapshot keeps `input` plus `input_order`, which the live server
- * does not send — positional widget mapping falls back to declaration order.
- * @param info - Live node info keyed by class name
- * @returns {ObjectInfoSnapshot}
- */
-export function snapshotOf(info: Record<string, ComfyUINodeInfo>,): ObjectInfoSnapshot {
-  const snapshot: Record<string, ObjectInfoSnapshot[string]> = {};
-  for (const [name, entry,] of Object.entries(info,)) {
-    const required = Object.keys(entry.input.required ?? {},);
-    const optional = Object.keys(entry.input.optional ?? {},);
-    snapshot[name] = {
-      input: {
-        required: entry.input.required as Record<string, readonly unknown[]> | undefined,
-        optional: entry.input.optional as Record<string, readonly unknown[]> | undefined,
-      },
-      input_order: { required, optional, },
-    };
-  }
-
-  return snapshot;
-}
+/** Projection lives with the other snapshot accessors; re-exported for route callers. */
+export { snapshotOf, };
 
 /**
  * Fetch the live snapshot for a UI-format ingest, or explain why not.
+ * @param requiredNodes - Node classes the uploaded workflow needs
  * @returns {Promise<{ ok: true; snapshot: ObjectInfoSnapshot } | { ok: false; error: string }>}
  */
-export async function liveSnapshot(): Promise<
+export async function liveSnapshot(requiredNodes: readonly string[] = [],): Promise<
   { ok: true; snapshot: ObjectInfoSnapshot } | { ok: false; error: string }
 > {
   try {
-    const info = await new ComfyUIEditProvider().getNodeInfo();
+    const info = await cachedNodeInfo();
+    if (requiredNodes.length > 0) {
+      const compatible = await verifyLiveSnapshot(info, requiredNodes,);
+      if (!compatible.ok) {
+        return { ok: false, error: compatible.errors.join("; ",), };
+      }
+    }
+
     return { ok: true, snapshot: snapshotOf(info,), };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error,), };
@@ -117,7 +103,7 @@ export async function liveSnapshot(): Promise<
 export function ingestUpload(input: UiIngestInput,): IngestResult {
   const { upload, workflowId, meta, deps, existing, } = input;
   return ingestWorkflow({
-    workflow: upload as unknown as UiWorkflow,
+    workflow: upload as UiWorkflow,
     workflowId,
     snapshot: deps.snapshot,
     expectedOutputKind: deps.expectedOutputKind,

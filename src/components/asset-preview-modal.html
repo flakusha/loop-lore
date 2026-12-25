@@ -28,6 +28,7 @@
   class="modal-overlay asset-preview-overlay"
   x-data="assetPreviewModal()"
   x-show="isOpen"
+  x-trap="isOpen"
   x-cloak
   :class="{ open: isOpen }"
   role="dialog"
@@ -110,9 +111,72 @@
         </div>
       </template>
     </div>
+    <!-- Owner-scoped perceptual matches from GET /api/v1/assets/:id/similar. -->
+    <div
+      class="asset-preview-similar"
+      data-testid="asset-preview-similar"
+      x-show="similar !== null || similarLoading || similarError"
+    >
+      <div style="padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border-color, #333)">
+        <div class="title" x-text="t('gallery.findSimilar')" style="margin-bottom: var(--space-2)"></div>
+        <template x-if="similarLoading">
+          <div class="spinner" data-testid="asset-preview-similar-loading"></div>
+        </template>
+        <template x-if="similarError">
+          <div class="empty-state" data-testid="asset-preview-similar-error">
+            <div class="title" x-text="similarError"></div>
+          </div>
+        </template>
+        <template x-if="similar !== null && !similarLoading && !similarError && similar.length === 0">
+          <div class="empty-state" data-testid="asset-preview-similar-empty">
+            <div class="title" x-text="t('gallery.findSimilarEmpty')"></div>
+          </div>
+        </template>
+        <template x-if="similar && similar.length > 0">
+          <div style="display: flex; gap: var(--space-2); flex-wrap: wrap">
+            <template x-for="match in similar" :key="match.id">
+              <button
+                type="button"
+                class="asset-card"
+                style="border: 0; background: none; padding: 0"
+                x-data="{ thumbBroken: false }"
+                x-on:click="window.openAssetPreviewById(match.id)"
+                x-bind:title="t('gallery.findSimilarDistance', { distance: match.distance })"
+                data-testid="asset-preview-similar-item"
+              >
+                <img
+                  x-show="!thumbBroken"
+                  :src="'/api/v1/assets/' + match.id + '/thumb'"
+                  alt=""
+                  loading="lazy"
+                  style="width: 72px; height: 72px; object-fit: cover"
+                  x-on:error="thumbBroken = true"
+                />
+                <span
+                  x-show="thumbBroken"
+                  x-text="t('gallery.assetFallback')"
+                  style="width: 72px; height: 72px; display: flex; align-items: center; justify-content: center"
+                ></span>
+                <span class="type" x-text="match.distance"></span>
+              </button>
+            </template>
+          </div>
+        </template>
+      </div>
+    </div>
     <div class="modal-footer" style="justify-content: space-between">
       <div></div>
       <div style="display: flex; gap: var(--space-2)">
+        <button
+          class="btn btn-ghost"
+          type="button"
+          x-show="asset?.id"
+          x-on:click="findSimilar()"
+          x-bind:title="t('gallery.findSimilar')"
+          data-testid="asset-preview-find-similar"
+        >
+          🔍 <span x-text="t('gallery.findSimilar')"></span>
+        </button>
         <button
           class="btn btn-ghost"
           type="button"

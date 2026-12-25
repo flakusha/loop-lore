@@ -15,8 +15,10 @@ import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/type
 import { type Component, KeybindingsManager, setKeybindings, TUI_KEYBINDINGS, } from "../pi";
 import { stripRows, tick, until, } from "../test-support";
 import { setFetch, } from "./api";
+import { BattleHistory, } from "./battle-history";
 import { ChatWidget, } from "./index";
 import type { ChatWidgetOptions, } from "./types";
+import { setFetch as setVnFetch, } from "./vn-prompts";
 
 const realFetch = safeFetch;
 const calls: { url: string; options: SafeFetchOptions }[] = [];
@@ -26,26 +28,28 @@ function ok<T,>(data: T,): Promise<FetchResult<T>> {
 }
 
 function route(): void {
-  setFetch(<T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
-    calls.push({ url, options: options ?? {}, },);
-    if (url.endsWith("/messages",)) {
-      return ok({ id: "m-1", assistantMessage: { id: "m-2", content: "hi", }, } as T,);
-    }
+  setFetch(
+    <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+      calls.push({ url, options: options ?? {}, },);
+      if (url.endsWith("/messages",)) {
+        return ok({ id: "m-1", assistantMessage: { id: "m-2", content: "hi", }, } as T,);
+      }
 
-    if (url.includes("/commands",)) {
-      return ok({ data: [{ name: "help", }, { name: "halt", },], } as T,);
-    }
+      if (url.includes("/commands",)) {
+        return ok({ data: [{ name: "help", }, { name: "halt", },], } as T,);
+      }
 
-    if (url.endsWith("/generation/image",)) {
-      return ok({ data: [{ id: "a-1", filename: "out.png", },], } as T,);
-    }
+      if (url.endsWith("/generation/image",)) {
+        return ok({ data: [{ id: "a-1", filename: "out.png", },], } as T,);
+      }
 
-    if (url.endsWith("/assets",) && options?.method === "POST") {
-      return ok({ id: "up-1", } as T,);
-    }
+      if (url.endsWith("/assets",) && options?.method === "POST") {
+        return ok({ id: "up-1", } as T,);
+      }
 
-    return ok({} as T,);
-  },);
+      return ok({} as T,);
+    },
+  );
 }
 
 beforeEach(() => {
@@ -56,6 +60,7 @@ beforeEach(() => {
 afterEach(() => {
   calls.length = 0;
   setFetch(realFetch,);
+  setVnFetch(realFetch,);
 },);
 
 function build(overrides: ChatWidgetOptions = {},): ChatWidget {
@@ -88,6 +93,30 @@ describe("ChatWidget transcript", () => {
     expect(chat.itemCount,).toBe(0,);
   });
 
+  it("prependMessages puts an older page above and drops rows already present", () => {
+    const chat = build();
+    chat.setMessages([
+      { id: "2", role: "assistant", content: "two", },
+      { id: "3", role: "user", content: "three", },
+    ],);
+
+    chat.prependMessages([
+      { id: "1", role: "user", content: "one", },
+      { id: "2", role: "assistant", content: "two", },
+    ],);
+
+    expect(chat.messages.map((message,) => message.id),).toEqual(["1", "2", "3",],);
+    expect(chat.transcriptLines,).toEqual([
+      "{bold}user{/bold}: one",
+      "{bold}assistant{/bold}: two",
+      "{bold}user{/bold}: three",
+    ],);
+
+    // A page already fully present is a no-op, never a duplicate.
+    chat.prependMessages([{ id: "1", role: "user", content: "one", },],);
+    expect(chat.messages,).toHaveLength(3,);
+  });
+
   it("showTyping/hideTyping keep exactly one placeholder, removed by row", () => {
     const chat = build();
     chat.addMessage({ id: "1", role: "user", content: "one", },);
@@ -109,6 +138,49 @@ describe("ChatWidget transcript", () => {
     expect(chat.itemCount,).toBe(1,);
   });
 
+  it("resolving a numbered prompt removes only its rows when a stream row follows", async () => {
+    const vnRoute = <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+      calls.push({ url, options: options ?? {}, },);
+      if (url.includes("/vn-choices?sceneIndex=0",)) {
+        return ok({ choices: [{ id: "c-1", label: "Open the door", },], } as T,);
+      }
+
+      if (url.includes("/vn-questions?sceneIndex=0",)) {
+        return ok({ questions: [], } as T,);
+      }
+
+      if (url.endsWith("/vn-choices/c-1/select",)) {
+        return ok({ choice: { label: "Opened", }, } as T,);
+      }
+
+      return ok({} as T,);
+    };
+
+    setFetch(vnRoute,);
+    setVnFetch(vnRoute,);
+
+    const chat = build();
+    chat.setChatId("chat-1",);
+    await chat.refreshVnPrompts();
+
+    const promptRow = "{bold}{magenta-fg}Choice 1){/magenta-fg}{/bold} Open the door: Open the door";
+    const streamRow = "{cyan-fg}draft reply{/cyan-fg}";
+    expect(chat.transcriptLines,).toEqual([promptRow,],);
+
+    // A live stream row takes over the tail after the prompt block was rendered.
+    chat.setStreamContent("draft reply",);
+    expect(chat.transcriptLines,).toEqual([promptRow, streamRow,],);
+
+    chat.input.setValue("1",);
+    chat.input.submit();
+    await tick(4,);
+
+    expect(chat.transcriptLines,).toEqual([
+      streamRow,
+      "{bold}system{/bold}: Choice selected: Opened",
+    ],);
+  });
+
   it("render lays out transcript, strip and framed input", () => {
     const chat = build();
     chat.setBodyHeight(10,);
@@ -118,6 +190,23 @@ describe("ChatWidget transcript", () => {
     expect(rows.join("\n",),).toContain("user: hello",);
     expect(rows.at(-3,),).toContain("┌",); // input frame top
     expect(rows.at(-1,),).toContain("└",); // input frame bottom
+  });
+
+  it("reflows wrapped transcript rows on width change while keeping tagged source", () => {
+    const chat = build();
+    chat.setBodyHeight(30,);
+    chat.addMessage({ id: "1", role: "user", content: "word ".repeat(20,).trim(), },);
+    expect(chat.transcriptLines,).toHaveLength(1,);
+    expect(chat.transcriptLines[0],).toContain("{bold}user{/bold}: ",);
+
+    const narrow = stripRows(chat.render(20,),);
+    const wide = stripRows(chat.render(60,),);
+    const wordRows = (rows: string[],): number => rows.filter((row,) => row.includes("word",)).length;
+
+    expect(wordRows(narrow,),).toBeGreaterThan(wordRows(wide,),);
+    expect(narrow.join("\n",),).toContain("word",);
+    expect(wide.join("\n",),).toContain("word",);
+    expect(chat.transcriptLines,).toHaveLength(1,);
   });
 });
 
@@ -243,8 +332,8 @@ describe("ChatWidget focus + completion", () => {
     chat.setChatId("chat-1",);
     await tick(2,);
 
-    chat.input.setValue("/h",);
-    chat.input.onChange?.();
+    chat.input.handleInput("/",);
+    chat.input.handleInput("h",);
     await tick(2,);
 
     const withHint = stripRows(chat.render(60,),).join("\n",);
@@ -267,5 +356,159 @@ describe("ChatWidget focus + completion", () => {
   it("empty-string session tokens run anonymous", () => {
     const chat = build({ sessionToken: "", },);
     expect(chat.sessionToken,).toBeUndefined();
+  });
+});
+
+describe("ChatWidget battle cards", () => {
+  const summaryText = ["**Combat over - the party win!**", "Rounds: 3 - Combatants: 2 - Survivors: 1",].join("\n",);
+
+  function terminalPayload() {
+    return {
+      battleId: "battle-1",
+      battle: {
+        id: "battle-1",
+        status: "completed",
+        round: 3,
+        log: [{ type: "attack", description: "Hero hits the Ogre", critical: false, },],
+      },
+      summary: {
+        battleId: "battle-1",
+        over: true,
+        winner: "player" as const,
+        rounds: 3,
+        survivors: ["Hero",],
+        fallen: ["Ogre",],
+        lines: ["**Combat over - the party win!**", "Rounds: 3 - Combatants: 2 - Survivors: 1",],
+      },
+    };
+  }
+
+  it("renders a remembered terminal battle as exactly one card", () => {
+    const chat = build();
+    chat.rememberBattlePayload(terminalPayload(), summaryText,);
+    chat.setMessages([{ id: "m-1", role: "system", content: summaryText, },],);
+    const rows = chat.transcriptLines.join("\n",);
+    expect(rows.match(/Victory/g,),).toHaveLength(1,);
+    expect(rows,).toContain("[b] battle log (1)",);
+    expect(rows,).not.toContain("{bold}system{/bold}: **Combat over",);
+  });
+
+  it("leaves an active battle message unchanged", () => {
+    const chat = build();
+    const active = "**Battle started!**\n\nCombatants: Hero, Ogre";
+    chat.setMessages([{ id: "m-1", role: "system", content: active, },],);
+    expect(chat.transcriptLines,).toEqual([`{bold}system{/bold}: ${active}`,],);
+  });
+
+  it("keeps card rows attached when an older page is prepended", () => {
+    const chat = build();
+    chat.rememberBattlePayload(terminalPayload(), summaryText,);
+    chat.setMessages([{ id: "m-2", role: "system", content: summaryText, },],);
+    chat.prependMessages([{ id: "m-1", role: "user", content: "older", },],);
+    expect(chat.transcriptLines[0],).toContain("older",);
+    expect(chat.transcriptLines[1],).toContain("Victory",);
+  });
+
+  it("forgets remembered battles when the chat switches", () => {
+    const chat = build();
+    chat.rememberBattlePayload(terminalPayload(), summaryText,);
+    chat.setChatId("chat-2",);
+    chat.setMessages([{ id: "m-1", role: "system", content: summaryText, },],);
+    expect(chat.transcriptLines.join("\n",),).not.toContain("Victory",);
+  });
+
+  it("renders a history card from a metadata pointer when no live payload is remembered", () => {
+    const chat = build();
+    const metadata = JSON.stringify({ battle: { id: "battle-9", v: 1, }, },);
+    chat.setMessages([{ id: "m-1", role: "system", content: summaryText, metadata, },],);
+    const rows = chat.transcriptLines.join("\n",);
+    expect(rows,).toContain("Victory",);
+    expect(rows,).toContain("[b] battle log",);
+    expect(rows,).not.toContain("{bold}system{/bold}: **Combat over",);
+    expect(chat.battleHistory.entries().map((entry,) => entry.battleId),).toEqual(["battle-9",],);
+  });
+
+  it("keeps the plain text row when the pointer is invalid or null", () => {
+    for (const metadata of ["{not json", null,]) {
+      const chat = build();
+      chat.setMessages([{ id: "m-1", role: "system", content: summaryText, metadata, },],);
+      expect(chat.transcriptLines,).toEqual([`{bold}system{/bold}: ${summaryText}`,],);
+    }
+  });
+
+  it("fetches a history log once when the overlay opens it, then caches the payload", async () => {
+    const chat = build();
+    chat.setChatId("chat-1",);
+    chat.setMessages([
+      {
+        id: "m-1",
+        role: "system",
+        content: summaryText,
+        metadata: JSON.stringify({ battle: { id: "battle-9", v: 1, }, },),
+      },
+    ],);
+
+    const urls: string[] = [];
+    setFetch(<T,>(url: string,) => {
+      urls.push(url,);
+      return ok({
+        battleId: "battle-9",
+        battle: {
+          id: "battle-9",
+          status: "completed",
+          round: 3,
+          log: [{ type: "attack", description: "Hero hits", critical: false, },],
+        },
+        summary: {
+          battleId: "battle-9",
+          over: true,
+          winner: "player",
+          rounds: 3,
+          survivors: ["Hero",],
+          fallen: [],
+          lines: ["**Combat over - the party win!**",],
+        },
+      } as T,);
+    },);
+
+    await chat.battleHistory.ensure("battle-9",);
+    expect(urls,).toHaveLength(1,);
+    expect(urls[0],).toContain("/api/v1/battle/battle-9",);
+    expect(chat.battleHistory.state("battle-9",).status,).toBe("loaded",);
+    expect(chat.battleHistory,).toBeInstanceOf(BattleHistory,);
+
+    await chat.battleHistory.ensure("battle-9",);
+    expect(urls,).toHaveLength(1,);
+  });
+
+  it("keeps a failed history fetch terminal instead of retrying", async () => {
+    const chat = build();
+    chat.setChatId("chat-1",);
+    const urls: string[] = [];
+    setFetch(<T,>(url: string,) => {
+      urls.push(url,);
+      return Promise.resolve({
+        ok: false,
+        error: new Error("missing",),
+        status: 404,
+        headers: new Headers(),
+      } as FetchResult<T>,);
+    },);
+
+    await chat.battleHistory.ensure("battle-9",);
+    await expect(chat.battleHistory.ensure("battle-9",),).resolves.toBeUndefined();
+    expect(urls,).toHaveLength(1,);
+    expect(chat.battleHistory.state("battle-9",),).toEqual({ status: "failed", message: "HTTP 404", },);
+  });
+
+  it("drops a history response that lands after the chat switched", async () => {
+    const chat = build();
+    chat.setChatId("chat-1",);
+    setFetch(<T,>() => ok({ battleId: "battle-9", } as T,));
+
+    const pending = chat.battleHistory.ensure("battle-9",);
+    chat.setChatId("chat-2",);
+    await pending;
+    expect(chat.battleHistory.state("battle-9",).status,).toBe("not-requested",);
   });
 });

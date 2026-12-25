@@ -7,8 +7,10 @@
  * Alpine.js component for displaying real-time token usage
  * in the chat header with color-coded thresholds.
  */
+import { safeResponseJson, } from "../../utils";
 import { chatStateData, } from "./chat-state-global";
 import { apiFetch, } from "./htmx";
+import { t, } from "./i18n";
 
 interface ContextWindowState {
   currentTokens: number;
@@ -147,7 +149,8 @@ interface ContextWindowState {
         },);
 
         if (res.ok) {
-          const data = await res.json();
+          const data = await safeResponseJson(res,) as any;
+          if (data === null) { throw new Error("Malformed JSON response",); }
           this.currentTokens = data.currentTokens ?? this.currentTokens;
           this.maxTokens = data.maxTokens ?? this.maxTokens;
           this.available = data.available ?? Math.max(0, this.maxTokens - this.currentTokens,);
@@ -215,7 +218,7 @@ interface ContextWindowState {
       const event = new CustomEvent("show-toast", {
         detail: {
           type: "warning",
-          message: `Context window at ${this.percentage}% — consider pruning or summarizing.`,
+          message: t("chats.contextWindowPruneHint", { percentage: this.percentage, },),
         },
       },);
 

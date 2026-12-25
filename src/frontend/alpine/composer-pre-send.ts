@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 280
 
 /**
  * Composer pre-send helpers - facade that re-exports the factory, type
@@ -17,6 +18,7 @@
  */
 
 import { stripLeadingMention, } from "../../group-chat/mention-parser";
+import { isVnDecisionPending, } from "../vn/pending-decision";
 import { DRAFT_STORAGE_KEY, DRAFT_TTL_MS, STREAM_PREF_KEY, } from "./composer-pre-send/constants";
 import { decodeStoredDraft, type StoredDraft, } from "./composer-pre-send/draft-codec";
 import {
@@ -49,6 +51,21 @@ export type {
 };
 export { computeSendBlocked, decodeStoredDraft, sendBlockedReasonText, validatePreSend, };
 
+/** Minimal ChatState fields the reactive composer gate reads. */
+interface SendGateHost extends ComposerPreSendState {
+  activeChat: string | null;
+  currentChat?: { story_state?: string | null } | null;
+  isChatPaused?: (chat: unknown,) => boolean;
+  _groupPaused?: boolean;
+  impersonatingActorId?: string | null;
+  _participants?: { actor_id: string; actor_type: string }[];
+  _turnOrder?: {
+    strategy: string | null;
+    currentActorId: string | null;
+    order: { actor_id: string }[];
+  } | null;
+}
+
 /**
  * Factory: build the composer pre-send state object. Pulled out of
  * `bootstrap.ts` so the surface can be exercised without an Alpine
@@ -70,6 +87,33 @@ export function createComposerPreSend(deps: ComposerPreSendDeps = {},): Composer
     _sendBlockedReason: null,
     _sendBlockedHint: "",
     _turnSkipSuggested: false,
+    get sendBlockedReason(): SendBlockedReason | null {
+      const ctx = this as unknown as SendGateHost;
+      const userActorId = ctx._participants?.find((p,) => p.actor_type === "user")?.actor_id ?? null;
+      const paused = ctx.isChatPaused
+        ? ctx.isChatPaused(ctx.currentChat ?? null,)
+        : (ctx._groupPaused ?? false);
+
+      return computeSendBlocked({
+        activeChat: ctx.activeChat,
+        pendingDecision: isVnDecisionPending(),
+        isPaused: paused,
+        currentActorId: userActorId,
+        impersonatingActorId: ctx.impersonatingActorId ?? null,
+        turnStrategy: ctx._turnOrder?.strategy ?? null,
+        turnOrder: (ctx._turnOrder?.order ?? []).map((slot,) => slot.actor_id),
+        currentActorIdForTurn: ctx._turnOrder?.currentActorId ?? null,
+        userActorId,
+      },);
+    },
+    get sendGateHint(): string {
+      const reason = (this as unknown as ComposerPreSendState).sendBlockedReason;
+      return reason === null ? "" : sendBlockedReasonText(reason,);
+    },
+    get turnSkipSuggested(): boolean {
+      const reason = (this as unknown as ComposerPreSendState).sendBlockedReason;
+      return reason !== null && HARD_GATE_REASONS[reason] === true;
+    },
     _showComposerPreview: false,
     _streamResponses: readStreamPreference(storage, null,),
     /**
@@ -208,7 +252,7 @@ export function createComposerPreSend(deps: ComposerPreSendDeps = {},): Composer
  * @returns {ComposerPreSendState}
  */
 export function attachValidateDraft(factory: ComposerPreSendState,): ComposerPreSendState {
-  return {
+  const merged: ComposerPreSendState = {
     ...factory,
     /**
      * @param {unknown} text
@@ -220,6 +264,18 @@ export function attachValidateDraft(factory: ComposerPreSendState,): ComposerPre
       return validatePreSend(text, participants, pendingAssetIds,);
     },
   };
+
+  // The spread above EVALUATES the factory getters (sendBlockedReason,
+  // sendGateHint, turnSkipSuggested) once at bootstrap time — when
+  // `this.activeChat` is still null — and freezes a stale snapshot that
+  // permanently disables the send button. Re-attach the accessors so they
+  // stay live on the chat state (same trap mergeReactiveSource documents).
+  for (const name of Object.getOwnPropertyNames(factory,)) {
+    const desc = Object.getOwnPropertyDescriptor(factory, name,);
+    if (desc && !("value" in desc)) { Object.defineProperty(merged, name, desc,); }
+  }
+
+  return merged;
 }
 
 /** Re-exported so the test surface has a single entry point. */

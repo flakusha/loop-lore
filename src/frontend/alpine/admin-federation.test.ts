@@ -20,6 +20,7 @@
 import { beforeEach, expect, mock, test, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import { adminFederation, FEDERATION_POLL_MS, } from "./admin-federation";
+import { isHttpOrigin, } from "./admin-federation-instance";
 
 import type { ApiFetchMock, } from "../tests/test-types";
 
@@ -81,10 +82,15 @@ describeOrSkip("admin federation — load", () => {
   test("loads the usage endpoint and projects peers", async () => {
     handler = async () => Response.json(GOOD_USAGE,);
     const state = fresh();
+    // Before the first load, EMPTY_USAGE.enabled is false but fedUsageLoaded
+    // gates the badge/OFF empty state so the panel never flashes a false "off".
+    expect(state.fedUsageLoaded,).toBe(false,);
+    expect(state.fedUsage.enabled,).toBe(false,);
     await state.loadFederation();
     state.destroyFederation();
 
     expect(calls[0]?.url,).toBe("/api/v1/admin/federation/usage",);
+    expect(state.fedUsageLoaded,).toBe(true,);
     expect(state.fedUsage.enabled,).toBe(true,);
     expect(state.fedPeers[0]?.origin,).toBe("https://gpu.example",);
     expect(state.fedError,).toBe("",);
@@ -97,6 +103,7 @@ describeOrSkip("admin federation — load", () => {
     state.destroyFederation();
 
     expect(state.fedForbidden,).toBe(true,);
+    expect(state.fedUsageLoaded,).toBe(false,);
     expect(state.fedError,).toBe("forbidden",);
   });
 
@@ -108,6 +115,8 @@ describeOrSkip("admin federation — load", () => {
     state.destroyFederation();
 
     expect(state.fedUsage.peers,).toEqual([],);
+    // A handled parse failure still settles the load: the OFF state is real now.
+    expect(state.fedUsageLoaded,).toBe(true,);
     expect(state.fedError,).toBe("",);
   });
 
@@ -121,6 +130,8 @@ describeOrSkip("admin federation — load", () => {
     state.destroyFederation();
 
     expect(state.fedError,).toBe("usage_network",);
+    // No response parsed, so the OFF badge/empty state stay gated.
+    expect(state.fedUsageLoaded,).toBe(false,);
   });
 
   test("polling starts on load and destroyFederation stops it", async () => {
@@ -259,6 +270,126 @@ describeOrSkip("admin federation — budget save", () => {
     expect(body.requestsPerMinute,).toBe(60,);
     expect(body.tokensPerMinute,).toBeNull();
     expect(body.maxQueueDepth,).toBeNull();
+  });
+},);
+
+describeOrSkip("admin federation — instance identity and origin actions", () => {
+  const INSTANCE = {
+    instanceId: "127.0.0.1:3000",
+    origin: "http://127.0.0.1:3000",
+    nodeRole: "instance" as const,
+    software: { name: "Loop Lore", version: "0.1.0", },
+    state: "ok" as const,
+  };
+
+  test("projects the instance identity from the usage payload", async () => {
+    handler = async () => Response.json({ ...GOOD_USAGE, instance: INSTANCE, },);
+    const state = fresh();
+    await state.loadFederation();
+    state.destroyFederation();
+
+    expect(state.fedInstance,).toEqual(INSTANCE,);
+  });
+
+  test("a malformed instance block degrades to null without blanking the usage", async () => {
+    handler = async () => Response.json({ ...GOOD_USAGE, instance: { origin: 42, }, },);
+    const state = fresh();
+    await state.loadFederation();
+    state.destroyFederation();
+
+    expect(state.fedInstance,).toBeNull();
+    expect(state.fedPeers,).toHaveLength(1,);
+    expect(state.fedUsage.storage,).toEqual(GOOD_USAGE.storage,);
+  });
+
+  test("opens only http(s) origins, with noopener,noreferrer", () => {
+    const opened: unknown[][] = [];
+    const realWindow = (globalThis as any).window;
+    (globalThis as any).window = { open: (...args: unknown[]) => opened.push(args,), };
+    try {
+      const state = fresh();
+      state.openFederationOrigin("https://gpu.example",);
+      state.openFederationOrigin(" http://cpu.example ",);
+      state.openFederationOrigin("javascript:alert(1)",);
+      state.openFederationOrigin("not a url",);
+
+      expect(opened,).toEqual([
+        ["https://gpu.example/", "_blank", "noopener,noreferrer",],
+        ["http://cpu.example/", "_blank", "noopener,noreferrer",],
+      ],);
+    } finally {
+      (globalThis as any).window = realWindow;
+    }
+  });
+
+  test("copies via the clipboard API", async () => {
+    const copied: string[] = [];
+    const realNavigator = globalThis.navigator;
+    Object.defineProperty(globalThis, "navigator", {
+      configurable: true,
+      value: {
+        clipboard: {
+          writeText: async (text: string,) => {
+            copied.push(text,);
+          },
+        },
+      },
+    },);
+
+    try {
+      const state = fresh();
+      await state.copyFederationOrigin("https://gpu.example",);
+
+      expect(copied,).toEqual(["https://gpu.example",],);
+      expect(state.fedCopiedOrigin,).toBe("https://gpu.example",);
+    } finally {
+      Object.defineProperty(globalThis, "navigator", { configurable: true, value: realNavigator, },);
+    }
+  });
+
+  test("falls back to a selection copy when the clipboard API is absent", async () => {
+    const realNavigator = globalThis.navigator;
+    const realDocument = (globalThis as any).document;
+    const commands: string[] = [];
+    Object.defineProperty(globalThis, "navigator", { configurable: true, value: {}, },);
+    (globalThis as any).document = {
+      createElement: () => ({ value: "", style: {}, select() {}, }),
+      body: { appendChild() {}, removeChild() {}, },
+      execCommand: (command: string,) => {
+        commands.push(command,);
+        return true;
+      },
+    };
+
+    try {
+      const state = fresh();
+      await state.copyFederationOrigin("https://gpu.example",);
+
+      expect(commands,).toEqual(["copy",],);
+      expect(state.fedCopiedOrigin,).toBe("https://gpu.example",);
+    } finally {
+      (globalThis as any).document = realDocument;
+      Object.defineProperty(globalThis, "navigator", { configurable: true, value: realNavigator, },);
+    }
+  });
+},);
+
+describeOrSkip("admin federation — isHttpOrigin", () => {
+  test("accepts only http(s) origins", () => {
+    const cases: [string, boolean,][] = [
+      ["http://gpu.example", true,],
+      ["https://gpu.example:8443/path", true,],
+      [" http://cpu.example ", true,],
+      ["ftp://gpu.example", false,],
+      ["javascript:alert(1)", false,],
+      ["data:text/html,hi", false,],
+      ["not a url", false,],
+      ["", false,],
+    ];
+
+    for (const [origin, expected,] of cases) {
+      expect(isHttpOrigin(origin,),).toBe(expected,);
+    }
   });
 },);
 

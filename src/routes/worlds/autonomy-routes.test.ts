@@ -30,17 +30,17 @@ let db: Kysely<DB>;
 let ownerId: string;
 let worldId: string;
 let chatId: string;
-let app: Elysia;
+let app: { handle: (request: Request,) => Response | Promise<Response> };
 
 /**
  * @param userId
  * @param userRole
  * @returns an app bound to one identity
  */
-function appAs(userId: string, userRole = "user",): Elysia {
+function appAs(userId: string, userRole = "user",) {
   return new Elysia({ name: "test-autonomy-routes", },)
     .derive(() => ({ userId, userRole, }))
-    .use(autonomyRoutes({ database: db, config: {} as Config, } as HandleOpts,),) as unknown as Elysia;
+    .use(autonomyRoutes({ database: db, config: {} as Config, } as HandleOpts,),);
 }
 
 /**
@@ -104,7 +104,7 @@ async function readAutonomy(qs = "",): Promise<AutonomyPayload> {
  * @param action
  * @returns the raw control response
  */
-function control(action: string,): Promise<Response> {
+function control(action: string,): Response | Promise<Response> {
   return app.handle(
     new Request(CONTROL_URL(worldId,), {
       method: "POST",
@@ -251,7 +251,11 @@ const ACTOR_URL = (wid: string, actorId: string,) => `${BASE}/api/worlds/${wid}/
  * @param as an app bound to another identity, or the default owner
  * @returns the raw response
  */
-function putActor(actorId: string, body: unknown, as?: Elysia,): Promise<Response> {
+function putActor(
+  actorId: string,
+  body: unknown,
+  as?: { handle: (request: Request,) => Response | Promise<Response> },
+): Response | Promise<Response> {
   const target = as ?? app;
   return target.handle(
     new Request(ACTOR_URL(worldId, actorId,), {
@@ -270,7 +274,7 @@ function putActor(actorId: string, body: unknown, as?: Elysia,): Promise<Respons
  * @param rawSeed a JSON literal for the seed value
  * @returns the raw response
  */
-function putActorRawSeed(actorId: string, rawSeed: string,): Promise<Response> {
+function putActorRawSeed(actorId: string, rawSeed: string,): Response | Promise<Response> {
   return app.handle(
     new Request(ACTOR_URL(worldId, actorId,), {
       method: "PUT",
@@ -453,5 +457,76 @@ describe("PUT /api/worlds/:worldId/autonomy/actor/:actorId — seed validation",
       .executeTakeFirst();
 
     expect(row,).toBeUndefined();
+  });
+});
+
+const EVENTS_URL = (id: string, qs = "",) => `${BASE}/api/worlds/${id}/autonomy/events${qs}`;
+
+describe("GET /api/worlds/:worldId/autonomy/events", () => {
+  test("returns the world's recorded NPC action events, newest first", async () => {
+    await db.insertInto("npc_action_events",).values([
+      {
+        id: uid(),
+        world_id: worldId,
+        chat_id: chatId,
+        tick_index: 3,
+        kind: "movement",
+        actor_ref: "npc-1",
+        subject_ref: "npc-1",
+        summary: "npc_arrive tick 3",
+        created_at: 100,
+      },
+      {
+        id: uid(),
+        world_id: worldId,
+        chat_id: chatId,
+        tick_index: 4,
+        kind: "bdi_reflection",
+        actor_ref: "npc-2",
+        subject_ref: "npc-2",
+        summary: "bdi reflection: explore",
+        created_at: 200,
+      },
+    ],).execute();
+
+    const res = await app.handle(new Request(EVENTS_URL(worldId,),),);
+    expect(res.status,).toBe(200,);
+    const data = await res.json() as {
+      events: {
+        worldId: string;
+        tickIndex: number;
+        kind: string;
+        actorRef: string | null;
+        summary: string;
+      }[];
+    };
+
+    expect(data.events.map((event,) => event.kind),).toEqual(["bdi_reflection", "movement",],);
+    expect(data.events[0],).toMatchObject({
+      worldId,
+      tickIndex: 4,
+      actorRef: "npc-2",
+      summary: "bdi reflection: explore",
+    },);
+  });
+
+  test("a non-owner is denied and sees no event rows", async () => {
+    await db.insertInto("npc_action_events",).values({
+      id: uid(),
+      world_id: worldId,
+      chat_id: chatId,
+      tick_index: 3,
+      kind: "movement",
+      actor_ref: "npc-1",
+      subject_ref: "npc-1",
+      summary: "secret npc move",
+      created_at: 100,
+    },).execute();
+
+    const intruder = appAs("someone-else", "user",);
+
+    const res = await intruder.handle(new Request(EVENTS_URL(worldId,),),);
+    expect(res.status,).toBe(403,);
+    expect(await res.text(),).not.toContain("secret npc move",);
   });
 });

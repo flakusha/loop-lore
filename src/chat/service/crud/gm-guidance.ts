@@ -4,6 +4,7 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../../db/schema";
 import { jsonStringifyOr, safeJsonParse, } from "../../../utils";
+import type { OutputStylePov, OutputStyleVerbosity, } from "../../output-style";
 import type { GmConfig, GmGuidance, } from "../../types/config";
 
 /** Result of a GM-guidance update. */
@@ -15,6 +16,10 @@ export type UpdateGmGuidanceResult =
 export interface UpdateGmGuidanceParams {
   storyMode?: boolean;
   gmGuidance?: GmGuidance;
+  /** Point-of-view valve; null clears it from `gm_config.outputStyle`. */
+  pov?: OutputStylePov | null;
+  /** Verbosity valve; null clears it from `gm_config.outputStyle`. */
+  verbosity?: OutputStyleVerbosity | null;
 }
 
 /**
@@ -49,11 +54,30 @@ export async function updateGmGuidance(
 
   const current: GmConfig = parsed?.ok ? parsed.value : {};
 
-  const next: GmConfig = {
+  const next: Record<string, unknown> = {
     ...current,
     ...(params.storyMode !== undefined && { storyMode: params.storyMode, }),
     ...(params.gmGuidance !== undefined && { gmGuidance: params.gmGuidance, }),
   };
+
+  if (params.pov !== undefined || params.verbosity !== undefined) {
+    const outputStyle: Record<string, unknown> = { ...(current.outputStyle ?? {}), };
+    if (params.pov !== undefined) {
+      if (params.pov) { outputStyle.pov = params.pov; }
+      else { delete outputStyle.pov; }
+    }
+
+    if (params.verbosity !== undefined) {
+      if (params.verbosity) { outputStyle.verbosity = params.verbosity; }
+      else { delete outputStyle.verbosity; }
+    }
+
+    if (Object.keys(outputStyle,).length > 0) {
+      next.outputStyle = outputStyle;
+    } else {
+      delete next.outputStyle;
+    }
+  }
 
   const serialized = jsonStringifyOr(next,);
   await database

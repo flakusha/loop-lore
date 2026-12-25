@@ -11,7 +11,20 @@ import {
   ErrorResponse,
 } from "../../validation/schemas";
 import { forbiddenResponse, jsonCreated, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
+import {
+  attachVoiceSample,
+  settingsWithVoiceDescription,
+  VOICE_DESCRIPTION_MAX_CHARS,
+  voiceAttachError,
+} from "./voice";
+
+/** Voice fields accepted alongside the base actor body. */
+const VoiceCreateBody = t.Object({
+  voiceDescription: t.Optional(t.String({ maxLength: VOICE_DESCRIPTION_MAX_CHARS, },),),
+  voiceSampleAssetId: t.Optional(t.Nullable(t.String(),),),
+},);
 
 /**
  * @param opts
@@ -28,11 +41,12 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "characters-create", },)
     .post(
       `${prefix}/actors`,
-      async (ctx: any,) => {
-        const userId = requireUserId(ctx,);
+      async (ctx,) => {
+        const auth = requestAuth(ctx,);
+        const userId = requireUserId(auth,);
         if (typeof userId !== "string") { return userId; }
-        if (!can(ctx.userRole, "character.create",)) {
-          return forbiddenResponse(ctx.t?.("errors.forbidden",) ?? "Forbidden",);
+        if (!can(auth.userRole, "character.create",)) {
+          return forbiddenResponse(auth.t?.("errors.forbidden",) ?? "Forbidden",);
         }
 
         const {
@@ -52,7 +66,17 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
           systemPrompt,
         } = ctx.body;
 
-        const assetId = (ctx.body as { assetId?: string | null }).assetId ?? null;
+        const body: Record<string, unknown> = ctx.body;
+        const rawAssetId = body["assetId"];
+        const assetId = typeof rawAssetId === "string" ? rawAssetId : null;
+        const rawVoiceDescription = body["voiceDescription"];
+        const voiceDescription = typeof rawVoiceDescription === "string" ? rawVoiceDescription : undefined;
+        const rawVoiceSampleAssetId = body["voiceSampleAssetId"];
+        const voiceSampleAssetId = typeof rawVoiceSampleAssetId === "string"
+          ? rawVoiceSampleAssetId
+          : rawVoiceSampleAssetId === null
+          ? null
+          : undefined;
 
         // Spec mandatory set (description/personality/appearance + wardrobe) is
         // enforced at the import/validator layer (parser strict gate,
@@ -67,7 +91,8 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
           }
         }
 
-        const settings = parsedTags.length > 0 ? jsonStringifyOr({ tags: parsedTags, },) : "{}";
+        const baseSettings = parsedTags.length > 0 ? jsonStringifyOr({ tags: parsedTags, },) : "{}";
+        const settings = settingsWithVoiceDescription(baseSettings, voiceDescription,) ?? "{}";
         const id = uid();
         await database
           .insertInto("actors",)
@@ -104,14 +129,27 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
           },);
         }
 
+        if (voiceSampleAssetId) {
+          const attached = await attachVoiceSample({
+            database,
+            actorId: id,
+            assetId: voiceSampleAssetId,
+            userId,
+            userRole: auth.userRole,
+          },);
+
+          if (!attached.ok) { return voiceAttachError(attached.reason,); }
+        }
+
         return jsonCreated({ id, },);
       },
       {
-        body: ActorCreateBody,
+        body: t.Intersect([ActorCreateBody, VoiceCreateBody,],),
         response: {
           201: t.Object({ id: t.String(), },),
           401: ErrorResponse,
           403: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Create actor",

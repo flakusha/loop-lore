@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { Kysely, } from "kysely";
+import type { DB, } from "../../../db/schema";
 import { notifyBlogComment, } from "../../../notifications/service";
 import { can, } from "../../../users/permissions";
 import { uid, } from "../../../utils.js";
@@ -19,7 +20,7 @@ import type {
  * @returns {Promise<BlogCommentRow>}
  */
 export async function createComment(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   input: CreateCommentInput,
 ): Promise<BlogCommentRow> {
   const id = uid();
@@ -67,7 +68,7 @@ export async function createComment(
  * @returns {Promise<BlogCommentRow[]>}
  */
 export async function listComments(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   postId: string,
   opts?: { limit?: number; offset?: number },
 ): Promise<BlogCommentRow[]> {
@@ -91,7 +92,7 @@ export async function listComments(
  * @returns {Promise<BlogCommentWithChildren[]>}
  */
 export async function listCommentsThreaded(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   postId: string,
   opts?: { limit?: number; offset?: number },
 ): Promise<BlogCommentWithChildren[]> {
@@ -176,7 +177,7 @@ export async function listCommentsThreaded(
  * @returns {Promise<BlogCommentRow | undefined>}
  */
 export async function getComment(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   id: string,
 ): Promise<BlogCommentRow | undefined> {
   return db
@@ -207,7 +208,7 @@ export interface ModerateCaller {
  * @returns {Promise<boolean>}
  */
 export async function moderateComment(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   id: string,
   status: BlogCommentStatus,
   caller: ModerateCaller,

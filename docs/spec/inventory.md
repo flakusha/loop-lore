@@ -7,11 +7,11 @@
 
 ## Implemented
 
-- `actor_items` table (per-actor items with `item_type` CHECK constraint) — interface in `src/db/schema-core.ts`, created in `src/db/migrations/001_init.ts` ~L840. (An earlier revision placed it in `schema-story.ts`; it is schema-core.)
+- `actor_items` table (per-actor items with `item_type` CHECK constraint) — interface in `src/db/schema-core.ts`, created in `src/db/migrations/001_core.ts` ~L840. (An earlier revision placed it in `schema-story.ts`; it is schema-core.)
 - `world_items` instances carried by actors (`owner_actor_id`) or placed at locations (`location_id`) — `src/db/schema-story.ts`.
 - Operations: `src/story/items/` — full/partial transfer (world-scoped), destroy, `getNpcInventory` / `getNpcInventoryBatch`.
 - Equipment: equip state on items; durability degradation via `/api/battle/equipment/combat-use` (`src/routes/battle/equipment-durability.ts`).
-- Currency: `actor_currencies` table (`src/db/migrations/001_init.ts` ~L817).
+- Currency: `actor_currencies` table (`src/db/migrations/001_core.ts` ~L817).
 
 ## Not implemented / aspirational
 

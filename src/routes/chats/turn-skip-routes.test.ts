@@ -11,11 +11,14 @@
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
+import { initAgeGate, } from "../../age-gate/controller";
 import type { Config, } from "../../config/schema";
 import { createConfigSchema, } from "../../config/schema-class";
+import { AgeGateMode, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import type { AutoGenOpts, } from "../../generation/auto-gen";
 import { createLogger, } from "../../logger";
+import { recordNsfwConsent, } from "../../middleware/nsfw-gate/consent-ledger";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import {
   insertActors,
@@ -180,5 +183,82 @@ describe("chats turn-skip-routes", () => {
     const bodyB = await b.json() as { deduped: boolean };
     expect([bodyA.deduped, bodyB.deduped,].sort(),).toEqual([false, true,],);
     expect(triggerCalls.length - before,).toBe(1,);
+  });
+
+  test("POST turn-skip: age gate denies unpassed user with 403 and allows passed adult", async () => {
+    const gateChatId = crypto.randomUUID();
+    await insertChats(db, "Gate Chat", OWNER_ID, { id: gateChatId, } as never,);
+    await insertChatParticipants(db, gateChatId, OWNER_ID, { role_in_chat: "owner", },);
+    const app = makeApp(OWNER_ID,);
+    const makeReq = () =>
+      new Request(`http://localhost/api/chats/${gateChatId}/turn-skip`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ mode: "hold", },),
+      },);
+
+    initAgeGate({ enabled: true, minimumAge: 18, mode: AgeGateMode.SelfDeclaration, },);
+    try {
+      const denied = await app.handle(makeReq(),);
+      expect(denied.status,).toBe(403,);
+      const deniedBody = await denied.json() as { error: string };
+      expect(deniedBody.error,).toBe("Age gate not passed",);
+
+      await db.updateTable("users",)
+        .set({ birth_date: "2000-01-01", age_gate_accepted_at: "2024-06-01T12:00:00.000Z", },)
+        .where("id", "=", OWNER_ID,)
+        .execute();
+
+      const allowed = await app.handle(makeReq(),);
+      expect(allowed.status,).toBe(200,);
+    } finally {
+      initAgeGate({ enabled: false, minimumAge: 18, mode: AgeGateMode.None, },);
+    }
+  });
+
+  test("POST turn-skip: NSFW consent gate denies missing consent with 403 and allows after consent", async () => {
+    const nsfwChatId = crypto.randomUUID();
+    await insertChats(db, "NSFW Gate Chat", OWNER_ID, { id: nsfwChatId, } as never,);
+    await insertChatParticipants(db, nsfwChatId, OWNER_ID, { role_in_chat: "owner", },);
+    await db.updateTable("users",)
+      .set({ birth_date: "1990-01-01", age_gate_accepted_at: "2024-01-01T00:00:00.000Z", },)
+      .where("id", "=", OWNER_ID,)
+      .execute();
+
+    // A character participant is what the chat-actors consent gate rates
+    // (the requesting user's own actor row is excluded).
+    await insertActors(db, "Kai", {
+      id: "char-turn-skip-nsfw",
+      actor_type: "character" as never,
+      agent_type: "ai" as never,
+      content_rating: "nsfw_mild",
+    } as never,);
+
+    await insertChatParticipants(db, nsfwChatId, "char-turn-skip-nsfw", { role_in_chat: "member", },);
+
+    const nsfwConfig = createConfigSchema().defaults as Config;
+    nsfwConfig.nsfw.allowNsfw = true;
+    nsfwConfig.nsfw.consentRequired = true;
+    const app = new Elysia({ name: "test-turn-skip-nsfw", },)
+      .derive(() => ({ userId: OWNER_ID, userRole: "user" as string | null, }))
+      .use(turnSkipRoutes({ database: db, config: nsfwConfig, }, "/api",),);
+
+    const makeReq = () =>
+      new Request(`http://localhost/api/chats/${nsfwChatId}/turn-skip`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ mode: "hold", },),
+      },);
+
+    const denied = await app.handle(makeReq(),);
+    expect(denied.status,).toBe(403,);
+    const deniedBody = await denied.json() as { code?: string; error?: string };
+    expect(deniedBody.code,).toBe("consent_required",);
+    expect(deniedBody.error,).toBe("NSFW access denied: consent_required",);
+
+    await recordNsfwConsent({ database: db, chatId: nsfwChatId, userId: OWNER_ID, action: "given", },);
+
+    const allowed = await app.handle(makeReq(),);
+    expect(allowed.status,).toBe(200,);
   });
 });

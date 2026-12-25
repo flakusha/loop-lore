@@ -3,7 +3,7 @@
 
 # TASK: TUI branch-split-side-channel slash commands
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-conversation-branching
@@ -19,9 +19,9 @@ HarnessReuse Group-2 TUI slice (T5): branch/split/side-channel slash commands.
 
 **Acceptance criteria:**
 
-- [ ] `/fork`, `/branches`, `/switch <branch>`, `/split`, `/side` slash commands map 1:1 to the existing POST/PATCH/GET routes.
-- [ ] Branch list renders numbered rows for `/switch`.
-- [ ] Merge/delete reserved for web (explicit non-goal, documented in help text).
+- [x] `/fork`, `/branches`, `/switch <branch>`, `/split`, `/side` slash commands map 1:1 to the existing POST/PATCH/GET routes. — Evidence 2026-12-16: `dispatchBranchCommand` handles fork/branches/switch/split/reunite/side (`src/tui/chat/branch-commands.ts:dispatchBranchCommand`) over `src/tui/chat/branch-api.ts` route helpers; verb+route tests (`src/tui/chat/branch-api.test.ts:branch/side slash verbs and their routes`)
+- [x] Branch list renders numbered rows for `/switch`. — Evidence 2026-12-16: `branchRows` prefixes 1-based handles (`src/tui/chat/branch-commands.ts:branchRows`); `/switch <n>` resolves the numbered row (`branch-commands.ts:dispatchBranchCommand`, test `branch-api.test.ts:switches by the numbered row from /branches`)
+- [x] Merge/delete reserved for web (explicit non-goal, documented in help text). — Evidence 2026-12-16, superseded in part: merge shipped in-TUI (`branch-commands.ts:dispatchBranchCommand` merge verb via `mergeBranch`) and help text documents the split — delete is web-only while merge works in the TUI (`branch-commands.ts:BRANCH_HELP`; test `branch-api.test.ts:documents delete as web-only and merge as available in help`)
 
 **Context:**
 
@@ -29,6 +29,10 @@ HarnessReuse Group-2 TUI slice (T5): branch/split/side-channel slash commands.
 
 **Acceptance Criteria:**
 
-- [ ] Implementation complete
+- [x] Implementation complete — Evidence 2026-12-16: `dispatchBranchCommand` (`src/tui/chat/branch-commands.ts:dispatchBranchCommand`), wired via `src/tui/chat/client-commands.ts`
 - [ ] Tests passing
-- [ ] Documentation updated
+- [x] Documentation updated — Evidence 2026-12-16: in-TUI help text `BRANCH_HELP` (`src/tui/chat/branch-commands.ts:BRANCH_HELP`)
+
+## Resolution
+
+Shipped on dev and reconciled 2026-12-16 against dev `6316cec5d` (plan-reconcile-1216 lane A): TUI slash commands `/fork`, `/branches`, `/switch`, `/split`, `/reunite`, `/side` (plus `/branch` create/merge/help) dispatch to the existing branch/split/side-channel routes via `dispatchBranchCommand` (`src/tui/chat/branch-commands.ts:dispatchBranchCommand`) and `src/tui/chat/branch-api.ts`, with numbered branch rows (`branchRows`) and help text documenting delete as web-only while merge works in-TUI (`BRANCH_HELP`). Tests present at `src/tui/chat/branch-api.test.ts` (`dispatchBranchCommand`, `branch/side slash verbs and their routes`); the generic Tests passing box above stays unticked — suites were not re-run in this bookkeeping lane.

@@ -16,11 +16,11 @@
  * and can point the `lrdd` template anywhere.
  */
 import { APP_VERSION, } from "../config/constants";
+import { isRecord, } from "../utils";
 import { safeFetch, } from "../utils/safe-fetch";
 import type { HostResolver, } from "../utils/url-validation";
 import { validateFetchUrl, } from "../utils/url-validation";
 import {
-  isObjectLike,
   parseActorDocument,
   parseJsonObject,
   type RemoteActorDocument,
@@ -253,7 +253,7 @@ function pickActorUri(body: string,): string | null {
   if (!Array.isArray(links,)) { return null; }
   let fallback: string | null = null;
   for (const entry of links) {
-    if (!isObjectLike(entry,) || entry.rel !== "self") { continue; }
+    if (!isRecord(entry,) || entry.rel !== "self") { continue; }
     const href = stringField(entry, "href",);
     if (!href || !/^https?:\/\//i.test(href,)) { continue; }
     const type = stringField(entry, "type",);

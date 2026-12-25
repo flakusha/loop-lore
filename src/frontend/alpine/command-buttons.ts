@@ -12,6 +12,9 @@
  * create, review, quest) vs. general-use buttons (all others).
  */
 
+import { $, } from "../dom";
+import { readLocal, writeLocal, } from "../storage";
+
 interface CommandButton {
   name: string;
   label: string;
@@ -53,7 +56,7 @@ const COMMAND_BUTTONS: CommandButton[] = [
 (globalThis as unknown as Record<string, unknown>).commandButtons = function() {
   return {
     buttons: COMMAND_BUTTONS,
-    showLabels: localStorage.getItem("command-button-labels",) === "1",
+    showLabels: readLocal("command-button-labels",) === "1",
 
     /** Filtered buttons based on user role from $store.ui.userRole. */
     get filteredButtons(): CommandButton[] {
@@ -103,7 +106,7 @@ const COMMAND_BUTTONS: CommandButton[] = [
         return;
       }
 
-      const input = document.querySelector("#message-input",) as HTMLTextAreaElement | null;
+      const input = $<HTMLTextAreaElement>("#message-input",);
       if (input) {
         input.value = `/${cmd} `;
         input.focus();
@@ -117,7 +120,7 @@ const COMMAND_BUTTONS: CommandButton[] = [
      */
     toggleLabels(): void {
       this.showLabels = !this.showLabels;
-      localStorage.setItem("command-button-labels", this.showLabels ? "1" : "0",);
+      writeLocal("command-button-labels", this.showLabels ? "1" : "0",);
     },
   };
 };

@@ -17,6 +17,7 @@ import {
   jsonResponse,
   requirePermissionUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
 /**
@@ -34,8 +35,8 @@ export function modelCapabilitiesRoutes(opts: AdminRouteOpts, prefix = "/api",) 
   return (
     new Elysia({ name: "admin-model-capabilities", },)
       // ── List all ───────────────────────────────────────────
-      .get(`${prefix}/admin/model-capabilities`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .get(`${prefix}/admin/model-capabilities`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const provider = ctx.query?.provider as string | undefined;
@@ -45,12 +46,13 @@ export function modelCapabilitiesRoutes(opts: AdminRouteOpts, prefix = "/api",) 
       }, {
         response: {
           200: t.Object({ capabilities: t.Array(t.Any(),), },),
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)
       // ── Resolve one model ──────────────────────────────────
-      .get(`${prefix}/admin/model-capabilities/:provider/:model`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .get(`${prefix}/admin/model-capabilities/:provider/:model`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const caps = await resolveModelCapabilities(
@@ -71,16 +73,17 @@ export function modelCapabilitiesRoutes(opts: AdminRouteOpts, prefix = "/api",) 
       }, {
         response: {
           200: t.Object({ capabilities: t.Any(), },),
+          401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
         },
       },)
       // ── Set user override ──────────────────────────────────
-      .patch(`${prefix}/admin/model-capabilities/:provider/:model`, async (ctx: any,) => {
+      .patch(`${prefix}/admin/model-capabilities/:provider/:model`, async (ctx,) => {
         // FEAT-model-native-locale-config (owner, 2026-10-23): locale edits
         // are moderator-writable — `admin.model-locale` is held by moderator
         // + admin (wildcard); GET/DELETE keep the admin.system gate.
-        const userId = requirePermissionUserId(ctx, "admin.model-locale",);
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.model-locale",);
         if (typeof userId !== "string") { return userId; }
 
         // FEAT-model-native-locale-config: malformed locale tags are rejected
@@ -157,13 +160,16 @@ export function modelCapabilitiesRoutes(opts: AdminRouteOpts, prefix = "/api",) 
         },),
         response: {
           200: t.Object({ capabilities: t.Any(), },),
+          400: ErrorResponse,
+          401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
       },)
       // ── Clear user override ────────────────────────────────
-      .delete(`${prefix}/admin/model-capabilities/:provider/:model`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .delete(`${prefix}/admin/model-capabilities/:provider/:model`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const ok = await clearModelOverride(
@@ -184,6 +190,7 @@ export function modelCapabilitiesRoutes(opts: AdminRouteOpts, prefix = "/api",) 
       }, {
         response: {
           200: t.Object({ success: t.Boolean(), },),
+          401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
         },

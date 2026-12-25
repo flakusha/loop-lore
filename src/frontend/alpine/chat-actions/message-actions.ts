@@ -12,6 +12,7 @@
  * asset picker, POSTs the chosen asset to `/messages/:id/attachments`, then
  * refetches that single message to refresh its enriched attachment rows.
  */
+import { safeResponseJson, } from "../../../utils";
 import type { GalleryAsset, MessageActionsState, } from "../chat-types/message-actions-state";
 import type { Message, } from "../chat-types/messages";
 import { apiFetch, } from "../htmx";
@@ -67,14 +68,16 @@ type MessageActionsCtx = ChatState & MessageActionsState;
 
 export const messageActions: Partial<MessageActionsState> & ThisType<MessageActionsCtx> = {
   _improvingMessageId: null,
+  _improvePreview: null,
   _assetPickerFor: null,
   _assetPickerAssets: [],
   _assetPickerLoading: false,
 
   /**
-   * Improve a user-authored message in place: run the shared prompt-improve
-   * service over its content, persist via PATCH, splice the result back into
-   * the thread — no list reload, so position in the thread is preserved.
+   * Improve a user-authored message: run the shared prompt-improve service
+   * over its content and open a preview-confirm modal. Nothing is persisted
+   * until `acceptImprovePreview`; the modal is the only guard on this path
+   * (unlike the toolbar there is no undo).
    * @param messageId - Target message id
    */
   async improveMessage(messageId: string,) {
@@ -88,13 +91,15 @@ export const messageActions: Partial<MessageActionsState> & ThisType<MessageActi
       return;
     }
 
-    if (this._improvingMessageId === messageId) { return; }
+    if (this._improvingMessageId === messageId || this._improvePreview) { return; }
+    const before = msg.content;
+    const chatId = this.activeChat;
     this._improvingMessageId = messageId;
     try {
       const improved = await requestImprovedContent({
-        chatId: this.activeChat,
+        chatId,
         level: this.isGroupChat ? "style-group" : "style-chat",
-        text: msg.content,
+        text: before,
       },);
 
       if (!improved) {
@@ -102,12 +107,39 @@ export const messageActions: Partial<MessageActionsState> & ThisType<MessageActi
         return;
       }
 
+      // Stale while in flight: the message changed or the chat switched.
+      if (this.activeChat !== chatId || msg.content !== before) { return; }
+
+      this._improvePreview = { messageId, chatId, before, after: improved, };
+    } catch (err) {
+      log.error("message improve failed", undefined, { messageId, error: String(err,), },);
+      this.$dispatch?.("show-toast", { type: "error", message: t("toasts.messageImproveFailed",), },);
+    } finally {
+      this._improvingMessageId = null;
+    }
+  },
+
+  /**
+   * Apply the previewed Improve candidate: PATCH first, then splice in place.
+   * Stale candidates (message deleted or edited, chat switched) close silently.
+   */
+  async acceptImprovePreview() {
+    const preview = this._improvePreview;
+    if (!preview || this._improvingMessageId) { return; }
+    const msg = this.messages.find((m,) => m.id === preview.messageId);
+    if (!msg || msg.content !== preview.before || this.activeChat !== preview.chatId) {
+      this._improvePreview = null;
+      return;
+    }
+
+    this._improvingMessageId = preview.messageId;
+    try {
       const patch = await apiFetch(
-        `/api/v1/messages/${messageId}`,
+        `/api/v1/messages/${preview.messageId}`,
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json", },
-          body: jsonBody({ content: improved, },),
+          body: jsonBody({ content: preview.after, },),
         } as Parameters<typeof apiFetch>[1],
       );
 
@@ -118,15 +150,26 @@ export const messageActions: Partial<MessageActionsState> & ThisType<MessageActi
 
       // In-place splice: the same message object is mutated, so Alpine's
       // keyed list keeps DOM/scroll position untouched.
-      msg.content = improved;
+      msg.content = preview.after;
       msg.edited_at = new Date().toISOString();
+      // groupedMessages caches cloned rows keyed by id/status; invalidate it so
+      // the bubble re-renders with the spliced content.
+      this._groupedKey = "";
+      this._groupedCache = null;
       this.$dispatch?.("show-toast", { type: "success", message: t("toasts.messageImproved",), },);
     } catch (err) {
-      log.error("message improve failed", undefined, { messageId, error: String(err,), },);
+      log.error("message improve failed", undefined, { messageId: preview.messageId, error: String(err,), },);
       this.$dispatch?.("show-toast", { type: "error", message: t("toasts.messageImproveFailed",), },);
     } finally {
       this._improvingMessageId = null;
+      this._improvePreview = null;
     }
+  },
+
+  /** Discard the previewed Improve candidate; the message stays untouched. */
+  rejectImprovePreview() {
+    if (this._improvingMessageId) { return; }
+    this._improvePreview = null;
   },
 
   /**
@@ -145,7 +188,8 @@ export const messageActions: Partial<MessageActionsState> & ThisType<MessageActi
       );
 
       if (!res.ok) { throw new Error(`gallery fetch ${String(res.status,)}`,); }
-      const data = await res.json();
+      const data = await safeResponseJson(res,) as any;
+      if (data === null) { throw new Error("Malformed JSON response",); }
       const rows: GalleryAsset[] = Array.isArray(data?.data,) ? data.data : [];
       this._assetPickerAssets = filterPickerAssets(rows,);
     } catch (err) {
@@ -183,7 +227,7 @@ export const messageActions: Partial<MessageActionsState> & ThisType<MessageActi
       );
 
       if (!res.ok) {
-        const err = await res.json().catch(() => ({ message: undefined, }));
+        const err = ((await safeResponseJson(res,)) ?? ({ message: undefined, })) as { message?: string };
         this.$dispatch?.("show-toast", {
           type: "error",
           message: err?.message ?? t("toasts.assetAttachFailed",),
@@ -194,7 +238,8 @@ export const messageActions: Partial<MessageActionsState> & ThisType<MessageActi
 
       const refreshed = await apiFetch(`/api/v1/messages/${messageId}`,);
       if (refreshed.ok) {
-        const body = await refreshed.json();
+        const body = await safeResponseJson(refreshed,) as any;
+        if (body === null) { throw new Error("Malformed JSON response",); }
         const target = this.messages.find((m,) => m.id === messageId);
         if (target && Array.isArray(body?.attachments,)) {
           target.attachments = body.attachments as Message["attachments"];

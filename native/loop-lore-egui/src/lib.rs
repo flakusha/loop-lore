@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 //! # loop-lore-egui
 //!
 //! Experimental egui (Rust) frontend for loop-lore, compiled to
@@ -20,6 +23,7 @@
 #![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 
 mod api;
+mod battle;
 mod client;
 mod command;
 mod context;

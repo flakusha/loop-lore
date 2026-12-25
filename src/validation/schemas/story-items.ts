@@ -24,3 +24,25 @@ export const StoryItemResponse = t.Object({
   visibility: t.String(),
   created_at: t.String(),
 },);
+
+export const GenerateStoryItemBody = t.Object({
+  templateId: t.Optional(t.String({ minLength: 1, maxLength: 200, })),
+  category: t.Optional(t.String({ minLength: 1, maxLength: 50, })),
+  rarity: t.Optional(t.String({ minLength: 1, maxLength: 50, })),
+  seed: t.Optional(t.String({ minLength: 1, maxLength: 200, })),
+  count: t.Optional(t.Integer({ minimum: 1, maximum: 20, })),
+});
+
+export const GeneratedStoryItemResponse = t.Object({
+  id: t.String(),
+  world_id: t.String(),
+  name: t.String(),
+  category: t.String(),
+  rarity: t.String(),
+  value: t.Number(),
+  weight: t.Number(),
+});
+
+export const GenerateStoryItemsResponse = t.Object({
+  items: t.Array(GeneratedStoryItemResponse),
+});

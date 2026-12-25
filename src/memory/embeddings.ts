@@ -24,10 +24,19 @@
 import type { Kysely, } from "kysely";
 import { loadConfig, } from "../config/load";
 import type { DB, } from "../db";
+import { peekHonkboxCapabilities, } from "../integrations/honkbox/capabilities";
+import { resolveHonkboxEndpoint, } from "../integrations/honkbox/endpoint";
 import { getLogger, } from "../logger";
 import { safeFromUint8Array, } from "../utils/safe-buffer";
 import { dot, embedText, resolveEmbedModel, } from "./embed-provider";
-import { fetchMemoryTexts, rerankViaLlamaCpp, } from "./rerank";
+import {
+  fetchMemoryTexts,
+  honkboxRerankTarget,
+  rerankViaLlamaCpp,
+  resolveRerankModel,
+} from "./rerank";
+import { canRecall, } from "./shareability";
+import type { MemoryPrivacy, } from "./types";
 
 export { embedText, } from "./embed-provider";
 
@@ -40,10 +49,21 @@ export interface EmbeddedMemory {
   vector: Float32Array;
 }
 
-/** */
+/** A cosine-ranked candidate returned by semantic recall. */
 export interface SemanticMatch {
   memoryId: string;
+  /** Ordering score: cosine, or reranker relevance when the rerank stage ran. */
   score: number;
+  /** Original cosine similarity, preserved across rerank (not comparable to `score`). */
+  cosineScore: number;
+}
+
+/** Viewer/participant context for the retrieval-time group ACL. */
+export interface RecallAcl {
+  /** Actor whose recall is being evaluated. */
+  viewerId: string;
+  /** Actor ids participating in the chat (shared-memory membership). */
+  participantIds?: readonly string[];
 }
 
 // ── Storage ────────────────────────────────────────────────────────────────
@@ -107,13 +127,61 @@ export async function deleteEmbedding(
 // ── Semantic Recall ───────────────────────────────────────────────────────
 
 /**
+ * Ceiling on semantic-recall candidates and topK. The default memory section
+ * fetch is 50 speaker memories + 5 per other participant, so 64 keeps small
+ * chats untouched while bounding vector loads and the `topK * 4` rerank
+ * shortlist for large parties and unbounded search callers.
+ */
+export const SEMANTIC_RECALL_CAP = 64;
+
+/**
+ * Emit one metadata-only warn line when recall inputs exceed the shared cap.
+ * Never includes memory content — only counts and the cap.
+ * @param event - arrival/keep counts for candidates and/or topK
+ */
+function logRecallTruncation(
+  event: {
+    candidatesArrived: number;
+    candidatesKept: number;
+    topKArrived?: number;
+    topKKept?: number;
+  },
+): void {
+  const candidatesTruncated = event.candidatesKept < event.candidatesArrived;
+  // topK clamping is a no-op when the candidate set already fits under the cap.
+  const topKTruncated = candidatesTruncated && event.topKKept !== undefined &&
+    event.topKArrived !== undefined && event.topKKept < event.topKArrived;
+
+  if (!candidatesTruncated && !topKTruncated) { return; }
+  const meta: Record<string, number> = {
+    candidatesArrived: event.candidatesArrived,
+    candidatesKept: event.candidatesKept,
+    cap: SEMANTIC_RECALL_CAP,
+  };
+
+  if (topKTruncated) {
+    meta.topKArrived = event.topKArrived ?? 0;
+    meta.topKKept = event.topKKept ?? 0;
+  }
+
+  getLogger()
+    .child({ module: "memory-embeddings", },)
+    .warn(
+      candidatesTruncated
+        ? "semantic recall truncated: candidate tail dropped in fetch order"
+        : "semantic recall truncated: topK clamped",
+      meta,
+    );
+}
+
+/**
  * Rank candidate memories by cosine similarity to a query vector (exact scan).
  *
  * For bounded candidate sets (≤50 from fetchActorMemories) this is fast enough.
  * If candidate sets grow, replace with an approximate method (HNSW / IVF).
  * @param candidates  Memory ids with their pre-loaded vectors
  * @param queryVec   Unit-normalised query embedding
- * @param topK      Max results to return
+ * @param topK      Max results to return (clamped to SEMANTIC_RECALL_CAP)
  * @param minScore  Minimum cosine similarity [0..1]; default 0.5
  * @returns {SemanticMatch[]}
  */
@@ -123,29 +191,89 @@ export function rankBySimilarity(
   topK = 10,
   minScore = 0.5,
 ): SemanticMatch[] {
-  return candidates
-    .map(({ memoryId, vector, },) => ({ memoryId, score: dot(queryVec, vector,), }))
+  const limit = Math.min(topK, SEMANTIC_RECALL_CAP,);
+  const kept = candidates.slice(0, SEMANTIC_RECALL_CAP,);
+  logRecallTruncation({
+    candidatesArrived: candidates.length,
+    candidatesKept: kept.length,
+    topKArrived: topK,
+    topKKept: limit,
+  },);
+
+  return kept
+    .map(({ memoryId, vector, },) => {
+      const score = dot(queryVec, vector,);
+      return { memoryId, score, cosineScore: score, };
+    },)
     .filter((m,) => m.score >= minScore)
     .sort((a, b,) => b.score - a.score)
-    .slice(0, topK,);
+    .slice(0, limit,);
+}
+
+/**
+ * Drop candidate memory ids the viewer is not allowed to recall, preserving
+ * caller order. Runs before cap/ranking so unauthorized rows never consume
+ * top-K slots or the truncation-warning budget.
+ */
+async function filterAuthorizedMemoryIds(
+  db: Kysely<DB>,
+  memoryIds: string[],
+  acl?: RecallAcl,
+): Promise<string[]> {
+  if (acl === undefined || memoryIds.length === 0) { return memoryIds; }
+  const rows = await db
+    .selectFrom("actor_memories",)
+    .select(["id", "actor_id", "user_id", "scope", "privacy", "shareability",],)
+    .where("id", "in", memoryIds,)
+    .execute();
+
+  const allowed = new Set<string>();
+  for (const row of rows) {
+    if (
+      canRecall(
+        {
+          actorId: row.actor_id,
+          userId: row.user_id,
+          scope: row.scope,
+          privacy: row.privacy as MemoryPrivacy,
+          shareability: row.shareability,
+        },
+        acl.viewerId,
+        acl.participantIds ?? [],
+      )
+    ) { allowed.add(row.id,); }
+  }
+
+  return memoryIds.filter((id,) => allowed.has(id,));
 }
 
 /**
  * Load stored vectors for a list of memory ids (batch fetch).
  * @param db
  * @param memoryIds
+ * @param acl - optional viewer/participant ACL; unauthorized ids are dropped
+ *   before the cap so they never consume vector slots or truncation logs
  * @throws {Error}
  * @returns {Promise<Map<string, Float32Array<ArrayBufferLike>>>}
  */
 export async function getStoredVectors(
   db: Kysely<DB>,
   memoryIds: string[],
+  acl?: RecallAcl,
 ): Promise<Map<string, Float32Array>> {
-  if (memoryIds.length === 0) { return new Map(); }
+  const authorizedIds = await filterAuthorizedMemoryIds(db, memoryIds, acl,);
+  // ponytail: truncates in fetch order; rank-then-slice if candidate sets routinely exceed the cap
+  const cappedIds = authorizedIds.slice(0, SEMANTIC_RECALL_CAP,);
+  logRecallTruncation({
+    candidatesArrived: authorizedIds.length,
+    candidatesKept: cappedIds.length,
+  },);
+
+  if (cappedIds.length === 0) { return new Map(); }
   const rows = await db
     .selectFrom("memory_embeddings",)
     .select(["memory_id", "vector_blob",],)
-    .where("memory_id", "in", memoryIds,)
+    .where("memory_id", "in", cappedIds,)
     .execute();
 
   const map = new Map<string, Float32Array>();
@@ -168,13 +296,16 @@ export async function getStoredVectors(
  *   3. rank by cosine similarity (minScore gates this stage)
  *   4. optional cross-encoder rerank of the shortlist (RERANK_MODEL)
  *
- * Returns ids sorted by relevance — cosine scores, or reranker relevance
- * scores when the rerank stage runs (the two are not comparable).
+ * Returns ids sorted by relevance. `score` is reranker relevance when the
+ * rerank stage runs; `cosineScore` always keeps the original cosine value (the
+ * two are not comparable — callers with a cosine floor must read `cosineScore`).
  * @param db
  * @param candidateIds
  * @param queryText
  * @param topK
  * @param minScore
+ * @param acl - optional viewer/participant ACL; unauthorized candidates are
+ *   filtered out before the cap so they never reach ranking or truncation logs
  * @throws {Error}
  * @returns {Promise<SemanticMatch[]>}
  */
@@ -184,12 +315,27 @@ export async function semanticRecall(
   queryText: string,
   topK = 10,
   minScore = 0.3,
+  acl?: RecallAcl,
 ): Promise<SemanticMatch[]> {
   if (candidateIds.length === 0) { return []; }
+  // ACL before cap/ranking: unauthorized rows never consume top-K slots or
+  // the SEMANTIC_RECALL_CAP truncation budget.
+  const authorizedCandidateIds = await filterAuthorizedMemoryIds(db, candidateIds, acl,);
+  if (authorizedCandidateIds.length === 0) { return []; }
+  // ponytail: truncates in fetch order; rank-then-slice if candidate sets routinely exceed the cap
+  const cappedCandidateIds = authorizedCandidateIds.slice(0, SEMANTIC_RECALL_CAP,);
+  const cappedTopK = Math.min(topK, SEMANTIC_RECALL_CAP,);
+  logRecallTruncation({
+    candidatesArrived: authorizedCandidateIds.length,
+    candidatesKept: cappedCandidateIds.length,
+    topKArrived: topK,
+    topKKept: cappedTopK,
+  },);
+
   /* eslint-disable no-restricted-syntax */
   const [queryVec, vectorMap,] = await Promise.all([
     embedText(queryText,),
-    getStoredVectors(db, candidateIds,),
+    getStoredVectors(db, cappedCandidateIds,),
   ],);
   /* eslint-enable no-restricted-syntax */
 
@@ -198,33 +344,47 @@ export async function semanticRecall(
     vector,
   }));
 
-  const ranked = rankBySimilarity(candidates, queryVec, topK, minScore,);
+  const ranked = rankBySimilarity(candidates, queryVec, cappedTopK, minScore,);
 
-  const rerankModel = process.env.RERANK_MODEL;
-  if (!rerankModel || ranked.length === 0) { return ranked; }
+  if (ranked.length === 0) { return ranked; }
+  const config = loadConfig();
+  // Explicit rerank role wins; env-only legacy setups keep working unchanged.
+  const rerankModel = (await resolveRerankModel(config, db,)) ?? process.env.RERANK_MODEL;
+  if (!rerankModel) { return ranked; }
 
   // Rerank stage: shortlist the top cosine matches, rerank via llama.cpp,
   // slice to topK.  Rerank scores are not comparable to cosine scores, so
   // minScore gates the cosine stage only.  Any failure fails open.
-  const shortlist = ranked.slice(0, Math.max(topK * 4, topK,),);
+  const shortlist = ranked.slice(0, Math.max(cappedTopK * 4, cappedTopK,),);
   try {
     const documents = await fetchMemoryTexts(db, shortlist.map((m,) => m.memoryId),);
+    // Honkbox swap: only when the cached probe proves `rerank`. Feature off
+    // or no endpoint keeps the local scorer byte-identical.
+    const endpoint = await resolveHonkboxEndpoint({ config, database: db, },).catch(() => undefined);
+    const honkbox = honkboxRerankTarget(
+      endpoint ? peekHonkboxCapabilities(endpoint.baseUrl, endpoint.apiKey,) : undefined,
+      endpoint,
+    );
+
     // `routing` lets the router order the rerank endpoint candidates for the
-    // `background` task signal; absent it, env precedence wins unchanged.
+    // `reranking` task signal; absent it, env precedence wins unchanged.
     const hits = await rerankViaLlamaCpp(queryText, documents, {
       model: rerankModel,
-      topN: topK,
-      routing: loadConfig().generation.routing,
+      topN: cappedTopK,
+      routing: config.generation.routing,
+      ...(honkbox
+        ? { baseUrl: honkbox.baseUrl, timeoutMs: 30_000, ...(honkbox.apiKey ? { apiKey: honkbox.apiKey, } : {}), }
+        : {}),
     },);
 
     const reordered: SemanticMatch[] = [];
     for (const { index, score, } of hits) {
       const match = shortlist[index];
       if (!match) { throw new Error(`Rerank index ${index} outside the shortlist.`,); }
-      reordered.push({ memoryId: match.memoryId, score, },);
+      reordered.push({ memoryId: match.memoryId, score, cosineScore: match.cosineScore, },);
     }
 
-    return reordered.slice(0, topK,);
+    return reordered.slice(0, cappedTopK,);
   } catch (error) {
     getLogger()
       .child({ module: "memory-embeddings", },)

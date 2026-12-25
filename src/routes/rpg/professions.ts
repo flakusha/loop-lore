@@ -30,7 +30,8 @@ import { Elysia, } from "elysia";
 import { ProfessionsService, } from "../../rpg/crafting/professions";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { checkActorOwnership, } from "../actor-auth";
-import { jsonError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
+import { internalError, jsonError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { requireNsfwActorAccess, } from "../nsfw/shared";
 import { log, } from "./log";
 import {
@@ -69,9 +70,14 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
 
   return new Elysia({ name: "rpg-professions", },)
     // ── Assign discipline ─────────────────────────────────
-    .post(R, async (ctx: any,) => {
+    .post(R, async (ctx,) => {
       const body = ctx.body as { actorId: string };
-      const userId = await requireNsfwActorAccess(database, body.actorId, ctx,);
+      const userId = await requireNsfwActorAccess(
+        database,
+        body.actorId,
+        requestAuth(ctx,),
+      );
+
       if (typeof userId !== "string") { return userId; }
       try {
         const profession = await svc().createProfession(ctx.body as never,);
@@ -79,15 +85,20 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
       } catch (error) {
         const status = errorStatus(error,);
         if (status === 500) {
-          log().error("Failed to create profession", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to create profession", error,);
         }
 
         return jsonError(error instanceof Error ? error.message : "Invalid request", status,);
       }
     }, {
       body: createProfessionBody,
-      response: { 201: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        201: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Assign profession",
         description: "Assign a crafting/gathering discipline to an actor.",
@@ -95,21 +106,25 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
       },
     },)
     // ── Actor professions ─────────────────────────────────
-    .get(`${R}/actors/:actorId`, async (ctx: any,) => {
-      const userId = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
+    .get(`${R}/actors/:actorId`, async (ctx,) => {
+      const userId = await requireNsfwActorAccess(
+        database,
+        ctx.params.actorId,
+        requestAuth(ctx,),
+      );
+
       if (typeof userId !== "string") { return userId; }
       try {
         const { worldId, } = ctx.query as { worldId?: string };
         const professions = await svc().getActorProfessions(ctx.params.actorId, worldId,);
         return jsonResponse({ professions, },);
       } catch (error) {
-        log().error("Failed to list professions", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to list professions", error,);
       }
     }, {
       params: actorIdParams,
       query: professionsQuery,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "List actor professions",
         description: "List an actor's professions, optionally world-scoped (worldId='' matches the world-less scope).",
@@ -117,26 +132,25 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
       },
     },)
     // ── Get profession ────────────────────────────────────
-    .get(`${R}/:id`, async (ctx: any,) => {
+    .get(`${R}/:id`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
         const profession = await svc().getProfession(ctx.params.id,);
         if (
           !profession ||
-          !(await checkActorOwnership(database, profession.actorId, userId, ctx.userRole ?? null,))
+          !(await checkActorOwnership(database, profession.actorId, userId, requestAuth(ctx,).userRole,))
         ) {
           return notFoundResponse("Profession",);
         }
 
         return jsonResponse(profession,);
       } catch (error) {
-        log().error("Failed to get profession", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to get profession", error,);
       }
     }, {
       params: professionIdParams,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Get profession",
         description: "Get a single profession with its specializations.",
@@ -144,14 +158,14 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
       },
     },)
     // ── Add XP ────────────────────────────────────────────
-    .post(`${R}/:id/xp`, async (ctx: any,) => {
+    .post(`${R}/:id/xp`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
         const profession = await svc().getProfession(ctx.params.id,);
         if (
           !profession ||
-          !(await checkActorOwnership(database, profession.actorId, userId, ctx.userRole ?? null,))
+          !(await checkActorOwnership(database, profession.actorId, userId, requestAuth(ctx,).userRole,))
         ) {
           return notFoundResponse("Profession",);
         }
@@ -162,8 +176,7 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
       } catch (error) {
         const status = errorStatus(error,);
         if (status === 500) {
-          log().error("Failed to add profession XP", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to add profession XP", error,);
         }
 
         return status === 404
@@ -173,7 +186,13 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
     }, {
       params: professionIdParams,
       body: professionXpBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Add profession XP",
         description: "Add XP to a profession, possibly leveling it up and changing its title.",
@@ -181,14 +200,14 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
       },
     },)
     // ── Specialize ────────────────────────────────────────
-    .post(`${R}/:id/specialize`, async (ctx: any,) => {
+    .post(`${R}/:id/specialize`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
         const profession = await svc().getProfession(ctx.params.id,);
         if (
           !profession ||
-          !(await checkActorOwnership(database, profession.actorId, userId, ctx.userRole ?? null,))
+          !(await checkActorOwnership(database, profession.actorId, userId, requestAuth(ctx,).userRole,))
         ) {
           return notFoundResponse("Profession",);
         }
@@ -198,8 +217,7 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
       } catch (error) {
         const status = errorStatus(error,);
         if (status === 500) {
-          log().error("Failed to specialize profession", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to specialize profession", error,);
         }
 
         return status === 404
@@ -209,7 +227,13 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
     }, {
       params: professionIdParams,
       body: professionSpecializeBody,
-      response: { 201: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        201: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Specialize profession",
         description: "Unlock a specialization on a profession.",

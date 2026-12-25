@@ -31,7 +31,7 @@ const DEFAULT_CHALLENGE_TTL_MS = 10 * 60 * 1000;
 export const MAX_CHALLENGE_ATTEMPTS = 5;
 
 /** */
-function fail(code: ChallengeError["code"], message: string,): { ok: false; error: ChallengeError } {
+export function fail(code: ChallengeError["code"], message: string,): { ok: false; error: ChallengeError } {
   return { ok: false, error: { code, message, }, };
 }
 

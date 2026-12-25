@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
+import { toNumberOr, } from "../../utils/parse-number";
 import { apiFetch, } from "../htmx";
 import { jsonBody, } from "../json";
 
@@ -39,6 +41,18 @@ interface ComparisonState {
   runComparison(): Promise<void>;
   loadComparisonHistory(): Promise<void>;
   rateComparison(resultIndex: number,): Promise<void>;
+}
+
+/**
+ * Optional numeric input: a value that is not a finite number is omitted so the
+ * server default applies, instead of sending `null` and failing validation for
+ * the whole comparison batch.
+ * @param raw - raw numeric field
+ * @returns the parsed number, or undefined when the input is not numeric
+ */
+function optionalNumber(raw: string,): number | undefined {
+  const parsed = toNumberOr(raw, Number.NaN,);
+  return Number.isFinite(parsed,) ? parsed : undefined;
 }
 
 export const comparisonState: ComparisonState = {
@@ -81,9 +95,9 @@ export const comparisonState: ComparisonState = {
       const models = this.comparisonModels.filter((m,) => m.provider && m.model).map((m,) => ({
         provider: m.provider,
         model: m.model,
-        temperature: m.temperature ? Number(m.temperature,) : undefined,
-        topP: m.topP ? Number(m.topP,) : undefined,
-        maxTokens: m.maxTokens ? Number(m.maxTokens,) : undefined,
+        temperature: m.temperature ? optionalNumber(m.temperature,) : undefined,
+        topP: m.topP ? optionalNumber(m.topP,) : undefined,
+        maxTokens: m.maxTokens ? optionalNumber(m.maxTokens,) : undefined,
       }));
 
       const res = await apiFetch("/api/v1/generation/compare", {
@@ -93,7 +107,11 @@ export const comparisonState: ComparisonState = {
       },);
 
       if (!res.ok) { return; }
-      const data = await res.json() as { id: string; results: ComparisonResult[] };
+      const data = await safeResponseJson(res,) as { id: string; results: ComparisonResult[] };
+      if (data === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       this.comparisonResults = data.results.map((result,) => ({
         ...result,
         id: data.id,
@@ -110,7 +128,14 @@ export const comparisonState: ComparisonState = {
    */
   async loadComparisonHistory() {
     const res = await apiFetch("/api/v1/comparisons?limit=20", { headers: { Accept: "application/json", }, },);
-    if (res.ok) { this.comparisonHistory = (await res.json()).comparisons; }
+    if (res.ok) {
+      const body = await safeResponseJson(res,) as { comparisons: ComparisonState["comparisonHistory"] };
+      if (body === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
+      this.comparisonHistory = body.comparisons;
+    }
   },
   /**
    * @param {number} resultIndex

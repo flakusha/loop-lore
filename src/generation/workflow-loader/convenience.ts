@@ -16,7 +16,9 @@ import { getWorkflowLoader, } from "./loader";
  * @param params.steps
  * @param params.cfgScale
  * @param params.sampler
+ * @param params.scheduler
  * @param params.seed
+ * @param params.batchSize
  * @returns Ready-to-submit ComfyUI workflow
  */
 export async function loadComfyUIWorkflow(
@@ -29,7 +31,9 @@ export async function loadComfyUIWorkflow(
     steps?: number;
     cfgScale?: number;
     sampler?: string;
+    scheduler?: string;
     seed?: number;
+    batchSize?: number;
     [key: string]: unknown;
   },
 ): Promise<ComfyUIWorkflow> {

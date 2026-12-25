@@ -4,10 +4,11 @@
 /**
  * Party split / reunion routes (C7 Phase 3).
  */
-import { Elysia, t, } from "elysia";
+import { type Context, Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import { reuniteChats, splitParty, } from "../../chat/service";
 import type { DB, } from "../../db/schema";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import {
   HttpStatus,
   jsonCreated,
@@ -48,12 +49,32 @@ export function partySplitRoutes(opts: HandlerOpts, prefix = "/api",) {
       .post(
         `${prefix}/chats/:id/split`,
         handleSplit(database,),
-        { params: ChatIdParams.params, body: splitBody, },
+        {
+          params: ChatIdParams.params,
+          body: splitBody,
+          response: {
+            201: SuccessResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+          },
+        },
       )
       .post(
         `${prefix}/chats/:id/reunite`,
         handleReunite(database,),
-        { params: ChatIdParams.params, body: reuniteBody, },
+        {
+          params: ChatIdParams.params,
+          body: reuniteBody,
+          response: {
+            200: SuccessResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+          },
+        },
       )
   );
 }
@@ -62,11 +83,11 @@ export function partySplitRoutes(opts: HandlerOpts, prefix = "/api",) {
  * @param database
  */
 function handleSplit(database: Kysely<DB>,) {
-  return async (ctx: any,) => {
+  return async (ctx: Omit<Context, "status">,) => {
     const userId = requireUserId(ctx,);
     if (typeof userId !== "string") { return userId; }
 
-    const { id: chatId, } = ctx.params;
+    const { id: chatId, } = ctx.params as { id: string };
     const body = ctx.body as (typeof splitBody)["static"];
 
     // Ownership is derived from the session user, NOT a client-supplied
@@ -92,11 +113,11 @@ function handleSplit(database: Kysely<DB>,) {
  * @param database
  */
 function handleReunite(database: Kysely<DB>,) {
-  return async (ctx: any,) => {
+  return async (ctx: Omit<Context, "status">,) => {
     const userId = requireUserId(ctx,);
     if (typeof userId !== "string") { return userId; }
 
-    const { id: primaryChatId, } = ctx.params;
+    const { id: primaryChatId, } = ctx.params as { id: string };
     const body = ctx.body as (typeof reuniteBody)["static"];
 
     // Ownership is derived from the session user, NOT a client-supplied

@@ -133,6 +133,25 @@ describe("idempotency key", () => {
     );
   });
 
+  test("mints a key without crypto.randomUUID (insecure context)", async () => {
+    const { feFetch, } = await importFeFetch();
+    const real = globalThis.crypto.randomUUID;
+    (globalThis.crypto as { randomUUID: unknown }).randomUUID = () => {
+      throw new TypeError("not available in insecure contexts",);
+    };
+
+    try {
+      await feFetch("/x", { idempotencyKey: true, },);
+    } finally {
+      (globalThis.crypto as { randomUUID: unknown }).randomUUID = real;
+    }
+
+    const headers = calls[0]!.opts.headers as Headers;
+    expect(headers.get("Idempotency-Key",),).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
+  });
+
   test("uses a caller-supplied string key verbatim", async () => {
     const { feFetch, } = await importFeFetch();
     await feFetch("/x", { idempotencyKey: "my-key", },);
@@ -236,6 +255,18 @@ describe("error paths", () => {
     expect(locAssigns,).toEqual([],);
   });
 
+  test("allowNon2xx rethrows transport errors instead of a status-0 Response", async () => {
+    fetchImpl = async () => {
+      throw new TypeError("Failed to fetch",);
+    };
+
+    const { feFetch, } = await importFeFetch();
+    const err = await feFetch("/x", { allowNon2xx: true, },).then(() => null, (e: unknown,) => e,);
+    expect(err,).toBeInstanceOf(TypeError,);
+    expect((err as Error).message,).toBe("Failed to fetch",);
+    expect(err,).not.toBeInstanceOf(RangeError,);
+  });
+
   test("non-401 Error rejection carries the HTTP status", async () => {
     fetchImpl = async () => new Response("nope", { status: 404, },);
     const { feFetch, } = await importFeFetch();
@@ -264,6 +295,17 @@ describe("error paths", () => {
     },);
 
     expect(failure.message,).toBe('escalation request "esc-1" was already decided',);
+  });
+
+  test("a transport failure rejects with the typed error, not a RangeError", async () => {
+    fetchImpl = async () => {
+      throw new TypeError("Failed to fetch",);
+    };
+
+    const { feFetch, } = await importFeFetch();
+    const err = await feFetch("/x", { allowNon2xx: true, },).catch((e,) => e);
+    expect(err,).toBeInstanceOf(Error,);
+    expect(err,).not.toBeInstanceOf(RangeError,);
   });
 
   test("a failed request carries a plain-text body", async () => {
@@ -379,6 +421,12 @@ describe("option passthrough", () => {
     expect(opts.integrity,).toBe("sha256",);
     expect(opts.keepalive,).toBe(true,);
     expect((opts.headers as Headers).get("X-Custom",),).toBe("1",);
+  });
+
+  test("defaults to following redirects for same-origin requests", async () => {
+    const { feFetch, } = await importFeFetch();
+    await feFetch("/x",);
+    expect(calls[0]!.opts.redirect,).toBe("follow",);
   });
 });
 

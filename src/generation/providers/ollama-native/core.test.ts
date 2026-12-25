@@ -260,4 +260,19 @@ describe("streamDispatch", () => {
       },
     );
   });
+
+  test("throws when an unterminated SSE line exceeds the buffer cap", async () => {
+    await withMockFetch(
+      async () => new Response("x".repeat((1 << 20) + 1,), { headers: { "Content-Type": "text/event-stream", }, },),
+      async () => {
+        try {
+          await streamDispatch(state, req(), () => {},);
+          expect.unreachable();
+        } catch (error) {
+          expect(error,).toBeInstanceOf(ProviderError,);
+          expect((error as ProviderError).message,).toContain("without a newline",);
+        }
+      },
+    );
+  });
 });

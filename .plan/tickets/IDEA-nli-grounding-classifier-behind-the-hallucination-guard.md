@@ -20,3 +20,5 @@ detectHallucinations (src/chat/hallucination-guard/detect.ts) matches regex prop
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+git issue: 015d81d

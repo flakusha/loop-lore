@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
  * turn-sse.ts — the harness turn transcript as SSE frames.
@@ -76,6 +77,20 @@ export function harnessTurnEndFrame(input: {
       stopReason: input.stopReason,
       status: input.status,
     },),
+  };
+}
+
+/**
+ * The turn-started frame: the turn id a Stop action cancels by
+ * (TASK-harness-turn-cancel). Emitted once admission passes, before the
+ * prompt runs — the same moment `harness.turn.started` is recorded.
+ * @param turnId - the turn key a cancel posts back
+ * @returns the frame
+ */
+export function harnessTurnStartedFrame(turnId: string,): HarnessTurnFrame {
+  return {
+    event: "harness-turn-started",
+    line: jsonStringifyOr({ turnId, },),
   };
 }
 

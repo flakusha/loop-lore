@@ -10,6 +10,7 @@
  *   GET    /api/actors/:actorId/items/equipped           — list equipped
  *   GET    /api/actors/:actorId/items/carry              — weight/capacity
  *   POST   /api/actors/:actorId/items/:itemId/transfer   — move to another actor
+ *   POST   /api/actors/:actorId/items/:itemId/use       — use a consumable outside battle
  *
  * All routes resolve ownership via the actor's `user_id`.
  */
@@ -17,12 +18,14 @@ import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { Db, } from "../../db";
 import type { DB, } from "../../db/schema";
+import { useConsumableOutsideBattle, } from "../../rpg/service/battles/items";
 import { ActorItemsService, } from "../../services/actor-items";
 import { type ActorItemError, } from "../../services/actor-items/errors";
 import { can, } from "../../users/permissions";
 import { ErrorResponse, Id, } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, notFoundResponse, } from "../http-utils";
 import { withOwnerAuth, } from "../http-utils/auth-narrowing";
+import { requestAuth, } from "../http-utils/handler-context";
 import { taggedErrorBoundary, } from "../http-utils/tagged-boundary";
 import type { ErrorStatusMap, } from "../http-utils/tagged-boundary";
 
@@ -37,6 +40,16 @@ const actionResponse = t.Object({
   itemId: t.Optional(t.String(),),
   transferred: t.Optional(t.Number(),),
   reason: t.Optional(t.String(),),
+},);
+
+const useResponse = t.Object({
+  ok: t.Literal(true,),
+  itemId: t.String(),
+  name: t.String(),
+  quantity: t.Number(),
+  healed: t.Number(),
+  hp: t.Number(),
+  maxHp: t.Number(),
 },);
 
 const transferBody = t.Object({ toActorId: Id, quantity: t.Number(), },);
@@ -107,7 +120,7 @@ function actorOwnerCheck(
  * @param prefix
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
  */
-export function actorItemsGameplayRoutes({ database, }: { database: Db }, prefix = "/api",): Elysia {
+export function actorItemsGameplayRoutes({ database, }: { database: Db }, prefix = "/api",) {
   return (
     new Elysia({ name: "actor-items-gameplay", },)
       // Expected business denials arrive as thrown tagged errors (see
@@ -115,13 +128,13 @@ export function actorItemsGameplayRoutes({ database, }: { database: Db }, prefix
       // its HTTP status in one place and answers every other throw with a
       // logged, sanitized 500. Registered on the family instance, so it
       // scopes to the routes below and never swallows other families' errors.
-      .onError(({ error, }: any,) =>
+      .onError(({ error, }: { error: unknown },) =>
         taggedErrorBoundary<ActorItemError>({
           module: "routes.actor-items",
           statusByTag: ACTOR_ITEM_ERROR_STATUS,
         },)(error,)
       )
-      .post(`${prefix}/actors/:actorId/items/:itemId/equip`, async (ctx: any,) => {
+      .post(`${prefix}/actors/:actorId/items/:itemId/equip`, async (ctx,) => {
         return withOwnerAuth(ctx, actorOwnerCheck(database, ctx.params.actorId,), async () => {
           const res = await new ActorItemsService(database,).equip(ctx.params.actorId, ctx.params.itemId,);
           return jsonResponse(res,);
@@ -142,7 +155,7 @@ export function actorItemsGameplayRoutes({ database, }: { database: Db }, prefix
           tags: ["Actor Items",],
         },
       },)
-      .post(`${prefix}/actors/:actorId/items/:itemId/unequip`, async (ctx: any,) => {
+      .post(`${prefix}/actors/:actorId/items/:itemId/unequip`, async (ctx,) => {
         return withOwnerAuth(ctx, actorOwnerCheck(database, ctx.params.actorId,), async () => {
           const res = await new ActorItemsService(database,).unequip(ctx.params.actorId, ctx.params.itemId,);
           return jsonResponse(res,);
@@ -158,7 +171,7 @@ export function actorItemsGameplayRoutes({ database, }: { database: Db }, prefix
         },
         detail: { summary: "Unequip actor item", description: "Unequip an actor item.", tags: ["Actor Items",], },
       },)
-      .get(`${prefix}/actors/:actorId/items/equipped`, async (ctx: any,) => {
+      .get(`${prefix}/actors/:actorId/items/equipped`, async (ctx,) => {
         return withOwnerAuth(ctx, actorOwnerCheck(database, ctx.params.actorId,), async () => {
           const items = await new ActorItemsService(database,).getEquipped(ctx.params.actorId,);
           return jsonResponse(items,);
@@ -171,7 +184,7 @@ export function actorItemsGameplayRoutes({ database, }: { database: Db }, prefix
           tags: ["Actor Items",],
         },
       },)
-      .get(`${prefix}/actors/:actorId/items/carry`, async (ctx: any,) => {
+      .get(`${prefix}/actors/:actorId/items/carry`, async (ctx,) => {
         return withOwnerAuth(ctx, actorOwnerCheck(database, ctx.params.actorId,), async () => {
           const status = await new ActorItemsService(database,).getCarryStatus(ctx.params.actorId,);
           return jsonResponse(status,);
@@ -185,9 +198,14 @@ export function actorItemsGameplayRoutes({ database, }: { database: Db }, prefix
           tags: ["Actor Items",],
         },
       },)
-      .post(`${prefix}/actors/:actorId/items/:itemId/transfer`, async (ctx: any,) => {
-        return withOwnerAuth(ctx, actorOwnerCheck(database, ctx.params.actorId,), async () => {
+      .post(`${prefix}/actors/:actorId/items/:itemId/transfer`, async (ctx,) => {
+        return withOwnerAuth(ctx, actorOwnerCheck(database, ctx.params.actorId,), async (userId,) => {
           const { toActorId, quantity, } = ctx.body as { toActorId: string; quantity: number };
+          // The destination receives a new or stacked inventory row, so it needs
+          // the same owner gate as the source. The shared check also answers an
+          // unknown target with 404 instead of leaving an orphaned item row.
+          const targetDenied = await resolveActorOwner(database, toActorId, userId, requestAuth(ctx,).userRole,);
+          if (targetDenied) { return targetDenied; }
           const res = await new ActorItemsService(database,).transfer(
             ctx.params.actorId,
             toActorId,
@@ -213,5 +231,51 @@ export function actorItemsGameplayRoutes({ database, }: { database: Db }, prefix
           tags: ["Actor Items",],
         },
       },)
-  ) as unknown as Elysia;
+      .post(`${prefix}/actors/:actorId/items/:itemId/use`, async (ctx,) => {
+        return withOwnerAuth(ctx, actorOwnerCheck(database, ctx.params.actorId,), async () => {
+          const res = await useConsumableOutsideBattle({ database, }, {
+            actorId: ctx.params.actorId,
+            itemId: ctx.params.itemId,
+          },);
+
+          if (!res.ok) {
+            const conflict = res.reason === "conflict";
+            return jsonError(
+              res.reason === "no-stats"
+                ? "Actor has no character stats"
+                : conflict
+                ? "Item was modified concurrently"
+                : "No usable item for this actor",
+              conflict ? HttpStatus.Conflict : HttpStatus.BadRequest,
+            );
+          }
+
+          return jsonResponse({
+            ok: true,
+            itemId: res.itemId,
+            name: res.name,
+            quantity: res.quantity,
+            healed: res.healed,
+            hp: res.hp,
+            maxHp: res.maxHp,
+          },);
+        },);
+      }, {
+        params: t.Object({ actorId: Id, itemId: Id, },),
+        response: {
+          200: useResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          409: ErrorResponse,
+        },
+        detail: {
+          summary: "Use actor item outside battle",
+          description:
+            "Apply a consumable's on-use heal to the actor and spend one unit atomically. Send X-Request-Id or Idempotency-Key so a retry replays instead of double-consuming.",
+          tags: ["Actor Items",],
+        },
+      },)
+  );
 }

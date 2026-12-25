@@ -597,8 +597,10 @@ describe("POST /api/v1/chats/:id/vn-choices/custom", () => {
     );
 
     const listed = await list.json() as { choices: { id: string }[] };
-    expect(listed.choices,).toHaveLength(1,); // only the seeded generated card
-    expect(listed.choices[0]!.id,).not.toBe(body.choice.id,);
+    // Selecting any choice dismisses its available siblings in the chat
+    // (a3d0f5068: a pick resolves the pending decision set), so the seeded
+    // generated card is dismissed too and the pending list is empty.
+    expect(listed.choices,).toHaveLength(0,);
 
     await db.destroy();
   });

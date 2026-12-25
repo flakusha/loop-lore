@@ -15,12 +15,19 @@
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
+import type { Config, } from "../../config/schema";
+import { NsfwSection, } from "../../config/sections";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertUsers, } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
 import { listRoutes, } from "./list";
+
+/** NSFW fixture matching src/routes/nsfw/*.test.ts. */
+function makeConfig(): Config {
+  return { nsfw: new NsfwSection({},), } as unknown as Config;
+}
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>;
 
@@ -34,7 +41,7 @@ const BASE = "http://localhost";
 function appWithAuth(db: Kysely<DB>, userId: string | null, userRole: string | null,): Elysia {
   return new Elysia({ name: "test-actors-list", },)
     .derive(() => ({ userId, userRole, }))
-    .use(listRoutes({ database: db, },),) as unknown as Elysia;
+    .use(listRoutes({ database: db, config: makeConfig(), },),) as unknown as Elysia;
 }
 
 describe("GET /api/actors — listing visibility", () => {
@@ -112,9 +119,10 @@ describe("GET /api/actors — listing visibility", () => {
     expect(ids,).toContain(privateActorId,);
   });
 
-  test("the owner's actors are invisible to a stranger's list", async () => {
+  // N1: public visibility is visible to authenticated strangers; private is not.
+  test("a stranger's list shows public actors but not private ones", async () => {
     const ids = await listedIds(appWithAuth(db, strangerId, "user",),);
     expect(ids,).not.toContain(privateActorId,);
-    expect(ids,).not.toContain(publicActorId,);
+    expect(ids,).toContain(publicActorId,);
   });
 });

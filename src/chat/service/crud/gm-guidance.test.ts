@@ -71,4 +71,35 @@ describe("updateGmGuidance", () => {
     expect((parsed?.gmGuidance as { constraints: string[] }).constraints,).toEqual(["a",],);
     expect(parsed?.storyMode,).toBe(true,);
   });
+
+  it("merges pov/verbosity into existing gm_config.outputStyle", async () => {
+    await db.updateTable("chats",)
+      .set({ gm_config: JSON.stringify({ outputStyle: { preset: "noir", intensity: 0.8, }, },), },)
+      .where("id", "=", chatId,)
+      .execute();
+
+    await updateGmGuidance(db, chatId, { pov: "first", verbosity: "terse", },);
+    const parsed = await gmConfigOf();
+    expect(parsed?.outputStyle,).toEqual({
+      preset: "noir",
+      intensity: 0.8,
+      pov: "first",
+      verbosity: "terse",
+    },);
+  });
+
+  it("clears pov/verbosity when patched with null", async () => {
+    await db.updateTable("chats",)
+      .set({
+        gm_config: JSON.stringify({
+          outputStyle: { preset: "noir", pov: "first", verbosity: "terse", },
+        },),
+      },)
+      .where("id", "=", chatId,)
+      .execute();
+
+    await updateGmGuidance(db, chatId, { pov: null, verbosity: null, },);
+    const parsed = await gmConfigOf();
+    expect(parsed?.outputStyle,).toEqual({ preset: "noir", },);
+  });
 });

@@ -143,6 +143,34 @@ describe("scheduler seam", () => {
     expect(mgr.inFlight,).toBe(0,);
   });
 
+  test("threads the manager abort signal into the provider call", async () => {
+    const mgr = new ResourceManager({ defaultMax: 1, },);
+    const callSignal = Promise.withResolvers<AbortSignal | undefined>();
+    let seenAbort = false;
+    const pending = scheduledCallWithFailover({
+      id: "cancel-thread",
+      failoverList: providerList(),
+      req: req(),
+      scheduler: mgr,
+      call: (async (_providers: unknown, r: { signal?: AbortSignal },) => {
+        callSignal.resolve(r.signal,);
+        return new Promise<GenerateResponse>((_, reject,) => {
+          r.signal?.addEventListener("abort", () => {
+            seenAbort = true;
+            reject(new Error("manager aborted",),);
+          }, { once: true, },);
+        },);
+      }) as never,
+    },);
+
+    const signal = await callSignal.promise;
+    expect(signal?.aborted,).toBe(false,);
+    expect(mgr.cancel("cancel-thread", "stop",),).toBe(true,);
+    await expect(pending,).rejects.toThrow(/stop/,);
+    expect(signal?.aborted,).toBe(true,);
+    expect(seenAbort,).toBe(true,);
+  });
+
   test("dispatchThroughScheduler uses injected dispatch", async () => {
     const dispatched: string[] = [];
     const res = await dispatchThroughScheduler(

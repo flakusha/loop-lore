@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { autoResize as autoResizeImpl, } from "./auto-resize";
 import { t, } from "./i18n";
 import { jsonBody, jsonParseOr, } from "./json";
@@ -22,6 +23,7 @@ import { worldLocations, } from "./world-locations";
       rpgEnabled: true,
       rpgXp: true,
       rpgSkills: true,
+      promptBudgetRatio: 1,
     },
     tagsStr: "",
     loading: true,
@@ -57,6 +59,7 @@ import { worldLocations, } from "./world-locations";
           rpg_xp?: number;
           rpg_skills?: number;
           settings?: string;
+          prompt_budget_ratio?: number;
         }>(this.worldId, "",);
 
         if (data) {
@@ -69,6 +72,7 @@ import { worldLocations, } from "./world-locations";
             rpgEnabled: (data.rpg_enabled ?? 0) === 1,
             rpgXp: (data.rpg_xp ?? 0) === 1,
             rpgSkills: (data.rpg_skills ?? 0) === 1,
+            promptBudgetRatio: typeof data.prompt_budget_ratio === "number" ? data.prompt_budget_ratio : 1,
           };
 
           if (data.settings) {
@@ -106,7 +110,8 @@ import { worldLocations, } from "./world-locations";
 
         if (res.ok) { showToast("success", t("toasts.worldSaved",),); }
         else {
-          const err = await res.json();
+          const err = await safeResponseJson(res,) as any;
+          if (err === null) { throw new Error("Malformed JSON response",); }
           showToast("error", err.error || t("toasts.failedSaveWorld",),);
         }
       } catch {

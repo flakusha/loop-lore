@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 262
+// size-allow: 363
 
 /**
  * Memory section — the actor's most important memories, provision-filtered
@@ -12,17 +12,22 @@
  * re-ranked by cosine similarity against recent conversation context after
  * privacy/provision filtering but before injection filtering.
  */
+import { estimateTokens, } from "../../../chat/token-utils";
+import { PROMPT_DEFAULTS, } from "../../../config/sections/prompt";
 import { getLogger, } from "../../../logger";
 import { recordAuditLog, } from "../../../memory/audit";
 import { selectWithinBudget, } from "../../../memory/budget";
 import { semanticRecall, } from "../../../memory/embeddings";
 import {
-  DEFAULT_COMFORT,
   DEFAULT_INJECTION_CONFIG,
   extractMessageKeywords,
   type InjectionContext,
+  loadInjectionHistory,
+  resolveChatTurnNumber,
   selectMemoriesForInjection,
 } from "../../../memory/injection";
+import { DEFAULT_OWNER_INPUTS, resolveOwnerInjectionInputs, } from "../../../memory/injection/inputs";
+import type { OwnerInjectionInputs, } from "../../../memory/injection/types";
 import { provisionMemories, } from "../../../memory/provision";
 import { touchMemories, } from "../../../memory/purge";
 import type { MemoryEntry, } from "../../../memory/types";
@@ -35,7 +40,11 @@ import {
   fetchActorMemories,
   resolveChatScopeContext,
 } from "./memories-helpers";
-import { applyKeyphraseRecalls, collectKeyphraseHits, } from "./memories-keyphrase";
+import {
+  collectKeyphraseHits,
+  fitKeyphraseHitsToBudget,
+  submitKeyphraseRecalls,
+} from "./memories-keyphrase";
 
 export const memorySection: SectionBuilder = {
   name: "memories",
@@ -49,8 +58,10 @@ export const memorySection: SectionBuilder = {
     );
 
     const participantIds = baseCtx.participantIds;
-
-    const OTHER_MEMORY_CAP = 5;
+    const promptCfg = ctx.config?.prompt;
+    const speakerMemoryLimit = promptCfg?.memoryFetchLimit ?? PROMPT_DEFAULTS.memoryFetchLimit;
+    const otherMemoryLimit = promptCfg?.memoryOtherParticipantLimit ??
+      PROMPT_DEFAULTS.memoryOtherParticipantLimit;
 
     const otherParticipants: string[] = [];
     for (const p of participantIds) { if (p !== ctx.actor.id) { otherParticipants.push(p,); } }
@@ -66,9 +77,11 @@ export const memorySection: SectionBuilder = {
       const hasCopies = await chatHasMemoryCopies(ctx.db, ownerId, ctx.chat.id,);
       const rows = await fetchActorMemories(ctx.db, {
         actorId: ownerId,
-        limit: isSpeaker ? 50 : OTHER_MEMORY_CAP,
+        limit: isSpeaker ? speakerMemoryLimit : otherMemoryLimit,
         onlyChatId: hasCopies ? ctx.chat.id : undefined,
         timelineId,
+        worldVersion: baseCtx.worldVersion,
+        branchId: baseCtx.branchId,
       },);
 
       if (rows.length === 0) { return []; }
@@ -95,6 +108,17 @@ export const memorySection: SectionBuilder = {
     // allAccepted). Cooldown lives in the keyphrase-recall module.
     const keyphraseHits = await collectKeyphraseHits(ctx, allAccepted,);
 
+    // Forced recalls share the section budget: charge them BEFORE selection
+    // so up to 20 keyphrase hits cannot overflow the section afterward.
+    const memoryBudget = await resolveSectionBudget(ctx, "memory",);
+    const pinnedTokens = allAccepted.reduce(
+      (sum, m,) => sum + (m.pinned ? estimateTokens(m.content,) : 0),
+      0,
+    );
+
+    const fittedForced = fitKeyphraseHitsToBudget(keyphraseHits, pinnedTokens, memoryBudget,);
+    const forcedIds = new Set(fittedForced.map((m,) => m.id),);
+
     // ── Phase 1b: Semantic re-ranking ─────────────────────────────────────
     // If Ollama is reachable, use cosine similarity to re-rank non-pinned
     // memories against the last 5 messages.  Pinned memories are excluded
@@ -102,6 +126,7 @@ export const memorySection: SectionBuilder = {
     const pinned = allAccepted.filter((m,) => m.pinned);
     const mutable = allAccepted.filter((m,) => !m.pinned);
     const scoreMap = new Map<string, number>();
+    const cosineScoreMap = new Map<string, number>();
     if (mutable.length > 0) {
       try {
         const recent = await ctx.db
@@ -109,7 +134,7 @@ export const memorySection: SectionBuilder = {
           .select("content",)
           .where("chat_id", "=", ctx.chat.id,)
           .orderBy("created_at", "desc",)
-          .limit(5,)
+          .limit(promptCfg?.memorySemanticWindowMessages ?? PROMPT_DEFAULTS.memorySemanticWindowMessages,)
           .execute();
 
         if (recent.length > 0) {
@@ -119,11 +144,16 @@ export const memorySection: SectionBuilder = {
             mutable.map((m,) => m.id),
             queryText,
             mutable.length,
-            0.3,
+            promptCfg?.memorySemanticMinScore ?? PROMPT_DEFAULTS.memorySemanticMinScore,
+            { viewerId: ctx.actor.id, participantIds, },
           );
 
           if (matched.length > 0) {
-            for (const m of matched) { scoreMap.set(m.memoryId, m.score,); }
+            for (const m of matched) {
+              scoreMap.set(m.memoryId, m.score,);
+              cosineScoreMap.set(m.memoryId, m.cosineScore,);
+            }
+
             mutable.sort((a, b,) => {
               const sa = scoreMap.get(a.id,) ?? 0;
               const sb = scoreMap.get(b.id,) ?? 0;
@@ -148,19 +178,7 @@ export const memorySection: SectionBuilder = {
 
     const ranked = [...pinned, ...mutable,];
 
-    // ── Phase 2: Token budget ──────────────────────────────────────────────
-    // `prompt.memoryTokenBudget` (clamped; default 1024) scaled by the
-    // world's context-share ratio (`worlds.prompt_budget_ratio`, theme-4
-    // AC5; scale-then-clamp keeps the global ceiling) replaces the
-    // historical hardcoded cap. Pinned memories are never dropped here.
-    const budgeted = selectWithinBudget(
-      ranked,
-      { maxTokens: await resolveSectionBudget(ctx, "memory",), respectPins: true, },
-    );
-
-    if (budgeted.length === 0) { return []; }
-
-    // ── Phase 3: Injection filter ──────────────────────────────────────────
+    // ── Phase 2: Injection filter ──────────────────────────────────────────
     let currentKeywords: string[] = [];
     try {
       const latestUserMessage = await ctx.db
@@ -185,64 +203,121 @@ export const memorySection: SectionBuilder = {
       );
     }
 
+    // ponytail: message count stands in for a turn; use the assembler's
+    // canonical turn counter when it supplies one.
+    const turnNumber = ctx.turnNumber ?? await resolveChatTurnNumber(ctx.db, ctx.chat.id,);
+    const injectionHistory = ctx.injectionHistory ?? await loadInjectionHistory(ctx.db, ctx.chat.id,);
+
+    const isPrivateChat = participantIds.length <= 2;
+    const ownerIds = new Set<string>();
+    for (const memory of ranked) {
+      if (!forcedIds.has(memory.id,) && memory.actorId) { ownerIds.add(memory.actorId,); }
+    }
+
+    const ownerInputs = new Map<string, OwnerInjectionInputs>();
+    for (const ownerId of ownerIds) {
+      ownerInputs.set(
+        ownerId,
+        await resolveOwnerInjectionInputs(
+          ctx.db,
+          ctx.actor.id,
+          ownerId,
+          ctx.chat.world_id,
+          isPrivateChat,
+        ),
+      );
+    }
+
+    const speakerInputs = ownerInputs.get(ctx.actor.id,) ?? DEFAULT_OWNER_INPUTS;
+    if (ownerInputs.size > 0) {
+      getLogger().debug("memory section: resolved owner injection inputs", {
+        chatId: ctx.chat.id,
+        viewerId: ctx.actor.id,
+        ownerInputs: Array.from(ownerInputs, ([ownerId, inputs,],) => ({
+          ownerId,
+          averageIntimacy: inputs.averageIntimacy,
+          moodModifier: inputs.moodModifier,
+          comfort: inputs.comfort,
+        }),),
+      },);
+    }
+
     const injectionCtx: InjectionContext = {
       chatId: ctx.chat.id,
       worldId: ctx.chat.world_id,
       locationId: ctx.chat.current_location_id,
-      isPrivateChat: participantIds.length <= 2,
+      isPrivateChat,
       participantCount: participantIds.length,
-      turnNumber: 0,
+      turnNumber,
       currentKeywords,
-      averageIntimacy: 50,
-      moodModifier: 0,
+      averageIntimacy: speakerInputs.averageIntimacy,
+      moodModifier: speakerInputs.moodModifier,
+      ownerInputs,
       // Test seam: `decide.ts` falls back to `Math.random()` when this is
       // absent, which makes any `memorySection` end-to-end test probabilistic.
       randomFn: ctx.randomFn,
-      semanticScores: scoreMap,
+      semanticScores: cosineScoreMap,
     };
 
+    // Rejected candidates must not hold budget hostage: the probabilistic
+    // filter runs over the full ranked list first, so a rejection frees its
+    // slot for the next ranked memory instead of leaving the prompt
+    // half-empty (the prior order budgeted first and never backfilled).
     const injectionResult = selectMemoriesForInjection(
-      budgeted,
+      ranked.filter((m,) => !forcedIds.has(m.id,)),
       DEFAULT_INJECTION_CONFIG,
       injectionCtx,
-      DEFAULT_COMFORT,
+      undefined,
+      injectionHistory,
     );
 
-    const injected = await applyKeyphraseRecalls(ctx, injectionResult.selected, keyphraseHits,);
-    if (injected.length === 0) { return []; }
+    // ── Phase 3: Token budget ──────────────────────────────────────────────
+    // `prompt.memoryTokenBudget` (clamped; default 1024) scaled by the
+    // world's context-share ratio (`worlds.prompt_budget_ratio`, theme-4
+    // AC5; scale-then-clamp keeps the global ceiling) replaces the
+    // historical hardcoded cap. Pinned memories are never dropped here.
+    // Forced entries lead the budget selection (pinned-like) but were capped
+    // above; the rest are admitted by importance under the same ceiling.
+    const budgetCandidates = [
+      ...fittedForced.map((m,) => ({ ...m, pinned: true, })),
+      ...injectionResult.selected,
+    ];
 
-    // Single-assembly gate (epic-hidden-carriage-context): submit candidate
-    // entries so `{ system, visibility }` filtering + content-hash dedup run
-    // server-side; a fact another system already submitted drops here and is
-    // never touched, audited, or rendered. Entry `content` is the plain fact
-    // text — the cross-system dedup key; rendering stays on the memory
-    // objects below. Without the gate every provisioned memory passes
-    // through unchanged (byte-identical baseline).
-    const candidates = injected.map((m,) => ({
-      system: "memory",
-      id: m.id,
-      content: m.content,
-      visibility: "player" as const,
-    }));
+    const budgeted = selectWithinBudget(
+      budgetCandidates,
+      { maxTokens: memoryBudget, respectPins: true, },
+    );
 
-    const kept = ctx.injectables ? ctx.injectables.submit(candidates,) : candidates;
-    const keptIds = new Set(kept.map((e,) => e.id),);
-    const finalInjected = injected.filter((m,) => keptIds.has(m.id,));
+    if (budgeted.length === 0) { return []; }
+
+    const keyphraseCtx = { ...ctx, turnNumber, readOnly: ctx.params.readOnly, };
+    // Submit selected + forced hits through the assembly gate first: a
+    // forced hit dropped by cross-system dedup must never start a recall
+    // cooldown or write a keyphrase audit row.
+    const finalInjected = await submitKeyphraseRecalls(
+      keyphraseCtx,
+      budgeted.filter((m,) => !forcedIds.has(m.id,)),
+      budgeted.filter((m,) => forcedIds.has(m.id,)),
+    );
+
     if (finalInjected.length === 0) { return []; }
 
     // Touch last_accessed on every injected memory (BUG-TOUCHMEMORY). Prompt
-    // assembly must never fail because the touch write fails.
-    try {
-      await touchMemories(ctx.db, finalInjected.map((m,) => m.id),);
-    } catch (err) {
-      getLogger().warn(
-        "memory section: failed to touch injected memories",
-        {
-          err: err instanceof Error ? err.message : String(err,),
-          chatId: ctx.chat.id,
-          memoryIds: finalInjected.map((m,) => m.id),
-        },
-      );
+    // assembly must never fail because the touch write fails. Read-only
+    // assembly (budget advisor) skips the write entirely.
+    if (!ctx.params.readOnly) {
+      try {
+        await touchMemories(ctx.db, finalInjected.map((m,) => m.id),);
+      } catch (err) {
+        getLogger().warn(
+          "memory section: failed to touch injected memories",
+          {
+            err: err instanceof Error ? err.message : String(err,),
+            chatId: ctx.chat.id,
+            memoryIds: finalInjected.map((m,) => m.id),
+          },
+        );
+      }
     }
 
     const memoryText = finalInjected
@@ -272,13 +347,14 @@ export const memorySection: SectionBuilder = {
         action: "inject",
         details: {
           chatId: ctx.chat.id,
+          turnNumber,
           memoryIds,
           actorCount: auditByActor.size,
         },
       },);
     }
 
-    if (auditEntries.length > 0) {
+    if (auditEntries.length > 0 && !ctx.params.readOnly) {
       await recordAuditLog(ctx.db, auditEntries,);
     }
 

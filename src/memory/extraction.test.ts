@@ -21,12 +21,12 @@ import type { MemoryType, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { registerProvider, unregisterProvider, } from "../generation/providers/registry";
 import type { GenerateRequest, GenerateResponse, LLMProvider, } from "../generation/providers/types";
-import { createLogger, } from "../logger";
+import { createLogger, getLogger, setGlobalLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
 import { insertActors, insertChats, insertMessages, insertUsers, } from "../test-utils/insert-helpers";
 import { extractAndStoreMemories, extractMemories, } from "./extraction";
 import { extractFromBurst, } from "./extraction-burst";
-import { storeMemories, } from "./extraction-store";
+import { getLog, storeMemories, } from "./extraction-store";
 
 /**
  * Cast a raw string to MemoryType. The storing tests deliberately pass
@@ -94,6 +94,39 @@ function resetStub(): void {
   stubThrows = false;
   lastRequest = undefined;
 }
+
+describe("getLog", () => {
+  it("logs under the memory-extraction module", async () => {
+    let prevRoot: ReturnType<typeof getLogger> | undefined;
+    try {
+      prevRoot = getLogger();
+    } catch {
+      prevRoot = undefined;
+    }
+
+    const seen: Array<{ message: unknown; module?: string }> = [];
+    const root = createLogger({ level: "info", console: false, },);
+    root.addTransport({
+      name: "probe",
+      async write(entry,) {
+        seen.push(entry,);
+      },
+      async flush() {},
+    },);
+
+    setGlobalLogger(root,);
+
+    try {
+      getLog().info("probe-message",);
+      await root.flush();
+
+      expect(seen.map((entry,) => entry.message),).toEqual(["probe-message",],);
+      expect(seen[0]?.module,).toBe("memory-extraction",);
+    } finally {
+      setGlobalLogger(prevRoot ?? createLogger({ level: "error", },),);
+    }
+  });
+});
 
 describe("extractMemories", () => {
   let db: Kysely<DB>;
@@ -455,6 +488,42 @@ describe("storeMemories", () => {
     // Same content under a different actor is NOT a duplicate.
     await insertActors(db, "Other Actor", { id: "actor-other", } as never,);
     expect(await storeMemories(db, "actor-other", "chat-ex", [memory,],),).toBe(1,);
+  });
+
+  it("deduplicates across the 500-item lookup chunk boundary", async () => {
+    // 501 distinct contents cross the batched-SELECT boundary; repeats at
+    // both ends of the input must collapse exactly as the old row-wise SELECT
+    // did (a partial chunk would lose rows or store a duplicate).
+    const memories = Array.from({ length: 501, }, (_, i,) => ({
+      content: `chunked fact ${i}`,
+      memoryType: mt("fact",),
+      confidence: 0.9,
+      importance: 4,
+      keywords: [],
+    }),);
+
+    expect(
+      await storeMemories(db, "actor-ex", "chat-ex", [
+        ...memories,
+        memories[0]!,
+        memories[500]!,
+      ],),
+    ).toBe(501,);
+
+    const rows = await db
+      .selectFrom("actor_memories",)
+      .select("content",)
+      .where("actor_id", "=", "actor-ex",)
+      .execute();
+
+    expect(rows,).toHaveLength(501,);
+
+    // The second pass must find every stored content in both chunks.
+    expect(await storeMemories(db, "actor-ex", "chat-ex", [memories[0]!, memories[500]!,],),).toBe(0,);
+
+    // Ownership filter still applies: same content for another actor is new.
+    await insertActors(db, "Chunk Actor", { id: "actor-chunk", } as never,);
+    expect(await storeMemories(db, "actor-chunk", "chat-ex", [memories[0]!,],),).toBe(1,);
   });
 
   it("returns zero without touching the DB for an empty memory list", async () => {

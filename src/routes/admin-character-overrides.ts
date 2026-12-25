@@ -9,15 +9,13 @@
  * Requires admin role.
  */
 import { Elysia, t, } from "elysia";
-import type { Kysely, } from "kysely";
-import type { DB, } from "../db";
+import type { AdminOverrideAction, } from "../db/enums-character/avatar";
+import type { LicenseType, VisibilityOverride, } from "../db/enums-character/content";
 import { can, } from "../users/permissions";
 import { AdminOverrideCreateBody, ErrorResponse, Id, SuccessResponse, } from "../validation/schemas";
 import { HttpStatus, jsonCreated, jsonError, jsonResponse, requireUserId, } from "./http-utils";
-
-interface HandlerOpts {
-  database: Kysely<DB>;
-}
+import type { HandlerOpts, } from "./http-utils/handler-context";
+import { requestAuth, } from "./http-utils/handler-context";
 
 /**
  * @param opts
@@ -29,13 +27,13 @@ export function adminCharacterOverridesRoutes(opts: HandlerOpts, prefix = "/api"
 
   return new Elysia({ name: "admin-character-overrides", },)
     // ── List all overrides (admin only) ──────────────────────
-    .get(`${prefix}/admin/character-overrides`, async (ctx: any,) => {
+    .get(`${prefix}/admin/character-overrides`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const userRole = ctx.userRole as string | null;
+      const userRole = requestAuth(ctx,).userRole as string | null;
       if (!can(userRole, "admin.settings",)) {
         return jsonError({
-          message: ctx.t?.("errors.forbidden",) ?? "Forbidden",
+          message: requestAuth(ctx,).t?.("errors.forbidden",) ?? "Forbidden",
           status: HttpStatus.Forbidden,
         },);
       }
@@ -50,6 +48,7 @@ export function adminCharacterOverridesRoutes(opts: HandlerOpts, prefix = "/api"
       response: {
         200: SuccessResponse,
         401: ErrorResponse,
+        403: ErrorResponse,
       },
       detail: {
         summary: "List all character overrides",
@@ -58,13 +57,13 @@ export function adminCharacterOverridesRoutes(opts: HandlerOpts, prefix = "/api"
       },
     },)
     // ── List overrides for a specific actor ────────────────────
-    .get(`${prefix}/admin/actors/:actorId/overrides`, async (ctx: any,) => {
+    .get(`${prefix}/admin/actors/:actorId/overrides`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const userRole = ctx.userRole as string | null;
+      const userRole = requestAuth(ctx,).userRole as string | null;
       if (!can(userRole, "admin.settings",)) {
         return jsonError({
-          message: ctx.t?.("errors.forbidden",) ?? "Forbidden",
+          message: requestAuth(ctx,).t?.("errors.forbidden",) ?? "Forbidden",
           status: HttpStatus.Forbidden,
         },);
       }
@@ -82,6 +81,7 @@ export function adminCharacterOverridesRoutes(opts: HandlerOpts, prefix = "/api"
       response: {
         200: SuccessResponse,
         401: ErrorResponse,
+        403: ErrorResponse,
       },
       detail: {
         summary: "List overrides for a specific actor",
@@ -90,13 +90,13 @@ export function adminCharacterOverridesRoutes(opts: HandlerOpts, prefix = "/api"
       },
     },)
     // ── Create a new override ──────────────────────────────────
-    .post(`${prefix}/admin/actors/:actorId/overrides`, async (ctx: any,) => {
+    .post(`${prefix}/admin/actors/:actorId/overrides`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const userRole = ctx.userRole as string | null;
+      const userRole = requestAuth(ctx,).userRole as string | null;
       if (!can(userRole, "admin.settings",)) {
         return jsonError({
-          message: ctx.t?.("errors.forbidden",) ?? "Forbidden",
+          message: requestAuth(ctx,).t?.("errors.forbidden",) ?? "Forbidden",
           status: HttpStatus.Forbidden,
         },);
       }
@@ -111,9 +111,9 @@ export function adminCharacterOverridesRoutes(opts: HandlerOpts, prefix = "/api"
           id,
           actor_id: actorId,
           admin_id: userId,
-          action,
-          visibility_override: visibility_override ?? null,
-          license_override: license_override ?? null,
+          action: action as AdminOverrideAction,
+          visibility_override: (visibility_override ?? null) as VisibilityOverride | null,
+          license_override: (license_override ?? null) as LicenseType | null,
           reason: reason ?? null,
           expires_at: expires_at ?? null,
           created_at: new Date().toISOString(),
@@ -127,6 +127,8 @@ export function adminCharacterOverridesRoutes(opts: HandlerOpts, prefix = "/api"
       response: {
         201: SuccessResponse,
         401: ErrorResponse,
+        403: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Create a character override",
@@ -136,13 +138,13 @@ export function adminCharacterOverridesRoutes(opts: HandlerOpts, prefix = "/api"
       },
     },)
     // ── Delete an override ─────────────────────────────────────
-    .delete(`${prefix}/admin/character-overrides/:overrideId`, async (ctx: any,) => {
+    .delete(`${prefix}/admin/character-overrides/:overrideId`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const userRole = ctx.userRole as string | null;
+      const userRole = requestAuth(ctx,).userRole as string | null;
       if (!can(userRole, "admin.settings",)) {
         return jsonError({
-          message: ctx.t?.("errors.forbidden",) ?? "Forbidden",
+          message: requestAuth(ctx,).t?.("errors.forbidden",) ?? "Forbidden",
           status: HttpStatus.Forbidden,
         },);
       }
@@ -159,6 +161,7 @@ export function adminCharacterOverridesRoutes(opts: HandlerOpts, prefix = "/api"
       response: {
         200: SuccessResponse,
         401: ErrorResponse,
+        403: ErrorResponse,
       },
       detail: {
         summary: "Delete a character override",

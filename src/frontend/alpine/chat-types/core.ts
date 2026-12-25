@@ -10,7 +10,7 @@ import type { ChatCoreComposerState, } from "./composer-state";
 import type { ChatCoreEncryptionState, } from "./encryption-state";
 import type * as filterState from "./filter-state";
 import type { ChatCoreGenerationState, } from "./generation-state";
-import type { ChatCoreGmSettingsState, } from "./gm-settings";
+import type { ChatCoreGmSettingsState, ChatPinUseVerdict, } from "./gm-settings";
 import type { ChatCoreOutputStyleState, } from "./output-style-state";
 import type { ChatCoreOwnersState, } from "./owners-state";
 import type { ChatCoreProactiveState, } from "./proactive-state";
@@ -65,7 +65,7 @@ export interface ChatCoreState
   selectChat(chatId: string,): Promise<void>;
   loadChatKey(chatId: string, encryptionLevel?: string | null,): Promise<void>;
   loadMessages(): Promise<void>;
-  loadOlderMessages(): Promise<void>;
+  loadOlderMessages(opts?: { preserveScroll?: boolean },): Promise<void>;
   setupInfiniteScroll(): void;
   scrollToBottom(): void;
   setupScrollDetection(): void;
@@ -90,7 +90,8 @@ export interface ChatCoreState
   loadImpersonationState(): Promise<void>;
   loadChatParticipants(): Promise<void>;
   toggleImpersonation(): Promise<void>;
-  generateImageFromMessage(msgId: string,): Promise<void>;
+  /** Open the prompt editor, or send when an edited prompt is supplied. */
+  generateImageFromMessage(msgId: string, promptOverride?: string,): Promise<void>;
   captionMessage(msgId: string,): Promise<void>;
   forwardMessage(msgId: string,): Promise<void>;
   runMessageAiAction(
@@ -126,7 +127,15 @@ export interface ChatCoreState
   openAssetPreview(asset: { id: string; asset_type?: string; filename?: string; name?: string },): void;
   openChatSettings(): Promise<void>;
   updateVnMode(): void;
+  applyAvatarBubbleGap(): void;
   saveChatSettings(): Promise<void>;
+  chatPinNeedsTosAck(): boolean;
+  chatPinTosNoticeVisible(): boolean;
+  chatPinTosUses(): ChatPinUseVerdict[];
+  chatPinTosReason(): string;
+  chatPinAckable(): boolean;
+  onChatPinProviderInput(): void;
+  flushChatPinRestriction(): Promise<void>;
   isChatPaused(chat: any,): boolean;
   readonly currentChat: ChatRow | null;
   checkGenerationStatus(chatId: string,): Promise<void>;

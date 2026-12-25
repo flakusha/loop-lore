@@ -185,12 +185,13 @@ describe("model-manager", () => {
     expect(manager.usageBytes,).toBe(0,);
   });
 
-  test("formatSize covers B through GB", async () => {
+  test("formatSize covers B through TB", async () => {
     const manager = createModelManager({ store: createMemoryStore(), },);
     expect(manager.formatSize(512,),).toBe("512 B",);
     expect(manager.formatSize(2048,),).toBe("2.0 KB",);
     expect(manager.formatSize(3_145_728,),).toBe("3.0 MB",);
-    expect(manager.formatSize(2_147_483_648,),).toBe("2.00 GB",);
+    expect(manager.formatSize(2_147_483_648,),).toBe("2.0 GB",);
+    expect(manager.formatSize(1_099_511_627_776,),).toBe("1.0 TB",);
   });
 });
 

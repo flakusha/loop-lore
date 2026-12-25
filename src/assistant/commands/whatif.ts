@@ -15,6 +15,7 @@
 
 import { requireWorldAccess, } from "../../routes/worlds/access";
 import { createWhatIfSimulator, } from "../../story/whatif-simulator";
+import { parseIntOr, } from "../../utils/parse-number";
 import { type CommandResult, registerCommand, } from "./registry";
 
 const DEFAULT_BEATS = 3;
@@ -29,7 +30,7 @@ function splitHypotheticalArgs(args: string[],): { hypothetical: string; beatCou
   const last = args[args.length - 1] ?? "";
   const hasCount = args.length > 1 && /^[1-9]\d*$/.test(last,);
   const beatCount = hasCount
-    ? Math.min(Number.parseInt(last, 10,), MAX_BEATS,)
+    ? Math.min(parseIntOr(last, DEFAULT_BEATS,), MAX_BEATS,)
     : DEFAULT_BEATS;
 
   const hypothetical = (hasCount ? args.slice(0, -1,) : args).join(" ",).trim();

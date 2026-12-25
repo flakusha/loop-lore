@@ -28,6 +28,7 @@ import {
   activeGenerations,
   chatToAttempt,
 } from "../cancellation-tracker";
+import { getOrCreateBuffer, removeBuffer, } from "../stream-buffer";
 import { handleGenerationStatus, } from "./status";
 
 createLogger({ level: "error", },);
@@ -66,6 +67,7 @@ async function makeFixtures(): Promise<void> {
 }
 
 afterEach(() => {
+  if (chatId) { removeBuffer(chatId,); }
   if (sqlite) { sqlite.close(); }
   sqlite = null;
   testDb = null;
@@ -189,5 +191,25 @@ describe("handleGenerationStatus", () => {
     await makeFixtures();
     const res = await handleGenerationStatus(chatId, testDb!,);
     expect(res.status,).toBe(401,);
+  });
+
+  test("reports lastSeq null without a buffer and the buffer cursor when one exists", async () => {
+    await makeFixtures();
+    const noBuffer = (await (await handleGenerationStatus(chatId, testDb!, ownerId,)).json()) as {
+      lastSeq: number | null;
+    };
+
+    expect(noBuffer.lastSeq,).toBeNull();
+
+    const buf = getOrCreateBuffer(chatId,);
+    buf.append("stream-update", "a",);
+    buf.append("stream-update", "b",);
+    const withBuffer = (await (await handleGenerationStatus(chatId, testDb!, ownerId,)).json()) as {
+      isActive: boolean;
+      lastSeq: number | null;
+    };
+
+    expect(withBuffer.isActive,).toBe(false,);
+    expect(withBuffer.lastSeq,).toBe(2,);
   });
 });

@@ -12,13 +12,13 @@ import { CharacterWorldSetupService, } from "../characters/world-setup";
 import {
   ErrorResponse,
   Id,
-  SuccessResponse,
   WorldSetupResolvedResponse,
   WorldSetupResponse,
   WorldSetupUpsertBody,
 } from "../validation/schemas";
 import { checkActorOwnership, type HandlerOpts, } from "./actor-auth";
 import { HttpStatus, jsonCreated, jsonError, jsonNoContent, jsonResponse, requireUserId, } from "./http-utils";
+import { requestAuth, } from "./http-utils/handler-context";
 
 /**
  * @param opts
@@ -33,12 +33,12 @@ export function characterWorldSetupRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "character-world-setup", },)
       .get(
         `${prefix}/actors/:actorId/world-setup/:worldId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const { actorId, worldId, } = ctx.params;
 
-          if (!(await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,))) {
+          if (!(await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,))) {
             return jsonError({ message: "errors.notFound", status: HttpStatus.NotFound, },);
           }
 
@@ -62,12 +62,12 @@ export function characterWorldSetupRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .get(
         `${prefix}/actors/:actorId/world-setup/:worldId/resolve`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const { actorId, worldId, } = ctx.params;
 
-          if (!(await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,))) {
+          if (!(await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,))) {
             return jsonError({ message: "errors.notFound", status: HttpStatus.NotFound, },);
           }
 
@@ -91,13 +91,13 @@ export function characterWorldSetupRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .put(
         `${prefix}/actors/:actorId/world-setup/:worldId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const { actorId, worldId, } = ctx.params;
           const body = ctx.body;
 
-          if (!(await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,))) {
+          if (!(await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,))) {
             return jsonError({ message: "errors.notFound", status: HttpStatus.NotFound, },);
           }
 
@@ -131,12 +131,12 @@ export function characterWorldSetupRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .delete(
         `${prefix}/actors/:actorId/world-setup/:worldId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const { actorId, worldId, } = ctx.params;
 
-          if (!(await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,))) {
+          if (!(await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,))) {
             return jsonError({ message: "errors.notFound", status: HttpStatus.NotFound, },);
           }
 
@@ -147,7 +147,7 @@ export function characterWorldSetupRoutes(opts: HandlerOpts, prefix = "/api",) {
         {
           params: t.Object({ actorId: Id, worldId: Id, },),
           response: {
-            200: SuccessResponse,
+            204: t.Void(),
             401: ErrorResponse,
             404: ErrorResponse,
           },

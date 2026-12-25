@@ -22,7 +22,11 @@
  * surface over ACP → fetchUsageReports resolves null.
  */
 
-import { type HarnessAcpAdapter, type HarnessAdapterCommandOptions, } from "./adapter-types";
+import {
+  type HarnessAcpAdapter,
+  type HarnessAdapterCommandOptions,
+  type SessionModelStateShape,
+} from "./adapter-types";
 import { GenericAcpAdapter, type GenericAcpOptions, } from "./generic-acp";
 
 /** Ext method claude-agent-acp answers model switches with (unstable name, verified casing). */
@@ -30,13 +34,6 @@ const SET_MODEL_METHOD = "unstable_setSessionModel";
 
 /** Namespace prefixed to bare Anthropic ids so core-facing ids stay `provider/id`. */
 const PROVIDER_PREFIX = "claude/";
-
-/** The `models` session field as claude-agent-acp returns it. */
-interface SessionModelStateShape {
-  models?: {
-    availableModels?: Array<{ modelId?: unknown }> | null;
-  } | null;
-}
 
 /** The claude-code adapter: `models` field + unstable_setSessionModel, no quota. */
 export class ClaudeCodeAcpAdapter extends GenericAcpAdapter {

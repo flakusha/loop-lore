@@ -28,18 +28,13 @@ import { getExecLogCounters, } from "../../harness/exec-log";
 import { probeHarnessCommand, } from "../../integrations/harness/availability";
 import { DEFAULT_HARNESS_FLAVOR, } from "../../integrations/harness/flavor-factories";
 import { getHarnessRuntime, } from "../../integrations/harness/runtime";
+import { getHarnessSkipReasonCounts, HARNESS_SKIP_REASONS, } from "../../integrations/harness/skip-reason-counters";
 import { harnessProfileUsage, } from "../../integrations/harness/usage-view";
 import { requirePermission, } from "../../middleware/permissions";
 import { ErrorResponse, } from "../../validation/schemas";
-import { ErrorCode, HttpStatus, jsonError, } from "../http-utils";
+import { jsonError, } from "../http-utils";
+import { NOT_COMPOSED, } from "./not-composed";
 import { harnessSharedBlock, labelledFamily, labelValue, PROM_TEXT_MIME, } from "./prometheus";
-
-/** Error when the runtime (and with it every harness metric) is missing. */
-const NOT_COMPOSED = {
-  message: "harness runtime not composed — the ACP integration is disabled or not booted",
-  status: HttpStatus.ServiceUnavailable,
-  code: ErrorCode.ServiceUnavailable,
-} as const;
 
 /**
  * Render the admin-only harness families, on top of the shared block.
@@ -67,6 +62,17 @@ export async function harnessScopedFamilies(): Promise<string> {
       "counter",
       "task_type",
       Object.entries(counters.byTaskType,),
+    ),
+  );
+
+  const skipCounts = getHarnessSkipReasonCounts();
+  lines.push(
+    labelledFamily(
+      "loop_lore_harness_routing_skip_total",
+      "Harness profile-admission skips by fixed reason (bounded enum; process-lifetime).",
+      "counter",
+      "reason",
+      HARNESS_SKIP_REASONS.map((reason,) => [labelValue(reason,), skipCounts[reason],] as [string, number,]),
     ),
   );
 

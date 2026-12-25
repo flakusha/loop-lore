@@ -19,6 +19,7 @@
 import type { PeerWorkloadClass, } from "../db/enums";
 import { PEER_WORKLOAD_CLASSES, } from "../db/enums-federation";
 import type { AdminStorageUsage, } from "./admin-storage-accessor";
+import type { GossipIngestSummary, } from "./gossip";
 import { peerCircuitOpen, peerLoad, } from "./peer-health";
 import type { WorkloadPeer, } from "./peer-registry";
 import { performanceQuotaUsage, } from "./performance-quota";
@@ -61,6 +62,20 @@ export interface AdminPeerView {
   readonly capacityBytes: number | null;
   /** One entry per class in the closed enum, ordered by it. */
   readonly classes: readonly AdminPeerClassUsage[];
+}
+
+/** Read-only identity of THIS instance, as the admin panel shows it. */
+export interface AdminInstanceIdentity {
+  /** `host:port` this instance serves on (advertised bind when known). */
+  readonly instanceId: string;
+  /** Public origin peers would reach, e.g. `https://host:port`. */
+  readonly origin: string;
+  /** `instance` or `relay`. */
+  readonly nodeRole: "instance" | "relay";
+  /** Advertised software identity. */
+  readonly software: { readonly name: string; readonly version: string };
+  /** Coarse health verdict: `ok` or `degraded`. */
+  readonly state: "ok" | "degraded";
 }
 
 /**
@@ -139,6 +154,10 @@ export interface AdminFederationView {
   readonly peers: readonly AdminPeerView[];
   /** Instance storage usage, or null when the storage-quota branch is absent. */
   readonly storage: AdminStorageUsage | null;
+  /** This instance's identity, or null when the caller supplied none. */
+  readonly instance: AdminInstanceIdentity | null;
+  /** Last gossip enrolment ingest outcome, or null before the first poll. */
+  readonly gossipIngest: GossipIngestSummary | null;
 }
 
 /**
@@ -151,15 +170,21 @@ export interface AdminFederationView {
  * @param options.peers Registry rows from `listWorkloadPeers`.
  * @param options.budgets Budget rows from `listPerformanceBudgets`.
  * @param options.storage Result of the storage accessor, nullable.
+ * @param options.instance This instance's identity, nullable.
+ * @param options.gossipIngest Last gossip poll's enrolment ingest outcome, nullable.
  * @returns {AdminFederationView}
  */
 export function buildAdminFederationView(options: {
   peers: readonly WorkloadPeer[];
   budgets: readonly PerformanceBudget[];
   storage?: AdminStorageUsage | null;
+  instance?: AdminInstanceIdentity | null;
+  gossipIngest?: GossipIngestSummary | null;
 },): AdminFederationView {
   return {
     peers: options.peers.map((peer,) => projectPeerForAdmin(peer, options.budgets,)),
     storage: options.storage ?? null,
+    instance: options.instance ?? null,
+    gossipIngest: options.gossipIngest ?? null,
   };
 }

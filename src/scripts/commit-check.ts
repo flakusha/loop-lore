@@ -10,7 +10,8 @@
  *   cat .git/COMMIT_EDITMSG | bun run commit:lint  # Validate single commit (hook mode)
  *
  * Only validates TYPE - scope and length are warnings, not errors.
- * Supports: type(scope): subject, type!: subject (breaking change)
+ * Supports: type(scope): subject, type!: subject (breaking change),
+ * `Revert "subject"` / `revert("subject")` (git-generated reverts).
  */
 
 import { flag, object, runScript, withDefault, } from "../cli/parser";
@@ -28,6 +29,10 @@ createLogger({ level: "info", },);
 const log = (): Logger | null => getChildLogger("scripts/commit-check",);
 
 const COMMIT_PATTERN = /^(\w+)(?:\(([^)]+)\))?(!)?:\s(.+)$/;
+// `git revert` writes `Revert "feat: add x"`; the hand-written equivalent is
+// `revert("feat: add x")`. Unwrap either to its inner subject so the regular
+// parser still vets the type instead of reading `Revert "feat` as one.
+const REVERT_PATTERN = /^(?:Revert\s+"(.+)"|revert\("(.+)"\))$/;
 const VALID_TYPES = [
   "feat",
   "fix",
@@ -107,7 +112,8 @@ function validateCommit(message: string,): CommitInfo {
   }
 
   const warnings: string[] = [];
-  const match = COMMIT_PATTERN.exec(firstLine,);
+  const revertMatch = REVERT_PATTERN.exec(firstLine,);
+  const match = COMMIT_PATTERN.exec(revertMatch?.[1] ?? revertMatch?.[2] ?? firstLine,);
 
   if (!match) {
     return {
@@ -203,10 +209,8 @@ async function main(): Promise<void> {
 
     // The hook lets stdout through to the developer's terminal (it only reads
     // the exit code), so the rejection reasons stay a direct human report.
-    // eslint-disable-next-line no-console
     console.log("Invalid commit message:",);
     for (const warn of commitInfo.warnings) {
-      // eslint-disable-next-line no-console
       console.log(`  ${warn}`,);
     }
 
@@ -219,7 +223,6 @@ async function main(): Promise<void> {
   if (commits.length === 0) {
     // ANSI green is a terminal affordance; a structured log line would carry
     // the escape codes as noise.
-    // eslint-disable-next-line no-console
     console.log(green("No commits to validate",),);
     process.exit(0,);
   }
@@ -229,20 +232,16 @@ async function main(): Promise<void> {
 
   if (failures.length === 0) {
     // ANSI green is terminal-only output.
-    // eslint-disable-next-line no-console
     console.log(green(`${commits.length} commits valid`,),);
     process.exit(0,);
   }
 
   // Human-readable report of which commits failed and why; `bun run commit:lint`
   // is read by a person fixing their history, so it stays on stdout verbatim.
-  // eslint-disable-next-line no-console
   console.log("Invalid commits found:",);
   for (const f of failures) {
-    // eslint-disable-next-line no-console
     console.log(`  ${f.message}`,);
     for (const warn of f.warnings) {
-      // eslint-disable-next-line no-console
       console.log(`    ${warn}`,);
     }
   }

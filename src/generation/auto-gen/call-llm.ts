@@ -38,7 +38,7 @@ import {
 import { activeGenerations, processStreamingChunk, } from "../cancellation-manager";
 import type { ChunkEvent, UserApiKeyResolver, } from "../providers/types";
 import { AUTO_GEN, } from "../routing/task-signal";
-import type { GenerationMessage, } from "../types";
+import type { GenerationMessage, TokenUsage, } from "../types";
 import { classifyIntent, } from "./classify-intent";
 import type { GenDeps, } from "./deps";
 import { renderStreamMessage, renderStreamMessageWithSanitizer, } from "./stream-render";
@@ -59,7 +59,11 @@ export interface CallLlmOpts {
     resolvedModel: string;
     resolvedProviderName: string;
     resolvedApiKey?: string;
+    /** Strict-select chat pin (Slice 5): single-candidate failover, no rescue. */
+    pinned?: boolean;
     resolveApiKey: UserApiKeyResolver;
+    /** BYO-seam user id for shared-ledger pool attribution (Slice 8). */
+    userId?: string;
     provider: { capabilities: { streaming: boolean } };
   };
   prompt: { messages: GenerationMessage[] };
@@ -74,7 +78,7 @@ export interface CallLlmOpts {
 export interface CallLlmResult {
   content: string;
   thinking: string | undefined;
-  tokenUsage: { promptTokens: number; completionTokens: number; totalTokens: number };
+  tokenUsage: TokenUsage;
   finishReason: "stop" | "length" | "error" | "cancelled";
 }
 
@@ -151,7 +155,7 @@ export async function callLlm(opts: CallLlmOpts,): Promise<CallLlmResult> {
 
   let accumulatedContent = "";
   let accumulatedThinking: string | undefined;
-  let tokenUsage: { promptTokens: number; completionTokens: number; totalTokens: number };
+  let tokenUsage: TokenUsage;
   let finishReason: "stop" | "length" | "error" | "cancelled";
   const configDefault = config.generation.defaultStream;
   const providerCapable = resolved.provider.capabilities.streaming;
@@ -161,13 +165,17 @@ export async function callLlm(opts: CallLlmOpts,): Promise<CallLlmResult> {
 
   const buffer = parentMessageId ? d.getOrCreateBuffer(chatId,) : undefined;
 
-  const failoverList = d.buildFailoverList(resolved.resolvedProviderName, config, AUTO_GEN,);
+  const failoverList = d.buildFailoverList(resolved.resolvedProviderName, config, AUTO_GEN, {
+    pinned: resolved.pinned,
+  },);
+
   log.debug("calling LLM", { streaming: canStream, failoverCount: failoverList.length, requestId, },);
   const genReq = {
     model: resolved.resolvedModel,
     messages: prompt.messages,
     apiKey: resolved.resolvedApiKey,
     resolveApiKey: resolved.resolveApiKey,
+    ledgerUserId: resolved.userId,
     params: { temperature, maxTokens, },
     signal: tracking?.abortSignal,
     // Exec-log context for the auto-gen dispatch (both stream + non-stream
@@ -227,11 +235,7 @@ export async function callLlm(opts: CallLlmOpts,): Promise<CallLlmResult> {
       },
     );
 
-    tokenUsage = {
-      promptTokens: finalResponse.usage.promptTokens,
-      completionTokens: finalResponse.usage.completionTokens,
-      totalTokens: finalResponse.usage.totalTokens,
-    };
+    tokenUsage = finalResponse.usage;
 
     finishReason = finalResponse.finishReason;
   } else {
@@ -246,11 +250,7 @@ export async function callLlm(opts: CallLlmOpts,): Promise<CallLlmResult> {
 
     accumulatedContent = response.content;
     accumulatedThinking = response.thinking;
-    tokenUsage = {
-      promptTokens: response.usage.promptTokens,
-      completionTokens: response.usage.completionTokens,
-      totalTokens: response.usage.totalTokens,
-    };
+    tokenUsage = response.usage;
 
     finishReason = response.finishReason;
     if (buffer) {

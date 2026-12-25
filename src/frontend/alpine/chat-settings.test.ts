@@ -4,6 +4,7 @@
 import "./i18n.test-helper";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { chatSettings, } from "./chat-settings";
+import { convertActions, } from "./chat-settings/convert";
 
 // ── Network stub ──────────────────────────────────────────────────
 // chat-settings.ts imports `apiFetch` from ./htmx (a direct ESM binding), so
@@ -30,6 +31,7 @@ let calls: FetchCall[] = [];
 let handler: (url: string, method: string, body: string | null,) => Promise<Response> = async () => Response.json({},);
 let toasts: { type: string; message: string }[] = [];
 let titleEl = { textContent: "", };
+let chatStore: { currentChat: unknown } = { currentChat: null, };
 
 beforeEach(() => {
   calls = [];
@@ -55,7 +57,7 @@ beforeEach(() => {
   };
 
   const uiStore = { showChatSettings: false, };
-  const chatStore: { currentChat: unknown } = { currentChat: null, };
+  chatStore = { currentChat: null, };
   globals.Alpine = {
     store: (name: string,) => (name === "ui" ? uiStore : chatStore),
     initTree: () => {},
@@ -72,6 +74,8 @@ afterEach(() => {
 interface ChatRow {
   id: string;
   name?: string;
+  type?: string;
+  created_by?: string;
   mode?: string;
   turn_strategy?: string;
   thinking_visibility?: string;
@@ -105,9 +109,17 @@ interface SettingsMethods {
   loadChatParticipants(this: Host,): Promise<void>;
   updateVnMode(this: Host,): void;
   saveChatSettings(this: Host,): Promise<void>;
+  onChatPinProviderInput(this: Host,): void;
+  flushChatPinRestriction(this: Host,): Promise<void>;
+  chatPinTosNoticeVisible(this: Host,): boolean;
 }
 
 const methods = chatSettings as unknown as SettingsMethods;
+
+const convertMethods = convertActions as unknown as {
+  convertChatToGroup(this: Host,): Promise<void>;
+  canConvertChatToGroup(this: Host,): boolean;
+};
 
 interface ActorModelsSeen {
   config: unknown;
@@ -211,10 +223,12 @@ describe("chatSettings.openChatSettings", () => {
     humanGM: { actorId: "actor-1", },
     escalationThreshold: 0.8,
     llmConfig: { model: "model-x", provider: "prov-y", temperature: 0.3, maxTokens: 1234, },
+    provider: "pin-prov",
+    model: "pin-model",
     assistantTuning: { temperature: 0.5, maxTokens: 900, },
     responseLengthPreset: "custom",
     responseLengthCustom: 300,
-    outputStyle: { preset: "epic", intensity: 0.9, },
+    outputStyle: { preset: "epic", intensity: 0.9, pov: "narrator", verbosity: "balanced", },
     carriageEnabled: true,
     renderingOverride: "visual_novel",
     vnLayout: "split",
@@ -256,6 +270,8 @@ describe("chatSettings.openChatSettings", () => {
     expect(host._gmEscalationThreshold,).toBe(0.8,);
     expect(host._gmModel,).toBe("model-x",);
     expect(host._gmProvider,).toBe("prov-y",);
+    expect(host._chatPinProvider,).toBe("pin-prov",);
+    expect(host._chatPinModel,).toBe("pin-model",);
     expect(host._gmTemperature,).toBe(0.3,);
     expect(host._gmMaxTokens,).toBe(1234,);
     expect(host._assistantTemperature,).toBe(0.5,);
@@ -264,6 +280,8 @@ describe("chatSettings.openChatSettings", () => {
     expect(host._responseLengthCustom,).toBe(300,);
     expect(host._outputStylePreset,).toBe("epic",);
     expect(host._outputStyleIntensity,).toBe(0.9,);
+    expect(host._outputStylePov,).toBe("narrator",);
+    expect(host._outputStyleVerbosity,).toBe("balanced",);
     expect(host._carriageEnabled,).toBe(true,);
 
     // VN presentation fields
@@ -305,6 +323,156 @@ describe("chatSettings.openChatSettings", () => {
 
     await methods.openChatSettings.call(host,);
     expect(host._chatOnline,).toBe(false,);
+  });
+});
+
+describe("chatSettings.convertChatToGroup", () => {
+  const originalConfirm = globalThis.confirm;
+
+  afterEach(() => {
+    globalThis.confirm = originalConfirm;
+  },);
+
+  test("POSTs the conversion and reloads the chat and participants", async () => {
+    globalThis.confirm = () => true;
+    let reloadedChats = 0;
+    let reloadedParticipants = 0;
+    handler = async (url, method,) => {
+      expect(url,).toBe("/api/v1/chats/chat-1/convert-to-group",);
+      expect(method,).toBe("POST",);
+      return Response.json({ ok: true, chatId: "chat-1", addedParticipantIds: [], },);
+    };
+
+    const host = freshHost({
+      activeChat: "chat-1",
+      loadChats: async () => {
+        reloadedChats += 1;
+      },
+      loadChatParticipants: async () => {
+        reloadedParticipants += 1;
+      },
+    },);
+
+    await convertMethods.convertChatToGroup.call(host,);
+
+    expect(reloadedChats,).toBe(1,);
+    expect(reloadedParticipants,).toBe(1,);
+    expect(toasts,).toEqual([{ type: "success", message: "Chat converted to a group chat", },],);
+  });
+
+  test("re-points the chat store at the refreshed row", async () => {
+    globalThis.confirm = () => true;
+    const row = { id: "chat-1", type: "group", };
+    const host = freshHost({ activeChat: "chat-1", chats: [row,], },);
+
+    await convertMethods.convertChatToGroup.call(host,);
+
+    expect(chatStore.currentChat,).toBe(row,);
+  });
+
+  test("does nothing when the confirmation is declined", async () => {
+    globalThis.confirm = () => false;
+    const host = freshHost({ activeChat: "chat-1", },);
+
+    await convertMethods.convertChatToGroup.call(host,);
+
+    expect(calls,).toHaveLength(0,);
+  });
+
+  test("does nothing without an active chat", async () => {
+    globalThis.confirm = () => true;
+    const host = freshHost({},);
+
+    await convertMethods.convertChatToGroup.call(host,);
+
+    expect(calls,).toHaveLength(0,);
+  });
+
+  // The fetch chain throws on non-2xx, so a refusal (409) lands in the
+  // catch path rather than the res.ok branch.
+  test("toasts a generic error on refusal", async () => {
+    globalThis.confirm = () => true;
+    handler = async () => Response.json({ error: "Chat is already a group chat", }, { status: 409, },);
+    const host = freshHost({ activeChat: "chat-1", },);
+
+    await convertMethods.convertChatToGroup.call(host,);
+
+    expect(toasts,).toEqual([{ type: "error", message: "Could not convert the chat", },],);
+  });
+
+  test("toasts a generic error when the request throws", async () => {
+    globalThis.confirm = () => true;
+    handler = async () => {
+      throw new Error("network down",);
+    };
+
+    const host = freshHost({ activeChat: "chat-1", },);
+
+    await convertMethods.convertChatToGroup.call(host,);
+
+    expect(toasts,).toEqual([{ type: "error", message: "Could not convert the chat", },],);
+  });
+});
+
+describe("chatSettings.canConvertChatToGroup", () => {
+  const originalUserId = globalThis.__USER_ID;
+
+  afterEach(() => {
+    globalThis.__USER_ID = originalUserId;
+  },);
+
+  test("allows a listed owner or the creator on a solo chat", () => {
+    globalThis.__USER_ID = "user-1";
+    const asOwner = freshHost({
+      currentChat: { id: "chat-1", type: "direct", },
+      _owners: ["user-1",],
+    },);
+
+    const asCreator = freshHost({
+      currentChat: { id: "chat-1", type: "direct", created_by: "user-1", },
+      _owners: [],
+    },);
+
+    expect(convertMethods.canConvertChatToGroup.call(asOwner,),).toBe(true,);
+    expect(convertMethods.canConvertChatToGroup.call(asCreator,),).toBe(true,);
+  });
+
+  test("allows an admin even without a user id", () => {
+    globalThis.__USER_ID = undefined;
+    const host = freshHost({
+      currentChat: { id: "chat-1", type: "direct", },
+      userRole: "admin",
+    },);
+
+    expect(convertMethods.canConvertChatToGroup.call(host,),).toBe(true,);
+  });
+
+  test("allows a GM participant", () => {
+    globalThis.__USER_ID = "user-1";
+    const host = freshHost({
+      currentChat: { id: "chat-1", type: "direct", },
+      _owners: [],
+      _chatParticipants: [{ actor_id: "user-1", name: "Me", role_in_chat: "gm", },],
+    },);
+
+    expect(convertMethods.canConvertChatToGroup.call(host,),).toBe(true,);
+  });
+
+  test("denies a plain member and a group chat", () => {
+    globalThis.__USER_ID = "user-1";
+    const asMember = freshHost({
+      currentChat: { id: "chat-1", type: "direct", },
+      _owners: [],
+      _chatParticipants: [{ actor_id: "user-1", name: "Me", role_in_chat: "member", },],
+    },);
+
+    const asGroup = freshHost({
+      currentChat: { id: "chat-1", type: "group", },
+      _owners: ["user-1",],
+    },);
+
+    expect(convertMethods.canConvertChatToGroup.call(asMember,),).toBe(false,);
+    expect(convertMethods.canConvertChatToGroup.call(asGroup,),).toBe(false,);
   });
 });
 
@@ -378,6 +546,194 @@ describe("chatSettings.saveChatSettings", () => {
     expect(gm.llmConfig,).toMatchObject({ model: "model-x", },);
   });
 
+  test("saves output-style pov and verbosity through the gm-guidance patch", async () => {
+    const host = saveHost();
+    host._chatSettingsName = "New name";
+    host._outputStylePreset = "noir";
+    host._outputStylePov = "first";
+    host._outputStyleVerbosity = "terse";
+    await methods.saveChatSettings.call(host,);
+
+    const styleCall = calls.find((c,) => c.url === "/api/v1/chats/chat-1/gm-guidance");
+    expect(styleCall?.method,).toBe("PUT",);
+    expect(styleCall?.body ? JSON.parse(styleCall.body,) : null,).toEqual({ pov: "first", verbosity: "terse", },);
+    const body = bodyOf("/api/v1/chats/chat-1",);
+    const gm = body.gmConfig as Record<string, unknown>;
+    expect(gm.outputStyle,).toEqual({ preset: "noir", intensity: 0.5, },);
+  });
+
+  test("clears persisted valves through the gm-guidance patch when unset", async () => {
+    const host = saveHost({
+      chats: [{
+        id: "chat-1",
+        name: "Old name",
+        gm_config: JSON.stringify({
+          outputStyle: { preset: "noir", intensity: 0.5, pov: "first", verbosity: "terse", },
+        },),
+      },],
+    },);
+
+    host._chatSettingsName = "New name";
+    await methods.saveChatSettings.call(host,);
+
+    const styleCall = calls.find((c,) => c.url === "/api/v1/chats/chat-1/gm-guidance");
+    expect(styleCall?.method,).toBe("PUT",);
+    expect(styleCall?.body ? JSON.parse(styleCall.body,) : null,).toEqual({ pov: null, verbosity: null, },);
+  });
+
+  test("sends the chat pin when set", async () => {
+    const host = saveHost();
+    host._chatSettingsName = "New name";
+    host._chatPinProvider = "  pin-prov ";
+    host._chatPinModel = "pin-model";
+    await methods.saveChatSettings.call(host,);
+    const body = bodyOf("/api/v1/chats/chat-1",);
+    expect(body.chatPin,).toEqual({ provider: "pin-prov", model: "pin-model", },);
+    const gm = body.gmConfig as Record<string, unknown>;
+    expect(gm.provider,).toBe("pin-prov",);
+    expect(gm.model,).toBe("pin-model",);
+  });
+
+  test("tos notice bubble visible for restricted verdicts (server and matrix fallback), hidden otherwise", () => {
+    const host = saveHost();
+    const visible = () => (methods.chatPinTosNoticeVisible as (this: typeof host,) => boolean).call(host,);
+    host._chatPinProvider = "codex";
+    host._chatPinServerRestriction = null;
+    expect(visible(),).toBe(true,); // flavor-matrix fallback
+    host._chatPinServerRestriction = "coding-plan-restricted";
+    expect(visible(),).toBe(true,); // server verdict
+    host._chatPinServerRestriction = "unrestricted-api";
+    expect(visible(),).toBe(false,); // server verdict overrides matrix
+    host._chatPinProvider = "omp";
+    host._chatPinServerRestriction = null;
+    expect(visible(),).toBe(false,);
+  });
+
+  test("blocks saving a restricted pin until the ToS click-through is acknowledged", async () => {
+    const host = saveHost();
+    host._chatSettingsName = "New name";
+    host._chatPinProvider = "codex";
+    host._chatPinModel = "gpt-x";
+    host._chatPinTosAck = false;
+    await methods.saveChatSettings.call(host,);
+    expect(calls.filter((c,) => c.method === "PUT"),).toEqual([],);
+
+    host._chatPinTosAck = true;
+    await methods.saveChatSettings.call(host,);
+    const body = bodyOf("/api/v1/chats/chat-1",);
+    expect(body.chatPin,).toEqual({ provider: "codex", model: "gpt-x", },);
+  });
+
+  test("save raced ahead of the debounce blocks on the fresh server restricted verdict", async () => {
+    const host = saveHost();
+    host._chatSettingsName = "New name";
+    host._chatPinProvider = "race-restricted-prov";
+    host._chatPinModel = "gpt-x";
+    host._chatPinTosAck = false;
+    handler = async (url,) =>
+      url.includes("/restriction",)
+        ? Response.json({ name: "race-restricted-prov", restriction: "coding-plan-restricted", },)
+        : Response.json({},);
+
+    methods.onChatPinProviderInput.call(host,);
+    // No debounce wait: save must settle the pending verdict first.
+    await methods.saveChatSettings.call(host,);
+    expect(calls.filter((c,) => c.method === "PUT"),).toEqual([],);
+
+    host._chatPinTosAck = true;
+    await methods.saveChatSettings.call(host,);
+    const body = bodyOf("/api/v1/chats/chat-1",);
+    expect(body.chatPin,).toEqual({ provider: "race-restricted-prov", model: "gpt-x", },);
+  });
+
+  test("fresh server unrestricted verdict overrides the flavor matrix at save", async () => {
+    const host = saveHost();
+    host._chatSettingsName = "New name";
+    host._chatPinProvider = "claude-code";
+    host._chatPinModel = "claude-x";
+    host._chatPinTosAck = false;
+    handler = async (url,) =>
+      url.includes("/restriction",)
+        ? Response.json({ name: "claude-code", restriction: "unrestricted-api", },)
+        : Response.json({},);
+
+    methods.onChatPinProviderInput.call(host,);
+    await methods.saveChatSettings.call(host,);
+    const body = bodyOf("/api/v1/chats/chat-1",);
+    expect(body.chatPin,).toEqual({ provider: "claude-code", model: "claude-x", },);
+  });
+
+  test("restriction fetch failure at save falls back to the flavor matrix", async () => {
+    const host = saveHost();
+    host._chatSettingsName = "New name";
+    host._chatPinProvider = "antigravity";
+    host._chatPinModel = "ag-x";
+    host._chatPinTosAck = false;
+    handler = async (url,) => {
+      if (url.includes("/restriction",)) { throw new Error("offline",); }
+      return Response.json({},);
+    };
+
+    methods.onChatPinProviderInput.call(host,);
+    await methods.saveChatSettings.call(host,);
+    expect(calls.filter((c,) => c.method === "PUT"),).toEqual([],);
+
+    host._chatPinTosAck = true;
+    await methods.saveChatSettings.call(host,);
+    const body = bodyOf("/api/v1/chats/chat-1",);
+    expect(body.chatPin,).toEqual({ provider: "antigravity", model: "ag-x", },);
+  });
+
+  test("provider changed mid-flight: stale verdict ignored, current name settles the save", async () => {
+    const host = saveHost();
+    host._chatSettingsName = "New name";
+    host._chatPinProvider = "slow-race-prov";
+    host._chatPinModel = "slow-x";
+    host._chatPinTosAck = false;
+    let resolveSlow: (() => void) | undefined;
+    handler = async (url,) => {
+      if (url.includes("slow-race-prov",)) {
+        return await new Promise<Response>((resolve,) => {
+          resolveSlow = () => resolve(Response.json({ restriction: "coding-plan-restricted", },),);
+        },);
+      }
+
+      if (url.includes("/restriction",)) {
+        return Response.json({ restriction: "unrestricted-api", },);
+      }
+
+      return Response.json({},);
+    };
+
+    methods.onChatPinProviderInput.call(host,);
+    // Let the 300ms debounce fire so the slow fetch is in flight.
+    await new Promise((resolve,) => setTimeout(resolve, 350,));
+    host._chatPinProvider = "fast-race-prov";
+    host._chatPinModel = "fast-x";
+    methods.onChatPinProviderInput.call(host,);
+    await methods.saveChatSettings.call(host,);
+    const body = bodyOf("/api/v1/chats/chat-1",);
+    expect(body.chatPin,).toEqual({ provider: "fast-race-prov", model: "fast-x", },);
+
+    resolveSlow?.();
+    await new Promise((resolve,) => setTimeout(resolve, 20,));
+    expect(host._chatPinServerRestriction,).toBe("unrestricted-api",);
+  });
+
+  test("sends null chat pin fields when cleared (Auto)", async () => {
+    const host = saveHost();
+    host._chatSettingsName = "New name";
+    host._chatPinProvider = "";
+    host._chatPinModel = "   ";
+    await methods.saveChatSettings.call(host,);
+    const body = bodyOf("/api/v1/chats/chat-1",);
+    expect(body.chatPin,).toEqual({ provider: null, model: null, },);
+    const gm = body.gmConfig as Record<string, unknown>;
+    expect("provider" in gm,).toBe(false,);
+    expect("model" in gm,).toBe(false,);
+    expect("modelId" in gm,).toBe(false,);
+  });
+
   test("an online chat sends only the presentation subset", async () => {
     const host = saveHost();
     host._chatSettingsName = "New name";
@@ -401,8 +757,10 @@ describe("chatSettings.saveChatSettings", () => {
     host._chatSettingsName = "New name";
     host._chatContentLanguage = "";
     await methods.saveChatSettings.call(host,);
-    const translate = calls.find((c,) => c.url.includes("/auto-translate",));
-    expect(translate?.method,).toBe("DELETE",);
+    const body = bodyOf("/api/v1/chats/chat-1",);
+    const gm = body.gmConfig as Record<string, unknown>;
+    expect(gm.contentLanguage,).toBe("",);
+    expect(calls.some((c,) => c.url.includes("/auto-translate",)),).toBe(false,);
   });
 
   test("sets the content language when a language is set", async () => {
@@ -410,9 +768,10 @@ describe("chatSettings.saveChatSettings", () => {
     host._chatSettingsName = "New name";
     host._chatContentLanguage = " fr ";
     await methods.saveChatSettings.call(host,);
-    const translate = calls.find((c,) => c.url.includes("/auto-translate",));
-    expect(translate?.method,).toBe("PATCH",);
-    expect(JSON.parse(translate?.body ?? "{}",) as Record<string, unknown>,).toEqual({ targetLang: "fr", },);
+    const body = bodyOf("/api/v1/chats/chat-1",);
+    const gm = body.gmConfig as Record<string, unknown>;
+    expect(gm.contentLanguage,).toBe("fr",);
+    expect(calls.some((c,) => c.url.includes("/auto-translate",)),).toBe(false,);
   });
 
   test("applies the saved values to the in-memory chat and closes the modal", async () => {

@@ -11,6 +11,7 @@
  * through the existing generation SSE, so the message appears in-chat
  * automatically.
  */
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import type { ChatState, } from "./types";
 
@@ -67,7 +68,9 @@ export const chatProactive: Partial<ChatState> & ThisType<ChatState> = {
       // tick must never fire against an abandoned chat.
       if (this.activeChat !== chatId) { return; }
       if (!configsRes.ok) { return; }
-      const configs = (await configsRes.json()) as ProactiveConfigRow[];
+      const parsed2 = await safeResponseJson(configsRes,) as any;
+      if (parsed2 === null) { throw new Error("Malformed JSON response",); }
+      const configs = parsed2 as ProactiveConfigRow[];
 
       for (const cfg of configs) {
         if (!cfg.enabled) { continue; }
@@ -77,7 +80,9 @@ export const chatProactive: Partial<ChatState> & ThisType<ChatState> = {
 
         if (this.activeChat !== chatId) { return; }
         if (!checkRes.ok) { continue; }
-        const result = (await checkRes.json()) as { shouldMessage: boolean };
+        const parsed = await safeResponseJson(checkRes,) as any;
+        if (parsed === null) { throw new Error("Malformed JSON response",); }
+        const result = parsed as { shouldMessage: boolean };
         if (!result.shouldMessage) { continue; }
 
         this._proactiveInFlight = true;

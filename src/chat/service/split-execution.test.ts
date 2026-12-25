@@ -18,6 +18,7 @@ import {
   deriveSplitBranches,
   executeReuniteFromNarration,
   executeSplitFromNarration,
+  resolveLocation,
 } from "./split-execution";
 
 const WORLD_ID = "exec-test-world";
@@ -110,6 +111,22 @@ describe("split/reunite narration auto-execution (C7 remainder)", () => {
       },);
 
       expect(branches,).toBeNull();
+    });
+  });
+
+  describe("resolveLocation LIKE escaping", () => {
+    test("treats LIKE metacharacters in the phrase literally", async () => {
+      const fallsId = crypto.randomUUID();
+      await db.insertInto("locations",).values({ id: fallsId, world_id: WORLD_ID, name: "100% Falls", },).execute();
+
+      // Literal `%` matches only the name containing one (a wildcard `%`
+      // would match every location and resolve to null as ambiguous).
+      expect(await resolveLocation(db, "%", WORLD_ID,),).toEqual({ id: fallsId, name: "100% Falls", },);
+      // `_` is literal too: `_alls` is not a substring of "100% Falls".
+      expect(await resolveLocation(db, "_alls", WORLD_ID,),).toBeNull();
+      // Plain substrings and exact names still resolve.
+      expect(await resolveLocation(db, "Falls", WORLD_ID,),).toEqual({ id: fallsId, name: "100% Falls", },);
+      expect(await resolveLocation(db, "100% Falls", WORLD_ID,),).toEqual({ id: fallsId, name: "100% Falls", },);
     });
   });
 

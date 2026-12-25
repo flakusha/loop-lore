@@ -14,17 +14,13 @@
 // DELETE /api/messages/:id/seen     — remove actor's seen record
 
 import { Elysia, t, } from "elysia";
-import { type Kysely, sql, } from "kysely";
-import type { DB, } from "../db/schema";
+import { sql, } from "kysely";
 import { requireActorFromSession, } from "../middleware/scope-by-user";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { resolveActorAccess, resolvePrimaryActorId, } from "./actor-access";
 import { extractAuth, jsonResponse, notFoundResponse, requireUserId, } from "./http-utils";
+import type { HandlerOpts, } from "./http-utils/handler-context";
 import { resolveMessageAccess, seenAtFor, } from "./message-seen-helpers";
-
-interface HandlerOpts {
-  database: Kysely<DB>;
-}
 
 /**
  * List grouped viewers for a message — seen/unseen + who is processing.
@@ -51,7 +47,7 @@ export function messageSeenRoutes(opts: HandlerOpts, prefix = "/api",) {
       // GET /api/messages/:id/seen — grouped viewers
       .get(
         `${prefix}/messages/:id/seen`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const { userRole, } = extractAuth(ctx,);
@@ -102,7 +98,7 @@ export function messageSeenRoutes(opts: HandlerOpts, prefix = "/api",) {
       // POST /api/messages/:id/seen — record or clear seen for actor
       .post(
         `${prefix}/messages/:id/seen`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const { userRole, } = extractAuth(ctx,);
@@ -188,7 +184,7 @@ export function messageSeenRoutes(opts: HandlerOpts, prefix = "/api",) {
       // DELETE /api/messages/:id/seen — remove actor's seen record
       .delete(
         `${prefix}/messages/:id/seen`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           // Resolve the session actor via the dedicated helper. On success
           // `actor.userId` is the validated session user; on failure the
           // helper returns the same 401 Response that `requireUserId`

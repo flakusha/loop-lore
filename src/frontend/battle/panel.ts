@@ -32,6 +32,7 @@ import {
 import { t, } from "../alpine/i18n";
 import { fetchAttackRollPreview, } from "./api.js";
 import { renderBattleLog, } from "./battle-log.js";
+import { renderBattleEndCard, } from "./end-card.js";
 import { buildFocusTargets, handlePanelKey, type PanelFocusDeps, rebuildFocus, } from "./panel-focus.js";
 import {
   announceBattle,
@@ -46,7 +47,7 @@ import {
   renderItems,
   renderRoster,
 } from "./render.js";
-import { renderTargetSelector, type TargetOption, } from "./target-selection.js";
+import { battleTargetOptions, renderTargetSelector, } from "./target-selection.js";
 import { renderTurnOrder, } from "./turn-order.js";
 
 export {
@@ -56,6 +57,7 @@ export {
   type BattleItemView,
   type BattleLogEntryView,
   type BattleRollView,
+  type BattleSummaryView,
   type BattleView,
   type EnvironmentalEffect,
 } from "./commands.js";
@@ -160,23 +162,19 @@ export function refreshBattle(): void {
 
 // ── Rendering ──────────────────────────────────────────
 
+/** */
 /**
- * Roster mapped to single-target picker options: every combatant is an
- * option, defeated ones visibly disabled, the acting combatant named as the
- * self-target. The engine has no multi-target verbs, so no area option exists.
- * @param battle - The battle whose roster supplies the options
- * @returns Picker options in roster order
+ * Active battles keep their always-visible log; terminal battles fold the
+ * complete history into the end card disclosure instead of repeating it.
+ * @param overlay - The panel content element
+ * @param battle - The battle being rendered
  */
-function targetOptions(battle: BattleView,): TargetOption[] {
-  const acting = battle.combatants[battle.turnIndex] ?? null;
-  return Array.from(battle.combatants, (c,) => ({
-    id: c.id,
-    name: c.id === acting?.id ? `${c.name} (acting)` : c.name,
-    disabled: c.hp <= 0,
-  }),);
+function appendBattleLog(overlay: HTMLElement, battle: BattleView,): void {
+  if (battle.status !== "active" && battle.summary) { return; }
+  const log = renderBattleLog(battle.log, battle.id,);
+  if (log) { overlay.append(log,); }
 }
 
-/** */
 function render(): void {
   if (!container) { return; }
 
@@ -219,6 +217,10 @@ function render(): void {
   };
 
   overlay.append(renderHeader(deps.battle,),);
+  if (deps.battle.summary) {
+    overlay.append(renderBattleEndCard(deps.battle.summary, deps.battle.log,),);
+  }
+
   // The turn-order strip is only meaningful while the battle is running.
   if (deps.battle.status === "active") {
     overlay.append(renderTurnOrder(deps.battle,),);
@@ -229,7 +231,7 @@ function render(): void {
     // Explicit target picker: same selection state as the roster tiles, plus
     // defeated combatants surface as disabled options (tiles swallow clicks).
     renderTargetSelector(
-      targetOptions(deps.battle,),
+      battleTargetOptions(deps.battle,),
       deps.selectedTargetId,
       (id,) => callbacks.select(id,),
     ),
@@ -241,9 +243,7 @@ function render(): void {
     if (items) { overlay.append(items,); }
   }
 
-  // The battle log is only meaningful once the backend has delivered history.
-  const log = renderBattleLog(deps.battle.log, deps.battle.id,);
-  if (log) { overlay.append(log,); }
+  appendBattleLog(overlay, deps.battle,);
 
   // Focus the current cycle target once mounted.
   const active = deps.focusTargets[deps.focusedIndex];

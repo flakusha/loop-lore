@@ -38,3 +38,7 @@ In `PromptAssembler.assemble()`:
 - [ ] Promoted messages are stored via `promoteMessagesToMemory()`
 - [ ] Pruned messages are removed from context but stored in memory
 - [ ] Tests pass: `bun test src/chat/ src/generation/`
+
+## Amendment (2026-12-19, W6 — CM-pruning-ticket-premise)
+
+Premise update: `pruneMessages()` and memory promotion are already called from auto-generation — `src/generation/auto-gen/auto-generation.ts:205-207` invokes `checkAndPruneContext()`, which calls `pruneMessages()` and `promoteMessagesToMemories()` (`src/generation/auto-gen/context-pruning.ts`; tests `context-pruning.test.ts`, `context-pruning-p0.test.ts`). The remaining scope of this ticket is pruning (and promotion) inside `PromptAssembler.assemble()` (`src/assistant/prompt-assembler.ts`) after messages are loaded, using the pruned list for prompt assembly.

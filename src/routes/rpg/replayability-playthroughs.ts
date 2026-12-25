@@ -12,7 +12,7 @@
 import { Elysia, t, } from "elysia";
 import { type EndingType, type ReplayabilityService, } from "../../rpg/replayability";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { forbiddenResponse, jsonError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
+import { forbiddenResponse, internalError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
 import { log, } from "./log";
 import {
   completePlaythroughBody,
@@ -20,19 +20,7 @@ import {
   playthroughsQuery,
   recordSecretBody,
 } from "./replayability-schemas";
-
-/**
- * Require `playerId` to equal the authenticated user; returns userId string
- * on success, else a Response.
- * @param ctx
- * @param playerId
- */
-function requireOwnPlayer(ctx: any, playerId: string,): string | Response {
-  const userId = requireUserId(ctx,);
-  if (typeof userId !== "string") { return userId; }
-  if (playerId !== userId) { return forbiddenResponse(); }
-  return userId;
-}
+import { requireOwnPlayer, } from "./require-own-player";
 
 /**
  * @param svc
@@ -42,7 +30,7 @@ function requireOwnPlayer(ctx: any, playerId: string,): string | Response {
 export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, R: string,): Elysia {
   return new Elysia({ name: "rpg-replayability-playthroughs", },)
     // ── Start playthrough ────────────────────────────────
-    .post(`${R}/playthroughs`, async (ctx: any,) => {
+    .post(`${R}/playthroughs`, async (ctx,) => {
       const body = ctx.body as { playerId: string };
       const userId = requireOwnPlayer(ctx, body.playerId,);
       if (typeof userId !== "string") { return userId; }
@@ -50,12 +38,17 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
         const playthrough = await svc().startPlaythrough(ctx.body as never,);
         return jsonResponse(playthrough, 201,);
       } catch (error) {
-        log().error("Failed to start playthrough", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to start playthrough", error,);
       }
     }, {
       body: playthroughBody,
-      response: { 201: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        201: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Start playthrough",
         description: "Begin a new playthrough for a player in a world.",
@@ -63,7 +56,7 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
       },
     },)
     // ── Get playthrough ──────────────────────────────────
-    .get(`${R}/playthroughs/:id`, async (ctx: any,) => {
+    .get(`${R}/playthroughs/:id`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
@@ -72,12 +65,17 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
         if (playthrough.playerId !== userId) { return forbiddenResponse(); }
         return jsonResponse(playthrough,);
       } catch (error) {
-        log().error("Failed to get playthrough", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to get playthrough", error,);
       }
     }, {
       params: t.Object({ id: t.String(), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Get playthrough",
         description: "Get a single playthrough by id.",
@@ -85,7 +83,7 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
       },
     },)
     // ── Get player's playthroughs ────────────────────────
-    .get(`${R}/players/:playerId/playthroughs`, async (ctx: any,) => {
+    .get(`${R}/players/:playerId/playthroughs`, async (ctx,) => {
       const userId = requireOwnPlayer(ctx, ctx.params.playerId,);
       if (typeof userId !== "string") { return userId; }
       try {
@@ -93,13 +91,12 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
         const playthroughs = await svc().getPlayerPlaythroughs(ctx.params.playerId, worldId,);
         return jsonResponse({ playthroughs, },);
       } catch (error) {
-        log().error("Failed to list playthroughs", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to list playthroughs", error,);
       }
     }, {
       params: t.Object({ playerId: t.String(), },),
       query: playthroughsQuery,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "List player playthroughs",
         description: "Get all playthroughs for a player, optionally filtered by world.",
@@ -107,7 +104,7 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
       },
     },)
     // ── Complete playthrough ─────────────────────────────
-    .post(`${R}/playthroughs/:id/complete`, async (ctx: any,) => {
+    .post(`${R}/playthroughs/:id/complete`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
@@ -129,8 +126,7 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
 
         return jsonResponse(playthrough,);
       } catch (error) {
-        log().error("Failed to complete playthrough", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to complete playthrough", error,);
       }
     }, {
       params: t.Object({ id: t.String(), },),
@@ -141,6 +137,7 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Complete playthrough",
@@ -149,7 +146,7 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
       },
     },)
     // ── Record choice ────────────────────────────────────
-    .post(`${R}/playthroughs/:id/choice`, async (ctx: any,) => {
+    .post(`${R}/playthroughs/:id/choice`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
@@ -159,12 +156,17 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
         await svc().recordChoice(ctx.params.id,);
         return jsonResponse({ ok: true, },);
       } catch (error) {
-        log().error("Failed to record choice", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to record choice", error,);
       }
     }, {
       params: t.Object({ id: t.String(), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Record playthrough choice",
         description: "Record a choice made during a playthrough.",
@@ -172,7 +174,7 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
       },
     },)
     // ── Record secret ────────────────────────────────────
-    .post(`${R}/playthroughs/:id/secret`, async (ctx: any,) => {
+    .post(`${R}/playthroughs/:id/secret`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
@@ -183,8 +185,7 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
         await svc().recordSecretFound(ctx.params.id, body.secretId,);
         return jsonResponse({ ok: true, },);
       } catch (error) {
-        log().error("Failed to record secret", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to record secret", error,);
       }
     }, {
       params: t.Object({ id: t.String(), },),
@@ -195,6 +196,7 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Record secret found",

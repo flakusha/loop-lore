@@ -6,32 +6,33 @@
  */
 
 import { t, } from "elysia";
+import { Name, } from "./primitives";
 
 // ── Blog schemas ──────────────────────────────────────────
 
 export const BlogPostCreateBody = t.Object({
-  title: t.String({ minLength: 1, },),
-  body: t.String({ minLength: 1, },),
-  visibility: t.Optional(t.String(),),
-  category: t.Optional(t.String(),),
+  title: Name,
+  body: t.String({ minLength: 1, maxLength: 20_000, },),
+  visibility: t.Optional(t.String({ maxLength: 64, },),),
+  category: t.Optional(t.String({ maxLength: 64, },),),
   world_id: t.Optional(t.String({ format: "uuid", },),),
   character_id: t.Optional(t.String({ format: "uuid", },),),
 },);
 
 export const BlogPostUpdateBody = t.Object({
-  title: t.Optional(t.String(),),
-  body: t.Optional(t.String(),),
-  visibility: t.Optional(t.String(),),
-  category: t.Optional(t.String(),),
-  status: t.Optional(t.String(),),
+  title: t.Optional(Name,),
+  body: t.Optional(t.String({ maxLength: 20_000, },),),
+  visibility: t.Optional(t.String({ maxLength: 64, },),),
+  category: t.Optional(t.String({ maxLength: 64, },),),
+  status: t.Optional(t.String({ maxLength: 64, },),),
 },);
 
 export const BlogPostStatusBody = t.Object({
-  status: t.String(),
+  status: t.String({ maxLength: 64, },),
 },);
 
 export const BlogCommentCreateBody = t.Object({
-  body: t.String({ minLength: 1, },),
+  body: t.String({ minLength: 1, maxLength: 5000, },),
   parent_comment_id: t.Optional(t.String({ format: "uuid" }),),
 },);
 

@@ -2,8 +2,28 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { describe, expect, it, } from "bun:test";
-import { formatDuration, formatEmptyRuns, formatRunDetail, formatRunLine, truncateTask, } from "./display";
-import type { HarnessRunDetail, HarnessRunSummary, } from "./types";
+import type { QueuedTurn, SandboxFiles, } from "./api";
+import {
+  formatDuration,
+  formatEmptyRuns,
+  formatQueueTurn,
+  formatRunDetail,
+  formatRunFiles,
+  formatRunLine,
+  formatSettingsProfile,
+  formatSettingsSummary,
+  formatStats,
+  formatUsage,
+  resultMarker,
+  truncateTask,
+} from "./display";
+import type {
+  HarnessProfileUsage,
+  HarnessRunDetail,
+  HarnessRunSummary,
+  HarnessSettingsView,
+  HarnessStats,
+} from "./types";
 
 describe("formatDuration", () => {
   it("formats milliseconds under 1s", () => {
@@ -66,6 +86,7 @@ describe("formatRunLine", () => {
     gitSha: "abc123def456",
     pid: 12345,
     turnId: "turn-1",
+    instanceId: null,
     ...overrides,
   });
 
@@ -139,6 +160,7 @@ describe("formatRunDetail", () => {
     gitSha: null,
     pid: null,
     turnId: null,
+    instanceId: null,
     tools: ["read", "write", "bash", "grep", "edit",],
     pattern: "agent.edit",
     // "" is what the server actually sends for a run with no pattern detail:
@@ -265,5 +287,231 @@ describe("formatRunDetail", () => {
     const detail = makeDetail({ msg: "{bold}msg{/bold}", },);
     const out = formatRunDetail(detail,);
     expect(out,).toContain("{open}bold{close}msg{open}/bold{close}",);
+  });
+});
+
+describe("formatUsage", () => {
+  const usageRow = (overrides: Partial<HarnessProfileUsage> = {},): HarnessProfileUsage => ({
+    profile: "p1",
+    dispatchesInWindow: 1,
+    tokensInDay: 10,
+    quotaResetAt: null,
+    quotaSurface: "none",
+    breakerOpen: false,
+    breakerCooldownRemainingMs: 0,
+    breakerTrips: 0,
+    tokensPerDayCap: 100,
+    remainingTokensInDay: 90,
+    rpmCap: 10,
+    remainingDispatches: 9,
+    ...overrides,
+  });
+
+  it("renders the empty state with no rows", () => {
+    expect(formatUsage([],),).toBe("{gray-fg}Usage: no profiles{/gray-fg}",);
+  });
+
+  it("renders the empty state for undefined rows", () => {
+    expect(formatUsage(undefined,),).toBe("{gray-fg}Usage: no profiles{/gray-fg}",);
+  });
+
+  it("renders one line per profile with budget and breaker state", () => {
+    const out = formatUsage([
+      usageRow(),
+      usageRow({ profile: "p2", breakerOpen: true, remainingTokensInDay: null, },),
+    ],);
+
+    expect(out,).toContain("{bold}Usage{/bold}",);
+    expect(out,).toContain("p1",);
+    expect(out,).toContain("90/100 tokens left",);
+    expect(out,).toContain("breaker closed",);
+    expect(out,).toContain("p2",);
+    expect(out,).toContain("breaker open",);
+  });
+});
+
+describe("resultMarker", () => {
+  it("renders a green check for ok results", () => {
+    expect(resultMarker({ result: "ok", },),).toBe("{green-fg}✔{/green-fg}",);
+  });
+
+  it("renders a red cross for every non-ok result", () => {
+    expect(resultMarker({ result: "error", },),).toBe("{red-fg}✘{/red-fg}",);
+    expect(resultMarker({ result: "timeout", },),).toBe("{red-fg}✘{/red-fg}",);
+    expect(resultMarker({ result: "cancelled", },),).toBe("{red-fg}✘{/red-fg}",);
+  });
+});
+
+describe("formatStats", () => {
+  const makeStats = (overrides: Partial<HarnessStats> = {},): HarnessStats => ({
+    totals: {
+      runs: 3,
+      failures: 1,
+      costUsd: 0.125,
+      tokensIn: 1000,
+      tokensOut: 500,
+      avgMs: 250,
+    },
+    byModel: [
+      {
+        model: "gpt-4o",
+        runs: 2,
+        failures: 1,
+        avgMs: 200,
+        costUsd: 0.1,
+        tokensIn: 800,
+        tokensOut: 400,
+      },
+      {
+        model: "claude",
+        runs: 1,
+        failures: 0,
+        avgMs: 350,
+        costUsd: 0.025,
+        tokensIn: 200,
+        tokensOut: 100,
+      },
+    ],
+    byTaskType: [
+      { taskType: "chat", runs: 2, failures: 1, avgMs: 200, },
+      { taskType: "harnessCode", runs: 1, failures: 0, avgMs: 350, },
+    ],
+    byPattern: [],
+    toolingGaps: [],
+    ...overrides,
+  });
+
+  const header = "{bold}Stats{/bold}  {bold}Runs:{/bold} 3  {bold}Failures:{/bold} 1  {bold}Cost:{/bold} $0.1250";
+
+  it("pads cost to four decimals and includes By model and By type lines", () => {
+    expect(formatStats(makeStats(),),).toBe(
+      [
+        header,
+        "{bold}By model:{/bold} gpt-4o=2, claude=1",
+        "{bold}By type:{/bold} chat=2, harnessCode=1",
+      ].join("\n",),
+    );
+  });
+
+  it("omits both breakdown lines when there are no rows", () => {
+    expect(formatStats(makeStats({ byModel: [], byTaskType: [], },),),).toBe(header,);
+  });
+
+  it("includes only the non-empty breakdown line", () => {
+    expect(formatStats(makeStats({ byModel: [], },),),).toBe(
+      [header, "{bold}By type:{/bold} chat=2, harnessCode=1",].join("\n",),
+    );
+  });
+});
+
+describe("formatQueueTurn", () => {
+  const turn: QueuedTurn = {
+    id: "abcdef1234567890",
+    batchId: "batch-1",
+    profile: "codex",
+    prompt: "secret prompt",
+    chatId: "chat-42",
+    actorId: "actor-1",
+    createdAt: "2026-01-01T00:00:00Z",
+    priority: 7,
+    status: "queued",
+  };
+
+  it("renders profile, status, priority, chat id and short turn id, never the prompt", () => {
+    expect(formatQueueTurn(turn,),).toBe(
+      "codex  {blue-fg}queued{/blue-fg}  prio 7  chat-42  abcdef12",
+    );
+  });
+
+  it("escapes blessed markup in untrusted fields", () => {
+    expect(formatQueueTurn({ ...turn, profile: "a{b}", chatId: "c{d}", },),).toBe(
+      "a{open}b{close}  {blue-fg}queued{/blue-fg}  prio 7  c{open}d{close}  abcdef12",
+    );
+  });
+});
+
+describe("formatSettingsSummary", () => {
+  it("renders off switches and an em dash when repoAccess is absent", () => {
+    expect(formatSettingsSummary({ enabled: false, profiles: [], },),).toBe(
+      "{bold}Harness settings{/bold}  enabled off  repoAccess —",
+    );
+  });
+
+  it("renders on and off repoAccess explicitly", () => {
+    expect(formatSettingsSummary({ enabled: true, profiles: [], repoAccessEnabled: true, },),).toBe(
+      "{bold}Harness settings{/bold}  enabled on  repoAccess on",
+    );
+
+    expect(formatSettingsSummary({ enabled: true, profiles: [], repoAccessEnabled: false, },),).toBe(
+      "{bold}Harness settings{/bold}  enabled on  repoAccess off",
+    );
+  });
+});
+
+describe("formatSettingsProfile", () => {
+  const profile: HarnessSettingsView["profiles"][number] = {
+    name: "codex",
+    flavor: "omp",
+    transport: "acp",
+    usageClasses: [],
+    subscriptionBacked: false,
+    noteKey: "harness.tos.note.openai",
+    tosGrayzoneAcknowledged: false,
+    availability: { available: true, version: null, },
+  };
+
+  it("marks an unacknowledged profile as pending", () => {
+    expect(formatSettingsProfile(profile,),).toBe(
+      "codex  omp  ToS {red-fg}pending{/red-fg}  harness.tos.note.openai",
+    );
+  });
+
+  it("marks an acknowledged profile green and escapes markup", () => {
+    expect(formatSettingsProfile({
+      ...profile,
+      name: "a{b}",
+      tosGrayzoneAcknowledged: true,
+      noteKey: "note{close}",
+    },),).toBe(
+      "a{open}b{close}  omp  ToS {green-fg}ack{/green-fg}  note{open}close{close}",
+    );
+  });
+});
+
+describe("formatRunFiles", () => {
+  it("renders the listed path header plus file and directory rows", () => {
+    const files: SandboxFiles = {
+      root: ".",
+      path: "src",
+      entries: [
+        { name: "main.ts", path: "src/main.ts", type: "file", size: 128, mtimeMs: 0, },
+        { name: "lib", path: "src/lib", type: "dir", size: 0, mtimeMs: 0, },
+      ],
+    };
+
+    expect(formatRunFiles(files,),).toBe(
+      [
+        "{bold}Run files{/bold} /src",
+        "  main.ts  128b",
+        "/ lib  dir",
+      ].join("\n",),
+    );
+  });
+
+  it("escapes markup in names and paths and handles an empty root listing", () => {
+    expect(formatRunFiles({ root: ".", path: "", entries: [], },),).toBe(
+      "{bold}Run files{/bold} /",
+    );
+
+    expect(formatRunFiles({
+      root: ".",
+      path: "a{b}",
+      entries: [{ name: "c{d}.ts", path: "a{b}/c{d}.ts", type: "file", size: 3, mtimeMs: 0, },],
+    },),).toBe(
+      [
+        "{bold}Run files{/bold} /a{open}b{close}",
+        "  c{open}d{close}.ts  3b",
+      ].join("\n",),
+    );
   });
 });

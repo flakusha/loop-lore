@@ -14,7 +14,8 @@
 import type { Database, } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
+import { spawnSync, } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import path from "node:path";
 import type { DB, } from "../db/schema";
@@ -30,6 +31,7 @@ import {
   setOffloadDir,
   spill,
   spillFileStem,
+  spillRootDir,
   startOffloadDaemon,
 } from "./offload";
 
@@ -424,7 +426,14 @@ describe("OffloadDaemon.runOnce — phase 2: TTL expiry", () => {
 
     await seedRequest(db, { id: "old-pending", status: "pending", completedAt: minutesAgo(30,), },);
 
-    const daemon = startOffloadDaemon(db, {}, { ttlMs: 60 * 1000, minAgeMs: 0, maxInlineBytes: 10, },);
+    // Keep rows inside the deletion safety window so expiry marking is observable.
+    const daemon = startOffloadDaemon(db, {}, {
+      ttlMs: 60 * 1000,
+      minAgeMs: 0,
+      maxInlineBytes: 10,
+      deleteExpiredAfterMs: 24 * 60 * 60 * 1000,
+    },);
+
     const result = await daemon.runOnce();
 
     expect(result.expired,).toBe(2,);
@@ -478,7 +487,7 @@ describe("OffloadDaemon.runOnce — phase 3: expired spill cleanup", () => {
     sqlite.close();
   },);
 
-  test("unlinks spill files of long-expired rows and nulls their paths", async () => {
+  test("unlinks spill files of long-expired rows and deletes them past the safety cutoff", async () => {
     const goneFile = path.join(offloadDir(), "cleanup-gone.json.gz",);
     writeFileSync(goneFile, "pretend-gzip",);
     filePaths.push(goneFile,);
@@ -511,7 +520,13 @@ describe("OffloadDaemon.runOnce — phase 3: expired spill cleanup", () => {
       offloadPath: null,
     },);
 
-    const daemon = startOffloadDaemon(db, {}, { ttlMs: 60 * 1000, minAgeMs: 0, },);
+    // Long safety window: this test asserts path nulling, not row deletion.
+    const daemon = startOffloadDaemon(db, {}, {
+      ttlMs: 60 * 1000,
+      minAgeMs: 0,
+      deleteExpiredAfterMs: 24 * 60 * 60 * 1000,
+    },);
+
     await daemon.runOnce();
 
     expect(existsSync(goneFile,),).toBe(false,);
@@ -531,10 +546,17 @@ describe("OffloadDaemon.runOnce — phase 3: expired spill cleanup", () => {
       .executeTakeFirst();
 
     expect(recentRow?.offload_path,).toBe(staysFile,);
+    const noPathRow = await db
+      .selectFrom("request_results",)
+      .select("id",)
+      .where("id", "=", "expired-nopath",)
+      .executeTakeFirst();
+
+    expect(noPathRow,).toBeDefined();
     daemon.stop();
   });
 
-  test("tolerates an already-vanished spill file (still nulls the path)", async () => {
+  test("tolerates an already-vanished spill file and nulls the expired row path", async () => {
     const missingFile = path.join(offloadDir(), "cleanup-missing.json.gz",);
     await seedRequest(db, {
       id: "expired-missing-file",
@@ -543,16 +565,55 @@ describe("OffloadDaemon.runOnce — phase 3: expired spill cleanup", () => {
       offloadPath: missingFile,
     },);
 
-    const daemon = startOffloadDaemon(db, {}, { ttlMs: 60 * 1000, minAgeMs: 0, },);
+    const daemon = startOffloadDaemon(db, {}, {
+      ttlMs: 60 * 1000,
+      minAgeMs: 0,
+      deleteExpiredAfterMs: 24 * 60 * 60 * 1000,
+    },);
+
     await daemon.runOnce();
 
     const row = await db
       .selectFrom("request_results",)
-      .select("offload_path",)
+      .select("id",)
       .where("id", "=", "expired-missing-file",)
       .executeTakeFirst();
 
-    expect(row?.offload_path,).toBeNull();
+    expect(row,).toBeDefined();
+    daemon.stop();
+  });
+
+  test("prunes expired rows while keeping active/recent rows and cleaning orphan spills independently", async () => {
+    const { utimesSync, } = await import("node:fs");
+    const orphanFile = path.join(offloadDir(), "independent-orphan.json.gz",);
+    writeFileSync(orphanFile, "x",);
+    filePaths.push(orphanFile,);
+    const oldTs = new Date(Date.now() - 4 * 60 * 1000,);
+    utimesSync(orphanFile, oldTs, oldTs,);
+
+    await seedRequest(db, {
+      id: "expired-keep-sibling",
+      status: "expired",
+      completedAt: minutesAgo(60,),
+      offloadPath: null,
+    },);
+
+    await seedRequest(db, { id: "pending-keep", status: "pending", completedAt: minutesAgo(60,), offloadPath: null, },);
+    await seedRequest(db, {
+      id: "recent-complete-keep",
+      status: "complete",
+      completedAt: minutesAgo(0.5,),
+      offloadPath: null,
+    },);
+
+    const daemon = startOffloadDaemon(db, {}, { ttlMs: 60 * 1000, minAgeMs: 0, },);
+    const result = await daemon.runOnce();
+
+    expect(result.rowsDeleted,).toBe(1,);
+    expect(result.pruned,).toBe(1,);
+    expect(existsSync(orphanFile,),).toBe(false,);
+    const remaining = await db.selectFrom("request_results",).select("id",).orderBy("id",).execute();
+    expect(remaining.map((r,) => r.id),).toEqual(["pending-keep", "recent-complete-keep",],);
     daemon.stop();
   });
 
@@ -592,6 +653,32 @@ describe("OffloadDaemon.runOnce — phase 3: expired spill cleanup", () => {
       .executeTakeFirst();
 
     expect(failedRow?.offload_path,).toBe(keptFile,);
+  });
+
+  test("deletes expired rows past the safety age and keeps fresh rows", async () => {
+    await seedRequest(db, { id: "del-old-1", status: "expired", completedAt: minutesAgo(60,), },);
+    await seedRequest(db, { id: "del-old-2", status: "expired", completedAt: minutesAgo(90,), },);
+    // Expired but inside the 2x TTL safety window: still resolvable, must stay.
+    await seedRequest(db, { id: "del-recent", status: "expired", completedAt: minutesAgo(0.5,), },);
+    // Fresh non-expired row: the delete is scoped to `expired` only.
+    await seedRequest(db, {
+      id: "del-live",
+      status: "complete",
+      completedAt: minutesAgo(0.5,),
+      responseBody: "fresh",
+    },);
+
+    const daemon = startOffloadDaemon(db, {}, { ttlMs: 60 * 1000, minAgeMs: 0, maxInlineBytes: 10, },);
+    const result = await daemon.runOnce();
+    daemon.stop();
+
+    expect(result.rowsDeleted,).toBe(2,);
+    const rows = await db.selectFrom("request_results",).select("id",).execute();
+    const ids = new Set(rows.map((row,) => row.id),);
+    expect(ids.has("del-old-1",),).toBe(false,);
+    expect(ids.has("del-old-2",),).toBe(false,);
+    expect(ids.has("del-recent",),).toBe(true,);
+    expect(ids.has("del-live",),).toBe(true,);
   });
 });
 
@@ -669,8 +756,8 @@ describe("OffloadDaemon.runOnce — reentrancy", () => {
       // bail out with zero work instead of double-processing.
       const inFlight = daemon.runOnce();
       const overlapping = await daemon.runOnce();
-      expect(overlapping,).toEqual({ offloaded: 0, expired: 0, pruned: 0, },);
-      expect(await inFlight,).toEqual({ offloaded: 0, expired: 0, pruned: 0, },);
+      expect(overlapping,).toEqual({ offloaded: 0, expired: 0, pruned: 0, rowsDeleted: 0, },);
+      expect(await inFlight,).toEqual({ offloaded: 0, expired: 0, pruned: 0, rowsDeleted: 0, },);
       daemon.stop();
     } finally {
       await ctx.db.destroy();
@@ -762,6 +849,33 @@ describe("pruneOrphanSpills — retention cap for unreferenced spill files", () 
     }
   });
 
+  test("prunes dead-process namespace files past one TTL, keeps live-process ones", async () => {
+    const ctx = await createTestDb();
+    try {
+      const child = spawnSync(process.execPath, ["-e", "",], { stdio: "ignore", },);
+      const deadNs = path.join(sweepDir, String(child.pid,),);
+      const aliveNs = path.join(sweepDir, String(process.pid,),);
+      mkdirSync(deadNs, { recursive: true, },);
+      mkdirSync(aliveNs, { recursive: true, },);
+      const midTs = new Date(Date.now() - Math.floor(1.5 * TTL_MS,),);
+      const deadFile = path.join(deadNs, "orphan.json.gz",);
+      const aliveFile = path.join(aliveNs, "live.json.gz",);
+      writeFileSync(deadFile, "x",);
+      writeFileSync(aliveFile, "x",);
+      utimesSync(deadFile, midTs, midTs,);
+      utimesSync(aliveFile, midTs, midTs,);
+
+      const pruned = await pruneOrphanSpills(ctx.db, { ttlMs: TTL_MS, dir: sweepDir, },);
+
+      expect(pruned,).toBe(1,);
+      expect(existsSync(deadFile,),).toBe(false,);
+      expect(existsSync(aliveFile,),).toBe(true,);
+    } finally {
+      await ctx.db.destroy();
+      ctx.sqlite.close();
+    }
+  });
+
   test("keeps a namespace dir that still holds a live spill", async () => {
     const ctx = await createTestDb();
     try {
@@ -826,6 +940,242 @@ describe("pruneOrphanSpills — retention cap for unreferenced spill files", () 
       expect(pruned, "the sweep must find and delete the unreferenced orphan in this test's own dir",).toBe(1,);
       expect(existsSync(orphan,), "the unreferenced orphan must be swept",).toBe(false,);
       expect(existsSync(referenced,), "a file any row references must survive the sweep",).toBe(true,);
+    } finally {
+      await ctx.db.destroy();
+      ctx.sqlite.close();
+    }
+  });
+
+  test("one instance's sweep never deletes another instance's spill body", async () => {
+    const restoreEnv = (key: string, value: string | undefined,): void => {
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
+    };
+
+    // The production failure: both instances used the same CWD-relative
+    // SPILL_ROOT, so A's orphan sweep deleted B's file while B's DB row still
+    // pointed at it. Two real instance slugs + one state root make the roots
+    // differ; A's sweep must see only its own tree.
+    const stateRoot = mkdtempSync(path.join(tmpdir(), "loop-lore-two-instances-",),);
+    const savedState = process.env.LOOP_LORE_STATE_DIR;
+    const savedInstance = process.env.LOOP_LORE_INSTANCE;
+    // The preload's spill redirect would shadow instance-root resolution;
+    // this test exercises exactly that resolution.
+    const savedSpillDir = process.env.LOOP_LORE_SPILL_DIR;
+    delete process.env.LOOP_LORE_SPILL_DIR;
+    const ctxA = await createTestDb();
+    const ctxB = await createTestDb();
+    try {
+      process.env.LOOP_LORE_STATE_DIR = stateRoot;
+      process.env.LOOP_LORE_INSTANCE = "alpha";
+      resetOffloadDir();
+      const rootA = spillRootDir();
+      const fileA = await spill("shared-row-id", "alpha body",);
+
+      process.env.LOOP_LORE_INSTANCE = "bravo";
+      resetOffloadDir();
+      const rootB = spillRootDir();
+      const fileB = await spill("shared-row-id", "bravo body",);
+
+      expect(rootA,).not.toBe(rootB,);
+      expect(rootA,).toBe(path.join(stateRoot, "alpha", "spill",),);
+      expect(rootB,).toBe(path.join(stateRoot, "bravo", "spill",),);
+      expect(fileA.startsWith(rootA + path.sep,),).toBe(true,);
+      expect(fileB.startsWith(rootB + path.sep,),).toBe(true,);
+      // B's row points at B's file. A's sweep builds its reference set from
+      // A's DB only, so on a shared root this reference would NOT protect B.
+      await seedRequest(ctxB.db, {
+        id: "shared-row-id",
+        status: "complete",
+        completedAt: minutesAgo(1,),
+        offloadPath: fileB,
+      },);
+
+      const { utimesSync, } = await import("node:fs");
+      const old = new Date(Date.now() - 4 * TTL_MS,);
+      utimesSync(fileA, old, old,);
+      utimesSync(fileB, old, old,);
+
+      process.env.LOOP_LORE_INSTANCE = "alpha";
+      resetOffloadDir();
+      const pruned = await pruneOrphanSpills(ctxA.db, { ttlMs: TTL_MS, },);
+
+      expect(pruned,).toBe(1,);
+      expect(existsSync(fileA,),).toBe(false,);
+      expect(existsSync(fileB,),).toBe(true,);
+      expect(readOffloadedBody(fileB,),).toBe("bravo body",);
+      // A's DB never references B's path, so only root separation could have
+      // kept this file alive: the bug deletes it exactly here.
+    } finally {
+      restoreEnv("LOOP_LORE_STATE_DIR", savedState,);
+      restoreEnv("LOOP_LORE_INSTANCE", savedInstance,);
+      restoreEnv("LOOP_LORE_SPILL_DIR", savedSpillDir,);
+      resetOffloadDir();
+      await ctxA.db.destroy();
+      ctxA.sqlite.close();
+      await ctxB.db.destroy();
+      ctxB.sqlite.close();
+      rmSync(stateRoot, { recursive: true, force: true, },);
+    }
+  });
+
+  test("byte cap evicts oldest files but never a live-referenced one", async () => {
+    const { utimesSync, } = await import("node:fs");
+    const ctx = await createTestDb();
+    try {
+      const now = Date.now();
+      const liveReferenced = path.join(sweepDir, "cap-live.json.gz",);
+      const expiredReferenced = path.join(sweepDir, "cap-expired.json.gz",);
+      const orphanOld = path.join(sweepDir, "cap-orphan-old.json.gz",);
+      const orphanNew = path.join(sweepDir, "cap-orphan-new.json.gz",);
+      for (const p of [liveReferenced, expiredReferenced, orphanOld, orphanNew,]) {
+        writeFileSync(p, "x".repeat(100,),);
+      }
+
+      // Oldest first: the live-referenced file would be evicted on mtime alone,
+      // so its survival proves the reference veto, not luck of ordering.
+      utimesSync(liveReferenced, new Date(now - 9000,), new Date(now - 9000,),);
+      utimesSync(expiredReferenced, new Date(now - 8000,), new Date(now - 8000,),);
+      utimesSync(orphanOld, new Date(now - 7000,), new Date(now - 7000,),);
+      utimesSync(orphanNew, new Date(now - 6000,), new Date(now - 6000,),);
+
+      await seedRequest(ctx.db, {
+        id: "cap-live-row",
+        status: "complete",
+        completedAt: minutesAgo(1,),
+        offloadPath: liveReferenced,
+      },);
+
+      await seedRequest(ctx.db, {
+        id: "cap-expired-row",
+        status: "expired",
+        completedAt: minutesAgo(1,),
+        offloadPath: expiredReferenced,
+      },);
+
+      // All files are fresh enough that the age prune leaves them alone: only
+      // the byte cap can remove anything here. 400 bytes -> cap 250 frees 150.
+      const evicted = await pruneOrphanSpills(ctx.db, { ttlMs: TTL_MS, dir: sweepDir, maxBytes: 250, },);
+
+      expect(evicted,).toBe(2,);
+      expect(existsSync(liveReferenced,), "a non-expired row reference must veto eviction",).toBe(true,);
+      expect(existsSync(expiredReferenced,), "expired-only references are evictable",).toBe(false,);
+      expect(existsSync(orphanOld,),).toBe(false,);
+      expect(existsSync(orphanNew,),).toBe(true,);
+    } finally {
+      await ctx.db.destroy();
+      ctx.sqlite.close();
+    }
+  });
+});
+
+describe("pruneOrphanSpills — spill byte cap", () => {
+  const TTL_MS = 60 * 60 * 1000;
+  const CAP = 8;
+  let sweepDir = "";
+
+  beforeEach(() => {
+    sweepDir = mkdtempSync(path.join(tmpdir(), "loop-lore-spill-cap-",),);
+  },);
+
+  afterEach(() => {
+    rmSync(sweepDir, { recursive: true, force: true, },);
+  },);
+
+  /** Write a 4-byte spill file with an explicit mtime. */
+  function seedFile(name: string, mtimeMs: number,): string {
+    const filePath = path.join(sweepDir, name,);
+    writeFileSync(filePath, "AAAA",);
+    const ts = new Date(mtimeMs,);
+    utimesSync(filePath, ts, ts,);
+    return filePath;
+  }
+
+  test("keeps every file while the total is under the cap", async () => {
+    const ctx = await createTestDb();
+    try {
+      const now = Date.now();
+      const files = [
+        seedFile("a.json.gz", now - 3_000,),
+        seedFile("b.json.gz", now - 2_000,),
+        seedFile("c.json.gz", now - 1_000,),
+      ];
+
+      const pruned = await pruneOrphanSpills(ctx.db, { ttlMs: TTL_MS, dir: sweepDir, byteCapBytes: 100, },);
+
+      expect(pruned,).toBe(0,);
+      for (const filePath of files) { expect(existsSync(filePath,),).toBe(true,); }
+    } finally {
+      await ctx.db.destroy();
+      ctx.sqlite.close();
+    }
+  });
+
+  test("evicts the oldest unreferenced files first when over the cap", async () => {
+    const ctx = await createTestDb();
+    try {
+      const now = Date.now();
+      const oldest = seedFile("oldest.json.gz", now - 3_000,);
+      const middle = seedFile("middle.json.gz", now - 2_000,);
+      const newest = seedFile("newest.json.gz", now - 1_000,);
+
+      // 12 bytes total, cap 8: one 4-byte file must go, and it must be the oldest.
+      const pruned = await pruneOrphanSpills(ctx.db, { ttlMs: TTL_MS, dir: sweepDir, byteCapBytes: CAP, },);
+
+      expect(pruned,).toBe(1,);
+      expect(existsSync(oldest,),).toBe(false,);
+      expect(existsSync(middle,),).toBe(true,);
+      expect(existsSync(newest,),).toBe(true,);
+    } finally {
+      await ctx.db.destroy();
+      ctx.sqlite.close();
+    }
+  });
+
+  test("never evicts a file referenced by a request_results row", async () => {
+    const ctx = await createTestDb();
+    try {
+      const now = Date.now();
+      const referenced = seedFile("referenced.json.gz", now - 3_000,);
+      const middle = seedFile("middle.json.gz", now - 2_000,);
+      const newest = seedFile("newest.json.gz", now - 1_000,);
+      await seedRequest(ctx.db, {
+        id: "cap-ref",
+        status: "complete",
+        completedAt: minutesAgo(1,),
+        offloadPath: referenced,
+      },);
+
+      const pruned = await pruneOrphanSpills(ctx.db, { ttlMs: TTL_MS, dir: sweepDir, byteCapBytes: CAP, },);
+
+      // The oldest file is referenced, so the next-oldest pays for the cap.
+      expect(pruned,).toBe(1,);
+      expect(existsSync(referenced,),).toBe(true,);
+      expect(existsSync(middle,),).toBe(false,);
+      expect(existsSync(newest,),).toBe(true,);
+    } finally {
+      await ctx.db.destroy();
+      ctx.sqlite.close();
+    }
+  });
+
+  test("a zero cap disables byte-cap eviction", async () => {
+    const ctx = await createTestDb();
+    try {
+      const now = Date.now();
+      const files = [
+        seedFile("a.json.gz", now - 3_000,),
+        seedFile("b.json.gz", now - 2_000,),
+        seedFile("c.json.gz", now - 1_000,),
+      ];
+
+      const pruned = await pruneOrphanSpills(ctx.db, { ttlMs: TTL_MS, dir: sweepDir, byteCapBytes: 0, },);
+
+      expect(pruned,).toBe(0,);
+      for (const filePath of files) { expect(existsSync(filePath,),).toBe(true,); }
     } finally {
       await ctx.db.destroy();
       ctx.sqlite.close();

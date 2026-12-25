@@ -30,8 +30,6 @@ import {
 import { MAX_ABILITY_BONUS, } from "../../worlds/resource-core";
 import { resourceRoutes, } from "./resource-routes";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
  * src/routes/worlds/resource-routes.test.ts — the two route-level invariants
  * the extraction endpoints must not lose:
@@ -56,10 +54,10 @@ const locationW2 = "loc-w2";
 const T0 = new Date("2026-03-01T00:00:00.000Z",);
 
 /** Mount the real routes behind a session identity, as the app wires them. */
-function appFor(userId: string,): Elysia {
+function appFor(userId: string,) {
   return new Elysia()
     .derive({ as: "scoped", }, () => ({ userId, userRole: "user", }),)
-    .use(resourceRoutes({ database: db, config: {} as Config, },),) as unknown as Elysia;
+    .use(resourceRoutes({ database: db, config: {} as Config, },),);
 }
 
 /** A JSON POST to a resource path, authenticated as `userId`. */

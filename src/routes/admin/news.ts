@@ -7,6 +7,7 @@ import { triageNewsItem, } from "../../models/news-triage";
 import { confirmWeightChange, } from "../../models/weight-confirm";
 import { ErrorResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonResponse, requirePermissionUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
 /**
@@ -22,29 +23,31 @@ export function newsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
   const db = opts.database;
   return (
     new Elysia({ name: "admin-news", },)
-      .get(`${prefix}/admin/model-news`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .get(`${prefix}/admin/model-news`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
         return jsonResponse({ families: await latestNews(db,), },);
       }, {
         response: {
           200: t.Object({ families: t.Array(t.Any(),), },),
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)
-      .post(`${prefix}/admin/model-news/refresh`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .post(`${prefix}/admin/model-news/refresh`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
         const total = await pollAllFeeds(db,);
         return jsonResponse({ families: await latestNews(db,), polled: total, },);
       }, {
         response: {
           200: t.Object({ families: t.Array(t.Any(),), polled: t.Number(), },),
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)
-      .post(`${prefix}/admin/model-news/triage`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .post(`${prefix}/admin/model-news/triage`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
         const body = ctx.body as { itemId?: unknown; dismissed?: unknown } | undefined;
         if (typeof body?.itemId !== "string") {
@@ -58,11 +61,13 @@ export function newsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         body: t.Object({ itemId: t.String(), dismissed: t.Optional(t.Boolean(),), },),
         response: {
           200: t.Object({ itemId: t.String(), dismissed: t.Boolean(), },),
+          401: ErrorResponse,
           403: ErrorResponse,
+          422: ErrorResponse,
         },
       },)
-      .get(`${prefix}/admin/model-news/weight-change/:modelId`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .get(`${prefix}/admin/model-news/weight-change/:modelId`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
         const modelId = decodeURIComponent(ctx.params.modelId as string,);
         const weightChange = await confirmWeightChange(db, modelId,);
@@ -70,6 +75,7 @@ export function newsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       }, {
         response: {
           200: t.Object({ modelId: t.String(), weightChange: t.Boolean(), },),
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)

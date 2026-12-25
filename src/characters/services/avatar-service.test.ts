@@ -69,6 +69,63 @@ describe("AvatarService", () => {
 
       expect(avatarId,).toBeDefined();
       expect(avatarId.length,).toBeGreaterThan(0,);
+
+      const row = await db
+        .selectFrom("character_avatars",)
+        .selectAll()
+        .where("id", "=", avatarId,)
+        .executeTakeFirstOrThrow();
+
+      expect(row.actor_id,).toBe(testActorId,);
+      expect(row.asset_id,).toBe(testAssetId1,);
+      expect(row.label,).toBe("Happy expression",);
+      expect(JSON.parse(row.tags,),).toEqual({ emotion: "happy", },);
+      expect(row.is_primary,).toBe(1,);
+      expect(row.sort_order,).toBe(0,);
+      expect(row.outfit_id,).toBeNull();
+    });
+
+    it("rolls back the primary-unset step when the insert fails (CH-15)", async () => {
+      const primaryId = await avatarService.createAvatar({
+        actorId: testActorId,
+        assetId: testAssetId1,
+        label: "primary-atomic",
+        isPrimary: true,
+      },);
+
+      try {
+        // Invalid outfit_id trips the FK on the insert leg, after the
+        // primary-unset update already ran inside the transaction.
+        await avatarService.createAvatar({
+          actorId: testActorId,
+          assetId: testAssetId1,
+          label: "broken-insert",
+          isPrimary: true,
+          outfitId: "missing-outfit",
+        },);
+
+        expect(true,).toBe(false,);
+      } catch {
+        // Expected: FK violation on the insert leg.
+      }
+
+      const stillPrimary = await avatarService.getAvatar(primaryId,);
+      expect(stillPrimary?.isPrimary,).toBe(true,);
+    });
+
+    it("reuses an ambient transaction (single-transaction create)", async () => {
+      await db.transaction().execute(async (trx,) => {
+        const id = await new AvatarService(trx,).createAvatar({
+          actorId: testActorId,
+          assetId: testAssetId2,
+          label: "ambient",
+        },);
+
+        expect(id,).toBeDefined();
+      },);
+
+      const avatars = await avatarService.getAvatars(testActorId,);
+      expect(avatars.some((a,) => a.label === "ambient"),).toBe(true,);
     });
   });
 
@@ -111,6 +168,37 @@ describe("AvatarService", () => {
       const updated = await avatarService.getAvatar(avatarId,);
       expect(updated?.label,).toBe("Updated label",);
       expect(updated?.sortOrder,).toBe(5,);
+    });
+
+    it("rolls back the primary-unset step when the row update fails (CH-15)", async () => {
+      const primaryId = await avatarService.createAvatar({
+        actorId: testActorId,
+        assetId: testAssetId2,
+        label: "keep-primary",
+        isPrimary: true,
+      },);
+
+      const otherId = await avatarService.createAvatar({
+        actorId: testActorId,
+        assetId: testAssetId2,
+        label: "not-primary",
+      },);
+
+      try {
+        // Invalid outfit_id trips the FK on the final row update, after the
+        // primary-unset update already ran inside the transaction.
+        await avatarService.updateAvatar(otherId, {
+          isPrimary: true,
+          outfitId: "missing-outfit",
+        },);
+
+        expect(true,).toBe(false,);
+      } catch {
+        // Expected: FK violation on the row-update leg.
+      }
+
+      expect((await avatarService.getAvatar(primaryId,))?.isPrimary,).toBe(true,);
+      expect((await avatarService.getAvatar(otherId,))?.isPrimary,).toBe(false,);
     });
   });
 

@@ -110,6 +110,17 @@ describe("crafting recipe CRUD (auth-gated)", () => {
     expect(readId(body,),).toBeString();
   });
 
+  test("list recipes clamps negative/fractional offset+limit", async () => {
+    const app = authedApp();
+    const res = await app.handle(
+      new Request(`http://localhost/api/worlds/${worldId}/recipes?offset=-5&limit=2.5`,),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = (await json(res,)) as { recipes: unknown[] };
+    expect(body.recipes.length,).toBe(1,);
+  });
+
   test("get recipe returns materials", async () => {
     const app = authedApp();
     const createResponse = await app.handle(

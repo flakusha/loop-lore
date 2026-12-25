@@ -36,7 +36,7 @@ export function createMeshClock(now: () => number = Date.now,): MeshClock {
      * @returns {void}
      */
     observe(remote: number,): void {
-      if (remote > last) { last = remote; }
+      if (Number.isFinite(remote,) && remote > last) { last = remote; }
     },
   };
 }

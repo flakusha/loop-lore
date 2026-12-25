@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { batchArchiveChats, batchDeleteChats, batchExportChats, } from "../../chat/service";
 import { safeJsonStringify, } from "../../utils";
-import { BatchIdsBody, } from "../../validation/schemas";
+import { BatchIdsBody, ErrorResponse, } from "../../validation/schemas";
 import { jsonResponse, notFoundResponse as notFound, requireUserId, } from "../http-utils";
 import type { HandlerOpts, } from "./types";
 
@@ -21,7 +21,7 @@ export function batchRoutes(opts: HandlerOpts, prefix = "/api",) {
       // ── Batch chat operations ──────────────────────────────────
       .post(
         `${prefix}/chats/batch/archive`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const ids = (ctx.body as { ids: string[] }).ids;
@@ -29,11 +29,19 @@ export function batchRoutes(opts: HandlerOpts, prefix = "/api",) {
           if (archived.length === 0) { return notFound("No chats found",); }
           return jsonResponse({ ok: true, archived: archived.length, },);
         },
-        { body: BatchIdsBody, },
+        {
+          body: BatchIdsBody,
+          response: {
+            200: t.Object({ ok: t.Boolean(), archived: t.Number(), },),
+            401: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },
       )
       .post(
         `${prefix}/chats/batch/delete`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const ids = (ctx.body as { ids: string[] }).ids;
@@ -41,11 +49,19 @@ export function batchRoutes(opts: HandlerOpts, prefix = "/api",) {
           if (deleted === 0) { return notFound("No chats found",); }
           return jsonResponse({ ok: true, deleted, },);
         },
-        { body: BatchIdsBody, },
+        {
+          body: BatchIdsBody,
+          response: {
+            200: t.Object({ ok: t.Boolean(), deleted: t.Number(), },),
+            401: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },
       )
       .post(
         `${prefix}/chats/batch/export`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const ids = (ctx.body as { ids: string[] }).ids;
@@ -59,7 +75,10 @@ export function batchRoutes(opts: HandlerOpts, prefix = "/api",) {
             },
           },);
         },
-        { body: BatchIdsBody, },
+        {
+          body: BatchIdsBody,
+          response: { 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
+        },
       )
   );
 }

@@ -3,6 +3,7 @@
  */
 import { describe, expect, test, } from "bun:test";
 import { buildEditFormHtml, type EditFormValues, } from "./character-edit-form";
+import { INTERNAL_TRAITS_SECTION, } from "./character-edit-sections";
 
 const BASE: EditFormValues = {
   name: "Aria",
@@ -12,6 +13,7 @@ const BASE: EditFormValues = {
   appearance: "Tall with silver hair",
   defaultOutfit: "Travel cloak",
   welcome: "Hello!",
+  alternateGreetings: [],
   scenario: "At the tavern",
   mesExample: "<user>hi</user>",
   postHistory: "keep it short",
@@ -28,6 +30,14 @@ const BASE: EditFormValues = {
   arcStage: "introduction",
   arcDescription: "",
   recentEntries: [],
+  voiceDescription: "",
+  voiceSampleAssetId: "",
+  voiceSampleMimeType: null,
+  voiceSampleFilename: null,
+  actorPinProvider: "pin-prov",
+  actorPinModel: "pin-model",
+  rigManifestAssetId: "",
+  rigManifestName: "",
 };
 
 describe("views/character-edit-form", () => {
@@ -52,6 +62,47 @@ describe("views/character-edit-form", () => {
     expect(html,).toContain("keep it short",);
   });
 
+  test("renders saved alternate greetings escaped with add control", () => {
+    const html = buildEditFormHtml({
+      ...BASE,
+      alternateGreetings: ["<b>Hi</b>", "Second greeting",],
+    },);
+
+    expect(html,).toContain('data-testid="alternate-greetings-editor"',);
+    expect(html,).toContain("&lt;b&gt;Hi&lt;/b&gt;",);
+    expect(html,).not.toContain("<b>Hi</b>",);
+    expect(html,).toContain("Second greeting",);
+    expect(html,).toContain("initAlternateGreetings",);
+  });
+
+  test("renders the gallery picker button next to the avatar controls", () => {
+    const html = buildEditFormHtml(BASE,);
+    expect(html,).toContain('data-testid="avatar-pick-gallery"',);
+    expect(html,).toContain('id="avatar-preview"',);
+  });
+
+  test("renders voice upload and remove controls", () => {
+    const html = buildEditFormHtml(BASE,);
+    expect(html,).toContain('id="char-voice-id"',);
+    expect(html,).toContain('id="char-voice-remove"',);
+    expect(html,).toContain("clearVoiceSample",);
+    expect(html,).toContain('accept="audio/*"',);
+  });
+
+  test("renders actor pin inputs with current values, escaped", () => {
+    const html = buildEditFormHtml({ ...BASE, actorPinProvider: "prov-<x>", actorPinModel: "mod-&-y", },);
+    expect(html,).toContain('id="edit-actor-pin-provider"',);
+    expect(html,).toContain('value="prov-&lt;x&gt;"',);
+    expect(html,).toContain('id="edit-actor-pin-model"',);
+    expect(html,).toContain('value="mod-&amp;-y"',);
+    expect(html,).not.toContain("prov-<x>",);
+    expect(html,).toContain("onActorPinProviderInput",);
+    expect(html,).toContain("initActorPinTosWarning",);
+    expect(html,).toContain("onActorPinTosAckChange",);
+    expect(html,).toContain('id="edit-actor-pin-tos-warning"',);
+    expect(html,).toContain('id="edit-actor-pin-tos-ack"',);
+  });
+
   test("renders content rating selector with current rating selected", () => {
     const html = buildEditFormHtml(BASE,);
     expect(html,).toContain("edit-content-rating",);
@@ -74,7 +125,7 @@ describe("views/character-edit-form", () => {
     expect(html,).toContain("&lt;script&gt;alert(1)&lt;/script&gt;",);
     expect(html,).toContain("&lt;b&gt;bold&lt;/b&gt;",);
     // characterId inside an onclick string must not break out of the quote.
-    expect(html,).toContain("evil&#39;); alert(1); (&#39;",);
+    expect(html,).toContain("evil&#x27;); alert(1); (&#x27;",);
     expect(html,).not.toContain("evil'); alert(1); ('",);
   });
 
@@ -104,6 +155,12 @@ describe("views/character-edit-form", () => {
     const html = buildEditFormHtml(BASE,);
     expect(html,).toContain("internal-traits-section",);
     expect(html,).toContain("add-aspiration",);
+  });
+
+  test("internal traits section has balanced div nesting (FE-028)", () => {
+    const opens = INTERNAL_TRAITS_SECTION.match(/<div[\s>]/g,)?.length ?? 0;
+    const closes = INTERNAL_TRAITS_SECTION.match(/<\/div>/g,)?.length ?? 0;
+    expect(opens,).toBe(closes,);
   });
 
   test("embeds avatar html and remove button", () => {
@@ -162,7 +219,7 @@ describe("views/character-edit-form", () => {
 
   test("escapes characterId in panel data scope", () => {
     const html = buildEditFormHtml({ ...BASE, characterId: "evil'); alert(1); ('", },);
-    expect(html,).toContain("x-data=\"{ actorId: 'evil&#39;); alert(1); (&#39;' }\"",);
+    expect(html,).toContain("x-data=\"{ actorId: 'evil&#x27;); alert(1); (&#x27;' }\"",);
     expect(html,).not.toContain("x-data=\"{ actorId: 'evil'); alert(1); (' }\"",);
   });
 
@@ -177,7 +234,7 @@ describe("views/character-edit-form", () => {
 
   test("escapes characterId inside rich-extension-editor section", () => {
     const html = buildEditFormHtml({ ...BASE, characterId: "evil'); alert(1); ('", },);
-    expect(html,).toContain("characterExtensionEditorFactory('evil&#39;); alert(1); (&#39;', undefined,)",);
+    expect(html,).toContain("characterExtensionEditorFactory('evil&#x27;); alert(1); (&#x27;', undefined,)",);
     expect(html,).not.toContain("characterExtensionEditorFactory('evil'); alert(1); ('', undefined,)",);
   });
 
@@ -193,7 +250,7 @@ describe("views/character-edit-form", () => {
 
   test("escapes arc description in growth section", () => {
     const html = buildEditFormHtml({ ...BASE, arcDescription: "a'); alert(1); ('", },);
-    expect(html,).toContain("a&#39;); alert(1); (&#39;",);
+    expect(html,).toContain("a&#x27;); alert(1); (&#x27;",);
     expect(html,).not.toContain("a'); alert(1); ('",);
   });
 });

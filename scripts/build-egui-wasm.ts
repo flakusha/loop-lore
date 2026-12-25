@@ -43,6 +43,8 @@ import { join, } from "node:path";
 import { brotliCompressSync, constants, } from "node:zlib";
 import { EGUI_BUNDLE_DIR, EGUI_STAMP_FILE, writeEguiStamp, } from "../src/build/egui-artifact";
 import { jsonParseOr, } from "../src/utils/safe-json";
+import { applyCargoTargetDir, cargoTargetDir, } from "./cargo-target-dir.mjs";
+import { freeSpaceWarning, } from "./check/free-space.mjs";
 import { pinnedWasmBindgenVersion, REPO_ROOT, WASM_TARGET, } from "./native/shared";
 import { ensureWasmToolchain, type WasmToolchain, } from "./native/toolchain";
 
@@ -293,6 +295,14 @@ function writeBrotliVariant(): void {
 
 async function main(): Promise<void> {
   console.log("=== build:egui ===",);
+  // Per-worktree cargo target dir (explicit CARGO_TARGET_DIR wins): keeps a
+  // concurrent check/finalize driver in another worktree off this build's
+  // target lock while re-runs in this worktree stay warm. REPO_ROOT keys the
+  // same directory the check runner derives, so both share one warm dir.
+  applyCargoTargetDir(REPO_ROOT,);
+  // Advisory only — never gates the build; see scripts/check/free-space.mjs.
+  const freeSpaceNote = freeSpaceWarning(cargoTargetDir(REPO_ROOT,),);
+  if (freeSpaceNote !== undefined) { console.warn(freeSpaceNote.message,); }
   if (!existsSync(join(CRATE_DIR, "Cargo.toml",),)) {
     degrade(`${CRATE_DIR}/Cargo.toml missing`,);
   }

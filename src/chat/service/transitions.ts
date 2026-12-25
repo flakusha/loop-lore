@@ -102,6 +102,8 @@ export async function migrateChat(
       mode: (template.mode as never) ?? source.mode,
       created_by: params.createdBy,
       world_id: template.world_id ?? source.world_id,
+      // Inherited: a migrated chat keeps its source tier (never silently plaintext).
+      encryption_level: source.encryption_level,
       current_location_id: source.current_location_id,
       turn_strategy: (template.turn_strategy as never) ?? source.turn_strategy,
       gm_config: finalGmConfig,

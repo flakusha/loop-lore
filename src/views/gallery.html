@@ -21,14 +21,18 @@
 
 <div class="app-layout">
   <main class="main-content">
-    <div class="list-toolbar" x-data="{ view: localStorage.getItem('gallery-view') || 'grid' }">
+    <div
+      class="list-toolbar"
+      x-data="{ view: localStorage.getItem('gallery-view') || 'grid' }"
+      x-init="document.getElementById('asset-grid').className = view === 'grid' ? 'asset-grid' : 'asset-grid list-view'"
+    >
       <div
         data-search-url="/dynamic/gallery/search"
         data-target-id="asset-grid"
         data-show-type-filter="true"
         data-show-tag-filter="true"
-        data-search-placeholder="{{{t("gallery.searchAssets")}}}"
-        data-search-label="{{{t("gallery.searchAssets")}}}"
+        data-search-placeholder='{{{t("gallery.searchAssets")}}}'
+        data-search-label='{{{t("gallery.searchAssets")}}}'
         style="display: contents"
       >
         {{> filter-bar.html}}
@@ -45,6 +49,7 @@
     </div>
 <div
       id="asset-grid"
+      class="asset-grid"
       data-testid="asset-grid"
       data-loading-testid="gallery-loading"
       data-loading-style="grid-column: 1 / -1"
@@ -54,11 +59,13 @@
       hx-indicator="#gallery-indicator"
     >
       {{> loading-state.html}}
+      {{> load-more.html}}
     </div>
     <div id="gallery-indicator" class="htmx-indicator" style="text-align: center; padding: var(--space-4)">
       <span class="spinner"></span>
     </div>
     <div id="modal-container"></div>
     {{> asset-preview-modal.html}}
+    {{> asset-picker.html}}
   </main>
 </div>

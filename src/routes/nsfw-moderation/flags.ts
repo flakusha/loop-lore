@@ -16,8 +16,16 @@
 import { Elysia, t, } from "elysia";
 import { clampFlagLimit, NsfwModerationService, toQueueView, toResolvedView, } from "../../nsfw/moderation-service";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { jsonError, jsonResponse, parsePaginationParams, requireUserId, } from "../http-utils";
-import { flagBody, flagQuery, requireModerationAction, requireModerationReview, resolveFlagBody, } from "./shared";
+import { jsonResponse, parsePaginationParams, requireUserId, } from "../http-utils";
+import {
+  flagBody,
+  flagQuery,
+  moderationClientError,
+  moderationServerError,
+  requireModerationAction,
+  requireModerationReview,
+  resolveFlagBody,
+} from "./shared";
 import type { HandlerOpts, } from "./types";
 
 /**
@@ -31,7 +39,7 @@ export function flagsRoutes(opts: HandlerOpts, prefix = "/api",) {
 
   return (
     new Elysia({ name: "nsfw-moderation-flags", },)
-      .post(`${prefix}/nsfw/moderation/flags`, async (ctx: any,) => {
+      .post(`${prefix}/nsfw/moderation/flags`, async (ctx,) => {
         const reporterId = requireUserId(ctx,);
         if (typeof reporterId !== "string") { return reporterId; }
         try {
@@ -53,10 +61,10 @@ export function flagsRoutes(opts: HandlerOpts, prefix = "/api",) {
             data: { id: view.id, status: view.status, reporterHash: view.reporterHash, },
           },);
         } catch (error: unknown) {
-          return jsonError(error instanceof Error ? error.message : String(error,), 400,);
+          return moderationClientError("flag content failed", error,);
         }
-      }, { body: flagBody, response: { 200: SuccessResponse, 400: ErrorResponse, }, },)
-      .get(`${prefix}/nsfw/moderation/flags`, async (ctx: any,) => {
+      }, { body: flagBody, response: { 200: SuccessResponse, 400: ErrorResponse, 500: ErrorResponse, }, },)
+      .get(`${prefix}/nsfw/moderation/flags`, async (ctx,) => {
         const auth = requireModerationReview(ctx,);
         if (typeof auth !== "string") { return auth; }
         try {
@@ -74,10 +82,10 @@ export function flagsRoutes(opts: HandlerOpts, prefix = "/api",) {
           const flags = result.flags.map((f,) => toQueueView(f, configured,));
           return jsonResponse({ ...SuccessResponse, data: { flags, total: result.total, }, },);
         } catch (error: unknown) {
-          return jsonError(error instanceof Error ? error.message : String(error,), 500,);
+          return moderationServerError("list flag queue failed", error,);
         }
       }, { query: flagQuery, response: { 200: SuccessResponse, 400: ErrorResponse, 500: ErrorResponse, }, },)
-      .put(`${prefix}/nsfw/moderation/flags/:id`, async (ctx: any,) => {
+      .put(`${prefix}/nsfw/moderation/flags/:id`, async (ctx,) => {
         const adminId = requireModerationAction(ctx,);
         if (typeof adminId !== "string") { return adminId; }
         try {
@@ -87,12 +95,12 @@ export function flagsRoutes(opts: HandlerOpts, prefix = "/api",) {
           const view = toResolvedView(flag,);
           return jsonResponse({ ...SuccessResponse, data: view, },);
         } catch (error: unknown) {
-          return jsonError(error instanceof Error ? error.message : String(error,), 400,);
+          return moderationClientError("resolve flag failed", error,);
         }
       }, {
         params: t.Object({ id: t.String(), },),
         body: resolveFlagBody,
-        response: { 200: SuccessResponse, 400: ErrorResponse, },
+        response: { 200: SuccessResponse, 400: ErrorResponse, 500: ErrorResponse, },
       },)
   );
 }

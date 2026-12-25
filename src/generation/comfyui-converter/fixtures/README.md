@@ -12,15 +12,19 @@
   referenced inside it are GPL-licensed; that affects neither the fixture
   (an editor save, not a derivative of pack code) nor the converter
   (which never executes, imports, or quotes pack code).
-- `i-0037-moss-edit-s.json` (16KB) is a second operator editor save used
-  as the subgraph-free round-trip control.
-- `i-0037-moss-edit-s.expected.json` is **hand-derived by the implementor**
-  field-by-field from the control save above — it is our own work.
-- `object-info.json` (60 classes) is a **reconstructed** `/object_info`
-  snapshot: shapes transcribed from pack `INPUT_TYPES` sources plus UI
-  evidence in the fixtures. Provenance per class in `_source`; the build
-  script lives at repo `.tmp/build-object-info.py` (scratch, not
-  committed). It is not a live-server dump.
+- `i-0037-moss-edit-s.json` (16KB) is a second operator editor save.
+  Since the snapshot swap it converts fail-closed (`unknown-class`):
+  its `ApplyMossImageEdit` node was fixture-only (pack absent live) and
+  dropped from the captured snapshot (D4).
+- `object-info.json` (3,341 classes) is a **captured** `/object_info`
+  snapshot: the `snapshotOf` projection of a live ComfyUI 0.49.0
+  `/object_info` reply (specs verbatim, COMBO option lists and bounds
+  included), regenerated with `bun run comfyui:snapshot`. Provenance
+  (capture time, host:port, server/frontend/templates versions, canonical
+  digest) lives in `object-info.meta.json` beside it. It replaces an
+  earlier 93-class hand-reconstructed fixture, which lacked stock classes
+  such as `CheckpointLoaderSimple`; the fixture-only `ApplyMossImageEdit`
+  class was dropped with it (absent live, unreferenced by shipped graphs).
 
 ## How the conversion algorithm was written (binding-contamination rule)
 

@@ -1,11 +1,14 @@
-import { afterEach, expect, mock, test, } from "bun:test";
+import { afterEach, expect, mock, test as bunTest, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import "./story-state";
 import type { StoryStateComponent, } from "./story-state";
 
+// Serial: tests share the module-level subscription state — --concurrent interleaving breaks them.
+const test = bunTest.serial;
+
 // ── Mock apiFetch (must override the real one set by htmx.ts at import) ──
 let fetchCalls: { url: string; opts: RequestInit }[] = [];
-let fetchHandler: ((url: string, opts: RequestInit,) => Response) | null = null;
+let fetchHandler: ((url: string, opts: RequestInit,) => Response | Promise<Response>) | null = null;
 const realAlpine = (globalThis as { Alpine?: unknown }).Alpine;
 
 if (ISOLATED) {
@@ -592,6 +595,64 @@ describeOrSkip("storyState.refresh error path", () => {
 
     await s.refresh();
     expect(s.error,).toBe("boom",);
+    expect(s.loading,).toBe(false,);
+  });
+},);
+
+describeOrSkip("storyState.refresh sequence guard", () => {
+  // Regression: a slow refresh for chat A used to keep writing shared state
+  // (world ids, quests, worldState, stream subscription) after the user had
+  // switched to chat B — cross-chat bleed and a wrong-world SSE subscription.
+  test("a slow stale refresh does not overwrite newer state", async () => {
+    const s = makeState();
+    (globalThis as { EventSource?: unknown }).EventSource = FakeEventSource;
+
+    let activeChat = "chat-A";
+    (s as { _activeChatId(): string | null })._activeChatId = () => activeChat;
+
+    const { promise: gate, resolve: open, } = Promise.withResolvers<void>();
+    let chatACalls = 0;
+    fetchHandler = (url,) => {
+      if (url.endsWith("/chats/chat-A",)) {
+        chatACalls += 1;
+        // First read (chat A) hangs until the newer refresh has finished.
+        if (chatACalls === 1) {
+          return gate.then(() =>
+            Response.json({
+              mode: "story",
+              world_id: "world-A",
+              current_location_id: "loc-A",
+            },)
+          );
+        }
+
+        return Promise.resolve(Response.json({
+          mode: "story",
+          world_id: "world-A",
+          current_location_id: "loc-A",
+        },),);
+      }
+
+      if (url.endsWith("/chats/chat-B",)) {
+        return Promise.resolve(Response.json({
+          mode: "story",
+          world_id: "world-B",
+          current_location_id: "loc-B",
+        },),);
+      }
+
+      return Promise.resolve(Response.json("{}", { status: 200, },),);
+    };
+
+    const stale = s.refresh();
+    activeChat = "chat-B";
+    await s.refresh();
+    open();
+    await stale;
+
+    expect(s.chatId,).toBe("chat-B",);
+    expect(s._worldId,).toBe("world-B",);
+    expect(s._locationId,).toBe("loc-B",);
     expect(s.loading,).toBe(false,);
   });
 },);

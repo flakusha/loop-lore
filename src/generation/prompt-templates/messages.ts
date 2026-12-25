@@ -8,6 +8,7 @@ import type {
   DetailLevel,
   ImageModelProfile,
   PromptFormat,
+  PromptTemplateMessage,
   SdGenMode,
   TemplateContext,
 } from "./types";
@@ -89,10 +90,7 @@ export function buildImageSystemPrompt(profile: ImageModelProfile, detail: Detai
 }
 
 /** */
-export interface ImagePromptMessage {
-  role: "system" | "user";
-  content: string;
-}
+export type ImagePromptMessage = PromptTemplateMessage;
 
 /**
  * Build the full LLM message array for image prompt generation.

@@ -13,10 +13,19 @@
  * timeout, and the login redirect on a 401.
  */
 
+import { safeResponseJson, } from "../../../utils";
 import { DEFAULT_TIMEOUT, } from "../../../utils/safe-fetch";
 import { getCsrfToken, redirectToLogin, } from "../../fe-fetch";
 import { jsonBody, jsonParseOr, } from "../json";
 import type { ProviderDescriptor, ProviderSummary, SetupCheck, } from "./presets";
+
+/** Per-model $/1M components (USD per 1M tokens); each optional. */
+export interface PricingPer1M {
+  input?: number;
+  output?: number;
+  cacheWrite?: number;
+  cacheRead?: number;
+}
 
 /** Payload accepted by POST /api/v1/admin/setup/providers. */
 export interface ProviderPayload {
@@ -24,8 +33,13 @@ export interface ProviderPayload {
   label: string;
   baseUrl: string;
   model: string;
+  /** Which provider family to materialize — omitted means openai-compatible. */
+  kind?: string;
   apiKey?: string;
   setDefault?: boolean;
+  allowUserApiKey?: boolean;
+  /** Default-model $/1M pricing; omitted fields stay unknown. */
+  pricingPer1M?: PricingPer1M;
 }
 
 /** Error body the admin API answers with: `{ error, code, meta }`. */
@@ -91,17 +105,18 @@ async function assertOk(res: Response,): Promise<void> {
 
 /**
  * GET /api/v1/admin/setup/providers - wizard-managed provider instances.
- * @returns The configured instances, or an empty list when the call fails.
+ * @returns The configured instances.
+ * @throws {Error} With the server's message when the list cannot be loaded.
  */
 export async function listSetupProviders(): Promise<ProviderDescriptor[]> {
-  try {
-    const res = await adminFetch("/api/v1/admin/setup/providers", { headers: { Accept: "application/json", }, },);
-    await assertOk(res,);
-    const data = await res.json() as { providers?: ProviderDescriptor[] };
-    return data.providers ?? [];
-  } catch {
-    return [];
+  const res = await adminFetch("/api/v1/admin/setup/providers", { headers: { Accept: "application/json", }, },);
+  await assertOk(res,);
+  const data = await safeResponseJson(res,) as { providers?: ProviderDescriptor[] };
+  if (data === null) {
+    throw new Error("Malformed JSON response",);
   }
+
+  return data.providers ?? [];
 }
 
 /**
@@ -118,7 +133,11 @@ export async function saveSetupProvider(payload: ProviderPayload,): Promise<Prov
   },);
 
   await assertOk(res,);
-  const data = await res.json() as { provider?: ProviderDescriptor };
+  const data = await safeResponseJson(res,) as { provider?: ProviderDescriptor };
+  if (data === null) {
+    throw new Error("Malformed JSON response",);
+  }
+
   if (!data.provider) { throw new Error("provider missing in response",); }
   return data.provider;
 }
@@ -131,7 +150,11 @@ export async function saveSetupProvider(payload: ProviderPayload,): Promise<Prov
 export async function rescanProviderSummaries(): Promise<ProviderSummary[]> {
   const res = await adminFetch("/api/v1/admin/providers/rescan", { method: "POST", },);
   await assertOk(res,);
-  const data = await res.json() as { providers?: ProviderSummary[] };
+  const data = await safeResponseJson(res,) as { providers?: ProviderSummary[] };
+  if (data === null) {
+    throw new Error("Malformed JSON response",);
+  }
+
   return data.providers ?? [];
 }
 
@@ -167,15 +190,16 @@ export async function deleteSetupProvider(name: string,): Promise<void> {
 
 /**
  * GET /api/v1/setup/state - optional endpoint, may not exist yet.
- * @returns The checks, or null when the endpoint is absent or unreachable.
+ * @returns The checks.
+ * @throws {Error} With the server's message when the endpoint is unreachable or rejects.
  */
-export async function fetchSetupChecks(): Promise<SetupCheck[] | null> {
-  try {
-    const res = await adminFetch("/api/v1/setup/state", { headers: { Accept: "application/json", }, },);
-    await assertOk(res,);
-    const data = await res.json() as { checks?: SetupCheck[] };
-    return data.checks ?? [];
-  } catch {
-    return null;
+export async function fetchSetupChecks(): Promise<SetupCheck[]> {
+  const res = await adminFetch("/api/v1/setup/state", { headers: { Accept: "application/json", }, },);
+  await assertOk(res,);
+  const data = await safeResponseJson(res,) as { checks?: SetupCheck[] };
+  if (data === null) {
+    throw new Error("Malformed JSON response",);
   }
+
+  return data.checks ?? [];
 }

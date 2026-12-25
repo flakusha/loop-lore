@@ -19,14 +19,21 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
 import { recordRegexCall, } from "../regex/telemetry";
-import { jsonResponse, } from "../routes/http-utils";
+import { HttpStatus, jsonResponse, } from "../routes/http-utils";
 import { commandActiveChat, fetchChatAndRole, insertCommandSystemMessage, } from "../routes/messages/command-context";
 import { jsonParseOr, toErrorMessage, } from "../utils";
 import type { CommandContext, CommandResult, } from "./commands/registry";
 import { getCommand, getCommandRequirement, satisfiesRole, } from "./commands/registry";
-import { detectGmTool, GM_TOOL_NAMES, gmToolKeywordGate, isGmToolKeywordGateEnabled, } from "./gm-tool-detection";
+import {
+  buildGmToolTrace,
+  detectGmTool,
+  GM_TOOL_NAMES,
+  gmToolKeywordGate,
+  isGmToolKeywordGateEnabled,
+} from "./gm-tool-detection";
 import type { GmToolDetection, GmToolName, } from "./gm-tool-detection";
-import { runGuardedToolCall, } from "./guard/pipeline";
+import { type GuardBudget, type GuardOutcome, runGuardedToolCall, } from "./guard/pipeline";
+import { emitAssistantTrace, isAssistantTraceEnabled, } from "./workflow-routing";
 
 /** Confidence threshold for executing a detected tool request. */
 const CONFIDENCE_THRESHOLD = 0.7;
@@ -66,6 +73,8 @@ export interface GmToolRequestOptions {
   content: string;
   /** Detector seam (DI/test); defaults to the AUX-LLM detector. */
   detect?: (content: string,) => Promise<GmToolDetection | null>;
+  /** Test seam: replaces the per-session budget layer (default: process-wide). */
+  budget?: GuardBudget;
 }
 
 /** Result of a GM tool execution attempt. */
@@ -106,6 +115,32 @@ function paramsToArgs(params: Record<string, unknown>, paramOrder: string[],): s
 export function isGmModeChat(gmConfigJson: string | null,): boolean {
   const gmConfig = jsonParseOr<{ assistantRole?: string }>(gmConfigJson ?? "", {},);
   return gmConfig.assistantRole === "gm";
+}
+
+/**
+ * Turn a hard session-budget stop into the caller-visible response.
+ * @param command - the command the guard stopped
+ * @param outcome - the guard outcome carrying the budget verdict
+ * @returns the handled response, or null when the stop was not a hard budget stop
+ */
+function budgetStopOutcome(command: string, outcome: GuardOutcome,): GmToolOutcome | null {
+  const verdict = outcome.budgetExceeded;
+  if (verdict?.hard !== true) { return null; }
+  return {
+    handled: true,
+    response: jsonResponse({
+      command,
+      error: "budget_exceeded",
+      budgetExceeded: verdict,
+      systemMessage: outcome.result?.systemMessage ?? outcome.reason,
+    }, HttpStatus.TooManyRequests,),
+  };
+}
+
+/** Emit a GM tool trace fact when enabled; builds nothing otherwise (S2). */
+function traceGm(detection: GmToolDetection, opts: Parameters<typeof buildGmToolTrace>[1],): void {
+  if (!isAssistantTraceEnabled()) { return; }
+  emitAssistantTrace("gm-tool-execution", { ...buildGmToolTrace(detection, opts,), },);
 }
 
 /**
@@ -171,6 +206,7 @@ export async function executeGmToolRequest(opts: GmToolRequestOptions,): Promise
   }
 
   if (!detection || detection.name === "none" || detection.confidence < CONFIDENCE_THRESHOLD) {
+    if (detection) { traceGm(detection, { confirmation: "not-reached", outcome: "not-actionable", },); }
     logger.debug("GM tool detection not actionable", {
       name: detection?.name ?? null,
       confidence: detection?.confidence ?? null,
@@ -220,15 +256,25 @@ export async function executeGmToolRequest(opts: GmToolRequestOptions,): Promise
       ctx: cmdCtx,
       origin: "natural-language",
       content,
+      budget: opts.budget,
     }, database,);
 
     if (!outcome.allowed) {
+      traceGm(detection, {
+        command: mapping.command,
+        confirmation: "guard-denied",
+        outcome: outcome.budgetExceeded?.hard === true ? "budget-exceeded" : "guard-denied",
+      },);
+
       logger.warn("GM tool request denied by the capability guard", {
         command: mapping.command,
         reason: outcome.reason,
       },);
 
-      return noop;
+      // A hard session-budget stop is the parent turn's verdict, not a
+      // silent no-op: hand the structured budget_exceeded back so the
+      // caller surfaces it (the slash-command path already does).
+      return budgetStopOutcome(mapping.command, outcome,) ?? noop;
     }
 
     result = outcome.result ?? { handled: true, systemMessage: `\`/${mapping.command}\` produced no result.`, };
@@ -250,6 +296,7 @@ export async function executeGmToolRequest(opts: GmToolRequestOptions,): Promise
   }
 
   await insertCommandSystemMessage(database, config, chatId, actorId, result.systemMessage,);
+  traceGm(detection, { command: mapping.command, confirmation: "guard-approved", outcome: "executed", },);
   logger.info("GM tool request executed", { tool: toolName, command: mapping.command, },);
   return {
     handled: true,

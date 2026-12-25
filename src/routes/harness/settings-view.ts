@@ -18,9 +18,17 @@ import {
   getHarnessAdminFileConfig,
   getHarnessAdminSettings,
   type HarnessProfileSettingsView,
+  type HarnessUseSettingsView,
 } from "../../integrations/harness/admin-settings";
 import { probeHarnessCommand, } from "../../integrations/harness/availability";
-import { HARNESS_PROVIDER_TOS, providerTosInfo, } from "../../integrations/harness/provider-tos";
+import {
+  HARNESS_PROVIDER_TOS,
+  providerTosDataUse,
+  type ProviderTosDataUseView,
+  providerTosInfo,
+  providerTosRestriction,
+  TOS_MATRIX_VERSION,
+} from "../../integrations/harness/provider-tos";
 import { getRepoAccessSettings, } from "../../integrations/harness/repo-access";
 
 /**
@@ -33,19 +41,37 @@ import { getRepoAccessSettings, } from "../../integrations/harness/repo-access";
 function decorateProfile(p: HarnessProfileSettingsView,): {
   name: string;
   flavor: string;
+  authMode?: string;
+  transport: "acp";
   usageClasses: string[];
   subscriptionBacked: boolean;
+  restriction: string;
+  tosMatrixVersion: number;
   noteKey: string;
   tosGrayzoneAcknowledged: boolean;
+  nonprogrammingTosAcknowledged: boolean;
+  tosUses: HarnessUseSettingsView[];
+  dataUse: ProviderTosDataUseView;
+  enabled: boolean;
+  fileCommandRequired: boolean;
 } {
   const tos = providerTosInfo(p.flavor,);
   return {
     name: p.name,
     flavor: p.flavor,
+    ...(p.authMode !== undefined ? { authMode: p.authMode, } : {}),
+    transport: p.transport,
     usageClasses: [...tos.usageClasses,],
     subscriptionBacked: tos.subscriptionBacked,
+    restriction: providerTosRestriction(p.flavor, p.authMode,),
+    tosMatrixVersion: TOS_MATRIX_VERSION,
     noteKey: tos.noteKey,
     tosGrayzoneAcknowledged: p.tosGrayzoneAcknowledged,
+    nonprogrammingTosAcknowledged: p.nonprogrammingTosAcknowledged,
+    tosUses: [...p.tosUses,],
+    dataUse: providerTosDataUse(p.flavor, p.authMode,),
+    enabled: p.enabled,
+    fileCommandRequired: p.fileCommandRequired,
   };
 }
 

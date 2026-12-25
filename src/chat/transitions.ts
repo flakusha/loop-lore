@@ -191,10 +191,16 @@ export async function promoteMessagesToMemories(
   const messageIds = selectMessagesForPromotion(messages, maxTokens, promotionThreshold,);
   if (messageIds.length === 0) { return []; }
 
+  // One lookup per promoted id; first match wins for duplicate message ids.
+  const byId = new Map<string, MessageRef>();
+  for (const msg of messages) {
+    if (!byId.has(msg.messageId,)) { byId.set(msg.messageId, msg,); }
+  }
+
   const promotedIds: string[] = [];
 
   for (const msgId of messageIds) {
-    const msg = messages.find((m,) => m.messageId === msgId);
+    const msg = byId.get(msgId,);
     if (!msg) { continue; }
 
     // Detect scope from message content
@@ -209,8 +215,14 @@ export async function promoteMessagesToMemories(
       keywords: [],
     },];
 
-    // Store with scope metadata
-    const stored = await storeMemoriesWithScope(db, actorId, chatId, extracted, scope,);
+    // Store with scope metadata. The promoted row keeps its source message
+    // and is marked as a compaction-like origin (context pruning / scene
+    // transition cut), not a live extraction.
+    const stored = await storeMemoriesWithScope(db, actorId, chatId, extracted, scope, {
+      sourceMessageIds: [msgId,],
+      extractionKind: "compaction",
+    },);
+
     promotedIds.push(...stored,);
   }
 

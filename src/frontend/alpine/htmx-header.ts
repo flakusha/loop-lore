@@ -17,6 +17,7 @@ export function normalizeHeaderSlot() {
   if (remaining.length <= 1) {
     const h = remaining[0];
     if (h && appRoot.contains(h,)) {
+      keepAlpineScope(h,);
       appRoot.parentElement?.insertBefore(h, appRoot,);
     }
 
@@ -29,6 +30,7 @@ export function normalizeHeaderSlot() {
   }
 
   if (newest && appRoot.contains(newest,)) {
+    keepAlpineScope(newest,);
     appRoot.parentElement?.insertBefore(newest, appRoot,);
   }
 }
@@ -56,4 +58,19 @@ function selectNewestSlot(slots: HTMLElement[], appRoot: HTMLElement,): HTMLElem
   }
 
   return newest;
+}
+
+/**
+ * Alpine resolves expressions by walking parentNode for `_x_dataStack`; moving
+ * the header out of #app-root drops that chain and view-scope expressions such
+ * as `unreadCount()` throw ReferenceError. Pin the stack on the header itself,
+ * the same transfer @alpinejs/morph uses.
+ */
+function keepAlpineScope(h: HTMLElement,): void {
+  type Scoped = HTMLElement & { _x_dataStack?: unknown[] };
+  const header = h as Scoped;
+  if (header._x_dataStack) { return; }
+  let node = header.parentElement as Scoped | null;
+  while (node && !node._x_dataStack) { node = node.parentElement as Scoped | null; }
+  if (node?._x_dataStack) { header._x_dataStack = node._x_dataStack; }
 }

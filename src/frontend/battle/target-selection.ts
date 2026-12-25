@@ -5,6 +5,8 @@
  * Battle panel — target selection UI.
  */
 
+import type { BattleView, } from "./commands.js";
+
 export interface TargetOption {
   id: string;
   name: string;
@@ -44,4 +46,20 @@ export function renderTargetSelector(
   }
 
   return list;
+}
+
+/**
+ * Roster mapped to single-target picker options: every combatant is an
+ * option, defeated ones visibly disabled, the acting combatant named as the
+ * self-target. The engine has no multi-target verbs, so no area option exists.
+ * @param battle - The battle whose roster supplies the options
+ * @returns Picker options in roster order
+ */
+export function battleTargetOptions(battle: BattleView,): TargetOption[] {
+  const acting = battle.combatants[battle.turnIndex] ?? null;
+  return Array.from(battle.combatants, (c,) => ({
+    id: c.id,
+    name: c.id === acting?.id ? `${c.name} (acting)` : c.name,
+    disabled: c.hp <= 0,
+  }),);
 }

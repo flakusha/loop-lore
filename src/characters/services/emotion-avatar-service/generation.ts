@@ -41,6 +41,8 @@ export interface GenerateEmotionAvatarOpts {
   emotion: EmotionType;
   sdConfig: ImageProviderConfig;
   uploadDir: string;
+  /** Opt-in perceptual hash for the persisted variant (config `assets.perceptualHash`). */
+  perceptualHash?: boolean;
   promptPrefix?: string;
   negativePrompt?: string;
   baseAvatarId?: string;
@@ -206,6 +208,7 @@ export async function runBatchGeneration(
         emotion: result.emotion,
         sdConfig,
         uploadDir,
+        perceptualHash: config.assets.perceptualHash,
         promptPrefix: opts.promptPrefix,
         negativePrompt: opts.negativePrompt,
         baseAvatarId: opts.baseAvatarId,

@@ -2,7 +2,12 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { describe, expect, test, } from "bun:test";
-import { checkUnreleasedSubheadings, } from "./check-changelog.js";
+import {
+  checkUnreleasedDuplicateBullets,
+  checkUnreleasedSubheadings,
+  compareVersions,
+  parseSections,
+} from "./check-changelog.js";
 
 /**
  * CLI contract for scripts/check-changelog.ts.
@@ -100,5 +105,150 @@ describe("check-changelog CLI", () => {
       "- three",
     ].join("\n",);
     expect(checkUnreleasedSubheadings(fixture.split("\n",),),).toEqual([],);
+  });
+});
+
+describe("release-candidate versions", () => {
+  test("rc sections parse with base + suffix intact", () => {
+    const { sections, errors, } = parseSections(
+      ["## [0.1.0-rc.1] - 2026-11-22", "", "- staged",].join("\n",).split("\n",),
+    );
+    expect(errors,).toEqual([],);
+    expect(sections,).toHaveLength(1,);
+    expect(sections[0]!.version,).toBe("0.1.0-rc.1",);
+  });
+
+  test("stable sorts above its own candidates, candidates by N", () => {
+    expect(compareVersions("0.1.0", "0.1.0-rc.1",),).toBeGreaterThan(0,);
+    expect(compareVersions("0.1.0-rc.1", "0.1.0",),).toBeLessThan(0,);
+    expect(compareVersions("0.1.0-rc.2", "0.1.0-rc.1",),).toBeGreaterThan(0,);
+    expect(compareVersions("0.1.0-rc.1", "0.1.0-rc.1",),).toBe(0,);
+    expect(compareVersions("0.2.0-rc.1", "0.1.0",),).toBeGreaterThan(0,);
+  });
+
+  test("stable and rc sections both parse side by side", () => {
+    const { errors, } = parseSections(
+      ["## [0.1.0] - 2026-11-23", "", "## [0.1.0-rc.1] - 2026-11-22", "",].join("\n",).split("\n",),
+    );
+    expect(errors,).toEqual([],);
+  });
+});
+
+describe("duplicate bullets", () => {
+  test("duplicate bullet in one block is rejected and names both lines", () => {
+    // Merge artifact: the same bullet pasted twice under one block.
+    const bulletA = "- **RSI agent API: scoped token auth** — admins mint per-scope bearer tokens.";
+    const bulletB = bulletA;
+    const fixture = [
+      "# Changelog",
+      "",
+      "## [Unreleased]",
+      "",
+      "### Added",
+      "",
+      bulletA,
+      bulletB,
+      "",
+      "### Fixed",
+      "",
+      "- three",
+    ].join("\n",);
+    const errors = checkUnreleasedDuplicateBullets(fixture.split("\n",),);
+    expect(errors,).toHaveLength(1,);
+    expect(errors[0],).toContain("duplicate bullet in [Unreleased] ### Added",);
+    expect(errors[0],).toContain("lines 7 and 8",);
+    expect(errors[0],).toContain("RSI agent API: scoped token auth",);
+  });
+
+  test("the same text in two different version sections passes", () => {
+    const bullet = "- **RSI agent API: scoped token auth** — admins mint per-scope bearer tokens.";
+    const fixture = [
+      "# Changelog",
+      "",
+      "## [Unreleased]",
+      "",
+      "### Added",
+      "",
+      bullet,
+      "",
+      "## [0.1.0] - 2026-11-09",
+      "",
+      "### Added",
+      "",
+      bullet,
+    ].join("\n",);
+    expect(checkUnreleasedDuplicateBullets(fixture.split("\n",),),).toEqual([],);
+  });
+
+  test("the same text under different blocks passes", () => {
+    const bullet = "- shared wording — one line of release notes.";
+    const fixture = [
+      "# Changelog",
+      "",
+      "## [Unreleased]",
+      "",
+      "### Added",
+      "",
+      bullet,
+      "",
+      "### Fixed",
+      "",
+      bullet,
+    ].join("\n",);
+    expect(checkUnreleasedDuplicateBullets(fixture.split("\n",),),).toEqual([],);
+  });
+
+  test("the subheading check still passes on a clean fixture", () => {
+    const fixture = [
+      "# Changelog",
+      "",
+      "## [Unreleased]",
+      "",
+      "### Changed",
+      "",
+      "- two",
+      "",
+      "### Fixed",
+      "",
+      "- three",
+    ].join("\n",);
+    expect(checkUnreleasedSubheadings(fixture.split("\n",),),).toEqual([],);
+    expect(checkUnreleasedDuplicateBullets(fixture.split("\n",),),).toEqual([],);
+  });
+});
+
+describe("duplicate bullet edge cases", () => {
+  test("a nested bullet is not a sibling of its parent bullet", () => {
+    const fixture = [
+      "# Changelog",
+      "",
+      "## [Unreleased]",
+      "",
+      "### Added",
+      "",
+      "- **Top level bullet** — same wording.",
+      "  - **Top level bullet** — same wording.",
+    ].join("\n",);
+    expect(checkUnreleasedDuplicateBullets(fixture.split("\n",),),).toEqual([],);
+  });
+
+  test("bullet-looking lines inside a code fence are sample content", () => {
+    const sampleA = "- key: value";
+    const sampleB = sampleA;
+    const fixture = [
+      "# Changelog",
+      "",
+      "## [Unreleased]",
+      "",
+      "### Added",
+      "",
+      "- **Config example** — the config:",
+      "",
+      "```yaml",
+      sampleA,
+      sampleB,
+      "```",
+    ].join("\n",);
+    expect(checkUnreleasedDuplicateBullets(fixture.split("\n",),),).toEqual([],);
   });
 });

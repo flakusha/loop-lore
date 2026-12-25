@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { archiveChat, hardDeleteChat, unarchiveChat, } from "../../chat/service";
-import { ChatIdParams, } from "../../validation/schemas";
+import { ChatIdParams, ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import {
   HttpStatus,
   jsonError,
@@ -30,10 +30,10 @@ export function archiveRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "chats-archive", },)
       .post(
         `${prefix}/chats/:id/archive`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const id = (ctx.params as { id: string }).id;
 
           const result = await archiveChat(database, id, userId, userRole,);
@@ -47,14 +47,17 @@ export function archiveRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse({ ok: true, chatId: result.chatId, },);
         },
-        { params: ChatIdParams, },
+        {
+          params: ChatIdParams,
+          response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+        },
       )
       .post(
         `${prefix}/chats/:id/unarchive`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const id = (ctx.params as { id: string }).id;
 
           const result = await unarchiveChat(database, id, userId, userRole,);
@@ -68,14 +71,17 @@ export function archiveRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse({ ok: true, chatId: result.chatId, },);
         },
-        { params: ChatIdParams, },
+        {
+          params: ChatIdParams,
+          response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+        },
       )
       .delete(
         `${prefix}/chats/:id/purge`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const id = (ctx.params as { id: string }).id;
 
           const result = await hardDeleteChat(database, id, userId, userRole,);
@@ -89,7 +95,10 @@ export function archiveRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonNoContent();
         },
-        { params: ChatIdParams, },
+        {
+          params: ChatIdParams,
+          response: { 204: t.Void(), 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+        },
       )
   );
 }

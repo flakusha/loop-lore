@@ -36,8 +36,8 @@ export const ChatCreateBody = t.Object({
   // pins type/mode/purpose to the canonical triple from VARIANT_DEFAULTS.
   // Free-form `purpose` is supported for legacy/advanced callers; combined
   // with a `variant` it must agree with the table.
-  purpose: t.Optional(t.String({ minLength: 1, },),),
-  variant: t.Optional(t.String({ minLength: 1, },),),
+  purpose: t.Optional(t.String({ minLength: 1, maxLength: 128, },),),
+  variant: t.Optional(t.String({ minLength: 1, maxLength: 128, },),),
   maxTurns: t.Optional(t.Nullable(t.Number(),),),
   autoAdvance: t.Optional(t.Nullable(t.Number(),),),
   talkativity: t.Optional(t.Nullable(t.Numeric({ minimum: 1, maximum: 10, },),),),
@@ -46,22 +46,37 @@ export const ChatCreateBody = t.Object({
     t.Null(),
   ],),),
   turnStrategy: t.Optional(TurnStrategySchema,),
-  participantIds: t.Optional(t.Array(t.String(),),),
+  participantIds: t.Optional(t.Array(t.String({ maxLength: 255, },),),),
+  /** Zero-based alternate-greeting index; absent means the primary welcome message. */
+  greetingIndex: t.Optional(t.Number({ minimum: 0, },),),
   worldId: OptionalId,
   currentLocationId: OptionalId,
   gmConfig: t.Optional(GmConfigSchema,),
   renderingOverride: t.Optional(NullableChatRenderingOverrideSchema,),
   visibility: t.Optional(ChatVisibilitySchema,),
-  /** Encryption tier for message content at rest. Defaults to "none" on the server. */
+  /** Encryption tier for message content at rest. Defaults to `standard` on the server (needs SERVER_ENCRYPTION_KEY). */
   encryptionLevel: t.Optional(EncryptionLevelSchema,),
-  templateId: t.Optional(t.String({ minLength: 1, },),),
+  templateId: t.Optional(t.String({ minLength: 1, maxLength: 128, },),),
   // Memory carry: seed the new chat with the participant character's
   // memories (full = all, selective = only memoryCarryIds, fresh = none).
   memoryCarry: t.Optional(MemoryCarrySchema,),
-  memoryCarryIds: t.Optional(t.Array(t.String(),),),
+  memoryCarryIds: t.Optional(t.Array(t.String({ maxLength: 255, },),),),
 },);
 
+// Quick-reply buttons: `label` is the button text (Name envelope) and
+// `command` is the message sent on click (the customInstructions envelope);
+// 200 is the array cap the batch/tag bodies use.
+const MAX_QUICK_REPLIES = 200;
+const MAX_QUICK_REPLY_LABEL = 255;
+const MAX_QUICK_REPLY_COMMAND = 5000;
+// Autonomy overrides are a small keyed record (the settings record envelope).
+const MAX_AUTONOMY_PROPERTIES = 256;
+
 export const ChatUpdateBody = t.Object({
+  authorNote: t.Optional(t.Union([
+    t.String({ maxLength: 5000, },),
+    t.Null(),
+  ],),),
   name: t.Optional(Name,),
   mode: t.Optional(ChatModeSchema,),
   turnStrategy: t.Optional(TurnStrategySchema,),
@@ -70,18 +85,28 @@ export const ChatUpdateBody = t.Object({
   isPaused: t.Optional(t.Boolean(),),
   freezePanel: t.Optional(t.Boolean(),),
   gmConfig: t.Optional(GmConfigSchema,),
+  // Response streaming for this chat (null = server default).
+  streaming: t.Optional(t.Union([t.Boolean(), t.Null(),],),),
   renderingOverride: t.Optional(NullableChatRenderingOverrideSchema,),
   thinkingVisibility: t.Optional(ThinkingVisibilitySchema,),
   promptOverride: t.Optional(t.Union([
     t.String({ maxLength: 20_000, },),
     t.Null(),
   ],),),
+  // Per-chat LLM prompt template binding; null clears it (FEAT-065-LLM).
+  promptTemplateId: t.Optional(t.Union([
+    t.String({ minLength: 1, maxLength: 128, },),
+    t.Null(),
+  ],),),
   quickReplies: t.Optional(t.Union([
-    t.Array(t.Object({
-      label: t.String(),
-      command: t.String(),
-      trigger: t.Optional(QuickReplyTriggerSchema,),
-    },),),
+    t.Array(
+      t.Object({
+        label: t.String({ maxLength: MAX_QUICK_REPLY_LABEL, },),
+        command: t.String({ maxLength: MAX_QUICK_REPLY_COMMAND, },),
+        trigger: t.Optional(QuickReplyTriggerSchema,),
+      },),
+      { maxItems: MAX_QUICK_REPLIES, },
+    ),
     t.Null(),
   ],),),
   outputStylePreset: t.Optional(OutputStylePresetSchema,),
@@ -90,7 +115,16 @@ export const ChatUpdateBody = t.Object({
     t.Null(),
   ],),),
   // Chat-level autonomy pacing override (TASK-autonomy-config-surface).
-  autonomyConfig: t.Optional(t.Record(t.String(), t.Unknown(),),),
+  autonomyConfig: t.Optional(
+    t.Record(t.String(), t.Unknown(), { maxProperties: MAX_AUTONOMY_PROPERTIES, },),
+  ),
+  // Per-chat provider/model pin; null/empty field clears that pin half.
+  chatPin: t.Optional(
+    t.Object({
+      provider: t.Optional(t.Union([t.String({ maxLength: 128, },), t.Null(),],),),
+      model: t.Optional(t.Union([t.String({ maxLength: 256, },), t.Null(),],),),
+    },),
+  ),
 },);
 
 /**
@@ -100,42 +134,42 @@ export const ChatUpdateBody = t.Object({
  * presentation/VN sub-keys of `gmConfig` stay mutable.
  */
 export const ChatSetupTemplateSchema = t.Object({
-  id: t.String({ minLength: 1, },),
-  slug: t.String({ minLength: 1, },),
-  name: t.String({ minLength: 1, },),
-  description: t.Optional(t.String(),),
+  id: t.String({ minLength: 1, maxLength: 255, },),
+  slug: t.String({ minLength: 1, maxLength: 128, },),
+  name: Name,
+  description: t.Optional(t.String({ maxLength: 5000, },),),
   mode: t.Optional(ChatModeSchema,),
   turnStrategy: t.Optional(TurnStrategySchema,),
   worldId: OptionalId,
   gmConfig: t.Optional(GmConfigSchema,),
   renderingOverride: t.Optional(NullableChatRenderingOverrideSchema,),
-  features: t.Optional(t.Array(t.String(),),),
+  features: t.Optional(t.Array(t.String({ maxLength: 256, },),),),
   visibility: t.Optional(ChatVisibilitySchema,),
 },);
 
 /** Body for creating a chat setup template (admin). */
 export const ChatSetupTemplateCreateBody = t.Object({
-  slug: t.String({ minLength: 1, },),
-  name: t.String({ minLength: 1, },),
-  description: t.Optional(t.String(),),
+  slug: t.String({ minLength: 1, maxLength: 128, },),
+  name: Name,
+  description: t.Optional(t.String({ maxLength: 5000, },),),
   mode: t.Optional(ChatModeSchema,),
   turnStrategy: t.Optional(TurnStrategySchema,),
   worldId: OptionalId,
   gmConfig: t.Optional(GmConfigSchema,),
   renderingOverride: t.Optional(NullableChatRenderingOverrideSchema,),
-  features: t.Optional(t.Array(t.String(),),),
+  features: t.Optional(t.Array(t.String({ maxLength: 256, },),),),
   visibility: t.Optional(ChatVisibilitySchema,),
 },);
 /** Body for updating a chat setup template (admin). */
 export const ChatSetupTemplateUpdateBody = t.Object({
-  name: t.Optional(t.String({ minLength: 1, },),),
-  description: t.Optional(t.String(),),
+  name: t.Optional(Name,),
+  description: t.Optional(t.String({ maxLength: 5000, },),),
   mode: t.Optional(ChatModeSchema,),
   turnStrategy: t.Optional(TurnStrategySchema,),
   worldId: OptionalId,
   gmConfig: t.Optional(GmConfigSchema,),
   renderingOverride: t.Optional(NullableChatRenderingOverrideSchema,),
-  features: t.Optional(t.Array(t.String(),),),
+  features: t.Optional(t.Array(t.String({ maxLength: 256, },),),),
   visibility: t.Optional(ChatVisibilitySchema,),
 },);
 
@@ -157,7 +191,7 @@ export const ChatMigrateCarrySchema = t.Object({
 
 /** Body for `POST /api/chats/:id/migrate` — fork to a new chat bound to a new template. */
 export const ChatMigrateBody = t.Object({
-  templateId: t.String({ minLength: 1, },),
+  templateId: t.String({ minLength: 1, maxLength: 128, },),
   carry: t.Optional(ChatMigrateCarrySchema,),
   name: t.Optional(Name,),
 },);
@@ -165,6 +199,15 @@ export const ChatMigrateBody = t.Object({
 export const ChatIdParams = t.Object({
   id: Id,
 },);
+
+/** Query for `GET /api/v1/chats/:id/prompt-sections` — optional preview overrides. */
+export const PromptSectionsQuery = t.Object({
+  actorId: t.Optional(Id,),
+  provider: t.Optional(t.String({ minLength: 1, maxLength: 128, },),),
+  modelId: t.Optional(t.String({ minLength: 1, maxLength: 256, },),),
+  /** Optional explicit story task action override (default derives from current location). */
+  action: t.Optional(t.String({ minLength: 1, maxLength: 500, },),),
+});
 
 /**
  * Body for `PUT /api/chats/:id/classifier-tags` — replace the chat's active
@@ -177,7 +220,7 @@ export const ClassifierTagsUpdateBody = t.Object({
 
 export const ChatRenameBody = t.Object({
   name: Name,
-  name_source: t.Optional(t.String(),),
+  name_source: t.Optional(t.String({ maxLength: 128, },),),
 },);
 
 /** Turn-skip event body (TASK-turn-skip-event-and-persistence). */
@@ -189,7 +232,7 @@ export const TurnSkipBody = t.Object({
 },);
 
 export const ChatAutoTranslateBody = t.Object({
-  targetLang: t.Optional(t.String(),),
+  targetLang: t.Optional(t.String({ maxLength: 64, },),),
 },);
 
 /**
@@ -200,6 +243,25 @@ export const ChatAutoTranslateBody = t.Object({
 export const GmGuidanceUpdateBody = t.Object({
   storyMode: t.Optional(t.Boolean(),),
   gmGuidance: t.Optional(GmGuidanceSchema,),
+  pov: t.Optional(
+    t.Nullable(
+      t.Union([
+        t.Literal("first",),
+        t.Literal("third",),
+        t.Literal("second",),
+        t.Literal("narrator",),
+      ],),
+    ),
+  ),
+  verbosity: t.Optional(
+    t.Nullable(
+      t.Union([
+        t.Literal("terse",),
+        t.Literal("balanced",),
+        t.Literal("lush",),
+      ],),
+    ),
+  ),
 },);
 
 export const ChatParticipantParams = t.Object({
@@ -223,14 +285,25 @@ export const ChatPersonaUpdateBody = t.Object({
 
 export const ChatImpersonateBody = t.Object({
   impersonateActorId: NullableId,
+  /**
+   * Assistant leg only: the AI participant that plays the character on its
+   * own row. Absent or `null` keeps the user leg.
+   */
+  assistantActorId: t.Optional(NullableId),
 },);
 
 export const ChatMarkReadBody = t.Object({
-  messageId: t.String({ minLength: 1, },),
+  messageId: t.String({ minLength: 1, maxLength: 255, },),
 },);
 
+/**
+ * Body for the chat batch routes (`POST /api/chats/batch/{archive,delete,export}`):
+ * the selected chat ids. Chats are UUID-keyed (`Id`) and the array is capped at
+ * the same 200-item envelope as the asset batch bodies, so one request cannot
+ * archive/delete/export an unbounded set.
+ */
 export const BatchIdsBody = t.Object({
-  ids: t.Array(t.String(), { minItems: 1, },),
+  ids: t.Array(Id, { minItems: 1, maxItems: 200, },),
 },);
 
 // ── Chat owners (epic-chat-multi-ownership) ────────────────

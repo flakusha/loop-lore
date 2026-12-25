@@ -19,14 +19,16 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
-import { createLogger, } from "../logger";
+import { createLogger, getLogger, setGlobalLogger, } from "../logger";
+import { createMemoryProviders, } from "../search/providers/memories";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { insertActors, } from "../test-utils/insert-helpers";
+import { insertActorMemories, insertActors, } from "../test-utils/insert-helpers";
 import {
   deleteEmbedding,
   embedText,
   getStoredVectors,
   rankBySimilarity,
+  SEMANTIC_RECALL_CAP,
   type SemanticMatch,
   semanticRecall,
   storeEmbedding,
@@ -63,13 +65,22 @@ let nextOpenAIEmbedding: number[] | null = null;
 /** Last JSON body received by the fake /v1/embeddings endpoint. */
 let lastOpenAIBody: { model?: string; input?: string } | undefined;
 
+/** Authorization header received by the fake /v1/embeddings endpoint. */
+let lastOpenAIAuth: string | null | undefined;
+
 /** Rerank response served next at /rerank (null → 500 error). */
-let nextRerank: { results: { index: number; relevance_score: number }[] } | null = null;
+let nextRerank:
+  | { results: { index: number; score?: unknown; relevance_score?: unknown }[] }
+  | null = null;
+
+/** When set, the fake /api/embed endpoint holds its response until it resolves. */
+let embedGate: Promise<void> | undefined;
 
 /** Clear both captured-request bodies (helper keeps tsgo from narrowing the vars). */
 function resetEmbedBodies(): void {
   lastEmbedBody = undefined;
   lastOpenAIBody = undefined;
+  lastOpenAIAuth = undefined;
 }
 
 /** Last JSON body received by the fake /rerank endpoint. */
@@ -89,6 +100,7 @@ const server = Bun.serve({
     const pathname = new URL(req.url,).pathname;
     if (pathname === "/api/embed") {
       lastEmbedBody = await req.json() as { model?: string; input?: string[] };
+      if (embedGate) { await embedGate; }
       if (nextEmbeddings === null) {
         return Response.json({ error: "embedding model not loaded", }, { status: 500, },);
       }
@@ -101,6 +113,7 @@ const server = Bun.serve({
     }
 
     if (pathname === "/v1/embeddings") {
+      lastOpenAIAuth = req.headers.get("authorization",);
       lastOpenAIBody = await req.json() as { model?: string; input?: string };
       if (nextOpenAIEmbedding === null) {
         return Response.json({ error: "no model loaded", }, { status: 500, },);
@@ -132,6 +145,9 @@ const ORIGINAL_ENV: Record<string, string | undefined> = {
   OLLAMA_EMBED_MODEL: process.env.OLLAMA_EMBED_MODEL,
   RERANK_BASE_URL: process.env.RERANK_BASE_URL,
   RERANK_MODEL: process.env.RERANK_MODEL,
+  E2E_EMBEDDINGS_KEY: process.env.E2E_EMBEDDINGS_KEY,
+  LEMONADE_API_KEY: process.env.LEMONADE_API_KEY,
+  BYOK_E2E_API_KEY: process.env.BYOK_E2E_API_KEY,
 };
 
 beforeAll(() => {
@@ -204,6 +220,56 @@ describe("embedText", () => {
     expect(lastEmbedBody,).toBeUndefined(); // ollama route not touched
   });
 
+  test("LEMONADE_API_KEY authorises the loopback openai embeddings transport", async () => {
+    process.env.EMBEDDINGS_API = "openai";
+    process.env.LEMONADE_API_KEY = "lm-fake-key";
+    delete process.env.E2E_EMBEDDINGS_KEY;
+    nextOpenAIEmbedding = [3, 4,];
+    resetEmbedBodies();
+
+    await embedText("lemonade me",);
+
+    expect(lastOpenAIAuth,).toBe("Bearer lm-fake-key",);
+  });
+
+  test("no Authorization header reaches loopback embeddings when no key is set", async () => {
+    process.env.EMBEDDINGS_API = "openai";
+    delete process.env.E2E_EMBEDDINGS_KEY;
+    delete process.env.LEMONADE_API_KEY;
+    delete process.env.BYOK_E2E_API_KEY;
+    nextOpenAIEmbedding = [3, 4,];
+    resetEmbedBodies();
+
+    await embedText("anonymous me",);
+
+    expect(lastOpenAIAuth,).toBeNull();
+  });
+
+  test("E2E_EMBEDDINGS_KEY wins over LEMONADE_API_KEY", async () => {
+    process.env.EMBEDDINGS_API = "openai";
+    process.env.E2E_EMBEDDINGS_KEY = "explicit-key";
+    process.env.LEMONADE_API_KEY = "lm-fake-key";
+    nextOpenAIEmbedding = [3, 4,];
+    resetEmbedBodies();
+
+    await embedText("explicit me",);
+
+    expect(lastOpenAIAuth,).toBe("Bearer explicit-key",);
+  });
+
+  test("a user BYOK key is never sent to loopback embeddings", async () => {
+    process.env.EMBEDDINGS_API = "openai";
+    delete process.env.E2E_EMBEDDINGS_KEY;
+    delete process.env.LEMONADE_API_KEY;
+    process.env.BYOK_E2E_API_KEY = "byo-secret";
+    nextOpenAIEmbedding = [3, 4,];
+    resetEmbedBodies();
+
+    await embedText("byo me",);
+
+    expect(lastOpenAIAuth,).toBeNull();
+  });
+
   test("default transport stays on the ollama /api/embed route", async () => {
     delete process.env.EMBEDDINGS_API;
     nextEmbeddings = [[3, 4,],];
@@ -248,6 +314,7 @@ describe("rankBySimilarity", () => {
 
     expect(matches.map((m: SemanticMatch,) => m.memoryId),).toEqual(["a", "c", "b",],);
     expect(matches[0]?.score,).toBeCloseTo(1, 5,);
+    expect(matches[0]?.cosineScore,).toBeCloseTo(1, 5,);
     expect(matches[1]?.score,).toBeCloseTo(0.6, 5,);
     expect(matches[2]?.score,).toBeCloseTo(0, 5,);
   });
@@ -290,6 +357,130 @@ describe("rankBySimilarity", () => {
 
     expect(matches,).toHaveLength(2,);
     expect(matches[0]?.memoryId,).toBe("full",);
+  });
+});
+
+// ── Group ACL before ranking ────────────────────────────────────────────────
+
+describe("semanticRecall — group ACL before ranking", () => {
+  let db: Kysely<DB>;
+  let sqlite: { close(): void };
+
+  beforeEach(async () => {
+    createLogger({ level: "error", },);
+    const ctx = await createTestDb();
+    db = ctx.db;
+    sqlite = ctx.sqlite;
+  },);
+
+  afterEach(() => {
+    sqlite.close();
+  },);
+
+  test("drops a private memory before ranking so the viewer never recalls it", async () => {
+    const actorA = `acl-a-${crypto.randomUUID()}`;
+    const actorB = `acl-b-${crypto.randomUUID()}`;
+    await insertActors(db, "ACL A", { id: actorA, },);
+    await insertActors(db, "ACL B", { id: actorB, },);
+    const privateId = await insertActorMemories(db, actorA, "A private secret", {
+      privacy: "private",
+      scope: "character",
+    },);
+
+    const publicId = await insertActorMemories(db, actorA, "A public fact", {
+      privacy: "public",
+      scope: "character",
+    },);
+
+    await storeEmbedding(db, privateId, new Float32Array([0.6, 0.8,],), "m",);
+    await storeEmbedding(db, publicId, new Float32Array([0.6, 0.8,],), "m",);
+    nextEmbeddings = [[0.6, 0.8,],];
+
+    const acl = { viewerId: actorB, participantIds: [actorA, actorB,], };
+    const stored = await getStoredVectors(db, [privateId, publicId,], acl,);
+    // rankBySimilarity consumes only vectorMap entries: unauthorized rows never reach it.
+    expect(Array.from(stored.keys(),),).toEqual([publicId,],);
+
+    const matches = await semanticRecall(db, [privateId, publicId,], "strong query", 10, 0, acl,);
+    expect(matches.map((m,) => m.memoryId),).toEqual([publicId,],);
+    expect(matches.some((m,) => m.memoryId === privateId),).toBe(false,);
+  });
+
+  test("withholds a blocked shareability memory but still recalls public memories", async () => {
+    const actorA = `acl-blocked-a-${crypto.randomUUID()}`;
+    const actorB = `acl-blocked-b-${crypto.randomUUID()}`;
+    await insertActors(db, "ACL Blocked A", { id: actorA, },);
+    await insertActors(db, "ACL Blocked B", { id: actorB, },);
+    const withheldId = await insertActorMemories(db, actorA, "A withheld secret", {
+      privacy: "secret",
+      scope: "character",
+      shareability: JSON.stringify({ blockedActorIds: [actorB,], },),
+    },);
+
+    const publicId = await insertActorMemories(db, actorA, "A public fact", {
+      privacy: "public",
+      scope: "character",
+    },);
+
+    await storeEmbedding(db, withheldId, new Float32Array([1, 0,],), "m",);
+    await storeEmbedding(db, publicId, new Float32Array([1, 0,],), "m",);
+    nextEmbeddings = [[1, 0,],];
+
+    const acl = { viewerId: actorB, participantIds: [actorA, actorB,], };
+    const stored = await getStoredVectors(db, [withheldId, publicId,], acl,);
+    expect(stored.has(withheldId,),).toBe(false,);
+    expect(stored.has(publicId,),).toBe(true,);
+
+    const matches = await semanticRecall(db, [withheldId, publicId,], "withheld query", 10, 0, acl,);
+    expect(matches.map((m,) => m.memoryId),).toEqual([publicId,],);
+  });
+
+  test("truncation warnings count post-ACL candidates", async () => {
+    const actorA = `acl-cap-a-${crypto.randomUUID()}`;
+    const actorB = `acl-cap-b-${crypto.randomUUID()}`;
+    await insertActors(db, "ACL Cap A", { id: actorA, },);
+    await insertActors(db, "ACL Cap B", { id: actorB, },);
+    const candidateIds: string[] = [];
+    for (let i = 0; i < SEMANTIC_RECALL_CAP + 2; i++) {
+      const id = await insertActorMemories(db, actorA, `hidden ${i}`, {
+        privacy: "private",
+        scope: "character",
+      },);
+
+      await storeEmbedding(db, id, new Float32Array([1, 0,],), "m",);
+      candidateIds.push(id,);
+    }
+
+    const publicId = await insertActorMemories(db, actorA, "visible fact", {
+      privacy: "public",
+      scope: "character",
+    },);
+
+    await storeEmbedding(db, publicId, new Float32Array([1, 0,],), "m",);
+    candidateIds.push(publicId,);
+
+    const entries: Array<{ message: string | Record<string, unknown> }> = [];
+    const prevRoot = getLogger();
+    const root = createLogger({ level: "warn", console: false, },);
+    root.addTransport({
+      name: "acl-probe",
+      async write(entry,) {
+        entries.push(entry,);
+      },
+      async flush() {},
+    },);
+
+    setGlobalLogger(root,);
+    try {
+      nextEmbeddings = [[1, 0,],];
+      const acl = { viewerId: actorB, participantIds: [actorA, actorB,], };
+      const matches = await semanticRecall(db, candidateIds, "many hidden", 100, 0, acl,);
+      await root.flush();
+      expect(matches.map((m,) => m.memoryId),).toEqual([publicId,],);
+      expect(entries,).toHaveLength(0,);
+    } finally {
+      setGlobalLogger(prevRoot,);
+    }
   });
 });
 
@@ -455,6 +646,164 @@ describe("semanticRecall", () => {
     expect(matches[0]?.memoryId,).toBe("recall-a",);
   });
 
+  test("large candidate sets are capped at SEMANTIC_RECALL_CAP", async () => {
+    const ids = Array.from({ length: SEMANTIC_RECALL_CAP + 6, }, (_, i,) => `cap-large-${i}`,);
+    await seedEmbeddingParents(db, ids,);
+    for (const id of ids) {
+      await storeEmbedding(db, id, new Float32Array([1, 0,],), "m",);
+    }
+
+    const vectors = await getStoredVectors(db, ids,);
+    expect(vectors.size,).toBe(SEMANTIC_RECALL_CAP,);
+    nextEmbeddings = [[1, 0,],];
+    const matches = await semanticRecall(db, ids, "cap large", ids.length, 0,);
+    expect(matches,).toHaveLength(SEMANTIC_RECALL_CAP,);
+  });
+
+  test("small candidate sets below the cap are unchanged", async () => {
+    const ids = ["cap-small-0", "cap-small-1", "cap-small-2",];
+    await seedEmbeddingParents(db, ids,);
+    for (const id of ids) {
+      await storeEmbedding(db, id, new Float32Array([1, 0,],), "m",);
+    }
+
+    const vectors = await getStoredVectors(db, ids,);
+    expect(vectors.size,).toBe(ids.length,);
+    nextEmbeddings = [[1, 0,],];
+    const matches = await semanticRecall(db, ids, "cap small", ids.length, 0,);
+    expect(matches.map((m,) => m.memoryId).sort(),).toEqual([...ids,].sort(),);
+  });
+
+  test("logs truncation counts for a capped recall and stays silent below the cap", async () => {
+    const entries: Array<{
+      message: string | Record<string, unknown>;
+      module?: string;
+      meta?: Record<string, unknown>;
+    }> = [];
+
+    const prevRoot = getLogger();
+    const root = createLogger({ level: "warn", console: false, },);
+    root.addTransport({
+      name: "probe",
+      async write(entry,) {
+        entries.push(entry,);
+      },
+      async flush() {},
+    },);
+
+    setGlobalLogger(root,);
+
+    try {
+      const largeIds = Array.from({ length: SEMANTIC_RECALL_CAP + 6, }, (_, i,) => `cap-log-large-${i}`,);
+      await seedEmbeddingParents(db, largeIds,);
+      for (const id of largeIds) {
+        await storeEmbedding(db, id, new Float32Array([1, 0,],), "m",);
+      }
+
+      nextEmbeddings = [[1, 0,],];
+      await semanticRecall(db, largeIds, "cap log large", largeIds.length, 0,);
+      await root.flush();
+
+      expect(entries,).toHaveLength(1,);
+      expect(entries[0]?.module,).toBe("memory-embeddings",);
+      expect(String(entries[0]?.message,),).toContain("fetch order",);
+      expect(entries[0]?.meta,).toEqual(
+        expect.objectContaining({
+          candidatesArrived: largeIds.length,
+          candidatesKept: SEMANTIC_RECALL_CAP,
+          topKArrived: largeIds.length,
+          topKKept: SEMANTIC_RECALL_CAP,
+          cap: SEMANTIC_RECALL_CAP,
+        },),
+      );
+
+      entries.length = 0;
+      const smallIds = ["cap-log-small-0", "cap-log-small-1",];
+      await seedEmbeddingParents(db, smallIds,);
+      for (const id of smallIds) {
+        await storeEmbedding(db, id, new Float32Array([1, 0,],), "m",);
+      }
+
+      nextEmbeddings = [[1, 0,],];
+      // topK above the cap is a no-op when the candidate set already fits under it.
+      await semanticRecall(db, smallIds, "cap log small", 100, 0,);
+      await root.flush();
+
+      expect(entries,).toHaveLength(0,);
+    } finally {
+      setGlobalLogger(prevRoot,);
+    }
+  });
+
+  test("custom-embed search path emits exactly one truncation warning", async () => {
+    const entries: Array<{
+      message: string | Record<string, unknown>;
+      module?: string;
+      meta?: Record<string, unknown>;
+    }> = [];
+
+    const prevRoot = getLogger();
+    const root = createLogger({ level: "warn", console: false, },);
+    root.addTransport({
+      name: "probe",
+      async write(entry,) {
+        entries.push(entry,);
+      },
+      async flush() {},
+    },);
+
+    setGlobalLogger(root,);
+
+    try {
+      const largeActorId = `cap-custom-large-${crypto.randomUUID()}`;
+      await insertActors(db, "Cap Custom Large", { id: largeActorId, } as never,);
+      for (let i = 0; i < SEMANTIC_RECALL_CAP + 6; i++) {
+        const id = await insertActorMemories(db, largeActorId, `custom memory ${i}`,);
+        await storeEmbedding(db, id, new Float32Array([1, 0,],), "m",);
+      }
+
+      const smallActorId = `cap-custom-small-${crypto.randomUUID()}`;
+      await insertActors(db, "Cap Custom Small", { id: smallActorId, } as never,);
+      for (let i = 0; i < 2; i++) {
+        const id = await insertActorMemories(db, smallActorId, `small memory ${i}`,);
+        await storeEmbedding(db, id, new Float32Array([1, 0,],), "m",);
+      }
+
+      const { vector, } = createMemoryProviders(db, {
+        embedQuery: async () => new Float32Array([1, 0,],),
+      },);
+
+      await vector(
+        { q: "custom", mode: "vector", minScore: 0, topK: 100, },
+        { kind: "memories", actorId: largeActorId, },
+      );
+
+      await root.flush();
+
+      expect(entries,).toHaveLength(1,);
+      expect(String(entries[0]?.message,),).toContain("fetch order",);
+      expect(entries[0]?.meta,).toEqual(
+        expect.objectContaining({
+          candidatesArrived: SEMANTIC_RECALL_CAP + 6,
+          candidatesKept: SEMANTIC_RECALL_CAP,
+          cap: SEMANTIC_RECALL_CAP,
+        },),
+      );
+
+      entries.length = 0;
+      await vector(
+        { q: "custom small", mode: "vector", minScore: 0, topK: 100, },
+        { kind: "memories", actorId: smallActorId, },
+      );
+
+      await root.flush();
+
+      expect(entries,).toHaveLength(0,);
+    } finally {
+      setGlobalLogger(prevRoot,);
+    }
+  });
+
   test("RERANK_MODEL reorders matches via the rerank endpoint", async () => {
     process.env.RERANK_MODEL = "bge-reranker-under-test";
     nextEmbeddings = [[0.6, 0.8,],];
@@ -486,10 +835,70 @@ describe("semanticRecall", () => {
     // before the shortlist, so only the two surviving matches are reranked.
     expect(lastRerankBody?.documents,).toEqual(["blue text", "red text",],);
     expect(lastRerankBody?.top_n,).toBe(2,);
-    // Rerank order wins and carries rerank scores, not cosine scores.
+    // Rerank order wins; `score` is the rerank value while `cosineScore` keeps
+    // the cosine value the injection gate compares against its floor.
     expect(matches.map((m,) => m.memoryId),).toEqual(["rerank-2", "rerank-1",],);
     expect(matches[0]?.score,).toBeCloseTo(0.99, 5,);
     expect(matches[1]?.score,).toBeCloseTo(0.42, 5,);
+    expect(matches[0]?.cosineScore,).toBeCloseTo(0.6, 4,);
+    expect(matches[1]?.cosineScore,).toBeCloseTo(1, 4,);
+  });
+
+  test("a honkbox-shaped score field reorders the matches", async () => {
+    process.env.RERANK_MODEL = "bge-reranker-under-test";
+    nextEmbeddings = [[0.6, 0.8,],];
+    const texts: [string, string,][] = [
+      ["rerank-1", "blue text",],
+      ["rerank-2", "red text",],
+    ];
+
+    for (const [id, content,] of texts) {
+      await db.updateTable("actor_memories",).set({ content, },).where("id", "=", id,).execute();
+    }
+
+    await storeEmbedding(db, "rerank-1", new Float32Array([0.6, 0.8,],), "m",);
+    await storeEmbedding(db, "rerank-2", new Float32Array([1, 0,],), "m",);
+    // honkbox sends `score`, not `relevance_score`.
+    nextRerank = { results: [{ index: 1, score: 0.99, }, { index: 0, score: 0.42, },], };
+    rerankHits = 0;
+
+    const matches = await semanticRecall(db, ["rerank-1", "rerank-2",], "rerank me", 2, 0.3,);
+
+    expect(rerankHits,).toBe(1,);
+    expect(matches.map((m,) => m.memoryId),).toEqual(["rerank-2", "rerank-1",],);
+    expect(matches[0]?.score,).toBeCloseTo(0.99, 5,);
+    expect(matches[1]?.score,).toBeCloseTo(0.42, 5,);
+  });
+
+  test("a garbage rerank score fails open to the cosine order", async () => {
+    process.env.RERANK_MODEL = "bge-reranker-under-test";
+    nextEmbeddings = [[0.6, 0.8,],];
+    nextRerank = { results: [{ index: 0, score: "high", },], };
+    rerankHits = 0;
+
+    const matches = await semanticRecall(db, ["rerank-1", "rerank-2",], "garbage score", 2, 0.3,);
+
+    expect(rerankHits,).toBe(1,);
+    expect(matches.map((m,) => m.memoryId),).toEqual(["rerank-1", "rerank-2",],);
+    expect(matches[0]?.score,).toBeCloseTo(1, 4,);
+  });
+
+  test("tiny rerank scores never overwrite the preserved cosine values", async () => {
+    process.env.RERANK_MODEL = "bge-reranker-under-test";
+    nextEmbeddings = [[0.6, 0.8,],];
+    // Rerankers may emit tiny/negative relevance numbers that are meaningless
+    // on the cosine scale; the injection gate must still see the cosine values.
+    nextRerank = { results: [{ index: 1, relevance_score: 0.01, }, { index: 0, relevance_score: -2.5, },], };
+    rerankHits = 0;
+
+    const matches = await semanticRecall(db, ["rerank-1", "rerank-2",], "tiny rerank", 2, 0.3,);
+
+    expect(rerankHits,).toBe(1,);
+    expect(matches.map((m,) => m.memoryId),).toEqual(["rerank-2", "rerank-1",],); // rerank order
+    expect(matches[0]?.score,).toBeCloseTo(0.01, 5,);
+    expect(matches[1]?.score,).toBeCloseTo(-2.5, 5,);
+    expect(matches[0]?.cosineScore,).toBeCloseTo(0.6, 4,);
+    expect(matches[1]?.cosineScore,).toBeCloseTo(1, 4,);
   });
 
   test("rerank failure fails open to the cosine order and scores", async () => {
@@ -536,5 +945,103 @@ describe("semanticRecall", () => {
     expect(rerankHits,).toBe(0,);
     expect(matches.map((m,) => m.memoryId),).toEqual(["rerank-1", "rerank-2",],);
     expect(matches[0]?.score,).toBeCloseTo(1, 4,);
+  });
+
+  // ── Failure propagation of the embed/vector legs (Promise.all, :336) ────────
+
+  test("embedText rejection rejects the whole recall with no partial results", async () => {
+    await storeEmbedding(db, "recall-a", new Float32Array([0.6, 0.8,],), "m",);
+    nextEmbeddings = { error: "model exploded", };
+
+    // Unlike the rerank stage, the embed leg is not wrapped in a fail-open
+    // handler: the Promise.all pair fails closed and rejects the recall.
+    const recall = semanticRecall(db, ["recall-a",], "boom",);
+    expect(recall,).rejects.toThrow("model exploded",);
+  });
+
+  test("getStoredVectors rejection rejects the whole recall", async () => {
+    // A proxy that throws when the vector table is selected simulates a
+    // failing storage layer without touching the real db.
+    const breakingDb = new Proxy(db, {
+      get(target, prop, receiver,) {
+        if (prop === "selectFrom") {
+          return (table: string,) => {
+            if (table === "memory_embeddings") {
+              throw new Error("vector store unavailable",);
+            }
+
+            return (Reflect.get(target, prop, receiver,) as (t: string,) => unknown).call(target, table,);
+          };
+        }
+
+        return Reflect.get(target, prop, receiver,);
+      },
+    },);
+
+    nextEmbeddings = [[0.6, 0.8,],];
+    const recall = semanticRecall(breakingDb as unknown as Kysely<DB>, ["recall-a",], "db boom",);
+    expect(recall,).rejects.toThrow("vector store unavailable",);
+  });
+
+  test("an empty query string is still embedded (no query short-circuit)", async () => {
+    nextEmbeddings = [[0.6, 0.8,],];
+    resetEmbedBodies();
+
+    await semanticRecall(db, ["recall-a",], "",);
+
+    expect(lastEmbedBody,).toBeDefined();
+    expect(lastEmbedBody?.input,).toEqual(["",],);
+  });
+
+  test("zero stored vectors still embed the query and return an empty list", async () => {
+    // Candidate ids without any stored vector rows: the embed leg still runs.
+    nextEmbeddings = [[0.6, 0.8,],];
+    resetEmbedBodies();
+
+    const matches = await semanticRecall(db, ["recall-no-vector",], "still embeds",);
+
+    expect(lastEmbedBody,).toBeDefined();
+    expect(lastEmbedBody?.input,).toEqual(["still embeds",],);
+    expect(matches,).toEqual([],);
+  });
+
+  test("a rejection after the sibling promise resolved leaks no unhandled rejection", async () => {
+    // Vector leg resolves fast (real db); the embed leg is held by the gate,
+    // so its rejection lands strictly after Promise.all already has one
+    // resolved input. Promise.all must keep handling that rejection.
+    const gate = Promise.withResolvers<void>();
+    embedGate = gate.promise;
+    nextEmbeddings = { error: "late embed explosion", };
+
+    let unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown,) => {
+      unhandled.push(reason,);
+    };
+
+    process.on("unhandledRejection", onUnhandled,);
+
+    try {
+      const recall = semanticRecall(db, ["recall-a",], "late boom",);
+      // One macrotask turn guarantees the vector leg (synchronous SQLite +
+      // microtasks) has settled while the embed leg is still gated.
+      await new Promise<void>((resolve,) => setTimeout(resolve, 0,));
+      gate.resolve();
+
+      await recall.then(
+        () => {
+          throw new Error("recall should have rejected",);
+        },
+        (error: unknown,) => {
+          expect((error as Error).message,).toBe("late embed explosion",);
+        },
+      );
+
+      // A tick for any unhandled-rejection bookkeeping after the rejection.
+      await new Promise<void>((resolve,) => setTimeout(resolve, 0,));
+      expect(unhandled,).toEqual([],);
+    } finally {
+      embedGate = undefined;
+      process.off("unhandledRejection", onUnhandled,);
+    }
   });
 });

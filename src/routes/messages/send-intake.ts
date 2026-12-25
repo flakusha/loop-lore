@@ -17,26 +17,27 @@
 //    earlier would turn an idempotent retry into a 409).
 
 import type { Kysely, } from "kysely";
+import { getConfigValue, } from "../../admin/config";
 import { executeGmToolRequest, } from "../../assistant/gm-tool-execution";
-import { ProactiveMessagingService, } from "../../chat/proactive";
 import { checkChatAccess, } from "../../chat/service";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { parseAssetMentions, parseInitiativeFlag, stripAssetMentions, } from "../../group-chat/mention-parser";
-import { containsProfanity, filter as filterProfanity, } from "../../profanity/service";
+import { applyProfanityWritePolicy, } from "../../profanity/write-policy";
 import type { MessageCreateBody, } from "../../validation/schemas";
 import { badRequestResponse, jsonCreated, } from "../http-utils";
-import { dispatchCommand, } from "./command";
+import { dispatchCommand, type DispatchCommandOptions, } from "./command";
 import {
   enforceAgeGate,
   enforceInjectionGate,
   enforceMuteGate,
-  enforceVnDecisionGate,
+  enforceNsfwConsentGate,
 } from "./guards";
 import { serviceErrorToResponse, } from "./helpers";
 import { flagNsfwUserMessage, } from "./nsfw-user-flag";
 import { findByIdempotencyKey, } from "./swipe-race-insert";
 import { translateInboundContent, } from "./translate-inbound";
+import { enforceTurnSendGate, } from "./turn-send-gate";
 
 /** Inputs for the intake phase; identity arrives pre-extracted. */
 export interface SendIntakeParams {
@@ -48,6 +49,8 @@ export interface SendIntakeParams {
   chatId: string;
   /** Route-validated body (MessageCreateBody.static); trimmed in-phase. */
   body: typeof MessageCreateBody.static;
+  /** Server-issued principal for worktree-scoped commands; never from the body. */
+  principal?: DispatchCommandOptions["principal"];
 }
 
 /** The prepared message facts the storage phase consumes. */
@@ -79,7 +82,7 @@ export type SendIntakeOutcome =
  * @returns `{ ok: false, response }` to return verbatim, or the prepared facts
  */
 export async function prepareUserMessage(params: SendIntakeParams,): Promise<SendIntakeOutcome> {
-  const { database, config, userId: actorId, userRole, chatId, body, } = params;
+  const { database, config, userId: actorId, userRole, chatId, body, principal, } = params;
 
   // BUG-message-whitespace-only-accepted: trim content and reject
   // whitespace-only payloads before any side effect (access check,
@@ -107,9 +110,22 @@ export async function prepareUserMessage(params: SendIntakeParams,): Promise<Sen
   const ageRejection = await enforceAgeGate(database, actorId,);
   if (ageRejection) { return { ok: false, response: ageRejection, }; }
 
+  // ── NSFW consent verdict — shared with forwards and participant-add.
+  // Sits beside the age gate, before idempotency and every side effect.
+  const consentRejection = await enforceNsfwConsentGate({
+    database,
+    config,
+    userId: actorId,
+    chatId,
+    actorId,
+    surface: "send",
+  },);
+
+  if (consentRejection) { return { ok: false, response: consentRejection, }; }
+
   // ── Idempotency: short-circuit if a row already covers this key.
-  // Runs before any side effect (NSFW audit, backoff resets,
-  // slash-command dispatch, GM tools, mention/asset prep) so a
+  // Runs before any side effect (NSFW audit, slash-command
+  // dispatch, GM tools, mention/asset prep) so a
   // retried POST returns the original row without re-running them.
   // Empty string is "no key": storing "" would collide on the
   // migration 045 unique index.
@@ -122,17 +138,19 @@ export async function prepareUserMessage(params: SendIntakeParams,): Promise<Sen
     return { ok: false, response: jsonCreated({ id: existingId, context: {}, },), };
   }
 
-  // ── VN decision gate ────────────────────────────────────────
+  // ── Turn-state gate ───────────────────────────────────────
+  // Pending VN decision, paused chat, and strict turn order share one
+  // authoritative verdict (409 with a machine-readable `data.reason`).
   // Deliberately AFTER the idempotency short-circuit above, not beside
   // enforceMuteGate: that block documents that a retried POST returns
   // the original row without re-running any side effect. Gating earlier
   // would turn an idempotent retry into a 409, which is exactly the bug
   // the short-circuit exists to prevent.
   //
-  // Still precedes every real side effect (message row write, backoff
-  // resets, GM tool execution), which is what makes the gate meaningful.
-  const vnDecisionRejection = await enforceVnDecisionGate(database, chatId, actorId,);
-  if (vnDecisionRejection) { return { ok: false, response: vnDecisionRejection, }; }
+  // Still precedes every real side effect (message row write,
+  // GM tool execution), which is what makes the gate meaningful.
+  const turnGateRejection = await enforceTurnSendGate(database, chatId, actorId,);
+  if (turnGateRejection) { return { ok: false, response: turnGateRejection, }; }
 
   // ── `@asset:<id>` attachment mentions (component-buttons AC6/AC4) ──
   // Capture the ids before translation/moderation see the text, then
@@ -142,8 +160,14 @@ export async function prepareUserMessage(params: SendIntakeParams,): Promise<Sen
     effectiveBody.content = stripAssetMentions(effectiveBody.content,);
   }
 
-  const filteredContent = filterProfanity(effectiveBody.content,);
-  const hasProfanity = containsProfanity(effectiveBody.content,);
+  // One configured policy for censoring: off stores raw text, on censors it.
+  // `hasProfanity` still reports on the raw text so the existing
+  // visibility-hiding gate keeps its verdict unchanged.
+  const profanityEnabled = (await getConfigValue(database, "profanity_filter",)) === "true";
+  const { text: filteredContent, hasProfanity, } = applyProfanityWritePolicy(
+    profanityEnabled,
+    effectiveBody.content,
+  );
 
   // ── NSFW content check on user message ─────────────────────
   // Lightweight flag/warn — does not suppress the message, just logs
@@ -166,20 +190,22 @@ export async function prepareUserMessage(params: SendIntakeParams,): Promise<Sen
   const { isInitiative, cleanMessage, } = parseInitiativeFlag(filteredContent,);
   const effectiveContent = isInitiative ? cleanMessage : filteredContent;
 
-  // ── Proactive-messaging backoff reset ────────────────────────
-  // When the user responds, reset the anti-spam backoff for every
-  // character with proactive messaging enabled in this chat.
-  const proactive = new ProactiveMessagingService(database,);
-  const proactiveConfigs = await proactive.getChatConfigs(chatId,);
-  for (const pc of proactiveConfigs) {
-    if (pc.enabled) { await proactive.resetBackoff(chatId, pc.actorId,); }
-  }
+  // NOTE: the proactive-messaging backoff reset moved to the storage phase
+  // (`send-message.ts`, after `insertUserMessageRow` succeeds) —
+  // BUG-send-intake-side-effects-before-row: resetting before the insert let a
+  // rejected insert (foreign parentId → 403, swipe exhaustion → 503) clear the
+  // anti-spam backoff with no message row.
 
   // ── Slash command dispatch ────────────────────────────────
-  const commandOutcome = await dispatchCommand(database, config, actorId, chatId, effectiveContent,);
+  const commandOutcome = await dispatchCommand(database, config, actorId, chatId, effectiveContent, { principal, },);
   if (commandOutcome.handled) { return { ok: false, response: commandOutcome.response, }; }
 
   // ── GM natural-language tool execution (slash commands win) ──
+  // MUST stay pre-insert: `handled: true` returns a response WITHOUT a
+  // message row (send-message.ts inserts only after intake returns
+  // `ok: true`). Deferring execution past the insert would persist GM tool
+  // requests as rows and change which rows exist; see
+  // FIXED-nw1224b-D-send-intake.md for the traced constraint.
   const gmOutcome = await executeGmToolRequest({
     database,
     config,

@@ -8,7 +8,7 @@
 
 
 **Status:** In Progress
-**Status Note:** Implemented; location-scoped constraint done, timeline scope deferred (schema), memory isolation open (Low)
+**Status Note:** Implemented; location+timeline-scoped constraint done (migration 047; `applyImpersonation()` in `chat/service/participants.ts`); canonical ticket `TASK-impersonation-system.md` (duplicate `TASK-impersonation.md` superseded); memory isolation open (Low). Reconciled 2026-12-24.
 **Priority:** Medium
 **Effort:** Med
 **Type:** Feature Epic
@@ -90,11 +90,16 @@ Character impersonation — 1 character can be impersonated once per world-locat
 - **Characters/personas** (`epic-character-core-system`, `epic-character-multi-personality`): impersonation target is an existing character actor; personas are user-authored identities convertible to characters via `POST /api/personas/:id/convert-to-character`.
 - **Group chat** (`epic-group-chat`): 1-per-(world, location) constraint prevents two users playing the same character in one place; participant rows carry per-user identity.
 - **Assistant/GM flows** (`epic-assistant-gm-flows`): `<user_persona>` prompt section feeds impersonated-actor/persona identity into LLM context alongside GM guidance.
-- **Timelines** (`epic-timeline-system`): deferred timeline-scoped constraint — chats need `timeline_id` before same-character/different-timeline impersonation can be allowed.
+- **Timelines** (`epic-timeline-system`): timeline-scoped constraint implemented via `chats.timeline_id` (migration 047) — same character in different timelines may be impersonated by different users; same (world, location, timeline) still blocked.
 - **Memory isolation** (`epic-memory-isolation-design`): impersonated character memories currently provisioned normally; no isolation filters yet.
 
 ## Related
 
+- `.plan/tickets/TASK-impersonation-system.md` — canonical epic ticket (In Progress: E2E tests, memory isolation)
+- `.plan/tickets/TASK-impersonation.md` — duplicate, superseded (Wontfix)
+- `.plan/tickets/TASK-exclude-impersonated-actors-from-ai-turn-generation.md` — Done (AI turn exclusion already implemented)
+- `.plan/tickets/WIRE-extras-impersonateactorid-schema-validation.md` — Done (schema already enforces `impersonateActorId`)
+- `.plan/tickets/TASK-personas-impersonation-plan-docs-bookkeeping-sweep.md` — Done (this reconciliation)
 - `.plan/epics/epic-frontend-chat-commands.md` — `/impersonate` dispatch wiring
 - `.plan/epics/epic-character-core-system.md` — character actors (impersonation targets)
 - `.plan/epics/epic-character-multi-personality.md` — persona-adjacent identity

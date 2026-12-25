@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import type { TranslatorFn, } from "../../i18n/types";
+import { requestAuth, } from "./handler-context";
 
 // ── Auth helpers ──────────────────────────────────────────────
 
@@ -11,10 +11,8 @@ import type { TranslatorFn, } from "../../i18n/types";
  * @returns {{ userId: string | null; userRole: string | null; }}
  */
 export function extractAuth(ctx: unknown,): { userId: string | null; userRole: string | null } {
-  return {
-    userId: (ctx as any).userId as string | null,
-    userRole: (ctx as any).userRole as string | null,
-  };
+  const { userId, userRole, } = requestAuth(ctx,);
+  return { userId, userRole, };
 }
 
 // ── HTTP status code constants ────────────────────────────────
@@ -67,6 +65,16 @@ export const ErrorCode = {
 /** */
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 
+/**
+ * An error code as accepted at the call site: the documented {@link ErrorCode}
+ * vocabulary, or any runtime string forwarded verbatim from a service-layer
+ * result. `(string & {})` keeps autocomplete on the known literals while
+ * admitting arbitrary strings, so callers never need `as never`.
+ *
+ * Runtime behavior is unchanged: the string is serialized into the error body
+ * as-is (exactly what `code as never` did before this type existed).
+ */
+export type ErrorCodeLike = ErrorCode | (string & {});
 /** */
 export class NotFoundError extends Error {
   /**
@@ -118,15 +126,4 @@ export class StaleChatKeyError extends Error {
     super(msg, options,);
     this.name = "StaleChatKeyError";
   }
-}
-
-/**
- * Create a translated error message.
- * If `t` is provided, translates the key; otherwise returns the key as-is.
- * @param key
- * @param t
- * @returns {string}
- */
-export function translateError(key: string, t?: TranslatorFn,): string {
-  return t ? t(key,) : key;
 }

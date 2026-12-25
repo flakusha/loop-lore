@@ -20,12 +20,18 @@
 import { ChatParticipantRole, } from "../../db/enums";
 import type { DiceSides, } from "../../rpg/dice";
 import {
-  buildBattleSummary,
   getActiveBattle,
+  getBattle,
   performAttack,
 } from "../../rpg/service/battles";
 import { checkCommandMechanic, RpgMechanic, } from "../../rpg/service/world-gate";
-import { findCombatant, formatBattle, formatRosterNames, } from "./battle-utils";
+import { parseIntOr, } from "../../utils/parse-number";
+import {
+  findCombatant,
+  formatBattle,
+  formatRosterNames,
+  loadBattlePanelPayload,
+} from "./battle-utils";
 import { type CommandResult, registerCommand, } from "./registry";
 
 const VALID_SIDES = new Set<DiceSides>([4, 6, 8, 10, 12, 20, 100,],);
@@ -100,23 +106,19 @@ registerCommand("attack", async (args, ctx,): Promise<CommandResult> => {
     },);
 
     const updatedBattle = { ...active, combatants: result.combatants, };
+    const persisted = (await getBattle({ database: db, }, active.id,)) ?? updatedBattle;
+    const panel = await loadBattlePanelPayload(db, persisted, { config: ctx.config, userId, },);
     const lines = [result.attack.narration, "", formatBattle(updatedBattle,),];
 
-    if (result.over) {
-      const finished = {
-        ...active,
-        status: "completed" as const,
-        combatants: result.combatants,
-        log: active.log,
-      };
-
-      lines.push("", ...buildBattleSummary(finished, result.winner,).lines,);
+    if (result.over && panel.summary) {
+      lines.push("", ...panel.summary.lines,);
+      if (panel.summary.prose) { lines.push("", panel.summary.prose,); }
     }
 
     return {
       systemMessage: lines.join("\n",),
       action: "battle-updated",
-      actionPayload: { battleId: active.id, over: result.over, winner: result.winner, },
+      actionPayload: { battleId: active.id, over: result.over, winner: result.winner, ...panel, },
       handled: true,
     };
   } catch (error) {
@@ -134,8 +136,8 @@ registerCommand("attack", async (args, ctx,): Promise<CommandResult> => {
  */
 function parsePositiveInt(raw: string | undefined,): number | null {
   if (!raw) { return null; }
-  const n = Number.parseInt(raw, 10,);
-  return Number.isFinite(n,) && n > 0 ? n : null;
+  const n = parseIntOr(raw, 0,);
+  return n > 0 ? n : null;
 }
 
 /**
@@ -145,6 +147,6 @@ function parsePositiveInt(raw: string | undefined,): number | null {
  */
 function parseSides(raw: string | undefined,): DiceSides {
   if (!raw) { return 6; }
-  const n = Number.parseInt(raw, 10,);
+  const n = parseIntOr(raw, 6,);
   return VALID_SIDES.has(n as DiceSides,) ? (n as DiceSides) : 6;
 }

@@ -26,4 +26,4 @@ export function isNsfwRating(rating: ContentRating,): boolean {
   return NSFW_RATINGS.includes(rating,);
 }
 
-export { NSFW_INTIMACY_THRESHOLD, };
+export { NSFW_INTIMACY_THRESHOLD, NSFW_RATINGS, };

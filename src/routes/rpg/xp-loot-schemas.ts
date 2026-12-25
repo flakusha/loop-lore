@@ -83,6 +83,12 @@ export const PersistBody = t.Object({
   defaultCategory: t.Optional(t.String(),),
 },);
 
+export const RollBody = t.Object({
+  characterLevel: t.Optional(t.Number(),),
+},);
+/** Body of the roll route is optional: existing clients POST without one. */
+export const OptionalRollBody = t.Optional(RollBody,);
+
 export const CreateTableBody = t.Object({
   name: t.String(),
   sourceType: t.String(),

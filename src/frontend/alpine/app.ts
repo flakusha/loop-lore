@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { startInputModeTracking, } from "../a11y/responsive";
 import { $, } from "../dom";
 import {
   applyDirection,
   getSavedLocale,
+  getSavedLocaleSelection,
   type Locale,
   resolveKey,
   saveLocale,
   type TranslationMap,
+  UI_LOCALE_AUTO,
+  type UiLocaleSelection,
 } from "../i18n";
+import { readLocal, writeLocal, } from "../storage";
 import { enforceAgeGate, } from "./age-gate";
 import { registerGotoKeynavHandlers, } from "./keynav-goto";
 import { log as rootLog, } from "./logger";
@@ -18,12 +23,18 @@ import { initTelemetry, } from "./telemetry";
 
 const log = rootLog.child({ module: "app", },);
 
-globalThis.app = function() {
+// Captured while the core bundle evaluates, before locale-init.js rewrites
+// <html lang>; keeps the server-injected catalog authoritative on first visit.
+const injectedLocale = (globalThis.document?.documentElement?.lang ?? "") as Locale;
+
+function appFactory() {
   return {
     toasts: [] as Array<{ type: string; msg: string; icon: string }>,
     currentTheme: "default",
     sidebarOpen: false,
     currentLocale: getSavedLocale(),
+    // Stored selection ("auto" or an explicit locale) vs. the effective locale.
+    localeMode: getSavedLocaleSelection(),
     // Seed from server-injected translations so Alpine bindings resolve
     // immediately, without waiting for the async loadLocale() fetch.
     localeStrings: (globalThis.__localeStrings ?? {}) as unknown as TranslationMap,
@@ -54,7 +65,7 @@ globalThis.app = function() {
       globalThis.__appInitCount = initCount;
       log.debug("init", { initCount, },);
 
-      const savedTheme = localStorage.getItem("theme-preference",);
+      const savedTheme = readLocal("theme-preference",);
       if (savedTheme) {
         this.currentTheme = savedTheme;
       }
@@ -68,6 +79,7 @@ globalThis.app = function() {
       void enforceAgeGate();
 
       // Load saved locale (cookie already set by server)
+      this.localeMode = getSavedLocaleSelection();
       const locale = getSavedLocale();
       this.currentLocale = locale;
       applyDirection(locale,);
@@ -102,7 +114,7 @@ globalThis.app = function() {
       }
 
       document.body.classList.toggle("theme-no-icons", themeId === "no-icons",);
-      localStorage.setItem("theme-preference", themeId,);
+      writeLocal("theme-preference", themeId,);
     },
 
     /**
@@ -135,10 +147,16 @@ globalThis.app = function() {
      * @returns {Promise<void>}
      */
     async loadLocale(locale: string,) {
+      if (locale === injectedLocale && Object.keys(globalThis.__localeStrings ?? {},).length > 0) {
+        applyDirection(locale as Locale,);
+        return;
+      }
+
       try {
         const res = await apiFetch(`/locales/${locale}.json`,);
         if (res.ok) {
-          const strings = await res.json() as TranslationMap;
+          const strings = (await safeResponseJson(res,)) as (TranslationMap) | null;
+          if (strings === null) { throw new Error("Malformed JSON response",); }
           this.localeStrings = strings;
           globalThis.__localeStrings = strings as unknown as Record<string, string>;
           applyDirection(locale as Locale,);
@@ -182,8 +200,20 @@ globalThis.app = function() {
      * @returns {void}
      */
     setLocale(localeId: string,) {
+      if (localeId === UI_LOCALE_AUTO) {
+        saveLocale(UI_LOCALE_AUTO,);
+        this.localeMode = UI_LOCALE_AUTO;
+        // saveLocale() already resolved the effective locale (html-first) and
+        // applied direction; reuse it instead of resolving auto a second time.
+        const resolved = globalThis.currentLocale as Locale;
+        this.currentLocale = resolved;
+        this.loadLocale(resolved,);
+        return;
+      }
+
       saveLocale(localeId as Locale,);
-      this.currentLocale = localeId;
+      this.currentLocale = localeId as Locale;
+      this.localeMode = localeId as UiLocaleSelection;
       this.loadLocale(localeId,);
     },
 
@@ -200,4 +230,6 @@ globalThis.app = function() {
       }
     },
   };
-};
+}
+
+globalThis.app = appFactory;

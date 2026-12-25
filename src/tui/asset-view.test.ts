@@ -36,27 +36,65 @@ const TWO_ASSETS: LinkedAsset[] = [
 
 /** Answer the assets list call with `body`. */
 function stubAssets(body: LinkedAsset[] | undefined,): void {
-  setFetch(<T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
-    calls.push({ url, options: options ?? {}, },);
-    return Promise.resolve({
-      ok: true,
-      data: { data: body, } as T,
-      status: 200,
-      headers: new Headers(),
-    },);
-  },);
+  setFetch(
+    <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+      calls.push({ url, options: options ?? {}, },);
+      return Promise.resolve({
+        ok: true,
+        data: { data: body, } as T,
+        status: 200,
+        headers: new Headers(),
+      },);
+    },
+  );
 }
 
 /** Answer with an HTTP failure. */
 function stubFailure(status: number,): void {
-  setFetch(<T,>(_url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> =>
-    Promise.resolve({
-      ok: false,
-      error: new Error("boom",),
-      status,
-      headers: new Headers(),
-    },)
+  setFetch(
+    <T,>(_url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> =>
+      Promise.resolve({
+        ok: false,
+        error: new Error("boom",),
+        status,
+        headers: new Headers(),
+      },),
   );
+}
+
+/** Asset-list results keyed by the deferred stub below. */
+function assetPage(assets: LinkedAsset[],): FetchResult<unknown> {
+  return { ok: true, data: { data: assets, }, status: 200, headers: new Headers(), };
+}
+
+/**
+ * Fetch stub whose list GETs stay pending until resolved by chat id;
+ * link POSTs resolve at once and are recorded in `links`.
+ */
+function deferAssetLoads(): {
+  pending: Map<string, (result: FetchResult<unknown>,) => void>;
+  links: { url: string; options: SafeFetchOptions }[];
+} {
+  const pending = new Map<string, (result: FetchResult<unknown>,) => void>();
+  const links: { url: string; options: SafeFetchOptions }[] = [];
+  setFetch(
+    <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+      calls.push({ url, options: options ?? {}, },);
+      if (url.endsWith("/links",)) {
+        links.push({ url, options: options ?? {}, },);
+        return Promise.resolve({ ok: true, data: {} as T, status: 201, headers: new Headers(), },);
+      }
+
+      const chatId = new URL(url,).searchParams.get("entity_id",) ?? "";
+      const promise = new Promise<FetchResult<unknown>>((resolve,) => {
+        pending.set(chatId, resolve,);
+      },);
+
+      return promise as Promise<FetchResult<T>>;
+    },
+  );
+
+  return { pending, links, };
 }
 
 afterEach(() => {
@@ -122,20 +160,22 @@ describe("AssetView", () => {
 
   it("Enter attaches the highlighted asset and reloads", async () => {
     let links = 0;
-    setFetch(<T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
-      calls.push({ url, options: options ?? {}, },);
-      if (url.endsWith("/links",)) {
-        links++;
-        return Promise.resolve({ ok: true, data: {} as T, status: 201, headers: new Headers(), },);
-      }
+    setFetch(
+      <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+        calls.push({ url, options: options ?? {}, },);
+        if (url.endsWith("/links",)) {
+          links++;
+          return Promise.resolve({ ok: true, data: {} as T, status: 201, headers: new Headers(), },);
+        }
 
-      return Promise.resolve({
-        ok: true,
-        data: { data: TWO_ASSETS, } as T,
-        status: 200,
-        headers: new Headers(),
-      },);
-    },);
+        return Promise.resolve({
+          ok: true,
+          data: { data: TWO_ASSETS, } as T,
+          status: 200,
+          headers: new Headers(),
+        },);
+      },
+    );
 
     const view = new AssetView({},);
     view.setChatId("chat-1",);
@@ -188,5 +228,90 @@ describe("AssetView", () => {
     await tick();
     view.show();
     expect(stripRows(view.render(40,),).join("\n",),).toContain("5.0 MB",);
+  });
+
+  it("ignores a stale load resolving after a chat switch; Enter then attaches the new chat asset", async () => {
+    const { pending, links, } = deferAssetLoads();
+    const view = new AssetView({},);
+    view.setChatId("chat-a",);
+    view.setChatId("chat-b",);
+
+    pending.get("chat-b",)?.(assetPage([{ ...ONE_ASSET, id: "b-1", filename: "b.png", },],),);
+    await tick();
+    pending.get("chat-a",)?.(assetPage([ONE_ASSET,],),);
+    await tick();
+
+    expect(view.getCurrentAsset()?.id,).toBe("b-1",);
+    view.show();
+    const rows = stripRows(view.render(30,),).join("\n",);
+    expect(rows,).toContain("b.png",);
+    expect(rows,).not.toContain("portrait.png",);
+
+    view.handleInput("\r",);
+    await tick();
+    expect(links[0]?.url,).toContain("/assets/b-1/links",);
+    expect(links[0]?.options.body,).toEqual({ entityType: "chat", entityId: "chat-b", },);
+  });
+
+  it("ignores a stale failure resolving after a chat switch", async () => {
+    const { pending, } = deferAssetLoads();
+    const view = new AssetView({},);
+    view.setChatId("chat-a",);
+    view.setChatId("chat-b",);
+
+    pending.get("chat-b",)?.(assetPage([{ ...ONE_ASSET, id: "b-1", filename: "b.png", },],),);
+    await tick();
+    pending.get("chat-a",)?.({
+      ok: false,
+      error: new Error("boom",),
+      status: 500,
+      headers: new Headers(),
+    },);
+
+    await tick();
+
+    expect(view.getCurrentAsset()?.id,).toBe("b-1",);
+    view.show();
+    const rows = stripRows(view.render(30,),).join("\n",);
+    expect(rows,).toContain("b.png",);
+    expect(rows,).not.toContain("Failed to load",);
+  });
+
+  it("keeps the values when the sidebar is too narrow for labels", async () => {
+    stubAssets([ONE_ASSET,],);
+    const view = new AssetView({},);
+    view.setChatId("chat-1",);
+    await tick();
+    view.show();
+
+    const rows = stripRows(view.render(12,),).join("\n",);
+    expect(rows,).not.toContain("Name:",);
+    expect(rows,).toContain(".png",);
+    expect(rows,).toContain("image/png",);
+  });
+
+  it("middle-truncates a long file name so the extension survives", async () => {
+    stubAssets([{ ...ONE_ASSET, filename: "a-very-long-portrait-name.png", },],);
+    const view = new AssetView({},);
+    view.setChatId("chat-1",);
+    await tick();
+    view.show();
+
+    const rows = stripRows(view.render(30,),).join("\n",);
+    expect(rows,).toContain("…",);
+    expect(rows,).toContain(".png",);
+    expect(rows,).not.toContain("a-very-long-portrait-name.png",);
+  });
+
+  it("summarizes the current asset in one line for narrow terminals", async () => {
+    stubAssets([ONE_ASSET,],);
+    const view = new AssetView({},);
+    view.setChatId("chat-1",);
+    await tick();
+
+    expect(view.renderCompact(40,),).toBe("",);
+    view.show();
+    expect(view.renderCompact(40,),).toContain("1/1",);
+    expect(view.renderCompact(40,),).toContain("portrait.png",);
   });
 });

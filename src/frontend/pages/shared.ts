@@ -4,6 +4,7 @@
 // ── Partials fetch helper ───────────────────────────────────
 // Partials routes require HX-Request header to prevent direct navigation
 
+import { safeResponseJson, } from "../../utils";
 import { log as rootLog, } from "../alpine/logger";
 import { feFetch, } from "../fe-fetch";
 import { escapeHtml, } from "../html-escape";
@@ -28,18 +29,8 @@ export async function fetchPartial(path: string,): Promise<string | null> {
 // Escapes `& < > " '` — safe for text nodes AND quoted attribute values.
 // Re-exported from the canonical helper so callers in this module tree and
 // the chat renderers share one implementation.
-export { escapeHtml, };
 
-/**
- * @param bytes
- * @returns {string}
- */
-export function formatSize(bytes: number,): string {
-  if (!bytes) { return ""; }
-  if (bytes < 1024) { return `${bytes} B`; }
-  if (bytes < 1_048_576) { return `${(bytes / 1024).toFixed(1,)} KB`; }
-  return `${(bytes / 1_048_576).toFixed(1,)} MB`;
-}
+export { formatSize, } from "../../utils/format-size";
 
 // ── Card grid filtering ─────────────────────────────────────
 // Shared by character/world/asset list pages. Each page supplies its own
@@ -85,6 +76,7 @@ export function filterCards(opts: FilterCardsOptions,): void {
       if (opts.emptyStyle) { empty.style.cssText = opts.emptyStyle; }
       else { empty.style.padding = "var(--space-12)"; }
 
+      // eslint-disable-next-line no-restricted-syntax -- emptyIcon/emptyTitle escapeHtml-d; only static page-supplied copy otherwise
       empty.innerHTML = `<div class="icon">${escapeHtml(opts.emptyIcon,)}</div><div class="title">${
         escapeHtml(opts.emptyTitle,)
       }</div>`;
@@ -129,11 +121,34 @@ export function filterActors(actors: any[], q: string, limit = 20,): any[] {
  */
 export async function getErrorMessage(res: Response, fallback: string,): Promise<string> {
   try {
-    const e = await res.json();
+    const e = await safeResponseJson(res,) as Record<string, any>;
+    if (e === null) {
+      throw new Error("Malformed JSON response",);
+    }
+
     return e?.message || e?.error || fallback;
   } catch {
     return fallback;
   }
+}
+
+/**
+ * Fetch JSON from an endpoint, throwing on non-OK status or malformed JSON.
+ * @param fetchFn
+ * @param url
+ * @param label
+ * @returns {Promise<T>}
+ */
+export async function fetchOkJson<T,>(
+  fetchFn: typeof feFetch,
+  url: string,
+  label: string,
+): Promise<T> {
+  const res = await fetchFn(url,);
+  if (!res.ok) { throw new Error(`${label} request failed: ${res.status}`,); }
+  const data = (await safeResponseJson(res,)) as T | null;
+  if (data === null) { throw new Error("Malformed JSON response",); }
+  return data;
 }
 
 // ── Filter Bar Alpine Component ──────────────────────────────
@@ -181,7 +196,12 @@ globalThis.filterBar = function() {
         try {
           const res = await feFetch("/api/v1/tag-autocomplete",);
           if (!res.ok) { return; }
-          const { tags, } = (await res.json()) as { tags: string[] };
+          const body = await safeResponseJson(res,) as Record<string, any>;
+          if (body === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
+          const { tags, } = body as { tags: string[] };
           (this as unknown as { tagOptions: string[] }).tagOptions = tags;
         } catch {
           // Vocabulary stays empty; the facet still renders with "all".
@@ -203,12 +223,17 @@ globalThis.filterBar = function() {
       const el = (this as unknown as { $el: HTMLElement }).$el;
       const searchUrl = el.closest<HTMLElement>("[data-search-url]",)?.dataset.searchUrl ?? "/dynamic/gallery/search";
       const targetId = el.closest<HTMLElement>("[data-target-id]",)?.dataset.targetId ?? "asset-grid";
-      const params = new URLSearchParams();
+      // Keep any query already carried by data-search-url (e.g. the picker"s
+      // select=1) instead of starting a second "?" segment.
+      const queryStart = searchUrl.indexOf("?",);
+      const baseUrl = queryStart === -1 ? searchUrl : searchUrl.slice(0, queryStart,);
+      const params = new URLSearchParams(queryStart === -1 ? "" : searchUrl.slice(queryStart + 1,),);
       if (this.query) { params.set("q", this.query,); }
       if (this.typeFilter !== "all") { params.set("type", this.typeFilter,); }
       if (this.sortBy !== "name") { params.set("sort", this.sortBy,); }
       if (this.tagFilter !== "all") { params.set("tag", this.tagFilter,); }
-      const url = `${searchUrl}?${params.toString()}`;
+      const query = params.toString();
+      const url = query ? `${baseUrl}?${query}` : baseUrl;
       globalThis.htmx.ajax("GET", url, { target: `#${targetId}`, swap: "innerHTML", },);
     },
     /**

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { normalizeTargetLang, setChatTargetLang, } from "../../chat/auto-translate";
 import { checkChatSettingsAccess, } from "../../chat/service";
 import {
   readChatContentLanguage,
   setChatContentLanguage,
 } from "../../chat/translation-target";
-import { ChatAutoTranslateBody, ChatIdParams, } from "../../validation/schemas";
+import { ChatAutoTranslateBody, ChatIdParams, ErrorResponse, } from "../../validation/schemas";
 import {
   badRequestResponse,
   forbiddenResponse as forbidden,
@@ -17,6 +17,12 @@ import {
   requireUserId,
 } from "../http-utils";
 import type { HandlerOpts, } from "./types";
+
+const AutoTranslateResponse = t.Object({
+  data: t.Object({
+    targetLang: t.Union([t.String(), t.Null(),],),
+  },),
+},);
 
 /**
  * Per-chat auto-translation target (`epic-output-control-transforms`).
@@ -36,10 +42,10 @@ export function autoTranslateRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "chats-auto-translate", },)
       .patch(
         `${prefix}/chats/:id/auto-translate`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const id = (ctx.params as { id: string }).id;
           const body = ctx.body as typeof ChatAutoTranslateBody.static;
 
@@ -83,12 +89,23 @@ export function autoTranslateRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse({ data: { targetLang: readChatContentLanguage(nextGm, nextStory,), }, },);
         },
-        { body: ChatAutoTranslateBody, params: ChatIdParams, },
+        {
+          body: ChatAutoTranslateBody,
+          params: ChatIdParams,
+          response: {
+            200: AutoTranslateResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },
       )
-      .delete(`${prefix}/chats/:id/auto-translate`, async (ctx: any,) => {
+      .delete(`${prefix}/chats/:id/auto-translate`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
-        const userRole = ctx.userRole as string | null;
+        const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
         const id = (ctx.params as { id: string }).id;
 
         const access = await checkChatSettingsAccess(database, id, userId, userRole,);
@@ -122,6 +139,15 @@ export function autoTranslateRoutes(opts: HandlerOpts, prefix = "/api",) {
           .execute();
 
         return jsonResponse({ data: { targetLang: readChatContentLanguage(nextGm, nextStory,), }, },);
-      }, { params: ChatIdParams, },)
+      }, {
+        params: ChatIdParams,
+        response: {
+          200: AutoTranslateResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+        },
+      },)
   );
 }

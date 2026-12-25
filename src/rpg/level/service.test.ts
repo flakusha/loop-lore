@@ -88,6 +88,19 @@ describe("awardXpToActor read/ensure", () => {
     const count = await db.selectFrom("character_stats",).selectAll().where("actor_id", "=", actorId,).execute();
     expect(count,).toHaveLength(1,);
   });
+
+  test("concurrent first-ever ensures collapse to a single row", async () => {
+    const fresh = await insertActors(db, "Racer", { actor_type: "character", },);
+
+    const [first, second,] = await Promise.all([
+      ensureCharacterStats(db, fresh,),
+      ensureCharacterStats(db, fresh,),
+    ],);
+
+    expect(first.id,).toBe(second.id,);
+    const rows = await db.selectFrom("character_stats",).select("id",).where("actor_id", "=", fresh,).execute();
+    expect(rows,).toHaveLength(1,);
+  });
 });
 
 describe("awardXpToActor level-up bookkeeping", () => {

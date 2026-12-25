@@ -7,6 +7,7 @@
 **Priority:** high
 **Effort:** Large
 **Epic:** epic-local-process-swarm
+**Related:** `epic-restart-recovery.md`
 
 **Summary:**
 

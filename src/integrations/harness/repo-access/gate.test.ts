@@ -16,7 +16,15 @@ import { join, } from "node:path";
 import type { DB, } from "../../../db/schema";
 import { principalKind, } from "../../../middleware/principal-kind";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../../test-utils/create-test-db";
+import {
+  insertActors,
+  insertChatBranches,
+  insertChats,
+  insertMessages,
+  insertUsers,
+} from "../../../test-utils/insert-helpers";
 import { assertRepoAccessExecution, REPO_ACCESS_AUDIT_TOOL, } from "./gate";
+import { saveChatBranchGrants, } from "./grants";
 import { type RepoAccessPrincipal, setRepoScopeRootDetectorForTests, } from "./principal-scope";
 import { initRepoAccessSettings, resetRepoAccessSettings, } from "./settings";
 
@@ -108,6 +116,70 @@ describe("assertRepoAccessExecution — the fail-closed chain", () => {
 
     expect(v.allowed,).toBe(false,);
     expect(v.allowed === false && v.code,).toBe("capability_missing",);
+  });
+
+  it("enforces a persisted narrowed grant and never widens the kind", async () => {
+    initRepoAccessSettings({ enabled: true, },);
+    const userId = "gate-branch-user";
+    await insertUsers(db, userId, "Gate User", { id: userId, },);
+    await insertActors(db, "Gate Actor", { id: userId, user_id: userId, owner_id: userId, },);
+    const chatId = "gate-chat";
+    await insertChats(db, chatId, userId, { id: chatId, },);
+    const root = await insertMessages(db, chatId, userId, "user", "root",);
+    const branchId = await insertChatBranches(db, chatId, root, "branch", { id: "gate-branch", },);
+
+    await saveChatBranchGrants({
+      database: db,
+      branchId,
+      granted: ["check:run", "finalize:merge", "repo:read", "bogus",],
+    },);
+
+    const denied = await assertRepoAccessExecution({
+      principal: svc,
+      required: "ticket:ops",
+      branchId,
+      db,
+    },);
+
+    expect(denied.allowed,).toBe(false,);
+    expect(denied.allowed === false && denied.code,).toBe("capability_missing",);
+
+    const allowed = await assertRepoAccessExecution({
+      principal: svc,
+      required: "check:run",
+      branchId,
+      db,
+    },);
+
+    expect(allowed.allowed,).toBe(true,);
+    expect(allowed.allowed === true && [...allowed.grants,],).toEqual(["check:run", "finalize:merge",],);
+
+    // Unknown strings alone cannot widen the set into a real capability.
+    await saveChatBranchGrants({
+      database: db,
+      branchId,
+      granted: ["repo:read", "bogus",],
+    },);
+
+    const unknownOnly = await assertRepoAccessExecution({
+      principal: svc,
+      required: "check:run",
+      branchId,
+      db,
+    },);
+
+    expect(unknownOnly.allowed,).toBe(false,);
+
+    // An explicit list still takes precedence over the persisted row.
+    const explicit = await assertRepoAccessExecution({
+      principal: svc,
+      required: "finalize:merge",
+      branchId,
+      granted: ["finalize:merge",],
+      db,
+    },);
+
+    expect(explicit.allowed,).toBe(true,);
   });
 
   it("runs the kind gate before root resolution (no worktree leak)", async () => {

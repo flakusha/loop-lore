@@ -11,9 +11,12 @@
 <div
   class="modal-overlay"
   x-show="$store.ui.showPartySplit"
+  :class="{ open: $store.ui.showPartySplit }"
   @click.self="window.closePartySplit()"
   @keydown.escape.window="window.closePartySplit()"
   x-cloak
+  x-trap-return="[data-testid='party-split-toggle']"
+  x-trap="$store.ui.showPartySplit"
   data-testid="party-split-modal"
 >
   <div class="modal-panel" role="dialog" aria-modal="true" :aria-label="t('partySplit.title')">

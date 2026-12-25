@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 275
+// size-allow: 295
 
 /**
  * Character Edit Form — HTML template builder
@@ -13,18 +13,28 @@
 import { readFileSync, } from "node:fs";
 import { join, } from "node:path";
 import { avatarFocusSection, } from "./avatar-focus-section";
+import { alternateGreetingsSection, } from "./character-edit-alternate-greetings";
 import { INTERNAL_TRAITS_SECTION, PROACTIVE_SECTION, } from "./character-edit-sections";
 import { growthSection, } from "./character-growth-section";
 import { panelsSection, } from "./character-panels-section";
 import { journalKeyphraseSection, } from "./journal-keyphrase-section";
 import { escapeHtml, } from "./layout";
 
-/** Stricter escape for values interpolated inside single- or double-quoted attributes
+/** HTML-attribute escaper for double-quoted attribute values (e.g. `value="..."`).
+ * Delegates to the canonical `escapeHtml` (`Bun.escapeHTML` since the adoption):
+ * the runtime already encodes `'` (`&#x27;`), so the old local `&#39;` append is
+ * gone — same decoded value, one escape table.
+ *
+ * NOT sufficient for single-quoted JS string bodies inside Alpine `x-data` /
+ * `x-on` or inline `<script>` (entities decode before the JS runs, so `&#x27;`
+ * becomes a live quote): those slots need `escapeHtmlAndJsString`
+ * (see `./escape-html`). Current characterId inputs are server-generated UUIDs,
+ * so the dual-context call sites below are not attacker-reachable; switch them
+ * to the dual escaper if ids ever become user-settable.
  * @param str - raw string
- * @returns attribute-escaped string
- * and JavaScript string literals (e.g. `onclick='...'`). Also encodes `'`. */
+ * @returns attribute-escaped string */
 function escapeAttr(str: string,): string {
-  return escapeHtml(str,).replaceAll("'", "&#39;",);
+  return escapeHtml(str,);
 }
 
 const CHARACTER_COMPONENTS_DIR = join(import.meta.dir, "..", "..", "components", "character",);
@@ -89,6 +99,7 @@ export interface EditFormValues {
   appearance: string;
   defaultOutfit: string;
   welcome: string;
+  alternateGreetings: string[];
   scenario: string;
   mesExample: string;
   postHistory: string;
@@ -111,8 +122,25 @@ export interface EditFormValues {
   arcDescription: string;
   /** Recent applied growth entries, newest first (epic-character-growth); empty when none. */
   recentEntries: Array<{ axis: string; reason: string; recordedAt: string }>;
+  /** Attached rig manifest asset id (kirie rig-manifest/v1), or empty. */
+  rigManifestAssetId: string;
+  /** Display name for attached rig manifest, or empty. */
+  rigManifestName: string;
+  /** Attached rig status for initial render (defaults to missing/ok by presence). */
+  rigStatus?: "ok" | "missing" | "invalid";
+  /** Human-readable invalid-rig reason for initial render. */
+  rigError?: string;
   /** 5-tier NSFW content rating (sfw | nsfw_mild | nsfw_moderate | nsfw_intense | nsfw_extreme). */
   contentRating: string;
+  /** Natural-language voice direction stored in actors.settings. */
+  voiceDescription: string;
+  /** Linked voice-sample audio asset (empty when unset). */
+  voiceSampleAssetId: string;
+  voiceSampleMimeType: string | null;
+  voiceSampleFilename: string | null;
+  /** Per-actor autorouting pin from actors.settings (blank = no actor pin). */
+  actorPinProvider: string;
+  actorPinModel: string;
 }
 
 /**
@@ -133,19 +161,106 @@ export function buildEditFormHtml(v: EditFormValues, options: { cspNonce?: strin
       <form id="char-edit-form" data-testid="character-edit-form">
         <input type="hidden" id="char-avatar-id" value="${escapeAttr(v.avatarId,)}" />
         <input type="hidden" id="char-data-version" value="${v.contentVersion}" />
-        <div class="form-group" style="display:flex;align-items:flex-start;gap:var(--space-4)">
-          <div style="width:80px;height:80px;border-radius:var(--radius-md);background:var(--bg-tertiary);display:flex;align-items:center;justify-content:center;font-size:36px;flex-shrink:0;overflow:hidden;border:1px solid var(--border-default)">
-            <div id="avatar-preview">${v.avatarHtml}</div>
+        <div class="form-group" style="display:flex;align-items:flex-start;gap:var(--space-4);flex-wrap:wrap">
+          <div style="width:clamp(180px, 36vw, 320px);max-width:100%;aspect-ratio:1;border-radius:var(--radius-md);background:var(--bg-tertiary);display:flex;align-items:center;justify-content:center;font-size:96px;flex-shrink:0;overflow:hidden;border:1px solid var(--border-default)">
+            <div id="avatar-preview" style="width:100%;height:100%">${v.avatarHtml}</div>
           </div>
           <div style="display:flex;flex-direction:column;gap:var(--space-2)">
             <label class="btn btn-secondary" style="cursor:pointer">
               <span id="upload-avatar-label">Upload Avatar</span>
               <input type="file" accept="image/*" style="display:none" id="avatar-input" x-on:change="window.uploadAvatar($event.target)" data-testid="avatar-input" />
             </label>
+            <button type="button" class="btn btn-secondary" x-on:click="window.pickCharacterAvatar()" data-testid="avatar-pick-gallery">Choose from gallery</button>
             ${v.avatarRemoveBtn}
           </div>
         </div>
 ${avatarFocusSection(v,)}
+        <div class="form-group" id="char-rig-section" data-rig-actor-id="${
+    escapeAttr(v.characterId,)
+  }" data-rig-manifest-asset-id="${escapeAttr(v.rigManifestAssetId,)}" data-rig-status="${
+    escapeAttr(v.rigStatus ?? (v.rigManifestAssetId ? "ok" : "missing"),)
+  }" style="border:1px solid var(--border-default);border-radius:var(--radius-md);padding:var(--space-3);margin-bottom:var(--space-4)">
+          <label class="form-label">Rig (experimental)</label>
+          <p class="form-hint" id="char-rig-status">${
+    v.rigStatus === "invalid"
+      ? `Rig manifest invalid: ${escapeHtml(v.rigError || "Unknown error",)}${
+        v.rigManifestAssetId ? ` (${escapeHtml(v.rigManifestAssetId,)})` : ""
+      }`
+      : `Manifest: ${
+        v.rigManifestAssetId
+          ? `${escapeHtml(v.rigManifestName || v.rigManifestAssetId,)} (${escapeHtml(v.rigManifestAssetId,)})`
+          : "None"
+      }`
+  }</p>
+          <div style="display:flex;gap:var(--space-2);flex-wrap:wrap;margin-top:var(--space-2)">
+            <button type="button" class="btn btn-secondary btn-sm" data-testid="rig-attach-btn" x-on:click="window.attachRigManifest('${
+    escapeAttr(v.characterId,)
+  }')">Attach manifest</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-testid="rig-detach-btn" x-on:click="window.detachRigManifest('${
+    escapeAttr(v.characterId,)
+  }')">Detach</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-testid="rig-preview-btn" data-rig-action="needs-rig" x-on:click="window.previewRigManifest('${
+    escapeAttr(v.characterId,)
+  }')"${Boolean(v.rigManifestAssetId,) && v.rigStatus !== "invalid" ? "" : " disabled"}>Preview</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-testid="rig-download-btn" data-rig-action="needs-rig" x-on:click="window.downloadRigPng('${
+    escapeAttr(v.characterId,)
+  }')"${Boolean(v.rigManifestAssetId,) && v.rigStatus !== "invalid" ? "" : " disabled"}>Download PNG</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-testid="rig-use-avatar-btn" data-rig-action="needs-rig" x-on:click="window.useRigAsAvatar('${
+    escapeAttr(v.characterId,)
+  }')"${
+    Boolean(v.rigManifestAssetId,) && v.rigStatus !== "invalid" ? "" : " disabled"
+  }>Use composed image as avatar</button>
+          </div>
+          <div style="display:flex;gap:var(--space-2);flex-wrap:wrap;align-items:center;margin-top:var(--space-2)">
+            <label class="form-label" for="char-rig-emotion" style="margin:0">Emotion</label>
+            <select class="form-input" id="char-rig-emotion" data-testid="rig-emotion-select" style="width:auto;min-width:10rem">
+              <option value="neutral">neutral</option>
+              <option value="happy">happy</option>
+              <option value="sad">sad</option>
+              <option value="angry">angry</option>
+              <option value="surprised">surprised</option>
+              <option value="fearful">fearful</option>
+              <option value="disgusted">disgusted</option>
+              <option value="excited">excited</option>
+              <option value="calm">calm</option>
+              <option value="embarrassed">embarrassed</option>
+              <option value="confused">confused</option>
+              <option value="tired">tired</option>
+              <option value="smug">smug</option>
+              <option value="love">love</option>
+              <option value="playful">playful</option>
+            </select>
+            <button type="button" class="btn btn-ghost btn-sm" data-testid="rig-save-emotion-btn" data-rig-action="needs-rig" x-on:click="window.saveRigAsEmotionAvatar('${
+    escapeAttr(v.characterId,)
+  }')"${Boolean(v.rigManifestAssetId,) && v.rigStatus !== "invalid" ? "" : " disabled"}>Save as emotion avatar</button>
+          </div>
+          <canvas id="char-rig-preview" width="256" height="256" style="display:none;margin-top:var(--space-3);max-width:256px;width:100%;border:1px solid var(--border-default);border-radius:var(--radius-sm);background:var(--bg-tertiary)"></canvas>
+        </div>
+        <div class="form-group"><label class="form-label" for="edit-voice-desc">Voice Description</label><textarea class="form-input form-textarea" id="edit-voice-desc" rows="2" maxlength="2000" placeholder="Natural-language voice direction, e.g. calm low-pitched narrator">${
+    escapeHtml(v.voiceDescription,)
+  }</textarea></div>
+        <div class="form-group"><label class="form-label" for="voice-input">Voice Sample</label>
+          <input type="hidden" id="char-voice-id" value="${escapeAttr(v.voiceSampleAssetId,)}" />
+          <input type="hidden" id="char-voice-remove" value="" />
+          <label class="btn btn-secondary" style="cursor:pointer"><span>Upload Voice Sample</span>
+            <input type="file" accept="audio/*" style="display:none" id="voice-input" x-on:change="window.uploadVoiceSample($event.target)" />
+          </label>
+          <button type="button" class="btn btn-ghost btn-sm" x-on:click="window.clearVoiceSample()">Remove</button>
+          ${
+    v.voiceSampleAssetId
+      ? `<p class="form-hint">Current sample: ${escapeHtml(v.voiceSampleFilename ?? v.voiceSampleAssetId,)} (${
+        escapeHtml(v.voiceSampleMimeType ?? "audio",)
+      }). Uploading another audio file replaces it.</p>`
+      : ""
+  }
+        </div>
+        <div class="form-group"><label class="form-label" for="edit-actor-pin-provider">{{{t("actor.pin.provider")}}}Pinned Provider</label><input class="form-input" type="text" id="edit-actor-pin-provider" data-testid="edit-actor-pin-provider" placeholder="Auto" x-on:input="window.onActorPinProviderInput()" value="${
+    escapeHtml(v.actorPinProvider,)
+  }" /></div>
+        <div class="form-group"><label class="form-label" for="edit-actor-pin-model">{{{t("actor.pin.model")}}}Pinned Model</label><input class="form-input" type="text" id="edit-actor-pin-model" data-testid="edit-actor-pin-model" placeholder="Auto" value="${
+    escapeHtml(v.actorPinModel,)
+  }" /><p class="form-hint" style="color:var(--text-secondary)">{{{t("actor.pin.hint")}}}Leave both blank for Auto routing; falls through to the chat pin when set.</p></div>
+        <div class="form-group" id="edit-actor-pin-tos-warning" style="display:none"><small id="edit-actor-pin-tos-notice" role="note" data-testid="edit-actor-pin-tos-notice" style="display:block;margin-bottom:var(--space-1)">ⓘ {{{t("chat.pin.tosNotice")}}}Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or harnesses.</small><small id="edit-actor-pin-tos-warning-text" style="color:var(--warning);display:block;margin-bottom:var(--space-1)">{{{t("chat.pin.tosWarning")}}}Warning: this provider is coding-plan-restricted for non-programming surfaces under its plan terms of service.</small><label style="display:flex;gap:var(--space-2);align-items:start"><input type="checkbox" id="edit-actor-pin-tos-ack" data-testid="edit-actor-pin-tos-ack" x-on:change="window.onActorPinTosAckChange($event.target)" /><span>{{{t("chat.pin.tosAck")}}}I understand this provider is plan-restricted for non-chat use and want to save the pin anyway.</span></label></div>
         <a class="btn btn-ghost btn-sm open-in-editor" data-editor-path="src/routes/views/character-edit-form.ts" data-editor-line="152" href="#" hidden>Open in $EDITOR</a>
         <div class="form-group"><label class="form-label" for="edit-name">Display Name</label><input class="form-input" type="text" id="edit-name" value="${
     escapeHtml(v.name,)
@@ -168,6 +283,7 @@ ${avatarFocusSection(v,)}
         <div class="form-group"><label class="form-label" for="edit-greeting">Welcome Message</label><textarea class="form-input form-textarea" id="edit-greeting" rows="4">${
     escapeHtml(v.welcome,)
   }</textarea></div>
+${alternateGreetingsSection(v.alternateGreetings, nonceAttr,)}
         <div class="form-group"><label class="form-label" for="edit-scenario">Scenario</label><textarea class="form-input form-textarea" id="edit-scenario" rows="3">${
     escapeHtml(v.scenario,)
   }</textarea></div>
@@ -213,10 +329,14 @@ ${panelsSection(v.characterId, loadPanelBody, escapeAttr,)}
       <script${nonceAttr}>
         (async () => {
           if (typeof globalThis.updateAvatarFocusPreview === 'function') { globalThis.updateAvatarFocusPreview(); }
+          if (typeof globalThis.initActorPinTosWarning === "function") { globalThis.initActorPinTosWarning(); }
           if (typeof globalThis.loadInternalTraits === 'function') { await globalThis.loadInternalTraits('${
     escapeAttr(v.characterId,)
   }'); }
           if (typeof globalThis.loadProactiveConfig === 'function') { await globalThis.loadProactiveConfig('${
+    escapeAttr(v.characterId,)
+  }'); }
+          if (typeof globalThis.refreshRigStatus === 'function') { await globalThis.refreshRigStatus('${
     escapeAttr(v.characterId,)
   }'); }
         })();

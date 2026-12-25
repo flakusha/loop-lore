@@ -28,13 +28,13 @@ export async function replayGrant(db: Kysely<DB>, grant: LedgerGrant, ledgerId: 
   if (stats.xp < grant.amount) {
     // Reconcile: apply the recorded amount to the stale sheet. The ledger
     // row stays untouched — the audit trail already contains it.
-    const { hpGained, asiGranted, stats: after, } = await applySheetBenefits(db, stats, grant,);
+    const { hpGained, asiGranted, previousLevel, stats: after, } = await applySheetBenefits(db, stats, grant,);
 
     return toResult({
       ledgerId,
       actorId: grant.actorId,
       stats: after,
-      previousLevel: stats.level,
+      previousLevel,
       hpGained,
       asiGranted,
       deduped: true,

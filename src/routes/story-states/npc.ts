@@ -5,6 +5,7 @@ import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { ErrorResponse, Id, NpcStateBody, SuccessResponse, } from "../../validation/schemas";
+import { requestAuth, } from "../http-utils/handler-context";
 import { handleNpcsAtLocation, handleNpcState, } from "./handlers";
 
 const npcStateResponse = t.Object({
@@ -27,9 +28,8 @@ const npcsAtLocationResponse = t.Array(t.Object({
  */
 export function storyNpcStateRoutes({ database, }: { database: Kysely<DB> }, prefix = "/api",) {
   return new Elysia({ name: "story-states-npc", },)
-    .get(`${prefix}/worlds/:worldId/npc-states/:actorId`, async (ctx: any,) => {
-      const userId = ctx.userId as string | null;
-      const userRole = ctx.userRole as string | null;
+    .get(`${prefix}/worlds/:worldId/npc-states/:actorId`, async (ctx,) => {
+      const { userId, userRole, } = requestAuth(ctx,);
       const { worldId, actorId, } = ctx.params;
       return handleNpcState(database, "GET", worldId, actorId, userId, userRole,);
     }, {
@@ -45,9 +45,8 @@ export function storyNpcStateRoutes({ database, }: { database: Kysely<DB> }, pre
         tags: ["Story States",],
       },
     },)
-    .put(`${prefix}/worlds/:worldId/npc-states/:actorId`, async (ctx: any,) => {
-      const userId = ctx.userId as string | null;
-      const userRole = ctx.userRole as string | null;
+    .put(`${prefix}/worlds/:worldId/npc-states/:actorId`, async (ctx,) => {
+      const { userId, userRole, } = requestAuth(ctx,);
       const { worldId, actorId, } = ctx.params;
       return handleNpcState(database, "PUT", worldId, actorId, userId, userRole, ctx.body as Record<string, unknown>,);
     }, {
@@ -64,9 +63,8 @@ export function storyNpcStateRoutes({ database, }: { database: Kysely<DB> }, pre
         tags: ["Story States",],
       },
     },)
-    .get(`${prefix}/worlds/:worldId/npcs-at/:locationId`, async (ctx: any,) => {
-      const userId = ctx.userId as string | null;
-      const userRole = ctx.userRole as string | null;
+    .get(`${prefix}/worlds/:worldId/npcs-at/:locationId`, async (ctx,) => {
+      const { userId, userRole, } = requestAuth(ctx,);
       const { worldId, locationId, } = ctx.params;
       return handleNpcsAtLocation(database, worldId, locationId, userId, userRole,);
     }, {

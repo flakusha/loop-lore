@@ -1,8 +1,8 @@
-import { createLogger, getLogger, type Logger, setGlobalLogger, } from "@/logger";
 import { beforeAll, describe, expect, test, } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
+import { createLogger, getLogger, type Logger, setGlobalLogger, } from "../logger";
 import {
   coerceValue,
   deepMerge,
@@ -15,7 +15,9 @@ import {
   validateConfig,
   validateDatabaseSafety,
 } from "./load";
+import { resetDatabaseSafetyWarningsForTests, } from "./load/db-warnings";
 import { normalizeConfig, } from "./load/parse";
+import { isDevRunMode, } from "./run-mode";
 import type { Config, } from "./schema";
 import { createConfigSchema, } from "./schema-class";
 
@@ -134,8 +136,8 @@ describe("coerceValue", () => {
     expect(coerceValue("hello", "string",),).toBe("hello",);
   });
 
-  test("returns non-boolean string for boolean target as-is", () => {
-    expect(coerceValue("maybe", "boolean",),).toBe("maybe",);
+  test("rejects a non-boolean string for a boolean target", () => {
+    expect(() => coerceValue("maybe", "boolean",)).toThrow(/Cannot coerce/,);
   });
 });
 
@@ -185,13 +187,13 @@ describe("validateConfig", () => {
     },).toThrow(/db\.type/,);
   });
 
-  test("throws on postgres without url", () => {
+  test("accepts postgres without url (the runtime is always SQLite)", () => {
     const config = validConfig();
     config.db.type = "postgres";
     (config.db as unknown as Record<string, unknown>).url = undefined;
     expect(() => {
       validateConfig(config,);
-    },).toThrow(/db\.url/,);
+    },).not.toThrow();
   });
 
   test("passes on postgres with url", () => {
@@ -211,6 +213,14 @@ describe("validateConfig", () => {
     },).toThrow(/port/,);
 
     config.server.port = 100_000;
+    expect(() => {
+      validateConfig(config,);
+    },).toThrow(/port/,);
+  });
+
+  test("rejects a non-finite port that bypasses range comparisons", () => {
+    const config = validConfig();
+    config.server.port = Number.NaN;
     expect(() => {
       validateConfig(config,);
     },).toThrow(/port/,);
@@ -370,6 +380,166 @@ configPath = "/tmp/llama-swap.yaml"
       expect(config.server.port,).toBe(7171,);
       expect(config.generation.autoStart?.llamaSwap?.enabled,).toBe(true,);
       expect(config.generation.autoStart?.llamaSwap?.configPath,).toBe("/tmp/llama-swap.yaml",);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("LOOP_LORE_CONFIG loads the named per-instance file and its domain configs", () => {
+    setupConfigFiles({
+      "config.yaml": 'server:\n  port: 7001\nfederation:\n  peers:\n    - origin: "http://127.0.0.1:7002"\n',
+      "inst-b/config.yaml":
+        'server:\n  port: 7002\nfederation:\n  peers:\n    - origin: "http://127.0.0.1:7001"\n  seeds:\n    - "http://127.0.0.1:7001"\n',
+      "inst-b/configs/config.server.yaml": 'server:\n  host: "127.0.0.1"\n',
+    },);
+    const prev = process.env.LOOP_LORE_CONFIG;
+    try {
+      const shared = loadConfig(tmpDir, { skipFirstBootPromotion: true, },);
+      expect(shared.server.port,).toBe(7001,);
+      expect(shared.federation.peers.map((peer,) => peer.origin),).toEqual(["http://127.0.0.1:7002",],);
+      process.env.LOOP_LORE_CONFIG = join(tmpDir, "inst-b", "config.yaml",);
+      const instanceB = loadConfig(tmpDir, { skipFirstBootPromotion: true, },);
+      expect(instanceB.server.port,).toBe(7002,);
+      expect(instanceB.server.host,).toBe("127.0.0.1",);
+      expect(instanceB.federation.peers.map((peer,) => peer.origin),).toEqual(["http://127.0.0.1:7001",],);
+      expect(instanceB.federation.seeds,).toEqual(["http://127.0.0.1:7001",],);
+    } finally {
+      if (prev === undefined) { delete process.env.LOOP_LORE_CONFIG; }
+      else { process.env.LOOP_LORE_CONFIG = prev; }
+      cleanup();
+    }
+  });
+
+  test("LOOP_LORE_CONFIG pointing at a missing file fails loud", () => {
+    setupConfigFiles({ "config.yaml": "server:\n  port: 7001\n", },);
+    const prev = process.env.LOOP_LORE_CONFIG;
+    try {
+      process.env.LOOP_LORE_CONFIG = join(tmpDir, "missing.yaml",);
+      expect(() => loadConfig(tmpDir, { skipFirstBootPromotion: true, },)).toThrow(
+        /Explicit config file does not exist/,
+      );
+    } finally {
+      if (prev === undefined) { delete process.env.LOOP_LORE_CONFIG; }
+      else { process.env.LOOP_LORE_CONFIG = prev; }
+      cleanup();
+    }
+  });
+  test("parses generation.autoStart.comfyui with all knobs", () => {
+    setupConfigFiles({
+      "config.toml": `
+[generation.autoStart.comfyui]
+enabled = true
+binary = "python"
+args = ["main.py", "--listen", "--port", "8188"]
+baseUrl = "http://127.0.0.1:8188"
+readinessTimeoutMs = 60000
+`,
+    },);
+    try {
+      const config = loadConfig(tmpDir,);
+      expect(config.generation.autoStart?.comfyui?.enabled,).toBe(true,);
+      expect(config.generation.autoStart?.comfyui?.binary,).toBe("python",);
+      expect(config.generation.autoStart?.comfyui?.args,).toEqual(["main.py", "--listen", "--port", "8188",],);
+      expect(config.generation.autoStart?.comfyui?.baseUrl,).toBe("http://127.0.0.1:8188",);
+      expect(config.generation.autoStart?.comfyui?.readinessTimeoutMs,).toBe(60000,);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("parses generation.autoStart.honkbox with all knobs", () => {
+    setupConfigFiles({
+      "config.toml": `
+[generation.autoStart.honkbox]
+enabled = true
+port = 9010
+host = "127.0.0.1"
+apiKey = "secret-token"
+configPath = "/tmp/honkbox.yaml"
+dataDir = "/tmp/honkbox-data"
+envFile = "/tmp/honkbox.env"
+llmBackend = "llama-server"
+extraArgs = ["--verbose"]
+`,
+    },);
+    try {
+      const config = loadConfig(tmpDir,);
+      expect(config.generation.autoStart?.honkbox?.enabled,).toBe(true,);
+      expect(config.generation.autoStart?.honkbox?.port,).toBe(9010,);
+      expect(config.generation.autoStart?.honkbox?.host,).toBe("127.0.0.1",);
+      expect(config.generation.autoStart?.honkbox?.apiKey,).toBe("secret-token",);
+      expect(config.generation.autoStart?.honkbox?.configPath,).toBe("/tmp/honkbox.yaml",);
+      expect(config.generation.autoStart?.honkbox?.dataDir,).toBe("/tmp/honkbox-data",);
+      expect(config.generation.autoStart?.honkbox?.envFile,).toBe("/tmp/honkbox.env",);
+      expect(config.generation.autoStart?.honkbox?.llmBackend,).toBe("llama-server",);
+      expect(config.generation.autoStart?.honkbox?.extraArgs,).toEqual(["--verbose",],);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("comfyui auto-start defaults: absent baseUrl falls back, absent key stays off", () => {
+    setupConfigFiles({
+      "config.toml": `
+[generation.autoStart.comfyui]
+enabled = true
+binary = "python"
+args = ["main.py"]
+`,
+    },);
+    try {
+      const config = loadConfig(tmpDir,);
+      expect(config.generation.autoStart?.comfyui?.baseUrl,).toBeUndefined();
+      expect(config.generation.autoStart?.comfyui?.readinessTimeoutMs,).toBeUndefined();
+    } finally {
+      cleanup();
+    }
+
+    setupConfigFiles({ "config.toml": "", },);
+    try {
+      expect(loadConfig(tmpDir,).generation.autoStart,).toBeUndefined();
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("rejects a bad comfyui auto-start value at load", () => {
+    setupConfigFiles({
+      "config.toml": `
+[generation.autoStart.comfyui]
+enabled = true
+binary = "python"
+args = "not-an-array"
+`,
+    },);
+    try {
+      expect(() => loadConfig(tmpDir,)).toThrow(/autoStart|comfyui|args/,);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("assistant.gmToolKeywordGate loads false and defaults to true when unset", () => {
+    setupConfigFiles({
+      "config.toml": `
+[assistant]
+gmToolKeywordGate = false
+`,
+    },);
+    try {
+      expect(loadConfig(tmpDir,).assistant.gmToolKeywordGate,).toBe(false,);
+    } finally {
+      cleanup();
+    }
+
+    setupConfigFiles({
+      "config.toml": `
+[server]
+port = 7171
+`,
+    },);
+    try {
+      expect(loadConfig(tmpDir,).assistant.gmToolKeywordGate,).toBe(true,);
     } finally {
       cleanup();
     }
@@ -541,6 +711,10 @@ observability:
   });
 
   test("loadConfig normalizeConfig applies to env.yaml only, not main config files", () => {
+    // An empty host is a wildcard bind, which solo-mode safety now refuses;
+    // this test is about normalization scope, so opt out of that guard.
+    const original = process.env.UNSAFE_SOLO_REMOTE_BIND;
+    process.env.UNSAFE_SOLO_REMOTE_BIND = "true";
     try {
       // Empty host in main config file is NOT normalized (config normalization
       // applies only to env.yaml / env-var layer, not to user config files).
@@ -557,6 +731,8 @@ db:
       // host stays empty (normalization is env-layer only)
       expect(config.server.host,).toBe("",);
     } finally {
+      if (original === undefined) { delete process.env.UNSAFE_SOLO_REMOTE_BIND; }
+      else { process.env.UNSAFE_SOLO_REMOTE_BIND = original; }
       cleanup();
     }
   });
@@ -616,6 +792,66 @@ db:
     }
   });
 
+  test("boots on SQLite with db.type=postgres and says so loudly", () => {
+    setupConfigFiles({
+      "config.toml": `
+[db]
+type = "postgres"
+url = "postgresql://localhost/loop-lore"
+`,
+    },);
+    resetDatabaseSafetyWarningsForTests();
+    const loaded: { config?: ReturnType<typeof loadConfig> } = {};
+    const warnings = captureWarnings(() => {
+      loaded.config = loadConfig(tmpDir,);
+    },);
+
+    expect(loaded.config?.db.type,).toBe("postgres",);
+    const warning = warnings.find((line,) => line.includes("db.type=postgres",));
+    expect(warning,).toBeDefined();
+    expect(warning ?? "",).toContain("is not implemented in this build - running SQLite",);
+    expect(warning ?? "",).not.toContain("Postgres",);
+  });
+
+  test("boots on SQLite with db.type=postgres and NO url, and says so loudly", () => {
+    setupConfigFiles({
+      "config.toml": `
+[db]
+type = "postgres"
+`,
+    },);
+    resetDatabaseSafetyWarningsForTests();
+    const loaded: { config?: ReturnType<typeof loadConfig> } = {};
+    const warnings = captureWarnings(() => {
+      loaded.config = loadConfig(tmpDir,);
+    },);
+
+    expect(loaded.config?.db.type,).toBe("postgres",);
+    const warning = warnings.find((line,) => line.includes("db.type=postgres",));
+    expect(warning,).toBeDefined();
+    expect(warning ?? "",).toContain("is not implemented in this build - running SQLite",);
+    expect(warning ?? "",).toContain("db.url is ignored",);
+  });
+
+  test("primary reporter secret env wins over the legacy HMAC alias", () => {
+    const primary = process.env["NSFW_FLAG_REPORTER_HASH_SECRET"];
+    const legacy = process.env["NSFW_MODERATION_HMAC_SECRET"];
+    process.env["NSFW_FLAG_REPORTER_HASH_SECRET"] = "primary-secret";
+    process.env["NSFW_MODERATION_HMAC_SECRET"] = "legacy-secret";
+    setupConfigFiles({},);
+
+    try {
+      const config = loadConfig(tmpDir,);
+      expect(config.nsfw.reporterHashSecret,).toBe("primary-secret",);
+    } finally {
+      if (primary === undefined) { delete process.env["NSFW_FLAG_REPORTER_HASH_SECRET"]; }
+      else { process.env["NSFW_FLAG_REPORTER_HASH_SECRET"] = primary; }
+      if (legacy === undefined) { delete process.env["NSFW_MODERATION_HMAC_SECRET"]; }
+      else { process.env["NSFW_MODERATION_HMAC_SECRET"] = legacy; }
+      cleanup();
+    }
+  });
+
   test("empty env + empty dir boots: promotes secrets instead of throwing", () => {
     const saved = new Map<string, string | undefined>();
     for (
@@ -630,12 +866,16 @@ db:
       saved.set(key, process.env[key],);
       delete process.env[key];
     }
+    const previousStateDir = process.env["LOOP_LORE_STATE_DIR"];
+    process.env["LOOP_LORE_STATE_DIR"] = join(tmpDir, "state",);
     setupConfigFiles({},);
     try {
       const config = loadConfig(tmpDir,);
       expect(config.nsfw.piiSecret!.length,).toBeGreaterThanOrEqual(32,);
-      expect(existsSync(join(tmpDir, "config.local.yaml",),),).toBe(true,);
+      expect(existsSync(join(tmpDir, "state", "port-3000", "config.local.yaml",),),).toBe(true,);
     } finally {
+      if (previousStateDir === undefined) { delete process.env["LOOP_LORE_STATE_DIR"]; }
+      else { process.env["LOOP_LORE_STATE_DIR"] = previousStateDir; }
       for (const [key, value,] of saved) {
         if (value === undefined) { delete process.env[key]; }
         else { process.env[key] = value; }
@@ -643,7 +883,156 @@ db:
       cleanup();
     }
   });
+
+  test("seeds the env file and slug marker under the effective PORT slug", () => {
+    const saved = withEnv({
+      AUTH_ADMIN_PASSWORD: undefined,
+      AUTH_ADMIN_USERNAME: undefined,
+      AUTH_CSRF_SECRET: undefined,
+      AUTH_JWT_SECRET: undefined,
+      AUTH_REQUIRED: "true",
+      HOST: undefined,
+      LOOP_LORE_INSTANCE: undefined,
+      LOOP_LORE_STATE_DIR: join(tmpDir, "state",),
+      PORT: "8080",
+    },);
+    setupConfigFiles({},);
+    try {
+      const config = loadConfig(tmpDir,);
+      expect(config.server.port,).toBe(8080,);
+      expect(existsSync(join(tmpDir, "state", "port-8080", "env",),),).toBe(true,);
+      expect(existsSync(join(tmpDir, "state", "port-3000", "env",),),).toBe(false,);
+      expect(readFileSync(join(tmpDir, "state", ".last-slug",), "utf8",).trim(),).toBe("port-8080",);
+    } finally {
+      restoreEnv(saved,);
+      cleanup();
+    }
+  });
+
+  test("writes exactly one slug marker", () => {
+    const saved = withEnv({
+      HOST: undefined,
+      LOOP_LORE_INSTANCE: undefined,
+      LOOP_LORE_STATE_DIR: join(tmpDir, "state",),
+      PORT: undefined,
+    },);
+    setupConfigFiles({},);
+    try {
+      loadConfig(tmpDir,);
+      const slugs = readdirSync(join(tmpDir, "state",),).filter((name,) => name.includes("slug",)).sort();
+      expect(slugs,).toEqual([".last-slug",],);
+    } finally {
+      restoreEnv(saved,);
+      cleanup();
+    }
+  });
+
+  test("keeps a configured encryption key out of the seeded env file", () => {
+    const smk = "ab".repeat(32,);
+    const saved = withEnv({
+      AUTH_ADMIN_PASSWORD: undefined,
+      AUTH_ADMIN_USERNAME: undefined,
+      AUTH_CSRF_SECRET: undefined,
+      AUTH_JWT_SECRET: undefined,
+      AUTH_REQUIRED: "true",
+      ENCRYPTION_ENABLED: undefined,
+      ENCRYPTION_REQUIRED: undefined,
+      HOST: undefined,
+      LOOP_LORE_INSTANCE: undefined,
+      LOOP_LORE_STATE_DIR: join(tmpDir, "state",),
+      PORT: undefined,
+      SERVER_ENCRYPTION_KEY: undefined,
+    },);
+    setupConfigFiles({
+      "config.yaml": `encryption:\n  required: true\n  serverEncryptionKey: "${smk}"\n`,
+    },);
+    try {
+      const config = loadConfig(tmpDir,);
+      expect(config.encryption.serverEncryptionKey,).toBe(smk,);
+      const envFile = readFileSync(join(tmpDir, "state", "port-3000", "env",), "utf8",);
+      expect(envFile,).toContain("AUTH_JWT_SECRET=",);
+      expect(envFile,).not.toContain("SERVER_ENCRYPTION_KEY",);
+    } finally {
+      restoreEnv(saved,);
+      cleanup();
+    }
+  });
+
+  test("rejects an invalid PORT before writing state", () => {
+    const saved = withEnv({
+      HOST: undefined,
+      LOOP_LORE_INSTANCE: undefined,
+      LOOP_LORE_STATE_DIR: join(tmpDir, "state",),
+      PORT: "abc",
+    },);
+    setupConfigFiles({},);
+    try {
+      expect(() => loadConfig(tmpDir,)).toThrow(/PORT must be a non-negative finite number/,);
+      expect(existsSync(join(tmpDir, "state",),),).toBe(false,);
+    } finally {
+      restoreEnv(saved,);
+      cleanup();
+    }
+  });
 },);
+
+/**
+ * Apply env entries (`undefined` deletes) and return the previous values.
+ * @param entries - keys to set or delete for the duration of a test
+ * @returns previous values, for {@link restoreEnv}
+ */
+function withEnv(entries: Record<string, string | undefined>,): Map<string, string | undefined> {
+  const saved = new Map<string, string | undefined>();
+  for (const [key, value,] of Object.entries(entries,)) {
+    saved.set(key, process.env[key],);
+    if (value === undefined) { delete process.env[key]; }
+    else { process.env[key] = value; }
+  }
+  return saved;
+}
+
+/**
+ * @param saved - values returned by {@link withEnv}
+ */
+function restoreEnv(saved: Map<string, string | undefined>,): void {
+  for (const [key, value,] of saved) {
+    if (value === undefined) { delete process.env[key]; }
+    else { process.env[key] = value; }
+  }
+}
+
+/**
+ * @param run - the code whose log warnings are captured
+ * @returns the warning messages the logger received
+ */
+function captureWarnings(run: () => void,): string[] {
+  const warnings: string[] = [];
+  const stub: Logger = {
+    trace() {},
+    debug() {},
+    info() {},
+    warn(message,) {
+      warnings.push(String(typeof message === "string" ? message : JSON.stringify(message,),),);
+    },
+    error() {},
+    fatal() {},
+    child() {
+      return stub;
+    },
+    addTransport() {},
+    setBindings() {},
+    setLevel() {},
+    async flush() {},
+  };
+  const previous = getLogger();
+  setGlobalLogger(stub,);
+  try {
+    run();
+  } finally {
+    setGlobalLogger(previous,);
+  }
+  return warnings;
+}
 
 describe("validateDatabaseSafety", () => {
   /**
@@ -722,6 +1111,74 @@ describe("validateDatabaseSafety", () => {
       else { process.env.INSTANCE_COUNT = original; }
     }
   });
+
+  test("keeps booting on SQLite when db.type=postgres is configured", () => {
+    const original = process.env.INSTANCE_COUNT;
+    try {
+      delete process.env.INSTANCE_COUNT;
+      const config = sqliteConfig({ type: "postgres", url: "postgresql://localhost/db", },);
+      expect(() => {
+        validateDatabaseSafety(config,);
+      },).not.toThrow();
+    } finally {
+      if (original === undefined) { delete process.env.INSTANCE_COUNT; }
+      else { process.env.INSTANCE_COUNT = original; }
+    }
+  });
+
+  test("warns that db.type=postgres is not implemented, without asking for a Postgres", () => {
+    resetDatabaseSafetyWarningsForTests();
+    const config = sqliteConfig({ type: "postgres", url: "postgresql://localhost/db", },);
+    const warnings = captureWarnings(() => {
+      validateDatabaseSafety(config,);
+    },);
+    const warning = warnings.find((line,) => line.includes("db.type=postgres",));
+    expect(warning,).toBeDefined();
+    expect(warning ?? "",).toContain("is not implemented in this build - running SQLite",);
+    expect(warning ?? "",).not.toContain("Postgres",);
+  });
+
+  test("the multi-instance message no longer recommends Postgres", () => {
+    const original = process.env.INSTANCE_COUNT;
+    try {
+      process.env.INSTANCE_COUNT = "3";
+      let message = "";
+      try {
+        validateDatabaseSafety(sqliteConfig(),);
+      } catch (error) {
+        message = error instanceof Error ? error.message : String(error,);
+      }
+      expect(message,).toContain("not safe with 3 instances",);
+      expect(message,).toContain("one instance per database file",);
+      expect(message,).not.toContain("Postgres",);
+    } finally {
+      if (original === undefined) { delete process.env.INSTANCE_COUNT; }
+      else { process.env.INSTANCE_COUNT = original; }
+    }
+  });
+
+  test("the shared-path guard is active without INSTANCE_COUNT or LOOP_LORE_INSTANCE", () => {
+    resetDatabaseSafetyWarningsForTests();
+    const saved = new Map<string, string | undefined>([
+      ["INSTANCE_COUNT", process.env.INSTANCE_COUNT,],
+      ["LOOP_LORE_INSTANCE", process.env.LOOP_LORE_INSTANCE,],
+      ["LOOP_LORE_DB_PATH", process.env.LOOP_LORE_DB_PATH,],
+    ],);
+    try {
+      delete process.env.INSTANCE_COUNT;
+      delete process.env.LOOP_LORE_INSTANCE;
+      process.env.LOOP_LORE_DB_PATH = "/tmp/shared-loop-lore.db";
+      const warnings = captureWarnings(() => {
+        validateDatabaseSafety(sqliteConfig(),);
+      },);
+      expect(warnings.some((line,) => line.includes("LOOP_LORE_DB_PATH",)),).toBe(true,);
+    } finally {
+      for (const [key, value,] of saved) {
+        if (value === undefined) { delete process.env[key]; }
+        else { process.env[key] = value; }
+      }
+    }
+  });
 });
 
 describe("validateAuthSafety", () => {
@@ -744,6 +1201,15 @@ describe("validateAuthSafety", () => {
   test("refuses non-loopback bind in solo mode (BUG-harden-auth-refuse-or-loudly-gate-non-loopback-bind-while-au)", () => {
     const config = authConfig({ required: false, },);
     Object.assign(config.server, { host: "0.0.0.0", },);
+
+    expect(() => {
+      validateAuthSafety(config,);
+    },).toThrow(/AUTH SAFETY.*not a loopback/,);
+  });
+
+  test('refuses an empty solo bind host (Bun binds every interface for hostname "")', () => {
+    const config = authConfig({ required: false, },);
+    Object.assign(config.server, { host: "", },);
 
     expect(() => {
       validateAuthSafety(config,);
@@ -827,6 +1293,85 @@ describe("validateAuthSafety", () => {
     expect(() => {
       validateAuthSafety(authConfig({ required: true, jwtSecret: "change-me-now", },),);
     },).toThrow(/AUTH SAFETY/,);
+  });
+});
+
+describe("solo auth run-mode policy", () => {
+  /**
+   * @param overrides
+   */
+  function authConfig(overrides?: Partial<Config["auth"]>,): Config {
+    const defaults = structuredClone(createConfigSchema().defaults,);
+    Object.assign(defaults.auth, overrides,);
+    return defaults;
+  }
+
+  /** Set env vars; returns a restore fn. The preload leaves dev mode on. */
+  function withEnv(vars: Record<string, string | undefined>,): () => void {
+    const saved = new Map<string, string | undefined>();
+    for (const [key, value,] of Object.entries(vars,)) {
+      saved.set(key, process.env[key],);
+      if (value === undefined) { delete process.env[key]; }
+      else { process.env[key] = value; }
+    }
+    return () => {
+      for (const [key, value,] of saved) {
+        if (value === undefined) { delete process.env[key]; }
+        else { process.env[key] = value; }
+      }
+    };
+  }
+
+  test("rejects solo outside dev run mode", () => {
+    const restore = withEnv({ LOOP_LORE_RUN_MODE: undefined, AUTH_REQUIRED: undefined, },);
+    try {
+      expect(() => validateAuthSafety(authConfig({ required: false, },),)).toThrow(/AUTH POLICY/,);
+    } finally {
+      restore();
+    }
+  });
+
+  test("rejects solo in dev when AUTH_REQUIRED is explicitly false", () => {
+    const restore = withEnv({ LOOP_LORE_RUN_MODE: "dev", AUTH_REQUIRED: "false", },);
+    try {
+      expect(() => validateAuthSafety(authConfig({ required: false, },),)).toThrow(/AUTH POLICY/,);
+    } finally {
+      restore();
+    }
+  });
+
+  test("allows solo in dev with the auth environment unset", () => {
+    const restore = withEnv({ LOOP_LORE_RUN_MODE: "dev", AUTH_REQUIRED: undefined, },);
+    try {
+      expect(() => validateAuthSafety(authConfig({ required: false, },),)).not.toThrow();
+    } finally {
+      restore();
+    }
+  });
+
+  test("rejects solo when AUTH_REQUIRED came from env-file provenance", () => {
+    const restore = withEnv({ LOOP_LORE_RUN_MODE: "dev", AUTH_REQUIRED: undefined, },);
+    try {
+      expect(() => validateAuthSafety(authConfig({ required: false, },), { authModeEnvExplicit: true, },))
+        .toThrow(/AUTH POLICY/,);
+    } finally {
+      restore();
+    }
+  });
+
+  test("allows required auth outside dev run mode", () => {
+    const restore = withEnv({ LOOP_LORE_RUN_MODE: undefined, AUTH_REQUIRED: undefined, },);
+    try {
+      expect(() => validateAuthSafety(authConfig({ required: true, jwtSecret: "a".repeat(48,), },),)).not.toThrow();
+    } finally {
+      restore();
+    }
+  });
+
+  test("isDevRunMode matches only the exact dev value", () => {
+    expect(isDevRunMode({ LOOP_LORE_RUN_MODE: "dev", },),).toBe(true,);
+    expect(isDevRunMode({ LOOP_LORE_RUN_MODE: "development", },),).toBe(false,);
+    expect(isDevRunMode({},),).toBe(false,);
   });
 });
 

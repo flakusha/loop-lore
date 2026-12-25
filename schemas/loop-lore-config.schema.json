@@ -15,6 +15,13 @@
           "default": 3000,
           "description": "Server port (0 = random)"
         },
+        "httpsPort": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "default": 0,
+          "description": "HTTPS server port (0 = random). Env: SERVER_HTTPS_PORT. Never derived from server.port — port 0 boot must not bind privileged 443."
+        },
         "host": {
           "type": "string",
           "default": "localhost",
@@ -27,7 +34,7 @@
         },
         "publicOrigin": {
           "type": "string",
-          "description": "Public origin (scheme + host) when behind a TLS-terminating proxy. Used for self-referential URLs. Env: SERVER_PUBLIC_ORIGIN."
+          "description": "Public origin (scheme + host) when behind a TLS-terminating proxy. Used for self-referential URLs. Env: SERVER_PUBLIC_ORIGIN. REQUIRED when host is a wildcard address (0.0.0.0, ::): the instance then answers under names the config cannot enumerate, and the MCP transport's DNS-rebinding allowlist is derived from this origin (it answers 503 naming this knob when unset)."
         },
         "tls": {
           "type": "object",
@@ -73,6 +80,17 @@
           "default": "${DATA_DIR}/loop-lore.db",
           "description": "SQLite database file path"
         },
+        "backupEnabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Enable event-driven DB snapshots through the backup scheduler"
+        },
+        "snapshotRetention": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 10,
+          "description": "Number of DB snapshots kept after each scheduled backup"
+        },
         "url": {
           "type": "string",
           "description": "PostgreSQL connection URL"
@@ -108,6 +126,22 @@
           "default": true,
           "description": "Compress uploaded assets"
         },
+        "perceptualHash": {
+          "type": "boolean",
+          "default": false,
+          "description": "Compute an opt-in dHash for image assets. A similarity signal only: never used for dedup or row collapsing"
+        },
+        "downloadNaming": {
+          "type": "string",
+          "enum": [
+            "raw",
+            "datetime",
+            "hash",
+            "datetime-hash"
+          ],
+          "default": "raw",
+          "description": "Download filename scheme (user asset_user_preferences.download_naming overrides it): raw app-storage name, datetime and/or content-hash prefix"
+        },
         "signedUrlSecret": {
           "type": "string",
           "default": "",
@@ -118,13 +152,43 @@
           "minimum": 1,
           "default": 900,
           "description": "Signed-URL lifetime in seconds (default: 900 = 15 min)"
+        },
+        "lifecycle": {
+          "type": "object",
+          "description": "Asset retention: archive-aware orphan prune and bounded quota eviction",
+          "properties": {
+            "orphanGraceDays": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 7,
+              "description": "Age before an unreferenced asset is prunable"
+            },
+            "quotaBytes": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 10737418240,
+              "description": "Asset storage byte cap; oldest eligible assets evicted above it (0 = uncapped)"
+            },
+            "evictionMaxPerRun": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 100,
+              "description": "Upper bound on assets evicted by one sweep"
+            },
+            "dryRun": {
+              "type": "boolean",
+              "default": true,
+              "description": "Default for quota eviction requests that omit dryRun: report candidates without deleting"
+            }
+          }
         }
       },
       "required": [
         "enabled",
         "uploadDir",
         "maxFileSize",
-        "compression"
+        "compression",
+        "perceptualHash"
       ]
     },
     "assistant": {
@@ -145,6 +209,11 @@
           "type": "boolean",
           "default": false,
           "description": "Smart-regen decision gate: when enabled, /regen without an explicit action resolves by message-size heuristic to a plain re-roll or an alternate style instead of showing the usage menu"
+        },
+        "gmToolKeywordGate": {
+          "type": "boolean",
+          "default": true,
+          "description": "Keyword pre-gate for AUX GM-tool detection: default-on; on gate error it fails open (the AUX call proceeds), and it suppresses only the AUX detection call — never the slash-command GM-tool path"
         },
         "quotaWindowMs": {
           "type": "integer",
@@ -242,6 +311,11 @@
           "default": 300000,
           "description": "Send-message timeout in ms; covers one full assistant generation"
         },
+        "harnessRunsLimit": {
+          "type": "integer",
+          "default": 25,
+          "description": "Recent harness runs requested by the TUI harness view (bounded 1-200)"
+        },
         "sessionToken": {
           "type": "string",
           "description": "Bearer token for authenticated chat routes; omit to run anonymous against solo deployments."
@@ -310,7 +384,7 @@
         "required": {
           "type": "boolean",
           "default": false,
-          "description": "Require remote multi-user auth"
+          "description": "Require remote multi-user auth. Solo/demo mode (false) is allowed only in `bun dev` run mode with AUTH_REQUIRED unset; every other run mode must set true (registration + admin bootstrap)."
         },
         "guestAccess": {
           "type": "boolean",
@@ -350,7 +424,7 @@
         "demoAutoSetup": {
           "type": "boolean",
           "default": true,
-          "description": "Auto-create sample data on first demo run"
+          "description": "Auto-create sample data on first demo run (solo mode only; see auth.required)"
         },
         "adminUsername": {
           "type": "string",
@@ -377,6 +451,11 @@
           "default": 86400,
           "description": "JWT token expiry in seconds (default: 86400 = 24h)"
         },
+        "jwtIssuer": {
+          "type": "string",
+          "default": "",
+          "description": "JWT issuer (`iss`) claim for signed tokens. Empty = legacy mode (tokens carry no iss and no issuer is required on verify). Env override: AUTH_JWT_ISSUER."
+        },
         "legacyOpaqueTokenFallback": {
           "type": "boolean",
           "default": false,
@@ -390,100 +469,6 @@
         "maxSessionsPerUser",
         "demoUsername",
         "demoAutoSetup"
-      ]
-    },
-    "transport": {
-      "type": "object",
-      "description": "Transport configuration",
-      "properties": {
-        "defaultProtocol": {
-          "type": "string",
-          "enum": [
-            "http/1.1",
-            "http/2",
-            "http/3",
-            "websocket",
-            "webtransport",
-            "tcp",
-            "tls"
-          ],
-          "default": "http/1.1"
-        },
-        "enableWebSocket": {
-          "type": "boolean",
-          "default": true
-        },
-        "enableWebTransport": {
-          "type": "boolean",
-          "default": false
-        },
-        "enableH2": {
-          "type": "boolean",
-          "default": false
-        },
-        "enableH3": {
-          "type": "boolean",
-          "default": false
-        },
-        "compression": {
-          "type": "object",
-          "properties": {
-            "enabled": {
-              "type": "boolean",
-              "default": false
-            },
-            "default": {
-              "type": "string",
-              "enum": [
-                "zstd",
-                "br",
-                "gzip",
-                "none"
-              ],
-              "default": "none"
-            },
-            "threshold": {
-              "type": "integer",
-              "default": 256
-            }
-          },
-          "required": [
-            "enabled",
-            "default",
-            "threshold"
-          ]
-        },
-        "limits": {
-          "type": "object",
-          "properties": {
-            "maxFrameSize": {
-              "type": "integer",
-              "default": 65536
-            },
-            "maxPayload": {
-              "type": "integer",
-              "default": 327680
-            },
-            "maxConcurrentStreams": {
-              "type": "integer",
-              "default": 100
-            }
-          },
-          "required": [
-            "maxFrameSize",
-            "maxPayload",
-            "maxConcurrentStreams"
-          ]
-        }
-      },
-      "required": [
-        "defaultProtocol",
-        "enableWebSocket",
-        "enableWebTransport",
-        "enableH2",
-        "enableH3",
-        "compression",
-        "limits"
       ]
     },
     "messages": {
@@ -530,6 +515,77 @@
         "idempotencyExpiryHours"
       ]
     },
+    "mcp": {
+      "type": "object",
+      "description": "Declarative MCP servers loop-lore connects to (stdio or http)",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Master switch; absent/false exposes no MCP servers"
+        },
+        "servers": {
+          "type": "object",
+          "description": "Servers keyed by local name; each needs a transport and exactly one of command/url",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean",
+                "default": true,
+                "description": "Per-server switch"
+              },
+              "transport": {
+                "type": "string",
+                "enum": [
+                  "stdio",
+                  "http"
+                ],
+                "description": "Server transport"
+              },
+              "command": {
+                "type": "string",
+                "description": "stdio executable (argv head, never a shell command)"
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "stdio argv tail"
+              },
+              "env": {
+                "type": "object",
+                "description": "stdio environment (string → string)"
+              },
+              "url": {
+                "type": "string",
+                "description": "http endpoint (absolute http(s) URL)"
+              },
+              "headers": {
+                "type": "object",
+                "description": "http request headers (string → string)"
+              },
+              "timeoutMs": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Per-call timeout in ms (0 disables)"
+              },
+              "allowlist": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Tool names eligible for the registry; empty/absent exports none"
+              }
+            },
+            "required": [
+              "transport"
+            ]
+          }
+        }
+      }
+    },
     "nsfw": {
       "type": "object",
       "description": "NSFW configuration",
@@ -539,30 +595,10 @@
           "default": true,
           "description": "Allow NSFW content"
         },
-        "nsfwMinAge": {
-          "type": "integer",
-          "default": 18,
-          "description": "Minimum age for NSFW content"
-        },
-        "defaultNsfwScope": {
-          "type": "string",
-          "enum": [
-            "chat",
-            "user",
-            "world"
-          ],
-          "default": "chat",
-          "description": "Default NSFW scope for new chats"
-        },
         "consentRequired": {
           "type": "boolean",
           "default": true,
           "description": "Require consent before NSFW encounters"
-        },
-        "auditLogging": {
-          "type": "boolean",
-          "default": true,
-          "description": "Log NSFW gate decisions to audit trail"
         },
         "piiSecret": {
           "type": "string",
@@ -581,8 +617,7 @@
         }
       },
       "required": [
-        "allowNsfw",
-        "nsfwMinAge"
+        "allowNsfw"
       ]
     },
     "observability": {
@@ -743,6 +778,21 @@
           "type": "string",
           "description": "Default provider name"
         },
+        "autorouteScenario": {
+          "type": "string",
+          "enum": [
+            "general",
+            "chat",
+            "coding",
+            "local",
+            "observed"
+          ],
+          "description": "Scenario whose ranking rows select unassigned model roles (unset = manual/default)"
+        },
+        "modelRoles": {
+          "type": "object",
+          "description": "Default model role assignments (DB overrides take precedence)"
+        },
         "flowControl": {
           "type": "object",
           "description": "Concurrency regulation for generation endpoints (0 = unbounded)",
@@ -754,6 +804,60 @@
             "maxConcurrentPerChat": {
               "type": "number",
               "description": "Max simultaneous tracked generations per chat"
+            }
+          }
+        },
+        "limits": {
+          "type": "object",
+          "description": "Unified rate + concurrency regulation for generation endpoints (0 = unbounded; request rate off by default)",
+          "properties": {
+            "maxConcurrentGlobal": {
+              "type": "number",
+              "description": "Max simultaneous tracked generations server-wide"
+            },
+            "maxConcurrentPerChat": {
+              "type": "number",
+              "description": "Max simultaneous tracked generations per chat"
+            },
+            "maxConcurrentPerUser": {
+              "type": "number",
+              "description": "Max simultaneous tracked generations per user (actorId === userId)"
+            },
+            "requestRate": {
+              "type": "object",
+              "description": "Sliding-window request-rate budget per caller (disabled when maxRequests is 0)",
+              "properties": {
+                "windowMs": {
+                  "type": "number",
+                  "description": "Trailing window in milliseconds"
+                },
+                "maxRequests": {
+                  "type": "number",
+                  "description": "Max requests per window per key (user, else client IP); 0 = disabled"
+                }
+              }
+            },
+            "queueHold": {
+              "type": "object",
+              "description": "Queue-hold mode per scope: wait for a slot instead of reject-fast",
+              "properties": {
+                "global": {
+                  "type": "boolean",
+                  "description": "Held requests wait for a global slot instead of refusing with 409"
+                },
+                "perChat": {
+                  "type": "boolean",
+                  "description": "Held requests wait for a per-chat slot instead of refusing with 409"
+                },
+                "perUser": {
+                  "type": "boolean",
+                  "description": "Held requests wait for a per-user slot instead of refusing with 409"
+                }
+              }
+            },
+            "queueTimeoutMs": {
+              "type": "number",
+              "description": "Max ms a held request waits for a slot before refusing"
             }
           }
         },
@@ -773,9 +877,29 @@
               "type": "number",
               "description": "Hard cap on the fallback chain; entries past it are dropped"
             },
+            "characteristicTieBreak": {
+              "type": "boolean",
+              "description": "Advisory characteristic tie-break after hard gates (default: false)"
+            },
+            "limitHitEvents": {
+              "type": "boolean",
+              "description": "Emit metadata-only limit-hit warn lines (default: false)"
+            },
             "rules": {
               "type": "array",
               "description": "Per-task-type strategy overrides (taskType + strategy)"
+            },
+            "maxCostPer1kTokens": {
+              "type": "number",
+              "description": "Reject candidates priced above this USD per 1k tokens (unknown cost rejected; unset = unconstrained)"
+            },
+            "allowProviders": {
+              "type": "array",
+              "description": "When set, only these provider instance names are eligible (empty = none)"
+            },
+            "denyProviders": {
+              "type": "array",
+              "description": "Provider instance names that are never eligible"
             }
           }
         },
@@ -798,6 +922,10 @@
                 "port": {
                   "type": "integer",
                   "description": "llama-server port"
+                },
+                "binaryPath": {
+                  "type": "string",
+                  "description": "Explicit path to llama-server; wins over PATH and must exist"
                 },
                 "alias": {
                   "type": "string",
@@ -899,6 +1027,10 @@
                   "type": "boolean",
                   "description": "Enable Jinja templates (default enabled)"
                 },
+                "slotPersistence": {
+                  "type": "boolean",
+                  "description": "Persist KV slots via --slot-save-path under <instance state dir>/llama-slots (default off)"
+                },
                 "extraArgs": {
                   "type": "array",
                   "items": {
@@ -911,6 +1043,32 @@
                 "enabled",
                 "modelPath",
                 "port"
+              ]
+            },
+            "llamaSwap": {
+              "type": "object",
+              "description": "Spawn llama-swap proxy as child process at startup",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Enable auto-start of llama-swap proxy"
+                },
+                "configPath": {
+                  "type": "string",
+                  "description": "Path to llama-swap config YAML"
+                },
+                "binaryPath": {
+                  "type": "string",
+                  "description": "Explicit path to llama-swap; wins over PATH and must exist"
+                },
+                "listenPort": {
+                  "type": "integer",
+                  "description": "Proxy listen port passed as `--listen` (default: 8080). The YAML `startPort` stays the `${PORT}` macro base for the first model — keep them different"
+                }
+              },
+              "required": [
+                "enabled",
+                "configPath"
               ]
             },
             "sdCpp": {
@@ -936,6 +1094,10 @@
                 "port": {
                   "type": "integer",
                   "description": "sd-server port"
+                },
+                "binaryPath": {
+                  "type": "string",
+                  "description": "Explicit path to sd-server; wins over PATH and must exist"
                 },
                 "llmPath": {
                   "type": "string",
@@ -1063,6 +1225,102 @@
                 "modelPath",
                 "port"
               ]
+            },
+            "honkbox": {
+              "type": "object",
+              "description": "Spawn honkbox server as child process at startup",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Enable auto-start of honkbox server"
+                },
+                "port": {
+                  "type": "integer",
+                  "description": "Port for `honkbox serve` (default: 9010, matching the honkbox provider example convention)"
+                },
+                "host": {
+                  "type": "string",
+                  "description": "Bind host for `honkbox serve` (default: 127.0.0.1). Honkbox refuses unauthenticated non-loopback binds — keep this loopback"
+                },
+                "apiKey": {
+                  "type": "string",
+                  "description": "Bearer credential for the honkbox OpenAI-compatible API (loopback servers usually need none)"
+                },
+                "configPath": {
+                  "type": "string",
+                  "description": "Path to an optional honkbox config file, passed as `--config`"
+                },
+                "binaryPath": {
+                  "type": "string",
+                  "description": "Explicit path to honkbox; wins over PATH and must exist"
+                },
+                "dataDir": {
+                  "type": "string",
+                  "description": "Data dir root, passed as `--data-dir`; config/env/log/jobs/models derive from it"
+                },
+                "envFile": {
+                  "type": "string",
+                  "description": "Env file (dotenv KEY=VALUE), passed as `--env-file`; values feed download-token lookups inside honkbox, NOT API auth"
+                },
+                "model": {
+                  "type": "string",
+                  "description": "Model alias exposed through the OpenAI-compatible API (default: local-chat)"
+                },
+                "extraArgs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Extra CLI args passed to `honkbox serve`"
+                }
+              },
+              "required": [
+                "enabled"
+              ]
+            },
+            "comfyui": {
+              "type": "object",
+              "description": "Spawn standalone ComfyUI as child process at startup. The launched process must bind the port encoded in `baseUrl` — the operator owns the launch args",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Enable auto-start of standalone ComfyUI"
+                },
+                "binary": {
+                  "type": "string",
+                  "description": "Launch command (e.g. python or an absolute binary path)"
+                },
+                "args": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Launch args (e.g. main.py --listen --port 8188)"
+                },
+                "baseUrl": {
+                  "type": "string",
+                  "description": "Base URL the launched server answers on (default: http://127.0.0.1:8188). Must carry an explicit port — readiness probing and the admin status surface resolve against this URL"
+                },
+                "readinessTimeoutMs": {
+                  "type": "integer",
+                  "description": "Readiness wait budget in ms (default: 120000); expiry = failed state"
+                }
+              },
+              "required": [
+                "enabled",
+                "binary",
+                "args"
+              ]
+            }
+          }
+        },
+        "effortClassifier": {
+          "type": "object",
+          "description": "Zero-shot effort/budget classification via the decision model (default off)",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Pre-dispatch reasoning-effort classification before each generation dispatch (default: false)"
             }
           }
         },
@@ -1072,7 +1330,7 @@
           "properties": {
             "backend": {
               "type": "string",
-              "description": "Matting backend: \"none\" disables matting; \"http\" posts bytes to `endpoint`; \"rembg\" talks to a rembg server; \"comfy\" runs the native BiRefNet workflow; \"auto\" picks comfy, then rembg, then http"
+              "description": "Matting backend: \"none\" disables matting; \"http\" posts bytes to `endpoint`; \"rembg\" talks to a rembg server; \"comfy\" runs the native BiRefNet workflow; \"honkbox\" mints the cut-out through the configured honkbox instance; \"auto\" prefers honkbox once a cached probe proves it can serve matting; until then it tries the local backends (comfy, rembg, http) first and honkbox last, and a cached probe that proves honkbox cannot serve matting drops it"
             },
             "endpoint": {
               "type": "string",
@@ -1512,6 +1770,11 @@
           "type": "number",
           "default": 512,
           "description": "Minimum body size (bytes) before compression"
+        },
+        "maxBytes": {
+          "type": "number",
+          "default": 8388608,
+          "description": "Maximum body size (bytes) this policy buffers; larger responses are served unmodified"
         }
       },
       "required": [
@@ -1520,7 +1783,8 @@
         "validate",
         "compress",
         "compressAlgorithm",
-        "compressThreshold"
+        "compressThreshold",
+        "maxBytes"
       ]
     },
     "frontend": {
@@ -1686,6 +1950,24 @@
         "meshPsk",
         "duplication"
       ]
+    },
+    "features": {
+      "type": "object",
+      "description": "Feature profile: a gating lens over shipped features, never a config rewriter. Default `full`.",
+      "properties": {
+        "profile": {
+          "type": "string",
+          "enum": [
+            "full",
+            "business-only",
+            "rpg-chat-only",
+            "local-only",
+            "relay-only"
+          ],
+          "default": "full",
+          "description": "Feature profile to gate surfaces; an explicit unknown value fails boot."
+        }
+      }
     },
     "seeding": {
       "type": "object",
@@ -2697,6 +2979,17 @@
           "default": true,
           "description": "Master switch for all scheduled jobs"
         },
+        "grading": {
+          "type": "object",
+          "description": "Model grading cron jobs (ranking prune, news poll, reaction/completion grade, global import)",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true,
+              "description": "Master switch for model grading jobs; false skips all four"
+            }
+          }
+        },
         "jobs": {
           "type": "object",
           "description": "Per-job overrides keyed by job name",
@@ -2711,6 +3004,36 @@
                 "type": "string",
                 "description": "Cron expression override"
               }
+            }
+          }
+        },
+        "asyncOffload": {
+          "type": "object",
+          "description": "Async request-result offload scan: row expiry, spill retention byte cap",
+          "properties": {
+            "minAgeMinutes": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 5,
+              "description": "Minimum age before a completed body is spilled to disk"
+            },
+            "ttlHours": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 24,
+              "description": "Hours before a completed/failed result row is marked expired"
+            },
+            "deleteExpiredAfterHours": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 48,
+              "description": "Safety age after which expired rows are deleted (never fresher rows)"
+            },
+            "maxDirBytes": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 1073741824,
+              "description": "Byte cap for the spill dir; oldest unreferenced/expired files evicted first (0 = uncapped)"
             }
           }
         }
@@ -2757,13 +3080,19 @@
             "principalScope": {
               "type": "string",
               "default": "read"
+            },
+            "proxyBind": {
+              "type": "string",
+              "default": "127.0.0.1",
+              "description": "Loopback bind for the stdio-proxy listener. Non-loopback is refused; remote bind is a future ticket."
             }
           },
           "required": [
             "mcpEnabled",
             "acpEnabled",
             "principalUserId",
-            "principalScope"
+            "principalScope",
+            "proxyBind"
           ]
         },
         "email": {
@@ -2980,6 +3309,30 @@
             "enabled",
             "relayUrls"
           ]
+        },
+        "blender": {
+          "type": "object",
+          "description": "Blender generation backend. honkbox (default) uses the sibling service; local runs the pinned binary on this host; none disables the route.",
+          "properties": {
+            "backend": {
+              "type": "string",
+              "enum": [
+                "honkbox",
+                "local",
+                "none"
+              ],
+              "default": "honkbox"
+            },
+            "binaryPath": {
+              "type": "string",
+              "default": "",
+              "description": "Optional absolute Blender binary path; empty = PATH/common install dirs."
+            }
+          },
+          "required": [
+            "backend",
+            "binaryPath"
+          ]
         }
       },
       "required": [
@@ -2991,7 +3344,8 @@
         "telegram",
         "discord",
         "irc",
-        "nostr"
+        "nostr",
+        "blender"
       ]
     },
     "harness": {
@@ -3025,10 +3379,24 @@
                       "codex",
                       "claude-code",
                       "hermes",
-                      "openclaw"
+                      "openclaw",
+                      "antigravity",
+                      "gemini-cli",
+                      "cline",
+                      "cursor",
+                      "goose",
+                      "kiro"
                     ],
                     "default": "omp",
                     "description": "Which shipped ACP adapter speaks this profile (default omp)"
+                  },
+                  "transport": {
+                    "type": "string",
+                    "enum": [
+                      "acp"
+                    ],
+                    "default": "acp",
+                    "description": "Driver transport for this profile (only ACP stdio is implemented)"
                   },
                   "command": {
                     "type": "array",
@@ -3077,6 +3445,21 @@
                     "default": false,
                     "description": "Explicit acknowledgement that harness-as-provider use of this profile for RPG/other non-chat functionalities may conflict with the provider's ToS when the profile is subscription-backed. Local execution and direct API access are unaffected. Absent/false: the profile keeps flowing exactly as today (this flag records consent only; runtime gating lives in the dispatch guard)"
                   },
+                  "generationProvider": {
+                    "type": "string",
+                    "description": "Generation provider instance name (a config.generation.providers key) this profile's turns debit in the shared token ledger. Join key for the shared token ledger debit only. Absent = no shared-ledger debit"
+                  },
+                  "authMode": {
+                    "type": "string",
+                    "enum": [
+                      "api-key",
+                      "byok",
+                      "local",
+                      "subscription",
+                      "subscription-signin"
+                    ],
+                    "description": "Proven auth mode for ToS restriction resolution: api-key/byok prove unrestricted API entitlement for non-programming surfaces; subscription modes stay coding-plan-restricted. Absent = unproven (subscription-capable flavors fail closed to restricted)"
+                  },
                   "health": {
                     "type": "object",
                     "description": "Circuit-breaker thresholds (optional)",
@@ -3093,7 +3476,38 @@
                   },
                   "sandboxRoot": {
                     "type": "string",
-                    "description": "Directory the profile's permission asks are judged against (must exist; no \"..\" traversal). Absent = the process cwd"
+                    "description": "Mandatory existing directory for fs-capable profiles: permission scope, child cwd and fs-bridge root. No process.cwd() fallback"
+                  },
+                  "fs": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Whether the profile uses the fs bridges (default true). Set false for a profile that needs no filesystem: no sandboxRoot is required and no fs capability is advertised"
+                  },
+                  "bwrapPath": {
+                    "type": "string",
+                    "description": "Absolute path to an executable bubblewrap binary used by loop-lore's wrapper to confine this profile's child. Optional; when configured but unavailable the spawn fails closed"
+                  },
+                  "protocolVersion": {
+                    "type": "number",
+                    "description": "ACP protocol version to request at initialize (default 1; 2 negotiates v2 when the agent supports it)"
+                  },
+                  "mcpServers": {
+                    "type": "array",
+                    "description": "MCP servers handed to the harness agent via session/new (stdio name/command/args/env, verbatim)",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "additionalDirectories": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Extra absolute workspace roots handed to the agent via session/new (relative entries are rejected)"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "description": "Default mode id for session/set_mode (e.g. plan/act); absent = only explicitly passed ids are sent"
                   }
                 }
               }
@@ -3110,10 +3524,249 @@
               "description": "Master switch for the repo-access tier. False (default) denies every repo-access execution regardless of principal or grants; only the operator may enable it"
             }
           }
+        },
+        "transcripts": {
+          "type": "object",
+          "description": "External harness transcript/log/session import (default off, admin-gated, read-only preview/import).",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false,
+              "description": "Master switch (default off)."
+            },
+            "maxBytes": {
+              "type": "integer",
+              "default": 1048576,
+              "description": "Per-file max bytes (hard ceiling 16 MiB)."
+            },
+            "maxTurns": {
+              "type": "integer",
+              "default": 200,
+              "description": "Max normalized turns kept per session."
+            },
+            "redaction": {
+              "type": "object",
+              "description": "Strict redaction policy.",
+              "properties": {
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "strict"
+                  ],
+                  "default": "strict"
+                },
+                "redactSecrets": {
+                  "type": "boolean",
+                  "default": true
+                },
+                "redactAbsoluteHomePaths": {
+                  "type": "boolean",
+                  "default": true
+                }
+              }
+            },
+            "sources": {
+              "type": "array",
+              "description": "Allowlisted external transcript sources with absolute roots.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "description": "Source kind allowlist."
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "roots": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Absolute, realpath-confined roots."
+                  }
+                }
+              }
+            }
+          }
         }
       },
       "required": [
         "acp"
+      ]
+    },
+    "prompt": {
+      "type": "object",
+      "description": "Prompt-assembly token budgets",
+      "properties": {
+        "loreTokenBudget": {
+          "type": "integer",
+          "default": 1024,
+          "description": "Token budget for the world-lore prompt section (128-8192); constant entries are pinned, the rest compete by priority"
+        },
+        "memoryTokenBudget": {
+          "type": "integer",
+          "default": 1024,
+          "description": "Token budget for injected memories (128-8192); pinned memories are never dropped"
+        },
+        "recommendedContextTokens": {
+          "type": "integer",
+          "default": 0,
+          "description": "Desired chat context window in tokens (0 = follow the registered model window; 1024-2000000 caps it explicitly; 32K fallback when the model window is unknown)"
+        },
+        "loreMaxCandidates": {
+          "type": "integer",
+          "default": 1000,
+          "description": "Maximum lore entries loaded per section before budget admission"
+        },
+        "loreMaxSteerings": {
+          "type": "integer",
+          "default": 5,
+          "description": "Maximum steering entries injected per prompt"
+        },
+        "loreMaxConvergentEvents": {
+          "type": "integer",
+          "default": 10,
+          "description": "Maximum convergent timeline events injected per prompt"
+        },
+        "memoryFetchLimit": {
+          "type": "integer",
+          "default": 50,
+          "description": "Maximum candidate memories fetched for the speaking actor"
+        },
+        "memoryOtherParticipantLimit": {
+          "type": "integer",
+          "default": 5,
+          "description": "Maximum candidate memories fetched per non-speaking participant"
+        },
+        "memorySemanticWindowMessages": {
+          "type": "integer",
+          "default": 5,
+          "description": "Recent messages embedded as the semantic-recall query"
+        },
+        "memorySemanticMinScore": {
+          "type": "number",
+          "default": 0.3,
+          "description": "Minimum cosine score for a semantically recalled memory (0-1)"
+        },
+        "compactionModelRole": {
+          "type": "string",
+          "enum": [
+            "aux",
+            "general"
+          ],
+          "default": "aux",
+          "description": "Model role for LLM context compaction summaries (aux = cheap)"
+        }
+      },
+      "required": [
+        "loreTokenBudget",
+        "memoryTokenBudget",
+        "recommendedContextTokens",
+        "loreMaxCandidates",
+        "loreMaxSteerings",
+        "loreMaxConvergentEvents",
+        "memoryFetchLimit",
+        "memoryOtherParticipantLimit",
+        "memorySemanticWindowMessages",
+        "memorySemanticMinScore",
+        "compactionModelRole"
+      ]
+    },
+    "rag": {
+      "type": "object",
+      "description": "RAG retrieval and ingest configuration",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Master switch for RAG retrieval (prompt injection and search); uploads still store documents when disabled"
+        },
+        "topK": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 8,
+          "description": "Default number of chunks returned per retrieval"
+        },
+        "minScore": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.25,
+          "description": "Minimum fused relevance score for a chunk to be returned (0-1)"
+        },
+        "maxTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 512,
+          "description": "Token budget for the packed retrieved chunks"
+        },
+        "rerank": {
+          "type": "boolean",
+          "default": false,
+          "description": "Re-rank fused candidates with the configured rerank model when one is available"
+        },
+        "maxChunkChars": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1200,
+          "description": "Maximum characters per ingested chunk"
+        },
+        "overlapChars": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 200,
+          "description": "Characters repeated from the previous chunk at each boundary"
+        },
+        "lexicalWeight": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0.3,
+          "description": "Weight of lexical (FTS) scores in hybrid fusion"
+        },
+        "vectorWeight": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0.7,
+          "description": "Weight of vector (cosine) scores in hybrid fusion"
+        },
+        "uploadMaxBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1048576,
+          "description": "Maximum uploaded document size in bytes"
+        },
+        "maxChunksPerDoc": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 2000,
+          "description": "Maximum chunks produced from a single uploaded document"
+        },
+        "uploadPerMin": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 10,
+          "description": "Maximum document uploads per user per minute"
+        },
+        "queryPerMin": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 60,
+          "description": "Maximum retrieval queries per user per minute"
+        },
+        "retrieveTimeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 2000,
+          "description": "Per-call retrieval deadline in milliseconds (unified-search cap ceiling)"
+        }
+      },
+      "required": [
+        "enabled",
+        "topK",
+        "minScore",
+        "maxTokens"
       ]
     },
     "web": {
@@ -3138,11 +3791,20 @@
               "type": "boolean",
               "default": false,
               "description": "Allow non-localhost clients to open the PTY (default false)"
+            },
+            "allowedOrigins": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": [],
+              "description": "Exact origins (e.g. https://example.com) allowed on terminal WS upgrades; empty = same-origin only (default [])"
             }
           },
           "required": [
             "enabled",
-            "allowRemote"
+            "allowRemote",
+            "allowedOrigins"
           ]
         }
       },
@@ -3161,7 +3823,6 @@
     "tui",
     "docs",
     "auth",
-    "transport",
     "messages",
     "encryption",
     "headers",

@@ -2,11 +2,6 @@
 <!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
 
 <!--
-  SPDX-License-Identifier: LGPL-3.0-or-later
-  SPDX-FileCopyrightText: 2026 Loop Lore Contributors
--->
-
-<!--
   Emotion avatar batch generation panel for character info. Bound to
   the `actorEmotionAvatarsFactory` Alpine plugin.
 -->
@@ -15,7 +10,8 @@
   x-init="setActorId(actorId,)"
   class="emotion-avatars-panel"
 >
-  <h3>Generate emotion avatars</h3>
+  <!-- Load trigger on this heading: mount tag is stripped when inlined; x-init here runs post-proxy. -->
+  <h3 x-init="refresh(); startPolling()">Generate emotion avatars</h3>
 
   <label>
     Base avatar id
@@ -82,7 +78,20 @@
   <ul class="emotion-avatars-variants">
     <template x-for="variant in variants" :key="variant.id">
       <li>
-        <img :src="'/api/v1/assets/' + variant.assetId + '/thumb'" :alt="variant.label" width="56" height="56" />
+        <button
+          type="button"
+          style="border: 0; background: none; padding: 0; cursor: pointer"
+          :aria-label="variant.label"
+          @click="window.openAssetPreview(variant.assetId)"
+        >
+          <img
+            :src="'/api/v1/assets/' + variant.assetId + '/thumb'"
+            alt=""
+            width="56"
+            height="56"
+            :style="'object-fit: cover; object-position: ' + avatarCircleStyle(variant.assetId)"
+          />
+        </button>
         <span x-text="variant.emotion"></span>
         <button type="button" :disabled="busy" @click="regenerate([variant.emotion])">
           Re-roll
@@ -99,7 +108,7 @@
   <p x-show="jobsLoading">Loading…</p>
   <p x-show="jobsError" x-text="jobsError" class="emotion-avatars-error"></p>
 
-  <table>
+  <table class="admin-table">
     <thead>
       <tr>
         <th>Job</th>
@@ -131,6 +140,15 @@
           <td>
             <button type="button" x-show="isJobActive(job)" @click="cancelJob(job.id)">
               Cancel
+            </button>
+            <button
+              type="button"
+              x-show="isJobRegenerable(job)"
+              :disabled="busy || !(job.emotions || []).length"
+              @click="regenerate(job.emotions)"
+              data-testid="emotion-avatars-regenerate-job"
+            >
+              {{{t("status.emotionAvatarsRegenerateEmotions")}}}
             </button>
           </td>
         </tr>

@@ -18,21 +18,46 @@
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
-import { getLogger, } from "../../logger";
 import { initializePlugin, resetPluginInit, } from "../../plugins/loader";
 import { getComponentsForMountPoint, } from "../../plugins/mount-points";
 import { registry, } from "../../plugins/registry";
+import type { LoadedPlugin, } from "../../plugins/types";
 import { can, } from "../../users/permissions";
 import { forbidden, } from "../../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
 import { pluginConfigRoutes, } from "./config";
+import { log, } from "./log";
 import { pluginMgmtRoutes, } from "./mgmt";
 import type { ScanAvailablePluginsOpts, } from "../../plugins/loader";
+import { requestAuth, } from "../http-utils/handler-context";
 
-/** */
-function log() {
-  return getLogger().child({ module: "plugins", },);
+/** Resolve the admin-checked plugin toggle target, or a denial/not-found/state response. */
+function resolvePluginToggle(
+  ctx: { params?: unknown; userRole?: string | null },
+  enable: boolean,
+): { name: string; plugin: LoadedPlugin } | Response {
+  const { userRole, } = requestAuth(ctx,);
+  if (!can(userRole, "admin.system",)) {
+    return forbidden("Admin access required",);
+  }
+
+  const params: unknown = ctx.params;
+  const name = typeof params === "object" && params !== null && "name" in params && typeof params.name === "string"
+    ? params.name
+    : "";
+
+  const plugin = registry.getPlugin(name,);
+  if (!plugin) {
+    return jsonError({ message: "Plugin not found", status: HttpStatus.NotFound, },);
+  }
+
+  const message = enable ? "Plugin already enabled" : "Plugin already disabled";
+  if (registry.isEnabled(name,) === enable) {
+    return jsonError({ message, status: HttpStatus.BadRequest, },);
+  }
+
+  return { name, plugin, };
 }
 
 /**
@@ -49,8 +74,8 @@ export function pluginRoutes(
   return new Elysia({ name: "plugins", },)
     .get(
       `${prefix}/plugins`,
-      (ctx: any,) => {
-        if (!can(ctx.userRole, "admin.system",)) {
+      (ctx,) => {
+        if (!can(requestAuth(ctx).userRole, "admin.system",)) {
           return forbidden("Admin access required",);
         }
 
@@ -80,8 +105,8 @@ export function pluginRoutes(
     )
     .get(
       `${prefix}/plugins/ui-components`,
-      (ctx: any,) => {
-        if (!can(ctx.userRole, "admin.system",)) {
+      (ctx,) => {
+        if (!can(requestAuth(ctx).userRole, "admin.system",)) {
           return forbidden("Admin access required",);
         }
 
@@ -113,20 +138,10 @@ export function pluginRoutes(
     )
     .post(
       `${prefix}/plugins/:name/enable`,
-      async ({ params, userRole, }: any,) => {
-        if (!can(userRole, "admin.system",)) {
-          return forbidden("Admin access required",);
-        }
-
-        const name = params.name as string;
-        const plugin = registry.getPlugin(name,);
-        if (!plugin) {
-          return jsonError({ message: "Plugin not found", status: HttpStatus.NotFound, },);
-        }
-
-        if (registry.isEnabled(name,)) {
-          return jsonError({ message: "Plugin already enabled", status: HttpStatus.BadRequest, },);
-        }
+      async (ctx,) => {
+        const target = resolvePluginToggle(ctx, true,);
+        if (target instanceof Response) { return target; }
+        const { name, plugin, } = target;
 
         registry.setEnabled(name, true,);
 
@@ -135,7 +150,7 @@ export function pluginRoutes(
         // throws leaves the plugin disabled again — the same rollback the
         // loader does on a failed load.
         try {
-          await initializePlugin({ db: database, manifest: plugin.manifest, },);
+          await initializePlugin({ db: database, manifest: plugin.manifest, origin: plugin.origin, },);
         } catch (error) {
           registry.setEnabled(name, false,);
           resetPluginInit(name,);
@@ -146,15 +161,17 @@ export function pluginRoutes(
         try {
           await database
             .insertInto("plugin_state",)
-            .values({ name, status: "active", enabled_at: new Date().toISOString(), disabled_at: null, },)
+            .values({ name, origin: plugin.origin, status: "active", enabled_at: new Date().toISOString(), disabled_at: null, },)
             .onConflict((oc,) =>
               oc
-                .column("name",)
+                .columns(["name", "origin",],)
                 .doUpdateSet({ status: "active", enabled_at: new Date().toISOString(), disabled_at: null, },)
             )
             .execute();
-        } catch {
-          // Persisting plugin state is best-effort
+        } catch (error) {
+          registry.setEnabled(name, false,);
+          log().error({ message: "Failed to persist plugin state — enable rolled back", plugin: name, error: String(error,), },);
+          return jsonError({ message: "Failed to persist plugin state", status: HttpStatus.InternalServerError, },);
         }
 
         log().info("Plugin enabled", { plugin: name, },);
@@ -177,33 +194,25 @@ export function pluginRoutes(
     )
     .post(
       `${prefix}/plugins/:name/disable`,
-      async ({ params, userRole, }: any,) => {
-        if (!can(userRole, "admin.system",)) {
-          return forbidden("Admin access required",);
-        }
-
-        const name = params.name as string;
-        const plugin = registry.getPlugin(name,);
-        if (!plugin) {
-          return jsonError({ message: "Plugin not found", status: HttpStatus.NotFound, },);
-        }
-
-        if (!registry.isEnabled(name,)) {
-          return jsonError({ message: "Plugin already disabled", status: HttpStatus.BadRequest, },);
-        }
+      async (ctx,) => {
+        const target = resolvePluginToggle(ctx, false,);
+        if (target instanceof Response) { return target; }
+        const { name, plugin, } = target;
 
         registry.setEnabled(name, false,);
 
         try {
           await database
             .insertInto("plugin_state",)
-            .values({ name, status: "disabled", disabled_at: new Date().toISOString(), },)
+            .values({ name, origin: plugin.origin, status: "disabled", disabled_at: new Date().toISOString(), },)
             .onConflict((oc,) =>
-              oc.column("name",).doUpdateSet({ status: "disabled", disabled_at: new Date().toISOString(), },)
+              oc.columns(["name", "origin",],).doUpdateSet({ status: "disabled", disabled_at: new Date().toISOString(), },)
             )
             .execute();
-        } catch {
-          // Persisting plugin state is best-effort
+        } catch (error) {
+          registry.setEnabled(name, true,);
+          log().error({ message: "Failed to persist plugin state — disable rolled back", plugin: name, error: String(error,), },);
+          return jsonError({ message: "Failed to persist plugin state", status: HttpStatus.InternalServerError, },);
         }
 
         log().info("Plugin disabled", { plugin: name, },);
@@ -215,6 +224,7 @@ export function pluginRoutes(
           400: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
+          500: ErrorResponse,
         },
         detail: {
           summary: "Disable plugin",

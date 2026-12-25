@@ -10,6 +10,7 @@ import type { Database, } from "bun:sqlite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
+import { upsertModelCapabilities, } from "../admin/model-capabilities";
 import type { Config, } from "../config/schema";
 import { configSchema, } from "../config/schema-class";
 import { setTestDatabase, } from "../db/index";
@@ -20,12 +21,15 @@ import { registry, } from "../plugins/registry";
 import type { ToolDefinition, } from "../plugins/types";
 import { createTestDb, resetTestDb, } from "../test-utils/create-test-db";
 import { MockLLMProvider, } from "../test-utils/mock-provider";
+import { activeGenerations, hasInFlightGeneration, } from "./cancellation-manager";
 import { gatePluginToolsByRole, handleGenerate, } from "./generate-route";
 import { buildGenerationResult, } from "./generate-route/persist";
+import { MAX_PROMPT_MESSAGE_CHARS, MAX_PROMPT_MESSAGES, } from "./generate-route/prompt-limits";
 import { executeToolCalls, } from "./generate-route/tool-execution";
 import { callWithFailover, } from "./providers/call-with-failover";
 import { getProvider, registerProvider, unregisterProvider, } from "./providers/registry";
 import { bindSharedQuotaEngine, getQuotaEngine, } from "./quota-engine";
+import { INSTANCE_POOL, sharedTokenLedger, } from "./routing/token-ledger";
 
 // Bun's mock.module is process-global and cannot be unmocked: without
 // --isolate, earlier files (e.g. generate-route/non-stream.test.ts) may have
@@ -282,6 +286,44 @@ describe("handleGenerate — input validation", () => {
     const res = await handleGenerate({ body, database: testDb, },);
     expect(res.status,).toBe(400,);
   });
+
+  test("returns 400 when the prompt array exceeds the message cap", async () => {
+    const chatId = await seedChat(testDb, { id: "chat-prompt-messages", },);
+    await seedActor(testDb, { id: "actor-1", },);
+    await testDb
+      .insertInto("chat_participants",)
+      .values({ chat_id: chatId, actor_id: "actor-1", },)
+      .execute();
+
+    const body = makeRequest({
+      chatId,
+      prompt: Array.from({ length: MAX_PROMPT_MESSAGES + 1, }, () => ({ role: "user", content: "Hi", }),),
+    },);
+
+    const res = await handleGenerate({ body, database: testDb, config: makeConfig(), userId: "user-1", },);
+    expect(res.status,).toBe(400,);
+    const data = (await res.json()) as Record<string, unknown>;
+    expect(data.error,).toContain("prompt must have at most",);
+  });
+
+  test("returns 400 when one prompt message is oversized", async () => {
+    const chatId = await seedChat(testDb, { id: "chat-prompt-content", },);
+    await seedActor(testDb, { id: "actor-1", },);
+    await testDb
+      .insertInto("chat_participants",)
+      .values({ chat_id: chatId, actor_id: "actor-1", },)
+      .execute();
+
+    const body = makeRequest({
+      chatId,
+      prompt: [{ role: "user", content: "x".repeat(MAX_PROMPT_MESSAGE_CHARS + 1,), },],
+    },);
+
+    const res = await handleGenerate({ body, database: testDb, config: makeConfig(), userId: "user-1", },);
+    expect(res.status,).toBe(400,);
+    const data = (await res.json()) as Record<string, unknown>;
+    expect(data.error,).toContain("content must be at most",);
+  });
 });
 
 /** The logger {@link captureWarnings} displaced; null when none was installed. */
@@ -443,10 +485,7 @@ describe("handleGenerate — provisioned resource", () => {
   test("quota-exhausted resource returns 429 without a provider call", async () => {
     const chatId = await seedChat(testDb, { id: "chat-prov-quota", },);
     await seedActor(testDb, { id: "actor-1", },);
-    await testDb
-      .insertInto("chat_participants",)
-      .values({ chat_id: chatId, actor_id: "actor-1", },)
-      .execute();
+    const parentMessageId = await seedMessage(testDb, chatId, "actor-1",);
 
     await testDb
       .insertInto("resource_records",)
@@ -483,7 +522,7 @@ describe("handleGenerate — provisioned resource", () => {
 
     try {
       const config = makeConfig();
-      const body = makeRequest({ chatId, resourceId: "res-prov-exhausted", },);
+      const body = makeRequest({ chatId, parentMessageId, resourceId: "res-prov-exhausted", },);
       const res = await handleGenerate({ body, database: testDb, config, userId: "user-1", },);
       expect(res.status,).toBe(429,);
       expect(calls,).toBe(0,);
@@ -496,10 +535,7 @@ describe("handleGenerate — provisioned resource", () => {
   test("fresh provisioned resource routes to the provider", async () => {
     const chatId = await seedChat(testDb, { id: "chat-prov-fresh", },);
     await seedActor(testDb, { id: "actor-1", },);
-    await testDb
-      .insertInto("chat_participants",)
-      .values({ chat_id: chatId, actor_id: "actor-1", },)
-      .execute();
+    const parentMessageId = await seedMessage(testDb, chatId, "actor-1",);
 
     await testDb
       .insertInto("resource_records",)
@@ -518,6 +554,7 @@ describe("handleGenerate — provisioned resource", () => {
     const config = makeConfig();
     const body = makeRequest({
       chatId,
+      parentMessageId,
       resourceId: "res-prov-fresh",
       prompt: [{ role: "user" as const, content: "Hi", },],
     },);
@@ -532,13 +569,10 @@ describe("handleGenerate — provisioned resource", () => {
   test("unknown provisioned resource returns 422, not 500", async () => {
     const chatId = await seedChat(testDb, { id: "chat-prov-unknown", },);
     await seedActor(testDb, { id: "actor-1", },);
-    await testDb
-      .insertInto("chat_participants",)
-      .values({ chat_id: chatId, actor_id: "actor-1", },)
-      .execute();
+    const parentMessageId = await seedMessage(testDb, chatId, "actor-1",);
 
     const config = makeConfig();
-    const body = makeRequest({ chatId, resourceId: "res-prov-nope", },);
+    const body = makeRequest({ chatId, parentMessageId, resourceId: "res-prov-nope", },);
     const res = await handleGenerate({ body, database: testDb, config, userId: "user-1", },);
     expect(res.status,).toBe(422,);
     const data = (await res.json()) as Record<string, unknown>;
@@ -557,6 +591,147 @@ describe("handleGenerate — provisioned resource", () => {
     const body = makeRequest({ chatId, resourceId: 123 as unknown as string, },);
     const res = await handleGenerate({ body, database: testDb, config, userId: "user-1", },);
     expect(res.status,).toBe(400,);
+  });
+
+  test("clamps the requested maxTokens to the model capability ceiling", async () => {
+    const chatId = await seedChat(testDb, { id: "chat-prov-clamp", },);
+    await seedActor(testDb, { id: "actor-1", },);
+    const parentMessageId = await seedMessage(testDb, chatId, "actor-1",);
+
+    await testDb
+      .insertInto("resource_records",)
+      .values({
+        id: "res-prov-clamp",
+        owner_id: "user-1",
+        type: "inference",
+        provider: "mock-provider",
+        endpoint: "http://localhost:8080/v1",
+        credential_ref: "sha256:abc",
+        quota: JSON.stringify({ requestsPerMinute: 5, },),
+        status: "active",
+      },)
+      .execute();
+
+    await upsertModelCapabilities(testDb, "mock-provider", [
+      { id: "mock-model", contextWindow: 128_000, maxOutput: 1024, },
+    ],);
+
+    const provider = getProvider("mock-provider",) as MockLLMProvider;
+    let dispatchedMaxTokens: number | undefined;
+    const originalComplete = provider.complete;
+    provider.complete = async (req,) => {
+      dispatchedMaxTokens = req.params.maxTokens;
+      return originalComplete.call(provider, req,);
+    };
+
+    try {
+      const body = makeRequest({
+        chatId,
+        parentMessageId,
+        resourceId: "res-prov-clamp",
+        prompt: [{ role: "user" as const, content: "Hi", },],
+        maxTokens: 999_999_999,
+      },);
+
+      const res = await handleGenerate({ body, database: testDb, config: makeConfig(), userId: "user-1", },);
+      expect(res.status,).toBe(200,);
+      expect(dispatchedMaxTokens,).toBe(1024,);
+    } finally {
+      provider.complete = originalComplete;
+    }
+  });
+
+  test("rejects resourceId combined with an explicit provider with 400", async () => {
+    const chatId = await seedChat(testDb, { id: "chat-prov-provider-pin", },);
+    await seedActor(testDb, { id: "actor-1", },);
+    await testDb
+      .insertInto("chat_participants",)
+      .values({ chat_id: chatId, actor_id: "actor-1", },)
+      .execute();
+
+    const provider = getProvider("mock-provider",) as MockLLMProvider;
+    let calls = 0;
+    const originalComplete = provider.complete;
+    provider.complete = async (req,) => {
+      calls += 1;
+      return originalComplete.call(provider, req,);
+    };
+
+    try {
+      const body = makeRequest({
+        chatId,
+        resourceId: "res-prov-pinned",
+        provider: "mock-provider",
+      },);
+
+      const res = await handleGenerate({ body, database: testDb, config: makeConfig(), userId: "user-1", },);
+      expect(res.status,).toBe(400,);
+      const data = (await res.json()) as Record<string, unknown>;
+      expect(data.error,).toContain("provider",);
+      expect(calls,).toBe(0,);
+    } finally {
+      provider.complete = originalComplete;
+    }
+  });
+
+  test("two concurrent same-key resource requests dispatch once and reject the duplicate", async () => {
+    const chatId = await seedChat(testDb, { id: "chat-prov-concurrent", },);
+    await seedActor(testDb, { id: "actor-1", },);
+    const parentMessageId = await seedMessage(testDb, chatId, "actor-1",);
+
+    await testDb
+      .insertInto("resource_records",)
+      .values({
+        id: "res-prov-concurrent",
+        owner_id: "user-1",
+        type: "inference",
+        provider: "mock-provider",
+        endpoint: "http://localhost:8080/v1",
+        credential_ref: "sha256:abc",
+        quota: JSON.stringify({ requestsPerMinute: 5, },),
+        status: "active",
+      },)
+      .execute();
+
+    const provider = getProvider("mock-provider",) as MockLLMProvider;
+    let calls = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve,) => {
+      release = resolve;
+    },);
+
+    const originalComplete = provider.complete;
+    provider.complete = async (req,) => {
+      calls += 1;
+      await gate;
+      return originalComplete.call(provider, req,);
+    };
+
+    const key = "idemp-resource-concurrent";
+    try {
+      const body = makeRequest({
+        chatId,
+        parentMessageId,
+        resourceId: "res-prov-concurrent",
+        idempotencyKey: key,
+        prompt: [{ role: "user" as const, content: "Hi", },],
+      },);
+
+      const opts = { body, database: testDb, config: makeConfig(), userId: "user-1", };
+      const a = handleGenerate(opts,);
+      const b = handleGenerate(opts,);
+      // The gated dispatch stays in flight; the duplicate 409 settles first.
+      await Promise.race([Promise.any([a, b,],), Bun.sleep(1000,),],);
+      release();
+      const results = await Promise.all([a, b,],);
+      expect(results.map((res,) => res.status).sort(),).toEqual([200, 409,],);
+      expect(calls,).toBe(1,);
+      expect(await hasInFlightGeneration(testDb, key,),).toBe(false,);
+      expect([...activeGenerations.values(),].some((active,) => active.idempotencyKey === key),).toBe(false,);
+    } finally {
+      release();
+      provider.complete = originalComplete;
+    }
   });
 });
 
@@ -698,6 +873,43 @@ describeReal("handleGenerate — non-streaming (complete)", () => {
   });
 },);
 
+describeReal("handleGenerate — output budget", () => {
+  test("clamps the requested maxTokens to the model capability ceiling", async () => {
+    const chatId = await seedChat(testDb,);
+    const actorId = await seedActor(testDb,);
+    const msgId = await seedMessage(testDb, chatId, actorId,);
+
+    await upsertModelCapabilities(testDb, "mock-provider", [
+      { id: "mock-model", contextWindow: 128_000, maxOutput: 1024, },
+    ],);
+
+    const provider = getProvider("mock-provider",) as MockLLMProvider;
+    let dispatchedMaxTokens: number | undefined;
+    const originalComplete = provider.complete;
+    provider.complete = async (req,) => {
+      dispatchedMaxTokens = req.params.maxTokens;
+      return originalComplete.call(provider, req,);
+    };
+
+    try {
+      const body = makeRequest({
+        chatId,
+        actorId,
+        parentMessageId: msgId,
+        prompt: [{ role: "user" as const, content: "Hi", },],
+        maxTokens: 999_999_999,
+        stream: false,
+      },);
+
+      const res = await handleGenerate({ body, database: testDb, config: makeConfig(), userId: "user-1", },);
+      expect(res.status,).toBe(200,);
+      expect(dispatchedMaxTokens,).toBe(1024,);
+    } finally {
+      provider.complete = originalComplete;
+    }
+  });
+},);
+
 describeReal("handleGenerate — streaming (SSE)", () => {
   test("returns SSE stream with content and done events", async () => {
     const chatId = await seedChat(testDb,);
@@ -813,5 +1025,138 @@ describeReal("handleGenerate — prompt assembly path", () => {
     expect(data.ok,).toBe(true,);
     // PromptAssembler should have included the system prompt
     expect(data.content,).toBeDefined();
+  });
+},);
+
+describeReal("handleGenerate — D5 prognosis over assembled prompt", () => {
+  test("assembled system prompt inflates the estimate past a capped candidate headroom; tiny explicit prompt does not", async () => {
+    const primary = new MockLLMProvider();
+    const fallback = new MockLLMProvider();
+    let primaryCalls = 0;
+    let fallbackCalls = 0;
+    const primaryComplete = primary.complete.bind(primary,);
+    // Count only main dispatches: prompt assembly also fires aux calls
+    // (e.g. memory extraction) at the default provider.
+    primary.complete = async (req,) => {
+      if (req.auxTask === undefined) { primaryCalls++; }
+      return primaryComplete(req,);
+    };
+
+    const fallbackComplete = fallback.complete.bind(fallback,);
+    fallback.complete = async (req,) => {
+      if (req.auxTask === undefined) { fallbackCalls++; }
+      return fallbackComplete(req,);
+    };
+
+    primary.failOnCall = true;
+    registerProvider("prognosis-primary", primary,);
+    registerProvider("prognosis-fallback", fallback,);
+    // Large context window: the assembler budget derives from it, so
+    // the long system prompt below is neither dropped nor compacted
+    // (compaction would dispatch an aux summary call to the primary
+    // and pollute the call counts this test asserts on).
+    await upsertModelCapabilities(testDb, "prognosis-primary", [
+      { id: "mock-model", contextWindow: 128_000, maxOutput: 1024, },
+    ],);
+
+    await upsertModelCapabilities(testDb, "prognosis-fallback", [
+      { id: "mock-model", contextWindow: 128_000, maxOutput: 1024, },
+    ],);
+
+    // 200 tokens of headroom under the 1000/day cap (the pool filter
+    // reads the instance pool; see buildFailoverList).
+    sharedTokenLedger.record({
+      scope: INSTANCE_POOL,
+      provider: "prognosis-primary",
+      model: "mock-model",
+      tokens: 800,
+    },);
+
+    const config = makeConfig();
+    config.generation.defaultProvider = "prognosis-primary";
+    config.generation.defaultModels = { "prognosis-primary": "mock-model", "prognosis-fallback": "mock-model", };
+    config.generation.providers.openaiCompatible = [
+      {
+        name: "prognosis-primary",
+        label: "Primary",
+        baseUrl: "https://api.example.com/v1",
+        apiKey: "k",
+        model: "mock-model",
+        timeout: 1000,
+        retries: 0,
+        allowUserApiKey: true,
+        models: {},
+        tokensPerDay: 1000,
+      },
+      {
+        name: "prognosis-fallback",
+        label: "Fallback",
+        baseUrl: "https://api.example.com/v1",
+        apiKey: "k",
+        model: "mock-model",
+        timeout: 1000,
+        retries: 0,
+        allowUserApiKey: true,
+        models: {},
+      },
+    ];
+
+    try {
+      // Control: explicit tiny prompt — assembled == raw, estimate ~1
+      // token fits the headroom, so the capped primary is attempted
+      // (and fails), then the uncapped fallback serves the turn.
+      const controlChat = await seedChat(testDb, { id: "chat-prognosis-control", },);
+      const controlActor = await seedActor(testDb, { id: "actor-prognosis-control", },);
+      const controlMsg = await seedMessage(testDb, controlChat, controlActor,);
+      const controlRes = await handleGenerate({
+        body: makeRequest({
+          chatId: controlChat,
+          actorId: controlActor,
+          parentMessageId: controlMsg,
+          prompt: [{ role: "user" as const, content: "Hi", },],
+          stream: false,
+        },),
+        database: testDb,
+        config,
+        userId: "user-1",
+      },);
+
+      expect(controlRes.status,).toBe(200,);
+      expect(primaryCalls,).toBe(1,);
+      expect(fallbackCalls,).toBe(1,);
+
+      // Assembled path: no explicit prompt, long actor system prompt.
+      // The assembled messages (system + history + ...) far exceed the
+      // 200-token headroom, so prognosis drops the capped primary
+      // before dispatch — its complete() is never called again.
+      const chatId = await seedChat(testDb, { id: "chat-prognosis-assembled", },);
+      const actorId = await seedActor(testDb, {
+        id: "actor-prognosis-assembled",
+        system_prompt: "s".repeat(4000,),
+      },);
+
+      const msgId = await seedMessage(testDb, chatId, actorId, { status: "confirmed", },);
+      const res = await handleGenerate({
+        body: makeRequest({
+          chatId,
+          actorId,
+          parentMessageId: msgId,
+          // Distinct key: completed keys are single-use (the control
+          // call above consumed the default "idemp-1").
+          idempotencyKey: `d5-assembled-${randomUUID()}`,
+          stream: false,
+        },),
+        database: testDb,
+        config,
+        userId: "user-1",
+      },);
+
+      expect(res.status,).toBe(200,);
+      expect(primaryCalls,).toBe(1,);
+      expect(fallbackCalls,).toBe(2,);
+    } finally {
+      unregisterProvider("prognosis-primary",);
+      unregisterProvider("prognosis-fallback",);
+    }
   });
 },);

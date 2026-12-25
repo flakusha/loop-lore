@@ -61,7 +61,7 @@ Domain logic isolated in service modules. Each service depends only on the DB ad
 
 ### Data Layer
 
-Abstracted through `DatabaseAdapter` interface. Default: SQLite (zero-config, local solo use). Swappable to Postgres for multi-user production. SQLite is rejected for multi-instance deployments — see `src/config/load.ts` `validateDatabaseSafety()` for enforcement. Source of truth: `src/config/sections/database.ts`.
+Abstracted through `DatabaseAdapter` interface. Default: SQLite (zero-config, local solo use). Postgres is only a `DbType` enum value with no dialect wiring (SQLite only). SQLite is rejected for multi-instance deployments — see `src/config/load/` `validateDatabaseSafety()` for enforcement. Source of truth: `src/config/sections/database.ts`.
 
 ## Request Flow (Web)
 

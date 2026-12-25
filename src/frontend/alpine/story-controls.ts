@@ -14,6 +14,7 @@
  * can surface a pending-wiring notice instead of an unhandled error.
  */
 
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
@@ -64,7 +65,10 @@ export async function storyControl(
     if (res.ok) { return { ok: true, }; }
     let data: { message?: string } | null = null;
     try {
-      data = (await res.json()) as { message?: string };
+      data = (await safeResponseJson(res,)) as { message?: string };
+      if (data === null) {
+        throw new Error("Malformed JSON response",);
+      }
     } catch { /* non-JSON error body */ }
 
     return { ok: false, message: data?.message ?? `story control "${action}" failed (${res.status})`, };

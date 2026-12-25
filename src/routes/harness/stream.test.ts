@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Route tests for the harness exec-log/job-status SSE surface: the admin
- * guard denies non-admins and unauthenticated callers, an uncomposed runtime
- * reads 503, a connected admin gets the `jobs` snapshot immediately, a run
+ * Route tests for the harness exec-log/job-status SSE surface: authentication
+ * is required, non-admins see only their own `jobs`, an uncomposed runtime
+ * reads 503, a connected admin gets all jobs in the snapshot immediately, a run
  * appended AFTER connect arrives as a `run` frame in runs-summary shape, and
  * history written BEFORE connect is never replayed.
  *
@@ -46,18 +46,18 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true, },);
 },);
 
-/** Mount the routes on a fresh app with a fixed role and fast test beats. */
-function app(role: string | null,): Elysia {
+/** Mount the routes on a fresh app with a fixed caller and fast test beats. */
+function app(role: string | null, userId: string | null = "u1",): Elysia {
   const built = new Elysia({},)
-    .derive(() => ({ userId: "u1", userRole: role, }))
+    .derive(() => ({ userId, userRole: role, }))
     .use(harnessStreamRoutes("/api/v1", { intervalMs: 10, keepaliveMs: 60_000, },),);
 
   return built as unknown as Elysia;
 }
 
 /** Hit a path on a fresh mounted app. */
-function hit(role: string | null, path: string,): Promise<Response> {
-  return app(role,).handle(new Request(`http://localhost${path}`,),);
+function hit(role: string | null, path: string, userId: string | null = "u1",): Promise<Response> {
+  return app(role, userId,).handle(new Request(`http://localhost${path}`,),);
 }
 
 const LIVE: AcpProfileConfig = {
@@ -70,6 +70,21 @@ const LIVE: AcpProfileConfig = {
 function composeRuntime(): void {
   const { factory, } = fakeFactory({ p: { models: ["zai/glm-4.6",], }, },);
   initHarnessRuntime({ enabled: true, profiles: [LIVE,], }, factory,);
+}
+
+/** Park one write-shaped ask for a principal; returns its id. */
+async function parkAsk(ownerUserId: string,): Promise<string> {
+  const runtime = getHarnessRuntime();
+  if (!runtime) { throw new Error("runtime not composed",); }
+  const parked = await runtime.permissions.submit({
+    profile: "p",
+    pending: { params: { sessionId: "s", kind: "edit", }, kind: "edit", },
+    sandboxRoot: dir,
+    ownerUserId,
+  },);
+
+  if (parked.decision !== "pending") { throw new Error("expected the ask to park",); }
+  return parked.id;
 }
 
 /** One finished dispatch through the real recorder, appended to the test log. */
@@ -92,18 +107,68 @@ async function readChunk(reader: ReadableStreamDefaultReader<Uint8Array>, ms = 5
 }
 
 describe("harnessStreamRoutes", () => {
-  it("denies a non-admin", async () => {
+  it("a non-admin sees only their own jobs in the snapshot", async () => {
+    composeRuntime();
+    const own = await parkAsk("u1",);
+    const foreign = await parkAsk("u2",);
+
+    const res = await hit("member", "/api/v1/harness/stream",);
+    expect(res.status,).toBe(200,);
+    const reader = res.body?.getReader();
+    expect(reader,).toBeDefined();
+
+    const first = await readChunk(reader!,);
+    expect(first,).toContain("event: jobs",);
+    expect(first,).toContain(`"id":"${own}"`,);
+    expect(first,).not.toContain(`"id":"${foreign}"`,);
+
+    await reader!.cancel();
+  });
+
+  it("an admin sees every principal's jobs in the snapshot", async () => {
+    composeRuntime();
+    const own = await parkAsk("u1",);
+    const foreign = await parkAsk("u2",);
+
+    const res = await hit("admin", "/api/v1/harness/stream",);
+    const reader = res.body?.getReader();
+    expect(reader,).toBeDefined();
+
+    const first = await readChunk(reader!,);
+    expect(first,).toContain("event: jobs",);
+    expect(first,).toContain(`"id":"${own}"`,);
+    expect(first,).toContain(`"id":"${foreign}"`,);
+
+    await reader!.cancel();
+  });
+
+  it("a non-admin gets no run frames for post-connect dispatches", async () => {
     composeRuntime();
 
     const res = await hit("member", "/api/v1/harness/stream",);
-    expect(res.status,).toBe(403,);
+    const reader = res.body?.getReader();
+    expect(reader,).toBeDefined();
+    await readChunk(reader!,); // initial jobs snapshot
+
+    const runId = dispatch("hidden-run",);
+    const jobId = await parkAsk("u1",);
+    let tail = "";
+    for (let i = 0; i < 3 && !tail.includes(`"id":"${jobId}"`,); i++) {
+      tail += await readChunk(reader!,);
+    }
+
+    expect(tail,).toContain("event: jobs",);
+    expect(tail,).not.toContain("event: run",);
+    expect(tail,).not.toContain(runId,);
+
+    await reader!.cancel();
   });
 
   it("denies an unauthenticated caller", async () => {
     composeRuntime();
 
-    const res = await hit(null, "/api/v1/harness/stream",);
-    expect(res.status,).toBe(403,);
+    const res = await hit(null, "/api/v1/harness/stream", null,);
+    expect(res.status,).toBe(401,);
   });
 
   it("reads 503 when the runtime is not composed", async () => {

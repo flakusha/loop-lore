@@ -2,228 +2,247 @@
 <!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
 
 <!-- Personas List Page -->
-<header id="header-slot" class="main-header" data-page="personas" data-testid="personas-header">
-  <button
-    class="hamburger"
-    x-on:click="window.toggleSidebar()"
-    data-testid="hamburger"
-    aria-label="{{{t('accessibility.toggleSidebar')}}}"
-  >
-    ☰
-  </button>
-  <h1 class="title">{{{t("personas.title")}}}</h1>
-  <div class="actions">
+<div x-data="personasPage()" x-init="init()">
+  <header id="header-slot" class="main-header" data-page="personas" data-testid="personas-header">
     <button
-      class="btn btn-primary"
-      @click="$store.ui.activePersona = null; $store.ui.showPersonaForm = true"
-      data-testid="create-persona"
+      class="hamburger"
+      x-on:click="window.toggleSidebar()"
+      data-testid="hamburger"
+      aria-label="{{{t('accessibility.toggleSidebar')}}}"
     >
-      {{{t("personas.newPersona")}}}
+      ☰
     </button>
-  </div>
-</header>
+    <h1 class="title">{{{t("personas.title")}}}</h1>
+    <div class="actions">
+      <button
+        class="btn btn-primary"
+        @click="newPersona()"
+        data-testid="create-persona"
+      >
+        {{{t("personas.newPersona")}}}
+      </button>
+    </div>
+  </header>
 
-<div class="app-layout" x-data="personasPage()" x-init="init()">
-  <main class="main-content">
-    <div class="chat-area">
-      <div class="list-toolbar">
-        <input
-          class="form-input list-search"
-          type="search"
-          :placeholder="t('personas.searchPlaceholder')"
-          x-bind:aria-label="t('personas.searchPlaceholder')"
-          x-model="search"
-          @input="filterList()"
-          data-testid="persona-search"
-        />
-      </div>
-      <div id="persona-list" data-testid="persona-list" style="max-width: 600px; width: 100%; margin: 0 auto">
-        <template x-if="loading">
-          <div class="empty-state" style="padding: var(--space-12)">
-            <div class="icon">⏳</div>
-            <div class="title">{{{t("personas.loading")}}}</div>
-          </div>
-        </template>
-        <template x-if="!loading && filtered.length === 0 && personas.length === 0">
-          <div class="empty-state" style="padding: var(--space-12)">
-            <div class="icon">🎭</div>
-            <div class="title">{{{t("personas.noPersonasYet")}}}</div>
-            <div class="description">
-              {{{t("personas.emptyHint")}}}
+  <div class="app-layout">
+    <main class="main-content">
+      <div class="chat-area">
+        <div class="list-toolbar">
+          <input
+            class="form-input list-search"
+            type="search"
+            :placeholder="t('personas.searchPlaceholder')"
+            x-bind:aria-label="t('personas.searchPlaceholder')"
+            x-model="search"
+            @input="filterList()"
+            data-testid="persona-search"
+          />
+        </div>
+        <div id="persona-list" data-testid="persona-list" style="max-width: 600px; width: 100%; margin: 0 auto">
+          <template x-if="loading">
+            <div class="empty-state" style="padding: var(--space-12)">
+              <div class="icon">⏳</div>
+              <div class="title">{{{t("personas.loading")}}}</div>
             </div>
-          </div>
-        </template>
-        <template x-if="!loading && filtered.length === 0 && personas.length > 0">
-          <div class="empty-state" style="padding: var(--space-12)">
-            <div class="icon">🔍</div>
-            <div class="title">{{{t("personas.noResults")}}}</div>
-          </div>
-        </template>
-        <template x-for="p in filtered" :key="p.id">
-          <div
-            class="list-card"
-            style="display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-default); cursor: pointer"
-            @click="editPersona(p)"
-            data-testid="persona-item"
-          >
-            <div style="font-size: var(--fs-2xl); flex-shrink: 0">🎭</div>
-            <div style="flex: 1; min-width: 0">
-              <div style="font-weight: 600" x-text="p.name"></div>
-              <div
-                style="font-size: var(--fs-base-sm); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap"
-                x-text="p.description || t('personas.noDescription')"
-              >
+          </template>
+          <template x-if="!loading && filtered.length === 0 && personas.length === 0">
+            <div class="empty-state" style="padding: var(--space-12)">
+              <div class="icon">🎭</div>
+              <div class="title">{{{t("personas.noPersonasYet")}}}</div>
+              <div class="description">
+                {{{t("personas.emptyHint")}}}
               </div>
             </div>
-            <div style="display: flex; gap: var(--space-2); flex-shrink: 0">
-              <template x-if="p.is_default">
-                <span style="font-size: var(--fs-sm); color: var(--accent-green); padding: 0 var(--space-2)"
-                >{{{t("personas.default")}}}</span>
-              </template>
-              <button
-                class="btn-icon"
-                x-bind:title="t('common.delete')"
-                @click.stop="deletePersona(p.id)"
-                data-testid="delete-persona"
-              >
-                🗑
-              </button>
+          </template>
+          <template x-if="!loading && filtered.length === 0 && personas.length > 0">
+            <div class="empty-state" style="padding: var(--space-12)">
+              <div class="icon">🔍</div>
+              <div class="title">{{{t("personas.noResults")}}}</div>
             </div>
-          </div>
-        </template>
-      </div>
-    </div>
-  </main>
-
-  <!-- Persona Create/Edit Modal -->
-  <div
-    x-show="$store.ui.showPersonaForm"
-    x-cloak
-    class="modal-overlay"
-    @click.self="$store.ui.showPersonaForm = false"
-    data-testid="persona-form-modal"
-  >
-    <div class="modal" style="max-width: 480px">
-      <div class="modal-header">
-        <span
-          class="title"
-          x-text="$store.ui.activePersona ? t('personas.editPersona') : t('personas.newPersonaTitle')"
-        ></span>
-        <button class="btn-icon" @click="$store.ui.showPersonaForm = false">&times;</button>
-      </div>
-      <div class="modal-body">
-        <div class="form-group">
-          <label class="form-label" for="persona-name">{{{t("personas.name")}}}</label>
-          <input
-            class="form-input"
-            type="text"
-            id="persona-name"
-            x-model="formName"
-            :placeholder="t('personas.namePlaceholder')"
-            data-testid="persona-name"
-          />
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="persona-title">{{{t("personas.titleField")}}}</label>
-          <input
-            class="form-input"
-            type="text"
-            id="persona-title"
-            x-model="formTitle"
-            :placeholder="t('personas.titlePlaceholder')"
-          />
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="persona-description">{{{t("personas.description")}}}</label>
-          <div style="display: flex; gap: var(--space-1); align-items: flex-start">
-            <textarea
-              class="form-input form-textarea"
-              id="persona-description"
-              style="flex: 1"
-              x-model="formDescription"
-              rows="4"
-              :placeholder="t('personas.descriptionPlaceholder')"
-              x-init="autoResize($el)"
-              @input="autoResize($el)"
-            ></textarea>
-            <div x-data="textToolbar({ target: '#persona-description' })">
-              {{> text-toolbar.html }}
+          </template>
+          <template x-for="p in filtered" :key="p.id">
+            <div
+              class="list-card"
+              style="display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-default); cursor: pointer"
+              @click="editPersona(p)"
+              data-testid="persona-item"
+            >
+              <div style="font-size: var(--fs-2xl); flex-shrink: 0">🎭</div>
+              <div style="flex: 1; min-width: 0">
+                <div style="font-weight: 600" x-text="p.name"></div>
+                <div
+                  style="font-size: var(--fs-base-sm); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap"
+                  x-text="p.description || t('personas.noDescription')"
+                >
+                </div>
+              </div>
+              <div style="display: flex; gap: var(--space-2); flex-shrink: 0">
+                <template x-if="p.is_default">
+                  <span style="font-size: var(--fs-sm); color: var(--accent-green); padding: 0 var(--space-2)"
+                  >{{{t("personas.default")}}}</span>
+                </template>
+                <button
+                  class="btn-icon"
+                  x-bind:title="t('common.delete')"
+                  @click.stop="deletePersona(p.id)"
+                  data-testid="delete-persona"
+                >
+                  🗑
+                </button>
+              </div>
             </div>
-          </div>
+          </template>
         </div>
-        <div class="form-group">
-          <label style="display: flex; align-items: center; gap: var(--space-2)">
-            <input type="checkbox" x-model="formIsDefault" @change="onDefaultChange()" />
-            {{{t("personas.setDefault")}}}
-          </label>
-        </div>
+      </div>
+    </main>
 
-        <!-- Tuning Section -->
-        <details style="margin-top: var(--space-4)">
-          <summary style="font-weight: 600; cursor: pointer; margin-bottom: var(--space-3)">Tuning Overrides</summary>
+    <!-- Persona Create/Edit Modal -->
+    <div
+      x-show="$store.ui.showPersonaForm"
+      :class="{ open: $store.ui.showPersonaForm }"
+      x-cloak
+      class="modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="persona-form-title"
+      x-trap-return="[data-testid='create-persona']"
+      x-trap="$store.ui.showPersonaForm"
+      x-on:keydown.escape.window="$store.ui.showPersonaForm = false"
+      @click.self="$store.ui.showPersonaForm = false"
+      data-testid="persona-form-modal"
+    >
+      <div class="modal" style="max-width: 480px">
+        <div class="modal-header">
+          <span
+            class="title"
+            id="persona-form-title"
+            x-text="$store.ui.activePersona ? t('personas.editPersona') : t('personas.newPersonaTitle')"
+          ></span>
+          <button
+            class="btn-icon"
+            @click="$store.ui.showPersonaForm = false"
+            aria-label="{{{t('common.close')}}}"
+            data-testid="persona-form-close"
+          >
+            &times;
+          </button>
+        </div>
+        <div class="modal-body">
           <div class="form-group">
-            <label class="form-label" for="persona-model">{{{t("personas.modelOverride")}}}</label>
+            <label class="form-label" for="persona-name">{{{t("personas.name")}}}</label>
             <input
               class="form-input"
               type="text"
-              id="persona-model"
-              x-model="formModel"
-              :placeholder="t('personas.modelPlaceholder')"
-              list="persona-model-list"
+              id="persona-name"
+              x-model="formName"
+              :placeholder="t('personas.namePlaceholder')"
+              data-testid="persona-name"
             />
-            <datalist id="persona-model-list" aria-busy="true">
-              <template x-for="m in personaAvailableModels" :key="m">
-                <option :value="m"></option>
-              </template>
-            </datalist>
-            <template x-if="personaModelsNotice !== ''">
-              <div
-                style="padding: 10px 14px; margin-top: 8px; background: #fff3cd; border: 1px solid #ffc107; border-radius: 6px; font-size: 13px; color: #6b5400"
-                role="alert"
-                data-testid="persona-model-notice"
-              >
-                <strong x-text="t(personaModelsNotice)"></strong>
-              </div>
-            </template>
           </div>
           <div class="form-group">
-            <label class="form-label" for="persona-maxTokens">{{{t("personas.maxTokensOverride")}}}</label>
+            <label class="form-label" for="persona-title">{{{t("personas.titleField")}}}</label>
             <input
               class="form-input"
-              type="number"
-              id="persona-maxTokens"
-              x-model="formMaxTokens"
-              step="256"
-              min="256"
-              max="128000"
-              :placeholder="t('personas.maxTokensPlaceholder')"
+              type="text"
+              id="persona-title"
+              x-model="formTitle"
+              :placeholder="t('personas.titlePlaceholder')"
             />
           </div>
           <div class="form-group">
-            <label class="form-label">{{{t("personas.temperatureOverride")}}}: <span
-                x-text="formTemperature !== '' ? Number(formTemperature).toFixed(1) : 'inherit'"
-              ></span></label>
-            <input
-              type="range"
-              class="form-range"
-              x-model="formTemperature"
-              min="0"
-              max="2"
-              step="0.1"
-            />
+            <label class="form-label" for="persona-description">{{{t("personas.description")}}}</label>
+            <div style="display: flex; gap: var(--space-1); align-items: flex-start">
+              <textarea
+                class="form-input form-textarea"
+                id="persona-description"
+                style="flex: 1"
+                x-model="formDescription"
+                rows="4"
+                :placeholder="t('personas.descriptionPlaceholder')"
+                x-init="autoResize($el)"
+                @input="autoResize($el)"
+              ></textarea>
+              <div x-data="textToolbar({ target: '#persona-description' })">
+                {{> text-toolbar.html }}
+              </div>
+            </div>
           </div>
-        </details>
-      </div>
-      <div class="modal-footer">
-        <button class="btn btn-ghost" @click="$store.ui.showPersonaForm = false">{{{t("common.cancel")}}}</button>
-        <button
-          class="btn btn-primary"
-          @click="savePersona()"
-          :disabled="!formName.trim() || saving"
-          x-text="saving ? t('personas.saving') : $store.ui.activePersona ? t('personas.update') : t('personas.create')"
-          data-testid="persona-save-btn"
-        >
-        </button>
+          <div class="form-group">
+            <label style="display: flex; align-items: center; gap: var(--space-2)">
+              <input type="checkbox" x-model="formIsDefault" @change="onDefaultChange()" />
+              {{{t("personas.setDefault")}}}
+            </label>
+          </div>
+
+          <!-- Tuning Section -->
+          <details style="margin-top: var(--space-4)">
+            <summary style="font-weight: 600; cursor: pointer; margin-bottom: var(--space-3)">
+              {{{t("personas.tuningOverrides")}}}
+            </summary>
+            <div class="form-group">
+              <label class="form-label" for="persona-model">{{{t("personas.modelOverride")}}}</label>
+              <input
+                class="form-input"
+                type="text"
+                id="persona-model"
+                x-model="formModel"
+                :placeholder="t('personas.modelPlaceholder')"
+                list="persona-model-list"
+              />
+              <datalist id="persona-model-list" aria-busy="true">
+                <template x-for="m in personaAvailableModels" :key="m">
+                  <option :value="m"></option>
+                </template>
+              </datalist>
+              <template x-if="personaModelsNotice !== ''">
+                <div
+                  style="padding: 10px 14px; margin-top: 8px; background: #fff3cd; border: 1px solid #ffc107; border-radius: 6px; font-size: 13px; color: #6b5400"
+                  role="alert"
+                  data-testid="persona-model-notice"
+                >
+                  <strong x-text="t(personaModelsNotice)"></strong>
+                </div>
+              </template>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="persona-maxTokens">{{{t("personas.maxTokensOverride")}}}</label>
+              <input
+                class="form-input"
+                type="number"
+                id="persona-maxTokens"
+                x-model="formMaxTokens"
+                step="256"
+                min="256"
+                max="128000"
+                :placeholder="t('personas.maxTokensPlaceholder')"
+              />
+            </div>
+            <div class="form-group">
+              <label class="form-label">{{{t("personas.temperatureOverride")}}}: <span
+                  x-text="formTemperature !== '' ? Number(formTemperature).toFixed(1) : 'inherit'"
+                ></span></label>
+              <input
+                type="range"
+                class="form-range"
+                x-model="formTemperature"
+                min="0"
+                max="2"
+                step="0.1"
+              />
+            </div>
+          </details>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-ghost" @click="$store.ui.showPersonaForm = false">{{{t("common.cancel")}}}</button>
+          <button
+            class="btn btn-primary"
+            @click="savePersona()"
+            :disabled="!formName.trim() || saving"
+            x-text="saving ? t('personas.saving') : $store.ui.activePersona ? t('personas.update') : t('personas.create')"
+            data-testid="persona-save-btn"
+          >
+          </button>
+        </div>
       </div>
     </div>
   </div>

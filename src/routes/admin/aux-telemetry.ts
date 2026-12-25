@@ -26,6 +26,7 @@ import { resolveTelemetryPiiSecret as resolveSharedTelemetryPiiSecret, } from ".
 import { jsonParseOr, } from "../../utils";
 import { parseExpiryMs, } from "../../utils/date";
 import { DOMAIN_INFO, domainKey, } from "../../utils/hkdf";
+import { toNumberOr, } from "../../utils/parse-number";
 import { ErrorResponse, } from "../../validation/schemas";
 import {
   ErrorCode,
@@ -34,6 +35,7 @@ import {
   jsonResponse,
   requirePermissionUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
 interface AuxTelemetryRow {
@@ -80,23 +82,13 @@ function effectiveSecret(configured?: string,): string {
 
 let cachedSecret: string | null = null;
 /**
- * Resolve (and memoize) the secret; test hook below busts the cache.
+ * Resolve (and memoize) the secret.
  * @param configured
  */
 function secret(configured?: string,): string {
   if (configured) { return effectiveSecret(configured,); }
   cachedSecret ??= effectiveSecret();
   return cachedSecret;
-}
-
-/**
- * Bust the memoized secret + key. Test-only; called when env flips mid-process.
- * @returns {void}
- */
-export function resetTelemetryPiiSecretCache(): void {
-  cachedSecret = null;
-  hmacKeyPromise = null;
-  keySecret = null;
 }
 
 let hmacKeyPromise: Promise<CryptoKey> | null = null;
@@ -111,7 +103,7 @@ async function getHmacKey(configured?: string,): Promise<CryptoKey> {
     keySecret = current;
     hmacKeyPromise = crypto.subtle.importKey(
       "raw",
-      subkey as unknown as Uint8Array<ArrayBuffer>,
+      subkey as Uint8Array<ArrayBuffer>,
       { name: "HMAC", hash: "SHA-256", },
       false,
       ["sign",],
@@ -130,7 +122,7 @@ async function hashId(value: string, configured?: string,): Promise<string> {
   const sig = await crypto.subtle.sign(
     "HMAC",
     key,
-    new TextEncoder().encode(value,) as unknown as Uint8Array<ArrayBuffer>,
+    new TextEncoder().encode(value,) as Uint8Array<ArrayBuffer>,
   );
 
   return [...new Uint8Array(sig,),]
@@ -149,13 +141,14 @@ export function auxTelemetryRoutes(opts: AdminRouteOpts, prefix = "/api",) {
   const telemetrySecret = opts.config?.observability?.telemetry?.piiSecret;
 
   return new Elysia({ name: "admin-aux-telemetry", },)
-    .get(`${prefix}/admin/telemetry/aux`, async (ctx: any,) => {
-      const userId = requirePermissionUserId(ctx, "admin.system",);
+    .get(`${prefix}/admin/telemetry/aux`, async (ctx,) => {
+      const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
       if (typeof userId !== "string") { return userId; }
 
       const aggregateOnly = ctx.query?.aggregate_only === true || ctx.query?.aggregate_only === "true";
+      const parsedLimit = toNumberOr(ctx.query?.limit, DEFAULT_LIMIT,);
       const limit = Math.min(
-        Math.max(Number(ctx.query?.limit,) || DEFAULT_LIMIT, 1,),
+        Math.max(parsedLimit || DEFAULT_LIMIT, 1,),
         MAX_LIMIT,
       );
 
@@ -165,7 +158,7 @@ export function auxTelemetryRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       let sinceMsParsed: number | null = null;
       if (sinceParam) {
         if (/^\d+$/.test(sinceParam,)) {
-          const n = Number(sinceParam,);
+          const n = toNumberOr(sinceParam, Number.NaN,);
           sinceMsParsed = Number.isFinite(n,) ? n : null;
         } else {
           const parsedT = parseExpiryMs(sinceParam,);
@@ -174,7 +167,7 @@ export function auxTelemetryRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
         if (sinceMsParsed === null) {
           return jsonError({
-            message: ctx.t?.("admin.invalidSince",) ?? "Invalid `since` parameter",
+            message: requestAuth(ctx,).t?.("admin.invalidSince",) ?? "Invalid `since` parameter",
             status: HttpStatus.BadRequest,
             code: ErrorCode.BadRequest,
           },);
@@ -182,7 +175,7 @@ export function auxTelemetryRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
         if (Date.now() - sinceMsParsed > MAX_SINCE_MS) {
           return jsonError({
-            message: ctx.t?.("admin.sinceWindowTooLarge",) ?? "`since` window exceeds 7d",
+            message: requestAuth(ctx,).t?.("admin.sinceWindowTooLarge",) ?? "`since` window exceeds 7d",
             status: HttpStatus.BadRequest,
             code: ErrorCode.BadRequest,
           },);
@@ -233,10 +226,10 @@ export function auxTelemetryRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           task: rowTask,
           model: typeof data.model === "string" ? data.model : null,
           provider: typeof data.provider === "string" ? data.provider : null,
-          latencyMs: Number(data.latencyMs,) || 0,
+          latencyMs: toNumberOr(data.latencyMs, 0,),
           success: Boolean(data.success,),
-          promptTokens: Number(data.promptTokens,) || 0,
-          completionTokens: Number(data.completionTokens,) || 0,
+          promptTokens: toNumberOr(data.promptTokens, 0,),
+          completionTokens: toNumberOr(data.completionTokens, 0,),
           errorCategory: classifyError(data.error,),
           userHash: row.user_id ? userHashMap.get(row.user_id,) ?? null : null,
           chatHash: row.chat_id ? chatHashMap.get(row.chat_id,) ?? null : null,

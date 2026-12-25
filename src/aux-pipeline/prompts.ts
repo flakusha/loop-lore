@@ -93,9 +93,8 @@ If no facts are worth remembering, return an empty array: []`;
 /**
  * Default NSFW content-rating classification prompt.
  *
- * Ready for wiring into an LLM-based NSFW policy path; currently no in-tree
- * consumer calls the LLM for NSFW classification (moderation is external /
- * keyword-based), but users can already override or extend it via config.
+ * Consumed by the post-generation NSFW hook (`nsfw-hook.ts`) when
+ * `nsfw.useLlmClassifier` is on; users can override or extend it via config.
  */
 export const NSFW_POLICY_PROMPT =
   `You are a content rating classifier. Analyze the user message and reply with ONLY a JSON object:
@@ -139,7 +138,8 @@ Rules:
  * this is guidance the model follows, not JSON it emits. Config-overridable
  * via `configs/templates/llm.yaml` `systemPrompts.nsfwPolicy`.
  */
-export const NSFW_POLICY_LEVELS_PROMPT = `Content rating policy. The chat is configured with a maximum allowed rating:
+export const NSFW_POLICY_LEVELS_PROMPT =
+  `Content rating policy. Content is rated on this scale, from mildest to most explicit:
 - sfw: safe for all audiences — no sexual content, mild violence, no profanity.
 - nsfw_mild: light innuendo, mild profanity, non-graphic romance.
 - nsfw_moderate: implied sexual content, moderate romantic/sexual tension.
@@ -147,7 +147,7 @@ export const NSFW_POLICY_LEVELS_PROMPT = `Content rating policy. The chat is con
 - nsfw_extreme: extreme sexual or violent content, hard kink.
 
 Rules:
-- Stay at or below the chat's maximum allowed rating at all times.
+- Stay at or below the effective limit stated with this policy at all times.
 - Never escalate beyond the allowed level; fade to black at the boundary.
 - Respect the character's hard limits and the user's stated boundaries.
 - Keep in-character; do not break the fourth wall about this policy.`;

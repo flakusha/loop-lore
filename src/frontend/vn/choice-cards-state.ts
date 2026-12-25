@@ -91,9 +91,9 @@ export function resetChoiceState(): void {
 }
 
 /**
- * Close the decision gate only while unresolved cards remain — only the
- * picked choice stopped being 'available' server-side, so siblings must
- * keep the gate closed.
+ * Close the decision gate only while unresolved cards remain. A pick
+ * dismisses siblings server-side, so post-pick lists hold no unresolved
+ * cards and the gate reopens.
  */
 export function syncPendingGate(): void {
   setChoicePending(choices.some((c,) => !c.selected),);

@@ -2,9 +2,6 @@
 <!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
 
 <!--
-  SPDX-License-Identifier: LGPL-3.0-or-later
-  SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
   Mobile Sticky Bottom Composer
   Conditionally shown via x-show="isMobile" in chat.html.
   Delegates send to parent chatState() via Alpine.$data.
@@ -15,7 +12,7 @@
   x-cloak
   class="mobile-composer"
   role="group"
-  aria-label="Mobile message composer"
+  :aria-label="t('chats.mobileComposer')"
 >
   <form @submit.prevent="submitMobile()" class="mobile-composer-form">
     <input
@@ -32,7 +29,7 @@
     <div x-data="textToolbar({ target: '#mobile-composer-input', chatId: typeof activeChat !== 'undefined' ? activeChat : undefined })">
       {{> text-toolbar.html }}
     </div>
-    <button type="submit" class="mobile-composer-send" aria-label="Send">
+    <button type="submit" class="mobile-composer-send" :aria-label="t('tooltips.send')">
       &#x2712;
     </button>
   </form>

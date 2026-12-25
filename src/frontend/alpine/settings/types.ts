@@ -33,6 +33,26 @@ export interface NsfwConsent {
   blockReason: string | null;
 }
 
+/** One selectable workflow id for a use case. */
+export interface WorkflowSelectionOption {
+  id: string;
+  label: string;
+}
+
+/** One use-case row from GET /api/v1/workflow-selections. */
+export interface WorkflowCatalogEntry {
+  useCase: string;
+  selected: string;
+  supported: WorkflowSelectionOption[];
+}
+
+/** One stored BYOK key row — the secret is never returned by the API. */
+export interface ByokKeyRow {
+  provider_name: string;
+  created_at: string;
+  updated_at: string;
+}
+
 /**
  * Full shape of the settings page Alpine component. Sub-modules
  * (general/chat/api) are typed `Partial<SettingsState> & ThisType<SettingsState>`
@@ -43,6 +63,7 @@ export interface SettingsState {
   displayName: string;
   birthDate: string;
   theme: string;
+  /** UI language: a supported locale id, or "auto" to follow the browser. */
   locale: string;
   /** Preferred content/translation language (users.settings.contentLocale; "" = unset). */
   contentLocale: string;
@@ -50,6 +71,7 @@ export interface SettingsState {
   enterToSend: boolean;
   autoScroll: boolean;
   inlinePreview: boolean;
+  tablesAsCards: boolean;
   localInferenceOptIn: boolean;
   detailLevel: string;
   provider: string;
@@ -57,6 +79,18 @@ export interface SettingsState {
   /** Why the provider list is unavailable; empty when it loaded. */
   providerListNotice: string;
   apiKey: string;
+
+  /** Per-provider BYOK store; secrets are never held in page state. */
+  byokKeys: ByokKeyRow[];
+  byokProviderChoices: string[];
+  byokProvider: string;
+  byokSecret: string;
+  byokNotice: string;
+  byokError: string;
+  byokLoading: boolean;
+  byokSaving: boolean;
+  /** Provider awaiting an explicit delete confirmation; null when none. */
+  byokPendingDelete: string | null;
   apiEndpoint: string;
   model: string;
   maxTokens: number;
@@ -80,6 +114,10 @@ export interface SettingsState {
   }[];
   backupNotice: string;
 
+  workflowUseCases: WorkflowCatalogEntry[];
+  /** Per-use-case chosen workflow id; persisted in users.settings. */
+  workflowSelections: Record<string, string>;
+
   // Restart-required banner (TASK-restart-required-indicator-on-system-config-changes)
   pendingRestartKeys: string[];
   pendingRestartBannerDismissed: boolean;
@@ -100,14 +138,22 @@ export interface SettingsState {
   loadNsfwConsent(): Promise<void>;
   nsfwRestrictionText(): string;
   onNsfwBlurChange(): Promise<void>;
+  saveNsfwPrefs(patch: { nsfwEnabled?: boolean; maxRating?: string; nsfwBlurMedia?: boolean },): Promise<void>;
+  onNsfwEnabledChange(): Promise<void>;
+  onNsfwMaxRatingChange(): Promise<void>;
   saveGeneral(): Promise<void>;
   onLocaleChange(): Promise<void>;
   onContentLocaleChange(): Promise<void>;
   exportAllData(): Promise<void>;
+  importChats(event: Event,): Promise<void>;
   onConfirmDeleteInput(): void;
   deleteAllData(): Promise<void>;
 
   saveChat(): Promise<void>;
+
+  loadWorkflowSelections(): Promise<void>;
+  onWorkflowChange(useCase: string, workflowId: string,): Promise<void>;
+  workflowUseCaseLabel(useCase: string,): string;
 
   saveApi(): Promise<void>;
   testConnection(): Promise<void>;
@@ -115,6 +161,13 @@ export interface SettingsState {
   clearApiKey(): void;
   onProviderChange(): void;
   onTempInput(): void;
+
+  loadByokKeys(): Promise<void>;
+  loadByokProviderChoices(): Promise<void>;
+  saveByokKey(): Promise<void>;
+  requestByokDelete(provider: string,): void;
+  cancelByokDelete(): void;
+  deleteByokKey(): Promise<void>;
 
   loadKeymapSection(): void;
   toggleKeyboardNav(enabled: boolean,): void;

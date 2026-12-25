@@ -42,3 +42,13 @@ export async function verifyPassword(password: string, hash: string,): Promise<b
     return await Bun.password.verify(password, hash,);
   }
 }
+
+// ponytail: one process-cached dummy hash for login timing equalisation;
+// per-process is enough because verify cost depends only on params.
+let dummyHash: Promise<string> | null = null;
+
+/** Hash verified against on the unknown-user login path so its timing matches a real verify. */
+export function getDummyPasswordHash(): Promise<string> {
+  dummyHash ??= hashPassword("loop-lore-timing-equalisation-dummy",);
+  return dummyHash;
+}

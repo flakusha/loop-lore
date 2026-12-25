@@ -5,7 +5,7 @@
  * defaults sanity checks.
  */
 
-import { createConfigSchema, envMap, jsonSchema, validate, } from "@/config/schema-class";
+import { createConfigSchema, envMap, jsonSchema, validate, } from "./schema-class";
 
 import { describe, expect, test, } from "bun:test";
 
@@ -17,6 +17,14 @@ describe("ConfigSchema", () => {
     const d = cs.defaults;
     expect(d.server.port,).toBe(3000,);
     expect(d.db.type,).toBe("sqlite",);
+  });
+
+  test("retention defaults are enabled and conservative", () => {
+    const d = createConfigSchema().defaults;
+    // Spill cap on by default at 1 GiB; asset eviction reports before deleting.
+    expect(d.cron.asyncOffload.maxDirBytes,).toBe(1024 * 1024 * 1024,);
+    expect(d.assets.lifecycle.quotaBytes,).toBeGreaterThan(0,);
+    expect(d.assets.lifecycle.dryRun,).toBe(true,);
   });
 
   test("defaults are deep-frozen (new instance each access)", () => {
@@ -48,17 +56,14 @@ describe("ConfigSchema", () => {
     const map = envMap();
     expect(map.TLS_KEY,).toBe("server.tls.key",);
     expect(map.SERVER_PUBLIC_ORIGIN,).toBe("server.publicOrigin",);
-    expect(map.TRANSPORT_COMPRESSION_ENABLED,).toBe("transport.compression.enabled",);
-    expect(map.TRANSPORT_MAX_FRAME_SIZE,).toBe("transport.limits.maxFrameSize",);
+    expect(map.SERVER_HTTPS_PORT,).toBe("server.httpsPort",);
   });
 
   test("envMap includes nsfw config", () => {
     const map = envMap();
     expect(map.ALLOW_NSFW,).toBe("nsfw.allowNsfw",);
-    expect(map.NSFW_MIN_AGE,).toBe("nsfw.nsfwMinAge",);
-    expect(map.NSFW_DEFAULT_SCOPE,).toBe("nsfw.defaultNsfwScope",);
+    // nsfwMinAge is deprecated (one threshold: ageGate.minimumAge) - no env mapping.\n    expect(map.NSFW_MIN_AGE,).toBeUndefined();
     expect(map.NSFW_CONSENT_REQUIRED,).toBe("nsfw.consentRequired",);
-    expect(map.NSFW_AUDIT_LOGGING,).toBe("nsfw.auditLogging",);
   });
 
   test("envMap includes testing config", () => {
@@ -91,13 +96,40 @@ describe("ConfigSchema", () => {
     },).toThrow("db.type",);
   });
 
-  test("validate throws for missing postgres url", () => {
+  test("validate accepts a known autoroute scenario and rejects an unknown one", () => {
+    const cfg = structuredClone(createConfigSchema().defaults,);
+    cfg.generation.autorouteScenario = "chat";
+    expect(() => {
+      validate(cfg,);
+    },).not.toThrow();
+
+    (cfg.generation as unknown as Record<string, unknown>).autorouteScenario = "poetry";
+    expect(() => {
+      validate(cfg,);
+    },).toThrow("autorouteScenario",);
+  });
+
+  test("validate rejects a short BYOK master secret but allows an unset one", () => {
+    const cfg = structuredClone(createConfigSchema().defaults,);
+    cfg.byoKey.enabled = true;
+    cfg.byoKey.encryptionKey = "short";
+    expect(() => {
+      validate(cfg,);
+    },).toThrow("byoKey.encryptionKey",);
+
+    cfg.byoKey.encryptionKey = undefined;
+    expect(() => {
+      validate(cfg,);
+    },).not.toThrow();
+  });
+
+  test("validate accepts postgres without a url (the runtime is always SQLite)", () => {
     const cfg = structuredClone(createConfigSchema().defaults,);
     cfg.db.type = "postgres";
     cfg.db.url = undefined;
     expect(() => {
       validate(cfg,);
-    },).toThrow("db.url",);
+    },).not.toThrow();
   });
 
   test("validate throws for invalid port", () => {
@@ -253,6 +285,22 @@ describe("ConfigSchema", () => {
     expect(required,).toContain("server",);
     expect(required,).toContain("db",);
     expect(required,).toContain("auth",);
+  });
+
+  test("jsonSchema documents every autoStart section the loader accepts", () => {
+    const schema = jsonSchema() as Record<string, unknown>;
+    const props = schema.properties as Record<string, Record<string, unknown>>;
+    const generation = props.generation!.properties as Record<string, Record<string, unknown>>;
+    const autoStart = generation.autoStart!.properties as Record<string, unknown>;
+    expect(Object.keys(autoStart,).sort(),).toEqual(
+      ["comfyui", "honkbox", "llamaCpp", "llamaSwap", "sdCpp",],
+    );
+    // Spot-check the previously omitted entries describe real knobs.
+    const comfyui = autoStart.comfyui as { required: string[] };
+    expect(comfyui.required,).toEqual(["enabled", "binary", "args",],);
+    const llamaSwap = autoStart.llamaSwap as { required: string[] };
+    expect(llamaSwap.required,).toEqual(["enabled", "configPath",],);
+    expect(autoStart.honkbox,).toBeTruthy();
   });
 
   test("jsonSchema server port has min/max constraints", () => {

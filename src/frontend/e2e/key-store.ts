@@ -31,6 +31,7 @@ import {
   type KeyPairJwk,
 } from "../../crypto/e2e/key-pairs";
 import { safeJsonParse, safeJsonStringify, } from "../../utils";
+import { readLocal, removeLocal, } from "../storage";
 
 const STORAGE_PREFIX = "ll-e2e-privkey-v1";
 const DEFAULT_ALGORITHM = "ECDH-P256" as const;
@@ -102,7 +103,7 @@ export async function loadOrCreateKeyPair(opts: LoadOrCreateOpts,): Promise<Load
  * @returns {StoredKeyPair | null}
  */
 export function getStoredKeyPair(actorId: string,): StoredKeyPair | null {
-  const raw = localStorage.getItem(storageKey(actorId,),);
+  const raw = readLocal(storageKey(actorId,),);
   if (!raw) { return null; }
   const parsedResult = safeJsonParse<unknown>(raw,);
   if (!parsedResult.ok) { return null; }
@@ -119,7 +120,7 @@ export function getStoredKeyPair(actorId: string,): StoredKeyPair | null {
  * @returns {void}
  */
 export function deleteStoredKeyPair(actorId: string,): void {
-  localStorage.removeItem(storageKey(actorId,),);
+  removeLocal(storageKey(actorId,),);
 }
 
 /**

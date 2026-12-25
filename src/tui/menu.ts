@@ -12,7 +12,7 @@
  */
 
 import { tagsToAnsi, } from "./ansi";
-import { type Component, type Focusable, matchesKey, padding, visibleWidth, } from "./pi";
+import { type Component, type Focusable, matchesKey, padding, theme, visibleWidth, } from "./pi";
 
 /** Construction options for {@link MenuList}. */
 export interface MenuListOptions {
@@ -71,7 +71,16 @@ export class MenuList implements Component, Focusable {
   setCursor(index: number,): void {
     const count = this.#rows().length;
     if (count === 0) { return; }
+    this.#moveTo(index, count,);
+  }
+
+  /** Move the cursor and keep the viewport around it. */
+  #moveTo(index: number, count: number,): void {
     this.cursor = Math.max(0, Math.min(count - 1, index,),);
+    if (this.cursor < this.#scrollOffset) { this.#scrollOffset = this.cursor; }
+    if (this.cursor >= this.#scrollOffset + this.#height) {
+      this.#scrollOffset = this.cursor - this.#height + 1;
+    }
   }
 
   /** @param width */
@@ -88,11 +97,16 @@ export class MenuList implements Component, Focusable {
     for (let i = this.#scrollOffset; i < end; i++) {
       const line = tagsToAnsi(raw[i]!,);
       const marker = i === this.cursor ? "> " : "  ";
-      // Highlight the cursor row like blessed's `selected` style: cyan
-      // background, black foreground, padded to the full row width.
+      // Highlight the cursor row with the theme's selected background and a
+      // contrast-safe foreground, padded to the full row width.
       if (i === this.cursor) {
         const pad = Math.max(0, width - 2 - visibleWidth(line,),);
-        rows.push(`\x1b[30m\x1b[46m${marker}${line}${padding(pad,)}\x1b[0m`,);
+        const content = `${marker}${line}${padding(pad,)}`;
+        rows.push(
+          typeof theme === "undefined"
+            ? content
+            : theme.bgFill("selectedBg", theme.fgOnBg("text", "selectedBg", content,),),
+        );
       } else {
         rows.push(`${marker}${line}`,);
       }
@@ -102,17 +116,25 @@ export class MenuList implements Component, Focusable {
   }
 
   /**
-   * Up/Down/Enter (plus vi `j`/`k` when enabled). Other keys are ignored so
-   * the owning overlay's own action keys keep working.
+   * Up/Down/Home/End/PageUp/PageDown/Enter (plus vi `j`/`k` when enabled).
+   * Other keys are ignored so the owning overlay's own action keys keep working.
    * @param data - raw key data from pi-tui
    */
   handleInput(data: string,): void {
     const count = this.#rows().length;
     if (count === 0) { return; }
     if (matchesKey(data, "up",) || (this.#vi && data === "k")) {
-      this.cursor = (this.cursor - 1 + count) % count;
+      this.#moveTo(this.cursor === 0 ? count - 1 : this.cursor - 1, count,);
     } else if (matchesKey(data, "down",) || (this.#vi && data === "j")) {
-      this.cursor = (this.cursor + 1) % count;
+      this.#moveTo(this.cursor + 1 === count ? 0 : this.cursor + 1, count,);
+    } else if (matchesKey(data, "home",)) {
+      this.#moveTo(0, count,);
+    } else if (matchesKey(data, "end",)) {
+      this.#moveTo(count - 1, count,);
+    } else if (matchesKey(data, "pageUp",)) {
+      this.#moveTo(this.cursor - this.#height, count,);
+    } else if (matchesKey(data, "pageDown",)) {
+      this.#moveTo(this.cursor + this.#height, count,);
     } else if (matchesKey(data, "enter",)) {
       this.#onSelect(this.cursor,);
     }

@@ -15,19 +15,25 @@ import { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, } from "bun:test";
 import { Elysia, } from "elysia";
 import { Kysely, } from "kysely";
-import { readFile, } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile, } from "node:fs/promises";
+import { tmpdir, } from "node:os";
+import { join, } from "node:path";
 import type { DB, } from "../../db/schema";
+import { WORKFLOWS_DIR_ENV, } from "../../generation/workflow-library/folder";
 import { validateWorkflowPayload, } from "../../generation/workflow-library/validate";
+import { resetWorkflowLoaderForTests, } from "../../generation/workflow-loader/loader";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertUsers, } from "../../test-utils/insert-helpers";
 import { adminSurface, } from "../v1/admin-surface";
+import { runFolderSeed, } from "./folder";
 import { adminComfyuiWorkflowRoutes, } from "./index";
+import { licenseValue, paramsReviewedValue, } from "./shared";
 
 const PREFIX = "/api/v1";
 const BASE = `${PREFIX}/admin/comfyui-workflows`;
 
-/** The real operator export that shipped with the epic, kept as a fixture. */
-const ANIMA_PATH = "./configs/workflows/uploads/i-anima-0001.json";
+/** The shipped Anima API export, read verbatim so ingest and catalog cannot drift. */
+const ANIMA_PATH = "./configs/workflows/anima-v1.json";
 
 /** Minimal valid graph: a loader feeding a terminal SaveImage sink. */
 const GRAPH = {
@@ -64,6 +70,19 @@ async function postAsAdmin(
   return { status: res.status, json: text ? JSON.parse(text,) : {}, };
 }
 
+/** PUT a body as an admin and return the status. */
+async function putAsAdmin(path: string, body: unknown,): Promise<number> {
+  const res = await appFor("admin",).handle(
+    new Request(`http://localhost${path}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", },
+      body: JSON.stringify(body,),
+    },),
+  );
+
+  return res.status;
+}
+
 /** A stored row, for direct assertion on what a handler wrote. */
 async function rowById(id: string,) {
   return db.selectFrom("prompt_templates",).selectAll().where("id", "=", id,).executeTakeFirst();
@@ -84,6 +103,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.deleteFrom("prompt_templates",).execute();
+  await db.deleteFrom("system_config",).execute();
 },);
 
 describe("admin ComfyUI workflow routes — authz", () => {
@@ -113,16 +133,9 @@ describe("admin ComfyUI workflow routes — create", () => {
     expect(payload.requiredNodes,).toEqual([],);
   });
 
-  it("lands the real Anima export — the reference fixture, unmodified on disk", async () => {
+  it("lands the shipped Anima API export unmodified", async () => {
     // Resource contract: owns nothing but the one row it inserts, which the
-    // file-level `beforeEach` clears. `ANIMA_PATH` is a version-controlled file
-    // that no test writes, so reading it is not a shared-resource race.
-    //
-    // Reads the shipped file rather than an inline copy, so cleaning the graph
-    // and landing it here cannot drift apart. This export is what strict
-    // dead-node rejection originally refused (stale `60:45` CLIPLoader); the
-    // node was removed because nothing referenced it — both CLIPTextEncode
-    // nodes take their clip from 60:61 (CLIPLoaderGGUF).
+    // file-level `beforeEach` clears. The shipped file is read-only here.
     const raw = await readFile(ANIMA_PATH, "utf8",);
     const source: unknown = JSON.parse(raw,);
     const { status, json, } = await postAsAdmin(BASE, { name: "Anima", ...source as object, },);
@@ -131,16 +144,13 @@ describe("admin ComfyUI workflow routes — create", () => {
     const row = await rowById(String(json.id,),);
     expect(row?.modality,).toBe("workflow",);
     const payload = JSON.parse(String(row?.payload,),) as { body: unknown };
-    // The invariant is that ingest stores the graph intact — asserted against
-    // the source, not against a hardcoded node count, so adding a legitimate
-    // node to the reference export does not break this.
+    // Ingest stores the graph intact, and strict validation accepts its
+    // SaveImageAdvanced sink and generation placeholders.
     expect(payload.body,).toEqual(source,);
-    // The decision this file encodes: the unreferenced loader is gone, and the
-    // CLIP both text encoders actually use is still wired in.
-    expect(Object.hasOwn(payload.body as object, "60:45",),).toBe(false,);
     expect(payload.body,).toMatchObject({
-      "60:11": { inputs: { clip: ["60:61", 0,], }, },
-      "60:12": { inputs: { clip: ["60:61", 0,], }, },
+      "1": { class_type: "SaveImageAdvanced", },
+      "10": { inputs: { text: "{{prompt}}", }, },
+      "11": { inputs: { text: "{{negative_prompt}}", }, },
     },);
   });
 
@@ -169,6 +179,11 @@ describe("admin ComfyUI workflow routes — create", () => {
     expect(status,).toBe(201,);
     expect(json.id,).toBeString();
 
+    const row = await rowById(String(json.id,),);
+    expect(row?.name,).toBe("Params",);
+    const payload = JSON.parse(String(row?.payload,),) as Record<string, unknown>;
+    expect(payload["parameters"],).toEqual([{ name: "prompt", },],);
+
     const bad = await postAsAdmin(BASE, {
       name: "Params",
       ...GRAPH,
@@ -189,6 +204,60 @@ describe("admin ComfyUI workflow routes — create", () => {
     const { status, json, } = await postAsAdmin(BASE, { ...GRAPH, },);
     expect(status,).toBe(400,);
     expect(String(json.error,),).toContain("name is required",);
+  });
+});
+
+describe("admin ComfyUI workflow routes — license fence", () => {
+  it("records a trimmed license and the params-review flag on create", async () => {
+    const { status, json, } = await postAsAdmin(BASE, {
+      name: "Fenced",
+      ...GRAPH,
+      license: "  Apache-2.0  ",
+      params_reviewed: true,
+    },);
+
+    expect(status,).toBe(201,);
+
+    const row = await rowById(String(json.id,),);
+    expect(row?.license,).toBe("Apache-2.0",);
+    expect(row?.params_reviewed,).toBe(1,);
+  });
+
+  it("stores a blank license as null and an omitted review as 0", async () => {
+    const { status, json, } = await postAsAdmin(BASE, {
+      name: "Unfenced",
+      ...GRAPH,
+      license: "   ",
+    },);
+
+    expect(status,).toBe(201,);
+
+    const row = await rowById(String(json.id,),);
+    expect(row?.license,).toBeNull();
+    expect(row?.params_reviewed,).toBe(0,);
+  });
+
+  it("refuses wrong-typed fence fields at the boundary", async () => {
+    const badLicense = await postAsAdmin(BASE, {
+      name: "Bad license",
+      ...GRAPH,
+      license: 42,
+    },);
+
+    expect(badLicense.status,).toBeGreaterThanOrEqual(400,);
+    expect(badLicense.status,).toBeLessThan(500,);
+
+    const badReview = await postAsAdmin(BASE, {
+      name: "Bad review",
+      ...GRAPH,
+      params_reviewed: "yes",
+    },);
+
+    expect(badReview.status,).toBeGreaterThanOrEqual(400,);
+    expect(badReview.status,).toBeLessThan(500,);
+
+    const rows = await db.selectFrom("prompt_templates",).select("id",).execute();
+    expect(rows,).toEqual([],);
   });
 });
 
@@ -335,6 +404,69 @@ describe("admin ComfyUI workflow routes — read one / update", () => {
     expect(res.status,).toBe(200,);
     expect((await rowById("converted-1",))?.name,).toBe("Renamed",);
   });
+
+  it("keeps the other fence field on a partial update", async () => {
+    const created = await postAsAdmin(BASE, {
+      name: "Fenced",
+      ...GRAPH,
+      license: "MIT",
+      params_reviewed: true,
+    },);
+
+    const id = String(created.json.id,);
+
+    expect(await putAsAdmin(`${BASE}/${id}`, { params_reviewed: false, },),).toBe(200,);
+    let row = await rowById(id,);
+    expect(row?.license,).toBe("MIT",);
+    expect(row?.params_reviewed,).toBe(0,);
+
+    expect(await putAsAdmin(`${BASE}/${id}`, { license: "  GPL-3.0-only  ", },),).toBe(200,);
+    row = await rowById(id,);
+    expect(row?.license,).toBe("GPL-3.0-only",);
+    expect(row?.params_reviewed,).toBe(0,);
+
+    // An explicit null clears only the license; the review flag stays put.
+    expect(await putAsAdmin(`${BASE}/${id}`, { license: null, params_reviewed: true, },),).toBe(200,);
+    row = await rowById(id,);
+    expect(row?.license,).toBeNull();
+    expect(row?.params_reviewed,).toBe(1,);
+  });
+
+  it("serves the recorded fence on the detail read", async () => {
+    const created = await postAsAdmin(BASE, {
+      name: "Read fence",
+      ...GRAPH,
+      license: "BSD-3-Clause",
+      params_reviewed: true,
+    },);
+
+    const id = String(created.json.id,);
+
+    const res = await appFor("admin",).handle(new Request(`http://localhost${BASE}/${id}`,),);
+    const json = await res.json() as { license: string; params_reviewed: number; probe_status: string };
+    expect(json.license,).toBe("BSD-3-Clause",);
+    expect(json.params_reviewed,).toBe(1,);
+    expect(json.probe_status,).toBe("unprobed",);
+  });
+
+  it("refuses an invalid fence update without changing the row", async () => {
+    const created = await postAsAdmin(BASE, {
+      name: "Untouched",
+      ...GRAPH,
+      license: "MIT",
+      params_reviewed: true,
+    },);
+
+    const id = String(created.json.id,);
+
+    const status = await putAsAdmin(`${BASE}/${id}`, { params_reviewed: 1, },);
+    expect(status,).toBeGreaterThanOrEqual(400,);
+    expect(status,).toBeLessThan(500,);
+
+    const row = await rowById(id,);
+    expect(row?.license,).toBe("MIT",);
+    expect(row?.params_reviewed,).toBe(1,);
+  });
 });
 
 describe("admin ComfyUI workflow routes — registration", () => {
@@ -377,5 +509,235 @@ describe("admin ComfyUI workflow routes — modality scoping", () => {
 
     expect(del.status,).toBe(404,);
     expect((await rowById("llm-1",))?.name,).toBe("Chat",);
+  });
+});
+
+describe("admin ComfyUI workflow routes — optional bindings", () => {
+  const BINDINGS = {
+    bindings: [{
+      kind: "scalar",
+      parameter: "prompt",
+      target: { node: "1", input: "text", },
+    },],
+  };
+
+  it("round-trips bindings through an upload without treating them as a node", async () => {
+    const { status, json, } = await postAsAdmin(BASE, {
+      name: "Bound",
+      ...GRAPH,
+      bindings: BINDINGS,
+    },);
+
+    expect(status,).toBe(201,);
+
+    const row = await rowById(String(json.id,),);
+    const payload = JSON.parse(String(row?.payload,),) as Record<string, unknown>;
+    expect(payload.bindings,).toEqual(BINDINGS,);
+    expect(payload.body,).not.toHaveProperty("bindings",);
+  });
+
+  it("rejects malformed bindings through the existing validator", async () => {
+    const { status, json, } = await postAsAdmin(BASE, {
+      name: "Bad",
+      ...GRAPH,
+      bindings: { bindings: "not-an-array", },
+    },);
+
+    expect(status,).toBe(400,);
+    expect(String(json.error,),).toContain("bindings",);
+  });
+
+  it("still accepts an upload with no bindings", async () => {
+    const { status, json, } = await postAsAdmin(BASE, { name: "Plain", ...GRAPH, },);
+    expect(status,).toBe(201,);
+
+    const row = await rowById(String(json.id,),);
+    const payload = JSON.parse(String(row?.payload,),) as Record<string, unknown>;
+    expect(payload.bindings,).toBeUndefined();
+  });
+});
+
+describe("write fences", () => {
+  it("trims the license and nulls blanks", () => {
+    expect(licenseValue("  MIT  ",),).toBe("MIT",);
+    expect(licenseValue("   ",),).toBeNull();
+    expect(licenseValue(undefined,),).toBeNull();
+    expect(licenseValue(42,),).toBeNull();
+  });
+
+  it("keeps the row value when params_reviewed is omitted", () => {
+    expect(paramsReviewedValue(undefined, 1,),).toBe(1,);
+    expect(paramsReviewedValue(true, 0,),).toBe(1,);
+    expect(paramsReviewedValue(false, 1,),).toBe(0,);
+  });
+});
+
+describe("admin ComfyUI workflow routes — folder pointer", () => {
+  const FOLDER = `${BASE}/folder`;
+
+  /** A tmp operator folder holding one API graph and one UI graph. */
+  async function operatorFolder(): Promise<string> {
+    const dir = await mkdtemp(join(tmpdir(), "wf-route-folder-",),);
+    await writeFile(join(dir, "folder-api.json",), JSON.stringify(GRAPH,),);
+    await writeFile(
+      join(dir, "folder-ui.json",),
+      JSON.stringify({
+        nodes: [
+          { id: 1, type: "CLIPTextEncode", widgets_values_named: { text: "{{prompt}}", }, },
+          {
+            id: 2,
+            type: "SaveImage",
+            inputs: [{ name: "images", type: "IMAGE", link: 10, },],
+            widgets_values_named: { filename_prefix: "out", },
+          },
+        ],
+        links: [[10, 1, 0, 2, 0, "IMAGE",],],
+      },),
+    );
+
+    return dir;
+  }
+
+  /** PUT a folder body as an admin; returns status + parsed JSON. */
+  async function putFolder(body: unknown,): Promise<{ status: number; json: Record<string, any> }> {
+    const res = await appFor("admin",).handle(
+      new Request(`http://localhost${FOLDER}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify(body,),
+      },),
+    );
+
+    const text = await res.text();
+    return { status: res.status, json: text ? JSON.parse(text,) : {}, };
+  }
+
+  it("refuses non-admins on read and write", async () => {
+    const read = await appFor("user",).handle(new Request(`http://localhost${FOLDER}`,),);
+    expect(read.status,).toBe(403,);
+    const res = await appFor("user",).handle(
+      new Request(`http://localhost${FOLDER}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ dir: null, },),
+      },),
+    );
+
+    expect(res.status,).toBe(403,);
+  });
+
+  it("lists unseeded folder files with their format before seeding", async () => {
+    const dir = await operatorFolder();
+    try {
+      await db.insertInto("system_config",)
+        .values({ key: "comfyui.workflows_dir", value: dir, },).execute();
+
+      const res = await appFor("admin",).handle(new Request(`http://localhost${FOLDER}`,),);
+      expect(res.status,).toBe(200,);
+      const json = await res.json() as Record<string, any>;
+      expect(json.dir,).toBe(dir,);
+      const pending = (json.pending as { id: string; file: string; dir: string; format: string }[])
+        .filter((entry,) => entry.id.startsWith("folder-",));
+
+      expect(pending,).toEqual([
+        { id: "folder-api", file: "folder-api.json", dir, format: "api", },
+        { id: "folder-ui", file: "folder-ui.json", dir, format: "ui", },
+      ],);
+    } finally {
+      await rm(dir, { recursive: true, force: true, },);
+    }
+  });
+
+  it("rejects a missing folder and a file path without storing either", async () => {
+    const missing = await putFolder({ dir: join(tmpdir(), "wf-route-gone-", String(Date.now(),),), },);
+    expect(missing.status,).toBe(400,);
+    const file = join(tmpdir(), `wf-route-file-${String(Date.now(),)}.json`,);
+    await writeFile(file, "{}",);
+    try {
+      const asFile = await putFolder({ dir: file, },);
+      expect(asFile.status,).toBe(400,);
+    } finally {
+      await rm(file, { force: true, },);
+    }
+
+    const row = await db.selectFrom("system_config",).selectAll()
+      .where("key", "=", "comfyui.workflows_dir",).executeTakeFirst();
+
+    expect(row,).toBeUndefined();
+  });
+
+  it("stores the folder, seeds it (UI converts), and reports the outcome", async () => {
+    const dir = await operatorFolder();
+    try {
+      const { status, json, } = await putFolder({ dir, },);
+      expect(status,).toBe(200,);
+      expect(json.dir,).toBe(dir,);
+      expect(json.seed.imported,).toEqual(expect.arrayContaining(["folder-api", "folder-ui",],),);
+      expect(await rowById("folder-api",),).toBeTruthy();
+      expect(await rowById("folder-ui",),).toBeTruthy();
+      const stored = await db.selectFrom("system_config",).selectAll()
+        .where("key", "=", "comfyui.workflows_dir",).executeTakeFirst();
+
+      expect(stored?.value,).toBe(dir,);
+    } finally {
+      await rm(dir, { recursive: true, force: true, },);
+    }
+  });
+
+  it("refuses non-admins on POST /folder/seed", async () => {
+    const res = await appFor("user",).handle(
+      new Request(`http://localhost${FOLDER}/seed`, {
+        method: "POST",
+      },),
+    );
+
+    expect(res.status,).toBe(403,);
+  });
+
+  it("refuses PUT set and clear while the env override is set", async () => {
+    const prev = process.env[WORKFLOWS_DIR_ENV];
+    process.env[WORKFLOWS_DIR_ENV] = tmpdir();
+    try {
+      const set = await putFolder({ dir: tmpdir(), },);
+      expect(set.status,).toBe(400,);
+      expect(String(set.json.error,),).toContain("unset it to change the workflows folder from the UI",);
+      const clear = await putFolder({ dir: null, },);
+      expect(clear.status,).toBe(400,);
+      const row = await db.selectFrom("system_config",).selectAll()
+        .where("key", "=", "comfyui.workflows_dir",).executeTakeFirst();
+
+      expect(row,).toBeUndefined();
+    } finally {
+      if (prev === undefined) { delete process.env[WORKFLOWS_DIR_ENV]; }
+      else { process.env[WORKFLOWS_DIR_ENV] = prev; }
+    }
+  });
+
+  it("runFolderSeed reports seed_error instead of throwing when the DB fails", async () => {
+    const broken = {
+      selectFrom: () => {
+        throw new Error("db gone",);
+      },
+    } as unknown as Kysely<DB>;
+
+    try {
+      const result = await runFolderSeed(broken,);
+      expect("seed_error" in result && result.seed_error,).toContain("db gone",);
+    } finally {
+      resetWorkflowLoaderForTests();
+    }
+  });
+
+  it("clears the pointer with a null dir", async () => {
+    await db.insertInto("system_config",)
+      .values({ key: "comfyui.workflows_dir", value: tmpdir(), },).execute();
+
+    const { status, json, } = await putFolder({ dir: null, },);
+    expect(status,).toBe(200,);
+    expect(json.dir,).toBeNull();
+    const row = await db.selectFrom("system_config",).selectAll()
+      .where("key", "=", "comfyui.workflows_dir",).executeTakeFirst();
+
+    expect(row,).toBeUndefined();
   });
 });

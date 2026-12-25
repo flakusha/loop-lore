@@ -7,9 +7,9 @@
 import { Elysia, t, } from "elysia";
 import { notFound, } from "../../validation/middleware";
 import { ErrorResponse, } from "../../validation/schemas";
-import { jsonResponse, requireUserId, } from "../http-utils";
+import { requireChatAccess, } from "../chat-sections/access";
+import { jsonResponse, } from "../http-utils";
 import { getChatBackground, setChatBackground, } from "./service";
-import { chatAccess, } from "./shared";
 import type { HandlerOpts, } from "./types";
 
 /**
@@ -24,13 +24,10 @@ export function assignmentRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "chat-backgrounds-assignment", },)
       .get(
         `${prefix}/chats/:id/background`,
-        async (ctx: any,) => {
-          const userId = requireUserId(ctx,);
-          if (typeof userId !== "string") { return userId; }
-          const chatId = ctx.params.id as string;
-          if (!(await chatAccess(database, chatId, userId, ctx.userRole as string | null,))) {
-            return notFound("Chat not found",);
-          }
+        async (ctx,) => {
+          const access = await requireChatAccess(ctx, database,);
+          if (access instanceof Response) { return access; }
+          const { chatId, } = access;
 
           const background = await getChatBackground(database, chatId,);
           return jsonResponse({ data: background, },);
@@ -44,20 +41,18 @@ export function assignmentRoutes(opts: HandlerOpts, prefix = "/api",) {
           },
           detail: {
             summary: "Get chat background",
-            description: "Return the chat's currently resolved background (or null).",
+            description:
+              "Return the chat's resolved background (assignment → location → world → global fallback, or null) with resolved_from.",
             tags: ["Chats", "Backgrounds",],
           },
         },
       )
       .post(
         `${prefix}/chats/:id/background`,
-        async (ctx: any,) => {
-          const userId = requireUserId(ctx,);
-          if (typeof userId !== "string") { return userId; }
-          const chatId = ctx.params.id as string;
-          if (!(await chatAccess(database, chatId, userId, ctx.userRole as string | null,))) {
-            return notFound("Chat not found",);
-          }
+        async (ctx,) => {
+          const access = await requireChatAccess(ctx, database,);
+          if (access instanceof Response) { return access; }
+          const { chatId, } = access;
 
           const { backgroundId, } = ctx.body as { backgroundId: string };
           const background = await database
@@ -82,20 +77,17 @@ export function assignmentRoutes(opts: HandlerOpts, prefix = "/api",) {
           },
           detail: {
             summary: "Set chat background",
-            description: "Assign a background asset to a chat (overrides location resolution).",
+            description: "Assign a background asset to a chat (overrides fallback resolution).",
             tags: ["Chats", "Backgrounds",],
           },
         },
       )
       .delete(
         `${prefix}/chats/:id/background`,
-        async (ctx: any,) => {
-          const userId = requireUserId(ctx,);
-          if (typeof userId !== "string") { return userId; }
-          const chatId = ctx.params.id as string;
-          if (!(await chatAccess(database, chatId, userId, ctx.userRole as string | null,))) {
-            return notFound("Chat not found",);
-          }
+        async (ctx,) => {
+          const access = await requireChatAccess(ctx, database,);
+          if (access instanceof Response) { return access; }
+          const { chatId, } = access;
 
           await database.deleteFrom("chat_background_assignments",).where("chat_id", "=", chatId,).execute();
           return jsonResponse({ ok: true, },);
@@ -109,7 +101,7 @@ export function assignmentRoutes(opts: HandlerOpts, prefix = "/api",) {
           },
           detail: {
             summary: "Remove chat background",
-            description: "Clear a chat's assigned background (falls back to location resolution).",
+            description: "Clear a chat's assigned background (falls back to location/world resolution).",
             tags: ["Chats", "Backgrounds",],
           },
         },

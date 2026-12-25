@@ -3,6 +3,7 @@
 
 import type { Kysely, } from "kysely";
 import { registerContentVersion, } from "../../../db/content-version";
+import type { DB, } from "../../../db/schema";
 import { notifyBlogPost, } from "../../../notifications/service";
 import { jsonStringifyOr, uid, } from "../../../utils.js";
 import { addTags, clearTags, getTags, } from "./tags";
@@ -38,7 +39,7 @@ registerContentVersion("blog_posts", 0, [
  * @returns {Promise<BlogPostRow>}
  */
 export async function createPost(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   input: CreateBlogPostInput,
 ): Promise<BlogPostRow> {
   const id = uid();
@@ -96,7 +97,7 @@ export async function createPost(
  * @returns {Promise<BlogPostWithTags | undefined>}
  */
 export async function getPost(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   id: string,
 ): Promise<BlogPostWithTags | undefined> {
   const row = (await db
@@ -124,8 +125,20 @@ export async function getPost(
  * @param filters.userId
  * @returns {Promise<BlogPostWithTags[]>}
  */
+/** Clamp a client-supplied page size to a positive integer ≤ 100, default 20. */
+function sanitizeLimit(raw: number | undefined,): number {
+  if (raw === undefined || !Number.isInteger(raw,) || raw <= 0) { return 20; }
+  return Math.min(raw, 100,);
+}
+
+/** Clamp a client-supplied offset to a non-negative integer, default 0. */
+function sanitizeOffset(raw: number | undefined,): number {
+  if (raw === undefined || !Number.isInteger(raw,) || raw < 0) { return 0; }
+  return raw;
+}
+
 export async function listPosts(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   filters: {
     author_id?: string;
     visibility?: BlogPostVisibility;
@@ -172,8 +185,8 @@ export async function listPosts(
 
   query = query
     .orderBy("created_at", "desc",)
-    .limit(filters.limit ?? 20,)
-    .offset(filters.offset ?? 0,);
+    .limit(sanitizeLimit(filters.limit,),)
+    .offset(sanitizeOffset(filters.offset,),);
 
   const rows = (await query.execute()) as BlogPostRow[];
   if (rows.length === 0) { return []; }
@@ -208,7 +221,7 @@ export async function listPosts(
  * @returns {Promise<BlogPostWithTags | undefined>}
  */
 export async function updatePost(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   id: string,
   input: UpdateBlogPostInput,
   callerUserId: string,

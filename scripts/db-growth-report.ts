@@ -12,15 +12,15 @@
  * page_count * page_size arithmetic over the whole file. Row counts are
  * `SELECT COUNT(*)` per user table.
  *
- * Usage: `bun run db:growth [--json]` with `LOOP_LORE_DB_PATH` to override
- * the database path (defaults to `<DATA_DIR>/loop-lore.db`).
+ * Run `bun run db:growth -- --help` for flags; `LOOP_LORE_DB_PATH` overrides
+ * the database path (defaults to the XDG per-instance `loop-lore.db`).
  */
 
 import { Database, } from "bun:sqlite";
-import path from "node:path";
-import { DATA_DIR, } from "../packages/core/src/config/constants";
+import { resolveDbPath, } from "../packages/core/src/config/state-dir";
+import { flag, object, runScript, withDefault, } from "../src/cli/parser";
 
-const DB_PATH = process.env.LOOP_LORE_DB_PATH ?? path.join(DATA_DIR, "loop-lore.db",);
+const DB_PATH = resolveDbPath();
 
 /** One per-table report row. */
 interface TableReport {
@@ -144,13 +144,24 @@ function renderTable(report: GrowthReport,): void {
 }
 
 if (import.meta.main) {
-  const dbPath = process.env.LOOP_LORE_DB_PATH ?? path.join(DATA_DIR, "loop-lore.db",);
+  const { json, } = runScript(
+    object({
+      json: withDefault(flag("--json",), false,),
+    },),
+    {
+      programName: "db-growth-report",
+      brief: "Report per-table SQLite growth for the loop-lore database.",
+      help: "option",
+      args: process.argv.slice(2,),
+    },
+  );
+  const dbPath = resolveDbPath();
   if (!Bun.file(dbPath,).exists()) {
     console.error(`ERROR: database not found at ${dbPath}`,);
     process.exit(1,);
   }
   const report = buildReport(dbPath,);
-  if (process.argv.includes("--json",)) {
+  if (json) {
     console.log(JSON.stringify(report, null, 2,),);
   } else {
     renderTable(report,);

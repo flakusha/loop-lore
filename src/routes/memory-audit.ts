@@ -14,8 +14,10 @@
 import { Elysia, t, } from "elysia";
 import type { Db, } from "../db";
 import { listAuditLog, type MemoryAuditAction, } from "../memory/audit";
+import { parseIntOr, } from "../utils/parse-number";
+import { ErrorResponse, } from "../validation/schemas";
 import { checkOwnership, entityPaths, } from "./entity-routes/context";
-import { jsonError, jsonResponse, requireUserId, } from "./http-utils";
+import { jsonError, jsonResponse, requireAuth, } from "./http-utils";
 
 /**
  * Compile-time allowlist of audit actions. Mirrors `MemoryAuditAction` in
@@ -55,9 +57,9 @@ export function memoryAuditRoutes(opts: { database: Db }, prefix = "/api/v1",): 
   return new Elysia({ name: "memory-audit", },)
     .get(`${basePath}/audit`, async (ctx,) => {
       const parentId = (ctx.params as Record<string, string | undefined>)[parentParam];
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
-      const userRole = (ctx as unknown as { userRole: string | null }).userRole;
+      const auth = requireAuth(ctx,);
+      if (auth instanceof Response) { return auth; }
+      const { userId, userRole, } = auth;
       if (!parentId) { return jsonError("Memory not found", 404,); }
 
       const ownershipOk = await checkOwnership(
@@ -91,7 +93,7 @@ export function memoryAuditRoutes(opts: { database: Db }, prefix = "/api/v1",): 
       };
 
       const action = AUDIT_ACTIONS.find((a,) => a === query.action);
-      const limit = query.limit ? Number.parseInt(query.limit, 10,) : undefined;
+      const limit = query.limit ? parseIntOr(query.limit, Number.NaN,) : undefined;
 
       const result = await listAuditLog(opts.database, parentId, {
         action,
@@ -114,6 +116,11 @@ export function memoryAuditRoutes(opts: { database: Db }, prefix = "/api/v1",): 
         summary: "List memory audit log",
         description: "Cursor-paginated audit log for an actor's memories (FEAT-075).",
         tags: ["Memory",],
+      },
+      response: {
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
       },
     },);
 }

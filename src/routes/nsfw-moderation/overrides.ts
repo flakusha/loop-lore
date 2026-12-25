@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 /**
  * NSFW Moderation — per-chat / per-world override, plus effective-NSFW lookup.
  */
@@ -9,8 +8,9 @@ import { checkChatAccess, } from "../../chat/service";
 import { NsfwModerationService, } from "../../nsfw/moderation-service";
 import { notFound, } from "../../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { jsonError, jsonResponse, requireUserId, } from "../http-utils";
-import { requireModerationAction, } from "./shared";
+import { jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
+import { moderationServerError, requireModerationAction, } from "./shared";
 import type { HandlerOpts, } from "./types";
 
 const nsfwOverrideBody = t.Object({
@@ -28,14 +28,14 @@ export function overridesRoutes(opts: HandlerOpts, prefix = "/api",) {
 
   return (
     new Elysia({ name: "nsfw-moderation-overrides", },)
-      .get(`${prefix}/nsfw/moderation/effective/:chatId`, async (ctx: any,) => {
+      .get(`${prefix}/nsfw/moderation/effective/:chatId`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const access = await checkChatAccess(
           database,
           ctx.params.chatId,
           userId,
-          (ctx.userRole as string | null) ?? null,
+          requestAuth(ctx,).userRole,
         );
 
         if (!access.ok) { return notFound("Chat not found",); }
@@ -47,10 +47,10 @@ export function overridesRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse({ ...SuccessResponse, data: result, },);
         } catch (error: unknown) {
-          return jsonError(error instanceof Error ? error.message : String(error,), 500,);
+          return moderationServerError("get effective NSFW failed", error,);
         }
       }, { params: t.Object({ chatId: t.String(), },), response: { 200: SuccessResponse, 500: ErrorResponse, }, },)
-      .put(`${prefix}/nsfw/moderation/chat/:chatId`, async (ctx: any,) => {
+      .put(`${prefix}/nsfw/moderation/chat/:chatId`, async (ctx,) => {
         const auth = requireModerationAction(ctx,);
         if (typeof auth !== "string") { return auth; }
         // Chat-scoped guard: the moderator must also be able to access the
@@ -59,7 +59,7 @@ export function overridesRoutes(opts: HandlerOpts, prefix = "/api",) {
           database,
           ctx.params.chatId,
           auth,
-          (ctx.userRole as string | null) ?? null,
+          requestAuth(ctx,).userRole,
         );
 
         if (!access.ok) { return notFound("Chat not found",); }
@@ -68,14 +68,14 @@ export function overridesRoutes(opts: HandlerOpts, prefix = "/api",) {
           await svc.setChatNsfwOverride(ctx.params.chatId, override, auth,);
           return jsonResponse(SuccessResponse,);
         } catch (error: unknown) {
-          return jsonError(error instanceof Error ? error.message : String(error,), 500,);
+          return moderationServerError("set chat NSFW override failed", error,);
         }
       }, {
         params: t.Object({ chatId: t.String(), },),
         body: nsfwOverrideBody,
         response: { 200: SuccessResponse, 500: ErrorResponse, },
       },)
-      .put(`${prefix}/nsfw/moderation/world/:worldId`, async (ctx: any,) => {
+      .put(`${prefix}/nsfw/moderation/world/:worldId`, async (ctx,) => {
         const auth = requireModerationAction(ctx,);
         if (typeof auth !== "string") { return auth; }
         try {
@@ -83,7 +83,7 @@ export function overridesRoutes(opts: HandlerOpts, prefix = "/api",) {
           await svc.setWorldNsfwOverride(ctx.params.worldId, override, auth,);
           return jsonResponse(SuccessResponse,);
         } catch (error: unknown) {
-          return jsonError(error instanceof Error ? error.message : String(error,), 500,);
+          return moderationServerError("set world NSFW override failed", error,);
         }
       }, {
         params: t.Object({ worldId: t.String(), },),

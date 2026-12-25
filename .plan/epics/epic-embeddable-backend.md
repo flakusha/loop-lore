@@ -6,8 +6,8 @@
 **Overview:** (see sections below)
 
 
-**Status:** Not Started
-**Status Note:** Not Started
+**Status:** Wontfix
+**Status Note:** Wontfix — operator-approved D2 2026-12-13: closed with `epic-transport-expansion`; its WS/WT channel dependency is redirected to Bun.serve + SSE/poll. Reopen under a Bun.serve-native realtime design if still wanted.
 **Priority:** Low
 **Effort:** Medium
 **Type:** Feature Epic
@@ -81,3 +81,8 @@ Realtime channel selection (WS vs WT) is wired against
 ## Linked Tasks
 
 - TASK-embeddable-engine-game-frontend.md
+
+## Engine research addendum (2026-11-25)
+
+- Link `TASK-freeze-storyevent-as-versioned-src-type-engine-sdk-prerequis` as the source of truth for event shape and replay; remove duplicate event schema prose.
+- No runtime Editor MCP or honkbox dependency in embedded clients.

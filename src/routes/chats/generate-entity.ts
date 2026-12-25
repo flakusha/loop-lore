@@ -29,7 +29,7 @@ export function generateEntityRoutes(opts: HandlerOpts, prefix = "/api",) {
 
   return new Elysia({ name: "chats-generate-entity", },).post(
     `${prefix}/chats/:id/generate-entity`,
-    async (ctx: any,) => {
+    async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const { id: sourceChatId, } = ctx.params;
@@ -89,6 +89,7 @@ export function generateEntityRoutes(opts: HandlerOpts, prefix = "/api",) {
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
         500: ErrorResponse,
       },
     },

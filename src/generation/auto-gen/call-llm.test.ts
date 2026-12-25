@@ -33,7 +33,13 @@ if (ISOLATED) {
 
 const { callLlm, } = await import("./call-llm");
 
-const usage = { promptTokens: 1, completionTokens: 2, totalTokens: 3, };
+const usage = {
+  promptTokens: 1,
+  completionTokens: 2,
+  totalTokens: 3,
+  cachedInputTokens: 1,
+  cacheCreationInputTokens: 0,
+};
 
 function contentChunk(chunks: string[],): (providers: unknown, req: unknown, handler: StreamHandler,) => Promise<{
   content: string;
@@ -94,6 +100,7 @@ describeOrSkip("callLlm — generation-error-handling gaps", () => {
   test("streaming without tracking skips the detector", async () => {
     const result = await callLlm(makeOpts({ driver: contentChunk(["a",],) as unknown as never, },),);
     expect(result.content,).toBe("a",);
+    expect(result.tokenUsage,).toEqual(usage,);
   });
 
   test("aborted signal stops accumulation mid-stream", async () => {

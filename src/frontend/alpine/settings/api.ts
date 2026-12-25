@@ -1,11 +1,50 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { UI_LOCALE_AUTO, } from "../../../i18n/locale-registry";
+import { $, } from "../../dom";
 import { jsonBody, } from "../json";
 import { log as rootLog, } from "../logger";
 import type { SettingsState, } from "./types";
 
 const log = rootLog.child({ module: "settings", },);
+
+/**
+ * Apply a theme id to the shipped stylesheet links and body class. Shared by
+ * the write path and by server hydration so both render the same theme.
+ * @param theme - theme id, checked against the shipped theme list
+ */
+export function applyThemePreference(theme: string,): void {
+  const themes = __THEMES ?? [];
+  if (themes.every((t,) => t.id !== theme)) { return; }
+  for (const t of themes) {
+    const link = $<HTMLLinkElement>(`#theme-${t.id}`,);
+    if (link) { link.disabled = t.id !== theme; }
+  }
+
+  document.body.classList.toggle("theme-no-icons", theme === "no-icons",);
+}
+
+/**
+ * Mirror the locale choice to the device store. An explicit locale is pinned;
+ * "auto" clears the pin so the server negotiates from Accept-Language.
+ * @param locale - selected locale id or "auto"
+ */
+export function applyLocalePin(locale: string,): void {
+  if (locale === UI_LOCALE_AUTO) {
+    localStorage.removeItem("locale",);
+    document.cookie = "ll_locale=; path=/; SameSite=Lax; max-age=0";
+    return;
+  }
+
+  localStorage.setItem("locale", locale,);
+}
+
+/** @param value - Alpine app data from the root `[x-data]` element */
+function hasSetLocale(value: unknown,): value is { setLocale: (locale: string,) => void } {
+  return typeof value === "object" && value !== null && "setLocale" in value &&
+    typeof value.setLocale === "function";
+}
 
 /**
  * @returns {Partial<SettingsState> & ThisType<SettingsState>}
@@ -55,37 +94,40 @@ export function api(): Partial<SettingsState> & ThisType<SettingsState> {
      * @returns {Promise<void>}
      */
     async persistSettings(payload: Record<string, unknown>,) {
-      try {
-        if (payload.theme) {
-          const themes = __THEMES ?? [];
-          if (themes.every((t: any,) => t.id !== payload.theme)) { return; }
-          for (const t of themes) {
-            const link = document.querySelector(`#theme-${t.id}`,) as HTMLLinkElement | null;
-            if (link) { link.disabled = t.id !== payload.theme; }
-          }
+      // No account row exists for an anonymous session: localStorage is its
+      // only store. Authenticated sessions always write through the account
+      // settings API; localStorage stays a device cache for app boot.
+      const anonymous = typeof __USER_ID !== "string" || __USER_ID === "";
+      const theme = typeof payload.theme === "string" ? payload.theme : null;
+      const locale = typeof payload.locale === "string" ? payload.locale : null;
 
-          document.body.classList.toggle("theme-no-icons", payload.theme === "no-icons",);
-          localStorage.setItem("theme-preference", payload.theme as string,);
+      try {
+        if (theme !== null) {
+          applyThemePreference(theme,);
+          localStorage.setItem("theme-preference", theme,);
         }
 
-        if (payload.locale) {
-          localStorage.setItem("locale", payload.locale as string,);
-          // Use new i18n API endpoint for locale
-          await apiFetch("/api/v1/i18n/locale", {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json", Accept: "application/json", },
-            body: jsonBody({ locale: payload.locale, },),
-          },);
+        if (locale !== null) {
+          applyLocalePin(locale,);
+          if (anonymous) { return; }
+          if (locale !== UI_LOCALE_AUTO) {
+            // Use new i18n API endpoint for locale
+            await apiFetch("/api/v1/i18n/locale", {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json", Accept: "application/json", },
+              body: jsonBody({ locale, },),
+            },);
 
-          // Reload translations in the app
-          const appEl = document.querySelector("[x-data]",) as HTMLElement | null;
-          if (appEl) {
-            const appData = Alpine.$data(appEl,) as any;
-            if (appData?.setLocale) {
-              appData.setLocale(payload.locale as string,);
+            // Reload translations in the app
+            const appEl = $<HTMLElement>("[x-data]",);
+            if (appEl) {
+              const appData: unknown = Alpine.$data(appEl,);
+              if (hasSetLocale(appData,)) { appData.setLocale(locale,); }
             }
           }
         }
+
+        if (anonymous) { return; }
 
         const res = await apiFetch("/api/v1/users/me/settings", {
           method: "PATCH",
@@ -93,7 +135,7 @@ export function api(): Partial<SettingsState> & ThisType<SettingsState> {
           body: jsonBody(payload,),
         },);
 
-        if (res.ok && payload.displayName) {
+        if (res.ok && typeof payload.displayName === "string" && payload.displayName !== "") {
           await apiFetch("/api/v1/users/me", {
             method: "PUT",
             headers: { "Content-Type": "application/json", },
@@ -116,7 +158,7 @@ export function api(): Partial<SettingsState> & ThisType<SettingsState> {
      * @returns {void}
      */
     onProviderChange() {
-      const endpointGroup = document.querySelector("#api-endpoint-group",) as HTMLElement | null;
+      const endpointGroup = $<HTMLElement>("#api-endpoint-group",);
       if (endpointGroup) {
         endpointGroup.style.display = this.provider === "Custom" ? "" : "none";
       }

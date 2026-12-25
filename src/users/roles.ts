@@ -7,7 +7,7 @@
 // place for role validation, admin detection, and the authoritative role list,
 // used by the seeding pipeline and available to route/middleware code.
 
-import type { Kysely, } from "kysely";
+import type { Kysely, Transaction, } from "kysely";
 import { UserRole, UserStatus, } from "../db/enums";
 import type { DB, } from "../db/schema";
 
@@ -82,7 +82,7 @@ export function isElevatedRole(role: string | null | undefined,): boolean {
  * @returns The user's `users.role`, or null when it cannot be resolved
  */
 export async function resolveUserRole(
-  db: Kysely<DB>,
+  db: Kysely<DB> | Transaction<DB>,
   userId: string | null | undefined,
 ): Promise<string | null> {
   if (!userId) { return null; }

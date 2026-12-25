@@ -136,6 +136,18 @@ describe("Permanent traits — owner", () => {
 
     expect(res.status,).toBe(404,);
   });
+
+  test("DELETE trait returns 204 with empty body for owner", async () => {
+    const app = makeApp(db, OWNER_USER, "user",);
+    const res = await app.handle(
+      new Request(`http://localhost/api/actors/${OWNER}/traits/brave`, { method: "DELETE", },),
+    );
+
+    expect(res.status,).toBe(204,);
+    expect(await res.text(),).toBe("",);
+    const listed = await app.handle(new Request(`http://localhost/api/actors/${OWNER}/traits`,),);
+    expect(await listed.json(),).toEqual([],);
+  });
 });
 
 describe("Permanent traits — admin/solo bypass", () => {
@@ -242,6 +254,20 @@ describe("World traits", () => {
 
     expect(res.status,).toBe(404,);
   });
+
+  test("DELETE world trait returns 204 with empty body for owner", async () => {
+    const app = makeApp(db, OWNER_USER, "user",);
+    const res = await app.handle(
+      new Request(`http://localhost/api/actors/${OWNER}/traits/world/${WORLD}/hero`, {
+        method: "DELETE",
+      },),
+    );
+
+    expect(res.status,).toBe(204,);
+    expect(await res.text(),).toBe("",);
+    const listed = await app.handle(new Request(`http://localhost/api/actors/${OWNER}/traits/world/${WORLD}`,),);
+    expect(await listed.json(),).toEqual([],);
+  });
 });
 
 describe("Location traits", () => {
@@ -306,5 +332,19 @@ describe("Location traits", () => {
     );
 
     expect(res.status,).toBe(404,);
+  });
+
+  test("DELETE location trait returns 204 with empty body for owner", async () => {
+    const app = makeApp(db, OWNER_USER, "user",);
+    const res = await app.handle(
+      new Request(`http://localhost/api/actors/${OWNER}/traits/location/${LOCATION}/comfort`, {
+        method: "DELETE",
+      },),
+    );
+
+    expect(res.status,).toBe(204,);
+    expect(await res.text(),).toBe("",);
+    const listed = await app.handle(new Request(`http://localhost/api/actors/${OWNER}/traits/location/${LOCATION}`,),);
+    expect(await listed.json(),).toEqual([],);
   });
 });

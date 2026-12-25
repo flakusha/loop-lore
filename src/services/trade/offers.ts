@@ -142,12 +142,14 @@ export async function createOffer(
  * @param db
  * @param offerId
  * @param acceptorActorId
+ * @param worldId - optional route world; rejects offers from another world
  * @returns {Promise<TradeResult | { offer: { world_id: string; requester_actor_id: string; crafter_actor_id: string | null; offered_payment: number; offered_materials: string; requested_materials: string; }; buyerItems: TradeLine[]; sellerItems: TradeLine[]; }>}
  */
 export async function loadOfferForAccept(
   db: Kysely<DB>,
   offerId: string,
   acceptorActorId: string,
+  worldId?: string,
 ): Promise<
   | TradeResult
   | {
@@ -169,6 +171,10 @@ export async function loadOfferForAccept(
     .executeTakeFirst();
 
   if (!offer) { return { success: false, reason: "offer not found", }; }
+  if (worldId && offer.world_id !== worldId) {
+    return { success: false, reason: "offer not found", };
+  }
+
   if (offer.status === "pending" || offer.status === "countered") {
     if (isExpired(offer.deadline,)) {
       await markOfferExpired(db, offerId,);
@@ -229,19 +235,25 @@ export async function markOfferStatus(
  * @param db
  * @param offerId
  * @param cancellerActorId
+ * @param worldId - optional route world; rejects offers from another world
  * @returns {Promise<{ success: boolean; reason?: string | undefined; }>}
  */
 export async function cancelOffer(
   db: Kysely<DB>,
   offerId: string,
   cancellerActorId: string,
+  worldId?: string,
 ): Promise<{ success: boolean; reason?: string }> {
   const offer = await db.selectFrom("crafting_orders",)
-    .select(["id", "status", "requester_actor_id",],)
+    .select(["id", "status", "requester_actor_id", "world_id",],)
     .where("id", "=", offerId,)
     .executeTakeFirst();
 
   if (!offer) { return { success: false, reason: "offer not found", }; }
+  if (worldId && offer.world_id !== worldId) {
+    return { success: false, reason: "offer not found", };
+  }
+
   if (offer.status !== "pending" && offer.status !== "countered") {
     return { success: false, reason: `offer is ${offer.status}`, };
   }
@@ -250,10 +262,19 @@ export async function cancelOffer(
     return { success: false, reason: "only the offer creator can cancel", };
   }
 
-  await db.updateTable("crafting_orders",)
-    .set({ status: "cancelled", updated_at: new Date().toISOString(), },)
-    .where("id", "=", offerId,)
-    .execute();
+  // Atomic cancel: flip open → cancelled only while the row is still open.
+  // Zero affected rows = an accept claimed the offer after our status read;
+  // the unconditional UPDATE used to overwrite the accepted row. Raw SQL +
+  // numAffectedRows per the loadOfferForAccept CAS pattern above.
+  const claim = await sql`
+    update ${sql.table("crafting_orders",)}
+    set status = ${"cancelled"}, updated_at = ${new Date().toISOString()}
+    where ${sql.ref("id",)} = ${offerId} and ${sql.ref("status",)} in (${"pending"}, ${"countered"})
+  `.execute(db,);
+
+  if (Number(claim.numAffectedRows,) === 0) {
+    return { success: false, reason: "offer no longer open", };
+  }
 
   return { success: true, };
 }

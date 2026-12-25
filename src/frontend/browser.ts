@@ -6,10 +6,15 @@
  * Uses native browser APIs: Compression Streams API, WebCrypto API.
  */
 
-import { toBase64, } from "../utils/base64";
 import { jsonBody, safeJsonParse, } from "./alpine/json";
-import { type BrowserContentEncoding, browserDecodeContent, } from "./browser-compress";
+import {
+  type BrowserContentEncoding,
+  browserDecodeContent,
+  tryBrotliCompress,
+  tryGzipCompress,
+} from "./browser-compress";
 import { browserDecryptContent, browserEncryptContent, } from "./browser-crypto";
+import { stringToUint8Array, uint8ArrayToBase64, } from "./compress-codecs";
 
 export type { BrowserContentEncoding, BrowserEncodeResult, } from "./browser-compress";
 export { browserDecodeContent, browserEncodeContent, } from "./browser-compress";
@@ -32,54 +37,6 @@ export interface BrowserEncryptedPayload {
   comp: boolean;
   compAlgo?: string;
   key_id: string;
-}
-
-/**
- * @param str
- */
-function stringToUint8Array(str: string,): Uint8Array {
-  return new TextEncoder().encode(str,);
-}
-
-/**
- * @param buf
- */
-function uint8ArrayToBase64(buf: Uint8Array,): string {
-  return toBase64(buf,);
-}
-
-/**
- * @param data
- */
-async function tryGzipCompress(data: Uint8Array,): Promise<Uint8Array | null> {
-  if (typeof CompressionStream === "undefined") { return null; }
-  try {
-    const stream = new CompressionStream("gzip",);
-    const writer = stream.writable.getWriter();
-    await writer.write(data as Uint8Array<ArrayBuffer>,);
-    await writer.close();
-    const response = new Response(stream.readable,);
-    return new Uint8Array(await response.arrayBuffer(),);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * @param data
- */
-async function tryBrotliCompress(data: Uint8Array,): Promise<Uint8Array | null> {
-  if (typeof CompressionStream === "undefined") { return null; }
-  try {
-    const stream = new CompressionStream("brotli" as CompressionFormat,);
-    const writer = stream.writable.getWriter();
-    await writer.write(data as Uint8Array<ArrayBuffer>,);
-    await writer.close();
-    const response = new Response(stream.readable,);
-    return new Uint8Array(await response.arrayBuffer(),);
-  } catch {
-    return null;
-  }
 }
 
 /**

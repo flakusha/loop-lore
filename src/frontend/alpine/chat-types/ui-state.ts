@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import type { DictationSession, } from "../chat-dictation";
 import type { MessagePoll, } from "./messages";
 
 /** Chat-page UI overlay, dialog, and reaction state. */
@@ -55,6 +56,11 @@ export interface ChatCoreUiState {
   _voiceRecording: boolean;
   _voiceRecorder: MediaRecorder | null;
   _voiceChunks: Blob[];
+  _dictating: boolean;
+  _dictationSupported: boolean;
+  _dictationSession: DictationSession | null;
+  _dictationBase: string;
+  toggleDictation(): void;
   startVoiceRecording(): Promise<void>;
   stopVoiceRecordingAndSend(): Promise<void>;
   loadQuickEmojis(): Promise<void>;

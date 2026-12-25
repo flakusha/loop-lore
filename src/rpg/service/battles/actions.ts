@@ -16,6 +16,7 @@ import {
 } from "../../../rpg/combat.js";
 import { log, } from "../log.js";
 import type { RpgServiceDeps, } from "../types.js";
+import { recordBattleConsequence, } from "./consequence.js";
 import { persistBattle, requireActiveBattle, } from "./persistence.js";
 import { readLiveWearAccrual, reconcileBattleWear, } from "./reconciliation.js";
 import { applyVictoryXpLeg, } from "./rewards.js";
@@ -87,7 +88,15 @@ export async function performAttack(
     updated,
     [...battle.log, action,],
     over ? BattleStatus.Completed : BattleStatus.Active,
+    battle.updatedAt,
   );
+
+  // Failed-check consequence producer (immersion gate WI-3): a missed attack
+  // roll is a failed check for the attack action. Best-effort audit write
+  // like the D5-B wear settlement — resolution already persisted.
+  if (!attack.hit) {
+    await recordBattleConsequence(deps.database, battle.chatId, params.attackerId, "attack", attack.narration,);
+  }
 
   if (over) {
     log().info("Battle completed", { battleId: battle.id, winner, },);
@@ -166,6 +175,7 @@ export async function performHeal(
     updated,
     [...battle.log, action,],
     BattleStatus.Active,
+    battle.updatedAt,
   );
 
   return { combatant: healedCombatant, combatants: updated, healed, battleId: battle.id, };
@@ -206,7 +216,16 @@ export async function advanceTurn(
 
   const updated = nextRound === battle.round ? withTurnReset : resetRoundReactions(withTurnReset,);
 
-  await persistBattle(deps, battle.id, nextRound, nextTurn, updated, battle.log, BattleStatus.Active,);
+  await persistBattle(
+    deps,
+    battle.id,
+    nextRound,
+    nextTurn,
+    updated,
+    battle.log,
+    BattleStatus.Active,
+    battle.updatedAt,
+  );
 
   return { ...battle, round: nextRound, turnIndex: nextTurn, combatants: updated, };
 }

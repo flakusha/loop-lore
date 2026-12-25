@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../../db/schema.js";
 import { createTestDb, } from "../../../test-utils/create-test-db.js";
+import { installFakeLogger, } from "../../../test-utils/fake-logger.js";
 import {
   insertActors,
   insertLocations,
@@ -19,6 +20,7 @@ import {
 } from "../../../test-utils/insert-helpers.js";
 import { uid, } from "../../../utils.js";
 import { processMovementTick, } from "./processing.js";
+import { updateMovementStateIfAt, } from "./state.js";
 import { MovementPattern, } from "./types.js";
 
 let db: Kysely<DB>;
@@ -38,9 +40,17 @@ async function makeLocation(worldId: string, name: string,) {
   return locationId;
 }
 
+/** Seed the stored connection graph for an NPC start location. */
+async function connectLocations(fromId: string, toIds: string[],): Promise<void> {
+  await db.updateTable("locations",)
+    .set({ connections: JSON.stringify(toIds,), },)
+    .where("id", "=", fromId,)
+    .execute();
+}
+
 async function makeNpc(
   worldId: string,
-  locationId: string,
+  locationId: string | null,
   opts?: {
     movementPattern?: (typeof MovementPattern)[keyof typeof MovementPattern];
     patrolRoute?: string[];
@@ -133,6 +143,7 @@ describe("processMovementTick", () => {
     const { worldId, } = await makeWorld("patrol-world",);
     const locA = await makeLocation(worldId, "gate",);
     const locB = await makeLocation(worldId, "tower",);
+    await connectLocations(locA, [locB,],);
     const actorId = await makeNpc(worldId, locA, {
       movementPattern: MovementPattern.Patrol,
       patrolRoute: [locA, locB,],
@@ -152,8 +163,9 @@ describe("processMovementTick", () => {
     const { worldId: worldA, } = await makeWorld("world-a",);
     const { worldId: worldB, } = await makeWorld("world-b",);
     const locA = await makeLocation(worldA, "cafe",);
-    await makeLocation(worldA, "garden",);
+    const garden = await makeLocation(worldA, "garden",);
     const locB = await makeLocation(worldB, "pub",);
+    await connectLocations(locA, [garden,],);
     await makeNpc(worldA, locA, { movementPattern: MovementPattern.Wander, },);
     await makeNpc(worldB, locB, { movementPattern: MovementPattern.Wander, },);
     const resultsA = await processMovementTick(db, worldA,);
@@ -172,8 +184,9 @@ describe("processMovementTick", () => {
   test("wander NPC with connected locations moves to one of them", async () => {
     const { worldId, } = await makeWorld("wander-world",);
     const loc = await makeLocation(worldId, "crossroads",);
-    await makeLocation(worldId, "forest",);
-    await makeLocation(worldId, "village",);
+    const forest = await makeLocation(worldId, "forest",);
+    const village = await makeLocation(worldId, "village",);
+    await connectLocations(loc, [forest, village,],);
     const actorId = await makeNpc(worldId, loc, {
       movementPattern: MovementPattern.Wander,
     },);
@@ -190,8 +203,9 @@ describe("processMovementTick", () => {
   test("injected rng pins the wander destination — the draw is not global", async () => {
     const { worldId, } = await makeWorld("rng-a",);
     const loc = await makeLocation(worldId, "crossroads",);
-    await makeLocation(worldId, "forest",);
-    await makeLocation(worldId, "village",);
+    const forest = await makeLocation(worldId, "forest",);
+    const village = await makeLocation(worldId, "village",);
+    await connectLocations(loc, [forest, village,],);
     const actorId = await makeNpc(worldId, loc, {
       movementPattern: MovementPattern.Wander,
     },);
@@ -215,8 +229,9 @@ describe("processMovementTick", () => {
   test("injected rng selects a different destination when the draw differs", async () => {
     const { worldId, } = await makeWorld("rng-b",);
     const loc = await makeLocation(worldId, "crossroads",);
-    await makeLocation(worldId, "forest",);
-    await makeLocation(worldId, "village",);
+    const forest = await makeLocation(worldId, "forest",);
+    const village = await makeLocation(worldId, "village",);
+    await connectLocations(loc, [forest, village,],);
     const actorId = await makeNpc(worldId, loc, {
       movementPattern: MovementPattern.Wander,
     },);
@@ -235,11 +250,12 @@ describe("processMovementTick", () => {
   test("injected nowMs pins lastMovedAt for a pinned tick", async () => {
     const { worldId, } = await makeWorld("now",);
     const loc = await makeLocation(worldId, "gate",);
+    const forest = await makeLocation(worldId, "forest",);
+    await connectLocations(loc, [forest,],);
     const actorId = await makeNpc(worldId, loc, {
       movementPattern: MovementPattern.Wander,
     },);
 
-    await makeLocation(worldId, "forest",);
     const nowMs = 1_700_000_000_000;
 
     await processMovementTick(db, worldId, { rng: () => 0, nowMs, },);
@@ -265,8 +281,9 @@ describe("processMovementTick", () => {
   test("iterates NPCs in actor_id order so a seeded stream maps draw to NPC stably", async () => {
     const { worldId, } = await makeWorld("draw-order",);
     const loc = await makeLocation(worldId, "plaza",);
-    await makeLocation(worldId, "north",);
-    await makeLocation(worldId, "south",);
+    const north = await makeLocation(worldId, "north",);
+    const south = await makeLocation(worldId, "south",);
+    await connectLocations(loc, [north, south,],);
 
     // Two wanderers, one shared stream: first draw 0 -> index 0, second
     // draw 0.99 -> last index. Whichever NPC is iterated FIRST gets the
@@ -290,6 +307,7 @@ describe("processMovementTick", () => {
     const { worldId, } = await makeWorld("follow-success",);
     const locA = await makeLocation(worldId, "market",);
     const locB = await makeLocation(worldId, "plaza",);
+    await connectLocations(locA, [locB,],);
     const targetId = await makeNpc(worldId, locB, {
       movementPattern: MovementPattern.Stationary,
     },);
@@ -338,8 +356,9 @@ describe("processMovementTick", () => {
   test("flee NPC with connected locations moves to one of them", async () => {
     const { worldId, } = await makeWorld("flee-world",);
     const loc = await makeLocation(worldId, "bridge",);
-    await makeLocation(worldId, "cave",);
-    await makeLocation(worldId, "tower",);
+    const cave = await makeLocation(worldId, "cave",);
+    const tower = await makeLocation(worldId, "tower",);
+    await connectLocations(loc, [cave, tower,],);
     const actorId = await makeNpc(worldId, loc, {
       movementPattern: MovementPattern.Flee,
     },);
@@ -351,5 +370,190 @@ describe("processMovementTick", () => {
     expect(results[0]!.pattern,).toBe(MovementPattern.Flee,);
     expect(results[0]!.fromLocationId,).toBe(loc,);
     expect(results[0]!.toLocationId,).not.toBe(loc,);
+  });
+
+  test("patrol follows a multi-step path to a non-adjacent waypoint", async () => {
+    const { worldId, } = await makeWorld("patrol-path",);
+    const locA = await makeLocation(worldId, "start",);
+    const mid = await makeLocation(worldId, "mid",);
+    const locC = await makeLocation(worldId, "end",);
+    await connectLocations(locA, [mid,],);
+    await connectLocations(mid, [locC,],);
+    const actorId = await makeNpc(worldId, locA, {
+      movementPattern: MovementPattern.Patrol,
+      patrolRoute: [locA, locC,],
+      patrolIndex: 0,
+    },);
+
+    const results = await processMovementTick(db, worldId,);
+    expect(results,).toHaveLength(1,);
+    expect(results[0]!.actorId,).toBe(actorId,);
+    expect(results[0]!.success,).toBe(true,);
+    expect(results[0]!.toLocationId,).toBe(locC,);
+
+    const row = await db.selectFrom("npc_states",).select("location_id",)
+      .where("actor_id", "=", actorId,).executeTakeFirstOrThrow();
+
+    expect(row.location_id,).toBe(locC,);
+  });
+
+  test("an unreachable patrol waypoint is skipped and reported, not written", async () => {
+    const { worldId, } = await makeWorld("patrol-unreachable",);
+    const locA = await makeLocation(worldId, "start",);
+    const locB = await makeLocation(worldId, "isolated",);
+    const actorId = await makeNpc(worldId, locA, {
+      movementPattern: MovementPattern.Patrol,
+      patrolRoute: [locA, locB,],
+      patrolIndex: 0,
+    },);
+
+    const results = await processMovementTick(db, worldId,);
+    expect(results,).toHaveLength(1,);
+    expect(results[0]!.success,).toBe(false,);
+    expect(results[0]!.errors.join(" ",),).toContain("unreachable",);
+
+    const row = await db.selectFrom("npc_states",).select(["location_id", "schedule",],)
+      .where("actor_id", "=", actorId,).executeTakeFirstOrThrow();
+
+    expect(row.location_id,).toBe(locA,);
+    expect((JSON.parse(row.schedule,) as { patrolIndex?: number }).patrolIndex,).toBe(1,);
+  });
+
+  test("an unplaced patrol NPC places at a same-world waypoint", async () => {
+    const { worldId, } = await makeWorld("patrol-place",);
+    const locB = await makeLocation(worldId, "tower",);
+    const actorId = await makeNpc(worldId, null, {
+      movementPattern: MovementPattern.Patrol,
+      patrolRoute: [locB,],
+      patrolIndex: 0,
+    },);
+
+    const results = await processMovementTick(db, worldId,);
+    expect(results,).toHaveLength(1,);
+    expect(results[0]!.success,).toBe(true,);
+
+    const row = await db.selectFrom("npc_states",).select("location_id",)
+      .where("actor_id", "=", actorId,).executeTakeFirstOrThrow();
+
+    expect(row.location_id,).toBe(locB,);
+  });
+
+  test("follow moves to a target reached over a multi-step path", async () => {
+    const { worldId, } = await makeWorld("follow-path",);
+    const locA = await makeLocation(worldId, "start",);
+    const mid = await makeLocation(worldId, "mid",);
+    const locC = await makeLocation(worldId, "target",);
+    await connectLocations(locA, [mid,],);
+    await connectLocations(mid, [locC,],);
+    const targetId = await makeNpc(worldId, locC, {
+      movementPattern: MovementPattern.Stationary,
+    },);
+
+    const followerId = await makeNpc(worldId, locA, {
+      movementPattern: MovementPattern.Follow,
+      followTargetId: targetId,
+    },);
+
+    const results = await processMovementTick(db, worldId,);
+    expect(results,).toHaveLength(1,);
+    expect(results[0]!.actorId,).toBe(followerId,);
+    expect(results[0]!.success,).toBe(true,);
+    expect(results[0]!.toLocationId,).toBe(locC,);
+  });
+
+  test("an unreachable follow target is not written", async () => {
+    const { worldId, } = await makeWorld("follow-unreachable",);
+    const locA = await makeLocation(worldId, "start",);
+    const locB = await makeLocation(worldId, "isolated",);
+    const targetId = await makeNpc(worldId, locB, {
+      movementPattern: MovementPattern.Stationary,
+    },);
+
+    const followerId = await makeNpc(worldId, locA, {
+      movementPattern: MovementPattern.Follow,
+      followTargetId: targetId,
+    },);
+
+    const results = await processMovementTick(db, worldId,);
+    expect(results,).toHaveLength(1,);
+    expect(results[0]!.actorId,).toBe(followerId,);
+    expect(results[0]!.success,).toBe(false,);
+    expect(results[0]!.errors.join(" ",),).toContain("unreachable",);
+
+    const row = await db.selectFrom("npc_states",).select("location_id",)
+      .where("actor_id", "=", followerId,).executeTakeFirstOrThrow();
+
+    expect(row.location_id,).toBe(locA,);
+  });
+
+  test("conditional location write fails closed when the NPC moved between check and write", async () => {
+    const { worldId, } = await makeWorld("cas-race",);
+    const locA = await makeLocation(worldId, "start",);
+    const locB = await makeLocation(worldId, "target",);
+    const locX = await makeLocation(worldId, "elsewhere",);
+    const actorId = await makeNpc(worldId, locA, { movementPattern: MovementPattern.Patrol, },);
+
+    // A concurrent tick moves the NPC after the reachability check read locA.
+    await db.updateTable("npc_states",).set({ location_id: locX, },)
+      .where("actor_id", "=", actorId,)
+      .where("world_id", "=", worldId,)
+      .execute();
+
+    const written = await updateMovementStateIfAt(
+      db,
+      actorId,
+      worldId,
+      {
+        currentLocationId: locB,
+        lastMovedAt: new Date(0,).toISOString(),
+      },
+      locA,
+      0,
+    );
+
+    expect(written,).toBe(false,);
+    const row = await db.selectFrom("npc_states",).select("location_id",)
+      .where("actor_id", "=", actorId,).executeTakeFirstOrThrow();
+
+    expect(row.location_id,).toBe(locX,);
+
+    // The same write lands while the stored location still matches.
+    const retried = await updateMovementStateIfAt(
+      db,
+      actorId,
+      worldId,
+      {
+        currentLocationId: locB,
+      },
+      locX,
+      0,
+    );
+
+    expect(retried,).toBe(true,);
+    const after = await db.selectFrom("npc_states",).select("location_id",)
+      .where("actor_id", "=", actorId,).executeTakeFirstOrThrow();
+
+    expect(after.location_id,).toBe(locB,);
+  });
+
+  test("an unreachable patrol waypoint emits a warning", async () => {
+    const { worldId, } = await makeWorld("patrol-warn",);
+    const locA = await makeLocation(worldId, "start",);
+    const locB = await makeLocation(worldId, "isolated",);
+    await makeNpc(worldId, locA, {
+      movementPattern: MovementPattern.Patrol,
+      patrolRoute: [locA, locB,],
+      patrolIndex: 0,
+    },);
+
+    const fake = installFakeLogger();
+    try {
+      await processMovementTick(db, worldId,);
+    } finally {
+      fake.restore();
+    }
+
+    const warned = fake.calls.some((call,) => call.level === "warn" && call.message.includes("unreachable",));
+    expect(warned,).toBe(true,);
   });
 });

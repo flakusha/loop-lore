@@ -12,7 +12,7 @@ import { Name, OptionalId, QuestCategorySchema, QuestTypeSchema, TurnTypeSchema,
 
 export const StoryTurnCreateBody = t.Object({
   type: TurnTypeSchema,
-  content: t.String({ minLength: 1, },),
+  content: t.String({ minLength: 1, maxLength: 20_000, },),
   actorId: OptionalId,
 },);
 
@@ -21,4 +21,6 @@ export const QuestCreateBody = t.Object({
   type: t.Optional(QuestTypeSchema,),
   category: t.Optional(QuestCategorySchema,),
   description: t.Optional(t.String(),),
+  giverActorId: t.Optional(t.String(),),
+  assigneeActorId: t.Optional(t.String(),),
 },);

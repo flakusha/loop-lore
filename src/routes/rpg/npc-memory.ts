@@ -25,7 +25,8 @@ import {
   updateRelationship,
 } from "../../rpg/npc-memory";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { requireWorldOwner, } from "../worlds/access";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
@@ -63,10 +64,10 @@ export function npcMemoryRoutes({ database, }: HandlerOpts, prefix = "/api",): E
 
   return new Elysia({ name: "rpg-npc-memory", },)
     // ── Recall memories ────────────────────────────────────
-    .get(`${R}/worlds/:worldId/npcs/:npcId/memories`, async (ctx: any,) => {
+    .get(`${R}/worlds/:worldId/npcs/:npcId/memories`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, ctx.userRole,);
+      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, requestAuth(ctx,).userRole,);
       if (denied) { return denied; }
       try {
         const { limit, } = ctx.query as { limit?: number };
@@ -79,13 +80,18 @@ export function npcMemoryRoutes({ database, }: HandlerOpts, prefix = "/api",): E
 
         return jsonResponse(memories,);
       } catch (error) {
-        log().error("Failed to recall NPC memories", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to recall NPC memories", error,);
       }
     }, {
       params: t.Object({ worldId: t.String(), npcId: t.String(), },),
       query: t.Object({ limit: t.Optional(t.Integer({ minimum: 1, maximum: 200, },),), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Recall NPC memories",
         description: "List an NPC's still-fresh memories, most important first.",
@@ -93,10 +99,10 @@ export function npcMemoryRoutes({ database, }: HandlerOpts, prefix = "/api",): E
       },
     },)
     // ── Record a memory ────────────────────────────────────
-    .post(`${R}/worlds/:worldId/npcs/:npcId/memories`, async (ctx: any,) => {
+    .post(`${R}/worlds/:worldId/npcs/:npcId/memories`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, ctx.userRole,);
+      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, requestAuth(ctx,).userRole,);
       if (denied) { return denied; }
       try {
         const body = ctx.body as Record<string, unknown>;
@@ -120,13 +126,19 @@ export function npcMemoryRoutes({ database, }: HandlerOpts, prefix = "/api",): E
 
         return jsonResponse(memory,);
       } catch (error) {
-        log().error("Failed to record NPC memory", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to record NPC memory", error,);
       }
     }, {
       params: t.Object({ worldId: t.String(), npcId: t.String(), },),
       body: memoryBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Record an NPC memory",
         description: "Store a memory for an NPC and stamp its decay clock.",
@@ -134,10 +146,10 @@ export function npcMemoryRoutes({ database, }: HandlerOpts, prefix = "/api",): E
       },
     },)
     // ── Reinforce a memory ─────────────────────────────────
-    .post(`${R}/worlds/:worldId/memories/:memoryId/reinforce`, async (ctx: any,) => {
+    .post(`${R}/worlds/:worldId/memories/:memoryId/reinforce`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, ctx.userRole,);
+      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, requestAuth(ctx,).userRole,);
       if (denied) { return denied; }
       try {
         // The owner gate covers `:worldId`, but the memory is addressed by id
@@ -160,7 +172,13 @@ export function npcMemoryRoutes({ database, }: HandlerOpts, prefix = "/api",): E
       }
     }, {
       params: t.Object({ worldId: t.String(), memoryId: t.String(), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Reinforce an NPC memory",
         description: "Reset a memory's decay clock and bump its importance by one.",
@@ -168,10 +186,10 @@ export function npcMemoryRoutes({ database, }: HandlerOpts, prefix = "/api",): E
       },
     },)
     // ── Shift a relationship ───────────────────────────────
-    .post(`${R}/worlds/:worldId/relationships`, async (ctx: any,) => {
+    .post(`${R}/worlds/:worldId/relationships`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, ctx.userRole,);
+      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, requestAuth(ctx,).userRole,);
       if (denied) { return denied; }
       try {
         const body = ctx.body as { npcId: string; targetId: string; delta: number };
@@ -192,13 +210,19 @@ export function npcMemoryRoutes({ database, }: HandlerOpts, prefix = "/api",): E
           },),
         },);
       } catch (error) {
-        log().error("Failed to update NPC relationship", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to update NPC relationship", error,);
       }
     }, {
       params: worldParams,
       body: relationshipBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Update an NPC relationship",
         description: "Shift an NPC's standing and bond toward a target, re-deriving the relationship band.",
@@ -206,20 +230,25 @@ export function npcMemoryRoutes({ database, }: HandlerOpts, prefix = "/api",): E
       },
     },)
     // ── Run a decay sweep ──────────────────────────────────
-    .post(`${R}/worlds/:worldId/decay`, async (ctx: any,) => {
+    .post(`${R}/worlds/:worldId/decay`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, ctx.userRole,);
+      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, requestAuth(ctx,).userRole,);
       if (denied) { return denied; }
       try {
         return jsonResponse(await decayMemories(database, new Date(),),);
       } catch (error) {
-        log().error("Failed to decay NPC memories", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to decay NPC memories", error,);
       }
     }, {
       params: worldParams,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Run the NPC memory decay sweep",
         description: "Decay every NPC memory once and forget what has expired or faded to zero.",

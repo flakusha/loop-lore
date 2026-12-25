@@ -11,8 +11,10 @@ import { resolveBackendUrls, } from "./urls";
 
 // ── Validation Schema ───────────────────────────────────
 
+// Literal union so an omitted backend stays undefined and selects all backends.
+// Optional(UnionEnum) silently injects "comfyui" instead.
 const DiscoverBody = t.Object({
-  backend: t.Optional(t.UnionEnum(["comfyui", "sd-server",],),),
+  backend: t.Optional(t.Union([t.Literal("comfyui",), t.Literal("sd-server",),],),),
   baseUrl: t.Optional(t.String(),),
   forceRefresh: t.Optional(t.Boolean(),),
 },);
@@ -55,11 +57,20 @@ export function discoverRoutes(config: Config, prefix = "/api",) {
         },);
       }
 
-      // Discover from all backends
-      const results = await discoverAllLoras([
-        { backend: "comfyui", baseUrl: comfyUrl, },
-        { backend: "sd-server", baseUrl: sdServerUrl, },
-      ], {
+      // Probe only families with a configured provider. The localhost URLs in
+      // resolveBackendUrls are fallbacks for the explicit-backend branch, not
+      // backends worth scanning when nothing is configured.
+      const sdProviders = config.generation?.providers?.sd ?? [];
+      const allBackends: { backend: "comfyui" | "sd-server"; baseUrl: string }[] = [];
+      if (sdProviders.some((p,) => p.apiFamily === "comfyui")) {
+        allBackends.push({ backend: "comfyui", baseUrl: comfyUrl, },);
+      }
+
+      if (sdProviders.some((p,) => p.apiFamily === "sdcpp")) {
+        allBackends.push({ backend: "sd-server", baseUrl: sdServerUrl, },);
+      }
+
+      const results = await discoverAllLoras(allBackends, {
         forceRefresh: input.forceRefresh,
       },);
 

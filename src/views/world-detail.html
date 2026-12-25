@@ -20,14 +20,14 @@
       hx-swap="innerHTML"
       data-testid="refresh-world"
     >
-      Refresh
+      {{{t("common.refresh")}}}
     </button>
     <button
       class="btn btn-secondary"
       x-on:click="window.exportWorld('{{worldId}}')"
       data-testid="export-world"
     >
-      Export
+      {{{t("common.export")}}}
     </button>
     <button
       class="btn btn-primary"
@@ -37,7 +37,7 @@
       hx-on::after:swap="window.openModal('edit-world-modal')"
       data-testid="edit-world"
     >
-      Edit
+      {{{t("common.edit")}}}
     </button>
   </div>
 </header>
@@ -47,7 +47,7 @@
   x-data="worldTimelineBar('{{worldId}}')"
   x-init="init()"
 >
-  <label class="timeline-label">{{t("worlds.timeline")}}</label>
+  <label class="timeline-label">{{{t("worlds.timeline")}}}</label>
   <div class="timeline-list" data-testid="timeline-list" role="listbox" :aria-label="t('worlds.timeline')">
     <template x-for="tl in timelines" :key="tl.id">
       <button
@@ -72,6 +72,7 @@
     @click="showCreate = true"
     data-testid="create-timeline"
     :title="t('worlds.createTimeline')"
+    :aria-label="t('worlds.createTimeline')"
   >
     +
   </button>
@@ -81,11 +82,16 @@
     class="modal-backdrop"
     x-show="showCreate"
     x-cloak
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="timeline-modal-title"
+    x-trap-return="[data-testid='create-timeline']"
+    x-trap="showCreate"
     @click.self="showCreate = false"
     @keydown.escape.window="showCreate = false"
   >
     <div class="modal" @click.stop>
-      <h3 x-text="t('worlds.createTimeline')"></h3>
+      <h3 id="timeline-modal-title" x-text="t('worlds.createTimeline')"></h3>
       <form @submit.prevent="createTimeline()">
         <div class="form-group">
           <label for="tl-name" x-text="t('worlds.timelineName')"></label>
@@ -152,6 +158,15 @@
         </div>
 
         {{> trade-window-panel.html}} {{> inventory-panels.html}} {{> world-lore-panel.html}}
+      </div>
+
+      <!-- World license (W08): read-only summary for viewers + editor for owner/admin -->
+      <div
+        class="world-page"
+        x-data="{ worldId: '{{worldId}}', canEditLicense: '{{worldCanEdit}}' === 'true' }"
+        data-testid="world-license-section"
+      >
+        {{> world-license-panel.html}}
       </div>
 
       <!-- Map zones (READ-ONLY, 063): list maps, click a tile to resolve its zone -->

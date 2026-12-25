@@ -2,16 +2,16 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { Kysely, } from "kysely";
-import fs from "node:fs";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
 import { runOffloadPass, } from "./offload-pass";
-import { offloadDir, } from "./spill";
+import { ensureSpillDir, } from "./spill";
 import type { AsyncStoreConfig, } from "./store";
 
 export type { OffloadPassOpts, } from "./offload-pass";
 export { runOffloadPass, } from "./offload-pass";
 export {
+  ensureSpillDir,
   offloadDir,
   offloadDiskBytes,
   offloadExists,
@@ -35,8 +35,14 @@ export interface OffloadDaemonConfig {
   minAgeMs?: number;
   /** Spill rows whose `response_body` length exceeds this (default 1 MiB). */
   maxInlineBytes?: number;
+  /** Max total spill bytes before oldest unreferenced files are evicted (default 1 GiB; 0 disables). */
+  spillByteCapBytes?: number;
   /** TTL for `complete`/`failed` rows before they're marked `expired`. */
   ttlMs?: number;
+  /** Safety age past expiry before an expired row is deleted (default 2x ttlMs). */
+  deleteExpiredAfterMs?: number;
+  /** Byte cap for the spill directory; 0 or undefined leaves it uncapped. */
+  maxDirBytes?: number;
   /** Custom trigger evaluator. Default = cron-only. */
   shouldRun?: (state: DaState,) => boolean | Promise<boolean>;
 }
@@ -60,14 +66,28 @@ function getMaxInlineBytes(override: number | undefined, fallback: AsyncStoreCon
 /** Offload daemon handle — owns the timer, the re-entrancy guard, and the live {@link DaState}. */
 export class OffloadDaemon {
   private readonly log = getLogger().child({ module: "async-offload", },);
+
   private timer: IntervalHandle | null = null;
+
   private running = false;
+
   private stopping = false;
-  private readonly intervalMs: number;
-  private readonly minAgeMs: number;
-  private readonly ttlMs: number;
-  private readonly maxInlineBytes: number;
+
   readonly state: DaState;
+
+  private readonly intervalMs: number;
+
+  private readonly minAgeMs: number;
+
+  private readonly ttlMs: number;
+
+  private readonly maxInlineBytes: number;
+
+  private readonly spillByteCapBytes: number | undefined;
+
+  private readonly deleteExpiredAfterMs: number | undefined;
+
+  private readonly maxDirBytes: number | undefined;
 
   constructor(
     private database: Kysely<DB>,
@@ -78,8 +98,11 @@ export class OffloadDaemon {
     this.minAgeMs = config.minAgeMs ?? DEFAULT_MIN_AGE_MS;
     this.ttlMs = config.ttlMs ?? DEFAULT_TTL_MS;
     this.maxInlineBytes = getMaxInlineBytes(config.maxInlineBytes, asyncStoreConfig,);
+    this.spillByteCapBytes = config.spillByteCapBytes;
+    this.deleteExpiredAfterMs = config.deleteExpiredAfterMs;
+    this.maxDirBytes = config.maxDirBytes;
     this.state = { rowCount: 0, lastWriteAt: Date.now(), eventLoopLagMs: 0, };
-    fs.mkdirSync(offloadDir(), { recursive: true, },);
+    ensureSpillDir();
   }
 
   /** Start the interval timer. No-op when already started. */
@@ -112,16 +135,19 @@ export class OffloadDaemon {
 
   /**
    * Run a single offload pass (re-entrancy guarded; returns zeros if already running).
-   * @returns counts `{ offloaded, expired, pruned }` for this pass.
+   * @returns counts `{ offloaded, expired, pruned, rowsDeleted }` for this pass.
    */
-  async runOnce(): Promise<{ offloaded: number; expired: number; pruned: number }> {
-    if (this.running) { return { offloaded: 0, expired: 0, pruned: 0, }; }
+  async runOnce(): Promise<{ offloaded: number; expired: number; pruned: number; rowsDeleted: number }> {
+    if (this.running) { return { offloaded: 0, expired: 0, pruned: 0, rowsDeleted: 0, }; }
     this.running = true;
     try {
       return await runOffloadPass(this.database, {
         minAgeMs: this.minAgeMs,
         ttlMs: this.ttlMs,
         maxInlineBytes: this.maxInlineBytes,
+        spillByteCapBytes: this.spillByteCapBytes,
+        deleteExpiredAfterMs: this.deleteExpiredAfterMs,
+        maxDirBytes: this.maxDirBytes,
       },);
     } finally {
       this.running = false;

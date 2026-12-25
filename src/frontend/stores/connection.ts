@@ -77,18 +77,18 @@ async function sendQueued(entry: OutboxEntry,): Promise<OutboxSendResult> {
       headers: { "Content-Type": "application/json", },
       body: entry.body,
       idempotencyKey: entry.idempotencyKey,
+      // Non-2xx answers come back as a Response so the store can tell a
+      // poison (4xx — this message only) from a server outage (5xx).
+      allowNon2xx: true,
     } as Parameters<typeof apiFetch>[1],
   );
 
   return { ok: res.ok, status: res.status, };
 }
 
-const dropMessage = (drop: OutboxDrop,): string =>
-  drop.reason === "poison"
-    ? t("toasts.outboxPoison", { status: drop.status ?? 0, },)
-    : t("toasts.outboxMaxAttempts",);
+const dropMessage = (drop: OutboxDrop,): string => t("toasts.outboxPoison", { status: drop.status ?? 0, },);
 
-function surfaceReport(delivered: OutboxEntry[], dropped: OutboxDrop[],): void {
+function surfaceReport(delivered: OutboxEntry[], dropped: OutboxDrop[], stalled: OutboxEntry[],): void {
   if (delivered.length > 0) {
     showToast("success", t("toasts.outboxDelivered", { count: delivered.length, },),);
     document.dispatchEvent(
@@ -98,6 +98,12 @@ function surfaceReport(delivered: OutboxEntry[], dropped: OutboxDrop[],): void {
 
   for (const drop of dropped) {
     showToast("error", dropMessage(drop,),);
+  }
+
+  // A stalled entry is still queued (never dropped) — the user must know
+  // that the message did not go through.
+  for (const _entry of stalled) {
+    showToast("error", t("toasts.outboxMaxAttempts",),);
   }
 }
 
@@ -109,7 +115,7 @@ export function drainOutbox(): Promise<void> {
   return outbox
     .drain(sendQueued,)
     .then((report,) => {
-      surfaceReport(report.delivered, report.dropped,);
+      surfaceReport(report.delivered, report.dropped, report.stalled,);
       // Depth may have moved even when nothing delivered (discards, pauses).
       notifyOutboxChanged();
     },)

@@ -17,12 +17,16 @@
  * baseline until a ratio is set.
  */
 import type { Kysely, } from "kysely";
+import { getConfigValue, } from "../../admin/config";
+import { EDITABLE_SYSTEM_CONFIG_KEYS, } from "../../config/sections/menu-data";
 import { effectivePromptBudget, } from "../../config/sections/prompt";
+import { resolveRagConfig, } from "../../config/sections/rag";
 import type { DB, } from "../../db/schema";
+import { toNumberOr, } from "../../utils/parse-number";
 import type { AssembleContext, } from "./types";
 
 /** Prompt sections whose token budget honours the per-world ratio. */
-export type BudgetSection = "lore" | "memory";
+export type BudgetSection = "lore" | "memory" | "rag";
 
 /**
  * Read the world's context-share ratio; neutral (1) when the chat has no
@@ -58,9 +62,22 @@ export async function resolveSectionBudget(
   ctx: Pick<AssembleContext, "db" | "chat" | "config">,
   section: BudgetSection,
 ): Promise<number> {
-  const base = section === "lore"
+  const configured = section === "lore"
     ? ctx.config?.prompt?.loreTokenBudget
-    : ctx.config?.prompt?.memoryTokenBudget;
+    : section === "memory"
+    ? ctx.config?.prompt?.memoryTokenBudget
+    : resolveRagConfig(ctx.config?.rag,).maxTokens;
+
+  // The rag budget has no editable system-config key; config is its only source.
+  const key = section === "rag"
+    ? undefined
+    : section === "lore"
+    ? EDITABLE_SYSTEM_CONFIG_KEYS.loreTokenBudget
+    : EDITABLE_SYSTEM_CONFIG_KEYS.memoryTokenBudget;
+
+  const stored = key !== undefined ? await getConfigValue(ctx.db, key,) : undefined;
+  const parsed = stored ? toNumberOr(stored, Number.NaN,) : undefined;
+  const base = parsed !== undefined && Number.isFinite(parsed,) ? parsed : configured;
 
   const ratio = await worldBudgetRatio(ctx.db, ctx.chat.world_id,);
   return effectivePromptBudget(base, ratio,);

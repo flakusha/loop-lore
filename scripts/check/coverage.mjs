@@ -111,22 +111,24 @@ const rows = Object.entries(modules,)
   .map(([m, v,],) => ({ mod: m, pct: v.lf ? (v.lh / v.lf) * 100 : 0, lf: v.lf, lh: v.lh, waived: !!WAIVERS[m], }))
   .sort((a, b,) => a.pct - b.pct);
 
-console.error("\n| module | line % | lines hit / total | floor | status |",);
-console.error("|---|---|---|---|---|",);
+console.log("\n| module | line % | lines hit / total | floor | status |",);
+console.log("|---|---|---|---|---|",);
 for (const r of rows) {
   const effectiveFloor = floorFor(r.mod,);
-  const status = r.waived ? "WAIVED" : (r.pct >= effectiveFloor ? "ok" : "FAIL");
+  const status = r.pct >= effectiveFloor ? (r.waived ? "WAIVED" : "ok") : "FAIL";
 
-  console.error(`| ${r.mod} | ${r.pct.toFixed(1,)}% | ${r.lh}/${r.lf} | ${effectiveFloor}% | ${status} |`,);
+  console.log(`| ${r.mod} | ${r.pct.toFixed(1,)}% | ${r.lh}/${r.lf} | ${effectiveFloor}% | ${status} |`,);
 }
 
 const inScope = (mod,) => !onlySet || onlySet.has(mod,);
-const fails = rows.filter((r,) => inScope(r.mod,) && !waivedSet.has(r.mod,) && r.pct < floor);
+// A waiver replaces the floor; it does not exempt the module from it. Diff-file
+// mode already floors waived modules by floorFor() — module mode must agree.
+const fails = rows.filter((r,) => inScope(r.mod,) && r.pct < floorFor(r.mod,));
 // Surfaced separately: waived modules below global floor but passing their own floor
 const waivedBelow = rows.filter((r,) => waivedSet.has(r.mod,) && r.pct < floor);
 const unmeasured = onlySet ? [...onlySet,].filter((m,) => !waivedSet.has(m,) && !rows.some((r,) => r.mod === m)) : [];
 for (const m of unmeasured) {
-  console.error(`| ${m} | n/a (unmeasured) | 0/0 | ${floor}% | SKIP |`,);
+  console.log(`| ${m} | n/a (unmeasured) | 0/0 | ${floor}% | SKIP |`,);
 }
 console.log(JSON.stringify({
   floor,

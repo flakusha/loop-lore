@@ -21,13 +21,14 @@ import { Elysia, t, } from "elysia";
 import { getConfigValue, } from "../../admin/config";
 import { checkChatAccess, updateMessageVisibility, } from "../../chat/service";
 import type { ContentEncoding, } from "../../db/enums";
-import { containsProfanity, filter as filterProfanity, } from "../../profanity/service";
+import { applyProfanityWritePolicy, } from "../../profanity/write-policy";
 import { uid, } from "../../utils";
 import { ErrorResponse, MessageForwardBody, } from "../../validation/schemas";
 import { Id, } from "../../validation/schemas/primitives";
 import { badRequestResponse, jsonCreated, jsonResponse, requireUserId, } from "../http-utils";
 import type { HttpStatusCode, } from "../http-utils";
-import { attachAttachmentsOrForbidden, enforceAgeGate, } from "./guards";
+import { requestAuth, } from "../http-utils/handler-context";
+import { attachAttachmentsOrForbidden, enforceAgeGate, enforceNsfwConsentGate, } from "./guards";
 import { serviceErrorToResponse, } from "./helpers";
 import { flagNsfwUserMessage, } from "./nsfw-user-flag";
 import { prepareContentStorage, } from "./post";
@@ -52,7 +53,8 @@ export function forwardRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "messages-forward", },)
     .post(
       `${prefix}/chats/:id/messages/:messageId/forward`,
-      async (ctx: any,) => {
+      async (ctx,) => {
+        const reqAuth = requestAuth(ctx,);
         const actorId = requireUserId(ctx,);
         if (typeof actorId !== "string") { return actorId; }
         const { id: sourceChatId, messageId, } = ctx.params as { id: string; messageId: string };
@@ -64,19 +66,31 @@ export function forwardRoutes(opts: HandlerOpts, prefix = "/api",) {
           chatId: sourceChatId,
           messageId,
           actorId,
-          userRole: ctx.userRole as string | null,
+          userRole: reqAuth.userRole,
         },);
 
         if (!loaded.ok) { return loaded.response; }
         const { plaintext, senderName, } = loaded;
 
-        const targetAccess = await checkChatAccess(database, targetChatId, actorId, ctx.userRole as string | null,);
+        const targetAccess = await checkChatAccess(database, targetChatId, actorId, reqAuth.userRole,);
         if (!targetAccess.ok) { return serviceErrorToResponse(targetAccess.error,); }
 
         // Send-time age gate (theme-5 AC6): a forward writes a user-attributed
         // message into the target chat, so it gates like a fresh send.
         const ageRejection = await enforceAgeGate(database, actorId,);
         if (ageRejection) { return ageRejection; }
+
+        // Same verdict as a direct send, scoped to the target chat.
+        const consentRejection = await enforceNsfwConsentGate({
+          database,
+          config,
+          userId: actorId,
+          chatId: targetChatId,
+          actorId,
+          surface: "forward",
+        },);
+
+        if (consentRejection) { return consentRejection; }
 
         // Empty string is "no key": storing "" would collide on the unique index.
         const idempotencyKey = body.idempotencyKey ? body.idempotencyKey : null;
@@ -88,8 +102,12 @@ export function forwardRoutes(opts: HandlerOpts, prefix = "/api",) {
           return jsonCreated({ id: existingId, droppedAttachments: 0, },);
         }
 
-        const filteredContent = filterProfanity(plaintext,);
-        const hasProfanity = containsProfanity(plaintext,);
+        const profanityEnabled = (await getConfigValue(database, "profanity_filter",)) === "true";
+        const { text: filteredContent, hasProfanity, } = applyProfanityWritePolicy(
+          profanityEnabled,
+          plaintext,
+        );
+
         await flagNsfwUserMessage(database, actorId, targetChatId, plaintext,);
 
         const links = await database
@@ -164,11 +182,8 @@ export function forwardRoutes(opts: HandlerOpts, prefix = "/api",) {
           throw err;
         }
 
-        if (hasProfanity) {
-          const profanityFilter = (await getConfigValue(database, "profanity_filter",)) === "true";
-          if (profanityFilter) {
-            await updateMessageVisibility(database, id, "hidden_by_moderator", "profanity",);
-          }
+        if (hasProfanity && profanityEnabled) {
+          await updateMessageVisibility(database, id, "hidden_by_moderator", "profanity",);
         }
 
         if (forwardable.length > 0) {

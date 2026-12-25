@@ -3,7 +3,7 @@
 
 # TASK: Deinstallation scenarios (clean removal)
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** low
 **Effort:** Medium
 **Epic:** epic-first-run-auto-setup

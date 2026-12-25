@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
+// size-allow: 260
 // src/config/sections/integrations.ts — Integrations config section
 
 import type { IntegrationsConfig, } from "../schema";
@@ -12,6 +12,7 @@ export const INTEGRATIONS_DEFAULTS = {
     acpEnabled: false,
     principalUserId: "",
     principalScope: "read",
+    proxyBind: "127.0.0.1",
   },
   email: {
     enabled: false,
@@ -57,6 +58,10 @@ export const INTEGRATIONS_DEFAULTS = {
     enabled: false,
     relayUrls: [],
   },
+  blender: {
+    backend: "honkbox",
+    binaryPath: "",
+  },
 } satisfies IntegrationsConfig;
 
 export type IntegrationsSection = IntegrationsConfig;
@@ -88,8 +93,14 @@ export const integrationsMeta = {
         acpEnabled: { type: "boolean", default: INTEGRATIONS_DEFAULTS.inbound.acpEnabled, },
         principalUserId: { type: "string", default: INTEGRATIONS_DEFAULTS.inbound.principalUserId, },
         principalScope: { type: "string", default: INTEGRATIONS_DEFAULTS.inbound.principalScope, },
+        proxyBind: {
+          type: "string",
+          default: INTEGRATIONS_DEFAULTS.inbound.proxyBind,
+          description:
+            "Loopback bind for the stdio-proxy listener. Non-loopback is refused; remote bind is a future ticket.",
+        },
       },
-      required: ["mcpEnabled", "acpEnabled", "principalUserId", "principalScope",] as const,
+      required: ["mcpEnabled", "acpEnabled", "principalUserId", "principalScope", "proxyBind",] as const,
     },
     email: {
       type: "object",
@@ -222,6 +233,24 @@ export const integrationsMeta = {
       },
       required: ["enabled", "relayUrls",] as const,
     },
+    blender: {
+      type: "object",
+      description:
+        "Blender generation backend. honkbox (default) uses the sibling service; local runs the pinned binary on this host; none disables the route.",
+      properties: {
+        backend: {
+          type: "string",
+          enum: ["honkbox", "local", "none",],
+          default: INTEGRATIONS_DEFAULTS.blender.backend,
+        },
+        binaryPath: {
+          type: "string",
+          default: INTEGRATIONS_DEFAULTS.blender.binaryPath,
+          description: "Optional absolute Blender binary path; empty = PATH/common install dirs.",
+        },
+      },
+      required: ["backend", "binaryPath",] as const,
+    },
   },
   required: [
     "enabled",
@@ -233,5 +262,6 @@ export const integrationsMeta = {
     "discord",
     "irc",
     "nostr",
+    "blender",
   ] as const,
 };

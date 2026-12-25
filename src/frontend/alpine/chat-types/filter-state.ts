@@ -47,6 +47,8 @@ export interface ChatCoreFilterState {
     name: string;
     display_name?: string;
     actor_type?: string;
+    /** Participant role in the chat (`owner`, `gm`, `member`, ...). */
+    role_in_chat?: string;
   }[];
   handleMentionInput(event: Event,): void;
   selectMention(participant: { actor_id: string; name: string },): void;

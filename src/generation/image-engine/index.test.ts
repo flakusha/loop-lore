@@ -25,6 +25,7 @@ import { createLogger, } from "../../logger";
 import { createTestDb, destroyTestDb, } from "../../test-utils/create-test-db";
 import { insertUsers, } from "../../test-utils/insert-helpers";
 import { ByoKeyDecryptError, userApiKeyResolver, } from "../providers/user-api-key";
+import { clearMediaHistory, recordMediaOutcome, } from "../routing/media-history";
 import { comfyUiSkipAttempt, generateImages, generateImagesWithFailover, sdCppSkipAttempt, } from "./index";
 import type { FailoverAttempt, ImageGenFailure, } from "./types";
 
@@ -32,6 +33,12 @@ import type { FailoverAttempt, ImageGenFailure, } from "./types";
 // throws when the root logger is uninitialized — mirror the repo-wide
 // test convention.
 createLogger({ level: "error", },);
+
+// Performed-history singleton is process-wide: reset between cases so
+// order assertions in one case cannot leak into the next.
+afterEach(() => {
+  clearMediaHistory();
+},);
 
 const BASE = {
   name: "test-sd",
@@ -160,6 +167,22 @@ describe("generateImagesWithFailover", () => {
     expect((outcome as ImageGenFailure).error,).toContain("Invalid image provider URL",);
   },);
 
+  itRealDispatch("image failover orders by performed history (healthy first, unhealthy still attempted)", async () => {
+    // gen-a failed twice on earlier requests: this request tries the
+    // healthy gen-b first, but gen-a is still attempted (never excluded).
+    recordMediaOutcome({ kind: "image", provider: "gen-a", ok: false, },);
+    recordMediaOutcome({ kind: "image", provider: "gen-a", ok: false, },);
+    const providers = [failing("gen-a", "generate",), failing("gen-b", "generate",),];
+    const asked: string[] = [];
+
+    await generateImagesWithFailover(providers, "generate", OPTS, async (name,) => {
+      asked.push(name,);
+      return undefined;
+    },);
+
+    expect(asked,).toEqual(["gen-b", "gen-a",],);
+  },);
+
   itRealDispatch("honors the caller key on the first candidate, per-provider after that", async () => {
     const providers = [failing("gen-a", "generate",), failing("gen-b", "generate",),];
     const asked: string[] = [];
@@ -200,6 +223,78 @@ describe("generateImagesWithFailover", () => {
     } as ImageGenFailure;
 
     expect(viaFailover,).toEqual(expected,);
+  },);
+
+  it("rejects an inline workflow graph object with a validation error", async () => {
+    // An object is a graph, not a library name: the image boundary rejects it
+    // with a 400 validation failure before any provider is probed or
+    // executed. attemptCandidate records EVERY provider execution on
+    // `attempts`, and key resolution precedes each attempt, so both being
+    // absent proves no backend was reached.
+    const asked: string[] = [];
+    const outcome = await generateImagesWithFailover(
+      [{ ...BASE, name: "gen-a", },],
+      "generate",
+      { ...OPTS, workflow: {} as unknown as string, },
+      async (name,) => {
+        asked.push(name,);
+        return undefined;
+      },
+    );
+
+    expect(outcome.ok,).toBe(false,);
+    const failed = outcome as ImageGenFailure;
+    expect(failed.status,).toBe(400,);
+    expect(failed.error,).toContain("workflow name",);
+    expect(failed.error,).not.toContain("/config",);
+    expect(failed.attempts,).toBeUndefined();
+    expect(asked,).toEqual([],);
+  });
+
+  it("rejects an unknown explicit workflow name with a validation error", async () => {
+    const asked: string[] = [];
+    const outcome = await generateImagesWithFailover(
+      [{ ...BASE, name: "gen-a", },],
+      "generate",
+      { ...OPTS, workflow: "totally-not-shipped", },
+      async (name,) => {
+        asked.push(name,);
+        return undefined;
+      },
+    );
+
+    expect(outcome.ok,).toBe(false,);
+    const failed = outcome as ImageGenFailure;
+    expect(failed.status,).toBe(400,);
+    expect(failed.error,).toContain("Unknown image workflow",);
+    expect(failed.error,).toContain("txt2img-v1",);
+    expect(failed.error,).not.toContain("/config",);
+    expect(failed.attempts,).toBeUndefined();
+    expect(asked,).toEqual([],);
+  });
+
+  itRealDispatch("passes a known workflow name through to the provider", async () => {
+    // Same failover path, explicit known name: the candidate still executes
+    // (the URL guard answers 400 and records a failed attempt) — distinct
+    // from the validation rejections above, which never reach a provider.
+    const outcome = await generateImagesWithFailover(
+      [failing("gen-a", "generate",),],
+      "generate",
+      { ...OPTS, workflow: "txt2img", },
+    );
+
+    expect(outcome.ok,).toBe(false,);
+    const failed = outcome as ImageGenFailure;
+    expect(failed.status,).toBe(400,);
+    expect(failed.error,).toContain("Invalid image provider URL",);
+    expect(failed.attempts,).toEqual(
+      [{
+        provider: "gen-a",
+        outcome: "failed",
+        reason: failed.error,
+        status: 400,
+      },] satisfies FailoverAttempt[],
+    );
   },);
 });
 

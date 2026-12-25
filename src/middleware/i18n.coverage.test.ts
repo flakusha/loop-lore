@@ -73,6 +73,15 @@ describe("detectLocale", () => {
     expect(detectLocale(r,),).toBe(DEFAULT_I18N_CONFIG.defaultLocale,);
   });
 
+  test("treats an auto cookie as no explicit choice", () => {
+    const r = req({ Cookie: "ll_locale=auto", "Accept-Language": "de", },);
+    expect(detectLocale(r,),).toBe("de",);
+  });
+
+  test("auto cookie without a header falls back to the default", () => {
+    expect(detectLocale(req({ Cookie: "ll_locale=auto", },),),).toBe(DEFAULT_I18N_CONFIG.defaultLocale,);
+  });
+
   test("damaged cookie headers do not throw", () => {
     expect(detectLocale(req({ Cookie: ";;;=", },),),).toBe(DEFAULT_I18N_CONFIG.defaultLocale,);
     expect(detectLocale(req({ Cookie: "ll_locale=", },),),).toBe(DEFAULT_I18N_CONFIG.defaultLocale,);

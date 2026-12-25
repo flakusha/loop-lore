@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 /**
  * Image caption generation route handler.
  *
@@ -17,24 +16,46 @@
 import type { Kysely, } from "kysely";
 import { resolveModelCapabilities, } from "../admin/model-capabilities";
 import { resolveModelRole, } from "../admin/model-roles";
-import { getAsset, getAssetData, } from "../assets/service";
 import type { AssetRecord, } from "../assets/service";
+import { getAsset, getAssetData, } from "../assets/service";
 import { checkChatAccess, } from "../chat/service";
 import { loadConfig, } from "../config/load";
-import { deriveChatKeyForChat, getSmk, } from "../crypto";
+import type { Config, } from "../config/schema";
 import type { ChatKey, } from "../crypto";
+import { deriveChatKeyForChat, getSmk, } from "../crypto";
 import { ModelRole, } from "../db/enums-core";
 import { getDatabase, } from "../db/index";
 import type { DB, } from "../db/schema";
-import { getLogger, } from "../logger/index";
 import type { Logger, } from "../logger/index";
+import { getLogger, } from "../logger/index";
+import { resolveSystemPrompt, } from "../prompts";
 import { forbiddenResponse, } from "../routes/http-utils";
 import type { GenerationMessage, } from "./gen-types-options";
+import { isGenerationHeld, } from "./global-hold";
 import { getProvider, resolveProvider, } from "./providers/registry";
 import type { GenerateRequest, } from "./providers/types";
 
 const MAX_CAPTION_BATCH = 5;
 const MAX_CAPTION_LENGTH = 500;
+
+/**
+ * Resolve the vision-capable model role: explicit captioning assignment, else
+ * an explicitly configured main model, else the generic default.
+ * @param config - Loaded config.
+ * @param db - Database handle.
+ * @returns The resolved provider/model role.
+ */
+export async function resolveVisionRole(config: Config, db: Kysely<DB>,) {
+  let role = await resolveModelRole(ModelRole.Captioning, config, db,);
+  if (role.provider && role.model && role.source === "default") {
+    const main = await resolveModelRole(ModelRole.Main, config, db,);
+    if (main.provider && main.model && main.source !== "default") {
+      role = main;
+    }
+  }
+
+  return role;
+}
 
 interface CaptionBody {
   chatId?: string;
@@ -62,6 +83,12 @@ export async function handleImageCaption(
     return Response.json({ error: "Authentication required", status: 401, }, { status: 401, },);
   }
 
+  if (await isGenerationHeld(database ?? getDatabase(),)) {
+    return Response.json({ error: "Generation is paused by the operator - try again later", status: 409, }, {
+      status: 409,
+    },);
+  }
+
   if (!req.assetIds || req.assetIds.length === 0) {
     return Response.json({ error: "Missing required field: assetIds", status: 400, }, { status: 400, },);
   }
@@ -81,13 +108,7 @@ export async function handleImageCaption(
   // Captioning takes precedence when configured (multimodal-capable intent). When no
   // explicit captioning assignment exists, fall back to an explicitly configured main
   // model (the typical multimodal-capable choice) before the generic default provider.
-  let role = await resolveModelRole(ModelRole.Captioning, config, db,);
-  if (role.provider && role.model && role.source === "default") {
-    const main = await resolveModelRole(ModelRole.Main, config, db,);
-    if (main.provider && main.model && main.source !== "default") {
-      role = main;
-    }
-  }
+  const role = await resolveVisionRole(config, db,);
 
   if (!role.provider || !role.model) {
     return Response.json({ error: "No captioning model configured", status: 503, }, { status: 503, },);
@@ -145,8 +166,7 @@ export async function handleImageCaption(
       },)
       : undefined;
 
-    const systemPrompt =
-      "Generate a concise one-sentence description of this image. Focus on the main subject and visual elements.";
+    const systemPrompt = resolveSystemPrompt(config.templates?.llm, "caption",);
 
     const userPrompt =
       `Describe this image briefly for accessibility purposes. The image filename is "${asset.filename}".`;
@@ -195,7 +215,7 @@ export async function handleImageCaption(
  * @param opts.chatId
  * @param opts.log
  */
-async function readCaptionImages({
+export async function readCaptionImages({
   db,
   asset,
   uploadDir,

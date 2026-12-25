@@ -10,12 +10,15 @@
  * Response: StoryPointLedger JSON (or 400 on insufficient / invalid amount).
  */
 import { Elysia, t, } from "elysia";
+import { getChildLogger, } from "../../logger";
 import {
   InsufficientStoryPointsError,
   spendStoryPoints,
 } from "../../services/agency/story-points";
+import { ErrorResponse, } from "../../validation/schemas";
 import {
   forbiddenResponse,
+  internalErrorResponse,
   jsonError,
   jsonResponse,
   requireUserId,
@@ -35,7 +38,7 @@ export function agencySpendRoute(
   return new Elysia({ name: "agency-spend", },)
     .post(
       `${prefix}/agency/spend`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const body = ctx.body as { actor_id: string; amount: number; reason?: string; world_id?: string | null };
         // actor_id and amount are already narrowed by the t.Object schema below
         // (t.String({minLength:1}) / t.Integer({minimum:1})) — Elysia rejects a
@@ -67,8 +70,11 @@ export function agencySpendRoute(
             },);
           }
 
-          const msg = err instanceof Error ? err.message : String(err,);
-          return jsonError({ message: `spend failed: ${msg}`, status: 500, },);
+          // An unexpected failure is a server invariant, not a client error:
+          // log the real cause and answer a generic 500 instead of echoing the
+          // driver message (table/column/file names) back to the caller.
+          getChildLogger("routes.agency-spend",)?.error("spend failed", err instanceof Error ? err : undefined,);
+          return internalErrorResponse("Internal server error",);
         }
       },
       {
@@ -78,6 +84,13 @@ export function agencySpendRoute(
           reason: t.Optional(t.String(),),
           world_id: t.Optional(t.Union([t.String(), t.Null(),],),),
         },),
+        response: {
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          422: ErrorResponse,
+          500: ErrorResponse,
+        },
         detail: {
           summary: "Debit story points from an actor",
           description: "Spend story points — used by the chat composer chip and reroll flows.",

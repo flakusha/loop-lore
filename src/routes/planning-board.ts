@@ -126,6 +126,16 @@ function renderCard(card: BoardCard,): string {
       escapeHtml(card.chatUrl,)
     }" data-testid="planning-card-chat-${card.id}">chat</a>`;
 
+  const due = card.dueAt === null
+    ? ""
+    : `<span class="planning-kanban-card-due${
+      card.overdue ? " planning-kanban-card-overdue" : ""
+    }" data-testid="planning-card-due-${card.id}">${escapeHtml(card.dueAt,)}${card.overdue ? " (overdue)" : ""}</span>`;
+
+  const priority = card.priority === 0
+    ? ""
+    : `<span class="planning-kanban-card-priority" data-testid="planning-card-priority-${card.id}">P${card.priority}</span>`;
+
   const related = card.related
     .map((item,) =>
       `<a class="planning-kanban-card-related" href="#planning-card-${escapeHtml(item.id,)}">${
@@ -142,7 +152,7 @@ function renderCard(card: BoardCard,): string {
 
   return `<article class="planning-kanban-card" id="planning-card-${card.id}" data-testid="planning-card-${card.id}" data-id="${card.id}" data-state="${card.state}" draggable="true" @dragstart="dragStart($event, '${card.id}')">
 <span class="planning-kanban-card-title">${escapeHtml(card.title,)}</span>
-${chatLink}
+${priority}${due}${chatLink}
 <span class="planning-kanban-card-related-list">${related}</span>
 <span class="planning-kanban-card-moves">${moves}</span>
 </article>`;

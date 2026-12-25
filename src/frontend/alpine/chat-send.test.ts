@@ -1,9 +1,13 @@
-import { afterAll, afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, test as bunTest, } from "bun:test";
 import { browserDecryptThenDecompress, type BrowserEncryptedPayload, browserGenerateKey, } from "../browser";
 import { keepFailedSendQueued, } from "./chat-send-offline";
+import { rememberComposerText, } from "./composer-history";
 import "./i18n.test-helper";
 import { chatSendMethods, } from "./chat-send";
 import type { Message, } from "./types";
+
+// Serial: tests swap globalThis apiFetch per test — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 // NOTE: the real ../browser module is used (no mock.module — bun's module
 // patches leak across files in one process and broke sibling tests).
@@ -49,6 +53,7 @@ interface SendCtx {
   _chatKey: CryptoKey | null;
   _keyId: string | null;
   _activeChatEncryptionLevel: string | null;
+  _composerHistory: Map<string, string[]>;
   keyFetches: number;
   loadChatKey: (chatId: string, encryptionLevel?: string | null,) => Promise<void>;
   $refs: { messageInput: { value: string } };
@@ -57,6 +62,7 @@ interface SendCtx {
   loadMessages: () => Promise<void>;
   loadChats: () => Promise<void>;
   sendWithPreferredMode: (chatId: string | null,) => Promise<void>;
+  connectGenerationSSE?: (chatId: string,) => void;
   dispatchCommandAction: (action: string, payload: unknown, chatId: string | null,) => Promise<void>;
   fireAutoQuickReplies: (trigger: "user" | "ai",) => Promise<void>;
   clearedDrafts: number;
@@ -81,6 +87,7 @@ function buildCtx(overrides?: Partial<SendCtx>,): SendCtx {
     _chatKey: null,
     _keyId: null,
     _activeChatEncryptionLevel: null,
+    _composerHistory: new Map<string, string[]>(),
     keyFetches: 0,
     loadChatKey: async () => {
       ctx.keyFetches += 1;
@@ -247,6 +254,34 @@ describe("chatSendMethods.sendMessage — success paths", () => {
     expect(actions,).toEqual(["wizard-preview",],);
     expect(sse,).toEqual([],);
     expect(ctx.isGenerating,).toBe(false,);
+  });
+
+  test("harness-turn-started opens the chat SSE and keeps the spinner", async () => {
+    const actions: string[] = [];
+    const sse: string[] = [];
+    const ctx = buildCtx({
+      dispatchCommandAction: async (action,) => {
+        actions.push(action,);
+      },
+      connectGenerationSSE: (chatId: string,) => {
+        sse.push(chatId,);
+        ctx.isGenerating = true;
+      },
+    },);
+
+    ctx.$refs.messageInput.value = "/harness omp hi";
+    handler = async () =>
+      Response.json({
+        command: "harness",
+        action: "harness-turn-started",
+        actionPayload: { chatId: "chat-1", turnId: "harness-1", },
+      },);
+
+    await chatSendMethods.sendMessage!.call(ctx as never,);
+
+    expect(actions,).toEqual([],);
+    expect(sse,).toEqual(["chat-1",],);
+    expect(ctx.isGenerating,).toBe(true,);
   });
 
   test("action-less command responses skip the SSE connection and clear the spinner", async () => {
@@ -462,6 +497,27 @@ describe("chatSendMethods.sendMessage — failure paths", () => {
     expect(ctx.toasts[0]!.type,).toBe("error",);
     expect(ctx.isGenerating,).toBe(false,);
   });
+
+  test("a 409 VN conflict navigates to the scene the body names", async () => {
+    const ctx = buildCtx();
+    ctx.$refs.messageInput.value = "hello";
+    handler = async () =>
+      Response.json({ error: "scene conflict", code: "CONFLICT", data: { sceneIndex: 3, }, }, { status: 409, },);
+
+    const scenes: number[] = [];
+    const listener = (event: Event,) => {
+      scenes.push((event as CustomEvent<{ sceneIndex: number }>).detail.sceneIndex,);
+    };
+
+    globalThis.addEventListener("vn:navigate-to-scene", listener,);
+    try {
+      await chatSendMethods.sendMessage!.call(ctx as never,);
+    } finally {
+      globalThis.removeEventListener("vn:navigate-to-scene", listener,);
+    }
+
+    expect(scenes,).toEqual([3,],);
+  });
 });
 
 describe("chatSendMethods.sendMessage — stale chat key recovery", () => {
@@ -595,6 +651,23 @@ describe("chatSendMethods.interceptSlashSend", () => {
     return { id, role, content: "", created_at: "2026-01-01T00:00:00.000Z", };
   }
 
+  function stubLocation(): { assigned: string[]; restore: () => void } {
+    const assigned: string[] = [];
+    const original = (globalThis as { location?: unknown }).location;
+    (globalThis as { location?: unknown }).location = {
+      assign: (url: string,) => {
+        assigned.push(url,);
+      },
+    };
+
+    return {
+      assigned,
+      restore: () => {
+        (globalThis as { location?: unknown }).location = original;
+      },
+    };
+  }
+
   test("empty command name passes through to a normal send", async () => {
     const ctx = slashCtx();
     const input = { value: "/", } as unknown as HTMLTextAreaElement;
@@ -699,6 +772,47 @@ describe("chatSendMethods.interceptSlashSend", () => {
     expect(ctx.toasts[0]!.type,).toBe("warning",);
   });
 
+  test("/search navigates to the scoped search page and clears the input", async () => {
+    const loc = stubLocation();
+    try {
+      const ctx = slashCtx();
+      const input = { value: "/search foo bar", } as unknown as HTMLTextAreaElement;
+
+      expect(await chatSendMethods.interceptSlashSend!.call(ctx as never, "/search foo bar", input,),).toBe(true,);
+      expect(loc.assigned,).toEqual(["/views/search?q=foo%20bar&in=messages&chatId=chat-1",],);
+      expect(input.value,).toBe("",);
+    } finally {
+      loc.restore();
+    }
+  });
+
+  test("/search omits q when bare and chatId without an active chat", async () => {
+    const loc = stubLocation();
+    try {
+      const ctx = slashCtx({ activeChat: null, },);
+      const input = { value: "/search", } as unknown as HTMLTextAreaElement;
+
+      expect(await chatSendMethods.interceptSlashSend!.call(ctx as never, "/search", input,),).toBe(true,);
+      expect(loc.assigned,).toEqual(["/views/search",],);
+    } finally {
+      loc.restore();
+    }
+  });
+
+  test("/search reads the active chat at intercept time", async () => {
+    const loc = stubLocation();
+    try {
+      const ctx = slashCtx();
+      ctx.activeChat = "chat-2";
+      const input = { value: "/search q", } as unknown as HTMLTextAreaElement;
+
+      expect(await chatSendMethods.interceptSlashSend!.call(ctx as never, "/search q", input,),).toBe(true,);
+      expect(loc.assigned,).toEqual(["/views/search?q=q&in=messages&chatId=chat-2",],);
+    } finally {
+      loc.restore();
+    }
+  });
+
   test("unknown commands toast, with a did-you-mean hint when close", async () => {
     const ctx = slashCtx({ _commandList: [{ name: "roll", }, { name: "help", },], },);
     const input = { value: "/rol", } as unknown as HTMLTextAreaElement;
@@ -769,6 +883,14 @@ describe("chatSendMethods.interceptSlashSend", () => {
     handler = async () => Response.json({ id: "m1", },);
     await chatSendMethods.sendMessage!.call(bare as never,);
     expect(calls.length,).toBeGreaterThan(0,);
+  });
+});
+
+describe("rememberComposerText", () => {
+  test("stores the sent line under the active chat", () => {
+    const ctx = buildCtx();
+    rememberComposerText(ctx as never, "hello",);
+    expect(ctx._composerHistory.get("chat-1",),).toEqual(["hello",],);
   });
 });
 

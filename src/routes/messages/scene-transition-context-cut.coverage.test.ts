@@ -68,6 +68,22 @@ describe("applyContextCut", () => {
       .execute();
 
     expect(memories.length,).toBeGreaterThan(0,);
+
+    // The cut shrinks the prompt window: promoted rows leave the visible set.
+    const hidden = await db
+      .selectFrom("messages",).select("id",)
+      .where("chat_id", "=", chatId,)
+      .where("visibility", "=", "auto_hidden",)
+      .execute();
+
+    const visible = await db
+      .selectFrom("messages",).select("id",)
+      .where("chat_id", "=", chatId,)
+      .where("visibility", "=", "visible",)
+      .execute();
+
+    expect(hidden.length,).toBeGreaterThan(0,);
+    expect(visible,).toHaveLength(0,);
   });
 
   test("non-participant actor degrades to empty promotion without throwing", async () => {
@@ -94,5 +110,42 @@ describe("applyContextCut", () => {
       .where("source_chat_id", "=", "no-such-chat",).execute();
 
     expect(memories,).toHaveLength(0,);
+  });
+
+  test("an encrypted message promotes its plaintext mirror, not ciphertext", async () => {
+    const encChatId = crypto.randomUUID();
+    const encActorId = crypto.randomUUID();
+    await insertActors(db, "Enc Cutter", { id: encActorId, owner_id: userId, } as never,);
+    await insertChats(db, "Enc Chat", userId, {
+      id: encChatId,
+      context_max_tokens: 5,
+    } as never,);
+
+    await insertChatParticipants(db, encChatId, encActorId, {},);
+
+    const long = "discovery ".repeat(30,);
+    const ciphertext = "ZW5jcnlwdGVkLWJsb2I=".repeat(8,);
+    await insertMessages(db, encChatId, encActorId, "user", ciphertext, {
+      content_plaintext: long,
+      key_id: "key-1",
+    } as never,);
+
+    // Encrypted without a mirror: must be skipped entirely.
+    await insertMessages(db, encChatId, encActorId, "assistant", ciphertext, {
+      key_id: "key-1",
+    } as never,);
+
+    await applyContextCut(db, encChatId, encActorId, "skip to morning", "regex",);
+
+    const memories = await db
+      .selectFrom("actor_memories",).selectAll()
+      .where("source_chat_id", "=", encChatId,)
+      .execute();
+
+    expect(memories.length,).toBeGreaterThan(0,);
+    for (const memory of memories) {
+      expect(memory.content,).not.toContain("ZW5jcnlwdGVkLWJsb2I=",);
+      expect(memory.content,).toContain("discovery",);
+    }
   });
 });

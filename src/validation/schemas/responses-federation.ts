@@ -93,9 +93,28 @@ export const AdminFederationPeer = Type.Object({
  */
 export type AdminFederationPeer = Static<typeof AdminFederationPeer>;
 
+/** Read-only identity of this instance, as the usage payload carries it. */
+export const AdminFederationInstance = Type.Object({
+  instanceId: Type.String(),
+  origin: Type.String(),
+  nodeRole: Type.Union([Type.Literal("instance",), Type.Literal("relay",),],),
+  software: Type.Object({
+    name: Type.String(),
+    version: Type.String(),
+  },),
+  state: Type.Union([Type.Literal("ok",), Type.Literal("degraded",),],),
+});
+
+/**
+ *
+ */
+export type AdminFederationInstance = Static<typeof AdminFederationInstance>;
+
 /** GET /api/v1/admin/federation/usage. */
 export const AdminFederationUsage = Type.Object({
   enabled: Type.Boolean(),
+  /** Absent on older servers; the panel renders no identity block then. */
+  instance: Type.Optional(AdminFederationInstance,),
   peers: Type.Array(AdminFederationPeer,),
   storage: Type.Union([
     Type.Object({

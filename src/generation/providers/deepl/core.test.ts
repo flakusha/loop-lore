@@ -9,6 +9,7 @@
  * DB, no files, no ports, no registry entries.
  */
 import { describe, expect, test, } from "bun:test";
+import { sharedUsageDiscovery, } from "../../routing/usage-discovery";
 import type { GenerateRequest, } from "../types";
 import { ProviderError, } from "../types";
 import { completeDispatch, normalizeDeepLTarget, streamDispatch, } from "./core";
@@ -111,7 +112,7 @@ describe("completeDispatch (deepl)", () => {
     const { url, init, } = captured[0]!;
     expect(url,).toBe("https://api-free.deepl.com/v2/translate",);
     expect(init.method,).toBe("POST",);
-    expect((init.headers as Record<string, string>)["DeepL-Auth-Key"],).toBe("auth-key:fx",);
+    expect(new Headers(init.headers,).get("DeepL-Auth-Key",),).toBe("auth-key:fx",);
     expect(JSON.parse(init.body as string,),).toEqual({ text: ["hola",], target_lang: "EN-US", },);
   });
 
@@ -175,6 +176,128 @@ describe("completeDispatch (deepl)", () => {
         await expect(completeDispatch(state, req(),),).rejects.toThrow("Wrong key",);
       },
     );
+  });
+});
+
+describe("completeDispatch quota gate (deepl)", () => {
+  function namedState(): DeepLState {
+    return { ...state, name: `deepl-gate-${globalThis.crypto.randomUUID()}`, };
+  }
+
+  function recordRemaining(name: string, tokensRemaining?: number,): void {
+    sharedUsageDiscovery.record({
+      provider: name,
+      source: "deepl-usage",
+      fetchedAt: Date.now(),
+      tokensUsed: 900,
+      tokensRemaining,
+    },);
+  }
+
+  async function waitFor(check: () => boolean,): Promise<void> {
+    for (let i = 0; i < 200 && !check(); i++) {
+      await new Promise((resolve,) => setTimeout(resolve, 5,));
+    }
+  }
+
+  test("known-insufficient snapshot gates with a 456 ProviderError and zero API calls", async () => {
+    const gated = namedState();
+    recordRemaining(gated.name!, 2,);
+    const captured: CapturedRequest[] = [];
+
+    await withMockFetch(
+      capture(() => jsonResponse({ translations: [{ text: "hello", },], },))(captured,),
+      async () => {
+        const err: unknown = await completeDispatch(gated, req(),).catch((e: unknown,) => e);
+
+        expect(err,).toBeInstanceOf(ProviderError,);
+        expect((err as ProviderError).statusCode,).toBe(456,);
+        expect((err as ProviderError).retryable,).toBe(false,);
+        expect((err as ProviderError).message,).toContain("456",);
+        expect((err as ProviderError).message,).toContain("quota exhausted",);
+      },
+    );
+
+    expect(captured,).toHaveLength(0,);
+  });
+
+  test("sufficient snapshot (remaining == needed) proceeds to the API", async () => {
+    const ok = namedState();
+    recordRemaining(ok.name!, 4,);
+    const captured: CapturedRequest[] = [];
+
+    await withMockFetch(
+      capture(() => jsonResponse({ translations: [{ text: "hello", },], },))(captured,),
+      async () => {
+        const result = await completeDispatch(ok, req(),);
+
+        expect(result.content,).toBe("hello",);
+      },
+    );
+
+    expect(captured,).toHaveLength(1,);
+  });
+
+  test("snapshot without remaining (unlimited sentinel) proceeds to the API", async () => {
+    const ok = namedState();
+    recordRemaining(ok.name!, undefined,);
+    const captured: CapturedRequest[] = [];
+
+    await withMockFetch(
+      capture(() => jsonResponse({ translations: [{ text: "hello", },], },))(captured,),
+      async () => {
+        const result = await completeDispatch(ok, req(),);
+
+        expect(result.content,).toBe("hello",);
+      },
+    );
+
+    expect(captured,).toHaveLength(1,);
+  });
+
+  test("absent snapshot proceeds and kicks exactly one background /v2/usage refresh", async () => {
+    const s = namedState();
+    const usageCalls: string[] = [];
+    const handler: FetchHandler = (url,) => {
+      if (url.endsWith("/v2/usage",)) {
+        usageCalls.push(url,);
+
+        return jsonResponse({ character_count: 900, character_limit: 1000, },);
+      }
+
+      return jsonResponse({ translations: [{ text: "hello", },], },);
+    };
+
+    await withMockFetch(handler, async () => {
+      const result = await completeDispatch(s, req(),);
+
+      expect(result.content,).toBe("hello",);
+      await waitFor(() => usageCalls.length > 0);
+      expect(usageCalls,).toEqual(["https://api-free.deepl.com/v2/usage",],);
+      expect(sharedUsageDiscovery.peek(s.name!,)?.tokensRemaining,).toBe(100,);
+
+      const again = await completeDispatch(s, req(),);
+
+      expect(again.content,).toBe("hello",);
+      expect(usageCalls,).toHaveLength(1,);
+    },);
+  });
+
+  test("per-request BYO key skips the gate (snapshot describes another account)", async () => {
+    const s = namedState();
+    recordRemaining(s.name!, 0,);
+    const captured: CapturedRequest[] = [];
+
+    await withMockFetch(
+      capture(() => jsonResponse({ translations: [{ text: "hello", },], },))(captured,),
+      async () => {
+        const result = await completeDispatch(s, req({ apiKey: "byo-key", },),);
+
+        expect(result.content,).toBe("hello",);
+      },
+    );
+
+    expect(captured,).toHaveLength(1,);
   });
 });
 

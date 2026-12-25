@@ -180,6 +180,14 @@ describe("story-items route coverage", () => {
     expect(gone.status,).toBe(404,);
   });
 
+  test("DELETE /worlds/:worldId/items/:itemId 404s an unknown id and deletes nothing", async () => {
+    const res = await req("DELETE", `/api/worlds/${worldId}/items/${uid()}`, owner, "user",);
+
+    expect(res.status,).toBe(404,);
+    const body: { error: string } = await res.json();
+    expect(body.error,).toMatch(/not found/,);
+  });
+
   test("item definition routes 404 a stranger who does not own the world", async () => {
     const itemId = await createDefinition("Relic",);
 
@@ -247,6 +255,84 @@ describe("story-items route coverage", () => {
     expect(elsewhereRows.some((row,) => row.id === instanceId),).toBe(false,);
   });
 
+  test("POST item-instances 404s foreign references, persists ownerActorId, DELETE 404s unknown ids", async () => {
+    const localItem = await createDefinition("Stone",);
+
+    const localLocationId = uid();
+    await db
+      .insertInto("locations",)
+      .values({ id: localLocationId, world_id: worldId, name: "Hill", connections: "[]", },)
+      .execute();
+
+    const foreignWorldApp = new Elysia({ name: "test-story-items-routes-world2", },)
+      .derive({ as: "scoped", }, () => ({ userId: owner, userRole: "user", }),)
+      .use(worldsRoutes({ database: db, config: {} as never, },),) as unknown as Elysia;
+
+    const foreignWorldRes = await foreignWorldApp.handle(
+      new Request("http://localhost/api/worlds", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ name: "Other World", },),
+      },),
+    );
+
+    expect(foreignWorldRes.status,).toBe(201,);
+    const { id: otherWorldId, } = (await foreignWorldRes.json()) as { id: string };
+
+    const foreignItemRes = await req("POST", `/api/worlds/${otherWorldId}/items`, owner, "user", {
+      name: "Foreign Relic",
+      category: "weapon",
+    },);
+
+    expect(foreignItemRes.status,).toBe(201,);
+    const { id: foreignItemId, } = (await foreignItemRes.json()) as { id: string };
+
+    const foreignLocationId = uid();
+    await db
+      .insertInto("locations",)
+      .values({ id: foreignLocationId, world_id: otherWorldId, name: "Far Cave", connections: "[]", },)
+      .execute();
+
+    const badItem = await req("POST", `/api/worlds/${worldId}/item-instances`, owner, "user", {
+      itemId: foreignItemId,
+      locationId: localLocationId,
+    },);
+
+    expect(badItem.status,).toBe(404,);
+    const badLocation = await req("POST", `/api/worlds/${worldId}/item-instances`, owner, "user", {
+      itemId: localItem,
+      locationId: foreignLocationId,
+    },);
+
+    expect(badLocation.status,).toBe(404,);
+
+    const rows = await db.selectFrom("world_items",).where("world_id", "=", worldId,).selectAll().execute();
+    expect(rows.some((row,) => row.item_id === foreignItemId),).toBe(false,);
+    expect(rows.some((row,) => row.item_id === localItem && row.location_id === foreignLocationId),).toBe(
+      false,
+    );
+
+    const owned = await req("POST", `/api/worlds/${worldId}/item-instances`, owner, "user", {
+      itemId: localItem,
+      locationId: localLocationId,
+      ownerActorId: owner,
+    },);
+
+    expect(owned.status,).toBe(201,);
+    const { id: ownedId, } = (await owned.json()) as { id: string };
+    const ownedRow = await db.selectFrom("world_items",).where("id", "=", ownedId,).selectAll().executeTakeFirst();
+    expect(ownedRow?.owner_actor_id,).toBe(owner,);
+
+    const unknownDelete = await req(
+      "DELETE",
+      `/api/worlds/${worldId}/item-instances/${uid()}`,
+      owner,
+      "user",
+    );
+
+    expect(unknownDelete.status,).toBe(404,);
+  });
+
   test("transfer moves an instance and DELETE removes it", async () => {
     const itemId = await createDefinition("Coin",);
 
@@ -255,7 +341,7 @@ describe("story-items route coverage", () => {
       `/api/worlds/${worldId}/item-instances`,
       owner,
       "user",
-      { itemId, },
+      { itemId, quantity: 2, },
     );
 
     expect(placed.status,).toBe(201,);

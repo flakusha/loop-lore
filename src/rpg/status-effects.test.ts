@@ -82,4 +82,22 @@ describe("shared status-effect store", () => {
     expect(await sweepExpiredEffects(db,),).toBe(0,);
     expect((await getActiveEffects(db, "actor-hero",)).length,).toBe(1,);
   });
+
+  test("limit and offset paginate active effects", async () => {
+    const { db, } = await createTestDb();
+    await insertActors(db, "Hero", { id: "actor-hero", },);
+    for (const effectId of ["eff-a", "eff-b", "eff-c",]) {
+      await applyStatusEffect(db, {
+        actorId: "actor-hero",
+        effectId,
+        category: "physical",
+        source: "test",
+      },);
+    }
+
+    const all = await getActiveEffects(db, "actor-hero",);
+    expect(all,).toHaveLength(3,);
+    const page = await getActiveEffects(db, "actor-hero", { limit: 2, offset: 1, },);
+    expect(page.map((e,) => e.id),).toEqual(all.slice(1,).map((e,) => e.id),);
+  });
 });

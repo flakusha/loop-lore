@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { Kysely, } from "kysely";
+import type { DB, } from "../../../db/schema";
 import { jsonStringifyOr, uid, } from "../../../utils.js";
 import type {
   CreateLocationTraitInput,
@@ -16,7 +17,7 @@ import type {
  * @returns {Promise<LocationTraitRow>}
  */
 export async function createLocationTrait(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   input: CreateLocationTraitInput,
 ): Promise<LocationTraitRow> {
   const id = uid();
@@ -51,7 +52,7 @@ export async function createLocationTrait(
  * @returns {Promise<LocationTraitRow[]>}
  */
 export async function getLocationTraits(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   actorId: string,
   locationId: string,
 ): Promise<LocationTraitRow[]> {
@@ -71,7 +72,7 @@ export async function getLocationTraits(
  * @returns {Promise<LocationTraitRow | undefined>}
  */
 export async function updateLocationTrait(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   id: string,
   input: UpdateLocationTraitInput,
 ): Promise<LocationTraitRow | undefined> {
@@ -112,7 +113,7 @@ export async function updateLocationTrait(
  * @param id
  * @returns {Promise<boolean>}
  */
-export async function deleteLocationTrait(db: Kysely<any>, id: string,): Promise<boolean> {
+export async function deleteLocationTrait(db: Kysely<DB>, id: string,): Promise<boolean> {
   const result = await db
     .deleteFrom("character_location_traits",)
     .where("id", "=", id,)

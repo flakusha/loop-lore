@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { TSchema, } from "@sinclair/typebox";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { toDate, } from "../utils/date";
 
 /** JSON Schema keywords this mapper reads, typed to avoid `any`. */

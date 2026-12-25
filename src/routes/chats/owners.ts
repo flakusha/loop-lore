@@ -14,6 +14,8 @@ import {
   ChatOwnerAddBody,
   ChatOwnerParams,
   ChatOwnerRemoveQuery,
+  ErrorResponse,
+  SuccessResponse,
 } from "../../validation/schemas";
 import {
   badRequestResponse,
@@ -66,10 +68,10 @@ export function chatOwnerRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "chats-owners", },)
       .get(
         `${prefix}/chats/:id/owners`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const chatId = (ctx.params as { id: string }).id;
 
           const access = await checkChatAccess(database, chatId, userId, userRole,);
@@ -80,14 +82,17 @@ export function chatOwnerRoutes(opts: HandlerOpts, prefix = "/api",) {
           const owners = await listOwnerUserIds(database, chatId,);
           return jsonResponse({ chatId, owners, },);
         },
-        { params: ChatIdParams, },
+        {
+          params: ChatIdParams,
+          response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
+        },
       )
       .post(
         `${prefix}/chats/:id/owners`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = (ctx.userRole as string | null) ?? null;
+          const userRole = ((ctx as { userRole?: string | null }).userRole as string | null) ?? null;
 
           const chatId = (ctx.params as { id: string }).id;
           const body = ctx.body as { actorId?: string; reason?: string };
@@ -119,14 +124,26 @@ export function chatOwnerRoutes(opts: HandlerOpts, prefix = "/api",) {
             owners: outcome.result.owners,
           },);
         },
-        { params: ChatIdParams, body: ChatOwnerAddBody, },
+        {
+          params: ChatIdParams,
+          body: ChatOwnerAddBody,
+          response: {
+            200: SuccessResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+            500: ErrorResponse,
+          },
+        },
       )
       .delete(
         `${prefix}/chats/:id/owners/:userId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = (ctx.userRole as string | null) ?? null;
+          const userRole = ((ctx as { userRole?: string | null }).userRole as string | null) ?? null;
 
           const { id: chatId, userId: targetUserId, } = ctx.params as { id: string; userId: string };
 
@@ -151,7 +168,19 @@ export function chatOwnerRoutes(opts: HandlerOpts, prefix = "/api",) {
             owners: outcome.result.owners,
           },);
         },
-        { params: ChatOwnerParams, query: ChatOwnerRemoveQuery, },
+        {
+          params: ChatOwnerParams,
+          query: ChatOwnerRemoveQuery,
+          response: {
+            200: SuccessResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+            500: ErrorResponse,
+          },
+        },
       )
   );
 }

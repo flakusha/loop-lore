@@ -26,7 +26,7 @@ import {
 } from "../../rpg/combat";
 import type { AdvantageMode, DiceSides, } from "../../rpg/dice";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { internalError, jsonResponse, requireUserId, } from "../http-utils";
 import { AttackBody, DamageBody, HealBody, InitiativeBody, SaveBody, } from "./combat-schemas";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
@@ -42,7 +42,7 @@ export function combatRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia {
   return (
     new Elysia({ name: "rpg-combat", },)
       // ── Initiative ─────────────────────────────────────────
-      .post(`${R}/initiative`, (ctx: any,) => {
+      .post(`${R}/initiative`, (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {
@@ -55,12 +55,11 @@ export function combatRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia {
           const sorted = sortByInitiative(withInitiative,);
           return jsonResponse({ combatants: sorted, },);
         } catch (error) {
-          log().error("Failed to roll initiative", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to roll initiative", error,);
         }
       }, {
         body: InitiativeBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Roll initiative",
           description: "Roll d20+DEX initiative for each combatant and sort by result.",
@@ -68,7 +67,7 @@ export function combatRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia {
         },
       },)
       // ── Attack ─────────────────────────────────────────────
-      .post(`${R}/attack`, (ctx: any,) => {
+      .post(`${R}/attack`, (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {
@@ -98,12 +97,11 @@ export function combatRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia {
 
           return jsonResponse(result,);
         } catch (error) {
-          log().error("Failed to resolve attack", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to resolve attack", error,);
         }
       }, {
         body: AttackBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Resolve an attack roll",
           description: "Roll to-hit and damage for an attack against a target.",
@@ -111,7 +109,7 @@ export function combatRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia {
         },
       },)
       // ── Saving throw ───────────────────────────────────────
-      .post(`${R}/save`, (ctx: any,) => {
+      .post(`${R}/save`, (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {
@@ -125,12 +123,11 @@ export function combatRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia {
           const result = makeSavingThrow(body.combatant, body.ability, body.dc, body.advantage ?? "normal",);
           return jsonResponse(result,);
         } catch (error) {
-          log().error("Failed to resolve saving throw", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to resolve saving throw", error,);
         }
       }, {
         body: SaveBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Make a saving throw",
           description: "Roll d20 + ability mod + proficiency against a DC.",
@@ -138,7 +135,7 @@ export function combatRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia {
         },
       },)
       // ── Damage ─────────────────────────────────────────────
-      .post(`${R}/damage`, (ctx: any,) => {
+      .post(`${R}/damage`, (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {
@@ -146,12 +143,11 @@ export function combatRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia {
           const result = applyDamage(body.combatant, body.amount,);
           return jsonResponse(result,);
         } catch (error) {
-          log().error("Failed to apply damage", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to apply damage", error,);
         }
       }, {
         body: DamageBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Apply damage",
           description: "Reduce a combatant's HP and report overkill/defeat.",
@@ -159,7 +155,7 @@ export function combatRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia {
         },
       },)
       // ── Heal ───────────────────────────────────────────────
-      .post(`${R}/heal`, (ctx: any,) => {
+      .post(`${R}/heal`, (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {
@@ -167,12 +163,11 @@ export function combatRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia {
           const updated = healCombatant(body.combatant, body.amount,);
           return jsonResponse({ updated, },);
         } catch (error) {
-          log().error("Failed to heal combatant", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to heal combatant", error,);
         }
       }, {
         body: HealBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Heal a combatant",
           description: "Restore HP up to the combatant's maximum.",

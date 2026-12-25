@@ -2,12 +2,13 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // ── New Chat page: actor search, participant selection, form ──
+import { safeResponseJson, } from "../../../utils";
 import { $, } from "../../dom";
 import { feFetch, } from "../../fe-fetch";
 import { applyEntryVariant, } from "./entry-point";
 import { bindMemoryHandlers, } from "./memory";
-import { bindSelectionHandlers, } from "./selection";
-import { createCtx, type NewChatCtx, } from "./state";
+import { bindSelectionHandlers, updateGreetingPicker, } from "./selection";
+import { createCtx, hasValidationHarness, type NewChatCtx, } from "./state";
 import { bindSubmitHandler, } from "./submit";
 
 /**
@@ -55,7 +56,8 @@ async function loadNewChatPageInner(form: HTMLFormElement | null,): Promise<void
 
   try {
     const res = await feFetch("/api/v1/actors?pageSize=200",);
-    const data = await res.json();
+    const data = await safeResponseJson(res,) as any;
+    if (data === null) { throw new Error("Malformed JSON response",); }
     ctx.actors = data.data || [];
   } catch {
     /* ignore */
@@ -67,7 +69,9 @@ async function loadNewChatPageInner(form: HTMLFormElement | null,): Promise<void
   try {
     const res = await feFetch("/api/v1/chat-setup-templates",);
     if (res.ok) {
-      ctx.templates = (await res.json()) as typeof ctx.templates;
+      const parsed = await safeResponseJson(res,) as any;
+      if (parsed === null) { throw new Error("Malformed JSON response",); }
+      ctx.templates = parsed as typeof ctx.templates;
     }
   } catch {
     /* ignore */
@@ -80,7 +84,8 @@ async function loadNewChatPageInner(form: HTMLFormElement | null,): Promise<void
   try {
     const res = await feFetch("/api/v1/worlds?pageSize=100",);
     if (res.ok) {
-      const body = await res.json() as { data?: { id: string; name: string }[] };
+      const body = (await safeResponseJson(res,)) as ({ data?: { id: string; name: string }[] }) | null;
+      if (body === null) { throw new Error("Malformed JSON response",); }
       if (Array.isArray(body.data,)) { worlds = body.data; }
     }
   } catch {
@@ -178,7 +183,8 @@ async function loadNewChatPageInner(form: HTMLFormElement | null,): Promise<void
 
   try {
     const res = await feFetch("/api/v1/personas",);
-    const personas = await res.json();
+    const personas = await safeResponseJson(res,) as any;
+    if (personas === null) { throw new Error("Malformed JSON response",); }
     const personaSelect = $<HTMLSelectElement>("#persona-select",);
     if (personaSelect && Array.isArray(personas,)) {
       for (const p of personas) {
@@ -198,6 +204,8 @@ async function loadNewChatPageInner(form: HTMLFormElement | null,): Promise<void
   ctx.searchInput = $<HTMLInputElement>("#participant-search",);
   ctx.resultsEl = $<HTMLElement>("#participant-results",);
   ctx.selectedEl = $<HTMLElement>("#selected-participants",);
+  ctx.greetingGroup = $<HTMLElement>("#greeting-group",);
+  ctx.greetingSelect = $<HTMLSelectElement>("#greeting-select",);
   ctx.chatType = $<HTMLSelectElement>("#chat-type",);
   ctx.variantSelect = $<HTMLSelectElement>("#chat-variant",);
   ctx.form = $<HTMLFormElement>("#create-chat-form",);
@@ -230,6 +238,13 @@ async function loadNewChatPageInner(form: HTMLFormElement | null,): Promise<void
     if (ctx.worldSelect) {
       ctx.worldSelect.required = WORLD_REQUIRED_VARIANTS.has(ctx.variantSelect.value,);
     }
+
+    const harnessGroup = $<HTMLElement>("#validation-harness-group",);
+    if (harnessGroup) {
+      harnessGroup.style.display = hasValidationHarness(ctx.variantSelect.value,)
+        ? ""
+        : "none";
+    }
   };
 
   // Entry-point branch: `/views/new-chat?variant=<id>` from an origin surface
@@ -252,4 +267,5 @@ async function loadNewChatPageInner(form: HTMLFormElement | null,): Promise<void
 
   bindMemoryHandlers(ctx,);
   bindSelectionHandlers(ctx,);
+  updateGreetingPicker(ctx,);
 }

@@ -5,11 +5,13 @@ import { detectHallucinations, } from "../../chat";
 import { estimateTokens, } from "../../chat/token-utils";
 import type { GmGuidance, } from "../../chat/types/config";
 import { GameMasterType, } from "../../db/enums";
+import { getNonprogrammingTosAcks, } from "../../integrations/harness/admin-settings";
 import { getLogger, } from "../../logger";
 import { resolveSystemPrompt, } from "../../prompts";
 import { type GameMasterConfig, GameMasterService, } from "../../story";
 import type { GenerateTextFn, } from "../../story/game-master";
 import { jsonParseOr, } from "../../utils";
+import { assertPinnedAdmissible, parseChatPin, } from "../routing/pool";
 import { resolveChatKnownEntityNames, } from "./resolve-known-names";
 import type { StoryModeOpts, } from "./story-mode-opts";
 import { storeStoryResponse, } from "./story-store";
@@ -67,7 +69,19 @@ export async function triggerStoryModeGeneration(opts: StoryModeOpts,): Promise<
   // Resolve the chat's default provider once, to seed the metadata stored on
   // the generated message when no per-actor override is applied (e.g. Human
   // mode, or an actor with no actorModels entry).
-  const defaultResolved = await deps.resolveProvider({ userId, config, db: database, },);
+  // Story pin precedence (Slice 10): GM llmConfig / actorModels (already
+  // resolved into generateText params by the GM service) beat the
+  // per-chat pin (`gm_config` provider/model); an actor with no
+  // actorModels entry and no llmConfig uses the chat pin.
+  const chatPin = parseChatPin(gmConfigRaw,);
+  const defaultResolved = await deps.resolveProvider({
+    userId,
+    config,
+    db: database,
+    provider: chatPin.provider,
+    model: chatPin.model,
+  },);
+
   let usedProviderName = defaultResolved.resolvedProviderName;
   let usedModel = defaultResolved.resolvedModel;
 
@@ -80,12 +94,25 @@ export async function triggerStoryModeGeneration(opts: StoryModeOpts,): Promise<
       userId,
       config,
       db: database,
-      provider: params.provider || undefined,
-      model: params.model || undefined,
+      provider: params.provider || chatPin.provider,
+      model: params.model || chatPin.model,
     },);
 
     usedProviderName = callResolved.resolvedProviderName;
     usedModel = callResolved.resolvedModel;
+
+    // Pinned ToS assert (Slice 5 residual): story pins (actorModels /
+    // GM llmConfig via params, else the per-chat pin) are hard pins — a
+    // coding-plan-restricted provider without the admin non-programming
+    // ack fails this turn visibly instead of silently dispatching (and
+    // never substitutes another provider). Unpinned story dispatch is
+    // unchanged.
+    const pinInForce = Boolean(params.provider || params.model || chatPin.provider || chatPin.model,);
+    if (pinInForce) {
+      assertPinnedAdmissible(callResolved.resolvedProviderName, config, getNonprogrammingTosAcks(), [
+        "roleplay",
+      ],);
+    }
 
     const response = await callResolved.provider.complete({
       model: callResolved.resolvedModel,
@@ -118,7 +145,11 @@ export async function triggerStoryModeGeneration(opts: StoryModeOpts,): Promise<
   // or finish reason flows through the GM service), so latency is timed
   // here and token counts are estimated from the raw response text.
   const turnStartedAt = Date.now();
-  const turnResult = await gm.executeTurn();
+  // Cascade re-entry: speak as the cascade-selected actor instead of running
+  // turn selection again (the cascade already advanced the turn state when it
+  // picked this actor — selecting again would ping-pong back to the previous
+  // speaker). Mirrors the battle path honoring `_cascadeActorId`.
+  const turnResult = await gm.executeTurn(opts._cascadeActorId,);
   const turnLatencyMs = Date.now() - turnStartedAt;
 
   // In Human GM mode `turnResult.response` is null — there is no AI reply
@@ -208,17 +239,31 @@ export async function triggerStoryModeGeneration(opts: StoryModeOpts,): Promise<
     const maxTurns = chatRow?.max_turns ?? 0;
     const autoAdvance = (chatRow?.auto_advance ?? 0) > 0;
     if (chatRow?.type === "group" && (autoAdvance || maxTurns > 1)) {
-      const { triggerGroupCascade, } = await import("./group-cascade");
-      await triggerGroupCascade({
-        database,
-        config,
-        chatId,
-        userId,
-        aiContent: turnResult.response,
-        previousActorId: turnResult.actorId,
-        depth: 0,
-        deps,
-      },);
+      // Single-assistant (or user-only) groups have nobody to cascade to —
+      // resolveNextCascadeActor would stop on its own, but skip the depth
+      // bookkeeping entirely when fewer than two AI participants qualify.
+      const aiParticipants = await database
+        .selectFrom("chat_participants",)
+        .innerJoin("actors", "actors.id", "chat_participants.actor_id",)
+        .select("actors.id",)
+        .where("chat_participants.chat_id", "=", chatId,)
+        .where("actors.actor_type", "!=", "user",)
+        .where("actors.agent_type", "!=", "none",)
+        .execute();
+
+      if (aiParticipants.length >= 2) {
+        const { triggerGroupCascade, } = await import("./group-cascade");
+        await triggerGroupCascade({
+          database,
+          config,
+          chatId,
+          userId,
+          aiContent: turnResult.response,
+          previousActorId: turnResult.actorId,
+          depth: opts._cascadeDepth ?? 0,
+          deps,
+        },);
+      }
     }
   } catch (error) {
     log.warn("story-mode: cascade failed (non-fatal)", {

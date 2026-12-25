@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import { installBattleDom, } from "../tests/battle-fake-dom";
-import { renderTargetSelector, } from "./target-selection";
+import type { BattleView, } from "./commands";
+import { battleTargetOptions, renderTargetSelector, } from "./target-selection";
 
 let restoreDom: () => void;
 
@@ -24,5 +25,22 @@ describe("renderTargetSelector", () => {
     expect(el.children[0]!.classList.contains("is-selected",),).toBe(true,);
 
     expect((el.children[1] as HTMLButtonElement).disabled,).toBe(true,);
+  });
+});
+
+describe("battleTargetOptions", () => {
+  it("maps the roster to picker options", () => {
+    const battle = {
+      turnIndex: 1,
+      combatants: [
+        { id: "a", name: "Alice", hp: 10, },
+        { id: "b", name: "Bob", hp: 0, },
+      ],
+    } as unknown as BattleView;
+
+    expect(battleTargetOptions(battle,),).toEqual([
+      { id: "a", name: "Alice", disabled: false, },
+      { id: "b", name: "Bob (acting)", disabled: true, },
+    ],);
   });
 });

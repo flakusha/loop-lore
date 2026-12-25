@@ -3,6 +3,7 @@
 
 /** Question card DOM rendering. Mirrors ./choice-cards-render.ts. */
 import { t, } from "../alpine/i18n";
+import { focusInsideContainer, restoreCardFocus, } from "./choice-cards-render";
 import { buildFreeformInput, } from "./freeform-input";
 import type { VnQuestion, VnQuestionOption, } from "./question-cards";
 
@@ -39,10 +40,13 @@ export function renderQuestionCards(
     return;
   }
 
+  const previousFocus = focusInsideContainer(container,);
+
   container.replaceChildren();
 
   const list = document.createElement("div",);
   list.className = "vn-question-list";
+  let firstEnabled: HTMLElement | null = null;
 
   const renderOption = (question: VnQuestion, option: VnQuestionOption,): HTMLButtonElement => {
     const btn = document.createElement("button",);
@@ -58,6 +62,8 @@ export function renderQuestionCards(
       btn.disabled = true;
       btn.className = "vn-question-option vn-question-option-answered";
     }
+
+    if (!answered && !firstEnabled) { firstEnabled = btn; }
 
     const label = document.createElement("span",);
     label.className = "vn-question-option-label";
@@ -145,4 +151,5 @@ export function renderQuestionCards(
   }
 
   container.append(list,);
+  restoreCardFocus(container, previousFocus, firstEnabled,);
 }

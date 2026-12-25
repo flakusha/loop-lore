@@ -23,7 +23,7 @@ hand-written spec as an authoritative current-state contract.
 LLM RPG chat platform (SillyTavern-inspired, architecturally distinct) with enhanced features:
 
 - TUI mode + Web UI (htmx + Alpine.js)
-- Database support (`bun:sqlite` → Kysely, PG via dialect swap)
+- Database support (SQLite only — `bun:sqlite` via Kysely; Postgres is only a `DbType` enum value with no dialect wiring)
 - Asset system (images/audio/video, polymorphic linking)
 - Character system with JSON card import/export
 - RPG mechanics: **🟡 Mostly implemented** (dice, stats, combat, XP, loot with persistence, skills service, trade routes, crafting service + routes — see [RPG Status](#rpg-mechanics-status))
@@ -51,30 +51,25 @@ LLM RPG chat platform (SillyTavern-inspired, architecturally distinct) with enha
 
 ## Document Structure
 
-```
-docs/
-├── spec/                    Core technical specs (115 files)
-│   └── integrations/        External tool integration specs
-├── .plan/                   Planning system (source of truth for tasks)
-│   ├── epics/               Epic definitions (324 epics)
-│   ├── tickets/             Task tickets (3300+ tasks)
-│   ├── epics-index.md       Auto-generated epic status index
-│   ├── features/            Feature specs (28 files)
-│   ├── roadmaps/            Implementation roadmaps (3 files)
-│   └── ideas/               Creative/UX ideas (9 files)
-├── frontend/                Frontend UX specifications
-│   └── chat/                Chat system UX specs
-├── guide/                   User-facing how-to guides
-├── reference/               API reference
-├── meta/                    Project planning, reviews, analysis, research
-│   ├── reviews/             Architecture & integration reviews
-│   ├── analysis/            Migration & refactoring analysis
-│   ├── assessments/         Feature evaluation & recommendations
-│   ├── research/            Research docs (use cases, RPG mechanics)
-│   ├── tooling/             Check-run failure inventory, profiling, tooling audit
-│   └── code-practices-improvements/  Coding standards improvement plans
-└── public/                  Static assets (SVGs, images)
-```
+repo root
+├── docs/
+│   ├── spec/                    Core technical specs (115 files)
+│   │   └── integrations/        External tool integration specs
+│   ├── frontend/                Frontend UX specifications
+│   │   └── chat/                Chat system UX specs
+│   ├── guide/                   User-facing how-to guides
+│   ├── reference/               API reference
+│   ├── meta/                    Project planning, reviews, analysis, research
+│   │   ├── reviews/             Architecture & integration reviews
+│   │   ├── analysis/            Migration & refactoring analysis
+│   │   ├── assessments/         Feature evaluation & recommendations
+│   │   ├── research/            Research docs (use cases, RPG mechanics)
+│   │   ├── tooling/             Check-run failure inventory, profiling, tooling audit
+│   │   └── code-practices-improvements/  Coding standards improvement plans
+│   └── public/                  Static assets (SVGs, images)
+└── .plan/                       Planning system (source of truth for tasks) — at repo root, not under docs/
+    ├── epics/               Epic definitions (324 epics)
+    └── tickets/             Task tickets (3300+ tasks)
 
 ---
 
@@ -142,6 +137,10 @@ Technical specs for systems. Cross-referenced with `.plan/` epics for implementa
 | ------------------------------------------------------------ | ------------------------------------------------ |
 | [`spec/terminal-ui.md`](./spec/terminal-ui.md)               | Blessed TUI: components, keyboard map, data flow |
 | [`spec/plugin-system.md`](./spec/plugin-system.md)           | Plugin architecture: types, lifecycle, security  |
+| [`spec/harness.md`](./spec/harness.md) | Harness index: tool registry, exec log, ACP flavors, queue (shipped, source-pointed) |
+| [`spec/image-edit.md`](./spec/image-edit.md) | Image-edit index: workflow-template providers/routes (shipped, source-pointed) |
+| [`spec/blender.md`](./spec/blender.md) | Blender index: local probe bridge vs honkbox submission (shipped, source-pointed) |
+| [`spec/agent-autonomy-aux.md`](./spec/agent-autonomy-aux.md) | Agent API / autonomy pacing / aux pipeline index (shipped, source-pointed) |
 | [`spec/api-routes.md`](./spec/api-routes.md)                 | REST API contract: all endpoints, conventions    |
 | [`spec/assistant-commands.md`](./spec/assistant-commands.md) | Assistant command parser and command spec        |
 
@@ -255,7 +254,11 @@ Detailed UX specifications for the htmx + Alpine.js web UI.
 | [`guide/worlds.md`](./guide/worlds.md)                   | Worlds and locations                     |
 | [`guide/gallery.md`](./guide/gallery.md)                 | Gallery assets and linking               |
 | [`guide/settings.md`](./guide/settings.md)               | Settings tabs                            |
-| [`guide/local-models.md`](./guide/local-models.md)       | Browser models, download policy, GGUF splits |
+| [`guide/mfa.md`](./guide/mfa.md)                         | MFA enrollment, challenges and step-up   |
+| [`guide/state-and-instances.md`](./guide/state-and-instances.md) | Runtime state, backup and restore  |
+| [`guide/local-models.md`](./guide/local-models.md)           | Browser models, download policy, GGUF splits |
+| [`guide/editor-lsp.md`](./guide/editor-lsp.md)             | Harness completions in helix, mitos, nvim via `loop-lore-lsp` |
+| [`guide/honkbox-openscad.md`](./guide/honkbox-openscad.md) | Typed Honkbox OpenSCAD prop jobs and verified STL ingest |
 
 ---
 
@@ -269,6 +272,9 @@ Operator runbooks for on-prem / dedicated-server deployment. Pair with `spec/bui
 | [`ops/bare-metal/network.md`](./ops/bare-metal/network.md)             | Firewall, TLS, port allocation, ACME, federation                        |
 | [`ops/bare-metal/requirements.txt`](./ops/bare-metal/requirements.txt) | Pinned Ubuntu 22.04 LTS system/runtime packages                         |
 | [`ops/bare-metal/systemd/`](./ops/bare-metal/systemd/)                 | Service unit files for app, worker, llama-swap, exporters, backup timers |
+| [`ops/secure-startup.md`](./ops/secure-startup.md)                       | Secure-startup pre-flight checklist: TLS, secrets, cookies, HSTS, firewall |
+| [`ops/agent-api.md`](./ops/agent-api.md)                             | Shipped RSI agent API: scoped `llra_` tokens, whoami/worktree/check SSE, admin mint/revoke |
+| [`ops/ci-cd-loop.md`](./ops/ci-cd-loop.md)                           | Gate matrix, workflow triggers, check report, scoped runs, failure handling               |
 
 ---
 
@@ -276,8 +282,8 @@ Operator runbooks for on-prem / dedicated-server deployment. Pair with `spec/bui
 
 | Document                                 | Topics             |
 | ---------------------------------------- | ------------------ |
-| [`reference/api.md`](./reference/api.md) | REST API reference (hand-written overview) |
-| `reference/openapi.json` (gitignored, regenerate via `bun run openapi`) | Generated OpenAPI contract (600 paths / 807 operations) |
+| [`reference/api.md`](./reference/api.md) | REST API reference (generated from the spec; hand-written prose in a delimited region) |
+| `reference/openapi.json` (gitignored, regenerate via `bun run openapi`) | Generated OpenAPI contract |
 
 ---
 

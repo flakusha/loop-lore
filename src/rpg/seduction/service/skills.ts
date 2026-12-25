@@ -15,6 +15,10 @@ import type { SeductionSkill, } from "./types";
 /** Maximum skill level. */
 const MAX_SKILL_LEVEL = 100;
 
+/** CAS attempts for one skill-XP write — same microtask-brief rationale as the sheet CAS. */
+// ponytail: fixed bound, not backoff
+const MAX_SKILL_CAS_ATTEMPTS = 10;
+
 /**
  * XP required per skill level (scales quadratically).
  * @param level
@@ -49,24 +53,42 @@ export async function getSkill(
     return rowToSkill(row,);
   }
 
-  // Create level 1 skill
+  // Create level 1 skill. A concurrent first-touch wins the
+  // (actor, category, name) unique key instead — re-read their row.
   const now = new Date().toISOString();
   const id = uid();
 
-  await db
-    .insertInto("character_seduction_skills",)
-    .values({
-      id,
-      actor_id: actorId,
-      skill_category: category,
-      skill_name: name,
-      level: 1,
-      xp: 0,
-      xp_to_next: xpForLevel(1,),
-      created_at: now,
-      updated_at: now,
-    },)
-    .execute();
+  try {
+    await db
+      .insertInto("character_seduction_skills",)
+      .values({
+        id,
+        actor_id: actorId,
+        skill_category: category,
+        skill_name: name,
+        level: 1,
+        xp: 0,
+        xp_to_next: xpForLevel(1,),
+        created_at: now,
+        updated_at: now,
+      },)
+      .execute();
+  } catch (cause) {
+    const code = (cause as { code?: unknown } | null)?.code;
+    const message = cause instanceof Error ? cause.message : String(cause ?? "",);
+    const lostRace = code === "SQLITE_CONSTRAINT_UNIQUE" || /UNIQUE constraint failed/.test(message,);
+    if (!lostRace) { throw cause; }
+    const winner = await db
+      .selectFrom("character_seduction_skills",)
+      .where("actor_id", "=", actorId,)
+      .where("skill_category", "=", category,)
+      .where("skill_name", "=", name,)
+      .selectAll()
+      .executeTakeFirst();
+
+    if (winner) { return rowToSkill(winner,); }
+    throw cause;
+  }
 
   return {
     id,
@@ -83,12 +105,7 @@ export async function getSkill(
 
 /**
  * Award XP to a seduction skill and level up if threshold reached.
- * @param db
- * @param actorId
- * @param category
- * @param name
- * @param amount
- * @returns {Promise<{ leveled: boolean; newLevel: number; }>}
+ * @throws {LevelServiceError} if the amount is not a finite non-negative number
  */
 export async function awardXp(
   db: Kysely<DB>,
@@ -107,46 +124,65 @@ export async function awardXp(
     );
   }
 
-  const skill = await getSkill(db, actorId, category, name,);
-  const newXp = skill.xp + amount;
+  for (let attempt = 1; attempt <= MAX_SKILL_CAS_ATTEMPTS; attempt++) {
+    const skill = await getSkill(db, actorId, category, name,);
+    const newXp = skill.xp + amount;
 
-  if (newXp < skill.xpToNext) {
-    // No level up — just update XP
+    if (newXp < skill.xpToNext) {
+      // No level up — just update XP
+      const now = new Date().toISOString();
+      const written = await db
+        .updateTable("character_seduction_skills",)
+        .set({ xp: newXp, updated_at: now, },)
+        .where("id", "=", skill.id,)
+        .where("xp", "=", skill.xp,)
+        .where("level", "=", skill.level,)
+        .executeTakeFirst();
+
+      if (Number(written.numUpdatedRows,) > 0) {
+        return { leveled: false, newLevel: skill.level, };
+      }
+
+      continue;
+    }
+
+    // Level up — loop for multi-level overflow
+    let newLevel = skill.level;
+    let overflowXp = newXp;
+    while (newLevel < MAX_SKILL_LEVEL && overflowXp >= xpForLevel(newLevel,)) {
+      overflowXp -= xpForLevel(newLevel,);
+      newLevel++;
+    }
+
     const now = new Date().toISOString();
-    await db
+
+    const leveled = await db
       .updateTable("character_seduction_skills",)
-      .set({ xp: newXp, updated_at: now, },)
+      .set({
+        level: newLevel,
+        xp: overflowXp,
+        xp_to_next: xpForLevel(newLevel,),
+        updated_at: now,
+      },)
       .where("id", "=", skill.id,)
-      .execute();
+      .where("xp", "=", skill.xp,)
+      .where("level", "=", skill.level,)
+      .executeTakeFirst();
 
-    return { leveled: false, newLevel: skill.level, };
+    if (Number(leveled.numUpdatedRows,) === 0) {
+      continue;
+    }
+
+    const log = getLogger().child({ module: "seduction", },);
+    log.info(`Seduction skill ${name} leveled up: ${skill.level}→${newLevel}`,);
+
+    return { leveled: true, newLevel, };
   }
 
-  // Level up — loop for multi-level overflow
-  let newLevel = skill.level;
-  let overflowXp = newXp;
-  while (newLevel < MAX_SKILL_LEVEL && overflowXp >= xpForLevel(newLevel,)) {
-    overflowXp -= xpForLevel(newLevel,);
-    newLevel++;
-  }
-
-  const now = new Date().toISOString();
-
-  await db
-    .updateTable("character_seduction_skills",)
-    .set({
-      level: newLevel,
-      xp: overflowXp,
-      xp_to_next: xpForLevel(newLevel,),
-      updated_at: now,
-    },)
-    .where("id", "=", skill.id,)
-    .execute();
-
-  const log = getLogger().child({ module: "seduction", },);
-  log.info(`Seduction skill ${name} leveled up: ${skill.level}→${newLevel}`,);
-
-  return { leveled: true, newLevel, };
+  throw new LevelServiceError(
+    `character_seduction_skills for actor ${actorId} changed under a concurrent award`,
+    "concurrent_update",
+  );
 }
 
 /**

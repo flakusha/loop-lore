@@ -6,7 +6,7 @@
  *
  * World item instances: placement, inventory, transfer, destroy.
  */
-import type { Kysely, Transaction, } from "kysely";
+import { type Kysely, sql, type Transaction, } from "kysely";
 import { ItemVisibility, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { uid, } from "../../utils";
@@ -109,24 +109,26 @@ export async function transfer(
       if (toLocationId) { query = query.where("location_id", "=", toLocationId,); }
       if (toActorId) { query = query.where("owner_actor_id", "=", toActorId,); }
       const existing = await query.executeTakeFirst();
+      // Relative increment, not an absolute write from the read pre-image:
+      // a concurrent grant to the same destination must add to the winner
+      // quantity, never clobber it - and never fail after the source debit
+      // above, which would commit the debit without the credit when this
+      // transfer owns its transaction (returning success:false does not
+      // roll back). 0 rows means the destination row was deleted
+      // concurrently; fall through to the insert path to recreate it.
+      let credited = false;
       if (existing) {
-        // Conditional write on the destination pre-image, mirroring the
-        // source-side guard above: a concurrent grant to the same
-        // destination touches 0 rows, so the loser fails instead of
-        // clobbering the winner's quantity. The insert path is unique per
-        // transfer (fresh `uid()` row), so no predicate is needed there.
-        const credited = await db
+        const res = await db
           .updateTable("world_items",)
-          .set({ quantity: existing.quantity + actualTransfer, },)
+          .set({ quantity: sql`quantity + ${actualTransfer}`, },)
           .where("id", "=", existing.id,)
           .where("world_id", "=", worldId,)
-          .where("quantity", "=", existing.quantity,)
           .executeTakeFirst();
 
-        if (Number(credited.numUpdatedRows ?? 0,) === 0) {
-          return { success: false, fromRemaining: 0, toQuantity: 0, transferred: 0, };
-        }
-      } else {
+        credited = Number(res.numUpdatedRows ?? 0,) > 0;
+      }
+
+      if (!credited) {
         await db
           .insertInto("world_items",)
           .values({

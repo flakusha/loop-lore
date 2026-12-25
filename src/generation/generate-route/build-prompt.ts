@@ -12,11 +12,14 @@
 
 import type { Kysely, } from "kysely";
 import { PromptAssembler, } from "../../assistant/prompt-assembler";
-import type { CompressionMetadata, } from "../../assistant/prompt/types";
+import { reconcileSectionsAfterCompaction, } from "../../assistant/prompt-budget";
+import type { CompressionMetadata, PromptSectionReport, } from "../../assistant/prompt/types";
+import { activeBranchId, } from "../../chat/service/branch-helpers";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { resolveSystemPrompt, } from "../../prompts";
-import { ContextCompactor, } from "../context-compactor";
+import { emitPromptAssembled, } from "../prompt-events";
+import { compactWithCheckpoint, } from "../summary-checkpoint";
 import type { GenerationMessage, } from "../types";
 import type { GenerateRequest, } from "./types";
 
@@ -73,12 +76,15 @@ export async function buildPrompt({
   systemPrompt: string | undefined;
   /** What budget drops + compaction removed (TASK-ctx-metrics). */
   compression: CompressionMetadata;
+  /** Per-section assembly report, empty for caller-supplied prompts. */
+  sections: PromptSectionReport[];
 }> {
   if (input.prompt && input.prompt.length > 0) {
     return {
       messages: input.prompt,
       systemPrompt: input.systemPrompt,
       compression: { droppedTokens: 0, droppedSections: [], compacted: false, compactedTokens: 0, },
+      sections: [],
     };
   }
 
@@ -98,31 +104,37 @@ export async function buildPrompt({
     config: cfg,
     groupParticipantIds,
     includeExamples: wantsExamples,
+    parentMessageId: input.parentMessageId,
     task: "chat-reply",
   },);
 
+  await emitPromptAssembled(assembled, { chatId: input.chatId, actorId: input.actorId, task: "chat-reply", },);
+
   let messages = assembled.messages;
+  let sections = assembled.sections;
   const systemPrompt = assembled.systemPrompt;
   const compression: CompressionMetadata = assembled.compression ??
     { droppedTokens: 0, droppedSections: [], compacted: false, compactedTokens: 0, };
 
-  if (assembled.tokenCount > assembled.tokenBudget * 0.85) {
-    try {
-      const compactor = new ContextCompactor({ threshold: 0.85, keepLast: 10, },);
-      const { messages: compacted, compacted: didCompact, droppedTokens, } = await compactor.compact(
-        messages,
-        assembled.tokenBudget,
-      );
+  try {
+    const { messages: compacted, compacted: didCompact, droppedTokens, summary, } = await compactWithCheckpoint({
+      database,
+      messages,
+      tokenBudget: assembled.tokenBudget,
+      branchId: (await activeBranchId(database, input.chatId,)) ?? undefined,
+      config: cfg,
+    },);
 
-      if (didCompact) {
-        messages = compacted;
-        compression.compacted = true;
-        compression.compactedTokens = droppedTokens;
-      }
-    } catch {
-      /* compaction is best-effort; proceed with full context on failure */
+    if (didCompact) {
+      sections = reconcileSectionsAfterCompaction(messages, sections, compacted,);
+      messages = compacted;
+      compression.compacted = true;
+      compression.compactedTokens = droppedTokens;
+      if (summary !== undefined) { compression.summary = summary; }
     }
+  } catch {
+    /* compaction is best-effort; proceed with full context on failure */
   }
 
-  return { messages, systemPrompt, compression, };
+  return { messages, systemPrompt, compression, sections, };
 }

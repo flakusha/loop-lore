@@ -108,12 +108,16 @@ describe("exportChatRoute - regex transforms at render time", () => {
 
   test("exports JSON when format=json", async () => {
     await seedChatWithMessage("hello-json",);
+    await database.updateTable("chats",).set({ author_note: "Stay in character", },)
+      .where("id", "=", "chat-1",).execute();
+
     const app = makeApp({},);
     const res = await app.handle(new Request("http://localhost/api/chats/chat-1/export?format=json",),);
     expect(res.status,).toBe(200,);
     expect(res.headers.get("content-type",),).toContain("application/json",);
-    const body = await res.text();
-    expect(body,).toContain("hello-json",);
+    const body = await res.json() as { chat: { author_note: string | null }; messages: { content: string }[] };
+    expect(body.messages.map((m,) => m.content),).toContain("hello-json",);
+    expect(body.chat.author_note,).toBe("Stay in character",);
   });
 
   test("exports HTML when format=html", async () => {
@@ -130,5 +134,67 @@ describe("exportChatRoute - regex transforms at render time", () => {
     const res = await app.handle(new Request("http://localhost/api/chats/chat-1/export?format=text",),);
     expect(res.status,).toBe(200,);
     expect(res.headers.get("content-type",),).toContain("text/plain",);
+  });
+
+  test("exports JSONL when format=jsonl", async () => {
+    await seedChatWithMessage("hello-jsonl",);
+    const app = makeApp({},);
+    const res = await app.handle(new Request("http://localhost/api/chats/chat-1/export?format=jsonl",),);
+    expect(res.status,).toBe(200,);
+    expect(res.headers.get("content-type",),).toContain("ndjson",);
+    expect(res.headers.get("content-disposition",),).toContain(".jsonl",);
+    const lines = (await res.text()).trimEnd().split("\n",);
+    expect(lines,).toHaveLength(1,);
+    const line = JSON.parse(lines[0]!,) as {
+      id: string;
+      role: string;
+      name: string;
+      content: string;
+      timestamp: string;
+      status: string;
+    };
+
+    expect(line.content,).toBe("hello-jsonl",);
+    expect(line.role,).toBe(MessageRole.User,);
+    expect(line.name,).toBeTruthy();
+    expect(line.status,).toBe("confirmed",);
+    expect(line.id,).toBeTruthy();
+    expect(line.timestamp,).toMatch(/^\d{4}-\d{2}-\d{2}T/,);
+  });
+
+  test("JSONL keeps one object per message when content contains newlines", async () => {
+    await seedChatWithMessage("first\nsecond",);
+    const app = makeApp({},);
+    const res = await app.handle(new Request("http://localhost/api/chats/chat-1/export?format=jsonl",),);
+    const lines = (await res.text()).trimEnd().split("\n",);
+    expect(lines,).toHaveLength(1,);
+    const line = JSON.parse(lines[0]!,) as { content: string };
+    expect(line.content,).toBe("first\nsecond",);
+  });
+
+  test("includes stored attachments in the JSON export only", async () => {
+    await seedChatWithMessage("with attachment",);
+    const stored = [{ assetId: "a1", order: 0, caption: "map", label: "image", },];
+    await database.updateTable("messages",).set({ attachments: JSON.stringify(stored,), },)
+      .where("chat_id", "=", "chat-1",).execute();
+
+    const app = makeApp({},);
+
+    const jsonRes = await app.handle(new Request("http://localhost/api/chats/chat-1/export?format=json",),);
+    const json = await jsonRes.json() as { messages: { attachments?: unknown }[] };
+    expect(json.messages[0]!.attachments,).toEqual(stored,);
+
+    const mdRes = await app.handle(new Request("http://localhost/api/chats/chat-1/export?format=markdown",),);
+    expect(await mdRes.text(),).not.toContain("a1",);
+  });
+
+  test("defaults to markdown when no format query parameter is given", async () => {
+    await seedChatWithMessage("default-markdown",);
+    const app = makeApp({},);
+    const res = await app.handle(new Request("http://localhost/api/chats/chat-1/export",),);
+    expect(res.status,).toBe(200,);
+    expect(res.headers.get("content-type",),).toContain("text/markdown",);
+    expect(res.headers.get("content-disposition",),).toContain(".md",);
+    expect(await res.text(),).toContain("default-markdown",);
   });
 });

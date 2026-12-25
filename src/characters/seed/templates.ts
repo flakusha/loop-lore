@@ -113,6 +113,11 @@ async function seedTemplate(
     const templateDefault = template.default_outfit ?? templateOutfits[0]?.id ?? null;
     const outfitsResult = templateOutfits.length > 0 ? safeJsonStringify(templateOutfits,) : null;
     const outfits = outfitsResult ? (outfitsResult.ok ? outfitsResult.value : null) : null;
+    const greetingsResult = template.alternate_greetings && template.alternate_greetings.length > 0
+      ? safeJsonStringify(template.alternate_greetings,)
+      : null;
+
+    const alternateGreetings = greetingsResult ? (greetingsResult.ok ? greetingsResult.value : null) : null;
     await database
       .insertInto("actors",)
       .values({
@@ -129,6 +134,12 @@ async function seedTemplate(
         outfits,
         scenario: template.scenario ?? null,
         welcome_message: template.welcome_message ?? null,
+        alternate_greetings: alternateGreetings,
+        post_history_instructions: template.post_history_instructions ?? null,
+        creator_notes: template.creator_notes ?? null,
+        character_version: template.character_version ?? null,
+        growth_mode: template.growth_mode ?? "dynamic",
+        llm_assist_enabled: template.llm_assist_enabled ? 1 : 0,
         mes_example: template.mes_example ?? null,
         creator: template.creator ?? null,
         visibility: template.visibility ?? "public",

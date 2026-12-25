@@ -28,7 +28,7 @@ export function selectMemoriesForInjection(
   config: MemoryInjectionConfig,
   ctx: InjectionContext,
   comfort: MemoryComfort = DEFAULT_COMFORT,
-  injectionHistory = new Map<string, number>(),
+  injectionHistory: ReadonlyMap<string, number> = new Map<string, number>(),
 ): { selected: MemoryEntry[]; rejected: { memory: MemoryEntry; reason: string; probability: number }[] } {
   const selected: MemoryEntry[] = [];
   const rejected: { memory: MemoryEntry; reason: string; probability: number }[] = [];
@@ -37,6 +37,7 @@ export function selectMemoriesForInjection(
   // Sustained emotional charges (TASK-memory-emotion-impact) lift equal-
   // importance memories; impact-free entries order exactly by importance.
   const sorted = [...memories,].sort((a, b,) => effectiveImportance(b,) - effectiveImportance(a,));
+  const decisionCtxByOwner = new Map<string, InjectionContext>();
 
   for (const memory of sorted) {
     if (selected.length >= config.maxPerMessage) {
@@ -50,7 +51,21 @@ export function selectMemoriesForInjection(
     }
 
     const lastTurn = injectionHistory.get(memory.id,) ?? -1;
-    const decision = shouldInjectMemory(memory, config, ctx, comfort, lastTurn,);
+    let decisionCtx = ctx;
+    let decisionComfort = comfort;
+    const ownerId = memory.actorId;
+    if (ownerId) {
+      const inputs = ctx.ownerInputs?.get(ownerId,);
+      if (inputs) {
+        decisionCtx = decisionCtxByOwner.get(ownerId,) ??
+          { ...ctx, averageIntimacy: inputs.averageIntimacy, moodModifier: inputs.moodModifier, };
+
+        decisionCtxByOwner.set(ownerId, decisionCtx,);
+        decisionComfort = inputs.comfort;
+      }
+    }
+
+    const decision = shouldInjectMemory(memory, config, decisionCtx, decisionComfort, lastTurn,);
 
     if (decision.inject) {
       selected.push(memory,);

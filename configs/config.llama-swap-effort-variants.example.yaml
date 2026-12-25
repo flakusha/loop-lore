@@ -1,0 +1,51 @@
+# Example llama-swap configuration: per-alias reasoning-effort variants
+# ---------------------------------------------------------------------
+# Companion to configs/config.llama-swap.example.yaml. Demonstrates the
+# upstream `filters.setParamsByID` recipe: ONE weights copy served under
+# three llama-swap model IDs, each pinning a different reasoning effort
+# for the model's chat template — no reload, no second GGUF file.
+#
+# Requesting model id "<placeholder-main-model>" answers with the default
+# effort, "<placeholder-main-model>:high" / ":low" with the pinned level.
+# The ${MODEL_ID} macro expands to the base id, so the default mapping
+# tracks the model id without duplication.
+#
+# Validation: add this modeline and let your YAML server validate against
+# the upstream schema:
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mostlygeek/llama-swap/refs/heads/main/config-schema.json
+#
+# When aliases beat per-request params (static variants): the effort level
+# is baked into the request path, applies to every call on the alias, and
+# survives restarts as plain config. When aliases lose (dynamic per-call
+# levels): clients that must pick a different effort per request should
+# send `reasoning_effort` in the request body instead of re-routing to
+# another alias per call.
+
+logLevel: info
+startPort: 7180
+
+macros:
+  models_dir: "${env.HOME}/models"
+
+models:
+  "<placeholder-main-model>":
+    cmd: |
+      llama-server --port ${PORT}
+      -hf <placeholder-org>/<placeholder-repo>:<placeholder-quant>
+      --alias '<placeholder-main-model>'
+      --ctx-size 262144
+    ttl: 0
+    filters:
+      setParamsByID:
+        # Default effort for the base id (expands to this model's id)
+        "${MODEL_ID}":
+          chat_template_kwargs:
+            reasoning_effort: medium
+        # Static high-effort variant: same weights, deeper scratchpad
+        "${MODEL_ID}:high":
+          chat_template_kwargs:
+            reasoning_effort: high
+        # Static low-effort variant: same weights, shallow scratchpad
+        "${MODEL_ID}:low":
+          chat_template_kwargs:
+            reasoning_effort: low

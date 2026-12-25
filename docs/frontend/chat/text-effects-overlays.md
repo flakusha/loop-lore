@@ -310,7 +310,7 @@ Registration: `src/plugins/registry.ts` (existing plugin infrastructure).
 
 ### Actual implementation surface
 
-- `src/frontend/vn/scene-renderer.ts` ✅
+- `src/frontend/vn/scene-renderer/` ✅
 - `src/frontend/vn/transition-engine.ts` ✅
 - `src/frontend/vn/portrait-manager.ts` ✅
 - `src/frontend/vn/typewriter.ts` ✅
@@ -320,7 +320,7 @@ Registration: `src/plugins/registry.ts` (existing plugin infrastructure).
 ### Modify
 
 - `src/views/chat.html` — overlay containers, effect hooks
-- `src/frontend/alpine/chat.ts` — effect state, overlay rendering
+- `src/frontend/alpine/chat/` — effect state, overlay rendering
 - `src/routes/settings.ts` — effect settings API
 - `src/public/css/app.css` — base overlay styles
 - `src/db/migrations/` — overlay settings column (if not localStorage)

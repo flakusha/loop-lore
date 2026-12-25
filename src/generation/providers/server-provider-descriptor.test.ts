@@ -10,8 +10,11 @@ import { describe, expect, test, } from "bun:test";
 import {
   assertValidServerProviderName,
   descriptorNameFromKey,
+  isLoopbackBaseUrl,
+  isServerProviderKind,
   parseStoredServerProvider,
   resolveApprovedHosts,
+  SERVER_PROVIDER_KINDS,
   serverProviderDescriptorKey,
   serverProviderSecretKey,
   ServerProviderValidationError,
@@ -126,6 +129,16 @@ describe("parseStoredServerProvider", () => {
   });
 });
 
+describe("isLoopbackBaseUrl", () => {
+  test("recognises loopback hosts only", () => {
+    expect(isLoopbackBaseUrl("http://localhost:13305/v1",),).toBe(true,);
+    expect(isLoopbackBaseUrl("http://127.0.0.1:13305/v1",),).toBe(true,);
+    expect(isLoopbackBaseUrl("http://[::1]:13305/v1",),).toBe(true,);
+    expect(isLoopbackBaseUrl("https://api.example.com/v1",),).toBe(false,);
+    expect(isLoopbackBaseUrl("not-a-url",),).toBe(false,);
+  });
+});
+
 describe("descriptorNameFromKey", () => {
   test("reads the instance name out of a descriptor key", () => {
     expect(descriptorNameFromKey(serverProviderDescriptorKey("acme",),),).toBe("acme",);
@@ -137,5 +150,23 @@ describe("descriptorNameFromKey", () => {
 
   test("an unrelated key does not name a descriptor", () => {
     expect(descriptorNameFromKey("default_provider",),).toBeNull();
+  });
+});
+
+describe("isServerProviderKind", () => {
+  test("names exactly the three materializable kinds", () => {
+    expect([...SERVER_PROVIDER_KINDS,],).toEqual(["openai-compatible", "anthropic", "ollama-native",],);
+  });
+
+  test("accepts each materializable kind", () => {
+    for (const kind of SERVER_PROVIDER_KINDS) {
+      expect(isServerProviderKind(kind,),).toBe(true,);
+    }
+  });
+
+  test("rejects an unknown kind and non-strings", () => {
+    expect(isServerProviderKind("openai-v2",),).toBe(false,);
+    expect(isServerProviderKind(undefined,),).toBe(false,);
+    expect(isServerProviderKind(42,),).toBe(false,);
   });
 });

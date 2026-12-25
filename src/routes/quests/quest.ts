@@ -9,10 +9,9 @@ import {
   Id,
   QuestResponse,
   QuestUpdateBody,
-  SuccessResponse,
 } from "../../validation/schemas";
-import { requireUserId, } from "../http-utils";
-import { handleAbandonQuest, handleQuest, } from "./handlers";
+import { requireAuth, } from "../http-utils";
+import { handleAbandonQuest, handleAcceptQuest, handleQuest, } from "./handlers";
 
 /**
  * @param root0
@@ -22,10 +21,10 @@ import { handleAbandonQuest, handleQuest, } from "./handlers";
  */
 export function questCrudRoutes({ database, }: { database: Kysely<DB> }, prefix = "/api",) {
   return new Elysia({ name: "quests-crud", },)
-    .get(`${prefix}/quests/:id`, async (ctx: any,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
-      const userRole = ctx.userRole as string | null;
+    .get(`${prefix}/quests/:id`, async (ctx,) => {
+      const auth = requireAuth(ctx,);
+      if (auth instanceof Response) { return auth; }
+      const { userId, userRole, } = auth;
       return handleQuest(database, "GET", ctx.params.id, userId, userRole,);
     }, {
       params: t.Object({ id: Id, },),
@@ -33,6 +32,7 @@ export function questCrudRoutes({ database, }: { database: Kysely<DB> }, prefix 
         200: QuestResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Get quest",
@@ -40,10 +40,10 @@ export function questCrudRoutes({ database, }: { database: Kysely<DB> }, prefix 
         tags: ["Quests",],
       },
     },)
-    .put(`${prefix}/quests/:id`, async (ctx: any,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
-      const userRole = ctx.userRole as string | null;
+    .put(`${prefix}/quests/:id`, async (ctx,) => {
+      const auth = requireAuth(ctx,);
+      if (auth instanceof Response) { return auth; }
+      const { userId, userRole, } = auth;
       return handleQuest(
         database,
         "PUT",
@@ -59,6 +59,7 @@ export function questCrudRoutes({ database, }: { database: Kysely<DB> }, prefix 
         200: QuestResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Update quest",
@@ -66,17 +67,45 @@ export function questCrudRoutes({ database, }: { database: Kysely<DB> }, prefix 
         tags: ["Quests",],
       },
     },)
-    .delete(`${prefix}/quests/:id`, async (ctx: any,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
-      const userRole = ctx.userRole as string | null;
+    .post(`${prefix}/quests/:id/accept`, async (ctx,) => {
+      const auth = requireAuth(ctx,);
+      if (auth instanceof Response) { return auth; }
+      const { userId, userRole, } = auth;
+      return handleAcceptQuest(
+        database,
+        ctx.params.id,
+        userId,
+        userRole,
+        ctx.body as Record<string, unknown> | undefined,
+      );
+    }, {
+      params: t.Object({ id: Id, },),
+      body: t.Object({ assigneeActorId: t.Optional(t.String(),), },),
+      response: {
+        200: t.Object({ quest: QuestResponse, accepted: t.Boolean(), },),
+        401: ErrorResponse,
+        404: ErrorResponse,
+        409: ErrorResponse,
+        422: ErrorResponse,
+      },
+      detail: {
+        summary: "Accept quest",
+        description: "Accept an offered quest (idempotent when already active).",
+        tags: ["Quests",],
+      },
+    },)
+    .delete(`${prefix}/quests/:id`, async (ctx,) => {
+      const auth = requireAuth(ctx,);
+      if (auth instanceof Response) { return auth; }
+      const { userId, userRole, } = auth;
       return handleAbandonQuest(database, ctx.params.id, userId, userRole,);
     }, {
       params: t.Object({ id: Id, },),
       response: {
-        200: SuccessResponse,
+        204: t.Void(),
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Abandon quest",

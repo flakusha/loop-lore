@@ -8,11 +8,9 @@
 // POST /api/export
 // Returns a ZIP archive with all requested data.
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import JSZip from "jszip";
-import type { Kysely, } from "kysely";
 import { loadConfig, } from "../config/load";
-import type { DB, } from "../db/schema";
 import { resolveUserIdFromRequest, } from "../middleware/auth";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import {
@@ -25,10 +23,7 @@ import {
   finalizeExportZip,
 } from "./export-shared";
 import { HttpStatus, jsonError, } from "./http-utils";
-
-interface HandlerOpts {
-  database: Kysely<DB>;
-}
+import { type HandlerOpts, requestAuth, } from "./http-utils/handler-context";
 
 /**
  * @param root0
@@ -37,7 +32,7 @@ interface HandlerOpts {
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
  */
 export function exportRoutes({ database, }: HandlerOpts, prefix = "/api",): Elysia {
-  return new Elysia({ name: "export", },).post(`${prefix}/export`, async (ctx: any,) => {
+  return new Elysia({ name: "export", },).post(`${prefix}/export`, async (ctx,) => {
     const fullConfig = loadConfig();
     const { auth: authConfig, } = fullConfig;
     // Prefer the identity already resolved by the global auth derive
@@ -46,26 +41,29 @@ export function exportRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
     // only a fallback for direct test mounts, and it must use the
     // CONFIGURED demo username - the hardcoded "solo" resolved a phantom
     // user and exported an empty archive.
-    const userId = ctx.userId ??
+    const auth = requestAuth(ctx,);
+    const userId = auth.userId ??
       await resolveUserIdFromRequest(ctx.request, database, authConfig.demoUsername, authConfig,);
 
     if (!userId) {
       return jsonError({
-        message: ctx.t?.("errors.unauthorized",) ?? "Unauthorized",
+        message: auth.t?.("errors.unauthorized",) ?? "Unauthorized",
         status: HttpStatus.Unauthorized,
       },);
     }
 
-    let body: Record<string, unknown> = {};
-    try {
-      body = (await ctx.request.json()) as Record<string, unknown>;
-    } catch {
-      // Empty body is fine
-    }
+    // TypeBox validates the shape at the boundary: a wrong-typed `include`
+    // can no longer throw inside the handler, and `chat_ids` is a typed
+    // string array before it reaches Kysely's `in` filter (RA-07).
+    const body = (ctx.body ?? {}) as {
+      include?: string[];
+      format?: string;
+      chat_ids?: string[];
+    };
 
-    const include = (body.include as string[]) ?? ["characters", "chats",];
-    const format = (body.format as string) ?? "json";
-    const chatIds = body.chat_ids as string[] | undefined;
+    const include = body.include ?? ["characters", "chats",];
+    const format = body.format ?? "json";
+    const chatIds = body.chat_ids;
 
     const zip = new JSZip();
     const counts: Record<string, number> = {};
@@ -83,6 +81,7 @@ export function exportRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
       // loaded config so per-message transforms match the user-visible
       // pipeline at export time.
       config: fullConfig,
+      requestId: "requestId" in ctx && typeof ctx.requestId === "string" ? ctx.requestId : undefined,
     };
 
     // Export characters
@@ -136,6 +135,11 @@ export function exportRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
       },
     },);
   }, {
+    body: t.Object({
+      include: t.Optional(t.Array(t.String({ maxLength: 32, },),),),
+      format: t.Optional(t.String({ maxLength: 16, },),),
+      chat_ids: t.Optional(t.Array(t.String({ maxLength: 128, },),),),
+    },),
     response: {
       200: SuccessResponse,
       401: ErrorResponse,

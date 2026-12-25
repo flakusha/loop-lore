@@ -12,7 +12,7 @@
 - Pagination `?page=1&pageSize=50` (max 200).
 - Auth: `ll_token` HttpOnly session cookie (no user Bearer tokens; Bearer `Authorization` appears only on federation peer-workload routes); middleware populates `RequestContext { userId, userRole, sessionId }`. Asset downloads use HMAC signed URLs (`src/assets/signed-url.ts`).
 - Validation via Elysia TypeBox (`t`) schemas in `src/validation/schemas/` per route group; 422 with field details (a `src/schemas/` Zod layer does not exist).
-- Route groups live in `src/routes/` (100+ files) composed into versioned surfaces in `src/routes/v1/` (`baseSurface`, `chatsSurface`, `actorsSurface`, `adminSurface`, …) and mounted in `src/elysia-app.ts`; generic CRUD factory `src/routes/entity-routes.ts`.
+- Route groups live in `src/routes/` (100+ files) composed into versioned surfaces in `src/routes/v1/` (`baseSurface`, `chatsSurface`, `actorsSurface`, `adminSurface`, …) and mounted in `src/elysia-app.ts`; generic CRUD factory `src/routes/entity-routes/`.
 
 ### Route map (essence; full tables remain in the epic)
 
@@ -21,7 +21,7 @@
 - Auth: `/api/v1/auth/{login,register,logout,me}`, `/api/v1/demo-login` — web-first, form-encoded, set `ll_token` + `HX-Redirect`; registration gated on `auth.registrationOpen`.
 - Sessions: `/api/v1/sessions` (list), `/api/v1/sessions/:id` (get/delete), `/api/v1/sessions/:id/switch` — force-logout and session switching (admin or self).
 - Users, chats (+ participants, activity, location), messages (immutable content; variants/swipes, visibility, status), actors (+ ST v2 card, import, memories), worlds (+ locations, `initialize-states`), assets (+ links, shares, signed URLs) — full request/response tables: see `.plan/epics/epic-api-routes.md`.
-- Search: `/api/v1/search` — one query fanned out over chats + messages + assets, each surface keeping its own permission gate (`docs/spec/omni-search.md`).
+- Search: `/api/v1/search` — one query fanned out over chats + messages + assets + characters, each surface keeping its own permission gate (`docs/spec/omni-search.md`).
 - View routes (static, not API): `/`, `/chat`, `/settings`, `/gallery` from `dist/public/`; dynamic htmx partials under `/dynamic/*` and `/views/*`.
 
 ## Not implemented / aspirational

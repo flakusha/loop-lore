@@ -14,21 +14,27 @@
  */
 
 import { Elysia, t, } from "elysia";
-import type { Db, } from "../db";
 import { getLogger, } from "../logger";
 import type { Logger, } from "../logger/types";
 import { can, } from "../users/permissions";
 import { notFound, } from "../validation/middleware";
 import { ErrorResponse, } from "../validation/schemas";
-import { HttpStatus, jsonError, jsonNoContent, jsonResponse, parsePagination, requireUserId, } from "./http-utils";
+import {
+  HttpStatus,
+  internalError,
+  jsonError,
+  jsonNoContent,
+  jsonResponse,
+  parsePagination,
+  requireUserId,
+} from "./http-utils";
+import { type HandlerOpts, requestAuth, } from "./http-utils/handler-context";
 
 function log(): Logger {
   return getLogger().child({ module: "sessions", },);
 }
 
-interface HandleOpts {
-  database: Db;
-}
+type HandleOpts = HandlerOpts;
 
 /**
  * Safe session response — strips secret_hash, shows current flag
@@ -86,8 +92,7 @@ export function sessionsRoutes(opts: HandleOpts, prefix = "/api",): Elysia {
       .get(`${prefix}/sessions`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
-        const userRole = (ctx as any).userRole as string | null;
-        const sessionId = (ctx as any).sessionId as string | null;
+        const { userRole, sessionId, } = requestAuth(ctx,);
 
         const { page, pageSize, } = parsePagination(new URL(ctx.request.url,).searchParams,);
         const isAdmin = can(userRole, "admin.users",);
@@ -105,17 +110,21 @@ export function sessionsRoutes(opts: HandleOpts, prefix = "/api",): Elysia {
             .select(database.fn.count("id",).as("count",),)
             .where("user_id", "=", userId,);
 
-        const [rowsRes, countRes,] = await Promise.allSettled([
-          filteredQuery
+        let rows: Awaited<ReturnType<typeof filteredQuery.execute>>;
+        let countResult: { count?: number | string | bigint } | undefined;
+        try {
+          rows = await filteredQuery
             .orderBy("created_at", "desc",)
             .limit(pageSize,)
             .offset((page - 1) * pageSize,)
-            .execute(),
-          countQuery.executeTakeFirst(),
-        ],);
+            .execute();
 
-        const rows = rowsRes.status === "fulfilled" ? rowsRes.value : [];
-        const countResult = countRes.status === "fulfilled" ? countRes.value : undefined;
+          countResult = await countQuery.executeTakeFirst();
+        } catch (error) {
+          // A failed query is a server error, not an empty page: swallow it here
+          // and answer 500 so callers can tell "no sessions" from "query broke".
+          return internalError(log(), "Failed to list sessions", error,);
+        }
 
         const total = Number(countResult?.count ?? 0,);
         const sessions = Array.from(rows, (s,) => sanitizeSession(s, sessionId,),);
@@ -155,9 +164,9 @@ export function sessionsRoutes(opts: HandleOpts, prefix = "/api",): Elysia {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = (ctx as any).userRole as string | null;
-          const currentSessionId = (ctx as any).sessionId as string | null;
-          const targetId = (ctx as any).params.id as string;
+          const auth = requestAuth(ctx,);
+          const currentSessionId = auth.sessionId;
+          const targetId = ctx.params.id;
 
           const session = await database
             .selectFrom("sessions",)
@@ -167,7 +176,7 @@ export function sessionsRoutes(opts: HandleOpts, prefix = "/api",): Elysia {
 
           if (!session) { return notFound("Session not found",); }
 
-          if (!can(userRole, "admin.users",) && session.user_id !== userId) {
+          if (!can(auth.userRole, "admin.users",) && session.user_id !== userId) {
             return notFound("Session not found",);
           }
 
@@ -201,9 +210,9 @@ export function sessionsRoutes(opts: HandleOpts, prefix = "/api",): Elysia {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = (ctx as any).userRole as string | null;
-          const currentSessionId = (ctx as any).sessionId as string | null;
-          const targetId = (ctx as any).params.id as string;
+          const auth = requestAuth(ctx,);
+          const currentSessionId = auth.sessionId;
+          const targetId = ctx.params.id;
 
           const session = await database
             .selectFrom("sessions",)
@@ -213,13 +222,13 @@ export function sessionsRoutes(opts: HandleOpts, prefix = "/api",): Elysia {
 
           if (!session) { return notFound("Session not found",); }
 
-          if (!can(userRole, "admin.users",) && session.user_id !== userId) {
+          if (!can(auth.userRole, "admin.users",) && session.user_id !== userId) {
             return notFound("Session not found",);
           }
 
           if (targetId === currentSessionId) {
             return jsonError({
-              message: (ctx as any).t?.("sessions.cannotDeleteCurrent",) ??
+              message: auth.t?.("sessions.cannotDeleteCurrent",) ??
                 "Cannot delete current session. Use /api/auth/logout instead.",
               status: HttpStatus.BadRequest,
             },);

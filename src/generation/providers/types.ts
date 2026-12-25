@@ -6,8 +6,10 @@
 // Every LLM provider implements LLMProvider. Register via registry.
 // See .plan/epics/epic-provider-plugin-ecosystem.md for architecture.
 
+import type { PricingPer1M, } from "../../../packages/core/src/config/schema";
 import type { AuxTaskName, } from "../../aux-pipeline/types";
 import type { GenerationMessage, } from "../gen-types-options";
+import type { TokenUsage, } from "../gen-types-results";
 import type { HarnessCallContext, } from "./harness-context";
 
 // ── Capabilities ──────────────────────────────────────────
@@ -40,12 +42,29 @@ export interface ProviderCapabilities {
   thinking: boolean;
   /** USD per 1k tokens. Absent = unknown; the router ranks unknown last. */
   costPer1kTokens?: number;
+  /** Instance-level $/1M components; absent = unknown. The router derives the legacy scalar from these when costPer1kTokens is absent. */
+  pricingPer1M?: PricingPer1M;
   /** Mean latency in ms. Absent = unknown; the router ranks unknown last. */
   avgLatencyMs?: number;
   /** Total context window in tokens. Absent = unknown. */
   contextWindow?: number;
   /** Max tokens the model can emit. Absent = unknown. */
   maxOutputTokens?: number;
+}
+
+/**
+ * One ordered failover candidate: a registered provider instance plus,
+ * for per-model candidates (buildFailoverList expansion), the concrete
+ * model this attempt must dispatch. Absent `model` = dispatch the
+ * request model verbatim (the instance-default entry; aux role
+ * candidates and pinned lists rely on this).
+ */
+export interface FailoverEntry {
+  /** Provider instance name (registry key). */
+  name: string;
+  provider: LLMProvider;
+  /** Concrete model for this attempt; absent = request model. */
+  model?: string;
 }
 
 // ── Request / Response ────────────────────────────────────
@@ -83,6 +102,13 @@ export interface GenerateRequest {
   apiKey?: string;
   /** Per-attempt BYO key lookup; absent = `apiKey` is shared by every attempt */
   resolveApiKey?: UserApiKeyResolver;
+  /**
+   * Owner of a BYO apiKey, for shared-ledger pool attribution: with a
+   * resolved per-attempt apiKey present, usage debits this user pool
+   * instead of the instance pool. Set by the BYO seams (resolveProvider
+   * callers, aux runner); absent = instance pool.
+   */
+  ledgerUserId?: string;
   /** Tool definitions for function calling */
   tools?: ToolDef[];
   /** Generation parameters */
@@ -106,6 +132,12 @@ export interface GenerateRequest {
     dynatempRange?: number;
     dynatempExponent?: number;
     reasoningBudget?: number;
+    /** llama.cpp thinking-level knob (per-request `reasoning_effort`) */
+    reasoningEffort?: string;
+    /** llama-server chat-template kwargs passthrough (`chat_template_kwargs`) */
+    chatTemplateKwargs?: Record<string, unknown>;
+    /** llama-server thinking-tag extraction (`reasoning_format`, e.g. `deepseek`) */
+    reasoningFormat?: string;
     /** Reuse cached prompt prefix (llama-server `cache_prompt`) */
     cachePrompt?: boolean;
     /** GBNF grammar for constrained generation (llama-server `grammar`) */
@@ -139,11 +171,7 @@ export interface GenerateResponse {
   thinking?: string;
   toolCalls?: ToolCall[];
   finishReason: "stop" | "length" | "error" | "cancelled";
-  usage: {
-    promptTokens: number;
-    completionTokens: number;
-    totalTokens: number;
-  };
+  usage: TokenUsage;
 }
 
 /** */
@@ -152,7 +180,7 @@ export interface ChunkEvent {
   content?: string;
   toolCall?: ToolCall;
   finishReason?: string;
-  usage?: { promptTokens: number; completionTokens: number; totalTokens: number };
+  usage?: TokenUsage;
 }
 
 /** Stream handler called per chunk */
@@ -239,10 +267,14 @@ export interface ModelInfo {
   thinking?: boolean;
   /** Modalities supported (e.g. "text", "image", "audio") */
   modalities?: string[];
+  /** Input/output content kinds reported by honkbox-style model entries */
+  modality?: { input?: string[]; output?: string[] };
   /** Whether tool/function calling is supported */
   toolCalling?: boolean;
   /** Parameter size if reported or parseable from id (e.g. "8B", "70B") */
   paramSize?: string;
+  /** $/1M components derived from a catalog pricing object, when reported */
+  pricePer1M?: PricingPer1M;
   /** Raw provider-reported object (passthrough, advisory) */
   raw?: Record<string, unknown>;
 }

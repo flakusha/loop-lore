@@ -7,46 +7,14 @@
  * Used by both the production ServerExternalManager and the e2e test helper.
  */
 
-import { platform, } from "node:process";
 import { safeFetch, } from "../utils";
 
-// ── Binary discovery ──────────────────────────────────────
-
-const WINDOWS_EXE_SUFFIX = ".exe";
-
-export const BINARY_CANDIDATES = {
-  "llama-cpp": ["llama-server", "llama-server-vk",],
-  "llama-swap": ["llama-swap",],
-  "sd-cpp": ["sd-server",],
-} as const;
-
-/**
- * @param name
- */
-function getBinaryNameWithSuffix(name: string,): string[] {
-  const names = [name,];
-  if (platform === "win32") {
-    names.push(`${name}${WINDOWS_EXE_SUFFIX}`,);
-  }
-
-  return names;
-}
-
-/**
- * @param type
- * @returns {string | null}
- */
-export function findBinary(type: keyof typeof BINARY_CANDIDATES,): string | null {
-  const candidates = BINARY_CANDIDATES[type];
-  for (const name of candidates) {
-    for (const actualName of getBinaryNameWithSuffix(name,)) {
-      const result = Bun.which(actualName,);
-      if (result) { return result; }
-    }
-  }
-
-  return null;
-}
+export {
+  BINARY_CANDIDATES,
+  binaryResolutionHint,
+  findBinary,
+  type FindBinaryOptions,
+} from "./external-server-binary";
 
 // ── Port verification ─────────────────────────────────────
 

@@ -18,12 +18,13 @@
  */
 import { Elysia, t, } from "elysia";
 import { isChatOwner, } from "../../chat/service";
-import type { Config, } from "../../config/schema";
-import type { Db, } from "../../db";
 import { TurnStrategy, } from "../../db/enums";
 import { TurnStatus, } from "../../db/enums-story/turns";
+import { isGenerationHeld, } from "../../generation/global-hold";
 import { safeJsonStringify, } from "../../utils";
-import { forbiddenResponse, HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { ErrorResponse, } from "../../validation/schemas";
+import { forbiddenResponse, HttpStatus, jsonError, jsonResponse, withUserAuth, } from "../http-utils";
+import type { ConfigHandlerOpts, } from "../http-utils/handler-context";
 import { createGm, latestOpenTurn, loadChat, notFound, parseGmConfig, } from "./helpers";
 
 /** Body accepted by POST /story/step. */
@@ -37,6 +38,30 @@ const ConfigureBody = t.Object({
   qualityThresholds: t.Optional(t.Record(t.String(), t.Number(),),),
 },);
 
+const StateResponse = t.Object({
+  chatId: t.String(),
+  currentTurn: t.Integer(),
+  isPaused: t.Boolean(),
+  isComplete: t.Boolean(),
+},);
+
+const PausedResponse = t.Object({ ok: t.Literal(true,), isPaused: t.Boolean(), },);
+const StepResponse = t.Object({
+  turnId: t.String(),
+  actorId: t.Union([t.String(), t.Null(),],),
+  decision: t.Union([t.Record(t.String(), t.Any(),), t.Null(),],),
+  response: t.Union([t.String(), t.Null(),],),
+},);
+
+const OkResponse = t.Object({ ok: t.Literal(true,), },);
+const EscalateResponse = t.Object({
+  ok: t.Literal(true,),
+  turnId: t.String(),
+  status: t.Literal(TurnStatus.Escalated,),
+},);
+
+const AuthErrors = { 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, };
+
 /**
  * @param opts
  * @param opts.database
@@ -45,7 +70,7 @@ const ConfigureBody = t.Object({
  * @returns the story-orchestration Elysia plugin
  */
 export function storyOrchestrationRoutes(
-  opts: { database: Db; config: Config },
+  opts: ConfigHandlerOpts,
   prefix = "/api/v1",
 ): Elysia {
   const db = opts.database;
@@ -53,165 +78,183 @@ export function storyOrchestrationRoutes(
   return new Elysia({ name: "story-orchestration", },)
     .get(
       `${prefix}/chats/:id/story/state`,
-      async (ctx: any,) => {
-        const userId = requireUserId(ctx,);
-        if (typeof userId !== "string") { return userId; }
-        const { params, } = ctx;
-        const chat = await loadChat(db, params.id,);
-        if (!chat) { return notFound(); }
-        if (!(await isChatOwner(db, params.id, userId,))) { return forbiddenResponse("Not allowed",); }
-        const gm = createGm(db, opts.config, params.id, chat.gm_config, userId,);
-        await gm.initialize();
-        return jsonResponse({
-          chatId: params.id,
-          currentTurn: gm.currentTurn,
-          isPaused: gm.isPaused,
-          isComplete: gm.isComplete,
-        },);
+      (ctx,) =>
+        withUserAuth(ctx, async (userId,) => {
+          const { params, } = ctx;
+          const chat = await loadChat(db, params.id,);
+          if (!chat) { return notFound(); }
+          if (!(await isChatOwner(db, params.id, userId,))) { return forbiddenResponse("Not allowed",); }
+          const gm = createGm(db, opts.config, params.id, chat.gm_config, userId,);
+          await gm.initialize();
+          return jsonResponse({
+            chatId: params.id,
+            currentTurn: gm.currentTurn,
+            isPaused: gm.isPaused,
+            isComplete: gm.isComplete,
+          },);
+        },),
+      {
+        response: { 200: StateResponse, ...AuthErrors, },
       },
     )
     .post(
       `${prefix}/chats/:id/story/pause`,
-      async (ctx: any,) => {
-        const userId = requireUserId(ctx,);
-        if (typeof userId !== "string") { return userId; }
-        const { params, } = ctx;
-        const chat = await loadChat(db, params.id,);
-        if (!chat) { return notFound(); }
-        if (!(await isChatOwner(db, params.id, userId,))) { return forbiddenResponse("Not allowed",); }
-        const gm = createGm(db, opts.config, params.id, chat.gm_config, userId,);
-        await gm.initialize();
-        await gm.pause();
-        return jsonResponse({ ok: true, isPaused: true, },);
+      (ctx,) =>
+        withUserAuth(ctx, async (userId,) => {
+          const { params, } = ctx;
+          const chat = await loadChat(db, params.id,);
+          if (!chat) { return notFound(); }
+          if (!(await isChatOwner(db, params.id, userId,))) { return forbiddenResponse("Not allowed",); }
+          const gm = createGm(db, opts.config, params.id, chat.gm_config, userId,);
+          await gm.initialize();
+          await gm.pause();
+          return jsonResponse({ ok: true, isPaused: true, },);
+        },),
+      {
+        response: { 200: PausedResponse, ...AuthErrors, },
       },
     )
     .post(
       `${prefix}/chats/:id/story/resume`,
-      async (ctx: any,) => {
-        const userId = requireUserId(ctx,);
-        if (typeof userId !== "string") { return userId; }
-        const { params, } = ctx;
-        const chat = await loadChat(db, params.id,);
-        if (!chat) { return notFound(); }
-        if (!(await isChatOwner(db, params.id, userId,))) { return forbiddenResponse("Not allowed",); }
-        const gm = createGm(db, opts.config, params.id, chat.gm_config, userId,);
-        await gm.initialize();
-        await gm.resume();
-        return jsonResponse({ ok: true, isPaused: false, },);
+      (ctx,) =>
+        withUserAuth(ctx, async (userId,) => {
+          const { params, } = ctx;
+          const chat = await loadChat(db, params.id,);
+          if (!chat) { return notFound(); }
+          if (!(await isChatOwner(db, params.id, userId,))) { return forbiddenResponse("Not allowed",); }
+          const gm = createGm(db, opts.config, params.id, chat.gm_config, userId,);
+          await gm.initialize();
+          await gm.resume();
+          return jsonResponse({ ok: true, isPaused: false, },);
+        },),
+      {
+        response: { 200: PausedResponse, ...AuthErrors, },
       },
     )
     .post(
       `${prefix}/chats/:id/story/step`,
-      async (ctx: any,) => {
-        const userId = requireUserId(ctx,);
-        if (typeof userId !== "string") { return userId; }
-        const { params, body, } = ctx;
-        const chat = await loadChat(db, params.id,);
-        if (!chat) { return notFound(); }
-        if (!(await isChatOwner(db, params.id, userId,))) { return forbiddenResponse("Not allowed",); }
+      (ctx,) =>
+        withUserAuth(ctx, async (userId,) => {
+          const { params, body, } = ctx;
+          const chat = await loadChat(db, params.id,);
+          if (!chat) { return notFound(); }
+          if (!(await isChatOwner(db, params.id, userId,))) { return forbiddenResponse("Not allowed",); }
 
-        if (body.forceActorId) {
-          const participant = await db.selectFrom("chat_participants",)
-            .select("actor_id",)
-            .where("chat_id", "=", params.id,)
-            .where("actor_id", "=", body.forceActorId,)
-            .executeTakeFirst();
-
-          if (!participant) {
-            return forbiddenResponse("Actor is not a participant in this chat",);
+          if (await isGenerationHeld(db,)) {
+            return jsonError({ message: "Generation is paused by the operator - try again later", status: 409, },);
           }
-        }
 
-        const gm = createGm(db, opts.config, params.id, chat.gm_config, userId,);
-        await gm.initialize();
-        const result = await gm.executeTurn(body.forceActorId,);
-        return jsonResponse({
-          turnId: result.turnId,
-          actorId: result.actorId ?? null,
-          decision: result.gmDecision,
-          response: result.response ?? null,
-        },);
+          if (body.forceActorId) {
+            const participant = await db.selectFrom("chat_participants",)
+              .select("actor_id",)
+              .where("chat_id", "=", params.id,)
+              .where("actor_id", "=", body.forceActorId,)
+              .executeTakeFirst();
+
+            if (!participant) {
+              return forbiddenResponse("Actor is not a participant in this chat",);
+            }
+          }
+
+          const gm = createGm(db, opts.config, params.id, chat.gm_config, userId,);
+          await gm.initialize();
+          const result = await gm.executeTurn(body.forceActorId,);
+          return jsonResponse({
+            turnId: result.turnId,
+            actorId: result.actorId ?? null,
+            decision: result.gmDecision,
+            response: result.response ?? null,
+          },);
+        },),
+      {
+        body: StepBody,
+        response: { 200: StepResponse, ...AuthErrors, 409: ErrorResponse, 422: ErrorResponse, },
       },
-      { body: StepBody, },
     )
     .post(
       `${prefix}/chats/:id/story/configure`,
-      async (ctx: any,) => {
-        const userId = requireUserId(ctx,);
-        if (typeof userId !== "string") { return userId; }
-        const { params, body, } = ctx;
-        const chat = await loadChat(db, params.id,);
-        if (!chat) { return notFound(); }
-        if (!(await isChatOwner(db, params.id, userId,))) { return forbiddenResponse("Not allowed",); }
-        const merged = parseGmConfig(chat.gm_config,);
-        if (body.qualityThresholds) {
-          merged.qualityThresholds = { ...merged.qualityThresholds, ...body.qualityThresholds, };
-        }
+      (ctx,) =>
+        withUserAuth(ctx, async (userId,) => {
+          const { params, body, } = ctx;
+          const chat = await loadChat(db, params.id,);
+          if (!chat) { return notFound(); }
+          if (!(await isChatOwner(db, params.id, userId,))) { return forbiddenResponse("Not allowed",); }
+          const merged = parseGmConfig(chat.gm_config,);
+          if (body.qualityThresholds) {
+            merged.qualityThresholds = { ...merged.qualityThresholds, ...body.qualityThresholds, };
+          }
 
-        const serialized = safeJsonStringify(merged,);
-        if (!serialized.ok) {
-          return jsonError({ message: "gm_config serialization failed", status: HttpStatus.InternalServerError, },);
-        }
+          const serialized = safeJsonStringify(merged,);
+          if (!serialized.ok) {
+            return jsonError({ message: "gm_config serialization failed", status: HttpStatus.InternalServerError, },);
+          }
 
-        await db
-          .updateTable("chats",)
-          .set({
-            turn_strategy: body.turnStrategy ?? null,
-            max_turns: body.maxTurns ?? null,
-            gm_config: serialized.value,
-            updated_at: new Date().toISOString(),
-          },)
-          .where("id", "=", params.id,)
-          .execute();
+          await db
+            .updateTable("chats",)
+            .set({
+              turn_strategy: body.turnStrategy ?? null,
+              max_turns: body.maxTurns ?? null,
+              gm_config: serialized.value,
+              updated_at: new Date().toISOString(),
+            },)
+            .where("id", "=", params.id,)
+            .execute();
 
-        return jsonResponse({ ok: true, },);
+          return jsonResponse({ ok: true, },);
+        },),
+      {
+        body: ConfigureBody,
+        response: { 200: OkResponse, ...AuthErrors, 422: ErrorResponse, 500: ErrorResponse, },
       },
-      { body: ConfigureBody, },
     )
     .post(
       `${prefix}/chats/:id/story/narration`,
-      async (ctx: any,) => {
-        const userId = requireUserId(ctx,);
-        if (typeof userId !== "string") { return userId; }
-        const { params, body, } = ctx;
-        const chat = await loadChat(db, params.id,);
-        if (!chat) { return notFound(); }
-        if (!(await isChatOwner(db, params.id, userId,))) { return forbiddenResponse("Not allowed",); }
-        if (!chat.world_id) {
-          return jsonError({
-            message: "Chat has no world — narration requires a world context",
-            status: HttpStatus.BadRequest,
-          },);
-        }
+      (ctx,) =>
+        withUserAuth(ctx, async (userId,) => {
+          const { params, body, } = ctx;
+          const chat = await loadChat(db, params.id,);
+          if (!chat) { return notFound(); }
+          if (!(await isChatOwner(db, params.id, userId,))) { return forbiddenResponse("Not allowed",); }
+          if (!chat.world_id) {
+            return jsonError({
+              message: "Chat has no world — narration requires a world context",
+              status: HttpStatus.BadRequest,
+            },);
+          }
 
-        const gm = createGm(db, opts.config, params.id, chat.gm_config, userId,);
-        await gm.initialize();
-        await gm.injectNarration(chat.world_id, body.text,);
-        return jsonResponse({ ok: true, },);
+          const gm = createGm(db, opts.config, params.id, chat.gm_config, userId,);
+          await gm.initialize();
+          await gm.injectNarration(chat.world_id, body.text,);
+          return jsonResponse({ ok: true, },);
+        },),
+      {
+        body: NarrationBody,
+        response: { 200: OkResponse, 400: ErrorResponse, ...AuthErrors, 422: ErrorResponse, },
       },
-      { body: NarrationBody, },
     )
     .post(
       `${prefix}/chats/:id/gm/escalate`,
-      async (ctx: any,) => {
-        const userId = requireUserId(ctx,);
-        if (typeof userId !== "string") { return userId; }
-        const { params, } = ctx;
-        const chat = await loadChat(db, params.id,);
-        if (!chat) { return notFound(); }
-        if (!(await isChatOwner(db, params.id, userId,))) { return forbiddenResponse("Not allowed",); }
-        const turn = await latestOpenTurn(db, params.id,);
-        if (!turn) {
-          return jsonError({ message: "No open story turn to escalate", status: HttpStatus.NotFound, },);
-        }
+      (ctx,) =>
+        withUserAuth(ctx, async (userId,) => {
+          const { params, } = ctx;
+          const chat = await loadChat(db, params.id,);
+          if (!chat) { return notFound(); }
+          if (!(await isChatOwner(db, params.id, userId,))) { return forbiddenResponse("Not allowed",); }
+          const turn = await latestOpenTurn(db, params.id,);
+          if (!turn) {
+            return jsonError({ message: "No open story turn to escalate", status: HttpStatus.NotFound, },);
+          }
 
-        await db
-          .updateTable("story_turns",)
-          .set({ status: TurnStatus.Escalated, updated_at: new Date().toISOString(), },)
-          .where("id", "=", turn.id,)
-          .execute();
+          await db
+            .updateTable("story_turns",)
+            .set({ status: TurnStatus.Escalated, updated_at: new Date().toISOString(), },)
+            .where("id", "=", turn.id,)
+            .execute();
 
-        return jsonResponse({ ok: true, turnId: turn.id, status: TurnStatus.Escalated, },);
+          return jsonResponse({ ok: true, turnId: turn.id, status: TurnStatus.Escalated, },);
+        },),
+      {
+        response: { 200: EscalateResponse, ...AuthErrors, },
       },
     );
 }

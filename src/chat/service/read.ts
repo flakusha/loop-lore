@@ -4,16 +4,46 @@
 /**
  * Message read operations: access check, listing, variants.
  */
-import type { Kysely, } from "kysely";
-import { ChatVisibility, } from "../../db/enums";
+import { type Kysely, sql, } from "kysely";
+import { ChatVisibility, MessageVisibility, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { can, } from "../../users/permissions";
-import { walkMessagePath, } from "./branch-helpers";
+import { getModerationBlock, } from "./access";
+import { messagePathChain, } from "./branch-helpers";
 import { isChatOwner, } from "./owners-core";
 import type {
   ListMessagesParams,
   ServiceError,
 } from "./types";
+
+/**
+ * Ban/block denial for a participant, or null when reading is allowed.
+ * Shared by the author shortcut and the public-chat branch so neither can
+ * bypass moderation.
+ * @param database
+ * @param chatId
+ * @param userId
+ * @returns The denial, or null.
+ */
+async function moderationDenial(
+  database: Kysely<DB>,
+  chatId: string,
+  userId: string,
+): Promise<ServiceError | null> {
+  const participant = await database
+    .selectFrom("chat_participants",)
+    .select("actor_id",)
+    .where("chat_id", "=", chatId,)
+    .where("actor_id", "=", userId,)
+    .executeTakeFirst();
+
+  if (!participant) { return null; }
+
+  const block = await getModerationBlock(database, chatId, userId,);
+  if (block === "ban") { return { code: "forbidden", message: "User is banned", }; }
+  if (block === "block") { return { code: "forbidden", message: "User is blocked", }; }
+  return null;
+}
 
 /**
  * Check if a user can access a specific message.
@@ -49,25 +79,53 @@ export async function getMessageWithAccess(
     return { code: "not_found", message: "Message not found", };
   }
 
-  if (
-    can(userRole, "admin.chat",) ||
-    (userId !== null && await isChatOwner(database, message.chat_id, userId,)) ||
-    (userId !== null && message.actor_id === userId)
-  ) {
+  if (can(userRole, "admin.chat",) || (userId !== null && await isChatOwner(database, message.chat_id, userId,))) {
     return message;
   }
 
+  if (userId !== null) {
+    // A ban/block applies to the author too: being the sender is not a
+    // moderation bypass. The author shortcut then only covers visible rows.
+    const denial = await moderationDenial(database, message.chat_id, userId,);
+    if (denial) { return denial; }
+    // Hidden rows are not readable by their author either (CH-10): the author
+    // shortcut covers visible rows only; privileged branches above (admin,
+    // chat owner) keep moderation access.
+    if (message.actor_id === userId && message.visibility === MessageVisibility.Visible) {
+      return message;
+    }
+  }
+
   // Public-chat branch mirrors checkChatAccess: guests (null userId, guest
-  // role via `chat.join`) and authed strangers may read single messages.
+  // role via `chat.join`) and authed strangers may read single messages —
+  // but only VISIBLE ones. Moderator-hidden rows are private to the
+  // privileged branches above (BUG-moderator-hidden-message).
   if (
     chat.visibility === ChatVisibility.Public &&
-    (userId !== null || can(userRole, "chat.join",))
+    (userId !== null || can(userRole, "chat.join",)) &&
+    message.visibility === MessageVisibility.Visible
   ) {
+    // Banned/blocked participants must not get public-branch access.
+    if (userId !== null) {
+      const denial = await moderationDenial(database, message.chat_id, userId,);
+      if (denial) { return denial; }
+    }
+
     return message;
   }
 
   return { code: "not_found", message: "Message not found", };
 }
+
+/**
+ * Page-depth bound for the OFFSET listing paths. The HTTP contract is
+ * `?page=&pageSize=` (jsonPaginated total), so keyset cursors cannot replace
+ * OFFSET without breaking clients; deep pages past this offset return the
+ * (counted) empty page instead of scanning/discarding unbounded rows.
+ * ponytail: 100k rows of index walk is the accepted ceiling — revisit only
+ * if a chat legitimately grows past it and the contract gains a cursor.
+ */
+export const MAX_MESSAGE_LIST_OFFSET = 100_000;
 
 /**
  * List messages in a chat with pagination and variant info.
@@ -79,8 +137,11 @@ export async function listMessages(
   database: Kysely<DB>,
   params: ListMessagesParams,
 ): Promise<{ data: Record<string, unknown>[]; total: number }> {
-  const page = params.page ?? 1;
-  const pageSize = params.pageSize ?? 20;
+  const page = Number.isFinite(params.page,) ? Math.max(1, Math.floor(params.page ?? 1,),) : 1;
+  const pageSize = Number.isFinite(params.pageSize,)
+    ? Math.min(Math.max(1, Math.floor(params.pageSize ?? 20,),), 200,)
+    : 20;
+
   const offset = (page - 1) * pageSize;
 
   // BUG-324a2c9: with a conversation branch active (and no pinned parentId),
@@ -112,6 +173,10 @@ export async function listMessages(
 
   if (params.parentId !== undefined) {
     listQuery = listQuery.where("parent_id", "=", params.parentId,);
+  }
+
+  if (offset > MAX_MESSAGE_LIST_OFFSET) {
+    return { data: [], total, };
   }
 
   const messages = await listQuery
@@ -157,27 +222,49 @@ async function listActiveBranchPage(
 
   if (!branch) { return null; }
 
-  const pathIds = await walkMessagePath(database, chatId, branch.parent_message_id,);
-  if (pathIds.length === 0) { return { data: [], total: 0, }; }
-
-  // Visibility filter keeps the count contract (invisible rows are hidden).
-  const visible = await database
-    .selectFrom("messages",)
-    .selectAll()
-    .where("id", "in", pathIds,)
-    .where("chat_id", "=", chatId,)
-    .where("visibility", "=", "visible",)
-    .execute();
-
-  const byId = new Map(visible.map((row,) => [row.id, row,]),);
-  const ordered = pathIds
-    .map((id,) => byId.get(id,))
-    .filter((row,): row is (typeof visible)[number] => row !== undefined);
-
   const offset = (page - 1) * pageSize;
-  const messages = ordered.slice(offset, offset + pageSize,);
-  const enriched = await withVariantInfo(database, chatId, messages,);
-  return { data: enriched as unknown as Record<string, unknown>[], total: ordered.length, };
+  // One recursive walk serves page + total: COUNT(*) OVER () rides the page
+  // slice (window evaluates before LIMIT), so the chain is walked once per
+  // request instead of twice. Depth is unique along a single-parent chain,
+  // so ORDER BY depth DESC is a total root-to-tip order. The count-only
+  // fallback runs solely for empty/overflow/deep pages, where the window
+  // yields no row to carry the total (and no page rows are fetched at all).
+  const chain = messagePathChain(chatId, branch.parent_message_id, 1000,);
+
+  const countVisible = async (): Promise<number> => {
+    const countResult = await sql<{ total: number }>`
+      ${chain}
+      SELECT COUNT(*) AS total
+        FROM chain c JOIN messages m ON m.id = c.id
+       WHERE m.chat_id = ${chatId} AND m.visibility = 'visible'
+    `.execute(database,);
+
+    return Number(countResult.rows[0]?.total ?? 0,);
+  };
+
+  if (offset > MAX_MESSAGE_LIST_OFFSET) {
+    return { data: [], total: await countVisible(), };
+  }
+
+  const pageRows = await sql<DB["messages"] & { total: number }>`
+    ${chain}
+    SELECT m.*, COUNT(*) OVER () AS total
+      FROM chain c JOIN messages m ON m.id = c.id
+     WHERE m.chat_id = ${chatId} AND m.visibility = 'visible'
+     ORDER BY c.depth DESC
+     LIMIT ${pageSize} OFFSET ${offset}
+  `.execute(database,);
+
+  const rows = pageRows.rows.map((row,) => {
+    const copy: Record<string, unknown> = { ...row, };
+    const total = Number(copy.total ?? 0,);
+    delete copy.total;
+    return { row: copy, total, };
+  },);
+
+  const total = rows[0]?.total ?? await countVisible();
+  const enriched = await withVariantInfo(database, chatId, rows.map((r,) => r.row),);
+  return { data: enriched as unknown as Record<string, unknown>[], total, };
 }
 
 /**
@@ -191,40 +278,53 @@ async function withVariantInfo(
   chatId: string,
   messages: Record<string, unknown>[],
 ): Promise<Record<string, unknown>[]> {
-  // Compute variant counts/indexes
+  // Compute variant counts and the persisted selected index per parent.
   const parentIdSet = new Set<string>();
   for (const m of messages) { if (m.parent_id) { parentIdSet.add(m.parent_id as string,); } }
   const parentIds = [...parentIdSet,];
   const variantCounts = new Map<string, number>();
-  const variantIndexes = new Map<string, number>();
+  const selectedByParent = new Map<string, number>();
 
   if (parentIds.length > 0) {
-    const siblings = await database
+    // One GROUP BY over the page parents (parent-leading 065 index) instead
+    // of materialising every sibling row per parent just to count them:
+    // same counts, O(parents) rows returned however many swipes a parent has.
+    const siblingCounts = await database
       .selectFrom("messages",)
-      .select(["id", "parent_id", "swipe_index", "created_at",],)
+      .select(["parent_id", sql<number>`count(*)`.as("n",),],)
       .where("parent_id", "in", parentIds,)
       .where("chat_id", "=", chatId,)
       .where("visibility", "=", "visible",)
-      .orderBy("swipe_index", "asc",)
-      .orderBy("created_at", "asc",)
+      .groupBy("parent_id",)
       .execute();
 
-    const groups = new Map<string, { id: string; swipeIndex: number | null; createdAt: string }[]>();
-    for (const s of siblings) {
-      const pid = s.parent_id!;
-      if (!groups.has(pid,)) { groups.set(pid, [],); }
-      groups.get(pid,)!.push({ id: s.id, swipeIndex: s.swipe_index, createdAt: s.created_at, },);
+    for (const s of siblingCounts) {
+      variantCounts.set(s.parent_id!, Number(s.n,),);
     }
 
-    for (const [pid, items,] of groups) {
-      variantCounts.set(pid, items.length,);
-      for (const [idx, item,] of items.entries()) { variantIndexes.set(item.id, idx,); }
+    // Persisted selection (PATCH /messages/:id/variant, migration 061) lives
+    // on the parent row. NULL means legacy index 0. Clamp against the visible
+    // sibling set in this chat — the same set/order the GET variant selector
+    // addresses — so a hidden/deleted/out-of-range selection never leaks a
+    // sibling from another chat or a hidden row.
+    const parents = await database
+      .selectFrom("messages",)
+      .select(["id", "selected_swipe_index",],)
+      .where("id", "in", parentIds,)
+      .where("chat_id", "=", chatId,)
+      .execute();
+
+    for (const p of parents) {
+      const count = variantCounts.get(p.id,) ?? 0;
+      const raw = p.selected_swipe_index;
+      const idx = raw === null || !Number.isFinite(raw,) ? 0 : Math.max(0, Math.floor(raw,),);
+      selectedByParent.set(p.id, count > 0 ? Math.min(idx, count - 1,) : 0,);
     }
   }
 
   return Array.from(messages, (m,) => ({
     ...m,
-    variantIndex: m.parent_id ? (variantIndexes.get(m.id as string,) ?? 0) : undefined,
+    variantIndex: m.parent_id ? (selectedByParent.get(m.parent_id as string,) ?? 0) : undefined,
     totalVariants: m.parent_id ? (variantCounts.get(m.parent_id as string,) ?? 1) : undefined,
   }),);
 }

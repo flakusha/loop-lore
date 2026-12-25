@@ -6,16 +6,27 @@
  * request validation, and the success path (provider dispatch + asset
  * persistence).
  */
-import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
+import { loadConfig, } from "../config/load";
+import { StorageBudgetScope, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { insertActors, insertChatParticipants, insertChats, insertUsers, } from "../test-utils/insert-helpers";
+import {
+  insertActors,
+  insertChatParticipants,
+  insertChats,
+  insertInstanceStorageBudgets,
+  insertUsers,
+} from "../test-utils/insert-helpers";
 import { uid, } from "../utils";
 import { handleAudioGeneration, } from "./audio-prompt-route";
-import type { AudioProvider, } from "./audio/types";
+import type { AudioGenRequest, AudioProvider, } from "./audio/types";
 import { registerAudioProvider, unregisterAudioProvider, } from "./audio/types";
+
+/** Stored audio workflow the user picked; the real resolver must honour it. */
+const STORED_AUDIO_WORKFLOW = "stored-audio-workflow";
 
 /** Fake provider so the success path runs without a ComfyUI server. */
 const fakeProvider: AudioProvider = {
@@ -67,6 +78,26 @@ describe("handleAudioGeneration", () => {
     expect((await handleAudioGeneration({ prompt: "thunder", seconds: 9_999, }, db, ownerId,)).status,).toBe(400,);
   });
 
+  test("400s on non-numeric or non-finite numeric fields", async () => {
+    for (
+      const extra of [{ seconds: "30", }, { seconds: Number.NaN, }, { seed: "1", }, {
+        seed: Number.POSITIVE_INFINITY,
+      },]
+    ) {
+      const res = await handleAudioGeneration({ prompt: "thunder", ...extra, }, db, ownerId,);
+      expect(res.status,).toBe(400,);
+      const body = await res.json() as { error: string };
+      expect(body.error,).toContain("Invalid request field",);
+    }
+  });
+
+  test("400s on a non-object body", async () => {
+    for (const body of [null, undefined, 42, "thunder", [],] as unknown[]) {
+      const res = await handleAudioGeneration(body, db, ownerId,);
+      expect(res.status,).toBe(400,);
+    }
+  });
+
   test("403s when the caller has no access to the linked chat", async () => {
     const res = await handleAudioGeneration({ prompt: "thunder", chatId, }, db, strangerId,);
     expect(res.status,).toBe(403,);
@@ -107,5 +138,143 @@ describe("handleAudioGeneration", () => {
       .execute();
 
     expect(links.some((l,) => l.entity_type === "chat" && l.entity_id === chatId),).toBe(true,);
+  });
+
+  test("refuses a full audio budget before dispatching the provider", async () => {
+    let providerCalls = 0;
+    const counting: AudioProvider = {
+      id: "test:quota-counted",
+      async generate(request,) {
+        providerCalls += 1;
+        return { ok: true, buffer: Buffer.from(`fake-audio:${request.prompt}`,), mimeType: "audio/wav", };
+      },
+    };
+
+    registerAudioProvider(counting,);
+
+    try {
+      await insertInstanceStorageBudgets(db, {
+        asset_class: StorageBudgetScope.Audio,
+        hard_limit_bytes: 1,
+      },);
+
+      const res = await handleAudioGeneration(
+        { prompt: "rain on a window", seconds: 2, provider: counting.id, },
+        db,
+        ownerId,
+      );
+
+      expect([429, 507,],).toContain(res.status,);
+      expect(providerCalls,).toBe(0,);
+    } finally {
+      await db.deleteFrom("instance_storage_budgets",)
+        .where("asset_class", "=", StorageBudgetScope.Audio,)
+        .execute();
+
+      unregisterAudioProvider(counting.id,);
+    }
+  });
+
+  test("400s on a malformed voice block", async () => {
+    const badShape = await handleAudioGeneration(
+      { prompt: "hi", voice: "loud", } as never,
+      db,
+      ownerId,
+    );
+
+    expect(badShape.status,).toBe(400,);
+
+    const badField = await handleAudioGeneration(
+      { prompt: "hi", voice: { speaker: 7, }, } as never,
+      db,
+      ownerId,
+    );
+
+    expect(badField.status,).toBe(400,);
+  });
+
+  test("threads the voice block to the provider", async () => {
+    let seen: AudioGenRequest | undefined;
+    const recorder: AudioProvider = {
+      id: "test:voice-recorder",
+      async generate(request,) {
+        seen = request;
+        return { ok: true, buffer: Buffer.from("voice",), mimeType: "audio/wav", };
+      },
+    };
+
+    registerAudioProvider(recorder,);
+
+    try {
+      const res = await handleAudioGeneration(
+        { prompt: "hello", provider: recorder.id, voice: { speaker: "af-bella", emotion: "happy", }, },
+        db,
+        ownerId,
+      );
+
+      expect(res.status,).toBe(200,);
+      expect(seen?.voice?.speaker,).toBe("af-bella",);
+      expect(seen?.voice?.emotion,).toBe("happy",);
+    } finally {
+      unregisterAudioProvider(recorder.id,);
+    }
+  });
+
+  describe("workflow selection", () => {
+    const configuredWorkflow = "test-configured-audio-workflow";
+    let seen: Array<string | undefined> = [];
+    let selectedUserId = "";
+    const recordingProvider: AudioProvider = {
+      id: `comfyui:${configuredWorkflow}`,
+      async generate(request,) {
+        seen.push((request as AudioGenRequest & { workflow?: string }).workflow,);
+        return { ok: true, buffer: Buffer.from("recorded-audio",), mimeType: "audio/wav", };
+      },
+    };
+
+    const selectedWorkflow = STORED_AUDIO_WORKFLOW;
+
+    beforeAll(async () => {
+      selectedUserId = uid();
+      await insertUsers(db, `${selectedUserId}-user`, "Workflow User", {
+        id: selectedUserId,
+        settings: JSON.stringify({ workflowSelections: { "audio.generate": selectedWorkflow, }, },),
+      },);
+
+      registerAudioProvider(recordingProvider,);
+    },);
+
+    beforeEach(() => {
+      seen = [];
+    },);
+
+    afterAll(() => {
+      unregisterAudioProvider(recordingProvider.id,);
+    },);
+
+    test("an explicit body workflow wins over the stored selection", async () => {
+      const configBefore = JSON.stringify(loadConfig().generation.providers.audio,);
+      const res = await handleAudioGeneration(
+        { prompt: "rain", provider: recordingProvider.id, workflow: "body:audio-workflow", },
+        db,
+        selectedUserId,
+      );
+
+      expect(res.status,).toBe(200,);
+      expect(seen,).toEqual(["body:audio-workflow",],);
+      expect(JSON.stringify(loadConfig().generation.providers.audio,),).toBe(configBefore,);
+    });
+
+    test("a stored selection reaches the provider when the body omits a workflow", async () => {
+      const res = await handleAudioGeneration(
+        { prompt: "rain", provider: recordingProvider.id, },
+        db,
+        selectedUserId,
+      );
+
+      expect(res.status,).toBe(200,);
+      expect(seen,).toEqual([selectedWorkflow,],);
+      expect(seen[0],).not.toBe(configuredWorkflow,);
+    });
   });
 });

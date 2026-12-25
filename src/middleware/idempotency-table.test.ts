@@ -18,6 +18,7 @@ import { type AsyncStore, createAsyncStore, } from "../async";
 import { createLogger, getLogger, setGlobalLogger, } from "../logger";
 import type { LogEntry, Transport, } from "../logger/types";
 import { createTestDb, type TestDb, } from "../test-utils/create-test-db";
+import { IDEMPOTENCY_CACHE_MAX_ENTRIES, } from "./idempotency-memory";
 import { createTableBackend, redactKeyForLog, } from "./idempotency-table";
 
 const META = { method: "POST", route: "/api/x", userId: "user-1", };
@@ -39,6 +40,23 @@ describe("createTableBackend", () => {
   test("returns null for absent keys without throwing on the hot path", () => {
     const backend = createTableBackend(60_000, asyncStore,);
     expect(backend.get("k",),).toBeNull();
+  });
+
+  test("cap evicts the oldest completed fast-path entries", () => {
+    const backend = createTableBackend(60_000, asyncStore,);
+    const total = IDEMPOTENCY_CACHE_MAX_ENTRIES + 5;
+    for (let i = 0; i < total; i++) {
+      backend.markInFlight(`k-${i}`, META,);
+      backend.recordResponse(`k-${i}`, META, {
+        status: 200,
+        headers: {},
+        body: "ok",
+        startedAt: Date.now(),
+      },);
+    }
+
+    expect(backend.get("k-0",),).toBeNull();
+    expect(backend.get(`k-${total - 1}`,)?.body,).toBe("ok",);
   });
 
   test("markInFlight reserves an in-memory slot synchronously (no DB read required)", () => {
@@ -68,7 +86,7 @@ describe("createTableBackend", () => {
     expect(row?.responseHeaders,).toMatchObject({ "content-type": "application/json", "x-trace": "abc", },);
   });
 
-  test("a fresh backend (different cache, same DB) hydrates from the table on the next get()", async () => {
+  test("a fresh backend (different cache, same DB) replays on the first getAsync()", async () => {
     // Process 1: complete a request.
     const backend1 = createTableBackend(60_000, asyncStore,);
     backend1.markInFlight("shared-key", META,);
@@ -81,19 +99,10 @@ describe("createTableBackend", () => {
 
     await asyncStore.flush();
 
-    // Process 2: fresh backend, same DB. get() must hydrate from the table
-    // and return the completed entry on the second call.
+    // Process 2: fresh backend, same DB. The awaited lookup resolves the
+    // hydrate, so the FIRST call after the "restart" sees the replay.
     const backend2 = createTableBackend(60_000, asyncStore,);
-    // First call kicks off the background hydrate; second call observes it.
-    expect(backend2.get("shared-key",),).toBeNull();
-    // Yield to allow the hydrate promise (asyncStore.read + cache.set) to
-    // settle. Multiple ticks are required because asyncStore.read resolves
-    // a promise that is awaited inside hydrateFromTable.
-    await Promise.resolve();
-    await Promise.resolve();
-    await new Promise((resolve,) => setTimeout(resolve, 0,));
-    await asyncStore.flush();
-    const replayed = backend2.get("shared-key",);
+    const replayed = await backend2.getAsync("shared-key",);
     expect(replayed,).not.toBeNull();
     expect(replayed?.body,).toBe("ok",);
     expect(replayed?.headers["x-trace"],).toBe("abc",);

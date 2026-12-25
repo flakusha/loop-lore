@@ -15,6 +15,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, test, } from "bun:te
 import { marked, } from "marked";
 import { TurnStrategy, } from "../../db/enums-core/users";
 import { createLogger, } from "../../logger";
+import { setChoicePending, } from "../vn/pending-decision";
 import {
   attachValidateDraft,
   computeSendBlocked,
@@ -51,6 +52,8 @@ function makeStorage(): Storage {
   };
 }
 
+/** Fixed clock: the TTL boundary assertions must not depend on wall time. */
+const FIXED_NOW = 1_700_000_000_000;
 describe("decodeStoredDraft", () => {
   test("returns null for empty input", () => {
     expect(decodeStoredDraft(null,),).toBeNull();
@@ -66,16 +69,15 @@ describe("decodeStoredDraft", () => {
   });
 
   test("returns null when the draft has expired", () => {
-    const old = { chatId: "c", text: "hi", savedAt: Date.now() - DRAFT_TTL_MS - 1, };
-    expect(decodeStoredDraft(JSON.stringify(old,),),).toBeNull();
+    const old = { chatId: "c", text: "hi", savedAt: FIXED_NOW - DRAFT_TTL_MS - 1, };
+    expect(decodeStoredDraft(JSON.stringify(old,), () => FIXED_NOW,),).toBeNull();
   });
 
   test("returns the parsed entry for a fresh, well-formed payload", () => {
-    const now = Date.now();
-    const raw = JSON.stringify({ chatId: "c", text: "hi", savedAt: now, },);
-    const out = decodeStoredDraft(raw,);
+    const raw = JSON.stringify({ chatId: "c", text: "hi", savedAt: FIXED_NOW, },);
+    const out = decodeStoredDraft(raw, () => FIXED_NOW,);
     expect(out,).not.toBeNull();
-    expect(out,).toEqual({ chatId: "c", text: "hi", savedAt: now, },);
+    expect(out,).toEqual({ chatId: "c", text: "hi", savedAt: FIXED_NOW, },);
   });
 });
 
@@ -638,5 +640,82 @@ describe("stream preference", () => {
     expect(storage.getItem("loop-lore:stream-pref:chat-A",),).toBe("false",);
     expect(composer.getStreamPreference("chat-A",),).toBe(false,);
     expect(composer.getStreamPreference("chat-B",),).toBe(true,);
+  });
+
+  describe("reactive composer send gate", () => {
+    type GateHost = ReturnType<typeof createComposerPreSend> & Record<string, unknown>;
+
+    /** Build a host with the reactive ChatState fields the gate reads. */
+    function gateHost(): GateHost {
+      const host = createComposerPreSend({ storage: null, },) as GateHost;
+      host.activeChat = "chat-1";
+      host._participants = [{ actor_id: "u1", actor_type: "user", },];
+      host._turnOrder = {
+        strategy: TurnStrategy.RoundRobin,
+        currentActorId: "u1",
+        order: [{ actor_id: "u1", }, { actor_id: "npc", },],
+      };
+
+      return host;
+    }
+
+    afterEach(() => {
+      setChoicePending(false,);
+    },);
+
+    test("allows a human send when it is their turn", () => {
+      const host = gateHost();
+      expect(host.sendBlockedReason,).toBeNull();
+      expect(host.sendGateHint,).toBe("",);
+      expect(host.turnSkipSuggested,).toBe(false,);
+    });
+
+    test("inactive chat, pause and strict turn order share the pure verdict", () => {
+      const host = gateHost();
+      host.activeChat = null;
+      expect(host.sendBlockedReason,).toBe("no_active_chat",);
+
+      host.activeChat = "chat-1";
+      host._groupPaused = true;
+      expect(host.sendBlockedReason,).toBe("chat_paused",);
+      expect(host.sendGateHint,).toContain("paused",);
+
+      host._groupPaused = false;
+      host._turnOrder = {
+        strategy: TurnStrategy.RoundRobin,
+        currentActorId: "npc",
+        order: [{ actor_id: "u1", }, { actor_id: "npc", },],
+      };
+
+      expect(host.sendBlockedReason,).toBe("not_your_turn",);
+      expect(host.turnSkipSuggested,).toBe(true,);
+    });
+
+    test("a pending VN choice blocks with a visible reason and skip affordance", () => {
+      setChoicePending(true,);
+      const host = gateHost();
+      expect(host.sendBlockedReason,).toBe("pending_choice",);
+      expect(host.sendGateHint,).toContain("choice",);
+      expect(host.turnSkipSuggested,).toBe(true,);
+    });
+
+    test("draft persistence keeps working while send is blocked", () => {
+      const storage = makeStorage();
+      const host = gateHost();
+      host._groupPaused = true;
+      host.restoreDraft = createComposerPreSend({ storage, },).restoreDraft;
+      host.persistDraft = createComposerPreSend({ storage, },).persistDraft;
+      expect(host.sendBlockedReason,).toBe("chat_paused",);
+      host.persistDraft("chat-1", "draft while paused",);
+      expect(host.restoreDraft("chat-1",),).toBe("draft while paused",);
+    });
+
+    test("the composer template disables send on the reactive verdict", async () => {
+      const html = await Bun.file("src/components/chat/input-area.html",).text();
+      const button = html.match(/<button[\s\S]*?data-testid="send-button"[\s\S]*?>/,)?.[0] ?? "";
+      expect(button,).toContain(':disabled="!activeChat || sendBlockedReason !== null"',);
+      expect(button,).toContain(":title=\"sendGateHint || 'Send'\"",);
+      expect(html,).toContain('x-text="sendGateHint"',);
+    });
   });
 });

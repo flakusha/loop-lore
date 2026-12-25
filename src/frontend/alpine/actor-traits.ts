@@ -10,6 +10,7 @@
 //   PUT    /api/v1/actors/:actorId/traits/:traitName
 //   DELETE /api/v1/actors/:actorId/traits/:traitName
 // Pairs with `src/components/character/traits-panel.html`.
+import { safeResponseJson, } from "../../utils";
 import { TRAIT_CATEGORIES, } from "./actor-traits-types";
 import type {
   ActorTraitsState,
@@ -78,18 +79,25 @@ export const actorTraits: ActorTraitsState = {
     this.traitsError = "";
     try {
       const res = await apiFetch(`/api/v1/actors/${actorId}/traits`, {},);
+      if (this._trActorId !== actorId) { return; }
       if (!res.ok) {
         this.traitsError = t("status.traitsLoadFailed",);
         return;
       }
 
-      const body = (await res.json()) as PermanentTrait[];
+      const body = (await safeResponseJson(res,)) as PermanentTrait[];
+      if (this._trActorId !== actorId) { return; }
+      if (body === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       this.traits = Array.isArray(body,) ? body : [];
     } catch (error) {
+      if (this._trActorId !== actorId) { return; }
       log.error("Failed to load traits", error instanceof Error ? error : undefined, {},);
       this.traitsError = t("status.traitsLoadFailed",);
     } finally {
-      this.traitsLoading = false;
+      if (this._trActorId === actorId) { this.traitsLoading = false; }
     }
   },
 
@@ -150,7 +158,7 @@ export const actorTraits: ActorTraitsState = {
       },);
 
       if (!res.ok) {
-        const body = await res.json().catch(() => ({} as Record<string, unknown>)) as {
+        const body = (await safeResponseJson(res,) ?? ({} as Record<string, unknown>)) as {
           message?: string;
         };
 
@@ -219,7 +227,6 @@ export function actorTraitsFactory(actorId: string,): ActorTraitsState {
   state.message = "";
   state.error = "";
   state.setActorId(actorId,);
-  void state.loadTraits();
   return state;
 }
 

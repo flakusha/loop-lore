@@ -3,14 +3,15 @@
 
 // src/config/load/env.ts — Environment variable application
 
-import { isWellFormedBcp47, } from "@/i18n/bcp47";
-import type { Config, ProviderInstanceConfig, } from "../schema";
-import { coerceValue, getTypeOfPath, setByPath, } from "./parse";
+import { isWellFormedBcp47, } from "../../../../i18n/src/bcp47";
+import { type Config, PROVIDER_AUTH_MODES, type ProviderAuthMode, type ProviderInstanceConfig, } from "../schema";
+import { coerceValue, getTypeOfPath, parseFiniteNumber, setByPath, } from "./parse";
 
 /**
  * @param config
  * @param environmentMap
  * @returns Config
+ * @throws {Error} when an env value does not coerce to the path's type
  */
 export function applyEnvironmentOverrides(config: Config, environmentMap: Record<string, string>,): Config {
   const result = structuredClone(config,) as unknown as Record<string, unknown>;
@@ -18,6 +19,19 @@ export function applyEnvironmentOverrides(config: Config, environmentMap: Record
     const environmentValue = process.env[environmentVariable];
     if (environmentValue !== undefined) {
       const targetType = getTypeOfPath(config as unknown as Record<string, unknown>, configPath,);
+      // Fail fast: coercing a malformed PORT to 0 would silently bind a random port.
+      // A negative override is equally invalid (no numeric config field allows
+      // negatives) and used to be clamped to the fallback.
+      if (
+        targetType === "number" && (environmentValue.trim() === "" || !Number.isFinite(Number(environmentValue,),) ||
+          Number(environmentValue,) < 0)
+      ) {
+        throw new Error(
+          `Environment variable ${environmentVariable} must be a non-negative finite number, got ${
+            JSON.stringify(environmentValue,)
+          }`,
+        );
+      }
       const coerced = coerceValue(environmentValue, targetType,);
       setByPath(result, configPath, coerced,);
     }
@@ -103,24 +117,39 @@ export function applyProviderEnvVars(config: Config,): void {
     );
   }
 
+  const authModeRaw = process.env.LLM_PROVIDER_AUTH_MODE?.trim().toLowerCase();
+  if (authModeRaw !== undefined && !(PROVIDER_AUTH_MODES as readonly string[]).includes(authModeRaw,)) {
+    throw new Error(
+      `LLM_PROVIDER_AUTH_MODE: unknown auth mode "${authModeRaw}". Expected one of: ${PROVIDER_AUTH_MODES.join(", ",)}`,
+    );
+  }
+  const authMode = authModeRaw as ProviderAuthMode | undefined;
+  // Name only: the credential VALUE stays in the process/instance env and is
+  // resolved at provider construction (subscriptionCredentialEnv), never
+  // copied into this config object.
+  const subscriptionCredentialEnv = process.env.LLM_PROVIDER_SUBSCRIPTION_CREDENTIAL_ENV?.trim() || undefined;
+
   const provider: ProviderInstanceConfig = {
     name: process.env.LLM_PROVIDER_NAME ?? "default",
     label: process.env.LLM_PROVIDER_LABEL ?? "Default Provider",
     baseUrl,
     apiKey: process.env.LLM_PROVIDER_API_KEY,
+    authMode,
+    subscriptionCredentialEnv,
     model: process.env.LLM_PROVIDER_MODEL ?? "default",
-    timeout: Number.isNaN(Number(process.env.LLM_PROVIDER_TIMEOUT,),)
-      ? 30_000
-      : Number(process.env.LLM_PROVIDER_TIMEOUT,),
-    retries: Number.isNaN(Number(process.env.LLM_PROVIDER_RETRIES,),)
-      ? 3
-      : Number(process.env.LLM_PROVIDER_RETRIES,),
+    timeout: parseFiniteNumber(process.env.LLM_PROVIDER_TIMEOUT ?? "", 30_000, 0,),
+    retries: parseFiniteNumber(process.env.LLM_PROVIDER_RETRIES ?? "", 3, 0,),
     allowUserApiKey: allowUserKey === undefined ? true : ENABLED_VALUES.has(allowUserKey,),
     locale,
     models: {},
   };
 
-  config.generation.providers.openaiCompatible.push(provider,);
+  // Replace a same-named entry instead of appending: loadConfig() runs on
+  // every hot reload, and unconditional pushes accumulated duplicates.
+  const providers = config.generation.providers.openaiCompatible;
+  const existing = providers.findIndex((entry,) => entry.name === provider.name);
+  if (existing >= 0) { providers[existing] = provider; }
+  else { providers.push(provider,); }
 
   if (!config.generation.defaultProvider && process.env.LLM_DEFAULT_PROVIDER) {
     config.generation.defaultProvider = process.env.LLM_DEFAULT_PROVIDER;

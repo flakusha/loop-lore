@@ -118,6 +118,21 @@ describe("gmNotesRoutes", () => {
     expect(res.status,).toBe(403,);
   });
 
+  test("fractional pagination on note lists is floored instead of 500ing", async () => {
+    const db = await setup();
+    const app = makeApp(db, "owner-1", "admin",);
+    for (const path of ["whitenotes", "shadow-notes",]) {
+      const res = await app.handle(
+        new Request(`${BASE}/api/chats/11111111-1111-4111-8111-111111111111/${path}?page=1.5&pageSize=2.5`,),
+      );
+
+      expect(res.status,).toBe(200,);
+      const body = await getJson<{ page: number; pageSize: number }>(res,);
+      expect(body.page,).toBe(1,);
+      expect(body.pageSize,).toBe(2,);
+    }
+  });
+
   test("shadow note create → list → reveal → delete lifecycle", async () => {
     const db = await setup();
     const app = makeApp(db, "owner-1",);
@@ -176,6 +191,38 @@ describe("gmNotesRoutes", () => {
     );
 
     expect(delAgain.status,).toBe(404,);
+  });
+
+  test("shadow note create honors visibility (hidden reachable, default user_visible)", async () => {
+    const db = await setup();
+    const app = makeApp(db, "owner-1",);
+    const url = `${BASE}/api/chats/11111111-1111-4111-8111-111111111111/shadow-notes`;
+
+    const hidden = await app.handle(
+      new Request(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ type: "world_secret", content: "GM only.", visibility: "hidden", },),
+      },),
+    );
+
+    expect(hidden.status,).toBe(201,);
+
+    const shared = await app.handle(
+      new Request(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ type: "foreshadowing", content: "Shared one.", },),
+      },),
+    );
+
+    expect(shared.status,).toBe(201,);
+
+    const listed = await app.handle(new Request(url,),);
+    const list = await getJson<{ items: { content: string; visibility: string }[] }>(listed,);
+    const byContent = new Map(list.items.map((i,) => [i.content, i.visibility,] as const),);
+    expect(byContent.get("GM only.",),).toBe("hidden",);
+    expect(byContent.get("Shared one.",),).toBe("user_visible",);
   });
 
   test("whitenote create with priority + list ordering", async () => {

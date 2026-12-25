@@ -41,6 +41,9 @@ function buildGmConfig(visualNovel: boolean,): string | null {
  * never overwritten, so admin-created or admin-edited templates survive, and
  * new defaults backfill into existing deployments.
  */
+/** Slug of the default template bound to auto-created location chats. */
+export const WORLD_TEMPLATE_SLUG = "world";
+
 export const CHAT_SETUP_TEMPLATE_DEFAULTS: ChatSetupTemplateDefault[] = [
   {
     id: "template-simple-direct",
@@ -99,7 +102,7 @@ export const CHAT_SETUP_TEMPLATE_DEFAULTS: ChatSetupTemplateDefault[] = [
   },
   {
     id: "template-world",
-    slug: "world",
+    slug: WORLD_TEMPLATE_SLUG,
     name: "World Chat",
     description:
       "Public world/location chat: RPG narration, round-robin turns, no GM/assistant. Default binding for chats auto-created at location creation.",
@@ -110,6 +113,3 @@ export const CHAT_SETUP_TEMPLATE_DEFAULTS: ChatSetupTemplateDefault[] = [
     visibility: "public",
   },
 ];
-
-/** Slug of the default template bound to auto-created location chats. */
-export const WORLD_TEMPLATE_SLUG = "world";

@@ -16,7 +16,7 @@
  */
 import { Elysia, t, } from "elysia";
 import { checkChatAccess, createChat, isChatOwner, } from "../../chat/service";
-import { Name, } from "../../validation/schemas/primitives";
+import { ErrorResponse, Name, SuccessResponse, } from "../../validation/schemas/primitives";
 import { jsonCreated, jsonResponse, notFoundResponse as notFound, requireUserId, } from "../http-utils";
 import type { HandlerOpts, } from "./types";
 
@@ -44,10 +44,10 @@ export function sideChannelRoutes(opts: HandlerOpts, prefix = "/api",) {
       // NO template — migrate children are excluded).
       .get(
         `${prefix}/chats/:id/side`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const id = (ctx.params as { id: string }).id;
 
           const access = await checkChatAccess(database, id, userId, userRole,);
@@ -72,12 +72,19 @@ export function sideChannelRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse({ sideChannels, },);
         },
-        { params: ChatIdOnlyParams, },
+        {
+          params: ChatIdOnlyParams,
+          response: {
+            200: SuccessResponse,
+            401: ErrorResponse,
+            404: ErrorResponse,
+          },
+        },
       )
       // Create a side-channel: child chat inheriting parent type/mode/world/participants.
       .post(
         `${prefix}/chats/:id/side`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const id = (ctx.params as { id: string }).id;
@@ -124,7 +131,15 @@ export function sideChannelRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonCreated({ id: newChatId, },);
         },
-        { params: ChatIdOnlyParams, body: SideChannelCreateBody, },
+        {
+          params: ChatIdOnlyParams,
+          body: SideChannelCreateBody,
+          response: {
+            201: SuccessResponse,
+            401: ErrorResponse,
+            404: ErrorResponse,
+          },
+        },
       )
   );
 }

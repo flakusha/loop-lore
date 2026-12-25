@@ -14,6 +14,7 @@
 import { type Kysely, sql, } from "kysely";
 import { isUsableEncryptionSecret, } from "../crypto/user-secret";
 import type { DB, } from "../db";
+import { withTransaction, } from "../db/transaction";
 import { getChildLogger, type Logger, } from "../logger";
 import { deriveSearchTokens, } from "./encrypted-tokens";
 
@@ -134,15 +135,20 @@ export async function reindexMessageTokens(
   userKey: string | Uint8Array,
   scope: string,
 ): Promise<number> {
-  await deleteMessageTokens(db, messageId,);
+  // Derive outside the transaction, then swap atomically: a failed insert
+  // rolls the delete back instead of leaving the message with zero tokens,
+  // and concurrent rewrites cannot interleave delete/insert.
   const tokens = await deriveSearchTokens(plaintext, userKey,);
-  if (tokens.length === 0) { return 0; }
-  await db
-    .insertInto("message_search_tokens",)
-    .values(tokens.map((term,) => ({ message_id: messageId, term, scope, })),)
-    .execute();
+  return await withTransaction(db, async (trx,) => {
+    await deleteMessageTokens(trx, messageId,);
+    if (tokens.length === 0) { return 0; }
+    await trx
+      .insertInto("message_search_tokens",)
+      .values(tokens.map((term,) => ({ message_id: messageId, term, scope, })),)
+      .execute();
 
-  return tokens.length;
+    return tokens.length;
+  },);
 }
 
 /**

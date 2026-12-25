@@ -7,7 +7,7 @@
   class="message-search-bar"
   x-show="_msgSearchOpen"
   x-cloak
-  @keydown.escape.window="closeMessageSearch()"
+  @keydown.escape.window="if (_msgSearchOpen) { $event.stopPropagation(); closeMessageSearch(); }"
   data-testid="message-search-bar"
 >
   <span class="message-search-icon" aria-hidden="true">&#128269;</span>
@@ -24,13 +24,21 @@
     data-testid="message-search-input"
   />
   <span class="message-search-count" x-show="_msgSearchMatches.length > 0" data-testid="message-search-count">
-    <span x-text="`${_msgSearchIndex + 1} / ${_msgSearchTotal} matches`"></span>
+    <span x-text="(_msgSearchIndex + 1) + ' / ' + _msgSearchTotal + ' ' + t('chats.matches')"></span>
   </span>
+  <button
+    class="btn btn-sm btn-ghost"
+    x-show="_msgSearchNeedsOlder"
+    @click="continueSearchLoadOlder()"
+    data-testid="message-search-load-older"
+    x-text="t('chats.searchLoadOlderAndContinue') || 'Load older and continue'"
+  >
+  </button>
   <button
     class="message-search-clear"
     @click="_msgSearchQuery = ''; runMessageSearch()"
-    title="Clear"
-    aria-label="Clear search"
+    :title="t('common.clear')"
+    :aria-label="t('chats.clearSearch')"
     data-testid="message-search-clear"
   >
     &#215;

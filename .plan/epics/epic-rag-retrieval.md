@@ -6,8 +6,8 @@
 **Overview:** (see sections below)
 
 
-**Status:** Not Started
-**Status Note:** Not Started
+**Status:** Done
+**Status Note:** Shipped on dev — S1/S2/S4 landed (synthesis §5 D5, 2026-12-20).
 **Priority:** High
 **Effort:** Medium
 **Type:** Feature Epic

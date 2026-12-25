@@ -16,6 +16,7 @@
  */
 import { Elysia, t, } from "elysia";
 import { checkChatAccess, resolveGroupTurnOrder, } from "../../chat/service";
+import { ErrorResponse, } from "../../validation/schemas";
 import { jsonResponse, notFoundResponse as notFound, requireUserId, } from "../http-utils";
 import type { HandlerOpts, } from "./types";
 
@@ -32,10 +33,10 @@ export function turnOrderRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "chats-turn-order", },)
       .get(
         `${prefix}/chats/:id/turn-order`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const id = (ctx.params as { id: string }).id;
 
           const access = await checkChatAccess(database, id, userId, userRole,);
@@ -44,7 +45,10 @@ export function turnOrderRoutes(opts: HandlerOpts, prefix = "/api",) {
           const turnOrder = await resolveGroupTurnOrder(database, id,);
           return jsonResponse({ turnOrder, },);
         },
-        { params: t.Object({ id: t.String({ minLength: 1, },), },), },
+        {
+          params: t.Object({ id: t.String({ minLength: 1, },), },),
+          response: { 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
+        },
       )
   );
 }

@@ -15,6 +15,7 @@
 
 import { requireWorldOwner, } from "../../routes/worlds/access";
 import { safeJsonParse, safeJsonStringify, } from "../../utils";
+import { toNumberOr, } from "../../utils/parse-number";
 import { type CommandResult, registerCommand, } from "./registry";
 
 /**
@@ -77,7 +78,7 @@ export function parseLocationUpdates(input: string,): ParseLocationUpdatesResult
     }
 
     if ((LOC_UPDATE_NUMBER_FIELDS as readonly string[]).includes(key,)) {
-      const num = Number(value,);
+      const num = toNumberOr(value, Number.NaN,);
       if (!Number.isFinite(num,)) {
         return { ok: false, error: `Field "${key}" expects a number, got "${value}".`, };
       }

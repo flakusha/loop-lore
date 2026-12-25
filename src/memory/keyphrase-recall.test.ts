@@ -9,6 +9,7 @@ import {
   keyphraseRecallAllowed,
   matchesKeyphrase,
   recordKeyphraseRecall,
+  seedKeyphraseRecallCooldowns,
 } from "./keyphrase-recall";
 
 afterEach(() => {
@@ -83,5 +84,43 @@ describe("keyphrase cooldown", () => {
     recordKeyphraseRecall({ chatId: "c1", memoryId: "m1", now: 1_000, ttlMs: 100, },);
     clearKeyphraseRecallCooldowns();
     expect(keyphraseRecallAllowed({ chatId: "c1", memoryId: "m1", now: 1_001, ttlMs: 100, },),).toBe(true,);
+  });
+});
+
+describe("seedKeyphraseRecallCooldowns", () => {
+  test("keeps the newest timestamp when older entries arrive later", () => {
+    seedKeyphraseRecallCooldowns([
+      { chatId: "seed-c1", memoryId: "m1", at: 1_000, },
+      { chatId: "seed-c1", memoryId: "m1", at: 500, },
+    ],);
+
+    // Seeded from 1_000; the older 500 entry must not pull the window back.
+    expect(keyphraseRecallAllowed({ chatId: "seed-c1", memoryId: "m1", now: 1_050, ttlMs: 100, },),).toBe(false,);
+    expect(keyphraseRecallAllowed({ chatId: "seed-c1", memoryId: "m1", now: 1_099, ttlMs: 100, },),).toBe(false,);
+    expect(keyphraseRecallAllowed({ chatId: "seed-c1", memoryId: "m1", now: 1_100, ttlMs: 100, },),).toBe(true,);
+  });
+
+  test("a newer seed extends an existing cooldown", () => {
+    seedKeyphraseRecallCooldowns([{ chatId: "seed-c2", memoryId: "m1", at: 1_000, },],);
+    seedKeyphraseRecallCooldowns([
+      { chatId: "seed-c2", memoryId: "m1", at: 1_500, },
+      { chatId: "seed-c2", memoryId: "m1", at: 2_000, },
+    ],);
+
+    expect(keyphraseRecallAllowed({ chatId: "seed-c2", memoryId: "m1", now: 2_050, ttlMs: 100, },),).toBe(false,);
+    expect(keyphraseRecallAllowed({ chatId: "seed-c2", memoryId: "m1", now: 2_099, ttlMs: 100, },),).toBe(false,);
+    expect(keyphraseRecallAllowed({ chatId: "seed-c2", memoryId: "m1", now: 2_100, ttlMs: 100, },),).toBe(true,);
+  });
+
+  test("seeds are isolated per chat and per memory", () => {
+    seedKeyphraseRecallCooldowns([{ chatId: "iso-c1", memoryId: "m1", at: 1_000, },],);
+
+    expect(keyphraseRecallAllowed({ chatId: "iso-c1", memoryId: "m1", now: 1_050, ttlMs: 100, },),).toBe(false,);
+    expect(keyphraseRecallAllowed({ chatId: "iso-c2", memoryId: "m1", now: 1_050, ttlMs: 100, },),).toBe(true,);
+    expect(keyphraseRecallAllowed({ chatId: "iso-c1", memoryId: "m2", now: 1_050, ttlMs: 100, },),).toBe(true,);
+
+    seedKeyphraseRecallCooldowns([{ chatId: "iso-c2", memoryId: "m1", at: 1_000, },],);
+    expect(keyphraseRecallAllowed({ chatId: "iso-c2", memoryId: "m1", now: 1_050, ttlMs: 100, },),).toBe(false,);
+    expect(keyphraseRecallAllowed({ chatId: "iso-c1", memoryId: "m1", now: 1_050, ttlMs: 100, },),).toBe(false,);
   });
 });

@@ -1,0 +1,14 @@
+{
+  "captured_at": "2026-12-20T10:39:20.426Z",
+  "base": "127.0.0.1:8188",
+  "comfyui_version": "0.49.0",
+  "frontend_version": "1.62.3",
+  "templates_version": "0.11.142",
+  "python_version": "3.14.10 (main, Nov  8 2026, 20:32:25) [GCC 16.2.1 20260926]",
+  "pytorch_version": "2.15.0+rocm10.2.0",
+  "class_count": 3341,
+  "snapshot_sha256": "f6f0eb7e3e94febd946ad20d918641c8d5448793841b5d6cddf27b8b2e38476d",
+  "server_head": null,
+  "server_dirty": null,
+  "pack_manifest_sha256": null
+}

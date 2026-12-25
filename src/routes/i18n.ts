@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 /**
  * i18n Routes
  *
  * API endpoints for locale information and message translations.
  */
-
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
-import { getLocaleInfo, getSupportedLocales, isLocale, } from "../i18n/locale-registry";
+import { getLocaleInfo, getSupportedLocales, isUiLocaleSelection, } from "../i18n/locale-registry";
 import { jsonParseOr, jsonStringifyOr, } from "../utils";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "./http-utils";
+import { requestAuth, } from "./http-utils/handler-context";
 
 /** */
 export interface I18nRoutesOpts {
@@ -48,6 +47,7 @@ export function i18nRoutes({ database, }: I18nRoutesOpts, prefix = "/api",) {
       return jsonResponse({
         locales,
         default: "en",
+        supportsAuto: true,
       },);
     }, {
       response: {
@@ -61,7 +61,7 @@ export function i18nRoutes({ database, }: I18nRoutesOpts, prefix = "/api",) {
     },)
     .patch(
       `${prefix}/i18n/locale`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
 
@@ -70,14 +70,14 @@ export function i18nRoutes({ database, }: I18nRoutesOpts, prefix = "/api",) {
 
         if (!newLocale) {
           return jsonError({
-            message: ctx.t?.("i18n.localeRequired",) ?? "Locale is required",
+            message: requestAuth(ctx,).t?.("i18n.localeRequired",) ?? "Locale is required",
             status: HttpStatus.BadRequest,
           },);
         }
 
-        if (!isLocale(newLocale,)) {
+        if (!isUiLocaleSelection(newLocale,)) {
           return jsonError({
-            message: ctx.t?.("i18n.invalidLocale",) ?? "Invalid locale",
+            message: requestAuth(ctx,).t?.("i18n.invalidLocale",) ?? "Invalid locale",
             status: HttpStatus.BadRequest,
           },);
         }

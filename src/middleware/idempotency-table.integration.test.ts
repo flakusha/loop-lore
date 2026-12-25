@@ -130,8 +130,7 @@ describe("idempotent (Elysia integration, table backend)", () => {
     expect(row?.responseHeaders,).toMatchObject({ "x-trace": "t1", },);
   });
 
-  test("a fresh backend (same DB) replays the persisted response after the hydrate completes", async () => {
-    // Process 1: write a response.
+  test("the first re-fire after a restart replays the persisted response", async () => {
     let runs = 0;
     const app1 = setup({
       handler: () => {
@@ -140,21 +139,19 @@ describe("idempotent (Elysia integration, table backend)", () => {
       },
     }, asyncStore,);
 
-    await app1.handle(
+    const first = await app1.handle(
       new Request("http://localhost/api/x", {
         method: "POST",
-        headers: { "x-request-id": "r-tbl-hydrate", "content-type": "application/json", },
+        headers: { "x-request-id": "r-tbl-restart", "content-type": "application/json", },
         body: "{}",
       },),
     );
 
+    expect(await first.text(),).toBe("persisted-body",);
     expect(runs,).toBe(1,);
     await asyncStore.flush();
 
-    // Process 2: fresh backend, same DB. To exercise the cross-process
-    // replay, process-2 must wait for the hydrate to settle BEFORE the
-    // first handle() call. We do that by issuing a get()-style priming
-    // call (factory lookup) and yielding.
+    // Fresh factory = fresh process-local cache; only the DB survives.
     const app2 = setup({
       handler: () => {
         runs++;
@@ -162,54 +159,19 @@ describe("idempotent (Elysia integration, table backend)", () => {
       },
     }, asyncStore,);
 
-    // Yield so the background hydrate (which kicks off on first lookup)
-    // settles before the first handle() call. But handle() itself
-    // triggers the lookup, so we cannot prime without an extra
-    // request. Instead, accept the design: the first request in a
-    // cold-cache process runs the handler; the second request replays.
-    // To make the replay be from the persisted row (not the local
-    // cache that the first call populated), we need the hydrate to
-    // complete BEFORE the first call's recordResponse overwrites the
-    // cache. Since recordResponse is sync and runs inside beforeHandle,
-    // that's racy. We exercise it the other way:
-    // 1. First call: handler runs, "should-not-run" written to local
-    //    cache. Hydrate is in flight.
-    // 2. Wait for hydrate. The race-protection fix refuses to overwrite
-    //    the fresher local entry, so local wins. This is the CORRECT
-    //    behaviour — replay comes from the local entry.
-    // To exercise the cross-process replay path: force the local cache
-    // to start cold (no first-call recordResponse). We can't do that
-    // from the public surface; instead, the unit test
-    // `a fresh backend (different cache, same DB) hydrates from the
-    // table on the next get()` covers the pure-hydrate path. This
-    // integration test verifies the END-TO-END contract: cross-process
-    // replay begins on the SECOND arrival in the new process.
-    const first = await app2.handle(
-      new Request("http://localhost/api/x", {
-        method: "POST",
-        headers: { "x-request-id": "r-tbl-hydrate", "content-type": "application/json", },
-        body: "{}",
-      },),
-    );
-
-    expect(await first.text(),).toBe("should-not-run",);
-    expect(runs,).toBe(2,);
-    // Yield so any in-flight hydrate resolves.
-    await new Promise((r,) => setTimeout(r, 50,));
-    // Second call replays from the local cache (the fresher entry that
-    // recordResponse wrote during the first call). This is the
-    // post-fix correct behavior: local-fresh-wins-over-stale-DB-row.
     const replay = await app2.handle(
       new Request("http://localhost/api/x", {
         method: "POST",
-        headers: { "x-request-id": "r-tbl-hydrate", "content-type": "application/json", },
+        headers: { "x-request-id": "r-tbl-restart", "content-type": "application/json", },
         body: "{}",
       },),
     );
 
     expect(replay.status,).toBe(201,);
-    expect(await replay.text(),).toBe("should-not-run",);
-    expect(runs,).toBe(2,);
+    expect(await replay.text(),).toBe("persisted-body",);
+    expect(replay.headers.get("x-trace",),).toBe("p1",);
+    // The handler must not run a second time on the first post-restart re-fire.
+    expect(runs,).toBe(1,);
   });
 
   test("X-Idempotency-Bypass: 1 runs the handler instead of replaying", async () => {

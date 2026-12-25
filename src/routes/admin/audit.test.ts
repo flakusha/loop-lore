@@ -229,3 +229,83 @@ describe("admin audit — general filtering + single entry", () => {
     expect(res.status,).toBe(403,);
   });
 });
+
+describe("admin audit — export (allowlist + redaction)", () => {
+  const EXPORT_FIELDS = [
+    "id",
+    "level",
+    "module",
+    "event_type",
+    "entity_type",
+    "entity_id",
+    "action",
+    "message",
+    "created_at",
+  ];
+
+  async function insertSecretRow(): Promise<void> {
+    await db.insertInto("log_entries",).values({
+      id: crypto.randomUUID(),
+      level: 6,
+      timestamp: Date.now(),
+      time: new Date().toISOString(),
+      message: "login failed for alice@example.com token=supersecrettoken123 Bearer abcdefghij",
+      module: "test",
+      user_id: "alice@example.com",
+      session_id: "sess-secret-1",
+      request_id: "req-1",
+      entity_type: "actor",
+      entity_id: "alice@example.com",
+      action: "login",
+      meta: JSON.stringify({ password: "meta-secret-xyz", },),
+      event_type: "admin.settings.update",
+    },).execute();
+  }
+
+  test("JSON export redacts secrets/PII and exposes only allowlist fields", async () => {
+    await insertSecretRow();
+    const app = makeApp(db, "admin",);
+    const res = await app.handle(new Request("http://localhost/api/admin/audit/export",),);
+    expect(res.status,).toBe(200,);
+    const text = await res.text();
+    expect(text.includes("supersecrettoken123",),).toBe(false,);
+    expect(text.includes("alice@example.com",),).toBe(false,);
+    expect(text.includes("meta-secret-xyz",),).toBe(false,);
+    expect(text.includes("sess-secret-1",),).toBe(false,);
+    expect(text.includes("abcdefghij",),).toBe(false,);
+    const rows = JSON.parse(text,) as Record<string, unknown>[];
+    expect(rows.length,).toBe(1,);
+    const row = rows[0]!;
+    expect(Object.keys(row,).sort(),).toEqual([...EXPORT_FIELDS,].sort(),);
+    expect(row.event_type,).toBe("admin.settings.update",);
+    expect(String(row.message,),).toContain("[REDACTED]",);
+  });
+
+  test("CSV export redacts secrets and uses the allowlist header", async () => {
+    await insertSecretRow();
+    const app = makeApp(db, "admin",);
+    const res = await app.handle(new Request("http://localhost/api/admin/audit/export?format=csv",),);
+    expect(res.status,).toBe(200,);
+    expect(res.headers.get("content-type",),).toContain("text/csv",);
+    const text = await res.text();
+    expect(text.includes("supersecrettoken123",),).toBe(false,);
+    expect(text.includes("alice@example.com",),).toBe(false,);
+    expect(text.includes("meta-secret-xyz",),).toBe(false,);
+    expect(text.split("\n",)[0],).toBe(EXPORT_FIELDS.map((f,) => `"${f}"`).join(",",),);
+    expect(text,).toContain("admin.settings.update",);
+  });
+
+  test("export returns 401 for anonymous and 403 for non-admin", async () => {
+    await insertSecretRow();
+    const anon = await makeApp(db, null,).handle(new Request("http://localhost/api/admin/audit/export",),);
+    expect(anon.status,).toBe(401,);
+    const user = await makeApp(db, "user",).handle(new Request("http://localhost/api/admin/audit/export",),);
+    expect(user.status,).toBe(403,);
+  });
+
+  test("export rejects an unknown format with 400", async () => {
+    const app = makeApp(db, "admin",);
+    const res = await app.handle(new Request("http://localhost/api/admin/audit/export?format=xml",),);
+    expect(res.status,).toBe(400,);
+  });
+});

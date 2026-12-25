@@ -16,7 +16,7 @@
  * avatar-config overrides. The overlapping CRUD/select/config routes stay
  * in the flat file — registering them here too would double-register.
  */
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { requireAssetOwner, } from "../assets/controller";
 import { unlinkAsset, } from "../assets/service";
 import { AvatarService, } from "../characters/services/avatar-service";
@@ -33,6 +33,7 @@ import {
 } from "../validation/schemas";
 import { type HandlerOpts, requireActorAccess, } from "./actor-auth";
 import { HttpStatus, jsonError, jsonNoContent, jsonResponse, } from "./http-utils";
+import { requestAuth, } from "./http-utils/handler-context";
 import { requireWorldAccess, requireWorldOwner, } from "./worlds/access";
 
 /**
@@ -48,7 +49,7 @@ export function characterAvatarsExtraPlugin(opts: HandlerOpts, prefix = "/api",)
   return new Elysia({ name: "character-avatars-extra", },)
     // ── Get avatar ───────────────────────────────────────────────
 
-    .get(`${prefix}/actors/:actorId/avatars/:avatarId`, async (ctx: any,) => {
+    .get(`${prefix}/actors/:actorId/avatars/:avatarId`, async (ctx,) => {
       const userId = await requireActorAccess(ctx, database,);
       if (userId instanceof Response) { return userId; }
 
@@ -80,7 +81,7 @@ export function characterAvatarsExtraPlugin(opts: HandlerOpts, prefix = "/api",)
     // The character gallery's "Unlink" button calls this. Only the
     // asset_links row is dropped; the asset itself is preserved.
 
-    .delete(`${prefix}/actors/:actorId/assets/:assetId`, async (ctx: any,) => {
+    .delete(`${prefix}/actors/:actorId/assets/:assetId`, async (ctx,) => {
       const userId = await requireActorAccess(ctx, database,);
       if (userId instanceof Response) { return userId; }
 
@@ -102,7 +103,7 @@ export function characterAvatarsExtraPlugin(opts: HandlerOpts, prefix = "/api",)
     }, {
       params: ActorIdAssetIdParams,
       response: {
-        200: SuccessResponse,
+        204: t.Void(),
         401: ErrorResponse,
         404: ErrorResponse,
       },
@@ -115,7 +116,7 @@ export function characterAvatarsExtraPlugin(opts: HandlerOpts, prefix = "/api",)
     },)
     // ── World avatar config ──────────────────────────────────────
 
-    .get(`${prefix}/worlds/:worldId/avatars/config/:actorId`, async (ctx: any,) => {
+    .get(`${prefix}/worlds/:worldId/avatars/config/:actorId`, async (ctx,) => {
       const userId = await requireActorAccess(ctx, database,);
       if (userId instanceof Response) { return userId; }
 
@@ -123,7 +124,7 @@ export function characterAvatarsExtraPlugin(opts: HandlerOpts, prefix = "/api",)
       // requireActorAccess only proves ownership of the ACTOR. These rows are
       // scoped to a world too, so gate on the world as well: actor ownership
       // alone let any caller read another tenant's world-scoped config.
-      const worldErr = await requireWorldAccess(database, worldId, userId, ctx.userRole as string | null,);
+      const worldErr = await requireWorldAccess(database, worldId, userId, requestAuth(ctx,).userRole,);
       if (worldErr) { return worldErr; }
 
       const config = await avatarService.getWorldAvatarConfig(actorId, worldId,);
@@ -145,7 +146,7 @@ export function characterAvatarsExtraPlugin(opts: HandlerOpts, prefix = "/api",)
         tags: ["Avatars",],
       },
     },)
-    .put(`${prefix}/worlds/:worldId/avatars/config/:actorId`, async (ctx: any,) => {
+    .put(`${prefix}/worlds/:worldId/avatars/config/:actorId`, async (ctx,) => {
       const userId = await requireActorAccess(ctx, database,);
       if (userId instanceof Response) { return userId; }
 
@@ -155,7 +156,7 @@ export function characterAvatarsExtraPlugin(opts: HandlerOpts, prefix = "/api",)
       // Mutation: world ownership, not actor ownership, is the gate. Without
       // this any caller who owned the actor could write into a world they do
       // not belong to.
-      const worldErr = await requireWorldOwner(database, worldId, userId, ctx.userRole as string | null,);
+      const worldErr = await requireWorldOwner(database, worldId, userId, requestAuth(ctx,).userRole,);
       if (worldErr) { return worldErr; }
 
       // The body schema types this as a free string; an unrecognised rule

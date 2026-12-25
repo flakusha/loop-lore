@@ -9,7 +9,12 @@ import { describe, expect, it, } from "bun:test";
 import { fileURLToPath, } from "node:url";
 import { jsonSchema, } from "../schema-class/json-schema";
 import type { HarnessAcpConfig, } from "../schema/harness";
-import { HARNESS_FLAVORS, } from "../schema/harness";
+import {
+  HARNESS_AUTH_MODES,
+  HARNESS_FLAVORS,
+  HARNESS_TRANSPORTS,
+  HarnessFsRootRequiredError,
+} from "../schema/harness";
 import {
   HARNESS_DEFAULT_COOLDOWN_MS,
   HARNESS_DEFAULT_MAX_CONSECUTIVE_FAILURES,
@@ -18,6 +23,7 @@ import {
   HarnessSection,
   isConcreteModelId,
   validateAcpProfiles,
+  validateHarnessTranscripts,
 } from "./harness";
 
 /** A minimal valid profile for mutation in tests. */
@@ -26,6 +32,7 @@ function profile(overrides: Record<string, unknown> = {},): Record<string, unkno
     name: "p1",
     command: ["omp", "acp",],
     tiers: { good: { model: "zai/glm-5.3", capabilities: ["tools",], }, },
+    sandboxRoot: process.cwd(),
     ...overrides,
   };
 }
@@ -37,7 +44,17 @@ function acp(profiles: unknown[], enabled = true,): HarnessAcpConfig {
 
 describe("harness.acp config section", () => {
   it("defaults to disabled with no profiles", () => {
-    expect(HARNESS_DEFAULTS,).toEqual({ acp: { enabled: false, profiles: [], }, repoAccess: { enabled: false, }, },);
+    expect(HARNESS_DEFAULTS,).toEqual({
+      acp: { enabled: false, profiles: [], },
+      repoAccess: { enabled: false, },
+      transcripts: {
+        enabled: false,
+        maxBytes: 1024 * 1024,
+        maxTurns: 200,
+        redaction: { mode: "strict", redactSecrets: true, redactAbsoluteHomePaths: true, },
+        sources: [],
+      },
+    },);
   });
 
   it("section class applies overrides", () => {
@@ -74,6 +91,26 @@ describe("harness.acp config section", () => {
     );
   });
 
+  it("accepts omitted transport and explicit acp", () => {
+    expect(() => validateAcpProfiles(acp([profile(),],),)).not.toThrow();
+    expect(() => validateAcpProfiles(acp([profile({ transport: "acp", },),],),)).not.toThrow();
+  });
+
+  it("rejects unimplemented transports", () => {
+    expect(() => validateAcpProfiles(acp([profile({ transport: "sdk", },),],),)).toThrow(
+      /transport "sdk" is not implemented/,
+    );
+    expect(() => validateAcpProfiles(acp([profile({ transport: "websocket", },),],),)).toThrow(
+      /is not implemented/,
+    );
+  });
+
+  it("reserves default as an alias, not a profile name", () => {
+    expect(() => validateAcpProfiles(acp([profile({ name: "default", },),],),)).toThrow(
+      /default is reserved for implicit failover/,
+    );
+  });
+
   it("rejects unknown tier keys", () => {
     const p = profile();
     (p.tiers as Record<string, unknown>).weird = { model: "a/b", capabilities: [], };
@@ -107,6 +144,25 @@ describe("harness.acp config section", () => {
       .toThrow();
   });
 
+  it("accepts every shipped flavor and still refuses an unshipped one", () => {
+    expect(HARNESS_FLAVORS.slice(0, 7,),).toEqual([
+      "omp",
+      "opencode",
+      "codex",
+      "claude-code",
+      "hermes",
+      "openclaw",
+      "antigravity",
+    ],);
+    for (const flavor of HARNESS_FLAVORS) {
+      expect(() => validateAcpProfiles(acp([profile({ harness: flavor, },),],),)).not.toThrow();
+    }
+
+    expect(() => validateAcpProfiles(acp([profile({ harness: "bedrock", },),],),)).toThrow(
+      /unknown harness flavor/,
+    );
+  });
+
   it("accepts strategy failover", () => {
     expect(() => validateAcpProfiles(acp([profile({ strategy: "failover", },),],),)).not.toThrow();
   });
@@ -120,7 +176,7 @@ describe("harness.acp config section", () => {
     );
   });
 
-  it("json-schema meta exposes the harness flavor enum", () => {
+  it("json-schema meta exposes the harness flavor and transport enums", () => {
     const section = harnessMeta.properties.acp as { properties?: Record<string, unknown> };
     const profiles = section.properties?.profiles as
       | { items?: { properties?: Record<string, { enum?: string[]; default?: string }> } }
@@ -129,6 +185,10 @@ describe("harness.acp config section", () => {
     const flavor = profiles?.items?.properties?.harness;
     expect(flavor?.enum,).toEqual([...HARNESS_FLAVORS,],);
     expect(flavor?.default,).toBe("omp",);
+
+    const transport = profiles?.items?.properties?.transport;
+    expect(transport?.enum,).toEqual([...HARNESS_TRANSPORTS,],);
+    expect(transport?.default,).toBe("acp",);
   });
 
   it("rejects non-positive limits", () => {
@@ -170,6 +230,30 @@ describe("harness.acp config section", () => {
     expect((plain as { tosGrayzoneAcknowledged?: boolean }).tosGrayzoneAcknowledged,).toBeUndefined();
   });
 
+  it("accepts a non-empty generationProvider", () => {
+    expect(() => validateAcpProfiles(acp([profile({ generationProvider: "my-instance", },),],),)).not.toThrow();
+  });
+
+  it("rejects an empty or non-string generationProvider", () => {
+    expect(() => validateAcpProfiles(acp([profile({ generationProvider: "", },),],),)).toThrow(
+      /generationProvider must be a non-empty string/,
+    );
+    expect(() => validateAcpProfiles(acp([profile({ generationProvider: 1, },),],),)).toThrow(
+      /generationProvider must be a non-empty string/,
+    );
+  });
+
+  it("accepts a known authMode", () => {
+    expect(() => validateAcpProfiles(acp([profile({ authMode: "api-key", },),],),)).not.toThrow();
+    expect(() => validateAcpProfiles(acp([profile({ authMode: "subscription", },),],),)).not.toThrow();
+  });
+
+  it("rejects an unknown authMode", () => {
+    expect(() => validateAcpProfiles(acp([profile({ authMode: "bogus-mode", },),],),)).toThrow(
+      /unknown authMode "bogus-mode"/,
+    );
+  });
+
   it("accepts a sandboxRoot that is an existing directory", () => {
     expect(() => validateAcpProfiles(acp([profile({ sandboxRoot: process.cwd(), },),],),)).not.toThrow();
   });
@@ -194,10 +278,28 @@ describe("harness.acp config section", () => {
     expect(() => validateAcpProfiles(acp([profile({ sandboxRoot: "  ", },),],),)).toThrow(/non-empty path/,);
   });
 
+  it("requires sandboxRoot for an fs-capable profile", () => {
+    expect(() => validateAcpProfiles(acp([profile({ sandboxRoot: undefined, },),],),)).toThrow(
+      HarnessFsRootRequiredError,
+    );
+  });
+
+  it("leaves a non-fs profile without a root unchanged", () => {
+    expect(() => validateAcpProfiles(acp([profile({ sandboxRoot: undefined, fs: false, },),],),)).not.toThrow();
+  });
+
+  it("requires an absolute bwrapPath when confinement is configured", () => {
+    expect(() => validateAcpProfiles(acp([profile({ bwrapPath: "bwrap", },),],),)).toThrow(/absolute path/,);
+    expect(() => validateAcpProfiles(acp([profile({ bwrapPath: "/usr/bin/bwrap", },),],),)).not.toThrow();
+  });
+
   it("json-schema meta documents sandboxRoot", () => {
     const prop = harnessMeta.properties.acp.properties.profiles.items.properties.sandboxRoot;
     expect(prop.type,).toBe("string",);
-    expect(prop.description,).toMatch(/process cwd/,);
+    expect(prop.description,).toMatch(/No process\.cwd\(\) fallback/,);
+    const props = harnessMeta.properties.acp.properties.profiles.items.properties;
+    expect(props.fs.default,).toBe(true,);
+    expect(props.bwrapPath.type,).toBe("string",);
   });
 
   it("json-schema meta documents tosGrayzoneAcknowledged with the ToS warning", () => {
@@ -220,5 +322,81 @@ describe("harness.acp config section", () => {
     // Validation error text is derived from these lists — keep them in sync.
     expect(() => validateAcpProfiles(acp([profile({ tiers: { bogus: { model: "a/b", capabilities: [], }, }, },),],),))
       .toThrow(/allowed: good, fast/,);
+  });
+});
+
+describe("harness auth modes (HARNESS_AUTH_MODES frozen contract)", () => {
+  it("is exactly the shipped five-mode list, in order", () => {
+    expect([...HARNESS_AUTH_MODES,],).toEqual(
+      ["api-key", "byok", "local", "subscription", "subscription-signin",],
+    );
+  });
+
+  it("accepts every listed mode through validateAcpProfiles", () => {
+    for (const mode of HARNESS_AUTH_MODES) {
+      expect(() => validateAcpProfiles(acp([profile({ authMode: mode, },),],),)).not.toThrow();
+    }
+  });
+
+  it("accepts an absent authMode (undefined = unproven)", () => {
+    expect(() => validateAcpProfiles(acp([profile({},),],),)).not.toThrow();
+  });
+
+  it("rejects an unlisted value with the exact derived error", () => {
+    expect(() => validateAcpProfiles(acp([profile({ authMode: "bogus", },),],),)).toThrow(
+      'harness.acp.profiles["p1"]: unknown authMode "bogus" (allowed: api-key, byok, local, subscription, subscription-signin)',
+    );
+  });
+
+  it("is case-sensitive: other casings of listed modes are rejected", () => {
+    expect(() => validateAcpProfiles(acp([profile({ authMode: "API-KEY", },),],),)).toThrow(
+      /unknown authMode "API-KEY"/,
+    );
+    expect(() => validateAcpProfiles(acp([profile({ authMode: "Local", },),],),)).toThrow(/unknown authMode "Local"/,);
+  });
+});
+
+describe("harness.transcripts config validation", () => {
+  const base = () => structuredClone(HARNESS_DEFAULTS.transcripts,)!;
+
+  it("accepts disabled default", () => {
+    expect(() => validateHarnessTranscripts(undefined,)).not.toThrow();
+    expect(() => validateHarnessTranscripts(base(),)).not.toThrow();
+  });
+
+  it("rejects unknown source kind", () => {
+    const cfg = base();
+    cfg.enabled = true;
+    cfg.sources = [{ kind: "nope" as never, enabled: true, roots: [process.cwd(),], },];
+    expect(() => validateHarnessTranscripts(cfg,)).toThrow(/unknown kind/,);
+  });
+
+  it("rejects relative and traversal roots", () => {
+    const cfg = base();
+    cfg.enabled = true;
+    cfg.sources = [{ kind: "omp", enabled: true, roots: ["relative/path",], },];
+    expect(() => validateHarnessTranscripts(cfg,)).toThrow(/must be absolute/,);
+    cfg.sources = [{ kind: "omp", enabled: true, roots: ["/tmp/../x",], },];
+    expect(() => validateHarnessTranscripts(cfg,)).toThrow(/\.\./,);
+  });
+
+  it("rejects out-of-bounds caps and non-strict redaction", () => {
+    const cfg = base();
+    cfg.enabled = true;
+    cfg.maxBytes = 16 * 1024 * 1024 + 1;
+    expect(() => validateHarnessTranscripts(cfg,)).toThrow(/maxBytes/,);
+    cfg.maxBytes = 1024;
+    cfg.maxTurns = 0;
+    expect(() => validateHarnessTranscripts(cfg,)).toThrow(/maxTurns/,);
+    cfg.maxTurns = 10;
+    cfg.redaction = { mode: "strict", redactSecrets: false, redactAbsoluteHomePaths: true, };
+    expect(() => validateHarnessTranscripts(cfg,)).toThrow(/redactSecrets/,);
+  });
+
+  it("accepts a valid enabled source", () => {
+    const cfg = base();
+    cfg.enabled = true;
+    cfg.sources = [{ kind: "omp", enabled: true, roots: [process.cwd(),], },];
+    expect(() => validateHarnessTranscripts(cfg,)).not.toThrow();
   });
 });

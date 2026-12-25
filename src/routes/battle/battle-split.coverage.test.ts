@@ -235,14 +235,14 @@ describe("resolutionRoutes", () => {
     expect(body.wasCritical,).toBeFalse();
   });
 
-  test("damage with invalid notation returns zero, not an error", async () => {
+  test("damage with invalid notation floors to the minimum, not an error", async () => {
     const res = await post(app, "http://localhost/api/battle/resolution/damage", {
       baseDamage: "zzz",
       modifiers: [],
     },);
 
     expect(res.status,).toBe(200,);
-    expect((await json<DamageBody>(res,)).totalDamage,).toBe(0,);
+    expect((await json<DamageBody>(res,)).totalDamage,).toBe(1,);
   });
 
   test("attack echoes hit state and narration", async () => {

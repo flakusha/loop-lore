@@ -34,17 +34,17 @@ const BASE = "http://localhost";
  * @param userId
  * @param userRole
  */
-function appWithAuth(db: Kysely<DB>, userId: string | null, userRole: string | null,): Elysia {
+function appWithAuth(db: Kysely<DB>, userId: string | null, userRole: string | null,) {
   return new Elysia({ name: "test-worlds-autonomy-config", },)
     .derive(() => ({ userId, userRole, }))
-    .use(worldRoutes({ database: db, config: {} as Config, } as HandleOpts,),) as unknown as Elysia;
+    .use(worldRoutes({ database: db, config: {} as Config, } as HandleOpts,),);
 }
 
 describe("PUT /api/worlds/:worldId — autonomyConfig", () => {
   let db: Kysely<DB>;
   let sqlite: TestDb["sqlite"];
   let ownerId: string;
-  let app: Elysia;
+  let app: { handle: (request: Request,) => Response | Promise<Response> };
 
   beforeAll(async () => {
     ({ db, sqlite, } = await createTestDb());

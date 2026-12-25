@@ -20,8 +20,11 @@
  *   - 2xx            → remove the entry, keep draining.
  *   - 4xx            → poison: surface + drop ONLY that entry, keep draining
  *                      (order for the rest is preserved).
- *   - 5xx            → count an attempt, pause the round; at the ceiling
- *                      (OUTBOX_MAX_ATTEMPTS) surface + drop the entry.
+ *   - 5xx            → count an attempt (capped at OUTBOX_MAX_ATTEMPTS) and
+ *                      KEEP the entry queued — a server-side failure never
+ *                      drops user data. Crossing the ceiling surfaces the
+ *                      entry once; the round moves on so one bad message
+ *                      cannot block the rest of the queue.
  *   - offline-class  → keep the entry (never counts toward poison — the
  *                      failure is the network's, not the entry's), pause the
  *                      round. Entries can queue indefinitely while offline.
@@ -69,7 +72,7 @@ export interface OutboxSendResult {
 export type OutboxSend = (entry: OutboxEntry,) => Promise<OutboxSendResult>;
 
 /** Why a dropped entry left the queue. */
-export type OutboxDropReason = "poison" | "max-attempts";
+export type OutboxDropReason = "poison";
 
 /** A dropped entry plus its cause (HTTP status when the server answered). */
 export interface OutboxDrop {
@@ -82,6 +85,11 @@ export interface OutboxDrop {
 export interface OutboxDrainReport {
   delivered: OutboxEntry[];
   dropped: OutboxDrop[];
+  /**
+   * Entries whose server-side failures reached the retry ceiling: they stay
+   * queued (never dropped) and are surfaced to the user once.
+   */
+  stalled: OutboxEntry[];
   /** Entries still queued after the round (paused offline or on a 5xx). */
   pending: number;
 }
@@ -113,7 +121,7 @@ export interface OutboxStore {
    * Replay the FIFO in order through `send`. Single-flighted: concurrent
    * calls share the running round instead of double-sending.
    * @param send - transport seam; defaults live in the connection wiring
-   * @returns the round report (delivered / dropped / still-pending counts)
+   * @returns the round report (delivered / dropped / stalled / still-pending counts)
    */
   drain(send: OutboxSend,): Promise<OutboxDrainReport>;
 }
@@ -121,7 +129,11 @@ export interface OutboxStore {
 /** localStorage key holding the FIFO (ticket-specified). */
 export const OUTBOX_STORAGE_KEY = "ll-outbox-v1";
 
-/** Server-side failure ceiling before an entry is surfaced + dropped. */
+/**
+ * Server-side failure ceiling: the per-entry attempt counter saturates
+ * here. Crossing it surfaces the entry once (the UI toasts it) — the entry
+ * itself stays queued, so a server-side failure never drops user data.
+ */
 export const OUTBOX_MAX_ATTEMPTS = 3;
 
 /** SW → page message type nudging a drain after observed connectivity. */
@@ -133,14 +145,21 @@ export const OUTBOX_DRAIN_MESSAGE = "ll-drain-outbox";
  * every error that carries an HTTP response, so a missing status means the
  * transport failed; a `status` of 0 (or any out-of-range code — no HTTP
  * server answered) is the same transport failure, not a server answer.
- * The bare `Unauthorized` throw (401) is explicitly not offline — the
- * server answered.
+ * A transport-death message still wins over an attached in-range status
+ * (a wrapped/converted failure can carry one): only genuine HTTP answers
+ * count as non-offline. The bare `Unauthorized` throw (401) is explicitly
+ * not offline — the server answered.
  * @param error - thrown value from the send attempt
  * @returns `true` when the entry should stay queued rather than count as poison
  */
+/** Transport-death phrasing across engines plus safeFetch (timeout/abort). */
+const OFFLINE_MESSAGE_PATTERN =
+  /failed to fetch|fetch failed|load failed|networkerror|network request failed|timed out|request aborted|operation was aborted/i;
+
 export function isOfflineClassError(error: unknown,): boolean {
   if (typeof navigator !== "undefined" && navigator.onLine === false) { return true; }
   if (error instanceof Error && error.message === "Unauthorized") { return false; }
+  if (error instanceof Error && OFFLINE_MESSAGE_PATTERN.test(error.message,)) { return true; }
   if (error instanceof TypeError) { return true; }
   const status = (error as { status?: unknown } | null)?.status;
   if (typeof status !== "number") { return true; }
@@ -200,7 +219,7 @@ export function createOutbox(options: OutboxOptions,): OutboxStore {
   let drainInFlight: Promise<OutboxDrainReport> | null = null;
 
   const runRound = async (send: OutboxSend,): Promise<OutboxDrainReport> => {
-    const report: OutboxDrainReport = { delivered: [], dropped: [], pending: 0, };
+    const report: OutboxDrainReport = { delivered: [], dropped: [], stalled: [], pending: 0, };
     for (const entry of read()) {
       // Re-read before every send: an entry the user discarded while an
       // earlier entry of this round was in flight must not be sent.
@@ -209,22 +228,29 @@ export function createOutbox(options: OutboxOptions,): OutboxStore {
       try {
         result = await send(entry,);
       } catch (error: unknown) {
+        if (error instanceof Error && error.message === "Unauthorized") {
+          // Session expiry: pause replay until re-auth — the composed message
+          // survives (no attempt counted, nothing dropped).
+          break;
+        }
+
         if (isOfflineClassError(error,)) {
           break; // the network's fault — never counts toward poison
         }
 
         // Non-offline transport failure (payload bug, unauthorized, …):
-        // count the attempt; at the ceiling surface + drop, else pause.
-        const attempts = entry.attempts + 1;
-        if (attempts >= OUTBOX_MAX_ATTEMPTS) {
-          const dropped = { ...entry, attempts, };
-          removeById(entry.id,);
-          report.dropped.push({ entry: dropped, reason: "max-attempts", },);
-          continue;
+        // count the attempt (capped) and KEEP the entry queued — a
+        // server-side failure must never drop the user’s message.
+        const attempts = Math.min(entry.attempts + 1, OUTBOX_MAX_ATTEMPTS,);
+        const atCeiling = attempts >= OUTBOX_MAX_ATTEMPTS;
+        patchAttempts(entry.id, attempts,);
+        if (atCeiling && entry.attempts < OUTBOX_MAX_ATTEMPTS) {
+          report.stalled.push({ ...entry, attempts, },); // surfaced once
         }
 
-        patchAttempts(entry.id, attempts,);
-        break;
+        if (atCeiling) { continue; } // the ceiling unblocks the queue
+
+        break; // below the ceiling: pause the round, the entry stays queued
       }
 
       if (result.ok && result.status >= 200 && result.status < 300) {
@@ -233,22 +259,29 @@ export function createOutbox(options: OutboxOptions,): OutboxStore {
         continue;
       }
 
-      if (result.status >= 400 && result.status < 500) {
+      const transient = result.status === 408 || result.status === 429;
+      if (result.status >= 400 && result.status < 500 && !transient) {
         // Poison: the server rejected THIS message — drop only it, keep order.
+        // 408/429 are transient (timeout / rate limit) — they fall through to
+        // the retry branch like a 5xx.
         removeById(entry.id,);
         report.dropped.push({ entry, reason: "poison", status: result.status, },);
         continue;
       }
 
-      const attempts = entry.attempts + 1;
-      if (attempts >= OUTBOX_MAX_ATTEMPTS) {
-        const dropped = { ...entry, attempts, };
-        removeById(entry.id,);
-        report.dropped.push({ entry: dropped, reason: "max-attempts", status: result.status, },);
-        continue;
+      // 5xx: server trouble. Count the attempt (capped) and keep the entry
+      // queued — dropping it would lose the user’s message. Crossing the
+      // ceiling surfaces the entry once; the round moves on so one bad
+      // message cannot block the rest of the queue.
+      const attempts = Math.min(entry.attempts + 1, OUTBOX_MAX_ATTEMPTS,);
+      const atCeiling = attempts >= OUTBOX_MAX_ATTEMPTS;
+      patchAttempts(entry.id, attempts,);
+      if (atCeiling && entry.attempts < OUTBOX_MAX_ATTEMPTS) {
+        report.stalled.push({ ...entry, attempts, },); // surfaced once
       }
 
-      patchAttempts(entry.id, attempts,);
+      if (atCeiling) { continue; }
+
       break; // server trouble: pause the round, entry stays queued
     }
 

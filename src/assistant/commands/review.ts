@@ -21,6 +21,7 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { jsonParseOr, } from "../../utils";
 import { type CommandResult, registerCommand, } from "./registry";
+import { inspectCharacterChecks, } from "./review-checks";
 import { formatReviewReport, type ReviewIssue, } from "./review-format";
 
 registerCommand("review", async (args, ctx,): Promise<CommandResult> => {
@@ -119,6 +120,8 @@ async function reviewCharacter(db: Kysely<DB>, userId: string,): Promise<Command
   if (character.description && character.description.length < 50) {
     issues.push({ field: "description", issue: "Description is very brief (under 50 chars)", severity: "info", },);
   }
+
+  inspectCharacterChecks(character, issues,);
 
   return {
     systemMessage: formatReviewReport("Character", character.display_name, issues,),

@@ -13,10 +13,11 @@
  */
 
 import { Elysia, t, } from "elysia";
-import { SECRET_KEY_PATTERN, } from "../../admin/config";
+import { isSecretConfigKeyName, } from "../../admin/config";
 import { resolveCredential, SECRET_REF_PREFIX, } from "../../integrations/secrets";
 import { ErrorResponse, } from "../../validation/schemas";
 import { jsonResponse, requirePermissionUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
 /** Marker for a value withheld from the export. Never serialized. */
@@ -68,7 +69,7 @@ async function projectValue(
     const out: Record<string, unknown> = {};
     for (const [key, val,] of Object.entries(node,)) {
       const child = path === "" ? key : `${path}.${key}`;
-      if (SECRET_KEY_PATTERN.test(key,)) {
+      if (isSecretConfigKeyName(key,)) {
         omitted.push(child,);
         continue;
       }
@@ -115,8 +116,8 @@ function setPath(root: Record<string, unknown>, key: string, value: unknown,): v
 export function effectiveConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
   return (
     new Elysia({ name: "admin-effective-config", },)
-      .get(`${prefix}/admin/effective-config/export`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .get(`${prefix}/admin/effective-config/export`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const values: Record<string, unknown> = {};
@@ -133,7 +134,7 @@ export function effectiveConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
         for (const row of rows) {
           // Secret-adjacent keys are named, never opened, never included.
-          if (SECRET_KEY_PATTERN.test(row.key,)) {
+          if (isSecretConfigKeyName(row.key,)) {
             omitted.push(row.key,);
             continue;
           }
@@ -156,6 +157,7 @@ export function effectiveConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       }, {
         response: {
           200: t.Any(),
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)

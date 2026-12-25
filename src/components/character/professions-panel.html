@@ -13,7 +13,7 @@
       class="btn btn-secondary btn-xs"
       @click="showProfessionsPanel = !showProfessionsPanel; if (showProfessionsPanel) { loadProfessions() }"
       :aria-expanded="showProfessionsPanel"
-      title="Expand professions"
+      :title="t('rpg.professions.expand')"
     >
       <span x-text="showProfessionsPanel ? '-' : '+'"></span>
     </button>
@@ -129,7 +129,7 @@
             <input
               type="text"
               x-model="specDraft.name"
-              placeholder="Specialization name"
+              :placeholder="t('rpg.specializationNamePlaceholder')"
               data-testid="rpg-profession-spec-name"
             />
             <select x-model="specDraft.bonusType" data-testid="rpg-profession-spec-type">

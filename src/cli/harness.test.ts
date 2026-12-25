@@ -1,0 +1,281 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+import { afterAll, afterEach, beforeEach, describe, expect, it, } from "bun:test";
+import { mkdtempSync, } from "node:fs";
+import { tmpdir, } from "node:os";
+import { join, } from "node:path";
+
+import { createLogger, } from "../logger";
+import {
+  cancelHarnessTurn,
+  cancelQueueTurn,
+  decideEscalation,
+  enqueueHarnessTurn,
+  harnessEscalations,
+  harnessModels,
+  harnessPermissions,
+  harnessQueue,
+  harnessReportPost,
+  harnessReports,
+  harnessRun,
+  harnessRuns,
+  harnessSettingsGet,
+  harnessSettingsSet,
+  harnessStats,
+  harnessUsage,
+  interruptQueueTurn,
+  reprioritiseQueueTurn,
+  setHarnessFetch,
+} from "./harness";
+
+createLogger({ level: "error", },);
+
+const BASE = "http://harness.test";
+const originalFetch = globalThis.fetch;
+const originalBase = process.env.LOOP_LORE_API_BASE_URL;
+const originalStateDir = process.env.LOOP_LORE_STATE_DIR;
+const originalInstance = process.env.LOOP_LORE_INSTANCE;
+const originalCwd = process.cwd();
+
+interface Call {
+  url: string;
+  method: string;
+  headers: Headers;
+}
+
+type FetchInput = Parameters<typeof fetch>[0];
+type FetchInit = Parameters<typeof fetch>[1];
+let calls: Call[] = [];
+
+/** @param handler - responder for each requested URL. */
+function stubFetch(handler: (url: string,) => Response,): void {
+  const stub = Object.assign(
+    async (input: FetchInput, init?: FetchInit,): Promise<Response> => {
+      const url = String(input,);
+      calls.push({ url, method: init?.method ?? "GET", headers: new Headers(init?.headers,), },);
+      return handler(url,);
+    },
+    { preconnect: fetch.preconnect, },
+  );
+
+  setHarnessFetch(stub as typeof fetch,);
+}
+
+beforeEach(() => {
+  calls = [];
+  const dir = mkdtempSync(join(tmpdir(), "ll-harness-",),);
+  process.env.LOOP_LORE_STATE_DIR = dir;
+  process.env.LOOP_LORE_INSTANCE = `harness-${Math.random().toString(36,).slice(2,)}`;
+  process.env.LOOP_LORE_API_BASE_URL = BASE;
+  process.chdir(dir,);
+},);
+
+afterEach(() => {
+  setHarnessFetch(originalFetch,);
+},);
+
+afterAll(() => {
+  process.chdir(originalCwd,);
+  const restore = (name: string, value: string | undefined,) => {
+    if (value === undefined) { delete process.env[name]; }
+    else { process.env[name] = value; }
+  };
+
+  restore("LOOP_LORE_API_BASE_URL", originalBase,);
+  restore("LOOP_LORE_STATE_DIR", originalStateDir,);
+  restore("LOOP_LORE_INSTANCE", originalInstance,);
+},);
+
+describe("headless harness", () => {
+  it("GETs each read surface on the v1 path with the bearer token", async () => {
+    stubFetch(() => Response.json({ items: [], },));
+    const reads = [
+      harnessRuns({ token: "tok", },),
+      harnessRun({ token: "tok", runId: "run-1", },),
+      harnessStats({ token: "tok", },),
+      harnessUsage({ token: "tok", },),
+      harnessPermissions({ token: "tok", },),
+      harnessQueue({ token: "tok", },),
+      harnessEscalations({ token: "tok", },),
+    ];
+
+    for (const result of reads) { expect((await result).ok,).toBe(true,); }
+    expect(calls.map((call,) => call.url),).toEqual([
+      `${BASE}/api/v1/harness/runs`,
+      `${BASE}/api/v1/harness/runs/run-1`,
+      `${BASE}/api/v1/harness/stats`,
+      `${BASE}/api/v1/harness/usage`,
+      `${BASE}/api/v1/harness/permissions`,
+      `${BASE}/api/v1/harness/queue`,
+      `${BASE}/api/v1/harness/escalations`,
+    ],);
+
+    for (const call of calls) {
+      expect(call.method,).toBe("GET",);
+      expect(call.headers.get("authorization",),).toBe("Bearer tok",);
+    }
+  });
+
+  it("forwards run filters with the route's camelCase keys", async () => {
+    stubFetch(() => Response.json({ items: [], },));
+    await harnessRuns({ token: "tok", limit: "3", taskType: "codex", result: "ok", turnId: "turn-1", },);
+    expect(calls[0]?.url,).toBe(
+      `${BASE}/api/v1/harness/runs?limit=3&taskType=codex&result=ok&turnId=turn-1`,
+    );
+  });
+
+  it("forwards queue filters with the route's camelCase keys", async () => {
+    stubFetch(() => Response.json({ items: [], occupancy: {}, },));
+    await harnessQueue({ token: "tok", limit: "2", batchId: "batch-1", },);
+    expect(calls[0]?.url,).toBe(`${BASE}/api/v1/harness/queue?limit=2&batchId=batch-1`,);
+  });
+
+  it("encodes ids when building run and mutation paths", async () => {
+    stubFetch(() => Response.json({ ok: true, },));
+    await harnessRun({ token: "tok", runId: "a/b", },);
+    expect(calls[0]?.url,).toBe(`${BASE}/api/v1/harness/runs/a%2Fb`,);
+
+    await cancelQueueTurn({ token: "tok", id: "a/b", },);
+    expect(calls[1]?.url,).toBe(`${BASE}/api/v1/harness/queue/turns/a%2Fb/cancel`,);
+  });
+
+  it("POSTs the two explicit mutations", async () => {
+    stubFetch(() => Response.json({ ok: true, },));
+    const cancel = await cancelQueueTurn({ token: "tok", id: "turn-1", },);
+    expect(cancel,).toEqual({ ok: true, data: { ok: true, }, },);
+    expect(calls[0]?.method,).toBe("POST",);
+
+    const approve = await decideEscalation({ token: "tok", id: "esc-1", decision: "approve", },);
+    expect(approve.ok,).toBe(true,);
+    expect(calls[1]?.url,).toBe(`${BASE}/api/v1/harness/escalations/esc-1/approve`,);
+    expect(calls[1]?.method,).toBe("POST",);
+  });
+
+  it("maps a conflict response to a result with the server message and status", async () => {
+    stubFetch(() => Response.json({ error: "turn already dispatched", }, { status: 409, },));
+    const result = await cancelQueueTurn({ token: "secret-token", id: "turn-1", },);
+    expect(result,).toEqual({ ok: false, error: "turn already dispatched", status: 409, },);
+    expect(JSON.stringify(result,),).not.toContain("secret-token",);
+  });
+
+  it("returns a transport error instead of throwing", async () => {
+    setHarnessFetch(
+      (async () => {
+        throw new Error("socket closed",);
+      }) as unknown as typeof fetch,
+    );
+
+    const result = await harnessStats({ token: "tok", },);
+    expect(result,).toEqual({ ok: false, error: "socket closed", },);
+  });
+
+  it("POSTs queue enqueue with the expected body shape", async () => {
+    const bodies: unknown[] = [];
+    const stub = Object.assign(
+      async (input: FetchInput, init?: FetchInit,): Promise<Response> => {
+        calls.push({ url: String(input,), method: init?.method ?? "GET", headers: new Headers(init?.headers,), },);
+        bodies.push(typeof init?.body === "string" ? JSON.parse(init.body,) : undefined,);
+        return Response.json({ batchId: "b1", turnIds: ["t1",], },);
+      },
+      { preconnect: fetch.preconnect, },
+    );
+
+    setHarnessFetch(stub as typeof fetch,);
+
+    const result = await enqueueHarnessTurn({
+      token: "tok",
+      batchId: "batch-1",
+      turns: [{
+        profile: "default",
+        prompt: "fix it",
+        chatId: "chat-1",
+        actorId: "actor-1",
+        model: "gpt-5",
+        effort: "high",
+        priority: 3,
+        turnKey: "k1",
+        personaId: "p1",
+      },],
+    },);
+
+    expect(result.ok,).toBe(true,);
+    expect(calls[0]?.url,).toBe(`${BASE}/api/v1/harness/queue`,);
+    expect(calls[0]?.method,).toBe("POST",);
+    expect(calls[0]?.headers.get("content-type",),).toBe("application/json",);
+    expect(bodies[0],).toEqual({
+      batchId: "batch-1",
+      turns: [{
+        profile: "default",
+        prompt: "fix it",
+        chatId: "chat-1",
+        actorId: "actor-1",
+        model: "gpt-5",
+        effort: "high",
+        priority: 3,
+        turnKey: "k1",
+        personaId: "p1",
+      },],
+    },);
+  });
+
+  it("POSTs queue priority and interrupt with encoded ids", async () => {
+    const bodies: unknown[] = [];
+    const stub = Object.assign(
+      async (input: FetchInput, init?: FetchInit,): Promise<Response> => {
+        calls.push({ url: String(input,), method: init?.method ?? "GET", headers: new Headers(init?.headers,), },);
+        bodies.push(typeof init?.body === "string" ? JSON.parse(init.body,) : undefined,);
+        return Response.json({ ok: true, },);
+      },
+      { preconnect: fetch.preconnect, },
+    );
+
+    setHarnessFetch(stub as typeof fetch,);
+
+    await reprioritiseQueueTurn({ token: "tok", id: "a/b", priority: 9, },);
+    await interruptQueueTurn({ token: "tok", id: "turn-2", reason: "stop", },);
+    await interruptQueueTurn({ token: "tok", id: "turn-3", },);
+
+    expect(calls[0]?.url,).toBe(`${BASE}/api/v1/harness/queue/turns/a%2Fb/priority`,);
+    expect(calls[0]?.method,).toBe("POST",);
+    expect(bodies[0],).toEqual({ priority: 9, },);
+    expect(calls[1]?.url,).toBe(`${BASE}/api/v1/harness/queue/turns/turn-2/interrupt`,);
+    expect(bodies[1],).toEqual({ reason: "stop", },);
+    expect(calls[2]?.url,).toBe(`${BASE}/api/v1/harness/queue/turns/turn-3/interrupt`,);
+    expect(bodies[2],).toBeUndefined();
+  });
+
+  it("POSTs direct turn cancel and GETs models/settings/reports", async () => {
+    const bodies: unknown[] = [];
+    const stub = Object.assign(
+      async (input: FetchInput, init?: FetchInit,): Promise<Response> => {
+        calls.push({ url: String(input,), method: init?.method ?? "GET", headers: new Headers(init?.headers,), },);
+        bodies.push(typeof init?.body === "string" ? JSON.parse(init.body,) : undefined,);
+        return Response.json({ ok: true, },);
+      },
+      { preconnect: fetch.preconnect, },
+    );
+
+    setHarnessFetch(stub as typeof fetch,);
+
+    await cancelHarnessTurn({ token: "tok", id: "turn/1", chatId: "chat-1", },);
+    await harnessModels({ token: "tok", },);
+    await harnessSettingsGet({ token: "tok", },);
+    await harnessSettingsSet({ token: "tok", body: { enabled: true, }, },);
+    await harnessReports({ token: "tok", limit: "10", source: "check", dedupeKey: "k1", },);
+    await harnessReportPost({
+      token: "tok",
+      body: { source: "check", category: "tooling_failure", tool: "bun", detail: "boom", },
+    },);
+
+    expect(calls[0],).toMatchObject({ method: "POST", url: `${BASE}/api/v1/harness/turns/turn%2F1/cancel`, },);
+    expect(bodies[0],).toEqual({ chatId: "chat-1", },);
+    expect(calls[1],).toMatchObject({ method: "GET", url: `${BASE}/api/v1/harness/models`, },);
+    expect(calls[2],).toMatchObject({ method: "GET", url: `${BASE}/api/v1/harness/settings`, },);
+    expect(calls[3],).toMatchObject({ method: "PUT", url: `${BASE}/api/v1/harness/settings`, },);
+    expect(bodies[3],).toEqual({ enabled: true, },);
+    expect(calls[4]?.url,).toBe(`${BASE}/api/v1/harness/reports?limit=10&source=check&dedupe_key=k1`,);
+    expect(calls[5],).toMatchObject({ method: "POST", url: `${BASE}/api/v1/harness/reports`, },);
+    expect(bodies[5],).toEqual({ source: "check", category: "tooling_failure", tool: "bun", detail: "boom", },);
+  });
+});

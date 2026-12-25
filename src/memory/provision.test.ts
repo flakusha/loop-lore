@@ -4,7 +4,12 @@
  * Tests privacy-aware filtering, scope checks, and token budget enforcement.
  */
 import { describe, expect, test, } from "bun:test";
-import { provisionMemories, } from "./provision";
+import { createLogger, } from "../logger";
+import { NSFWContentRating, } from "../schemas";
+import { createTestDb, } from "../test-utils/create-test-db";
+import { insertActorMemories, insertActors, } from "../test-utils/insert-helpers";
+import { getStoredVectors, storeEmbedding, } from "./embeddings";
+import { assertAssistantScopeMarking, provisionMemories, } from "./provision";
 import type { ProvisionContext, } from "./provision";
 import type { MemoryEntry, } from "./types";
 
@@ -45,7 +50,93 @@ function makeCtx(overrides: Partial<ProvisionContext> = {},): ProvisionContext {
   };
 }
 
+describe("snapshot isolation", () => {
+  test("withholds memories bound to another replay branch", () => {
+    const mem = makeMemory({ id: "m-branch", branchId: "replay-a", },);
+    expect(provisionMemories([mem,], makeCtx({ branchId: "replay-b", },),).accepted,).toEqual([],);
+    expect(provisionMemories([mem,], makeCtx({ branchId: "replay-a", },),).accepted,).toEqual([mem,],);
+    expect(provisionMemories([mem,], makeCtx({},),).accepted,).toEqual([mem,],);
+  });
+
+  test("withholds memories formed after the viewer's world version", () => {
+    const mem = makeMemory({ id: "m-future", worldVersion: 5, },);
+    expect(provisionMemories([mem,], makeCtx({ worldVersion: 4, },),).accepted,).toEqual([],);
+    expect(provisionMemories([mem,], makeCtx({ worldVersion: 5, },),).accepted,).toEqual([mem,],);
+  });
+});
+
+describe("rating isolation", () => {
+  test("withholds an NSFW memory from an SFW consuming chat", () => {
+    const mem = makeMemory({
+      id: "m-nsfw",
+      sourceNsfwEnabled: true,
+      sourceNsfwRating: NSFWContentRating.NSFW_MODERATE,
+    },);
+
+    expect(
+      provisionMemories([mem,], makeCtx({ targetNsfwEnabled: false, targetNsfwRating: NSFWContentRating.SFW, },),)
+        .accepted,
+    ).toEqual([],);
+
+    expect(
+      provisionMemories(
+        [mem,],
+        makeCtx({
+          targetNsfwEnabled: true,
+          targetNsfwRating: NSFWContentRating.NSFW_MILD,
+        },),
+      ).accepted,
+    ).toEqual([],);
+
+    expect(
+      provisionMemories(
+        [mem,],
+        makeCtx({
+          targetNsfwEnabled: true,
+          targetNsfwRating: NSFWContentRating.NSFW_MODERATE,
+        },),
+      ).accepted,
+    ).toEqual([mem,],);
+  });
+
+  test("legacy unstamped memories stay injectable", () => {
+    const mem = makeMemory({ id: "m-legacy", },);
+    expect(
+      provisionMemories([mem,], makeCtx({ targetNsfwEnabled: false, targetNsfwRating: NSFWContentRating.SFW, },),)
+        .accepted,
+    ).toEqual([mem,],);
+  });
+});
+
 // ─── Scope Filtering ──────────────────────────────────────────
+
+describe("assertAssistantScopeMarking", () => {
+  test("accepts the assistant/shared marking", () => {
+    expect(() => assertAssistantScopeMarking({ scope: "assistant", privacy: "shared", },)).not.toThrow();
+  });
+
+  test("rejects scope drift", () => {
+    expect(() => assertAssistantScopeMarking({ scope: "character", privacy: "shared", },)).toThrow(
+      /assistant-scope promotion drift/,
+    );
+
+    expect(() => assertAssistantScopeMarking({ scope: "harness", privacy: "shared", },)).toThrow(
+      /assistant-scope promotion drift/,
+    );
+  });
+
+  test("rejects privacy drift", () => {
+    expect(() => assertAssistantScopeMarking({ scope: "assistant", privacy: "private", },)).toThrow(
+      /assistant-scope promotion drift/,
+    );
+  });
+
+  test("assistant-scope memories are admitted for every viewer (the leak the assertion guards)", () => {
+    const mem = makeMemory({ id: "m-a", scope: "assistant", actorId: "other-actor", },);
+    const result = provisionMemories([mem,], makeCtx({ viewerId: "char-2", },),);
+    expect(result.accepted,).toHaveLength(1,);
+  });
+});
 
 describe("provisionMemories — scope filtering", () => {
   test("character memory accepted for owner", () => {
@@ -131,7 +222,39 @@ describe("provisionMemories — scope filtering", () => {
     expect(result.rejected[0]!.reason,).toBe("scope:timeline_mismatch",);
   });
 
-  test("secret memories bypass party/timeline scope (trusted viewer)", () => {
+  test("harness memory accepted when bound to the consuming chat", () => {
+    const mem = makeMemory({ id: "m1", scope: "harness", sourceChatId: "chat-1", },);
+    const result = provisionMemories([mem,], makeCtx({ chatId: "chat-1", },),);
+    expect(result.accepted,).toHaveLength(1,);
+    expect(result.rejected,).toHaveLength(0,);
+  });
+
+  test("harness memory rejected in an unrelated chat (no cross-chat leakage)", () => {
+    const mem = makeMemory({
+      id: "m1",
+      scope: "harness",
+      worldId: "world-1",
+      sourceChatId: "chat-root",
+      timelineId: "prime",
+    },);
+
+    const result = provisionMemories(
+      [mem,],
+      makeCtx({ chatId: "chat-other", partyChatIds: ["chat-root",], timelineId: "prime", },),
+    );
+
+    expect(result.accepted,).toHaveLength(0,);
+    expect(result.rejected[0]!.reason,).toBe("scope:harness_mismatch",);
+  });
+
+  test("harness memory rejected without a source chat binding", () => {
+    const mem = makeMemory({ id: "m1", scope: "harness", },);
+    const result = provisionMemories([mem,], makeCtx(),);
+    expect(result.accepted,).toHaveLength(0,);
+    expect(result.rejected[0]!.reason,).toBe("scope:harness_mismatch",);
+  });
+
+  test("secret memory stays inside its timeline even for a trusted viewer", () => {
     const mem = makeMemory({
       id: "m1",
       scope: "timeline",
@@ -146,7 +269,58 @@ describe("provisionMemories — scope filtering", () => {
     },);
 
     const result = provisionMemories([mem,], makeCtx({ viewerId: "char-2", timelineId: "prime", },),);
-    expect(result.accepted,).toHaveLength(1,);
+    expect(result.accepted,).toHaveLength(0,);
+    expect(result.rejected[0]!.reason,).toBe("scope:timeline_mismatch",);
+  });
+
+  test("secret harness memory from another chat is rejected for a trusted viewer", () => {
+    const mem = makeMemory({
+      id: "m1",
+      scope: "harness",
+      privacy: "secret",
+      actorId: "char-1",
+      sourceChatId: "other",
+      shareability: JSON.stringify({
+        shareProbability: 0,
+        trustedActorIds: ["char-2",],
+        blockedActorIds: [],
+      },),
+    },);
+
+    const result = provisionMemories([mem,], makeCtx({ viewerId: "char-2", chatId: "current", },),);
+    expect(result.accepted,).toHaveLength(0,);
+    expect(result.rejected[0]!.reason,).toBe("scope:harness_mismatch",);
+  });
+
+  test("trusted secret harness and party shares pass inside their own scope", () => {
+    const shareability = JSON.stringify({
+      shareProbability: 0,
+      trustedActorIds: ["char-2",],
+      blockedActorIds: [],
+    },);
+
+    const harness = makeMemory({
+      id: "m1",
+      scope: "harness",
+      privacy: "secret",
+      actorId: "char-1",
+      sourceChatId: "chat-1",
+      shareability,
+    },);
+
+    const party = makeMemory({
+      id: "m2",
+      scope: "party",
+      privacy: "secret",
+      actorId: "char-1",
+      sourceChatId: "chat-root",
+      shareability,
+    },);
+
+    const harnessResult = provisionMemories([harness,], makeCtx({ viewerId: "char-2", chatId: "chat-1", },),);
+    const partyResult = provisionMemories([party,], makeCtx({ viewerId: "char-2", partyChatIds: ["chat-root",], },),);
+    expect(harnessResult.accepted,).toHaveLength(1,);
+    expect(partyResult.accepted,).toHaveLength(1,);
   });
 });
 
@@ -207,6 +381,85 @@ describe("provisionMemories — privacy filtering", () => {
 });
 
 // ─── Token Budget ─────────────────────────────────────────────
+
+describe("provisionMemories — recall ACL parity", () => {
+  test("provision and vector recall return the same allow set for a viewer", async () => {
+    createLogger({ level: "error", },);
+    const { db, sqlite, } = await createTestDb();
+    try {
+      const actorA = `parity-a-${crypto.randomUUID()}`;
+      const actorB = `parity-b-${crypto.randomUUID()}`;
+      await insertActors(db, "Parity A", { id: actorA, },);
+      await insertActors(db, "Parity B", { id: actorB, },);
+      const publicId = `parity-public-${crypto.randomUUID()}`;
+      const privateId = `parity-private-${crypto.randomUUID()}`;
+      const blockedId = `parity-blocked-${crypto.randomUUID()}`;
+      const sharedCharacterId = `parity-shared-char-${crypto.randomUUID()}`;
+
+      await insertActorMemories(db, actorA, "public fact", {
+        id: publicId,
+        scope: "character",
+        privacy: "public",
+      },);
+
+      await insertActorMemories(db, actorA, "private fact", {
+        id: privateId,
+        scope: "character",
+        privacy: "private",
+      },);
+
+      await insertActorMemories(db, actorA, "blocked fact", {
+        id: blockedId,
+        scope: "character",
+        privacy: "secret",
+        shareability: JSON.stringify({ blockedActorIds: [actorB,], },),
+      },);
+
+      await insertActorMemories(db, actorA, "shared character fact", {
+        id: sharedCharacterId,
+        scope: "character",
+        privacy: "shared",
+      },);
+
+      const memories: MemoryEntry[] = [
+        makeMemory({ id: publicId, actorId: actorA, scope: "character", privacy: "public", },),
+        makeMemory({ id: privateId, actorId: actorA, scope: "character", privacy: "private", },),
+        makeMemory({
+          id: blockedId,
+          actorId: actorA,
+          scope: "character",
+          privacy: "secret",
+          shareability: JSON.stringify({ blockedActorIds: [actorB,], },),
+        },),
+        makeMemory({ id: sharedCharacterId, actorId: actorA, scope: "character", privacy: "shared", },),
+      ];
+
+      for (const memory of memories) {
+        await storeEmbedding(db, memory.id, new Float32Array([1, 0,],), "m",);
+      }
+
+      const ctx = makeCtx({
+        viewerId: actorB,
+        ownerId: actorA,
+        participantIds: [actorA, actorB,],
+      },);
+
+      const provisionAllowed = provisionMemories(memories, ctx,).accepted.map((m,) => m.id).sort();
+      const recallAllowed = Array.from(
+        await getStoredVectors(db, memories.map((m,) => m.id), {
+          viewerId: actorB,
+          participantIds: [actorA, actorB,],
+        },),
+        ([id,],) => id,
+      ).sort();
+
+      expect(provisionAllowed,).toEqual([publicId,],);
+      expect(recallAllowed,).toEqual(provisionAllowed,);
+    } finally {
+      sqlite.close();
+    }
+  });
+});
 
 describe("provisionMemories — token budget", () => {
   test("fits memories within budget", () => {

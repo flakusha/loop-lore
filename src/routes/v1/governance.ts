@@ -7,16 +7,20 @@
  * governanceGuard: cross-cutting hooks applied to every v1 route —
  * per-user rate limiting (policy chosen by route prefix) and request
  * metrics (status + latency) feeding the Prometheus export.
- * governanceEndpoints: GET /rate-limit/status (self, any user) and
- * GET /metrics (Prometheus exposition, admin-only).
+ * governanceEndpoints: GET /rate-limit/status (self, any user),
+ * GET /metrics (Prometheus exposition, admin-only), and the reserved
+ * OpenAPI/task stubs (truthful 501).
  */
 import { Elysia, } from "elysia";
 import { governanceRateLimiter, } from "../../api-governance/rate-limiting/instance";
 import { policyForRoute, } from "../../api-governance/rate-limiting/policies";
 import { metrics, } from "../../api-governance/telemetry/collector";
+import { exportOtlp, } from "../../api-governance/telemetry/otlp";
 import { renderPrometheus, } from "../../api-governance/telemetry/prometheus";
 import { can, } from "../../users/permissions";
-import { ErrorCode, extractAuth, HttpStatus, jsonError, requireUserId, } from "../http-utils";
+import { ErrorCode, HttpStatus, jsonError, requireAuth, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
+import { governanceStubRoutes, } from "./governance-stubs";
 
 /**
  * Collapse id-like path segments so labels stay low-cardinality.
@@ -40,27 +44,41 @@ function normalizeRoute(pathname: string,): string {
  * @param enabled - governance enable predicate
  * @returns {function} an Elysia-compatible onBeforeHandle / route `before` hook
  */
-export function governanceBeforeHook(enabled: () => boolean,): (ctx: any,) => Response | undefined {
-  return (ctx: any,) => {
-    (ctx as Record<string, unknown>).__governanceStart ??= Date.now();
+type GovernanceCtx = {
+  request?: unknown;
+  userId?: unknown;
+  credentialId?: unknown;
+  __governanceStart?: unknown;
+  __governanceRateLimited?: unknown;
+  response?: unknown;
+  [k: string]: unknown;
+};
+
+export function governanceBeforeHook(enabled: () => boolean,): (ctx: unknown,) => Response | undefined {
+  return (rawCtx,) => {
+    const ctx = rawCtx as GovernanceCtx;
+    ctx.__governanceStart ??= Date.now();
     if (!enabled()) { return undefined; }
     // Bucket key = PRINCIPAL IDENTITY: integration tokens get their OWN
     // bucket (credential id) so two tokens of one admin never share a
     // budget; user sessions key on their userId exactly as before.
-    const principal = (ctx.credentialId ?? ctx.userId) as string | undefined;
+    const rawPrincipal = ctx.credentialId ?? ctx.userId;
+    const principal = typeof rawPrincipal === "string" ? rawPrincipal : undefined;
     if (!principal) { return undefined; } // unauthenticated abuse is stopped at the auth endpoints' own limiters
-    const url = new URL(ctx.request.url,);
+    // Governance hooks receive the raw Elysia context bag; request is always present at runtime.
+    const request = ctx.request as Request;
+    const url = new URL(request.url,);
     const policy = policyForRoute(url.pathname,);
     const verdict = governanceRateLimiter.consume(`${principal}:${policy.name}`, policy,);
     if (!verdict.allowed) {
       // Count the 429 exactly once here and flag the request so the
       // onAfterHandle telemetry hook skips it (Elysia runs onAfterHandle
       // for beforeHandle-returned responses too).
-      (ctx as Record<string, unknown>).__governanceRateLimited = true;
+      ctx.__governanceRateLimited = true;
       metrics.recordRequest(
         normalizeRoute(url.pathname,),
         HttpStatus.TooManyRequests,
-        Date.now() - (ctx.__governanceStart as number),
+        Date.now() - (typeof ctx.__governanceStart === "number" ? ctx.__governanceStart : Date.now()),
       );
 
       const body = jsonError("Rate limit exceeded", HttpStatus.TooManyRequests, ErrorCode.TooManyRequests,);
@@ -84,19 +102,23 @@ export function governanceBeforeHook(enabled: () => boolean,): (ctx: any,) => Re
  * @param enabled - governance enable predicate
  * @returns {function} an Elysia-compatible onAfterHandle / route `afterHandle` hook
  */
-export function governanceAfterHook(enabled: () => boolean,): (ctx: any,) => unknown {
-  return (ctx: any,) => {
-    if (!enabled()) { return ctx.response as unknown; }
-    const url = new URL(ctx.request.url,);
-    const response = ctx.response as unknown;
-    if ((ctx as Record<string, unknown>).__governanceRateLimited === true) {
+export function governanceAfterHook(enabled: () => boolean,): (ctx: unknown,) => unknown {
+  return (rawCtx,) => {
+    const ctx = rawCtx as GovernanceCtx;
+    if (!enabled()) { return ctx.response; }
+    // Governance hooks receive the raw Elysia context bag; request is always present at runtime.
+    const request = ctx.request as Request;
+    const url = new URL(request.url,);
+    const response = ctx.response;
+    if (ctx.__governanceRateLimited === true) {
       // Already counted by the 429 branch in onBeforeHandle — counting
       // again would double-report rate-limited traffic.
       return response;
     }
 
     const status = response instanceof Response ? response.status : HttpStatus.OK;
-    metrics.recordRequest(normalizeRoute(url.pathname,), status, Date.now() - (ctx.__governanceStart as number),);
+    const startedAt = typeof ctx.__governanceStart === "number" ? ctx.__governanceStart : Date.now();
+    metrics.recordRequest(normalizeRoute(url.pathname,), status, Date.now() - startedAt,);
     return response;
   };
 }
@@ -126,8 +148,8 @@ export function governanceEndpoints(prefix = "/api/v1",) {
     new Elysia({ name: "v1-governance", },)
       .get(
         `${prefix}/rate-limit/status`,
-        (ctx: any,) => {
-          const userId = requireUserId(ctx,);
+        (ctx,) => {
+          const userId = requireUserId(requestAuth(ctx,),);
           if (typeof userId !== "string") { return userId; }
           const url = new URL(ctx.request.url,);
           // ?path= can be attacker-shaped ('?path=://'); a malformed value
@@ -151,18 +173,21 @@ export function governanceEndpoints(prefix = "/api/v1",) {
       )
       .get(
         `${prefix}/metrics`,
-        (ctx: any,) => {
-          const userId = requireUserId(ctx,);
-          if (typeof userId !== "string") { return userId; }
-          const { userRole, } = extractAuth(ctx,);
+        (ctx,) => {
+          const auth = requireAuth(ctx,);
+          if (auth instanceof Response) { return auth; }
+          const { userRole, } = auth;
           if (!can(userRole, "admin.system",)) {
             return jsonError("Admin access required", HttpStatus.Forbidden, ErrorCode.Forbidden,);
           }
+
+          void exportOtlp(metrics,).catch(() => undefined);
 
           return new Response(renderPrometheus(metrics,), {
             headers: { "content-type": "text/plain; version=0.0.4; charset=utf-8", },
           },);
         },
       )
+      .use(governanceStubRoutes(prefix,),)
   );
 }

@@ -285,6 +285,34 @@ describe("personasPage.editPersona", () => {
   });
 });
 
+describe("personasPage.newPersona", () => {
+  test("clears the form and opens it (FE-031)", () => {
+    const s = fresh() as unknown as Record<string, unknown> & {
+      newPersona(): void;
+      formName: string;
+      formTitle: string;
+      formDescription: string;
+      formModel: string;
+    };
+
+    s.formName = "Stale";
+    s.formTitle = "Stale";
+    s.formDescription = "Stale";
+    s.formModel = "Stale";
+    uiStore.activePersona = { id: "p1", };
+    uiStore.showPersonaForm = false;
+
+    s.newPersona();
+
+    expect(s.formName,).toBe("",);
+    expect(s.formTitle,).toBe("",);
+    expect(s.formDescription,).toBe("",);
+    expect(s.formModel,).toBe("",);
+    expect(uiStore.activePersona,).toBeNull();
+    expect(uiStore.showPersonaForm,).toBe(true,);
+  });
+});
+
 describe("personasPage.savePersona", () => {
   test("ignores blank names", async () => {
     const s = fresh() as unknown as Record<string, unknown> & { savePersona(): Promise<void>; formName: string };

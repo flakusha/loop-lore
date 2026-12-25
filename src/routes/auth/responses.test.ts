@@ -40,7 +40,7 @@ describe("wantsJson — content negotiation (BUG-auth-login-silent-fail)", () =>
 
 describe("escapeHtml / errorHtml", () => {
   test("escapes the five dangerous entities", () => {
-    expect(escapeHtml(`<a href="x">&'`,),).toBe("&lt;a href=&quot;x&quot;&gt;&amp;'",);
+    expect(escapeHtml(`<a href="x">&'`,),).toBe("&lt;a href=&quot;x&quot;&gt;&amp;&#x27;",);
   });
 
   test("errorHtml returns 200 + inline error-msg paragraph (htmx swap contract)", async () => {

@@ -1,5 +1,7 @@
-import { afterEach, expect, mock, test, } from "bun:test";
+import { afterEach, expect, expectTypeOf, mock, test, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../../test-utils/isolate-only";
+import { IMAGE_GEN_OPTION_DEFAULTS, type ImageGenOptions, } from "../image-gen-options";
+import type { ChatState, } from "../types";
 import { media, } from "./media";
 
 import type { ApiFetchMock, Toast, } from "../../tests/test-types";
@@ -20,13 +22,37 @@ if (ISOLATED) {
 interface MediaMsg {
   id: string;
   content?: string;
-  attachments?: { type: string; assetId: string }[];
+  attachments?: {
+    type: string;
+    assetId: string;
+    order?: number;
+    caption?: string;
+    label?: string;
+    url?: string;
+    filename?: string;
+    mimeType?: string;
+    thumbUrl?: string;
+    width?: number;
+    height?: number;
+  }[];
 }
 
 interface MediaCtx {
   activeChat: string | null;
   messages: MediaMsg[];
   toasts: Toast[];
+  _imageGenerating: Record<string, boolean>;
+  _imageCancelled: Record<string, boolean>;
+  _imageGenOptions: ImageGenOptions;
+  _imagePromptOpen: boolean;
+  _imagePromptMessageId: string | null;
+  _imagePromptText: string;
+  closeImagePrompt: () => void;
+  selectMessageImage?: (msgId: string, assetId: string,) => void;
+  rememberImagePrompt: (msgId: string, prompt: string,) => void;
+  openImagePrompt: (msgId: string,) => void;
+  openedPrompts: string[];
+  loadGalleryAssets: () => Promise<void>;
   $dispatch?: (event: string, detail?: unknown,) => void;
 }
 
@@ -35,6 +61,22 @@ function buildCtx(overrides?: Partial<MediaCtx>,): MediaCtx {
     activeChat: "chat-1",
     messages: [],
     toasts: [],
+    _imageGenerating: {},
+    _imageCancelled: {},
+    _imageGenOptions: { ...IMAGE_GEN_OPTION_DEFAULTS, },
+    _imagePromptOpen: false,
+    _imagePromptMessageId: null,
+    _imagePromptText: "",
+    selectMessageImage: () => {},
+    rememberImagePrompt: () => {},
+    openedPrompts: [],
+    openImagePrompt(msgId,) {
+      ctx.openedPrompts.push(msgId,);
+    },
+    closeImagePrompt() {
+      ctx._imagePromptOpen = false;
+    },
+    loadGalleryAssets: async () => {},
     $dispatch: (event, detail,) => {
       if (event === "show-toast") {
         ctx.toasts.push(detail as Toast,);
@@ -52,37 +94,275 @@ afterEach(() => {
 },);
 
 describeOrSkip("media.generateImageFromMessage", () => {
+  test("ChatState carries the edited-prompt override", () => {
+    expectTypeOf<ChatState["generateImageFromMessage"]>()
+      .toEqualTypeOf<(msgId: string, promptOverride?: string,) => Promise<void>>();
+  });
+
   test("warns when there is no active chat", async () => {
     const ctx = buildCtx({ activeChat: null, },);
-    await media.generateImageFromMessage!.call(ctx as never, "m1",);
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
     expect(ctx.toasts,).toEqual([{ type: "warning", message: expect.any(String,), },],);
     expect(calls,).toEqual([],);
   });
 
-  test("warns when the message has no usable content", async () => {
-    const ctx = buildCtx({ messages: [{ id: "m1", content: "", },], },);
-    await media.generateImageFromMessage!.call(ctx as never, "m1",);
+  test("keeps the edited prompt open when there is no active chat", async () => {
+    const ctx = buildCtx({
+      activeChat: null,
+      _imagePromptOpen: true,
+      _imagePromptMessageId: "m1",
+      _imagePromptText: "paint",
+    },);
+
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
+    expect(ctx._imagePromptOpen,).toBe(true,);
+    expect(ctx._imagePromptText,).toBe("paint",);
     expect(ctx.toasts[0]!.type,).toBe("warning",);
+  });
+
+  test("keeps the editor open while a generation is already running", async () => {
+    const ctx = buildCtx({
+      _imageGenerating: { m1: true, },
+      _imagePromptOpen: true,
+      _imagePromptMessageId: "m1",
+      _imagePromptText: "paint",
+    },);
+
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
+    expect(ctx._imagePromptOpen,).toBe(true,);
     expect(calls,).toEqual([],);
   });
 
-  test("POSTs a truncated prompt and toasts on success", async () => {
-    const ctx = buildCtx({ messages: [{ id: "m1", content: "x".repeat(600,), },], },);
-    handler = async () => Response.json({ ok: true, },);
-    await media.generateImageFromMessage!.call(ctx as never, "m1",);
+  test("closes the editor once the send is accepted", async () => {
+    const ctx = buildCtx({
+      messages: [{ id: "m1", content: "", },],
+      _imagePromptOpen: true,
+      _imagePromptMessageId: "m1",
+      _imagePromptText: "paint",
+    },);
+
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
+    expect(ctx._imagePromptOpen,).toBe(false,);
+    expect(calls.length,).toBe(1,);
+  });
+
+  test("drafts a blank prompt, asks admission, then generates with the draft", async () => {
+    const bodies: { prompt?: string; chatId?: string; messageId?: string }[] = [];
+    handler = async (_url, opts,) => {
+      const body = JSON.parse(String(opts?.body ?? "{}",),) as { prompt?: string };
+      bodies.push(body,);
+      return bodies.length === 1
+        ? Response.json({ requiresConfirmation: true, draft: { prompt: "drafted scene", }, },)
+        : Response.json({ data: [], },);
+    };
+
+    const ctx = buildCtx({ messages: [{ id: "m1", content: "", },], },);
+    const originalConfirm = globalThis.confirm;
+    globalThis.confirm = () => true;
+    try {
+      await media.generateImageFromMessage!.call(ctx as never, "m1", "   ",);
+    } finally {
+      globalThis.confirm = originalConfirm;
+    }
+
+    expect(bodies[0]!.prompt,).toBeUndefined();
+    expect(bodies[0]!.chatId,).toBe("chat-1",);
+    expect(bodies[0]!.messageId,).toBe("m1",);
+    expect(bodies[1]!.prompt,).toBe("drafted scene",);
+    expect(ctx._imagePromptText,).toBe("drafted scene",);
+  });
+
+  test("keeps the drafted prompt editable when admission is declined", async () => {
+    handler = async () => Response.json({ requiresConfirmation: true, draft: { prompt: "drafted scene", }, },);
+    const ctx = buildCtx({ messages: [{ id: "m1", content: "", },], },);
+    const originalConfirm = globalThis.confirm;
+    globalThis.confirm = () => false;
+    try {
+      await media.generateImageFromMessage!.call(ctx as never, "m1", "",);
+    } finally {
+      globalThis.confirm = originalConfirm;
+    }
+
+    expect(calls.length,).toBe(1,);
+    expect(ctx._imagePromptText,).toBe("drafted scene",);
+    expect(ctx._imageGenerating.m1,).toBe(false,);
+  });
+
+  test("POSTs the edited prompt, appends the returned asset, and toasts on success", async () => {
+    let galleryReloads = 0;
+    const ctx = buildCtx({
+      messages: [{ id: "m1", content: "x".repeat(600,), },],
+      loadGalleryAssets: async () => {
+        galleryReloads += 1;
+      },
+    },);
+
+    handler = async () =>
+      Response.json({
+        data: [{ id: "asset-1", url: "/api/v1/assets/asset-1/raw", filename: "asset-1.png", mimeType: "image/png", },],
+      },);
+
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "x".repeat(600,),);
     expect(calls[0]!.url,).toBe("/api/v1/generation/image",);
     expect(calls[0]!.opts.method,).toBe("POST",);
     const body = JSON.parse(String(calls[0]!.opts.body,),) as { prompt: string; chatId: string; messageId: string };
-    expect(body.prompt,).toHaveLength(500,);
+    expect(body.prompt,).toHaveLength(600,);
     expect(body.chatId,).toBe("chat-1",);
     expect(body.messageId,).toBe("m1",);
+    expect(ctx.toasts[0]!.type,).toBe("info",);
+    expect(galleryReloads,).toBe(1,);
+    expect(ctx.messages[0]!.attachments,).toEqual([
+      {
+        assetId: "asset-1",
+        order: 0,
+        caption: "",
+        label: "generated",
+        url: "/api/v1/assets/asset-1/raw",
+        thumbUrl: "/api/v1/assets/asset-1/thumb",
+        filename: "asset-1.png",
+        mimeType: "image/png",
+        type: "image",
+        width: 0,
+        height: 0,
+      },
+    ],);
+
+    expect(ctx._imageGenerating.m1,).toBe(false,);
+  });
+
+  test("selects the appended asset as the active variant", async () => {
+    const selected: string[] = [];
+    const ctx = buildCtx({
+      messages: [{ id: "m1", content: "", },],
+      selectMessageImage: (msgId, assetId,) => {
+        selected.push(`${msgId}:${assetId}`,);
+      },
+    },);
+
+    handler = async () =>
+      Response.json({ data: [{ id: "asset-9", url: "/api/v1/assets/asset-9/raw", filename: "asset-9.png", },], },);
+
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
+    expect(selected,).toEqual(["m1:asset-9",],);
+  });
+
+  test("forwards the selected image options into the POST body", async () => {
+    const ctx = buildCtx({
+      messages: [{ id: "m1", content: "paint", },],
+      _imageGenOptions: {
+        ...IMAGE_GEN_OPTION_DEFAULTS,
+        steps: 20,
+        cfgScale: 6,
+        negative_prompt: "blurry",
+        n: 2,
+        sampler_name: "euler",
+      },
+    },);
+
+    handler = async () => Response.json({ data: [], },);
+
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
+    const body = JSON.parse(String(calls[0]!.opts.body,),) as Record<string, unknown>;
+    expect(body,).toMatchObject({ steps: 20, cfgScale: 6, negative_prompt: "blurry", n: 2, sampler_name: "euler", },);
+    expect(body.output_format,).toBeUndefined();
+  });
+
+  test("dedupes generated assets by assetId", async () => {
+    const ctx = buildCtx({
+      messages: [{
+        id: "m1",
+        content: "paint",
+        attachments: [{ type: "image", assetId: "asset-1", },],
+      },],
+    },);
+
+    handler = async () =>
+      Response.json({
+        data: [
+          { id: "asset-1", url: "/api/v1/assets/asset-1/raw", filename: "asset-1.png", },
+          { id: "asset-2", url: "/api/v1/assets/asset-2/raw", filename: "asset-2.png", },
+        ],
+      },);
+
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
+    expect(ctx.messages[0]!.attachments!.map((a,) => a.assetId),).toEqual(["asset-1", "asset-2",],);
+    expect(ctx.messages[0]!.attachments![1]!.order,).toBe(1,);
+  });
+
+  test("ignores a second send while one is in flight", async () => {
+    const ctx = buildCtx({ messages: [{ id: "m1", content: "paint", },], },);
+    let release: (value: Response,) => void = () => {};
+    handler = () =>
+      new Promise<Response>((resolve,) => {
+        release = resolve;
+      },);
+
+    const first = media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
+    expect(ctx._imageGenerating.m1,).toBe(true,);
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
+    expect(calls,).toHaveLength(1,);
+    release(Response.json({ data: [], },),);
+    await first;
+    expect(ctx._imageGenerating.m1,).toBe(false,);
+  });
+
+  test("treats a cancelled (409) run as informational and clears the busy flag", async () => {
+    const ctx = buildCtx({ messages: [{ id: "m1", content: "paint", },], },);
+    handler = async () => Response.json({ error: "Generation cancelled", }, { status: 409, },);
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
+    expect(ctx.toasts,).toEqual([{ type: "info", message: expect.any(String,), },],);
+    expect(ctx._imageGenerating.m1,).toBe(false,);
+  });
+
+  test("suppresses the 409 notice when the user already cancelled", async () => {
+    const ctx = buildCtx({ messages: [{ id: "m1", content: "paint", },], },);
+    let release: (value: Response,) => void = () => {};
+    handler = (url,) => {
+      if (url === "/api/v1/generation/cancel") { return Promise.resolve(Response.json({ ok: true, },),); }
+      return new Promise<Response>((resolve,) => {
+        release = resolve;
+      },);
+    };
+
+    const generating = media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
+    await media.cancelImageGeneration!.call(ctx as never, "m1",);
+    release(Response.json({ error: "Generation cancelled", }, { status: 409, },),);
+    await generating;
+
+    expect(ctx.toasts,).toHaveLength(1,);
+    expect(ctx.toasts[0]!.type,).toBe("info",);
+    expect(ctx._imageCancelled.m1,).toBeUndefined();
+  });
+
+  test("keeps the success toast when the gallery refresh fails", async () => {
+    const ctx = buildCtx({
+      messages: [{ id: "m1", content: "paint", },],
+      loadGalleryAssets: async () => {
+        throw new Error("gallery offline",);
+      },
+    },);
+
+    handler = async () => Response.json({ data: [], },);
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
+    expect(ctx.toasts,).toEqual([{ type: "info", message: expect.any(String,), },],);
+    expect(ctx._imageGenerating.m1,).toBe(false,);
+  });
+
+  test("cancelImageGeneration POSTs the chat id to the cancel route", async () => {
+    const ctx = buildCtx();
+    handler = async () => Response.json({ ok: true, },);
+    await media.cancelImageGeneration!.call(ctx as never, "m1",);
+    expect(calls[0]!.url,).toBe("/api/v1/generation/cancel",);
+    expect(calls[0]!.opts.method,).toBe("POST",);
+    const body = JSON.parse(String(calls[0]!.opts.body,),) as { chatId: string };
+    expect(body.chatId,).toBe("chat-1",);
     expect(ctx.toasts[0]!.type,).toBe("info",);
   });
 
   test("reports unconfigured generation on 501", async () => {
     const ctx = buildCtx({ messages: [{ id: "m1", content: "paint", },], },);
     handler = async () => new Response("", { status: 501, },);
-    await media.generateImageFromMessage!.call(ctx as never, "m1",);
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
     expect(ctx.toasts[0]!.type,).toBe("info",);
     expect(ctx.toasts,).toHaveLength(1,);
   });
@@ -90,14 +370,14 @@ describeOrSkip("media.generateImageFromMessage", () => {
   test("shows the server error on other failures", async () => {
     const ctx = buildCtx({ messages: [{ id: "m1", content: "paint", },], },);
     handler = async () => Response.json({ error: "gpu busy", }, { status: 500, },);
-    await media.generateImageFromMessage!.call(ctx as never, "m1",);
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
     expect(ctx.toasts,).toEqual([{ type: "error", message: "gpu busy", },],);
   });
 
   test("falls back to a generic message when the failure body is opaque", async () => {
     const ctx = buildCtx({ messages: [{ id: "m1", content: "paint", },], },);
     handler = async () => Response.json({}, { status: 500, },);
-    await media.generateImageFromMessage!.call(ctx as never, "m1",);
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
     expect(ctx.toasts[0]!.type,).toBe("error",);
   });
 
@@ -107,8 +387,15 @@ describeOrSkip("media.generateImageFromMessage", () => {
       throw new Error("offline",);
     };
 
-    await media.generateImageFromMessage!.call(ctx as never, "m1",);
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
     expect(ctx.toasts[0]!.type,).toBe("error",);
+  });
+
+  test("opens the prompt editor instead of sending when no prompt is supplied", async () => {
+    const ctx = buildCtx({ messages: [{ id: "m1", content: "paint", },], },);
+    await media.generateImageFromMessage!.call(ctx as never, "m1",);
+    expect(ctx.openedPrompts,).toEqual(["m1",],);
+    expect(calls,).toEqual([],);
   });
 },);
 

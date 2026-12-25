@@ -6,6 +6,7 @@
 /** Vanilla UI helpers — sidebar, toast, theme, modals on non-chat pages. */
 import { trapFocus, } from "./alpine/focus";
 import { eventCurrentTarget, eventTarget, } from "./dom";
+import { readLocal, writeLocal, } from "./storage";
 
 // ── Sidebar ──────────────────────────────────────────────────
 
@@ -13,11 +14,15 @@ import { eventCurrentTarget, eventTarget, } from "./dom";
 
 import {
   applyDirection,
+  getSavedLocale,
   interpolate,
   loadTranslations,
+  type Locale,
   resolveKey,
   saveLocale,
   type TranslationMap,
+  UI_LOCALE_AUTO,
+  type UiLocaleSelection,
 } from "./i18n";
 
 export function toggleSidebar(): void {
@@ -80,6 +85,7 @@ export function showToast(type: string, message: string,): void {
   close.className = "close";
   close.type = "button";
   close.setAttribute("aria-label", "Dismiss notification",);
+  // eslint-disable-next-line no-restricted-syntax -- static entity literal, no data interpolation
   close.innerHTML = "&times;";
 
   const dismiss = (): void => {
@@ -188,11 +194,11 @@ export function applyTheme(themeId: string,): void {
   }
 
   document.body.classList.toggle("theme-no-icons", themeId === "no-icons",);
-  localStorage.setItem("theme-preference", themeId,);
+  writeLocal("theme-preference", themeId,);
 }
 
 export function getTheme(): string {
-  return localStorage.getItem("theme-preference",) || "default";
+  return readLocal("theme-preference",) || "default";
 }
 
 /**
@@ -216,15 +222,16 @@ export function t(key: string, params?: Record<string, string | number>,): strin
 }
 
 export async function loadLocale(locale: string,): Promise<void> {
-  const strings = await loadTranslations(locale,);
+  const effective = locale === UI_LOCALE_AUTO ? getSavedLocale() : locale;
+  const strings = await loadTranslations(effective,);
   if (strings) {
     globalThis.__localeStrings = strings as any;
-    applyDirection(locale as any,);
+    applyDirection(effective as Locale,);
   }
 }
 
 export function setLocale(localeId: string,): void {
-  saveLocale(localeId as any,);
+  saveLocale(localeId as UiLocaleSelection,);
   loadLocale(localeId,);
 }
 

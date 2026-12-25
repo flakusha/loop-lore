@@ -3,7 +3,7 @@
 
 # TASK: Make the multi-assistant and multi-LLM chat rows actually produce messages
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-chat-variants-taxonomy
@@ -42,3 +42,16 @@ Why extend rather than normalize: flipping variant types to `group` does not tou
 - [ ] Per-participant model pinning and `GmConfig`-union deletion are NOT in this change (recorded follow-ups).
 
 **Related:** TASK-1-0-0-gap-verify-multi-assistant-and-multi-llm-chat-rows.md, epic-chat-variants-taxonomy.md, epic-group-chat.md
+
+---
+
+## Resolution (2026-11-27, verified in worktree)
+
+All six acceptance boxes hold; the two negative-scope items stayed out.
+
+1. Story response via actor LLM: `story/game-master/execute.ts` runs the selected actor's LLM with the GM decision's `turnPrompt` (change 1, landed on dev); `story-store` persists the text and `acceptResponse` records `response_received`.
+2. Worldless story context: `story/world-state/context.ts` synthesises an ephemeral context (empty world id, current participants) for chats with no `world_id` instead of throwing "No story context available" (change 2, landed on dev; null pin updated in `index.coverage.test.ts`).
+3. Story cascade: `story-mode.ts` triggers `triggerGroupCascade` for group chats with >= 2 AI participants, threading `_cascadeDepth` so `max_turns` keeps bounding the round; `resolve-mode.ts` re-enters story mode on cascade re-entry; variants 2/8/10/11 gain `auto_advance: 1` in `chat/types/variants.ts`.
+4. Direct rotation: `resolve-actor.ts` picks the eligible candidate that did not send the most recent message for multi-LLM direct chats (change 4, landed on dev).
+
+New `src/generation/auto-gen/multi-assistant-cascade.test.ts` (7 cases: worldless 2-message, with-world 2-message + accepted turns, variant-10 + `max_turns: 1` cap, variant-6 rotation, 1x1 battle, 1-LLM story direct, `actorModels` pinning) — 212/212 isolated, `dprint`/`eslint`/`typecheck:backend` clean. Commit `99d794fb0`.

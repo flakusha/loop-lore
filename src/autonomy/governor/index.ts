@@ -169,71 +169,99 @@ export class AutonomyGovernor {
     }
 
     // Step 2–3: read the row and fold it into the current window.
-    const row = await this.#cache.load(db, { scope, limitName, nowMs, },);
-    const win = effectiveWindow(row, limit, nowMs,);
-    const nextCount = win.count + 1;
+    // Step 2-5: CAS loop. Read, fold window, cap-check, then write ONLY if
+    // the persisted row still matches what was read (window_count +
+    // window_start_at). A concurrent consume that landed first fails the
+    // CAS; cache is dropped and the loop re-reads, so parallel callers can
+    // never overrun the cap.
+    const MAX_CAS_ATTEMPTS = 16;
+    for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt++) {
+      const row = await this.#cache.load(db, { scope, limitName, nowMs, },);
+      const win = effectiveWindow(row, limit, nowMs,);
+      const nextCount = win.count + 1;
 
-    // Step 4: cap check.
-    if (nextCount > cap) {
-      // Persist NO mutation — denied consume must not advance the counter.
-      // Update cache to reflect current (un-mutated) truth so the next
-      // tryConsume within TTL doesn't re-read from DB.
-      const unchangedRow: BudgetRow = row ?? {
-        scope_kind: scope.kind,
-        scope_id: scope.id,
-        limit_name: limitName,
-        window_start_at: nowIso,
-        window_count: 0,
-        updated_at: nowIso,
-      };
+      // Step 4: cap check.
+      if (nextCount > cap) {
+        // Persist NO mutation — denied consume must not advance the counter.
+        // Update cache to reflect current (un-mutated) truth so the next
+        // tryConsume within TTL doesn't re-read from DB.
+        const unchangedRow: BudgetRow = row ?? {
+          scope_kind: scope.kind,
+          scope_id: scope.id,
+          limit_name: limitName,
+          window_start_at: nowIso,
+          window_count: 0,
+          updated_at: nowIso,
+        };
 
-      this.#cache.write(scope, limitName, unchangedRow, nowMs,);
-      emitBudgetExceeded(db, opts, {
-        scope,
-        limitName,
-        cap,
-        windowCount: win.count,
-        windowResetAt: toDate(win.resetAtMs,).toISOString(),
-        timestamp: nowIso,
-      },);
+        this.#cache.write(scope, limitName, unchangedRow, nowMs,);
+        emitBudgetExceeded(db, opts, {
+          scope,
+          limitName,
+          cap,
+          windowCount: win.count,
+          windowResetAt: toDate(win.resetAtMs,).toISOString(),
+          timestamp: nowIso,
+        },);
 
-      return { ok: false, remaining: 0, resetAt: win.resetAtMs, cap, count: win.count, };
-    }
+        return { ok: false, remaining: 0, resetAt: win.resetAtMs, cap, count: win.count, };
+      }
 
-    // Step 5: upsert the new count. window_start_at stays anchored to the
-    // window's own start — NOT nowMs — so each successful consume does NOT
-    // slide the window forward. Only a real reset moves it.
-    const activeStartIso = toDate(win.startMs,).toISOString();
-    await db
-      .insertInto("autonomy_budget",)
-      .values({
+      // Step 5: conditional write of the new count. window_start_at stays anchored to the
+      // window's own start — NOT nowMs — so each successful consume does NOT
+      // slide the window forward. Only a real reset moves it.
+      const activeStartIso = toDate(win.startMs,).toISOString();
+      let written: boolean;
+      if (row === null) {
+        const inserted = await db
+          .insertInto("autonomy_budget",)
+          .values({
+            scope_kind: scope.kind,
+            scope_id: scope.id,
+            limit_name: limitName,
+            window_start_at: activeStartIso,
+            window_count: nextCount,
+            updated_at: nowIso,
+          },)
+          .onConflict((oc,) => oc.columns(["scope_kind", "scope_id", "limit_name",],).doNothing())
+          .executeTakeFirst();
+
+        written = Number(inserted?.numInsertedOrUpdatedRows ?? 0,) > 0;
+      } else {
+        const updated = await db
+          .updateTable("autonomy_budget",)
+          .set({
+            window_start_at: activeStartIso,
+            window_count: nextCount,
+            updated_at: nowIso,
+          },)
+          .where("scope_kind", "=", scope.kind,)
+          .where("scope_id", "=", scope.id,)
+          .where("limit_name", "=", limitName,)
+          .where("window_count", "=", row.window_count,)
+          .where("window_start_at", "=", row.window_start_at,)
+          .executeTakeFirst();
+
+        written = Number(updated?.numUpdatedRows ?? 0,) > 0;
+      }
+
+      if (!written) {
+        this.#cache.clear();
+        continue;
+      }
+
+      this.#cache.write(scope, limitName, {
         scope_kind: scope.kind,
         scope_id: scope.id,
         limit_name: limitName,
         window_start_at: activeStartIso,
         window_count: nextCount,
         updated_at: nowIso,
-      },)
-      .onConflict((oc,) =>
-        oc
-          .columns(["scope_kind", "scope_id", "limit_name",],)
-          .doUpdateSet({
-            window_start_at: activeStartIso,
-            window_count: nextCount,
-            updated_at: nowIso,
-          },)
-      )
-      .execute();
+      }, nowMs,);
 
-    this.#cache.write(scope, limitName, {
-      scope_kind: scope.kind,
-      scope_id: scope.id,
-      limit_name: limitName,
-      window_start_at: activeStartIso,
-      window_count: nextCount,
-      updated_at: nowIso,
-    }, nowMs,);
+      return { ok: true, remaining: cap - nextCount, resetAt: win.resetAtMs, cap, count: nextCount, };
+    }
 
-    return { ok: true, remaining: cap - nextCount, resetAt: win.resetAtMs, cap, count: nextCount, };
+    throw new Error("autonomy governor: consume contention exceeded CAS retries",);
   }
 }

@@ -230,6 +230,8 @@ describe("story-items handlers coverage", () => {
     const createdBody: { id: string } = await created.json();
     const denied = await handleDeleteDefinition(db, worldId, createdBody.id, stranger, "user",);
     expect(denied.status,).toBe(404,);
+    const missing = await handleDeleteDefinition(db, worldId, uid(), owner, "user",);
+    expect(missing.status,).toBe(404,);
     const deleted = await handleDeleteDefinition(db, worldId, createdBody.id, owner, "user",);
     expect(deleted.status,).toBe(204,);
     const gone = await handleDefinition(db, "GET", worldId, createdBody.id, owner, "user",);
@@ -295,6 +297,88 @@ describe("story-items handlers coverage", () => {
     expect(deniedDestroy.status,).toBe(404,);
     const destroyed = await handleInstance(db, worldId, instanceId, owner, "user",);
     expect(destroyed.status,).toBe(204,);
+  });
+
+  test("destroying a nonexistent instance id returns 404", async () => {
+    const res = await handleInstance(db, worldId, uid(), owner, "user",);
+    expect(res.status,).toBe(404,);
+  });
+
+  test("transfer rejects structurally invalid input with 400", async () => {
+    const created = await handleDefinitions(db, "POST", worldId, owner, "user", 1, 20, undefined, {
+      name: "Flask",
+    },);
+
+    const createdBody: { id: string } = await created.json();
+    const instanceId = uid();
+    await insertWorldItems(db, worldId, createdBody.id, { id: instanceId, quantity: 5, } as never,);
+
+    const zero = await handleTransfer(db, worldId, instanceId, owner, "user", {
+      quantity: 0,
+      toActorId: owner,
+    },);
+
+    expect(zero.status,).toBe(400,);
+    const negative = await handleTransfer(db, worldId, instanceId, owner, "user", {
+      quantity: -2,
+      toActorId: owner,
+    },);
+
+    expect(negative.status,).toBe(400,);
+    const fractional = await handleTransfer(db, worldId, instanceId, owner, "user", {
+      quantity: 1.5,
+      toActorId: owner,
+    },);
+
+    expect(fractional.status,).toBe(400,);
+    const both = await handleTransfer(db, worldId, instanceId, owner, "user", {
+      quantity: 1,
+      toLocationId: uid(),
+      toActorId: owner,
+    },);
+
+    expect(both.status,).toBe(400,);
+    const neither = await handleTransfer(db, worldId, instanceId, owner, "user", { quantity: 1, },);
+    expect(neither.status,).toBe(400,);
+
+    const stillThere = await db
+      .selectFrom("world_items",)
+      .where("id", "=", instanceId,)
+      .select("quantity",)
+      .executeTakeFirst();
+
+    expect(stillThere?.quantity,).toBe(5,);
+  });
+
+  test("transfer to a missing or foreign destination returns 404", async () => {
+    const created = await handleDefinitions(db, "POST", worldId, owner, "user", 1, 20, undefined, {
+      name: "Map",
+    },);
+
+    const createdBody: { id: string } = await created.json();
+    const instanceId = uid();
+    await insertWorldItems(db, worldId, createdBody.id, { id: instanceId, quantity: 3, } as never,);
+
+    const missingLocation = await handleTransfer(db, worldId, instanceId, owner, "user", {
+      quantity: 1,
+      toLocationId: uid(),
+    },);
+
+    expect(missingLocation.status,).toBe(404,);
+    const missingActor = await handleTransfer(db, worldId, instanceId, owner, "user", {
+      quantity: 1,
+      toActorId: uid(),
+    },);
+
+    expect(missingActor.status,).toBe(404,);
+
+    const stillThere = await db
+      .selectFrom("world_items",)
+      .where("id", "=", instanceId,)
+      .select("quantity",)
+      .executeTakeFirst();
+
+    expect(stillThere?.quantity,).toBe(3,);
   });
 
   // Edge cases: oversize/unicode/control chars/invalid category/nested JSON

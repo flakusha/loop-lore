@@ -1,5 +1,5 @@
 import { Database, } from "bun:sqlite";
-import { afterAll, beforeAll, describe, expect, mock, test, } from "bun:test";
+import { afterAll, beforeAll, describe, expect, mock, setDefaultTimeout, test, } from "bun:test";
 import { Kysely, sql, } from "kysely";
 import { mkdtempSync, rmSync, } from "node:fs";
 import { tmpdir, } from "node:os";
@@ -19,6 +19,9 @@ import { uid, } from "../utils";
 import { deriveSearchTokens, } from "./encrypted-tokens";
 import { backfillMessageTokens, } from "./token-backfill";
 import { matchMessageIdsByTokens, } from "./token-store";
+
+// The CLI entry backfills a real on-disk message DB; a loaded run exceeds bun's 5s default.
+setDefaultTimeout(30_000,);
 
 const SMK_HEX = "b".repeat(64,);
 /** Valid 64-char hex secret — `isUsableEncryptionSecret` rejects anything else. */

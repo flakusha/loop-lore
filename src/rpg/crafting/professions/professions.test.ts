@@ -127,29 +127,37 @@ describe("ProfessionsService", () => {
     expect(result.newTitle,).toBe(ProfessionTitle.Grandmaster,);
   });
 
-  test("addSpecialization stores and enforces requirement level", async () => {
+  test("addSpecialization stores at server-fixed requirement level 1", async () => {
     const created = await svc.createProfession({ actorId, worldId, discipline: "tailoring", level: 10, },);
     const spec = await svc.addSpecialization(created.id, {
       name: "Rune Weaving",
       bonusType: ProfessionBonusType.Quality,
       bonusValue: 5,
-      requirementLevel: 10,
     },);
 
     expect(spec.isActive,).toBe(true,);
     expect(spec.professionId,).toBe(created.id,);
+    expect(spec.requirementLevel,).toBe(1,);
 
     const fetched = await svc.getProfession(created.id,);
     expect(fetched!.specializations?.map(s => s.name),).toEqual(["Rune Weaving",],);
+  });
+
+  test("addSpecialization rejects a duplicate active name", async () => {
+    const created = await svc.createProfession({ actorId, worldId, discipline: "cooking", level: 3, },);
+    await svc.addSpecialization(created.id, {
+      name: "Ember Edge",
+      bonusType: ProfessionBonusType.Success,
+      bonusValue: 5,
+    },);
 
     await expect(
       svc.addSpecialization(created.id, {
-        name: "Too Early",
-        bonusType: ProfessionBonusType.Speed,
-        bonusValue: 5,
-        requirementLevel: 11,
+        name: "Ember Edge",
+        bonusType: ProfessionBonusType.Quality,
+        bonusValue: 10,
       },),
-    ).rejects.toThrow("requires level 11",);
+    ).rejects.toThrow("already has a specialization",);
   });
 
   test("addSpecialization rejects unknown professions", async () => {

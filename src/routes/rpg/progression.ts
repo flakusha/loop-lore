@@ -26,7 +26,8 @@ import { getCharacterStats, } from "../../rpg/service/character-stats.js";
 import { checkMechanicEnabled, RpgMechanic, } from "../../rpg/service/world-gate";
 import { getXpHistory, } from "../../rpg/service/xp.js";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { requireNsfwActorAccess, } from "../nsfw/shared";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
@@ -34,7 +35,13 @@ import type { HandlerOpts, } from "./types";
 const ABILITY_VALUES = ["str", "dex", "con", "int", "wis", "cha",] as const;
 
 /** Shared response envelope for the mutating progression endpoints. */
-const WRITE_RESPONSE = { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, };
+const WRITE_RESPONSE = {
+  200: SuccessResponse,
+  400: ErrorResponse,
+  401: ErrorResponse,
+  403: ErrorResponse,
+  422: ErrorResponse,
+};
 
 /**
  * Shared Elysia schema for the mutating progression endpoints.
@@ -96,7 +103,7 @@ export function progressionRoutes({ database, }: HandlerOpts, prefix = "/api",):
   ): Promise<any> => {
     const userId = requireUserId(ctx,);
     if (typeof userId !== "string") { return userId; }
-    const access = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
+    const access = await requireNsfwActorAccess(database, ctx.params.actorId, requestAuth(ctx,),);
     if (typeof access !== "string") { return access; }
     try {
       return await handler(ctx.params.actorId,);
@@ -105,8 +112,7 @@ export function progressionRoutes({ database, }: HandlerOpts, prefix = "/api",):
         return jsonError(error.message, 400,);
       }
 
-      log().error("Progression request failed", error instanceof Error ? error : undefined,);
-      return jsonError("Internal server error", 500,);
+      return internalError(log(), "Progression request failed", error,);
     }
   };
 
@@ -130,7 +136,7 @@ export function progressionRoutes({ database, }: HandlerOpts, prefix = "/api",):
             recentXp: ledger,
           },);
         },), {
-        response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
         detail: {
           summary: "Get progression state",
           description: "Level, XP, abilities and pending ASI for an actor.",

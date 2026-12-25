@@ -10,6 +10,7 @@
  * from the character edit form. Proactive messaging config lives in
  * characters-proactive.ts.
  */
+import { safeResponseJson, } from "../../utils";
 import { jsonBody, } from "../alpine/json";
 import { browserRandomUUIDv7, } from "../browser";
 import type { feFetch, } from "../fe-fetch";
@@ -22,10 +23,15 @@ let _feFetch: typeof feFetch;
  * @param fetchFn
  * @returns {void}
  */
+/** Document listener is wired once; repeat init calls must not stack it. */
+let traitsWired = false;
+
 export function initTraits(fetchFn: typeof feFetch,) {
   _feFetch = fetchFn;
   // Wire slider display updates
   if (typeof document.addEventListener !== "function") { return; }
+  if (traitsWired) { return; }
+  traitsWired = true;
   document.addEventListener("input", (e,) => {
     const target = e.target as HTMLInputElement;
     if (target.type === "range") {
@@ -209,7 +215,11 @@ function hydrateSliders(entries: Array<[string, string | number | boolean,]>, up
   try {
     const res = await _feFetch(`/api/v1/character-internal-traits?actorId=${actorId}`,);
     if (!res.ok) { return; }
-    const data = await res.json();
+    const data = await safeResponseJson(res,) as Record<string, any>;
+    if (data === null) {
+      throw new Error("Malformed JSON response",);
+    }
+
     if (data.aspirations) {
       aspirationsData = data.aspirations;
       renderAspirations();

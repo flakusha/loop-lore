@@ -30,6 +30,7 @@ import {
 import { checkActorOwnership, } from "./actor-auth";
 import type { HandlerOpts, } from "./actor-auth";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "./http-utils";
+import { requestAuth, } from "./http-utils/handler-context";
 import { requireWorldAccess, } from "./worlds/access";
 
 /**
@@ -43,7 +44,7 @@ export function outfitOverrideRoutes(opts: HandlerOpts & { outfitChangeGate?: Ou
   return new Elysia({ name: "outfit-overrides", },)
     // ── Read the chat/scene override ──────────────────────────────
 
-    .get(`${prefix}/chats/:id/wardrobe-override/:actorId`, async (ctx: any,) => {
+    .get(`${prefix}/chats/:id/wardrobe-override/:actorId`, async (ctx,) => {
       const guard = await requireChatActorAccess(ctx, opts,);
       if (guard instanceof Response) { return guard; }
       const { chatId, actorId, } = guard;
@@ -71,7 +72,7 @@ export function outfitOverrideRoutes(opts: HandlerOpts & { outfitChangeGate?: Ou
     },)
     // ── Set / clear the chat/scene override ───────────────────────
 
-    .put(`${prefix}/chats/:id/wardrobe-override`, async (ctx: any,) => {
+    .put(`${prefix}/chats/:id/wardrobe-override`, async (ctx,) => {
       const { outfit_id: outfitId, } = ctx.body;
       const guard = await requireChatActorAccess(ctx, opts, ctx.body.actor_id,);
       if (guard instanceof Response) { return guard; }
@@ -134,7 +135,7 @@ export function outfitOverrideRoutes(opts: HandlerOpts & { outfitChangeGate?: Ou
     },)
     // ── Location → outfit rules ───────────────────────────────────
 
-    .put(`${prefix}/worlds/:worldId/actors/:actorId/outfit-bindings`, async (ctx: any,) => {
+    .put(`${prefix}/worlds/:worldId/actors/:actorId/outfit-bindings`, async (ctx,) => {
       const guard = await requireWorldActorAccess(ctx, opts,);
       if (guard instanceof Response) { return guard; }
       const { worldId, actorId, } = guard;
@@ -174,7 +175,7 @@ export function outfitOverrideRoutes(opts: HandlerOpts & { outfitChangeGate?: Ou
  * @returns the resolved ids, or a Response to short-circuit the handler
  */
 async function requireChatActorAccess(
-  ctx: { params: { id: string; actorId?: string }; body?: { actor_id?: string }; userRole?: string | null },
+  ctx: { params: { id: string; actorId?: string } },
   opts: HandlerOpts,
   bodyActorId?: string,
 ): Promise<Response | { chatId: string; actorId: string; userId: string }> {
@@ -183,12 +184,12 @@ async function requireChatActorAccess(
 
   const actorId = ctx.params.actorId ?? bodyActorId;
   const chatId = ctx.params.id;
-  const access = await checkChatAccess(opts.database, chatId, userId, ctx.userRole as string | null,);
+  const access = await checkChatAccess(opts.database, chatId, userId, requestAuth(ctx,).userRole,);
   if (!access.ok) {
     return jsonError({ message: "Chat not found", status: HttpStatus.NotFound, },);
   }
 
-  if (!(actorId && await checkActorOwnership(opts.database, actorId, userId, ctx.userRole ?? null,))) {
+  if (!(actorId && await checkActorOwnership(opts.database, actorId, userId, requestAuth(ctx,).userRole,))) {
     return jsonError({ message: "Actor not found", status: HttpStatus.NotFound, },);
   }
 
@@ -206,16 +207,16 @@ async function requireChatActorAccess(
  * @returns the resolved ids, or a Response to short-circuit the handler
  */
 async function requireWorldActorAccess(
-  ctx: { params: { worldId: string; actorId: string }; userRole?: string | null },
+  ctx: { params: { worldId: string; actorId: string } },
   opts: HandlerOpts,
 ): Promise<Response | { worldId: string; actorId: string }> {
   const userId = requireUserId(ctx,);
   if (typeof userId !== "string") { return userId; }
 
   const { worldId, actorId, } = ctx.params;
-  const worldErr = await requireWorldAccess(opts.database, worldId, userId, ctx.userRole as string | null,);
+  const worldErr = await requireWorldAccess(opts.database, worldId, userId, requestAuth(ctx,).userRole,);
   if (worldErr) { return worldErr; }
-  if (!(await checkActorOwnership(opts.database, actorId, userId, ctx.userRole ?? null,))) {
+  if (!(await checkActorOwnership(opts.database, actorId, userId, requestAuth(ctx,).userRole,))) {
     return jsonError({ message: "Actor not found", status: HttpStatus.NotFound, },);
   }
 

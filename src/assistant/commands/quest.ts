@@ -11,11 +11,13 @@
  *   /quest complete   — Mark a quest as complete
  */
 
+import { sql, } from "kysely";
 import { registerContentVersion, } from "../../db/content-version";
 import { QuestStatus, QuestType, } from "../../db/enums-story";
 import { awardQuestCompletionXp, } from "../../story/quest-engine/xp";
 import { requireQuestTransition, } from "../../story/shared/story-utils";
 import { uid, } from "../../utils";
+import { containsPattern, } from "../lore/query";
 import { type CommandResult, registerCommand, } from "./registry";
 
 // Base `content_version` 0 projection for `quests` (columns added by migration
@@ -122,7 +124,7 @@ registerCommand("quest", async (args, ctx,): Promise<CommandResult> => {
       const quest = await db
         .selectFrom("quests",)
         .where("world_id", "=", worldId,)
-        .where("name", "like", `%${questName}%`,)
+        .where(sql<boolean>`name like ${containsPattern(questName,)} escape '\\'`,)
         .select(["id", "name", "description", "status", "progress", "target",],)
         .executeTakeFirst();
 
@@ -159,7 +161,7 @@ registerCommand("quest", async (args, ctx,): Promise<CommandResult> => {
       const quest = await db
         .selectFrom("quests",)
         .where("world_id", "=", worldId,)
-        .where("name", "like", `%${questName}%`,)
+        .where(sql<boolean>`name like ${containsPattern(questName,)} escape '\\'`,)
         .where("status", "=", QuestStatus.Active,)
         .select(["id", "name", "creator_id", "world_id", "category",],)
         .executeTakeFirst();

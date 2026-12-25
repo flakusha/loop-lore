@@ -37,6 +37,19 @@ export function $all<T extends HTMLElement,>(
 }
 
 /**
+ * Narrow a value to an HTMLElement. Real browsers use `instanceof`; the fake
+ * DOM used by unit tests has no HTMLElement global, so there the caller is
+ * trusted (the behavior the previous plain casts had).
+ * @param value
+ * @returns the value as an element, or `null` when it is not one
+ */
+export function asHTMLElement(value: unknown,): HTMLElement | null {
+  if (value == null) { return null; }
+  if (typeof HTMLElement !== "undefined" && !(value instanceof HTMLElement)) { return null; }
+  return value as HTMLElement;
+}
+
+/**
  * Typed event target — extracts the concrete element from an Event.
  *
  * Usage:
@@ -48,7 +61,7 @@ export function $all<T extends HTMLElement,>(
  * @returns the element the event fired on, cast to `T`
  */
 export function eventTarget<T extends HTMLElement,>(e: Event,): T | null {
-  return e.target as T | null;
+  return asHTMLElement(e.target,) as T | null;
 }
 
 /**
@@ -57,7 +70,7 @@ export function eventTarget<T extends HTMLElement,>(e: Event,): T | null {
  * @returns the bound element, or `null` once the event has finished dispatching
  */
 export function eventCurrentTarget<T extends HTMLElement,>(e: Event,): T | null {
-  return e.currentTarget as T | null;
+  return asHTMLElement(e.currentTarget,) as T | null;
 }
 
 /**

@@ -4,6 +4,8 @@
 import type { ImageProviderConfig, } from "../../config/schema";
 import { listSdProviders, } from "../../config/schema";
 import { validateProviderUrl, } from "../../utils/url-validation";
+import { orderByMediaHistory, recordMediaOutcome, } from "../routing/media-history";
+import { imageWorkflowValidationError, } from "../workflow-selection";
 import { generateComfyUI, } from "./comfyui";
 import { probeComfyUI, } from "./comfyui-discovery";
 import { failure, } from "./helpers";
@@ -20,6 +22,7 @@ export type {
   ImageGenOptions,
   ImageGenOutcome,
   ImageGenSuccess,
+  InitImage,
 } from "./types";
 
 /**
@@ -149,6 +152,7 @@ async function attemptCandidate(
 ): Promise<ImageGenOutcome> {
   try {
     const outcome = await generateImages(candidate, opts,);
+    recordMediaOutcome({ kind: "image", provider: candidate.name, model: opts.model, ok: outcome.ok, },);
     if (!outcome.ok) {
       attempts.push({ provider: candidate.name, outcome: "failed", reason: outcome.error, status: outcome.status, },);
     }
@@ -156,6 +160,7 @@ async function attemptCandidate(
     return outcome;
   } catch (error) {
     const outcome = failure(error instanceof Error ? error.message : String(error,), 502,);
+    recordMediaOutcome({ kind: "image", provider: candidate.name, model: opts.model, ok: false, },);
     attempts.push({ provider: candidate.name, outcome: "failed", reason: outcome.error, status: 502, },);
     return outcome;
   }
@@ -203,7 +208,29 @@ export async function generateImagesWithFailover(
   opts: ImageGenOptions,
   resolveApiKey?: SdApiKeyResolver,
 ): Promise<ImageGenOutcome> {
-  const candidates = listSdProviders(providers, purpose,);
+  // Performed-history ordering (Slice 11): failure-dominated providers
+  // from recent attempts deprioritize; discovery-probe skips below are
+  // unchanged and nothing is excluded (all-unhealthy keeps this order).
+  const candidates = orderByMediaHistory(
+    listSdProviders(providers, purpose,),
+    "image",
+    (candidate,) => ({ provider: candidate.name, model: opts.model, }),
+  );
+
+  // One request-time gate before any candidate is probed or executed. The
+  // `workflow` request value must be a NAME the engine can load: an inline
+  // graph object passes graph preflight but is then looked up as a workflow
+  // filename (misleading 502), so it is rejected here — inline graph support
+  // waits on a product decision. LoRA configs are already normalized +
+  // validated by the route caller, so they are deliberately not re-gated:
+  // no double-preflight, and no false 400 on a valid multi-LoRA array.
+  const providerWorkflows = candidates
+    .map((candidate,) => candidate.workflow)
+    .filter((workflowName,): workflowName is string => typeof workflowName === "string");
+
+  const workflowError = imageWorkflowValidationError(opts.workflow, providerWorkflows,);
+  if (workflowError) { return failure(workflowError, 400,); }
+
   if (candidates.length === 0) {
     return failure(
       "No image generation provider configured. Set config.generation.providers.sd in your config file.",

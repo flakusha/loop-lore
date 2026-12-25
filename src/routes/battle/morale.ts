@@ -9,7 +9,7 @@ import {
   processMoraleBreak,
 } from "../../battle";
 import { SuccessResponse, } from "../../validation/schemas";
-import { jsonError, jsonResponse, } from "../http-utils";
+import { internalError, jsonResponse, } from "../http-utils";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
 
@@ -22,14 +22,13 @@ export function moraleRoutes(_opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "battle-morale", },)
     .post(
       `${prefix}/battle/morale/compute`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as { value: number };
           const level = computeMoraleLevel(body.value,);
           return jsonResponse({ level, value: body.value, },);
         } catch (error) {
-          log().error("Failed to compute morale", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to compute morale", error,);
         }
       },
       {
@@ -43,7 +42,7 @@ export function moraleRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/morale/apply`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             state: MoraleState;
@@ -53,8 +52,7 @@ export function moraleRoutes(_opts: HandlerOpts, prefix = "/api",) {
           const updated = applyMoraleModifier(body.state, body.modifier,);
           return jsonResponse(updated,);
         } catch (error) {
-          log().error("Failed to apply morale modifier", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to apply morale modifier", error,);
         }
       },
       {
@@ -68,14 +66,13 @@ export function moraleRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/morale/break`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as { state: MoraleState };
           const result = processMoraleBreak(body.state,);
           return jsonResponse(result,);
         } catch (error) {
-          log().error("Failed to process morale break", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to process morale break", error,);
         }
       },
       {

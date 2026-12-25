@@ -216,6 +216,7 @@ describeOrSkipStrict("provider-health (isolated)", () => {
         modelCount: 0,
         latencyMs: undefined,
         error: "boom",
+        diagnostic: undefined,
       },);
     });
   });

@@ -26,6 +26,7 @@ import {
   mintCsrfToken,
   readCookieSecureOverrideFromEnv,
 } from "./csrf";
+import { applyCsrfPlugin, } from "./csrf-plugin";
 import { requestIdMiddleware, } from "./request-id";
 
 const SECRET = "integration-test-secret-must-be-32-chars-or-more-for-hmac";
@@ -104,8 +105,8 @@ async function dispatch(
 }
 
 describe("csrf integration — issuance path", () => {
-  test("GET issues a Set-Cookie for the CSRF token when none is present", async () => {
-    const app = buildApp({},);
+  test("GET with a session issues a Set-Cookie for the CSRF token when none is present", async () => {
+    const app = buildApp({ resolveSession: () => SESSION_A, },);
     const res = await dispatch(app, new Request("http://localhost/api/whoami",),);
     expect(res.status,).toBe(200,);
     const setCookie = res.headers.get("set-cookie",);
@@ -114,6 +115,13 @@ describe("csrf integration — issuance path", () => {
     expect(setCookie,).toContain("SameSite=Lax",);
     expect(setCookie,).toContain("Path=/",);
     expect(setCookie,).not.toContain("HttpOnly",);
+  });
+
+  test("an anonymous GET issues no CSRF cookie: no stable binding to verify against", async () => {
+    const app = buildApp({},);
+    const res = await dispatch(app, new Request("http://localhost/api/whoami",),);
+    expect(res.status,).toBe(200,);
+    expect(res.headers.get("set-cookie",),).toBeNull();
   });
 
   test("GET with a valid existing cookie does NOT re-issue", async () => {
@@ -335,7 +343,8 @@ describe("csrf integration — production wiring (csrfPlugin + LL_COOKIE_SECURE)
   function buildWithOverride(cookieSecureOverride: boolean | undefined,) {
     return new Elysia()
       .derive(requestIdMiddleware(),)
-      .derive(() => ({ sessionId: null as string | null, }))
+      // A session-bearing request: the issuance path only mints for one.
+      .derive(() => ({ sessionId: "session-user-a" as string | null, }))
       .onBeforeHandle((ctx: any,) => {
         const decision = decideCsrf({
           secret: SECRET,
@@ -443,5 +452,69 @@ describe("csrf integration — production wiring (csrfPlugin + LL_COOKIE_SECURE)
       expect(res.status,).toBe(200,);
       expect(res.headers.get("set-cookie",)?.includes("Secure",) ?? false,).toBe(false,);
     },);
+  });
+});
+
+describe("csrf integration - Set-Cookie collision", () => {
+  test("a session-backed exempt POST keeps the handler auth cookie and adds the CSRF cookie", async () => {
+    const app = new Elysia();
+    applyCsrfPlugin(app, { secret: SECRET, enabled: true, },);
+    // The session is what makes the CSRF cookie issuable.
+    app.derive(() => ({ sessionId: "session-user-a", }));
+    app.post("/api/auth/login", (ctx: any,) => {
+      ctx.set.headers["set-cookie"] = "ll_token=secret";
+      return new Response("logged-in", { status: 200, },);
+    },);
+
+    const res = await app.handle(new Request("http://localhost/api/auth/login", { method: "POST", },),);
+    expect(res.status,).toBe(200,);
+    const cookies = res.headers.getSetCookie();
+    expect(cookies.some((c,) => c.startsWith("ll_token=secret",)),).toBe(true,);
+    expect(cookies.some((c,) => c.startsWith(`${CSRF_COOKIE}=`,)),).toBe(true,);
+  });
+
+  test("an exempt login POST keeps the auth cookie without an anonymous CSRF cookie", async () => {
+    const app = new Elysia();
+    applyCsrfPlugin(app, { secret: SECRET, enabled: true, },);
+    app.post("/api/auth/login", (ctx: any,) => {
+      ctx.set.headers["set-cookie"] = "ll_token=secret";
+      return new Response("logged-in", { status: 200, },);
+    },);
+
+    const res = await app.handle(new Request("http://localhost/api/auth/login", { method: "POST", },),);
+    expect(res.status,).toBe(200,);
+    const cookies = res.headers.getSetCookie();
+    expect(cookies.some((c,) => c.startsWith("ll_token=secret",)),).toBe(true,);
+    expect(cookies.some((c,) => c.startsWith(`${CSRF_COOKIE}=`,)),).toBe(false,);
+  });
+});
+
+describe("csrf integration - single decision per request", () => {
+  test("afterHandle reuses the beforeHandle decision instead of re-deciding", async () => {
+    // `decideCsrf` reads `opts.enabled` exactly once per call, so counting
+    // that read counts the decisions made for one request.
+    let enabledReads = 0;
+    const counted = new Proxy(
+      { secret: SECRET, enabled: true, } satisfies CsrfMiddlewareOptions,
+      {
+        get(target, prop, receiver,) {
+          if (prop === "enabled") { enabledReads += 1; }
+          return Reflect.get(target, prop, receiver,);
+        },
+      },
+    );
+
+    const app = new Elysia()
+      .derive(() => ({ sessionId: "session-decision" as string | null, }));
+
+    applyCsrfPlugin(app, counted,);
+    // A session-bearing request: the issuance path only mints for one.
+    app.derive(() => ({ sessionId: "session-user-a", }));
+    app.get("/api/whoami", () => new Response("ok",),);
+
+    const res = await app.handle(new Request("http://localhost/api/whoami",),);
+    expect(res.status,).toBe(200,);
+    expect(res.headers.get("set-cookie",) ?? "",).toContain(`${CSRF_COOKIE}=`,);
+    expect(enabledReads,).toBe(1,);
   });
 });

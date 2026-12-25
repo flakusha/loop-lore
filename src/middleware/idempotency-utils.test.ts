@@ -9,7 +9,7 @@
  */
 import { describe, expect, test, } from "bun:test";
 import { type IdempotencyCtx, idempotent, } from "./idempotency";
-import { makeKey, } from "./idempotency-utils";
+import { filterReplayHeaders, makeKey, } from "./idempotency-utils";
 
 /** Minimal ctx — the request URL carries the resolved path. */
 function makeCtx(path: string,): IdempotencyCtx {
@@ -71,5 +71,66 @@ describe("idempotency key scope (SW-6)", () => {
     const replay = await idem.beforeHandle(ctx,);
     expect(replay?.status,).toBe(200,);
     expect(await replay?.text(),).toBe("done",);
+  });
+});
+
+describe("filterReplayHeaders", () => {
+  test("excludes all seven hop-by-hop, connection and length headers case-insensitively", () => {
+    const input = {
+      "set-cookie": "sid=1",
+      "Set-Cookie": "sid=2",
+      "SET-COOKIE": "sid=3",
+      "connection": "keep-alive",
+      "Connection": "close",
+      "CONNECTION-UPGRADE": "websocket",
+      "keep-alive": "timeout=5",
+      "Keep-Alive": "max=100",
+      "transfer-encoding": "chunked",
+      "Transfer-Encoding": "gzip",
+      "upgrade": "websocket",
+      "UPGRADE": "h2c",
+      "content-length": "42",
+      "Content-Length": "99",
+    };
+
+    expect(filterReplayHeaders(input,),).toEqual({},);
+  });
+
+  test("preserves ordinary response headers with their original casing and values", () => {
+    const input = {
+      "Content-Type": "application/json",
+      "X-Request-Id": "req-1",
+      "cache-control": "no-store",
+      "authorization": "Bearer token",
+      "vary": "Accept",
+      "te": "trailers",
+      "X-Connection": "allowed",
+    };
+
+    expect(filterReplayHeaders(input,),).toEqual(input,);
+  });
+
+  test("filters only excluded headers from a mixed set and does not mutate the input", () => {
+    const input = {
+      "Content-Type": "text/plain",
+      "Set-Cookie": "sid=1",
+      "Connection": "close",
+      "X-Trace": "abc",
+      "Transfer-Encoding": "chunked",
+      "Keep-Alive": "timeout=5",
+      "Upgrade": "websocket",
+      "Content-Length": "12",
+    };
+
+    const snapshot = { ...input, };
+    const out = filterReplayHeaders(input,);
+
+    expect(out,).toEqual({ "Content-Type": "text/plain", "X-Trace": "abc", },);
+    expect(out,).not.toBe(input,);
+    expect(input,).toEqual(snapshot,);
+  });
+
+  test("handles an empty header set", () => {
+    expect(filterReplayHeaders({},),).toEqual({},);
   });
 });

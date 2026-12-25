@@ -54,6 +54,7 @@ export async function callMergeLlm(
       messages: messages as never,
       apiKey: resolved.resolvedApiKey,
       resolveApiKey: resolved.resolveApiKey,
+      ledgerUserId: resolved.userId,
       params: { temperature: 0.7, maxTokens: 2048, },
     };
 

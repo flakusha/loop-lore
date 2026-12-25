@@ -21,7 +21,12 @@ import {
   writeActiveTags,
 } from "../../aux-pipeline/class-tag-vocab";
 import { checkChatSettingsAccess, } from "../../chat/service";
-import { ChatIdParams, ClassifierTagsUpdateBody, } from "../../validation/schemas";
+import {
+  ChatIdParams,
+  ClassifierTagsUpdateBody,
+  ErrorResponse,
+  SuccessResponse,
+} from "../../validation/schemas";
 import {
   badRequestResponse,
   forbiddenResponse,
@@ -43,10 +48,10 @@ export function classifierTagRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "chats-classifier-tags", },)
     .get(
       `${prefix}/chats/:id/classifier-tags`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
-        const userRole = ctx.userRole as string | null;
+        const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
         const chatId = (ctx.params as { id: string }).id;
 
         const access = await checkChatSettingsAccess(database, chatId, userId, userRole,);
@@ -59,14 +64,22 @@ export function classifierTagRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         return jsonResponse({ vocabulary, active, },);
       },
-      { params: ChatIdParams, },
+      {
+        params: ChatIdParams,
+        response: {
+          200: SuccessResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          422: ErrorResponse,
+        },
+      },
     )
     .put(
       `${prefix}/chats/:id/classifier-tags`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
-        const userRole = ctx.userRole as string | null;
+        const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
         const chatId = (ctx.params as { id: string }).id;
         const { tags, } = ctx.body as typeof ClassifierTagsUpdateBody.static;
 
@@ -87,6 +100,16 @@ export function classifierTagRoutes(opts: HandlerOpts, prefix = "/api",) {
         await writeActiveTags(database, chatId, active,);
         return jsonResponse({ ok: true, active, },);
       },
-      { body: ClassifierTagsUpdateBody, params: ChatIdParams, },
+      {
+        body: ClassifierTagsUpdateBody,
+        params: ChatIdParams,
+        response: {
+          200: SuccessResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          422: ErrorResponse,
+        },
+      },
     );
 }

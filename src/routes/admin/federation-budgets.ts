@@ -21,6 +21,7 @@ import {
 } from "../../federation/peer-assignment-matrix";
 import {
   listPerformanceBudgets,
+  reloadPerformanceQuota,
 } from "../../federation/performance-quota-store";
 import {
   BudgetValidationError,
@@ -31,8 +32,11 @@ import {
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { AdminFederationBudgetBody, AdminFederationMatrixBody, } from "../../validation/schemas/admin-federation";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, withPermissionAuth, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import {
   auditFederationChange,
+  badOriginResponse,
+  decodeOriginParam,
   federationOffResponse,
   isBudgetMode,
   isWorkloadClass,
@@ -55,15 +59,15 @@ function budgetRejection(error: BudgetValidationError,): Response {
 export function federationBudgetRoutes(opts: AdminFederationRouteOpts, prefix = "/api",) {
   const db = opts.database;
   return new Elysia({ name: "admin-federation-budgets", },)
-    .get(`${prefix}/admin/federation/budgets`, async (ctx: any,) => {
-      return withPermissionAuth(ctx, "admin.system", async () => {
+    .get(`${prefix}/admin/federation/budgets`, async (ctx,) => {
+      return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
         const off = federationOffResponse(opts.federationEnabled,);
         if (off !== null) { return off; }
         return jsonResponse({ budgets: await listPerformanceBudgets(db,), },);
       },);
-    }, { response: { 200: SuccessResponse, 403: ErrorResponse, 503: ErrorResponse, }, },)
-    .put(`${prefix}/admin/federation/budgets`, async (ctx: any,) => {
-      return withPermissionAuth(ctx, "admin.system", async (actorId,) => {
+    }, { response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 503: ErrorResponse, }, },)
+    .put(`${prefix}/admin/federation/budgets`, async (ctx,) => {
+      return withPermissionAuth(requestAuth(ctx,), "admin.system", async (actorId,) => {
         const off = federationOffResponse(opts.federationEnabled,);
         if (off !== null) { return off; }
 
@@ -85,6 +89,7 @@ export function federationBudgetRoutes(opts: AdminFederationRouteOpts, prefix = 
 
         try {
           await writePerformanceBudget({ database: db, input, },);
+          await reloadPerformanceQuota({ database: db, enabled: opts.federationEnabled, },);
         } catch (error) {
           if (error instanceof BudgetValidationError) { return budgetRejection(error,); }
           throw error;
@@ -109,48 +114,62 @@ export function federationBudgetRoutes(opts: AdminFederationRouteOpts, prefix = 
       response: {
         200: SuccessResponse,
         400: ErrorResponse,
+        401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
         503: ErrorResponse,
       },
     },)
-    .delete(`${prefix}/admin/federation/budgets/:origin/:workloadClass`, async (ctx: any,) => {
-      return withPermissionAuth(ctx, "admin.system", async (actorId,) => {
+    .delete(`${prefix}/admin/federation/budgets/:origin/:workloadClass`, async (ctx,) => {
+      return withPermissionAuth(requestAuth(ctx,), "admin.system", async (actorId,) => {
         const off = federationOffResponse(opts.federationEnabled,);
         if (off !== null) { return off; }
         if (!isWorkloadClass(ctx.params.workloadClass,)) {
           return notInEnumResponse("workloadClass", ctx.params.workloadClass, PEER_WORKLOAD_CLASSES,);
         }
 
+        const origin = decodeOriginParam(ctx.params.origin,);
+        if (origin === null) { return badOriginResponse(); }
+
         const cleared = await clearPerformanceBudget({
           database: db,
-          origin: ctx.params.origin,
+          origin: origin,
           workloadClass: ctx.params.workloadClass,
         },);
 
+        await reloadPerformanceQuota({ database: db, enabled: opts.federationEnabled, },);
         await auditFederationChange({
           database: db,
           actorId,
           eventType: "federation.budget_cleared",
           action: "budget_clear",
           entityType: "federation_performance_budget",
-          entityId: `${ctx.params.origin}/${ctx.params.workloadClass}`,
-          message: `Performance budget cleared: ${ctx.params.origin} ${ctx.params.workloadClass}`,
-          meta: { origin: ctx.params.origin, workloadClass: ctx.params.workloadClass, cleared, },
+          entityId: `${origin}/${ctx.params.workloadClass}`,
+          message: `Performance budget cleared: ${origin} ${ctx.params.workloadClass}`,
+          meta: { origin, workloadClass: ctx.params.workloadClass, cleared, },
         },);
 
         return jsonResponse({ ok: true, cleared, },);
       },);
-    }, { response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, 503: ErrorResponse, }, },)
-    .get(`${prefix}/admin/federation/matrix`, async (ctx: any,) => {
-      return withPermissionAuth(ctx, "admin.system", async () => {
+    }, {
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        503: ErrorResponse,
+      },
+    },)
+    .get(`${prefix}/admin/federation/matrix`, async (ctx,) => {
+      return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
         const off = federationOffResponse(opts.federationEnabled,);
         if (off !== null) { return off; }
         return jsonResponse({ matrix: await readAssignmentMatrix(db,), },);
       },);
-    }, { response: { 200: SuccessResponse, 403: ErrorResponse, 503: ErrorResponse, }, },)
-    .put(`${prefix}/admin/federation/matrix`, async (ctx: any,) => {
-      return withPermissionAuth(ctx, "admin.system", async (actorId,) => {
+    }, { response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 503: ErrorResponse, }, },)
+    .put(`${prefix}/admin/federation/matrix`, async (ctx,) => {
+      return withPermissionAuth(requestAuth(ctx,), "admin.system", async (actorId,) => {
         const off = federationOffResponse(opts.federationEnabled,);
         if (off !== null) { return off; }
 
@@ -185,6 +204,13 @@ export function federationBudgetRoutes(opts: AdminFederationRouteOpts, prefix = 
       },);
     }, {
       body: AdminFederationMatrixBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, 503: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        422: ErrorResponse,
+        503: ErrorResponse,
+      },
     },);
 }

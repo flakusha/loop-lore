@@ -8,7 +8,7 @@
 **Acceptance Criteria:** (none captured)
 
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Small
 **Epic:** (none — hygiene/self-contained)
@@ -28,10 +28,18 @@ Two semantic mismatches in the runner-gate contracts:
 
 ## Acceptance Criteria
 
-- [ ] innerHTML script's header banner matches runner behavior (advisory → non-blocking label matches `|| true`; blocking → drop "advisory" text and remove `|| true`).
-- [ ] banned-pattern output is captured in the runner's `nonBlocking` report (visible findings, green gate) rather than discarded.
+- [x] innerHTML script's header banner matches runner behavior (advisory → non-blocking label matches `|| true`; blocking → drop "advisory" text and remove `|| true`).
+- [x] banned-pattern output is captured in the runner's `nonBlocking` report (visible findings, green gate) rather than discarded.
 - [ ] A controlled banned-pattern finding appears in the check report's `nonBlocking` section.
-- [ ] InnerHTML stays blocking on real findings (current behavior preserved unless explicitly downgraded).
+- [x] InnerHTML stays blocking on real findings (current behavior preserved unless explicitly downgraded).
+
+## Resolution
+
+2026-12-19 bookkeeping close of an already-shipped fix (no code change); claim re-verified against dev.
+
+- `scripts/check-frontend-innerhtml-xss.ts:15` says the checker runs as a correctness gate and `:160` banner says `(blocking)`; `scripts/check/parallel/gate-table.mjs:248` registers it as blocking.
+- `scripts/check/parallel/nonblocking.mjs:72-95` runs `scripts/check-frontend-banned-patterns.ts` and pushes its output into `notes`; `scripts/check-parallel.mjs:138` calls `runNonBlockingChecks(nonBlocking,)`.
+- The "controlled banned-pattern finding appears in the check report's nonBlocking section" box is left unticked: `scripts/check/parallel/nonblocking.test.ts` stubs only version/markdown checks and does not drive a controlled banned-pattern finding through the report.
 
 
 git issue: 08d2d8f

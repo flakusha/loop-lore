@@ -15,6 +15,7 @@
  * reload. Track URLs are asset raw URLs (`/api/v1/assets/<id>/raw`), the
  * shape the ambient-generation route returns.
  */
+import { parseFloatOr, } from "../utils/parse-number";
 import type { AlpineState, } from "./types";
 
 /** Slowest playback speed the speed control offers. */
@@ -112,7 +113,7 @@ function readStoredVolume(): number | null {
   try {
     const raw = localStorage.getItem(VOLUME_STORAGE_KEY,);
     if (raw === null) { return null; }
-    const parsed = Number.parseFloat(raw,);
+    const parsed = parseFloatOr(raw, Number.NaN,);
     if (!Number.isFinite(parsed,)) { return null; }
     return Math.min(Math.max(parsed, 0,), 1,);
   } catch {

@@ -6,16 +6,12 @@
  *
  * Clock and fetch are injected — no real timers, no network.
  */
-import { beforeAll, describe, expect, test, } from "bun:test";
+import { afterEach, beforeAll, describe, expect, test, } from "bun:test";
+import { resetAdvertisedBindForTests, setAdvertisedBind, } from "../config/advertised-bind";
 import type { FederationPeerTrustConfig, } from "../config/schema";
 import { createLogger, } from "../logger";
-import {
-  getGossipOrigins,
-  getGossipService,
-  GossipService,
-  publicOriginOf,
-  resetGossipService,
-} from "./gossip";
+import { getGossipOrigins, getGossipService, publicOriginOf, resetGossipService, } from "./gossip";
+import { GossipService, } from "./gossip-service";
 import type { PeerFetch, } from "./peer-fetch";
 import type { PeerPinVerifier, } from "./spki-pin";
 
@@ -69,19 +65,38 @@ function stubFetch(
 }
 
 describe("publicOriginOf", () => {
+  afterEach(() => {
+    resetAdvertisedBindForTests();
+  },);
+
   test("explicit publicOrigin wins", () => {
     const server = { host: "localhost", port: 3000, publicOrigin: "https://lore.example.com", };
     expect(publicOriginOf(server,),).toBe("https://lore.example.com",);
   });
 
-  test("https heuristic when a cert is configured", () => {
-    const server = { host: "localhost", port: 3000, tls: { key: "k", cert: "c", }, };
-    expect(publicOriginOf(server,),).toBe("https://localhost:3000",);
+  test("https uses httpsPort when configured", () => {
+    const server = { host: "localhost", port: 3000, httpsPort: 3443, tls: { key: "k", cert: "c", }, };
+    expect(publicOriginOf(server,),).toBe("https://localhost:3443",);
   });
 
   test("http fallback otherwise", () => {
     const server = { host: "localhost", port: 3000, };
     expect(publicOriginOf(server,),).toBe("http://localhost:3000",);
+  });
+
+  test("advertised bind ports win over the configured defaults", () => {
+    setAdvertisedBind({ httpPort: 41000, httpsPort: 41001, },);
+    expect(publicOriginOf({ host: "localhost", port: 3000, },),).toBe("http://localhost:41000",);
+    expect(
+      publicOriginOf({ host: "localhost", port: 3000, httpsPort: 3443, tls: { key: "k", cert: "c", }, },),
+    ).toBe("https://localhost:41001",);
+  });
+
+  test("advertised bind feeds the https port when httpsPort is unset", () => {
+    setAdvertisedBind({ httpPort: 41000, httpsPort: 41001, },);
+    expect(
+      publicOriginOf({ host: "localhost", port: 3000, tls: { key: "k", cert: "c", }, },),
+    ).toBe("https://localhost:41001",);
   });
 });
 
@@ -266,6 +281,27 @@ describe("GossipService — pollOnce", () => {
     expect(calls[0]?.trust,).toBe(trust,);
     svc.stop();
   });
+
+  test("updateConfig replaces trust overrides so the next poll uses the new pins", async () => {
+    const c = clock();
+    const calls: { url: string; trust: FederationPeerTrustConfig | undefined }[] = [];
+    const { fetchImpl, } = stubFetch({ "https://peer.example.com": { body: {}, }, }, calls,);
+    const svc = new GossipService({
+      seeds: ["https://peer.example.com",],
+      trusted: [],
+      trustByOrigin: { "https://peer.example.com": { caBundle: "OLD-PEM", }, },
+      selfOrigin: "http://localhost:3000",
+      now: c.now,
+      fetchImpl,
+    },);
+
+    const replacement = { caBundle: "NEW-PEM", };
+    svc.updateConfig({ seeds: [], trusted: [], trustByOrigin: { "https://peer.example.com": replacement, }, },);
+
+    await svc.pollOnce();
+    expect(calls[0]?.trust,).toBe(replacement,);
+    svc.stop();
+  });
 });
 
 describe("gossip singleton", () => {
@@ -281,13 +317,21 @@ describe("gossip singleton", () => {
 
     const b = getGossipService({
       seeds: ["https://b.example.com",],
-      trusted: [],
+      trusted: ["https://c.example.com",],
       trustByOrigin: {},
       selfOrigin: "http://localhost:3000",
     },);
 
     expect(a,).toBe(b,);
-    expect(getGossipOrigins(),).toEqual(["https://a.example.com",],);
+    // Hot-reload reconcile: the second call's seeds/trusted join the table
+    // instead of being ignored behind the first-opts singleton.
+    expect(getGossipOrigins(),).toEqual([
+      "https://a.example.com",
+      "https://b.example.com",
+      "https://c.example.com",
+    ],);
+
+    expect(a.getPeer("https://c.example.com",)?.state,).toBe("trusted",);
     resetGossipService();
     expect(getGossipOrigins(),).toEqual([],);
   });
@@ -436,5 +480,157 @@ describe("GossipService — spki pin gate", () => {
 
     const summary = await svc.pollOnce();
     expect(summary,).toEqual({ tick: 1, polled: 1, alive: 0, discovered: 0, },);
+  });
+});
+
+describe("GossipService — instance_projects ingest seam", () => {
+  test("advertised enrolments reach ingest with the declared sender id; absent section skips it; ingest failure never fails the poll", async () => {
+    const c = clock();
+    const entries = [{ instanceId: "peer-inst:9", projectId: "prj-a", caps: ["rag",], },];
+    const seen: { sender: unknown; entries: unknown; total: unknown }[] = [];
+    let failIngest = false;
+    const { fetchImpl, } = stubFetch({
+      "https://peer.example.com": {
+        body: { instanceId: "peer-inst:9", peers: [], instanceProjects: entries, instanceProjectsTotal: 1, },
+      },
+      "https://plain.example.com": { body: { instanceId: "plain:2", peers: [], }, },
+      "https://gone.example.com": { body: { instanceId: "gone:1", peers: [], instanceProjectsTotal: 0, }, },
+    },);
+
+    const svc = new GossipService({
+      seeds: ["https://peer.example.com", "https://plain.example.com", "https://gone.example.com",],
+      trusted: [],
+      trustByOrigin: {},
+      selfOrigin: "http://localhost:3000",
+      now: c.now,
+      fetchImpl,
+      ingestInstanceProjectEntries: async (senderInstanceId, rawEntries, opts,) => {
+        if (failIngest) { throw new Error("ingest boom",); }
+        seen.push({ sender: senderInstanceId, entries: rawEntries, total: opts?.instanceProjectsTotal, },);
+        return { stored: 0, dropped: 0, };
+      },
+    },);
+
+    const first = await svc.pollOnce();
+    expect(first.alive,).toBe(3,);
+    expect(first.ingestDroppedUnknownProject,).toBeUndefined();
+    expect(seen,).toContainEqual({ sender: "peer-inst:9", entries, total: 1, },);
+    expect(seen,).toContainEqual({ sender: "gone:1", entries: undefined, total: 0, },);
+    expect(seen,).toHaveLength(2,);
+
+    failIngest = true;
+    const second = await svc.pollOnce();
+    expect(second.alive,).toBe(3,);
+    svc.stop();
+  });
+
+  test("ingest summary is retained per poll and null before the first poll; polls without an ingestable advertisement report zeroed counts", async () => {
+    const c = clock();
+    const entries = [{ instanceId: "peer-inst:9", projectId: "prj-unknown", caps: ["rag",], },];
+    let summary: { stored: number; dropped: number } = { stored: 0, dropped: 2, };
+    const { fetchImpl, } = stubFetch({
+      "https://peer.example.com": {
+        body: { instanceId: "peer-inst:9", peers: [], instanceProjects: entries, instanceProjectsTotal: 1, },
+      },
+      "https://plain.example.com": { body: { instanceId: "plain:2", peers: [], }, },
+    },);
+
+    const svc = new GossipService({
+      seeds: ["https://peer.example.com", "https://plain.example.com",],
+      trusted: [],
+      trustByOrigin: {},
+      selfOrigin: "http://localhost:3000",
+      now: c.now,
+      fetchImpl,
+      ingestInstanceProjectEntries: async () => {
+        if (svc.currentTick >= 2) { summary = { stored: 1, dropped: 0, }; }
+        return summary;
+      },
+    },);
+
+    // Additive field is present (null) before the first poll.
+    expect(svc.ingestSummary,).toBeNull();
+
+    const first = await svc.pollOnce();
+    expect(first.alive,).toBe(2,);
+    // Unknown-project batch still drops, and the counts are retained.
+    expect(svc.ingestSummary,).toEqual({ stored: 0, dropped: 2, },);
+
+    const second = await svc.pollOnce();
+    expect(second.alive,).toBe(2,);
+    expect(svc.ingestSummary,).toEqual({ stored: 1, dropped: 0, },);
+    svc.stop();
+  });
+
+  test("ingest droppedUnknownProject counts accumulate into the poll summary", async () => {
+    const c = clock();
+    const { fetchImpl, } = stubFetch({
+      "https://peer.example.com": {
+        body: {
+          instanceId: "peer-inst:9",
+          peers: [],
+          instanceProjects: [{ instanceId: "peer-inst:9", projectId: "prj-x", caps: ["chat",], },],
+          instanceProjectsTotal: 1,
+        },
+      },
+      "https://plain.example.com": {
+        body: {
+          instanceId: "plain:2",
+          peers: [],
+          instanceProjects: [{ instanceId: "plain:2", projectId: "prj-y", caps: ["chat",], },],
+          instanceProjectsTotal: 1,
+        },
+      },
+    },);
+
+    const svc = new GossipService({
+      seeds: ["https://peer.example.com", "https://plain.example.com",],
+      trusted: [],
+      trustByOrigin: {},
+      selfOrigin: "http://localhost:3000",
+      now: c.now,
+      fetchImpl,
+      ingestInstanceProjectEntries: async (senderInstanceId,) =>
+        senderInstanceId === "peer-inst:9"
+          ? { stored: 0, dropped: 0, droppedUnknownProject: 2, }
+          : { stored: 0, dropped: 0, droppedUnknownProject: 1, },
+    },);
+
+    const summary = await svc.pollOnce();
+    expect(summary.ingestDroppedUnknownProject,).toBe(3,);
+    svc.stop();
+  });
+
+  test("prune seam runs at poll end; prune failure never fails the poll", async () => {
+    const c = clock();
+    let pruneCalls = 0;
+    let failPrune = false;
+    const { fetchImpl, } = stubFetch({
+      "https://peer.example.com": { body: { peers: [], }, },
+    },);
+
+    const svc = new GossipService({
+      seeds: ["https://peer.example.com",],
+      trusted: [],
+      trustByOrigin: {},
+      selfOrigin: "http://localhost:3000",
+      now: c.now,
+      fetchImpl,
+      pruneStaleInstanceProjects: async () => {
+        pruneCalls += 1;
+        if (failPrune) { throw new Error("prune boom",); }
+        return 3;
+      },
+    },);
+
+    const first = await svc.pollOnce();
+    expect(first.alive,).toBe(1,);
+    expect(pruneCalls,).toBe(1,);
+
+    failPrune = true;
+    const second = await svc.pollOnce();
+    expect(second,).toEqual({ tick: 2, polled: 1, alive: 1, discovered: 0, },);
+    expect(pruneCalls,).toBe(2,);
+    svc.stop();
   });
 });

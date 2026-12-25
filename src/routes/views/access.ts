@@ -10,6 +10,7 @@
  * must narrow it itself before loading.
  */
 import { type Expression, type ExpressionBuilder, type SqlBool, } from "kysely";
+import { chatsWithoutModerationBlock, } from "../../chat/service/moderation-visibility";
 import type { DB, } from "../../db/schema";
 import { can, } from "../../users/permissions";
 
@@ -37,12 +38,15 @@ export function visibleChatsTo(
   return (eb,) =>
     eb.or([
       eb("chats.created_by", "=", userId,),
-      eb.exists(
-        eb.selectFrom("chat_participants",)
-          .select("chat_participants.chat_id",)
-          .whereRef("chat_participants.chat_id", "=", "chats.id",)
-          .where("chat_participants.actor_id", "=", userId,),
-      ),
+      eb.and([
+        eb.exists(
+          eb.selectFrom("chat_participants",)
+            .select("chat_participants.chat_id",)
+            .whereRef("chat_participants.chat_id", "=", "chats.id",)
+            .where("chat_participants.actor_id", "=", userId,),
+        ),
+        chatsWithoutModerationBlock(userId,)(eb,),
+      ],),
     ],);
 }
 

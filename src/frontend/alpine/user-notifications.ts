@@ -9,35 +9,38 @@
 //
 // Reuses the existing global `showToast` (declared on Window) for push toasts.
 
+import { safeResponseJson, } from "../../utils";
 import { NotificationsEvent, NotificationsRefresh, } from "../../validation/schemas/responses";
 import { t, } from "./i18n";
 import { jsonBody, jsonParseOr, } from "./json";
+import { NOTIFICATION_TYPE_ICONS, notificationTypeList, } from "./notification-types";
 import type { NotificationBellState, NotificationPrefsState, } from "./types";
 import { parseOr, } from "./validation";
 
-const TYPE_ICONS: Record<string, string> = {
-  mention: "@",
-  quest_update: "Q",
-  item_offer: "$",
-  world_event: "W",
-  chat_invite: "→",
-  character_update: "C",
-  gm_action: "G",
-  system: "i",
-};
-
-const TYPE_LABELS: Record<string, string> = {
-  mention: t("notifications.typeMention",),
-  quest_update: t("notifications.typeQuestUpdate",),
-  item_offer: t("notifications.typeItemOffer",),
-  world_event: t("notifications.typeWorldEvent",),
-  chat_invite: t("notifications.typeChatInvite",),
-  character_update: t("notifications.typeCharacterUpdate",),
-  gm_action: t("notifications.typeGmAction",),
-  system: t("notifications.typeSystem",),
-};
-
 let bellStream: EventSource | null = null;
+
+/**
+ * Mirror the bell's unread count into the installed-app Badging API.
+ * Progressive enhancement only: unsupported browsers and rejected badge calls
+ * are ignored so the in-app bell stays authoritative.
+ * @param unreadCount
+ * @returns {void}
+ */
+export function syncAppBadge(unreadCount: number,): void {
+  if (typeof navigator === "undefined") { return; }
+  try {
+    if (unreadCount > 0) {
+      if (typeof navigator.setAppBadge !== "function") { return; }
+      void navigator.setAppBadge(unreadCount,).catch(() => undefined);
+      return;
+    }
+
+    if (typeof navigator.clearAppBadge !== "function") { return; }
+    void navigator.clearAppBadge().catch(() => undefined);
+  } catch {
+    /* Badging API unavailable or threw synchronously; keep the bell working. */
+  }
+}
 
 globalThis.notificationsBell = function(): NotificationBellState {
   return {
@@ -60,11 +63,12 @@ globalThis.notificationsBell = function(): NotificationBellState {
       try {
         const res = await apiFetch("/api/v1/notifications?unread=true",);
         if (!res.ok) { return; }
-        const data = parseOr(NotificationsRefresh, await res.json(), { items: [], },);
+        const data = parseOr(NotificationsRefresh, await safeResponseJson(res,), { items: [], },);
         this.items = data.items;
         let unread = 0;
         for (const i of this.items) { if (!i.read) { unread += 1; } }
         this.unreadCount = unread;
+        syncAppBadge(unread,);
       } catch {
         /* ignore */
       }
@@ -74,28 +78,45 @@ globalThis.notificationsBell = function(): NotificationBellState {
      * @returns {void}
      */
     connect() {
-      if (bellStream) { return; }
-      bellStream = new EventSource("/api/v1/notifications/stream",);
-      bellStream.addEventListener("notifications", (ev: MessageEvent,) => {
-        const data = parseOr(NotificationsEvent, jsonParseOr(ev.data, null,), {
-          unreadCount: 0,
-          items: [],
-        },);
+      // One EventSource per page (an SSE connection is per-tab, not per
+      // component instance), but every instance binds its own listener so a
+      // late-mounted bell still receives events instead of silently never
+      // connecting.
+      if (!bellStream) {
+        bellStream = new EventSource("/api/v1/notifications/stream",);
+      }
 
-        if (data.items.length === 0 && !data.unreadCount) { return; }
+      bellStream.addEventListener("notifications", (ev: MessageEvent,) => {
+        let valid = true;
+        const data = parseOr(
+          NotificationsEvent,
+          jsonParseOr(ev.data, null,),
+          {
+            unreadCount: 0,
+            items: [],
+          },
+          () => {
+            valid = false;
+          },
+        );
+
+        if (!valid) { return; }
+
         const known = new Set(Array.from(this.items, (i,) => i.id,),);
         for (const n of data.items) {
           if (!known.has(n.id,)) { globalThis.showToast("info", n.title,); }
         }
 
         this.items = data.items;
+        let unread = 0;
         if (data.unreadCount == null) {
-          let unread = 0;
           for (const i of data.items) { if (!i.read) { unread += 1; } }
-          this.unreadCount = unread;
         } else {
-          this.unreadCount = data.unreadCount;
+          unread = data.unreadCount;
         }
+
+        this.unreadCount = unread;
+        syncAppBadge(unread,);
       },);
     },
 
@@ -112,7 +133,7 @@ globalThis.notificationsBell = function(): NotificationBellState {
      * @returns {string}
      */
     iconFor(type: string,): string {
-      return TYPE_ICONS[type] ?? "i";
+      return NOTIFICATION_TYPE_ICONS[type] ?? "i";
     },
 
     /**
@@ -120,25 +141,47 @@ globalThis.notificationsBell = function(): NotificationBellState {
      * @returns {Promise<void>}
      */
     async markRead(id: string,) {
-      await apiFetch(`/api/v1/notifications/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json", },
-        body: jsonBody({ read: true, },),
-      },);
+      try {
+        const res = await apiFetch(`/api/v1/notifications/${id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json", },
+          body: jsonBody({ read: true, },),
+        },);
+
+        if (!res.ok) {
+          globalThis.showToast("error", t("toasts.failed",),);
+          return;
+        }
+      } catch {
+        globalThis.showToast("error", t("toasts.networkError",),);
+        return;
+      }
 
       this.items = Array.from(this.items, (i,) => (i.id === id ? { ...i, read: 1, } : i),);
       let unread = 0;
       for (const i of this.items) { if (!i.read) { unread += 1; } }
       this.unreadCount = unread;
+      syncAppBadge(unread,);
     },
 
     /**
      * @returns {Promise<void>}
      */
     async markAllRead() {
-      await apiFetch("/api/v1/notifications/read-all", { method: "PATCH", },);
+      try {
+        const res = await apiFetch("/api/v1/notifications/read-all", { method: "PATCH", },);
+        if (!res.ok) {
+          globalThis.showToast("error", t("toasts.failed",),);
+          return;
+        }
+      } catch {
+        globalThis.showToast("error", t("toasts.networkError",),);
+        return;
+      }
+
       this.items = Array.from(this.items, (i,) => ({ ...i, read: 1, }),);
       this.unreadCount = 0;
+      syncAppBadge(0,);
     },
 
     /**
@@ -146,13 +189,24 @@ globalThis.notificationsBell = function(): NotificationBellState {
      * @returns {Promise<void>}
      */
     async dismiss(id: string,) {
-      await apiFetch(`/api/v1/notifications/${id}`, { method: "DELETE", },);
+      try {
+        const res = await apiFetch(`/api/v1/notifications/${id}`, { method: "DELETE", },);
+        if (!res.ok) {
+          globalThis.showToast("error", t("toasts.failed",),);
+          return;
+        }
+      } catch {
+        globalThis.showToast("error", t("toasts.networkError",),);
+        return;
+      }
+
       const filteredItems: typeof this.items = [];
       for (const i of this.items) { if (i.id !== id) { filteredItems.push(i,); } }
       this.items = filteredItems;
       let unread = 0;
       for (const i of this.items) { if (!i.read) { unread += 1; } }
       this.unreadCount = unread;
+      syncAppBadge(unread,);
     },
 
     /**
@@ -172,7 +226,7 @@ globalThis.notificationPrefs = function(): NotificationPrefsState {
     saving: false,
     enabled: {},
     mutedWorlds: [] as string[],
-    types: Array.from(Object.keys(TYPE_LABELS,), (key,) => ({ key, label: TYPE_LABELS[key] ?? key, }),),
+    types: notificationTypeList(),
 
     /**
      * @returns {void}
@@ -188,10 +242,14 @@ globalThis.notificationPrefs = function(): NotificationPrefsState {
       try {
         const res = await apiFetch("/api/v1/notifications/preferences",);
         if (!res.ok) { return; }
-        const data = (await res.json()) as {
+        const data = (await safeResponseJson(res,)) as {
           enabled: Record<string, boolean>;
           mutedWorlds: string[];
         };
+
+        if (data === null) {
+          throw new Error("Malformed JSON response",);
+        }
 
         this.enabled = data.enabled ?? {};
         this.mutedWorlds = data.mutedWorlds ?? [];

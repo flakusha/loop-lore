@@ -21,9 +21,8 @@ import type {
 const NATURAL_BODIES: Record<AudioSubtype, Record<"instant" | "balanced" | "detailed", string>> = {
   tts: {
     instant: "Voice: {{speaker}}. Read aloud: {{text}}",
-    balanced: "Voice: {{speaker}}. Emotion: {{emotion}}. Tone: {{tone}}, pace {{pace}}. Read aloud: {{text}}",
-    detailed: "Voice: {{speaker}}. Emotion: {{emotion}}. Tone: {{tone}}. Pace: {{pace}}." +
-      " Read aloud with feeling: {{text}}",
+    balanced: "Voice: {{speaker}}. Read aloud naturally: {{text}}",
+    detailed: "Voice: {{speaker}}. Read aloud with feeling: {{text}}",
   },
   sfx: {
     instant: "Sound effect: {{text}}. Mood: {{mood}}.",
@@ -39,17 +38,17 @@ const NATURAL_BODIES: Record<AudioSubtype, Record<"instant" | "balanced" | "deta
   },
   "voice-clone": {
     instant: "Clone the reference voice of {{speaker}}. Read: {{text}}",
-    balanced: "Clone the reference voice of {{speaker}}. Emotion: {{emotion}}. Read: {{text}}",
-    detailed: "Clone the reference voice of {{speaker}}, matching timbre exactly. Emotion: {{emotion}}." +
-      " Tone: {{tone}}, pace {{pace}}. Read: {{text}}",
+    balanced: "Clone the reference voice of {{speaker}}. Read naturally: {{text}}",
+    detailed: "Clone the reference voice of {{speaker}}, matching timbre exactly. Read with feeling: {{text}}",
   },
 };
 
-/** SSML bodies override the natural TTS bodies for SSML-format profiles. */
+/** SSML bodies override the natural TTS bodies for SSML-format profiles.
+ * Detail level is inert: the SSML wire only honours the text itself. */
 const SSML_TTS_BODIES: Record<"instant" | "balanced" | "detailed", string> = {
   instant: "<speak>{{text}}</speak>",
-  balanced: '<speak><prosody rate="{{pace}}">{{text}}</prosody></speak>',
-  detailed: '<speak><prosody rate="{{pace}}" pitch="{{tone}}">{{text}}</prosody></speak>',
+  balanced: "<speak>{{text}}</speak>",
+  detailed: "<speak>{{text}}</speak>",
 };
 
 /** JSON bodies override SFX/music for JSON-format profiles. */
@@ -144,3 +143,40 @@ export const DEFAULT_AUDIO_PROFILE_REGISTRY: AudioProfileRegistry = {
     { pattern: "riffusion", profileId: "riffusion", },
   ],
 };
+
+/** Maximum TTS input length in characters. Over-long input is rejected, never clamped. */
+export const TTS_INPUT_MAX_CHARS = 20_000;
+
+/** Thrown when TTS input exceeds {@link TTS_INPUT_MAX_CHARS}. */
+export class TtsInputTooLongError extends Error {
+  /** Actual input length in characters. */
+  readonly length: number;
+  /** The limit the input exceeded. */
+  readonly maxChars: number;
+
+  constructor(length: number, maxChars: number = TTS_INPUT_MAX_CHARS,) {
+    super(
+      `TTS input is ${length} characters; the limit is ${maxChars} — shorten the text (input is rejected, never truncated)`,
+    );
+
+    this.name = "TtsInputTooLongError";
+    this.length = length;
+    this.maxChars = maxChars;
+  }
+}
+
+/**
+ * Validate TTS input against {@link TTS_INPUT_MAX_CHARS}. Reject-only: the
+ * input is returned verbatim or an error is thrown — never clamped or
+ * truncated (same policy as honkbox `cfg_scale`).
+ * @param text - Raw TTS input
+ * @returns the input unchanged
+ * @throws {TtsInputTooLongError} When `text` exceeds {@link TTS_INPUT_MAX_CHARS}
+ */
+export function assertTtsInputWithinLimit(text: string,): string {
+  if (text.length > TTS_INPUT_MAX_CHARS) {
+    throw new TtsInputTooLongError(text.length,);
+  }
+
+  return text;
+}

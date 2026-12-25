@@ -22,24 +22,12 @@
 import { Elysia, t, } from "elysia";
 import { ReplayabilityService, } from "../../rpg/replayability";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { forbiddenResponse, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { internalError, jsonResponse, } from "../http-utils";
 import { log, } from "./log";
 import { replayabilityPlaythroughRoutes, } from "./replayability-playthroughs";
 import { newGamePlusBody, } from "./replayability-schemas";
+import { requireOwnPlayer, } from "./require-own-player";
 import type { HandlerOpts, } from "./types";
-
-/**
- * Require `playerId` to equal the authenticated user; returns userId string
- * on success, else a Response.
- * @param ctx
- * @param playerId
- */
-function requireOwnPlayer(ctx: any, playerId: string,): string | Response {
-  const userId = requireUserId(ctx,);
-  if (typeof userId !== "string") { return userId; }
-  if (playerId !== userId) { return forbiddenResponse(); }
-  return userId;
-}
 
 /**
  * @param root0
@@ -54,7 +42,7 @@ export function replayabilityRoutes({ database, }: HandlerOpts, prefix = "/api",
   return new Elysia({ name: "rpg-replayability", },)
     .use(replayabilityPlaythroughRoutes(svc, R,),)
     // ── New game plus ────────────────────────────────────
-    .post(`${R}/new-game-plus`, async (ctx: any,) => {
+    .post(`${R}/new-game-plus`, async (ctx,) => {
       const body = ctx.body as { playerId: string };
       const userId = requireOwnPlayer(ctx, body.playerId,);
       if (typeof userId !== "string") { return userId; }
@@ -62,12 +50,17 @@ export function replayabilityRoutes({ database, }: HandlerOpts, prefix = "/api",
         const playthrough = await svc().startNewGamePlus(ctx.body as never,);
         return jsonResponse(playthrough, 201,);
       } catch (error) {
-        log().error("Failed to start new game plus", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to start new game plus", error,);
       }
     }, {
       body: newGamePlusBody,
-      response: { 201: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        201: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Start new game plus",
         description: "Begin a new game plus playthrough carrying over progression.",
@@ -75,19 +68,18 @@ export function replayabilityRoutes({ database, }: HandlerOpts, prefix = "/api",
       },
     },)
     // ── Meta-progression ─────────────────────────────────
-    .get(`${R}/players/:playerId/meta`, async (ctx: any,) => {
+    .get(`${R}/players/:playerId/meta`, async (ctx,) => {
       const userId = requireOwnPlayer(ctx, ctx.params.playerId,);
       if (typeof userId !== "string") { return userId; }
       try {
         const meta = await svc().getMetaProgression(ctx.params.playerId,);
         return jsonResponse(meta,);
       } catch (error) {
-        log().error("Failed to get meta progression", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to get meta progression", error,);
       }
     }, {
       params: t.Object({ playerId: t.String(), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Get meta-progression",
         description: "Get a player's meta-progression across playthroughs.",

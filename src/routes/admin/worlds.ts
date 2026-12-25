@@ -2,8 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
+import { sql, } from "kysely";
+import { escapeLike, } from "../../search/query";
 import { ErrorResponse, PaginationQuery, WorldIdParams, } from "../../validation/schemas";
-import { AdminPaginatedEnvelope, AdminWorldRow, } from "../../validation/schemas/responses";
+import {
+  AdminPaginatedEnvelope,
+  AdminWorldDetail,
+  AdminWorldRow,
+} from "../../validation/schemas/responses";
 import {
   ErrorCode,
   HttpStatus,
@@ -13,6 +19,7 @@ import {
   parsePagination,
   withPermissionAuth,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
 /**
@@ -26,8 +33,8 @@ export function worldsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       // ── World management ───────────────────────────────────
       .get(
         `${prefix}/admin/worlds`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             const url = new URL(ctx.request.url,);
             const { page, pageSize, } = parsePagination(url.searchParams,);
             const offset = (page - 1) * pageSize;
@@ -45,9 +52,9 @@ export function worldsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               .offset(offset,);
 
             if (q) {
-              const like = `%${q}%`;
-              countQuery = countQuery.where("name", "like", like,);
-              listQuery = listQuery.where("name", "like", like,);
+              const like = `%${escapeLike(q,)}%`;
+              countQuery = countQuery.where(sql<boolean>`name like ${like} escape '\\'`,);
+              listQuery = listQuery.where(sql<boolean>`name like ${like} escape '\\'`,);
             }
 
             const countResult = await countQuery.executeTakeFirst();
@@ -61,14 +68,16 @@ export function worldsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           query: PaginationQuery,
           response: {
             200: AdminPaginatedEnvelope(AdminWorldRow,),
+            401: ErrorResponse,
             403: ErrorResponse,
+            422: ErrorResponse,
           },
         },
       )
       .get(
         `${prefix}/admin/worlds/:id`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             const { id, } = ctx.params as { id: string };
             const world = await opts.database
               .selectFrom("worlds",)
@@ -78,7 +87,7 @@ export function worldsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
             if (!world) {
               return jsonError({
-                message: ctx.t?.("admin.worldNotFound",) ?? "World not found",
+                message: requestAuth(ctx,).t?.("admin.worldNotFound",) ?? "World not found",
                 status: HttpStatus.NotFound,
                 code: ErrorCode.NotFound,
               },);
@@ -96,18 +105,30 @@ export function worldsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             },);
           },);
         },
-        { params: WorldIdParams, response: { 200: t.Any(), 403: ErrorResponse, 404: ErrorResponse, }, },
+        {
+          params: WorldIdParams,
+          response: {
+            200: AdminWorldDetail,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },
       )
       .delete(
         `${prefix}/admin/worlds/:id`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             const { id, } = ctx.params as { id: string };
             await opts.database.deleteFrom("worlds",).where("id", "=", id,).execute();
             return jsonNoContent();
           },);
         },
-        { params: WorldIdParams, response: { 204: t.Void(), 403: ErrorResponse, }, },
+        {
+          params: WorldIdParams,
+          response: { 204: t.Void(), 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
+        },
       )
   );
 }

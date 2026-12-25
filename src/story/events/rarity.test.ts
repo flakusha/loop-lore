@@ -10,6 +10,7 @@
 import { describe, expect, test, } from "bun:test";
 import { mulberry32, } from "../../autonomy/rng";
 import {
+  EVENT_RARITY_PRIORITY,
   EVENT_RARITY_TIERS,
   EVENT_RARITY_WEIGHTS,
   type EventRarity,
@@ -121,6 +122,22 @@ describe("rollRarity", () => {
     ) as Record<EventRarity, number>;
 
     expect(() => rollRarity({ rng: mulberry32(1,), weights: allZero, },)).toThrow(TypeError,);
+  });
+});
+
+describe("EVENT_RARITY_PRIORITY", () => {
+  test("priority is monotone with tier (never decreases down the list)", () => {
+    for (let i = 1; i < EVENT_RARITY_TIERS.length; i++) {
+      const prev = EVENT_RARITY_PRIORITY[EVENT_RARITY_TIERS[i - 1]!];
+      const curr = EVENT_RARITY_PRIORITY[EVENT_RARITY_TIERS[i]!];
+      expect(curr!,).toBeGreaterThanOrEqual(prev!,);
+    }
+  });
+
+  test("every tier has a finite integer priority", () => {
+    for (const tier of EVENT_RARITY_TIERS) {
+      expect(Number.isInteger(EVENT_RARITY_PRIORITY[tier],),).toBe(true,);
+    }
   });
 });
 

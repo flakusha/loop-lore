@@ -2,7 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // ── Message archive / restore ─
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
+import { t, } from "./i18n";
 import { log as rootLog, } from "./logger";
 import type { ChatState, } from "./types";
 
@@ -30,13 +32,13 @@ export const messageArchive: Partial<ChatState> & ThisType<ChatState> = {
         }
 
         this.messages = filtered;
-        this.$dispatch?.("show-toast", { type: "success", message: "Message archived", },);
+        this.$dispatch?.("show-toast", { type: "success", message: t("toasts.messageArchived",), },);
       } else {
-        this.$dispatch?.("show-toast", { type: "error", message: "Failed to archive message", },);
+        this.$dispatch?.("show-toast", { type: "error", message: t("toasts.failedArchiveMessage",), },);
       }
     } catch (error) {
       log.warn("archiveMessage failed", { error: String(error,), },);
-      this.$dispatch?.("show-toast", { type: "error", message: "Failed to archive message", },);
+      this.$dispatch?.("show-toast", { type: "error", message: t("toasts.failedArchiveMessage",), },);
     }
 
     this._archiveConfirmOpen = false;
@@ -55,13 +57,13 @@ export const messageArchive: Partial<ChatState> & ThisType<ChatState> = {
       },);
 
       if (res.ok) {
-        this.$dispatch?.("show-toast", { type: "success", message: "Message restored", },);
+        this.$dispatch?.("show-toast", { type: "success", message: t("toasts.messageRestored",), },);
       } else {
-        this.$dispatch?.("show-toast", { type: "error", message: "Failed to restore message", },);
+        this.$dispatch?.("show-toast", { type: "error", message: t("toasts.failedRestoreMessage",), },);
       }
     } catch (error) {
       log.warn("restoreMessage failed", { error: String(error,), },);
-      this.$dispatch?.("show-toast", { type: "error", message: "Failed to restore message", },);
+      this.$dispatch?.("show-toast", { type: "error", message: t("toasts.failedRestoreMessage",), },);
     }
   },
 
@@ -74,17 +76,18 @@ export const messageArchive: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch(`/api/v1/chats/${this.activeChat}/messages/purge`, { method: "POST", },);
       if (res.ok) {
-        const body = await res.json() as { purged?: number };
+        const body = (await safeResponseJson(res,)) as ({ purged?: number }) | null;
+        if (body === null) { throw new Error("Malformed JSON response",); }
         this.$dispatch?.(
           "show-toast",
-          { type: "success", message: `Purged ${body.purged ?? 0} archived message(s)`, },
+          { type: "success", message: t("toasts.purgedArchivedCount", { count: body.purged ?? 0, },), },
         );
       } else {
-        this.$dispatch?.("show-toast", { type: "error", message: "Failed to purge archived messages", },);
+        this.$dispatch?.("show-toast", { type: "error", message: t("toasts.failedPurgeArchived",), },);
       }
     } catch (error) {
       log.warn("purgeArchivedMessages failed", { error: String(error,), },);
-      this.$dispatch?.("show-toast", { type: "error", message: "Failed to purge archived messages", },);
+      this.$dispatch?.("show-toast", { type: "error", message: t("toasts.failedPurgeArchived",), },);
     }
   },
 

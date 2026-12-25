@@ -11,9 +11,9 @@
  * - cast deltas between consecutive scenes: members appearing enter the
  *   stage, members disappearing exit (roster visibility flip).
  *
- * Graceful by design: directives for unknown roster ids are no-ops, and
- * `swap` never mutates the roster — expression resolution happens at render
- * via `resolveSpriteUrl` with base-sprite fallback.
+ * Graceful by design: directives for unknown roster ids are no-ops. `swap`
+ * records the speaker's expression on the roster entry; sprite resolution
+ * prefers that variant and falls back to the base sprite.
  */
 import {
   setSpriteVisibility,
@@ -63,8 +63,8 @@ export function deriveStageDirectives(prev: SceneCastView | null, next: SceneCas
 }
 
 /**
- * Apply directives to the roster. Unknown ids are skipped (no-op); swap is
- * intentionally roster-neutral (render resolves the expression).
+ * Apply directives to the roster. Unknown ids are skipped (no-op); swap
+ * records the expression on the matching roster entry.
  * @param roster - Cast registry to mutate.
  * @param directives - Directives from deriveStageDirectives.
  * @returns {void}
@@ -73,5 +73,9 @@ export function applyStageDirectives(roster: SpriteRoster, directives: StageDire
   for (const directive of directives) {
     if (directive.kind === "enter") { setSpriteVisibility(roster, directive.characterId, true,); }
     else if (directive.kind === "exit") { setSpriteVisibility(roster, directive.characterId, false,); }
+    else {
+      const entry = roster.entries.find((e,) => e.characterId === directive.characterId);
+      if (entry) { entry.emotion = directive.emotion; }
+    }
   }
 }

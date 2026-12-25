@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 264
 
 /**
  * Harness tab settings/profiles slice — the admin settings store read side
@@ -14,63 +15,35 @@
  * A settings failure is classified independently of runs/stats: the panel
  * shows the settings error inline without blanking the telemetry tables.
  */
+import { safeResponseJson, } from "../../utils";
 import { harnessFailure, harnessThrownMessage, JSON_HEADERS, log, SETTINGS_URL, } from "./admin-harness-detail";
+import { applySettings, } from "./admin-harness-profile-crud";
 import {
   HarnessSettingsNullable,
-  type HarnessSettingsView,
 } from "./admin-harness-schema";
+import type { HarnessSettingsState, HarnessUseRow, } from "./admin-harness-settings-types";
+import { FocusPortal, trapFocus, } from "./focus";
 import { t, } from "./i18n";
 import { safeJsonStringify, } from "./json";
 import { parseOr, } from "./validation";
-
-/** One usage-class badge: label + whether the class is ungated (not ToS-limited). */
-export interface HarnessUsageClassBadge {
-  /** The raw class value (`subscription-backed` / `local` / `api`). */
-  value: string;
-  /** Translated badge label. */
-  label: string;
-  /** True for `local`/`api` — visibly marked ungated / not ToS-limited. */
-  ungated: boolean;
-}
-
-/** One row of the configured-profiles table. */
-export interface HarnessProfileRow {
-  name: string;
-  flavor: string;
-  /** Badge per usage class, in matrix order. */
-  usageBadges: HarnessUsageClassBadge[];
-  /** Locale key of the provider ToS note (rendered via `t(noteKey)`). */
-  noteKey: string;
-  subscriptionBacked: boolean;
-  acknowledged: boolean;
-}
-
-/** Settings state the tab owns inside `adminHarness`. */
-export interface HarnessSettingsState {
-  harnessSettingsEnabled: boolean;
-  harnessProfileRows: HarnessProfileRow[];
-  loadingHarnessSettings: boolean;
-  harnessSettingsError: string;
-  /** Toggle position while the confirmation modal is open (never silently applied). */
-  harnessToggleIntent: boolean;
-  /** Whether the ToS confirmation modal is visible. */
-  harnessAckModalOpen: boolean;
-  /** True while a settings save is in flight (confirm button disabled). */
-  savingHarnessSettings: boolean;
-}
-
-/** Empty settings state: nothing loaded, nothing enabled (no silent default-on). */
-export function emptyHarnessSettingsState(): HarnessSettingsState {
-  return {
-    harnessSettingsEnabled: false,
-    harnessProfileRows: [],
-    loadingHarnessSettings: false,
-    harnessSettingsError: "",
-    harnessToggleIntent: false,
-    harnessAckModalOpen: false,
-    savingHarnessSettings: false,
-  };
-}
+export {
+  applySettings,
+  buildProfileRows,
+  cancelHarnessProfileDelete,
+  closeHarnessProfileForm,
+  confirmHarnessProfileDelete,
+  openHarnessProfileAdd,
+  openHarnessProfileEdit,
+  requestHarnessProfileDelete,
+  saveHarnessProfileForm,
+} from "./admin-harness-profile-crud";
+export {
+  emptyHarnessSettingsState,
+  type HarnessProfileRow,
+  type HarnessSettingsState,
+  type HarnessUsageClassBadge,
+  type HarnessUseRow,
+} from "./admin-harness-settings-types";
 
 /**
  * Fetch the settings/profiles view and rebuild the rows model.
@@ -86,15 +59,17 @@ export async function loadHarnessSettings(state: HarnessSettingsState,): Promise
     if (failure !== null) {
       state.harnessProfileRows = [];
       state.harnessSettingsEnabled = false;
+      state.harnessRepoAccessEnabled = false;
       state.harnessSettingsError = failure;
       return;
     }
 
-    const data = parseOr(HarnessSettingsNullable, await res.json(), null, () => {
+    const data = parseOr(HarnessSettingsNullable, await safeResponseJson(res,), null, () => {
       showToast("error", t("harness.errorShape",),);
     },);
 
     if (data === null) {
+      state.harnessRepoAccessEnabled = false;
       state.harnessSettingsError = t("harness.errorShape",);
       return;
     }
@@ -109,38 +84,6 @@ export async function loadHarnessSettings(state: HarnessSettingsState,): Promise
 }
 
 /**
- * Rebuild the rows model from a decoded settings payload.
- * @param state - Live tab state (mutated in place)
- * @param data - decoded `GET /harness/settings` body
- * @returns {void}
- */
-export function applySettings(state: HarnessSettingsState, data: HarnessSettingsView,): void {
-  state.harnessSettingsEnabled = data.enabled;
-  state.harnessProfileRows = buildProfileRows(data.profiles,);
-}
-
-/**
- * Shape the wire profiles into table rows: one pre-translated badge per
- * usage class, with `local`/`api` visibly flagged ungated.
- * @param profiles - profiles from the settings response
- * @returns {HarnessProfileRow[]} rows the table renders
- */
-export function buildProfileRows(profiles: HarnessSettingsView["profiles"],): HarnessProfileRow[] {
-  return profiles.map((p,) => ({
-    name: p.name,
-    flavor: p.flavor,
-    usageBadges: p.usageClasses.map((value,) => ({
-      value,
-      label: t(`harness.usage.${value}`,),
-      ungated: value !== "subscription-backed",
-    })),
-    noteKey: p.noteKey,
-    subscriptionBacked: p.subscriptionBacked,
-    acknowledged: p.tosGrayzoneAcknowledged,
-  }));
-}
-
-/**
  * Any subscription-backed profile in the current rows? The enable toggle is
  * gated by the ToS confirmation modal exactly when the answer is yes —
  * local/API-only setups enable without a modal (they are not ToS-limited).
@@ -149,6 +92,48 @@ export function buildProfileRows(profiles: HarnessSettingsView["profiles"],): Ha
  */
 export function hasSubscriptionBacked(state: HarnessSettingsState,): boolean {
   return state.harnessProfileRows.some((row,) => row.subscriptionBacked);
+}
+
+/** Focus portal for the confirmation modals: remembers the opener and restores it on close. */
+const modalPortal = new FocusPortal();
+/** Cleanup for the active modal focus trap; null while no modal is open. */
+let modalTrapCleanup: (() => void) | null = null;
+/** Cancel for the deferred focus install; null once it ran or was released. */
+let modalFocusCancel: (() => void) | null = null;
+
+/**
+ * Move focus into the just-opened modal and trap Tab there (Escape is
+ * handled declaratively in the panel markup). Runs a tick after the open so
+ * Alpine has flushed `x-show`; a closed modal or a missing one (tests, other
+ * surfaces) is a no-op.
+ * @param open - whether the modal is still open
+ * @param testId - panel test id of the modal element
+ */
+function focusModal(open: boolean, testId: string,): void {
+  if (!open || typeof document === "undefined") { return; }
+  const modal = document.querySelector(`[data-testid="${testId}"]`,);
+  if (modal === null || modalTrapCleanup !== null) { return; }
+  modalPortal.enter(modal,);
+  modalTrapCleanup = trapFocus(modal,);
+}
+
+/** Focus a modal on the next tick, returning a cancel for the timer. */
+function scheduleModalFocus(open: () => boolean, testId: string,): () => void {
+  const timer = setTimeout(() => {
+    modalFocusCancel = null;
+    focusModal(open(), testId,);
+  }, 0,);
+
+  return () => clearTimeout(timer,);
+}
+
+/** Release the active modal focus trap and restore the opener (confirm/decline). */
+function releaseModalTrap(): void {
+  modalFocusCancel?.();
+  modalFocusCancel = null;
+  modalTrapCleanup?.();
+  modalTrapCleanup = null;
+  modalPortal.exit();
 }
 
 /**
@@ -162,7 +147,9 @@ export async function onHarnessToggle(state: HarnessSettingsState,): Promise<voi
   const turningOn = !state.harnessSettingsEnabled;
   if (turningOn && hasSubscriptionBacked(state,)) {
     state.harnessToggleIntent = true;
+    state.harnessNonprogrammingAckIntent = false;
     state.harnessAckModalOpen = true;
+    modalFocusCancel = scheduleModalFocus(() => state.harnessAckModalOpen, "harness-ack-modal",);
     return;
   }
 
@@ -178,12 +165,38 @@ export async function onHarnessToggle(state: HarnessSettingsState,): Promise<voi
  */
 export async function confirmHarnessAck(state: HarnessSettingsState,): Promise<void> {
   const acks: Record<string, boolean> = {};
+  const nonprogrammingAcks: Record<string, boolean> = {};
   for (const row of state.harnessProfileRows) {
     if (row.subscriptionBacked) { acks[row.name] = true; }
+    if (state.harnessNonprogrammingAckIntent && row.restriction === "coding-plan-restricted") {
+      nonprogrammingAcks[row.name] = true;
+    }
   }
 
-  await applyHarnessSettings(state, { enabled: state.harnessToggleIntent, acknowledgements: acks, },);
+  await applyHarnessSettings(state, {
+    enabled: state.harnessToggleIntent,
+    acknowledgements: acks,
+    ...(Object.keys(nonprogrammingAcks,).length > 0 ? { nonprogrammingAcknowledgements: nonprogrammingAcks, } : {}),
+  },);
+
+  releaseModalTrap();
   state.harnessAckModalOpen = false;
+  state.harnessNonprogrammingAckIntent = false;
+}
+
+/**
+ * Toggle one use-class acknowledgement. `allowed`/`denied` uses are never
+ * ackable (the server refuses them too); only `unknown` flips. The PUT sends
+ * the exact composite key and re-applies the server view.
+ * @param state - Live tab state (mutated in place)
+ * @param useRow - the checklist row
+ * @returns {Promise<void>}
+ */
+export async function toggleHarnessUse(state: HarnessSettingsState, useRow: HarnessUseRow,): Promise<void> {
+  if (useRow.verdict !== "unknown") { return; }
+  await applyHarnessSettings(state, {
+    nonprogrammingAcknowledgements: { [useRow.ackKey]: !useRow.acknowledged, },
+  },);
 }
 
 /**
@@ -194,9 +207,56 @@ export async function confirmHarnessAck(state: HarnessSettingsState,): Promise<v
  * @returns {void}
  */
 export function declineHarnessAck(state: HarnessSettingsState,): void {
+  // Escape reaches this via the panel window handler even when the modal is
+  // already closed; declining then must not touch enable state.
+  if (!state.harnessAckModalOpen) { return; }
+  releaseModalTrap();
   state.harnessAckModalOpen = false;
+  state.harnessNonprogrammingAckIntent = false;
   state.harnessToggleIntent = false;
   state.harnessSettingsEnabled = false;
+}
+
+/**
+ * Repo-access toggle handler: always opens the dangerous-action confirmation
+ * modal — flipping either way is never applied silently.
+ * @param state - Live tab state (mutated in place)
+ * @returns {Promise<void>} resolves immediately (the modal owns the write).
+ */
+export async function onHarnessRepoAccessToggle(state: HarnessSettingsState,): Promise<void> {
+  state.harnessRepoAccessIntent = !state.harnessRepoAccessEnabled;
+  state.harnessRepoAccessModalOpen = true;
+  modalFocusCancel = scheduleModalFocus(
+    () => state.harnessRepoAccessModalOpen,
+    "harness-repo-access-modal",
+  );
+}
+
+/**
+ * Repo-access modal confirm: PUT the intended flag through the shared
+ * settings patch; the server response refreshes the displayed state.
+ * @param state - Live tab state (mutated in place)
+ * @returns {Promise<void>}
+ */
+export async function confirmHarnessRepoAccess(state: HarnessSettingsState,): Promise<void> {
+  const intent = state.harnessRepoAccessIntent;
+  await applyHarnessSettings(state, { repoAccessEnabled: intent, },);
+  releaseModalTrap();
+  state.harnessRepoAccessModalOpen = false;
+  state.harnessRepoAccessIntent = false;
+}
+
+/**
+ * Repo-access modal cancel: close the modal and send NOTHING; the displayed
+ * state keeps the persisted value.
+ * @param state - Live tab state (mutated in place)
+ * @returns {void}
+ */
+export function declineHarnessRepoAccess(state: HarnessSettingsState,): void {
+  if (!state.harnessRepoAccessModalOpen) { return; }
+  releaseModalTrap();
+  state.harnessRepoAccessModalOpen = false;
+  state.harnessRepoAccessIntent = false;
 }
 
 /**
@@ -208,7 +268,12 @@ export function declineHarnessAck(state: HarnessSettingsState,): void {
  */
 export async function applyHarnessSettings(
   state: HarnessSettingsState,
-  patch: { enabled?: boolean; acknowledgements?: Record<string, boolean> },
+  patch: {
+    enabled?: boolean;
+    acknowledgements?: Record<string, boolean>;
+    nonprogrammingAcknowledgements?: Record<string, boolean>;
+    repoAccessEnabled?: boolean;
+  },
 ): Promise<void> {
   state.savingHarnessSettings = true;
   state.harnessSettingsError = "";
@@ -223,7 +288,7 @@ export async function applyHarnessSettings(
       return;
     }
 
-    const data = parseOr(HarnessSettingsNullable, await res.json(), null, () => {
+    const data = parseOr(HarnessSettingsNullable, await safeResponseJson(res,), null, () => {
       showToast("error", t("harness.errorShape",),);
     },);
 
@@ -240,3 +305,21 @@ export async function applyHarnessSettings(
     state.savingHarnessSettings = false;
   }
 }
+
+/**
+ * State + thin action wrappers spread into the admin harness component so the
+ * panel can drive the repo-access confirmation modal.
+ */
+export const repoAccessAdminSlice = {
+  harnessRepoAccessModalOpen: false,
+  harnessRepoAccessIntent: false,
+  async toggleHarnessRepoAccess(this: HarnessSettingsState,): Promise<void> {
+    await onHarnessRepoAccessToggle(this,);
+  },
+  async confirmHarnessRepoAccess(this: HarnessSettingsState,): Promise<void> {
+    await confirmHarnessRepoAccess(this,);
+  },
+  declineHarnessRepoAccess(this: HarnessSettingsState,): void {
+    declineHarnessRepoAccess(this,);
+  },
+};

@@ -27,7 +27,15 @@ import {
   ResourceError,
 } from "../../worlds/resources";
 import { resolvePrimaryActorId, } from "../actor-access";
-import { extractAuth, HttpStatus, jsonError, jsonResponse, notFoundResponse, } from "../http-utils";
+import {
+  extractAuth,
+  HttpStatus,
+  jsonError,
+  jsonResponse,
+  notFoundResponse,
+  routeDetail,
+  routeNotFoundError,
+} from "../http-utils";
 import { requireWorldAccess, requireWorldOwner, } from "./access";
 import type { HandleOpts, } from "./types";
 
@@ -62,23 +70,28 @@ export function resourceRoutes(opts: HandleOpts, prefix = "/api",) {
   return new Elysia({ name: "worlds-resources", },)
     .get(
       `${prefix}/worlds/:worldId/resources`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
 
-        const list = await listResources(database, ctx.params.worldId, ctx.query.locationId,);
+        const list = await listResources(
+          database,
+          ctx.params.worldId,
+          ctx.query.locationId as Parameters<typeof listResources>[2],
+        );
+
         return jsonResponse({ data: list, },);
       },
       {
         query: t.Object({ locationId: t.Optional(t.String(),), },),
-        response: { 200: t.Object({ data: t.Array(ResourceSummary,), },), 404: ErrorResponse, },
-        detail: { summary: "List harvestable nodes at a location", tags: ["Worlds",], },
+        response: { 200: t.Object({ data: t.Array(ResourceSummary,), },), ...routeNotFoundError(), },
+        ...routeDetail({ summary: "List harvestable nodes at a location", tags: ["Worlds",], },),
       },
     )
     .post(
       `${prefix}/worlds/:worldId/resources/extract`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -124,14 +137,14 @@ export function resourceRoutes(opts: HandleOpts, prefix = "/api",) {
             },),
           },),
           400: ErrorResponse,
-          404: ErrorResponse,
+          ...routeNotFoundError(),
         },
-        detail: { summary: "Attempt an extraction against a node instance", tags: ["Worlds",], },
+        ...routeDetail({ summary: "Attempt an extraction against a node instance", tags: ["Worlds",], },),
       },
     )
     .post(
       `${prefix}/worlds/:worldId/resources/regenerate`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldOwner(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -140,8 +153,8 @@ export function resourceRoutes(opts: HandleOpts, prefix = "/api",) {
         return jsonResponse({ data: result, },);
       },
       {
-        response: { 200: t.Object({ data: t.Object({ regenerated: t.Integer(), },), },), 404: ErrorResponse, },
-        detail: { summary: "Restore nodes whose respawn window has elapsed", tags: ["Worlds",], },
+        response: { 200: t.Object({ data: t.Object({ regenerated: t.Integer(), },), },), ...routeNotFoundError(), },
+        ...routeDetail({ summary: "Restore nodes whose respawn window has elapsed", tags: ["Worlds",], },),
       },
     );
 }

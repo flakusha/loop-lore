@@ -5,6 +5,7 @@ import JSZip from "jszip";
 import type { Kysely, } from "kysely";
 import { loadConfig, } from "../../config/load";
 import type { DB, } from "../../db/schema";
+import { getJobJournal, } from "../../services/job-journal";
 import { safeJsonStringify, } from "../../utils";
 import {
   exportAssetsToZip,
@@ -18,7 +19,56 @@ import {
 import type { ExportItem, } from "../export-shared";
 import type { ExportJob, } from "./types";
 
-// In-memory job store (in production, use Redis or DB)
+/**
+ * Insert a job into the live store and journal its in-flight row (payload
+ * never carries `zipBuffer`).
+ * @param job - the queued job
+ * @returns {void}
+ */
+export function storeExportJob(job: ExportJob,): void {
+  pruneJobs();
+  jobs.set(job.id, job,);
+  getJobJournal()?.put({
+    id: job.id,
+    kind: "export_sse",
+    ownerId: job.userId,
+    status: job.status,
+    payload: {
+      id: job.id,
+      userId: job.userId,
+      status: job.status,
+      progress: job.progress,
+      total: job.total,
+      currentStep: job.currentStep,
+      createdAt: job.createdAt.toISOString(),
+      ...(job.completedAt ? { completedAt: job.completedAt.toISOString(), } : {}),
+    },
+  },);
+}
+
+/**
+ * Settle a job: stamp `completedAt` when missing and release its durable
+ * row — the choke point for `processExport`'s terminal transitions.
+ * @param job - the job that reached a terminal state
+ * @returns {void}
+ */
+export function settleExportJob(job: ExportJob,): void {
+  if (!job.completedAt) { job.completedAt = new Date(); }
+  releaseExportJob(job.id,);
+}
+
+/**
+ * Release an export job's durable journal row.
+ * @param jobId - the job that reached a terminal state
+ * @returns {void}
+ */
+export function releaseExportJob(jobId: string,): void {
+  getJobJournal()?.release(jobId, "export_sse",);
+}
+
+// Live in-memory job store, mirrored into `background_jobs` (kind
+// `export_sse`) so a restart reappears in-flight jobs as terminal failed
+// (see ./job-recovery.ts) — polls return a terminal state instead of a 404.
 const jobs = new Map<string, ExportJob>();
 
 /** How long a finished job (and its zip buffer) stays in memory. */
@@ -70,16 +120,25 @@ function sseData(obj: unknown,): string {
   return `data: ${r.ok ? r.value : '{"type":"error","error":"serialize failed"}'}\n\n`;
 }
 
+/** Validated SSE-export request body (same shape the plain export route takes). */
+export interface ExportSseBody {
+  include?: string[];
+  format?: string;
+  chat_ids?: string[];
+}
+
 /**
  * @param jobId
- * @param request
+ * @param body - the ALREADY-PARSED request body (Elysia has consumed the
+ *   request stream before this runs; re-reading it would throw and silently
+ *   fall back to the default include list)
  * @param database
  * @param userId
  * @returns resolves once the job has finished and left the in-memory store
  */
 async function processExport(
   jobId: string,
-  request: Request,
+  body: ExportSseBody,
   database: Kysely<DB>,
   userId: string,
 ): Promise<void> {
@@ -87,16 +146,9 @@ async function processExport(
   if (!job) { return; }
 
   try {
-    let body: Record<string, unknown> = {};
-    try {
-      body = (await request.json()) as Record<string, unknown>;
-    } catch {
-      // Empty body is fine
-    }
-
-    const include = (body.include as string[]) ?? ["characters", "chats",];
-    const format = (body.format as string) ?? "json";
-    const chatIds = body.chat_ids as string[] | undefined;
+    const include = body.include ?? ["characters", "chats",];
+    const format = body.format ?? "json";
+    const chatIds = body.chat_ids;
 
     const zip = new JSZip();
     const counts: Record<string, number> = {};
@@ -193,6 +245,7 @@ async function processExport(
       // loaded config so per-message transforms match the user-visible
       // pipeline at export time.
       config: loadConfig(),
+      requestId: job.id,
     };
 
     // Export characters
@@ -250,12 +303,13 @@ async function processExport(
     job.completedAt = new Date();
     job.progress = job.total;
     job.currentStep = "Export completed";
+    settleExportJob(job,);
     // The buffer now sits in the Map — bound the retention immediately.
     pruneJobs(job.completedAt,);
   } catch (error) {
     job.status = "failed";
     job.error = error instanceof Error ? error.message : "Unknown error";
-    job.completedAt = new Date();
+    settleExportJob(job,);
   }
 }
 

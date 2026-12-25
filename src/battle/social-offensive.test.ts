@@ -5,7 +5,11 @@
  */
 import { describe, expect, it, } from "bun:test";
 import { type MoraleState, } from "./integration-schemas/morale.js";
-import { calculateIntimidationEffect, } from "./social-integration/offensive.js";
+import {
+  calculateDemoralizeEffect,
+  calculateIntimidationEffect,
+  calculateTauntEffect,
+} from "./social-integration/offensive.js";
 
 function morale(value: number,): MoraleState {
   return { characterId: "c1", value, level: "steady", modifiers: [], lastUpdated: "t", };
@@ -94,5 +98,140 @@ describe("calculateIntimidationEffect", () => {
     const b = calculateIntimidationEffect(10, 50, 99, morale(0,),);
     expect(a.margin,).toBe(b.margin,);
     expect(a.success,).toBe(b.success,);
+  });
+});
+
+describe("calculateTauntEffect", () => {
+  it("aggressive personality is easiest to taunt and applies -15 morale", () => {
+    const before = morale(50,);
+    const res = calculateTauntEffect(40, before, "aggressive",);
+    // bonus = 40 + 10 = 50; resistance = 50 - 10 = 40; margin = 10.
+    expect(res.action,).toBe("taunt",);
+    expect(res.margin,).toBe(10,);
+    expect(res.success,).toBe(true,);
+    expect(res.moraleEffect,).toBe(-15,);
+    expect(res.targetMorale.value,).toBe(35,);
+    expect(res.targetMorale.modifiers,).toEqual([{
+      reason: "taunted",
+      value: -15,
+      duration: 2,
+      appliedAt: res.targetMorale.lastUpdated,
+    },],);
+
+    expect(res.narrative,).toBe("Taunt successful! Target becomes reckless.",);
+  });
+
+  it("cautious personality raises resistance and failure leaves morale untouched", () => {
+    const before = morale(50,);
+    const res = calculateTauntEffect(40, before, "cautious",);
+    // bonus = 40 - 10 = 30; resistance = 50 + 10 = 60; margin = -30.
+    expect(res.margin,).toBe(-30,);
+    expect(res.success,).toBe(false,);
+    expect(res.moraleEffect,).toBe(0,);
+    expect(res.targetMorale,).toBe(before,);
+  });
+
+  it("neutral personality uses baseline resistance", () => {
+    const before = morale(50,);
+    const res = calculateTauntEffect(40, before, "neutral",);
+    expect(res.margin,).toBe(-10,);
+    expect(res.success,).toBe(false,);
+    expect(res.moraleEffect,).toBe(0,);
+    expect(res.targetMorale,).toBe(before,);
+  });
+
+  it("personality switch changes the margin across aggressive, neutral and cautious", () => {
+    const aggressive = calculateTauntEffect(60, morale(50,), "aggressive",);
+    const neutral = calculateTauntEffect(60, morale(50,), "neutral",);
+    const cautious = calculateTauntEffect(60, morale(50,), "cautious",);
+    expect(aggressive.margin,).toBe(30,);
+    expect(neutral.margin,).toBe(10,);
+    expect(cautious.margin,).toBe(-10,);
+  });
+
+  it("backfires with +5 morale when a failed taunt hits morale below 30", () => {
+    const before = morale(20,);
+    const res = calculateTauntEffect(10, before, "cautious",);
+    // margin = (10 - 10) - (50 + 10) = -60; failure, morale 20 < 30.
+    expect(res.success,).toBe(false,);
+    expect(res.moraleEffect,).toBe(5,);
+    expect(res.targetMorale.value,).toBe(25,);
+    expect(res.targetMorale.modifiers[0]?.reason,).toBe("taunted",);
+    expect(res.targetMorale.modifiers[0]?.value,).toBe(5,);
+  });
+
+  it("does not backfire at exactly morale 30", () => {
+    const before = morale(30,);
+    const res = calculateTauntEffect(10, before, "neutral",);
+    expect(res.success,).toBe(false,);
+    expect(res.moraleEffect,).toBe(0,);
+    expect(res.targetMorale,).toBe(before,);
+  });
+
+  it("success wins over low-morale backfire", () => {
+    const before = morale(20,);
+    const res = calculateTauntEffect(60, before, "neutral",);
+    expect(res.margin,).toBe(10,);
+    expect(res.success,).toBe(true,);
+    expect(res.moraleEffect,).toBe(-15,);
+    expect(res.targetMorale.value,).toBe(5,);
+  });
+});
+
+describe("calculateDemoralizeEffect", () => {
+  it("succeeds on positive margin with half-margin morale drop", () => {
+    const before = morale(50,);
+    const res = calculateDemoralizeEffect(60, 5, before,);
+    // bonus = 60 + 10 = 70; resistance = 50 + 15 = 65; margin = 5; drop = 2.5.
+    expect(res.action,).toBe("demoralize",);
+    expect(res.margin,).toBe(5,);
+    expect(res.success,).toBe(true,);
+    expect(res.moraleEffect,).toBe(-2.5,);
+    expect(res.targetMorale.value,).toBe(47.5,);
+    expect(res.targetMorale.modifiers,).toEqual([{
+      reason: "demoralized",
+      value: -2.5,
+      duration: 4,
+      appliedAt: res.targetMorale.lastUpdated,
+    },],);
+
+    expect(res.narrative,).toBe("Demoralize successful! Target's morale drops by 2.5.",);
+  });
+
+  it("caps the morale drop at 25", () => {
+    const res = calculateDemoralizeEffect(200, 20, morale(0,),);
+    // bonus = 240; resistance = 50; margin = 190; half = 95 -> capped at 25.
+    expect(res.margin,).toBe(190,);
+    expect(res.success,).toBe(true,);
+    expect(res.moraleEffect,).toBe(-25,);
+    expect(res.targetMorale.modifiers[0]?.value,).toBe(-25,);
+  });
+
+  it("leaves morale untouched on failure", () => {
+    const before = morale(80,);
+    const res = calculateDemoralizeEffect(0, 1, before,);
+    // bonus = 2; resistance = 50 + 24 = 74; margin = -72.
+    expect(res.margin,).toBe(-72,);
+    expect(res.success,).toBe(false,);
+    expect(res.moraleEffect,).toBe(0,);
+    expect(res.targetMorale,).toBe(before,);
+  });
+
+  it("margin of exactly 0 is a failure", () => {
+    const before = morale(0,);
+    const res = calculateDemoralizeEffect(50, 0, before,);
+    // bonus = 50; resistance = 50; margin = 0.
+    expect(res.margin,).toBe(0,);
+    expect(res.success,).toBe(false,);
+    expect(res.moraleEffect,).toBe(0,);
+    expect(res.targetMorale,).toBe(before,);
+  });
+
+  it("higher target morale raises resistance by 0.3 per point", () => {
+    const low = calculateDemoralizeEffect(100, 1, morale(0,),);
+    const high = calculateDemoralizeEffect(100, 1, morale(100,),);
+    expect(low.margin,).toBe(52,);
+    expect(high.margin,).toBe(22,);
+    expect(low.margin - high.margin,).toBe(30,);
   });
 });

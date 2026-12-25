@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { Kysely, } from "kysely";
-import { verifyPassword, } from "../../auth/password";
+import { createHash, } from "node:crypto";
+import { getDummyPasswordHash, verifyPassword, } from "../../auth/password";
 import type { Config, } from "../../config/schema";
 import { ensureActorKey, getSmk, isEncryptionEnabled, } from "../../crypto";
 import { UserRole, UserStatus, } from "../../db/enums";
@@ -10,7 +11,8 @@ import type { DB, } from "../../db/schema";
 import type { TranslatorFn, } from "../../i18n/types";
 import { getOrCreateSoloUserForAuth, } from "../../middleware/auth";
 import type { RateLimiter, } from "../../middleware/rate-limit";
-import { HttpStatus, jsonError, } from "../http-utils";
+import { MAX_CREDENTIAL_LENGTH, } from "../../validation/schemas/auth";
+import { forbiddenResponse, HttpStatus, jsonError, } from "../http-utils";
 import { createSessionAndCookie, } from "./session";
 import {
   demoLoginLimiter,
@@ -38,11 +40,14 @@ async function handleLogin(
   t?: TranslatorFn,
   peerIp?: string | null,
   limiter: RateLimiter = loginLimiter,
+  verify: typeof verifyPassword = verifyPassword,
 ): Promise<Response> {
   const ip = getClientIp(request, config, peerIp ?? null,);
+  // IP bucket is spent first: malformed bodies must never bypass the gate.
   // BUG-429-responses-omit-retry-after-and-x-ratelimit-headers: emit
   // X-RateLimit-* + Retry-After so well-behaved clients back off correctly.
-  const loginLimit = limiter.consume(ip,);
+  const ipKey = `ip:${ip}`;
+  const loginLimit = limiter.consume(ipKey,);
   if (!loginLimit.allowed) {
     return rateLimitResponse({
       request,
@@ -70,6 +75,34 @@ async function handleLogin(
     );
   }
 
+  // Bound the input before hashing: argon2 cost grows with the password and a
+  // multi-MB body would otherwise burn CPU per attempt.
+  if (username.length > MAX_CREDENTIAL_LENGTH || password.length > MAX_CREDENTIAL_LENGTH) {
+    return errorResponse(request, HttpStatus.BadRequest, "errors.badRequest", t, "Credentials are too long.",);
+  }
+
+  // R2: rotating source IPs must not renew the budget for one account.
+  // Digest keeps the account name out of limiter keys; both bucket families
+  // share the injected limiter under distinct prefixes.
+  const accountDigest = createHash("sha256",)
+    .update(username.toLowerCase(),)
+    .digest("hex",)
+    .slice(0, 32,);
+
+  const accountKey = `account:${accountDigest}`;
+  const accountLimit = limiter.peek(accountKey,);
+  if (!accountLimit.allowed) {
+    limiter.refund(ipKey,);
+    return rateLimitResponse({
+      request,
+      limit: accountLimit,
+      t,
+      fallbackMessage: "Too many attempts for this account. Try again later.",
+    },);
+  }
+
+  limiter.record(accountKey,);
+
   const user = await database
     .selectFrom("users",)
     .select(["id", "username", "secret_hash", "role", "status", "display_name",],)
@@ -77,6 +110,9 @@ async function handleLogin(
     .executeTakeFirst();
 
   if (!user) {
+    // Timing equalisation: an unknown username must cost the same argon2
+    // verify as a wrong password, or response timing enumerates accounts.
+    await verify(password, await getDummyPasswordHash(),);
     return errorResponse(
       request,
       HttpStatus.Unauthorized,
@@ -90,6 +126,7 @@ async function handleLogin(
     // AC10 enumeration-safe: identical message and status shape as
     // unknown-user and wrong-password failures so account state is not
     // observable through the login endpoint.
+    await verify(password, await getDummyPasswordHash(),);
     return errorResponse(
       request,
       HttpStatus.Unauthorized,
@@ -100,6 +137,7 @@ async function handleLogin(
   }
 
   if (!user.secret_hash) {
+    await verify(password, await getDummyPasswordHash(),);
     return errorResponse(
       request,
       HttpStatus.Unauthorized,
@@ -109,7 +147,7 @@ async function handleLogin(
     );
   }
 
-  const passwordValid = await verifyPassword(password, user.secret_hash,);
+  const passwordValid = await verify(password, user.secret_hash,);
   if (!passwordValid) {
     return errorResponse(
       request,
@@ -146,6 +184,25 @@ async function handleDemoLogin(
   peerIp?: string | null,
   limiter: RateLimiter = demoLoginLimiter,
 ): Promise<Response> {
+  // RA-15: demo login grants the admin-equivalent solo role. In required
+  // mode no anonymous caller may mint that session, on either route prefix.
+  if (config.auth.required) {
+    return forbiddenResponse(undefined, t,);
+  }
+
+  // Solo mode auto-authenticates every request as the solo user
+  // (authenticate.ts solo fallback), so entering via demo needs no session.
+  // Without a JWT secret the session creator cannot sign one; redirect
+  // instead of failing the entry point. Required mode is refused above.
+  // ponytail: stateless redirect; mint a real session once a persisted
+  // auto-generated JWT secret exists.
+  if (!config.auth.jwtSecret) {
+    return new Response("OK", {
+      status: HttpStatus.OK,
+      headers: { "HX-Redirect": "/views/chat", },
+    },);
+  }
+
   const ip = getClientIp(request, config, peerIp ?? null,);
   // BUG-demo-login-endpoint-bypasses-rate-limiter: enforce the same per-IP
   // gate as /api/auth/login. Without this, an attacker can spam session

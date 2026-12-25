@@ -112,18 +112,33 @@ export function rollWithTraits(
 ): { roll: DiceRollResult; resolved: ResolvedRollContext } {
   const resolved = applyTraits(stats, traits, context,);
   const roll = rollDice(sides, 1, resolved.abilityMod + resolved.skillMod, advantage,);
-  const [first,] = roll.dice;
-  if (first !== undefined && first.value < resolved.rollFloor) {
-    return {
-      roll: {
-        ...roll,
-        dice: [{ ...first, value: resolved.rollFloor, },],
-        rawTotal: resolved.rollFloor,
-        total: resolved.rollFloor + roll.modifier,
-      },
-      resolved,
-    };
+  const [first, second,] = roll.dice;
+  if (first === undefined) {
+    return { roll, resolved, };
   }
 
-  return { roll, resolved, };
+  // rollDice keeps the higher die under advantage and the lower under disadvantage,
+  // so the kept die is not necessarily dice[0]; flooring dice[0] would rewrite the
+  // discarded die and destroy the advantage/disadvantage result.
+  const keptIndex = second !== undefined &&
+      (roll.advantageMode === "advantage"
+        ? second.value > first.value
+        : roll.advantageMode === "disadvantage" && second.value < first.value)
+    ? 1
+    : 0;
+
+  const kept = roll.dice[keptIndex]!;
+  if (kept.value >= resolved.rollFloor) {
+    return { roll, resolved, };
+  }
+
+  return {
+    roll: {
+      ...roll,
+      dice: roll.dice.map((die, index,) => index === keptIndex ? { ...die, value: resolved.rollFloor, } : die),
+      rawTotal: resolved.rollFloor,
+      total: resolved.rollFloor + roll.modifier,
+    },
+    resolved,
+  };
 }

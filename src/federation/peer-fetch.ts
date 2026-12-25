@@ -12,16 +12,25 @@
 import type { FederationPeerTrustConfig, } from "../config/schema";
 import { getChildLogger, } from "../logger";
 import { safeFetch, } from "../utils/safe-fetch";
+import { meshBearerAuthorization, } from "./mesh-proof";
 
 /** Per-poll fetch timeout for peer advertisements. */
 export const PEER_FETCH_TIMEOUT_MS = 5_000;
 
 /** Minimal shape of a peer `/api/instance-state` advertisement. */
 export interface InstanceAdvertisement {
+  /** Declared instance id of the advertising peer (sender binding). */
+  instanceId?: unknown;
   /** Mesh origins known to the advertising peer. */
   peers?: unknown;
-  /** Workload classes the peer accepts (`PeerWorkloadClass` strings). */
+  /** Gossiped instance_projects enrolments of the advertising peer. */
+  instanceProjects?: unknown;
+  /** Own enrolment row count (uncapped); completeness signal for revocation. */
+  instanceProjectsTotal?: unknown;
+  /** Workload classes the peer accepts or forwards (`PeerWorkloadClass` strings). */
   capabilities?: unknown;
+  /** Declared node role; unknown values are read as `instance`. */
+  nodeRole?: unknown;
   /** Receiver-side inbound capacity in bytes, when the peer reports it. */
   capacityBytes?: unknown;
 }
@@ -105,6 +114,7 @@ export async function postPeerJson(
   body: unknown,
   trust: FederationPeerTrustConfig | undefined,
   timeoutMs: number = PEER_FETCH_TIMEOUT_MS,
+  meshPsk?: string,
 ): Promise<{ ok: boolean; status: number; body: unknown }> {
   let result;
   try {
@@ -116,6 +126,9 @@ export async function postPeerJson(
       handle401: false,
       redirect: trust?.spkiPins && trust.spkiPins.length > 0 ? "error" : undefined,
       tls: trust?.caBundle ? { ca: [trust.caBundle,], } : undefined,
+      // Peer mesh POSTs carry a PSK-derived bearer: a cookie-only cross-site
+      // request cannot forge this header.
+      headers: meshPsk ? { Authorization: await meshBearerAuthorization(meshPsk,), } : undefined,
     },);
   } catch {
     return { ok: false, status: 0, body: null, };

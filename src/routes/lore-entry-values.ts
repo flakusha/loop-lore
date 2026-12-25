@@ -17,6 +17,7 @@
 import { parseRevealCondition, } from "../assistant/lore/reveal-condition";
 import { ItemRarity, } from "../db/enums";
 import { jsonStringifyOr, } from "../utils";
+import type { EntityConfig, } from "./entity-routes";
 import { HttpStatus, type HttpStatusCode, } from "./http-utils";
 
 /**
@@ -69,5 +70,88 @@ export function validateRevealConditionWrite(body: Record<string, unknown>,): Re
     ok: false,
     status: HttpStatus.BadRequest,
     message: "revealCondition is not valid reveal-condition JSON (keywords/event/all/any)",
+  };
+}
+
+/**
+ * Build the shared lore-entry `EntityConfig` used by both the actor and
+ * world lore routes: identical ordering, field mappings, JSON fields,
+ * value transforms, reveal-condition write guard, defaults and required
+ * fields. Only the parent/table/ownership wiring differs per surface
+ * (plus actor-only `worldId` mapping and the world's ownership check).
+ * @param args - per-surface wiring
+ * @param args.parentPrefix
+ * @param args.parentParam
+ * @param args.tableName
+ * @param args.parentFk
+ * @param args.ownershipTable
+ * @param args.ownershipFkColumn
+ * @param args.extraFieldMappings - surface-only field mappings (e.g. actor `worldId`)
+ * @param args.checkOwnership - custom ownership check (world surface only)
+ * @returns the entity config to pass to `createEntityRoutes`
+ */
+export function loreEntryConfig(args: {
+  parentPrefix: string;
+  parentParam: string;
+  tableName: string;
+  parentFk: string;
+  ownershipTable: string;
+  ownershipFkColumn: string;
+  extraFieldMappings?: Record<string, string>;
+  checkOwnership?: EntityConfig["checkOwnership"];
+},): EntityConfig {
+  return {
+    parentPrefix: args.parentPrefix,
+    parentParam: args.parentParam,
+    entityPath: "lore-entries",
+    entityName: "Lore entry",
+    tableName: args.tableName,
+    parentFk: args.parentFk,
+    ownershipTable: args.ownershipTable,
+    ownershipFkColumn: args.ownershipFkColumn,
+    orderBy: [
+      { column: "sort_order", dir: "asc", },
+      { column: "insertion_order", dir: "asc", },
+    ],
+    fieldMappings: {
+      name: "name",
+      content: "content",
+      keys: "keys",
+      secondaryKeys: "secondary_keys",
+      selective: "selective",
+      caseSensitive: "case_sensitive",
+      enabled: "enabled",
+      constant: "constant",
+      position: "position",
+      insertionOrder: "insertion_order",
+      priority: "priority",
+      comment: "comment",
+      sortOrder: "sort_order",
+      audienceScope: "audience_scope",
+      ...args.extraFieldMappings,
+      revealCondition: "reveal_condition",
+      timelineId: "timeline_id",
+      rarity: "rarity",
+    },
+    jsonFields: ["keys", "secondary_keys", "audience_scope",],
+    valueTransforms: {
+      revealCondition: revealConditionValue,
+      rarity: rarityValue,
+    },
+    // Reject invalid reveal-condition JSON before it reaches the DB (see
+    // {@link validateRevealConditionWrite} for the fail-closed rationale).
+    writeGuard: async ({ body, },) => validateRevealConditionWrite(body,),
+    defaults: {
+      selective: 0,
+      caseSensitive: 0,
+      enabled: "enabled",
+      constant: 0,
+      position: "before_char",
+      insertionOrder: 100,
+      priority: 100,
+      sortOrder: 0,
+    },
+    createRequired: ["content",],
+    ...(args.checkOwnership ? { checkOwnership: args.checkOwnership, } : {}),
   };
 }

@@ -26,13 +26,23 @@ export type OutputStylePreset =
   | "horror"
   | "western";
 
+/** Point-of-view valve values. */
+export type OutputStylePov = "first" | "third" | "second" | "narrator";
+
+/** Verbosity valve values. */
+export type OutputStyleVerbosity = "terse" | "balanced" | "lush";
+
 /** Resolved output-style configuration consumed by the prompt section. */
 export interface OutputStyleConfig {
-  preset: OutputStylePreset;
+  preset?: OutputStylePreset;
   /** Free-form tuning instruction (bespoke voice). */
   customInstruction?: string;
   /** 0..1 — how strongly the style is imposed. */
   intensity: number;
+  /** Optional point-of-view directive. */
+  pov?: OutputStylePov;
+  /** Optional verbosity directive (prose guidance, not a hard budget cap). */
+  verbosity?: OutputStyleVerbosity;
 }
 
 /** Per-chat richer shape stored in `chats.gm_config.outputStyle`. */
@@ -40,6 +50,8 @@ export interface OutputStyleGmConfig {
   preset?: OutputStylePreset;
   customInstruction?: string;
   intensity?: number;
+  pov?: OutputStylePov;
+  verbosity?: OutputStyleVerbosity;
 }
 
 /** Curated directive text per preset — the instruction injected into context. */
@@ -64,6 +76,25 @@ export const PRESET_DIRECTIVES: Record<OutputStylePreset, string> = {
     "Write in a western register: frontier sparseness, dry humor, sun-baked terrain, and clipped, weathered speech.",
 };
 
+/** Curated directive text per point-of-view valve. */
+export const POV_DIRECTIVES: Record<OutputStylePov, string> = {
+  first: 'Write in the first person ("I" / "we") from the viewpoint character\'s perspective.',
+  third: 'Write in the third person ("he" / "she" / "they") focused on the viewpoint character.',
+  second: 'Write in the second person ("you") addressing the reader as the viewpoint character.',
+  narrator: "Write in an omniscient narrator voice that observes the characters from outside the story.",
+};
+
+/** Curated directive text per verbosity valve (prose guidance, not a token cap). */
+export const VERBOSITY_DIRECTIVES: Record<OutputStyleVerbosity, string> = {
+  terse: "Keep the prose terse: brief, economical sentences and minimal description.",
+  balanced: "Keep the prose balanced: moderate detail and pacing without padding.",
+  lush: "Write lush, richly detailed prose with vivid sensory description and interiority.",
+};
+
+function pickValve<T extends string,>(table: Record<T, string>, value: unknown,): T | undefined {
+  return typeof value === "string" && Object.hasOwn(table, value,) ? (value as T) : undefined;
+}
+
 /**
  * Clamp intensity to 0..1 (default 0.5 when unspecified).
  * @param value
@@ -86,7 +117,7 @@ export function clampIntensity(value: number | null | undefined,): number {
  * @param chatGmConfig
  * @param userPreset
  * @param serverDefault
- * @returns null when no preset is configured anywhere (section stays off).
+ * @returns null when no preset or valve is configured anywhere (section stays off).
  */
 export function resolveOutputStyle(
   chatPreset: OutputStylePreset | null | undefined,
@@ -95,11 +126,15 @@ export function resolveOutputStyle(
   serverDefault: OutputStylePreset | null = null,
 ): OutputStyleConfig | null {
   const preset = chatPreset ?? chatGmConfig?.preset ?? userPreset ?? serverDefault;
-  if (!preset) { return null; }
+  const pov = pickValve(POV_DIRECTIVES, chatGmConfig?.pov,);
+  const verbosity = pickValve(VERBOSITY_DIRECTIVES, chatGmConfig?.verbosity,);
+  if (!preset && !pov && !verbosity) { return null; }
   return {
-    preset,
+    ...(preset && { preset, }),
     customInstruction: chatGmConfig?.customInstruction,
     intensity: clampIntensity(chatGmConfig?.intensity,),
+    ...(pov && { pov, }),
+    ...(verbosity && { verbosity, }),
   };
 }
 
@@ -109,17 +144,27 @@ export function resolveOutputStyle(
  * @returns void
  */
 export function buildStyleDirective(cfg: OutputStyleConfig,): string {
-  const base = PRESET_DIRECTIVES[cfg.preset];
-  const intensityLabel = cfg.intensity >= 0.75
-    ? "Strongly"
-    : cfg.intensity <= 0.25
-    ? "Subtly"
-    : "Moderately";
+  const chunks: string[] = [];
+  if (cfg.preset) {
+    const base = PRESET_DIRECTIVES[cfg.preset];
+    const intensityLabel = cfg.intensity >= 0.75
+      ? "Strongly"
+      : cfg.intensity <= 0.25
+      ? "Subtly"
+      : "Moderately";
 
-  const intro = `Adopt the following writing style. ${intensityLabel} favor it in every reply:`;
-  const custom = cfg.customInstruction
-    ? `\n\nAdditional voice guidance: ${cfg.customInstruction}`
-    : "";
+    const intro = `Adopt the following writing style. ${intensityLabel} favor it in every reply:`;
+    chunks.push(`${intro}\n${base}`,);
+  }
 
-  return `${intro}\n${base}${custom}`;
+  const pov = pickValve(POV_DIRECTIVES, cfg.pov,);
+  if (pov) { chunks.push(POV_DIRECTIVES[pov],); }
+  const verbosity = pickValve(VERBOSITY_DIRECTIVES, cfg.verbosity,);
+  if (verbosity) { chunks.push(VERBOSITY_DIRECTIVES[verbosity],); }
+  let directive = chunks.join("\n\n",);
+  if (cfg.customInstruction) {
+    directive += `${directive ? "\n\n" : ""}Additional voice guidance: ${cfg.customInstruction}`;
+  }
+
+  return directive;
 }

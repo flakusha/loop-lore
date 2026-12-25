@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 268
+// size-allow: 272
 
 import type { Kysely, } from "kysely";
+import { checkChatAccess, } from "../../chat/service";
 import { QuestStatus, } from "../../db/enums";
 import type { QuestCategory as QuestCategoryEnum, QuestType as QuestTypeEnum, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
@@ -56,6 +57,7 @@ export async function checkWorldAccess(
 
 /** Quest statuses accepted by the optional `status` list filter. */
 const QUEST_STATUS_VALUES: readonly string[] = [
+  QuestStatus.Offered,
   QuestStatus.Active,
   QuestStatus.Completed,
   QuestStatus.Failed,
@@ -127,12 +129,14 @@ export async function handleCreateQuest(
     description: (body.description as string) ?? null,
     type: (body.type as QuestTypeEnum) ?? "collection",
     category: (body.category as QuestCategoryEnum) ?? "side",
-    config: (body.config || {}) as unknown as QuestConfig,
+    config: (body.config ?? {}) as QuestConfig,
     target: Number(body.target,) || 10,
     priority: Number(body.priority,) || 0,
     deadline: (body.deadline as string) ?? undefined,
     rewards: (body.rewards as Record<string, unknown> | undefined) ?? undefined,
     narrativeHooks: (body.narrativeHooks as { progress: number; narrative: string }[]) ?? undefined,
+    giverActorId: typeof body.giverActorId === "string" ? body.giverActorId : undefined,
+    assigneeActorId: typeof body.assigneeActorId === "string" ? body.assigneeActorId : undefined,
   },);
 
   return jsonCreated({ id: questId, },);
@@ -204,6 +208,30 @@ export async function handleAbandonQuest(
   return jsonNoContent();
 }
 
+export async function handleAcceptQuest(
+  database: Kysely<DB>,
+  questId: string,
+  userId: string | null,
+  userRole: string | null,
+  body?: Record<string, unknown>,
+) {
+  const questRow = await checkQuestAccess(database, questId, userId, userRole,);
+  if (!questRow) { return notFound("Quest not found",); }
+  const assigneeActorId = typeof body?.assigneeActorId === "string" ? body.assigneeActorId : undefined;
+  let accepted: boolean;
+  try {
+    accepted = await new QuestEngine(database,).acceptQuest(questId, assigneeActorId,);
+  } catch (error) {
+    return jsonError({
+      message: error instanceof Error ? error.message : "Cannot accept quest",
+      status: HttpStatus.Conflict,
+    },);
+  }
+
+  const updated = await database.selectFrom("quests",).selectAll().where("id", "=", questId,).executeTakeFirst();
+  return jsonResponse({ quest: updated, accepted, },);
+}
+
 export async function handleProgress(
   database: Kysely<DB>,
   questId: string,
@@ -214,6 +242,12 @@ export async function handleProgress(
 ) {
   const questRow = await checkQuestAccess(database, questId, userId, userRole,);
   if (!questRow) { return notFound("Quest not found",); }
+
+  const targetChatId = chatId ?? (body?.chatId as string | undefined);
+  if (targetChatId) {
+    const access = await checkChatAccess(database, targetChatId, userId, userRole,);
+    if (!access.ok) { return notFound("Chat not found",); }
+  }
 
   const engine = new QuestEngine(database,);
   if (chatId) {

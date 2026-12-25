@@ -8,6 +8,7 @@ import {
   DEFAULT_COMFORT,
   type InjectionContext,
   type MemoryInjectionConfig,
+  type OwnerInjectionInputs,
 } from "./types";
 
 const config: MemoryInjectionConfig = {
@@ -112,5 +113,26 @@ describe("select gaps — ordering and caps", () => {
       selected: [],
       rejected: [],
     },);
+  });
+
+  test("owner-scoped inputs override the gate context per memory owner", () => {
+    const ownerInputs = new Map<string, OwnerInjectionInputs>([
+      ["owner-a", { averageIntimacy: 90, moodModifier: 0, comfort: DEFAULT_COMFORT, },],
+      ["owner-b", { averageIntimacy: 10, moodModifier: 0, comfort: DEFAULT_COMFORT, },],
+    ],);
+
+    const memories = [
+      makeMemory({ id: "a", actorId: "owner-a", privacy: "secret" as MemoryEntry["privacy"], },),
+      makeMemory({ id: "b", actorId: "owner-b", privacy: "secret" as MemoryEntry["privacy"], },),
+    ];
+
+    const { selected, rejected, } = selectMemoriesForInjection(
+      memories,
+      config,
+      { ...ctx, ownerInputs, },
+    );
+
+    expect(selected.map((m,) => m.id),).toEqual(["a",],);
+    expect(rejected.find((r,) => r.memory.id === "b")?.reason,).toBe("intimacy:10 < threshold:50",);
   });
 });

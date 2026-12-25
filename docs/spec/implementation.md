@@ -243,7 +243,7 @@ Located in `src/assistant/`
 #### **Note:** No dedicated `src/assistant/controller.ts` or `POST /api/assistant` endpoint exists.
 
 <!-- GAP: assistant standalone API endpoint is aspirational (post-MVP). The assistant
-     is invoked internally by `src/routes/messages.ts` during generation. -->
+     is invoked internally by `src/routes/messages/` during generation. -->
 
 ### Content Module
 
@@ -340,7 +340,7 @@ Falls back to defaults if no file found.
 
 ### Config Schema
 
-See `src/config/schema.ts` for the full `Config` interface with TypeScript
+See `src/config/schema/` for the full `Config` interface with TypeScript
 types.
 
 ```yaml
@@ -391,7 +391,7 @@ auth:
 ### Environment Variable Override
 
 Env vars override config file values (12-factor style). Mapping in
-`src/config/load.ts`:
+`src/config/load/`:
 
 | Env Var                  | Config Path                | Type    |
 | ------------------------ | -------------------------- | ------- |

@@ -3,7 +3,14 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
-import { insertActors, insertCharacterMood, insertCharacterStats, } from "../../test-utils/insert-helpers";
+import {
+  insertActors,
+  insertCharacterMood,
+  insertCharacterStats,
+  insertUsers,
+  insertWorlds,
+} from "../../test-utils/insert-helpers";
+import { LevelServiceError, } from "../level/types";
 import { INTIMACY_THRESHOLDS, IntimacyService, } from "./service";
 
 // Initialize logger for tests (error only to suppress noise)
@@ -410,6 +417,62 @@ describe("IntimacyService", () => {
     expect(affected,).toBe(2,);
   });
 
+  test("decayAll does not clobber a score changed concurrently after the read", async () => {
+    const db = await seedTestDb();
+    const service = new IntimacyService(db,);
+
+    await service.applyAction({
+      database: db,
+      actorId: "actor-1",
+      targetActorId: "actor-2",
+      action: { id: "a", name: "Gift", type: "gift", delta: 10, minIntimacy: 0, requiresConsent: false, },
+    },);
+
+    // Force a race: decayAll reads score=10, then a concurrent applyAction commits score=30
+    // before decayAll writes. The stale decay (10-1=9) must not overwrite the newer score.
+    let injected = false;
+    const realSelectFrom = db.selectFrom.bind(db,);
+    (db as unknown as Record<string, unknown>)["selectFrom"] = (table: string,) => {
+      const builder: unknown = (realSelectFrom as (t: string,) => unknown)(table,);
+      if (table !== "character_intimacy" || injected) { return builder; }
+      const wrap = (node: unknown,): unknown =>
+        new Proxy(node as object, {
+          get(target: object, prop: string | symbol,) {
+            if (prop === "execute") {
+              return async () => {
+                const rows = await (target as { execute: () => Promise<unknown[]> }).execute();
+                if (!injected && Array.isArray(rows,) && rows.length > 0) {
+                  injected = true;
+                  // Restore before the injected write so it uses the real builder.
+                  (db as unknown as Record<string, unknown>)["selectFrom"] = realSelectFrom;
+                  await db
+                    .updateTable("character_intimacy",)
+                    .set({ score: 30, updated_at: new Date().toISOString(), },)
+                    .where("id", "=", (rows[0] as { id: string }).id,)
+                    .execute();
+                }
+
+                return rows;
+              };
+            }
+
+            const value = (target as Record<string | symbol, unknown>)[prop];
+            return typeof value === "function"
+              ? (...args: unknown[]) => wrap((value as (...a: unknown[]) => unknown).apply(target, args,),)
+              : value;
+          },
+        },);
+
+      return wrap(builder,);
+    };
+
+    const affected = await service.decayAll("actor-1", 1,);
+    expect(affected,).toBe(0,);
+
+    const pair = await service.getPair("actor-1", "actor-2",);
+    expect(pair.score,).toBe(30,);
+  });
+
   // ── CHA/WIS scaling (TASK-033) ─────────────────────────────────
 
   test("applyAction scales positive delta by actor CHA modifier", async () => {
@@ -550,5 +613,79 @@ describe("IntimacyService", () => {
       .execute();
 
     expect(events,).toEqual([],);
+  });
+
+  test("concurrent applyAction on one pair: winner applies, loser gets concurrent_update", async () => {
+    const db = await seedTestDb();
+    const service = new IntimacyService(db,);
+    await service.getPair("actor-1", "actor-2",);
+
+    const winner = service.applyAction({
+      database: db,
+      actorId: "actor-1",
+      targetActorId: "actor-2",
+      action: { id: "a1", name: "Gift", type: "verbal", delta: 3, minIntimacy: 0, requiresConsent: false, },
+    },);
+
+    const loser = service.applyAction({
+      database: db,
+      actorId: "actor-1",
+      targetActorId: "actor-2",
+      action: { id: "a2", name: "Note", type: "verbal", delta: 5, minIntimacy: 0, requiresConsent: false, },
+    },).then(
+      () => null,
+      (error: unknown,) => error,
+    );
+
+    const [won, lost,] = await Promise.all([winner, loser,],);
+    expect(won.applied,).toBe(true,);
+    expect(won.newScore,).toBe(3,);
+    expect(lost,).toBeInstanceOf(LevelServiceError,);
+    expect((lost as LevelServiceError).code,).toBe("concurrent_update",);
+
+    const pair = await service.getPair("actor-1", "actor-2",);
+    expect(pair.score,).toBe(3,);
+    expect(pair.actionHistory,).toHaveLength(1,);
+  });
+
+  test("concurrent applyAction on a fresh pair: getPair loser re-reads", async () => {
+    const db = await seedTestDb();
+    const service = new IntimacyService(db,);
+    // Non-null world: the (actor, target, world) key is enforced (SQLite
+    // treats NULLs as distinct, so a NULL world would silently duplicate).
+    await insertUsers(db, "owner", "Owner", { id: "user-owner", } as never,);
+    await insertWorlds(db, "user-owner", "World 1", { id: "world-1", },);
+
+    // No prior getPair: both racers miss, one wins the unique key, the
+    // loser must re-read instead of throwing a raw constraint error.
+    // The score CAS still lets exactly one action through.
+    const winner = service.applyAction({
+      database: db,
+      actorId: "actor-1",
+      targetActorId: "actor-2",
+      worldId: "world-1",
+      action: { id: "a1", name: "Gift", type: "verbal", delta: 3, minIntimacy: 0, requiresConsent: false, },
+    },);
+
+    const loser = service.applyAction({
+      database: db,
+      actorId: "actor-1",
+      targetActorId: "actor-2",
+      worldId: "world-1",
+      action: { id: "a2", name: "Note", type: "verbal", delta: 5, minIntimacy: 0, requiresConsent: false, },
+    },).then(
+      () => null,
+      (error: unknown,) => error,
+    );
+
+    const [won, lost,] = await Promise.all([winner, loser,],);
+    expect(won.applied,).toBe(true,);
+    expect(won.newScore,).toBe(3,);
+    expect(lost,).toBeInstanceOf(LevelServiceError,);
+    expect((lost as LevelServiceError).code,).toBe("concurrent_update",);
+
+    const pair = await service.getPair("actor-1", "actor-2", "world-1",);
+    expect(pair.score,).toBe(3,);
+    expect(pair.actionHistory,).toHaveLength(1,);
   });
 });

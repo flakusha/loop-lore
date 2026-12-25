@@ -2,9 +2,6 @@
 <!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
 
 <!--
-  SPDX-License-Identifier: LGPL-3.0-or-later
-  SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
   2D Game Canvas — interactive grid render of the chat's latest game state.
   Nested inside chatState() scope; resolves the chat id via the Alpine `chat`
   store (mirrors storyState). All entity text reaches the DOM via Alpine
@@ -18,7 +15,7 @@
   <style>
   .game-canvas__canvas {
     display: block;
-    max-width: 100%;
+    max-width: none;
     background: #fff;
     border: 1px solid #e5e7eb;
     border-radius: 4px;
@@ -29,6 +26,24 @@
     gap: 8px;
     margin-bottom: 6px;
   }
+  .game-canvas__refresh {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .game-canvas__zoom {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .game-canvas__scroll {
+    overflow: auto;
+    max-width: 100%;
+  }
+  .game-canvas__level {
+    font-size: 12px;
+    color: #374151;
+    min-width: 38px;
+    text-align: center;
+  }
   .game-canvas__detail {
     margin-top: 6px;
     font-size: 13px;
@@ -37,28 +52,81 @@
   </style>
 
   <div class="game-canvas__toolbar">
-    <button class="btn btn-sm btn-ghost" @click="refresh()" data-testid="game-canvas-refresh">Refresh</button>
+    <button
+      class="btn btn-sm btn-ghost game-canvas__refresh"
+      @click="refresh()"
+      data-testid="game-canvas-refresh"
+    >
+      {{{t("gameCanvas.refresh")}}}
+    </button>
+    <button
+      class="btn btn-sm btn-ghost game-canvas__zoom"
+      @click="zoomOut()"
+      :aria-label="t('gameCanvas.zoomOut')"
+      data-testid="game-canvas-zoom-out"
+    >
+      −
+    </button>
+    <span
+      class="game-canvas__level"
+      x-text="Math.round(zoomLevel * 100) + '%'"
+      data-testid="game-canvas-zoom-level"
+    ></span>
+    <button
+      class="btn btn-sm btn-ghost game-canvas__zoom"
+      @click="zoomIn()"
+      :aria-label="t('gameCanvas.zoomIn')"
+      data-testid="game-canvas-zoom-in"
+    >
+      +
+    </button>
+    <button
+      class="btn btn-sm btn-ghost game-canvas__zoom"
+      @click="resetZoom()"
+      :aria-label="t('gameCanvas.zoomReset')"
+      data-testid="game-canvas-zoom-reset"
+    >
+      {{{t("gameCanvas.zoomReset")}}}
+    </button>
     <span x-show="loading" x-cloak class="spinner"></span>
     <span x-show="error" x-cloak x-text="error" class="game-canvas__error" data-testid="game-canvas-error"></span>
   </div>
 
-  <canvas
-    x-ref="canvas"
-    class="game-canvas__canvas"
-    @click="onCanvasClick($event)"
-    data-testid="game-canvas-grid"
-  ></canvas>
+  <div class="game-canvas__scroll">
+    <canvas
+      x-ref="canvas"
+      class="game-canvas__canvas"
+      tabindex="0"
+      role="application"
+      :aria-label="t('gameCanvas.gridAria')"
+      @click="onCanvasClick($event)"
+      @keydown="onCanvasKeydown($event)"
+      data-testid="game-canvas-grid"
+    >Game state grid with selectable tokens; arrow keys move between tokens and Enter selects.</canvas>
+  </div>
+
+  <!-- One polite live region carries token focus/selection and diff analysis. -->
+  <div
+    class="sr-only"
+    aria-live="polite"
+    aria-atomic="true"
+    data-testid="game-canvas-live"
+    x-text="announcement"
+  >
+  </div>
 
   <!-- Selected token detail (text bindings only — no HTML interpolation) -->
   <div class="game-canvas__detail" x-show="selected" x-cloak data-testid="game-canvas-detail">
     <strong x-text="selected?.name"></strong>
-    <span x-text="selected ? ' — ' + selected.kind + ' (' + selected.x + ', ' + selected.y + ')' : ''"></span>
+    <span
+      x-text="selected ? t('gameCanvas.kindCoords', { kind: selected.kind, x: selected.x, y: selected.y }) : ''"
+    ></span>
   </div>
 
   <!-- Diff analysis summary from the latest state -->
   <div class="game-canvas__detail" x-show="analysis" x-cloak data-testid="game-canvas-analysis">
     <span
-      x-text="analysis ? 'Moved: ' + analysis.movements.length + ' · Added: ' + analysis.added.length + ' · Removed: ' + analysis.removed.length : ''"
+      x-text="analysis ? t('gameCanvas.analysis', { moved: analysis.movements.length, added: analysis.added.length, removed: analysis.removed.length }) : ''"
     ></span>
   </div>
 </div>

@@ -14,12 +14,14 @@
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import { getAllConfig, setConfig, } from "../admin/config";
+import { isSecretConfigKeyName, validateEditableConfigValue, } from "../admin/config-keys";
 import { buildConfigMenu, type ConfigMenuField, type ConfigMenuSection, } from "../config/sections/menu";
 import type { DB, } from "../db/schema";
 import { can, } from "../users/permissions";
 import { jsonParseOr, safeJsonStringify, } from "../utils";
 import { SettingsUpdateAllowedKeys, } from "../validation/schemas";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, requireUserId, } from "./http-utils";
+import { requestAuth, } from "./http-utils/handler-context";
 
 interface ConfigMenuOpts {
   database: Kysely<DB>;
@@ -83,7 +85,12 @@ function overlayPersistedValues(
     if (section.scope !== "admin") { continue; }
     for (const field of section.fields) {
       const stored = persisted.get(field.key,);
-      if (stored !== undefined) {
+      if (stored === undefined) { continue; }
+      // Persisted secret values are masked, never echoed; the key stays in
+      // the payload. Same placeholder as src/routes/admin/system-config.ts.
+      if (field.secret || isSecretConfigKeyName(field.key,)) {
+        field.default = "***REDACTED***";
+      } else {
         field.default = typedStoredValue(stored, field.type,);
       }
     }
@@ -102,7 +109,7 @@ export function configMenuRoutes({ database, }: ConfigMenuOpts, prefix = "/api/v
     .get(`${prefix}/config-menu`, async (ctx: ConfigMenuCtx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const isAdmin = can(ctx.userRole, "admin.system",);
+      const isAdmin = can(requestAuth(ctx,).userRole, "admin.system",);
       const sections = buildConfigMenu(isAdmin,);
       if (isAdmin) {
         // Read back persisted system_config so GET reflects saved admin
@@ -147,7 +154,7 @@ export function configMenuRoutes({ database, }: ConfigMenuOpts, prefix = "/api/v
       async (ctx: ConfigMenuCtx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
-        const isAdmin = can(ctx.userRole, "admin.system",);
+        const isAdmin = can(requestAuth(ctx,).userRole, "admin.system",);
         const body = ctx.body as { key?: unknown; value?: unknown } | undefined;
         const key = typeof body?.key === "string" ? body.key : "";
         if (!key) { return jsonError("key is required", HttpStatus.BadRequest, ErrorCode.BadRequest,); }
@@ -169,6 +176,11 @@ export function configMenuRoutes({ database, }: ConfigMenuOpts, prefix = "/api/v
         }
 
         const coerced = coerceValue(body?.value, field.type,);
+
+        const invalid = validateEditableConfigValue(key, coerced,);
+        if (invalid !== null) {
+          return jsonError(invalid, HttpStatus.BadRequest, ErrorCode.BadRequest,);
+        }
 
         if (field.scope === "admin") {
           await setConfig(database, key, coerced, field.description,);

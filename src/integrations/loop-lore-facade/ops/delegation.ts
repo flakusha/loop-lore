@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 300
+// size-allow: 340
+// Spawn/list/envelope/register core; steer/stop handlers live in delegation-steer.ts.
 
 // src/integrations/loop-lore-facade/ops/delegation.ts — the `delegate_task`
 // facade op (TASK-harness-subagent-delegation, slice 1).
@@ -9,7 +10,8 @@
 // list/cancel outstanding children. Layering: the op NEVER runs a turn
 // itself — spawn enqueues one row in `harness_queue_turns` (the SAME store
 // the harness queue pump drains), list reads that store scoped to the calling
-// principal, and cancel flips queued → cancelled via `cancelQueuedTurn`.
+// principal, steer enqueues a follow-up row, and cancel/stop flips
+// queued → cancelled / running → hard-stopped.
 // Results/lineage ride the existing exec-log; nothing here needs a dashboard.
 //
 // Slice-1 honesty notes (in the help text, not just docs):
@@ -21,9 +23,16 @@
 //   enforcement arrives in slice 2; today the ceiling bounds admission and
 //   the queue's attempts/status lifecycle bounds retries. No parallel store,
 //   no migration.
-// - Kill-switch: `cancel` moves a `queued` row to `cancelled`. A `running`
-//   turn has a live harness process behind it and no interrupt seam
-//   (queue-store says so too) — cancel answers 409 instead of lying.
+// - Kill-switch / hard stop (two-command model): `cancel` (alias `stop`)
+//   moves a `queued` row to `cancelled` and hard-stops a `running` row via
+//   `cancelRunningTurn` (status-only; reason rides in `error_message`). The
+//   row verdict is authoritative — an in-flight dispatch cannot overwrite
+//   it — but the facade holds no adapter handle, so the live step is not
+//   signalled; partial output survives only in the exec-log audit trail.
+// - `steer` queues ONE follow-up row for the child (chained via
+//   `:from:<childId>`), consumed at the next turn boundary by the same pump;
+//   it never interrupts the turn in flight. Terminal child → 409; hard
+//   stop cascade-cancels queued follow-ups.
 
 import { type Static, } from "@sinclair/typebox";
 import { Value, } from "@sinclair/typebox/value";
@@ -31,17 +40,29 @@ import { t, } from "elysia";
 import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
 import { chatPolicy, } from "../../../api-governance/rate-limiting/policies";
+import { checkChatAccess, } from "../../../chat/service";
 import type { Config, } from "../../../config/schema";
 import type { DB, } from "../../../db/schema";
 import { recordExecRun, } from "../../../harness/exec-recorder";
 import {
-  cancelQueuedTurn,
   getQueuedTurn,
   insertQueuedTurns,
   listQueuedTurns,
 } from "../../harness/queue-store";
 import { type FacadeRegistry, } from "../registry";
 import type { FacadeContext, FacadeOp, FacadeResult, } from "../types";
+import {
+  DELEGATE_BATCH_PREFIX,
+  DELEGATE_TURN_KEY_PREFIX,
+  DelegateCancelBody,
+  DelegateSteerBody,
+  handleCancel,
+  handleSteer,
+  injectionBlocked,
+  isDelegationRow,
+  isOutstanding,
+  outstandingChildren,
+} from "./delegation-steer";
 import { badBodyResult, callerIdentity, callerOwnsActor, notFoundResult, } from "./shared";
 
 /** Shared registration deps — the same shape HandlerOpts carries. */
@@ -79,25 +100,6 @@ export const DEFAULT_DELEGATION_CAPS: DelegationCaps = {
   maxListLimit: 50,
 };
 
-/** `turn_key` prefix marking a queue row as a delegated child. */
-const DELEGATE_TURN_KEY_PREFIX = "delegate:";
-
-/** Batch namespace for spawned children (one batch per child). */
-const DELEGATE_BATCH_PREFIX = "dlgt:";
-
-/**
- * Whether a queue row is a delegation child (vs a queue-pump turn).
- * Four call sites share this prefix check in lockstep.
- */
-function isDelegationRow(turnKey: string | null,): boolean {
-  return turnKey !== null && turnKey.startsWith(DELEGATE_TURN_KEY_PREFIX,);
-}
-
-/** Whether a queue status still counts as outstanding for list/the cap. */
-function isOutstanding(status: string,): boolean {
-  return status === "queued" || status === "running";
-}
-
 /** Clamp a caller-supplied bound into (0, ceiling], falling back to dflt. */
 function clampBound(requested: number | undefined, dflt: number, ceiling: number,): number {
   if (requested === undefined || !Number.isFinite(requested,)) { return dflt; }
@@ -113,16 +115,12 @@ const DelegateSpawnBody = t.Object({
   maxSteps: t.Optional(t.Number(),),
   timeoutMs: t.Optional(t.Number(),),
   parentDelegationId: t.Optional(t.String({ minLength: 1, },),),
+  worktreeRef: t.Optional(t.String({ minLength: 1, },),),
 },);
 
 const DelegateListBody = t.Object({
   action: t.Literal("list",),
   limit: t.Optional(t.Number(),),
-},);
-
-const DelegateCancelBody = t.Object({
-  action: t.Literal("cancel",),
-  delegationId: t.String({ minLength: 1, },),
 },);
 
 /**
@@ -139,7 +137,13 @@ const DelegateCancelBody = t.Object({
  * object-shaped carrier.
  */
 export const DelegateTaskBody = t.Object({
-  action: t.Union([t.Literal("spawn",), t.Literal("list",), t.Literal("cancel",),],),
+  action: t.Union([
+    t.Literal("spawn",),
+    t.Literal("list",),
+    t.Literal("cancel",),
+    t.Literal("steer",),
+    t.Literal("stop",),
+  ],),
   profile: t.Optional(t.String({ minLength: 1, },),),
   prompt: t.Optional(t.String({ minLength: 1, },),),
   chatId: t.Optional(t.String({ minLength: 1, },),),
@@ -147,8 +151,10 @@ export const DelegateTaskBody = t.Object({
   maxSteps: t.Optional(t.Number(),),
   timeoutMs: t.Optional(t.Number(),),
   parentDelegationId: t.Optional(t.String({ minLength: 1, },),),
+  worktreeRef: t.Optional(t.String({ minLength: 1, },),),
   limit: t.Optional(t.Number(),),
   delegationId: t.Optional(t.String({ minLength: 1, },),),
+  instruction: t.Optional(t.String({ minLength: 1, },),),
 },);
 
 /**
@@ -188,15 +194,27 @@ async function handleSpawn(opts: {
     };
   }
 
+  if (await injectionBlocked(deps, userId, body.chatId, body.prompt,)) {
+    return {
+      ok: false,
+      status: 403,
+      json: { error: "injection_detected", message: "Delegation prompt rejected: prompt injection detected.", },
+    };
+  }
+
   if (!(await callerOwnsActor({ database: deps.database, actorId: body.actorId, userId, },))) {
     return notFoundResult("actor not found",);
   }
 
-  const outstanding = (await listQueuedTurns(deps.database, { limit: caps.maxListLimit, },))
-    .filter((row,) =>
-      row.requested_by === userId && isDelegationRow(row.turn_key,) &&
-      isOutstanding(row.status,)
-    );
+  // Same chat-access helper message writes use: owner/participant (or public
+  // chat member). Collapse every denial to 404 so a caller cannot probe
+  // which chats exist.
+  const chatAccess = await checkChatAccess(deps.database, body.chatId, userId, userRole,);
+  if (!chatAccess.ok) {
+    return notFoundResult("chat not found",);
+  }
+
+  const outstanding = await outstandingChildren(deps, userId, caps,);
 
   if (outstanding.length >= caps.maxActiveChildren) {
     return {
@@ -223,6 +241,7 @@ async function handleSpawn(opts: {
     requestedBy: userId,
     requestedRole: userRole,
     turnKey,
+    worktreeRef: body.worktreeRef,
     createdAt: new Date().toISOString(),
   },],);
 
@@ -233,6 +252,7 @@ async function handleSpawn(opts: {
     result: "ok",
     task: "delegate_task spawn",
     profile: body.profile,
+    worktreeRef: body.worktreeRef,
     msg: `child ${turnKey} by ${userId} (steps ${maxSteps}, timeout ${timeoutMs}ms)`,
   },);
 
@@ -292,57 +312,6 @@ async function handleList(opts: {
 }
 
 /**
- * Handle `cancel`: flip a queued child to cancelled (the kill-switch). A
- * running turn has no interrupt seam — cancel answers 409, never pretends.
- * @param opts - the calling principal, the parsed body and deps
- * @returns the cancellation outcome
- */
-async function handleCancel(opts: {
-  userId: string;
-  body: Static<typeof DelegateCancelBody>;
-  deps: DelegationFacadeDeps;
-},): Promise<FacadeResult> {
-  const { userId, body, deps, } = opts;
-  const row = await getQueuedTurn(deps.database, body.delegationId,);
-  // 404 when another principal's child (or a non-delegation row): existence
-  // must not leak across principals — the shared facade rule.
-  if (!row || row.requested_by !== userId || !isDelegationRow(row.turn_key,)) {
-    return notFoundResult("delegation not found",);
-  }
-
-  if (row.status !== "queued") {
-    return {
-      ok: false,
-      status: 409,
-      json: row.status === "running"
-        ? { error: "running_no_interrupt_seam", message: "turn is already running and cannot be interrupted", }
-        : { error: "already_finished", message: `turn already ${row.status}`, },
-    };
-  }
-
-  const moved = await cancelQueuedTurn(deps.database, row.id, new Date().toISOString(),);
-  if (moved === 0) {
-    return {
-      ok: false,
-      status: 409,
-      json: { error: "already_finished", message: "turn left the queued state before cancel landed", },
-    };
-  }
-
-  recordExecRun({
-    taskType: "harness",
-    model: "delegation",
-    runMs: 0,
-    result: "cancelled",
-    task: "delegate_task cancel",
-    profile: row.profile,
-    msg: `child ${row.turn_key ?? row.id} by ${userId}`,
-  },);
-
-  return { ok: true, status: 200, json: { delegationId: row.id, status: "cancelled", }, };
-}
-
-/**
  * Register the `delegate_task` op on a registry.
  * @param registry - the facade registry
  * @param deps - database/config the handlers close over
@@ -357,11 +326,13 @@ export function registerDelegateTaskOps(
   const op: FacadeOp = {
     name: "delegate_task",
     domain: "delegation",
-    summary: "Spawn a bounded child harness turn; list or cancel outstanding children",
+    summary: "Spawn a bounded child harness turn; list, steer, or cancel/stop outstanding children",
     description: "spawn enqueues one depth-1 child turn (budgets clamped to the ceiling, " +
       "children cannot delegate further); list shows the caller's outstanding children; " +
-      "cancel flips a queued child to cancelled. A running turn has no interrupt seam " +
-      "and cancel answers 409. Children are invisible across principals.",
+      "steer queues a follow-up instruction consumed at the next turn boundary (never " +
+      "mid-turn); cancel/stop flips a queued child to cancelled and hard-stops a running " +
+      "child (row verdict authoritative, reason kept in the audit trail). " +
+      "Children are invisible across principals.",
     scope: "chat-write",
     ratePolicy: chatPolicy,
     bodySchema: DelegateTaskBody,
@@ -381,8 +352,12 @@ export function registerDelegateTaskOps(
           if (!Value.Check(DelegateListBody, parsed,)) { return badBodyResult("delegate_task",); }
           return handleList({ userId, body: parsed as Static<typeof DelegateListBody>, deps, caps, },);
         case "cancel":
+        case "stop":
           if (!Value.Check(DelegateCancelBody, parsed,)) { return badBodyResult("delegate_task",); }
           return handleCancel({ userId, body: parsed as Static<typeof DelegateCancelBody>, deps, },);
+        case "steer":
+          if (!Value.Check(DelegateSteerBody, parsed,)) { return badBodyResult("delegate_task",); }
+          return handleSteer({ userId, userRole, body: parsed as Static<typeof DelegateSteerBody>, deps, caps, },);
       }
     },
   };

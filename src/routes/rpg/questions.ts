@@ -13,7 +13,6 @@
  * acting actor server-side from the session (resolvePrimaryActorId).
  */
 import { Elysia, t, } from "elysia";
-import { isChatOwner, } from "../../chat/service";
 import type { Db, } from "../../db";
 import type { RpgQuestionType, } from "../../db/enums-story";
 import {
@@ -24,33 +23,14 @@ import {
   QuestionError,
 } from "../../rpg/questions";
 import { can, } from "../../users/permissions";
+import { ErrorResponse, } from "../../validation/schemas";
 import { resolvePrimaryActorId, } from "../actor-access";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { checkChatOwnership, } from "../http-utils/chat-ownership";
+import { requestAuth, } from "../http-utils/handler-context";
 import { log, } from "./log";
 import { answerQuestionBody, createQuestionBody, } from "./questions-schemas";
 import type { HandlerOpts, } from "./types";
-
-/**
- * Check chat ownership (owners set) or admin — same rule as story-turns.
- * Routes stay thin: existence + admin shape here, ownership in the service.
- * @param database
- * @param chatId
- * @param userId
- * @param userRole
- */
-async function checkChatOwnership(
-  database: Db,
-  chatId: string,
-  userId: string | null,
-  userRole: string | null,
-): Promise<boolean> {
-  if (userId === null) { return can(userRole, "admin.chat",); }
-  const chat = await database.selectFrom("chats",).select(["id",],)
-    .where("id", "=", chatId,)
-    .executeTakeFirst();
-
-  return !!chat && ((await isChatOwner(database, chatId, userId,)) || can(userRole, "admin.chat",));
-}
 
 /**
  * Check the emitting actor belongs to the user (owned character or own
@@ -106,11 +86,11 @@ export function questionsRoutes({ database, }: HandlerOpts, prefix = "/api",): E
 
   return new Elysia({ name: "rpg-questions", },)
     // ── Create question ──────────────────────────────────
-    .post(R, async (ctx: any,) => {
+    .post(R, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const { id: chatId, } = ctx.params as { id: string };
-      if (!(await checkChatOwnership(database, chatId, userId, ctx.userRole ?? null,))) {
+      if (!(await checkChatOwnership(database, chatId, userId, requestAuth(ctx,).userRole,))) {
         return jsonError({ message: "Chat not found", status: HttpStatus.NotFound, },);
       }
 
@@ -128,7 +108,7 @@ export function questionsRoutes({ database, }: HandlerOpts, prefix = "/api",): E
           requiredChoice?: number;
         };
 
-        if (!(await checkEmitterActor(database, body.actorId, userId, ctx.userRole ?? null,))) {
+        if (!(await checkEmitterActor(database, body.actorId, userId, requestAuth(ctx,).userRole,))) {
           return jsonError({ message: "Actor not found", status: HttpStatus.NotFound, },);
         }
 
@@ -153,6 +133,14 @@ export function questionsRoutes({ database, }: HandlerOpts, prefix = "/api",): E
     }, {
       params: t.Object({ id: t.String(), },),
       body: createQuestionBody,
+      response: {
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        409: ErrorResponse,
+        422: ErrorResponse,
+        500: ErrorResponse,
+      },
       detail: {
         summary: "Create an RPG question",
         description:
@@ -161,11 +149,11 @@ export function questionsRoutes({ database, }: HandlerOpts, prefix = "/api",): E
       },
     },)
     // ── List open questions ──────────────────────────────
-    .get(R, async (ctx: any,) => {
+    .get(R, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const { id: chatId, } = ctx.params as { id: string };
-      if (!(await checkChatOwnership(database, chatId, userId, ctx.userRole ?? null,))) {
+      if (!(await checkChatOwnership(database, chatId, userId, requestAuth(ctx,).userRole,))) {
         return jsonError({ message: "Chat not found", status: HttpStatus.NotFound, },);
       }
 
@@ -173,6 +161,11 @@ export function questionsRoutes({ database, }: HandlerOpts, prefix = "/api",): E
       return jsonResponse({ questions, },);
     }, {
       params: t.Object({ id: t.String(), },),
+      response: {
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "List open RPG questions for a chat",
         description: "Returns the chat's open (unanswered, unexpired) questions.",
@@ -180,7 +173,7 @@ export function questionsRoutes({ database, }: HandlerOpts, prefix = "/api",): E
       },
     },)
     // ── Answer question ──────────────────────────────────
-    .post(`${prefix}/questions/:id/answer`, async (ctx: any,) => {
+    .post(`${prefix}/questions/:id/answer`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
@@ -208,6 +201,14 @@ export function questionsRoutes({ database, }: HandlerOpts, prefix = "/api",): E
     }, {
       params: t.Object({ id: t.String(), },),
       body: answerQuestionBody,
+      response: {
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        409: ErrorResponse,
+        422: ErrorResponse,
+        500: ErrorResponse,
+      },
       detail: {
         summary: "Answer an RPG question",
         description:

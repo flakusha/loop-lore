@@ -76,15 +76,15 @@ export async function seedWorlds(
     created += 1;
 
     const locations = world.locations ?? [];
-    for (const location of locations) {
+    if (locations.length > 0) {
       await database
         .insertInto("locations",)
-        .values({
+        .values(locations.map((location,) => ({
           id: uid(),
           world_id: worldId,
           name: location.name,
           description: location.description ?? null,
-        },)
+        })),)
         .execute();
     }
 
@@ -110,26 +110,25 @@ async function seedWorldItems(
   worldId: string,
   items: readonly SeedItem[],
 ): Promise<void> {
-  for (const item of items) {
-    await database
-      .insertInto("items",)
-      .values({
-        id: uid(),
-        world_id: worldId,
-        name: item.name,
-        description: item.description ?? null,
-        category: item.category ?? ItemCategory.Misc,
-        rarity: item.rarity ?? ItemRarity.Common,
-        stackable: (item.maxStack ?? 1) > 1
-          ? StackableState.Stackable
-          : StackableState.Unique,
-        max_stack: Math.max(1, item.maxStack ?? 1,),
-        properties: "{}",
-        value: item.value ?? 0,
-        weight: item.weight ?? 0,
-      },)
-      .execute();
-  }
+  if (items.length === 0) { return; }
+  await database
+    .insertInto("items",)
+    .values(items.map((item,) => ({
+      id: uid(),
+      world_id: worldId,
+      name: item.name,
+      description: item.description ?? null,
+      category: item.category ?? ItemCategory.Misc,
+      rarity: item.rarity ?? ItemRarity.Common,
+      stackable: (item.maxStack ?? 1) > 1
+        ? StackableState.Stackable
+        : StackableState.Unique,
+      max_stack: Math.max(1, item.maxStack ?? 1,),
+      properties: "{}",
+      value: item.value ?? 0,
+      weight: item.weight ?? 0,
+    })),)
+    .execute();
 }
 
 /**
@@ -145,20 +144,19 @@ async function seedWorldQuests(
   ownerId: string,
   quests: readonly SeedQuest[],
 ): Promise<void> {
-  for (const quest of quests) {
-    await database
-      .insertInto("quests",)
-      .values({
-        id: uid(),
-        world_id: worldId,
-        creator_id: ownerId,
-        name: quest.name,
-        description: quest.description ?? null,
-        type: quest.type ?? QuestType.Collection,
-        category: quest.category ?? QuestCategory.Side,
-        status: quest.status ?? QuestStatus.Active,
-        target: Math.max(1, quest.target ?? 1,),
-      },)
-      .execute();
-  }
+  if (quests.length === 0) { return; }
+  await database
+    .insertInto("quests",)
+    .values(quests.map((quest,) => ({
+      id: uid(),
+      world_id: worldId,
+      creator_id: ownerId,
+      name: quest.name,
+      description: quest.description ?? null,
+      type: quest.type ?? QuestType.Collection,
+      category: quest.category ?? QuestCategory.Side,
+      status: quest.status ?? QuestStatus.Active,
+      target: Math.max(1, quest.target ?? 1,),
+    })),)
+    .execute();
 }

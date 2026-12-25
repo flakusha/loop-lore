@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
+import { sql, } from "kysely";
+import { escapeLike, } from "../../search/query";
 import {
   AdminChatUpdateBody,
   ChatIdParams,
@@ -9,7 +11,11 @@ import {
   PaginationQuery,
   SuccessResponse,
 } from "../../validation/schemas";
-import { AdminChatRow, AdminPaginatedEnvelope, } from "../../validation/schemas/responses";
+import {
+  AdminChatDetail,
+  AdminChatRow,
+  AdminPaginatedEnvelope,
+} from "../../validation/schemas/responses";
 import {
   ErrorCode,
   HttpStatus,
@@ -19,6 +25,7 @@ import {
   parsePagination,
   withPermissionAuth,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
 /**
@@ -32,8 +39,8 @@ export function chatsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       // ── Chat management ────────────────────────────────────
       .get(
         `${prefix}/admin/chats`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             const url = new URL(ctx.request.url,);
             const { page, pageSize, } = parsePagination(url.searchParams,);
             const offset = (page - 1) * pageSize;
@@ -52,9 +59,9 @@ export function chatsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               .offset(offset,);
 
             if (q) {
-              const like = `%${q}%`;
-              countQuery = countQuery.where("name", "like", like,);
-              listQuery = listQuery.where("name", "like", like,);
+              const like = `%${escapeLike(q,)}%`;
+              countQuery = countQuery.where(sql<boolean>`name like ${like} escape '\\'`,);
+              listQuery = listQuery.where(sql<boolean>`name like ${like} escape '\\'`,);
             }
 
             if (typeFilter) {
@@ -73,14 +80,16 @@ export function chatsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           query: PaginationQuery,
           response: {
             200: AdminPaginatedEnvelope(AdminChatRow,),
+            401: ErrorResponse,
             403: ErrorResponse,
+            422: ErrorResponse,
           },
         },
       )
       .get(
         `${prefix}/admin/chats/:id`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             const { id, } = ctx.params as { id: string };
             const chat = await opts.database
               .selectFrom("chats",)
@@ -90,7 +99,7 @@ export function chatsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
             if (!chat) {
               return jsonError({
-                message: ctx.t?.("admin.chatNotFound",) ?? "Chat not found",
+                message: requestAuth(ctx,).t?.("admin.chatNotFound",) ?? "Chat not found",
                 status: HttpStatus.NotFound,
                 code: ErrorCode.NotFound,
               },);
@@ -115,19 +124,28 @@ export function chatsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             },);
           },);
         },
-        { params: ChatIdParams, response: { 200: t.Any(), 403: ErrorResponse, 404: ErrorResponse, }, },
+        {
+          params: ChatIdParams,
+          response: {
+            200: AdminChatDetail,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },
       )
       .patch(
         `${prefix}/admin/chats/:id`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             const { id, } = ctx.params as { id: string };
             const { is_pinned, world_id, } = ctx.body as { is_pinned?: string; world_id?: string | null };
 
             const VALID_PINNED_STATES: readonly string[] = ["pinned", "unpinned", "archived",];
             if (is_pinned !== undefined && !VALID_PINNED_STATES.includes(is_pinned,)) {
               return jsonError({
-                message: ctx.t?.("admin.invalidPinnedState",) ?? "Invalid is_pinned value",
+                message: requestAuth(ctx,).t?.("admin.invalidPinnedState",) ?? "Invalid is_pinned value",
                 status: HttpStatus.BadRequest,
                 code: ErrorCode.BadRequest,
               },);
@@ -138,7 +156,7 @@ export function chatsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             if (world_id !== undefined) { updates.world_id = world_id; }
             if (Object.keys(updates,).length === 0) {
               return jsonError({
-                message: ctx.t?.("admin.noUpdatableFields",) ?? "No updatable fields",
+                message: requestAuth(ctx,).t?.("admin.noUpdatableFields",) ?? "No updatable fields",
                 status: HttpStatus.BadRequest,
               },);
             }
@@ -155,19 +173,28 @@ export function chatsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         {
           body: AdminChatUpdateBody,
           params: ChatIdParams,
-          response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, },
+          response: {
+            200: SuccessResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            422: ErrorResponse,
+          },
         },
       )
       .delete(
         `${prefix}/admin/chats/:id`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             const { id, } = ctx.params as { id: string };
             await opts.database.deleteFrom("chats",).where("id", "=", id,).execute();
             return jsonNoContent();
           },);
         },
-        { params: ChatIdParams, response: { 204: t.Void(), 403: ErrorResponse, }, },
+        {
+          params: ChatIdParams,
+          response: { 204: t.Void(), 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
+        },
       )
   );
 }

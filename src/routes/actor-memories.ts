@@ -8,19 +8,43 @@
  */
 
 import { Elysia, } from "elysia";
-import type { Config, } from "../config/schema";
-import type { Db, } from "../db";
+import { resolveSectionBudget, } from "../assistant/prompt/budgets";
 import { recordAuditLog, } from "../memory/audit";
 import { expandMemoryContext, } from "../memory/history-search";
 import { can, } from "../users/permissions";
-import { parseIntOr, } from "../utils/parse-number";
+import { safeParseInt, } from "../utils/parse-number";
 import { notFound, } from "../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { memoryCarryPlugin, } from "./actor-memories-carry";
 import { createEntityRoutes, } from "./entity-routes";
 import { checkOwnership, entityPaths, } from "./entity-routes/context";
 import { jsonResponse, } from "./http-utils";
+import { type ConfigHandlerOpts, requestAuth, } from "./http-utils/handler-context";
 import { memoryAuditRoutes, } from "./memory-audit";
+
+/**
+ * Budget context for the expand route: the route is actor-scoped, not
+ * chat-scoped, so the world context-share ratio stays neutral (1).
+ */
+const BUDGET_CHAT = { id: "", mode: "story", world_id: null, current_location_id: null, };
+
+/**
+ * Read the id of a memory just created by the generic create route from its
+ * 201 response body. The hook sees only the outgoing `Response`, so the
+ * clone is parsed without consuming the body still sent to the caller.
+ * @param response
+ * @returns the created memory id, or undefined when the body is unreadable
+ */
+async function createdMemoryId(response: unknown,): Promise<string | undefined> {
+  if (!(response instanceof Response)) { return undefined; }
+  try {
+    const body = await response.clone().json() as { id?: unknown };
+    return typeof body.id === "string" ? body.id : undefined;
+  } catch {
+    // Observational only: an unreadable body skips the audit row, never the request.
+    return undefined;
+  }
+}
 
 /**
  * @param opts
@@ -29,7 +53,7 @@ import { memoryAuditRoutes, } from "./memory-audit";
  * @param prefix
  * @returns Elysia plugin for the actor memories CRUD surface.
  */
-export function actorMemoriesRoutes(opts: { database: Db; config: Config }, prefix = "/api",): Elysia {
+export function actorMemoriesRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia {
   const entityConfig = {
     parentPrefix: "actors",
     parentParam: "actorId",
@@ -109,14 +133,25 @@ export function actorMemoriesRoutes(opts: { database: Db; config: Config }, pref
       if (!row) { return notFound("Memory not found",); }
 
       const searchParams = new URL((ctx as any).request.url,).searchParams;
-      const maxTokens = parseIntOr(searchParams.get("maxTokens",) ?? "", 1024,);
+      const requested = searchParams.get("maxTokens",);
+      const parsed = requested === null ? undefined : safeParseInt(requested,);
+      // An explicit ?maxTokens=N wins; otherwise the budget comes from the
+      // prompt config (system_config override, then config) - never a hardcoded cap.
+      const maxTokens = parsed?.ok === true
+        ? parsed.value
+        : await resolveSectionBudget(
+          { db: opts.database, chat: BUDGET_CHAT, config: opts.config, },
+          "memory",
+        );
+
       const expanded = await expandMemoryContext(opts.database, entityId, { maxTokens, },);
       if (!expanded) { return notFound("Memory not found",); }
       return jsonResponse(expanded,);
     }, {
       response: {
         200: SuccessResponse,
-        401: ErrorResponse,
+        // No 401: the route has no auth guard — an anonymous caller fails
+        // checkOwnership (null userId never matches) and gets the 404 below.
         404: ErrorResponse,
       },
       detail: {
@@ -141,24 +176,37 @@ export function actorMemoriesRoutes(opts: { database: Db; config: Config }, pref
 
       const params = ctx.params as Record<string, string | undefined>;
       const actorId = params.actorId;
-      const memoryId = params.entityId;
-      const userId = (ctx as unknown as { userId: string | null }).userId;
-      // Skip writes that did not actually mutate state (4xx handler returned early).
-      const setStatus = (ctx as unknown as { set?: { status?: number | string } }).set?.status;
-      const status = typeof setStatus === "number" ? setStatus : 200;
-      if (status >= 400) { return; }
-      if (!actorId || !memoryId) { return; }
+      let memoryId = params.entityId;
+      const { userId, } = requestAuth(ctx,);
+      // Skip writes that did not actually mutate state (4xx handler returned
+      // early). Handlers return raw `Response` objects, and `ctx.set.status`
+      // stays 200 for those — the only truthful status lives on the returned
+      // response itself (see the idempotency hook in elysia-app.ts).
+      const setStatus = (ctx.set as { status?: number | string } | undefined)?.status;
+      const response = (ctx as { response?: unknown }).response;
+      const status = response instanceof Response
+        ? response.status
+        : typeof setStatus === "number"
+        ? setStatus
+        : 200;
 
-      let action: "pin" | "unpin" | "modify" | "delete" | null = null;
+      if (status >= 400) { return; }
+      if (!actorId) { return; }
+
+      let action: "create" | "pin" | "unpin" | "modify" | "delete" | null = null;
       if (method === "DELETE") { action = "delete"; }
       else if (method === "PUT") {
-        const body = (ctx as unknown as { body?: Record<string, unknown> }).body ?? {};
+        const body = (ctx as { body?: Record<string, unknown> }).body ?? {};
         if (body.pinned === true || body.pinned === "pinned") { action = "pin"; }
         else if (body.pinned === false || body.pinned === "unpinned") { action = "unpin"; }
         else { action = "modify"; }
+      } else if (method === "POST" && !memoryId && path.endsWith("/memories",)) {
+        // Create: the new memory's id exists only in the 201 response body.
+        memoryId = await createdMemoryId(response,);
+        action = "create";
       }
 
-      if (!action) { return; }
+      if (!action || !memoryId) { return; }
 
       await recordAuditLog(opts.database, [{
         memoryId,

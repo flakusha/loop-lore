@@ -14,6 +14,7 @@ export const FactorKind = {
   MessengerMatrix: "messenger-matrix",
   MessengerIm: "messenger-im",
   Email: "email",
+  Totp: "totp",
   FederatedOidc: "federated-oidc",
 } as const;
 /** */
@@ -24,6 +25,7 @@ export const ChallengePurpose = {
   Login: "login",
   StepUp: "stepup",
   Enroll: "enroll",
+  Disable: "disable",
   AddressChange: "address-change",
   Unlock: "unlock",
 } as const;

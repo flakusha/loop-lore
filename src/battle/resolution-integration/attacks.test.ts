@@ -49,6 +49,23 @@ describe("makeAttackRoll criticalHit under advantage/disadvantage", () => {
     }
   });
 
+  test("an expanded threshold that misses AC is not a critical hit", () => {
+    const originalRandom = Math.random;
+    Math.random = () => 0.9;
+    try {
+      // Kept die 19 is inside the threat range (>= 18) but total 19 < AC 25.
+      const result = makeAttackRoll(0, 25, [], 18,);
+
+      expect(result.roll.results,).toEqual([19,],);
+      expect(result.hit,).toBe(false,);
+      expect(result.criticalHit,).toBe(false,);
+      expect(result.narration,).toContain("Miss!",);
+      expect(result.narration,).not.toContain("Critical hit!",);
+    } finally {
+      Math.random = originalRandom;
+    }
+  });
+
   test("disadvantage keeping a low die does not crit on the discarded high die", () => {
     const originalRandom = Math.random;
     let call = 0;

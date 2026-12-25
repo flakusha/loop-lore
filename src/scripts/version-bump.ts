@@ -26,6 +26,7 @@ import {
   readPackageJsonOrNull,
   setPackageJsonVersion as writePackageJsonVersion,
 } from "../utils/package-json";
+import { safeParseInt, } from "../utils/parse-number";
 
 // Console-only logger: `bun run version` is a bare process with no host server
 // to have seeded a logger already.
@@ -39,6 +40,17 @@ interface Version {
 }
 
 /**
+ * @param digits - regex-captured `\d+` group.
+ * @returns the parsed integer.
+ * @throws {TypeError} when the group is not a base-10 integer (unreachable: the capture is `\d+`).
+ */
+function parseDigits(digits: string,): number {
+  const parsed = safeParseInt(digits,);
+  if (!parsed.ok) { throw parsed.error; }
+  return parsed.value;
+}
+
+/**
  * @param version - bare version string like `"1.2.3"` or `"1.2.3-rc.1"`
  * @returns parsed `Version` object (`major`, `minor`, `patch`, optional `prerelease`).
  * @throws {Error} when the input does not match `x.y.z[-(...)]`.
@@ -47,9 +59,9 @@ function parseVersion(version: string,): Version {
   const match = /(\d+)\.(\d+)\.(\d+)(?:-(.+))?/.exec(version,);
   if (!match) { throw new Error(`Invalid version: ${version}`,); }
   return {
-    major: parseInt(match[1]!,),
-    minor: parseInt(match[2]!,),
-    patch: parseInt(match[3]!,),
+    major: parseDigits(match[1]!,),
+    minor: parseDigits(match[2]!,),
+    patch: parseDigits(match[3]!,),
     prerelease: match[4],
   };
 }
@@ -204,7 +216,7 @@ function predictVersion(): string {
   const branch = getCurrentBranch();
   const isMaster = branch === "master" || branch === "main";
   const releaseMatch = branch.match(/^release\/(\d+)/,);
-  const releaseMajor = releaseMatch ? parseInt(releaseMatch[1]!,) : null;
+  const releaseMajor = releaseMatch ? parseDigits(releaseMatch[1]!,) : null;
   const targetMajor = releaseMajor ?? baseVersion.major;
 
   // Feature branch -> dev version
@@ -266,7 +278,6 @@ function bumpVersion(bumpType: "major" | "minor" | "patch", shouldTag: boolean,)
 
   // Release narration for the operator running the command: these lines
   // report what just changed on disk / in the remote, not a diagnostic.
-  // eslint-disable-next-line no-console
   console.log(`Bumping ${getTagVersion()} → ${next} (${bumpType})`,);
   setPackageJsonVersion(next,);
 
@@ -274,14 +285,12 @@ function bumpVersion(bumpType: "major" | "minor" | "patch", shouldTag: boolean,)
     // Tagging is a post-testing human decision — only the explicit --tag flag
     // may create one. Agents must never run with --tag.
     // Release narration, see above.
-    // eslint-disable-next-line no-console
     console.log(`Creating tag: ${next}`,);
     // argv array, but `stdio: inherit` so the operator still sees git's output.
     execFileSync("git", ["tag", "-a", next, "-m", `Release ${next}`,], { stdio: "inherit", },);
     execFileSync("git", ["push", "origin", next,], { stdio: "inherit", },);
   } else {
     // Release narration, see above.
-    // eslint-disable-next-line no-console
     console.log("package.json updated — tag NOT created (tagging = post-testing human decision; add --tag to tag)",);
   }
 
@@ -296,13 +305,11 @@ function syncPackageJson(): void {
 
   if (tagVersion === pkgVersion) {
     // CI-facing report of the current state.
-    // eslint-disable-next-line no-console
     console.log(`package.json already in sync (${pkgVersion})`,);
     return;
   }
 
   // CI-facing report of the current state.
-  // eslint-disable-next-line no-console
   console.log(`Syncing package.json: ${pkgVersion} → ${tagVersion}`,);
   setPackageJsonVersion(tagVersion,);
 }
@@ -351,7 +358,6 @@ function main(): void {
     case "predict":
       // Machine-readable output: `bun run version` prints the bare predicted
       // version for shell consumers to capture verbatim.
-      // eslint-disable-next-line no-console
       console.log(predictVersion(),);
       return;
   }

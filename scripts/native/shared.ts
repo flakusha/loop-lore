@@ -8,6 +8,7 @@
  * host locations they agree on, and the install record both read.
  */
 import { existsSync, readFileSync, } from "node:fs";
+import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 
 /** The one target the native build stages need. */
@@ -40,8 +41,25 @@ export function pinnedWasmBindgenVersion(): string | null {
 /** Official component server (no keys, version-pinned URLs). */
 export const DIST_BASE = "https://static.rust-lang.org/dist";
 
-/** Repo-local overlay root; scratchpad, gitignored. */
-export const OVERLAY_ROOT = join(import.meta.dir, "..", "..", ".tmp", "native-toolchain",);
+/**
+ * Shared build-scratch root for the rustc wasm std overlay and the
+ * wasm-bindgen CLI install, under the platform temp dir (`tmpdir()`,
+ * `<tmpdir>/cargo` on Linux — the operator shared scratch). These are
+ * install-once, read-mostly assets deliberately SHARED across worktrees so a
+ * concurrent check/finalize run never re-downloads the toolchain. This root
+ * is INDEPENDENT of the cargo compile target dir: `CARGO_BUILD_SCRATCH_ROOT`
+ * relocates the installs, while cargo target dirs resolve per worktree via
+ * `scripts/cargo-target-dir.mjs` (`applyCargoTargetDir`) — exporting a
+ * per-worktree `CARGO_TARGET_DIR` must not fork the installs. Concurrency
+ * note: two drivers racing a FIRST install into the same versioned
+ * `INSTALL_ROOT`/overlay prefix are not serialized by a repo-side lock; the
+ * window is the one-time download, and a re-run repairs a partial install.
+ */
+export const BUILD_SCRATCH_ROOT = process.env.CARGO_BUILD_SCRATCH_ROOT ??
+  join(tmpdir(), "cargo",);
+
+/** wasm std overlay root under the shared build scratch. */
+export const OVERLAY_ROOT = join(BUILD_SCRATCH_ROOT, "native-toolchain",);
 
 /** One discovered rustc installation. */
 export interface RustcInstall {

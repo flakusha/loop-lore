@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
+import { browserRandomUUIDv7, } from "../browser";
 import { requireActiveChat, } from "./chat-guards";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
@@ -29,7 +31,8 @@ export const chatVariants: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch(`/api/v1/messages/${messageId}/variants`,);
       if (res.ok) {
-        const data = await res.json() as { id: string; content: string }[];
+        const data = await safeResponseJson(res,) as { id: string; content: string }[];
+        if (data === null) { throw new Error("Malformed JSON response",); }
         this._variants = Array.isArray(data,) ? data : [];
       } else {
         this.$dispatch?.("show-toast", { type: "error", message: t("toasts.failedSwitchVariant",), },);
@@ -55,9 +58,9 @@ export const chatVariants: Partial<ChatState> & ThisType<ChatState> = {
     this._variants = [];
   },
 
-  // BE GET /messages/:id/variant?variantIndex=N is stateless (returns the
-  // sibling at index, persists nothing), so apply the selection locally as a
-  // preview swap on the originating bubble instead of reloading the list.
+  // PATCH persists the selection on the parent row (validated against the
+  // visible sibling set server-side); apply the returned sibling locally as
+  // a preview swap on the originating bubble instead of reloading the list.
   /**
    * @param {string} messageId
    * @param {number} index
@@ -66,8 +69,10 @@ export const chatVariants: Partial<ChatState> & ThisType<ChatState> = {
   async selectVariantByIndex(messageId: string, index: number,) {
     log.info("selectVariantByIndex", { messageId, index, },);
     try {
-      const res = await apiFetch(`/api/v1/messages/${messageId}/variant?variantIndex=${index}`, {
-        method: "GET",
+      const res = await apiFetch(`/api/v1/messages/${messageId}/variant`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", },
+        body: jsonBody({ variantIndex: index, },),
       },);
 
       if (!res.ok) {
@@ -75,11 +80,13 @@ export const chatVariants: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      const selected = await res.json() as { id?: string; content?: string };
+      const selected = await safeResponseJson(res,) as { id?: string; content?: string };
+      if (selected === null) { throw new Error("Malformed JSON response",); }
       const msg = this.messages.find((m,) => m.id === messageId);
       if (msg && typeof selected.content === "string") {
         msg.content = selected.content;
-        msg.variantIndex = index;
+        // Clamp an out-of-range readback to the legacy default (0).
+        msg.variantIndex = msg.totalVariants && (index < 0 || index >= msg.totalVariants) ? 0 : index;
       } else {
         await this.loadMessages();
       }
@@ -103,7 +110,8 @@ export const chatVariants: Partial<ChatState> & ThisType<ChatState> = {
         body: jsonBody({ chatId: this.activeChat, },),
       },);
 
-      const data = await response.json();
+      const data = await safeResponseJson(response,) as any;
+      if (data === null) { throw new Error("Malformed JSON response",); }
       if (response.ok && data.ready) {
         this.$dispatch?.("show-toast", { type: "info", message: t("status.regeneratingResponse",), },);
       }
@@ -152,7 +160,11 @@ export const chatVariants: Partial<ChatState> & ThisType<ChatState> = {
     log.info("switchVariant", { messageId, direction, },);
     const msg = this.messages.find((m,) => m.id === messageId);
     if (!msg?.totalVariants || msg.totalVariants <= 1) { return; }
-    const newIdx = ((msg.variantIndex ?? 0) + direction + msg.totalVariants) % msg.totalVariants;
+    const current = msg.variantIndex && msg.variantIndex >= 0 && msg.variantIndex < msg.totalVariants
+      ? msg.variantIndex
+      : 0;
+
+    const newIdx = (current + direction + msg.totalVariants) % msg.totalVariants;
     await this.selectVariantByIndex(messageId, newIdx,);
   },
 
@@ -172,7 +184,8 @@ export const chatVariants: Partial<ChatState> & ThisType<ChatState> = {
         body: jsonBody({ messageId, chatId: this.activeChat, actorId, },),
       },);
 
-      const data = await response.json();
+      const data = await safeResponseJson(response,) as any;
+      if (data === null) { throw new Error("Malformed JSON response",); }
       if (!response.ok || !data.ok) {
         this.$dispatch?.("show-toast", {
           type: "error",
@@ -207,10 +220,45 @@ export const chatVariants: Partial<ChatState> & ThisType<ChatState> = {
         body: jsonBody({ chatId: this.activeChat, attemptId, step, },),
       },);
 
-      const data = await response.json();
+      const data = await safeResponseJson(response,) as any;
+      if (data === null) { throw new Error("Malformed JSON response",); }
       if (!response.ok || !data.ok) {
         this.$dispatch?.("show-toast", { type: "error", message: data.error ?? t("toasts.failedRetry",), },);
         return;
+      }
+
+      this.isGenerating = true;
+
+      // A retry is only metadata until the normal generation route is called
+      // again. Re-enter dispatch with the resolved step, parent and actor so
+      // the click actually restarts the turn instead of just showing a spinner.
+      if (data.parentMessageId && data.actorId) {
+        const generated = await apiFetch("/api/v1/generation/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: jsonBody({
+            chatId: this.activeChat,
+            parentMessageId: data.parentMessageId,
+            actorId: data.actorId,
+            idempotencyKey: browserRandomUUIDv7(),
+            stream: false,
+            parentAttemptId: data.attemptId,
+            stepIndex: data.resumeFromStep,
+            totalSteps: data.totalSteps,
+          },),
+        },);
+
+        if (!generated.ok) {
+          this.isGenerating = false;
+          this.$dispatch?.("show-toast", {
+            type: "error",
+            message: t("toasts.failedRetry",),
+          },);
+
+          return;
+        }
+
+        await this.loadMessages?.();
       }
 
       this.$dispatch?.("show-toast", {
@@ -222,8 +270,6 @@ export const chatVariants: Partial<ChatState> & ThisType<ChatState> = {
           },)
           : t("status.regeneratingResponse",),
       },);
-
-      this.isGenerating = true;
     } catch {
       this.$dispatch?.("show-toast", { type: "error", message: t("toasts.networkErrorDuringRetry",), },);
     }

@@ -145,10 +145,10 @@ describe("travelStatusRoutes", () => {
    * @param userId
    * @param userRole
    */
-  function appWithAuth(dbArg: Kysely<DB>, userId: string | null, userRole: string | null,): Elysia {
+  function appWithAuth(dbArg: Kysely<DB>, userId: string | null, userRole: string | null,) {
     return new Elysia({ name: "test-worlds-travel-status", },)
       .derive(() => ({ userId, userRole, }))
-      .use(travelStatusRoutes({ database: dbArg, config: {} as Config, } as HandleOpts,),) as unknown as Elysia;
+      .use(travelStatusRoutes({ database: dbArg, config: {} as Config, } as HandleOpts,),);
   }
 
   test("returns the status payload for the owner", async () => {

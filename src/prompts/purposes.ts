@@ -37,6 +37,7 @@ export const PROMPT_PURPOSES = [
   "promptAnalysis", // aux classifier (prompt quality analysis)
   "chatTitle", // aux generation (chat title suggestion)
   "ragAsk", // aux generation (RAG question answering)
+  "caption", // aux generation (image alt-text captioning)
 ] as const;
 
 /** Union of the known, typed prompt purposes. */

@@ -4,11 +4,18 @@
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
+import type { Config, } from "../config/schema";
+import { NsfwSection, } from "../config/sections";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
 import { uid, } from "../utils";
 import { charactersRoutes, } from "./characters";
+
+/** NSFW fixture matching src/routes/nsfw/*.test.ts. */
+function makeConfig(): Config {
+  return { nsfw: new NsfwSection({},), } as unknown as Config;
+}
 
 /**
  * @param db
@@ -18,7 +25,7 @@ import { charactersRoutes, } from "./characters";
 function createApp(db: Kysely<DB>, userId: string, userRole = "solo",): Elysia {
   return new Elysia({ name: "test-characters", },)
     .derive(() => ({ userId, userRole, }))
-    .use(charactersRoutes({ database: db, },),) as unknown as Elysia;
+    .use(charactersRoutes({ database: db, config: makeConfig(), },),) as unknown as Elysia;
 }
 
 describe("charactersRoutes", () => {
@@ -133,7 +140,7 @@ describe("charactersRoutes", () => {
   test("POST /api/actors returns 401 without userId", async () => {
     const app = new Elysia({ name: "test-noauth", },)
       .derive(() => ({ userId: null, userRole: null, }))
-      .use(charactersRoutes({ database: db, },),) as unknown as Elysia;
+      .use(charactersRoutes({ database: db, config: makeConfig(), },),) as unknown as Elysia;
 
     const res = await app.handle(
       new Request("http://localhost/api/actors", {

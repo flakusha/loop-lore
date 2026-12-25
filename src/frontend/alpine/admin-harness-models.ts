@@ -17,6 +17,7 @@
  * message in this section instead — never an empty list that reads like
  * "nothing was discovered".
  */
+import { safeResponseJson, } from "../../utils";
 import { harnessFailure, harnessThrownMessage, JSON_HEADERS, log, } from "./admin-harness-detail";
 import { buildDiscoveredModelRows, type HarnessDiscoveredModelRow, } from "./admin-harness-rows";
 import { type HarnessDiscoveredModel, HarnessModelsResponse, } from "./admin-harness-schema";
@@ -86,7 +87,7 @@ export async function loadHarnessModels(state: HarnessModelsState, res?: Respons
       return;
     }
 
-    const body = await response.json().catch(() => null);
+    const body = await safeResponseJson(response,) ?? null;
     const data = parseOr(HarnessModelsResponse, body, { items: [] as HarnessDiscoveredModel[], }, () => {
       showToast("error", t("harness.errorShape",),);
     },);

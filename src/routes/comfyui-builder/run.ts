@@ -28,7 +28,7 @@ import {
   ErrorResponse,
   SuccessResponse,
 } from "../../validation/schemas";
-import { HttpStatus, jsonCreated, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { HttpStatus, jsonCreated, jsonError, jsonResponse, requireAuth, requireUserId, } from "../http-utils";
 
 const JobParams = Type.Object({ jobId: Type.String(), },);
 
@@ -52,8 +52,9 @@ export function builderRunRoutes(
 ) {
   return new Elysia({ name: "comfyui-builder-run", },)
     .post(`${prefix}/comfyui-builder/runs`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
+      const auth = requireAuth(ctx,);
+      if (auth instanceof Response) { return auth; }
+      const { userId, userRole, } = auth;
       const body = ctx.body as ChainRunBodyT;
       const chain = await getChain(database, body.chainId, userId,);
       if (!chain) { return notFound("Chain not found",); }
@@ -61,12 +62,11 @@ export function builderRunRoutes(
         return jsonError({ message: "Chain has no steps", status: HttpStatus.BadRequest, },);
       }
 
-      const auth = ctx as unknown as { userRole?: string | null };
       const job = startChainRun({
         ownerId: userId,
         chainId: chain.id,
         steps: chain.steps,
-        auth: { database, userId, userRole: auth.userRole ?? null, },
+        auth: { database, userId, userRole, },
         linkage: { chatId: body.chatId, messageId: body.messageId, },
         executeStep,
       },);

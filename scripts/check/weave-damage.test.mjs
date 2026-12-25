@@ -12,13 +12,14 @@ import {
   copyFileSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
-import { countConsecutiveDupes, } from "./weave-damage.mjs";
+import { advisoryDriftFiles, countConsecutiveDupes, hasDiffVsBase, } from "./weave-damage.mjs";
 
 const fifteen = '"aaaaaaaaaaaaa"'; // 15 chars — must NOT register
 const sixteen = '"aaaaaaaaaaaaaa"'; // 16 chars — must register
@@ -115,6 +116,10 @@ function withRepo(fn,) {
       join(import.meta.dir, "weave-damage.mjs",),
       join(dir, "scripts", "check", "weave-damage.mjs",),
     );
+    copyFileSync(
+      join(import.meta.dir, "weave-damage-dprint.mjs",),
+      join(dir, "scripts", "check", "weave-damage-dprint.mjs",),
+    );
     mkdirSync(join(dir, "src",), { recursive: true, },);
     symlinkSync(join(repoRoot, "src", "cli",), join(dir, "src", "cli",), "dir",);
     symlinkSync(join(repoRoot, "node_modules",), join(dir, "node_modules",), "dir",);
@@ -145,8 +150,8 @@ function withRepo(fn,) {
   }
 }
 
-function runGate(dir, { args = [], weaveBase = "HEAD", } = {},) {
-  const env = { ...isolatedGitEnv(), };
+function runGate(dir, { args = [], weaveBase = "HEAD", env: extraEnv = {}, } = {},) {
+  const env = { ...isolatedGitEnv(), ...extraEnv, };
   if (weaveBase !== null) { env.WEAVE_BASE = weaveBase; }
   else { delete env.WEAVE_BASE; }
   const proc = Bun.spawnSync(["bun", "run", join(dir, "scripts", "check", "weave-damage.mjs",), ...args,], {
@@ -155,7 +160,11 @@ function runGate(dir, { args = [], weaveBase = "HEAD", } = {},) {
     stderr: "pipe",
     env,
   },);
-  return { code: proc.exitCode, out: new TextDecoder().decode(proc.stdout,), };
+  return {
+    code: proc.exitCode,
+    out: new TextDecoder().decode(proc.stdout,),
+    err: new TextDecoder().decode(proc.stderr,),
+  };
 }
 
 test("growth in a tracked file is reported and fails the gate", () => {
@@ -225,5 +234,105 @@ test("an undeclared flag is a parse error, not a base ref named --nope", () => {
     );
     expect(proc.exitCode,).toBe(1,);
     expect(new TextDecoder().decode(proc.stderr,),).toContain("--nope",);
+  },);
+});
+
+// cwd-injected so git runs against the FIXTURE repo, not the importing
+// worktree (the earlier version without `dir` diffed the real repo's
+// non-existent tracked.ts and passed regardless of the fixture — a tautology).
+test("hasDiffVsBase is false for content identical to the base", () => {
+  withRepo((dir,) => {
+    expect(hasDiffVsBase("HEAD", "tracked.ts", dir,),).toBe(false,);
+  },);
+});
+
+test("hasDiffVsBase is true once the fixture diverges from its base", () => {
+  withRepo((dir,) => {
+    writeFileSync(join(dir, "tracked.ts",), "const base = 2;\n",);
+    expect(hasDiffVsBase("HEAD", "tracked.ts", dir,),).toBe(true,);
+  },);
+});
+
+// Advisory half of the rule, unit-tested against the FIXTURE repo (cwd
+// injected): a dprint-flagged file whose content matches the base lands in
+// the advisory set; a genuinely changed file does not.
+test("advisoryDriftFiles splits drifting files by diff-vs-base", () => {
+  withRepo((dir,) => {
+    writeFileSync(join(dir, "changed.ts",), "const other = 2;\n",);
+    spawnGit(dir, ["add", "changed.ts",],);
+    const scanned = ["tracked.ts", "changed.ts",];
+    const driftFiles = new Set(scanned,);
+    const advisory = advisoryDriftFiles("HEAD", scanned, driftFiles, dir,);
+    expect(advisory,).toEqual(["tracked.ts",],);
+    expect(advisoryDriftFiles("HEAD", scanned, new Set(), dir,),).toEqual([],);
+  },);
+});
+
+// End-to-end advisory: the file equals the weave base (content restored
+// after HEAD moved on) so the status-based scan list includes it, the stub
+// marks it, and the damage rule downgrades it to a naming advisory line.
+// The stub must also announce itself on stderr and on the summary line.
+test("stub drift on a base-identical file is advisory and the stub is loud", () => {
+  withRepo((dir,) => {
+    const baseSha = spawnGit(dir, ["rev-parse", "HEAD",],).stdout.toString().trim();
+    writeFileSync(join(dir, "tracked.ts",), "const base = 2;\n",);
+    spawnGit(dir, [
+      "-c",
+      `include.path=${hostConfigPath()}`,
+      "-c",
+      "core.hooksPath=/dev/null",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "-q",
+      "-am",
+      "head moves on",
+    ],);
+    writeFileSync(join(dir, "tracked.ts",), "const base = 1;\n",); // back to base
+    const { code, out, err, } = runGate(dir, {
+      weaveBase: baseSha,
+      env: { WEAVE_DPRINT_STUB: "drift", },
+    },);
+    expect(code,).toBe(0,);
+    expect(out,).toContain("drift (pre-existing)",);
+    expect(out,).toContain("tracked.ts",);
+    expect(out,).toContain("dprint STUBBED",);
+    expect(err,).toContain("WEAVE_DPRINT_STUB=drift active",);
+  },);
+});
+
+test("drift on a changed file is weave damage", () => {
+  withRepo((dir,) => {
+    writeFileSync(join(dir, "tracked.ts",), "const base = 2;\n",); // real diff
+    const { code, out, } = runGate(dir, { env: { WEAVE_DPRINT_STUB: "drift", }, },);
+    expect(code,).toBe(1,);
+    expect(out,).toContain("formatting drift",);
+  },);
+});
+
+test("a changed file without dupe growth stays clean (diff-vs-base rule)", () => {
+  withRepo((dir,) => {
+    writeFileSync(join(dir, "tracked.ts",), "const base = 2;\n",);
+    const { code, out, } = runGate(dir,);
+    expect(code,).toBe(0,);
+    expect(out,).toContain("clean",);
+  },);
+});
+
+// The 2026-11-29 false positive: the gate failed on pre-existing dprint
+// drift in a file whose content matched the base (repo bookkeeping that
+// predates the weave). The damage rule now requires a NON-EMPTY diff vs the
+// base; a file with no diff never enters the scoring loop, and its drift —
+// if dprint ever sees it — is only an advisory `drift (pre-existing)` line.
+// Exercised end-to-end here: an untouched file (rewrite of identical bytes)
+// is not listed by `git diff --name-only`, so the gate exits 0 clean.
+test("an unchanged file is advisory-only and the gate stays clean", () => {
+  withRepo((dir,) => {
+    const file = join(dir, "tracked.ts",);
+    writeFileSync(file, readFileSync(file, "utf8",),); // identical bytes
+    const { code, out, } = runGate(dir,);
+    expect(code,).toBe(0,);
+    expect(out,).toContain("clean",);
+    expect(out,).not.toContain("tracked.ts: ",);
   },);
 });

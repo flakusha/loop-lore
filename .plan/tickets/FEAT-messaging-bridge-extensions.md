@@ -33,6 +33,8 @@ Extract a **generic bridge registry** from the `ProtocolAdapter` abstraction in 
 - Signal adapter scaffolded behind a feature flag using `signald`; documented as deferred/experimental.
 - All bridges implement the same `ProtocolAdapter` contract (verified by shared contract tests).
 - Bridges are scoped by capability so a compromised bridge cannot escalate beyond granted channels (security consideration in the epic).
+- [ ] A foreign IM identity maps to a verified binding before any chat read or write — no message route resolves a chat from an unbound external id.
+- [ ] Cross-link `TASK-inbound-webhook-ingestion-surface-hmac-verified-default-deny.md` (inbound HMAC, default-deny); do not refile that ticket.
 
 ## Implementation Notes
 
@@ -47,3 +49,4 @@ Extract a **generic bridge registry** from the `ProtocolAdapter` abstraction in 
 - `epic-federation-swarm-sync.md` (this epic)
 - `TASK-matrix-integration.md`, `TASK-xmpp-integration.md`, `TASK-email-integration.md` (sibling adapters)
 - NSFW / moderation service (existing)
+- `TASK-inbound-webhook-ingestion-surface-hmac-verified-default-deny.md` (inbound HMAC verified / default-deny surface)

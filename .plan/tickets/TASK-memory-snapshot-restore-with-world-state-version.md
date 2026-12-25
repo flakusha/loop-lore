@@ -23,3 +23,4 @@ Source: docs/research/memory-isolation-and-world-timeline.md §3. Parent: IDEA-m
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+- [ ] Add a per-branch version key (branch-scoped snapshot key) alongside `world_version` so branched sessions restore the correct memory snapshot, reusing the `branch_id` on `game_states` scoped in `FEAT-message-swipe-replay-branch.md` — loop-lore-native from described behavior only; no vendored/copied upstream code/manifest/schema/spec; comparator ≤1 line, pattern reference only; no AGPL/GPL source.

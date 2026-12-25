@@ -3,9 +3,18 @@
 
 // src/config/load/safety.ts — Database safety guards
 
-import { getLogger, } from "@/logger";
+import { DbType, } from "../../../../../src/db/enums";
+import { getLogger, } from "../../logger";
+import { isDevRunMode, } from "../run-mode";
 import type { Config, } from "../schema";
-import { isNetworkFilesystem, } from "./fs";
+import { DB_PATH_ENV_VAR, } from "../state-dir";
+import {
+  databaseLocation,
+  networkFilesystemWarning,
+  sharedDatabasePathWarning,
+  warnDatabaseSafety,
+  warnUnsupportedDbType,
+} from "./db-warnings";
 
 /**
  * Maximum tolerated skew (seconds) between the session-row idle timeout
@@ -55,7 +64,7 @@ export function sessionJwtDivergenceWarning(
 
 /**
  * Validate database safety constraints.
- * Rejects SQLite for multi-instance deployments and warns on network filesystems.
+ * Warns on an unsupported db.type and rejects unsafe SQLite multi-instance deployments.
  * @param config
  * @throws {Error} When SQLite is used in an unsafe multi-instance configuration
  * @returns {void}
@@ -64,33 +73,48 @@ export function validateDatabaseSafety(config: Config,): void {
   const { db, } = config;
   const instanceCount = Number(process.env.INSTANCE_COUNT ?? "1",);
   const unsafeMultiInstance = process.env.UNSAFE_SQLITE_MULTIINSTANCE === "true";
+  const pinnedPath = process.env[DB_PATH_ENV_VAR]?.trim();
+
+  // ── Guard 0: an unsupported db.type is ignored, not honoured ──
+  // The runtime is always SQLite, so the operator's setting changes nothing.
+  // Warn loudly — loadConfig fires this before validation — and keep booting.
+  warnUnsupportedDbType(db?.type,);
 
   // ── Guard 1: Reject SQLite + multi-instance ──
-  if (db.type === "sqlite" && instanceCount > 1) {
+  if (db.type === DbType.Sqlite && instanceCount > 1) {
     throw new Error(
       `DATABASE SAFETY: SQLite backend is not safe with ${instanceCount} instances. ` +
         "SQLite uses file-level locking that corrupts data when multiple processes " +
         "write concurrently over a network filesystem. " +
-        'Fix: Switch to Postgres (db.type = "postgres") or set INSTANCE_COUNT=1.',
+        "Fix: run one instance per database file (each instance gets its own state dir) " +
+        "or set INSTANCE_COUNT=1.",
     );
   }
 
-  if (unsafeMultiInstance && db.type === "sqlite") {
+  if (unsafeMultiInstance && db.type === DbType.Sqlite) {
     throw new Error(
       "DATABASE SAFETY: UNSAFE_SQLITE_MULTIINSTANCE=true is set but SQLite is configured. " +
         "This environment variable is a safety override that should only be used " +
-        "during controlled migrations. Remove it or switch to Postgres.",
+        "during controlled migrations. Remove it or run one instance per database file.",
     );
   }
 
-  // ── Guard 2: Warn on network filesystem ──
-  if (db.type === "sqlite" && db.sqliteFilename && isNetworkFilesystem(db.sqliteFilename,)) {
-    getLogger().child({ module: "config-safety", },).warn(
-      `SQLite WAL path "${db.sqliteFilename}" appears to be on a network filesystem. ` +
-        "SQLite over NFS/EFS is unreliable and may cause data corruption. " +
-        "Mitigations: (1) move DB to local storage, (2) switch to Postgres, " +
-        "(3) set UNSAFE_SQLITE_MULTIINSTANCE=true to suppress.",
-    );
+  // ── Guard 2: the resolved database path ──
+  // Active by default — neither INSTANCE_COUNT nor LOOP_LORE_INSTANCE has to be
+  // set. A pinned path is shared by every instance that uses it; the default
+  // per-instance state dir is not.
+  const shared = sharedDatabasePathWarning(pinnedPath,);
+  if (shared !== null) {
+    warnDatabaseSafety("shared-database-path", shared, { databasePath: pinnedPath, },);
+  }
+
+  // ── Guard 3: Warn on network filesystem ──
+  // The config-file `db.sqliteFilename` knob is IGNORED at runtime, so the
+  // check follows the path the runtime actually opens.
+  const location = databaseLocation(process.env,);
+  const network = networkFilesystemWarning(location,);
+  if (network !== null) {
+    warnDatabaseSafety("network-filesystem", network, { databasePath: location, },);
   }
 }
 
@@ -99,6 +123,16 @@ export function validateDatabaseSafety(config: Config,): void {
  * tokens are trivially forgeable via brute-force / known-weak-key lists.
  */
 export const MIN_JWT_SECRET_LENGTH = 32;
+
+/** Provenance inputs for the solo run-mode policy in {@link validateAuthSafety}. */
+export interface AuthSafetyOptions {
+  /**
+   * True when `AUTH_REQUIRED` was explicitly provided by an operator env source
+   * (process env, per-instance env file, or a flat env-file key). Defaults to
+   * checking the process environment.
+   */
+  authModeEnvExplicit?: boolean;
+}
 
 /**
  * True when `host` binds only the loopback interface: `localhost`,
@@ -120,6 +154,26 @@ export function isLoopbackHost(host: string,): boolean {
 }
 
 /**
+ * Why solo/demo auth is disallowed for this process, or null when it is
+ * allowed. Solo is allowed only in `bun dev` run mode with the auth environment
+ * explicitly unset (`AUTH_REQUIRED` absent from every operator env source).
+ * @param options - auth-mode provenance from the config loader
+ * @returns the actionable refusal message, or null when solo is allowed
+ */
+export function soloModeDisallowedReason(options: AuthSafetyOptions = {},): string | null {
+  const devMode = isDevRunMode();
+  const authModeEnvExplicit = options.authModeEnvExplicit ?? process.env.AUTH_REQUIRED !== undefined;
+  if (devMode && !authModeEnvExplicit) { return null; }
+  return "AUTH POLICY: solo/demo mode (auth.required = false) is allowed only in " +
+    "`bun dev` run mode with AUTH_REQUIRED unset " +
+    `(run mode: ${devMode ? "dev" : "not dev"}, ` +
+    `AUTH_REQUIRED: ${authModeEnvExplicit ? "set" : "unset"}). ` +
+    "Fix: run the server with `bun dev` for solo mode, or set AUTH_REQUIRED=true " +
+    "and configure AUTH_JWT_SECRET plus AUTH_ADMIN_USERNAME/AUTH_ADMIN_PASSWORD " +
+    "for the first admin account.";
+}
+
+/**
  * Validate auth safety constraints.
  *
  * When `auth.required = true` (multi-user mode), JWTs are signed with
@@ -135,11 +189,15 @@ export function isLoopbackHost(host: string,): boolean {
  *
  * Solo mode (`auth.required = false`, the default) skips the secret-length
  * check entirely — solo users are auto-authenticated and never see JWTs.
+ * Solo is allowed only in `bun dev` run mode with `AUTH_REQUIRED` unset; see
+ * {@link soloModeDisallowedReason}.
  * @param config
- * @throws {Error} When auth is required but the JWT secret is missing or weak
+ * @param options - auth-mode provenance for the solo run-mode policy
+ * @throws {Error} When solo is disallowed for this run mode, or auth is required
+ * but the JWT secret is missing or weak
  * @returns {void}
  */
-export function validateAuthSafety(config: Config,): void {
+export function validateAuthSafety(config: Config, options: AuthSafetyOptions = {},): void {
   const { auth, } = config;
 
   // ── Coherence warning: session row TTL vs JWT lifetime ──
@@ -151,15 +209,24 @@ export function validateAuthSafety(config: Config,): void {
   }
 
   if (!auth.required) {
+    // Solo/demo mode is a dev-only convenience: it auto-authenticates every
+    // request as the solo super-user. Every other run mode must require
+    // registration + admin setup, and an explicitly set AUTH_REQUIRED (even
+    // "false") is an operator auth-mode override, so it disables solo too.
+    const soloDisallowed = soloModeDisallowedReason(options,);
+    if (soloDisallowed !== null) {
+      throw new Error(soloDisallowed,);
+    }
+
     // Solo mode auto-authenticates every request as the solo super-user
     // (authenticate.ts solo fallback), so a non-loopback bind exposes
     // admin-equivalent access to the entire network. Fail boot unless the
     // operator explicitly opted in (same escape-hatch convention as
     // UNSAFE_SQLITE_MULTIINSTANCE)
     // (BUG-harden-auth-refuse-or-loudly-gate-non-loopback-bind-while-au).
-    // An empty host means "unset" — skip it; only explicit binds gate.
+    // An empty host is NOT "unset": Bun.serve({ hostname: "" }) binds every
+    // interface, so it must gate exactly like "0.0.0.0".
     if (
-      config.server.host !== "" &&
       !isLoopbackHost(config.server.host,) &&
       process.env.UNSAFE_SOLO_REMOTE_BIND !== "true"
     ) {

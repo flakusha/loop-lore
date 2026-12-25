@@ -71,10 +71,86 @@ describe("getMediaStyle", () => {
   });
 });
 
+describe("getMediaStyle — detailLevel sizing", () => {
+  const original = (chatUtilsGallery as any).detailLevel;
+  afterEach(() => {
+    (chatUtilsGallery as any).detailLevel = original;
+  },);
+
+  test("caps single wide image at 240px in Basic mode", () => {
+    (chatUtilsGallery as any).detailLevel = "Basic";
+    const style = (chatUtilsGallery as any).getMediaStyle(
+      { type: "image", width: 1600, height: 400, },
+      1,
+    );
+
+    expect(style.width,).toBe("100%",);
+    expect(style.maxHeight,).toBe("240px",);
+  });
+
+  test("narrows right-floated tall image to 30% in Basic mode", () => {
+    (chatUtilsGallery as any).detailLevel = "Basic";
+    const style = (chatUtilsGallery as any).getMediaStyle(
+      { type: "image", width: 200, height: 800, },
+      1,
+    );
+
+    expect(style.width,).toBe("30%",);
+    expect(style.float,).toBe("right",);
+  });
+
+  test("narrows left-floated default-ratio image to 35% in Basic mode", () => {
+    (chatUtilsGallery as any).detailLevel = "Basic";
+    const style = (chatUtilsGallery as any).getMediaStyle(
+      { type: "image", width: 800, height: 600, },
+      1,
+    );
+
+    expect(style.width,).toBe("35%",);
+    expect(style.float,).toBe("left",);
+  });
+
+  test("keeps grid sizing unchanged in Basic mode", () => {
+    (chatUtilsGallery as any).detailLevel = "Basic";
+    const style = (chatUtilsGallery as any).getMediaStyle(
+      { type: "image", width: 800, height: 600, },
+      2,
+    );
+
+    expect(style.width,).toBe("calc(50% - 6px)",);
+    expect(style.aspectRatio,).toBe("1",);
+  });
+
+  test("keeps default sizing in Detailed mode", () => {
+    (chatUtilsGallery as any).detailLevel = "Detailed";
+    const style = (chatUtilsGallery as any).getMediaStyle(
+      { type: "image", width: 1600, height: 400, },
+      1,
+    );
+
+    expect(style.maxHeight,).toBe("400px",);
+  });
+
+  test("keeps default sizing when detailLevel is unset", () => {
+    (chatUtilsGallery as any).detailLevel = undefined;
+    const style = (chatUtilsGallery as any).getMediaStyle(
+      { type: "image", width: 200, height: 800, },
+      1,
+    );
+
+    expect(style.width,).toBe("40%",);
+  });
+});
+
 describe("openAssetPreview", () => {
   /** */
   function makeCtx() {
-    return { previewMediaAsset: null as any, };
+    return {
+      previewMediaAsset: null as any,
+      _previewImages: [{ id: "b1", },] as any,
+      _previewImageIndex: 2,
+      _previewMessageId: "msg-1" as string | null,
+    };
   }
 
   test("populates preview state with URL and caption from filename", () => {
@@ -105,6 +181,14 @@ describe("openAssetPreview", () => {
     const c = makeCtx();
     (chatUtilsGallery as any).openAssetPreview.call(c, { id: "", },);
     expect(c.previewMediaAsset,).toBeNull();
+  });
+
+  test("resets stale bubble-variant state so modal stepping cannot navigate it", () => {
+    const c = makeCtx();
+    (chatUtilsGallery as any).openAssetPreview.call(c, { id: "asset-9", filename: "x.png", },);
+    expect(c._previewImages,).toBeNull();
+    expect(c._previewImageIndex,).toBe(0,);
+    expect(c._previewMessageId,).toBeNull();
   });
 });
 
@@ -356,11 +440,21 @@ describe("loadGalleryAssets / loadMoreGalleryAssets / deletePreviewAsset", () =>
   });
 
   test("delete closes the preview and refreshes the sidebar", async () => {
-    const ctx: any = { ...makeGalleryCtx(), previewMediaAsset: { id: "a", }, };
+    const ctx: any = {
+      ...makeGalleryCtx(),
+      previewMediaAsset: { id: "a", },
+      _previewImages: [{ id: "b1", },],
+      _previewImageIndex: 3,
+      _previewMessageId: "msg-9",
+    };
+
     (globalThis as any).deleteAssetPreview = async () => true;
     (globalThis as any).apiFetch = async () => Response.json({ data: [], pagination: { total: 0, }, },);
     await (chatUtilsGallery as any).deletePreviewAsset.call(ctx,);
     expect(ctx.previewMediaAsset,).toBeNull();
+    expect(ctx._previewImages,).toBeNull();
+    expect(ctx._previewImageIndex,).toBe(0,);
+    expect(ctx._previewMessageId,).toBeNull();
     expect(ctx.galleryAssets,).toEqual([],);
   });
 
@@ -403,7 +497,7 @@ describe("openMediaPreview", () => {
     expect(opened,).toEqual([["https://x/y.png", "_blank", "noopener,noreferrer",],],);
   });
 
-  test("does nothing for non-image assets", () => {
+  test("leaves audio and video previews unsupported without opening a window", () => {
     const opened: unknown[][] = [];
     (globalThis as any).window = {
       open: (...args: unknown[]) => {
@@ -412,6 +506,7 @@ describe("openMediaPreview", () => {
     };
 
     (chatUtilsGallery as any).openMediaPreview({ type: "video", url: "https://x/v.mp4", },);
+    (chatUtilsGallery as any).openMediaPreview({ type: "audio", url: "https://x/a.mp3", },);
     expect(opened,).toEqual([],);
   });
 });
@@ -946,12 +1041,97 @@ describe("gallery batch actions", () => {
     expect(ctx.reloads,).toBe(0,);
     expect(ctx.selectedAssetIds,).toEqual(["a1", "a2",],);
   });
+
+  test("bulk tag add posts one user-scoped tag per selected asset and reloads", async () => {
+    const { ctx, toasts, } = makeBatchCtx();
+    ctx.galleryBulkTag = "  project-x  ";
+    ctx.galleryBulkTagBusy = false;
+    const posts: { url: string; method?: string; body?: string }[] = [];
+    (globalThis as any).apiFetch = async (url: string, opts?: RequestInit,) => {
+      posts.push({ url, method: opts?.method, body: opts?.body as string | undefined, },);
+      return Response.json({ ok: true, },);
+    };
+
+    await (chatUtilsGallery as any).applyGalleryBulkTag.call(ctx, "add",);
+    expect(posts.map((p,) => p.url),).toEqual(["/api/v1/assets/a1/tags", "/api/v1/assets/a2/tags",],);
+    expect(posts.every((p,) => p.method === "POST"),).toBe(true,);
+    expect(posts[0]?.body ?? "",).toContain("project-x",);
+    expect(posts[0]?.body ?? "",).toContain('"scope":"user"',);
+    expect(ctx.reloads,).toBe(1,);
+    expect(ctx.selectedAssetIds,).toEqual(["a1", "a2",],);
+    expect(toasts[0]?.type,).toBe("success",);
+  });
+
+  test("bulk tag remove uses DELETE and reports a partial failure", async () => {
+    const { ctx, toasts, } = makeBatchCtx();
+    ctx.galleryBulkTag = "old";
+    ctx.galleryBulkTagBusy = false;
+    const methods: (string | undefined)[] = [];
+    let call = 0;
+    (globalThis as any).apiFetch = async (_url: string, opts?: RequestInit,) => {
+      methods.push(opts?.method,);
+      call += 1;
+      return call === 1 ? Response.json({ ok: true, },) : Response.json({ error: "no", }, { status: 404, },);
+    };
+
+    await (chatUtilsGallery as any).applyGalleryBulkTag.call(ctx, "remove",);
+    expect(methods,).toEqual(["DELETE", "DELETE",],);
+    expect(toasts[0]?.type,).toBe("error",);
+    expect(ctx.reloads,).toBe(1,);
+  });
+
+  test("bulk tag refuses more than the selection cap without any request", async () => {
+    const { ctx, toasts, } = makeBatchCtx();
+    ctx.galleryBulkTag = "x";
+    ctx.galleryBulkTagBusy = false;
+    ctx.selectedAssetIds = Array.from({ length: 21, }, (_v, i,) => `asset-${i}`,);
+    let calls = 0;
+    (globalThis as any).apiFetch = async () => {
+      calls += 1;
+      return Response.json({},);
+    };
+
+    await (chatUtilsGallery as any).applyGalleryBulkTag.call(ctx, "add",);
+    expect(calls,).toBe(0,);
+    expect(ctx.reloads,).toBe(0,);
+    expect(toasts[0]?.type,).toBe("error",);
+  });
+
+  test("bulk tag no-ops on an empty tag", async () => {
+    const { ctx, toasts, } = makeBatchCtx();
+    ctx.galleryBulkTag = "   ";
+    ctx.galleryBulkTagBusy = false;
+    let calls = 0;
+    (globalThis as any).apiFetch = async () => {
+      calls += 1;
+      return Response.json({},);
+    };
+
+    await (chatUtilsGallery as any).applyGalleryBulkTag.call(ctx, "add",);
+    expect(calls,).toBe(0,);
+    expect(toasts,).toEqual([],);
+  });
+
+  test("bulk tag ignores a second click while busy", async () => {
+    const { ctx, } = makeBatchCtx();
+    ctx.galleryBulkTag = "x";
+    ctx.galleryBulkTagBusy = true;
+    let calls = 0;
+    (globalThis as any).apiFetch = async () => {
+      calls += 1;
+      return Response.json({},);
+    };
+
+    await (chatUtilsGallery as any).applyGalleryBulkTag.call(ctx, "add",);
+    expect(calls,).toBe(0,);
+    expect(ctx.reloads,).toBe(0,);
+  });
 });
 
 describe("gallery batch module wiring", () => {
   test("batch methods are merged into chatUtilsGallery by reference", () => {
     for (const [key, value,] of Object.entries(chatUtilsGalleryBatch,)) {
-      expect((chatUtilsGallery as Record<string, unknown>)[key],).toBe(value,);
+      expect((chatUtilsGallery as unknown as Record<string, unknown>)[key],).toBe(value,);
     }
   });
 });

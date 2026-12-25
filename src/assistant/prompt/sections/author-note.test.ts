@@ -28,14 +28,14 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../../db/schema";
 import type { GenerationMessage, } from "../../../generation/gen-types-options";
 import type { AssembleActor, AssembleChat, AssembleContext, } from "../types";
-import { authorNoteSection, } from "./author-note";
+import { authorNoteSection, effectiveAuthorNote, } from "./author-note";
 import { postHistorySection, } from "./post-history";
 
 const DUMMY_DB = {} as unknown as Kysely<DB>;
 
 const NOTE = "Speak like a Victorian detective; never break the fourth wall.";
 
-function ctxWith(note: string | null,): AssembleContext {
+function ctxWith(note: string | null, chatNote: string | null = null,): AssembleContext {
   const actor: AssembleActor = {
     id: "actor-1",
     display_name: "Alice",
@@ -53,6 +53,7 @@ function ctxWith(note: string | null,): AssembleContext {
     mode: "story",
     world_id: null,
     current_location_id: null,
+    author_note: chatNote,
   };
 
   return {
@@ -134,5 +135,35 @@ describe("dual-injection contract (the two sections are intentionally redundant)
     expect(p[0]!.content,).toContain("<post_history>",);
     expect(a[0]!.content,).not.toContain("<post_history>",);
     expect(p[0]!.content,).not.toContain("<author_note>",);
+  });
+});
+
+describe("author-note precedence (chat override > actor > skipped)", () => {
+  const CHAT_NOTE = "Chat-level note: keep answers short.";
+
+  test("chat override beats the actor's post-history instructions", async () => {
+    const ctx = ctxWith(NOTE, CHAT_NOTE,);
+    expect(authorNoteSection.enabled(ctx,),).toBe(true,);
+    const msgs = await messages(authorNoteSection, ctx,);
+    expect(msgs[0]!.content,).toContain(CHAT_NOTE,);
+    expect(msgs[0]!.content,).not.toContain(NOTE,);
+  });
+
+  test("blank chat note falls back to the actor default", async () => {
+    const ctx = ctxWith(NOTE, "   ",);
+    const msgs = await messages(authorNoteSection, ctx,);
+    expect(msgs[0]!.content,).toContain(NOTE,);
+  });
+
+  test("skipped when both the chat and actor notes are empty", () => {
+    expect(authorNoteSection.enabled(ctxWith(null,),),).toBe(false,);
+    expect(authorNoteSection.enabled(ctxWith(null, "  ",),),).toBe(false,);
+    expect(authorNoteSection.enabled(ctxWith("", "",),),).toBe(false,);
+  });
+
+  test("effectiveAuthorNote resolves override, fallback and none", () => {
+    expect(effectiveAuthorNote(ctxWith(NOTE, CHAT_NOTE,),),).toBe(CHAT_NOTE,);
+    expect(effectiveAuthorNote(ctxWith(NOTE, "  ",),),).toBe(NOTE,);
+    expect(effectiveAuthorNote(ctxWith(null, null,),),).toBeNull();
   });
 });

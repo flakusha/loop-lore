@@ -11,11 +11,18 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
-import { PlanItemKind, PlanItemState, PlanLinkRelation, } from "../db/enums-story/plans";
+import { PlanItemKind, PlanItemState, PlanLinkRelation, RecurrenceUnit, } from "../db/enums-story/plans";
 import type { DB, } from "../db/schema";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { insertChats, insertPlanItems, insertUsers, } from "../test-utils/insert-helpers";
-import { createPlanningService, } from "./service";
+import {
+  insertActors,
+  insertChats,
+  insertPlanItems,
+  insertQuests,
+  insertUsers,
+  insertWorlds,
+} from "../test-utils/insert-helpers";
+import { addRecurrence, createPlanningService, } from "./service";
 
 describe("createPlanningService", () => {
   let db: Kysely<DB>;
@@ -167,15 +174,17 @@ describe("createPlanningService", () => {
     expect(await service.listLinks(a.id,),).toHaveLength(1,);
   });
 
-  // `onConflict doNothing` + `executeTakeFirstOrThrow` means a duplicate edge
-  // returns NO row, so the call throws rather than resolving idempotently.
-  // Pinned so the route layer's error mapping is written against real
-  // behaviour instead of an assumed upsert.
-  test("addLink throws on a duplicate edge instead of duplicating it", async () => {
+  // Duplicate edges are idempotent: `onConflict doNothing` plus the
+  // existing-row fallback resolve to the stored link (route answers 201,
+  // not 500).
+  test("addLink resolves a duplicate edge to the existing link", async () => {
     const a = await service.create({ owner_id: ownerId, title: "a", },);
     const b = await service.create({ owner_id: ownerId, title: "b", },);
     await service.addLink(a.id, b.id, PlanLinkRelation.Blocks,);
-    expect(service.addLink(a.id, b.id, PlanLinkRelation.Blocks,),).rejects.toThrow();
+    const dup = await service.addLink(a.id, b.id, PlanLinkRelation.Blocks,);
+    expect(dup.from_id,).toBe(a.id,);
+    expect(dup.to_id,).toBe(b.id,);
+    expect(dup.relation,).toBe(PlanLinkRelation.Blocks,);
     // no duplicate row landed
     expect(await service.listLinks(a.id,),).toHaveLength(1,);
     // a different relation between the same pair IS a distinct edge
@@ -197,5 +206,126 @@ describe("createPlanningService", () => {
     await service.addLink(a.id, b.id, PlanLinkRelation.References,);
     await service.delete(a.id,);
     expect(await service.listLinks(a.id,),).toHaveLength(0,);
+  });
+
+  // ── scheduling ───────────────────────────────────────────
+
+  test("create and update carry due date, priority and recurrence", async () => {
+    const due = "2026-06-01T12:00:00.000Z";
+    const item = await service.create({
+      owner_id: ownerId,
+      title: "Scheduled",
+      due_at: due,
+      priority: 2,
+      recurrence_unit: RecurrenceUnit.Week,
+      recurrence_interval: 2,
+    },);
+
+    expect(item.due_at,).toBe(due,);
+    expect(item.priority,).toBe(2,);
+    expect(item.recurrence_unit,).toBe(RecurrenceUnit.Week,);
+    expect(item.recurrence_interval,).toBe(2,);
+
+    const cleared = await service.update(item.id, {
+      recurrence_unit: null,
+      recurrence_interval: null,
+    },);
+
+    expect(cleared?.recurrence_unit,).toBeNull();
+    expect(cleared?.recurrence_interval,).toBeNull();
+    expect(cleared?.due_at,).toBe(due,);
+  });
+
+  test("advancing a recurring card to done spawns exactly one catch-up todo at the tail", async () => {
+    await service.create({ owner_id: ownerId, title: "Tail", position: 5, },);
+    const item = await service.create({
+      owner_id: ownerId,
+      title: "Daily",
+      due_at: "2020-01-01T00:00:00.000Z",
+      recurrence_unit: RecurrenceUnit.Day,
+      recurrence_interval: 1,
+    },);
+
+    const now = Date.now();
+
+    const done = await service.advance(item.id, PlanItemState.Done,);
+    expect(done?.state,).toBe(PlanItemState.Done,);
+
+    const spawned = (await service.list(ownerId,)).filter((row,) => row.id !== item.id && row.title === "Daily");
+    // Hundreds of occurrences were missed since 2020; exactly ONE catches up.
+    expect(spawned,).toHaveLength(1,);
+    expect(spawned[0]!.state,).toBe(PlanItemState.Todo,);
+    expect(spawned[0]!.due_at,).not.toBeNull();
+    expect(Date.parse(spawned[0]!.due_at!,),).toBeGreaterThan(now,);
+    expect(spawned[0]!.position,).toBe(6,);
+  });
+
+  test("a one-shot card spawns nothing when done", async () => {
+    const item = await service.create({ owner_id: ownerId, title: "One shot", },);
+    await service.advance(item.id, PlanItemState.Done,);
+
+    expect(await service.list(ownerId,),).toHaveLength(1,);
+  });
+
+  test("month recurrence clamps to the target month's last day", () => {
+    expect(addRecurrence("2028-01-31T09:00:00.000Z", RecurrenceUnit.Month, 1,),).toBe(
+      "2028-02-29T09:00:00.000Z",
+    );
+  });
+
+  test("recurrence validation rejects half-set pairs, bad intervals and invalid dates", async () => {
+    await expect(
+      service.create({ owner_id: ownerId, title: "half", recurrence_unit: RecurrenceUnit.Day, },),
+    ).rejects.toThrow("set together",);
+
+    await expect(
+      service.create({
+        owner_id: ownerId,
+        title: "zero",
+        due_at: "2026-01-01T00:00:00.000Z",
+        recurrence_unit: RecurrenceUnit.Day,
+        recurrence_interval: 0,
+      },),
+    ).rejects.toThrow("positive integer",);
+
+    await expect(
+      service.create({ owner_id: ownerId, title: "bad date", due_at: "not-a-date", },),
+    ).rejects.toThrow("ISO date",);
+  });
+
+  test("update cannot clear due_at while a recurrence is set", async () => {
+    const item = await service.create({
+      owner_id: ownerId,
+      title: "Recurring",
+      due_at: "2026-01-01T00:00:00.000Z",
+      recurrence_unit: RecurrenceUnit.Day,
+      recurrence_interval: 1,
+    },);
+
+    await expect(service.update(item.id, { due_at: null, },),).rejects.toThrow("requires due_at",);
+  });
+
+  test("quest link sets, clears, and nulls when the quest is deleted", async () => {
+    const worldId = await insertWorlds(db, ownerId, "Quest World",);
+    const actorId = await insertActors(db, "Quest Giver",);
+    const questId = await insertQuests(db, worldId, actorId, "Find the relic", "side" as never, 1,);
+
+    try {
+      const item = await service.create({ owner_id: ownerId, title: "Quest card", quest_id: questId, },);
+      expect(item.quest_id,).toBe(questId,);
+
+      const cleared = await service.update(item.id, { quest_id: null, },);
+      expect(cleared?.quest_id,).toBeNull();
+
+      await service.update(item.id, { quest_id: questId, },);
+      await db.deleteFrom("quests",).where("id", "=", questId,).execute();
+      // ON DELETE SET NULL keeps the card, drops the dangling link.
+      expect((await service.get(item.id,))?.quest_id,).toBeNull();
+    } finally {
+      await db.deleteFrom("plan_items",).execute();
+      await db.deleteFrom("quests",).execute();
+      await db.deleteFrom("actors",).execute();
+      await db.deleteFrom("worlds",).execute();
+    }
   });
 });

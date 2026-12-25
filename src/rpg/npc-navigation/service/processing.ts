@@ -9,8 +9,9 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../../db";
 import { toDate, } from "../../../utils/date";
+import { getRpgLog, } from "../../shared/rpg-service-utils";
 import { getLocationConnections, } from "./pathfinding";
-import { parseSchedule, updateMovementState, } from "./state";
+import { parseSchedule, updateMovementState, updateMovementStateIfAt, } from "./state";
 import type { MovementResult, } from "./types";
 import { MovementPattern, } from "./types";
 
@@ -31,6 +32,47 @@ export interface MovementTickOptions {
 interface TickCtx {
   rng: () => number;
   nowMs: number;
+}
+
+/** Module logger for patrol skips and dropped writes. */
+function getLog() {
+  return getRpgLog("npc-navigation",);
+}
+
+/** Whether `toId` is reachable from `fromId` over the stored connection
+ *  graph the movement tick walks (`getLocationConnections`). A null origin
+ *  is a placement: only the destination's world is checked. */
+async function canReachLocation(
+  db: Kysely<DB>,
+  worldId: string,
+  fromId: string | null,
+  toId: string,
+): Promise<boolean> {
+  if (fromId === toId) { return true; }
+  if (!fromId) {
+    const target = await db
+      .selectFrom("locations",)
+      .select("world_id",)
+      .where("id", "=", toId,)
+      .executeTakeFirst();
+
+    return target?.world_id === worldId;
+  }
+
+  // Breadth-first over the tick's own graph; `for...of` on an array visits
+  // entries appended during iteration, so the queue needs no index.
+  const seen = new Set<string>([fromId,],);
+  const queue: string[] = [fromId,];
+  for (const id of queue) {
+    for (const neighbor of await getLocationConnections(db, id,)) {
+      if (neighbor === toId) { return true; }
+      if (seen.has(neighbor,)) { continue; }
+      seen.add(neighbor,);
+      queue.push(neighbor,);
+    }
+  }
+
+  return false;
 }
 
 /**
@@ -161,11 +203,56 @@ export async function processPatrolMovement(
 
   if (!nextLocationId || nextLocationId === currentLocationId) { return null; }
 
-  await updateMovementState(db, actorId, worldId, {
-    currentLocationId: nextLocationId,
-    patrolIndex: nextIndex,
-    lastMovedAt: toDate(ctx.nowMs,).toISOString(),
-  }, ctx.nowMs,);
+  if (!(await canReachLocation(db, worldId, currentLocationId, nextLocationId,))) {
+    // Fail closed: skip the location write but still advance the route so an
+    // unreachable waypoint cannot pin the patrol forever.
+    getLog().warn("Patrol waypoint unreachable; skipping", {
+      actorId,
+      worldId,
+      fromLocationId: currentLocationId,
+      waypointId: nextLocationId,
+      nextIndex,
+    },);
+
+    await updateMovementState(db, actorId, worldId, { patrolIndex: nextIndex, }, ctx.nowMs,);
+    return {
+      success: false,
+      fromLocationId: currentLocationId,
+      toLocationId: nextLocationId,
+      pattern: MovementPattern.Patrol,
+      errors: ["unreachable: no path to patrol waypoint",],
+    };
+  }
+
+  const moved = await updateMovementStateIfAt(
+    db,
+    actorId,
+    worldId,
+    {
+      currentLocationId: nextLocationId,
+      patrolIndex: nextIndex,
+      lastMovedAt: toDate(ctx.nowMs,).toISOString(),
+    },
+    currentLocationId,
+    ctx.nowMs,
+  );
+
+  if (!moved) {
+    getLog().warn("Patrol move dropped: NPC location changed during tick", {
+      actorId,
+      worldId,
+      expectedLocationId: currentLocationId,
+      targetLocationId: nextLocationId,
+    },);
+
+    return {
+      success: false,
+      fromLocationId: currentLocationId,
+      toLocationId: nextLocationId,
+      pattern: MovementPattern.Patrol,
+      errors: ["stale: NPC location changed during tick",],
+    };
+  }
 
   return {
     success: true,
@@ -256,10 +343,44 @@ export async function processFollowMovement(
     return null;
   }
 
-  await updateMovementState(db, actorId, worldId, {
-    currentLocationId: targetState.location_id,
-    lastMovedAt: toDate(ctx.nowMs,).toISOString(),
-  }, ctx.nowMs,);
+  if (!(await canReachLocation(db, worldId, currentLocationId, targetState.location_id,))) {
+    return {
+      success: false,
+      fromLocationId: currentLocationId,
+      toLocationId: targetState.location_id,
+      pattern: MovementPattern.Follow,
+      errors: ["unreachable: no path to follow target",],
+    };
+  }
+
+  const moved = await updateMovementStateIfAt(
+    db,
+    actorId,
+    worldId,
+    {
+      currentLocationId: targetState.location_id,
+      lastMovedAt: toDate(ctx.nowMs,).toISOString(),
+    },
+    currentLocationId,
+    ctx.nowMs,
+  );
+
+  if (!moved) {
+    getLog().warn("Follow move dropped: NPC location changed during tick", {
+      actorId,
+      worldId,
+      expectedLocationId: currentLocationId,
+      targetLocationId: targetState.location_id,
+    },);
+
+    return {
+      success: false,
+      fromLocationId: currentLocationId,
+      toLocationId: targetState.location_id,
+      pattern: MovementPattern.Follow,
+      errors: ["stale: NPC location changed during tick",],
+    };
+  }
 
   return {
     success: true,

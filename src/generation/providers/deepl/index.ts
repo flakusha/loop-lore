@@ -59,6 +59,7 @@ export class DeepLProvider extends BaseProvider<DeepLState> {
         capabilities: CAPABILITIES,
         dispatchers: DISPATCHERS,
         buildState: (base,) => ({
+          name: base.name,
           baseUrl: base.baseUrl,
           apiKey: config.authKey,
           defaultModel: base.defaultModel,

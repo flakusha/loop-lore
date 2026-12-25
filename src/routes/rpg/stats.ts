@@ -20,7 +20,8 @@ import {
   type StatBlock,
   validateStatBlock,
 } from "../../rpg/stats.js";
-import { jsonError, jsonResponse, requireUserId, } from "../http-utils.js";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils.js";
 import { log, } from "./log.js";
 import { type HandlerOpts, StatsBody, StatsGenerateBody, } from "./types.js";
 
@@ -42,12 +43,12 @@ export function statsRoutes(_opts: HandlerOpts, prefix = "/api",) {
             const body = ctx.body as { stats: StatBlock };
             return jsonResponse(computeModifiers(body.stats,),);
           } catch (error) {
-            log().error("Failed to calculate modifiers", error instanceof Error ? error : undefined,);
-            return jsonError("Internal server error", 500,);
+            return internalError(log(), "Failed to calculate modifiers", error,);
           }
         },
         {
           body: StatsBody,
+          response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
           detail: {
             summary: "Compute ability modifiers",
             description: "Calculate modifier for each ability score using floor((stat-10)/2).",
@@ -64,12 +65,12 @@ export function statsRoutes(_opts: HandlerOpts, prefix = "/api",) {
             const body = ctx.body as { stats: StatBlock };
             return jsonResponse({ valid: validateStatBlock(body.stats,), },);
           } catch (error) {
-            log().error("Failed to validate stats", error instanceof Error ? error : undefined,);
-            return jsonError("Internal server error", 500,);
+            return internalError(log(), "Failed to validate stats", error,);
           }
         },
         {
           body: StatsBody,
+          response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
           detail: {
             summary: "Validate a stat block",
             description: "Check all six ability scores are within [1, 30].",
@@ -122,12 +123,18 @@ export function statsRoutes(_opts: HandlerOpts, prefix = "/api",) {
               }
             }
           } catch (error) {
-            log().error("Failed to generate stats", error instanceof Error ? error : undefined,);
-            return jsonError("Internal server error", 500,);
+            return internalError(log(), "Failed to generate stats", error,);
           }
         },
         {
           body: StatsGenerateBody,
+          response: {
+            200: SuccessResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            422: ErrorResponse,
+            500: ErrorResponse,
+          },
           detail: {
             summary: "Generate stat block",
             description: "Generate stats using point-buy, 4d6-drop-lowest, or standard array.",

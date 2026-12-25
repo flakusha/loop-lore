@@ -7,6 +7,7 @@ import type { DB, } from "../../db/schema";
 import { can, } from "../../users/permissions";
 import { SuccessResponse, } from "../../validation/schemas";
 import { requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { type ViewsViewer, } from "./access";
 import {
   loadCharactersGridViewModel,
@@ -22,7 +23,7 @@ import {
   serveChatsSearch,
 } from "./chats";
 import { loadGalleryGridViewModel, serveGalleryGrid, } from "./gallery";
-import { jsonViewModelResponse, wantsJsonViewModel, } from "./negotiate";
+import { jsonViewModelResponse, negotiateFragment, } from "./negotiate";
 import { loadGallerySearchViewModel, serveCharactersSearch, serveGallerySearch, serveWorldsSearch, } from "./search";
 import { serveWorldDetailContent, serveWorldsListDb, } from "./worlds";
 
@@ -54,45 +55,107 @@ function characterViewer(ctx: unknown,): ViewsViewer | Response {
   return { userId, userRole: (ctx as { userRole?: string | null }).userRole ?? null, };
 }
 
+const ok200 = { response: { 200: SuccessResponse, }, };
+
+/**
+ * @param ctx
+ * @param jsonEnabled
+ * @returns the JSON preference, or the redirect Response to send back
+ */
+function fragmentGate(ctx: { request: Request }, jsonEnabled: boolean,): { wantsJson: boolean } | Response {
+  const { wantsJson, redirect, } = negotiateFragment(ctx, jsonEnabled,);
+  return redirect ?? { wantsJson, };
+}
+
+/**
+ * @param ctx
+ * @param jsonEnabled
+ * @param viewerOf
+ * @returns wantsJson + viewer, or the Response (redirect/401) to send back
+ */
+function guardedFragment<V,>(
+  ctx: { request: Request },
+  jsonEnabled: boolean,
+  viewerOf: (ctx: unknown,) => V | Response,
+): { wantsJson: boolean; viewer: V } | Response {
+  const gate = fragmentGate(ctx, jsonEnabled,);
+  if (gate instanceof Response) { return gate; }
+  const viewer = viewerOf(ctx,);
+  return viewer instanceof Response ? viewer : { wantsJson: gate.wantsJson, viewer, };
+}
+
+/**
+ * @param ctx
+ * @returns the caller actor the gallery/worlds loaders scope by
+ */
+function actorArgs(ctx: unknown,): [string | null, string | null,] {
+  const auth = requestAuth(ctx,);
+  return [auth.userId, auth.userRole,];
+}
+
+/**
+ * @param ctx
+ * @returns the actor fields in loader-args-object shape
+ */
+function actorLoad(
+  ctx: unknown,
+): { actorId: string | null; actorRole: string | null } {
+  const [actorId, actorRole,] = actorArgs(ctx,);
+  return { actorId, actorRole, };
+}
+
 /**
  * @param database
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, { dynamic: { characters: { ...; }; }; } & ... 9 more ... & { ...; }, { ...; }, { ...; }>}
  */
 export function dynamicRoutes(database: Kysely<DB>,) {
+  // Chats are private per user: every branch (JSON view-model and htmx
+  // fragment) needs a viewer, and the loaders scope the query to it.
+  /**
+   * @param load
+   * @param serve
+   * @returns the handler for a `/dynamic/chats/*` partial
+   */
+  const chatsHandler = (
+    load: (args: { database: Kysely<DB>; params: URLSearchParams; viewer: ChatListViewer },) => Promise<unknown>,
+    serve: (database: Kysely<DB>, params: URLSearchParams, viewer: ChatListViewer,) => Promise<Response>,
+  ) =>
+  async (ctx: { request: Request },) => {
+    const gate = guardedFragment(ctx, true, chatListViewer,);
+    if (gate instanceof Response) { return gate; }
+    const { wantsJson, viewer, } = gate;
+    const url = new URL(ctx.request.url,);
+    if (wantsJson) {
+      return jsonViewModelResponse(await load({ database, params: url.searchParams, viewer, },),);
+    }
+
+    return await serve(database, url.searchParams, viewer,);
+  };
+
   return new Elysia({ name: "views-dynamic", },)
     // ── Dynamic partials (server-rendered data) ─────────────
     .get("/dynamic/characters/grid", async (ctx,) => {
-      const wantsJson = wantsJsonViewModel({ accept: ctx.request.headers.get("Accept",), },);
-      const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
-      if (!isHtmx && !wantsJson) {
-        return new Response(null, { status: 302, headers: { Location: "/views/", }, },);
-      }
-
-      const viewer = characterViewer(ctx,);
-      if (viewer instanceof Response) { return viewer; }
+      const gate = guardedFragment(ctx, true, characterViewer,);
+      if (gate instanceof Response) { return gate; }
+      const { wantsJson, viewer, } = gate;
 
       if (wantsJson) {
         return jsonViewModelResponse(await loadCharactersGridViewModel(database, viewer,),);
       }
 
       return await serveCharactersGrid(database, viewer,);
-    }, {
-      response: { 200: SuccessResponse, },
-    },)
-    .get("/dynamic/gallery/grid", async (ctx: any,) => {
-      const wantsJson = wantsJsonViewModel({ accept: ctx.request.headers.get("Accept",), },);
-      const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
-      if (!isHtmx && !wantsJson) {
-        return new Response(null, { status: 302, headers: { Location: "/views/", }, },);
-      }
+    }, ok200,)
+    .get("/dynamic/gallery/grid", async (ctx,) => {
+      const gate = fragmentGate(ctx, true,);
+      if (gate instanceof Response) { return gate; }
+      const { wantsJson, } = gate;
 
       const url = new URL(ctx.request.url,);
       if (wantsJson) {
         const load = await loadGalleryGridViewModel({
           database,
           params: url.searchParams,
-          actorId: ctx.userId as string | null,
-          actorRole: (ctx.userRole as string | null) ?? null,
+          ...actorLoad(ctx,),
         },);
 
         if (!load.ok) {
@@ -102,32 +165,19 @@ export function dynamicRoutes(database: Kysely<DB>,) {
         return jsonViewModelResponse(load.viewModel,);
       }
 
-      return await serveGalleryGrid(
-        database,
-        url.searchParams,
-        ctx.userId as string | null,
-        (ctx.userRole as string | null) ?? null,
-      );
-    }, {
-      response: { 200: SuccessResponse, },
-    },)
-    .get("/dynamic/worlds/list", async (ctx: any,) => {
-      const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
-      if (!isHtmx) {
-        return new Response(null, { status: 302, headers: { Location: "/views/", }, },);
-      }
+      return await serveGalleryGrid(database, url.searchParams, ...actorArgs(ctx,),);
+    }, ok200,)
+    .get("/dynamic/worlds/list", async (ctx,) => {
+      const gate = fragmentGate(ctx, false,);
+      if (gate instanceof Response) { return gate; }
 
-      return await serveWorldsListDb(database, ctx.userId as string | null, (ctx.userRole as string | null) ?? null,);
-    }, {
-      response: { 200: SuccessResponse, },
-    },)
+      return await serveWorldsListDb(database, ...actorArgs(ctx,), requestAuth(ctx,).t,);
+    }, ok200,)
     // HTMX search endpoints
-    .get("/dynamic/gallery/search", async (ctx: any,) => {
-      const wantsJson = wantsJsonViewModel({ accept: ctx.request.headers.get("Accept",), },);
-      const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
-      if (!isHtmx && !wantsJson) {
-        return new Response(null, { status: 302, headers: { Location: "/views/", }, },);
-      }
+    .get("/dynamic/gallery/search", async (ctx,) => {
+      const gate = fragmentGate(ctx, true,);
+      if (gate instanceof Response) { return gate; }
+      const { wantsJson, } = gate;
 
       const url = new URL(ctx.request.url,);
       if (wantsJson) {
@@ -135,134 +185,74 @@ export function dynamicRoutes(database: Kysely<DB>,) {
           await loadGallerySearchViewModel({
             database,
             params: url.searchParams,
-            actorId: ctx.userId as string | null,
-            actorRole: (ctx.userRole as string | null) ?? null,
+            ...actorLoad(ctx,),
           },),
         );
       }
 
-      return await serveGallerySearch(
-        database,
-        url.searchParams,
-        ctx.userId as string | null,
-        (ctx.userRole as string | null) ?? null,
-      );
-    }, {
-      response: { 200: SuccessResponse, },
-    },)
+      return await serveGallerySearch(database, url.searchParams, ...actorArgs(ctx,),);
+    }, ok200,)
     .get("/dynamic/characters/search", async (ctx,) => {
-      const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
-      if (!isHtmx) {
-        return new Response(null, { status: 302, headers: { Location: "/views/", }, },);
-      }
-
+      const gate = guardedFragment(ctx, false, characterViewer,);
+      if (gate instanceof Response) { return gate; }
+      const { viewer, } = gate;
       // Same ownership rule as the grid: this fragment lists the same actor
       // rows, so it must not become a way around the grid's scoping.
-      const viewer = characterViewer(ctx,);
-      if (viewer instanceof Response) { return viewer; }
 
       const url = new URL(ctx.request.url,);
       return await serveCharactersSearch(database, url.searchParams, viewer,);
-    }, {
-      response: { 200: SuccessResponse, },
-    },)
-    .get("/dynamic/worlds/search", async (ctx: any,) => {
-      const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
-      if (!isHtmx) {
-        return new Response(null, { status: 302, headers: { Location: "/views/", }, },);
-      }
+    }, ok200,)
+    .get("/dynamic/worlds/search", async (ctx,) => {
+      const gate = fragmentGate(ctx, false,);
+      if (gate instanceof Response) { return gate; }
 
       const url = new URL(ctx.request.url,);
       return await serveWorldsSearch(
         database,
         url.searchParams,
-        ctx.userId as string | null,
-        (ctx.userRole as string | null) ?? null,
+        ...actorArgs(ctx,),
+        requestAuth(ctx,).t,
       );
-    }, {
-      response: { 200: SuccessResponse, },
-    },)
-    .get("/dynamic/chats/list", async (ctx,) => {
-      const wantsJson = wantsJsonViewModel({ accept: ctx.request.headers.get("Accept",), },);
-      const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
-      if (!isHtmx && !wantsJson) {
-        return new Response(null, { status: 302, headers: { Location: "/views/", }, },);
-      }
-
-      // Chats are private per user: every branch (JSON view-model and htmx
-      // fragment) needs a viewer, and the loaders scope the query to it.
-      const viewer = chatListViewer(ctx,);
-      if (viewer instanceof Response) { return viewer; }
-      const url = new URL(ctx.request.url,);
-      if (wantsJson) {
-        return jsonViewModelResponse(await loadChatsListViewModel({ database, params: url.searchParams, viewer, },),);
-      }
-
-      return await serveChatsListDb(database, url.searchParams, viewer,);
-    }, {
-      response: { 200: SuccessResponse, },
-    },)
-    .get("/dynamic/chats/search", async (ctx,) => {
-      const wantsJson = wantsJsonViewModel({ accept: ctx.request.headers.get("Accept",), },);
-      const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
-      if (!isHtmx && !wantsJson) {
-        return new Response(null, { status: 302, headers: { Location: "/views/", }, },);
-      }
-
-      const viewer = chatListViewer(ctx,);
-      if (viewer instanceof Response) { return viewer; }
-      const url = new URL(ctx.request.url,);
-      if (wantsJson) {
-        return jsonViewModelResponse(await loadChatsSearchViewModel({ database, params: url.searchParams, viewer, },),);
-      }
-
-      return await serveChatsSearch(database, url.searchParams, viewer,);
-    }, {
-      response: { 200: SuccessResponse, },
-    },)
-    .get("/dynamic/worlds/:id/detail", async (ctx: any,) => {
-      const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
-      if (!isHtmx) {
-        return new Response(null, { status: 302, headers: { Location: "/views/", }, },);
-      }
+    }, ok200,)
+    .get("/dynamic/chats/list", chatsHandler(loadChatsListViewModel, serveChatsListDb,), ok200,)
+    .get("/dynamic/chats/search", chatsHandler(loadChatsSearchViewModel, serveChatsSearch,), ok200,)
+    .get("/dynamic/worlds/:id/detail", async (ctx,) => {
+      const gate = fragmentGate(ctx, false,);
+      if (gate instanceof Response) { return gate; }
 
       return await serveWorldDetailContent(
         ctx.params.id,
         database,
-        ctx.userId as string | null,
-        (ctx.userRole as string | null) ?? null,
+        ...actorArgs(ctx,),
         // Timeline branch to scope events to (?timeline=<world_timelines.id>);
         // absent/unknown falls back to the prime branch inside the loader.
-        (ctx.query.timeline as string | undefined) ?? null,
+        (() => {
+          const query = ctx.query as { timeline?: unknown };
+          return typeof query.timeline === "string" ? query.timeline : null;
+        })(),
       );
     }, {
       query: t.Object({ timeline: t.Optional(t.String({ maxLength: 64, },),), },),
-      response: { 200: SuccessResponse, },
+      ...ok200,
     },)
     .get("/dynamic/characters/:id/edit-form", async (ctx,) => {
-      const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
-      if (!isHtmx) {
-        return new Response(null, { status: 302, headers: { Location: "/views/", }, },);
-      }
+      const gate = guardedFragment(ctx, false, characterViewer,);
+      if (gate instanceof Response) { return gate; }
+      const { viewer, } = gate;
 
-      const viewer = characterViewer(ctx,);
-      if (viewer instanceof Response) { return viewer; }
-
-      return await serveCharacterEditForm(ctx.params.id, database, viewer, ctx.request,);
-    }, {
-      response: { 200: SuccessResponse, },
-    },)
+      return await serveCharacterEditForm(
+        ctx.params.id,
+        database,
+        viewer,
+        ctx.request,
+        requestAuth(ctx,).t,
+      );
+    }, ok200,)
     .get("/dynamic/characters/:id/chat-list", async (ctx,) => {
-      const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
-      if (!isHtmx) {
-        return new Response(null, { status: 302, headers: { Location: "/views/", }, },);
-      }
-
-      const viewer = characterViewer(ctx,);
-      if (viewer instanceof Response) { return viewer; }
+      const gate = guardedFragment(ctx, false, characterViewer,);
+      if (gate instanceof Response) { return gate; }
+      const { viewer, } = gate;
 
       return await serveCharacterChatListDb(ctx.params.id, database, viewer,);
-    }, {
-      response: { 200: SuccessResponse, },
-    },);
+    }, ok200,);
 }

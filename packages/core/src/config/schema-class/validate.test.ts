@@ -10,6 +10,7 @@
 import { describe, expect, test, } from "bun:test";
 import { createConfigSchema, } from "./index";
 import { validate, } from "./validate";
+import { validateComfyUIModels, } from "./validate-comfyui";
 
 /**
  * A mutable clone of the default config.
@@ -238,5 +239,116 @@ describe("validate — ollamaNative target language", () => {
     expect(() => {
       validate(cfg,);
     },).toThrow("ollamaNative requires model",);
+  });
+});
+
+describe("validate — ComfyUI video model pins", () => {
+  /** @param models */
+  function videoConfig(models: Record<string, unknown>,) {
+    const cfg = defaults();
+    cfg.generation.providers.video = [{
+      name: "h3-local",
+      baseUrl: "http://127.0.0.1:8188",
+      apiFamily: "comfyui",
+      workflow: "minimax-h3",
+      timeout: 30_000,
+      generationTimeout: 600_000,
+      models,
+    },] as never;
+    return cfg;
+  }
+
+  test("accepts role-compatible pins", () => {
+    expect(() =>
+      validate(videoConfig({
+        clip: "umt5.safetensors",
+        diffusion: "h3.gguf",
+        vae: "vae.bin",
+      },),)
+    ).not.toThrow();
+  });
+
+  test("rejects an incompatible extension", () => {
+    expect(() => validateComfyUIModels(videoConfig({ clip: "notes.json", },),)).toThrow(
+      /Invalid ComfyUI clip model/,
+    );
+  });
+
+  test("rejects noVae together with a VAE pin", () => {
+    expect(() => validate(videoConfig({ noVae: true, vae: "vae.bin", },),)).toThrow(
+      /sets models.noVae and models.vae/,
+    );
+  });
+});
+
+describe("validate — provider tokensPerDay cap", () => {
+  function capConfig(tokensPerDay: number,) {
+    const cfg = defaults();
+    cfg.generation.providers.openaiCompatible = [{
+      name: "cap-p",
+      label: "Cap",
+      baseUrl: "https://api.example.com/v1",
+      model: "m1",
+      timeout: 1000,
+      retries: 0,
+      allowUserApiKey: true,
+      models: {},
+      tokensPerDay,
+    },];
+    return cfg;
+  }
+
+  test("accepts a positive cap and rejects zero/negative", () => {
+    expect(() => validate(capConfig(1000,),)).not.toThrow();
+    expect(() => validate(capConfig(0,),)).toThrow(/tokensPerDay/,);
+    expect(() => validate(capConfig(-5,),)).toThrow(/tokensPerDay/,);
+  });
+
+  test("accepts subscription authMode + credential env name; rejects unknown authMode and malformed env name", () => {
+    const cfg = capConfig(1000,);
+    const p = cfg.generation.providers.openaiCompatible[0]!;
+    p.authMode = "subscription";
+    p.subscriptionCredentialEnv = "MY_SUB_TOKEN";
+    expect(() => validate(cfg,)).not.toThrow();
+    p.authMode = "bogus-mode" as typeof p.authMode;
+    expect(() => validate(cfg,)).toThrow(/authMode/,);
+    p.authMode = "subscription";
+    p.subscriptionCredentialEnv = "not a name";
+    expect(() => validate(cfg,)).toThrow(/subscriptionCredentialEnv/,);
+  });
+
+  test("accepts non-negative per-model pricingPer1M; rejects negative components", () => {
+    const cfg = capConfig(1000,);
+    const p = cfg.generation.providers.openaiCompatible[0]!;
+    p.models = {
+      m1: { contextLimit: 128000, maxOutput: 4096, pricingPer1M: { input: 3, output: 15, cacheRead: 0.3, }, },
+    };
+    expect(() => validate(cfg,)).not.toThrow();
+    p.models.m1!.pricingPer1M = { input: -1, };
+    expect(() => validate(cfg,)).toThrow(/pricingPer1M/,);
+  });
+});
+
+describe("validate — rag caps", () => {
+  test("accepts the default rag section", () => {
+    expect(() => {
+      validate(defaults(),);
+    },).not.toThrow();
+  });
+
+  test("throws for a non-positive rag.topK", () => {
+    const cfg = defaults();
+    cfg.rag.topK = 0;
+    expect(() => {
+      validate(cfg,);
+    },).toThrow("rag.topK",);
+  });
+
+  test("throws for rag.minScore above 1", () => {
+    const cfg = defaults();
+    cfg.rag.minScore = 2;
+    expect(() => {
+      validate(cfg,);
+    },).toThrow("rag.minScore",);
   });
 });

@@ -4,17 +4,13 @@
 /**
  * Tests for chatUtilsRender — markdown rendering + HTML escaping.
  *
- * The fail-safe path (marked/DOMPurify absent) relies on the browser's
- * textContent → getHTML serialization, so the test installs a fake
- * createElement whose getHTML mimics browser text-node escaping
- * (& < > escaped; quotes left as-is).
- *
- * escapeHtml does NOT use that serialization — it delegates to the canonical
- * five-character escaper, so these tests pin the contract independently of
- * the fake's (deliberately weak) text-node behaviour.
+ * The fail-safe path (marked/DOMPurify absent) uses the canonical
+ * five-character escapeHtml, so degraded renders are byte-identical to the
+ * preview fallback.
  */
 
-import { afterAll, afterEach, beforeEach, describe, expect, it, } from "bun:test";
+import { afterAll, afterEach, describe, expect, it, } from "bun:test";
+import { marked, } from "marked";
 import { chatUtilsRender, } from "./render";
 
 type VendorGlobals = { __marked?: unknown; __DOMPurify?: unknown };
@@ -26,19 +22,6 @@ type VendorGlobals = { __marked?: unknown; __DOMPurify?: unknown };
 // Snapshot at module load and restore the exact load-time state in afterAll.
 const realMarked = (globalThis as VendorGlobals).__marked;
 const realDOMPurify = (globalThis as VendorGlobals).__DOMPurify;
-
-/** Browser text-node serialization: only &, <, > are escaped in text nodes. */
-function browserEscape(text: string,): string {
-  return text.replace(/&/g, "&amp;",).replace(/</g, "&lt;",).replace(/>/g, "&gt;",);
-}
-
-type FakeDiv = { textContent: string; getHTML: () => string };
-
-const doc = globalThis.document as unknown as {
-  createElement: (tag: string,) => FakeDiv;
-};
-
-const originalCreateElement = doc.createElement;
 
 /** Record of marked.parse / DOMPurify.sanitize calls for the happy path. */
 let markedInputs: string[] = [];
@@ -67,21 +50,7 @@ function clearMarkdownLibs(): void {
   delete (globalThis as unknown as { __DOMPurify?: unknown }).__DOMPurify;
 }
 
-beforeEach(() => {
-  doc.createElement = (_tag: string,) => {
-    const div: FakeDiv = {
-      textContent: "",
-      getHTML() {
-        return browserEscape(this.textContent,);
-      },
-    };
-
-    return div;
-  };
-},);
-
 afterEach(() => {
-  doc.createElement = originalCreateElement;
   clearMarkdownLibs();
 },);
 
@@ -100,7 +69,10 @@ describe("chatUtilsRender.renderMarkdown", () => {
   it("escapes raw HTML when marked and DOMPurify are both missing (fail-safe)", () => {
     clearMarkdownLibs();
     const html = chatUtilsRender.renderMarkdown!('<script>alert(1)</script> & "quotes"',);
-    expect(html,).toBe('&lt;script&gt;alert(1)&lt;/script&gt; &amp; "quotes"',);
+    expect(html,).toBe(
+      "&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;quotes&quot;",
+    );
+
     expect(markedInputs,).toEqual([],);
   });
 
@@ -157,6 +129,7 @@ describe("chatUtilsRender.renderMarkdown", () => {
         "blockquote",
         "table",
         "thead",
+        "tbody",
         "td",
         "th",
         "tr",
@@ -200,6 +173,44 @@ describe("chatUtilsRender.renderMarkdown", () => {
     expect(markedInputs,).toEqual(["<img src=x onerror=alert(1)>",],);
     expect(sanitizeInputs[0]?.html,).toBe("<p><img src=x onerror=alert(1)></p>",);
   });
+
+  it("labels body cells of a rendered markdown table with data-label", () => {
+    installMarkdownLibs();
+    const tableHtml = "<table><thead><tr><th>Name</th><th>Score</th></tr></thead>" +
+      "<tbody><tr><td>Alice</td><td>7</td></tr></tbody></table>";
+
+    (globalThis as unknown as { __marked?: unknown }).__marked = {
+      parse: () => tableHtml,
+    };
+
+    (globalThis as unknown as { __DOMPurify?: unknown }).__DOMPurify = {
+      sanitize: (html: string,) => html,
+    };
+
+    const out = chatUtilsRender.renderMarkdown!("| Name | Score |\n| --- | --- |\n| Alice | 7 |",);
+
+    expect(out,).toMatch(/<td[^>]*data-label="Name"[^>]*>Alice/,);
+    expect(out,).toMatch(/<td[^>]*data-label="Score"[^>]*>7/,);
+  });
+
+  it("keeps the marked table tbody wrapper when sanitizing a GFM pipe table", () => {
+    (globalThis as VendorGlobals).__marked = marked;
+    (globalThis as VendorGlobals).__DOMPurify = {
+      // DOMPurify contract for the allowlist: drop disallowed tags, keep children.
+      sanitize: (html: string, config: { ALLOWED_TAGS: string[] },) => {
+        const allowed = new Set(config.ALLOWED_TAGS,);
+        return html.replace(
+          /<(\/?)([a-zA-Z][a-zA-Z0-9]*)\b[^>]*>/g,
+          (tag: string, _close: string, name: string,) => allowed.has(name.toLowerCase(),) ? tag : "",
+        );
+      },
+    };
+
+    const out = chatUtilsRender.renderMarkdown!("| Name | Score |\n| --- | --- |\n| Alice | 7 |",);
+
+    expect(out,).toContain("<tbody>",);
+    expect(out,).toContain("</tbody>",);
+  });
 });
 
 describe("chatUtilsRender.escapeHtml", () => {
@@ -219,7 +230,7 @@ describe("chatUtilsRender.escapeHtml", () => {
     // div.getHTML() text-node round-trip does) lets a quote close the
     // surrounding attribute — the stored-XSS this guards against.
     expect(chatUtilsRender.escapeHtml!(`& < > " '`,),).toBe(
-      "&amp; &lt; &gt; &quot; &#39;",
+      "&amp; &lt; &gt; &quot; &#x27;",
     );
   });
 

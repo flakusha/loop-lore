@@ -43,7 +43,9 @@ declare global {
     };
   };
 
-  var apiFetch: (url: string, options?: RequestInit,) => Promise<Response>;
+  var apiFetch: (url: string, options?: RequestInit & { allowNon2xx?: boolean },) => Promise<Response>;
+  var safeResponseJson: (response: Response,) => Promise<unknown>;
+  var setupStateOk: typeof import("./alpine/setup-banner").setupStateOk;
 
   /* ── UI helpers (src/frontend/ui.ts) ────────────────────────── */
 
@@ -69,12 +71,26 @@ declare global {
   var submitSelectedForReview: typeof import("./pages/characters").submitSelectedForReview;
   var exportCharacter: typeof import("./pages/characters").exportCharacter;
   var saveCharacterEdit: (characterId: string,) => Promise<void>;
+  var initActorPinTosWarning: () => void;
+  var onActorPinProviderInput: () => void;
+  var onActorPinTosAckChange: (input: HTMLInputElement,) => void;
   var initJournalKeyphrases: (characterId: string,) => Promise<void>;
   var saveJournalKeyphrases: (characterId: string,) => Promise<void>;
-  var updateAvatarFocusPreview: () => void;
+  var initAlternateGreetings: () => void;
+  var updateAvatarFocusPreview: (event?: Event,) => void;
   var uploadAvatar: (input: HTMLInputElement,) => Promise<void>;
+  var uploadVoiceSample: (input: HTMLInputElement, targetId?: string,) => Promise<void>;
+  var pickCharacterAvatar: () => void;
   var clearAvatar: () => void;
-  var filterAssets: () => void;
+  var attachRigManifest: (actorId: string,) => void;
+  var detachRigManifest: (actorId: string,) => Promise<void>;
+  var previewRigManifest: (actorId: string,) => Promise<void>;
+  var useRigAsAvatar: (actorId: string,) => Promise<void>;
+  var saveRigAsEmotionAvatar: (actorId: string,) => Promise<void>;
+  var downloadRigPng: (actorId: string,) => Promise<void>;
+  var refreshRigStatus: (actorId: string,) => Promise<void>;
+  var clearVoiceSample: () => void;
+  // (filterAssets removed — gallery search now server-driven)
   var openAssetPreview: typeof import("./asset-preview").openAssetPreview;
   var copyAssetUrl: typeof import("./asset-preview").copyAssetUrl;
   var downloadAsset: typeof import("./asset-preview").downloadAsset;

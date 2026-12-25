@@ -1,15 +1,22 @@
 #!/usr/bin/env bun
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 269
 
 /**
  * i18n static-key gate — extracts all t("...") call sites from src/ and
+ * packages/ and
  * asserts each key exists in en.json. BLOCKING: t() returns the raw dotted
  * key on miss, so a missing catalog entry means users see key paths.
  *
  * Extraction rule: collect first-argument string literals from t() calls.
  * Reject literals adjacent to '+' (dynamic concatenation) and template
  * literals with ${} (not static). Ternary branches are both static keys.
+ * Reject human-readable first-argument literals: t() takes catalog keys, not prose.
+ * Reject any other sole first-argument literal too (e.g. t("pinnedMessages")):
+ * a bare token is not a catalog key and would render raw. Comment bodies are
+ * blanked before extraction, so a placeholder literal inside a comment is
+ * not reported.
  *
  * Usage: bun run scripts/check/i18n-keys.mjs
  *
@@ -21,12 +28,13 @@
  * registerCommand calls included), not a static source scan — the static
  * extractor skips template/concatenated keys and can never see these.
  */
-import { readdirSync, readFileSync, } from "node:fs";
+import { existsSync, readdirSync, readFileSync, } from "node:fs";
 import { join, relative, } from "node:path";
 
 // TODO(env): bun-only — import.meta.dir is bun-specific. Add node shim when node target lands.
 const PROJECT_ROOT = import.meta.dir.replace(/\/scripts\/check$/, "",);
 const SRC_DIR = join(PROJECT_ROOT, "src",);
+const PACKAGES_DIR = join(PROJECT_ROOT, "packages",);
 const EN_JSON = join(PROJECT_ROOT, "src", "public", "locales", "en.json",);
 
 /** Flatten nested object to dot-notation keys. */
@@ -64,9 +72,118 @@ function collectFiles(dir,) {
  * Extract static t() keys from source text.
  * Returns array of { key, file, line }.
  */
+/**
+ * Index of the first top-level comma in a t() argument span, so a params
+ * object cannot be mistaken for keys or literals.
+ * @param span
+ * @returns {number}
+ */
+function firstArgEnd(span,) {
+  let depth = 0;
+  let inStr = false;
+  let strCh = "";
+  for (let i = 0; i < span.length; i++) {
+    const ch = span[i];
+    if (inStr) {
+      if (ch === "\\") {
+        i++;
+        continue;
+      }
+      if (ch === strCh) { inStr = false; }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      inStr = true;
+      strCh = ch;
+    } else if (ch === "(" || ch === "[" || ch === "{") {
+      depth++;
+    } else if (ch === ")" || ch === "]" || ch === "}") {
+      depth--;
+    } else if (ch === "," && depth === 0) {
+      return i;
+    }
+  }
+  return span.length;
+}
+
+/** @param key - candidate first-argument literal
+ *  @returns {boolean} whether it reads as human text rather than a key token */
+function isHumanReadable(key,) {
+  return key.length > 0 && (/\s/.test(key,) || /^[A-Z]/.test(key,) || /[.!?:,]/.test(key,));
+}
+
+/**
+ * Blank out comment bodies so a t() call inside a comment is not a call
+ * site. Offsets and newlines are preserved, so line numbers stay accurate.
+ * HTML files use HTML comments; TS/JS files use line and block comments,
+ * and string literals are skipped so a comment marker inside a string stays
+ * untouched.
+ * @param text - source text
+ * @param isHtml - whether the file is HTML
+ * @returns {string}
+ */
+function maskComments(text, isHtml,) {
+  const chars = text.split("",);
+  const blank = (from, to,) => {
+    for (let k = from; k < to && k < chars.length; k++) {
+      if (chars[k] !== "\n") { chars[k] = " "; }
+    }
+  };
+  let i = 0;
+  while (i < chars.length) {
+    const ch = chars[i];
+    if (isHtml && text.startsWith("<!--", i,)) {
+      const end = text.indexOf("-->", i + 4,);
+      const stop = end === -1 ? chars.length : end + 3;
+      blank(i, stop,);
+      i = stop;
+      continue;
+    }
+    if (!isHtml && ch === "/" && chars[i + 1] === "/") {
+      const end = text.indexOf("\n", i,);
+      const stop = end === -1 ? chars.length : end;
+      blank(i, stop,);
+      i = stop;
+      continue;
+    }
+    if (!isHtml && ch === "/" && chars[i + 1] === "*") {
+      const end = text.indexOf("*/", i + 2,);
+      const stop = end === -1 ? chars.length : end + 2;
+      blank(i, stop,);
+      i = stop;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      // Skip the string literal so a comment marker inside it is not a comment.
+      const quote = ch;
+      i++;
+      while (i < chars.length) {
+        if (chars[i] === "\\") {
+          i += 2;
+          continue;
+        }
+        if (chars[i] === quote) {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+    i++;
+  }
+  return chars.join("",);
+}
+
+/**
+ * Extract static t() keys and human-readable literals from source text.
+ * Returns array of { key|literal, file, line }.
+ */
 function extractKeys(text, file,) {
   const results = [];
-  const lines = text.split("\n",);
+  // Comment bodies are blanked first: a t() call inside a doc comment is
+  // not a call site, and its placeholder literal must not be reported.
+  const lines = maskComments(text, file.endsWith(".html",),).split("\n",);
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     // Find all t( occurrences
@@ -93,18 +210,31 @@ function extractKeys(text, file,) {
         else if (ch === ")") { depth--; }
       }
       const argSpan = line.slice(cm.index + 2, j - 1,);
-      // Extract all string literals from the argument span
+      const firstArgLimit = firstArgEnd(argSpan,);
+      // The whole first argument, verbatim: a single literal here is a bare
+      // token that is not a dot-namespaced catalog key.
+      const firstArgText = argSpan.slice(0, firstArgLimit,).trim();
+      // Extract all string literals from the first argument span
       const litRe = /(['"])((?:\\.|(?!\1).)*)\1/g;
       let lm;
       while ((lm = litRe.exec(argSpan,)) !== null) {
+        if (lm.index >= firstArgLimit) { break; }
         const key = lm[2];
         if (key.includes("${",)) { continue; }
         // Check for + concatenation adjacent to this literal
         const before = argSpan.slice(0, lm.index,).trimEnd();
         const after = argSpan.slice(lm.index + lm[0].length,).trimStart();
         if (before.endsWith("+",) || after.startsWith("+",)) { continue; }
-        if (!/^[a-zA-Z][\w]*(\.[\w]+)+$/.test(key,)) { continue; }
-        results.push({ key, file: relative(SRC_DIR, file,), line: i + 1, },);
+        const found = { file: relative(SRC_DIR, file,), line: i + 1, };
+        if (/^[a-zA-Z][\w]*(\.[\w]+)+$/.test(key,)) {
+          results.push({ key, ...found, },);
+        } else if (isHumanReadable(key,)) {
+          results.push({ literal: key, ...found, },);
+        } else if (firstArgText === lm[0]) {
+          // The entire first argument is one literal that is not a
+          // dot-namespaced catalog key, so t() renders it raw.
+          results.push({ literal: key, ...found, },);
+        }
       }
     }
   }
@@ -115,7 +245,10 @@ async function main() {
   const en = JSON.parse(readFileSync(EN_JSON, "utf-8",),);
   const catalog = flatten(en,);
 
-  const files = collectFiles(SRC_DIR,);
+  const files = [
+    ...collectFiles(SRC_DIR,),
+    ...(existsSync(PACKAGES_DIR,) ? collectFiles(PACKAGES_DIR,) : []),
+  ];
   const allKeys = [];
   for (const f of files) {
     const text = readFileSync(f, "utf-8",);
@@ -123,8 +256,17 @@ async function main() {
   }
 
   const missing = [];
+  const literals = [];
   const seen = new Set();
-  for (const { key, file, line, } of allKeys) {
+  for (const entry of allKeys) {
+    if (entry.literal) {
+      const id = `literal:${entry.literal}@${entry.file}:${entry.line}`;
+      if (seen.has(id,)) { continue; }
+      seen.add(id,);
+      literals.push(entry,);
+      continue;
+    }
+    const { key, file, line, } = entry;
     if (seen.has(key,)) { continue; }
     seen.add(key,);
     if (!catalog.has(key,)) {
@@ -151,8 +293,10 @@ async function main() {
     // No registry in this tree — static check only.
   }
 
-  if (missing.length === 0 && unkeyed.length === 0) {
-    console.log(`i18n - keys: all ${seen.size} static t() keys resolve in en.json; all runtime commands keyed`,);
+  if (missing.length === 0 && unkeyed.length === 0 && literals.length === 0) {
+    console.log(
+      `i18n - keys: all ${seen.size} static t() keys resolve in en.json; no bare or human-readable t() literals; all runtime commands keyed`,
+    );
     return;
   }
 
@@ -162,13 +306,21 @@ async function main() {
       console.log(`  ${key}  (${file}:${line})`,);
     }
   }
+  if (literals.length > 0) {
+    console.log(`i18n - keys: ${literals.length} literal(s) passed to t() instead of a catalog key:`,);
+    for (const { literal, file, line, } of literals.sort((a, b,) => a.literal.localeCompare(b.literal,))) {
+      console.log(`  "${literal}"  (${file}:${line})`,);
+    }
+  }
   if (unkeyed.length > 0) {
     console.log(`i18n - keys: ${unkeyed.length} runtime command(s) without a commands.<name> key in en.json:`,);
     for (const name of unkeyed.sort()) {
       console.log(`  commands.${name}`,);
     }
   }
-  console.log("Add the missing keys to en.json and run `bun run i18n:fix` to propagate.",);
+  console.log(
+    "Add missing keys to en.json, replace literals with catalog keys, then run `bun run i18n:fix` to propagate.",
+  );
   process.exit(1,);
 }
 

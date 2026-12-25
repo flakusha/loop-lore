@@ -14,7 +14,7 @@
 - Adapters: HTTP/1.1 (`http1.ts`, keep-alive + idle timeout), WebSocket (`ws.ts`, frames, ping/pong, pending queue, server-side `attach()`), HTTP/2 (`h2.ts`, stub).
 - Compression (`compression.ts`): zstd → br → gzip → none via `Accept-Encoding`/`Content-Encoding`, size threshold, protocol-agnostic.
 - Negotiation (`negotiation.ts`) + upgrade (`upgrade.ts`) with metadata transfer and automatic fallback; backpressure codes `BACKPRESSURE_TIMEOUT` / `MAX_FRAME_EXCEEDED`. `DEFAULT_CAPABILITIES` advertises HTTP/1.1 only.
-- Test harness `validateProtocol` + `buildDefaultTests` (`src/transport/test/harness.ts`); `TransportError` codes in `errors.ts`; `TransportConfig` in `src/config/schema.ts` with `TRANSPORT_*` env overrides.
+- Test harness `validateProtocol` + `buildDefaultTests` (`src/transport/test/harness.ts`); `TransportError` codes in `errors.ts`; `TransportConfig` in `src/config/schema/` with `TRANSPORT_*` env overrides.
 
 ## Not implemented / aspirational (gaps)
 

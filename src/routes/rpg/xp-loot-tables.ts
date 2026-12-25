@@ -9,10 +9,10 @@
 import { Elysia, t, } from "elysia";
 import { addLootEntry, createLootTable, rollLootTable, } from "../../rpg/service/loot-tables";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { jsonError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
+import { internalError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
-import { AddEntryBody, CreateTableBody, } from "./xp-loot-schemas";
+import { AddEntryBody, CreateTableBody, OptionalRollBody, } from "./xp-loot-schemas";
 
 /**
  * @param root0
@@ -27,7 +27,7 @@ export function xpLootTablesRoutes({ database, }: HandlerOpts, prefix = "/api",)
   return (
     new Elysia({ name: "rpg-xp-loot-tables", },)
       // ── Loot: create table ─────────────────────────────────
-      .post(`${R}/loot/tables`, async (ctx: any,) => {
+      .post(`${R}/loot/tables`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {
@@ -40,12 +40,11 @@ export function xpLootTablesRoutes({ database, }: HandlerOpts, prefix = "/api",)
 
           return jsonResponse({ id, },);
         } catch (error) {
-          log().error("Failed to create loot table", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to create loot table", error,);
         }
       }, {
         body: CreateTableBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Create loot table",
           description: "Create a loot table definition.",
@@ -53,7 +52,7 @@ export function xpLootTablesRoutes({ database, }: HandlerOpts, prefix = "/api",)
         },
       },)
       // ── Loot: add entry ────────────────────────────────────
-      .post(`${R}/loot/tables/:id/entries`, async (ctx: any,) => {
+      .post(`${R}/loot/tables/:id/entries`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {
@@ -84,13 +83,12 @@ export function xpLootTablesRoutes({ database, }: HandlerOpts, prefix = "/api",)
 
           return jsonResponse({ id, },);
         } catch (error) {
-          log().error("Failed to add loot entry", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to add loot entry", error,);
         }
       }, {
         params: t.Object({ id: t.String(), },),
         body: AddEntryBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Add loot entry",
           description: "Add a weighted entry to a loot table.",
@@ -98,23 +96,24 @@ export function xpLootTablesRoutes({ database, }: HandlerOpts, prefix = "/api",)
         },
       },)
       // ── Loot: roll table ───────────────────────────────────
-      .post(`${R}/loot/tables/:id/roll`, async (ctx: any,) => {
+      .post(`${R}/loot/tables/:id/roll`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {
-          const result = await rollLootTable(deps, ctx.params.id,);
+          const result = await rollLootTable(deps, ctx.params.id, ctx.body?.characterLevel,);
           if (!result) { return notFoundResponse("Loot table",); }
           return jsonResponse(result,);
         } catch (error) {
-          log().error("Failed to roll loot table", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to roll loot table", error,);
         }
       }, {
         params: t.Object({ id: t.String(), },),
-        response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+        body: OptionalRollBody,
+        response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Roll loot table",
-          description: "Weighted-randomly select an entry from a loot table.",
+          description:
+            "Weighted-randomly select an entry from a loot table. Optional characterLevel excludes entries whose min_level is above it.",
           tags: ["RPG", "Loot",],
         },
       },)

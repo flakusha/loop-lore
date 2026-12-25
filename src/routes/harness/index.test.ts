@@ -16,6 +16,7 @@ import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { join, } from "node:path";
+import { deleteConfig, } from "../../admin/config";
 import type { HarnessAcpConfig, } from "../../config/schema/harness";
 import type { DB, } from "../../db/schema";
 import { setExecLogPath, } from "../../harness/exec-log";
@@ -29,11 +30,21 @@ import type {
   HarnessTaskType,
 } from "../../harness/types";
 import { serializeRun, toSummary, } from "../../harness/types";
-import { initHarnessAdminSettings, resetHarnessAdminSettings, } from "../../integrations/harness/admin-settings";
+import {
+  getHarnessAdminSettings,
+  HARNESS_SETTINGS_ACKS_KEY,
+  HARNESS_SETTINGS_NONPROGRAMMING_ACKS_KEY,
+  HARNESS_SETTINGS_PROFILES_KEY,
+  initHarnessAdminSettings,
+  resetHarnessAdminSettings,
+} from "../../integrations/harness/admin-settings";
 import * as realAvailability from "../../integrations/harness/availability";
+import { TOS_MATRIX_VERSION, } from "../../integrations/harness/provider-tos-matrix";
 import { getHarnessRuntime, initHarnessRuntime, resetHarnessRuntime, } from "../../integrations/harness/runtime";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
+import * as realFileRead from "./file-read";
 import { harnessRoutes, } from "./index";
+import { profileRoutes, } from "./settings-profiles";
 
 /**
  * Fixtures live under the repo's .tmp/, matching src/harness/query.test.ts:
@@ -100,11 +111,13 @@ const SETTINGS_FIXTURE: HarnessAcpConfig = {
     {
       name: "omp-main",
       command: [MISSING_BINARY, "acp",],
+      fs: false,
       tiers: { good: { model: "test-provider/test-model", capabilities: ["tools",], }, },
     },
     {
       name: "codex-sub",
       command: [MISSING_BINARY, "--acp",],
+      fs: false,
       harness: "codex",
       tiers: { good: { model: "test-provider/test-model", capabilities: ["tools",], }, },
     },
@@ -190,12 +203,27 @@ function withAvailability(overrides: Record<string, unknown>,): void {
   mock.module("../../integrations/harness/availability", () => ({ ...REAL_AVAILABILITY, ...overrides, }),);
 }
 
+/**
+ * The REAL file-read module, snapshot before any stub — same mechanism and
+ * the same restore discipline as REAL_QUERY above.
+ */
+const REAL_FILE_READ: Record<string, unknown> = { ...realFileRead, };
+
+/**
+ * Point the file-read module at `overrides` on top of the real exports.
+ * @param overrides - the functions to replace; empty restores the real reader.
+ */
+function withFileRead(overrides: Record<string, unknown>,): void {
+  mock.module("./file-read", () => ({ ...REAL_FILE_READ, ...overrides, }),);
+}
+
 afterEach(() => {
   // A stub left installed outlives this file: mock.module is process-global,
   // so every later file of a non-isolated run would import it (see the
   // mirror-image restore in files.test.ts).
   mock.module("../../harness/query", () => REAL_QUERY,);
   mock.module("../../integrations/harness/availability", () => REAL_AVAILABILITY,);
+  mock.module("./file-read", () => REAL_FILE_READ,);
 },);
 
 describe("harnessRoutes", () => {
@@ -215,6 +243,79 @@ describe("harnessRoutes", () => {
 
     it("denies an unauthenticated request", async () => {
       expect((await get(null, "/api/v1/harness/runs",)).status,).toBe(403,);
+    });
+
+    it("denies non-admin and unauthenticated profile CRUD", async () => {
+      const body = { action: "add", name: "draft", changes: { flavor: "omp", transport: "acp", tiers: {}, }, };
+      expect((await send("user", "/api/v1/harness/settings/profiles", body, "POST",)).status,).toBe(403,);
+      expect((await send(null, "/api/v1/harness/settings/profiles", body, "POST",)).status,).toBe(403,);
+      expect((await send("user", "/api/v1/harness/settings/profiles/draft", body, "PUT",)).status,).toBe(403,);
+      expect((await send("user", "/api/v1/harness/settings/profiles/draft", {}, "DELETE",)).status,).toBe(403,);
+    });
+  });
+
+  describe("admin profile CRUD endpoints", () => {
+    const draftBody = {
+      action: "add",
+      name: "draft",
+      changes: {
+        flavor: "omp",
+        transport: "acp",
+        tiers: { good: { model: "provider/model", capabilities: ["tools",], }, },
+      },
+    };
+
+    afterEach(async () => {
+      resetHarnessAdminSettings();
+      await deleteConfig(db, HARNESS_SETTINGS_PROFILES_KEY,);
+      await deleteConfig(db, HARNESS_SETTINGS_ACKS_KEY,);
+    },);
+
+    it("adds a disabled draft and deletes it through the admin gate", async () => {
+      initHarnessAdminSettings({ enabled: true, profiles: [], },);
+      const added = await send("admin", "/api/v1/harness/settings/profiles", draftBody, "POST",);
+      expect(added.status,).toBe(200,);
+      const payload = await added.json() as {
+        profiles: Array<{ name: string; enabled: boolean; fileCommandRequired: boolean }>;
+      };
+
+      expect(payload.profiles.find((p,) => p.name === "draft"),).toMatchObject({
+        enabled: false,
+        fileCommandRequired: true,
+      },);
+
+      const deleted = await send("admin", "/api/v1/harness/settings/profiles/draft", {}, "DELETE",);
+      expect(deleted.status,).toBe(200,);
+    });
+
+    it("returns the file_command_required refusal when a draft is enabled", async () => {
+      initHarnessAdminSettings({ enabled: true, profiles: [], },);
+      await send("admin", "/api/v1/harness/settings/profiles", draftBody, "POST",);
+      const res = await send("admin", "/api/v1/harness/settings/profiles/draft", {
+        action: "edit",
+        name: "draft",
+        changes: { enabled: true, },
+      }, "PUT",);
+
+      expect(res.status,).toBe(400,);
+      const error = (await res.json()) as { error: string };
+      expect(error.error,).toContain("file_command_required",);
+    });
+
+    it("rejects credential-bearing patches instead of forwarding them", async () => {
+      initHarnessAdminSettings({ enabled: true, profiles: [], },);
+      const placeholder = "sk-placeholder-not-a-real-secret";
+      const res = await send("admin", "/api/v1/harness/settings/profiles", {
+        action: "add",
+        name: "draft",
+        changes: { flavor: "omp", transport: "acp", tiers: {}, token: placeholder, },
+      }, "POST",);
+
+      expect(res.status,).toBe(400,);
+      const text = await res.text();
+      expect(text,).not.toContain(placeholder,);
+      expect(text,).toContain("file-only",);
+      expect(getHarnessAdminSettings().profiles,).toHaveLength(0,);
     });
   });
 
@@ -244,10 +345,18 @@ describe("harnessRoutes", () => {
           {
             name: string;
             flavor: string;
+            transport: "acp";
             usageClasses: string[];
             subscriptionBacked: boolean;
+            restriction: string;
+            tosMatrixVersion: number;
             noteKey: string;
             tosGrayzoneAcknowledged: boolean;
+            nonprogrammingTosAcknowledged: boolean;
+            tosUses: Array<{ use: string }>;
+            dataUse: { promptTraining: string; regionNoteKey: string };
+            enabled: boolean;
+            fileCommandRequired: boolean;
             availability: { available: boolean; reason?: string };
           }
         >;
@@ -255,20 +364,62 @@ describe("harnessRoutes", () => {
 
       expect(body.enabled,).toBe(true,);
       expect(body.profiles,).toHaveLength(2,);
-      expect(body.profiles[0],).toEqual({
+      const { tosUses, dataUse, ...profile } = body.profiles[0]!;
+      // Read-only prompt data-use metadata: unknown stays unknown (never "safe").
+      expect(dataUse?.promptTraining,).toBe("unknown",);
+      expect(dataUse?.regionNoteKey,).toBe("harness.tos.dataUse.regionNote",);
+      expect(profile,).toEqual({
         name: "omp-main",
+        transport: "acp",
         flavor: "omp",
         usageClasses: ["api", "local",],
         subscriptionBacked: false,
+        restriction: "unrestricted-api",
+        tosMatrixVersion: 1,
         noteKey: "harness.tos.note.omp",
         tosGrayzoneAcknowledged: false,
+        nonprogrammingTosAcknowledged: false,
+        enabled: true,
+        fileCommandRequired: false,
         availability: { available: false, reason: `"${MISSING_BINARY}" not found on PATH`, },
       },);
+
+      expect(tosUses.map((u,) => u.use),).toContain("chat",);
 
       expect(body.profiles[1]?.flavor,).toBe("claude-code",);
       expect(body.profiles[1]?.subscriptionBacked,).toBe(true,);
       expect(body.profiles[1]?.usageClasses,).toContain("subscription-backed",);
       expect(body.profiles[1]?.tosGrayzoneAcknowledged,).toBe(true,);
+    });
+
+    it("shows secret-bearing profile metadata without argv or MCP env values", async () => {
+      const argvPlaceholder = "sk-placeholder-argv-value";
+      const envPlaceholder = "sk-placeholder-mcp-env-value";
+      initHarnessAdminSettings({
+        enabled: true,
+        profiles: [{
+          name: "secretive",
+          command: [MISSING_BINARY, "--token", argvPlaceholder,],
+          fs: false,
+          mcpServers: [{
+            name: "tools",
+            command: "tool-mcp",
+            env: [{ name: "API_TOKEN", value: envPlaceholder, },],
+          },],
+          tiers: {},
+        },],
+      },);
+
+      const res = await get("admin", "/api/v1/harness/settings",);
+      expect(res.status,).toBe(200,);
+      const text = await res.text();
+      expect(text,).not.toContain(argvPlaceholder,);
+      expect(text,).not.toContain(envPlaceholder,);
+      expect(text,).not.toContain("mcpServers",);
+
+      const body = JSON.parse(text,) as { profiles: Array<Record<string, unknown>> };
+      expect(Object.keys(body.profiles[0] ?? {},),).not.toContain("command",);
+      expect(Object.keys(body.profiles[0] ?? {},),).not.toContain("env",);
     });
 
     it("serves the boot-composed runtime's own config snapshot unchanged", async () => {
@@ -331,6 +482,89 @@ describe("harnessRoutes", () => {
       const res = await get("admin", "/api/v1/harness/runs?limit=7&taskType=chat&result=error",);
       expect(res.status,).toBe(200,);
       expect(seen,).toEqual([{ taskType: "chat", result: "error", }, 7,],);
+    });
+
+    it("passes the turnId filter through to listRuns", async () => {
+      let seen: unknown[] = [];
+      withQuery({
+        listRuns: (filter: unknown, limit: number,): Promise<HarnessRunRecord[]> => {
+          seen = [filter, limit,];
+          return Promise.resolve([],);
+        },
+      },);
+
+      const res = await get("admin", "/api/v1/harness/runs?turnId=turn-42",);
+      expect(res.status,).toBe(200,);
+      expect(seen,).toEqual([{ turnId: "turn-42", }, undefined,],);
+    });
+
+    it("passes model and profile filters through to listRuns", async () => {
+      let seen: unknown[] = [];
+      withQuery({
+        listRuns: (filter: unknown, limit: number,): Promise<HarnessRunRecord[]> => {
+          seen = [filter, limit,];
+          return Promise.resolve([],);
+        },
+      },);
+
+      const res = await get("admin", "/api/v1/harness/runs?model=gpt-x&profile=good-profile",);
+      expect(res.status,).toBe(200,);
+      expect(seen,).toEqual([{ model: "gpt-x", profile: "good-profile", }, undefined,],);
+    });
+
+    it("leaves model and profile filters undefined when absent", async () => {
+      let seen: unknown[] = [];
+      withQuery({
+        listRuns: (filter: unknown, limit: number,): Promise<HarnessRunRecord[]> => {
+          seen = [filter, limit,];
+          return Promise.resolve([],);
+        },
+      },);
+
+      const res = await get("admin", "/api/v1/harness/runs?limit=3",);
+      expect(res.status,).toBe(200,);
+      expect(seen,).toEqual([{}, 3,],);
+    });
+  });
+
+  describe("GET /api/v1/harness/runs/:runId/file", () => {
+    it("returns the read body on success", async () => {
+      withFileRead({
+        harnessRunFile: () => Promise.resolve({ path: "a.txt", text: "hello", truncated: false, },),
+      },);
+
+      const res = await get("admin", "/api/v1/harness/runs/run-1/file?path=a.txt",);
+      expect(res.status,).toBe(200,);
+      const body = await res.json() as Record<string, unknown>;
+      expect(body.path,).toBe("a.txt",);
+      expect(body.text,).toBe("hello",);
+      expect(body.truncated,).toBe(false,);
+    });
+
+    it("maps each refusal kind to its HTTP status", async () => {
+      for (
+        const [kind, expected,] of [
+          ["escape", 400,],
+          ["is-dir", 400,],
+          ["binary", 400,],
+          ["no-run", 404,],
+          ["no-sandbox", 404,],
+          ["not-found", 404,],
+          ["io", 500,],
+        ] as const
+      ) {
+        withFileRead({
+          harnessRunFile: () => Promise.resolve({ kind, },),
+        },);
+
+        const res = await get("admin", `/api/v1/harness/runs/run-1/file?path=${kind}`,);
+        expect(res.status,).toBe(expected,);
+      }
+    });
+
+    it("404s an unknown run through the real reader", async () => {
+      withQuery({ getRun: (): Promise<HarnessRunRecord | null> => Promise.resolve(null,), },);
+      expect((await get("admin", "/api/v1/harness/runs/nope/file?path=a.txt",)).status,).toBe(404,);
     });
   });
 
@@ -491,8 +725,8 @@ describe("harnessRoutes", () => {
       // Three real rows: a chat run, a harnessCode run and a chat run that
       // timed out. Written by the real serializer, so the lines are
       // indistinguishable from the ones the running server produces.
-      const rows: Array<{ runId: string; taskType: HarnessTaskType; result: HarnessResult }> = [
-        { runId: "run-chat", taskType: "chat", result: "ok", },
+      const rows: Array<{ runId: string; taskType: HarnessTaskType; result: HarnessResult; profile?: string }> = [
+        { runId: "run-chat", taskType: "chat", result: "ok", profile: "good-profile", },
         { runId: "run-code", taskType: "harnessCode", result: "ok", },
         { runId: "run-timeout", taskType: "chat", result: "timeout", },
       ];
@@ -507,7 +741,7 @@ describe("harnessRoutes", () => {
           tools: ["read",],
         },);
 
-        return JSON.stringify(serializeRun({ ...record, runId: row.runId, },),);
+        return JSON.stringify(serializeRun({ ...record, runId: row.runId, profile: row.profile, },),);
       },);
 
       writeFileSync(log, lines.join("\n",) + "\n", "utf8",);
@@ -521,6 +755,12 @@ describe("harnessRoutes", () => {
       setExecLogPath(null,);
       rmSync(dir, { recursive: true, force: true, },);
     },);
+
+    it("returns the exec-log profile on the list row", async () => {
+      const res = await get("admin", "/api/v1/harness/runs",);
+      const body = await res.json() as { items: Array<{ runId: string; profile?: string | null }> };
+      expect(body.items.find((item,) => item.runId === "run-chat")?.profile,).toBe("good-profile",);
+    });
 
     it("returns only the rows whose task type matches the panel's vocabulary", async () => {
       const res = await get("admin", "/api/v1/harness/runs?taskType=harnessCode",);
@@ -744,5 +984,82 @@ describe("harnessRoutes", () => {
 
       expect(stored,).toBeUndefined();
     });
+
+    it("round-trips one per-use ack and revokes it explicitly", async () => {
+      resetHarnessAdminSettings();
+      initHarnessAdminSettings(SETTINGS_FIXTURE,);
+      const key = `${TOS_MATRIX_VERSION}:codex-sub:chat`;
+
+      const grant = await send("admin", "/api/v1/harness/settings/nonprogramming-ack", {
+        profile: "codex-sub",
+        use: "chat",
+        acknowledged: true,
+      },);
+
+      expect(grant.status,).toBe(200,);
+      let stored = await db.selectFrom("system_config",).select("value",).where(
+        "key",
+        "=",
+        HARNESS_SETTINGS_NONPROGRAMMING_ACKS_KEY,
+      ).executeTakeFirst();
+
+      expect(JSON.parse(stored?.value ?? "{}",),).toMatchObject({ [key]: true, },);
+
+      const revoke = await send("admin", "/api/v1/harness/settings/nonprogramming-ack", {
+        profile: "codex-sub",
+        use: "chat",
+        acknowledged: false,
+      },);
+
+      expect(revoke.status,).toBe(200,);
+      stored = await db.selectFrom("system_config",).select("value",).where(
+        "key",
+        "=",
+        HARNESS_SETTINGS_NONPROGRAMMING_ACKS_KEY,
+      ).executeTakeFirst();
+
+      expect(JSON.parse(stored?.value ?? "{}",),).toMatchObject({ [key]: false, },);
+    });
+
+    it("rejects an unknown profile, unknown use, or non-ackable use", async () => {
+      resetHarnessAdminSettings();
+      initHarnessAdminSettings(SETTINGS_FIXTURE,);
+      for (
+        const body of [
+          { profile: "no-such-profile", use: "chat", acknowledged: true, },
+          { profile: "codex-sub", use: "not-a-use", acknowledged: true, },
+          { profile: "codex-sub", use: "agentic-tool-use", acknowledged: true, },
+        ]
+      ) {
+        const res = await send("admin", "/api/v1/harness/settings/nonprogramming-ack", body,);
+        expect(res.status,).toBe(400,);
+      }
+    });
+  });
+});
+
+describe("profileRoutes", () => {
+  it("keeps the admin guard when the sub-plugin is mounted alone", async () => {
+    const standalone = new Elysia({},)
+      .derive(() => ({ userId: "u1", userRole: "user", }))
+      .use(profileRoutes({ database: db, }, "/api/v1",),);
+
+    const res = await (standalone as unknown as Elysia).handle(
+      new Request("http://localhost/api/v1/harness/settings/profiles", {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({
+          action: "add",
+          name: "draft",
+          changes: {
+            flavor: "omp",
+            transport: "acp",
+            tiers: { good: { model: "provider/model", capabilities: ["tools",], }, },
+          },
+        },),
+      },),
+    );
+
+    expect(res.status,).toBe(403,);
   });
 });

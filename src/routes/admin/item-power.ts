@@ -6,11 +6,13 @@ import { ItemVisibility, } from "../../db/enums";
 import { rankItemPower, } from "../../story/items/balance";
 import type { ItemDefinition, ItemInstance, } from "../../story/items/types";
 import { jsonParseOr, } from "../../utils";
+import { parseIntOr, } from "../../utils/parse-number";
 import { ErrorResponse, WorldIdParams, } from "../../validation/schemas";
 import {
   jsonResponse,
   withPermissionAuth,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
 /** Default rows returned when the caller does not ask for a specific top-N. */
@@ -24,8 +26,8 @@ const MAX_LIMIT = 200;
  */
 function parseLimit(raw: string | null,): number {
   if (raw === null) { return DEFAULT_LIMIT; }
-  const parsed = Number.parseInt(raw, 10,);
-  if (!Number.isFinite(parsed,) || parsed <= 0) { return DEFAULT_LIMIT; }
+  const parsed = parseIntOr(raw, DEFAULT_LIMIT,);
+  if (parsed <= 0) { return DEFAULT_LIMIT; }
   return Math.min(parsed, MAX_LIMIT,);
 }
 
@@ -44,8 +46,8 @@ export function itemPowerRoutes(opts: AdminRouteOpts, prefix = "/api",) {
     new Elysia({ name: "admin-item-power", },)
       .get(
         `${prefix}/admin/worlds/:id/items/power-audit`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             const { id: worldId, } = ctx.params as { id: string };
 
             const url = new URL(ctx.request.url,);
@@ -105,7 +107,10 @@ export function itemPowerRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             },);
           },);
         },
-        { params: WorldIdParams, response: { 200: t.Any(), 403: ErrorResponse, }, },
+        {
+          params: WorldIdParams,
+          response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
+        },
       )
   );
 }

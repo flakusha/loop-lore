@@ -3,7 +3,7 @@
 
 # TASK: server: enforce age-NSFW-consent on send and on participant-add
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-nsfw-moderation-priority

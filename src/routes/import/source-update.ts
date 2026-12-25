@@ -1,0 +1,256 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+//
+// src/routes/import/source-update.ts
+//
+// Imported-character update check: re-download an actor's remote card
+// from its recorded source, compare `character_version` + text fields,
+// and (on apply) write back only the selected fields under an
+// optimistic `row_version` guard. Manual-only; never touches lore
+// entries, assets, or any other column.
+
+import { Elysia, } from "elysia";
+import type { Kysely, } from "kysely";
+import { parseCharacterCard, } from "../../characters/parser";
+import { ChubSource, } from "../../characters/sources/chub";
+import { defaultCharacterSources, } from "../../characters/sources/registry";
+import type { CharacterSource, } from "../../characters/sources/types";
+import type { CanonicalCharacter, } from "../../characters/spec";
+import type { AuthConfig, } from "../../config/schema";
+import type { DB, } from "../../db/schema";
+
+import { ActorIdParams, ErrorResponse, } from "../../validation/schemas";
+import {
+  SourceUpdateApplyBody,
+  SourceUpdateApplyResponse,
+  SourceUpdateResponse,
+} from "../../validation/schemas/character-updates";
+import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
+import { requireUser, sourceErrorResponse, } from "./shared";
+import {
+  buildApplyUpdate,
+  computeTextDiff,
+  normalizeApplyFields,
+  settingsSource,
+  sourceUpdateStatus,
+} from "./source-update-diff";
+
+/** Plugin options. `sources` defaults to the built-in Chub source. */
+export interface SourceUpdateRoutesOpts {
+  database: Kysely<DB>;
+  config: { auth: AuthConfig };
+  sources?: CharacterSource[];
+  fetchImpl?: typeof fetch;
+}
+
+type ActorRow = {
+  id: string;
+  settings: string;
+  row_version: number;
+  character_version: string | null;
+  source_host: string | null;
+  source_path: string | null;
+  source_url: string | null;
+  [column: string]: unknown;
+};
+
+/**
+ * Download + parse the remote card (same parse entry as the import path).
+ * @throws provider errors propagate to `sourceErrorResponse`; parse
+ * failures become a 502 Response via the returned union handled by callers.
+ */
+async function fetchRemoteCard(
+  provider: CharacterSource,
+  remoteId: string,
+): Promise<CanonicalCharacter | Response> {
+  let bytes: Buffer;
+  try {
+    bytes = await provider.download(remoteId,);
+  } catch (error) {
+    return sourceErrorResponse(error,);
+  }
+
+  try {
+    const result = await parseCharacterCard(bytes, "card.png",);
+    return result.character;
+  } catch {
+    return jsonError({
+      message: "source returned an unparseable character card",
+      status: HttpStatus.BadGateway,
+    },);
+  }
+}
+
+/**
+ * @param opts
+ * @param prefix
+ * @returns {Elysia}
+ */
+export function sourceUpdateRoutes(opts: SourceUpdateRoutesOpts, prefix = "/api",): Elysia {
+  const { database, config, fetchImpl, } = opts;
+  const sources: CharacterSource[] = opts.sources ??
+    (fetchImpl ? [new ChubSource({ fetchImpl, },),] : defaultCharacterSources());
+
+  async function loadOwnedActor(actorId: string, userId: string,): Promise<ActorRow | null> {
+    const row = await database
+      .selectFrom("actors",)
+      .select([
+        "id",
+        "display_name",
+        "description",
+        "personality",
+        "appearance",
+        "scenario",
+        "welcome_message",
+        "mes_example",
+        "system_prompt",
+        "post_history_instructions",
+        "creator_notes",
+        "character_version",
+        "row_version",
+        "settings",
+        "source_host",
+        "source_path",
+        "source_url",
+      ],)
+      .where("id", "=", actorId,)
+      .where("user_id", "=", userId,)
+      .executeTakeFirst();
+
+    return (row as ActorRow | undefined) ?? null;
+  }
+
+  /** Resolve (provider, remoteId, host) for an actor, or null when unsupported. */
+  function resolveSource(actor: ActorRow,): { provider: CharacterSource; remoteId: string; host: string } | null {
+    const stored = settingsSource(actor.settings,);
+    const host = actor.source_host ?? stored.host ?? null;
+    const remoteId = actor.source_path ?? stored.remoteId ?? null;
+    if (!host || !remoteId) { return null; }
+    const provider = sources.find((s,) => s.hosts.includes(host,) || s.id === host);
+    return provider ? { provider, remoteId, host, } : null;
+  }
+
+  function unsupportedSource(): Response {
+    return jsonError({
+      message: "character has no supported remote source",
+      status: HttpStatus.NotFound,
+      data: { code: "unsupported_source", },
+    },);
+  }
+
+  return new Elysia({ name: "import-source-update", },)
+    .get(`${prefix}/actors/:actorId/source-update`, async (ctx,) => {
+      const auth = await requireUser(ctx, database, config.auth,);
+      if (auth instanceof Response) { return auth; }
+
+      const actor = await loadOwnedActor(ctx.params.actorId, auth.userId,);
+      if (!actor) {
+        return jsonError({ message: "actor not found", status: HttpStatus.NotFound, },);
+      }
+
+      const resolved = resolveSource(actor,);
+      if (!resolved) { return unsupportedSource(); }
+
+      const remote = await fetchRemoteCard(resolved.provider, resolved.remoteId,);
+      if (remote instanceof Response) { return remote; }
+
+      const localVersion = actor.character_version ?? null;
+      const remoteVersion = remote.character_version ?? null;
+      const status = sourceUpdateStatus(localVersion, remoteVersion,);
+      const diff = computeTextDiff(actor, remote,);
+
+      return jsonResponse({
+        status,
+        localVersion,
+        remoteVersion,
+        sourceHost: resolved.host,
+        diff,
+      },);
+    }, {
+      params: ActorIdParams,
+      response: {
+        200: SourceUpdateResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        429: ErrorResponse,
+        502: ErrorResponse,
+        503: ErrorResponse,
+      },
+      detail: {
+        summary: "Check an imported character for source updates",
+        description:
+          "Re-download the actor's remote card, compare character_version and text fields, and report the differing fields.",
+        tags: ["Import",],
+      },
+    },)
+    .post(`${prefix}/actors/:actorId/source-update/apply`, async (ctx,) => {
+      const auth = await requireUser(ctx, database, config.auth,);
+      if (auth instanceof Response) { return auth; }
+
+      const submitted: string[] = Array.isArray(ctx.body?.fields,) ? ctx.body.fields : [];
+      const normalized = normalizeApplyFields(submitted,);
+      if (normalized === null) {
+        return jsonError({
+          message: "fields must be a non-empty subset of the supported text fields",
+          status: HttpStatus.BadRequest,
+        },);
+      }
+
+      const actor = await loadOwnedActor(ctx.params.actorId, auth.userId,);
+      if (!actor) {
+        return jsonError({ message: "actor not found", status: HttpStatus.NotFound, },);
+      }
+
+      const resolved = resolveSource(actor,);
+      if (!resolved) { return unsupportedSource(); }
+
+      const remote = await fetchRemoteCard(resolved.provider, resolved.remoteId,);
+      if (remote instanceof Response) { return remote; }
+
+      const update: Record<string, unknown> = buildApplyUpdate(normalized, remote,);
+
+      const remoteVersion = remote.character_version ?? null;
+      if (remoteVersion !== null) { update.character_version = remoteVersion; }
+      update.row_version = actor.row_version + 1;
+
+      const result = await database
+        .updateTable("actors",)
+        .set(update,)
+        .where("id", "=", actor.id,)
+        .where("user_id", "=", auth.userId,)
+        .where("row_version", "=", actor.row_version,)
+        .executeTakeFirst();
+
+      if (!result || result.numUpdatedRows === BigInt(0,)) {
+        return jsonError({
+          message: "actor was modified concurrently",
+          status: HttpStatus.Conflict,
+          data: { code: "version_conflict", },
+        },);
+      }
+
+      return jsonResponse({
+        applied: submitted,
+        characterVersion: remoteVersion ?? actor.character_version ?? null,
+      },);
+    }, {
+      params: ActorIdParams,
+      body: SourceUpdateApplyBody,
+      response: {
+        200: SourceUpdateApplyResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        409: ErrorResponse,
+        429: ErrorResponse,
+        502: ErrorResponse,
+        503: ErrorResponse,
+      },
+      detail: {
+        summary: "Apply selected source-update fields to an imported character",
+        description:
+          "Re-download the remote card and write only the selected text fields, bumping character_version and row_version under an optimistic guard.",
+        tags: ["Import",],
+      },
+    },);
+}

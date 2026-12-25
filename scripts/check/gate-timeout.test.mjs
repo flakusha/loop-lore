@@ -73,6 +73,29 @@ test("output is still captured when a gate times out", async () => {
   expect(gate.stdout,).toContain("before-sleep",);
 });
 
+test("a command longer than MAX_ARG_STRLEN runs instead of failing with E2BIG", async () => {
+  // Linux caps one argv element at 131,072 bytes; the unit chunk gate string is
+  // already over that. A script-file spawn must swallow it whole.
+  const command = `# ${"x".repeat(140_000,)}\necho long-command-ok`;
+  expect(Buffer.byteLength(command,),).toBeGreaterThan(131_072,);
+
+  const gate = await run({ command, timeoutMs: 10_000, },);
+
+  expect(gate.ok,).toBe(true,);
+  expect(gate.exitCode,).toBe(0,);
+  expect(gate.stdout,).toContain("long-command-ok",);
+});
+
+test("the temporary script file is removed after the gate finishes", async () => {
+  // `bash <script>` sets $0 to the script path, so the command can report it
+  // and the test can prove cleanup without searching the shared temp dir.
+  const gate = await run({ command: 'printf "%s" "$0"', timeoutMs: 10_000, },);
+
+  expect(gate.ok,).toBe(true,);
+  expect(gate.stdout,).toContain("gate-timeout-",);
+  expect(await Bun.file(gate.stdout,).exists(),).toBe(false,);
+});
+
 test("the default budget is a wall-clock value, not a sentinel", () => {
   expect(DEFAULT_GATE_TIMEOUT_MS,).toBeGreaterThan(0,);
   expect(Number.isFinite(DEFAULT_GATE_TIMEOUT_MS,),).toBe(true,);

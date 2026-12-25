@@ -78,10 +78,8 @@ function toCategory(type: string, fallback: ItemCategory,): ItemCategory {
  * persisted key resolves to the recorded instance ids and nothing is
  * written. Otherwise all drops are persisted inside a single transaction —
  * a failure rolls back every partial `world_items` row.
- * @param db
- * @param result
- * @param dest
- * @returns {Promise<LootResult>}
+ * @throws {Error} when a drop fails to persist (the transaction rolls back),
+ * or the destination lacks actorId/locationId
  */
 export async function persistLoot(
   db: Kysely<DB>,

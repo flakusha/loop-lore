@@ -264,7 +264,9 @@ describe("runInSandbox — timeout", () => {
     const promise = runInSandbox(
       context({ timeoutMs: 20, },),
       async () => {
-        await new Promise((resolve,) => setTimeout(resolve, 500,));
+        // Never resolves: the 20ms limit must reject the sandbox call on its
+        // own timer; the payload does not need to finish.
+        await new Promise(() => {},);
         return "too late";
       },
     );
@@ -276,7 +278,7 @@ describe("runInSandbox — timeout", () => {
     await expect(runInSandbox(
       context({ timeoutMs: 20, allowedFsReadPaths: [allowedDir,], allowedFsWritePaths: [allowedDir,], },),
       async () => {
-        await new Promise((resolve,) => setTimeout(resolve, 500,));
+        await new Promise(() => {},);
         return "too late";
       },
     ),).rejects.toThrow(/exceeded its 20ms limit/,);

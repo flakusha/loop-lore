@@ -17,6 +17,7 @@ import { jsonBody, } from "../json";
 import { log as rootLog, } from "../logger";
 import { moodStateAvatars, } from "../mood/avatars";
 
+import { safeResponseJson, } from "../../../utils";
 import type { ActionHandler, } from "./dispatch";
 
 const log = rootLog.child({ module: "chat-actions", },);
@@ -43,7 +44,7 @@ export const emotionAvatarActionHandlers: Record<string, ActionHandler> = {
       },);
 
       if (!res.ok) {
-        const errBody = await res.json().catch(() => ({})) as unknown;
+        const errBody = ((await safeResponseJson(res,)) ?? ({})) as unknown;
         const message =
           errBody !== null && typeof errBody === "object" && "message" in errBody && typeof errBody.message === "string"
             ? errBody.message
@@ -54,7 +55,8 @@ export const emotionAvatarActionHandlers: Record<string, ActionHandler> = {
         return;
       }
 
-      const body = await res.json() as unknown;
+      const body = await safeResponseJson(res,);
+      if (body === null) { throw new Error("Malformed JSON response",); }
       const jobId = body !== null && typeof body === "object" && "jobId" in body && typeof body.jobId === "string"
         ? body.jobId
         : null;

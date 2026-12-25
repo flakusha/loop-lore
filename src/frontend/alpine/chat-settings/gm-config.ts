@@ -10,9 +10,10 @@
  * 250L file-size guard.
  */
 
-import type { OutputStylePreset, } from "../../../chat/output-style";
+import type { OutputStylePov, OutputStylePreset, OutputStyleVerbosity, } from "../../../chat/output-style";
 import { jsonParseOr, safeJsonStringify, } from "../json";
 import type { GmConfig, } from "../types";
+import { applyChatPin, } from "./gm-config-presentation";
 import { clampAssistantMaxTokens, clampAssistantTemperature, readAssistantTuning, } from "./gm-config-tuning";
 
 /** Flat view of the GM/VN settings a user can edit in the chat settings modal. */
@@ -31,11 +32,17 @@ export interface GmSettingsFields {
   dialogueBoxOpacity: number;
   portraitSize: number;
   splitRatio: number;
+  /** Avatar-to-bubble spacing in px (0..32; default 12). */
+  avatarBubbleGap: number;
   gmType: "llm" | "human" | "hybrid";
   gmHumanActorId: string;
   gmEscalationThreshold: number;
   gmModel: string;
   gmProvider: string;
+  /** Per-chat generation pin provider (gm_config.provider); "" = Auto routing. */
+  chatPinProvider: string;
+  /** Per-chat generation pin model (gm_config.model); "" = Auto routing. */
+  chatPinModel: string;
   gmTemperature: number;
   gmMaxTokens: number;
   /**
@@ -52,8 +59,14 @@ export interface GmSettingsFields {
   /** "" = no style directive (section stays off). */
   outputStylePreset: "" | OutputStylePreset;
   outputStyleIntensity: number;
+  /** "" = no point-of-view directive. */
+  outputStylePov: "" | OutputStylePov;
+  /** "" = no verbosity directive. */
+  outputStyleVerbosity: "" | OutputStyleVerbosity;
   /** Hidden carriage opt-in — flat TOML episode context injects when true. */
   carriageEnabled: boolean;
+  /** Per-chat content language (gm_config.contentLanguage, the unified key). */
+  contentLanguage?: string;
 }
 
 /**
@@ -78,11 +91,14 @@ export function readGmSettings(config: GmConfig,): GmSettingsFields {
     dialogueBoxOpacity: config.vnDialogueBoxOpacity ?? 0.75,
     portraitSize: config.vnPortraitSize ?? 35,
     splitRatio: config.vnSplitRatio ?? 40,
+    avatarBubbleGap: parseAvatarBubbleGap(config.vnAvatarBubbleGap,),
     gmType: config.type ?? "llm",
     gmHumanActorId: config.humanGM?.actorId ?? "",
     gmEscalationThreshold: config.escalationThreshold ?? 0.5,
     gmModel: config.llmConfig?.model ?? "",
     gmProvider: config.llmConfig?.provider ?? "",
+    chatPinProvider: config.provider ?? "",
+    chatPinModel: config.model ?? "",
     gmTemperature: config.llmConfig?.temperature ?? 0.7,
     gmMaxTokens: config.llmConfig?.maxTokens ?? 2000,
     assistantTemperature: tuning.temperature,
@@ -91,13 +107,14 @@ export function readGmSettings(config: GmConfig,): GmSettingsFields {
     responseLengthCustom: config.responseLengthCustom ?? 1000,
     outputStylePreset: config.outputStyle?.preset ?? "",
     outputStyleIntensity: config.outputStyle?.intensity ?? 0.5,
+    outputStylePov: config.outputStyle?.pov ?? "",
+    outputStyleVerbosity: config.outputStyle?.verbosity ?? "",
     carriageEnabled: config.carriageEnabled ?? false,
   };
 }
 
 /**
- * Build the gm_config payload to persist, merging edited fields onto any
- * existing config and pruning sections that no longer apply.
+ * Build the gm_config payload to persist, merging edited fields onto any existing config and pruning sections that no longer apply.
  * @param existing
  * @param fields
  * @param actorModels
@@ -123,6 +140,7 @@ export function buildGmConfig(
     vnDialogueBoxOpacity: fields.dialogueBoxOpacity,
     vnPortraitSize: fields.portraitSize,
     vnSplitRatio: fields.splitRatio,
+    vnAvatarBubbleGap: fields.avatarBubbleGap,
     type: fields.gmType,
   };
 
@@ -137,6 +155,8 @@ export function buildGmConfig(
   } else {
     delete gmConfig.llmConfig;
   }
+
+  applyChatPin(gmConfig, fields,);
 
   const filteredActorModels = buildActorModels(actorModels,);
   if (Object.keys(filteredActorModels,).length > 0) {
@@ -164,6 +184,8 @@ export function buildGmConfig(
     delete gmConfig.responseLengthCustom;
   }
 
+  // POV/verbosity valves persist only through the runtime gm-guidance patch
+  // (single source of truth); the main chat PUT carries preset/intensity.
   if (fields.outputStylePreset) {
     gmConfig.outputStyle = {
       preset: fields.outputStylePreset,
@@ -177,6 +199,12 @@ export function buildGmConfig(
     gmConfig.carriageEnabled = true;
   } else {
     delete gmConfig.carriageEnabled;
+  }
+
+  // Unified content-language key; the update route clears the legacy
+  // story_state.autoTranslateLang alias when this is written.
+  if (fields.contentLanguage !== undefined) {
+    gmConfig.contentLanguage = fields.contentLanguage.trim();
   }
 
   // Per-chat assistant tuning persists through the existing gm_config JSON
@@ -232,3 +260,25 @@ export function setStoryPaused(chat: { story_state?: string }, isPaused: boolean
     chat.story_state = serialized.ok ? serialized.value : "{}";
   }
 }
+
+/** Default avatar-to-bubble gap in px (matches the former --space-3 gap). */
+export const DEFAULT_AVATAR_BUBBLE_GAP = 12;
+
+/**
+ * Parse and clamp the per-chat avatar-to-bubble gap.
+ * @param raw - Persisted gm_config value (unknown type).
+ * @returns Whole pixels in 0..32; the 12px default when missing or invalid.
+ */
+export function parseAvatarBubbleGap(raw: unknown,): number {
+  const n = typeof raw === "number"
+    ? raw
+    : typeof raw === "string" && raw.trim() !== ""
+    ? Number(raw,)
+    : Number.NaN;
+
+  if (!Number.isFinite(n,)) { return DEFAULT_AVATAR_BUBBLE_GAP; }
+  return Math.round(Math.min(MAX_AVATAR_BUBBLE_GAP, Math.max(0, n,),),);
+}
+
+/** Upper clamp for the avatar-to-bubble gap in px. */
+export const MAX_AVATAR_BUBBLE_GAP = 32;

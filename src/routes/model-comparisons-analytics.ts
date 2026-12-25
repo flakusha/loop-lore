@@ -3,16 +3,11 @@
 
 /** Legacy preference analytics routes kept separate from run comparison storage. */
 import { Elysia, } from "elysia";
-import type { Kysely, } from "kysely";
 import { sql, } from "kysely";
-import type { DB, } from "../db/schema";
 import { uid, } from "../utils";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { jsonError, jsonResponse, requireUserId, } from "./http-utils";
-
-interface HandleOpts {
-  database: Kysely<DB>;
-}
+import type { HandlerOpts as HandleOpts, } from "./http-utils/handler-context";
 
 interface ComparisonBody {
   messageId: unknown;
@@ -149,7 +144,8 @@ export function modelComparisonsAnalyticsRoutes(
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const query = ctx.query as Record<string, string> | undefined;
-      const limit = Math.min(Math.max(Number(query?.limit,) || 50, 1,), 200,);
+      const rawLimit = Number(query?.limit,);
+      const limit = Number.isFinite(rawLimit,) ? Math.min(Math.max(Math.floor(rawLimit,), 1,), 200,) : 50;
       const rows = await database.selectFrom("model_comparisons",).selectAll().where("user_id", "=", userId,).orderBy(
         "created_at",
         "desc",

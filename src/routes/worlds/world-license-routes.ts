@@ -15,6 +15,7 @@ import { Elysia, t, } from "elysia";
 import { LicenseKind, UseFlag, } from "../../db/enums-story";
 import { ErrorResponse, } from "../../validation/schemas";
 import {
+  deleteWorldLicense,
   getWorldLicense,
   LicenseError,
   LicenseViolationError,
@@ -24,8 +25,18 @@ import {
   validateImportLicense,
 } from "../../worlds/license";
 import type { LicenseInput, UseFlag as UseFlagType, } from "../../worlds/license";
-import { extractAuth, HttpStatus, jsonError, jsonResponse, } from "../http-utils";
+import {
+  extractAuth,
+  HttpStatus,
+  jsonError,
+  jsonNoContent,
+  jsonResponse,
+  routeAuthError,
+  routeDetail,
+  routeSpec,
+} from "../http-utils";
 import { requireWorldAccess, requireWorldOwner, } from "./access";
+import type { WorldPermCheck, } from "./map-routes-shared";
 import type { HandleOpts, } from "./types";
 
 /** `t.UnionEnum` needs a non-empty TUPLE; `Object.values` widens to a plain
@@ -48,11 +59,6 @@ const LicenseSchema = t.Object({
   prohibitedUse: t.Array(t.UnionEnum(USE_FLAGS_WIRE,),),
 },);
 
-/** The use flags the vocabulary defines. */
-const UseFlagsResponse = {
-  200: t.Object({ data: t.Array(t.String(),), },),
-};
-
 /** Body accepted when creating or replacing a license. */
 const LicenseBody = t.Object({
   spdxId: t.Optional(t.Union([t.String(), t.Null(),],),),
@@ -71,16 +77,6 @@ const ValidateImportBody = t.Object({
   declaredProhibitedUse: t.Array(t.UnionEnum(USE_FLAGS_WIRE,),),
 },);
 
-/** Response of the import-preflight POST. */
-const ValidateImportResponse = {
-  200: t.Union([
-    t.Object({ ok: t.Literal(true,), },),
-    t.Object({ ok: t.Literal(false,), violations: t.Array(t.String(),), },),
-  ],),
-  401: ErrorResponse,
-  404: ErrorResponse,
-};
-
 /**
  * Build an Elysia beforeHandle gate from one world-permission check.
  * @param database Kysely handle
@@ -89,13 +85,14 @@ const ValidateImportResponse = {
  */
 function gate(
   database: HandleOpts["database"],
-  require: typeof requireWorldOwner,
-): (ctx: any,) => Promise<any> {
-  return async (ctx: any,) => {
+  require: WorldPermCheck,
+) {
+  return (async (ctx: unknown,) => {
     const { userId, userRole, } = extractAuth(ctx,);
-    const err = await require(database, ctx.params.worldId as string, userId, userRole,);
-    return err ?? undefined;
-  };
+    const params = (ctx as { params: { worldId: string } }).params;
+    const err = await require(database, params.worldId, userId, userRole,);
+    if (err) { return err; }
+  }) as never;
 }
 
 /**
@@ -130,27 +127,29 @@ export function worldLicenseRoutes(opts: HandleOpts, prefix = "/api",) {
   return new Elysia({ name: "worlds-license", },)
     .get(
       `${prefix}/worlds/:worldId/license`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const license = await getWorldLicense(database, ctx.params.worldId as string,);
-        if (!license) {
-          return jsonError({ message: "World has no license", status: HttpStatus.NotFound, },);
-        }
-
+        // Unlicensed is the designed empty state, returned as 200 null (not
+        // 404): the license panel fetches this on every world-detail view,
+        // and a 404 response console-errors in the browser even when the
+        // caller handles it. Manifest/validate-import keep their 404s —
+        // nothing fetches them on page load.
         return jsonResponse(license,);
       },
       {
         beforeHandle: [accessGate,],
-        response: { 200: LicenseSchema, 401: ErrorResponse, 404: ErrorResponse, },
-        detail: {
+        ...routeSpec({
+          response: { 200: t.Union([LicenseSchema, t.Null(),],), },
           summary: "Read world license",
-          description: "The world's shareability terms: SPDX id or custom text, attribution, and use flags.",
+          description:
+            "The world's shareability terms: SPDX id or custom text, attribution, and use flags. Null when the world has no license.",
           tags: ["Worlds",],
-        },
+        },),
       },
     )
     .put(
       `${prefix}/worlds/:worldId/license`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         try {
           const input = ctx.body as LicenseInput;
           const license = await setWorldLicense(database, ctx.params.worldId as string, input,);
@@ -162,17 +161,44 @@ export function worldLicenseRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         beforeHandle: [ownerGate,],
         body: LicenseBody,
-        response: { 200: LicenseSchema, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
-        detail: {
+        response: { 200: LicenseSchema, 400: ErrorResponse, ...routeAuthError(), 403: ErrorResponse, },
+        ...routeDetail({
           summary: "Replace world license",
           description: "Set the world's license. Provide exactly one of spdxId or licenseText. Owner/admin only.",
           tags: ["Worlds",],
+        },),
+      },
+    )
+    .delete(
+      `${prefix}/worlds/:worldId/license`,
+      async (ctx,) => {
+        const deleted = await deleteWorldLicense(database, ctx.params.worldId as string,);
+        if (!deleted) {
+          // Mirror the manifest / validate-import 404 and sibling world deletes
+          // that 404 on a missing target, rather than silently succeeding.
+          return jsonError({ message: "World has no license", status: HttpStatus.NotFound, },);
+        }
+
+        return jsonNoContent();
+      },
+      {
+        beforeHandle: [ownerGate,],
+        response: {
+          204: t.Void(),
+          403: ErrorResponse,
+          404: ErrorResponse,
+          ...routeAuthError(),
         },
+        ...routeDetail({
+          summary: "Delete world license",
+          description: "Remove the world's license. Owner/admin only. Returns 404 when no license is set.",
+          tags: ["Worlds",],
+        },),
       },
     )
     .get(
       `${prefix}/worlds/:worldId/license/manifest`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const license = await getWorldLicense(database, ctx.params.worldId as string,);
         if (!license) {
           return jsonError({ message: "World has no license", status: HttpStatus.NotFound, },);
@@ -182,33 +208,31 @@ export function worldLicenseRoutes(opts: HandleOpts, prefix = "/api",) {
       },
       {
         beforeHandle: [accessGate,],
-        response: {
-          200: t.Object({
-            world_id: t.String(),
-            spdx_or_custom: t.UnionEnum(LICENSE_KINDS,),
-            spdx_id: t.Union([t.String(), t.Null(),],),
-            license_text: t.Union([t.String(), t.Null(),],),
-            attribution: t.Object({
-              author: t.Optional(t.String(),),
-              url: t.Optional(t.String(),),
-              notice: t.Optional(t.String(),),
+        ...routeSpec({
+          response: {
+            200: t.Object({
+              world_id: t.String(),
+              spdx_or_custom: t.UnionEnum(LICENSE_KINDS,),
+              spdx_id: t.Union([t.String(), t.Null(),],),
+              license_text: t.Union([t.String(), t.Null(),],),
+              attribution: t.Object({
+                author: t.Optional(t.String(),),
+                url: t.Optional(t.String(),),
+                notice: t.Optional(t.String(),),
+              },),
+              allowed_use: t.Array(t.UnionEnum(USE_FLAGS_WIRE,),),
+              prohibited_use: t.Array(t.UnionEnum(USE_FLAGS_WIRE,),),
             },),
-            allowed_use: t.Array(t.UnionEnum(USE_FLAGS_WIRE,),),
-            prohibited_use: t.Array(t.UnionEnum(USE_FLAGS_WIRE,),),
-          },),
-          401: ErrorResponse,
-          404: ErrorResponse,
-        },
-        detail: {
+          },
           summary: "License manifest",
           description: "The license block as embedded in an export bundle.",
           tags: ["Worlds",],
-        },
+        },),
       },
     )
     .post(
       `${prefix}/worlds/:worldId/license/validate-import`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const license = await getWorldLicense(database, ctx.params.worldId as string,);
         if (!license) {
           return jsonError({ message: "World has no license", status: HttpStatus.NotFound, },);
@@ -220,12 +244,17 @@ export function worldLicenseRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         beforeHandle: [accessGate,],
         body: ValidateImportBody,
-        response: ValidateImportResponse,
-        detail: {
+        ...routeSpec({
+          response: {
+            200: t.Union([
+              t.Object({ ok: t.Literal(true,), },),
+              t.Object({ ok: t.Literal(false,), violations: t.Array(t.String(),), },),
+            ],),
+          },
           summary: "Validate an import against the license",
           description: "Reports whether a declared set of uses is permitted. Never mutates anything.",
           tags: ["Worlds",],
-        },
+        },),
       },
     )
     .get(
@@ -233,12 +262,12 @@ export function worldLicenseRoutes(opts: HandleOpts, prefix = "/api",) {
       () => jsonResponse({ data: USE_FLAGS, },),
       {
         beforeHandle: [accessGate,],
-        response: UseFlagsResponse,
-        detail: {
+        response: { 200: t.Object({ data: t.Array(t.String(),), },), },
+        ...routeDetail({
           summary: "List use flags",
           description: "Every use flag the license vocabulary defines.",
           tags: ["Worlds",],
-        },
+        },),
       },
     );
 }

@@ -64,6 +64,7 @@ export async function getXpHistory(
   }[]
 > {
   const { database, } = deps;
+  const boundedLimit = Number.isFinite(limit,) ? Math.min(Math.max(1, Math.floor(limit,),), 200,) : 50;
 
   const rows = await database
     .selectFrom("xp_ledger",)
@@ -76,7 +77,7 @@ export async function getXpHistory(
       "created_at",
     ],)
     .orderBy("created_at", "desc",)
-    .limit(limit,)
+    .limit(boundedLimit,)
     .execute();
 
   return Array.from(rows, (r,) => ({

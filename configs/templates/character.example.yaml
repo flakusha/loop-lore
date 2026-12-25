@@ -138,6 +138,17 @@ templates:
 #       item_match: "silk-robe"
 #       outfit: "court-dress"
 
+# ── Canonical card fields (all optional) ────────────────────
+# Seeded into the actor row so they round-trip through card export/import.
+# - alternate_greetings:            # up to 10, each 5000 chars max
+#     - "Hello from the forest."
+#     - "You find me by the river."
+#   post_history_instructions: "Keep replies in character."
+#   creator_notes: "Author commentary shown with the card."
+#   character_version: "1.0"        # 16 chars max
+#   growth_mode: "dynamic"          # dynamic | static
+#   llm_assist_enabled: false       # opt into LLM growth assist
+
 # ── Adding wardrobe to a BUILT-IN character (Elara, ARIA-7, Morgan) ──
 # IMPORTANT: the default merge strategy `extend` keeps the base template
 # on name collisions, so your wardrobe fields are silently dropped. To

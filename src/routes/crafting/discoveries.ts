@@ -65,7 +65,7 @@ const discoveredRecipeSchema = t.Intersect([
 export function craftingDiscoveryRoutes({ database, }: { database: Db }, prefix = "/api",): Elysia {
   const svc = () => new DiscoveryService(database,);
   return new Elysia({ name: "crafting-discoveries", },)
-    .get(`${prefix}/worlds/:worldId/actors/:actorId/recipe-discoveries`, async (ctx: any,) => {
+    .get(`${prefix}/worlds/:worldId/actors/:actorId/recipe-discoveries`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const denied = await resolveActorAccess(database, ctx.params.actorId, userId,);
@@ -86,7 +86,7 @@ export function craftingDiscoveryRoutes({ database, }: { database: Db }, prefix 
         tags: ["Crafting",],
       },
     },)
-    .post(`${prefix}/worlds/:worldId/actors/:actorId/recipe-discoveries`, async (ctx: any,) => {
+    .post(`${prefix}/worlds/:worldId/actors/:actorId/recipe-discoveries`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const body = ctx.body as {

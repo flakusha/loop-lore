@@ -106,10 +106,10 @@ describe("provider wizard api client", () => {
     expect(calls[0]?.init.credentials,).toBe("same-origin",);
   });
 
-  test("a failed list falls back to an empty list", async () => {
+  test("a failed list surfaces the server's error message", async () => {
     handler = async () => Response.json({ error: "Forbidden", }, { status: 403, },);
 
-    expect(await listSetupProviders(),).toEqual([],);
+    await expect(listSetupProviders(),).rejects.toThrow("Forbidden",);
   });
 
   test("a 401 sends the operator to the login page", async () => {
@@ -154,10 +154,10 @@ describe("provider wizard api client", () => {
     }
   });
 
-  test("the optional setup-state endpoint: a missing endpoint leaves the wizard without hints", async () => {
+  test("a missing setup-state endpoint surfaces the server's error message", async () => {
     handler = async () => Response.json({ error: "Not found", }, { status: 404, },);
 
-    expect(await fetchSetupChecks(),).toBeNull();
+    await expect(fetchSetupChecks(),).rejects.toThrow("Not found",);
   });
 
   test("the setup-state checks are parsed when the endpoint answers", async () => {

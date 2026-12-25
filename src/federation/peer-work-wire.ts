@@ -25,6 +25,7 @@ import { type PeerWorkloadClass, } from "../db/enums";
 import { type GenerationMessage, } from "../generation/gen-types-options";
 import { type ChunkEvent, type GenerateResponse, } from "../generation/providers/types";
 import { jsonParseOr, safeJsonStringify, } from "../utils";
+import { canonicalOrigin, } from "./peer-fetch";
 
 /** Header carrying the calling peer's canonical origin. */
 export const PEER_ORIGIN_HEADER = "x-peer-origin";
@@ -34,6 +35,15 @@ export const PEER_WORK_RUN_PATH = "/api/peer-work/run";
 
 /** Media type of a peer workload response: newline-delimited JSON chunks. */
 export const PEER_WORK_STREAM_TYPE = "application/x-ndjson";
+
+/** Remaining relay hops; absence means the receiver applies the default. */
+export const PEER_HOP_TTL_HEADER = "x-peer-hop-ttl";
+/** Comma-separated canonical origins already visited, oldest first. */
+export const PEER_HOP_PATH_HEADER = "x-peer-hop-path";
+/** Upper bound a receiver honors, whatever a sender asks for. */
+export const MAX_PEER_HOP_TTL = 4;
+/** Budget used when the sender sends no TTL header. */
+export const DEFAULT_PEER_HOP_TTL = MAX_PEER_HOP_TTL;
 
 /**
  * Namespaced rejection codes. A peer branches on these, never on the human
@@ -47,6 +57,10 @@ export const PeerWorkErrorCode = {
   ClassNotAllowed: "federation.workload_class_not_allowed",
   CredentialRejected: "federation.workload_credential_rejected",
   InvalidRequest: "federation.workload_invalid_request",
+  RelayLoopDetected: "federation.workload_relay_loop",
+  RelayHopLimitExceeded: "federation.workload_relay_hop_limit",
+  RelayNoNextHop: "federation.workload_relay_no_next_hop",
+  QuotaExceeded: "federation.quota_exceeded",
   Failed: "federation.workload_failed",
   Cancelled: "federation.workload_cancelled",
 } as const;
@@ -132,6 +146,39 @@ export function parsePeerWorkRunRequest(raw: unknown,): PeerWorkRunRequest | nul
       }
       : {}),
   };
+}
+
+/**
+ * Bound an untrusted hop TTL to 1..MAX_PEER_HOP_TTL. A missing header gets the
+ * default; an absent, fractional, zero or oversized value never widens it.
+ * @param raw Raw header value, if any.
+ * @returns The bounded TTL, or null when the header is unusable.
+ */
+export function parseHopTtl(raw: string | null,): number | null {
+  if (raw === null) { return DEFAULT_PEER_HOP_TTL; }
+  const value = Number(raw,);
+  return Number.isInteger(value,) && value >= 1 && value <= MAX_PEER_HOP_TTL ? value : null;
+}
+
+/**
+ * Parse and canonicalize the visited-origin path. A malformed or overlong path
+ * is a rejection, never a hint the relay can silently ignore.
+ * @param raw Raw header value, if any.
+ * @returns Canonical origins in visit order, or null when unusable.
+ */
+export function parseHopPath(raw: string | null,): string[] | null {
+  if (raw === null || raw === "") { return []; }
+  const entries = raw.split(",",);
+  if (entries.length > MAX_PEER_HOP_TTL) { return null; }
+
+  const path: string[] = [];
+  for (const entry of entries) {
+    const origin = canonicalOrigin(entry,);
+    if (origin === null) { return null; }
+    path.push(origin,);
+  }
+
+  return path;
 }
 
 /**

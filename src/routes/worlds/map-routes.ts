@@ -15,7 +15,7 @@ import { MapType, } from "../../db/enums-story";
 import { ErrorResponse, } from "../../validation/schemas";
 import { createMap, listMaps, } from "../../worlds/maps";
 import type { CreateMapInput, } from "../../worlds/maps";
-import { jsonResponse, } from "../http-utils";
+import { jsonResponse, routeAuthError, routeDetail, routeSpec, } from "../http-utils";
 import { requireWorldAccess, requireWorldOwner, } from "./access";
 import { mapGate, MapSchemas, mapServiceErrorResponse, } from "./map-routes-shared";
 import type { HandleOpts, } from "./types";
@@ -32,13 +32,6 @@ const CreateMapBody = t.Object({
   tileAssetId: t.Optional(t.Union([t.String(), t.Null(),],),),
 },);
 
-/** Map-list envelope. */
-const MapListResponse = {
-  200: t.Object({ data: t.Array(MapSchemas.Map,), },),
-  401: ErrorResponse,
-  404: ErrorResponse,
-};
-
 /**
  * Map routes: create a tile surface and list the world's surfaces.
  * @param opts handler options carrying the DB handle
@@ -53,7 +46,7 @@ export function mapRoutes(opts: HandleOpts, prefix = "/api",) {
   return new Elysia({ name: "worlds-maps", },)
     .post(
       `${prefix}/worlds/:worldId/maps`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         try {
           const map = await createMap(database, ctx.params.worldId as string, ctx.body as CreateMapInput,);
           return jsonResponse(map, 201,);
@@ -64,28 +57,28 @@ export function mapRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         beforeHandle: [ownerGate,],
         body: CreateMapBody,
-        response: { 201: MapSchemas.Map, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
-        detail: {
+        response: { 201: MapSchemas.Map, 400: ErrorResponse, ...routeAuthError(), 403: ErrorResponse, },
+        ...routeDetail({
           summary: "Create map",
           description: "Create a 2D or 3D tile surface for the world. Owner/admin only.",
           tags: ["Worlds",],
-        },
+        },),
       },
     )
     .get(
       `${prefix}/worlds/:worldId/maps`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const maps = await listMaps(database, ctx.params.worldId as string,);
         return jsonResponse({ data: maps, },);
       },
       {
         beforeHandle: [accessGate,],
-        response: MapListResponse,
-        detail: {
+        ...routeSpec({
+          response: { 200: t.Object({ data: t.Array(MapSchemas.Map,), },), },
           summary: "List maps",
           description: "Every map surface owned by the world, oldest first.",
           tags: ["Worlds",],
-        },
+        },),
       },
     );
 }

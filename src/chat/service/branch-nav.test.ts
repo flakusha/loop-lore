@@ -20,11 +20,13 @@ import {
   insertUsers,
 } from "../../test-utils/insert-helpers";
 import { deleteBranch, getBranch, renameBranch, } from "./branch-crud";
-import { walkMessagePath, } from "./branch-helpers";
+import { getMessagesForBranch, walkMessagePath, } from "./branch-helpers";
 import { listBranchesPage, } from "./branch-list";
 import { mergeBranch, } from "./branch-merge";
 import { forkBranch, switchActiveBranch, } from "./branches";
+import { getMessageVariants, } from "./read";
 import type { ServiceError, } from "./types";
+import { regenerateMessageVariant, } from "./write";
 
 /** Assert a Result succeeded, failing the test with the service's own code. */
 function ok<T extends { ok: true },>(result: T | ServiceError,): T {
@@ -932,5 +934,63 @@ describe("branch navigation (FEAT-046)", () => {
       .executeTakeFirst();
 
     expect(aRow?.parent_id,).toBe(rootId,);
+  });
+
+  // Pyre #5 characterization: swiping B to a sibling variant B′ must not
+  // orphan B’s downstream subtree (C). Variant creation adds a sibling row
+  // and selection is stateless (no selected-variant column / tip re-point),
+  // so the branch-tip walk must be unchanged, and switching back via the
+  // original branch must still reach C. If this ever loses C, the fix is a
+  // per-variant tail archive — do not build it speculatively.
+  test("swipe variant creation preserves downstream messages on the branch-tip walk", async () => {
+    const chatId = await newChat("SwipePreserve",);
+    const aId = await msg(chatId, "A",);
+    const bId = await msg(chatId, "B", aId,);
+    const cId = await msg(chatId, "C", bId,);
+    const branchId = await fork(chatId, cId,);
+
+    const regen = await regenerateMessageVariant(tdb.db, {
+      chatId,
+      messageId: bId,
+      userId: ownerId,
+      userRole: null,
+      style: null,
+    },);
+
+    // ServiceError carries no `ok` discriminant, so narrow via `in`.
+    if (!("ok" in regen)) { throw new Error(`regen failed: ${regen.code} ${regen.message}`,); }
+    const bPrimeId = regen.variantMessageId;
+    expect(bPrimeId,).not.toBe(bId,);
+    expect(regen.parentId,).toBe(aId,);
+
+    // Active branch (tip = C) walk is unchanged: downstream preserved.
+    expect(await getMessagesForBranch(tdb.db, chatId, branchId, ownerId,),).toEqual([aId, bId, cId,],);
+    expect(await walkMessagePath(tdb.db, chatId, cId,),).toEqual([aId, bId, cId,],);
+
+    // B and B′ coexist as swipe siblings under A.
+    const variantIds = (await getMessageVariants(tdb.db, aId, chatId,)).map((v,) => v.id as string);
+    expect(variantIds,).toContain(bId,);
+    expect(variantIds,).toContain(bPrimeId,);
+
+    // Forking at B′ gives its own path; switching back restores A→B→C.
+    const bPrimeBranch = await fork(chatId, bPrimeId,);
+    expect(await getMessagesForBranch(tdb.db, chatId, bPrimeBranch, ownerId,),).toEqual([aId, bPrimeId,],);
+    ok(await switchActiveBranch(tdb.db, { chatId, branchId, actorId: ownerId, },),);
+    expect(await getMessagesForBranch(tdb.db, chatId, branchId, ownerId,),).toEqual([aId, bId, cId,],);
+  });
+
+  test("concurrent regens with different styles allocate distinct swipe indexes", async () => {
+    const chatId = await newChat("SwipeRace",);
+    const aId = await msg(chatId, "A",);
+    const bId = await msg(chatId, "B", aId,);
+
+    const [one, two,] = await Promise.all([
+      regenerateMessageVariant(tdb.db, { chatId, messageId: bId, userId: ownerId, userRole: null, style: "noir", },),
+      regenerateMessageVariant(tdb.db, { chatId, messageId: bId, userId: ownerId, userRole: null, style: "poetic", },),
+    ],);
+
+    if (!("ok" in one) || !("ok" in two)) { throw new Error("concurrent regen failed",); }
+    expect(one.variantMessageId,).not.toBe(two.variantMessageId,);
+    expect(one.swipeIndex,).not.toBe(two.swipeIndex,);
   });
 });

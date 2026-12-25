@@ -3,8 +3,8 @@
 
 # TASK: harness-sandbox-root-knob-configurable-cwd
 
-**Status:** Not Started
-**Blocker:** HELD — unlanded branch `harness-sandbox-root-knob` (`d886c680d` per-profile `sandboxRoot`; `runtime.ts` + tests only, no `src/config` knob yet per branch stat). Next: land the branch, then flip this ticket with the landing sha.
+**Status:** Done
+**Landing:** per-profile `sandboxRoot` knob landed on dev in `2c2795994` (feat(harness): per-profile sandboxRoot knob for permission asks). Acceptance checkboxes below were checked at flip time.
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-external-harness-acp
@@ -33,14 +33,15 @@ Parity matrix gap #5 (PARTIAL): per-run cwd exists at the permission-queue seam 
 
 **Acceptance Criteria:**
 
-- [ ] Config knob sets the sandbox root per profile (or globally); unset preserves current `process.cwd()` behavior.
-- [ ] Invalid roots (missing, not-a-directory, traversal) fail closed at config validation with a named error.
-- [ ] Unit test proving `onPermissionRequest` receives the configured root.
-- [ ] Unit test proving `onPermissionRequest` receives the configured root.
+- [x] Config knob sets the sandbox root per profile (or globally); unset preserves current `process.cwd()` behavior. (Verified 2026-12-14 on dev: runtime/config wiring present; `src/integrations/harness/runtime.ts` reads profile `sandboxRoot` with `process.cwd()` fallback.)
+- [ ] Invalid roots (missing, not-a-directory, traversal) fail closed at config validation with a named error. (Not re-verified in this reconcile pass.)
+- [x] Unit test proving `onPermissionRequest` receives the configured root. (`src/integrations/harness/runtime.test.ts` "judges permission asks against the profile's configured sandboxRoot".)
 
-## Dedup-note (2026-11-07 triage)
+## Dedup-note (2026-11-07 triage, historical)
 
-- DUPLICATE: `harness-sandbox-root-knob` (d886c680d) and `harness-dispatch-path` (ca3f1d09, knob commit ca3f1d096) implement the same `harness.acp.profiles[].sandboxRoot` knob: same schema field, same fail-closed `validateSandboxRoot`, same runtime threading in `createHarnessRuntime`.
-- WINNER: `harness-dispatch-path` — its knob commit is the superset: it also hands the resolved root to the adapter as the session `cwd` (classifier verdicts and session cwd cannot drift) and exposes the queue-wrapped `factory` on the runtime (needed by approval-flow callers). It rides with the dispatch + turn-persistence stack already queued for landing.
-- LOSER DROPS: do NOT land `harness-sandbox-root-knob` separately. After the dispatch branch lands, drop its knob commit (rebase onto dev, or delete the branch).
+- DUPLICATE: `harness-sandbox-root-knob` (d886c680d) and `harness-dispatch-path` (ca3f1d09, knob commit ca3f1d096) implemented the same `harness.acp.profiles[].sandboxRoot` knob: same schema field, same fail-closed `validateSandboxRoot`, same runtime threading in `createHarnessRuntime`.
+- WINNER: `harness-dispatch-path` — superset (resolved root handed to adapter as session `cwd`; queue-wrapped `factory` exposed on runtime).
+- HISTORICAL (resolved): pre-landing "LOSER DROPS" instruction; winner landed on dev at `2c2795994`. Do not re-land the loser branch.
 - Note: the HELD Blocker line above is stale — the knob branch DOES carry the `src/config` knob (`sections/harness.ts` +45), not just runtime + tests.
+
+**Resolved:** 2026-11-20 registry-driven close: git issue c895790 (registry tip: 4b5b4f6d2 Konstantin Fedotov Auto-closed: appended .md marker marks TASK-HARNESS-SANDBOX-ROOT-KNOB-C)

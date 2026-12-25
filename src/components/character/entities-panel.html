@@ -12,7 +12,7 @@
   x-data="actorEntitiesFactory(actorId, 'notes')"
 >
   <header class="entities-header">
-    <h4 class="entities-title" x-text="$data.config().plural"></h4>
+    <h4 class="entities-title" x-init="load()" x-text="$data.config().plural"></h4>
     <p class="entities-help">
       Create, edit, and remove <span x-text="$data.config().plural.toLowerCase()"></span> for this character.
     </p>
@@ -26,7 +26,7 @@
       type="search"
       class="form-input"
       x-model="search"
-      placeholder="Filter…"
+      :placeholder="t('common.filter')"
       :data-testid="`${$data._entKind}-search`"
     >
   </div>

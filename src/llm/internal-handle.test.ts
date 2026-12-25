@@ -93,6 +93,15 @@ describe("createInternalHandle — settle semantics", () => {
     const err = await rejectionOf(h.result,);
     expect((err as Error).message,).toBe("schedule cancelled: first reason",);
   });
+
+  test("cancel() aborts the request signal with the cancellation error", async () => {
+    const h = createInternalHandle(makeReq("r8b",),);
+    expect(h.signal.aborted,).toBe(false,);
+    h.cancel("stop now",);
+    const err = await rejectionOf(h.result,);
+    expect(h.signal.aborted,).toBe(true,);
+    expect(h.signal.reason,).toBe(err,);
+  });
 });
 
 describe("createInternalHandle — onSettled single-shot guard", () => {

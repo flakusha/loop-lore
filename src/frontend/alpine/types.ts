@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 303
 
 export type {
   ChatPinRow,
@@ -84,6 +85,14 @@ export interface PromptTemplateInfo {
   override: string | null;
   /** True when an override is currently active for this chat. */
   usingOverride: boolean;
+  /** Bound LLM prompt template id (null = default resolution). */
+  promptTemplateId: string | null;
+  /** Per-chat Author's Note override (null = use the actor default). */
+  authorNoteOverride: string | null;
+  /** Actor fallback for the Author's Note (post-history instructions). */
+  authorNoteDefault: string | null;
+  /** Effective note: the chat override when set, else the actor default. */
+  authorNote: string | null;
 }
 
 /** A quick-reply button: label + slash command, optional trigger event. */
@@ -108,119 +117,29 @@ export interface WorldDetailInit {
   worldId: string;
   locations: { id: string; name: string; description: string | null; world_id: string }[];
 }
-
-/** */
-export interface NotificationListItem {
-  id: string;
-  type: string;
-  title: string;
-  body: string | null;
-  link: string | null;
-  read: number;
-}
-
-/** */
-export interface NotificationBellState {
-  open: boolean;
-  unreadCount: number;
-  items: NotificationListItem[];
-  init: () => void;
-  refresh: () => Promise<void>;
-  connect: () => void;
-  toggle: () => void;
-  iconFor: (type: string,) => string;
-  markRead: (id: string,) => Promise<void>;
-  markAllRead: () => Promise<void>;
-  dismiss: (id: string,) => Promise<void>;
-  goTo: (link: string | null,) => void;
-}
-
-/** */
-export interface NotificationPrefsState {
-  loaded: boolean;
-  saving: boolean;
-  enabled: Record<string, boolean>;
-  mutedWorlds: string[];
-  types: { key: string; label: string }[];
-  init: () => void;
-  refresh: () => Promise<void>;
-  toggleType: (key: string,) => Promise<void>;
-  toggleMuteWorld: (worldId: string,) => Promise<void>;
-  save: () => Promise<void>;
-}
-
-/** A single notification row rendered by the notification center. */
-export interface NotificationCenterItem {
-  id: string;
-  type: string;
-  title: string;
-  body: string | null;
-  link: string | null;
-  read: number;
-  createdAt?: string;
-}
-
-/** Standalone notification center page component (`/views/notifications`). */
-export interface NotificationCenterState {
-  loaded: boolean;
-  saving: boolean;
-  items: NotificationCenterItem[];
-  filter: "all" | "unread";
-  showFilters: boolean;
-  prefs: Record<string, boolean>;
-  types: { key: string; label: string }[];
-  init: () => void;
-  refresh: () => Promise<void>;
-  visible: () => NotificationCenterItem[];
-  unreadCount: () => number;
-  onOpen: (item: NotificationCenterItem,) => Promise<void>;
-  markRead: (id: string,) => Promise<void>;
-  markAllRead: () => Promise<void>;
-  loadPrefs: () => Promise<void>;
-  toggleType: (key: string,) => Promise<void>;
-  savePrefs: () => Promise<void>;
-  iconFor: (type: string,) => string;
-  timeAgo: (iso: string | undefined,) => string;
-}
-
-/** One chat hit from the unified `/api/search` route. */
-export interface OmniChatHit {
-  chatId: string;
-  chatName: string;
-}
-
-/** One message hit from the unified `/api/search` route. */
-export interface OmniMessageHit {
-  messageId: string;
-  chatId: string;
-  snippet: string;
-}
-
-/** One asset hit from the unified `/api/search` route. */
-export interface OmniAssetHit {
-  assetId: string;
-  filename: string;
-  matchScore: number;
-}
-
-/** Grouped response payload of the unified `/api/search` route. */
-export interface OmniSearchResults {
-  chats: OmniChatHit[];
-  messages: OmniMessageHit[];
-  assets: OmniAssetHit[];
-}
-
-/** Omni-search page component (`/views/search`, unified cross-surface search). */
-export interface OmniSearchState {
-  q: string;
-  loading: boolean;
-  error: boolean;
-  /** Query the current `results` belong to ("" until a search succeeded). */
-  queried: string;
-  results: OmniSearchResults;
-  total: () => number;
-  noResultsLabel: () => string;
-  run: () => Promise<void>;
-  openChat: (chatId: string,) => void;
-  openAsset: (assetId: string,) => void;
-}
+export type {
+  NotificationBellState,
+  NotificationCenterItem,
+  NotificationCenterState,
+  NotificationListItem,
+  NotificationPrefsState,
+} from "./types-notifications";
+export type {
+  OmniAssetHit,
+  OmniCharacterHit,
+  OmniChatHit,
+  OmniHelpField,
+  OmniMessageHit,
+  OmniNoticeGroup,
+  OmniSearchNotice,
+  OmniSearchResults,
+  OmniSearchState,
+  OmniSearchSurface,
+  OmniSuggestItem,
+} from "./types-omni-search";
+export type {
+  RagChunkHit,
+  RagDocumentSummary,
+  RagHistoryItem,
+  RagPanelState,
+} from "./types-rag";

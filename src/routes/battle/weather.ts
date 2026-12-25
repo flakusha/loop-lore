@@ -11,7 +11,7 @@ import {
   type TerrainType,
 } from "../../battle";
 import { SuccessResponse, } from "../../validation/schemas";
-import { jsonError, jsonResponse, } from "../http-utils";
+import { internalError, jsonResponse, } from "../http-utils";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
 
@@ -24,7 +24,7 @@ export function weatherRoutes(_opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "battle-weather", },)
     .post(
       `${prefix}/battle/weather/modifiers`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             weather: CombatWeather;
@@ -35,8 +35,7 @@ export function weatherRoutes(_opts: HandlerOpts, prefix = "/api",) {
           const modifiers = getEnvironmentalModifiers(terrainState,);
           return jsonResponse(modifiers,);
         } catch (error) {
-          log().error("Failed to get environmental modifiers", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to get environmental modifiers", error,);
         }
       },
       {
@@ -50,7 +49,7 @@ export function weatherRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/weather/visibility`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             weather: CombatWeather;
@@ -60,8 +59,7 @@ export function weatherRoutes(_opts: HandlerOpts, prefix = "/api",) {
           const visibility = calculateVisibility(body.weather, body.timeOfDay,);
           return jsonResponse({ visibility, },);
         } catch (error) {
-          log().error("Failed to calculate visibility", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to calculate visibility", error,);
         }
       },
       {
@@ -75,7 +73,7 @@ export function weatherRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/weather/hazard`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             terrain: TerrainType;
@@ -85,8 +83,7 @@ export function weatherRoutes(_opts: HandlerOpts, prefix = "/api",) {
           const hazard = generateEnvironmentalHazard(body.terrain, body.weather,);
           return jsonResponse(hazard,);
         } catch (error) {
-          log().error("Failed to generate hazard", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to generate hazard", error,);
         }
       },
       {

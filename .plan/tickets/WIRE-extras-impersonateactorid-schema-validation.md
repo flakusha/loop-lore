@@ -8,7 +8,8 @@
 **Acceptance Criteria:** (none captured)
 
 
-**Status:** Not Started
+**Status:** Done
+**Status Note:** Verified: `ChatImpersonateBody` enforces `impersonateActorId` (citation line ref corrected 2026-12-24)
 **Priority:** low
 **Priority Tier:** P5
 **Effort:** Small
@@ -45,9 +46,9 @@ If `Optional`, add `.default("")`.
 - [x] `ChatImpersonateBody` enforces `impersonateActorId` field
 - [x] Malformed request → 400
 
-## Resolution (2026-09-18)
+## Resolution (2026-09-18; line refs re-verified 2026-12-24)
 
-Verified enforced: `ChatImpersonateBody` is a non-Optional `t.Object({ impersonateActorId: t.String() })` at `src/validation/schemas/chat.ts:198-200`, mounted on `PUT /api/chats/:id/impersonate` (`src/routes/chats/extras.ts:141-168`); missing-field → 400 covered by `src/routes/chats/chat.test.ts:317-341`. The `?? null` in extras.ts is dead against the schema. No code change required.
+Verified enforced: `ChatImpersonateBody` is a non-Optional `t.Object({ impersonateActorId: NullableId, assistantActorId: t.Optional(NullableId) })` at `src/validation/schemas/chat.ts:286-293` (the earlier `:198-200` citation was stale), mounted on `PUT /api/chats/:id/impersonate` (`src/routes/chats/extras.ts:141-168`); missing-field → 400 covered by `src/routes/chats/chat.test.ts:317-341`. The `?? null` in extras.ts is dead against the schema. No code change required.
 
 
 git issue: 88f65a2

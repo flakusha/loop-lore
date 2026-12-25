@@ -7,6 +7,7 @@ import { getLogger, } from "../logger";
 import { can, } from "../users/permissions";
 import { jsonStringifyOr, } from "../utils";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "./http-utils";
+import { requestAuth, } from "./http-utils/handler-context";
 
 /**
  * BUG-telemetry-purge-unbounded-days — delete telemetry events older than
@@ -21,11 +22,18 @@ import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "./http-utils";
  */
 export async function purgeTelemetryEvents(
   database: Kysely<DB>,
-  ctx: any,
+  ctx: {
+    userId?: string | null;
+    userRole?: string | null;
+    t?: (key: string,) => string;
+    query?: { days?: string; confirm?: string };
+    body?: unknown;
+  },
 ): Promise<Response> {
-  if (!can(ctx.userRole, "admin.system",)) {
+  const auth = requestAuth(ctx,);
+  if (!can(auth.userRole, "admin.system",)) {
     return jsonError({
-      message: ctx.t?.("errors.forbidden",) ?? "Forbidden",
+      message: auth.t?.("errors.forbidden",) ?? "Forbidden",
       status: HttpStatus.Forbidden,
       code: ErrorCode.Forbidden,
     },);
@@ -47,7 +55,8 @@ export async function purgeTelemetryEvents(
     },);
   }
 
-  const confirm = ctx.query?.confirm ?? ctx.body?.confirm;
+  const body = ctx.body as { confirm?: string } | null | undefined;
+  const confirm = ctx.query?.confirm ?? body?.confirm;
   if (confirm !== "PURGE") {
     return jsonError({
       message: "missing or invalid confirmation token (expected ?confirm=PURGE)",
@@ -74,7 +83,7 @@ export async function purgeTelemetryEvents(
     module: "telemetry",
     event_type: "admin",
     action: "telemetry-purge",
-    user_id: typeof ctx.userId === "string" ? ctx.userId : null,
+    user_id: auth.userId,
     session_id: null,
     request_id: null,
     meta: jsonStringifyOr({ retentionDays, count, cutoff, },),

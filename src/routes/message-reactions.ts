@@ -15,10 +15,7 @@ import { uid, } from "../utils";
 import { notFound, } from "../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { badRequestResponse, extractAuth, jsonResponse, requireUserId, } from "./http-utils";
-
-interface HandlerOpts {
-  database: Kysely<DB>;
-}
+import type { HandlerOpts, } from "./http-utils/handler-context";
 
 const MAX_REACTIONS_PER_MESSAGE = 8;
 const QUICK_EMOJIS = [
@@ -86,7 +83,7 @@ export function messageReactionsRoutes(opts: HandlerOpts, prefix = "/api",) {
       // GET /api/messages/:id/reactions — grouped reactions
       .get(
         `${prefix}/messages/:id/reactions`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const { userRole, } = extractAuth(ctx,);
@@ -147,7 +144,7 @@ export function messageReactionsRoutes(opts: HandlerOpts, prefix = "/api",) {
       // POST /api/messages/:id/reactions — toggle reaction
       .post(
         `${prefix}/messages/:id/reactions`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const { userRole, } = extractAuth(ctx,);
@@ -223,7 +220,7 @@ export function messageReactionsRoutes(opts: HandlerOpts, prefix = "/api",) {
       // DELETE /api/messages/:id/reactions — remove user's all reactions
       .delete(
         `${prefix}/messages/:id/reactions`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const { userRole, } = extractAuth(ctx,);

@@ -10,7 +10,7 @@
  * cases await it directly (short durations keep real timer waits minimal).
  */
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
-import { transitionScene, type TransitionType, } from "./transition-engine";
+import { prefersReducedMotion, transitionScene, type TransitionType, } from "./transition-engine";
 
 // ── Global stubs ────────────────────────────────────────────────────────────
 
@@ -224,5 +224,17 @@ describe("transitionScene fallback timeout", () => {
 
     expect(incoming.style.display,).toBe("",);
     expect(outgoing.style.display,).toBe("none",);
+  });
+});
+
+// ── Reduced-motion probe ────────────────────────────────────────────────────
+
+describe("prefersReducedMotion", () => {
+  test("reports the reduced-motion media query result", () => {
+    reducedMotion = true;
+    expect(prefersReducedMotion(),).toBe(true,);
+
+    reducedMotion = false;
+    expect(prefersReducedMotion(),).toBe(false,);
   });
 });

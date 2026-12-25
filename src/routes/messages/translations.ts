@@ -31,6 +31,7 @@ import {
   jsonResponse,
   requireUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { isServiceError, resolveMessageContent, serviceErrorToResponse, } from "./helpers";
 import type { HandlerOpts, } from "./types";
 
@@ -49,12 +50,13 @@ export function translationRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "messages-translations", },)
     .get(
       `${prefix}/messages/:id/translations`,
-      async (ctx: any,) => {
+      async (ctx,) => {
+        const reqAuth = requestAuth(ctx,);
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const id = (ctx.params as { id: string }).id;
 
-        const msgResult = await getMessageWithAccess(database, id, userId, ctx.userRole as string | null,);
+        const msgResult = await getMessageWithAccess(database, id, userId, reqAuth.userRole,);
         if (isServiceError(msgResult,)) { return serviceErrorToResponse(msgResult,); }
         const message = msgResult;
 
@@ -105,12 +107,13 @@ export function translationRoutes(opts: HandlerOpts, prefix = "/api",) {
     )
     .get(
       `${prefix}/messages/:id/translations/:locale`,
-      async (ctx: any,) => {
+      async (ctx,) => {
+        const reqAuth = requestAuth(ctx,);
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const { id, locale, } = ctx.params as typeof MessageTranslationLocaleParams.static;
 
-        const msgResult = await getMessageWithAccess(database, id, userId, ctx.userRole as string | null,);
+        const msgResult = await getMessageWithAccess(database, id, userId, reqAuth.userRole,);
         if (isServiceError(msgResult,)) { return serviceErrorToResponse(msgResult,); }
         const message = msgResult;
 
@@ -159,7 +162,8 @@ export function translationRoutes(opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/messages/:id/translations`,
-      async (ctx: any,) => {
+      async (ctx,) => {
+        const reqAuth = requestAuth(ctx,);
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const id = (ctx.params as { id: string }).id;
@@ -172,7 +176,7 @@ export function translationRoutes(opts: HandlerOpts, prefix = "/api",) {
           return badRequestResponse(`Malformed locale: "${body.locale}".`,);
         }
 
-        const msgResult = await getMessageWithAccess(database, id, userId, ctx.userRole as string | null,);
+        const msgResult = await getMessageWithAccess(database, id, userId, reqAuth.userRole,);
         if (isServiceError(msgResult,)) { return serviceErrorToResponse(msgResult,); }
         const message = msgResult;
 

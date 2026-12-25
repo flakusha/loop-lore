@@ -185,6 +185,28 @@ describe("GET /api/blog/posts", () => {
     expect(ids,).toContain(first,);
     expect(ids,).toContain(second,);
   });
+
+  test("sanitizes non-integer offsets (BH2-04)", async () => {
+    for (let i = 0; i < 3; i += 1) {
+      await seedPost("public", "published",);
+    }
+
+    const valid = await makeApp(READER, "user",).handle(
+      new Request("http://localhost/api/blog/posts?offset=2",),
+    );
+
+    expect(valid.status,).toBe(200,);
+    expect(((await valid.json()) as { count?: number }).count,).toBe(1,);
+
+    for (const offset of ["abc", "2.5", "-1",]) {
+      const res = await makeApp(READER, "user",).handle(
+        new Request(`http://localhost/api/blog/posts?offset=${offset}`,),
+      );
+
+      expect(res.status,).toBe(200,);
+      expect(((await res.json()) as { count?: number }).count,).toBe(3,);
+    }
+  });
 });
 
 describe("PATCH /api/blog/posts/:id", () => {

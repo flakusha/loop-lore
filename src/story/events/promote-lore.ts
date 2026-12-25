@@ -46,7 +46,15 @@ export function normalizeAudienceScope(value: unknown,): LoreScope | null {
   const scope = value as Record<string, unknown>;
 
   const rawSubject = scope.subject;
-  if (rawSubject === undefined) { return { requires_presence: undefined, }; }
+  if (rawSubject === undefined) {
+    const bare: LoreScope = {};
+    if (typeof scope.requires_presence === "boolean") {
+      bare.requires_presence = scope.requires_presence;
+    }
+
+    return bare;
+  }
+
   if (!rawSubject || typeof rawSubject !== "object") { return null; }
 
   const subject = rawSubject as Record<string, unknown>;

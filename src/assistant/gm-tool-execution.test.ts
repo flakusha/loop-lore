@@ -21,8 +21,10 @@ import { createTestDb, } from "../test-utils/create-test-db";
 import { insertActors, insertChatParticipants, insertChats, insertUsers, } from "../test-utils/insert-helpers";
 import type { CommandContext, } from "./commands/registry";
 import { getCommand, getCommandCapabilities, getCommandRequirement, registerCommand, } from "./commands/registry";
+import { buildGmToolTrace, } from "./gm-tool-detection";
 import type { GmToolDetection, } from "./gm-tool-detection";
 import { executeGmToolRequest, isGmModeChat, } from "./gm-tool-execution";
+import { SessionBudget, } from "./session-budget";
 
 // ─── Setup ────────────────────────────────────────────────────
 
@@ -102,6 +104,22 @@ describe("isGmModeChat", () => {
 });
 
 // ─── executeGmToolRequest ─────────────────────────────────────
+
+describe("GM tool execution trace fact (S2)", () => {
+  it("records tool/command/confirmation/outcome with redacted args", () => {
+    const fact = buildGmToolTrace(
+      detection("roll_dice", 0.9, { dice: "d20", password: "hunter2-secret", },),
+      { command: "roll", confirmation: "guard-denied", outcome: "guard-denied", },
+    );
+
+    expect(fact.tool,).toBe("roll_dice",);
+    expect(fact.command,).toBe("roll",);
+    expect(fact.confirmation,).toBe("guard-denied",);
+    expect(fact.outcome,).toBe("guard-denied",);
+    expect(fact.argsSummary.password,).toBe("[REDACTED]",);
+    expect(JSON.stringify(fact,),).not.toContain("hunter2-secret",);
+  });
+});
 
 describe("executeGmToolRequest", () => {
   it("is a no-op without detection when GM mode is off", async () => {
@@ -358,6 +376,57 @@ describe("executeGmToolRequest", () => {
     } finally {
       if (original) {
         registerCommand("stats", original, {
+          requiredRole: originalRequirement,
+          capabilities: originalCapabilities?.tags,
+          limits: originalCapabilities?.limits,
+        },);
+      }
+    }
+  });
+
+  it("surfaces a hard session-budget stop to the parent instead of a silent no-op", async () => {
+    const { db, chatId, userId, } = await setupChat(true,);
+    // Zero tool calls allowed: the first guarded call is hard-refused.
+    const budget = new SessionBudget({ ceilings: { maxToolCalls: 0, }, },);
+    let handlerRan = false;
+    const original = getCommand("roll",);
+    const originalRequirement = getCommandRequirement("roll",);
+    const originalCapabilities = getCommandCapabilities("roll",);
+    try {
+      registerCommand("roll", async () => {
+        handlerRan = true;
+        return { handled: true, systemMessage: "roll-ok", };
+      }, { requiredRole: originalRequirement, capabilities: ["read-chat",], },);
+
+      const outcome = await executeGmToolRequest({
+        database: db,
+        config,
+        actorId: userId,
+        chatId,
+        content: "roll a d20",
+        detect: async () => detection("roll_dice", 0.9, { dice: "d20", },),
+        budget,
+      },);
+
+      expect(handlerRan,).toBe(false,);
+      expect(outcome.handled,).toBe(true,);
+      if (!outcome.handled) { return; }
+      expect(outcome.response.status,).toBe(429,);
+      const body = await outcome.response.json() as {
+        error?: string;
+        budgetExceeded?: { limit?: string; hard?: boolean };
+        systemMessage?: string;
+      };
+
+      expect(body.error,).toBe("budget_exceeded",);
+      expect(body.budgetExceeded?.limit,).toBe("toolCalls",);
+      expect(body.budgetExceeded?.hard,).toBe(true,);
+      expect(body.systemMessage,).toContain("Budget exceeded",);
+      // The stop is reported, not persisted as a system message.
+      expect(await systemMessageCount(db, chatId,),).toBe(0,);
+    } finally {
+      if (original) {
+        registerCommand("roll", original, {
           requiredRole: originalRequirement,
           capabilities: originalCapabilities?.tags,
           limits: originalCapabilities?.limits,

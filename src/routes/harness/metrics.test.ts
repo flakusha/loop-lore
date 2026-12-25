@@ -24,6 +24,11 @@ import { buildRunRecord, } from "../../harness/exec-recorder";
 import { fakeFactory, } from "../../integrations/harness/fakes";
 import { getHarnessRuntime, initHarnessRuntime, resetHarnessRuntime, } from "../../integrations/harness/runtime";
 import {
+  getHarnessSkipReasonCounts,
+  recordHarnessSkipReason,
+  resetHarnessSkipReasonCounters,
+} from "../../integrations/harness/skip-reason-counters";
+import {
   harnessMetricsRoutes,
   harnessScopedFamilies,
   renderHarnessMetrics,
@@ -34,12 +39,14 @@ beforeEach(() => {
   resetHarnessRuntime();
   resetExecLogCounters();
   resetExecLogPath();
+  resetHarnessSkipReasonCounters();
 },);
 
 afterEach(() => {
   resetHarnessRuntime();
   resetExecLogCounters();
   resetExecLogPath();
+  resetHarnessSkipReasonCounters();
 },);
 
 /** Mount the routes on a fresh app with a fixed role. */
@@ -126,6 +133,10 @@ describe("harnessMetricsRoutes", () => {
     // Scoped: quota (0 = no reported reset) and adapter liveness gauges.
     expect(text,).toContain('loop_lore_harness_profile_quota_reset_epoch_seconds{profile="p"} 0',);
     expect(text,).toContain('loop_lore_harness_profile_available{profile="p"}',);
+    // Scoped: fixed skip-reason counters (bounded enum).
+    expect(text,).toContain("loop_lore_harness_routing_skip_total",);
+    expect(text,).toContain('loop_lore_harness_routing_skip_total{reason="tos_unacknowledged"} 0',);
+    expect(text,).toContain('loop_lore_harness_routing_skip_total{reason="quota"} 0',);
   });
 
   it("surfaces an externally reported quota reset in unix seconds", async () => {
@@ -137,6 +148,20 @@ describe("harnessMetricsRoutes", () => {
     const res = await hit("admin", "/api/v1/harness/metrics",);
     const text = await res.text();
     expect(text,).toContain('loop_lore_harness_profile_quota_reset_epoch_seconds{profile="p"} 1893456000',);
+  });
+
+  it("renders skip-reason counters when increments exist", async () => {
+    composeRuntime();
+    recordHarnessSkipReason("quota",);
+    recordHarnessSkipReason("quota",);
+    recordHarnessSkipReason("breaker",);
+
+    const res = await hit("admin", "/api/v1/harness/metrics",);
+    const text = await res.text();
+    expect(text,).toContain('loop_lore_harness_routing_skip_total{reason="quota"} 2',);
+    expect(text,).toContain('loop_lore_harness_routing_skip_total{reason="breaker"} 1',);
+    expect(text,).toContain('loop_lore_harness_routing_skip_total{reason="health"} 0',);
+    expect(getHarnessSkipReasonCounts().quota,).toBe(2,);
   });
 
   it("keeps every harness family in parseable exposition shape", async () => {

@@ -9,6 +9,7 @@
 
 import { Elysia, t, } from "elysia";
 import { getTraitsForWorld, } from "../../rpg/traits/catalog.js";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { jsonResponse, requireUserId, } from "../http-utils.js";
 import type { HandlerOpts, } from "./types.js";
 
@@ -21,13 +22,11 @@ interface CatalogCtx {
 
 /**
  * Trait catalog route — world-scoped list for the allocation picker.
- * @param opts
+ * @param _opts
  * @param prefix
  * @returns {Elysia}
  */
-export function traitCatalogRoutes(opts: HandlerOpts, prefix = "/api",) {
-  const { database, } = opts;
-
+export function traitCatalogRoutes(_opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "rpg-trait-catalog", },).get(
     `${prefix}/rpg/trait-catalog`,
     async (ctx: CatalogCtx,) => {
@@ -35,8 +34,6 @@ export function traitCatalogRoutes(opts: HandlerOpts, prefix = "/api",) {
       if (typeof userId !== "string") {
         return userId;
       }
-
-      void database;
 
       const worldId = ctx.query?.worldId ?? "";
       const traits = getTraitsForWorld(worldId,).map((trait,) => ({
@@ -48,6 +45,7 @@ export function traitCatalogRoutes(opts: HandlerOpts, prefix = "/api",) {
     },
     {
       query: t.Object({ worldId: t.Optional(t.String(),), },),
+      response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "List gameplay traits",
         description: "Traits applying to a world (universal + scoped).",

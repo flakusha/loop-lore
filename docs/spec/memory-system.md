@@ -24,8 +24,9 @@
 | `world` | Visible in every chat of the same world (`world_id` match). |
 | `party` | Visible only in chats of the memory's **party lineage**: its `source_chat_id` + that chat's ancestor chain via `chats.parent_chat_id` (party-split branches inherit; branch-formed memories do not flow back up until a merge). Rejection reason `scope:party_mismatch`. |
 | `timeline` | Visible only in chats of the memory's bound timeline. Rejection reason `scope:timeline_mismatch`. |
+| `harness` | Visible only in the same harness session/chat (`source_chat_id` === consuming chat id); never leaks into unrelated chats. Rejection reason `scope:harness_mismatch`. |
 
-Secret memories (`privacy: secret`) evaluate shareability FIRST and skip the scope check entirely — a trusted viewer receives a secret regardless of party/timeline scope (pre-existing semantic, now covering the new scopes too).
+Secret memories (`privacy: secret`) use shareability to override privacy (a trusted viewer receives a secret), but scope still gates injection: world/party/timeline/harness rows never cross their chat, world, timeline or session boundary even when trusted.
 
 **Timeline binding**: `actor_memories.timeline_id` (migration `085_actor_memories_timeline_id`; plain slug, no FK). NULL = timeline-AGNOSTIC — visible in every timeline. It is both the backfilled state of all pre-085 rows (existing visibility unchanged) and the explicit cross-timeline sharing exception ("GM-created lore or rare events seed knowledge across timelines"). New rows are bound at extraction: `storeMemories` copies the source chat's `chats.timeline_id` (NOT NULL DEFAULT 'prime', migration `048_chats_timeline_id`); an unresolvable chat row stores NULL.
 
@@ -33,9 +34,22 @@ Secret memories (`privacy: secret`) evaluate shareability FIRST and skip the sco
 
 **Cross-chat event propagation** (`src/story/timeline/world-timeline.ts`): `orderAcrossSessions` (deterministic occurred_at/ingest ordering), `detectEventConflicts` (same actor + same `occurred_at` + divergent descriptions = `same_moment_divergent_description`), and `mergeTimelineEvents` (re-tag one timeline's events into another, dropping exact duplicates).
 
+### Isolation contract
+
+Viewer identity is mandatory: `ProvisionContext.viewerId` is a required `string`
+(`src/memory/provision.ts:21-23`), built from the active `ctx.actor.id` on the
+prompt path (`src/assistant/prompt/sections/memories.ts:44-49`). Each owner's rows
+are fetched by `actor_id` (`fetchActorMemories`,
+`src/assistant/prompt/sections/memories-helpers.ts:153-160`), then
+`checkScope`/`checkPrivacy` gate them against that viewer
+(`src/memory/provision.ts:161-235`): private and non-public character memories
+never reach another viewer. Timeline scoping additionally drops rows bound to a
+different timeline (see "Timeline binding" above). Every caller passes the
+viewer explicitly.
+
 ## Not implemented / aspirational
 
-- `src/generation/context-compressor/` — `strategies.ts` implements `truncateStrategy` + `slidingStrategy`; config-driven lifecycle (YAML `memory:` block) remains aspirational.
+- Config-driven compression strategies (truncate/sliding) and the YAML `memory:` lifecycle block remain aspirational. The shipped compactor is `src/generation/context-compactor.ts` (extractive or injected-LLM summarization over a keep-last window).
 - Config-driven lifecycle (the YAML `memory:` block: maxAgeDays, confidenceThreshold, decay, consolidation) — design only.
 - Forgetting curves, consolidation, interference resolution; emotional/social/creative memory types; memory replay, memory-informed fine-tuning, cross-agent sharing, visualization tools.
 - Asset-backed polymorphic storage (memories as `assets` rows) — superseded by the `actor_memories` table design.

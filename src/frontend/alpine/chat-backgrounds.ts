@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 255
 
 // ── Chat backgrounds (location sync) — panel ─────────────────
 //
@@ -7,12 +8,29 @@
 // background catalog. The backend auto-syncs the background whenever the
 // chat's `current_location_id` changes (location→background resolution), so
 // calling loadBackground() after a location change reflects the switch.
+import { safeResponseJson, } from "../../utils";
+import { prefersReducedMotion, } from "../effects/text-fx";
+import { preloadImage, } from "../vn/image-preloader";
 import { apiFetch, } from "./htmx";
+import { t, } from "./i18n";
+import { type ImageGenOptionsState, mergeImageGenOptions, } from "./image-gen-options";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
 import type { ChatState, } from "./types";
 
 const log = rootLog.child({ module: "chat-backgrounds", },);
+
+/** Fade-out duration before the preloaded URL is swapped in; matches app.css. */
+const BACKGROUND_FADE_MS = 200;
+
+/** Types the backend knows (src/routes/chat-backgrounds/shared.ts); anything else falls back to static styling. */
+const KNOWN_BACKGROUND_TYPES: Record<string, true> = {
+  static: true,
+  animated: true,
+  parallax: true,
+  particle: true,
+  video: true,
+};
 
 /** */
 export interface ChatBackgroundRow {
@@ -25,92 +43,255 @@ export interface ChatBackgroundRow {
   priority: number;
 }
 
-export const chatBackgrounds: Partial<ChatState> & ThisType<ChatState> = {
-  _background: null as ChatBackgroundRow | null,
-  _backgrounds: [] as ChatBackgroundRow[],
-  _backgroundsLoading: false,
-  _backgroundsOpen: false,
+/** Transient crossfade flag bound by `.chat-background-backdrop-fading`. */
+export interface ChatBackgroundBackdropState {
+  _backgroundFading: boolean;
+}
 
-  /**
-   * @returns {void}
-   */
-  toggleBackgroundPanel() {
-    this._backgroundsOpen = !this._backgroundsOpen;
-    if (this._backgroundsOpen && this.activeChat) {
-      this.loadBackgrounds();
-    }
-  },
+/**
+ * Raw-asset URL for a background row, or null when no asset is assigned.
+ * @param row
+ * @returns raw-asset URL or null
+ */
+function backgroundAssetUrl(row: ChatBackgroundRow | null,): string | null {
+  const assetId = row?.asset_id ?? null;
+  return assetId ? `/api/v1/assets/${assetId}/raw` : null;
+}
 
-  /**
-   * @returns {Promise<void>}
-   */
-  async loadBackground() {
-    if (!this.activeChat) { return; }
-    try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/background`,);
-      if (!res.ok) { return; }
-      const body = await res.json();
-      this._background = (body.data as ChatBackgroundRow | null) ?? null;
-    } catch (error) {
-      log.warn("loadBackground failed", { error: String(error,), },);
-    }
-  },
+/**
+ * Preload the next background image (error tolerant), then apply it. Swapping
+ * one image for another fades the backdrop out and back in; reduced motion
+ * swaps instantly. Bails out when `stillCurrent` turns false mid-wait.
+ * @param ctx
+ * @param next
+ * @param stillCurrent
+ */
+async function swapBackground(
+  ctx: ChatState & ChatBackgroundBackdropState,
+  next: ChatBackgroundRow | null,
+  stillCurrent: () => boolean,
+): Promise<void> {
+  const nextUrl = backgroundAssetUrl(next,);
+  const currentUrl = ctx.backgroundImageUrl();
+  if (nextUrl && nextUrl !== currentUrl) {
+    // preloadImage resolves on load, error, or timeout — the swap still applies.
+    await preloadImage(nextUrl,);
+    if (!stillCurrent()) { return; }
+  }
 
-  /**
-   * @returns {Promise<void>}
-   */
-  async loadBackgrounds() {
-    if (!this.activeChat) { return; }
-    this._backgroundsLoading = true;
-    try {
-      const res = await apiFetch("/api/v1/backgrounds",);
-      if (res.ok) {
-        // Load the chat's assignment as well so a stale cached background is
-        // refreshed (important after a location change auto-sync).
-        const body = await res.json();
-        this._backgrounds = (body.data as ChatBackgroundRow[]) || [];
+  const crossfade = nextUrl !== null && currentUrl !== null && nextUrl !== currentUrl &&
+    !prefersReducedMotion();
+
+  if (!crossfade) {
+    ctx._background = next;
+    return;
+  }
+
+  ctx._backgroundFading = true;
+  const { promise, resolve, } = Promise.withResolvers<void>();
+  globalThis.setTimeout(resolve, BACKGROUND_FADE_MS,);
+  await promise;
+  if (!stillCurrent()) {
+    ctx._backgroundFading = false;
+    return;
+  }
+
+  ctx._background = next;
+  ctx._backgroundFading = false;
+}
+
+export const chatBackgrounds:
+  & Partial<ChatState>
+  & ThisType<ChatState & ChatBackgroundBackdropState>
+  & ChatBackgroundBackdropState
+  & { backgroundType(): string | null } = {
+    _background: null as ChatBackgroundRow | null,
+    _backgroundFading: false,
+    _backgrounds: [] as ChatBackgroundRow[],
+    _backgroundsLoading: false,
+    _backgroundsOpen: false,
+    _backgroundPrompt: "",
+    _backgroundGenerating: false,
+
+    /**
+     * Raw-asset URL for the chat's current background. Derived from reactive
+     * `_background`, so Alpine re-evaluates bindings when a background is
+     * loaded, changed, or cleared.
+     * @returns {string | null}
+     */
+    backgroundImageUrl() {
+      return backgroundAssetUrl(this._background,);
+    },
+
+    /**
+     * Whitelisted type for the backdrop's data attribute. Unknown types and
+     * unassigned backgrounds return null so Alpine omits the attribute and
+     * CSS falls back to the static treatment.
+     * @returns {string | null}
+     */
+    backgroundType() {
+      const type = this._background?.type;
+      return type && KNOWN_BACKGROUND_TYPES[type] ? type : null;
+    },
+
+    /**
+     * @returns {void}
+     */
+    toggleBackgroundPanel() {
+      this._backgroundsOpen = !this._backgroundsOpen;
+      if (this._backgroundsOpen && this.activeChat) {
+        this.loadBackgrounds();
+      }
+    },
+
+    /**
+     * @returns {Promise<void>}
+     */
+    async loadBackground() {
+      const chatId = this.activeChat;
+      if (!chatId) { return; }
+      try {
+        const res = await apiFetch(`/api/v1/chats/${chatId}/background`,);
+        if (!res.ok) { return; }
+        const body = await safeResponseJson(res,) as any;
+        if (body === null) { throw new Error("Malformed JSON response",); }
+        // Stale-response guard: the user switched chats while this fetch was in flight.
+        if (this.activeChat !== chatId) { return; }
+        await swapBackground(
+          this,
+          (body.data as ChatBackgroundRow | null) ?? null,
+          () => this.activeChat === chatId,
+        );
+      } catch (error) {
+        if (this.activeChat !== chatId) { return; }
+        log.warn("loadBackground failed", { error: String(error,), },);
+      }
+    },
+
+    /**
+     * @returns {Promise<void>}
+     */
+    async loadBackgrounds() {
+      const chatId = this.activeChat;
+      if (!chatId) { return; }
+      this._backgroundsLoading = true;
+      try {
+        const res = await apiFetch("/api/v1/backgrounds",);
+        if (res.ok) {
+          // Load the chat's assignment as well so a stale cached background is
+          // refreshed (important after a location change auto-sync).
+          const body = await safeResponseJson(res,) as any;
+          if (body === null) { throw new Error("Malformed JSON response",); }
+          // Stale-response guard: the user switched chats while this fetch was in flight.
+          if (this.activeChat !== chatId) { return; }
+          this._backgrounds = (body.data as ChatBackgroundRow[]) || [];
+        }
+
+        if (this.activeChat !== chatId) { return; }
+        await this.loadBackground();
+      } catch (error) {
+        if (this.activeChat !== chatId) { return; }
+        log.warn("loadBackgrounds failed", { error: String(error,), },);
       }
 
-      await this.loadBackground();
-    } catch (error) {
-      log.warn("loadBackgrounds failed", { error: String(error,), },);
-    }
+      if (this.activeChat === chatId) { this._backgroundsLoading = false; }
+    },
 
-    this._backgroundsLoading = false;
-  },
+    /**
+     * @param {string} backgroundId
+     * @returns {Promise<void>}
+     */
+    async setBackground(backgroundId: string,) {
+      const chatId = this.activeChat;
+      if (!chatId) { return; }
+      try {
+        const res = await apiFetch(`/api/v1/chats/${chatId}/background`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: jsonBody({ backgroundId, },),
+        },);
 
-  /**
-   * @param {string} backgroundId
-   * @returns {Promise<void>}
-   */
-  async setBackground(backgroundId: string,) {
-    if (!this.activeChat) { return; }
-    try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/background`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", },
-        body: jsonBody({ backgroundId, },),
-      },);
-
-      if (res.ok) {
-        const body = await res.json();
-        this._background = (body.data as ChatBackgroundRow | null) ?? null;
+        if (res.ok) {
+          const body = await safeResponseJson(res,) as any;
+          if (body === null) { throw new Error("Malformed JSON response",); }
+          await swapBackground(
+            this,
+            (body.data as ChatBackgroundRow | null) ?? null,
+            () => this.activeChat === chatId,
+          );
+        }
+      } catch (error) {
+        log.warn("setBackground failed", { error: String(error,), },);
       }
-    } catch (error) {
-      log.warn("setBackground failed", { error: String(error,), },);
-    }
-  },
+    },
 
-  /**
-   * @returns {Promise<void>}
-   */
-  async removeBackground() {
-    if (!this.activeChat) { return; }
-    try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/background`, { method: "DELETE", },);
-      if (res.ok) { this._background = null; }
-    } catch (error) {
-      log.warn("removeBackground failed", { error: String(error,), },);
-    }
-  },
-};
+    /**
+     * @returns {Promise<void>}
+     */
+    async removeBackground() {
+      if (!this.activeChat) { return; }
+      try {
+        const res = await apiFetch(`/api/v1/chats/${this.activeChat}/background`, { method: "DELETE", },);
+        if (res.ok) { this._background = null; }
+      } catch (error) {
+        log.warn("removeBackground failed", { error: String(error,), },);
+      }
+    },
+
+    /**
+     * Generate a backdrop with the configured image engine and set it as the
+     * chat background. The backend binds the first persisted image when
+     * `setAsChatBackground` is set.
+     * @returns {Promise<void>}
+     */
+    async generateBackgroundFromPrompt() {
+      if (!this.activeChat) { return; }
+      if (this._backgroundGenerating) { return; }
+      const prompt = this._backgroundPrompt.trim();
+      if (!prompt) {
+        this.$dispatch?.("show-toast", {
+          type: "warning",
+          message: "Enter a prompt to generate a background.",
+        },);
+
+        return;
+      }
+
+      this._backgroundGenerating = true;
+      try {
+        const res = await apiFetch("/api/v1/generation/image", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: jsonBody(
+            mergeImageGenOptions(
+              { chatId: this.activeChat, prompt, setAsChatBackground: true, },
+              (this as ChatState & Partial<ImageGenOptionsState>)._imageGenOptions ?? {},
+            ),
+          ),
+        },);
+
+        if (res.ok) {
+          this._backgroundPrompt = "";
+          await this.loadBackground();
+          await this.loadBackgrounds();
+          this.$dispatch?.("show-toast", { type: "info", message: "Background generated.", },);
+        } else if (res.status === 501) {
+          this.$dispatch?.("show-toast", {
+            type: "info",
+            message: t("toasts.imageGenerationNotConfigured",),
+          },);
+        } else {
+          const err = await safeResponseJson(res,) as any;
+          if (err === null) { throw new Error("Malformed JSON response",); }
+          this.$dispatch?.("show-toast", {
+            type: "error",
+            message: err.error || "Failed to generate background.",
+          },);
+        }
+      } catch {
+        this.$dispatch?.("show-toast", { type: "error", message: "Network error generating background.", },);
+      } finally {
+        this._backgroundGenerating = false;
+      }
+    },
+  };

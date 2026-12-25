@@ -24,6 +24,7 @@
  * state and the app build degrades with it. Only an existing bundle that
  * disagrees with its stamp is a failure.
  */
+import { safeResponseJson, } from "@loop-lore/core/utils/safe-json";
 import { computeBuildIdentity, } from "../src/build/identity";
 import { flag, object, option, optional, runScript, string, withDefault, } from "../src/cli/parser";
 
@@ -49,7 +50,9 @@ async function fetchRemote(origin: string, path: string, adminToken?: string,): 
   if (!res.ok) {
     throw new Error(`fetch ${path} → HTTP ${res.status}`,);
   }
-  return (await res.json()) as Record<string, unknown>;
+  const parsedJson: unknown = await safeResponseJson(res,);
+  if (parsedJson === null) { throw new Error("Malformed JSON response",); }
+  return parsedJson as Record<string, unknown>;
 }
 
 async function main(): Promise<number> {

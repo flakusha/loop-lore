@@ -48,6 +48,7 @@ describe("location commands", () => {
     chatId: "chat-1",
     db,
     userId: ownerId,
+    userRole: UserRole.User,
     activeChat: { id: "chat-1", worldId, },
     ...overrides,
   });

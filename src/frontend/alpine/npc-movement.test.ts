@@ -85,6 +85,47 @@ describe("npcMovementMethods", () => {
 
       expect(state.movementEvents,).toEqual([],);
     });
+
+    test("discards a stale chat's events and leaves the new chat's loading flag intact", async () => {
+      const gates = {
+        "chat-A": Promise.withResolvers<Response>(),
+        "chat-B": Promise.withResolvers<Response>(),
+      };
+
+      fetchHandler = (url,) => {
+        const id = url.split("/",).pop() ?? "";
+        const gate = gates[id as keyof typeof gates];
+        if (!gate) { throw new Error(`unexpected url ${url}`,); }
+        return gate.promise;
+      };
+
+      const oldEvent = mockEvent("2026-01-01T00:00:00Z",);
+      const state: MovementState = { activeChat: "chat-A", movementEvents: [oldEvent,], };
+
+      const loadA = npcMovementMethods.loadMovementEvents!.call(state,);
+      state.activeChat = "chat-B";
+      const loadB = npcMovementMethods.loadMovementEvents!.call(state,);
+
+      // A resolves after the switch: its events and loading clear are stale.
+      gates["chat-A"].resolve(Response.json([mockEvent("2026-01-01T00:01:00Z",),], {
+        status: 200,
+      },),);
+
+      await loadA;
+
+      expect(state.movementEvents,).toEqual([oldEvent,],);
+      expect(state.loadingMovementEvents,).toBe(true,);
+      expect(fetchCalls[0]?.url,).toBe("/api/v1/npc-movement/recent/chat-A",);
+      expect(fetchCalls[1]?.url,).toBe("/api/v1/npc-movement/recent/chat-B",);
+
+      // A fresh B load still stores its own events and clears the flag.
+      const bEvent = mockEvent("2026-01-01T00:02:00Z",);
+      gates["chat-B"].resolve(Response.json([bEvent,], { status: 200, },),);
+      await loadB;
+
+      expect(state.movementEvents,).toEqual([bEvent,],);
+      expect(state.loadingMovementEvents,).toBe(false,);
+    });
   });
 
   describe("npcMovementActorName", () => {

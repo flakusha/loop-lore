@@ -27,10 +27,7 @@ import { markOutboxDone, queueOutboxRetry, } from "./outbox";
 import { type PeerPost, } from "./peer-fetch";
 import { DEFAULT_RESERVATION_TTL_MS, } from "./sharing";
 
-/**
- * Content to replicate to duplication targets.
- */
-export interface FanOutContent {
+interface FanOutContentBase {
   /** Stable content id (shared across retries/duplicates). */
   id: string;
   /** Plaintext payload. */
@@ -41,18 +38,18 @@ export interface FanOutContent {
   worldId?: string;
   /** Sender wall-clock ms (defaults to now). */
   clock?: number;
-  /**
-   * Chat the content belongs to. When set, EVERY target must pass the
-   * per-chat content-clearance gate (./clearance) before its reservation —
-   * a denial lands the target in `failed` with the denial reason and no
-   * network attempt. Chat content must always set this.
-   */
-  chatId?: string;
-  /** Explicit chat-derived marker (default-deny applies even without chatId). */
-  chatDerived?: boolean;
-  /** Content kind discriminator; `"chat"` marks chat-derived content. */
-  kind?: "chat" | "blob";
 }
+
+/**
+ * Content to replicate to duplication targets. Chat-derived content must
+ * identify its chat; non-chat blobs take the explicit ungated path.
+ */
+export type FanOutContent =
+  & FanOutContentBase
+  & (
+    | { kind: "chat"; chatId: string }
+    | { kind: "blob"; chatId?: never }
+  );
 
 /** One target that did not receive the content. */
 export interface FanOutFailure {
@@ -186,17 +183,24 @@ export async function fanOutContent(
   const candidates = await selectDuplicationTargets(database, policy, senderOrigin, content.worldId,);
   const fit = await selectTargetsWithCapacity(database, candidates, probe.size,);
   const settled = await Promise.allSettled(fit.targets.map(async (target,) => {
-    // Content-clearance gate: per-chat consent is checked per target BEFORE
-    // any reservation or push (default-deny). Chat-derived content MUST carry
-    // a chatId (or be explicitly marked chat-derived); otherwise it is denied.
-    const isChatDerived = content.chatId !== undefined ||
-      content.chatDerived === true ||
-      content.kind === "chat" ||
-      content.contentType === "chat";
+    const kind: unknown = content.kind;
+    if (kind !== "chat" && kind !== "blob") {
+      throw new Error("content clearance denied: kind-invalid",);
+    }
 
-    if (isChatDerived) {
-      const chatId = content.chatId;
-      if (chatId === undefined) {
+    const markers: { contentType?: unknown; chatId?: unknown; chatDerived?: unknown } = content;
+    if (
+      content.kind === "blob" &&
+      (markers.contentType === "chat" || markers.chatId !== undefined || markers.chatDerived === true)
+    ) {
+      throw new Error("content clearance denied: blob-chat-markers",);
+    }
+
+    // Chat consent is checked per target before any reservation or push.
+    // Only an explicit blob bypasses chat clearance.
+    const chatId: unknown = content.kind === "chat" && "chatId" in content ? content.chatId : undefined;
+    if (content.kind === "chat") {
+      if (typeof chatId !== "string" || chatId.length === 0) {
         throw new Error("content clearance denied: chat-missing",);
       }
 
@@ -229,9 +233,13 @@ export async function fanOutContent(
 
       // TOCTOU close: re-check consent immediately before push; a revoke in
       // the reserve->push window must not export once.
-      if (isChatDerived && content.chatId !== undefined) {
+      if (content.kind === "chat") {
+        if (typeof chatId !== "string" || chatId.length === 0) {
+          throw new Error("content clearance denied: chat-missing",);
+        }
+
         try {
-          await authorizeChatExport(database, { chatId: content.chatId, peerOrigin: target, },);
+          await authorizeChatExport(database, { chatId, peerOrigin: target, },);
         } catch (error) {
           const reason = error instanceof ChatClearanceError ? error.reason : "gate-error";
           throw new Error(`content clearance denied: ${reason}`, { cause: error, },);
@@ -256,7 +264,7 @@ export async function fanOutContent(
             targetOrigin: target,
             contentId: content.id,
             envelope: retryEnvelope,
-            chatId: content.chatId,
+            chatId: typeof chatId === "string" ? chatId : undefined,
           },);
         } catch {
           // Outbox queueing failed — the original error is more important

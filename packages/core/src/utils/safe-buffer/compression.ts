@@ -5,7 +5,7 @@
  * Safe compression/decompression with ratio limits (zip bomb protection).
  */
 import { brotliCompressSync, brotliDecompressSync, gunzipSync, gzipSync, } from "node:zlib";
-import { DEFAULT_MAX_RATIO, DEFAULT_MAX_SIZE, } from "./constants";
+import { DEFAULT_MAX_RATIO, DEFAULT_MAX_SIZE, normalizeMaxSize, } from "./constants";
 import type { BufferResult, CompressionAlgorithm, } from "./types";
 
 /**
@@ -29,6 +29,7 @@ export function safeDecompress(
   maxSize = DEFAULT_MAX_SIZE,
   maxRatio = DEFAULT_MAX_RATIO,
 ): BufferResult<Buffer> {
+  maxSize = normalizeMaxSize(maxSize,);
   if (data.length === 0) {
     return { ok: true, buffer: Buffer.alloc(0,), };
   }
@@ -38,12 +39,13 @@ export function safeDecompress(
 
     switch (algorithm) {
       case "gzip": {
-        decompressed = gunzipSync(data,);
+        // maxOutputLength aborts at the cap instead of expanding the bomb first.
+        decompressed = gunzipSync(data, { maxOutputLength: maxSize, },);
         break;
       }
 
       case "brotli": {
-        decompressed = brotliDecompressSync(data,);
+        decompressed = brotliDecompressSync(data, { maxOutputLength: maxSize, },);
         break;
       }
 
@@ -87,8 +89,24 @@ export function safeDecompress(
 
     return { ok: true, buffer: decompressed, };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error : new Error(String(error,),), };
+    const capped = capError(error, maxSize,);
+    return { ok: false, error: capped ?? (error instanceof Error ? error : new Error(String(error,),)), };
   }
+}
+
+/**
+ * zlib aborts at `maxOutputLength` with its own buffer-size message; map it to
+ * the post-check wording so callers see one cap contract.
+ * @param error - value thrown by zlib
+ * @param maxSize - the cap passed as `maxOutputLength`
+ * @returns the normalized cap error, or null for any other error
+ */
+function capError(error: unknown, maxSize: number,): Error | null {
+  if (error instanceof Error && (error as { code?: unknown }).code === "ERR_BUFFER_TOO_LARGE") {
+    return new Error(`Decompressed data too large: exceeds max ${maxSize} bytes`,);
+  }
+
+  return null;
 }
 
 /**
@@ -103,6 +121,7 @@ export function safeCompress(
   algorithm: CompressionAlgorithm,
   maxSize = DEFAULT_MAX_SIZE,
 ): BufferResult<Buffer> {
+  maxSize = normalizeMaxSize(maxSize,);
   if (data.length > maxSize) {
     return {
       ok: false,

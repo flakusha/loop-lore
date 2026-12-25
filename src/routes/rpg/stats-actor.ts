@@ -17,8 +17,9 @@ import {
 } from "../../rpg/service/character-stats.js";
 import { checkMechanicEnabled, checkRpgEnabled, RpgMechanic, } from "../../rpg/service/world-gate.js";
 import type { StatBlock, } from "../../rpg/stats.js";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { requireActorAccess, } from "../actor-auth.js";
-import { jsonCreated, jsonError, jsonResponse, notFoundResponse, } from "../http-utils.js";
+import { internalError, jsonCreated, jsonError, jsonResponse, notFoundResponse, } from "../http-utils.js";
 import { log, } from "./log.js";
 import { type HandlerOpts, StatsCreateBody, StatsUpdateBody, } from "./types.js";
 
@@ -56,11 +57,11 @@ export function statsActorRoutes(opts: HandlerOpts, prefix = "/api",) {
 
             return jsonResponse(stats,);
           } catch (error) {
-            log().error("Failed to get character stats", error instanceof Error ? error : undefined,);
-            return jsonError("Internal server error", 500,);
+            return internalError(log(), "Failed to get character stats", error,);
           }
         },
         {
+          response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 500: ErrorResponse, },
           detail: {
             summary: "Get character stats",
             description: "Retrieve RPG stats for an actor. Returns 404 if no stats exist.",
@@ -117,12 +118,19 @@ export function statsActorRoutes(opts: HandlerOpts, prefix = "/api",) {
 
             return jsonCreated({ id: statsId, actorId: ctx.params.actorId, },);
           } catch (error) {
-            log().error("Failed to create character stats", error instanceof Error ? error : undefined,);
-            return jsonError("Internal server error", 500,);
+            return internalError(log(), "Failed to create character stats", error,);
           }
         },
         {
           body: StatsCreateBody,
+          response: {
+            201: SuccessResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            409: ErrorResponse,
+            500: ErrorResponse,
+          },
           detail: {
             summary: "Create character stats",
             description: "Initialize RPG stats for an actor. Returns 409 if stats already exist.",
@@ -186,12 +194,19 @@ export function statsActorRoutes(opts: HandlerOpts, prefix = "/api",) {
             const refreshed = await getCharacterStats(deps, ctx.params.actorId,);
             return jsonResponse(refreshed,);
           } catch (error) {
-            log().error("Failed to update character stats", error instanceof Error ? error : undefined,);
-            return jsonError("Internal server error", 500,);
+            return internalError(log(), "Failed to update character stats", error,);
           }
         },
         {
           body: StatsUpdateBody,
+          response: {
+            200: SuccessResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            500: ErrorResponse,
+          },
           detail: {
             summary: "Update character stats",
             description:

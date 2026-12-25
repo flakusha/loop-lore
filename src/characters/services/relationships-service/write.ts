@@ -6,8 +6,9 @@
  * (createRelationship, updateRelationship, deleteRelationship)
  */
 import { randomUUID, } from "node:crypto";
+import { withTransaction, } from "../../../db/transaction";
 import { jsonStringifyOr, } from "../../../utils";
-import { guardNotExists, withExplicitWorldScope, withTransaction, } from "../shared-service-utils";
+import { guardNotExists, withExplicitWorldScope, } from "../shared-service-utils";
 import { getRelationship, } from "./read";
 import type {
   CreateRelationshipOpts,
@@ -157,6 +158,10 @@ export async function updateRelationship(
 
   if (opts.familiarity !== undefined) {
     updateData.familiarity = Math.max(0, Math.min(100, opts.familiarity,),);
+  }
+
+  if (opts.isBidirectional !== undefined) {
+    updateData.is_bidirectional = opts.isBidirectional ? 1 : 0;
   }
 
   if (opts.metadata !== undefined) {

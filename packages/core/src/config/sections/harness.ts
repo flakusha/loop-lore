@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 550
 // src/config/sections/harness.ts — external-harness config section
 //
 // Defaults + section class + JSON-schema meta for `harness.acp`, plus the
@@ -8,15 +9,24 @@
 // non-`provider/id` models, duplicate profile names).
 
 import { type Stats, statSync, } from "node:fs";
-import { resolve, } from "node:path";
+import { isAbsolute, resolve, } from "node:path";
 import {
   type AcpProfileConfig,
+  HARNESS_AUTH_MODES,
   HARNESS_CAPABILITIES,
   HARNESS_FLAVORS,
   HARNESS_TIERS,
+  HARNESS_TRANSCRIPT_SOURCE_KINDS,
+  HARNESS_TRANSPORTS,
   type HarnessConfig,
+  HarnessFsRootRequiredError,
   type HarnessTierId,
+  type HarnessTranscriptsConfig,
+  type HarnessTranscriptSourceConfig,
 } from "../schema/harness";
+
+/** Hard ceiling for transcript file reads (16 MiB). */
+export const HARNESS_TRANSCRIPT_MAX_BYTES_CEILING = 16 * 1024 * 1024;
 
 /** Defaults: harness integration is opt-in and empty; the repo-access tier is off. */
 export const HARNESS_DEFAULTS: HarnessConfig = {
@@ -25,6 +35,13 @@ export const HARNESS_DEFAULTS: HarnessConfig = {
     profiles: [],
   },
   repoAccess: { enabled: false, },
+  transcripts: {
+    enabled: false,
+    maxBytes: 1024 * 1024,
+    maxTurns: 200,
+    redaction: { mode: "strict", redactSecrets: true, redactAbsoluteHomePaths: true, },
+    sources: [],
+  },
 };
 
 /** Default breaker threshold when a profile omits `health`. */
@@ -37,6 +54,7 @@ export const HARNESS_DEFAULT_COOLDOWN_MS = 300_000;
 export class HarnessSection {
   acp = structuredClone(HARNESS_DEFAULTS.acp,);
   repoAccess = structuredClone(HARNESS_DEFAULTS.repoAccess,);
+  transcripts = structuredClone(HARNESS_DEFAULTS.transcripts,);
 
   /**
    * @param overrides
@@ -61,12 +79,128 @@ export function isConcreteModelId(model: string,): boolean {
  * @param acp - the `harness.acp` sub-config to check
  * @throws {Error} If any profile is malformed: duplicate name, empty command,
  * unknown tier key, missing/invalid tier model, unknown capability, a
- * non-numeric limit, or a non-boolean ToS acknowledgement flag.
+ * non-numeric limit, reserved alias name, unsupported transport, or a
+ * non-boolean ToS acknowledgement flag, or an fs-capable profile without a
+ * `sandboxRoot`.
  */
 export function validateAcpProfiles(acp: HarnessConfig["acp"],): void {
   if (!acp.enabled) { return; }
   const seen = new Set<string>();
   for (const p of acp.profiles) { validateProfile(p, seen,); }
+}
+
+/**
+ * Validate `harness.transcripts` after defaults are applied.
+ * Absence means disabled. When enabled, sources must be allowlisted, roots
+ * absolute/existing dirs with no traversal, and caps bounded.
+ * @param transcripts - the `harness.transcripts` sub-config to check
+ * @throws {Error} If the config is malformed or unsafe.
+ */
+export function validateHarnessTranscripts(transcripts: HarnessTranscriptsConfig | undefined,): void {
+  if (!transcripts || !transcripts.enabled) { return; }
+  if (typeof transcripts.enabled !== "boolean") {
+    throw new Error("harness.transcripts.enabled must be a boolean",);
+  }
+  if (
+    !Number.isInteger(transcripts.maxBytes,) || transcripts.maxBytes <= 0 ||
+    transcripts.maxBytes > HARNESS_TRANSCRIPT_MAX_BYTES_CEILING
+  ) {
+    throw new Error(
+      `harness.transcripts.maxBytes must be a positive integer <= ${HARNESS_TRANSCRIPT_MAX_BYTES_CEILING}`,
+    );
+  }
+  if (!Number.isInteger(transcripts.maxTurns,) || transcripts.maxTurns <= 0 || transcripts.maxTurns > 10_000) {
+    throw new Error("harness.transcripts.maxTurns must be a positive integer <= 10000",);
+  }
+  const redaction = transcripts.redaction;
+  if (!redaction || typeof redaction !== "object") {
+    throw new Error("harness.transcripts.redaction is required",);
+  }
+  if (redaction.mode !== "strict") {
+    throw new Error('harness.transcripts.redaction.mode must be "strict"',);
+  }
+  if (redaction.redactSecrets !== true) {
+    throw new Error("harness.transcripts.redaction.redactSecrets must be true",);
+  }
+  if (redaction.redactAbsoluteHomePaths !== true) {
+    throw new Error("harness.transcripts.redaction.redactAbsoluteHomePaths must be true",);
+  }
+  if (!Array.isArray(transcripts.sources,)) {
+    throw new Error("harness.transcripts.sources must be an array",);
+  }
+  const seenKinds = new Set<string>();
+  for (const source of transcripts.sources as HarnessTranscriptSourceConfig[]) {
+    validateTranscriptSource(source, seenKinds,);
+  }
+}
+
+/**
+ * Validate one external transcript source entry.
+ * @param source - source config
+ * @param seenKinds - kinds already observed (for duplicate detection)
+ * @throws {Error} If the source is malformed or unsafe.
+ */
+function validateTranscriptSource(source: HarnessTranscriptSourceConfig, seenKinds: Set<string>,): void {
+  if (!source || typeof source !== "object") {
+    throw new Error("harness.transcripts.sources[] entry must be an object",);
+  }
+  if (!HARNESS_TRANSCRIPT_SOURCE_KINDS.includes(source.kind,)) {
+    throw new Error(
+      `harness.transcripts.sources[]: unknown kind "${String((source as { kind?: unknown }).kind,)}" (allowed: ${
+        HARNESS_TRANSCRIPT_SOURCE_KINDS.join(", ",)
+      })`,
+    );
+  }
+  if (seenKinds.has(source.kind,)) {
+    throw new Error(`harness.transcripts.sources: duplicate source kind "${source.kind}"`,);
+  }
+  seenKinds.add(source.kind,);
+  if (typeof source.enabled !== "boolean") {
+    throw new Error(`harness.transcripts.sources["${source.kind}"].enabled must be a boolean`,);
+  }
+  if (!Array.isArray(source.roots,)) {
+    throw new Error(`harness.transcripts.sources["${source.kind}"].roots must be an array`,);
+  }
+  const seenRoots = new Set<string>();
+  for (const root of source.roots) {
+    validateTranscriptRoot(source.kind, root, seenRoots,);
+  }
+}
+
+/**
+ * Validate one transcript root path: absolute, no traversal, existing directory.
+ * Realpath confinement is enforced again at use time.
+ * @param kind - source kind (for the error message)
+ * @param root - configured root path
+ * @param seenRoots - roots already observed for this source
+ * @throws {Error} If the root is malformed or unsafe.
+ */
+function validateTranscriptRoot(kind: string, root: string, seenRoots: Set<string>,): void {
+  if (typeof root !== "string" || root.trim() === "") {
+    throw new Error(`harness.transcripts.sources["${kind}"].roots must contain non-empty paths`,);
+  }
+  if (!isAbsolute(root,)) {
+    throw new Error(`harness.transcripts.sources["${kind}"].roots must be absolute (got "${root}")`,);
+  }
+  if (root.split(/[\\/]+/,).includes("..",)) {
+    throw new Error(`harness.transcripts.sources["${kind}"].roots must not contain ".." traversal (got "${root}")`,);
+  }
+  const resolved = resolve(root,);
+  if (seenRoots.has(resolved,)) {
+    throw new Error(`harness.transcripts.sources["${kind}"].roots contains duplicate root "${root}"`,);
+  }
+  seenRoots.add(resolved,);
+  let stats: Stats;
+  try {
+    stats = statSync(resolved,);
+  } catch {
+    throw new Error(
+      `harness.transcripts.sources["${kind}"].roots entry "${root}" does not exist (resolved to "${resolved}")`,
+    );
+  }
+  if (!stats.isDirectory()) {
+    throw new Error(`harness.transcripts.sources["${kind}"].roots entry "${root}" is not a directory`,);
+  }
 }
 
 /**
@@ -79,6 +213,9 @@ function validateProfile(p: AcpProfileConfig, seen: Set<string>,): void {
   if (typeof p.name !== "string" || p.name.trim() === "") {
     throw new Error("harness.acp.profiles[] entry is missing a name",);
   }
+  if (p.name === "default") {
+    throw new Error("harness.acp.profiles: default is reserved for implicit failover and cannot name a profile",);
+  }
 
   if (seen.has(p.name,)) {
     throw new Error(`harness.acp.profiles: duplicate profile name "${p.name}"`,);
@@ -90,6 +227,13 @@ function validateProfile(p: AcpProfileConfig, seen: Set<string>,): void {
       `harness.acp.profiles["${p.name}"]: unknown harness flavor "${p.harness}" (allowed: ${
         HARNESS_FLAVORS.join(", ",)
       })`,
+    );
+  }
+  if (p.transport !== undefined && !HARNESS_TRANSPORTS.includes(p.transport,)) {
+    throw new Error(
+      `harness.acp.profiles["${p.name}"].transport "${
+        String(p.transport,)
+      }" is not implemented (only "acp" is supported)`,
     );
   }
 
@@ -123,11 +267,55 @@ function validateProfile(p: AcpProfileConfig, seen: Set<string>,): void {
 
   if (p.limits !== undefined) { validateLimits(p.name, p.limits,); }
 
+  if (
+    p.bwrapPath !== undefined &&
+    (typeof p.bwrapPath !== "string" || p.bwrapPath.trim() === "" || !isAbsolute(p.bwrapPath,))
+  ) {
+    throw new Error(`harness.acp.profiles["${p.name}"].bwrapPath must be a non-empty absolute path`,);
+  }
+
+  if (p.fs !== false && p.sandboxRoot === undefined) { throw new HarnessFsRootRequiredError(p.name,); }
   if (p.sandboxRoot !== undefined) { validateSandboxRoot(p.name, p.sandboxRoot,); }
+
+  if (
+    p.protocolVersion !== undefined &&
+    (!Number.isInteger(p.protocolVersion,) || p.protocolVersion < 1 || p.protocolVersion > 2)
+  ) {
+    throw new Error(
+      `harness.acp.profiles["${p.name}"].protocolVersion must be 1 or 2`,
+    );
+  }
+
+  if (p.mcpServers !== undefined) { validateMcpServers(p.name, p.mcpServers,); }
+
+  if (p.additionalDirectories !== undefined) { validateAdditionalDirectories(p.name, p.additionalDirectories,); }
+
+  if (p.mode !== undefined && (typeof p.mode !== "string" || p.mode.trim() === "")) {
+    throw new Error(
+      `harness.acp.profiles["${p.name}"].mode must be a non-empty string`,
+    );
+  }
 
   if (p.tosGrayzoneAcknowledged !== undefined && typeof p.tosGrayzoneAcknowledged !== "boolean") {
     throw new Error(
       `harness.acp.profiles["${p.name}"].tosGrayzoneAcknowledged must be a boolean`,
+    );
+  }
+
+  if (
+    p.generationProvider !== undefined &&
+    (typeof p.generationProvider !== "string" || p.generationProvider.trim() === "")
+  ) {
+    throw new Error(
+      `harness.acp.profiles["${p.name}"].generationProvider must be a non-empty string`,
+    );
+  }
+
+  if (p.authMode !== undefined && !HARNESS_AUTH_MODES.includes(p.authMode,)) {
+    throw new Error(
+      `harness.acp.profiles["${p.name}"]: unknown authMode "${p.authMode}" (allowed: ${
+        HARNESS_AUTH_MODES.join(", ",)
+      })`,
     );
   }
 }
@@ -193,6 +381,75 @@ function validateSandboxRoot(name: string, root: string,): void {
 }
 
 /**
+ * Validate one profile's MCP servers: non-empty name/command per entry, with
+ * string argv and `{name,value}` env entries when present.
+ * @param name - profile name (for the error message)
+ * @param servers - the configured servers
+ * @throws {Error} If the list or an entry is malformed.
+ */
+function validateMcpServers(name: string, servers: AcpProfileConfig["mcpServers"],): void {
+  if (!Array.isArray(servers,)) {
+    throw new Error(`harness.acp.profiles["${name}"].mcpServers must be an array`,);
+  }
+
+  for (const entry of servers) { validateMcpServer(name, entry,); }
+}
+
+/**
+ * Validate one MCP server entry.
+ * @param name - profile name (for the error message)
+ * @param entry - the server entry
+ * @throws {Error} If the entry is malformed.
+ */
+function validateMcpServer(name: string, entry: NonNullable<AcpProfileConfig["mcpServers"]>[number],): void {
+  const prefix = `harness.acp.profiles["${name}"].mcpServers[]`;
+  if (typeof entry?.name !== "string" || entry.name.trim() === "") {
+    throw new Error(`${prefix} entry is missing a non-empty name`,);
+  }
+
+  if (typeof entry?.command !== "string" || entry.command === "") {
+    throw new Error(`${prefix} "${entry.name}" is missing a command`,);
+  }
+
+  if (entry.args !== undefined && (!Array.isArray(entry.args,) || entry.args.some((a,) => typeof a !== "string"))) {
+    throw new Error(`${prefix} "${entry.name}".args must be a string array`,);
+  }
+
+  if (
+    entry.env !== undefined && (!Array.isArray(entry.env,) ||
+      entry.env.some((e,) => typeof e?.name !== "string" || typeof e?.value !== "string"))
+  ) {
+    throw new Error(`${prefix} "${entry.name}".env must be a {name,value} array`,);
+  }
+}
+
+/**
+ * Validate one profile's additional directories: every entry an absolute
+ * path. Fail closed at config load — the adapter also rejects a relative
+ * entry before `session/new` goes out (defense in depth).
+ * @param name - profile name (for the error message)
+ * @param dirs - the configured roots
+ * @throws {Error} If an entry is empty or not absolute.
+ */
+function validateAdditionalDirectories(name: string, dirs: AcpProfileConfig["additionalDirectories"],): void {
+  if (!Array.isArray(dirs,)) {
+    throw new Error(`harness.acp.profiles["${name}"].additionalDirectories must be an array`,);
+  }
+
+  for (const dir of dirs) {
+    if (typeof dir !== "string" || dir.trim() === "") {
+      throw new Error(`harness.acp.profiles["${name}"].additionalDirectories must be non-empty paths`,);
+    }
+
+    if (!isAbsolute(dir,)) {
+      throw new Error(
+        `harness.acp.profiles["${name}"].additionalDirectories must be absolute (got "${dir}")`,
+      );
+    }
+  }
+}
+
+/**
  * Validate profile limits.
  * @param name - profile name
  * @param limits - the limits block
@@ -230,6 +487,12 @@ export const harnessMeta = {
                 default: "omp",
                 description: "Which shipped ACP adapter speaks this profile (default omp)",
               },
+              transport: {
+                type: "string",
+                enum: [...HARNESS_TRANSPORTS,],
+                default: "acp",
+                description: "Driver transport for this profile (only ACP stdio is implemented)",
+              },
               command: {
                 type: "array",
                 items: { type: "string", },
@@ -262,6 +525,17 @@ export const harnessMeta = {
                 description:
                   "Explicit acknowledgement that harness-as-provider use of this profile for RPG/other non-chat functionalities may conflict with the provider's ToS when the profile is subscription-backed. Local execution and direct API access are unaffected. Absent/false: the profile keeps flowing exactly as today (this flag records consent only; runtime gating lives in the dispatch guard)",
               },
+              generationProvider: {
+                type: "string",
+                description:
+                  "Generation provider instance name (a config.generation.providers key) this profile's turns debit in the shared token ledger. Join key for the shared token ledger debit only. Absent = no shared-ledger debit",
+              },
+              authMode: {
+                type: "string",
+                enum: [...HARNESS_AUTH_MODES,],
+                description:
+                  "Proven auth mode for ToS restriction resolution: api-key/byok prove unrestricted API entitlement for non-programming surfaces; subscription modes stay coding-plan-restricted. Absent = unproven (subscription-capable flavors fail closed to restricted)",
+              },
               health: {
                 type: "object",
                 description: "Circuit-breaker thresholds (optional)",
@@ -273,7 +547,40 @@ export const harnessMeta = {
               sandboxRoot: {
                 type: "string",
                 description:
-                  'Directory the profile\'s permission asks are judged against (must exist; no ".." traversal). Absent = the process cwd',
+                  "Mandatory existing directory for fs-capable profiles: permission scope, child cwd and fs-bridge root. No process.cwd() fallback",
+              },
+              fs: {
+                type: "boolean",
+                default: true,
+                description:
+                  "Whether the profile uses the fs bridges (default true). Set false for a profile that needs no filesystem: no sandboxRoot is required and no fs capability is advertised",
+              },
+              bwrapPath: {
+                type: "string",
+                description:
+                  "Absolute path to an executable bubblewrap binary used by loop-lore's wrapper to confine this profile's child. Optional; when configured but unavailable the spawn fails closed",
+              },
+              protocolVersion: {
+                type: "number",
+                description:
+                  "ACP protocol version to request at initialize (default 1; 2 negotiates v2 when the agent supports it)",
+              },
+              mcpServers: {
+                type: "array",
+                description:
+                  "MCP servers handed to the harness agent via session/new (stdio name/command/args/env, verbatim)",
+                items: { type: "object", },
+              },
+              additionalDirectories: {
+                type: "array",
+                items: { type: "string", },
+                description:
+                  "Extra absolute workspace roots handed to the agent via session/new (relative entries are rejected)",
+              },
+              mode: {
+                type: "string",
+                description:
+                  "Default mode id for session/set_mode (e.g. plan/act); absent = only explicitly passed ids are sent",
               },
             },
           },
@@ -290,6 +597,37 @@ export const harnessMeta = {
           default: false,
           description:
             "Master switch for the repo-access tier. False (default) denies every repo-access execution regardless of principal or grants; only the operator may enable it",
+        },
+      },
+    },
+    transcripts: {
+      type: "object",
+      description:
+        "External harness transcript/log/session import (default off, admin-gated, read-only preview/import).",
+      properties: {
+        enabled: { type: "boolean", default: false, description: "Master switch (default off).", },
+        maxBytes: { type: "integer", default: 1048576, description: "Per-file max bytes (hard ceiling 16 MiB).", },
+        maxTurns: { type: "integer", default: 200, description: "Max normalized turns kept per session.", },
+        redaction: {
+          type: "object",
+          description: "Strict redaction policy.",
+          properties: {
+            mode: { type: "string", enum: ["strict",], default: "strict", },
+            redactSecrets: { type: "boolean", default: true, },
+            redactAbsoluteHomePaths: { type: "boolean", default: true, },
+          },
+        },
+        sources: {
+          type: "array",
+          description: "Allowlisted external transcript sources with absolute roots.",
+          items: {
+            type: "object",
+            properties: {
+              kind: { type: "string", description: "Source kind allowlist.", },
+              enabled: { type: "boolean", default: false, },
+              roots: { type: "array", items: { type: "string", }, description: "Absolute, realpath-confined roots.", },
+            },
+          },
         },
       },
     },

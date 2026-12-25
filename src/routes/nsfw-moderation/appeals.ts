@@ -23,8 +23,8 @@
 import { Elysia, t, } from "elysia";
 import { NsfwModerationService, } from "../../nsfw/moderation-service";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { jsonError, jsonResponse, parsePaginationParams, requireUserId, } from "../http-utils";
-import { requireAdminUsers, requireModerationReview, } from "./shared";
+import { jsonError, jsonResponse, parsePaginationParams, requireAuth, requireUserId, } from "../http-utils";
+import { moderationClientError, moderationServerError, requireAdminUsers, requireModerationReview, } from "./shared";
 import type { HandlerOpts, } from "./types";
 
 /** Reject any extra fields on body schemas. */
@@ -52,13 +52,14 @@ export function appealsRoutes(opts: HandlerOpts, prefix = "/api",) {
       // Submit — any authenticated user can submit an appeal for an
       // action that targeted them. The service does NOT verify the
       // caller owns `actionId`; we enforce that here.
-      .post(`${prefix}/nsfw/moderation/appeals`, async (ctx: any,) => {
-        const userId = requireUserId(ctx,);
-        if (typeof userId !== "string") { return userId; }
+      .post(`${prefix}/nsfw/moderation/appeals`, async (ctx,) => {
+        const auth = requireAuth(ctx,);
+        if (auth instanceof Response) { return auth; }
+        const { userId, userRole, } = auth;
         const { actionId, reason, } = ctx.body as { actionId: string; reason: string };
         try {
           // Caller MUST own the action they're appealing, OR be an admin.
-          const isAdmin = ctx.userRole === "admin" || ctx.userRole === "solo" || ctx.userRole === "tester";
+          const isAdmin = userRole === "admin" || userRole === "solo" || userRole === "tester";
           if (!isAdmin) {
             const action = await opts.database
               .selectFrom("moderation_actions",)
@@ -75,25 +76,25 @@ export function appealsRoutes(opts: HandlerOpts, prefix = "/api",) {
           const result = await svc.submitAppeal(userId, actionId, reason,);
           return jsonResponse({ ...SuccessResponse, data: result, },);
         } catch (error: unknown) {
-          return jsonError(error instanceof Error ? error.message : String(error,), 400,);
+          return moderationClientError("submit appeal failed", error,);
         }
       }, {
         body: submitAppealBody,
-        response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, },
+        response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, 500: ErrorResponse, },
       },)
       // List own appeals — caller only.
-      .get(`${prefix}/nsfw/moderation/appeals/me`, async (ctx: any,) => {
+      .get(`${prefix}/nsfw/moderation/appeals/me`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {
           const appeals = await svc.getUserAppeals(userId,);
           return jsonResponse({ ...SuccessResponse, data: appeals, },);
         } catch (error: unknown) {
-          return jsonError(error instanceof Error ? error.message : String(error,), 500,);
+          return moderationServerError("list own appeals failed", error,);
         }
       }, { response: { 200: SuccessResponse, 500: ErrorResponse, }, },)
       // Pending queue — admin/moderator only.
-      .get(`${prefix}/nsfw/moderation/appeals/pending`, async (ctx: any,) => {
+      .get(`${prefix}/nsfw/moderation/appeals/pending`, async (ctx,) => {
         const auth = requireModerationReview(ctx,);
         if (typeof auth !== "string") { return auth; }
         try {
@@ -107,14 +108,14 @@ export function appealsRoutes(opts: HandlerOpts, prefix = "/api",) {
           const appeals = await svc.getPendingAppeals(pagination.pageSize,);
           return jsonResponse({ ...SuccessResponse, data: appeals, },);
         } catch (error: unknown) {
-          return jsonError(error instanceof Error ? error.message : String(error,), 500,);
+          return moderationServerError("list pending appeals failed", error,);
         }
       }, {
         query: t.Object({ limit: t.Optional(t.String(),), },),
         response: { 200: SuccessResponse, 400: ErrorResponse, 500: ErrorResponse, },
       },)
       // Review (approve/deny) — admin/moderator only. Caller is the reviewer.
-      .put(`${prefix}/nsfw/moderation/appeals/:id/review`, async (ctx: any,) => {
+      .put(`${prefix}/nsfw/moderation/appeals/:id/review`, async (ctx,) => {
         const auth = requireModerationReview(ctx,);
         if (typeof auth !== "string") { return auth; }
         try {
@@ -122,28 +123,28 @@ export function appealsRoutes(opts: HandlerOpts, prefix = "/api",) {
           await svc.reviewAppeal(ctx.params.id, auth, status, reviewNote,);
           return jsonResponse(SuccessResponse,);
         } catch (error: unknown) {
-          return jsonError(error instanceof Error ? error.message : String(error,), 400,);
+          return moderationClientError("review appeal failed", error,);
         }
       }, {
         params: appealIdParam,
         body: reviewAppealBody,
-        response: { 200: SuccessResponse, 400: ErrorResponse, },
+        response: { 200: SuccessResponse, 400: ErrorResponse, 500: ErrorResponse, },
       },)
       // Execute reversal — `admin.users` capability AND the executor MUST NOT
       // be the admin who approved the appeal. Both identities are server-side:
       // the executor comes from the session, the approver from the appeal row.
-      .post(`${prefix}/nsfw/moderation/appeals/:id/execute`, async (ctx: any,) => {
+      .post(`${prefix}/nsfw/moderation/appeals/:id/execute`, async (ctx,) => {
         const auth = requireAdminUsers(ctx,);
         if (typeof auth !== "string") { return auth; }
         try {
           await svc.executeReversal(ctx.params.id, auth,);
           return jsonResponse(SuccessResponse,);
         } catch (error: unknown) {
-          return jsonError(error instanceof Error ? error.message : String(error,), 400,);
+          return moderationClientError("execute appeal reversal failed", error,);
         }
       }, {
         params: appealIdParam,
-        response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, },
+        response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, 500: ErrorResponse, },
       },)
   );
 }

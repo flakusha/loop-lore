@@ -10,13 +10,15 @@
  */
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
-import { checkChatAccess, } from "../../chat/service";
 import { dismissVnChoice, listVnChoices, selectVnChoice, } from "../../chat/service/vn-choices";
 import { createCustomVnChoice, } from "../../chat/service/vn-choices-custom";
 import type { DB, } from "../../db/schema";
-import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
-import { serviceErrorToResponse, } from "../messages/helpers";
+import { ErrorResponse, } from "../../validation/schemas";
+import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
+import { statusFor, } from "./branch-shared";
 import type { HandlerOpts, } from "./types";
+
+import { guardVnChat, parseVnSceneIndex, type VnCtx, } from "./vn-questions";
 
 const tChatIdParams = t.Object({ id: t.String(), },);
 const tChoiceIdParams = t.Object({ id: t.String(), choiceId: t.String(), },);
@@ -40,22 +42,59 @@ export function vnChoiceRoutes(opts: HandlerOpts, prefix = "/api",) {
       .get(
         `${prefix}/chats/:id/vn-choices`,
         handleListVnChoices(database,),
-        { params: tChatIdParams, },
+        {
+          params: tChatIdParams,
+          response: {
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },
       )
       .post(
         `${prefix}/chats/:id/vn-choices/:choiceId/select`,
         handleSelectVnChoice(database,),
-        { params: tChoiceIdParams, },
+        {
+          params: tChoiceIdParams,
+          response: {
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },
       )
       .post(
         `${prefix}/chats/:id/vn-choices/custom`,
         handleCreateCustomChoice(database,),
-        { params: tChatIdParams, body: CustomChoiceBodySchema, },
+        {
+          params: tChatIdParams,
+          body: CustomChoiceBodySchema,
+          response: {
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },
       )
       .post(
         `${prefix}/chats/:id/vn-choices/:choiceId/dismiss`,
         handleDismissVnChoice(database,),
-        { params: tChoiceIdParams, },
+        {
+          params: tChoiceIdParams,
+          response: {
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },
       )
   );
 }
@@ -65,20 +104,14 @@ export function vnChoiceRoutes(opts: HandlerOpts, prefix = "/api",) {
  * @param database
  */
 function handleDismissVnChoice(database: Kysely<DB>,) {
-  return async (ctx: any,) => {
-    const userId = requireUserId(ctx,);
-    if (typeof userId !== "string") { return userId; }
+  return async (ctx: VnCtx,) => {
+    // IDOR guard (in guardVnChat): a choice from another chat reads as
+    // not_found rather than being dismissable cross-chat.
+    const guard = await guardVnChat(database, ctx,);
+    if (!guard.ok) { return guard.response; }
+    const { chatId, } = guard;
 
-    // IDOR guard, same shape as select: a choice from another chat must read
-    // as not_found rather than being dismissable cross-chat.
-    const chatId = ctx.params.id;
-    const userRole = ctx.userRole as string | null;
-    const access = await checkChatAccess(database, chatId, userId, userRole,);
-    if (!access.ok) {
-      return serviceErrorToResponse(access.error,);
-    }
-
-    const choiceId = ctx.params.choiceId;
+    const choiceId = (ctx.params as { choiceId?: string }).choiceId;
     if (!choiceId) {
       return jsonError("choiceId is required", HttpStatus.BadRequest,);
     }
@@ -99,17 +132,10 @@ function handleDismissVnChoice(database: Kysely<DB>,) {
  * @param database
  */
 function handleCreateCustomChoice(database: Kysely<DB>,) {
-  return async (ctx: any,) => {
-    const userId = requireUserId(ctx,);
-    if (typeof userId !== "string") { return userId; }
-
-    // IDOR guard: verify user has access to this chat before authoring a choice.
-    const chatId = ctx.params.id;
-    const userRole = ctx.userRole as string | null;
-    const access = await checkChatAccess(database, chatId, userId, userRole,);
-    if (!access.ok) {
-      return serviceErrorToResponse(access.error,);
-    }
+  return async (ctx: VnCtx,) => {
+    const guard = await guardVnChat(database, ctx,);
+    if (!guard.ok) { return guard.response; }
+    const { userId, chatId, } = guard;
 
     const body = ctx.body as { freeText?: unknown; sceneIndex?: unknown };
 
@@ -132,19 +158,14 @@ function handleCreateCustomChoice(database: Kysely<DB>,) {
     },);
 
     if ("code" in result) {
-      const status = result.code === "not_found"
-        ? HttpStatus.NotFound
-        : (result.code === "forbidden"
-          ? HttpStatus.Forbidden
-          : HttpStatus.BadRequest);
-
-      return jsonError(result.message, status, result.code as never,);
+      return jsonError(result.message, statusFor(result.code,), result.code as never,);
     }
 
     return jsonResponse({
       choice: result.choice,
       locationId: result.locationId,
       appliedAt: result.appliedAt,
+      dismissedSiblings: result.dismissedSiblings,
     },);
   };
 }
@@ -153,34 +174,19 @@ function handleCreateCustomChoice(database: Kysely<DB>,) {
  * @param database
  */
 function handleListVnChoices(database: Kysely<DB>,) {
-  return async (ctx: any,) => {
-    const userId = requireUserId(ctx,);
-    if (typeof userId !== "string") { return userId; }
+  return async (ctx: VnCtx,) => {
+    const guard = await guardVnChat(database, ctx,);
+    if (!guard.ok) { return guard.response; }
+    const { chatId, } = guard;
 
-    // IDOR guard: verify user has access to this chat before listing choices.
-    const chatId = ctx.params.id;
-    const userRole = ctx.userRole as string | null;
-    const access = await checkChatAccess(database, chatId, userId, userRole,);
-    if (!access.ok) {
-      return serviceErrorToResponse(access.error,);
-    }
-
-    const sceneIndex = Number(ctx.query.sceneIndex,);
-
-    if (!Number.isInteger(sceneIndex,) || sceneIndex < 0) {
-      return jsonError("sceneIndex must be a non-negative integer", HttpStatus.BadRequest,);
-    }
+    const parsed = parseVnSceneIndex(ctx,);
+    if (!parsed.ok) { return parsed.response; }
+    const { sceneIndex, } = parsed;
 
     const result = await listVnChoices(database, { chatId, sceneIndex, },);
 
     if ("code" in result) {
-      const status = result.code === "not_found"
-        ? HttpStatus.NotFound
-        : (result.code === "forbidden"
-          ? HttpStatus.Forbidden
-          : HttpStatus.BadRequest);
-
-      return jsonError(result.message, status, result.code as never,);
+      return jsonError(result.message, statusFor(result.code,), result.code as never,);
     }
 
     return jsonResponse({ choices: result.choices, },);
@@ -191,19 +197,12 @@ function handleListVnChoices(database: Kysely<DB>,) {
  * @param database
  */
 function handleSelectVnChoice(database: Kysely<DB>,) {
-  return async (ctx: any,) => {
-    const userId = requireUserId(ctx,);
-    if (typeof userId !== "string") { return userId; }
+  return async (ctx: VnCtx,) => {
+    const guard = await guardVnChat(database, ctx,);
+    if (!guard.ok) { return guard.response; }
+    const { userId, chatId, } = guard;
 
-    // IDOR guard: verify user has access to this chat before selecting a choice.
-    const chatId = ctx.params.id;
-    const userRole = ctx.userRole as string | null;
-    const access = await checkChatAccess(database, chatId, userId, userRole,);
-    if (!access.ok) {
-      return serviceErrorToResponse(access.error,);
-    }
-
-    const choiceId = ctx.params.choiceId;
+    const choiceId = (ctx.params as { choiceId?: string }).choiceId;
 
     if (!choiceId) {
       return jsonError("choiceId is required", HttpStatus.BadRequest,);
@@ -212,19 +211,14 @@ function handleSelectVnChoice(database: Kysely<DB>,) {
     const result = await selectVnChoice(database, { chatId, choiceId, actingUserId: userId, },);
 
     if ("code" in result) {
-      const status = result.code === "not_found"
-        ? HttpStatus.NotFound
-        : (result.code === "forbidden"
-          ? HttpStatus.Forbidden
-          : HttpStatus.BadRequest);
-
-      return jsonError(result.message, status, result.code as never,);
+      return jsonError(result.message, statusFor(result.code,), result.code as never,);
     }
 
     return jsonResponse({
       choice: result.choice,
       locationId: result.locationId,
       appliedAt: result.appliedAt,
+      dismissedSiblings: result.dismissedSiblings,
     },);
   };
 }

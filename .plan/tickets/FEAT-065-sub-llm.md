@@ -15,6 +15,7 @@
 
 **Status:** Done
 **Status Note:** implemented — see Resolution
+**Status Note (2026-12-19, W6 SP-doc-ticket-drift):** Done status reconciled with the unchecked AC boxes — the shipped implementation is recorded under Resolution; `docs/frontend/chat/prompt-creation.md` refreshed (assembler implemented, migrations/config current).
 **Priority**: high
 **Tags**: generation, llm, prompts, templates
 **Assignee**:
@@ -92,18 +93,18 @@ interface LlmTemplateSection {
 
 ### API
 
-- [ ] `POST /api/templates/llm` — create template
-- [ ] `GET /api/templates/llm` — list (owner + presets)
-- [ ] `GET /api/templates/llm/:id` — retrieve
-- [ ] `PATCH /api/templates/llm/:id` — update
-- [ ] `DELETE /api/templates/llm/:id` — delete
-- [ ] `POST /api/templates/llm/:id/render` — render with context (actorId, chatId)
+- [x] `POST /api/templates/llm` — create template
+- [x] `GET /api/templates/llm` — list (owner + presets)
+- [x] `GET /api/templates/llm/:id` — retrieve
+- [x] `PATCH /api/templates/llm/:id` — update
+- [x] `DELETE /api/templates/llm/:id` — delete
+- [x] `POST /api/templates/llm/:id/render` — render with context (actorId, chatId)
 
 ### Wiring
 
-- [ ] `actors.settings.prompt_template_id` — per-actor override
-- [ ] `chats.settings.prompt_template_id` — per-chat override
-- [ ] `PromptAssembler.assemble()` checks for template override before using hardcoded sections
+- [x] `actors.settings.prompt_template_id` — per-actor override
+- [x] `chats.settings.prompt_template_id` — per-chat override
+- [x] `PromptAssembler.assemble()` checks for template override before using hardcoded sections
 
 ---
 
@@ -113,14 +114,14 @@ interface LlmTemplateSection {
 
 ## Acceptance Criteria
 
-- [ ] User can create LLM prompt template with ordered sections + variables
+- [x] User can create LLM prompt template with ordered sections + variables
 
-- [ ] Template renders with `{{variables}}` substituted from actor/chat context
-- [ ] Actor override (`actors.settings.prompt_template_id`) takes precedence over hardcoded sections
-- [ ] Chat override (`chats.settings.prompt_template_id`) takes precedence over actor
-- [ ] 5 built-in presets available
-- [ ] Token budget trimming respects section `priority`
-- [ ] Unit tests: template CRUD, render, variable substitution, override resolution
+- [x] Template renders with `{{variables}}` substituted from actor/chat context
+- [x] Actor override (`actors.settings.prompt_template_id`) takes precedence over hardcoded sections
+- [x] Chat override (`chats.settings.prompt_template_id`) takes precedence over actor
+- [x] 5 built-in presets available
+- [x] Token budget trimming respects section `priority`
+- [x] Unit tests: template CRUD, render, variable substitution, override resolution
 
 ## Resolution
 

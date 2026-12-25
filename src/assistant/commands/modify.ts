@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 255
+// Measured 255 code lines (2026-12-19): the preview pipeline gates share one handler.
 
 /**
  * `/modify` — LLM-assisted modifications with quality gates (epic batch B4,
@@ -47,6 +49,7 @@ interface CurrentEntity {
   personality?: string;
   appearance?: string;
   scenario?: string;
+  systemPrompt?: string;
 }
 
 /**
@@ -60,6 +63,7 @@ function currentCard(current: CurrentEntity,): string {
   if (current.personality) { lines.push(`Personality: ${current.personality}`,); }
   if (current.appearance) { lines.push(`Appearance: ${current.appearance}`,); }
   if (current.scenario) { lines.push(`Scenario: ${current.scenario}`,); }
+  if (current.systemPrompt) { lines.push(`System prompt: ${current.systemPrompt}`,); }
 
   return lines.join("\n",);
 }
@@ -183,6 +187,7 @@ export async function runModifyGeneration(
     personality: generated.personality ?? current.personality,
     appearance: generated.appearance ?? current.appearance,
     scenario: generated.scenario ?? current.scenario,
+    systemPrompt: generated.systemPrompt ?? current.systemPrompt,
   };
 
   // The `/create` quality pipeline: schema validation is a hard reject, the
@@ -216,6 +221,10 @@ export async function runModifyGeneration(
 
     if (merged.appearance && merged.appearance !== current.appearance) {
       updates.appearance = merged.appearance;
+    }
+
+    if (merged.systemPrompt && merged.systemPrompt !== current.systemPrompt) {
+      updates.systemPrompt = merged.systemPrompt;
     }
   } else {
     if (merged.name !== current.name) { updates.name = merged.name; }

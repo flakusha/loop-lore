@@ -29,9 +29,7 @@ function makeContext(overrides?: Partial<HookContext>,): HookContext {
     nsfwConfig: {
       allowNsfw: true,
       nsfwMinAge: 18,
-      defaultNsfwScope: "chat",
       consentRequired: true,
-      auditLogging: true,
       useLlmClassifier: false,
     },
     db: {} as any,
@@ -261,9 +259,7 @@ describe("NsfwHook", () => {
       nsfwConfig: {
         allowNsfw: false,
         nsfwMinAge: 18,
-        defaultNsfwScope: "chat",
         consentRequired: true,
-        auditLogging: true,
         useLlmClassifier: false,
       },
     },);
@@ -277,9 +273,7 @@ describe("NsfwHook", () => {
       nsfwConfig: {
         allowNsfw: true,
         nsfwMinAge: 18,
-        defaultNsfwScope: "chat",
         consentRequired: true,
-        auditLogging: true,
         useLlmClassifier: false,
       },
     },);
@@ -293,9 +287,7 @@ describe("NsfwHook", () => {
       nsfwConfig: {
         allowNsfw: true,
         nsfwMinAge: 18,
-        defaultNsfwScope: "chat",
         consentRequired: true,
-        auditLogging: true,
         useLlmClassifier: false,
       },
     },);
@@ -310,9 +302,7 @@ describe("NsfwHook", () => {
       nsfwConfig: {
         allowNsfw: true,
         nsfwMinAge: 18,
-        defaultNsfwScope: "chat",
         consentRequired: true,
-        auditLogging: true,
         useLlmClassifier: false,
       },
     },);
@@ -331,9 +321,7 @@ describe("NsfwHook", () => {
       nsfwConfig: {
         allowNsfw: true,
         nsfwMinAge: 18,
-        defaultNsfwScope: "chat",
         consentRequired: true,
-        auditLogging: true,
         useLlmClassifier: false,
       },
     },);
@@ -352,9 +340,7 @@ describe("NsfwHook", () => {
       nsfwConfig: {
         allowNsfw: true,
         nsfwMinAge: 18,
-        defaultNsfwScope: "chat",
         consentRequired: true,
-        auditLogging: true,
         useLlmClassifier: false,
       },
     },);
@@ -370,9 +356,7 @@ describe("NsfwHook", () => {
       nsfwConfig: {
         allowNsfw: true,
         nsfwMinAge: 18,
-        defaultNsfwScope: "chat",
         consentRequired: true,
-        auditLogging: true,
         useLlmClassifier: false,
       },
     },);
@@ -392,9 +376,7 @@ describe("NsfwHook", () => {
       nsfwConfig: {
         allowNsfw: true,
         nsfwMinAge: 18,
-        defaultNsfwScope: "chat",
         consentRequired: true,
-        auditLogging: true,
         useLlmClassifier: false,
       },
     },);
@@ -422,7 +404,7 @@ describe("NsfwHook", () => {
     expect(result.data?.chatId,).toBe("chat-9",);
   });
 
-  test("blocked_by_error data carries actorId and chatId", async () => {
+  test("infra failure fails open, audits verdict_unavailable and carries ids", async () => {
     const errorHook = makeNsfwHook({
       modService: {
         getEffectiveNsfw: async () => {
@@ -432,13 +414,32 @@ describe("NsfwHook", () => {
       } as unknown as NsfwModerationService,
     },);
 
-    const ctx = makeContext({ chatId: "chat-9", actorId: "actor-9", },);
-    const result = await errorHook.execute("Whatever content here", ctx,);
+    const auditRows: Record<string, unknown>[] = [];
+    const db = {
+      insertInto: () => ({
+        values: (row: Record<string, unknown>,) => ({
+          execute: async () => {
+            auditRows.push(row,);
+          },
+        }),
+      }),
+    } as unknown as HookContext["db"];
+
+    // Explicit content under a mild policy would block on a content verdict;
+    // an infrastructure failure must instead allow it (consent-gate parity).
+    const ctx = makeContext({ chatId: "chat-9", actorId: "actor-9", nsfwPolicy: "mild", db, },);
+    const result = await errorHook.execute("The graphic and explicit scene was brutal and violent.", ctx,);
     expect(result.handled,).toBe(true,);
-    expect(result.suppressContent,).toBe(true,);
-    expect(result.data?.nsfwLevel,).toBe("blocked_by_error",);
+    expect(result.suppressContent,).toBeFalsy();
+    expect(result.data?.nsfwLevel,).toBe("verdict_unavailable",);
+    expect(result.data?.allowed,).toBe(true,);
+    expect(result.data?.blocked,).toBe(false,);
     expect(result.data?.actorId,).toBe("actor-9",);
     expect(result.data?.chatId,).toBe("chat-9",);
+    // Not a silent allow: the audit row records the unavailable verdict.
+    expect(auditRows,).toHaveLength(1,);
+    expect(auditRows[0]!.action,).toBe("allowed",);
+    expect(String(auditRows[0]!.message,),).toContain("verdict_unavailable",);
   });
 
   test("contract enforcement: blocks content exceeding user max_rating", async () => {
@@ -450,9 +451,7 @@ describe("NsfwHook", () => {
       nsfwConfig: {
         allowNsfw: true,
         nsfwMinAge: 18,
-        defaultNsfwScope: "chat",
         consentRequired: true,
-        auditLogging: true,
         useLlmClassifier: false,
       },
     },);
@@ -473,9 +472,7 @@ describe("NsfwHook", () => {
       nsfwConfig: {
         allowNsfw: true,
         nsfwMinAge: 18,
-        defaultNsfwScope: "chat",
         consentRequired: true,
-        auditLogging: true,
         useLlmClassifier: false,
       },
     },);
@@ -502,9 +499,7 @@ describe("NsfwHook", () => {
         nsfwConfig: {
           allowNsfw: true,
           nsfwMinAge: 18,
-          defaultNsfwScope: "chat",
           consentRequired: true,
-          auditLogging: true,
           useLlmClassifier: true,
           ...extraNsfw,
         } as unknown as HookContext["nsfwConfig"],
@@ -603,9 +598,7 @@ describe("NsfwHook", () => {
         nsfwConfig: {
           allowNsfw: true,
           nsfwMinAge: 18,
-          defaultNsfwScope: "chat",
           consentRequired: true,
-          auditLogging: true,
           useLlmClassifier: false,
         },
       },);
@@ -754,9 +747,7 @@ describe("runHookChain", () => {
       nsfwConfig: {
         allowNsfw: true,
         nsfwMinAge: 18,
-        defaultNsfwScope: "chat",
         consentRequired: true,
-        auditLogging: true,
         useLlmClassifier: false,
       },
     },);
@@ -773,9 +764,7 @@ describe("runHookChain", () => {
       nsfwConfig: {
         allowNsfw: true,
         nsfwMinAge: 18,
-        defaultNsfwScope: "chat",
         consentRequired: true,
-        auditLogging: true,
         useLlmClassifier: false,
       },
     },);
@@ -793,9 +782,7 @@ describe("runHookChain", () => {
       nsfwConfig: {
         allowNsfw: true,
         nsfwMinAge: 18,
-        defaultNsfwScope: "chat",
         consentRequired: true,
-        auditLogging: true,
         useLlmClassifier: false,
       },
     },);
@@ -814,9 +801,7 @@ describe("runHookChain", () => {
       nsfwConfig: {
         allowNsfw: true,
         nsfwMinAge: 18,
-        defaultNsfwScope: "chat",
         consentRequired: true,
-        auditLogging: true,
         useLlmClassifier: false,
       },
     },);

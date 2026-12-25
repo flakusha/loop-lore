@@ -3,108 +3,13 @@
 
 /**
  * VN story description generation — helper + POST /api/chats/:id/vn/generate-story.
+ *
+ * Prompt assembly/provider completion lives in ./shared.ts; this module owns
+ * the story prompt and its prose (non-JSON) completion shape.
  */
 import { Elysia, t, } from "elysia";
-import type { Kysely, } from "kysely";
-import { PromptAssembler, } from "../../assistant/prompt-assembler";
-import { checkChatAccess, } from "../../chat/service";
-import type { Config, } from "../../config/schema";
-import type { DB, } from "../../db/schema";
-import { resolveProvider, } from "../../generation/providers/registry";
-import { resolveSystemPrompt, } from "../../prompts";
-import { forbidden, } from "../../validation/middleware";
-import { jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { handleVnGenerateRequest, runVnGeneration, } from "./shared";
 import type { GenerateStoryBody, StoryGenerationResult, VnGenerateRouteOpts, } from "./types";
-
-// ── Prompt Templates ───────────────────────────────────────
-// VN system prompts live in src/prompts/vn.ts (registry defaults); the
-// resolver overlays user overrides from configs/templates/llm.yaml.
-
-// ── Story Generation ───────────────────────────────────────
-
-/**
- * @param database
- * @param chatId
- * @param body
- * @param config
- * @param userId
- */
-async function generateStoryDescription(
-  database: Kysely<DB>,
-  chatId: string,
-  body: GenerateStoryBody,
-  config: Config,
-  userId: string,
-): Promise<StoryGenerationResult> {
-  const assembler = new PromptAssembler(database,);
-
-  // Get first actor in chat for prompt assembly
-  const firstParticipant = await database
-    .selectFrom("chat_participants",)
-    .innerJoin("actors", "actors.id", "chat_participants.actor_id",)
-    .where("chat_participants.chat_id", "=", chatId,)
-    .select("actors.id",)
-    .limit(1,)
-    .executeTakeFirst();
-
-  const actorId = firstParticipant?.id ?? "";
-
-  const assembled = await assembler.assemble({
-    chatId,
-    actorId,
-    modelId: "default",
-    userId,
-    systemPromptOverride: resolveSystemPrompt(config.templates.llm, "vn",),
-    includeStoryContext: true,
-    includeExamples: false,
-    config,
-    task: "vn-story",
-  },);
-
-  const styleInstruction = body.style
-    ? `\n\nFocus on ${body.style} style writing.`
-    : "";
-
-  const contextInstruction = body.context
-    ? `\n\nAdditional context: ${body.context}`
-    : "";
-
-  const messages = [
-    ...assembled.messages,
-    {
-      role: "user" as const,
-      content:
-        `Generate a scene description for scene index ${body.sceneIndex}.${styleInstruction}${contextInstruction}\n\nWrite 2-4 paragraphs of atmospheric VN prose.`,
-    },
-  ];
-
-  // Resolve provider
-  const resolved = await resolveProvider({
-    config,
-    userId,
-    db: database,
-  },);
-
-  // Call LLM
-  const response = await resolved.provider.complete({
-    model: resolved.resolvedModel,
-    messages,
-    apiKey: resolved.resolvedApiKey,
-    params: {
-      temperature: 0.8,
-      maxTokens: body.maxTokens ?? 500,
-    },
-  },);
-
-  return {
-    content: response.content,
-    sceneIndex: body.sceneIndex,
-    metadata: {
-      model: resolved.resolvedModel,
-      provider: resolved.resolvedProviderName,
-    },
-  };
-}
 
 const StoryStyleSchema = t.Optional(t.Union([
   t.Literal("narration",),
@@ -135,30 +40,39 @@ export function storyRoutes(opts: VnGenerateRouteOpts,) {
     new Elysia({ name: "vn-generate-story", },)
       .post(
         "/:id/vn/generate-story",
-        async (ctx: any,) => {
-          const userId = requireUserId(ctx,);
-          if (typeof userId !== "string") { return userId; }
+        (ctx,) =>
+          handleVnGenerateRequest(ctx, opts, async (chatId, userId,) => {
+            const body = ctx.body as GenerateStoryBody;
+            const styleInstruction = body.style
+              ? `\n\nFocus on ${body.style} style writing.`
+              : "";
 
-          const { id: chatId, } = ctx.params as { id: string };
-          const access = await checkChatAccess(database, chatId, userId, ctx.userRole as string | null,);
-          if (!access.ok) { return forbidden(); }
+            const contextInstruction = body.context
+              ? `\n\nAdditional context: ${body.context}`
+              : "";
 
-          const body = ctx.body as GenerateStoryBody;
-
-          try {
-            const result = await generateStoryDescription(
+            const outcome = await runVnGeneration({
               database,
+              config: opts.config,
               chatId,
-              body,
-              opts.config,
               userId,
-            );
+              promptUserId: userId,
+              promptPurpose: "vn",
+              task: "vn-story",
+              userContent:
+                `Generate a scene description for scene index ${body.sceneIndex}.${styleInstruction}${contextInstruction}\n\nWrite 2-4 paragraphs of atmospheric VN prose.`,
+              temperature: 0.8,
+              maxTokens: body.maxTokens ?? 500,
+            },);
 
-            return jsonResponse({ data: result, },);
-          } catch {
-            return jsonError("Generation failed", 500,);
-          }
-        },
+            const result: StoryGenerationResult = {
+              content: outcome.content,
+              sceneIndex: body.sceneIndex,
+              metadata: outcome.metadata,
+            };
+
+            return result;
+          },),
         {
           body: StoryBodySchema,
           params: t.Object({ id: t.String(), },),

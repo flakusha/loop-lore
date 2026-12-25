@@ -6,6 +6,8 @@
 // bootstrap: __EDITOR__ (scheme from web.editor) and __EDITOR_FILE_ROOT__
 // (absolute repo root the data-editor-path values resolve against).
 
+import { parseIntOr, } from "./utils/parse-number";
+
 /** Editor schemes with a `scheme://file/<path>:<line>` shape. */
 const FILE_SCHEMES = new Set(["vscode", "zed", "cursor",],);
 
@@ -77,7 +79,7 @@ export function enhanceOpenInEditorLinks(root: ParentNode = globalThis.document,
     }
 
     const lineAttr = anchor.getAttribute("data-editor-line",);
-    const parsed = lineAttr === null ? Number.NaN : Number.parseInt(lineAttr, 10,);
+    const parsed = lineAttr === null ? Number.NaN : parseIntOr(lineAttr, Number.NaN,);
     anchor.setAttribute(
       "href",
       editorUrl({ path: joinEditorPath(fileRoot, path,), line: Number.isNaN(parsed,) ? undefined : parsed, },),

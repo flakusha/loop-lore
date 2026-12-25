@@ -35,6 +35,8 @@ export interface OutboxBadgeState {
   entries: OutboxBadgeEntryView[];
   /** Alpine init hook: seed state + bind the change event. */
   init(): void;
+  /** Alpine teardown hook: removes the change-event listener. */
+  destroy(): void;
   /** Re-read depth + entries from the store. */
   refresh(): void;
   /** Toggle the pending list (no-op while the queue is empty). */
@@ -76,6 +78,8 @@ export function createOutboxBadge(deps: {
     document.dispatchEvent(new CustomEvent(OUTBOX_CHANGED_EVENT,),);
   };
 
+  let controller: AbortController | null = null;
+
   return {
     depth: 0,
     open: false,
@@ -83,9 +87,19 @@ export function createOutboxBadge(deps: {
 
     init() {
       this.refresh();
+      // Abort-before-rebind: repeated mounts must not stack handlers on document.
+      controller?.abort();
+      const next = new AbortController();
+      controller = next;
       if (typeof document !== "undefined") {
-        document.addEventListener(OUTBOX_CHANGED_EVENT, () => this.refresh(),);
+        document.addEventListener(OUTBOX_CHANGED_EVENT, () => this.refresh(), { signal: next.signal, },);
       }
+    },
+
+    /** Alpine teardown hook: abort the change listener (an htmx swap must not stack dead scopes). */
+    destroy() {
+      controller?.abort();
+      controller = null;
     },
 
     refresh() {

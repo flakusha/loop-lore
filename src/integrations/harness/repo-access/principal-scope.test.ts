@@ -8,19 +8,36 @@
 // file/systemd-free assertion runs against paths under that temp root; the
 // directory is removed in afterEach. No ports, no env, no sleeps.
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
-import { mkdir, mkdtemp, rm, symlink, writeFile, } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile, } from "node:fs/promises";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import { PathOutsideScopeError, } from "../../../harness/worktree-scope";
 import { principalKind, } from "../../../middleware/principal-kind";
+import { appTmpRoot, } from "../../../test-utils/tmp-root";
+import { assertParamsWithinPrincipalScope, } from "./principal-guard";
 import {
-  assertParamsWithinPrincipalScope,
+  isTurnWorktreeRef,
+  isUnderCanonicalTreeDir,
+  isUnderTreeDir,
   type RepoAccessPrincipal,
   resolveScopeRoot,
+  resolveTurnWorktreeRoot,
   setRepoScopeRootDetectorForTests,
+  setTurnWorktreeListerForTests,
 } from "./principal-scope";
 
+// repo-access/principal-scope.test.ts — the per-kind root resolution matrix.
+//
+// Resource contract (parallel-safe): the detector is replaced with a seam
+// pointing at a unique mkdtemp directory (never the real repo), and every
+// file/systemd-free assertion runs against paths under that temp root; the
+// directory is removed in afterEach. No ports, no env, no sleeps.
+
 let repoRoot: string;
+/** Isolated git repo created by the turn-worktree tests; reaped after each. */
+let turnRepo: string | undefined;
+/** Repo roots whose lister override this file installed. */
+const listerRoots: string[] = [];
 
 beforeEach(async () => {
   repoRoot = await mkdtemp(join(tmpdir(), "rsi-scope-",),);
@@ -38,11 +55,34 @@ beforeEach(async () => {
 afterEach(async () => {
   setRepoScopeRootDetectorForTests(null,);
   await rm(repoRoot, { recursive: true, force: true, },);
+  for (const root of listerRoots.splice(0, listerRoots.length,)) {
+    setTurnWorktreeListerForTests(null, root,);
+  }
+
+  if (turnRepo) {
+    await rm(turnRepo, { recursive: true, force: true, },);
+    turnRepo = undefined;
+  }
 },);
 
 const internal: RepoAccessPrincipal = { kind: principalKind("internal-service",), userId: "svc-1", };
 /** Built per test in beforeEach — the worktree path depends on the temp root. */
 let agent: RepoAccessPrincipal;
+
+describe("isUnderTreeDir — separator-parameterised tree/ confinement", () => {
+  it("admits a Windows-style pair and denies a sibling outside tree\\", () => {
+    expect(isUnderTreeDir("C:\\repo", "C:\\repo\\tree\\agent-1", "\\",),).toBe(true,);
+    expect(isUnderTreeDir("C:\\repo", "C:\\repo\\src", "\\",),).toBe(false,);
+    expect(isUnderTreeDir("C:\\repo", "C:\\repo\\treefoo", "\\",),).toBe(false,);
+  });
+
+  it("keeps the POSIX deny semantics unchanged", () => {
+    expect(isUnderTreeDir("/repo", "/repo/tree/agent-1", "/",),).toBe(true,);
+    expect(isUnderTreeDir("/repo", "/repo/src", "/",),).toBe(false,);
+    expect(isUnderTreeDir("/repo", "/repo/treefoo/agent-1", "/",),).toBe(false,);
+    expect(isUnderTreeDir("/repo", "/repo", "/",),).toBe(false,);
+  });
+});
 
 describe("resolveScopeRoot — per-kind matrix", () => {
   it("internal-service resolves the repo worktree root", async () => {
@@ -55,6 +95,35 @@ describe("resolveScopeRoot — per-kind matrix", () => {
     const r = await resolveScopeRoot(internal,);
     expect(r.ok,).toBe(false,);
     expect(r.ok === false && r.code,).toBe("root_unresolved",);
+  });
+
+  it("internal-service memoizes the detected root until the detector seam resets", async () => {
+    let first = 0;
+    setRepoScopeRootDetectorForTests(() => {
+      first += 1;
+      return repoRoot;
+    },);
+
+    const a = await resolveScopeRoot(internal,);
+    const b = await resolveScopeRoot(internal,);
+    expect(a.ok,).toBe(true,);
+    expect(b.ok,).toBe(true,);
+
+    expect(first,).toBe(1,);
+
+    // Re-arming the seam is the reset: the next resolution detects again
+    // instead of replaying the memoized root.
+    let second = 0;
+    setRepoScopeRootDetectorForTests(() => {
+      second += 1;
+      return repoRoot;
+    },);
+
+    const c = await resolveScopeRoot(internal,);
+    expect(c.ok,).toBe(true,);
+
+    expect(second,).toBe(1,);
+    expect(first,).toBe(1,);
   });
 
   it("user principals pass through the explicit root (until project spaces)", async () => {
@@ -97,6 +166,52 @@ describe("resolveScopeRoot — per-kind matrix", () => {
 
     expect(r.ok,).toBe(false,);
     expect(r.ok === false && r.code,).toBe("agent_worktree_invalid",);
+  });
+
+  it("external-agent admits a porcelain-registered sibling-placement worktree", async () => {
+    const sibling = await mkdtemp(join(appTmpRoot("harness",), "agent-sibling-",),);
+    try {
+      listerRoots.push(repoRoot,);
+      setTurnWorktreeListerForTests(() =>
+        [
+          `worktree ${repoRoot}`,
+          "HEAD abc",
+          "branch refs/heads/main-checkout",
+          "",
+          `worktree ${sibling}`,
+          "HEAD abc",
+          "branch refs/heads/agent-sibling",
+          "",
+        ].join("\n",), repoRoot,);
+
+      const r = await resolveScopeRoot({
+        kind: principalKind("external-agent",),
+        userId: "agent-sib",
+        agentWorktree: sibling,
+      },);
+
+      expect(r.ok,).toBe(true,);
+      expect(r.ok === true && r.basis,).toBe("agent-worktree",);
+      expect(r.ok === true && r.root,).toBe(await realpath(sibling,),);
+    } finally {
+      await rm(sibling, { recursive: true, force: true, },);
+    }
+  });
+
+  it("external-agent denies an unregistered absolute sibling path", async () => {
+    const sibling = await mkdtemp(join(appTmpRoot("harness",), "agent-unregistered-",),);
+    try {
+      const r = await resolveScopeRoot({
+        kind: principalKind("external-agent",),
+        userId: "agent-ghost",
+        agentWorktree: sibling,
+      },);
+
+      expect(r.ok,).toBe(false,);
+      expect(r.ok === false && r.code,).toBe("agent_worktree_invalid",);
+    } finally {
+      await rm(sibling, { recursive: true, force: true, },);
+    }
   });
 
   it("external-agent denies an escaping worktree path", async () => {
@@ -200,5 +315,169 @@ describe("assertParamsWithinPrincipalScope — trust boundary", () => {
 
     expect(r.ok,).toBe(false,);
     expect(r.ok === false && r.code,).toBe("root_required",);
+  });
+
+  /** A temp repo root with one worktree and a canned `worktree list` answer. */
+  async function wireWorktreeFixture(
+    branch: string,
+    options: { outside?: boolean; failList?: boolean } = {},
+  ): Promise<{ repoRoot: string; worktree: string }> {
+    const repoRoot = await mkdtemp(join(appTmpRoot("harness",), "turn-wt-",),);
+    turnRepo = repoRoot;
+    const worktree = options.outside
+      ? join(repoRoot, "outside", branch,)
+      : join(repoRoot, "tree", branch,);
+
+    await mkdir(worktree, { recursive: true, },);
+    listerRoots.push(repoRoot,);
+    setTurnWorktreeListerForTests(() => {
+      if (options.failList) { throw new Error("git unavailable",); }
+      return [
+        `worktree ${repoRoot}`,
+        "HEAD abc",
+        "branch refs/heads/main-checkout",
+        "",
+        `worktree ${worktree}`,
+        "HEAD abc",
+        `branch refs/heads/${branch}`,
+        "",
+      ].join("\n",);
+    }, repoRoot,);
+
+    return { repoRoot, worktree: await realpath(worktree,), };
+  }
+
+  /** The harness service principal; no caller-supplied path or credential. */
+  const service = { kind: principalKind("internal-service",), userId: "svc", };
+
+  describe("resolveTurnWorktreeRoot — worktree ref resolver", () => {
+    it("resolves a branch ref to the canonical tree/ root", async () => {
+      const { repoRoot, worktree, } = await wireWorktreeFixture("turn-ok",);
+      const result = await resolveTurnWorktreeRoot({ principal: service, worktreeRef: "turn-ok", repoRoot, },);
+      expect(result,).toEqual({ ok: true, root: worktree, branch: "turn-ok", },);
+    });
+
+    it("refuses traversal, separators and absolute paths before touching git", async () => {
+      const { repoRoot, } = await wireWorktreeFixture("turn-safe",);
+      for (const ref of ["../turn-safe", "tree/turn-safe", "/etc", "..", "", "-bad",]) {
+        const result = await resolveTurnWorktreeRoot({ principal: service, worktreeRef: ref, repoRoot, },);
+        expect(result.ok,).toBe(false,);
+        expect(result.ok === false && result.code,).toBe("worktree_ref_invalid",);
+      }
+    });
+
+    it("refuses an unknown ref (worktree_not_found)", async () => {
+      const { repoRoot, } = await wireWorktreeFixture("turn-known",);
+      const result = await resolveTurnWorktreeRoot({ principal: service, worktreeRef: "turn-missing", repoRoot, },);
+      expect(result.ok,).toBe(false,);
+      expect(result.ok === false && result.code,).toBe("worktree_not_found",);
+    });
+
+    it("accepts a porcelain-registered worktree outside tree/ (sibling placement)", async () => {
+      const { repoRoot, worktree, } = await wireWorktreeFixture("turn-outside", { outside: true, },);
+      const result = await resolveTurnWorktreeRoot({ principal: service, worktreeRef: "turn-outside", repoRoot, },);
+      expect(result,).toEqual({ ok: true, root: worktree, branch: "turn-outside", },);
+    });
+
+    it("refuses a worktree path that porcelain never registered", async () => {
+      const root = await mkdtemp(join(appTmpRoot("harness",), "turn-unregistered-",),);
+      turnRepo = root;
+      await mkdir(join(root, "outside", "turn-ghost",), { recursive: true, },);
+      listerRoots.push(root,);
+      setTurnWorktreeListerForTests(() =>
+        [
+          `worktree ${root}`,
+          "HEAD abc",
+          "branch refs/heads/main-checkout",
+          "",
+        ].join("\n",), root,);
+
+      const result = await resolveTurnWorktreeRoot({ principal: service, worktreeRef: "turn-ghost", repoRoot: root, },);
+      expect(result.ok,).toBe(false,);
+      expect(result.ok === false && result.code,).toBe("worktree_not_found",);
+    });
+
+    it("denies an agent crossing into another principal's worktree", async () => {
+      const { repoRoot, worktree, } = await wireWorktreeFixture("turn-private",);
+      const result = await resolveTurnWorktreeRoot({
+        principal: {
+          kind: principalKind("external-agent",),
+          userId: "agent",
+          agentWorktree: join(repoRoot, "tree", "other",),
+        },
+        worktreeRef: "turn-private",
+        repoRoot,
+      },);
+
+      expect(result.ok,).toBe(false,);
+      expect(result.ok === false && result.code,).toBe("worktree_denied",);
+      expect(worktree,).toContain("turn-private",);
+    });
+
+    it("allows an agent inside its explicitly assigned worktree", async () => {
+      const { repoRoot, worktree, } = await wireWorktreeFixture("turn-agent",);
+      const result = await resolveTurnWorktreeRoot({
+        principal: { kind: principalKind("external-agent",), userId: "agent", agentWorktree: worktree, },
+        worktreeRef: "turn-agent",
+        repoRoot,
+      },);
+
+      expect(result,).toEqual({ ok: true, root: worktree, branch: "turn-agent", },);
+    });
+
+    it("fails closed for an unknown principal kind", async () => {
+      const { repoRoot, } = await wireWorktreeFixture("turn-rogue",);
+      const result = await resolveTurnWorktreeRoot({
+        principal: { kind: "rogue-kind", userId: "x", } as unknown as RepoAccessPrincipal,
+        worktreeRef: "turn-rogue",
+        repoRoot,
+      },);
+
+      expect(result.ok,).toBe(false,);
+      expect(result.ok === false && result.code,).toBe("worktree_denied",);
+    });
+
+    it("denies a repo root where git cannot list worktrees", async () => {
+      const root = appTmpRoot("harness",);
+      listerRoots.push(root,);
+      setTurnWorktreeListerForTests(() => {
+        throw new Error("git unavailable",);
+      }, root,);
+
+      const result = await resolveTurnWorktreeRoot({
+        principal: service,
+        worktreeRef: "turn-ok",
+        repoRoot: root,
+      },);
+
+      expect(result.ok,).toBe(false,);
+      expect(result.ok === false && result.code,).toBe("repo_root_unresolved",);
+    });
+  });
+});
+
+describe("isTurnWorktreeRef", () => {
+  it("accepts bare single-segment refs and rejects paths and non-strings", () => {
+    expect(isTurnWorktreeRef("turn-ok",),).toBe(true,);
+    expect(isTurnWorktreeRef("agent-1",),).toBe(true,);
+    expect(isTurnWorktreeRef("tree/agent-1",),).toBe(false,);
+    expect(isTurnWorktreeRef("../escape",),).toBe(false,);
+    expect(isTurnWorktreeRef("",),).toBe(false,);
+    expect(isTurnWorktreeRef(null,),).toBe(false,);
+    expect(isTurnWorktreeRef(42,),).toBe(false,);
+  });
+});
+
+describe("isUnderCanonicalTreeDir — platform separator", () => {
+  it("admits a Windows realpath pair and denies a sibling outside tree\\", () => {
+    expect(isUnderCanonicalTreeDir("C:\\repo", "C:\\repo\\tree\\wt", "\\",),).toBe(true,);
+    expect(isUnderCanonicalTreeDir("C:\\repo", "C:\\repo\\outside\\wt", "\\",),).toBe(false,);
+  });
+
+  it("keeps the POSIX deny semantics unchanged", () => {
+    expect(isUnderCanonicalTreeDir("/repo", "/repo/tree/wt", "/",),).toBe(true,);
+    expect(isUnderCanonicalTreeDir("/repo", "/repo/outside/wt", "/",),).toBe(false,);
+    expect(isUnderCanonicalTreeDir("/repo", "/repo/tree", "/",),).toBe(false,);
+    expect(isUnderCanonicalTreeDir("/repo", "/repo/treex/wt", "/",),).toBe(false,);
   });
 });

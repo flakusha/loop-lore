@@ -11,8 +11,8 @@ import { t, } from "elysia";
 
 /** An item the character begins with in a world (starting inventory). */
 export const WorldSetupInventoryItemSchema = t.Object({
-  item_id: t.String({ minLength: 1, },),
-  name: t.Optional(t.String(),),
+  item_id: t.String({ minLength: 1, maxLength: 36, },),
+  name: t.Optional(t.String({ maxLength: 255, },),),
   quantity: t.Number({ minimum: 0, },),
   equipped: t.Optional(t.Boolean(),),
   metadata: t.Optional(t.Record(t.String(), t.Any(),),),
@@ -20,9 +20,9 @@ export const WorldSetupInventoryItemSchema = t.Object({
 
 /** A world-scoped character lore entry (keys + content). */
 export const WorldSetupLoreEntrySchema = t.Object({
-  name: t.Optional(t.String(),),
-  keys: t.Array(t.String(),),
-  content: t.String(),
+  name: t.Optional(t.String({ maxLength: 255, },),),
+  keys: t.Array(t.String({ maxLength: 100, },), { maxItems: 5, },),
+  content: t.String({ minLength: 1, maxLength: 20_000, },),
   enabled: t.Optional(t.Boolean(),),
   constant: t.Optional(t.Boolean(),),
   priority: t.Optional(t.Number(),),
@@ -32,9 +32,9 @@ export const WorldSetupLoreEntrySchema = t.Object({
 export const WorldSetupUpsertBody = t.Object({
   startingInventory: t.Optional(t.Array(WorldSetupInventoryItemSchema,),),
   loreEntries: t.Optional(t.Array(WorldSetupLoreEntrySchema,),),
-  backstory: t.Optional(t.Nullable(t.String(),),),
-  scenarioOverride: t.Optional(t.Nullable(t.String(),),),
-  systemPromptOverride: t.Optional(t.Nullable(t.String(),),),
+  backstory: t.Optional(t.Nullable(t.String({ maxLength: 20_000, },),),),
+  scenarioOverride: t.Optional(t.Nullable(t.String({ maxLength: 20_000, },),),),
+  systemPromptOverride: t.Optional(t.Nullable(t.String({ maxLength: 20_000, },),),),
   initialState: t.Optional(t.Record(t.String(), t.Any(),),),
 },);
 

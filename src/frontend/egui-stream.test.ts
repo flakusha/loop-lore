@@ -45,9 +45,9 @@ class FakeEventSource {
   }
 
   /** Fire a server event the way the browser would. */
-  dispatch(type: string, data: string,): void {
+  dispatch(type: string, data: string, lastEventId = "",): void {
     for (const listener of this.listeners.get(type,) ?? []) {
-      listener({ data, } as MessageEvent,);
+      listener({ data, lastEventId, } as MessageEvent,);
     }
   }
 }
@@ -112,6 +112,24 @@ describe("frontend/egui-stream", () => {
       { method: "onToolCall", chatId: "c1", payload: "roll", },
       { method: "onDone", chatId: "c1", payload: "", },
       { method: "onError", chatId: "c1", payload: '{"error":"boom"}', },
+    ],);
+  });
+
+  test("replayed frames with an already-seen id are dropped", () => {
+    withSink(recordingSink,);
+    openGenerationStream("c1", { eventSource: FakeEventSource as unknown as typeof EventSource, },);
+    const source = FakeEventSource.instances[0]!;
+    source.dispatch("stream-update", "<p>v1</p>", "1",);
+    source.dispatch("tool_call", "roll", "2",);
+    // Replay after reconnect: frames at or below the last cursor must not
+    // reach the sink again (tool calls are append-only in the Rust reducer).
+    source.dispatch("stream-update", "<p>v1</p>", "1",);
+    source.dispatch("tool_call", "roll", "2",);
+    source.dispatch("stream-update", "<p>v2</p>", "3",);
+    expect(sinkCalls,).toEqual([
+      { method: "onUpdate", chatId: "c1", payload: "<p>v1</p>", },
+      { method: "onToolCall", chatId: "c1", payload: "roll", },
+      { method: "onUpdate", chatId: "c1", payload: "<p>v2</p>", },
     ],);
   });
 

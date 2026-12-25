@@ -34,6 +34,14 @@ function markedWorkflow(): UiWorkflow {
   };
 }
 
+/** v-0010 losses with no passthrough source (loader/saver bypass -> disabled switches). */
+const ALLOWED_V0010_LOSSES = [
+  "2766.target_02",
+  "1512:2449.target_02",
+  "1512:2716.target_03",
+  "1512:2749.target_01",
+];
+
 function snapshotOf(): ObjectInfoSnapshot {
   return JSON.parse(readFileSync(`${DIR}/object-info.json`, "utf8",),) as ObjectInfoSnapshot;
 }
@@ -46,6 +54,7 @@ describe("ingestWorkflow", () => {
       snapshot: snapshotOf(),
       expectedOutputKind: "video",
       category: "txt2img",
+      allowedConversionLosses: ALLOWED_V0010_LOSSES,
     },);
 
     if (!result.ok) {
@@ -77,6 +86,57 @@ describe("ingestWorkflow", () => {
     expect("row" in result,).toBe(false,);
   });
 
+  it("returns no row for a bound empty-combo input", () => {
+    const snapshot: ObjectInfoSnapshot = {
+      ControlNetLoader: {
+        input: { required: { control_net_name: [[],], }, },
+        input_order: { required: ["control_net_name",], },
+      },
+      SaveImage: {
+        input: {
+          required: { images: ["IMAGE",], },
+          optional: { filename_prefix: ["STRING",], },
+        },
+        input_order: { required: ["images",], optional: ["filename_prefix",], },
+      },
+    };
+
+    const workflow = {
+      nodes: [
+        {
+          id: 1,
+          type: "ControlNetLoader",
+          title: "[p] control",
+          inputs: [{ name: "control_net_name", type: "COMBO", link: null, widget: { name: "control_net_name", }, },],
+          widgets_values_named: { control_net_name: "model.safetensors", },
+        },
+        {
+          id: 2,
+          type: "SaveImage",
+          inputs: [{ name: "images", type: "IMAGE", link: 10, },],
+          widgets_values_named: { filename_prefix: "out", },
+        },
+      ],
+      links: [[10, 1, 0, 2, 0, "IMAGE",],],
+    } as unknown as UiWorkflow;
+
+    const result = ingestWorkflow({
+      workflow,
+      workflowId: "empty-combo",
+      snapshot,
+      expectedOutputKind: "image",
+      category: "txt2img",
+    },);
+
+    expect(result.ok,).toBe(false,);
+    expect("row" in result,).toBe(false,);
+    if (result.ok) { return; }
+    expect(result.probe.errors.some((error,) =>
+      error.includes("empty-combo",) &&
+      error.includes("1.control_net_name (ControlNetLoader)",)
+    ),).toBe(true,);
+  });
+
   it("keeps operator labels on idempotent re-ingest", () => {
     const first = ingestWorkflow({
       workflow: markedWorkflow(),
@@ -84,6 +144,7 @@ describe("ingestWorkflow", () => {
       snapshot: snapshotOf(),
       expectedOutputKind: "video",
       category: "txt2img",
+      allowedConversionLosses: ALLOWED_V0010_LOSSES,
     },);
 
     if (!first.ok) {
@@ -102,6 +163,7 @@ describe("ingestWorkflow", () => {
       expectedOutputKind: "video",
       category: "txt2img",
       existing: edited,
+      allowedConversionLosses: ALLOWED_V0010_LOSSES,
     },);
 
     if (!second.ok) {
@@ -119,6 +181,7 @@ describe("ingestWorkflow", () => {
       snapshot: snapshotOf(),
       expectedOutputKind: "video",
       category: "txt2img",
+      allowedConversionLosses: ALLOWED_V0010_LOSSES,
     },);
 
     if (!first.ok) {
@@ -134,5 +197,32 @@ describe("ingestWorkflow", () => {
         category: "txt2img",
       },)
     ).toThrow(IngestError,);
+  });
+
+  it("rejects a workflow with an unresolved input, naming it", () => {
+    const workflow: UiWorkflow = {
+      nodes: [
+        { id: 1, type: "EmptyLatentImage", widgets_values: [64, 64, 1, "extra",], },
+        {
+          id: 2,
+          type: "SaveImage",
+          inputs: [{ name: "images", type: "IMAGE", link: 5, },],
+        },
+      ],
+      links: [[5, 1, 0, 2, 0, "IMAGE",],],
+    };
+
+    const result = ingestWorkflow({
+      workflow,
+      workflowId: "unresolved-fixture",
+      snapshot: snapshotOf(),
+      expectedOutputKind: "image",
+      category: "txt2img",
+    },);
+
+    expect(result.ok,).toBe(false,);
+    if (result.ok) { return; }
+    expect("row" in result,).toBe(false,);
+    expect(result.probe.errors.join("; ",),).toContain("1.widgets[3]",);
   });
 });

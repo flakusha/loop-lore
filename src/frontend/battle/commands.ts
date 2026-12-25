@@ -75,6 +75,19 @@ export interface BattleItemView {
   quantity: number;
 }
 
+/** Deterministic end-of-battle summary delivered with terminal battle payloads. */
+export interface BattleSummaryView {
+  battleId: string;
+  over: boolean;
+  winner: "player" | "enemy" | null;
+  rounds: number;
+  survivors: string[];
+  fallen: string[];
+  lines: string[];
+  /** Optional LLM prose; the deterministic lines stay authoritative. */
+  prose?: string;
+}
+
 /** */
 export interface BattleView {
   id: string;
@@ -88,6 +101,8 @@ export interface BattleView {
   log: BattleLogEntryView[];
   /** Active world-conditions labels (empty when the battle has no world or none apply). */
   environmentalEffects?: EnvironmentalEffect[];
+  /** Deterministic end card for terminal battles. */
+  summary?: BattleSummaryView;
 }
 
 /** */
@@ -274,16 +289,4 @@ export function hpPercent(hp: number, maxHp: number,): number {
  */
 export function quote(name: string,): string {
   return name.includes(" ",) ? `"${name}"` : name;
-}
-
-/**
- * @param value
- * @returns {string}
- */
-export function escapeHtml(value: string,): string {
-  return value
-    .replaceAll("&", "&amp;",)
-    .replaceAll("<", "&lt;",)
-    .replaceAll(">", "&gt;",)
-    .replaceAll('"', "&quot;",);
 }

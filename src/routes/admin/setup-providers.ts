@@ -17,46 +17,14 @@ import {
   ErrorResponse,
 } from "../../validation/schemas";
 import {
-  ErrorCode,
-  HttpStatus,
-  jsonError,
   jsonNoContent,
   jsonResponse,
   requirePermissionUserId,
   withPermissionAuth,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
+import { badGatewayRejection, invalidPayloadOnError, validationRejection, } from "./setup-shared";
 import type { AdminRouteOpts, } from "./types";
-
-/**
- * Map a rejected provider payload onto its 400.
- * @param error - the thrown error
- * @returns the 400 response, or undefined when the error is not ours
- */
-function validationRejection(error: unknown,): Response | undefined {
-  if (!(error instanceof ServerProviderValidationError)) { return undefined; }
-  return jsonError({
-    message: error.message,
-    status: HttpStatus.BadRequest,
-    code: ErrorCode.ValidationError,
-  },);
-}
-
-/**
- * Map a provider that could not be materialized onto its 502.
- *
- * The payload was accepted — the instance itself could not be brought up, so
- * this is not an operator input error (400) but a failed materialization.
- * @param error - the thrown error
- * @returns the 502 response, or undefined when the error is not ours
- */
-function materializationRejection(error: unknown,): Response | undefined {
-  if (!(error instanceof ServerProviderMaterializationError)) { return undefined; }
-  return jsonError({
-    message: error.message,
-    status: HttpStatus.BadGateway,
-    code: ErrorCode.BadGateway,
-  },);
-}
 
 /**
  * @param opts
@@ -68,17 +36,10 @@ export function setupProvidersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
     new Elysia({ name: "admin-setup-providers", },)
       // Schema violations are operator input errors, not protocol errors —
       // answer them with the same 400 the semantic validation returns.
-      .onError(({ code, },) => {
-        if (code !== "VALIDATION") { return undefined; }
-        return jsonError({
-          message: "Invalid provider payload",
-          status: HttpStatus.BadRequest,
-          code: ErrorCode.ValidationError,
-        },);
-      },)
+      .onError(invalidPayloadOnError("Invalid provider payload",),)
       // -- Stored provider instances (no secrets) -------------
-      .get(`${prefix}/admin/setup/providers`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .get(`${prefix}/admin/setup/providers`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const providers = await listServerProviders(opts.database,);
@@ -93,12 +54,13 @@ export function setupProvidersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         },
         response: {
           200: AdminSetupProvidersResponse,
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)
       // -- Create or update a provider instance ----------------
-      .post(`${prefix}/admin/setup/providers`, async (ctx: any,) => {
-        return withPermissionAuth(ctx, "admin.system", async (userId,) => {
+      .post(`${prefix}/admin/setup/providers`, async (ctx,) => {
+        return withPermissionAuth(requestAuth(ctx,), "admin.system", async (userId,) => {
           const body = ctx.body as Static<typeof AdminSetupProviderBody>;
 
           try {
@@ -107,16 +69,21 @@ export function setupProvidersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               label: body.label,
               baseUrl: body.baseUrl,
               model: body.model,
+              kind: body.kind,
               apiKey: body.apiKey,
               allowedHosts: body.allowedHosts,
               setDefault: body.setDefault,
+              allowUserApiKey: body.allowUserApiKey,
+              pricingPer1M: body.pricingPer1M,
               config: opts.config,
               actor: userId,
             },);
 
             return jsonResponse({ ok: true, provider, },);
           } catch (error) {
-            const rejection = validationRejection(error,) ?? materializationRejection(error,);
+            const rejection = validationRejection(error, ServerProviderValidationError,) ??
+              badGatewayRejection(error, ServerProviderMaterializationError,);
+
             if (rejection) { return rejection; }
             throw error;
           }
@@ -137,13 +104,14 @@ export function setupProvidersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         response: {
           200: AdminSetupProviderResponse,
           400: ErrorResponse,
+          401: ErrorResponse,
           403: ErrorResponse,
           502: ErrorResponse,
         },
       },)
       // -- Delete a provider instance --------------------------
-      .delete(`${prefix}/admin/setup/providers/:name`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .delete(`${prefix}/admin/setup/providers/:name`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const name = ctx.params.name as string;
@@ -156,7 +124,7 @@ export function setupProvidersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             actor: userId,
           },);
         } catch (error) {
-          const rejection = validationRejection(error,);
+          const rejection = validationRejection(error, ServerProviderValidationError,);
           if (rejection) { return rejection; }
           throw error;
         }
@@ -172,6 +140,7 @@ export function setupProvidersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         response: {
           204: t.Void(),
           400: ErrorResponse,
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)

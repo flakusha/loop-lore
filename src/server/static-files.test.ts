@@ -5,58 +5,38 @@
 // handler, ETag/304 negotiation, compressed variants, cache headers, and
 // path-traversal guards.
 //
-// static-files.ts resolves DOCS_PATH/PUBLIC_DIR from its own location at
-// module load, so the tests redirect those two roots to temp fixtures via a
-// node:fs mock (same pattern as config/hot-reload.test.ts). The mock is
-// process-global in bun, so the suite is gated to the isolated gate.
+// static-files.ts resolves its asset roots per request through
+// resolveAssetRoots(), so the tests redirect them to temp fixtures with
+// LOOP_LORE_ASSET_OUTPUT_DIR (public = <base>/public, docs = <base>/docs).
+// That env var is process-global, so the suite is gated to the isolated gate.
 
-import { afterAll, beforeEach, expect, mock, test, } from "bun:test";
+import { afterAll, beforeEach, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { dirname, join, } from "node:path";
-import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
+import { describeOrSkip, } from "../test-utils/isolate-only";
 
-const DOCS_PATH = join(import.meta.dir, "..", "..", "docs", ".vitepress", "dist",);
-const PUBLIC_DIR = join(import.meta.dir, "..", "..", "dist", "public",);
+const ASSET_BASE = mkdtempSync(join(tmpdir(), "ll-sf-",),);
+const DOCS_PATH = join(ASSET_BASE, "docs",);
+const PUBLIC_DIR = join(ASSET_BASE, "public",);
 
 interface Fixtures {
   docs: string;
   public: string;
 }
 
+const FIXTURES: Fixtures = { docs: DOCS_PATH, public: PUBLIC_DIR, };
+
 function getFixtures(): Fixtures {
-  const fx = (globalThis as { __staticFilesFixtures?: Fixtures }).__staticFilesFixtures;
-  if (!fx) { throw new Error("fixtures not initialized — suite must run under --isolate",); }
-  return fx;
+  return FIXTURES;
 }
 
-if (ISOLATED) {
-  mock.module("node:fs", () => {
-    const actual = require("node:fs",);
-    const docs = actual.mkdtempSync(join(tmpdir(), "ll-sf-docs-",),);
-    const pub = actual.mkdtempSync(join(tmpdir(), "ll-sf-public-",),);
-    (globalThis as { __staticFilesFixtures?: Fixtures }).__staticFilesFixtures = { docs, public: pub, };
-    const redirect = (p: unknown,): string => {
-      const s = String(p,);
-      if (s === DOCS_PATH || s.startsWith(`${DOCS_PATH}/`,)) { return docs + s.slice(DOCS_PATH.length,); }
-      if (s === PUBLIC_DIR || s.startsWith(`${PUBLIC_DIR}/`,)) { return pub + s.slice(PUBLIC_DIR.length,); }
-      return s;
-    };
-
-    return {
-      ...actual,
-      existsSync: (p: unknown,) => actual.existsSync(redirect(p,),),
-      readFileSync: (p: unknown, ...args: unknown[]) => actual.readFileSync(redirect(p,), ...args,),
-      statSync: (p: unknown,) => actual.statSync(redirect(p,),),
-      readdirSync: (p: unknown, ...args: unknown[]) => actual.readdirSync(redirect(p,), ...args,),
-    };
-  },);
-}
-
-const { createNonApiHandler, handleDocsRequest, resolvePublicFilePath, walkDirectorySync, } = await import(
+const { createNonApiHandler, handleDocsRequest, resolvePublicFilePath, } = await import(
   "./static-files"
 );
+
+const { resolveHashedVariant, } = await import("./static-hashed-assets");
 
 function resetFixtures(): void {
   const fx = getFixtures();
@@ -66,14 +46,18 @@ function resetFixtures(): void {
   }
 }
 
-beforeEach(resetFixtures,);
+const ORIGINAL_ASSET_OUTPUT_DIR = process.env.LOOP_LORE_ASSET_OUTPUT_DIR;
+
+beforeEach(() => {
+  process.env.LOOP_LORE_ASSET_OUTPUT_DIR = ASSET_BASE;
+  resetFixtures();
+},);
 
 afterAll(() => {
-  const fx = (globalThis as { __staticFilesFixtures?: Fixtures }).__staticFilesFixtures;
-  if (fx) {
-    rmSync(fx.docs, { recursive: true, force: true, },);
-    rmSync(fx.public, { recursive: true, force: true, },);
-  }
+  if (ORIGINAL_ASSET_OUTPUT_DIR === undefined) { delete process.env.LOOP_LORE_ASSET_OUTPUT_DIR; }
+  else { process.env.LOOP_LORE_ASSET_OUTPUT_DIR = ORIGINAL_ASSET_OUTPUT_DIR; }
+
+  rmSync(ASSET_BASE, { recursive: true, force: true, },);
 },);
 
 function docsRequest(pathname: string, init?: RequestInit,): [URL, Request,] {
@@ -85,22 +69,6 @@ function writeFixture(root: string, rel: string, content: string,): void {
   mkdirSync(dirname(full,), { recursive: true, },);
   writeFileSync(full, content,);
 }
-
-describeOrSkip("walkDirectorySync", () => {
-  test("lists only direct files, not subdirectories", () => {
-    const dir = mkdtempSync(join(tmpdir(), "ll-sf-walk-",),);
-    try {
-      writeFileSync(join(dir, "a.txt",), "a",);
-      writeFileSync(join(dir, "b.txt",), "b",);
-      mkdirSync(join(dir, "sub",),);
-      writeFileSync(join(dir, "sub", "c.txt",), "c",);
-      const files = walkDirectorySync(dir,);
-      expect(files.sort(),).toEqual(["a.txt", "b.txt",],);
-    } finally {
-      rmSync(dir, { recursive: true, force: true, },);
-    }
-  });
-},);
 
 describeOrSkip("handleDocsRequest", () => {
   test("returns null when the resolved config disables docs", () => {
@@ -162,11 +130,23 @@ describeOrSkip("handleDocsRequest", () => {
     expect(await res?.text(),).toContain("Guide Body",);
   });
 
-  // BUG (reported, not fixed): handleDocsRequest extracts the section via
-  // url.pathname.slice(5), which leaves a leading slash, so the section is
-  // always "index" for any /docs/ path. docs.public = ["guide"] therefore
-  // 404s /docs/guide/ even though "guide" is public. The public-check tests
-  // below use the root path /docs/ where the section legitimately is "index".
+  test("serves a whitelisted section page when docs.public matches", async () => {
+    const fx = getFixtures();
+    writeFixture(fx.docs, "guide/page.html", "<html>Guide Page</html>",);
+    const [url, request,] = docsRequest("/docs/guide/page",);
+    const res = handleDocsRequest(url, request, { public: ["guide",], },);
+    expect(res?.status,).toBe(200,);
+    expect(await res?.text(),).toContain("Guide Page",);
+  });
+
+  test("404s a section outside docs.public", () => {
+    const fx = getFixtures();
+    writeFixture(fx.docs, "other/page.html", "<html>Other</html>",);
+    const [url, request,] = docsRequest("/docs/other/page",);
+    const res = handleDocsRequest(url, request, { public: ["guide",], },);
+    expect(res?.status,).toBe(404,);
+  });
+
   test("serves the root index when 'index' is in docs.public", async () => {
     const fx = getFixtures();
     writeFixture(fx.docs, "index.html", "<html>Docs Root</html>",);
@@ -174,6 +154,22 @@ describeOrSkip("handleDocsRequest", () => {
     const res = handleDocsRequest(url, request, { public: ["index",], },);
     expect(res?.status,).toBe(200,);
     expect(await res?.text(),).toContain("Docs Root",);
+  });
+
+  test("404s a slash-less existing subdirectory instead of throwing", () => {
+    const fx = getFixtures();
+    writeFixture(fx.docs, "guide/index.html", "<html>guide</html>",);
+    const [url, request,] = docsRequest("/docs/guide",);
+    const res = handleDocsRequest(url, request, {},);
+    expect(res?.status,).toBe(404,);
+  });
+
+  test("404s a slash-less existing subdirectory instead of throwing", () => {
+    const fx = getFixtures();
+    writeFixture(fx.docs, "guide/index.html", "<html>guide</html>",);
+    const [url, request,] = docsRequest("/docs/guide",);
+    const res = handleDocsRequest(url, request, {},);
+    expect(res?.status,).toBe(404,);
   });
 
   test("serves the docs root index for /docs/", async () => {
@@ -206,6 +202,30 @@ describeOrSkip("handleDocsRequest", () => {
     // the dot segments (defense-in-depth path).
     const url = { pathname: "/docs/../../secret.txt", } as URL;
     const res = handleDocsRequest(url, new Request("http://localhost/docs/../../secret.txt",), {},);
+    expect(res?.status,).toBe(404,);
+  });
+
+  test("blocks ENCODED traversal outside the docs root (pathname stays percent-encoded)", () => {
+    for (
+      const pathname of [
+        "/docs/%2e%2e%2fsecret.txt",
+        "/docs/..%2fsecret.txt",
+        "/docs/%2e%2e/secret.txt",
+        "/docs/guide/%2e%2e%2f%2e%2e%2fsecret.txt",
+        "/docs/..%5csecret.txt",
+      ]
+    ) {
+      const url = { pathname, } as URL;
+      const res = handleDocsRequest(url, new Request(`http://localhost${pathname}`,), {},);
+      expect(res?.status, `encoded pathname ${pathname}`,).toBe(404,);
+    }
+  });
+
+  test("encoded dot-dot segments never alias an in-root document", () => {
+    const fx = getFixtures();
+    writeFixture(fx.docs, "guide/index.html", "<html>Guide</html>",);
+    const url = { pathname: "/docs/%2e%2e%2fguide%2findex.html", } as URL;
+    const res = handleDocsRequest(url, new Request("http://localhost/docs/%2e%2e%2fguide%2findex.html",), {},);
     expect(res?.status,).toBe(404,);
   });
 
@@ -255,6 +275,20 @@ describeOrSkip("handleDocsRequest", () => {
     expect(await res?.text(),).toBe("br-bytes",);
   });
 
+  test("keeps Vary: Accept-Encoding when a refused request serves identity", () => {
+    const fx = getFixtures();
+    writeFixture(fx.docs, "guide/index.html", "<html>Guide</html>",);
+    writeFixture(fx.docs, "guide/index.html.br", "br-bytes",);
+    const res = handleDocsRequest(
+      ...docsRequest("/docs/guide/", { headers: { "accept-encoding": "br;q=0", }, },),
+      {},
+    );
+
+    expect(res?.status,).toBe(200,);
+    expect(res?.headers.get("content-encoding",),).toBeNull();
+    expect(res?.headers.get("vary",),).toBe("Accept-Encoding",);
+  });
+
   test("sets immutable cache control for hashed assets and max-age otherwise", () => {
     const fx = getFixtures();
     writeFixture(fx.docs, "app-3c4f5a2b.js", "hashed",);
@@ -299,6 +333,36 @@ describeOrSkip("handleDocsRequest", () => {
     writeFixture(fx.docs, "alpine-tx4kdwfm.js", "hashed",);
     const res = handleDocsRequest(...docsRequest("/docs/alpine-tx4kdwfm.js",), {},);
     expect(res?.headers.get("cache-control",),).toBe("public, max-age=31536000, immutable",);
+  });
+
+  test("streams identical bytes for binary content through Bun.file", async () => {
+    const fx = getFixtures();
+    const bytes = new Uint8Array([0, 1, 2, 255, 13, 10, 0,],);
+    writeFileSync(join(fx.docs, "blob.bin",), bytes,);
+    const res = handleDocsRequest(...docsRequest("/docs/blob.bin",), {},);
+    expect(res?.status,).toBe(200,);
+    expect(new Uint8Array(await res!.arrayBuffer(),),).toEqual(bytes,);
+  });
+
+  test("keeps the compressed variant ETag stable across a 304", async () => {
+    const fx = getFixtures();
+    writeFixture(fx.docs, "guide/index.html", "<html>Guide</html>",);
+    writeFixture(fx.docs, "guide/index.html.br", "br-bytes",);
+    const first = handleDocsRequest(
+      ...docsRequest("/docs/guide/", { headers: { "accept-encoding": "br", }, },),
+      {},
+    );
+
+    expect(first?.headers.get("content-encoding",),).toBe("br",);
+    expect(await first?.text(),).toBe("br-bytes",);
+    const etag = first?.headers.get("etag",) as string;
+    const second = handleDocsRequest(
+      ...docsRequest("/docs/guide/", { headers: { "accept-encoding": "br", "if-none-match": etag, }, },),
+      {},
+    );
+
+    expect(second?.status,).toBe(304,);
+    expect(second?.headers.get("content-length",),).toBe("0",);
   });
 },);
 
@@ -506,6 +570,35 @@ describeOrSkip("resolvePublicFilePath", () => {
     expect(resolvePublicFilePath(fx.public, "/alpine-init.js",),).toBe(join(fx.public, "alpine-init-3c4f5a2b.js",),);
   });
 
+  test("picks the newest hashed sibling regardless of readdirSync order", () => {
+    const fx = getFixtures();
+    writeFixture(fx.public, "alpine-init-aaaaaaaa.js", "old",);
+    writeFixture(fx.public, "alpine-init-bbbbbbbb.js", "new",);
+    // Give the entry readdirSync lists first the older mtime: the previous
+    // first-match implementation would then serve the stale bundle.
+    const variants = readdirSync(fx.public,).filter((entry,) => entry.startsWith("alpine-init-",));
+    expect(variants.length,).toBe(2,);
+    for (const [index, entry,] of variants.entries()) {
+      const stamp = new Date(index === 0 ? 1_000_000 : 2_000_000,);
+      utimesSync(join(fx.public, entry,), stamp, stamp,);
+    }
+
+    expect(resolveHashedVariant(join(fx.public, "alpine-init.js",),),).toBe(join(fx.public, variants[1] ?? "",),);
+    expect(resolvePublicFilePath(fx.public, "/alpine-init.js",),).toBe(join(fx.public, variants[1] ?? "",),);
+  });
+
+  test("breaks equal-mtime ties by filename", () => {
+    const fx = getFixtures();
+    writeFixture(fx.public, "alpine-init-bbbbbbbb.js", "b",);
+    writeFixture(fx.public, "alpine-init-aaaaaaaa.js", "a",);
+    const stamp = new Date(1_500_000,);
+    utimesSync(join(fx.public, "alpine-init-bbbbbbbb.js",), stamp, stamp,);
+    utimesSync(join(fx.public, "alpine-init-aaaaaaaa.js",), stamp, stamp,);
+    expect(resolvePublicFilePath(fx.public, "/alpine-init.js",),).toBe(
+      join(fx.public, "alpine-init-aaaaaaaa.js",),
+    );
+  });
+
   test("returns null when nothing resolves", () => {
     const fx = getFixtures();
     expect(resolvePublicFilePath(fx.public, "/missing.js",),).toBeNull();
@@ -514,5 +607,35 @@ describeOrSkip("resolvePublicFilePath", () => {
   test("returns null for paths escaping the public root", () => {
     const fx = getFixtures();
     expect(resolvePublicFilePath(fx.public, "/../../etc/passwd",),).toBeNull();
+  });
+
+  test("never resolves the asset-copy manifest, wherever it is requested", () => {
+    const fx = getFixtures();
+    writeFixture(fx.public, ".asset-copy-manifest.json", "{}",);
+    writeFixture(fx.public, ".well-known/.asset-copy-manifest.json", "{}",);
+    expect(resolvePublicFilePath(fx.public, "/.asset-copy-manifest.json",),).toBeNull();
+    expect(resolvePublicFilePath(fx.public, "/.well-known/.asset-copy-manifest.json",),).toBeNull();
+  });
+
+  test("still resolves other dotfiles like .well-known paths", () => {
+    const fx = getFixtures();
+    writeFixture(fx.public, ".well-known/security.txt", "Contact: mailto:sec@example.com",);
+    expect(resolvePublicFilePath(fx.public, "/.well-known/security.txt",),).toBe(
+      join(fx.public, ".well-known", "security.txt",),
+    );
+  });
+
+  test("invalidates the hashed lookup when the directory changes", () => {
+    const fx = getFixtures();
+    writeFixture(fx.public, "alpine-init-aaaaaaaa.js", "old",);
+    utimesSync(join(fx.public, "alpine-init-aaaaaaaa.js",), new Date(1_000_000,), new Date(1_000_000,),);
+    expect(resolvePublicFilePath(fx.public, "/alpine-init.js",),).toBe(join(fx.public, "alpine-init-aaaaaaaa.js",),);
+
+    // A new entry bumps the directory mtime, so the memoized scan must rebuild.
+    writeFixture(fx.public, "alpine-init-bbbbbbbb.js", "new",);
+    utimesSync(join(fx.public, "alpine-init-bbbbbbbb.js",), new Date(2_000_000,), new Date(2_000_000,),);
+    expect(resolvePublicFilePath(fx.public, "/alpine-init.js",),).toBe(join(fx.public, "alpine-init-bbbbbbbb.js",),);
+    // And the cached result stays stable on the next request.
+    expect(resolvePublicFilePath(fx.public, "/alpine-init.js",),).toBe(join(fx.public, "alpine-init-bbbbbbbb.js",),);
   });
 },);

@@ -73,8 +73,10 @@ export async function updateMood(
     updateData.expression_modifiers = jsonStringifyOr(opts.expressionModifiers,);
   }
 
+  // Target the exact row getMood read: a world-agnostic UPDATE by actor_id
+  // would rewrite every world's mood row for the actor at once.
   await withWorldId(
-    thisL.db.updateTable("character_mood",).set(updateData,).where("actor_id", "=", actorId,),
+    thisL.db.updateTable("character_mood",).set(updateData,).where("id", "=", existing.id,),
     worldId,
   ).execute();
 }

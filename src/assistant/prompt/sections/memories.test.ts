@@ -15,7 +15,11 @@ import { beforeEach, describe, expect, mock, test, } from "bun:test";
 import type {} from "kysely";
 
 import { PromptSection, } from "../../../config/sections/prompt";
+import { MessageRole, MessageStatus, } from "../../../db/enums";
 import { createLogger, } from "../../../logger";
+import * as memoryEmbeddings from "../../../memory/embeddings";
+import { SEMANTIC_RECALL_CAP, storeEmbedding, } from "../../../memory/embeddings";
+import { clearKeyphraseRecallCooldowns, keyphraseRecallAllowed, } from "../../../memory/keyphrase-recall";
 import { createTestDb, } from "../../../test-utils/create-test-db";
 import {
   insertActorMemories,
@@ -128,8 +132,9 @@ describe("memorySection — per-viewer cross-actor isolation", () => {
 /**
  * memorySection token budget (1.0.0 THEME 4 AC5 slice): the historical
  * hardcoded 1024 cap is now `prompt.memoryTokenBudget` (clamped). The
- * budget runs BEFORE the probabilistic injection filter, so trimming is
- * deterministic — an over-budget memory never reaches injection at all.
+ * probabilistic injection filter runs first, so a rejected candidate no
+ * longer holds budget, and the budget then trims the survivors
+ * deterministically.
  */
 describe("memorySection — token budget cap", () => {
   const scopeCharacter = "character";
@@ -140,8 +145,12 @@ describe("memorySection — token budget cap", () => {
 
   /**
    * @param configBudget - configured memoryTokenBudget, or undefined for the default
+   * @param randomFn - injection roll source (default: always pass)
    */
-  async function setupAndBuild(configBudget?: number,): Promise<string> {
+  async function setupAndBuild(
+    configBudget?: number,
+    randomFn: () => number = () => 0,
+  ): Promise<string> {
     try {
       createLogger({ level: "error", },);
     } catch {
@@ -191,8 +200,8 @@ describe("memorySection — token budget cap", () => {
         params: { actorId, chatId: chat.id, modelId: "test-model", },
         isStory: false,
         tokenBudget: 8000,
-        // Deterministic injection: roll 0 always passes the probability gate.
-        randomFn: () => 0,
+        // Deterministic injection: the default roll 0 always passes the probability gate.
+        randomFn,
         ...(configBudget === undefined
           ? {}
           : {
@@ -219,6 +228,160 @@ describe("memorySection — token budget cap", () => {
     const output = await setupAndBuild(256,);
     expect(output,).toContain("MEMA-",);
     expect(output,).not.toContain("MEMB-",);
+  });
+
+  test("a rejected top memory is backfilled by the next ranked memory", async () => {
+    // MEMA alone fills a 256-token budget, so before the filter-first
+    // restructure MEMB was never even considered. The roll sequence rejects
+    // MEMA and admits MEMB, proving the rejection frees its budget slot.
+    const rolls = [0.9, 0.9, 0, 0,];
+    const output = await setupAndBuild(256, () => rolls.shift() ?? 0,);
+    expect(output,).not.toContain("MEMA-",);
+    expect(output,).toContain("MEMB-",);
+  });
+});
+
+describe("memorySection — deduped keyphrase recalls leave no audit/cooldown trace", () => {
+  const KEY_PHRASE = "silver compass";
+
+  test("a forced hit dropped by submit is neither audited nor cooled down", async () => {
+    clearKeyphraseRecallCooldowns();
+    const { db, sqlite, } = await createTestDb();
+    try {
+      await insertUsers(db, "human", "Human",);
+      await insertActors(db, "Character",);
+      const users = await db.selectFrom("users",).select(["id",],).execute();
+      const actors = await db.selectFrom("actors",).select(["id",],).execute();
+      const userId = users[0]!.id;
+      const actorId = actors[0]!.id;
+      await insertChats(db, "Recall chat", userId, { mode: "story", },);
+      const chat = await db.selectFrom("chats",).select(["id",],).limit(1,).executeTakeFirstOrThrow();
+      await insertChatParticipants(db, chat.id, actorId,);
+      await insertMessages(db, chat.id, actorId, MessageRole.User, `Remember the ${KEY_PHRASE}.`, {
+        status: MessageStatus.Confirmed,
+      } as never,);
+
+      const droppedId = await insertActorMemories(db, actorId, "DROPPED_KEYPHRASE_JOURNAL", {
+        scope: "character",
+        privacy: "public",
+        keywords: JSON.stringify([KEY_PHRASE,],),
+      } as never,);
+
+      const keptId = await insertActorMemories(db, actorId, "KEPT_KEYPHRASE_JOURNAL", {
+        scope: "character",
+        privacy: "public",
+        keywords: JSON.stringify([KEY_PHRASE,],),
+      } as never,);
+
+      const ctx: AssembleContext = {
+        db,
+        actor: {
+          id: actorId,
+          display_name: "Character",
+          system_prompt: null,
+          description: null,
+          personality: null,
+          scenario: null,
+          post_history_instructions: null,
+          mes_example: null,
+          agent_role: null,
+        },
+        chat: { id: chat.id, mode: "story", world_id: null, current_location_id: null, },
+        params: { actorId, chatId: chat.id, modelId: "test-model", },
+        isStory: false,
+        tokenBudget: 4000,
+        randomFn: () => 0.999,
+        injectables: {
+          role: "player",
+          submit: (entries,) => entries.filter((entry,) => entry.id !== droppedId),
+          report: () => ({ role: "player", duplicates: [], suppressed: [], }),
+        },
+      };
+
+      const output = (await memorySection.build(ctx,)).map((m,) => m.content).join("\n",);
+      expect(output,).toContain("KEPT_KEYPHRASE_JOURNAL",);
+      expect(output,).not.toContain("DROPPED_KEYPHRASE_JOURNAL",);
+
+      const rows = await db
+        .selectFrom("memory_audit_log",)
+        .select(["details",],)
+        .where("action", "=", "inject",)
+        .execute();
+
+      const keyphraseRows = rows.filter((row,) => row.details.includes("keyphrase",));
+      expect(keyphraseRows,).toHaveLength(1,);
+      expect(keyphraseRows[0]!.details,).toContain(keptId,);
+      expect(keyphraseRows[0]!.details,).not.toContain(droppedId,);
+
+      const now = Date.now();
+      expect(keyphraseRecallAllowed({ chatId: chat.id, memoryId: droppedId, now, },),).toBe(true,);
+      expect(keyphraseRecallAllowed({ chatId: chat.id, memoryId: keptId, now, },),).toBe(false,);
+    } finally {
+      clearKeyphraseRecallCooldowns();
+      sqlite.close();
+    }
+  });
+
+  test("read-only assembly injects but writes no touch, audit or cooldown rows", async () => {
+    clearKeyphraseRecallCooldowns();
+    const { db, sqlite, } = await createTestDb();
+    try {
+      await insertUsers(db, "human", "Human",);
+      await insertActors(db, "Character",);
+      const userId = (await db.selectFrom("users",).select("id",).executeTakeFirstOrThrow()).id;
+      const actorId = (await db.selectFrom("actors",).select("id",).executeTakeFirstOrThrow()).id;
+      await insertChats(db, "Advisor chat", userId, { mode: "story", },);
+      const chat = await db.selectFrom("chats",).select("id",).executeTakeFirstOrThrow();
+      await insertChatParticipants(db, chat.id, actorId,);
+      await insertMessages(db, chat.id, actorId, MessageRole.User, `Remember the ${KEY_PHRASE}.`, {
+        status: MessageStatus.Confirmed,
+      } as never,);
+
+      const memoryId = await insertActorMemories(db, actorId, "READONLY_KEYPHRASE_JOURNAL", {
+        scope: "character",
+        privacy: "public",
+        keywords: JSON.stringify([KEY_PHRASE,],),
+      } as never,);
+
+      const ctx: AssembleContext = {
+        db,
+        actor: {
+          id: actorId,
+          display_name: "Character",
+          system_prompt: null,
+          description: null,
+          personality: null,
+          scenario: null,
+          post_history_instructions: null,
+          mes_example: null,
+          agent_role: null,
+        },
+        chat: { id: chat.id, mode: "story", world_id: null, current_location_id: null, },
+        params: { actorId, chatId: chat.id, modelId: "test-model", readOnly: true, },
+        isStory: false,
+        tokenBudget: 4000,
+        randomFn: () => 0.999,
+      };
+
+      const output = (await memorySection.build(ctx,)).map((m,) => m.content).join("\n",);
+      expect(output,).toContain("READONLY_KEYPHRASE_JOURNAL",);
+
+      // Zero writes: no audit row, no touch, no recall cooldown.
+      expect(await db.selectFrom("memory_audit_log",).select("id",).execute(),).toHaveLength(0,);
+      const row = await db
+        .selectFrom("actor_memories",)
+        .select(["last_accessed_at",],)
+        .where("id", "=", memoryId,)
+        .executeTakeFirstOrThrow();
+
+      expect(row.last_accessed_at,).toBeNull();
+      expect(
+        keyphraseRecallAllowed({ chatId: chat.id, memoryId, now: Date.now(), },),
+      ).toBe(true,);
+    } finally {
+      clearKeyphraseRecallCooldowns();
+      sqlite.close();
+    }
   });
 });
 
@@ -263,15 +426,61 @@ describe("memorySection helpers — carry scoping", () => {
   });
 });
 
+describe("memorySection helpers - fetch window ordering", () => {
+  test("fetchActorMemories windows pinned first then newest, deterministically", async () => {
+    try {
+      createLogger({ level: "error", },);
+    } catch {
+      // Already initialized - ignore.
+    }
+
+    const { db, sqlite, } = await createTestDb();
+    try {
+      await insertUsers(db, "human", "Human",);
+      await insertActors(db, "Human",);
+      const actors = await db.selectFrom("actors",).select(["id", "display_name",],).execute();
+      const actorId = actors.find((a,) => a.display_name === "Human")!.id;
+
+      // More rows than the window: the OLDEST unpinned ones must drop first.
+      for (let i = 0; i < 8; i++) {
+        await insertActorMemories(db, actorId, `memory-${i}`, {
+          created_at: `2026-01-0${i + 1}T00:00:00.000Z`,
+        },);
+      }
+
+      // Pinned rows survive the window even when they are the oldest.
+      await insertActorMemories(db, actorId, "pinned-oldest", {
+        pinned: "pinned",
+        created_at: "2025-01-01T00:00:00.000Z",
+      },);
+
+      // Stable tie-break: same timestamp, id ascending (insert b before a).
+      await insertActorMemories(db, actorId, "tie-b", { id: "mem-tie-b", created_at: "2026-02-01T00:00:00.000Z", },);
+      await insertActorMemories(db, actorId, "tie-a", { id: "mem-tie-a", created_at: "2026-02-01T00:00:00.000Z", },);
+
+      const window = await fetchActorMemories(db, { actorId, limit: 4, },);
+      expect(window.map((m,) => m.content),).toEqual(["pinned-oldest", "tie-a", "tie-b", "memory-7",],);
+
+      const again = await fetchActorMemories(db, { actorId, limit: 4, },);
+      expect(again.map((m,) => m.content),).toEqual(window.map((m,) => m.content),);
+    } finally {
+      sqlite.close();
+    }
+  });
+});
+
 // ── BUG-ollama-outage-hard-fails-all-generations ───────────────────────
 // If semanticRecall throws (embed provider down), the memory section must
 // degrade gracefully: keep the keyword-ranked order and still build.
 // mock.module is gated to the isolated canonical gate (bun run test:unit /
 // bun run check). See src/test-utils/isolate-only.ts.
+const realSemanticRecall = memoryEmbeddings.semanticRecall;
+let semanticRecallThrows = true;
 if (ISOLATED) {
   mock.module("../../../memory/embeddings", () => ({
-    semanticRecall: async () => {
-      throw new Error("ollama: connection refused",);
+    semanticRecall: async (...args: Parameters<typeof realSemanticRecall>) => {
+      if (semanticRecallThrows) { throw new Error("ollama: connection refused",); }
+      return realSemanticRecall(...args,);
     },
   }),);
 }
@@ -344,6 +553,116 @@ describeOrSkip("memorySection — semantic recall outage degrades gracefully", (
     }
   });
 },);
+
+describe("memorySection — multi-participant semantic recall cap", () => {
+  test("bounds vector loads to SEMANTIC_RECALL_CAP for a large party", async () => {
+    try {
+      createLogger({ level: "error", },);
+    } catch {
+      // Already initialized — ignore.
+    }
+
+    const embedServer = Bun.serve({
+      port: 0,
+      fetch: async (req,) => {
+        if (new URL(req.url,).pathname === "/api/embed") {
+          await req.json();
+          return Response.json({ embeddings: [[1, 0, 0,],], },);
+        }
+
+        return new Response("not found", { status: 404, },);
+      },
+    },);
+
+    const origOllama = process.env.OLLAMA_BASE_URL;
+    const origEmbeddingsBase = process.env.EMBEDDINGS_BASE_URL;
+    process.env.OLLAMA_BASE_URL = `http://127.0.0.1:${embedServer.port}`;
+    delete process.env.EMBEDDINGS_BASE_URL;
+
+    semanticRecallThrows = false;
+    const { db, sqlite, } = await createTestDb();
+    try {
+      await insertUsers(db, "human", "Human",);
+      const users = await db.selectFrom("users",).select(["id", "username",],).execute();
+      const userId = users.find((u,) => u.username === "human")!.id;
+      await insertActors(db, "Speaker",);
+      for (let i = 0; i < 4; i++) { await insertActors(db, `Other ${i}`,); }
+      const actors = await db.selectFrom("actors",).select(["id", "display_name",],).execute();
+      const speakerId = actors.find((a,) => a.display_name === "Speaker")!.id;
+      const otherIds = actors.filter((a,) => a.display_name.startsWith("Other ",)).map((a,) => a.id);
+
+      await insertChats(db, "Large party chat", userId, { mode: "story", },);
+      const chat = await db.selectFrom("chats",).select("id",).limit(1,).executeTakeFirstOrThrow();
+      await insertChatParticipants(db, chat.id, speakerId,);
+      for (const otherId of otherIds) { await insertChatParticipants(db, chat.id, otherId,); }
+
+      // 50 speaker + 4 * 5 other-participant memories = 70 candidates > cap.
+      for (let i = 0; i < 50; i++) {
+        const id = await insertActorMemories(db, speakerId, `speaker memory ${i}`, {
+          scope: "character",
+          privacy: "public",
+        },);
+
+        await storeEmbedding(db, id, new Float32Array([1, 0, 0,],), "m",);
+      }
+
+      for (const otherId of otherIds) {
+        for (let i = 0; i < 5; i++) {
+          const id = await insertActorMemories(db, otherId, `other memory ${i}`, {
+            scope: "character",
+            privacy: "public",
+          },);
+
+          await storeEmbedding(db, id, new Float32Array([1, 0, 0,],), "m",);
+        }
+      }
+
+      await insertMessages(db, chat.id, speakerId, "user", "remember the party",);
+
+      let vectorRowsLoaded = 0;
+      const observedDb = db.withPlugin({
+        transformQuery: (args,) => args.node,
+        transformResult: async (args,) => {
+          const rows = args.result.rows as unknown as Array<Record<string, unknown>>;
+          if (rows.some((row,) => "vector_blob" in row)) { vectorRowsLoaded = rows.length; }
+          return args.result;
+        },
+      },);
+
+      const ctx: AssembleContext = {
+        db: observedDb,
+        actor: {
+          id: speakerId,
+          display_name: "Speaker",
+          system_prompt: null,
+          description: null,
+          personality: null,
+          scenario: null,
+          post_history_instructions: null,
+          mes_example: null,
+          agent_role: null,
+        },
+        chat: { id: chat.id, mode: "story", world_id: null, current_location_id: null, },
+        params: { actorId: speakerId, chatId: chat.id, modelId: "test-model", },
+        isStory: false,
+        tokenBudget: 8000,
+        randomFn: () => 0,
+      };
+
+      await memorySection.build(ctx,);
+      expect(vectorRowsLoaded,).toBe(SEMANTIC_RECALL_CAP,);
+    } finally {
+      semanticRecallThrows = true;
+      sqlite.close();
+      await embedServer.stop(true,);
+      if (origOllama === undefined) { delete process.env.OLLAMA_BASE_URL; }
+      else { process.env.OLLAMA_BASE_URL = origOllama; }
+
+      if (origEmbeddingsBase === undefined) { delete process.env.EMBEDDINGS_BASE_URL; }
+      else { process.env.EMBEDDINGS_BASE_URL = origEmbeddingsBase; }
+    }
+  });
+});
 
 describe("memorySection helpers — extraction review gating", () => {
   test("fetchActorMemories excludes pending rows until committed", async () => {

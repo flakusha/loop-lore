@@ -25,7 +25,8 @@ import { SkillsService, } from "../../rpg/skills";
 import { can, } from "../../users/permissions";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { checkActorOwnership, } from "../actor-auth";
-import { jsonError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
+import { internalError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { requireNsfwActorAccess, } from "../nsfw/shared";
 import { log, } from "./log";
 import {
@@ -71,13 +72,18 @@ export function skillsRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
 
   return new Elysia({ name: "rpg-skills", },)
     // ── List skills ──────────────────────────────────────
-    .get(R, async (ctx: any,) => {
+    .get(R, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
         const { actorId, worldId, } = ctx.query as { actorId?: string; worldId?: string };
         if (actorId) {
-          const gate = await requireNsfwActorAccess(database, actorId, ctx,);
+          const gate = await requireNsfwActorAccess(
+            database,
+            actorId,
+            requestAuth(ctx,),
+          );
+
           if (typeof gate !== "string") { return gate; }
           const skills = await svc().getActorSkills(actorId, worldId,);
           return jsonResponse({ skills, },);
@@ -87,7 +93,7 @@ export function skillsRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
         // skills of actors they own; `admin.character` holders see everything
         // (same predicate as `checkActorOwnership` / views visibleCharactersTo).
         let query = database.selectFrom("character_skills",).selectAll();
-        if (!can(ctx.userRole ?? null, "admin.character",)) {
+        if (!can(requestAuth(ctx,).userRole, "admin.character",)) {
           query = query.where((eb,) =>
             eb.exists(
               eb.selectFrom("actors",)
@@ -103,12 +109,11 @@ export function skillsRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
         const mapped = Array.from(rows, (r,) => rowToSkillLike(r,),);
         return jsonResponse({ skills: mapped, },);
       } catch (error) {
-        log().error("Failed to list skills", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to list skills", error,);
       }
     }, {
       query: skillsQuery,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "List skills",
         description: "List skills, optionally scoped to an actor or world.",
@@ -116,20 +121,30 @@ export function skillsRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
       },
     },)
     // ── Create skill ─────────────────────────────────────
-    .post(R, async (ctx: any,) => {
+    .post(R, async (ctx,) => {
       const body = ctx.body as { actorId: string };
-      const userId = await requireNsfwActorAccess(database, body.actorId, ctx,);
+      const userId = await requireNsfwActorAccess(
+        database,
+        body.actorId,
+        requestAuth(ctx,),
+      );
+
       if (typeof userId !== "string") { return userId; }
       try {
         const skill = await svc().createSkill(ctx.body as never,);
         return jsonResponse(skill, 201,);
       } catch (error) {
-        log().error("Failed to create skill", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to create skill", error,);
       }
     }, {
       body: skillBody,
-      response: { 201: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        201: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Create skill",
         description: "Create a new skill for an actor.",
@@ -137,26 +152,25 @@ export function skillsRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
       },
     },)
     // ── Get skill ────────────────────────────────────────
-    .get(`${R}/:id`, async (ctx: any,) => {
+    .get(`${R}/:id`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
         const skill = await svc().getSkill(ctx.params.id,);
         if (
           !skill ||
-          !(await checkActorOwnership(database, skill.actorId, userId, ctx.userRole ?? null,))
+          !(await checkActorOwnership(database, skill.actorId, userId, requestAuth(ctx,).userRole,))
         ) {
           return notFoundResponse("Skill",);
         }
 
         return jsonResponse(skill,);
       } catch (error) {
-        log().error("Failed to get skill", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to get skill", error,);
       }
     }, {
       params: t.Object({ id: t.String(), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Get skill",
         description: "Get a single skill by id.",
@@ -164,14 +178,14 @@ export function skillsRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
       },
     },)
     // ── Update skill ─────────────────────────────────────
-    .put(`${R}/:id`, async (ctx: any,) => {
+    .put(`${R}/:id`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
         const skill = await svc().getSkill(ctx.params.id,);
         if (
           !skill ||
-          !(await checkActorOwnership(database, skill.actorId, userId, ctx.userRole ?? null,))
+          !(await checkActorOwnership(database, skill.actorId, userId, requestAuth(ctx,).userRole,))
         ) {
           return notFoundResponse("Skill",);
         }
@@ -180,13 +194,18 @@ export function skillsRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
         const updated = await svc().updateSkill(ctx.params.id, body,);
         return jsonResponse(updated,);
       } catch (error) {
-        log().error("Failed to update skill", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to update skill", error,);
       }
     }, {
       params: t.Object({ id: t.String(), },),
       body: updateSkillBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Update skill",
         description: "Update a skill's properties.",
@@ -194,14 +213,14 @@ export function skillsRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
       },
     },)
     // ── Delete skill ─────────────────────────────────────
-    .delete(`${R}/:id`, async (ctx: any,) => {
+    .delete(`${R}/:id`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
         const existing = await svc().getSkill(ctx.params.id,);
         if (
           !existing ||
-          !(await checkActorOwnership(database, existing.actorId, userId, ctx.userRole ?? null,))
+          !(await checkActorOwnership(database, existing.actorId, userId, requestAuth(ctx,).userRole,))
         ) {
           return notFoundResponse("Skill",);
         }
@@ -209,12 +228,11 @@ export function skillsRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
         await svc().deleteSkill(ctx.params.id,);
         return jsonResponse({ ok: true, },);
       } catch (error) {
-        log().error("Failed to delete skill", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to delete skill", error,);
       }
     }, {
       params: t.Object({ id: t.String(), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Delete skill",
         description: "Delete a skill.",

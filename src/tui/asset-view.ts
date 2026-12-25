@@ -12,12 +12,13 @@
  * Fetches from GET /api/assets?entity_type=chat&entity_id=...
  */
 
-import { safeFetch, } from "../utils";
+import { asError, safeFetch, } from "../utils";
+import { formatSize, } from "../utils/format-size";
 import { tagsToAnsi, } from "./ansi";
 import { API_BASE, } from "./chat";
 import { renderFramed, } from "./frame";
 import { escapeMarkup, } from "./markup";
-import { type Component, type Focusable, } from "./pi";
+import { type Component, type Focusable, truncateToWidth, visibleWidth, } from "./pi";
 
 let _fetch = safeFetch;
 
@@ -48,45 +49,67 @@ export interface LinkedAsset {
   created_at: string;
 }
 
+/** Inner width below which labels cost more than they explain. */
+const COMPACT_WIDTH = 20;
+
+/**
+ * Middle-truncate `name` to `max` cells, keeping the file extension.
+ * @param name - file name or MIME string
+ * @param max - available cells
+ * @returns name unchanged when it fits, else `head…ext`
+ */
+function fitName(name: string, max: number,): string {
+  if (visibleWidth(name,) <= max) { return name; }
+  const dot = name.lastIndexOf(".",);
+  const ext = dot > 0 ? name.slice(dot,) : "";
+  const extWidth = visibleWidth(ext,);
+  if (extWidth + 2 > max) { return truncateToWidth(name, max,); }
+  return `${truncateToWidth(name.slice(0, dot,), max - extWidth,)}${ext}`;
+}
+
 /** Sidebar body rows for the current asset, in blessed-tag form. */
-function assetRows(asset: LinkedAsset, index: number, count: number,): string[] {
+function assetRows(asset: LinkedAsset, index: number, count: number, inner: number,): string[] {
   const sizeStr = formatSize(asset.size_bytes,);
+
+  // Too narrow for `Label: value`: the label would eat the value, so stack
+  // bare values instead and let the frame clip what still does not fit.
+  if (inner < COMPACT_WIDTH) {
+    return [
+      `{bold}${index + 1}/${count}{/bold}`,
+      escapeMarkup(fitName(asset.filename, inner,),),
+      escapeMarkup(fitName(asset.mime_type, inner,),),
+      sizeStr,
+    ];
+  }
+
+  const valueWidth = Math.max(1, inner - 7,);
   const rows = [
     `Asset {bold}${index + 1}{/bold} of {bold}${count}{/bold}`,
     "",
-    `{bold}Name:{/bold} ${escapeMarkup(asset.filename,)}`,
+    `{bold}Name:{/bold} ${escapeMarkup(fitName(asset.filename, valueWidth,),)}`,
     `{bold}Type:{/bold} ${escapeMarkup(asset.asset_type,)}`,
-    `{bold}MIME:{/bold} ${escapeMarkup(asset.mime_type,)}`,
+    `{bold}MIME:{/bold} ${escapeMarkup(fitName(asset.mime_type, valueWidth,),)}`,
     `{bold}Size:{/bold} ${sizeStr}`,
     `{bold}Added:{/bold} ${asset.created_at.slice(0, 10,)}`,
   ];
 
   if (asset.alt_text) {
-    rows.push(`{bold}Alt:{/bold} ${escapeMarkup(asset.alt_text,)}`,);
+    rows.push(`{bold}Alt:{/bold} ${escapeMarkup(fitName(asset.alt_text, Math.max(1, inner - 5,),),)}`,);
   }
 
   rows.push("", "{cyan-fg}← → navigate{/cyan-fg}",);
   return rows;
 }
 
-/**
- * @param bytes - raw byte count
- * @returns human-readable size (`B` / `KB` / `MB`).
- */
-function formatSize(bytes: number,): string {
-  if (bytes < 1024) { return `${bytes} B`; }
-  if (bytes < 1024 * 1024) { return `${(bytes / 1024).toFixed(1,)} KB`; }
-  return `${(bytes / (1024 * 1024)).toFixed(1,)} MB`;
-}
-
 /** */
 export class AssetView implements Component, Focusable {
   focused = false;
   /** Bordered-frame body rows, or a single info line; recomputed on changes. */
-  private rows: string[] = ["No assets loaded.",];
+  private info: string | null = null;
   private assets: LinkedAsset[] = [];
   private currentIndex = 0;
   private chatId: string | null = null;
+  private loadSeq = 0;
   private visibleFlag = false;
   private sessionToken: string | undefined;
   private readonly requestRender: () => void;
@@ -102,11 +125,39 @@ export class AssetView implements Component, Focusable {
     });
   }
 
+  /** @param token - token written at login or cleared at logout */
+  setSessionToken(token: string | undefined,): void {
+    this.sessionToken = token;
+  }
+
   /** @param width */
   render(width: number,): readonly string[] {
     if (!this.visibleFlag) { return []; }
-    const body = this.rows.map((row,) => tagsToAnsi(row,));
-    return renderFramed({ title: "Assets", rows: body, width, color: "yellow", },);
+    const rows = this.info !== null
+      ? [this.info,]
+      : this.assets.length > 0
+      ? assetRows(this.assets[this.currentIndex]!, this.currentIndex, this.assets.length, Math.max(0, width - 2,),)
+      : ["No assets loaded.",];
+
+    return renderFramed({ title: "Assets", rows, width, color: "yellow", },);
+  }
+
+  /**
+   * One-line asset summary for widths too narrow to host the framed sidebar;
+   * the shell paints it in place of the last body row.
+   * @param width - available columns
+   * @returns ANSI line without padding; empty while hidden
+   */
+  renderCompact(width: number,): string {
+    if (!this.visibleFlag) { return ""; }
+    const asset = this.assets[this.currentIndex];
+    const text = asset
+      ? `▸ ${this.currentIndex + 1}/${this.assets.length} ${asset.filename} · ${asset.asset_type} · ${
+        formatSize(asset.size_bytes,)
+      }`
+      : this.info ?? "No assets";
+
+    return truncateToWidth(tagsToAnsi(text,), Math.max(0, width,),);
   }
 
   /**
@@ -128,23 +179,17 @@ export class AssetView implements Component, Focusable {
 
   // ── Rendering ───────────────────────────────────────────────
 
-  /** */
+  /** Drop any info override and repaint the current asset (or the empty line). */
   private renderCurrent(): void {
-    if (this.assets.length === 0) {
-      this.renderInfo("No assets linked to this chat.",);
-      return;
-    }
-
-    const asset = this.assets[this.currentIndex]!;
-    this.rows = assetRows(asset, this.currentIndex, this.assets.length,);
+    this.info = null;
     this.requestRender();
   }
 
   /**
-   * @param msg
+   * @param msg - one-line message shown instead of the asset rows
    */
   private renderInfo(msg: string,): void {
-    this.rows = [msg,];
+    this.info = msg;
     this.requestRender();
   }
 
@@ -182,6 +227,10 @@ export class AssetView implements Component, Focusable {
   setChatId(chatId: string,): void {
     this.chatId = chatId;
     this.currentIndex = 0;
+    // Drop the previous chat list synchronously so Enter cannot attach it
+    // to this chat while the new load is still in flight.
+    this.assets = [];
+    this.renderCurrent();
     // loadAssets surfaces failures via renderInfo and never rejects.
     void this.loadAssets();
   }
@@ -215,19 +264,24 @@ export class AssetView implements Component, Focusable {
       return false;
     }
 
+    const chatId = this.chatId;
+    const sessionToken = this.sessionToken;
+
     try {
       const result = await _fetch(
         `${API_BASE}/api/v1/assets/${encodeURIComponent(assetId,)}/links`,
         {
           method: "POST",
-          auth: this.sessionToken ? { sessionToken: this.sessionToken, } : undefined,
+          auth: sessionToken ? { sessionToken, } : undefined,
           // No `label`: the server writes `label: "generated"` for its own
           // image-gen output (`image-gen-route.ts`) — a manual attach is not
           // a generation, and stamping it as one would corrupt that signal.
-          body: { entityType: "chat", entityId: this.chatId, },
+          body: { entityType: "chat", entityId: chatId, },
           handle401: false,
         },
       );
+
+      if (this.scopeChanged(chatId, sessionToken,)) { return false; }
 
       if (!result.ok) {
         this.renderInfo(
@@ -243,9 +297,15 @@ export class AssetView implements Component, Focusable {
       this.renderInfo("Attached to this chat.",);
       return true;
     } catch (error) {
-      this.renderInfo(`Error: ${(error as Error).message}`,);
+      if (this.scopeChanged(chatId, sessionToken,)) { return false; }
+      this.renderInfo(`Error: ${asError(error,).message}`,);
       return false;
     }
+  }
+
+  /** True when chat/token scope moved on since the caller captured it. */
+  private scopeChanged(chatId: string, sessionToken: string | undefined,): boolean {
+    return chatId !== this.chatId || sessionToken !== this.sessionToken;
   }
 
   // ── Data loading ────────────────────────────────────────────
@@ -258,15 +318,19 @@ export class AssetView implements Component, Focusable {
       return;
     }
 
+    const chatId = this.chatId;
+    const sessionToken = this.sessionToken;
+    const seq = ++this.loadSeq;
+
     try {
-      const url = `${API_BASE}/api/v1/assets?entity_type=chat&entity_id=${
-        encodeURIComponent(this.chatId,)
-      }&pageSize=100`;
+      const url = `${API_BASE}/api/v1/assets?entity_type=chat&entity_id=${encodeURIComponent(chatId,)}&pageSize=100`;
 
       const result = await _fetch<{ data?: LinkedAsset[] }>(url, {
-        auth: this.sessionToken ? { sessionToken: this.sessionToken, } : undefined,
+        auth: sessionToken ? { sessionToken, } : undefined,
         handle401: false,
       },);
+
+      if (seq !== this.loadSeq || this.scopeChanged(chatId, sessionToken,)) { return; }
 
       if (!result.ok) {
         this.renderInfo(
@@ -282,8 +346,9 @@ export class AssetView implements Component, Focusable {
       this.currentIndex = 0;
       this.renderCurrent();
     } catch (error) {
+      if (seq !== this.loadSeq || this.scopeChanged(chatId, sessionToken,)) { return; }
       this.assets = [];
-      this.renderInfo(`Error: ${(error as Error).message}`,);
+      this.renderInfo(`Error: ${asError(error,).message}`,);
     }
   }
 }

@@ -21,6 +21,7 @@
  */
 import { Elysia, } from "elysia";
 import type { RegisterPluginsOpts, } from "../../app/register-plugins";
+import type { MessageBridge, } from "../../integrations/bridge";
 import { deprecationAfterHandle, } from "../middleware/deprecation-headers";
 import { versionResolver, } from "../middleware/version-resolver";
 import { actorsSurface, } from "./actors-surface";
@@ -40,7 +41,7 @@ import { standaloneSurface, } from "./standalone-surface";
  * @param opts
  * @returns {Elysia<"", { decorator: {}; store: any; derive: { readonly apiVersion: "1"; }; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; } & { ...; }, { ...; } & ... 423 more ... & { ...; }, { ...; }, { ...; } & ... 1 more ... & { ...; }>}
  */
-export function v1Routes(opts: RegisterPluginsOpts,) {
+export function v1Routes(opts: RegisterPluginsOpts & { bridge?: MessageBridge },) {
   return new Elysia({ name: "v1", },)
     // MUST be registered BEFORE the route plugins: Elysia's onAfterHandle
     // only wraps routes declared after the hook (proven by probe test).

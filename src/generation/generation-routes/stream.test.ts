@@ -117,6 +117,29 @@ describe("handleGenerationStream", () => {
     expect(body,).toContain("data: <p>two</p>",);
   });
 
+  test("emits retry once at stream start and an id on every event frame", async () => {
+    const chat = chatId();
+    await insertChats(db, "Test", ownerId, { id: chat, } as never,);
+    await insertChatParticipants(db, chat, ownerId, { role_in_chat: "owner", } as never,);
+    const buf = getOrCreateBuffer(chat,);
+    buf.append("stream-update", "one",);
+    buf.append("stream-update", "two",);
+    buf.signalDone();
+
+    const body = await readAll(await handleGenerationStream(chat, new Headers(), db, ownerId,),);
+    expect(body.startsWith("retry: 3000\n\n",),).toBe(true,);
+    expect(body.split("retry: 3000",).length - 1,).toBe(1,);
+
+    const eventBlocks = body.split("\n\n",).filter((block,) => block.includes("event: ",));
+    expect(eventBlocks.length,).toBe(3,);
+    const ids = eventBlocks.map((block,) => block.split("\n",).find((line,) => line.startsWith("id: ",)));
+    expect(ids,).toEqual(["id: 1", "id: 2", "id: 3",],);
+    const numericIds = ids.map((line,) => Number(line!.slice("id: ".length,),));
+    for (let i = 1; i < numericIds.length; i++) {
+      expect(numericIds[i]!,).toBeGreaterThan(numericIds[i - 1]!,);
+    }
+  });
+
   test("replays only events after the Last-Event-ID sequence", async () => {
     const chat = chatId();
     await insertChats(db, "Test", ownerId, { id: chat, } as never,);
@@ -132,6 +155,33 @@ describe("handleGenerationStream", () => {
     expect(body,).not.toContain("data: a",);
     expect(body,).toContain("data: b",);
     expect(body,).toContain("data: c",);
+  });
+
+  test("resuming with an emitted id yields only the events after that frame", async () => {
+    const chat = chatId();
+    await insertChats(db, "Test", ownerId, { id: chat, } as never,);
+    await insertChatParticipants(db, chat, ownerId, { role_in_chat: "owner", } as never,);
+    const buf = getOrCreateBuffer(chat,);
+    buf.append("stream-update", "a",);
+    buf.append("stream-update", "b",);
+    buf.append("stream-update", "c",);
+    buf.signalDone();
+
+    const first = await readAll(await handleGenerationStream(chat, new Headers(), db, ownerId,),);
+    const match = first.match(/id: (\d+)\nevent: stream-update\ndata: a\n\n/,);
+    expect(match,).not.toBeNull();
+    const resumeId = match![1]!;
+
+    const resumed = await readAll(
+      await handleGenerationStream(chat, new Headers({ "Last-Event-ID": resumeId, },), db, ownerId,),
+    );
+
+    expect(resumed,).not.toContain("data: a",);
+    expect(resumed,).toContain("data: b",);
+    expect(resumed,).toContain("data: c",);
+    expect(resumed,).toContain("id: 2\nevent: stream-update\ndata: b",);
+    const resumedIds = [...resumed.matchAll(/^id: (\d+)$/gm,),].map((match,) => Number(match[1],));
+    expect(resumedIds,).toEqual([2, 3, 4,],);
   });
 
   test("prefixes every line of multi-line html with data:", async () => {
@@ -151,7 +201,8 @@ describe("handleGenerationStream", () => {
     await insertChatParticipants(db, chat, ownerId, { role_in_chat: "owner", } as never,);
     const res = await handleGenerationStream(chat, new Headers(), db, ownerId,);
     const body = await readAll(res,);
-    expect(body,).toContain("event: stream-error",);
+    expect(body,).toContain("retry: 3000",);
+    expect(body,).toContain("id: 0\nevent: stream-error",);
     expect(body,).toContain("data: No active generation",);
   }, 20_000,);
 
@@ -181,8 +232,11 @@ describe("handleGenerationStream", () => {
 
     await consume;
     const body = chunks.join("",);
-    expect(body,).toContain("event: stream-update",);
+    expect(body,).toContain("retry: 3000",);
+    expect(body,).toContain("id: 1\nevent: stream-update",);
     expect(body,).toContain("data: <p>live</p>",);
+    const doneBlock = body.split("\n\n",).find((block,) => block.includes("event: stream-done",));
+    expect(doneBlock,).toContain("id: 2\nevent: stream-done",);
     expect(body,).toContain("event: stream-done\ndata: {}",);
   });
 
@@ -210,17 +264,19 @@ describe("handleGenerationStream", () => {
 
     await consume;
     const body = chunks.join("",);
-    expect(body,).toContain("event: stream-error",);
+    expect(body,).toContain("id: 0\nevent: stream-error",);
     expect(body,).toContain('data: {"error":"provider blew up"}',);
   });
 
-  test("closes immediately when the buffer already errored before connect", async () => {
+  test("closes with a terminal frame when the buffer already errored before connect", async () => {
     const chat = chatId();
     await insertChats(db, "Test", ownerId, { id: chat, } as never,);
     await insertChatParticipants(db, chat, ownerId, { role_in_chat: "owner", } as never,);
     getOrCreateBuffer(chat,).signalError("pre-failed",);
 
     const body = await readAll(await handleGenerationStream(chat, new Headers(), db, ownerId,),);
-    expect(body,).toBe("",);
+    expect(body.startsWith("retry: 3000\n\n",),).toBe(true,);
+    expect(body,).toContain("id: 0\nevent: stream-error",);
+    expect(body,).toContain('data: {"error":"pre-failed"}',);
   });
 });

@@ -11,6 +11,7 @@
 <div
   x-data="{ open: false, mergeFor: null, mergeTarget: '', deleteFor: null, selectedBranches: [] }"
   @open-branches-panel.window="open = true; window.loadBranches?.()"
+  @branches-reset.window="selectedBranches = []"
   data-testid="branch-panel"
 >
   <div class="panel-backdrop" x-show="open" @click="open = false" x-cloak></div>
@@ -88,6 +89,15 @@
           </div>
         </div>
       </template>
+      <button
+        class="btn btn-sm btn-ghost"
+        x-show="$store.ui.branchesNextCursor"
+        @click="window.loadMoreBranches?.()"
+        :disabled="$store.ui.branchesLoadingMore"
+        data-testid="branch-panel-load-more"
+      >
+        {{{t("branches.loadMore")}}}
+      </button>
     </div>
     <div class="panel-toolbar" x-show="selectedBranches.length > 0" data-testid="branch-panel-toolbar">
       <button
@@ -104,7 +114,10 @@
   <!-- Merge confirmation: preview of what lands in the target branch -->
   <div
     class="modal-overlay"
+    x-trap-close="mergeFor = null"
+    x-trap="mergeFor !== null"
     x-show="mergeFor !== null"
+    :class="{ open: mergeFor !== null }"
     @click.self="mergeFor = null"
     @keydown.escape.window="mergeFor = null"
     x-cloak
@@ -141,7 +154,10 @@
   <!-- Delete confirmation: dropping a branch drops its messages for good -->
   <div
     class="modal-overlay"
+    x-trap-close="deleteFor = null"
+    x-trap="deleteFor !== null"
     x-show="deleteFor !== null"
+    :class="{ open: deleteFor !== null }"
     @click.self="deleteFor = null"
     @keydown.escape.window="deleteFor = null"
     x-cloak

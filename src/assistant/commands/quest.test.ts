@@ -195,6 +195,19 @@ describe("/quest status", () => {
     expect(result.systemMessage,).toBe("Quest not found: missing-quest",);
     expect(result.action,).toBeUndefined();
   });
+
+  it("treats LIKE metacharacters in the name literally", async () => {
+    const worldId = "world-status-like";
+    await seedQuest(worldId, "Recover the crown", {},);
+
+    for (const name of ["%", "_", "Reco_er", "Re%over",]) {
+      const result = await questHandler()(["status", name,], ctxFor(worldId,),);
+      expect(result.systemMessage,).toBe(`Quest not found: ${name}`,);
+    }
+
+    const hit = await questHandler()(["status", "crown",], ctxFor(worldId,),);
+    expect(hit.systemMessage,).toContain("**Quest Status:** Recover the crown",);
+  });
 });
 
 describe("/quest complete", () => {
@@ -223,6 +236,20 @@ describe("/quest complete", () => {
     await seedQuest(worldId, "Failed pact", { status: QuestStatus.Failed, },);
     const result = await questHandler()(["complete", "pact",], ctxFor(worldId,),);
     expect(result.systemMessage,).toBe("Active quest not found: pact",);
+  });
+
+  it("treats LIKE metacharacters in the name literally and completes nothing", async () => {
+    const worldId = "world-complete-like";
+    const id = await seedQuest(worldId, "Slay the beast", {},);
+
+    for (const name of ["%", "_", "bea_t", "bea%",]) {
+      const result = await questHandler()(["complete", name,], ctxFor(worldId,),);
+      expect(result.systemMessage,).toBe(`Active quest not found: ${name}`,);
+    }
+
+    const row = await db.selectFrom("quests",).selectAll().where("id", "=", id,).executeTakeFirstOrThrow();
+    expect(row.status,).toBe(QuestStatus.Active,);
+    expect(row.completed_at,).toBeNull();
   });
 });
 

@@ -70,14 +70,22 @@ export async function completeDispatch(
     }),)
     : undefined;
 
+  const inputTokens = data.usage?.input_tokens ?? 0;
+  const cachedInputTokens = data.usage?.cache_read_input_tokens;
+  const cacheCreationInputTokens = data.usage?.cache_creation_input_tokens;
+  const promptTokens = inputTokens + (cachedInputTokens ?? 0) + (cacheCreationInputTokens ?? 0);
+  const completionTokens = data.usage?.output_tokens ?? 0;
+
   return {
     content: textParts.join("",),
     toolCalls,
     finishReason: mapFinishReason(data.stop_reason,),
     usage: {
-      promptTokens: data.usage?.input_tokens ?? 0,
-      completionTokens: data.usage?.output_tokens ?? 0,
-      totalTokens: (data.usage?.input_tokens ?? 0) + (data.usage?.output_tokens ?? 0),
+      promptTokens,
+      completionTokens,
+      totalTokens: promptTokens + completionTokens,
+      ...(cachedInputTokens !== undefined && { cachedInputTokens, }),
+      ...(cacheCreationInputTokens !== undefined && { cacheCreationInputTokens, }),
     },
   };
 }

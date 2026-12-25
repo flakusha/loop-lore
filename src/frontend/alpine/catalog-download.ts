@@ -21,7 +21,13 @@ import {
   isGgufSplitEntry,
   orderSplitFiles,
 } from "./model-catalog";
-import { downloadModel, type DownloadProgress, sha256Hex, } from "./model-downloader";
+import {
+  downloadModel,
+  type DownloadProgress,
+  ensureStorageSpace,
+  sha256Hex,
+  type StorageEstimateSource,
+} from "./model-downloader";
 import type { ModelByteStore, } from "./model-storage";
 
 /** Options for {@link downloadCatalogEntry}. */
@@ -32,6 +38,10 @@ export interface CatalogDownloadDeps {
   digest?: typeof sha256Hex;
   signal?: AbortSignal;
   onProgress?: (progress: DownloadProgress,) => void;
+  /** Non-fatal advisory (e.g. low free space); refused entries throw instead. */
+  onWarning?: (message: string,) => void;
+  /** Test seam (defaults to `navigator.storage`). */
+  storage?: StorageEstimateSource | null;
 }
 
 /** Per-entry download outcome. */
@@ -69,6 +79,9 @@ export async function downloadCatalogEntry(deps: CatalogDownloadDeps,): Promise<
 
   const files = ordered ?? deps.entry.files;
   const knownTotal = catalogTotalBytes(deps.entry,);
+  // Conservative: counts already-stored resume prefixes as needed space.
+  await ensureStorageSpace(knownTotal ?? 0, deps.storage, deps.onWarning,);
+
   const stored: string[] = [];
   let doneBytes = 0;
   let firstBytes: Uint8Array | null = null;

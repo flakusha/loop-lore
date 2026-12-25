@@ -1,11 +1,11 @@
 #!/bin/bash
 # Pre-merge-commit hook — validate merge conflict resolution
 #
-# Runs after `git merge` resolves conflicts but before commit.
-# Checks for:
-#   1. Conflict markers left in files (<<<<<<, =======, >>>>>>)
-#   2. TypeScript compilation errors
-#   3. Test failures on resolved code
+# Runs after merge resolves conflicts but before commit.
+# Checks ONLY for unresolved conflicts + leftover markers (blocking, cheap).
+# Typecheck and unit tests are intentionally NOT run here: the blocking gates
+# live in the check runner / CI, and a minutes-long merge hook punishes every
+# conflict resolution.
 #
 # Install: git config core.hooksPath .githooks && chmod +x .githooks/pre-merge-commit
 #
@@ -78,43 +78,9 @@ else
   yellow "  Skipped: not a merge (no MERGE_HEAD)"
 fi
 
-# ── Step 2: Typecheck resolved code ──────────────────────────
+# ── Step 2: Check merge commit message format ────────────────
 echo ""
-echo "--- Step 2: Typecheck ---"
-if command -v bun &>/dev/null; then
-  TYPECHECK_LOG="$TMP_DIR/typecheck.log"
-  mkdir -p "$TMP_DIR"
-  if bun run typecheck >"$TYPECHECK_LOG" 2>&1; then
-    green "  ✓ TypeScript compiles clean"
-  else
-    red "  ✗ TypeScript errors after merge — report:"
-    cat "$TYPECHECK_LOG"
-    failures=$((failures + 1))
-  fi
-else
-  yellow "  Skipped: bun not installed"
-fi
-
-# ── Step 3: Run unit tests ───────────────────────────────────
-echo ""
-echo "--- Step 3: Unit tests ---"
-if command -v bun &>/dev/null; then
-  TEST_LOG="$TMP_DIR/tests.log"
-  mkdir -p "$TMP_DIR"
-  if bun test src/ >"$TEST_LOG" 2>&1; then
-    green "  ✓ Unit tests pass"
-  else
-    red "  ✗ Unit tests fail after merge — report:"
-    cat "$TEST_LOG"
-    failures=$((failures + 1))
-  fi
-else
-  yellow "  Skipped: bun not installed"
-fi
-
-# ── Step 4: Check merge commit message format ────────────────
-echo ""
-echo "--- Step 4: Merge commit message ---"
+echo "--- Step 2: Merge commit message ---"
 MERGE_MSG_FILE="$GIT_DIR_PATH/MERGE_MSG"
 if [[ -f "$MERGE_MSG_FILE" ]]; then
   FIRST_LINE=$(head -1 "$MERGE_MSG_FILE")

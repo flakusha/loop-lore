@@ -14,6 +14,8 @@ export interface ChatCoreSeenState {
   _seenPopoverX: number;
   _seenPopoverY: number;
   _seenPopoverViewers: SeenStateRow[];
+  /** Owns the document popover listener; aborted on chat teardown. */
+  _seenPopoverController?: AbortController;
   initSeenPopover(): void;
   _seenPollTimer: ReturnType<typeof setInterval> | null;
   startSeenPolling(): void;

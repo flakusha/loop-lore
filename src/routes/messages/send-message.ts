@@ -13,10 +13,12 @@ import type { Kysely, } from "kysely";
 import { getConfigValue, } from "../../admin/config";
 import type { AsyncStore, } from "../../async/store";
 import { computeContextStats, } from "../../chat";
+import { ProactiveMessagingService, } from "../../chat/proactive";
 import { updateMessageVisibility, } from "../../chat/service";
 import type { Config, } from "../../config/schema";
 import type { ContentEncoding, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import type { RepoAccessPrincipal, } from "../../integrations/harness/repo-access/principal-scope";
 import { uid, } from "../../utils";
 import type { MessageCreateBody, } from "../../validation/schemas";
 import { jsonCreated, } from "../http-utils";
@@ -41,11 +43,15 @@ export interface SendMessageParams {
   chatId: string;
   /** Route-validated body (MessageCreateBody.static); trimmed in-pipeline. */
   body: typeof MessageCreateBody.static;
+  /** Server-issued principal for worktree-scoped tools; absent = no tools. */
+  principal?: RepoAccessPrincipal;
   /**
-   * The caller's request — `maybeAutoReply` reads `x-request-id` off its
-   * headers. The facade supplies a synthetic POST; route callers pass theirs.
+   * The caller's request — `maybeAutoReply` uses its method for async
+   * tracking. The facade supplies a synthetic POST; route callers pass theirs.
    */
   request: Request;
+  /** Elysia-derived request id; threaded into auto-reply tracking/status. */
+  requestId?: string;
 }
 
 /**
@@ -60,9 +66,20 @@ export interface SendMessageParams {
  * @returns the route's Response (201 created, replay, or a mapped error)
  */
 export async function sendUserMessage(params: SendMessageParams,): Promise<Response> {
-  const { database, config, asyncStore, userId: actorId, userRole, chatId, body, request, } = params;
+  const {
+    database,
+    config,
+    asyncStore,
+    userId: actorId,
+    userRole,
+    chatId,
+    body,
+    principal,
+    request,
+    requestId,
+  } = params;
 
-  const intake = await prepareUserMessage({ database, config, userId: actorId, userRole, chatId, body, },);
+  const intake = await prepareUserMessage({ database, config, userId: actorId, userRole, chatId, body, principal, },);
   if (!intake.ok) { return intake.response; }
   const {
     effectiveBody,
@@ -108,6 +125,19 @@ export async function sendUserMessage(params: SendMessageParams,): Promise<Respo
   // (attachments, mentions, moderation, auto-reply) can double-fire.
   if (inserted.replayedId) {
     return jsonCreated({ id: inserted.replayedId, context: {}, },);
+  }
+
+  // ── Proactive-messaging backoff reset ────────────────────────
+  // BUG-send-intake-side-effects-before-row: this runs AFTER
+  // `insertUserMessageRow` succeeded (and NOT on a race replay, where the
+  // winning request already reset the backoff), so a rejected insert
+  // (foreign parentId → 403, swipe exhaustion → 503) leaves the anti-spam
+  // backoff untouched. When the user responds, reset the backoff for every
+  // character with proactive messaging enabled in this chat.
+  const proactive = new ProactiveMessagingService(database,);
+  const proactiveConfigs = await proactive.getChatConfigs(chatId,);
+  for (const pc of proactiveConfigs) {
+    if (pc.enabled) { await proactive.resetBackoff(chatId, pc.actorId,); }
   }
 
   const explicitAttachments = body.attachments ?? [];
@@ -169,6 +199,7 @@ export async function sendUserMessage(params: SendMessageParams,): Promise<Respo
     effectiveContent,
     request,
     asyncStore,
+    requestId,
   );
 
   return await createResponse(reply, id, context,);

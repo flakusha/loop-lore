@@ -34,14 +34,18 @@ describe("AUX_CLASSIFICATION_TASKS", () => {
     expect(Object.keys(AUX_CLASSIFICATION_TASKS,).sort(),).toEqual(
       [
         "adapt",
+        "battle-summary",
         "carriage",
         "chat-title",
+        "context-compaction",
         "gm-tool",
+        "image-prompt",
         "immersion-audit",
         "injection-check",
         "intent",
         "memory",
         "message-action",
+        "minimax-prompt",
         "moderation",
         "nsfw",
         "prompt-analysis",
@@ -90,7 +94,15 @@ describe("AUX_CLASSIFICATION_TASKS", () => {
       .map(([task,],) => task)
       .sort();
 
-    expect(nullPurpose,).toEqual(["adapt", "immersion-audit", "message-action", "prompt-improve",],);
+    expect(nullPurpose,).toEqual([
+      "adapt",
+      "context-compaction",
+      "image-prompt",
+      "immersion-audit",
+      "message-action",
+      "minimax-prompt",
+      "prompt-improve",
+    ],);
   });
 });
 

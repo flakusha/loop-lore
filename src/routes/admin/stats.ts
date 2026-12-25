@@ -7,6 +7,7 @@ import {
   jsonResponse,
   requirePermissionUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
 /**
@@ -27,8 +28,8 @@ export function statsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
   return (
     new Elysia({ name: "admin-stats", },)
       // ── Stats ──────────────────────────────────────────────
-      .get(`${prefix}/admin/stats`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .get(`${prefix}/admin/stats`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const [
@@ -117,6 +118,7 @@ export function statsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               assets: t.Number(),
             },),
           },),
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)

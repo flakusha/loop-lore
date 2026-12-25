@@ -18,7 +18,7 @@
 >
   <div class="gm-panel-header">
     <h3>{{{t("story.gmAssistant")}}}</h3>
-    <button class="btn-icon" @click="$store.ui.showGmPanel = false" aria-label="Close GM & Assistant Panel">
+    <button class="btn-icon" @click="$store.ui.showGmPanel = false" :aria-label="t('story.closeGmAssistant')">
       &times;
     </button>
   </div>
@@ -72,7 +72,7 @@
       <button
         class="btn btn-sm"
         :class="$store.ui.gmAssistantTab === 'assistant' ? 'btn-primary' : 'btn-ghost'"
-        @click="$store.ui.gmAssistantTab = 'assistant'"
+        @click="$store.ui.gmAssistantTab = 'assistant'; window.dispatchEvent(new CustomEvent('assistant-tab-opened'))"
         data-testid="gm-tab-assistant"
       >
         Assistant
@@ -111,6 +111,13 @@
           x-model="newShadowTrigger"
           placeholder="When to activate (optional, free-form)..."
         />
+      </div>
+      <div class="gm-form-group">
+        <label class="form-label">Visibility</label>
+        <select class="form-input" x-model="newShadowVisibility" data-testid="gm-shadow-visibility">
+          <option value="user_visible">Shared (visible to players)</option>
+          <option value="hidden">GM only (hidden from players)</option>
+        </select>
       </div>
       <button class="btn btn-primary btn-sm gm-full-width" @click="addShadowNote()">Add Shadow Note</button>
 

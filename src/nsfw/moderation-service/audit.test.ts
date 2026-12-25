@@ -272,6 +272,42 @@ describe("audit — notifyUser", () => {
     expect(notif?.body,).toBe("Some of your NSFW interactions have been limited.",);
   });
 
+  test("every known action type uses its pinned user-facing body", async () => {
+    const cases: [string, string,][] = [
+      ["block", "You can no longer interact with NSFW content.",],
+      ["unblock", "Your NSFW access has been restored.",],
+      ["ban", "You are no longer permitted to interact with NSFW content.",],
+      ["unban", "Your NSFW access has been restored.",],
+      ["shadow", "Some of your NSFW interactions have been limited.",],
+      ["unshadow", "Your NSFW access restrictions have been lifted.",],
+    ];
+
+    let n = 0;
+    for (const [actionType, body,] of cases) {
+      n++;
+      const id = `notify-pin-${n}`;
+      await insertUsers(db, id, `Pin ${n}`, {
+        id: id as never,
+        birth_date: "1990-01-01",
+        age_gate_accepted_at: "2026-01-01T00:00:00Z",
+      },);
+
+      await notifyUser(
+        { db, log: svc["log"], } as any,
+        id,
+        actionType,
+      );
+
+      const notif = await db
+        .selectFrom("notifications",)
+        .select(["body",],)
+        .where("user_id", "=", id,)
+        .executeTakeFirst();
+
+      expect(notif?.body,).toBe(body,);
+    }
+  });
+
   test("unknown action type uses fallback text", async () => {
     await insertUsers(db, "notify-target-2", "Notify Target 2", {
       id: "notify-target-2" as never,

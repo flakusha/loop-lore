@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 272
+
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
+import { imageGenOptionsFrom, mergeImageGenOptions, } from "../image-gen-options";
 import { jsonBody, } from "../json";
 import { log as rootLog, } from "../logger";
+import { mediaGenOptionsFrom, mergeMediaVideoOptions, } from "../media-gen-options";
 import type { ChatState, } from "../types";
 import { audioActionHandlers, } from "./audio";
 import { battleActionHandlers, } from "./battle";
@@ -12,6 +17,8 @@ import { emotionAvatarActionHandlers, } from "./emotion-avatars";
 import { entityActionHandlers, } from "./entities";
 import { entityCopyActionHandlers, } from "./entity-copy";
 import { type DispatchCtx, dispatchGenerationAction, dispatchQuestAction, } from "./generation-helpers";
+import { harnessActionHandlers, } from "./harness";
+import { impersonateActionHandlers, } from "./impersonate";
 import { itemActionHandlers, } from "./item-actions";
 import { wizardActionHandlers, } from "./wizard";
 import { worldActionHandlers, } from "./world-actions";
@@ -58,6 +65,8 @@ const actionHandlers: Record<string, ActionHandler> = {
   ...battleActionHandlers,
   ...emotionAvatarActionHandlers,
   ...itemActionHandlers,
+  ...harnessActionHandlers,
+  ...impersonateActionHandlers,
   ...entityActionHandlers,
   ...entityCopyActionHandlers,
   ...wizardActionHandlers,
@@ -71,20 +80,49 @@ const actionHandlers: Record<string, ActionHandler> = {
       body.bindActorAvatar = payload.bindActorAvatar;
     }
 
-    await dispatchGenerationAction(
+    // img2img: never submit mid-upload; arm the workflow only with an asset.
+    if (ctx._initImage?.uploading) {
+      ctx.$dispatch?.("show-toast", { type: "warning", message: "Init image upload is still in progress", },);
+      return;
+    }
+
+    const initBody = ctx.initImageBody?.() ?? {};
+    Object.assign(body, initBody,);
+    const submitted = await dispatchGenerationAction(
       ctx,
       "/api/v1/generation/image",
-      body,
+      mergeImageGenOptions(body, imageGenOptionsFrom(ctx,) ?? {},),
       "Image generation",
       chatId,
     );
+
+    // Drop a stale selection when the run could not be started.
+    if (!submitted && initBody.init_image) { ctx.clearInitImage?.(); }
   },
 
+  "imgedit": async (ctx, payload, chatId,) => {
+    const params = (payload?.params as Record<string, unknown>) ?? {};
+    const body: Record<string, unknown> = {
+      template_id: (payload?.template_id as string) ?? "",
+      backend: (payload?.backend as string) ?? "comfyui",
+      params,
+      chatId,
+      // Only the shared helper's guard reads this; the image-edit route
+      // reads the prompt from params and ignores the extra top-level field.
+      prompt: params.prompt,
+    };
+
+    if (typeof payload?.messageId === "string") { body.messageId = payload.messageId; }
+    await dispatchGenerationAction(ctx, "/api/v1/image-edit/run", body, "Image edit", chatId,);
+  },
   "generate-video": async (ctx, payload, chatId,) => {
     await dispatchGenerationAction(
       ctx,
       "/api/v1/generation/video",
-      { prompt: (payload?.prompt as string) ?? "", chatId, },
+      mergeMediaVideoOptions(
+        { prompt: (payload?.prompt as string) ?? "", chatId, },
+        mediaGenOptionsFrom(ctx,) ?? {},
+      ),
       "Video generation",
       chatId,
     );
@@ -163,73 +201,6 @@ const actionHandlers: Record<string, ActionHandler> = {
     }
   },
 
-  "impersonate-toggle": async (ctx, payload, chatId,) => {
-    const mode = (payload?.mode as string) ?? "toggle";
-    if (mode === "off") {
-      await apiFetch(`/api/v1/chats/${chatId}/impersonate`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json", },
-        body: jsonBody({ impersonateActorId: null, },),
-      },);
-
-      ctx.impersonationActive = false;
-      ctx.impersonatingActorId = null;
-      ctx.$dispatch?.("show-toast", { type: "info", message: t("toasts.impersonationEnded",), },);
-    } else {
-      await (ctx as { toggleImpersonate(): Promise<void> }).toggleImpersonate();
-    }
-  },
-
-  "impersonate-select": async (ctx, payload, chatId,) => {
-    const characterName = (payload?.characterName as string) ?? "";
-    if (!characterName) { return; }
-    try {
-      const res = await apiFetch(`/api/v1/chats/${chatId}/participants`, {
-        headers: { Accept: "application/json", },
-      },);
-
-      if (!res.ok) { return; }
-      const participants = await res.json();
-      const target = participants.find(
-        (p: { display_name?: string; actor_type?: string },) =>
-          p.actor_type === "character" &&
-          p.display_name?.toLowerCase() === characterName.toLowerCase(),
-      );
-
-      if (!target) {
-        ctx.$dispatch?.("show-toast", {
-          type: "warning",
-          message: t("toasts.characterNotFound", { name: characterName, },),
-        },);
-
-        return;
-      }
-
-      const putRes = await apiFetch(`/api/v1/chats/${chatId}/impersonate`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json", },
-        body: jsonBody({ impersonateActorId: target.actor_id, },),
-      },);
-
-      if (putRes.ok) {
-        ctx.impersonationActive = true;
-        ctx.impersonatingActorId = target.actor_id;
-        ctx.$dispatch?.("show-toast", {
-          type: "info",
-          message: t("toasts.playingAs", { name: target.display_name || characterName, },),
-        },);
-      } else {
-        const err = await putRes.json();
-        ctx.$dispatch?.("show-toast", {
-          type: "error",
-          message: err.error || t("toasts.failedStartImpersonation",),
-        },);
-      }
-    } catch {
-      ctx.$dispatch?.("show-toast", { type: "error", message: t("toasts.networkErrorResolvingCharacter",), },);
-    }
-  },
-
   "char-update": async (ctx, payload,) => {
     const charId = (payload?.charId as string) ?? "";
     const name = (payload?.name as string) ?? "";
@@ -250,7 +221,7 @@ const actionHandlers: Record<string, ActionHandler> = {
 
       let failed = !res.ok;
       if (res.ok) {
-        const body = (await res.json().catch(() => null)) as { ok?: boolean } | null;
+        const body = (await safeResponseJson(res,) ?? null) as { ok?: boolean } | null;
         failed = body?.ok === false;
       }
 
@@ -292,6 +263,11 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   "create-quest": async (ctx, payload, chatId,) => {
     await dispatchQuestAction(ctx, typeof payload?.description === "string" ? payload.description : "", chatId,);
+  },
+
+  "harness-open": (_ctx, payload,) => {
+    const tab = payload?.tab === "harnessQueue" ? "harnessQueue" : "harness";
+    window.location.href = `/views/admin#${tab}`;
   },
 
   "review-entity": (_ctx, payload,) => {

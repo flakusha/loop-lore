@@ -19,6 +19,8 @@ import {
   getDefinition as getDefinitionDispatch,
   listDefinitions as listDefinitionsDispatch,
 } from "./definitions";
+import { generateAndPersistItems as generateItemsDispatch, } from "./generate";
+import type { GenerateItemsInput, } from "./generate";
 import {
   applyDrift as applyDriftDispatch,
   decrementDurability as decrementDurabilityDispatch,
@@ -46,6 +48,15 @@ export { ITEM_POWER_BUDGETS, ItemPowerBudgetError, powerBudgetFor, validateItemP
 export type { ItemPowerBudget, ItemPowerResult, } from "./balance";
 export { InvalidItemEffectsError, } from "./effects";
 export type { ItemEffect, } from "./effects";
+export {
+  generateAndPersistItems,
+  generateItemDefinitions,
+  ItemGenerationError,
+  ItemTemplateNotFoundError,
+  ItemTemplateWorldMismatchError,
+} from "./generate";
+export type { GeneratedItem, GeneratedItemMeta, GenerateItemsInput, } from "./generate";
+export { createSeededRng, } from "./generation-rules";
 export { DuplicateItemDefinitionError, ItemWorldMismatchError, UniqueItemAlreadyExistsError, } from "./types";
 
 export type {
@@ -81,6 +92,16 @@ export class ItemsService {
    */
   async createDefinition(def: ItemDefinition,): Promise<string> {
     return createDefinitionDispatch(this.state, def,);
+  }
+
+  /**
+   * Generate and persist world-scoped definitions from the template set.
+   * Deterministic for a given seed; re-running the same seed is idempotent.
+   * @param input
+   * @returns persisted definitions with their row ids
+   */
+  async generateDefinitions(input: GenerateItemsInput,) {
+    return generateItemsDispatch(this.state, input,);
   }
 
   /**

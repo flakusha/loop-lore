@@ -8,9 +8,11 @@ import type { AssistantWorkflowConfig, } from "../config/sections/templates";
 import {
   cancelSession,
   clearSessions,
+  emitSessionTrace,
   getSession,
   missingStepIds,
   nextStepId,
+  sessionTraceFact,
   startSession,
 } from "./workflow-session";
 
@@ -76,6 +78,46 @@ describe("workflow sessions", () => {
     // Optional step left unfilled — nothing is offered and the run can dispatch.
     expect(nextStepId(session,),).toBeUndefined();
     expect(missingStepIds(session,),).toEqual([],);
+    clearSessions();
+  });
+});
+
+describe("workflow session trace facts (S2)", () => {
+  test("started sessions carry a stable id; facts report filled/ready without values", () => {
+    clearSessions();
+    const session = startSession("chat-trace", makeWorkflow("w-trace",),);
+    expect(typeof session.id,).toBe("string",);
+    expect(session.id!.length,).toBeGreaterThan(0,);
+
+    const started = sessionTraceFact(session, "started", "chat-trace",);
+    expect(started,).toMatchObject({
+      sessionId: session.id,
+      workflowId: "w-trace",
+      chatId: "chat-trace",
+      event: "started",
+      ready: false,
+    },);
+
+    session.run.values.a = "SECRET-STEP-VALUE";
+    const filled = sessionTraceFact(session, "filled", "chat-trace",);
+    expect(filled.filledStepIds,).toEqual(["a",],);
+    expect(filled.ready,).toBe(false,);
+    expect(JSON.stringify(filled,),).not.toContain("SECRET-STEP-VALUE",);
+
+    session.run.values.b = "done";
+    const ready = sessionTraceFact(session, "ready", "chat-trace",);
+    expect(ready.ready,).toBe(true,);
+    expect(ready.filledStepIds,).toEqual(["a", "b",],);
+
+    emitSessionTrace(session, "cancelled", "chat-trace",); // gated no-op when disabled; must not throw
+    clearSessions();
+  });
+
+  test("each started session gets a distinct id", () => {
+    clearSessions();
+    const first = startSession("chat-1", makeWorkflow("w",),);
+    const second = startSession("chat-2", makeWorkflow("w",),);
+    expect(first.id,).not.toBe(second.id,);
     clearSessions();
   });
 });

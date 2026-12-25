@@ -9,6 +9,15 @@
 // The values below document the effective runtime contract for browser tests
 // even though this file is not consumed by bun:test.
 //
+// ## Decision (2026-12-03, TASK-resolve-playwright-cfg)
+//
+// Keep this file documentation-only. @playwright/test adoption is declined:
+// bun:test already gives per-file process isolation, ephemeral ports and
+// per-file DBs, and no observed failure is a runner defect. The live viewport
+// is set in tests/e2e/helpers/browser-server.ts and the live concurrency is
+// BROWSER_JOBS=2 in scripts/run-browser-tests.ts; the values below are the
+// nominal Playwright contract, not enforced by the bun:test runner.
+//
 // ## Relevant values
 //
 // timeout: 30_000 ms per test

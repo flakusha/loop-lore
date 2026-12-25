@@ -15,12 +15,15 @@
  * it is never read back from a response because no response carries one.
  */
 
+import { isRecord, safeResponseJson, } from "../../utils";
 import {
+  AdminFederationInstance,
   AdminFederationMatrix,
   type AdminFederationPeer,
   AdminFederationPeerSave,
   AdminFederationUsage,
 } from "../../validation/schemas/responses-federation";
+import { copyFederationOrigin, openFederationOrigin, } from "./admin-federation-instance";
 import { apiFetch, } from "./htmx";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
@@ -54,6 +57,12 @@ export const adminFederation = {
   /** True once a call came back 403 — renders an error state, not a blank tab. */
   fedForbidden: false,
   fedError: "",
+  /** This instance's identity from the last usage read; null until it loads. */
+  fedInstance: null as AdminFederationInstance | null,
+  /** False until the first /usage response parses; gates the on/off badge and OFF empty state so EMPTY_USAGE doesn't flash a false "off". */
+  fedUsageLoaded: false,
+  /** Origin last copied, so the row can show a copied tick. */
+  fedCopiedOrigin: "",
   _fedPollTimer: null as ReturnType<typeof setInterval> | null,
 
   // ── Peer list + add form ───────────────────────────
@@ -103,6 +112,26 @@ export const adminFederation = {
   },
 
   /**
+   * Open a peer origin in a new tab. Only http(s) origins are opened, and the
+   * new tab gets no handle on this window (`noopener,noreferrer`).
+   * @param origin peer origin
+   */
+  openFederationOrigin(origin: string,): void {
+    openFederationOrigin(origin,);
+  },
+
+  /**
+   * Copy a peer origin. Clipboard API first; the selection fallback keeps it
+   * working on non-secure contexts where `navigator.clipboard` is absent.
+   * @param origin peer origin
+   * @returns {Promise<void>}
+   */
+  async copyFederationOrigin(origin: string,): Promise<void> {
+    this.fedCopiedOrigin = "";
+    if (await copyFederationOrigin(origin,)) { this.fedCopiedOrigin = origin; }
+  },
+
+  /**
    * Load the usage dashboard. Starts the poll on first call so the tab does not
    * keep a timer alive for a view the operator has not opened.
    * @returns {Promise<void>}
@@ -124,8 +153,16 @@ export const adminFederation = {
 
       this.fedForbidden = false;
       this.fedError = "";
-      this.fedUsage = parseOr(AdminFederationUsage, await res.json(), EMPTY_USAGE,);
+      const payload = await safeResponseJson(res,);
+      const body: Record<string, unknown> = isRecord(payload,) ? payload : {};
+      // Parse the identity on its own: a malformed or newer-than-this-client
+      // `instance` block must cost only the identity, not the peers/storage.
+      const instance = body.instance;
+      delete body.instance;
+      this.fedUsage = parseOr(AdminFederationUsage, body, EMPTY_USAGE,);
+      this.fedInstance = parseOr(AdminFederationInstance, instance, undefined,) ?? null;
       this.fedPeers = this.fedUsage.peers as AdminFederationPeer[];
+      this.fedUsageLoaded = true;
     } catch (error) {
       this.fedError = "usage_network";
       log.warn("federation usage load failed", { error: String(error,), },);
@@ -161,7 +198,7 @@ export const adminFederation = {
     try {
       const res = await apiFetch(`${FEDERATION_API}/matrix`, { headers: { Accept: "application/json", }, },);
       if (!res.ok) { return; }
-      const parsed = parseOr(AdminFederationMatrix, await res.json(), EMPTY_MATRIX,);
+      const parsed = parseOr(AdminFederationMatrix, await safeResponseJson(res,), EMPTY_MATRIX,);
       this.fedMatrix = { ...parsed.matrix.preferences, };
     } catch (error) {
       log.warn("federation matrix load failed", { error: String(error,), },);
@@ -185,7 +222,7 @@ export const adminFederation = {
         return;
       }
 
-      const parsed = parseOr(AdminFederationMatrix, await res.json(), EMPTY_MATRIX,);
+      const parsed = parseOr(AdminFederationMatrix, await safeResponseJson(res,), EMPTY_MATRIX,);
       this.fedMatrix = { ...parsed.matrix.preferences, };
     } catch (error) {
       this.fedError = "matrix_network";
@@ -225,7 +262,7 @@ export const adminFederation = {
         return;
       }
 
-      const parsed = parseOr(AdminFederationPeerSave, await res.json(), EMPTY_PEER_SAVE,);
+      const parsed = parseOr(AdminFederationPeerSave, await safeResponseJson(res,), EMPTY_PEER_SAVE,);
       this.fedProbeOutcome = parsed.probe.outcome;
       this.fedProbeReason = parsed.probe.reason;
       this.fedPeerDraft.origin = "";

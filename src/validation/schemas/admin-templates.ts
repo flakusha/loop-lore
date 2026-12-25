@@ -10,13 +10,13 @@ import { t, } from "elysia";
 // ── Admin template schemas ────────────────────────────────
 
 export const AdminTemplateCreateBody = t.Object({
-  name: t.String({ minLength: 1, },),
-  content: t.String({ minLength: 1, },),
-  description: t.Optional(t.String(),),
+  name: t.String({ minLength: 1, maxLength: 255, },),
+  content: t.String({ minLength: 1, maxLength: 20_000, },),
+  description: t.Optional(t.String({ maxLength: 5000, },),),
 },);
 
 export const AdminTemplateUpdateBody = t.Object({
-  name: t.Optional(t.String(),),
-  content: t.Optional(t.String(),),
-  description: t.Optional(t.String(),),
+  name: t.Optional(t.String({ maxLength: 255, },),),
+  content: t.Optional(t.String({ maxLength: 20_000, },),),
+  description: t.Optional(t.String({ maxLength: 5000, },),),
 },);

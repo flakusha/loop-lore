@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { type AdvantageMode, type DiceSides, rollDice, } from "../dice.js";
-import { abilityModifier, proficiencyBonus, } from "../stats.js";
+import { type AdvantageMode, type DiceSides, rollDice, rollWithTraits, } from "../dice.js";
+import { proficiencyBonus, } from "../stats.js";
 import {
   type AttackResult,
   type Combatant,
@@ -37,11 +37,24 @@ export function makeAttackRoll(
   resistances: DamageResistance[] = [],
   advantage: AdvantageMode = "normal",
 ): AttackResult {
-  const abilityMod = abilityModifier(attacker.stats[attackAbility],);
   const profBonus = proficiencyBonus(attacker.level,);
+  const { roll: traitRoll, resolved, } = rollWithTraits(
+    attacker.stats,
+    attacker.traits ?? [],
+    { kind: "attack", ability: attackAbility, },
+    20,
+    advantage,
+  );
 
-  // Attack roll: d20 + ability mod + proficiency
-  const attackRoll = rollDice(20, 1, abilityMod + profBonus, advantage,);
+  const attackMod = resolved.abilityMod + profBonus;
+
+  // Attack roll: d20 + trait-adjusted ability mod + proficiency
+  const attackRoll = {
+    ...traitRoll,
+    modifier: attackMod,
+    total: Math.max(1, traitRoll.rawTotal + attackMod,),
+  };
+
   const total = attackRoll.total;
 
   const criticalHit = attackRoll.natural20;
@@ -66,7 +79,7 @@ export function makeAttackRoll(
   const actualDamageDice = damageDice * (criticalHit ? 2 : 1);
   const damageRoll = rollDice(damageSides, actualDamageDice,);
 
-  const abilityDmgMod = abilityModifier(attacker.stats[attackAbility],);
+  const abilityDmgMod = resolved.abilityMod;
 
   const totalBeforeResist = damageRoll.total + abilityDmgMod + extraDamage;
 

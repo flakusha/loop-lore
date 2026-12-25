@@ -84,9 +84,6 @@ const STATEMENT_BOUNDARY = /[;{}]$/;
  * ratchet forces.
  */
 const BASELINE = [
-  "src/assets/serve-file.ts",
-  "src/assets/test-helpers.ts",
-  "src/assets/variant-path.ts",
   "src/build/compress.ts",
   "src/build/copy-icons.ts",
   "src/build/egui-artifact.ts",
@@ -94,7 +91,11 @@ const BASELINE = [
   "src/characters/seed/avatar.ts",
   "src/characters/seed/promote.ts",
   "src/content/hash-injection.ts",
-  "src/db/migrate.ts",
+  // Boot-time legacy backup-pool warning only: `existsSync` checks a FIXED
+  // path derived from LEGACY_DATA_DIRS, never a command-handler-supplied path,
+  // and the warning fires from getDatabase() during startup. No tool can
+  // steer it, so the interception-proof named binding is harmless here.
+  "src/db/legacy-backup-pool.ts",
   "src/db/reinit-archive.ts",
   "src/db/reinit.ts",
   "src/federation/storage-quota.ts",
@@ -103,11 +104,18 @@ const BASELINE = [
   "src/generation/workflow-library/seed.ts",
   "src/generation/workflow-loader/loader.ts",
   "src/harness/query.ts",
-  // Containment guard: its realpath must observe the REAL filesystem even
-  // inside an active sandbox scope — a policed realpath would make the guard
-  // judge the sandbox allowlist (and recurse through the interceptor) instead
-  // of resolving actual symlinks.
-  "src/harness/worktree-scope.ts",
+  // ast-grep root canonicalizer: its realpath must observe the REAL
+  // filesystem (same deliberate interception-proof form as
+  // scope-path.ts below) — the default is injectable for tests.
+  "src/harness/ast-grep-cli.ts",
+  // Instance-registry root canonicalizer: same REAL-filesystem realpath
+  // rationale as ast-grep-cli.ts above; the default is injectable for tests.
+  "src/harness/instance-registry.ts",
+  // Shared containment primitive behind the guards above: the named realpath
+  // import is the deliberate interception-proof form — a policed realpath
+  // would make the guard judge the sandbox allowlist (and recurse through
+  // the interceptor) instead of resolving actual symlinks.
+  "src/harness/scope-path.ts",
   "src/i18n/locale-loader.ts",
   // Test-only fake ACP server (never reachable from a command handler): it
   // writes the ephemeral spawn script under an mkdtemp tmpdir and rmSync's
@@ -123,13 +131,28 @@ const BASELINE = [
   // allowlist through the interceptor instead of resolving actual symlinks),
   // same deliberate interception-proof form as worktree-scope.ts above.
   "src/integrations/harness/repo-access/principal-scope.ts",
-  "src/plugins/loader.ts",
+  // Scoped-projects repo-access roots: worktree-root config reads resolve
+  // server-principal worktree paths (configured tree dir / registry), never
+  // a tool-param path — same unreachable-from-command-handler class as
+  // principal-scope above.
+  "src/integrations/harness/repo-access/worktree-roots.ts",
+  // Scoped-projects probe + registry: file I/O targets the server-resolved
+  // instance registry and worktree roots (routes/cron/self-announce/project-
+  // tools callers); the repo-access tier is principal-gated server-side,
+  // never steered by a tool param into arbitrary paths.
+  // Split shards of the scoped-projects probe (moved from project-service
+  // above): project-identity mints/reads the registry id file, project-sync
+  // walks worktree roots; same callers, same gating as the original entry.
+  "src/projects/project-identity.ts",
+  "src/projects/project-sync.ts",
+  // Bounded disk-usage walk behind the scoped probe: stats server-resolved
+  // worktree roots only, called solely from the project shards above.
+  "src/projects/worktree-disk.ts",
   // ACP fs-read bridge: its `open` must observe the REAL filesystem — the
   // bridge serves the agent's reads inside the profile's sandbox root, and
   // `open` sits in the interceptor's WRITE member list, so a policed call
   // would judge a legitimate read against the assistant's write allowlist.
   "src/integrations/harness/runtime.ts",
-  "src/routes/assets.ts",
   "src/routes/characters/export.ts",
   "src/routes/views/character-edit-form.ts",
   "src/routes/views/constants.ts",
@@ -147,6 +170,9 @@ const BASELINE = [
   // here would recurse into the interceptor it is deciding for.
   "src/harness/project-metadata/items.ts",
   "src/harness/project-metadata/load.ts",
+  // Eval-only fixture loader (golden/known-answer JSONL): imported only by
+  // its own test suite, never reachable from a command handler.
+  "src/rag/eval/known-answer.ts",
 ];
 
 /**

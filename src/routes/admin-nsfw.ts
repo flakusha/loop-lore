@@ -12,14 +12,16 @@
  * Requires admin role.
  */
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import { setConfig, } from "../admin/config";
 import type { DB, } from "../db/schema";
 import { getLogger, type Logger, } from "../logger";
 import { getRuntimeNsfwConfig, type NsfwRuntimeConfig, updateRuntimeNsfwConfig, } from "../nsfw/runtime-config";
 import { can, } from "../users/permissions";
+import { ErrorResponse, } from "../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "./http-utils";
+import { requestAuth, } from "./http-utils/handler-context";
 
 /** */
 function log(): Logger {
@@ -28,11 +30,9 @@ function log(): Logger {
 
 /** Config keys (dotted paths matching HOT_APPLY_PATHS) */
 const NSFW_ALLOW_KEY = "nsfw.allowNsfw";
-const NSFW_MIN_AGE_KEY = "nsfw.nsfwMinAge";
 
 interface NsfwAdminConfig {
   allowNsfw: boolean;
-  nsfwMinAge: number;
 }
 
 /**
@@ -44,10 +44,10 @@ interface NsfwAdminConfig {
 export function adminNsfwRoutes({ database, }: { database: Kysely<DB> }, prefix = "/api",) {
   return new Elysia({ name: "admin-nsfw", },)
     // ── Get NSFW config ───────────────────────────────────
-    .get(`${prefix}/admin/nsfw`, (ctx: any,) => {
+    .get(`${prefix}/admin/nsfw`, (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const userRole = ctx.userRole as string | null;
+      const userRole = requestAuth(ctx,).userRole as string | null;
       if (!can(userRole, "admin.settings",)) {
         return jsonError({ message: "Forbidden", status: HttpStatus.Forbidden, },);
       }
@@ -59,7 +59,6 @@ export function adminNsfwRoutes({ database, }: { database: Kysely<DB> }, prefix 
           // Runtime store is the source of truth for enforcement, so the
           // panel always reflects the live (file/DB/admin-updated) values.
           allowNsfw: runtime.allowNsfw,
-          nsfwMinAge: runtime.nsfwMinAge,
         };
 
         return jsonResponse(config,);
@@ -70,21 +69,27 @@ export function adminNsfwRoutes({ database, }: { database: Kysely<DB> }, prefix 
           status: HttpStatus.InternalServerError,
         },);
       }
+    }, {
+      response: {
+        200: t.Object({ allowNsfw: t.Boolean(), },),
+        401: ErrorResponse,
+        403: ErrorResponse,
+        500: ErrorResponse,
+      },
     },)
     // ── Update NSFW config ────────────────────────────────
     .put(
       `${prefix}/admin/nsfw`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
-        const userRole = ctx.userRole as string | null;
+        const userRole = requestAuth(ctx,).userRole as string | null;
         if (!can(userRole, "admin.settings",)) {
           return jsonError({ message: "Forbidden", status: HttpStatus.Forbidden, },);
         }
 
         const body = ctx.body as {
           allowNsfw?: boolean;
-          nsfwMinAge?: number;
         };
 
         try {
@@ -98,20 +103,11 @@ export function adminNsfwRoutes({ database, }: { database: Kysely<DB> }, prefix 
             );
           }
 
-          if (body.nsfwMinAge !== undefined) {
-            const age = Math.max(13, Math.min(25, body.nsfwMinAge,),);
-            const rr = await setConfig(database, NSFW_MIN_AGE_KEY, String(age,), "Minimum age for NSFW content",);
-            requiresRestart = requiresRestart || rr;
-          }
-
           // Persisting is not enough: enforcement (and the GET above) read the
           // runtime store, which hot-apply only mutates when a config snapshot
           // exists. Apply directly so the toggle is live either way.
           const patch: Partial<NsfwRuntimeConfig> = {};
           if (body.allowNsfw !== undefined) { patch.allowNsfw = body.allowNsfw; }
-          if (body.nsfwMinAge !== undefined) {
-            patch.nsfwMinAge = Math.max(13, Math.min(25, body.nsfwMinAge,),);
-          }
 
           if (Object.keys(patch,).length > 0) { updateRuntimeNsfwConfig(patch,); }
 
@@ -125,12 +121,20 @@ export function adminNsfwRoutes({ database, }: { database: Kysely<DB> }, prefix 
           },);
         }
       },
+      {
+        response: {
+          200: t.Object({ ok: t.Boolean(), requires_restart: t.Boolean(), },),
+          401: ErrorResponse,
+          403: ErrorResponse,
+          500: ErrorResponse,
+        },
+      },
     )
     // ── List character NSFW policies ──────────────────────
-    .get(`${prefix}/admin/nsfw/policy`, async (ctx: any,) => {
+    .get(`${prefix}/admin/nsfw/policy`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const userRole = ctx.userRole as string | null;
+      const userRole = requestAuth(ctx,).userRole as string | null;
       if (!can(userRole, "admin.settings",)) {
         return jsonError({ message: "Forbidden", status: HttpStatus.Forbidden, },);
       }
@@ -150,5 +154,12 @@ export function adminNsfwRoutes({ database, }: { database: Kysely<DB> }, prefix 
           status: HttpStatus.InternalServerError,
         },);
       }
+    }, {
+      response: {
+        200: t.Array(t.Object({ id: t.String(), display_name: t.String(), content_rating: t.String(), },),),
+        401: ErrorResponse,
+        403: ErrorResponse,
+        500: ErrorResponse,
+      },
     },);
 }

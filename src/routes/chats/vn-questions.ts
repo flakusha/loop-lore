@@ -15,9 +15,72 @@ import type { Kysely, } from "kysely";
 import { checkChatAccess, } from "../../chat/service";
 import { answerVnQuestion, dismissVnQuestion, listVnQuestions, } from "../../chat/service/vn-questions";
 import type { DB, } from "../../db/schema";
-import { HttpStatus, type HttpStatusCode, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { ErrorResponse, } from "../../validation/schemas";
+import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { serviceErrorToResponse, } from "../messages/helpers";
+import { statusFor, } from "./branch-shared";
 import type { HandlerOpts, } from "./types";
+
+export type VnCtx = {
+  request: Request;
+  params: unknown;
+  query: unknown;
+  body: unknown;
+  userRole?: string | null;
+};
+
+/** Outcome of {@link guardVnChat}: identity + chat id, or the response to return. */
+export type VnGuardResult =
+  | { ok: true; userId: string; chatId: string }
+  | { ok: false; response: Response };
+
+/**
+ * Auth + IDOR guard shared by every VN choice/question handler (hosted
+ * here, imported by vn-choices.ts): resolve the caller, then verify chat
+ * access before any body/query is trusted. Same `requireUserId`
+ * short-circuit and `serviceErrorToResponse` mapping as the inline blocks
+ * this replaces.
+ * @param database
+ * @param ctx
+ * @returns the caller/chat id, or the short-circuit response to return
+ */
+export async function guardVnChat(
+  database: Kysely<DB>,
+  ctx: VnCtx,
+): Promise<VnGuardResult> {
+  const userId = requireUserId(ctx,);
+  if (typeof userId !== "string") { return { ok: false, response: userId, }; }
+
+  const chatId = (ctx.params as { id: string }).id;
+  const userRole = (ctx as { userRole?: string | null }).userRole ?? null;
+  const access = await checkChatAccess(database, chatId, userId, userRole,);
+  if (!access.ok) {
+    return { ok: false, response: serviceErrorToResponse(access.error,), };
+  }
+
+  return { ok: true, userId, chatId, };
+}
+
+/**
+ * Parse and validate the `sceneIndex` list query shared by the VN list
+ * handlers: a non-negative integer, else the same 400 as before.
+ * @param ctx
+ * @returns the parsed index, or the 400 response to return
+ */
+export function parseVnSceneIndex(
+  ctx: VnCtx,
+): { ok: true; sceneIndex: number } | { ok: false; response: Response } {
+  const sceneIndex = Number((ctx.query as { sceneIndex?: unknown }).sceneIndex,);
+
+  if (!Number.isInteger(sceneIndex,) || sceneIndex < 0) {
+    return {
+      ok: false,
+      response: jsonError("sceneIndex must be a non-negative integer", HttpStatus.BadRequest,),
+    };
+  }
+
+  return { ok: true, sceneIndex, };
+}
 
 const tChatIdParams = t.Object({ id: t.String(), },);
 const tAnswerParams = t.Object({ id: t.String(), questionId: t.String(), },);
@@ -25,17 +88,6 @@ const AnswerBodySchema = t.Object({
   optionId: t.Optional(t.String(),),
   freeText: t.Optional(t.String(),),
 },);
-
-/**
- * Map a service error code to its HTTP status (mirrors chats/vn-choices.ts).
- * @param code
- * @returns the HTTP status matching the service error code
- */
-function statusForCode(code: string,): HttpStatusCode {
-  if (code === "not_found") { return HttpStatus.NotFound; }
-  if (code === "forbidden") { return HttpStatus.Forbidden; }
-  return HttpStatus.BadRequest;
-}
 
 /**
  * @param opts
@@ -50,17 +102,47 @@ export function vnQuestionRoutes(opts: HandlerOpts, prefix = "/api",) {
       .get(
         `${prefix}/chats/:id/vn-questions`,
         handleListVnQuestions(database,),
-        { params: tChatIdParams, },
+        {
+          params: tChatIdParams,
+          response: {
+            200: t.Object({ questions: t.Array(t.Unknown(),), },),
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },
       )
       .post(
         `${prefix}/chats/:id/vn-questions/:questionId/answer`,
         handleAnswerVnQuestion(database,),
-        { params: tAnswerParams, body: AnswerBodySchema, },
+        {
+          params: tAnswerParams,
+          body: AnswerBodySchema,
+          response: {
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },
       )
       .post(
         `${prefix}/chats/:id/vn-questions/:questionId/dismiss`,
         handleDismissVnQuestion(database,),
-        { params: tAnswerParams, },
+        {
+          params: tAnswerParams,
+          response: {
+            200: t.Object({ dismissed: t.String(), },),
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },
       )
   );
 }
@@ -69,28 +151,19 @@ export function vnQuestionRoutes(opts: HandlerOpts, prefix = "/api",) {
  * @param database
  */
 function handleListVnQuestions(database: Kysely<DB>,) {
-  return async (ctx: any,) => {
-    const userId = requireUserId(ctx,);
-    if (typeof userId !== "string") { return userId; }
+  return async (ctx: VnCtx,) => {
+    const guard = await guardVnChat(database, ctx,);
+    if (!guard.ok) { return guard.response; }
+    const { chatId, } = guard;
 
-    // IDOR guard: verify user has access to this chat before listing questions.
-    const chatId = ctx.params.id;
-    const userRole = ctx.userRole as string | null;
-    const access = await checkChatAccess(database, chatId, userId, userRole,);
-    if (!access.ok) {
-      return serviceErrorToResponse(access.error,);
-    }
-
-    const sceneIndex = Number(ctx.query.sceneIndex,);
-
-    if (!Number.isInteger(sceneIndex,) || sceneIndex < 0) {
-      return jsonError("sceneIndex must be a non-negative integer", HttpStatus.BadRequest,);
-    }
+    const parsed = parseVnSceneIndex(ctx,);
+    if (!parsed.ok) { return parsed.response; }
+    const { sceneIndex, } = parsed;
 
     const result = await listVnQuestions(database, { chatId, sceneIndex, },);
 
     if ("code" in result) {
-      return jsonError(result.message, statusForCode(result.code,), result.code as never,);
+      return jsonError(result.message, statusFor(result.code,), result.code as never,);
     }
 
     return jsonResponse({ questions: result.questions, },);
@@ -101,19 +174,12 @@ function handleListVnQuestions(database: Kysely<DB>,) {
  * @param database
  */
 function handleAnswerVnQuestion(database: Kysely<DB>,) {
-  return async (ctx: any,) => {
-    const userId = requireUserId(ctx,);
-    if (typeof userId !== "string") { return userId; }
+  return async (ctx: VnCtx,) => {
+    const guard = await guardVnChat(database, ctx,);
+    if (!guard.ok) { return guard.response; }
+    const { userId, chatId, } = guard;
 
-    // IDOR guard: verify user has access to this chat before answering.
-    const chatId = ctx.params.id;
-    const userRole = ctx.userRole as string | null;
-    const access = await checkChatAccess(database, chatId, userId, userRole,);
-    if (!access.ok) {
-      return serviceErrorToResponse(access.error,);
-    }
-
-    const questionId = ctx.params.questionId;
+    const questionId = (ctx.params as { questionId?: string }).questionId;
     const body = ctx.body as { optionId?: unknown; freeText?: unknown };
     const optionId = typeof body.optionId === "string" ? body.optionId : "";
     const freeText = typeof body.freeText === "string" ? body.freeText : undefined;
@@ -125,7 +191,7 @@ function handleAnswerVnQuestion(database: Kysely<DB>,) {
     const result = await answerVnQuestion(database, { chatId, questionId, optionId, freeText, actingUserId: userId, },);
 
     if ("code" in result) {
-      return jsonError(result.message, statusForCode(result.code,), result.code as never,);
+      return jsonError(result.message, statusFor(result.code,), result.code as never,);
     }
 
     return jsonResponse({
@@ -145,20 +211,14 @@ function handleAnswerVnQuestion(database: Kysely<DB>,) {
  * @param database
  */
 function handleDismissVnQuestion(database: Kysely<DB>,) {
-  return async (ctx: any,) => {
-    const userId = requireUserId(ctx,);
-    if (typeof userId !== "string") { return userId; }
+  return async (ctx: VnCtx,) => {
+    // IDOR guard (in guardVnChat): a question from another chat reads as
+    // not_found rather than being dismissable cross-chat.
+    const guard = await guardVnChat(database, ctx,);
+    if (!guard.ok) { return guard.response; }
+    const { chatId, } = guard;
 
-    // IDOR guard, same shape as answer: a question from another chat must read
-    // as not_found rather than being dismissable cross-chat.
-    const chatId = ctx.params.id;
-    const userRole = ctx.userRole as string | null;
-    const access = await checkChatAccess(database, chatId, userId, userRole,);
-    if (!access.ok) {
-      return serviceErrorToResponse(access.error,);
-    }
-
-    const questionId = ctx.params.questionId;
+    const questionId = (ctx.params as { questionId?: string }).questionId;
     if (!questionId) {
       return jsonError("questionId is required", HttpStatus.BadRequest,);
     }

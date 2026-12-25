@@ -1,29 +1,23 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
-import { existsSync, readdirSync, readFileSync, statSync, } from "node:fs";
-import { join, normalize, } from "node:path";
+import { existsSync, readFileSync, statSync, } from "node:fs";
+import { basename, join, normalize, } from "node:path";
 import { HASHED_ASSET_PATTERN, } from "../content/hash-injection";
-import { findCompressedVariant, getContentType, } from "./static-mime";
+import { resolveAssetRoots, } from "./asset-roots";
+import { ASSET_COPY_MANIFEST_NAME, } from "./init-asset-compression";
+import { resolveHashedVariant, } from "./static-hashed-assets";
+import { findCompressedVariant, getContentType, isCompressible, } from "./static-mime";
 
-export const DOCS_PATH = join(import.meta.dir, "..", "..", "docs", ".vitepress", "dist",);
+// Resolved per request, not at module load: the effective bind (which can
+// derive a per-instance slug from the config port) is only stored during
+// boot, after imports. A module-load snapshot would keep serving the
+// checkout's `dist/` while compression writes per-instance assets.
+function publicDir(): string {
+  return resolveAssetRoots().publicDir;
+}
 
-const PUBLIC_DIR = join(import.meta.dir, "..", "..", "dist", "public",);
-
-/**
- * @param dir - directory to enumerate
- * @returns array of file names directly inside `dir` (non-recursive; no path joining).
- */
-function walkDirectorySync(dir: string,): string[] {
-  const files: string[] = [];
-  const entries = readdirSync(dir, { withFileTypes: true, },);
-  for (const entry of entries) {
-    if (entry.isFile()) {
-      files.push(entry.name,);
-    }
-  }
-
-  return files;
+function docsDir(): string {
+  return resolveAssetRoots().docsDir;
 }
 
 /**
@@ -85,9 +79,10 @@ function respondWithFile(
     "Content-Type": getContentType(fullPath,),
   };
 
-  // Only set Vary when a compressed variant may be served (RFC 7231).
+  // Vary is required for every compressible representation, not just this
+  // request's match: a cached identity response must not hide a variant.
+  if (isCompressible(fullPath,)) { headers["Vary"] = "Accept-Encoding"; }
   const variant = findCompressedVariant(fullPath, acceptEncoding,);
-  if (variant) { headers["Vary"] = "Accept-Encoding"; }
   headers["Cache-Control"] = buildCacheControl(fullPath, cacheMaxAge,);
 
   // Determine the actual serving path (compressed variant takes precedence)
@@ -109,12 +104,13 @@ function respondWithFile(
     return new Response(null, { status: 304, headers: { ...headers, "Content-Length": "0", }, },);
   }
 
-  const content = readFileSync(servePath,);
   if (variant) {
     headers["Content-Encoding"] = variant.encoding;
   }
 
-  return new Response(content, { headers, },);
+  // Bun.file streams the body off the event loop and sets Content-Length;
+  // the ETag stat above already established the path exists.
+  return new Response(Bun.file(servePath,), { headers, },);
 }
 
 /**
@@ -138,7 +134,7 @@ export function handleDocsRequest(
   if (!url.pathname.startsWith("/docs/",)) { return null; }
 
   let docPath = url.pathname.slice(5,);
-  const section = docPath.split("/", 1,)[0] || "index";
+  const section = docPath.replace(/^\//, "",).split("/", 1,)[0] || "index";
 
   if (docs.public && docs.public.length > 0 && !docs.public.includes(section,)) {
     return new Response("Documentation not found", { status: 404, },);
@@ -148,7 +144,8 @@ export function handleDocsRequest(
     docPath += "index.html";
   }
 
-  let fullPath = normalize(join(DOCS_PATH, docPath,),);
+  const docsPath = docsDir();
+  let fullPath = normalize(join(docsPath, docPath,),);
 
   if (!existsSync(fullPath,)) {
     const htmlPath = `${fullPath}.html`;
@@ -157,9 +154,15 @@ export function handleDocsRequest(
     }
   }
 
-  // Path traversal guard: must be under DOCS_PATH with trailing separator
-  const docsPathWithSlash = `${DOCS_PATH}/`;
-  if (fullPath !== DOCS_PATH && !fullPath.startsWith(docsPathWithSlash,)) {
+  // Path traversal guard: must be under the docs dir with trailing separator
+  const docsPathWithSlash = `${docsPath}/`;
+  if (fullPath !== docsPath && !fullPath.startsWith(docsPathWithSlash,)) {
+    return new Response("Documentation not found", { status: 404, },);
+  }
+
+  // A directory cannot be served as a file (readFileSync would throw EISDIR);
+  // slash-less directory URLs get the same 404 as a missing document.
+  if (existsSync(fullPath,) && statSync(fullPath,).isDirectory()) {
     return new Response("Documentation not found", { status: 404, },);
   }
 
@@ -187,7 +190,7 @@ export function createNonApiHandler(
     const docsResult = handleDocsRequest(url, request, docs,);
     if (docsResult) { return docsResult; }
 
-    const fullPath = resolvePublicFilePath(PUBLIC_DIR, url.pathname === "/" ? "index.html" : url.pathname,);
+    const fullPath = resolvePublicFilePath(publicDir(), url.pathname === "/" ? "index.html" : url.pathname,);
     if (!fullPath) { return new Response("Not found", { status: 404, },); }
 
     const ext = fullPath.split(".",).pop()?.toLowerCase();
@@ -206,44 +209,6 @@ export function createNonApiHandler(
 }
 
 /**
- * Resolve a bare build-output name (`/alpine-init.js`) to its content-hashed
- * sibling (`/alpine-init-abc12345.js`). `build:frontend` rewrites only static
- * HTML; view templates render from `src/views` and keep the bare names, so
- * this fallback is what keeps rendered pages from 404ing their bundles.
- * @param publicPath - absolute candidate path under the public dir
- * @returns the hashed sibling's absolute path, or `null` when none matches.
- */
-function resolveHashedVariant(publicPath: string,): string | null {
-  const slash = publicPath.lastIndexOf("/",);
-  const dir = slash === -1 ? "." : publicPath.slice(0, slash,);
-  const name = publicPath.slice(slash + 1,);
-  const dot = name.lastIndexOf(".",);
-  if (dot <= 0) { return null; }
-
-  let entries: string[];
-  try {
-    entries = readdirSync(dir,);
-  } catch {
-    return null;
-  }
-
-  const ext = name.slice(dot,);
-  const stem = name.slice(0, dot,);
-  for (const entry of entries) {
-    if (
-      entry !== name &&
-      entry.startsWith(`${stem}-`,) &&
-      entry.endsWith(ext,) &&
-      HASHED_ASSET_PATTERN.test(entry,)
-    ) {
-      return `${dir}/${entry}`;
-    }
-  }
-
-  return null;
-}
-
-/**
  * Resolve a request pathname against a public directory: exact file, then
  * `.html` suffix, then the content-hashed sibling (see `resolveHashedVariant`).
  * @param publicDir - root directory to resolve within
@@ -251,6 +216,9 @@ function resolveHashedVariant(publicPath: string,): string | null {
  * @returns absolute file path, or `null` when nothing resolves.
  */
 export function resolvePublicFilePath(publicDir: string, pathname: string,): string | null {
+  // Never serve the asset-copy bookkeeping manifest written by init-asset-compression.ts;
+  // narrow to the exact name so operator dot-paths like `.well-known/` keep working.
+  if (basename(pathname,) === ASSET_COPY_MANIFEST_NAME) { return null; }
   const publicPath = normalize(join(publicDir, pathname,),);
   const dirWithSlash = `${publicDir}/`;
   if (publicPath !== publicDir && !publicPath.startsWith(dirWithSlash,)) { return null; }
@@ -270,5 +238,3 @@ function isValidHtml(fullPath: string,): boolean {
   const head = readFileSync(fullPath, "utf8",).slice(0, 1024,).trimStart();
   return head.startsWith("<!doctype",) || head.startsWith("<!DOCTYPE",) || head.startsWith("<html",);
 }
-
-export { walkDirectorySync, };
