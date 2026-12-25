@@ -43,7 +43,7 @@ export function blogRagRoutes(opts: HandlerOpts, prefix = "/api",) {
       return jsonResponse({ success: true, sources, count: sources.length, },);
     }, {
       response: {
-        200: BlogRagSourcesListResponse,
+        200: t.Object({ success: t.Boolean(), sources: t.Array(t.Any(),), count: t.Number(), },),
         401: ErrorResponse,
         404: ErrorResponse,
       },

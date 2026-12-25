@@ -95,7 +95,7 @@ export function blogCommentRoutes(opts: HandlerOpts, prefix = "/api",) {
       return jsonResponse({ success: true, comments, count: comments.length, },);
     }, {
       response: {
-        200: BlogCommentListResponse,
+        200: t.Object({ success: t.Boolean(), comments: t.Array(t.Any(),), count: t.Number(), },),
         400: ErrorResponse,
         404: ErrorResponse,
       },

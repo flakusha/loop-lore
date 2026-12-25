@@ -12,7 +12,6 @@ import { can, } from "../../users/permissions";
 import { jsonParseOr, } from "../../utils";
 import {
   ChatSetupTemplateCreateBody,
-  ChatSetupTemplateSchema,
   ChatSetupTemplateUpdateBody,
   ErrorResponse,
 } from "../../validation/schemas";
@@ -61,7 +60,24 @@ export function templatesRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse(payload,);
         },
-        { response: { 200: t.Array(ChatSetupTemplateSchema,), 401: ErrorResponse, }, },
+        {
+          response: {
+            200: t.Array(t.Object({
+              id: t.String(),
+              slug: t.String(),
+              name: t.String(),
+              description: t.Nullable(t.String(),),
+              mode: t.Nullable(t.String(),),
+              turnStrategy: t.Nullable(t.String(),),
+              worldId: t.Nullable(t.String(),),
+              gmConfig: t.Union([t.Record(t.String(), t.Any(),), t.Null(),],),
+              visualNovel: t.Boolean(),
+              features: t.Array(t.String(),),
+              visibility: t.Nullable(t.String(),),
+            },),),
+            401: ErrorResponse,
+          },
+        },
       )
       .post(
         `${prefix}/chat-setup-templates`,
@@ -102,7 +118,18 @@ export function templatesRoutes(opts: HandlerOpts, prefix = "/api",) {
         {
           body: ChatSetupTemplateCreateBody,
           response: {
-            201: ChatSetupTemplateSchema,
+            201: t.Object({
+              id: t.String(),
+              slug: t.String(),
+              name: t.String(),
+              description: t.Nullable(t.String(),),
+              mode: t.Nullable(t.String(),),
+              turn_strategy: t.Nullable(t.String(),),
+              world_id: t.Nullable(t.String(),),
+              gm_config: t.Nullable(t.String(),),
+              features: t.Union([t.Array(t.String(),), t.Null(),],),
+              visibility: t.Nullable(t.String(),),
+            },),
             400: ErrorResponse,
             401: ErrorResponse,
             403: ErrorResponse,
@@ -147,7 +174,18 @@ export function templatesRoutes(opts: HandlerOpts, prefix = "/api",) {
           params: t.Object({ templateId: t.String(), },),
           body: ChatSetupTemplateUpdateBody,
           response: {
-            200: ChatSetupTemplateSchema,
+            200: t.Object({
+              id: t.String(),
+              slug: t.String(),
+              name: t.String(),
+              description: t.Nullable(t.String(),),
+              mode: t.Nullable(t.String(),),
+              turn_strategy: t.Nullable(t.String(),),
+              world_id: t.Nullable(t.String(),),
+              gm_config: t.Nullable(t.String(),),
+              features: t.Union([t.Array(t.String(),), t.Null(),],),
+              visibility: t.Nullable(t.String(),),
+            },),
             400: ErrorResponse,
             401: ErrorResponse,
             403: ErrorResponse,
@@ -178,14 +216,7 @@ export function templatesRoutes(opts: HandlerOpts, prefix = "/api",) {
         },
         {
           params: t.Object({ templateId: t.String(), },),
-          response: {
-            204: t.Void(),
-            400: ErrorResponse,
-            401: ErrorResponse,
-            403: ErrorResponse,
-            404: ErrorResponse,
-            422: ErrorResponse,
-          },
+          response: { 204: t.Void(), 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
         },
       )
   );

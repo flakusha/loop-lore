@@ -17,11 +17,13 @@ import { handleWorldStates, } from "./handlers";
 const worldStateListItem = t.Object({ id: t.String(), },);
 
 const worldStatesListResponse = t.Object({
-  data: t.Array(worldStateListItem,),
-  total: t.Number(),
-  page: t.Number(),
-  pageSize: t.Number(),
-  totalPages: t.Number(),
+  data: t.Array(t.Object({ id: t.String(), },),),
+  pagination: t.Object({
+    total: t.Number(),
+    page: t.Number(),
+    pageSize: t.Number(),
+    totalPages: t.Number(),
+  },),
 },);
 
 /**
@@ -83,7 +85,7 @@ export function storyWorldStateRoutes({ database, }: { database: Kysely<DB> }, p
       params: t.Object({ worldId: Id, },),
       body: WorldStateCreateBody,
       response: {
-        200: t.Object({ id: t.String(), },),
+        201: t.Object({ id: t.String(), },),
         401: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,

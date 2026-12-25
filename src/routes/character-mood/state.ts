@@ -166,7 +166,7 @@ export function stateRoutes(opts: HandlerOpts, prefix = "/api",) {
         params: ActorIdParams,
         body: MoodDeltaBody,
         response: {
-          200: MoodStateResponse,
+          200: t.Number(),
           401: ErrorResponse,
           404: ErrorResponse,
           422: ErrorResponse,

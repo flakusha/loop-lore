@@ -28,7 +28,6 @@ import {
   InviteJoinParams,
   SuccessResponse,
   WorldInviteParams,
-  WorldInviteSchema,
 } from "../validation/schemas";
 import type { HandlerOpts, } from "./http-utils/handler-context";
 import { inviteRoutes, } from "./invite-routes";
@@ -102,7 +101,22 @@ export function worldInvitesRoutes(opts: HandlerOpts, prefix = "/api",) {
       listParams: worldIdParams,
       revokeParams: WorldInviteParams,
       joinParams: InviteJoinParams,
-      createResponse: { 201: WorldInviteSchema, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      createResponse: {
+        201: t.Object({
+          id: t.String(),
+          worldId: t.String(),
+          code: t.String(),
+          createdBy: t.Union([t.String(), t.Null(),],),
+          createdAt: t.String(),
+          expiresAt: t.Union([t.String(), t.Null(),],),
+          maxUses: t.Union([t.Number(), t.Null(),],),
+          uses: t.Number(),
+          status: t.UnionEnum(["active", "revoked", "expired", "exhausted",],),
+        },),
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+      },
       listResponse: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
       revokeResponse: { 204: t.Void(), 401: ErrorResponse, 404: ErrorResponse, },
       joinResponse: {

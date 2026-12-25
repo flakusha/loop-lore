@@ -162,7 +162,7 @@ export function blogPostRoutes(opts: HandlerOpts, prefix = "/api",) {
         return jsonResponse({ success: true, posts, count: posts.length, },);
       },), {
       response: {
-        200: BlogPostListResponse,
+        200: t.Object({ success: t.Boolean(), posts: t.Array(t.Any(),), count: t.Number(), },),
       },
       detail: {
         summary: "List blog posts",

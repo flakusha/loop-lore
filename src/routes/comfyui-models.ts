@@ -6,7 +6,7 @@
  * GET /api/v1/comfyui/models — discover names and resolve the active selection.
  */
 import { isComfyUIModelName, } from "@loop-lore/core/config/schema/providers";
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import { getConfigValue, } from "../admin/config";
 import type { Config, } from "../config/schema";
@@ -21,7 +21,6 @@ import {
 import { jsonParseOr, } from "../utils";
 import {
   ComfyUIModelQuery,
-  ComfyUIModelsResponse,
   ErrorResponse,
 } from "../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "./http-utils";
@@ -86,6 +85,12 @@ export async function resolveStoredComfyUIModelPins(
 
   return pins;
 }
+
+const ComfyUIModelRoleViewSchema = t.Object({
+  candidates: t.Array(t.String(),),
+  selected: t.Union([t.String(), t.Null(),],),
+  source: t.UnionEnum(["user", "admin", "config", "discovery", "none",],),
+},);
 
 /**
  * @param opts - config snapshot + database handle
@@ -156,7 +161,27 @@ export function comfyUIModelRoutes(
     },
     {
       query: ComfyUIModelQuery,
-      response: { 200: ComfyUIModelsResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
+      response: {
+        200: t.Object({
+          provider: t.Union([t.String(), t.Null(),],),
+          noVae: t.Boolean(),
+          clip: t.Array(t.String(),),
+          diffusion: t.Array(t.String(),),
+          vae: t.Array(t.String(),),
+          checkpoint: t.Array(t.String(),),
+          clip_vision: t.Array(t.String(),),
+          loras: t.Array(t.String(),),
+          clipRole: ComfyUIModelRoleViewSchema,
+          diffusionRole: ComfyUIModelRoleViewSchema,
+          vaeRole: ComfyUIModelRoleViewSchema,
+          checkpointRole: ComfyUIModelRoleViewSchema,
+          clipVisionRole: ComfyUIModelRoleViewSchema,
+          lorasRole: ComfyUIModelRoleViewSchema,
+        },),
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
     },
   );
 }

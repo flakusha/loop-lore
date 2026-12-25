@@ -20,20 +20,6 @@ import {
 import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
 
-const OptionalString = t.Optional(t.String(),);
-
-const MoodEventsListResponse = t.Array(t.Object({
-  id: t.String(),
-  actorId: t.String(),
-  worldId: OptionalString,
-  eventType: t.String(),
-  happinessDelta: t.Number(),
-  moodOverride: OptionalString,
-  source: t.String(),
-  sourceId: OptionalString,
-  createdAt: OptionalString,
-},),);
-
 /**
  * Mood events sub-plugin — log and list actor mood events.
  * @param opts
@@ -128,7 +114,17 @@ export function eventsRoutes(opts: HandlerOpts, prefix = "/api",) {
       }, {
         params: ActorIdParams,
         response: {
-          200: MoodEventsListResponse,
+          200: t.Array(t.Object({
+            id: t.String(),
+            actor_id: t.String(),
+            world_id: t.Nullable(t.String(),),
+            event_type: t.String(),
+            happiness_delta: t.Number(),
+            mood_override: t.Nullable(t.String(),),
+            source: t.String(),
+            source_id: t.Nullable(t.String(),),
+            created_at: t.String(),
+          },),),
           400: ErrorResponse,
           401: ErrorResponse,
           404: ErrorResponse,

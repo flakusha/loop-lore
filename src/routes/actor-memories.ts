@@ -7,14 +7,14 @@
  * CRUD for memories stored per actor.
  */
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { resolveSectionBudget, } from "../assistant/prompt/budgets";
 import { recordAuditLog, } from "../memory/audit";
 import { expandMemoryContext, } from "../memory/history-search";
 import { can, } from "../users/permissions";
 import { safeParseInt, } from "../utils/parse-number";
 import { notFound, } from "../validation/middleware";
-import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
+import { ErrorResponse, } from "../validation/schemas";
 import { memoryCarryPlugin, } from "./actor-memories-carry";
 import { createEntityRoutes, } from "./entity-routes";
 import { checkOwnership, entityPaths, } from "./entity-routes/context";
@@ -149,7 +149,17 @@ export function actorMemoriesRoutes(opts: ConfigHandlerOpts, prefix = "/api",): 
       return jsonResponse(expanded,);
     }, {
       response: {
-        200: SuccessResponse,
+        200: t.Object({
+          summary: t.String(),
+          messages: t.Array(t.Object({
+            id: t.String(),
+            chatId: t.String(),
+            role: t.String(),
+            content: t.String(),
+            createdAt: t.String(),
+          },),),
+          truncated: t.Boolean(),
+        },),
         // No 401: the route has no auth guard — an anonymous caller fails
         // checkOwnership (null userId never matches) and gets the 404 below.
         404: ErrorResponse,

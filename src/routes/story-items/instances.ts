@@ -193,7 +193,7 @@ export function storyItemInstanceRoutes({ database, }: { database: Kysely<DB> },
     }, {
       params: t.Object({ worldId: Id, },),
       response: {
-        200: StoryItemInstanceListResponse,
+        200: t.Array(t.Any(),),
         401: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,
@@ -212,7 +212,7 @@ export function storyItemInstanceRoutes({ database, }: { database: Kysely<DB> },
     }, {
       params: t.Object({ worldId: Id, itemId: Id, },),
       response: {
-        200: StoryItemInstanceByItemListResponse,
+        200: t.Array(t.Any(),),
         401: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,
@@ -248,7 +248,12 @@ export function storyItemInstanceRoutes({ database, }: { database: Kysely<DB> },
     }, {
       params: t.Object({ worldId: Id, instanceId: Id, },),
       response: {
-        200: StoryItemResponse,
+        200: t.Object({
+          success: t.Boolean(),
+          fromRemaining: t.Number(),
+          toQuantity: t.Number(),
+          transferred: t.Number(),
+        },),
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,

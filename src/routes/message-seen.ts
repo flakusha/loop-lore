@@ -82,7 +82,12 @@ export function messageSeenRoutes(opts: HandlerOpts, prefix = "/api",) {
           params: t.Object({ id: t.String(), },),
           response: {
             200: t.Array(
-              t.Object({ actorId: t.String(), state: t.String(), seenAt: t.String(), count: t.Number(), },),
+              t.Object({
+                actorId: t.String(),
+                state: t.String(),
+                seenAt: t.Union([t.String(), t.Null(),],),
+                count: t.Number(),
+              },),
             ),
             401: ErrorResponse,
             404: ErrorResponse,

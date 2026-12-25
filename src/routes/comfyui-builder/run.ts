@@ -26,7 +26,6 @@ import {
   ChainRunBody,
   type ChainRunBodyT,
   ErrorResponse,
-  SuccessResponse,
 } from "../../validation/schemas";
 import { HttpStatus, jsonCreated, jsonError, jsonResponse, requireAuth, requireUserId, } from "../http-utils";
 
@@ -75,7 +74,7 @@ export function builderRunRoutes(
     }, {
       body: ChainRunBody,
       response: {
-        201: SuccessResponse,
+        201: t.Object({ jobId: t.String(), },),
         400: ErrorResponse,
         401: ErrorResponse,
         404: ErrorResponse,

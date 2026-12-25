@@ -34,7 +34,7 @@ export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB>
     }, {
       params: t.Object({ worldId: Id, itemId: Id, },),
       response: {
-        200: StoryItemResponse,
+        200: t.Any(),
         401: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,
@@ -54,7 +54,7 @@ export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB>
       params: t.Object({ worldId: Id, itemId: Id, },),
       body: StoryItemDefinitionUpdateBody,
       response: {
-        200: StoryItemResponse,
+        200: t.Any(),
         401: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,
@@ -108,7 +108,15 @@ export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB>
     }, {
       params: t.Object({ worldId: Id, },),
       response: {
-        200: StoryItemDefinitionListResponse,
+        200: t.Object({
+          data: t.Array(t.Any(),),
+          pagination: t.Object({
+            page: t.Number(),
+            pageSize: t.Number(),
+            total: t.Number(),
+            totalPages: t.Number(),
+          },),
+        },),
         400: ErrorResponse,
         401: ErrorResponse,
         404: ErrorResponse,
@@ -139,7 +147,7 @@ export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB>
       params: t.Object({ worldId: Id, },),
       body: StoryItemDefinitionCreateBody,
       response: {
-        200: StoryItemResponse,
+        201: t.Object({ id: t.String(), },),
         401: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,

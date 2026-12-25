@@ -48,9 +48,12 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
         response: {
           200: t.Object({
             data: t.Array(MessageListItemSchema,),
-            total: t.Number(),
-            page: t.Number(),
-            pageSize: t.Number(),
+            pagination: t.Object({
+              total: t.Number(),
+              page: t.Number(),
+              pageSize: t.Number(),
+              totalPages: t.Number(),
+            },),
           },),
           401: ErrorResponse,
           404: ErrorResponse,

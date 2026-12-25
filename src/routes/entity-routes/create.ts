@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
-import { EntityCreateBody, ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { Elysia, t, } from "elysia";
+import { EntityCreateBody, ErrorResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonCreated, jsonError, } from "../http-utils";
 import type { ConfigHandlerOpts, } from "../http-utils/handler-context";
 import { checkOwnership, entityDb, entityPaths, readEntityAuth, readEntityParams, } from "./context";
@@ -74,7 +74,7 @@ export function createRoutes(config: EntityConfig, opts: ConfigHandlerOpts, pref
       {
         body: EntityCreateBody,
         response: {
-          201: SuccessResponse,
+          201: t.Any(),
           400: ErrorResponse,
           401: ErrorResponse,
           404: ErrorResponse,
