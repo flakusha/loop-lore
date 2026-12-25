@@ -3,7 +3,7 @@
 
 # TASK: Table cards chat preference
 
-**Status:** Done (landed d031dad57)
+**Status:** Done
 **Priority:** Medium
 **Effort:** Small
 **Epic:** epic-chat-product-features

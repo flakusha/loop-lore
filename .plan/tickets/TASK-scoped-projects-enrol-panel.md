@@ -3,7 +3,7 @@
 
 # TASK: Scoped projects enrol panel
 
-**Status:** Done (landed 4118c57e4)
+**Status:** Done
 **Priority:** Medium
 **Effort:** Small
 **Epic:** epic-scoped-projects-project-worktree-ecosystem

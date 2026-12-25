@@ -3,7 +3,7 @@
 
 # TASK: TUI projects pane revoke
 
-**Status:** Done (landed 46352e1d8, c9cc43a3d, f624c565d)
+**Status:** Done
 **Priority:** Medium
 **Effort:** Small
 **Epic:** epic-scoped-projects-project-worktree-ecosystem

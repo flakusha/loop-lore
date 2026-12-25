@@ -3,7 +3,7 @@
 
 # TASK: Migrate runtime state root to XDG state-home with per-instance subdirectories
 
-**Status:** Done (landed 274411a8f)
+**Status:** Done
 **Priority:** high
 **Effort:** Large
 **Epic:** epic-multi-instance-reconciliation
