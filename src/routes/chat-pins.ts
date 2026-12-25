@@ -149,9 +149,15 @@ export function chatPinRoutes(opts: HandlerOpts, prefix = "/api",) {
           params: t.Object({ id: t.String(), },),
           body: t.Object({ messageId: t.String(), },),
           response: {
-            200: SuccessResponse,
+            200: t.Object({
+              ok: t.Boolean(),
+              id: t.String(),
+              already: t.Optional(t.Boolean(),),
+            },),
             401: ErrorResponse,
+            403: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Pin a message in a chat",
@@ -205,9 +211,11 @@ export function chatPinRoutes(opts: HandlerOpts, prefix = "/api",) {
         {
           params: t.Object({ id: t.String(), pinId: t.String(), },),
           response: {
-            200: SuccessResponse,
+            200: t.Object({ ok: t.Boolean(), },),
             401: ErrorResponse,
+            403: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Unpin a message from a chat",

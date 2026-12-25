@@ -21,6 +21,7 @@ import {
   revokeUserWorktree,
 } from "../../integrations/harness/repo-access/user-worktree-grants";
 import { can, } from "../../users/permissions";
+import { ErrorResponse, } from "../../validation/schemas";
 import {
   badRequestResponse,
   conflictResponse,
@@ -97,7 +98,14 @@ export function userWorktreeGrantRoutes(opts: AdminRouteOpts, prefix = "/api",) 
       },
       {
         body: GrantBody,
-        response: { 200: GrantEnvelope, },
+        response: {
+          200: GrantEnvelope,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          409: ErrorResponse,
+          422: ErrorResponse,
+        },
         detail: {
           summary: "Grant a user one harness worktree",
           description:
@@ -126,7 +134,14 @@ export function userWorktreeGrantRoutes(opts: AdminRouteOpts, prefix = "/api",) 
       },
       {
         params: GrantParams,
-        response: { 200: GrantEnvelope, },
+        response: {
+          200: GrantEnvelope,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          409: ErrorResponse,
+          422: ErrorResponse,
+        },
         detail: {
           summary: "Revoke a user's active worktree grant",
           description:
@@ -149,7 +164,12 @@ export function userWorktreeGrantRoutes(opts: AdminRouteOpts, prefix = "/api",) 
       },
       {
         params: UserParams,
-        response: { 200: GrantListEnvelope, },
+        response: {
+          200: GrantListEnvelope,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          422: ErrorResponse,
+        },
         detail: {
           summary: "List a user's worktree grants",
           description: "Read-only audit list of all grant rows for one user, including revoked and expired rows.",

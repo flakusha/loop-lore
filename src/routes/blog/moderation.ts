@@ -55,8 +55,11 @@ export function blogModerationRoutes(opts: HandlerOpts, prefix = "/api",) {
       body: BlogPostStatusBody,
       response: {
         200: SuccessResponse,
+        400: ErrorResponse,
         401: ErrorResponse,
+        403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Moderate comment",
@@ -103,8 +106,11 @@ export function blogModerationRoutes(opts: HandlerOpts, prefix = "/api",) {
       body: BlogPostStatusBody,
       response: {
         200: SuccessResponse,
+        400: ErrorResponse,
         401: ErrorResponse,
+        403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Moderate blog post",

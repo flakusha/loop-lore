@@ -3,6 +3,7 @@
 
 import { Elysia, t, } from "elysia";
 import { transferOwnership, } from "../../chat/service";
+import { ErrorResponse, } from "../../validation/schemas";
 import {
   badRequestResponse,
   forbiddenResponse,
@@ -91,6 +92,21 @@ export function ownershipRoutes(opts: HandlerOpts, prefix = "/api",) {
         confirm: t.Boolean(),
         reason: t.Optional(t.String({ maxLength: 500, },),),
       },),
+      response: {
+        200: t.Object({
+          ok: t.Boolean(),
+          chatId: t.String(),
+          previousOwnerId: t.String(),
+          newOwnerId: t.String(),
+          autoInvited: t.Boolean(),
+        },),
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+        500: ErrorResponse,
+      },
     },
   );
 }
