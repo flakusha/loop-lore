@@ -264,6 +264,7 @@ export function listRoutes(opts: HandlerOpts, prefix = "/api",) {
         {
           query: ChatListQuery,
           response: {
+            200: t.Any(),
             422: ErrorResponse,
           },
         },
