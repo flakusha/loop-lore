@@ -65,7 +65,12 @@ export function locationRoutes(opts: HandleOpts, prefix = "/api",) {
       },
       {
         ...routeSpec({
-          response: { 201: t.Object({ id: t.String(), },), 400: ErrorResponse, },
+          response: {
+            201: t.Object({ id: t.String(), },),
+            400: ErrorResponse,
+            403: ErrorResponse,
+            500: ErrorResponse,
+          },
           summary: "Create location",
           description: "Create a new location in a world.",
           tags: ["Worlds",],
@@ -108,7 +113,7 @@ export function locationRoutes(opts: HandleOpts, prefix = "/api",) {
       },
       {
         ...routeSpec({
-          response: { 200: SuccessResponse, 400: ErrorResponse, },
+          response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, },
           summary: "Update location",
           description: "Update a location's properties.",
           tags: ["Worlds",],
@@ -131,7 +136,7 @@ export function locationRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         body: t.Object({ newParentId: t.Union([t.String(), t.Null(),],), },),
         ...routeSpec({
-          response: { 200: SuccessResponse, 400: ErrorResponse, },
+          response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
           summary: "Move location",
           description:
             "Move a location (and its subtree) under a new parent. Rejects self-parents, cycles and cross-world parents with 400.",
@@ -153,7 +158,7 @@ export function locationRoutes(opts: HandleOpts, prefix = "/api",) {
       },
       {
         ...routeSpec({
-          response: { 204: t.Void(), },
+          response: { 204: t.Void(), 403: ErrorResponse, },
           summary: "Delete location",
           description: "Delete a location from a world.",
           tags: ["Worlds",],

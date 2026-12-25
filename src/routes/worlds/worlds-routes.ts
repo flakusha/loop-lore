@@ -94,6 +94,7 @@ export function worldRoutes(opts: HandleOpts, prefix = "/api",) {
           201: t.Object({ id: t.String(), },),
           ...routeAuthError(),
           403: ErrorResponse,
+          422: ErrorResponse,
         },
         ...routeDetail({
           summary: "Create world",
@@ -140,6 +141,7 @@ export function worldRoutes(opts: HandleOpts, prefix = "/api",) {
       routeSpec({
         response: {
           200: t.Any(),
+          403: ErrorResponse,
         },
         summary: "Export world",
         description:
@@ -164,6 +166,9 @@ export function worldRoutes(opts: HandleOpts, prefix = "/api",) {
         ...routeSpec({
           response: {
             200: SuccessResponse,
+            400: ErrorResponse,
+            403: ErrorResponse,
+            422: ErrorResponse,
           },
           summary: "Update world",
           description: "Update a world's properties. Owner or admin only.",
@@ -180,6 +185,7 @@ export function worldRoutes(opts: HandleOpts, prefix = "/api",) {
       routeSpec({
         response: {
           204: t.Void(),
+          403: ErrorResponse,
         },
         summary: "Delete world",
         description: "Delete a world and all its locations. Owner or admin only.",
@@ -195,6 +201,7 @@ export function worldRoutes(opts: HandleOpts, prefix = "/api",) {
       routeSpec({
         response: {
           200: SuccessResponse,
+          403: ErrorResponse,
         },
         summary: "Initialize world states",
         description: "Initialize default state machines for a world's locations and NPCs.",

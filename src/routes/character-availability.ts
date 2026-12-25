@@ -11,7 +11,7 @@ import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { jsonStringifyOr, } from "../utils";
-import { ActorIdParams, AvailabilityBody, SuccessResponse, } from "../validation/schemas";
+import { ActorIdParams, AvailabilityBody, ErrorResponse, } from "../validation/schemas";
 import { type ActorAccessContext, checkActorOwnership, type HandlerOpts, } from "./actor-auth";
 import { HttpStatus, jsonCreated, jsonError, jsonResponse, requireUserId, routeSpec, } from "./http-utils";
 import { requestAuth, } from "./http-utils/handler-context";
@@ -74,7 +74,20 @@ export function characterAvailabilityRoutes(opts: HandlerOpts, prefix = "/api",)
       {
         params: ActorIdParams,
         ...routeSpec({
-          response: { 200: SuccessResponse, },
+          response: {
+            200: t.Object({
+              id: t.String(),
+              actor_id: t.String(),
+              status: t.String(),
+              usage_policy: t.Nullable(t.String(),),
+              activity_restrictions: t.Nullable(t.String(),),
+              content_policy: t.Nullable(t.String(),),
+              nsfw_policy: t.Nullable(t.String(),),
+              created_at: t.String(),
+              updated_at: t.String(),
+            },),
+            422: ErrorResponse,
+          },
           summary: "Get character availability settings",
           description:
             "Returns the availability status, usage policy, activity restrictions, and content policy for the specified actor.",
@@ -139,7 +152,11 @@ export function characterAvailabilityRoutes(opts: HandlerOpts, prefix = "/api",)
         params: ActorIdParams,
         body: AvailabilityBody,
         ...routeSpec({
-          response: { 200: SuccessResponse, 201: t.Object({ id: t.String(), },), },
+          response: {
+            200: t.Object({ id: t.String(), updated: t.Boolean(), },),
+            201: t.Object({ id: t.String(), },),
+            422: ErrorResponse,
+          },
           summary: "Create or update character availability",
           description:
             "Upserts availability settings for an actor including status, usage policy, activity restrictions, content policy, and NSFW policy.",
@@ -165,7 +182,7 @@ export function characterAvailabilityRoutes(opts: HandlerOpts, prefix = "/api",)
       {
         params: ActorIdParams,
         ...routeSpec({
-          response: { 200: SuccessResponse, },
+          response: { 200: t.Object({ ok: t.Boolean(), },), 422: ErrorResponse, },
           summary: "Delete character availability settings",
           description: "Removes all availability settings for the specified actor.",
           tags: ["Characters", "Availability",],
