@@ -100,10 +100,12 @@ export function extractStringLiterals(text,) {
     }
   }
   // straight single/double-quoted literal fallback for prose with apostrophes
-  for (const quotedSimple of [
-    /"((?:\\.|[^"\\])*)"/g,
-    /'((?:\\.|[^'\\])*)'/g,
-  ]) {
+  for (
+    const quotedSimple of [
+      /"((?:\\.|[^"\\])*)"/g,
+      /'((?:\\.|[^'\\])*)'/g,
+    ]
+  ) {
     while ((m = quotedSimple.exec(text,)) !== null) { out.add(m[1],); }
   }
   // backtick literals with no interpolation

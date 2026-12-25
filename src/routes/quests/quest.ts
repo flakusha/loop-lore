@@ -13,11 +13,6 @@ import {
 import { requireAuth, } from "../http-utils";
 import { handleAbandonQuest, handleAcceptQuest, handleQuest, } from "./handlers";
 
-import { requestAuth, } from "../http-utils/handler-context";
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 /**
  * @param root0
  * @param root0.database
