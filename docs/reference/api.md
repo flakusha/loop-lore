@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-461 of 1206 operations have no `summary`/`description` in the spec; those rows render as `—`.
+461 of 1207 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -606,6 +606,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/chats/{id}/vn/generate-questions | — |
 | POST | /api/v1/chats/{id}/vn/generate-story | — |
 | POST | /api/v1/chats/{id}/voice-notes | Upload a chat voice note |
+| POST | /api/v1/chats/{id}/voice-notes/transcribe | Transcribe a voice recording into composer text |
 | PUT | /api/v1/chats/{id}/wardrobe-override | Set chat outfit override |
 | GET | /api/v1/chats/{id}/wardrobe-override/{actorId} | Get chat outfit override |
 | GET | /api/v1/chats/{id}/whitenotes | — |
