@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
-import { withExplicitWorldScope, } from "./shared-service-utils";
+import { guardNotExists, withExplicitWorldScope, withWorldId, type WorldFilterable, } from "./shared-service-utils";
 
 // RESOURCE CONTRACT (parallel-safe): this block owns its OWN in-memory fixture
 // (created in `beforeAll`, destroyed in `afterAll`), so the file passes in any
@@ -62,5 +62,64 @@ describe("withExplicitWorldScope", () => {
 
     expect(row?.world_id,).toBe("world-a",);
     expect(row?.balance,).toBe(0,);
+  });
+});
+
+describe("withWorldId", () => {
+  interface WhereCall {
+    column: string;
+    op: "=" | "is";
+    value: string | null;
+  }
+
+  class StubBuilder implements WorldFilterable<StubBuilder> {
+    readonly calls: WhereCall[] = [];
+
+    where(column: string, op: "=", value: string,): StubBuilder;
+    where(column: string, op: "is", value: null,): StubBuilder;
+    where(column: string, op: "=" | "is", value: string | null,): StubBuilder {
+      this.calls.push({ column, op, value, },);
+      return this;
+    }
+  }
+
+  test("adds an equality world filter for an explicit world", () => {
+    const qb = new StubBuilder();
+    expect(withWorldId(qb, "world-a",),).toBe(qb,);
+    expect(qb.calls,).toEqual([{ column: "world_id", op: "=", value: "world-a", },],);
+  });
+
+  test("empty, null and undefined worlds are world-agnostic pass-through", () => {
+    for (const worldId of ["", undefined, null as unknown as string | undefined,]) {
+      const qb = new StubBuilder();
+      expect(withWorldId(qb, worldId,),).toBe(qb,);
+      expect(qb.calls,).toEqual([],);
+    }
+  });
+
+  test("honors a custom world column", () => {
+    const explicit = new StubBuilder();
+    withWorldId(explicit, "world-b", "scope.world_id",);
+    expect(explicit.calls,).toEqual([{ column: "scope.world_id", op: "=", value: "world-b", },],);
+
+    const global = new StubBuilder();
+    withExplicitWorldScope(global, undefined, "scope.world_id",);
+    expect(global.calls,).toEqual([{ column: "scope.world_id", op: "is", value: null, },],);
+  });
+});
+
+describe("guardNotExists", () => {
+  test("throws when an entity already exists", () => {
+    expect(() => guardNotExists({ id: "1", }, "Mood", "actor-1:world-a",))
+      .toThrow("Mood already exists for actor-1:world-a",);
+
+    expect(() => guardNotExists(1, "Permanent trait", "actor-1",))
+      .toThrow("Permanent trait already exists for actor-1",);
+  });
+
+  test("is a no-op for falsy values", () => {
+    for (const existing of [null, undefined, 0, "", false,]) {
+      expect(() => guardNotExists(existing, "Mood", "actor-1",)).not.toThrow();
+    }
   });
 });
