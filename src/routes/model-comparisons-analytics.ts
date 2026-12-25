@@ -95,7 +95,7 @@ export function modelComparisonsAnalyticsRoutes(
         created_at: now,
       }, 201,);
     }, {
-      response: { 201: SuccessResponse, 401: ErrorResponse, },
+      response: { 201: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, },
       detail: {
         summary: "Submit a model comparison",
         description:

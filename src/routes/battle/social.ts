@@ -11,7 +11,7 @@ import {
   calculateTauntEffect,
   type MoraleState,
 } from "../../battle";
-import { SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { internalError, jsonResponse, } from "../http-utils";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
@@ -47,7 +47,7 @@ export function socialRoutes(_opts: HandlerOpts, prefix = "/api",) {
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: SuccessResponse, 500: ErrorResponse, },
         detail: {
           summary: "Intimidation check",
           description: "Calculate intimidation effect on target morale.",
@@ -77,7 +77,7 @@ export function socialRoutes(_opts: HandlerOpts, prefix = "/api",) {
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: SuccessResponse, 500: ErrorResponse, },
         detail: {
           summary: "Taunt check",
           description: "Calculate taunt effect based on charisma and target personality.",
@@ -107,7 +107,7 @@ export function socialRoutes(_opts: HandlerOpts, prefix = "/api",) {
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: SuccessResponse, 500: ErrorResponse, },
         detail: {
           summary: "Surrender check",
           description: "Calculate chance of target surrendering.",
@@ -137,7 +137,7 @@ export function socialRoutes(_opts: HandlerOpts, prefix = "/api",) {
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: SuccessResponse, 500: ErrorResponse, },
         detail: {
           summary: "Rally allies",
           description: "Calculate morale boost from rallying allies.",
@@ -167,7 +167,7 @@ export function socialRoutes(_opts: HandlerOpts, prefix = "/api",) {
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: SuccessResponse, 500: ErrorResponse, },
         detail: {
           summary: "Inspire allies",
           description: "Calculate morale boost from inspiring allies.",
@@ -197,7 +197,7 @@ export function socialRoutes(_opts: HandlerOpts, prefix = "/api",) {
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: SuccessResponse, 500: ErrorResponse, },
         detail: {
           summary: "Demoralize enemies",
           description: "Calculate morale reduction from demoralizing enemies.",

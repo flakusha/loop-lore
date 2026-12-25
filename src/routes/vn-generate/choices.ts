@@ -111,9 +111,11 @@ export function choicesRoutes(opts: VnGenerateRouteOpts,) {
           body: ChoicesBodySchema,
           params: t.Object({ id: t.String(), },),
           response: {
-            // 200 omitted: `choices` items are LLM-parsed JSON
-            // (parseVnJsonList) whose fields are not provable locally — the
-            // persistence loop itself defaults missing labels.
+            // Untyped on purpose: `choices` items are raw LLM-parsed JSON
+            // (parseVnJsonList returns the sliced JSON value with no runtime
+            // item validation or normalization). Missing fields are only
+            // defaulted inside the persistence loop, not in the response.
+            200: t.Any(),
             400: ErrorResponse,
             401: ErrorResponse,
             403: ErrorResponse,

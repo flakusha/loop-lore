@@ -9,7 +9,7 @@ import {
   type NPCPersonality,
   wouldNPCSurrender,
 } from "../../battle";
-import { SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { internalError, jsonResponse, } from "../http-utils";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
@@ -49,7 +49,7 @@ export function npcRoutes(_opts: HandlerOpts, prefix = "/api",) {
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: SuccessResponse, 500: ErrorResponse, },
         detail: {
           summary: "NPC combat decision",
           description: "Make NPC combat decision based on personality and situation.",
@@ -83,7 +83,7 @@ export function npcRoutes(_opts: HandlerOpts, prefix = "/api",) {
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: SuccessResponse, 500: ErrorResponse, },
         detail: {
           summary: "Create battle memory",
           description: "Record a battle outcome in NPC memory.",
@@ -115,7 +115,7 @@ export function npcRoutes(_opts: HandlerOpts, prefix = "/api",) {
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: SuccessResponse, 500: ErrorResponse, },
         detail: {
           summary: "NPC surrender check",
           description: "Check if NPC would surrender based on personality and situation.",

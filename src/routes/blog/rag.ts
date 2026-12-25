@@ -75,6 +75,7 @@ export function blogRagRoutes(opts: HandlerOpts, prefix = "/api",) {
       response: {
         200: SuccessResponse,
         401: ErrorResponse,
+        403: ErrorResponse,
       },
       detail: {
         summary: "Add RAG source",

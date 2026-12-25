@@ -71,6 +71,7 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
         body: MessageCreateBody,
         response: {
           201: t.Object({ id: t.String(), context: t.Any(), },),
+          400: ErrorResponse,
           401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,

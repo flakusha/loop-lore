@@ -54,6 +54,7 @@ export function downloadRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia {
     }, {
       response: {
         200: SuccessResponse,
+        400: ErrorResponse,
         401: ErrorResponse,
         404: ErrorResponse,
       },

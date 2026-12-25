@@ -9,7 +9,7 @@ import {
   makeSavingThrow,
   type RollModifier,
 } from "../../battle";
-import { SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { internalError, jsonResponse, } from "../http-utils";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
@@ -39,7 +39,7 @@ export function resolutionRoutes(_opts: HandlerOpts, prefix = "/api",) {
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: SuccessResponse, 500: ErrorResponse, },
         detail: {
           summary: "Calculate damage",
           description: "Calculate final damage with modifiers.",
@@ -68,7 +68,7 @@ export function resolutionRoutes(_opts: HandlerOpts, prefix = "/api",) {
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: SuccessResponse, 500: ErrorResponse, },
         detail: {
           summary: "Attack roll",
           description: "Roll attack against target AC.",
@@ -98,7 +98,7 @@ export function resolutionRoutes(_opts: HandlerOpts, prefix = "/api",) {
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: SuccessResponse, 500: ErrorResponse, },
         detail: {
           summary: "Defense roll",
           description: "Roll defense against incoming attack.",
@@ -143,7 +143,7 @@ export function resolutionRoutes(_opts: HandlerOpts, prefix = "/api",) {
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: SuccessResponse, 500: ErrorResponse, },
         detail: {
           summary: "Process combat round",
           description: "Process a full combat round with all combatants.",

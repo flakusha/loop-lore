@@ -8,7 +8,7 @@ import {
   type MoraleState,
   processMoraleBreak,
 } from "../../battle";
-import { SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { internalError, jsonResponse, } from "../http-utils";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
@@ -32,7 +32,7 @@ export function moraleRoutes(_opts: HandlerOpts, prefix = "/api",) {
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: SuccessResponse, 500: ErrorResponse, },
         detail: {
           summary: "Compute morale level",
           description: "Compute morale level from numeric value.",
@@ -56,7 +56,7 @@ export function moraleRoutes(_opts: HandlerOpts, prefix = "/api",) {
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: SuccessResponse, 500: ErrorResponse, },
         detail: {
           summary: "Apply morale modifier",
           description: "Apply a morale modifier to a combatant's morale state.",
@@ -76,7 +76,7 @@ export function moraleRoutes(_opts: HandlerOpts, prefix = "/api",) {
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: SuccessResponse, 500: ErrorResponse, },
         detail: {
           summary: "Process morale break",
           description: "Check if morale has broken and apply effects.",

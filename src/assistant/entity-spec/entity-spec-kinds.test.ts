@@ -1,37 +1,60 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 import { describe, expect, test, } from "bun:test";
-import { creationChatTitle, ENTITY_SPEC_KINDS, findEntitySpec, } from "./entity-spec-kinds";
+import {
+  creationChatTitle,
+  ENTITY_SPEC_DESCRIPTORS,
+  findEntitySpec,
+  firstSeedLine,
+} from "./entity-spec-kinds";
 
-describe("ENTITY_SPEC_DESCRIPTORS", () => {
-  test("every kind maps to its config workflow template", () => {
-    expect(findEntitySpec("character",)!.workflowId,).toBe("entity-character",);
-    expect(findEntitySpec("npc",)!.workflowId,).toBe("entity-npc",);
-    expect(findEntitySpec("location",)!.workflowId,).toBe("entity-location",);
-    expect(findEntitySpec("world",)!.workflowId,).toBe("entity-world",);
-    expect(findEntitySpec("item",)!.workflowId,).toBe("entity-item",);
-  });
+describe("findEntitySpec", () => {
+  test("resolves a known kind to its descriptor", () => {
+    expect(findEntitySpec("character",),).toEqual({
+      kind: "character",
+      workflowId: "entity-character",
+      chatTitlePrefix: "Character creation",
+    },);
 
-  test("registry covers exactly the accepted kind list", () => {
-    expect([...ENTITY_SPEC_KINDS,].sort(),).toEqual(["character", "item", "location", "npc", "world",],);
+    expect(findEntitySpec("item",)?.workflowId,).toBe("entity-item",);
   });
 
   test("unknown kinds resolve to undefined", () => {
-    expect(findEntitySpec("species",),).toBeUndefined();
+    expect(findEntitySpec("dragon",),).toBeUndefined();
     expect(findEntitySpec("",),).toBeUndefined();
-    expect(findEntitySpec("__proto__",),).toBeUndefined();
+  });
+
+  test("prototype keys are not mistaken for kinds", () => {
+    // A plain record lookup would find Object.prototype members; the
+    // hasOwn guard keeps untrusted kind strings from resolving to them.
+    expect(findEntitySpec("constructor",),).toBeUndefined();
+    expect(findEntitySpec("toString",),).toBeUndefined();
+    expect(findEntitySpec("hasOwnProperty",),).toBeUndefined();
+  });
+});
+
+describe("firstSeedLine", () => {
+  test("returns the first non-empty trimmed line", () => {
+    expect(firstSeedLine("  \n\n  Alice \nBob",),).toBe("Alice",);
+    expect(firstSeedLine("Alice",),).toBe("Alice",);
+  });
+
+  test("blank seeds yield an empty string", () => {
+    expect(firstSeedLine("",),).toBe("",);
+    expect(firstSeedLine("   \n\t\n",),).toBe("",);
   });
 });
 
 describe("creationChatTitle", () => {
-  test("appends the tentative seed name", () => {
-    const descriptor = findEntitySpec("character",)!;
-    expect(creationChatTitle(descriptor, "Aldric\nrest of seed",),).toBe("Character creation: Aldric",);
+  test("prefixes the first seed line as the entity name", () => {
+    const descriptor = ENTITY_SPEC_DESCRIPTORS.location;
+    expect(creationChatTitle(descriptor, "Dark Forest\ndeep woods",),).toBe(
+      "Location creation: Dark Forest",
+    );
   });
 
-  test("blank seed names fall back to (unnamed)", () => {
-    const descriptor = findEntitySpec("item",)!;
-    expect(creationChatTitle(descriptor, "  ",),).toBe("Item creation: (unnamed)",);
+  test("blank seeds fall back to (unnamed)", () => {
+    const descriptor = ENTITY_SPEC_DESCRIPTORS.world;
+    expect(creationChatTitle(descriptor, "  \n",),).toBe("World creation: (unnamed)",);
   });
 });

@@ -10,7 +10,7 @@ import {
   getEnvironmentalModifiers,
   type TerrainType,
 } from "../../battle";
-import { SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { internalError, jsonResponse, } from "../http-utils";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
@@ -39,7 +39,7 @@ export function weatherRoutes(_opts: HandlerOpts, prefix = "/api",) {
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: SuccessResponse, 500: ErrorResponse, },
         detail: {
           summary: "Get environmental modifiers",
           description: "Get combat modifiers from weather and terrain.",
@@ -63,7 +63,7 @@ export function weatherRoutes(_opts: HandlerOpts, prefix = "/api",) {
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: SuccessResponse, 500: ErrorResponse, },
         detail: {
           summary: "Calculate visibility",
           description: "Calculate visibility based on weather and time of day.",
@@ -87,7 +87,7 @@ export function weatherRoutes(_opts: HandlerOpts, prefix = "/api",) {
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: SuccessResponse, 500: ErrorResponse, },
         detail: {
           summary: "Generate environmental hazard",
           description: "Generate a random environmental hazard from terrain and weather.",
