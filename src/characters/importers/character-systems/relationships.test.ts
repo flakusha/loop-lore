@@ -121,4 +121,50 @@ describe("importRelationships", () => {
     expect(row.is_bidirectional,).toBe(1,);
     expect(row.relationship_type,).toBe("rival",);
   });
+
+  test("creates a relationship when none exists", async () => {
+    const { actorId, } = await createTestActors(db, "rel-import-create-from",);
+    const { actorId: targetId, } = await createTestActors(db, "rel-import-create-to",);
+    const result = emptyResult();
+
+    await importRelationships(
+      db,
+      actorId,
+      [{
+        targetActorId: targetId,
+        relationshipType: "friend",
+        standing: 5,
+        trust: 6,
+        familiarity: 7,
+        isBidirectional: true,
+      },] as unknown as CharacterSystemsExport["relationships"],
+      result,
+    );
+
+    expect(result.relationshipsImported,).toBe(1,);
+    const row = await db.selectFrom("character_relationships",)
+      .selectAll()
+      .where("actor_id", "=", actorId,)
+      .where("target_actor_id", "=", targetId,)
+      .executeTakeFirstOrThrow();
+
+    expect(row.standing,).toBe(5,);
+    expect(row.is_bidirectional,).toBe(1,);
+  });
+
+  test("records a per-entry error for a self-referential relationship", async () => {
+    const { actorId, } = await createTestActors(db, "rel-import-self",);
+    const result = emptyResult();
+
+    await importRelationships(
+      db,
+      actorId,
+      [{ targetActorId: actorId, relationshipType: "friend", },] as unknown as CharacterSystemsExport["relationships"],
+      result,
+    );
+
+    expect(result.relationshipsImported,).toBe(0,);
+    expect(result.errors,).toHaveLength(1,);
+    expect(result.errors[0],).toContain("Failed to import relationship",);
+  });
 });
