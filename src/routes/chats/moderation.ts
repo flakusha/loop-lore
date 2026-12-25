@@ -23,6 +23,7 @@ import {
   applyMute,
 } from "../../chat/moderation";
 import { checkChatSettingsAccess, } from "../../chat/service";
+import { ErrorResponse, } from "../../validation/schemas";
 import {
   badRequestResponse,
   forbiddenResponse,
@@ -157,6 +158,15 @@ export function moderationRoutes(opts: HandlerOpts, prefix = "/api",) {
           );
         }
       },
-      { body: ChatModerateBody, },
+      {
+        body: ChatModerateBody,
+        response: {
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          422: ErrorResponse,
+          500: ErrorResponse,
+        },
+      },
     );
 }

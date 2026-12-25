@@ -15,6 +15,7 @@ import {
   InsufficientStoryPointsError,
   spendStoryPoints,
 } from "../../services/agency/story-points";
+import { ErrorResponse, } from "../../validation/schemas";
 import {
   forbiddenResponse,
   internalErrorResponse,
@@ -83,6 +84,13 @@ export function agencySpendRoute(
           reason: t.Optional(t.String(),),
           world_id: t.Optional(t.Union([t.String(), t.Null(),],),),
         },),
+        response: {
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          422: ErrorResponse,
+          500: ErrorResponse,
+        },
         detail: {
           summary: "Debit story points from an actor",
           description: "Spend story points — used by the chat composer chip and reroll flows.",

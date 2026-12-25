@@ -12,13 +12,14 @@
  * Requires admin role.
  */
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import { setConfig, } from "../admin/config";
 import type { DB, } from "../db/schema";
 import { getLogger, type Logger, } from "../logger";
 import { getRuntimeNsfwConfig, type NsfwRuntimeConfig, updateRuntimeNsfwConfig, } from "../nsfw/runtime-config";
 import { can, } from "../users/permissions";
+import { ErrorResponse, } from "../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "./http-utils";
 import { requestAuth, } from "./http-utils/handler-context";
 
@@ -68,6 +69,13 @@ export function adminNsfwRoutes({ database, }: { database: Kysely<DB> }, prefix 
           status: HttpStatus.InternalServerError,
         },);
       }
+    }, {
+      response: {
+        200: t.Object({ allowNsfw: t.Boolean(), },),
+        401: ErrorResponse,
+        403: ErrorResponse,
+        500: ErrorResponse,
+      },
     },)
     // ── Update NSFW config ────────────────────────────────
     .put(
@@ -113,6 +121,14 @@ export function adminNsfwRoutes({ database, }: { database: Kysely<DB> }, prefix 
           },);
         }
       },
+      {
+        response: {
+          200: t.Object({ ok: t.Boolean(), requires_restart: t.Boolean(), },),
+          401: ErrorResponse,
+          403: ErrorResponse,
+          500: ErrorResponse,
+        },
+      },
     )
     // ── List character NSFW policies ──────────────────────
     .get(`${prefix}/admin/nsfw/policy`, async (ctx,) => {
@@ -138,5 +154,12 @@ export function adminNsfwRoutes({ database, }: { database: Kysely<DB> }, prefix 
           status: HttpStatus.InternalServerError,
         },);
       }
+    }, {
+      response: {
+        200: t.Array(t.Object({ id: t.String(), display_name: t.String(), content_rating: t.String(), },),),
+        401: ErrorResponse,
+        403: ErrorResponse,
+        500: ErrorResponse,
+      },
     },);
 }
