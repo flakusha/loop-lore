@@ -34,7 +34,9 @@ import {
   DestructiveToolError,
   ToolPolicyError,
   assertToolPolicySatisfied,
+  assertToolWriteAuthority,
   isStrictCodegenActive,
+  toolIsolationFor,
 } from "./tool-policy";
 import { PluginTrustRefusal, } from "./registry-policy";
 import { safeJsonParse, } from "../../../../src/utils";
@@ -312,5 +314,138 @@ describe("write-authority ladder and tool groups", () => {
     expect(assertToolPolicySatisfied({
       name: "read", origin: "community", group: "read",
     },),).toBeUndefined();
+  });
+});
+
+/** Capture the refusal thrown by a direct authority assertion. */
+function refusal(fn: () => void,): PluginTrustRefusal {
+  try {
+    fn();
+  } catch (error) {
+    expect(error,).toBeInstanceOf(PluginTrustRefusal,);
+    return error as PluginTrustRefusal;
+  }
+  throw new Error("expected PluginTrustRefusal");
+}
+
+/** Capture the destructive-contract error thrown by a direct authority assertion. */
+function destructiveError(fn: () => void,): DestructiveToolError {
+  try {
+    fn();
+  } catch (error) {
+    expect(error,).toBeInstanceOf(DestructiveToolError,);
+    return error as DestructiveToolError;
+  }
+  throw new Error("expected DestructiveToolError");
+}
+
+describe("assertToolWriteAuthority", () => {
+  const spec = {
+    changeLog: "removes expired chats",
+    dryRun: async () => ({ confirmed: true, }),
+    undo: async () => {},
+  };
+
+  test("an origin-less tool defaults to read and passes without a destructive spec", () => {
+    expect(assertToolWriteAuthority({ name: "builtin", },),).toBeUndefined();
+    expect(assertToolWriteAuthority({ name: "builtin", group: "migrations", },),).toBeUndefined();
+  });
+
+  test("a community tool cannot claim a capability its origin lacks", () => {
+    const err = refusal(() => assertToolWriteAuthority({
+      name: "migrate", origin: "community", group: "migrations", writeAuthority: "create-update",
+    },),);
+    expect(err.reason,).toBe("capability",);
+    expect(err.pluginName,).toBe("migrate",);
+    expect(err.origin,).toBe("community",);
+    expect(err.capability,).toBe("migrations",);
+    expect(err.message,).toBe('Plugin "migrate" (community) cannot register migrations');
+  });
+
+  test("group maps to capability for the origin gate (agents -> agentRoles)", () => {
+    expect(assertToolWriteAuthority({
+      name: "roles", origin: "community", group: "agents", writeAuthority: "create-update",
+    },),).toBeUndefined();
+    for (const group of ["read", "write", "routes", "ui", "events",] as const) {
+      expect(assertToolWriteAuthority({
+        name: "tool", origin: "community", group, writeAuthority: "read",
+      },),).toBeUndefined();
+    }
+  });
+
+  test("community write-authority refusal precedes the destructive-contract check", () => {
+    const err = refusal(() => assertToolWriteAuthority({
+      name: "wipe", origin: "community", writeAuthority: "delete",
+    },),);
+    expect(err.reason,).toBe("write-authority",);
+    expect(err.pluginName,).toBe("wipe",);
+    expect(err.origin,).toBe("community",);
+    expect(err.capability,).toBe("tools",);
+    expect(err.authority,).toBe("delete",);
+    expect(err.message,).toBe('Plugin "wipe" (community) cannot delete via tools');
+  });
+
+  test("core and local may delete with a full destructive spec; community may create-update", () => {
+    for (const origin of ["core", "local",] as const) {
+      expect(assertToolWriteAuthority({
+        name: "wipe", origin, writeAuthority: "delete", destructive: spec,
+      },),).toBeUndefined();
+    }
+    expect(assertToolWriteAuthority({
+      name: "edit", origin: "community", writeAuthority: "create-update",
+    },),).toBeUndefined();
+  });
+
+  test("delete with a full destructive spec succeeds; create-update needs none", () => {
+    expect(assertToolWriteAuthority({
+      name: "wipe", writeAuthority: "delete", destructive: spec,
+    },),).toBeUndefined();
+    expect(assertToolWriteAuthority({
+      name: "edit", writeAuthority: "create-update",
+    },),).toBeUndefined();
+  });
+
+  test("delete without the full destructive contract raises DestructiveToolError", () => {
+    const cases = [
+      undefined,
+      { ...spec, changeLog: "", },
+      { ...spec, changeLog: 42, },
+      { ...spec, dryRun: undefined, },
+      { ...spec, undo: undefined, },
+    ];
+    for (const destructive of cases) {
+      const err = destructiveError(() => assertToolWriteAuthority({
+        name: "wipe", origin: "core", writeAuthority: "delete", destructive: destructive as never,
+      },),);
+      expect(err.name,).toBe("DestructiveToolError",);
+      expect(err.message,).toBe(
+        'Tool "wipe" destructive contract missing changeLog, dryRun and undo',
+      );
+    }
+  });
+});
+
+describe("toolIsolationFor", () => {
+  test("core tools stay in-process", () => {
+    expect(toolIsolationFor({ origin: "core", },),).toBe("in-process",);
+    expect(toolIsolationFor({ origin: "core", isolateTools: true, },),).toBe("in-process",);
+  });
+
+  test("community tools always run in a worker", () => {
+    expect(toolIsolationFor({ origin: "community", },),).toBe("worker",);
+    expect(toolIsolationFor({ origin: "community", isolateTools: false, },),).toBe("worker",);
+  });
+
+  test("local tools opt into the worker bridge", () => {
+    expect(toolIsolationFor({ origin: "local", },),).toBe("in-process",);
+    expect(toolIsolationFor({ origin: "local", isolateTools: false, },),).toBe("in-process",);
+    expect(toolIsolationFor({ origin: "local", isolateTools: true, },),).toBe("worker",);
+  });
+
+  test("all valid origins hold the tools capability; an unknown origin fails before the refusal gate", () => {
+    // PLUGIN_ORIGIN_CAPABILITIES grants "tools" to core, community and local,
+    // so the documented PluginTrustRefusal branch is unreachable for valid
+    // origins. An out-of-vocabulary origin instead dereferences undefined.
+    expect(() => toolIsolationFor({ origin: "sandbox" as never, },),).toThrow(TypeError,);
   });
 });
