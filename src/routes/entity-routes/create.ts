@@ -75,6 +75,7 @@ export function createRoutes(config: EntityConfig, opts: ConfigHandlerOpts, pref
         body: EntityCreateBody,
         response: {
           201: SuccessResponse,
+          400: ErrorResponse,
           401: ErrorResponse,
           404: ErrorResponse,
           422: ErrorResponse,

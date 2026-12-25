@@ -25,7 +25,7 @@ import {
 import type { DB, } from "../db/schema";
 import { getLogger, type Logger, } from "../logger";
 import { notFound, } from "../validation/middleware";
-import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
+import { ErrorResponse, } from "../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, withUserAuth, } from "./http-utils";
 import { requestAuth, } from "./http-utils/handler-context";
 
@@ -57,7 +57,19 @@ export function keyManagementRoutes({ database, }: { database: Kysely<DB> }, pre
         }
       },), {
       response: {
-        200: SuccessResponse,
+        200: t.Object({
+          keys: t.Array(
+            t.Object({
+              id: t.String(),
+              actorId: t.String(),
+              name: t.String(),
+              keyType: t.String(),
+              status: t.String(),
+              createdAt: t.String(),
+              expiresAt: t.Union([t.String(), t.Null(),],),
+            },),
+          ),
+        },),
         401: ErrorResponse,
         500: ErrorResponse,
       },
