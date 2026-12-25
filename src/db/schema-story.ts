@@ -292,6 +292,7 @@ export interface Items extends AuditColumns {
   properties: Generated<string>;
   value: Generated<number>;
   weight: Generated<number>;
+  approved_at: string | null;
 }
 
 // ── quest_progress ────────────────────────────────────────────

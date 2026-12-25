@@ -3086,6 +3086,7 @@ export const SCHEMA = new SchemaManifest()
     updated_at: col("text", { notNull: true, hasDefault: true, },),
     content_version: col("integer", { notNull: true, hasDefault: true, },),
     record_hash: col("text", { notNull: true, hasDefault: true, },),
+    approved_at: col("text",),
   },)
   .table("location_anomalies", {
     id: col("text", { primaryKey: true, hasDefault: true, },),
