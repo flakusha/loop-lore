@@ -505,7 +505,10 @@ export function ivssAuthoringRoutes(
         status: ScenarioStatus.Draft,
         updatedAt: iso(now,),
       }, HttpStatus.Created,);
-    }, { body: scenarioBody, response: { 201: scenarioSummarySchema, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, }, },)
+    }, {
+      body: scenarioBody,
+      response: { 201: scenarioSummarySchema, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
+    },)
     .get(`${base}/scenarios/:id`, async (ctx,) => {
       const scenario = await ownedFor(ctx, (id, userId,) => ownedScenario(database, id, userId,),);
       if (scenario instanceof Response) { return scenario; }
@@ -550,7 +553,10 @@ export function ivssAuthoringRoutes(
         references: references.map(referenceView,),
         docs: docs.map(docView,),
       },);
-    }, { params: idParam, response: { 200: scenarioDetailSchema, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, }, },)
+    }, {
+      params: idParam,
+      response: { 200: scenarioDetailSchema, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
+    },)
     // ── Scenes ───────────────────────────────────────────────
     .post(`${base}/scenarios/:id/scenes`, async (ctx,) => {
       const scenario = await ownedFor(ctx, (id, userId,) => ownedScenario(database, id, userId,),);
@@ -791,7 +797,13 @@ export function ivssAuthoringRoutes(
     }, {
       params: idParam,
       body: fragmentBody,
-      response: { 201: fragmentSchema, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
+      response: {
+        201: fragmentSchema,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
     },)
     .patch(`${base}/fragments/:id`, async (ctx,) => {
       const fragment = await ownedFor(ctx, (id, userId,) => ownedFragment(database, id, userId,),);
@@ -852,7 +864,13 @@ export function ivssAuthoringRoutes(
     }, {
       params: idParam,
       body: fragmentPatch,
-      response: { 200: fragmentSchema, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
+      response: {
+        200: fragmentSchema,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
     },)
     .delete(`${base}/fragments/:id`, async (ctx,) => {
       const fragment = await ownedFor(ctx, (id, userId,) => ownedFragment(database, id, userId,),);
@@ -901,6 +919,13 @@ export function ivssAuthoringRoutes(
       return jsonResponse(ids.map((id, index,) => ({ id, sortOrder: index, })),);
     }, {
       body: reorderBody,
-      response: { 200: reorderSchema, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, 409: ErrorResponse, 422: ErrorResponse, },
+      response: {
+        200: reorderSchema,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        409: ErrorResponse,
+        422: ErrorResponse,
+      },
     },);
 }

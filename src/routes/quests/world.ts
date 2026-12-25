@@ -20,6 +20,7 @@ const QuestCreatedResponse = t.Object({
   id: t.String(),
   meta: t.Optional(t.Any(),),
 },);
+
 /**
  * @param root0
  * @param root0.database
