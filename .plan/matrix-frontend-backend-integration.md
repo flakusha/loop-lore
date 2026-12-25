@@ -157,3 +157,7 @@ are pointer hubs whose deps are their sub-epics):
 - `matrix-cross-mechanics.md` — RPG cross-mechanics (G1–G47) + the standardized `## Integration Points` template.
 - `matrix-authentication-channels.md` — auth channels; already treats `epic-frontend-notifications.md` as an in-app channel.
 - `matrix-story-coherence.md`, `matrix-emotion-avatar-assets.md` — sibling domain matrices.
+
+## Honkbox slices (2026-12-25)
+
+M11 admin frontend now renders per-model fit rows and catalog UI hooks wired to the capabilities endpoint; M08 matrix refreshed; matting factory threads a DB handle to the stored honkbox provider with config fallback.

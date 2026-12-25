@@ -19,15 +19,18 @@
  * capability is verified lazily on the first matting call (`hasMattingNodes`),
  * so an outdated ComfyUI degrades to a failed job, never to a broken cut-out.
  */
+import type { Kysely, } from "kysely";
 import type { Config, MattingConfig, } from "../../config/schema";
 import { pickSdProvider, } from "../../config/schema";
 import { ImageApiFamily, } from "../../db/enums";
+import type { DB, } from "../../db/schema";
 import {
   getHonkboxCapabilities,
   type HonkboxProbeResult,
   isHonkboxFeatureEnabled,
   peekHonkboxCapabilities,
 } from "../../integrations/honkbox/capabilities";
+import { resolveHonkboxEndpoint as resolveStoredHonkboxEndpoint, } from "../../integrations/honkbox/endpoint";
 import { honkboxChatBaseUrl, } from "../../integrations/honkbox/provider-config";
 import { getChildLogger, } from "../../logger";
 import { ComfyUIClient, } from "../providers/comfyui";
@@ -207,7 +210,21 @@ function pickBackend(
 export function resolveMattingProvider(
   config: Config,
   honkboxProbe?: HonkboxProbeResult,
-): MattingProvider | null {
+): MattingProvider | null;
+export function resolveMattingProvider(
+  config: Config,
+  honkboxProbe: HonkboxProbeResult | undefined,
+  database: Kysely<DB>,
+): Promise<MattingProvider | null>;
+export function resolveMattingProvider(
+  config: Config,
+  honkboxProbe?: HonkboxProbeResult,
+  database?: Kysely<DB>,
+): MattingProvider | null | Promise<MattingProvider | null> {
+  if (database) {
+    return resolveMattingProviderAsync(config, honkboxProbe, database,);
+  }
+
   return resolveMattingProviderSync(config, honkboxProbe,);
 }
 
@@ -224,18 +241,75 @@ export function resolveMattingProvider(
 export async function resolveMattingProviderWithProbe(
   config: Config,
   honkboxProbe?: HonkboxProbeResult,
+  database?: Kysely<DB>,
 ): Promise<MattingProvider | null> {
   const matting = config.generation.matting;
   if (honkboxProbe || !matting || matting.backend !== "auto") {
-    return resolveMattingProvider(config, honkboxProbe,);
+    return resolveMattingProvider(config, honkboxProbe, database as Kysely<DB>,);
   }
 
-  const endpoint = resolveHonkboxEndpoint(config,);
+  const endpoint = database
+    ? await resolveStoredHonkboxEndpoint({ config, database, },).then((resolved,) =>
+      resolved
+        ? { baseUrl: honkboxChatBaseUrl(resolved.baseUrl,), ...(resolved.apiKey ? { apiKey: resolved.apiKey, } : {}), }
+        : undefined
+    ).catch(() => resolveHonkboxEndpoint(config,))
+    : resolveHonkboxEndpoint(config,);
+
   const cached = endpoint ? peekHonkboxCapabilities(endpoint.baseUrl, endpoint.apiKey,) : undefined;
-  if (!endpoint || cached) { return resolveMattingProvider(config, honkboxProbe,); }
+  if (!endpoint || cached) { return resolveMattingProvider(config, honkboxProbe, database as Kysely<DB>,); }
 
   const probed = await getHonkboxCapabilities(endpoint,);
-  return resolveMattingProvider(config, probed,);
+  return resolveMattingProvider(config, probed, database as Kysely<DB>,);
+}
+
+async function resolveMattingProviderAsync(
+  config: Config,
+  honkboxProbe?: HonkboxProbeResult,
+  database?: Kysely<DB>,
+): Promise<MattingProvider | null> {
+  const matting = config.generation.matting;
+  if (!matting || matting.backend === "none") { return null; }
+
+  const endpoint = database
+    ? await resolveStoredHonkboxEndpoint({ config, database, },).then((resolved,) =>
+      resolved
+        ? { baseUrl: honkboxChatBaseUrl(resolved.baseUrl,), ...(resolved.apiKey ? { apiKey: resolved.apiKey, } : {}), }
+        : undefined
+    ).catch(() => resolveHonkboxEndpoint(config,))
+    : resolveHonkboxEndpoint(config,);
+
+  const probe = honkboxProbe ??
+    (endpoint ? peekHonkboxCapabilities(endpoint.baseUrl, endpoint.apiKey,) : undefined);
+
+  if (matting.backend === "honkbox") {
+    return endpoint
+      ? createHonkboxMattingProvider({ ...endpoint, timeoutMs: matting.timeoutMs, },)
+      : null;
+  }
+
+  if (matting.backend !== "auto") {
+    return pickBackend(matting.backend, matting, config,);
+  }
+
+  const candidates: MattingProvider[] = [];
+  const honkbox = endpoint
+    ? createHonkboxMattingProvider({ ...endpoint, timeoutMs: matting.timeoutMs, },)
+    : null;
+
+  const proven = honkbox !== null && honkboxCanServeMatting(probe,);
+
+  if (honkbox && proven) { candidates.push(honkbox,); }
+
+  const local = pickBackend("comfy", matting, config,) ??
+    (matting.model ? pickBackend("rembg", matting, config,) : null) ??
+    pickBackend("http", matting, config,);
+
+  if (local) { candidates.push(local,); }
+
+  if (honkbox && !proven && probe === undefined) { candidates.push(honkbox,); }
+
+  return chainCandidates(candidates,);
 }
 
 function resolveMattingProviderSync(
