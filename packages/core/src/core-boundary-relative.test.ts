@@ -64,6 +64,7 @@ src/config/sections/templates.ts -> ../../../../../src/generation/prompt-templat
 src/config/templates-loader/classifiers-validation.ts -> ../../../../../src/aux-pipeline/template-registry
 src/config/templates-loader/classifiers-validation.ts -> ../../../../../src/aux-pipeline/types
 src/config/templates-loader/classifiers-validation.ts -> ../../../../../src/db/enums-core/users
+src/config/templates-loader/validation-domains.test.ts -> ../../../../../src/characters/validator/constants
 src/config/templates-loader/validation-domains.ts -> ../../../../../src/characters/validator/constants
 src/config/templates-loader/validation.ts -> ../../../../../src/prompts/purposes
 src/crypto/activitypub-keys.ts -> ../../../../src/characters/services/federation-consent
