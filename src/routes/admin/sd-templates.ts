@@ -4,7 +4,7 @@
 import { Elysia, t, } from "elysia";
 import { requirePermission, } from "../../middleware/permissions";
 import { jsonParseOr, jsonStringifyOr, } from "../../utils";
-import { AdminTemplateCreateBody, AdminTemplateUpdateBody, ErrorResponse, } from "../../validation/schemas";
+import { AdminTemplateUpdateBody, ErrorResponse, } from "../../validation/schemas";
 import {
   ErrorCode,
   extractAuth,
@@ -15,6 +15,19 @@ import {
   requireUserId,
 } from "../http-utils";
 import type { AdminRouteOpts, } from "./types";
+
+/**
+ * Create body for the `sd.templates` blob. The id is declared here — the
+ * generic AdminTemplateCreateBody has no id field, so Elysia cleaned the
+ * property off before the handler read it and every create landed under
+ * the `undefined` key.
+ */
+const SdTemplateCreateBody = t.Object({
+  id: t.String({ minLength: 1, maxLength: 255, },),
+  name: t.String({ minLength: 1, maxLength: 255, },),
+  content: t.String({ minLength: 1, maxLength: 20_000, },),
+  description: t.Optional(t.String({ maxLength: 5000, },),),
+},);
 
 // SD image-model prompt templates. Mounted under /api/admin/sd-templates to
 // avoid collision with the prompt-template-profiles module at
@@ -126,7 +139,7 @@ export function sdTemplatesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               return jsonResponse(profile,);
             },
             {
-              body: AdminTemplateCreateBody,
+              body: SdTemplateCreateBody,
               response: {
                 200: t.Any(),
                 400: ErrorResponse,
