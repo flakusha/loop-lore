@@ -22,6 +22,7 @@ import { Elysia, t, } from "elysia";
 import { mintAgentToken, } from "../../agent/api/auth";
 import { AgentTokenScope, } from "../../db/enums";
 import { can, } from "../../users/permissions";
+import { ErrorResponse, } from "../../validation/schemas";
 import { forbiddenResponse, jsonResponse, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { agentTokenAuditKind, auditTokenAction, revokeTokenRow, } from "./token-shared";
@@ -77,14 +78,19 @@ export function agentTokenRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       },
       {
         body: MintBody,
-        response: t.Object({
-          data: t.Object({
-            id: t.String(),
-            scope: t.String(),
-            expiresAt: t.String(),
-            token: t.String(),
+        response: {
+          200: t.Object({
+            data: t.Object({
+              id: t.String(),
+              scope: t.String(),
+              expiresAt: t.String(),
+              token: t.String(),
+            },),
           },),
-        },),
+          401: ErrorResponse,
+          403: ErrorResponse,
+          422: ErrorResponse,
+        },
         detail: {
           summary: "Mint an RSI agent token",
           description:
@@ -104,9 +110,15 @@ export function agentTokenRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       },
       {
         params: TokenParams,
-        response: t.Object({
-          data: t.Object({ id: t.String(), revokedAt: t.String(), },),
-        },),
+        response: {
+          200: t.Object({
+            data: t.Object({ id: t.String(), revokedAt: t.String(), },),
+          },),
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+        },
         detail: {
           summary: "Revoke an RSI agent token",
           description:

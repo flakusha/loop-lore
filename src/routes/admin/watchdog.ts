@@ -14,6 +14,7 @@
 import { Elysia, t, } from "elysia";
 import { can, } from "../../users/permissions";
 import { parseIntOr, } from "../../utils/parse-number";
+import { ErrorResponse, } from "../../validation/schemas";
 import { badRequestResponse, forbiddenResponse, jsonResponse, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
@@ -110,10 +111,16 @@ export function watchdogRoutes(opts: AdminRouteOpts, prefix = "/api",): Elysia {
     },
     {
       query: ListQuery,
-      response: t.Object({
-        state: WatchdogStateValue,
-        events: t.Array(WatchdogEventRow,),
-      },),
+      response: {
+        200: t.Object({
+          state: WatchdogStateValue,
+          events: t.Array(WatchdogEventRow,),
+        },),
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "List recent watchdog events",
         description:

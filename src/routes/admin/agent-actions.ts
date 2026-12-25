@@ -16,6 +16,7 @@ import { Elysia, t, } from "elysia";
 import { hashAgentToken, } from "../../agent/api/auth";
 import { can, } from "../../users/permissions";
 import { parseIntOr, } from "../../utils/parse-number";
+import { ErrorResponse, } from "../../validation/schemas";
 import { forbiddenResponse, jsonResponse, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
@@ -88,7 +89,12 @@ export function agentActionsRoutes(opts: AdminRouteOpts, prefix = "/api",): Elys
     },
     {
       query: ListQuery,
-      response: t.Object({ data: t.Array(AgentActionRow,), },),
+      response: {
+        200: t.Object({ data: t.Array(AgentActionRow,), },),
+        401: ErrorResponse,
+        403: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "List RSI agent API actions",
         description:
