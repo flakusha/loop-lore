@@ -140,6 +140,7 @@ export function pluginMgmtRoutes(
           403: ErrorResponse,
           404: ErrorResponse,
           409: ErrorResponse,
+          422: ErrorResponse,
           500: ErrorResponse,
         },
         detail: {

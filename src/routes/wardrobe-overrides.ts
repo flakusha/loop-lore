@@ -63,6 +63,7 @@ export function outfitOverrideRoutes(opts: HandlerOpts & { outfitChangeGate?: Ou
         200: t.Any(),
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Get chat outfit override",

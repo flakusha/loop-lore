@@ -66,6 +66,7 @@ export function wardrobeRoutes(opts: HandlerOpts, prefix = "/api",) {
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "List wardrobe items",
@@ -146,6 +147,7 @@ export function wardrobeRoutes(opts: HandlerOpts, prefix = "/api",) {
         200: SuccessResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Delete wardrobe item",

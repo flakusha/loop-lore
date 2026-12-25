@@ -15,6 +15,7 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
 import { can, } from "../users/permissions";
+import { ErrorResponse, } from "../validation/schemas";
 import {
   HttpStatus,
   jsonCreated,
@@ -145,7 +146,7 @@ export function inviteRoutes(
         {
           params: cfg.createParams,
           body: cfg.createBody,
-          response: cfg.createResponse,
+          response: { ...cfg.createResponse, 422: ErrorResponse, },
         },
       )
       // ── List ───────────────────────────────────────────────
@@ -162,7 +163,7 @@ export function inviteRoutes(
           const invites = await cfg.list(database, targetId,);
           return jsonResponse({ data: invites, },);
         },
-        { params: cfg.listParams, response: cfg.listResponse, },
+        { params: cfg.listParams, response: { ...cfg.listResponse, 422: ErrorResponse, }, },
       )
       // ── Revoke ─────────────────────────────────────────────
       .delete(
@@ -184,7 +185,7 @@ export function inviteRoutes(
           log().info(`Revoked ${cfg.label} invite`, { [cfg.joinIdKey]: targetId, inviteId, },);
           return jsonNoContent();
         },
-        { params: cfg.revokeParams, response: cfg.revokeResponse, },
+        { params: cfg.revokeParams, response: { ...cfg.revokeResponse, 422: ErrorResponse, }, },
       )
       // ── Join ───────────────────────────────────────────────
       .post(
@@ -225,7 +226,7 @@ export function inviteRoutes(
         },
         {
           params: cfg.joinParams,
-          response: cfg.joinResponse,
+          response: { ...cfg.joinResponse, 422: ErrorResponse, },
         },
       )
   );

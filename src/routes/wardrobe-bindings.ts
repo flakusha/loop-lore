@@ -46,6 +46,7 @@ export function wardrobeBindingRoutes(opts: HandlerOpts, prefix = "/api",) {
         200: t.Array(t.Any(),),
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "List outfit bindings",
@@ -102,6 +103,7 @@ export function wardrobeBindingRoutes(opts: HandlerOpts, prefix = "/api",) {
         200: SuccessResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Unbind inventory instance",
