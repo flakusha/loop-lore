@@ -11,12 +11,13 @@
  * probe is disabled, its route is NOT mounted (not merely hidden), so an
  * unprovisioned surface returns 404 rather than advertising readiness.
  */
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { sql, } from "kysely";
 import type { Db, } from "../db";
 import { getIntegrityState, } from "../integrity/state";
 import { collectStartupChecks, isStartupReady, STARTUP_CHECK_IDS, } from "../server/startup-checks";
 import { toDate, } from "../utils/date";
+import { ErrorResponse, } from "../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, } from "./http-utils";
 import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
 
@@ -110,6 +111,10 @@ export function livenessRoutes(opts: ConfigHandlerOpts,): Elysia {
         timestamp: new Date().toISOString(),
       },);
     }, {
+      response: {
+        200: t.Any(),
+        503: ErrorResponse,
+      },
       detail: {
         summary: "Readiness probe",
         description: "200 when all required startup checks pass; 503 while booting or when one fails. No auth.",

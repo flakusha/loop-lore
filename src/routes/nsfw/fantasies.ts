@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { FantasyService, } from "../../rpg/fantasies/service";
+import { ErrorResponse, } from "../../validation/schemas";
 import { internalError, jsonResponse, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import {
@@ -72,6 +73,14 @@ export function fantasyRoutes(opts: HandlerOpts, prefix = "/api",) {
             return internalError(log(), "Failed to get fantasies", error,);
           }
         },
+        {
+          response: {
+            200: t.Any(),
+            401: ErrorResponse,
+            403: ErrorResponse,
+            500: ErrorResponse,
+          },
+        },
       )
       .post(
         `${prefix}/nsfw/fantasies`,
@@ -96,6 +105,14 @@ export function fantasyRoutes(opts: HandlerOpts, prefix = "/api",) {
             return internalError(log(), "Failed to create fantasy", error,);
           }
         },
+        {
+          response: {
+            200: t.Any(),
+            401: ErrorResponse,
+            403: ErrorResponse,
+            500: ErrorResponse,
+          },
+        },
       )
       .post(
         `${prefix}/nsfw/fantasies/discover`,
@@ -116,6 +133,14 @@ export function fantasyRoutes(opts: HandlerOpts, prefix = "/api",) {
           } catch (error) {
             return internalError(log(), "Failed to discover fantasy", error,);
           }
+        },
+        {
+          response: {
+            200: t.Any(),
+            401: ErrorResponse,
+            403: ErrorResponse,
+            500: ErrorResponse,
+          },
         },
       )
       .post(
@@ -150,6 +175,14 @@ export function fantasyRoutes(opts: HandlerOpts, prefix = "/api",) {
           } catch (error) {
             return internalError(log(), "Failed to record exploration", error,);
           }
+        },
+        {
+          response: {
+            200: t.Any(),
+            401: ErrorResponse,
+            403: ErrorResponse,
+            500: ErrorResponse,
+          },
         },
       )
   );

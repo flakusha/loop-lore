@@ -12,11 +12,12 @@
  * Ownership: `requireUserId` + `service.list(userId)` (owner-scoped query), the
  * same guard `planning.ts` uses for the REST verbs.
  */
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { type BoardCard, type BoardColumn, buildBoard, } from "../planning/board";
 import { createPlanningService, type PlanItemRow, } from "../planning/service";
+import { ErrorResponse, } from "../validation/schemas";
 import { requireUserId, } from "./http-utils";
 import { escapeHtml, htmlResponse, } from "./views/layout";
 
@@ -32,6 +33,11 @@ export function planningBoardRoutes({ database, }: { database: Kysely<DB> }, pre
       const userId = requireUserId(ctx,);
       if (userId instanceof Response) { return userId; }
       return htmlResponse(await renderKanbanBoard(database, userId,),);
+    }, {
+      response: {
+        200: t.Any(),
+        401: ErrorResponse,
+      },
     },);
 }
 

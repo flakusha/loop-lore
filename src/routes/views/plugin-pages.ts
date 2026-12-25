@@ -6,7 +6,7 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { adminViewGuard, } from "../../middleware/admin-gate";
 import { requirePermission, } from "../../middleware/permissions";
-import { SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { requestAuth, } from "../http-utils/handler-context";
 import { ALLOWED_VIEWS, } from "./constants";
 import { serveEguiFrontendPage, } from "./egui";
@@ -170,7 +170,7 @@ export function pagesRoutes(database: Kysely<DB>,) {
 
         return served(result,);
       }, {
-        response: { 200: SuccessResponse, 404: t.String(), },
+        response: { 200: SuccessResponse, 403: ErrorResponse, 404: t.String(), },
       },),)
     // ── View templates (non-admin) ──────────────────────────────
     .get("/views/:name", (ctx,) => {

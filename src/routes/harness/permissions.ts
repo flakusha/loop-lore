@@ -110,7 +110,13 @@ export function harnessPermissionRoutes(prefix = "/api/v1",) {
   const params = { params: t.Object({ id: t.String({},), },), } as const;
   /** Shared approve/deny response contract — one source of truth. */
   const decisionResponse = {
-    response: { 200: HarnessPermissionDecisionResponse, 404: ErrorResponse, 503: ErrorResponse, ...denied, },
+    response: {
+      200: HarnessPermissionDecisionResponse,
+      401: ErrorResponse,
+      404: ErrorResponse,
+      503: ErrorResponse,
+      ...denied,
+    },
   } as const;
 
   return new Elysia({ name: "harness-permissions", },)

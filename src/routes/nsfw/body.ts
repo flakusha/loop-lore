@@ -79,6 +79,7 @@ export function bodyRoutes(opts: HandlerOpts, prefix = "/api",) {
         },
         {
           response: {
+            200: t.Any(),
             401: ErrorResponse,
             403: ErrorResponse,
             500: ErrorResponse,

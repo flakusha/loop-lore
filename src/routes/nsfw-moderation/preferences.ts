@@ -70,7 +70,16 @@ export function preferencesRoutes(opts: HandlerOpts, prefix = "/api",) {
         } catch (error: unknown) {
           return moderationServerError("get NSFW preferences failed", error,);
         }
-      }, { params: userIdParam, response: { 200: SuccessResponse, 500: ErrorResponse, }, },)
+      }, {
+        params: userIdParam,
+        response: {
+          200: SuccessResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          500: ErrorResponse,
+        },
+      },)
       .put(`${prefix}/nsfw/moderation/preferences/:userId`, async (ctx,) => {
         const auth = requireOwnOrAdmin(ctx, ctx.params.userId,);
         if (typeof auth !== "string") { return auth; }
@@ -80,6 +89,16 @@ export function preferencesRoutes(opts: HandlerOpts, prefix = "/api",) {
         } catch (error: unknown) {
           return moderationServerError("update NSFW preferences failed", error,);
         }
-      }, { params: userIdParam, body: updatePrefsBody, response: { 200: SuccessResponse, 500: ErrorResponse, }, },)
+      }, {
+        params: userIdParam,
+        body: updatePrefsBody,
+        response: {
+          200: SuccessResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          500: ErrorResponse,
+        },
+      },)
   );
 }

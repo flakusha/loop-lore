@@ -590,7 +590,21 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
         chunks: result.chunks,
         embeddingIds: result.embeddingIds,
       }, result.status === "ingested" ? HttpStatus.Created : HttpStatus.OK,);
-    }, { parse: "none", },)
+    }, {
+      parse: "none",
+      response: {
+        200: t.Any(),
+        201: t.Any(),
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+        429: ErrorResponse,
+        500: ErrorResponse,
+        502: ErrorResponse,
+      },
+    },)
     .get(`${prefix}/rag/documents/:id`, async (ctx,) => {
       const auth = requireAuth(ctx,);
       if (auth instanceof Response) { return auth; }
@@ -664,6 +678,12 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
           endOffset: chunk.end_offset,
         })),
       },);
+    }, {
+      response: {
+        200: t.Any(),
+        401: ErrorResponse,
+        404: ErrorResponse,
+      },
     },)
     .get(`${prefix}/rag/documents`, async (ctx,) => {
       const auth = requireAuth(ctx,);
@@ -928,7 +948,11 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
       return jsonNoContent();
     }, {
       ...routeSpec({
-        response: { 204: t.Void(), },
+        response: {
+          204: t.Void(),
+          401: ErrorResponse,
+          404: ErrorResponse,
+        },
         summary: "Delete a RAG document",
         description:
           "Scope-gated delete (uploader, world owner or admin; chat participants cannot manage); every deny answers the 404 document envelope.",
@@ -979,6 +1003,9 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
             embeddingIds: t.Array(t.String(),),
           },),
           400: ErrorResponse,
+          401: ErrorResponse,
+          404: ErrorResponse,
+          500: ErrorResponse,
           502: ErrorResponse,
         },
         summary: "Reindex a RAG document",
@@ -1042,5 +1069,13 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
           code: ErrorCode.ServerError,
         },);
       }
+    }, {
+      response: {
+        200: t.Any(),
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        500: ErrorResponse,
+      },
     },);
 }

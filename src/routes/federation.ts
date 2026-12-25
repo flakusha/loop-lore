@@ -17,7 +17,7 @@
  *
  * No secrets, user identifiers, counts, or internal topology are exposed.
  */
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { hasUnhealthyProviders, } from "../admin/provider-health";
 import { computeBuildIdentity, } from "../build/identity";
 import { instanceIdFor, } from "../config/advertised-bind";
@@ -36,6 +36,7 @@ import {
   listOwnInstanceProjectsForGossip,
 } from "../projects/project-service";
 import { selfAnnounceEnabled, } from "../projects/self-announce";
+import { ErrorResponse, } from "../validation/schemas";
 import { type MeshRouteOpts, mountMeshApi, } from "./federation-mesh";
 import { mountPeerWorkApi, } from "./federation-peer-work";
 import { meshIntelEnabled, mountMeshIntelApi, } from "./honeypot-intel";
@@ -83,6 +84,7 @@ export function federationRoutes(opts: FederationRouteOpts,): Elysia {
         headers: { "content-type": "application/xrd+xml; charset=utf-8", },
       },),
     {
+      response: { 200: t.Any(), },
       detail: {
         summary: "WebFinger discovery pointer",
         description: "XRD lrdd template for /.well-known/webfinger. Federation opt-in.",
@@ -109,6 +111,11 @@ export function federationRoutes(opts: FederationRouteOpts,): Elysia {
       },);
     },
     {
+      response: {
+        200: t.Any(),
+        400: ErrorResponse,
+        404: t.Any(),
+      },
       detail: {
         summary: "WebFinger actor discovery",
         description: "JRD for acct: handles and actor URIs of federation-consented characters. Federation opt-in.",
@@ -130,6 +137,7 @@ export function federationRoutes(opts: FederationRouteOpts,): Elysia {
       },);
     },
     {
+      response: { 200: t.Any(), },
       detail: {
         summary: "NodeInfo discovery",
         description: "Links to the NodeInfo 2.1 document. Federation opt-in.",
@@ -155,6 +163,7 @@ export function federationRoutes(opts: FederationRouteOpts,): Elysia {
       },);
     },
     {
+      response: { 200: t.Any(), },
       detail: {
         summary: "NodeInfo 2.1 document",
         description: "Software name/version, protocols, registration state. No user counts.",
@@ -207,6 +216,7 @@ export function federationRoutes(opts: FederationRouteOpts,): Elysia {
       },);
     },
     {
+      response: { 200: t.Any(), },
       detail: {
         summary: "Instance state advertisement",
         description: "Peer-bootstrap payload: identity, version, protocols, uptime, state, buildHash. No secrets.",

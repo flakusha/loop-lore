@@ -18,7 +18,7 @@
  *      chunk and the sender treats the attempt as failed. That is what lets an
  *      abort-before-output answer 499.
  */
-import type { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { isPeerWorkloadClass, isRelayNode, } from "../federation/peer-capabilities";
 import { authorizePeerWork, } from "../federation/peer-work-auth";
 import { type PeerWorkExecutor, } from "../federation/peer-work-execute";
@@ -38,6 +38,7 @@ import {
 import { admitPeerWork, } from "../federation/performance-quota-guard";
 import { type RelayForwarder, type RelayRejection, streamRelayForward, } from "../federation/relay-forwarding";
 import { getChildLogger, } from "../logger";
+import { ErrorResponse, } from "../validation/schemas";
 import { type MeshRouteOpts, } from "./federation-mesh";
 import { API_META, ErrorCode, HttpStatus, type HttpStatusCode, } from "./http-utils";
 
@@ -233,6 +234,16 @@ export function mountPeerWorkApi(app: Elysia, opts: PeerWorkRouteOpts,): void {
       ],
     },);
   }, {
+    response: {
+      200: t.Any(),
+      400: ErrorResponse,
+      403: ErrorResponse,
+      429: ErrorResponse,
+      499: ErrorResponse,
+      500: ErrorResponse,
+      502: ErrorResponse,
+      503: ErrorResponse,
+    },
     detail: {
       summary: "Run a workload class for a trusted federation peer",
       description:

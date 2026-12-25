@@ -11,13 +11,14 @@
  * GET /metrics (Prometheus exposition, admin-only), and the reserved
  * OpenAPI/task stubs (truthful 501).
  */
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { governanceRateLimiter, } from "../../api-governance/rate-limiting/instance";
 import { policyForRoute, } from "../../api-governance/rate-limiting/policies";
 import { metrics, } from "../../api-governance/telemetry/collector";
 import { exportOtlp, } from "../../api-governance/telemetry/otlp";
 import { renderPrometheus, } from "../../api-governance/telemetry/prometheus";
 import { can, } from "../../users/permissions";
+import { ErrorResponse, } from "../../validation/schemas";
 import { ErrorCode, HttpStatus, jsonError, requireAuth, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { governanceStubRoutes, } from "./governance-stubs";
@@ -170,6 +171,12 @@ export function governanceEndpoints(prefix = "/api/v1",) {
             windowSec: Math.round(policy.windowMs / 1000,),
           },);
         },
+        {
+          response: {
+            200: t.Any(),
+            401: ErrorResponse,
+          },
+        },
       )
       .get(
         `${prefix}/metrics`,
@@ -186,6 +193,13 @@ export function governanceEndpoints(prefix = "/api/v1",) {
           return new Response(renderPrometheus(metrics,), {
             headers: { "content-type": "text/plain; version=0.0.4; charset=utf-8", },
           },);
+        },
+        {
+          response: {
+            200: t.Any(),
+            401: ErrorResponse,
+            403: ErrorResponse,
+          },
         },
       )
       .use(governanceStubRoutes(prefix,),)
