@@ -160,6 +160,7 @@ export function pendingMessageRoutes(opts: PendingMessageOpts, prefix = "/api",)
           404: ErrorResponse,
           409: ErrorResponse,
           422: ErrorResponse,
+          503: ErrorResponse,
         },
       },
     )

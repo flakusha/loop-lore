@@ -20,9 +20,21 @@ import {
 } from "../../db/enums-generation";
 import type { DB, } from "../../db/schema";
 import { sqliteUtcToIso, toDate, } from "../../utils/date";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, } from "../../validation/schemas";
 import { extractAuth, HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { requireWorldAccess, } from "../worlds/access";
+
+import {
+  fragmentSchema,
+  nullableNumber,
+  nullableText,
+  okSchema,
+  reorderSchema,
+  scenarioDetailSchema,
+  scenarioSummarySchema,
+  sceneSchema,
+  shotSchema,
+} from "./authoring.schemas";
 
 type ScenarioRow = Selectable<DB["scenarios"]>;
 type SceneRow = Selectable<DB["scenario_scenes"]>;
@@ -40,9 +52,6 @@ interface ReorderRow {
 }
 
 const idParam = t.Object({ id: t.String(), },);
-const nullableText = () => t.Union([t.String(), t.Null(),],);
-const nullableNumber = () => t.Union([t.Number(), t.Null(),],);
-
 const scenarioBody = t.Object({ worldId: t.String(), title: t.String(), },);
 const sceneBody = t.Object({
   locationId: t.Optional(nullableText(),),
@@ -461,9 +470,7 @@ export function ivssAuthoringRoutes(
         .execute();
 
       return jsonResponse(rows.map(scenarioSummary,),);
-    }, {
-      response: { 200: SuccessResponse, 401: ErrorResponse, },
-    },)
+    }, { response: { 200: t.Array(scenarioSummarySchema,), 401: ErrorResponse, }, },)
     .post(`${base}/scenarios`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
@@ -498,10 +505,7 @@ export function ivssAuthoringRoutes(
         status: ScenarioStatus.Draft,
         updatedAt: iso(now,),
       }, HttpStatus.Created,);
-    }, {
-      body: scenarioBody,
-      response: { 201: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
-    },)
+    }, { body: scenarioBody, response: { 201: scenarioSummarySchema, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, }, },)
     .get(`${base}/scenarios/:id`, async (ctx,) => {
       const scenario = await ownedFor(ctx, (id, userId,) => ownedScenario(database, id, userId,),);
       if (scenario instanceof Response) { return scenario; }
@@ -546,10 +550,7 @@ export function ivssAuthoringRoutes(
         references: references.map(referenceView,),
         docs: docs.map(docView,),
       },);
-    }, {
-      params: idParam,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
-    },)
+    }, { params: idParam, response: { 200: scenarioDetailSchema, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, }, },)
     // ── Scenes ───────────────────────────────────────────────
     .post(`${base}/scenarios/:id/scenes`, async (ctx,) => {
       const scenario = await ownedFor(ctx, (id, userId,) => ownedScenario(database, id, userId,),);
@@ -586,13 +587,7 @@ export function ivssAuthoringRoutes(
     }, {
       params: idParam,
       body: sceneBody,
-      response: {
-        201: SuccessResponse,
-        400: ErrorResponse,
-        401: ErrorResponse,
-        404: ErrorResponse,
-        422: ErrorResponse,
-      },
+      response: { 201: sceneSchema, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
     },)
     .patch(`${base}/scenes/:id`, async (ctx,) => {
       const scene = await ownedFor(ctx, (id, userId,) => ownedScene(database, id, userId,),);
@@ -631,13 +626,7 @@ export function ivssAuthoringRoutes(
     }, {
       params: idParam,
       body: scenePatch,
-      response: {
-        200: SuccessResponse,
-        400: ErrorResponse,
-        401: ErrorResponse,
-        404: ErrorResponse,
-        422: ErrorResponse,
-      },
+      response: { 200: sceneSchema, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
     },)
     .delete(`${base}/scenes/:id`, async (ctx,) => {
       const scene = await ownedFor(ctx, (id, userId,) => ownedScene(database, id, userId,),);
@@ -645,10 +634,7 @@ export function ivssAuthoringRoutes(
       await database.deleteFrom("scenario_scenes",).where("id", "=", scene.id,).execute();
       await touchParents(database, scene.scenario_id,);
       return jsonResponse({ ok: true, },);
-    }, {
-      params: idParam,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
-    },)
+    }, { params: idParam, response: { 200: okSchema, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, }, },)
     // ── Shots ────────────────────────────────────────────────
     .post(`${base}/scenes/:id/shots`, async (ctx,) => {
       const scene = await ownedFor(ctx, (id, userId,) => ownedScene(database, id, userId,),);
@@ -689,13 +675,7 @@ export function ivssAuthoringRoutes(
     }, {
       params: idParam,
       body: shotBody,
-      response: {
-        201: SuccessResponse,
-        400: ErrorResponse,
-        401: ErrorResponse,
-        404: ErrorResponse,
-        422: ErrorResponse,
-      },
+      response: { 201: shotSchema, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
     },)
     .patch(`${base}/shots/:id`, async (ctx,) => {
       const shot = await ownedFor(ctx, (id, userId,) => ownedShot(database, id, userId,),);
@@ -732,13 +712,7 @@ export function ivssAuthoringRoutes(
     }, {
       params: idParam,
       body: shotPatch,
-      response: {
-        200: SuccessResponse,
-        400: ErrorResponse,
-        401: ErrorResponse,
-        404: ErrorResponse,
-        422: ErrorResponse,
-      },
+      response: { 200: shotSchema, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
     },)
     .delete(`${base}/shots/:id`, async (ctx,) => {
       const shot = await ownedFor(ctx, (id, userId,) => ownedShot(database, id, userId,),);
@@ -746,10 +720,7 @@ export function ivssAuthoringRoutes(
       await database.deleteFrom("scenario_shots",).where("id", "=", shot.id,).execute();
       await touchParents(database, shot.scenario_id, shot.scene_id,);
       return jsonResponse({ ok: true, },);
-    }, {
-      params: idParam,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
-    },)
+    }, { params: idParam, response: { 200: okSchema, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, }, },)
     // ── Fragments ────────────────────────────────────────────
     .post(`${base}/scenes/:id/fragments`, async (ctx,) => {
       const scene = await ownedFor(ctx, (id, userId,) => ownedScene(database, id, userId,),);
@@ -820,13 +791,7 @@ export function ivssAuthoringRoutes(
     }, {
       params: idParam,
       body: fragmentBody,
-      response: {
-        201: SuccessResponse,
-        400: ErrorResponse,
-        401: ErrorResponse,
-        404: ErrorResponse,
-        422: ErrorResponse,
-      },
+      response: { 201: fragmentSchema, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
     },)
     .patch(`${base}/fragments/:id`, async (ctx,) => {
       const fragment = await ownedFor(ctx, (id, userId,) => ownedFragment(database, id, userId,),);
@@ -887,13 +852,7 @@ export function ivssAuthoringRoutes(
     }, {
       params: idParam,
       body: fragmentPatch,
-      response: {
-        200: SuccessResponse,
-        400: ErrorResponse,
-        401: ErrorResponse,
-        404: ErrorResponse,
-        422: ErrorResponse,
-      },
+      response: { 200: fragmentSchema, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
     },)
     .delete(`${base}/fragments/:id`, async (ctx,) => {
       const fragment = await ownedFor(ctx, (id, userId,) => ownedFragment(database, id, userId,),);
@@ -901,10 +860,7 @@ export function ivssAuthoringRoutes(
       await database.deleteFrom("scenario_fragments",).where("id", "=", fragment.id,).execute();
       await touchParents(database, fragment.scenario_id, fragment.scene_id,);
       return jsonResponse({ ok: true, },);
-    }, {
-      params: idParam,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
-    },)
+    }, { params: idParam, response: { 200: okSchema, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, }, },)
     // ── Reorder ──────────────────────────────────────────────
     .post(`${base}/reorder`, async (ctx,) => {
       const userId = requireUserId(ctx,);
@@ -945,13 +901,6 @@ export function ivssAuthoringRoutes(
       return jsonResponse(ids.map((id, index,) => ({ id, sortOrder: index, })),);
     }, {
       body: reorderBody,
-      response: {
-        200: SuccessResponse,
-        400: ErrorResponse,
-        401: ErrorResponse,
-        404: ErrorResponse,
-        409: ErrorResponse,
-        422: ErrorResponse,
-      },
+      response: { 200: reorderSchema, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, 409: ErrorResponse, 422: ErrorResponse, },
     },);
 }
