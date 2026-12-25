@@ -9,7 +9,6 @@
  * non-trivial orchestration: timing check → in-thread anchor → auto-gen
  * trigger → notification → recordSent.
  */
-import type { Context, } from "elysia";
 import { ProactiveMessagingService, } from "../../chat/proactive";
 import type { ProactiveConfigInput, } from "../../chat/proactive/types";
 import { NotificationType, } from "../../db/enums-core";
@@ -32,9 +31,16 @@ import type { ProactiveRouteOpts, } from "./schemas";
  * @param ctx
  * @returns {Promise<Response>}
  */
+/** Minimal structural context: the narrowed response map on the /send route
+ * makes Elysias inferred context unassignable to the generic Elysia Context. */
+type SendHandlerCtx = {
+  query: { chatId: string; actorId: string };
+  requestId?: unknown;
+};
+
 export async function sendProactiveHandler(
   opts: ProactiveRouteOpts,
-  ctx: Context,
+  ctx: SendHandlerCtx,
 ): Promise<Response> {
   const { database, config, } = opts;
   const { chatId, actorId, } = ctx.query as { chatId: string; actorId: string };

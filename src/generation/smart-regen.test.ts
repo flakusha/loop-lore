@@ -32,7 +32,8 @@ describe("buildStylePrompt", () => {
 
   test("known styles yield their instruction text", () => {
     expect(buildStylePrompt("darker",),).toBe("Rewrite with a darker, more intense tone.",);
-    expect(buildStylePrompt("shorter",),).toBe(VALID_REGEN_STYLES.shorter,);
+    const shorter: string = VALID_REGEN_STYLES.shorter ?? "";
+    expect(buildStylePrompt("shorter",),).toBe(shorter,);
   });
 
   test("unknown styles (unchecked casts) yield null instead of throwing", () => {
@@ -65,7 +66,9 @@ describe("appendStylePrompt", () => {
   });
 
   test("empty prompt becomes a lone system message", () => {
-    expect(appendStylePrompt([], style,),).toEqual([{ role: "system", content: style, },],);
+    const sysMsg: { role: "system"; content: string } = { role: "system", content: style, };
+    const none: Array<{ role: "system"; content: string }> = [];
+    expect(appendStylePrompt(none, style,),).toEqual([sysMsg,],);
   });
 
   test("input array and messages are never mutated", () => {

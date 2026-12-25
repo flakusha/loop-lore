@@ -11,7 +11,7 @@
  *
  * See .plan/tickets/TASK-proactive-messaging.md.
  */
-import { type Context, Elysia, } from "elysia";
+import { Elysia, } from "elysia";
 import { ProactiveMessagingService, } from "../../chat/proactive";
 import type { ProactiveConfigInput, } from "../../chat/proactive/types";
 import { checkChatAccess, } from "../../chat/service";
@@ -168,7 +168,7 @@ export function proactiveMessagingRoutes(opts: ProactiveRouteOpts, prefix = "/ap
       },
     },)
     // ── Send a proactive message (orchestration in send-handler.ts) ──
-    .post(`${R}/send`, async (ctx: Context,) => sendProactiveHandler(opts, ctx,), {
+    .post(`${R}/send`, async (ctx,) => sendProactiveHandler(opts, ctx,), {
       query: chatActorQuery,
       response: {
         401: ErrorResponse,

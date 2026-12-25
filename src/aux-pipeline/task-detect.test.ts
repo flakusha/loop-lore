@@ -3,6 +3,7 @@
 
 import { describe, expect, test, } from "bun:test";
 import { detectAuxTask, } from "./task-detect";
+import type { AuxTaskName, } from "./types";
 
 function sys(content: string,): Array<{ role: string; content: string }> {
   return [
@@ -29,7 +30,7 @@ describe("detectAuxTask", () => {
   });
 
   test("each default prompt marker detects its task", () => {
-    const cases: Array<[string, string,]> = [
+    const cases: Array<[AuxTaskName, string,]> = [
       ["transition", "the transition detector watches the scene",],
       ["intent", "Classify the user message intent now",],
       ["intent", "You are a turn director for a roleplay chat",],
