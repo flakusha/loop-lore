@@ -55,6 +55,12 @@ export interface ImageGenOptions {
   modelPins?: Record<string, ComfyUIModelOverrides>;
   /** Optional ComfyUI init/reference image for the img2img workflow. */
   initImage?: InitImage;
+  /** Optional ControlNet model slug (honkbox-side triple). */
+  controlnetSlug?: string;
+  /** Optional ControlNet control image (base64 PNG). */
+  controlImage?: string;
+  /** Optional ControlNet conditioning strength in (0, 1]. */
+  controlnetStrength?: number;
   /** BYO API key for this request (resolved user key). When set it overrides
    * the server-configured key on transports that send auth (openai, sdapi,
    * sd.cpp, comfyui Bearer seam). */

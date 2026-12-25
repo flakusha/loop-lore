@@ -66,6 +66,13 @@ export interface HonkboxImageRequestBody {
   readonly hires_fix?: HonkboxHiresFixBody;
   /** Grid-sweep axes; cannot be combined with `n` (honkbox rejects both). */
   readonly grid_axes?: readonly { readonly axis: string; readonly values: readonly (string | number)[] }[];
+  /** ControlNet model slug (honkbox-side ControlNet triple). Omitted unless a
+   * control image and a valid strength are also supplied. */
+  readonly controlnet_slug?: string;
+  /** Base64-encoded control PNG (no data-URI prefix). */
+  readonly control_image?: string;
+  /** ControlNet conditioning strength in (0, 1]. */
+  readonly controlnet_strength?: number;
 }
 
 /** The sampler name honkbox accepts: an sd.cpp spelling. A ComfyUI/loop-lore
@@ -192,6 +199,12 @@ export function honkboxImageRequestBody(imageOpts: ImageGenOptions,): HonkboxIma
     ? imageOpts.gridAxes.map((axis,) => ({ axis: axis.axis, values: [...axis.values,] as number[], }))
     : undefined;
 
+  const controlnetSlug = imageOpts.controlnetSlug?.trim();
+  const controlImage = imageOpts.controlImage?.trim();
+  const strength = imageOpts.controlnetStrength;
+  const controlnetOk = !!controlnetSlug && !!controlImage &&
+    typeof strength === "number" && strength > 0 && strength <= 1;
+
   return {
     prompt: imageOpts.prompt,
     ...(gridAxes ? { grid_axes: gridAxes, } : { n: honkboxImageCount(imageOpts.n,), }),
@@ -204,6 +217,13 @@ export function honkboxImageRequestBody(imageOpts: ImageGenOptions,): HonkboxIma
     ...(steps !== undefined ? { steps, } : {}),
     ...(seed !== undefined ? { seed, } : {}),
     ...(hiresFix ? { hires_fix: hiresFix, } : {}),
+    ...(controlnetOk
+      ? {
+        controlnet_slug: controlnetSlug,
+        control_image: controlImage,
+        controlnet_strength: strength,
+      }
+      : {}),
   };
 }
 
