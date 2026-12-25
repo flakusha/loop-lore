@@ -21,6 +21,7 @@ import {
   startIvssFragmentRun,
 } from "../../generation/ivss/run-pipeline";
 import { createComfyUIClient, } from "../../generation/providers/comfyui-client-factory";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import {
   HttpStatus,
   type HttpStatusCode,
@@ -181,5 +182,14 @@ export function ivssRunRoutes(opts: {
         ),
         honkboxOffload: t.Optional(t.Boolean(),),
       },),
+      response: {
+        202: SuccessResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+        500: ErrorResponse,
+        503: ErrorResponse,
+      },
     },);
 }

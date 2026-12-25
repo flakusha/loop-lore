@@ -15,6 +15,7 @@ import { handleUpload, } from "@loop-lore/assets/assets/upload";
 import { Elysia, t, } from "elysia";
 import { checkChatAccess, } from "../chat/service";
 import { getLogger, } from "../logger";
+import { ErrorResponse, } from "../validation/schemas";
 import { HttpStatus, jsonError, requireUserId, } from "./http-utils";
 import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
 
@@ -122,6 +123,15 @@ export function voiceNoteRoutes(opts: ConfigHandlerOpts, prefix = "/api",) {
     {
       params: tChatIdParams,
       parse: "none",
+      response: {
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+        429: ErrorResponse,
+        500: ErrorResponse,
+        507: ErrorResponse,
+      },
       detail: {
         summary: "Upload a chat voice note",
         description:
