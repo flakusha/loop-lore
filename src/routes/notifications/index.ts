@@ -13,7 +13,7 @@ import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { NotificationService, } from "../../notifications/service";
-import { ErrorResponse, Id, NotificationPreferencesBody, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, Id, NotificationPreferencesBody, } from "../../validation/schemas";
 import { jsonResponse, notFoundResponse, withUserAuth, } from "../http-utils";
 import { NotificationStreamer, } from "./stream";
 
@@ -42,7 +42,19 @@ export function notificationsRoutes({ database, }: { database: Kysely<DB> }, pre
         return jsonResponse({ items, },);
       },), {
       response: {
-        200: SuccessResponse,
+        200: t.Object({
+          items: t.Array(t.Object({
+            id: t.String(),
+            userId: t.String(),
+            type: t.String(),
+            title: t.String(),
+            body: t.Nullable(t.String(),),
+            link: t.Nullable(t.String(),),
+            read: t.Union([t.Literal(0,), t.Literal(1,),],),
+            data: t.Nullable(t.String(),),
+            createdAt: t.String(),
+          },),),
+        },),
         401: ErrorResponse,
       },
       detail: {
@@ -57,7 +69,7 @@ export function notificationsRoutes({ database, }: { database: Kysely<DB> }, pre
         return jsonResponse({ count, },);
       },), {
       response: {
-        200: SuccessResponse,
+        200: t.Object({ count: t.Number(), },),
         401: ErrorResponse,
       },
       detail: {
@@ -80,7 +92,7 @@ export function notificationsRoutes({ database, }: { database: Kysely<DB> }, pre
         params: idParams,
         body: markReadBody,
         response: {
-          200: SuccessResponse,
+          200: t.Object({ ok: t.Boolean(), },),
           401: ErrorResponse,
           404: ErrorResponse,
           422: ErrorResponse,
@@ -98,7 +110,7 @@ export function notificationsRoutes({ database, }: { database: Kysely<DB> }, pre
         return jsonResponse({ ok: true, },);
       },), {
       response: {
-        200: SuccessResponse,
+        200: t.Object({ ok: t.Boolean(), },),
         401: ErrorResponse,
       },
       detail: {
@@ -115,7 +127,7 @@ export function notificationsRoutes({ database, }: { database: Kysely<DB> }, pre
       },), {
       params: t.Object({ id: Id, },),
       response: {
-        200: SuccessResponse,
+        200: t.Object({ ok: t.Boolean(), },),
         401: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,
@@ -132,7 +144,7 @@ export function notificationsRoutes({ database, }: { database: Kysely<DB> }, pre
         return jsonResponse(prefs,);
       },), {
       response: {
-        200: SuccessResponse,
+        200: t.Object({ enabled: t.Record(t.String(), t.Boolean(),), mutedWorlds: t.Array(t.String(),), },),
         401: ErrorResponse,
       },
       detail: {
@@ -155,7 +167,7 @@ export function notificationsRoutes({ database, }: { database: Kysely<DB> }, pre
       {
         body: NotificationPreferencesBody,
         response: {
-          200: SuccessResponse,
+          200: t.Object({ enabled: t.Record(t.String(), t.Boolean(),), mutedWorlds: t.Array(t.String(),), },),
           401: ErrorResponse,
           422: ErrorResponse,
         },
@@ -171,7 +183,7 @@ export function notificationsRoutes({ database, }: { database: Kysely<DB> }, pre
         return new NotificationStreamer(database, userId,).open();
       },), {
       response: {
-        200: SuccessResponse,
+        200: t.Any(),
         401: ErrorResponse,
       },
       detail: {

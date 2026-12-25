@@ -34,7 +34,7 @@ import {
 import { registry, } from "../../plugins/registry";
 import { can, } from "../../users/permissions";
 import { forbidden, } from "../../validation/middleware";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
 import { log, } from "./log";
 
@@ -135,7 +135,7 @@ export function pluginMgmtRoutes(
       {
         body: t.Object({ name: t.String({ minLength: 1, },), },),
         response: {
-          200: SuccessResponse,
+          200: t.Object({ ok: t.Boolean(), name: t.String(), origin: t.String(), enabled: t.Boolean(), }),
           400: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
@@ -218,7 +218,7 @@ export function pluginMgmtRoutes(
       },
       {
         response: {
-          200: SuccessResponse,
+          200: t.Object({ ok: t.Boolean(), }),
           400: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,

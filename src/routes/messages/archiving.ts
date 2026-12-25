@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { ARCHIVE_RETENTION_DAYS_DEFAULT, getConfigValue, } from "../../admin/config";
 import { isChatOwner, } from "../../chat/service";
 import { getLogger, } from "../../logger";
 import { can, } from "../../users/permissions";
 import { notFound, } from "../../validation/middleware";
-import { ChatIdParams, ErrorResponse, MessageIdParams, SuccessResponse, } from "../../validation/schemas";
+import { ChatIdParams, ErrorResponse, MessageIdParams, } from "../../validation/schemas";
 import { jsonResponse, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { structuralReferences, } from "./message-fk-survey";
@@ -102,7 +102,7 @@ export function archivingRoutes(opts: HandlerOpts, prefix = "/api",) {
       },
       {
         params: MessageIdParams,
-        response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
+        response: { 200: t.Object({ ok: t.Boolean(), },), 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
       },
     )
     .post(
@@ -122,7 +122,7 @@ export function archivingRoutes(opts: HandlerOpts, prefix = "/api",) {
       },
       {
         params: MessageIdParams,
-        response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
+        response: { 200: t.Object({ ok: t.Boolean(), },), 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
       },
     )
     .post(
@@ -227,7 +227,12 @@ export function archivingRoutes(opts: HandlerOpts, prefix = "/api",) {
       },
       {
         params: ChatIdParams,
-        response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
+        response: {
+          200: t.Object({ ok: t.Boolean(), purged: t.Number(), },),
+          401: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+        },
       },
     );
 }

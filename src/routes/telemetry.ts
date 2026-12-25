@@ -40,7 +40,6 @@ import {
 import { can, } from "../users/permissions";
 import {
   ErrorResponse,
-  SuccessResponse,
   TelemetryAnalyticsErrorsRow,
   TelemetryEventBody,
 } from "../validation/schemas";
@@ -153,7 +152,7 @@ export function telemetryRoutes(
     }, {
       body: TelemetryEventBody,
       response: {
-        200: SuccessResponse,
+        200: t.Object({ ok: t.Boolean(), dropped: t.Optional(t.String(),), },),
         400: ErrorResponse,
         401: ErrorResponse,
         422: ErrorResponse,
@@ -185,7 +184,11 @@ export function telemetryRoutes(
         distinct_users: row?.distinct_users ?? 0,
       },);
     }, {
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: t.Object({ total: t.Number(), distinct_sessions: t.Number(), distinct_users: t.Number(), },),
+        401: ErrorResponse,
+        404: ErrorResponse,
+      },
       detail: {
         summary: "Get summary analytics",
         description: "Get total telemetry events count (server-only). Admin only.",
@@ -207,7 +210,11 @@ export function telemetryRoutes(
 
       return jsonResponse(rows,);
     }, {
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: t.Array(t.Object({ event_type: t.String(), count: t.Number(), },),),
+        401: ErrorResponse,
+        404: ErrorResponse,
+      },
       detail: {
         summary: "Get model analytics",
         description: "Get generation event counts by type (started, completed, failed). Admin only.",
@@ -262,7 +269,12 @@ export function telemetryRoutes(
 
       return jsonResponse(rows,);
     }, {
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: t.Array(t.Object({ date: t.String(), count: t.Number(), active_users: t.Number(), },),),
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+      },
       detail: {
         summary: "Get daily analytics",
         description: "Get telemetry event counts grouped by day. Admin only.",
@@ -273,7 +285,7 @@ export function telemetryRoutes(
       // BUG-telemetry-purge-unbounded-days — handler lives in ./telemetry-purge
       purgeTelemetryEvents(database, ctx,), {
       response: {
-        200: SuccessResponse,
+        200: t.Object({ ok: t.Boolean(), purged: t.Boolean(), count: t.Number(), },),
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,

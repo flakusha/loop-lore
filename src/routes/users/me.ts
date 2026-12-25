@@ -18,7 +18,6 @@ import { notFound, } from "../../validation/middleware";
 import {
   ErrorResponse,
   settingsBodyRejection,
-  SuccessResponse,
   UserProfileUpdateBody,
 } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
@@ -94,7 +93,7 @@ export function meRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
         {
           body: UserProfileUpdateBody,
           response: {
-            200: SuccessResponse,
+            200: t.Object({ ok: t.Boolean(), },),
             400: ErrorResponse,
             401: ErrorResponse,
             422: ErrorResponse,
@@ -158,7 +157,7 @@ export function meRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
         },
         {
           response: {
-            200: SuccessResponse,
+            200: t.Object({ ok: t.Boolean(), },),
             400: ErrorResponse,
             401: ErrorResponse,
             404: ErrorResponse,
@@ -258,7 +257,7 @@ export function meRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
         },
         {
           response: {
-            200: SuccessResponse,
+            200: t.Object({ ok: t.Boolean(), },),
             401: ErrorResponse,
           },
           detail: {

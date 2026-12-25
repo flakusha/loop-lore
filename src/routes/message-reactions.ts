@@ -13,7 +13,7 @@ import { checkChatAccess, } from "../chat/service";
 import type { DB, } from "../db/schema";
 import { uid, } from "../utils";
 import { notFound, } from "../validation/middleware";
-import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
+import { ErrorResponse, } from "../validation/schemas";
 import { badRequestResponse, extractAuth, jsonResponse, requireUserId, } from "./http-utils";
 import type { HandlerOpts, } from "./http-utils/handler-context";
 
@@ -203,7 +203,7 @@ export function messageReactionsRoutes(opts: HandlerOpts, prefix = "/api",) {
           params: t.Object({ id: t.String(), },),
           body: t.Object({ emoji: t.String(), },),
           response: {
-            200: SuccessResponse,
+            200: t.Object({ toggled: t.Boolean(), emoji: t.String(), },),
             400: ErrorResponse,
             401: ErrorResponse,
             404: ErrorResponse,
@@ -240,7 +240,7 @@ export function messageReactionsRoutes(opts: HandlerOpts, prefix = "/api",) {
         {
           params: t.Object({ id: t.String(), },),
           response: {
-            200: SuccessResponse,
+            200: t.Object({ ok: t.Boolean(), },),
             401: ErrorResponse,
             404: ErrorResponse,
             422: ErrorResponse,

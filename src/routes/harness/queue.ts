@@ -173,8 +173,10 @@ export function harnessQueueRoutes(prefix = "/api/v1",) {
           response: {
             200: HarnessQueueEnqueueResponse,
             400: ErrorResponse,
+            401: ErrorResponse,
             409: ErrorResponse,
             422: ErrorResponse,
+            500: ErrorResponse,
             503: ErrorResponse,
             ...denied,
           },

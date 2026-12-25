@@ -24,7 +24,7 @@ import { registry, } from "../../plugins/registry";
 import type { LoadedPlugin, } from "../../plugins/types";
 import { can, } from "../../users/permissions";
 import { forbidden, } from "../../validation/middleware";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
 import { pluginConfigRoutes, } from "./config";
 import { log, } from "./log";
@@ -181,7 +181,7 @@ export function pluginRoutes(
       },
       {
         response: {
-          200: SuccessResponse,
+          200: t.Object({ ok: t.Boolean(), }),
           400: ErrorResponse,
           401: ErrorResponse,
           403: ErrorResponse,
@@ -223,7 +223,7 @@ export function pluginRoutes(
       },
       {
         response: {
-          200: SuccessResponse,
+          200: t.Object({ ok: t.Boolean(), }),
           400: ErrorResponse,
           401: ErrorResponse,
           403: ErrorResponse,

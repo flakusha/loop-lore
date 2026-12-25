@@ -10,7 +10,7 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { getLocaleInfo, getSupportedLocales, isUiLocaleSelection, } from "../i18n/locale-registry";
 import { jsonParseOr, jsonStringifyOr, } from "../utils";
-import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
+import { ErrorResponse, } from "../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "./http-utils";
 import { requestAuth, } from "./http-utils/handler-context";
 
@@ -51,7 +51,16 @@ export function i18nRoutes({ database, }: I18nRoutesOpts, prefix = "/api",) {
       },);
     }, {
       response: {
-        200: SuccessResponse,
+        200: t.Object({
+          locales: t.Array(t.Object({
+            id: t.String(),
+            name: t.String(),
+            nativeName: t.String(),
+            direction: t.String(),
+          },),),
+          default: t.String(),
+          supportsAuto: t.Boolean(),
+        },),
       },
       detail: {
         summary: "List supported locales",
@@ -103,7 +112,7 @@ export function i18nRoutes({ database, }: I18nRoutesOpts, prefix = "/api",) {
       {
         body: t.Object({ locale: t.String(), },),
         response: {
-          200: SuccessResponse,
+          200: t.Object({ locale: t.String(), },),
           401: ErrorResponse,
           422: ErrorResponse,
         },

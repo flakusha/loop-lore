@@ -25,7 +25,6 @@ import type { EmbedFn, IngestResult, RagScope, } from "../rag/ingest/types";
 import { safeJsonParse, } from "../utils";
 import {
   ErrorResponse,
-  RagConfigResponse,
   RagDocumentListQuery,
   RagDocumentListResponse,
   RagHistoryResponse,
@@ -41,9 +40,9 @@ import {
   requireUserId,
 } from "./http-utils";
 import { type HandlerOpts, } from "./http-utils/handler-context";
+import { ragConfigRoutes, } from "./rag-config";
 import { ragDocumentManageRoutes, } from "./rag-document-manage";
 import {
-  DEFAULT_ROUTE_TOP_K,
   MAX_ROUTE_TOP_K,
   QUERY_LIMIT_MAX_REQUESTS,
   QUERY_LIMIT_WINDOW_MS,
@@ -618,23 +617,7 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
       },
     },)
     .use(ragQueryRoutes({ database, limiter, service, }, prefix,),)
-    .get(`${prefix}/rag/config`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (userId instanceof Response) { return userId; }
-
-      return jsonResponse({
-        topK: { default: DEFAULT_ROUTE_TOP_K, max: MAX_ROUTE_TOP_K, },
-        queryRateLimit: { windowMs: QUERY_LIMIT_WINDOW_MS, maxRequests: QUERY_LIMIT_MAX_REQUESTS, },
-      },);
-    }, {
-      response: { 200: RagConfigResponse, 401: ErrorResponse, },
-      detail: {
-        summary: "Get RAG query configuration",
-        description:
-          "Surface metadata for the RAG query endpoints (defaults and rate-limit budget). No secrets, no per-user state.",
-        tags: ["RAG",],
-      },
-    },)
+    .use(ragConfigRoutes(prefix,),)
     .get(`${prefix}/rag/history`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (userId instanceof Response) { return userId; }
