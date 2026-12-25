@@ -43,6 +43,7 @@ export async function applyItemTransfer(
     .selectFrom("items",)
     .select(["id", "name",],)
     .where("world_id", "=", worldId,)
+    .where("approved_at", "is not", null,)
     .where(sql<boolean>`lower(name) = lower(${itemName})`,)
     .executeTakeFirst();
 
@@ -52,6 +53,7 @@ export async function applyItemTransfer(
       .selectFrom("items",)
       .select(["id", "name",],)
       .where("world_id", "=", worldId,)
+      .where("approved_at", "is not", null,)
       .where(sql<boolean>`name like ${`%${escapeLike(itemName,)}%`} escape '\\'`,)
       .limit(2,)
       .execute();

@@ -158,7 +158,7 @@ describe("loadKnownEntities / isKnownEntity", () => {
     const id = await insertWorlds(db, ownerId, name,);
     await insertActors(db, "Elena Voss",);
     await insertLocations(db, id, "Eldoria",);
-    await insertItems(db, id, "Moonblade", ItemCategory.Weapon,);
+    await insertItems(db, id, "Moonblade", ItemCategory.Weapon, { approved_at: new Date().toISOString(), },);
     return id;
   }
 
@@ -187,7 +187,9 @@ describe("loadKnownEntities / isKnownEntity", () => {
     worldId = await seedWorld("Avalonia",);
     otherWorldId = await seedWorld("Borduria",);
     await insertLocations(db, otherWorldId, "Foreign Town",);
-    await insertItems(db, otherWorldId, "Foreign Blade", ItemCategory.Weapon,);
+    await insertItems(db, otherWorldId, "Foreign Blade", ItemCategory.Weapon, {
+      approved_at: new Date().toISOString(),
+    },);
 
     const scoped = await loadKnownEntities(db, worldId,);
     expect(scoped.locations.has("eldoria",),).toBe(true,);
@@ -216,5 +218,17 @@ describe("loadKnownEntities / isKnownEntity", () => {
     expect(isKnownEntity("ephemeral-npc", known, [], [], new Set(["ephemeral-npc",],),),).toBe(true,);
     // allowedNames is checked against the lowercased name only.
     expect(isKnownEntity("EPHEMERAL-NPC", known, [], [], new Set(["ephemeral-npc",],),),).toBe(true,);
+  });
+  test("a pending (unapproved) definition is not offered as a known entity", async () => {
+    const ownerId = await insertUsers(db, "owner-pendingguard", "Pendingguard",);
+    const wid = await insertWorlds(db, ownerId, "Pendingguard",);
+    await insertActors(db, "Elena Voss",);
+    await insertLocations(db, wid, "Eldoria",);
+    await insertItems(db, wid, "Moonblade", ItemCategory.Weapon, { approved_at: new Date().toISOString(), },);
+    await insertItems(db, wid, "Whisper Shard", ItemCategory.Weapon,);
+
+    const known = await loadKnownEntities(db, wid,);
+    expect(known.items.has("whisper shard",),).toBe(false,);
+    expect(known.items.has("moonblade",),).toBe(true,);
   });
 });

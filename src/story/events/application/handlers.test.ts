@@ -50,7 +50,13 @@ beforeAll(async () => {
   await insertLocations(db, worldId, "A", { id: locA, } as never,);
   await insertLocations(db, worldId, "B", { id: locB, } as never,);
   itemId = uid();
-  await insertItems(db, worldId, "Iron Sword", "weapon", { id: itemId, } as never,);
+  await insertItems(
+    db,
+    worldId,
+    "Iron Sword",
+    "weapon",
+    { id: itemId, approved_at: new Date().toISOString(), } as never,
+  );
   items = new ItemsService(db,);
 },);
 
@@ -142,9 +148,62 @@ describe("applyItemTransfer", () => {
   test("skips ambiguous fuzzy matches (does not pick arbitrary def)", async () => {
     // Two defs share the "Iron..." fragment — no unambiguous single match.
     const dupId = uid();
-    await insertItems(db, worldId, "Iron Sword", "weapon", { id: dupId, } as never,);
+    await insertItems(
+      db,
+      worldId,
+      "Iron Sword",
+      "weapon",
+      { id: dupId, approved_at: new Date().toISOString(), } as never,
+    );
     await expect(
       applyItemTransfer(db, items, worldId, transferEvent({ itemName: "Iron Sw", },),),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe("applyItemTransfer — pending definitions", () => {
+  test("a pending (unapproved) definition is not matched and nothing moves", async () => {
+    const pendingId = await insertItems(db, worldId, "Phantom Dust", "material",);
+    const wId = uid();
+    await insertWorldItems(db, worldId, pendingId, { id: wId, owner_actor_id: actorA, quantity: 4, } as never,);
+
+    await applyItemTransfer(
+      db,
+      items,
+      worldId,
+      transferEvent({ itemName: "Phantom Dust", quantity: 4, fromActorId: actorA, toActorId: actorB, },),
+    );
+
+    const source = await db.selectFrom("world_items",).select("quantity",).where("id", "=", wId,).executeTakeFirst();
+    expect(source?.quantity,).toBe(4,);
+    const dest = await db.selectFrom("world_items",).select("id",)
+      .where("item_id", "=", pendingId,)
+      .where("owner_actor_id", "=", actorB,)
+      .execute();
+    expect(dest.length,).toBe(0,);
+  });
+
+  test("an approved definition transfers by the same name path", async () => {
+    const approvedId = await insertItems(db, worldId, "Tempered Blade", "weapon", {
+      approved_at: new Date().toISOString(),
+    },);
+    const wId = uid();
+    await insertWorldItems(db, worldId, approvedId, { id: wId, owner_actor_id: actorA, quantity: 2, } as never,);
+
+    await applyItemTransfer(
+      db,
+      items,
+      worldId,
+      transferEvent({ itemName: "Tempered Blade", quantity: 2, fromActorId: actorA, toActorId: actorB, },),
+    );
+
+    // Exact-quantity consumption deletes the source row.
+    const source = await db.selectFrom("world_items",).select("id",).where("id", "=", wId,).executeTakeFirst();
+    expect(source,).toBeUndefined();
+    const dest = await db.selectFrom("world_items",).select("quantity",)
+      .where("item_id", "=", approvedId,)
+      .where("owner_actor_id", "=", actorB,)
+      .executeTakeFirst();
+    expect(dest?.quantity,).toBe(2,);
   });
 });

@@ -80,8 +80,20 @@ async function seed(opts: SeedOpts = {},): Promise<Seed> {
   await insertActors(db, "Crafter", { id: actorId, user_id: userId, } as never,);
   const materialItemId = uid();
   const outputItemId = uid();
-  await insertItems(db, worldId, "Ore", "consumable", { id: materialItemId, } as never,);
-  await insertItems(db, worldId, "Ingot", "material", { id: outputItemId, } as never,);
+  await insertItems(
+    db,
+    worldId,
+    "Ore",
+    "consumable",
+    { id: materialItemId, approved_at: new Date().toISOString(), } as never,
+  );
+  await insertItems(
+    db,
+    worldId,
+    "Ingot",
+    "material",
+    { id: outputItemId, approved_at: new Date().toISOString(), } as never,
+  );
   const recipeId = uid();
   const now = new Date().toISOString();
   await db.insertInto("crafting_recipes",).values({
@@ -634,4 +646,56 @@ describe("getAttempt / listAttempts", () => {
       await s.db.destroy();
     }
   });
+});
+
+test("a pending material definition cannot be consumed as a crafting material", async () => {
+  const s = await seed({ oreQuantity: 10, },);
+  const pendingId = uid();
+  await insertItems(s.db, s.worldId, "Ore", "consumable", { id: pendingId, } as never,);
+  const now = new Date().toISOString();
+  const pendingRecipeId = uid();
+  await s.db.insertInto("crafting_recipes",).values({
+    id: pendingRecipeId,
+    world_id: s.worldId,
+    name: "Phantom Smelt",
+    description: null,
+    discipline: "smithing",
+    tier: 1,
+    level_required: 1,
+    output_item_id: s.outputItemId,
+    output_quantity: 1,
+    crafting_time_seconds: 1,
+    base_success_chance: 1,
+    base_quality_min: 1,
+    base_quality_max: 10,
+    perfect_threshold: 100,
+    station_type_required: null,
+    discovered_by_default: 1,
+    tags: "[]",
+    created_at: now,
+    updated_at: now,
+  },).execute();
+  await s.db.insertInto("crafting_recipe_materials",).values({
+    id: uid(),
+    recipe_id: pendingRecipeId,
+    item_id: pendingId,
+    quantity: 2,
+    slot_type: "required",
+    quality_requirement: null,
+    bonus_effect: null,
+    sort_order: 1,
+    created_at: now,
+  },).execute();
+
+  const svc = new CraftingProcessService(s.db,);
+  // The actor holds approved "Ore" stock, but the recipe's material
+  // definition is pending — its def must not resolve for consumption.
+  await expect(
+    withRandom(0, () => svc.attemptCraft({ actorId: s.actorId, worldId: s.worldId, recipeId: pendingRecipeId, },),),
+  ).rejects.toThrow(/Item not found/,);
+  // The approved recipe still crafts with the same stock.
+  await expect(
+    withRandom(0, () => svc.attemptCraft({ actorId: s.actorId, worldId: s.worldId, recipeId: s.recipeId, },),),
+  ).resolves.toBeDefined();
+  await s.db.destroy();
 });

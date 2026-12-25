@@ -68,8 +68,20 @@ async function seed(
   await insertActors(db, "Discoverer", { id: actorId, user_id: userId, } as never,);
   const materialItemId = uid();
   const outputItemId = uid();
-  await insertItems(db, worldId, "Ore", "consumable", { id: materialItemId, } as never,);
-  await insertItems(db, worldId, "Ingot", "material", { id: outputItemId, } as never,);
+  await insertItems(
+    db,
+    worldId,
+    "Ore",
+    "consumable",
+    { id: materialItemId, approved_at: new Date().toISOString(), } as never,
+  );
+  await insertItems(
+    db,
+    worldId,
+    "Ingot",
+    "material",
+    { id: outputItemId, approved_at: new Date().toISOString(), } as never,
+  );
 
   const now = new Date().toISOString();
   const recipeId = await insertCraftingRecipes(

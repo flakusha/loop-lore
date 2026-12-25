@@ -235,7 +235,11 @@ export class CraftingProcessService {
 
     const itemIds: string[] = Array.from(matRows, m => m.item_id,);
     const defs = itemIds.length > 0
-      ? await this.db.selectFrom("items",).selectAll().where("id", "in", itemIds,).execute()
+      ? await this.db.selectFrom("items",).selectAll()
+        .where("id", "in", itemIds,)
+        // Pending definitions cannot be consumed as crafting materials.
+        .where("approved_at", "is not", null,)
+        .execute()
       : [];
 
     const defMap = new Map<
