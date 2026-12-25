@@ -48,6 +48,7 @@ const PLACE_PROPERTIES = { id: { type: "string", }, name: { type: "string", }, }
 const INVENTORY_ITEM_PROPERTIES = {
   id: { type: "string", },
   name: { type: "string", },
+  description: { type: ["string", "null",], },
   itemType: { type: "string", },
   quantity: { type: "number", },
   equipped: { type: "string", },
@@ -158,7 +159,7 @@ export function registerRpgOps(registry: FacadeRegistry, deps: RpgFacadeDeps,): 
       name: "rpg.inventory",
       domain: "rpg",
       summary: "Read a character's inventory",
-      description: "The items the character carries (name, type, quantity, equipped state) — " +
+      description: "The items the character carries (name, description, type, quantity, equipped state) — " +
         "read from the repo's own actor_items rows. Read-only: nothing is added, removed or " +
         "equipped.",
       scope: "read",
@@ -176,16 +177,26 @@ export function registerRpgOps(registry: FacadeRegistry, deps: RpgFacadeDeps,): 
 
         const rows = await database
           .selectFrom("actor_items",)
-          .select(["id", "name", "item_type", "quantity", "equipped",],)
-          .where("actor_id", "=", parsed.actorId,)
-          .orderBy("sort_order", "asc",)
-          .orderBy("id", "asc",)
+          .leftJoin("items", "items.id", "actor_items.item_id",)
+          .select([
+            "actor_items.id",
+            "actor_items.name",
+            "actor_items.description",
+            "actor_items.item_type",
+            "actor_items.quantity",
+            "actor_items.equipped",
+            "items.description as item_description",
+          ],)
+          .where("actor_items.actor_id", "=", parsed.actorId,)
+          .orderBy("actor_items.sort_order", "asc",)
+          .orderBy("actor_items.id", "asc",)
           .limit(200,)
           .execute();
 
         const data = rows.map((row,) => ({
           id: row.id,
           name: row.name,
+          description: row.description?.trim() || row.item_description?.trim() || null,
           itemType: row.item_type,
           quantity: row.quantity,
           equipped: row.equipped,
