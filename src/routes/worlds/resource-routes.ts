@@ -85,7 +85,11 @@ export function resourceRoutes(opts: HandleOpts, prefix = "/api",) {
       },
       {
         query: t.Object({ locationId: t.Optional(t.String(),), },),
-        response: { 200: t.Object({ data: t.Array(ResourceSummary,), },), ...routeNotFoundError(), },
+        response: {
+          200: t.Object({ data: t.Array(ResourceSummary,), },),
+          ...routeNotFoundError(),
+          422: ErrorResponse,
+        },
         ...routeDetail({ summary: "List harvestable nodes at a location", tags: ["Worlds",], },),
       },
     )
@@ -138,6 +142,7 @@ export function resourceRoutes(opts: HandleOpts, prefix = "/api",) {
           },),
           400: ErrorResponse,
           ...routeNotFoundError(),
+          422: ErrorResponse,
         },
         ...routeDetail({ summary: "Attempt an extraction against a node instance", tags: ["Worlds",], },),
       },
@@ -153,7 +158,11 @@ export function resourceRoutes(opts: HandleOpts, prefix = "/api",) {
         return jsonResponse({ data: result, },);
       },
       {
-        response: { 200: t.Object({ data: t.Object({ regenerated: t.Integer(), },), },), ...routeNotFoundError(), },
+        response: {
+          200: t.Object({ data: t.Object({ regenerated: t.Integer(), },), },),
+          403: ErrorResponse,
+          ...routeNotFoundError(),
+        },
         ...routeDetail({ summary: "Restore nodes whose respawn window has elapsed", tags: ["Worlds",], },),
       },
     );

@@ -86,7 +86,12 @@ export function anomalyRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         query: t.Object({ locationId: t.String(), },),
         ...routeSpec({
-          response: { 200: t.Object({ data: t.Array(t.Any(),), },), 400: ErrorResponse, },
+          response: {
+            200: t.Object({ data: t.Array(t.Any(),), },),
+            400: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
           summary: "List location anomalies",
           description: "Every anomaly currently attached to one location, newest last.",
           tags: ["Worlds",],
@@ -130,7 +135,13 @@ export function anomalyRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         body: PlaceBody,
         ...routeSpec({
-          response: { 201: t.Object({ data: t.Any(), },), 400: ErrorResponse, },
+          response: {
+            201: t.Object({ data: t.Any(), },),
+            400: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
           summary: "Place an anomaly",
           description: "Attach a new anomaly to a location. Starts undiscovered.",
           tags: ["Worlds",],
@@ -150,7 +161,7 @@ export function anomalyRoutes(opts: HandleOpts, prefix = "/api",) {
       },
       {
         ...routeSpec({
-          response: { 200: t.Object({ removed: t.Number(), },), },
+          response: { 200: t.Object({ removed: t.Number(), },), 403: ErrorResponse, 404: ErrorResponse, },
           summary: "Sweep expired anomalies",
           description: "Delete this world's anomalies whose lifetime has run out. Permanent ones are untouched.",
           tags: ["Worlds",],
@@ -182,7 +193,7 @@ export function anomalyRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         body: DiscoverBody,
         ...routeSpec({
-          response: { 200: t.Object({ data: t.Any(), },), 400: ErrorResponse, },
+          response: { 200: t.Object({ data: t.Any(), },), 400: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
           summary: "Roll for anomaly discovery",
           description:
             "Seeded roll against the anomaly's discovery chance. The same seed always resolves the same way.",

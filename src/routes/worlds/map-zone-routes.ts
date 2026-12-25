@@ -137,7 +137,14 @@ export function mapZoneRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         beforeHandle: [ownerGate,],
         body: ZoneBody,
-        response: { 201: MapSchemas.Zone, 400: ErrorResponse, ...routeAuthError(), 403: ErrorResponse, },
+        response: {
+          201: MapSchemas.Zone,
+          400: ErrorResponse,
+          ...routeAuthError(),
+          403: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+        },
         ...routeDetail({
           summary: "Create map zone",
           description:
@@ -174,7 +181,13 @@ export function mapZoneRoutes(opts: HandleOpts, prefix = "/api",) {
         beforeHandle: [ownerGate,],
         body: ZoneBody,
         ...routeSpec({
-          response: { 200: MapSchemas.Zone, 400: ErrorResponse, 403: ErrorResponse, },
+          response: {
+            200: MapSchemas.Zone,
+            400: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
           summary: "Replace map zone",
           description: "Replace a zone's geometry and metadata. The path zone id wins; owner/admin only.",
           tags: ["Worlds",],
@@ -201,7 +214,7 @@ export function mapZoneRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         beforeHandle: [ownerGate,],
         ...routeSpec({
-          response: { 204: t.Void(), },
+          response: { 204: t.Void(), 403: ErrorResponse, 404: ErrorResponse, },
           summary: "Delete map zone",
           description: "Remove a zone from a map. Owner/admin only.",
           tags: ["Worlds",],
@@ -219,7 +232,7 @@ export function mapZoneRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         beforeHandle: [accessGate,],
         ...routeSpec({
-          response: { 200: t.Object({ data: t.Array(MapSchemas.Zone,), },), },
+          response: { 200: t.Object({ data: t.Array(MapSchemas.Zone,), },), 404: ErrorResponse, },
           summary: "List map zones",
           description: "Every zone on a map, ordered by layer then position.",
           tags: ["Worlds",],
@@ -247,7 +260,13 @@ export function mapZoneRoutes(opts: HandleOpts, prefix = "/api",) {
         beforeHandle: [ownerGate,],
         body: t.Object({ locationId: t.String({ minLength: 1, },), },),
         ...routeSpec({
-          response: { 200: MapSchemas.Zone, 400: ErrorResponse, 403: ErrorResponse, },
+          response: {
+            200: MapSchemas.Zone,
+            400: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
           summary: "Anchor zone to location",
           description: "Link a zone to the fractal location it stands for. Owner/admin only.",
           tags: ["Worlds",],
@@ -273,7 +292,11 @@ export function mapZoneRoutes(opts: HandleOpts, prefix = "/api",) {
         beforeHandle: [accessGate,],
         query: PointQuery,
         ...routeSpec({
-          response: { 200: t.Object({ data: t.Union([MapSchemas.Zone, t.Null(),],), },), },
+          response: {
+            200: t.Object({ data: t.Union([MapSchemas.Zone, t.Null(),],), },),
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
           summary: "Resolve zone at a tile",
           description: "The zone covering a tile, or null when the point falls outside every zone. " +
             "Boundary tiles on all four edges are inside the zone.",

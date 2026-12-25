@@ -121,6 +121,7 @@ export function worldConditionsRoutes(opts: HandleOpts, prefix = "/api",) {
         response: {
           200: t.Object({ data: t.Array(HistoryEntrySchema,), },),
           ...routeErrors(),
+          422: ErrorResponse,
         },
         ...routeDetail({
           summary: "List world condition history",
@@ -156,6 +157,8 @@ export function worldConditionsRoutes(opts: HandleOpts, prefix = "/api",) {
           201: t.Object({ data: ConditionsSchema, },),
           400: ErrorResponse,
           ...routeErrors(),
+          403: ErrorResponse,
+          422: ErrorResponse,
         },
         ...routeDetail({
           summary: "Advance world conditions",

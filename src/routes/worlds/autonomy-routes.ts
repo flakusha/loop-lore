@@ -138,7 +138,14 @@ export function autonomyRoutes(opts: HandleOpts, prefix = "/api",) {
       },
       {
         query: autonomyQuery,
-        response: { 200: t.Any(), ...routeAuthError(), 403: ErrorResponse, },
+        response: {
+          200: t.Any(),
+          ...routeAuthError(),
+          403: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+          500: ErrorResponse,
+        },
         ...routeDetail({
           summary: "Get the autonomy config for a world",
           description:
@@ -202,7 +209,14 @@ export function autonomyRoutes(opts: HandleOpts, prefix = "/api",) {
       },
       {
         query: t.Object({ limit: t.Optional(t.String(),), },),
-        response: { 200: t.Any(), ...routeAuthError(), 403: ErrorResponse, },
+        response: {
+          200: t.Any(),
+          ...routeAuthError(),
+          403: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+          500: ErrorResponse,
+        },
         ...routeDetail({
           summary: "List a world's recent NPC action events",
           description:
@@ -216,7 +230,7 @@ export function autonomyRoutes(opts: HandleOpts, prefix = "/api",) {
       async (ctx,) => autonomyControl(database, ctx as Parameters<typeof autonomyControl>[1],),
       {
         ...controlSchema,
-        response: { 200: t.Any(), ...routeAuthError(), 403: ErrorResponse, },
+        response: { 200: t.Any(), ...routeAuthError(), 403: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
         ...routeDetail({
           summary: "Pause, resume, or single-step a world's autonomy loop",
           description:
@@ -230,7 +244,13 @@ export function autonomyRoutes(opts: HandleOpts, prefix = "/api",) {
       async (ctx,) => setActorAutonomy(database, ctx as Parameters<typeof setActorAutonomy>[1],),
       {
         ...actorOverrideSchema,
-        response: { 200: t.Any(), ...routeAuthError(), 403: ErrorResponse, ...routeNotFoundError(), },
+        response: {
+          200: t.Any(),
+          ...routeAuthError(),
+          403: ErrorResponse,
+          ...routeNotFoundError(),
+          422: ErrorResponse,
+        },
         ...routeDetail({
           summary: "Set a character's autonomy pacing override",
           description:
