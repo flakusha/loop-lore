@@ -16,7 +16,13 @@ import {
   insertModerationActions,
   insertUsers,
 } from "../../test-utils/insert-helpers";
-import { deleteUserData, EXPORT_FLAGS_MAX, exportUserData, } from "./data";
+import {
+  deleteUserData,
+  EXPORT_FLAGS_MAX,
+  EXPORT_PREVIEW_MAX,
+  exportUserData,
+  previewText,
+} from "./data";
 import type { NsfwModerationServiceContext, } from "./types";
 
 let db: Kysely<DB>;
@@ -488,5 +494,32 @@ describe("exportUserData", () => {
     },);
 
     expect(exported.flags.length,).toBe(EXPORT_FLAGS_MAX,);
+  });
+});
+
+describe("previewText — export preview truncation", () => {
+  test("null and undefined map to an empty string", () => {
+    expect(previewText(null,),).toBe("",);
+    expect(previewText(undefined,),).toBe("",);
+  });
+
+  test("an empty string maps to an empty string", () => {
+    expect(previewText("",),).toBe("",);
+  });
+
+  test("a string at exactly EXPORT_PREVIEW_MAX passes through untruncated", () => {
+    const value = "a".repeat(EXPORT_PREVIEW_MAX,);
+    expect(previewText(value,),).toBe(value,);
+  });
+
+  test("a string one char past the cap is truncated to the cap plus an ellipsis", () => {
+    const value = `b${"a".repeat(EXPORT_PREVIEW_MAX,)}`;
+    const preview = previewText(value,);
+    expect(preview,).toBe(`b${"a".repeat(EXPORT_PREVIEW_MAX - 1,)}…`,);
+    expect(preview.length,).toBe(EXPORT_PREVIEW_MAX + 1,);
+  });
+
+  test("a short string passes through unchanged", () => {
+    expect(previewText("kept as-is",),).toBe("kept as-is",);
   });
 });
