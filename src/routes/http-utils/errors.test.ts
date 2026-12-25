@@ -11,7 +11,22 @@
  */
 import { describe, expect, test, } from "bun:test";
 import type { Logger, } from "../../logger";
-import { internalError, internalErrorResponse, jsonError, requireAuth, requireUserId, } from "./errors";
+import {
+  API_META,
+  API_VERSION,
+  badRequestResponse,
+  conflictResponse,
+  emotionJobNotFoundResponse,
+  forbiddenResponse,
+  internalError,
+  internalErrorResponse,
+  jsonError,
+  notFoundResponse,
+  notOwnerResponse,
+  requireAuth,
+  requireUserId,
+  unauthorizedResponse,
+} from "./errors";
 import { HttpStatus, } from "./status";
 
 /** Body shape every error helper produces. */
@@ -123,6 +138,194 @@ describe("jsonError status-code invariant", () => {
       expect(body.code.length,).toBeGreaterThan(0,);
       expect(body.meta.api_version,).toBe("1",);
     }
+  });
+});
+
+describe("envelope constants", () => {
+  test("API_VERSION is the v1 string and API_META carries only it", () => {
+    expect(API_VERSION,).toBe("1",);
+    expect(API_META,).toEqual({ api_version: "1", },);
+    expect(Object.keys(API_META,),).toEqual(["api_version",],);
+  });
+});
+
+/** Assert a helper's wire contract on one response. */
+async function expectErrorShape(
+  res: Response,
+  expected: { status: number; code: string; error: string; data?: Record<string, unknown> },
+) {
+  expect(res.status,).toBe(expected.status,);
+  const body = await res.json() as ErrorBody;
+  expect(body.error,).toBe(expected.error,);
+  expect(body.code,).toBe(expected.code,);
+  expect(body.meta,).toEqual({ api_version: API_VERSION, },);
+  if (expected.data === undefined) {
+    expect(Object.hasOwn(body, "data",),).toBe(false,);
+  } else {
+    expect(body.data,).toEqual(expected.data,);
+  }
+}
+
+describe("http-utils error helpers", () => {
+  const cases: {
+    name: string;
+    make: () => Response;
+    status: number;
+    code: string;
+    error: string;
+    data?: Record<string, unknown>;
+  }[] = [
+    {
+      name: "badRequestResponse",
+      make: () => badRequestResponse("bad input",),
+      status: 400,
+      code: "BAD_REQUEST",
+      error: "bad input",
+    },
+    {
+      name: "notFoundResponse default message",
+      make: () => notFoundResponse(),
+      status: 404,
+      code: "NOT_FOUND",
+      error: "Not found",
+    },
+    {
+      name: "notFoundResponse custom message",
+      make: () => notFoundResponse("Gone fishing",),
+      status: 404,
+      code: "NOT_FOUND",
+      error: "Gone fishing",
+    },
+    {
+      name: "unauthorizedResponse default message",
+      make: () => unauthorizedResponse(),
+      status: 401,
+      code: "UNAUTHORIZED",
+      error: "Unauthorized",
+    },
+    {
+      name: "unauthorizedResponse custom message",
+      make: () => unauthorizedResponse("Sign in first",),
+      status: 401,
+      code: "UNAUTHORIZED",
+      error: "Sign in first",
+    },
+    {
+      name: "forbiddenResponse default message",
+      make: () => forbiddenResponse(),
+      status: 403,
+      code: "FORBIDDEN",
+      error: "Forbidden",
+    },
+    {
+      name: "forbiddenResponse custom message",
+      make: () => forbiddenResponse("No entry",),
+      status: 403,
+      code: "FORBIDDEN",
+      error: "No entry",
+    },
+    {
+      name: "emotionJobNotFoundResponse default message",
+      make: () => emotionJobNotFoundResponse(),
+      status: 404,
+      code: "NOT_FOUND",
+      error: "Job not found",
+    },
+    {
+      name: "notOwnerResponse default entity",
+      make: () => notOwnerResponse(),
+      status: 404,
+      code: "NOT_FOUND",
+      error: "Resource not found or not owner",
+    },
+    {
+      name: "notOwnerResponse custom entity",
+      make: () => notOwnerResponse("Timeline",),
+      status: 404,
+      code: "NOT_FOUND",
+      error: "Timeline not found or not owner",
+    },
+    {
+      name: "conflictResponse without data",
+      make: () => conflictResponse("ambiguous target",),
+      status: 409,
+      code: "CONFLICT",
+      error: "ambiguous target",
+    },
+    {
+      name: "conflictResponse with data",
+      make: () => conflictResponse("ambiguous target", { candidates: ["a", "b",], },),
+      status: 409,
+      code: "CONFLICT",
+      error: "ambiguous target",
+      data: { candidates: ["a", "b",], },
+    },
+    {
+      name: "conflictResponse with empty data object",
+      make: () => conflictResponse("ambiguous target", {},),
+      status: 409,
+      code: "CONFLICT",
+      error: "ambiguous target",
+      data: {},
+    },
+  ];
+
+  for (const c of cases) {
+    test(c.name, async () => {
+      await expectErrorShape(c.make(), c,);
+    },);
+  }
+
+  test("translators supply localized defaults but never override explicit messages", async () => {
+    const t = (key: string,) => `T:${key}`;
+
+    await expectErrorShape(notFoundResponse(undefined, t,), {
+      status: 404,
+      code: "NOT_FOUND",
+      error: "T:errors.notFound",
+    },);
+
+    await expectErrorShape(notOwnerResponse("Timeline", t,), {
+      status: 404,
+      code: "NOT_FOUND",
+      error: "Timeline T:errors.notFound",
+    },);
+
+    await expectErrorShape(unauthorizedResponse(undefined, t,), {
+      status: 401,
+      code: "UNAUTHORIZED",
+      error: "T:errors.unauthorized",
+    },);
+
+    await expectErrorShape(forbiddenResponse(undefined, t,), {
+      status: 403,
+      code: "FORBIDDEN",
+      error: "T:errors.forbidden",
+    },);
+
+    await expectErrorShape(emotionJobNotFoundResponse(t,), {
+      status: 404,
+      code: "NOT_FOUND",
+      error: "T:characters.emotionJobNotFound",
+    },);
+
+    await expectErrorShape(notFoundResponse("explicit", t,), {
+      status: 404,
+      code: "NOT_FOUND",
+      error: "explicit",
+    },);
+
+    await expectErrorShape(unauthorizedResponse("explicit", t,), {
+      status: 401,
+      code: "UNAUTHORIZED",
+      error: "explicit",
+    },);
+
+    await expectErrorShape(forbiddenResponse("explicit", t,), {
+      status: 403,
+      code: "FORBIDDEN",
+      error: "explicit",
+    },);
   });
 });
 
