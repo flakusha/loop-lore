@@ -9,6 +9,8 @@ import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
+import type { Config, } from "../../config/schema";
+import { createConfigSchema, } from "../../config/schema-class";
 import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertChats, insertUsers, } from "../../test-utils/insert-helpers";
@@ -24,7 +26,9 @@ let db: Kysely<DB>;
 function appAs(userId: string | null,): Elysia {
   return new Elysia({ name: "test-gm-guidance", },)
     .derive(() => ({ userId, userRole: "member", }))
-    .use(gmGuidanceRoutes({ database: db, }, "/api",),) as unknown as Elysia;
+    .use(
+      gmGuidanceRoutes({ database: db, config: createConfigSchema().defaults as Config, }, "/api",),
+    ) as unknown as Elysia;
 }
 
 function put(app: Elysia, body: unknown,): Promise<Response> {
