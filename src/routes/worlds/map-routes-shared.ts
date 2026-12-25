@@ -9,9 +9,14 @@
  * rather than being duplicated (and drifting) across the pair.
  */
 import { t, } from "elysia";
+import { MapType, ZoneType, } from "../../db/enums-story";
 import { MapError, } from "../../worlds/maps";
 import { extractAuth, HttpStatus, jsonError, } from "../http-utils";
 import type { HandleOpts, } from "./types";
+
+/** `t.UnionEnum` needs a non-empty TUPLE; `Object.values` widens to a plain array. */
+const MAP_TYPE_VALUES = Object.values(MapType,) as [MapType, ...MapType[],];
+const ZONE_TYPE_VALUES = Object.values(ZoneType,) as [ZoneType, ...ZoneType[],];
 
 /** The map wire schemas both plugins reference. */
 export const MapSchemas = {
@@ -20,9 +25,9 @@ export const MapSchemas = {
     id: t.String(),
     world_id: t.String(),
     name: t.String(),
-    map_type: t.String(),
-    width: t.Number(),
-    height: t.Number(),
+    map_type: t.UnionEnum(MAP_TYPE_VALUES,),
+    width: t.Integer(),
+    height: t.Integer(),
     tile_asset_id: t.Union([t.String(), t.Null(),],),
     created_at: t.String(),
   },),
@@ -32,12 +37,12 @@ export const MapSchemas = {
     mapId: t.String(),
     locationId: t.Union([t.String(), t.Null(),],),
     name: t.String(),
-    zoneType: t.String(),
-    x: t.Number(),
-    y: t.Number(),
-    width: t.Number(),
-    height: t.Number(),
-    z: t.Number(),
+    zoneType: t.UnionEnum(ZONE_TYPE_VALUES,),
+    x: t.Integer(),
+    y: t.Integer(),
+    width: t.Integer(),
+    height: t.Integer(),
+    z: t.Integer(),
     metadata: t.Record(t.String(), t.Any(),),
   },),
 };

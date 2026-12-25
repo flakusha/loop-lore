@@ -125,6 +125,9 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
             return internalError(log(), "Failed to get encounter", error,);
           }
         },
+        {
+          response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, 500: ErrorResponse, },
+        },
       )
       .post(
         `${prefix}/nsfw/encounters/:id/advance`,
@@ -151,6 +154,9 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
           } catch (error) {
             return internalError(log(), "Failed to advance encounter", error,);
           }
+        },
+        {
+          response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, 500: ErrorResponse, },
         },
       )
       .get(
@@ -185,6 +191,9 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
           } catch (error) {
             return internalError(log(), "Failed to list encounters", error,);
           }
+        },
+        {
+          response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, 500: ErrorResponse, },
         },
       )
   );

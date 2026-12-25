@@ -48,6 +48,7 @@ export function intimacyRoutes(opts: HandlerOpts, prefix = "/api",) {
             return internalError(log(), "Failed to get intimacy pair", error,);
           }
         },
+        { response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, 500: ErrorResponse, }, },
       )
       .get(
         `${prefix}/nsfw/intimacy/:actorId`,
@@ -70,6 +71,7 @@ export function intimacyRoutes(opts: HandlerOpts, prefix = "/api",) {
             return internalError(log(), "Failed to get actor pairs", error,);
           }
         },
+        { response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, 500: ErrorResponse, }, },
       )
       .post(
         `${prefix}/nsfw/intimacy/action`,

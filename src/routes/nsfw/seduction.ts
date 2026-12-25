@@ -43,6 +43,7 @@ export function seductionRoutes(opts: HandlerOpts, prefix = "/api",) {
             return internalError(log(), "Failed to get desire profile", error,);
           }
         },
+        { response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, 500: ErrorResponse, }, },
       )
       .put(
         `${prefix}/nsfw/desire/:actorId`,
@@ -65,6 +66,7 @@ export function seductionRoutes(opts: HandlerOpts, prefix = "/api",) {
             return internalError(log(), "Failed to update desire profile", error,);
           }
         },
+        { response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, 500: ErrorResponse, }, },
       )
       .get(
         `${prefix}/nsfw/skills/:actorId`,
@@ -82,6 +84,7 @@ export function seductionRoutes(opts: HandlerOpts, prefix = "/api",) {
             return internalError(log(), "Failed to get seduction skills", error,);
           }
         },
+        { response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, 500: ErrorResponse, }, },
       )
       .post(
         `${prefix}/nsfw/seduction/attempt`,
@@ -145,6 +148,7 @@ export function seductionRoutes(opts: HandlerOpts, prefix = "/api",) {
             return internalError(log(), "Failed to get arousal state", error,);
           }
         },
+        { response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, 500: ErrorResponse, }, },
       )
       .post(
         `${prefix}/nsfw/arousal/:actorId`,
@@ -169,6 +173,7 @@ export function seductionRoutes(opts: HandlerOpts, prefix = "/api",) {
             return internalError(log(), "Failed to modify arousal", error,);
           }
         },
+        { response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, 500: ErrorResponse, }, },
       )
   );
 }

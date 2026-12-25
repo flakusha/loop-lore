@@ -23,6 +23,7 @@ export const executeBody = t.Object({
 
 export const executeResponse = t.Object({
   ok: t.Boolean(),
+  success: t.Boolean(),
   pricePaid: t.Optional(t.Integer(),),
   itemsOffered: t.Optional(t.Array(Id,),),
   itemsRequested: t.Optional(t.Array(Id,),),

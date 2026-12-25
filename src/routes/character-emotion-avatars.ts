@@ -103,6 +103,7 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
       return jsonResponse(jobs,);
     }, {
       response: {
+        200: t.Any(),
         401: ErrorResponse,
         404: ErrorResponse,
       },
@@ -115,6 +116,7 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
       return jsonResponse(owned.job,);
     }, {
       response: {
+        200: t.Any(),
         401: ErrorResponse,
         404: ErrorResponse,
       },
@@ -127,6 +129,7 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
       return handleJobStream(owned.job,);
     }, {
       response: {
+        200: t.Any(),
         401: ErrorResponse,
         404: ErrorResponse,
       },
@@ -149,6 +152,7 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
       return jsonResponse({ ok: true, cancelled: true, },);
     }, {
       response: {
+        200: t.Any(),
         401: ErrorResponse,
         404: ErrorResponse,
       },
@@ -200,6 +204,7 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
       }
     }, {
       response: {
+        201: t.Object({ jobId: t.String(), },),
         400: ErrorResponse,
         401: ErrorResponse,
         404: ErrorResponse,
@@ -289,6 +294,7 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
         return jsonResponse({ emotion, modifier, },);
       },), {
       response: {
+        200: t.Any(),
         400: ErrorResponse,
         401: ErrorResponse,
       },
@@ -304,6 +310,7 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
         return jsonResponse(emotions,);
       },), {
       response: {
+        200: t.Any(),
         401: ErrorResponse,
       },
     },)
@@ -313,6 +320,7 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
       (ctx,) => withUserAuth(ctx, async (_userId,) => jsonResponse(resolveEmotionCatalog(),),),
       {
         response: {
+          200: t.Any(),
           401: ErrorResponse,
         },
       },

@@ -227,6 +227,7 @@ export function chatFilterRoutes(opts: HandlerOpts, prefix = "/api",) {
         {
           body: ChatListFiltersBody,
           response: {
+            200: t.Any(),
             401: ErrorResponse,
             422: ErrorResponse,
           },

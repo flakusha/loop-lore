@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { effectiveAuthorNote, } from "../../assistant/prompt/sections/author-note";
 import { resolveSystemPromptSource, } from "../../assistant/prompt/sections/system";
 import { checkChatAccess, getChat, } from "../../chat/service";
@@ -132,6 +132,7 @@ export function promptTemplateRoutes(opts: HandlerOpts, prefix = "/api",) {
       {
         params: ChatIdParams,
         response: {
+          200: t.Any(),
           401: ErrorResponse,
           404: ErrorResponse,
           422: ErrorResponse,

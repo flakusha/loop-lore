@@ -61,7 +61,7 @@ export function tradeHistoryRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
                 currencyType: t.String(),
                 itemsOffered: t.Array(t.String(),),
                 itemsRequested: t.Array(t.String(),),
-                tradeType: t.String(),
+                tradeType: t.Union([t.Literal("player_player",), t.Literal("player_npc",), t.Literal("npc_player",),],),
                 createdAt: t.String(),
               },),
             ),

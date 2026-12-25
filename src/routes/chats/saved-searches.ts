@@ -131,6 +131,7 @@ export function savedSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
         {
           query: SavedSearchListQuery,
           response: {
+            200: t.Any(),
             401: ErrorResponse,
             422: ErrorResponse,
           },

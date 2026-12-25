@@ -134,6 +134,7 @@ export function npcMovementRoutes(opts: HandlerOpts, prefix = "/api",) {
         return jsonError("Internal server error", 500,);
       }
     }, {
+      response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, 500: ErrorResponse, },
       detail: {
         summary: "Get recent movement events for display",
         description: "Retrieve recent NPC movement events for chat UI display.",

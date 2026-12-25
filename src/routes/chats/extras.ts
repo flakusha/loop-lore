@@ -3,7 +3,7 @@
 // size-allow: 271
 // Cohesive chats-extras route table; response maps added by the 2026-12-25 wave.
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import {
   type ServiceError,
@@ -191,6 +191,7 @@ export function extrasRoutes(opts: HandlerOpts, prefix = "/api",) {
           body: ChatLocationUpdateBody,
           params: ChatIdParams,
           response: {
+            200: t.Any(),
             400: ErrorResponse,
             401: ErrorResponse,
             403: ErrorResponse,
@@ -227,6 +228,7 @@ export function extrasRoutes(opts: HandlerOpts, prefix = "/api",) {
           body: ChatPersonaUpdateBody,
           params: ChatIdParams,
           response: {
+            200: t.Any(),
             401: ErrorResponse,
             404: ErrorResponse,
             422: ErrorResponse,
@@ -267,6 +269,7 @@ export function extrasRoutes(opts: HandlerOpts, prefix = "/api",) {
           body: ChatImpersonateBody,
           params: ChatIdParams,
           response: {
+            200: t.Any(),
             400: ErrorResponse,
             401: ErrorResponse,
             403: ErrorResponse,
@@ -323,6 +326,7 @@ export function extrasRoutes(opts: HandlerOpts, prefix = "/api",) {
           body: ChatMarkReadBody,
           params: ChatIdParams,
           response: {
+            200: t.Any(),
             401: ErrorResponse,
             403: ErrorResponse,
             404: ErrorResponse,
