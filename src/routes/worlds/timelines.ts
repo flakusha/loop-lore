@@ -149,7 +149,7 @@ export function timelinesRoutes(opts: HandleOpts, prefix = "/api",) {
             return { ...row, eventCount: Number(row.eventCount,), };
           },);
 
-          return jsonCreated({ data, },);
+          return jsonResponse({ data, },);
         },
         { params: worldParams, },
       )
@@ -198,7 +198,7 @@ export function timelinesRoutes(opts: HandleOpts, prefix = "/api",) {
           const row = await timelineRow({ database, timelineId, worldId, },);
 
           if (!row) { return notFound("Timeline not found",); }
-          return jsonCreated({ data: row, },);
+          return jsonResponse({ data: row, },);
         },
         {
           params: timelineParams,

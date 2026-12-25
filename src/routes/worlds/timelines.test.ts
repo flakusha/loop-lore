@@ -164,7 +164,7 @@ describe("timelinesRoutes — auth guards (BUG-world-timelines-unauthenticated)"
   test("GET list returns the owner's data", async () => {
     const app = appWithAuth(db, ownerId, "user",);
     const res = await appHandle(app, get(`/api/worlds/${worldId}/timelines`,),);
-    expect(res.status,).toBe(201,);
+    expect(res.status,).toBe(200,);
     const body = (await res.json()) as { data: { id: string; name: string }[] };
     expect(body.data,).toHaveLength(1,);
     expect(body.data[0]?.id,).toBe(primeTimelineId,);
@@ -307,7 +307,7 @@ describe("timelinesRoutes — list eventCount per branch", () => {
       get(`/api/worlds/${worldId}/timelines`,),
     );
 
-    expect(res.status,).toBe(201,);
+    expect(res.status,).toBe(200,);
     const body = (await res.json()) as { data: { id: string; eventCount: number }[] };
 
     const byId = new Map(body.data.map((row,) => [row.id, row.eventCount,]),);
