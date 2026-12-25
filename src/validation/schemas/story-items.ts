@@ -55,3 +55,33 @@ export const GeneratedStoryItemResponse = t.Object({
 export const GenerateStoryItemsResponse = t.Object({
   items: t.Array(GeneratedStoryItemResponse),
 });
+
+/** Operator-decided cap on item `description` inputs (definitions and tool params). */
+export const ITEM_DESCRIPTION_MAX_LENGTH = 1000;
+
+/** Capped item-description string field, shared by request bodies and tool schemas. */
+export const ItemDescription = t.String({ maxLength: ITEM_DESCRIPTION_MAX_LENGTH, },);
+
+export const StoryItemDefinitionCreateBody = t.Object({
+  name: t.String({ minLength: 1, maxLength: 200, },),
+  description: t.Optional(ItemDescription,),
+  category: t.Optional(t.String({ minLength: 1, maxLength: 50, },),),
+  rarity: t.Optional(t.String({ minLength: 1, maxLength: 50, },),),
+  stackable: t.Optional(t.Boolean(),),
+  maxStack: t.Optional(t.Integer({ minimum: 1, },),),
+  value: t.Optional(t.Number({ minimum: 0, },),),
+  weight: t.Optional(t.Number({ minimum: 0, },),),
+  properties: t.Optional(t.Record(t.String(), t.Unknown(),),),
+},);
+
+export const StoryItemDefinitionUpdateBody = t.Object({
+  name: t.Optional(t.String({ minLength: 1, maxLength: 200, },),),
+  description: t.Optional(ItemDescription,),
+  category: t.Optional(t.String({ minLength: 1, maxLength: 50, },),),
+  rarity: t.Optional(t.String({ minLength: 1, maxLength: 50, },),),
+  stackable: t.Optional(t.Boolean(),),
+  maxStack: t.Optional(t.Integer({ minimum: 1, },),),
+  value: t.Optional(t.Number({ minimum: 0, },),),
+  weight: t.Optional(t.Number({ minimum: 0, },),),
+  properties: t.Optional(t.Record(t.String(), t.Unknown(),),),
+},);

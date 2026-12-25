@@ -32,6 +32,7 @@ import type { ToolDefinition, ToolResult, } from "../../plugins/types";
 import { DuplicateItemDefinitionError, ItemPowerBudgetError, validateItemPower, } from "../../story/items";
 import { createDefinition, } from "../../story/items/definitions";
 import { jsonStringifyOr, } from "../../utils";
+import { ITEM_DESCRIPTION_MAX_LENGTH, } from "../../validation/schemas";
 import { resolveWorldId, stringParam, } from "./create-wizard-utils";
 
 /** Canonical tool name. */
@@ -47,7 +48,9 @@ const PARAMETERS: Record<string, unknown> = {
     },
     description: {
       type: "string",
-      description: "One-paragraph item description.",
+      maxLength: ITEM_DESCRIPTION_MAX_LENGTH,
+      description:
+        `One-paragraph item description. Hard limit: ${ITEM_DESCRIPTION_MAX_LENGTH} characters; longer values are rejected.`,
     },
     category: {
       type: "string",
@@ -134,6 +137,15 @@ export const itemCreationTool: ToolDefinition = {
     }
 
     const description = stringParam(params, "description",);
+    if (description != null && description.length > ITEM_DESCRIPTION_MAX_LENGTH) {
+      return {
+        content: jsonStringifyOr({
+          error: `description exceeds the ${ITEM_DESCRIPTION_MAX_LENGTH}-character limit`,
+        },),
+        isError: true,
+      };
+    }
+
     const category = enumParam(params, "category", Object.values(ItemCategory,), ItemCategory.Other,);
     const rarity = enumParam(params, "rarity", Object.values(ItemRarity,), ItemRarity.Common,);
     const stackable = enumParam(params, "stackable", ["unique", "stackable",] as const, StackableState.Unique,);

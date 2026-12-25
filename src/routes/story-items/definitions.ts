@@ -8,6 +8,8 @@ import {
   ErrorResponse,
   Id,
   ListResponse,
+  StoryItemDefinitionCreateBody,
+  StoryItemDefinitionUpdateBody,
   StoryItemResponse,
 } from "../../validation/schemas";
 import { parsePaginationParams, } from "../http-utils";
@@ -49,6 +51,7 @@ export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB>
       return handleDefinition(database, "PUT", worldId, itemId, userId, userRole, ctx.body as Record<string, unknown>,);
     }, {
       params: t.Object({ worldId: Id, itemId: Id, },),
+      body: StoryItemDefinitionUpdateBody,
       response: {
         200: StoryItemResponse,
         401: ErrorResponse,
@@ -130,6 +133,7 @@ export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB>
       );
     }, {
       params: t.Object({ worldId: Id, },),
+      body: StoryItemDefinitionCreateBody,
       response: {
         200: StoryItemResponse,
         401: ErrorResponse,

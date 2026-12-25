@@ -157,6 +157,34 @@ describe("create_item tool", () => {
     expect(await db.selectFrom("items",).select("id",).execute(),).toHaveLength(0,);
   });
 
+  test("rejects a description over the 1000-character cap", async () => {
+    await insertChats(db, "World chat", userId, { id: "chat-1", world_id: "world-a", } as never,);
+    const result = await itemCreationTool.handler(
+      { name: "Scroll", description: "x".repeat(1001,), confirmed: true, },
+      { db, actorId, chatId: "chat-1", },
+    );
+
+    expect(result.isError,).toBe(true,);
+    expect(JSON.parse(result.content,).error,).toMatch(/1000/,);
+    expect(await db.selectFrom("items",).select("id",).execute(),).toHaveLength(0,);
+
+    const atCap = await itemCreationTool.handler(
+      { name: "Scroll 1000", description: "y".repeat(1000,), confirmed: true, },
+      { db, actorId, chatId: "chat-1", },
+    );
+
+    expect(atCap.isError,).not.toBe(true,);
+  });
+
+  test("declares the 1000-character description cap in its parameters", () => {
+    const parameters = itemCreationTool.parameters as {
+      properties: { description: { maxLength?: number; description?: string } };
+    };
+
+    expect(parameters.properties.description.maxLength,).toBe(1000,);
+    expect(parameters.properties.description.description,).toMatch(/1000/,);
+  });
+
   test("fails without execution context", async () => {
     const result = await itemCreationTool.handler({ name: "Scroll", confirmed: true, }, undefined,);
     expect(result.isError,).toBe(true,);
