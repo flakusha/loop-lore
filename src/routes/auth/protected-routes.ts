@@ -101,7 +101,7 @@ export function authProtectedRoutes({ database, config, bridge, limiters, }: Han
       },
       {
         body: EnrollFactorBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, 429: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, 429: ErrorResponse, },
         detail: {
           summary: "Enroll MFA factor",
           description: "Bind a delivery destination to the authenticated MFA factor.",
@@ -171,6 +171,7 @@ export function authProtectedRoutes({ database, config, bridge, limiters, }: Han
           403: ErrorResponse,
           404: ErrorResponse,
           410: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Verify MFA factor",

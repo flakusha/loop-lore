@@ -162,6 +162,7 @@ export function canvasSceneRoutes(opts: HandleOpts, prefix = "/api/v1",): Elysia
           200: CanvasSceneSchema,
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Get chat canvas scene",

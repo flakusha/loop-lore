@@ -26,7 +26,7 @@ import {
   upsertZone,
 } from "../../worlds/maps";
 import type { Zone, ZoneInput, } from "../../worlds/maps";
-import { jsonNoContent, jsonResponse, routeAuthError, routeDetail, routeSpec, } from "../http-utils";
+import { jsonNoContent, jsonResponse, routeDetail, routeSpec, } from "../http-utils";
 import { requireWorldAccess, requireWorldOwner, } from "./access";
 import { mapGate, MapSchemas, mapServiceErrorResponse, } from "./map-routes-shared";
 import type { HandleOpts, } from "./types";
@@ -140,7 +140,6 @@ export function mapZoneRoutes(opts: HandleOpts, prefix = "/api",) {
         response: {
           201: MapSchemas.Zone,
           400: ErrorResponse,
-          ...routeAuthError(),
           403: ErrorResponse,
           404: ErrorResponse,
           422: ErrorResponse,

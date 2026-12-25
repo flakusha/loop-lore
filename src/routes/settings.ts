@@ -204,6 +204,7 @@ export function settingsRoutes({ database, }: { database: Kysely<DB> }, prefix =
           200: t.Any(),
           400: ErrorResponse,
           401: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Update settings",

@@ -123,7 +123,7 @@ export function templateApplyRoutes(
     }, {
       params: ApplyParams,
       body: TemplateApplyBody,
-      response: { 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
       detail: { summary: "Render a prompt template", tags: ["Templates",], },
     },);
 }

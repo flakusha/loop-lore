@@ -90,6 +90,7 @@ export function switchSessionRoutes(opts: ConfigHandlerOpts, prefix = "/api",): 
         401: ErrorResponse,
         404: ErrorResponse,
         410: ErrorResponse,
+        422: ErrorResponse,
         500: ErrorResponse,
       },
       detail: {

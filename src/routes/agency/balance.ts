@@ -11,6 +11,7 @@
  */
 import { Elysia, t, } from "elysia";
 import { getStoryPointBalance, } from "../../services/agency/story-points";
+import { ErrorResponse, } from "../../validation/schemas";
 import { jsonResponse, requireUserId, } from "../http-utils";
 
 /**
@@ -43,6 +44,9 @@ export function agencyBalanceRoute(
         query: t.Object({
           world_id: t.Optional(t.String(),),
         },),
+        response: {
+          422: ErrorResponse,
+        },
         detail: {
           summary: "Read an actor's story point balance",
           description: "Story point balance for the chat composer chip.",

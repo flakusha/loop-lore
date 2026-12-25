@@ -37,6 +37,7 @@ export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB>
         200: StoryItemResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Get item definition",
@@ -56,6 +57,7 @@ export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB>
         200: StoryItemResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Update item definition",
@@ -74,6 +76,7 @@ export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB>
         204: t.Void(),
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Delete item definition",
@@ -109,6 +112,7 @@ export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB>
         400: ErrorResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "List item definitions",
@@ -138,6 +142,7 @@ export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB>
         200: StoryItemResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Create item definition",

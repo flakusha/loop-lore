@@ -49,7 +49,7 @@ export function builderValidateRoutes(prefix = "/api",) {
       return jsonResponse({ ok: issues.length === 0, issues, },);
     }, {
       body: GraphValidateBody,
-      response: { 200: SuccessResponse, 401: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
       detail: { summary: "Statically validate a ComfyUI graph", tags: ["ComfyUI Builder",], },
     },);
 }

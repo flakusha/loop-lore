@@ -65,7 +65,7 @@ export function craftingRecipeRoutes({ database, }: { database: Db }, prefix = "
         limit: t.Optional(t.String(),),
         offset: t.Optional(t.String(),),
       },),
-      response: { 200: listResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: { 200: listResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "List crafting recipes",
         description: "List recipes for a world, optionally filtered by discipline/tier.",
@@ -107,6 +107,7 @@ export function craftingRecipeRoutes({ database, }: { database: Db }, prefix = "
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Create crafting recipe",
@@ -123,7 +124,13 @@ export function craftingRecipeRoutes({ database, }: { database: Db }, prefix = "
         return jsonResponse(recipe,);
       },), {
       params: t.Object({ worldId: Id, recipeId: Id, },),
-      response: { 200: recipeResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: recipeResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Get crafting recipe",
         description: "Get a single recipe with its materials.",
@@ -147,6 +154,7 @@ export function craftingRecipeRoutes({ database, }: { database: Db }, prefix = "
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Update crafting recipe",
@@ -163,7 +171,13 @@ export function craftingRecipeRoutes({ database, }: { database: Db }, prefix = "
         return jsonResponse({ ok: true, },);
       },), {
       params: t.Object({ worldId: Id, recipeId: Id, },),
-      response: { 200: t.Object({ ok: t.Boolean(), },), 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: t.Object({ ok: t.Boolean(), },),
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Delete crafting recipe",
         description: "Delete a recipe and its materials.",
@@ -187,6 +201,7 @@ export function craftingRecipeRoutes({ database, }: { database: Db }, prefix = "
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Replace recipe materials",

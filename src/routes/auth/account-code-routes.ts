@@ -56,7 +56,13 @@ export function accountCodeRoutes({ database, config, bridge, limiters, }: Handl
         },),
       {
         body: AccountEmailBody,
-        response: { 200: SuccessResponse, 400: ErrorResponse, 429: ErrorResponse, 503: ErrorResponse, },
+        response: {
+          200: SuccessResponse,
+          400: ErrorResponse,
+          422: ErrorResponse,
+          429: ErrorResponse,
+          503: ErrorResponse,
+        },
         detail: {
           summary: "Request account verification code",
           description:
@@ -78,7 +84,7 @@ export function accountCodeRoutes({ database, config, bridge, limiters, }: Handl
         },),
       {
         body: AccountTokenBody,
-        response: { 200: SuccessResponse, 400: ErrorResponse, 429: ErrorResponse, },
+        response: { 200: SuccessResponse, 400: ErrorResponse, 422: ErrorResponse, 429: ErrorResponse, },
         detail: {
           summary: "Verify account email",
           description: "Consume a verification code and mark the account email verified.",
@@ -103,7 +109,13 @@ export function accountCodeRoutes({ database, config, bridge, limiters, }: Handl
         },),
       {
         body: AccountEmailBody,
-        response: { 200: SuccessResponse, 400: ErrorResponse, 429: ErrorResponse, 503: ErrorResponse, },
+        response: {
+          200: SuccessResponse,
+          400: ErrorResponse,
+          422: ErrorResponse,
+          429: ErrorResponse,
+          503: ErrorResponse,
+        },
         detail: {
           summary: "Request password reset",
           description:
@@ -126,7 +138,7 @@ export function accountCodeRoutes({ database, config, bridge, limiters, }: Handl
         },),
       {
         body: PasswordResetBody,
-        response: { 200: SuccessResponse, 400: ErrorResponse, 429: ErrorResponse, },
+        response: { 200: SuccessResponse, 400: ErrorResponse, 422: ErrorResponse, 429: ErrorResponse, },
         detail: {
           summary: "Reset password",
           description: "Consume a reset code, replace the password and revoke existing sessions.",

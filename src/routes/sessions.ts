@@ -188,6 +188,7 @@ export function sessionsRoutes(opts: HandleOpts, prefix = "/api",): Elysia {
             200: t.Any(),
             401: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Get session",
@@ -247,6 +248,7 @@ export function sessionsRoutes(opts: HandleOpts, prefix = "/api",): Elysia {
             400: ErrorResponse,
             401: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Delete session",

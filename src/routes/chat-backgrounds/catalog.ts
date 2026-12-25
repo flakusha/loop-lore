@@ -114,6 +114,7 @@ export function catalogRoutes(opts: HandlerOpts, prefix = "/api",) {
             201: t.Object({ id: t.String(), },),
             400: ErrorResponse,
             401: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Create chat background",
@@ -202,6 +203,7 @@ export function catalogRoutes(opts: HandlerOpts, prefix = "/api",) {
             400: ErrorResponse,
             401: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Update chat background",

@@ -74,7 +74,13 @@ export function builderRunRoutes(
       return jsonCreated({ jobId: job.id, },);
     }, {
       body: ChainRunBody,
-      response: { 201: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        201: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: { summary: "Start a builder chain run", tags: ["ComfyUI Builder",], },
     },)
     .get(`${prefix}/comfyui-builder/runs/:jobId`, async (ctx,) => {
@@ -85,7 +91,7 @@ export function builderRunRoutes(
       return jsonResponse({ job, },);
     }, {
       params: JobParams,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
       detail: { summary: "Poll a builder chain run", tags: ["ComfyUI Builder",], },
     },);
 }

@@ -79,6 +79,7 @@ export function craftingDiscoveryRoutes({ database, }: { database: Db }, prefix 
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "List discovered recipes",
@@ -125,6 +126,7 @@ export function craftingDiscoveryRoutes({ database, }: { database: Db }, prefix 
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Record a recipe discovery",

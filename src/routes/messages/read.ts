@@ -53,6 +53,7 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
             pageSize: t.Number(),
           },),
           401: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "List messages",
@@ -64,14 +65,22 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
     .get(
       `${prefix}/messages/:id`,
       async (ctx,) => getMessageHandler(deps, ctx,),
-      { params: MessageIdParams, response: { 200: MessageListItemSchema, 401: ErrorResponse, 404: ErrorResponse, }, },
+      {
+        params: MessageIdParams,
+        response: { 200: MessageListItemSchema, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
+      },
     )
     .get(
       `${prefix}/messages/:id/variants`,
       async (ctx,) => getMessageVariantsHandler(deps, ctx,),
       {
         params: MessageIdParams,
-        response: { 200: t.Array(MessageVariantItemSchema,), 401: ErrorResponse, 404: ErrorResponse, },
+        response: {
+          200: t.Array(MessageVariantItemSchema,),
+          401: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+        },
       },
     )
     // Selecting a variant by index (stateless readback by index; the
@@ -82,7 +91,13 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
       {
         params: MessageIdParams,
         query: MessageVariantQuery,
-        response: { 200: MessageVariantItemSchema, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+        response: {
+          200: MessageVariantItemSchema,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+        },
       },
     )
     .patch(
@@ -91,7 +106,13 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
       {
         params: MessageIdParams,
         body: MessageVariantPatchBody,
-        response: { 200: MessageVariantItemSchema, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+        response: {
+          200: MessageVariantItemSchema,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+        },
       },
     );
 }

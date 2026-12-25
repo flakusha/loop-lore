@@ -63,6 +63,7 @@ export function worldImportRoutes({ database, config, }: HandlerOpts, prefix = "
       201: SuccessResponse,
       400: ErrorResponse,
       401: ErrorResponse,
+      422: ErrorResponse,
     },
     detail: {
       summary: "Import a world bundle",

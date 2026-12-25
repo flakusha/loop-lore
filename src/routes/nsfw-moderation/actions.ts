@@ -71,7 +71,10 @@ export function actionsRoutes(opts: HandlerOpts, prefix = "/api",) {
           const block = await svc.blockUser(targetUserId, auth, reason,);
           return jsonResponse({ ...SuccessResponse, data: block, },);
         },),
-      { body: blockBody, response: { 200: SuccessResponse, 400: ErrorResponse, 500: ErrorResponse, }, },
+      {
+        body: blockBody,
+        response: { 200: SuccessResponse, 400: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
+      },
     )
     .post(
       `${prefix}/nsfw/moderation/unblock`,
@@ -81,7 +84,10 @@ export function actionsRoutes(opts: HandlerOpts, prefix = "/api",) {
           await svc.unblockUser(targetUserId, auth, "",);
           return jsonResponse(SuccessResponse,);
         },),
-      { body: unblockBody, response: { 200: SuccessResponse, 400: ErrorResponse, 500: ErrorResponse, }, },
+      {
+        body: unblockBody,
+        response: { 200: SuccessResponse, 400: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
+      },
     )
     .post(
       `${prefix}/nsfw/moderation/ban`,
@@ -91,7 +97,10 @@ export function actionsRoutes(opts: HandlerOpts, prefix = "/api",) {
           const ban = await svc.banUser(targetUserId, auth, reason,);
           return jsonResponse({ ...SuccessResponse, data: ban, },);
         },),
-      { body: modBody, response: { 200: SuccessResponse, 400: ErrorResponse, 500: ErrorResponse, }, },
+      {
+        body: modBody,
+        response: { 200: SuccessResponse, 400: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
+      },
     )
     .post(
       `${prefix}/nsfw/moderation/unban`,
@@ -101,7 +110,10 @@ export function actionsRoutes(opts: HandlerOpts, prefix = "/api",) {
           await svc.unbanUser(targetUserId, auth, reason ?? "",);
           return jsonResponse(SuccessResponse,);
         },),
-      { body: modBody, response: { 200: SuccessResponse, 400: ErrorResponse, 500: ErrorResponse, }, },
+      {
+        body: modBody,
+        response: { 200: SuccessResponse, 400: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
+      },
     )
     .post(
       `${prefix}/nsfw/moderation/shadow`,
@@ -111,7 +123,10 @@ export function actionsRoutes(opts: HandlerOpts, prefix = "/api",) {
           const shadow = await svc.shadowUser(targetUserId, auth, reason ?? "",);
           return jsonResponse({ ...SuccessResponse, data: shadow, },);
         },),
-      { body: modBody, response: { 200: SuccessResponse, 400: ErrorResponse, 500: ErrorResponse, }, },
+      {
+        body: modBody,
+        response: { 200: SuccessResponse, 400: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
+      },
     )
     .post(
       `${prefix}/nsfw/moderation/unshadow`,
@@ -121,6 +136,9 @@ export function actionsRoutes(opts: HandlerOpts, prefix = "/api",) {
           await svc.unshadowUser(targetUserId, auth, reason ?? "",);
           return jsonResponse(SuccessResponse,);
         },),
-      { body: modBody, response: { 200: SuccessResponse, 400: ErrorResponse, 500: ErrorResponse, }, },
+      {
+        body: modBody,
+        response: { 200: SuccessResponse, 400: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
+      },
     );
 }

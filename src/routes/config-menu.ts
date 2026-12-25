@@ -19,7 +19,7 @@ import { buildConfigMenu, type ConfigMenuField, type ConfigMenuSection, } from "
 import type { DB, } from "../db/schema";
 import { can, } from "../users/permissions";
 import { jsonParseOr, safeJsonStringify, } from "../utils";
-import { SettingsUpdateAllowedKeys, } from "../validation/schemas";
+import { ErrorResponse, SettingsUpdateAllowedKeys, } from "../validation/schemas";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, requireUserId, } from "./http-utils";
 import { requestAuth, } from "./http-utils/handler-context";
 
@@ -207,6 +207,7 @@ export function configMenuRoutes({ database, }: ConfigMenuOpts, prefix = "/api/v
           200: t.Object({ ok: t.Boolean(), key: t.String(), },),
           400: t.Object({ error: t.String(), code: t.String(), },),
           403: t.Object({ error: t.String(), code: t.String(), },),
+          422: ErrorResponse,
         },
       },
     );

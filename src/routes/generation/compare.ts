@@ -121,6 +121,7 @@ export function generationCompareRoutes(
         200: SuccessResponse,
         400: ErrorResponse,
         401: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Run parallel model A/B generation",

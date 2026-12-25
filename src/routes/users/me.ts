@@ -97,6 +97,7 @@ export function meRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
             200: SuccessResponse,
             400: ErrorResponse,
             401: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Update current user",

@@ -76,7 +76,7 @@ export function fractalTravelRoutes(opts: HandleOpts, prefix = "/api",) {
           waypoints: t.Optional(t.Array(t.String(),),),
         },),
         ...routeSpec({
-          response: { 201: t.Object({ id: t.String(), },), 400: ErrorResponse, },
+          response: { 201: t.Object({ id: t.String(), },), 400: ErrorResponse, 422: ErrorResponse, },
           summary: "Create travel route",
           description: "Create a new travel route. kind ∈ sea/road/air/rail/custom.",
           tags: ["Worlds",],
@@ -136,7 +136,7 @@ export function fractalTravelRoutes(opts: HandleOpts, prefix = "/api",) {
           coordZ: t.Optional(t.Number(),),
         },),
         ...routeSpec({
-          response: { 201: t.Object({ id: t.String(), },), 400: ErrorResponse, },
+          response: { 201: t.Object({ id: t.String(), },), 400: ErrorResponse, 422: ErrorResponse, },
           summary: "Add stop to route",
           description: "Append a stop to a travel route. World-scoped; cross-world stops rejected.",
           tags: ["Worlds",],

@@ -112,6 +112,7 @@ export function gameStateRoutes(opts: HandleOpts, prefix = "/api/v1",): Elysia {
             },),
             401: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Get latest game state",
@@ -156,6 +157,7 @@ export function gameStateRoutes(opts: HandleOpts, prefix = "/api/v1",): Elysia {
             },),
             401: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "List game states",

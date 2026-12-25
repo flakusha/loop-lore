@@ -121,6 +121,7 @@ export function attachRoutes(opts: HandlerOpts, prefix = "/api",) {
           400: ErrorResponse,
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
       },
     );

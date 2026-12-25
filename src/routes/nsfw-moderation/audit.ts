@@ -40,7 +40,7 @@ export function auditRoutes(opts: HandlerOpts, prefix = "/api",) {
       }, {
         params: userIdParam,
         query: auditQuery,
-        response: { 200: SuccessResponse, 400: ErrorResponse, 500: ErrorResponse, },
+        response: { 200: SuccessResponse, 400: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
       },)
       .get(`${prefix}/nsfw/moderation/export/:userId`, async (ctx,) => {
         // PII surface: require the elevated `admin.users` capability.
@@ -54,7 +54,10 @@ export function auditRoutes(opts: HandlerOpts, prefix = "/api",) {
         } catch (error: unknown) {
           return moderationServerError("export user data failed", error,);
         }
-      }, { params: userIdParam, response: { 200: SuccessResponse, 403: ErrorResponse, 500: ErrorResponse, }, },)
+      }, {
+        params: userIdParam,
+        response: { 200: SuccessResponse, 403: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
+      },)
       .delete(`${prefix}/nsfw/moderation/export/:userId`, async (ctx,) => {
         const auth = requireAdminUsers(ctx,);
         if (typeof auth !== "string") { return auth; }
@@ -64,6 +67,9 @@ export function auditRoutes(opts: HandlerOpts, prefix = "/api",) {
         } catch (error: unknown) {
           return moderationServerError("delete user data failed", error,);
         }
-      }, { params: userIdParam, response: { 200: SuccessResponse, 403: ErrorResponse, 500: ErrorResponse, }, },)
+      }, {
+        params: userIdParam,
+        response: { 200: SuccessResponse, 403: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
+      },)
   );
 }

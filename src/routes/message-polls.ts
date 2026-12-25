@@ -66,7 +66,14 @@ export function messagePollRoutes(opts: HandlerOpts, prefix = "/api",) {
       {
         params: tMessageIdParams,
         body: tCreateBody,
-        response: { 200: t.Any(), 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, 409: ErrorResponse, },
+        response: {
+          200: t.Any(),
+          400: ErrorResponse,
+          401: ErrorResponse,
+          404: ErrorResponse,
+          409: ErrorResponse,
+          422: ErrorResponse,
+        },
         detail: {
           summary: "Create the poll attached to a message",
           description: "One poll per message; the creator must have chat access.",
@@ -92,7 +99,7 @@ export function messagePollRoutes(opts: HandlerOpts, prefix = "/api",) {
       },
       {
         params: tMessageIdParams,
-        response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, },
+        response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Read a message poll",
           description: "Returns the poll with per-option tallies and the viewer's votes.",
@@ -118,7 +125,7 @@ export function messagePollRoutes(opts: HandlerOpts, prefix = "/api",) {
       },
       {
         params: tChatIdParams,
-        response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, },
+        response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "List all polls in a chat",
           description: "Returns polls with per-option tallies and the viewer's votes.",
@@ -146,7 +153,14 @@ export function messagePollRoutes(opts: HandlerOpts, prefix = "/api",) {
       {
         params: tMessageIdParams,
         body: tVoteBody,
-        response: { 200: t.Any(), 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, 409: ErrorResponse, },
+        response: {
+          200: t.Any(),
+          400: ErrorResponse,
+          401: ErrorResponse,
+          404: ErrorResponse,
+          409: ErrorResponse,
+          422: ErrorResponse,
+        },
         detail: {
           summary: "Vote on a message poll",
           description:
@@ -173,7 +187,7 @@ export function messagePollRoutes(opts: HandlerOpts, prefix = "/api",) {
       },
       {
         params: tMessageIdParams,
-        response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+        response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Close a message poll",
           description: "Only the poll creator, chat owner, or admin can close. Idempotent.",

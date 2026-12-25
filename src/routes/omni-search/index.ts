@@ -824,11 +824,7 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
         },
         {
           query: OmniSearchQuery,
-          response: {
-            200: OmniSearchResponse,
-            400: ErrorResponse,
-            401: ErrorResponse,
-          },
+          response: { 200: OmniSearchResponse, 400: ErrorResponse, 401: ErrorResponse, 422: ErrorResponse, },
           detail: {
             summary: "Unified search",
             description: "One search surface over chats + messages + assets, " +

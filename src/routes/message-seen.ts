@@ -86,6 +86,7 @@ export function messageSeenRoutes(opts: HandlerOpts, prefix = "/api",) {
             ),
             401: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Get grouped seen-state viewers for a message",
@@ -172,6 +173,7 @@ export function messageSeenRoutes(opts: HandlerOpts, prefix = "/api",) {
             401: ErrorResponse,
             400: ErrorResponse,
             403: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Record or clear seen-state for an actor on a message",
@@ -227,6 +229,7 @@ export function messageSeenRoutes(opts: HandlerOpts, prefix = "/api",) {
             401: ErrorResponse,
             400: ErrorResponse,
             403: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Remove actor's seen record from a message",

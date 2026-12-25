@@ -63,7 +63,10 @@ export function flagsRoutes(opts: HandlerOpts, prefix = "/api",) {
         } catch (error: unknown) {
           return moderationClientError("flag content failed", error,);
         }
-      }, { body: flagBody, response: { 200: SuccessResponse, 400: ErrorResponse, 500: ErrorResponse, }, },)
+      }, {
+        body: flagBody,
+        response: { 200: SuccessResponse, 400: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
+      },)
       .get(`${prefix}/nsfw/moderation/flags`, async (ctx,) => {
         const auth = requireModerationReview(ctx,);
         if (typeof auth !== "string") { return auth; }
@@ -84,7 +87,10 @@ export function flagsRoutes(opts: HandlerOpts, prefix = "/api",) {
         } catch (error: unknown) {
           return moderationServerError("list flag queue failed", error,);
         }
-      }, { query: flagQuery, response: { 200: SuccessResponse, 400: ErrorResponse, 500: ErrorResponse, }, },)
+      }, {
+        query: flagQuery,
+        response: { 200: SuccessResponse, 400: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
+      },)
       .put(`${prefix}/nsfw/moderation/flags/:id`, async (ctx,) => {
         const adminId = requireModerationAction(ctx,);
         if (typeof adminId !== "string") { return adminId; }
@@ -100,7 +106,7 @@ export function flagsRoutes(opts: HandlerOpts, prefix = "/api",) {
       }, {
         params: t.Object({ id: t.String(), },),
         body: resolveFlagBody,
-        response: { 200: SuccessResponse, 400: ErrorResponse, 500: ErrorResponse, },
+        response: { 200: SuccessResponse, 400: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
       },)
   );
 }

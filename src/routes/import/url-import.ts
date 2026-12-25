@@ -127,6 +127,7 @@ export function urlImportRoutes(
       409: ErrorResponse,
       413: ErrorResponse,
       415: ErrorResponse,
+      422: ErrorResponse,
       502: ErrorResponse,
     },
     detail: {

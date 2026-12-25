@@ -223,6 +223,7 @@ export function updateRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
                 401: ErrorResponse,
                 403: ErrorResponse,
                 404: ErrorResponse,
+                422: ErrorResponse,
               },
             },
           ),)

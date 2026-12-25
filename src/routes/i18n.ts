@@ -105,6 +105,7 @@ export function i18nRoutes({ database, }: I18nRoutesOpts, prefix = "/api",) {
         response: {
           200: SuccessResponse,
           401: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Set user locale",

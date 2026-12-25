@@ -10,6 +10,7 @@ import { Elysia, t, } from "elysia";
 import { type MovementEvent, NpcMovementIndicatorService, } from "../../chat/npc-movement";
 import { checkChatAccess, } from "../../chat/service";
 import { getLogger, type Logger, } from "../../logger";
+import { ErrorResponse, } from "../../validation/schemas";
 import type { HandlerOpts, } from "../actor-auth";
 import { jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
@@ -77,6 +78,7 @@ export function npcMovementRoutes(opts: HandlerOpts, prefix = "/api",) {
       }
     }, {
       body: storeBody,
+      response: { 422: ErrorResponse, },
       detail: {
         summary: "Store movement events in message metadata",
         description: "Attach NPC movement events to an existing message.",
@@ -104,6 +106,7 @@ export function npcMovementRoutes(opts: HandlerOpts, prefix = "/api",) {
       }
     }, {
       query: querySchema,
+      response: { 422: ErrorResponse, },
       detail: {
         summary: "Get movement events for a chat",
         description: "Retrieve NPC movement events, optionally filtered by actor or time.",

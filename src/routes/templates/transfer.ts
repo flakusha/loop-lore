@@ -72,6 +72,7 @@ export function templateTransferRoutes(
       return jsonResponse(pack,);
     }, {
       query: ExportQuery,
+      response: { 422: ErrorResponse, },
       detail: { summary: "Export prompt templates as a JSON pack", tags: ["Templates",], },
     },)
     .post(`${prefix}/templates/import`, async (ctx,) => {
@@ -94,7 +95,7 @@ export function templateTransferRoutes(
       return jsonResponse({ imported, skipped, },);
     }, {
       body: TemplateImportBody,
-      response: { 200: TemplateImportResponse, 401: ErrorResponse, },
+      response: { 200: TemplateImportResponse, 401: ErrorResponse, 422: ErrorResponse, },
       detail: { summary: "Import prompt templates from a JSON pack", tags: ["Templates",], },
     },);
 }

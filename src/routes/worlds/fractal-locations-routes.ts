@@ -111,7 +111,7 @@ export function fractalLocationsRoutes(opts: HandleOpts, prefix = "/api",) {
           physicalLocationId: t.String(),
           spatialLocationId: t.String(),
         },),
-        response: { 200: t.Object({ ok: t.Boolean(), },), 400: ErrorResponse, ...routeErrors(), },
+        response: { 200: t.Object({ ok: t.Boolean(), },), 400: ErrorResponse, 422: ErrorResponse, ...routeErrors(), },
         ...routeDetail({
           summary: "Set actor position",
           description: "Place an actor at (physical, spatial) location pair. Same world enforced server-side.",

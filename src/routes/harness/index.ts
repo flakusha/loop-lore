@@ -115,7 +115,7 @@ export function harnessRoutes({ database, }: { database: Kysely<DB> }, prefix = 
             profile: t.Optional(t.String({ minLength: 1, },),),
             turnId: t.Optional(t.String({ minLength: 1, },),),
           },),
-          response: { 200: HarnessRunsResponse, ...denied, },
+          response: { 200: HarnessRunsResponse, ...denied, 422: ErrorResponse, },
         },)
         .get(`${prefix}/harness/runs/:runId`, async (ctx,) => {
           const { runId, } = ctx.params as { runId: string };
@@ -131,7 +131,7 @@ export function harnessRoutes({ database, }: { database: Kysely<DB> }, prefix = 
           return jsonResponse(toDetail(record,),);
         }, {
           params: runIdParams,
-          response: { 200: HarnessRunDetailSchema, ...denied, },
+          response: { 200: HarnessRunDetailSchema, ...denied, 422: ErrorResponse, },
         },)
         .get(`${prefix}/harness/runs/:runId/files`, async (ctx,) => {
           const { runId, } = ctx.params as { runId: string };
@@ -161,7 +161,7 @@ export function harnessRoutes({ database, }: { database: Kysely<DB> }, prefix = 
         }, {
           params: runIdParams,
           query: t.Object({ path: t.Optional(t.String({},),), },),
-          response: { 200: HarnessSandboxFilesSchema, ...denied, },
+          response: { 200: HarnessSandboxFilesSchema, ...denied, 422: ErrorResponse, },
         },)
         .get(`${prefix}/harness/runs/:runId/file`, async (ctx,) => {
           const { runId, } = ctx.params as { runId: string };
@@ -186,7 +186,7 @@ export function harnessRoutes({ database, }: { database: Kysely<DB> }, prefix = 
         }, {
           params: runIdParams,
           query: t.Object({ path: t.String({ minLength: 1, },), },),
-          response: { 200: HarnessSandboxFileReadSchema, ...denied, },
+          response: { 200: HarnessSandboxFileReadSchema, ...denied, 422: ErrorResponse, },
         },)
         .get(`${prefix}/harness/stats`, async () => jsonResponse(await stats(),), {
           response: { 200: HarnessStatsSchema, ...denied, },
@@ -221,7 +221,7 @@ export function harnessRoutes({ database, }: { database: Kysely<DB> }, prefix = 
           // unknown provider flavor is a server-side config defect. The
           // generated OpenAPI spec reads this map, so an undeclared 500
           // would ship a spec that under-documents the endpoint.
-          response: { 200: HarnessSettingsResponse, ...denied, 500: ErrorResponse, },
+          response: { 200: HarnessSettingsResponse, ...denied, 422: ErrorResponse, 500: ErrorResponse, },
         },)
         .put(`${prefix}/harness/settings`, async (ctx,) => {
           const body = ctx.body as {
@@ -266,7 +266,7 @@ export function harnessRoutes({ database, }: { database: Kysely<DB> }, prefix = 
             nonprogrammingAcknowledgements: t.Optional(t.Record(t.String(), t.Boolean(),),),
             repoAccessEnabled: t.Optional(t.Boolean({},),),
           },),
-          response: { 200: HarnessSettingsResponse, ...denied, },
+          response: { 200: HarnessSettingsResponse, ...denied, 422: ErrorResponse, },
         },)
         .put(`${prefix}/harness/settings/nonprogramming-ack`, async (ctx,) => {
           const body = ctx.body as { profile: string; use: string; acknowledged: boolean };
@@ -291,6 +291,6 @@ export function harnessRoutes({ database, }: { database: Kysely<DB> }, prefix = 
             use: t.String({ minLength: 1, },),
             acknowledged: t.Boolean({},),
           },),
-          response: { 200: HarnessSettingsResponse, ...denied, 400: ErrorResponse, },
+          response: { 200: HarnessSettingsResponse, ...denied, 400: ErrorResponse, 422: ErrorResponse, },
         },),);
 }

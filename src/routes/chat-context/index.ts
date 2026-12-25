@@ -54,6 +54,7 @@ export function chatContextRoutes(opts: HandlerOpts, prefix = "/api",): Elysia {
           200: SuccessResponse,
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
       },
     )
@@ -82,6 +83,7 @@ export function chatContextRoutes(opts: HandlerOpts, prefix = "/api",): Elysia {
           200: SuccessResponse,
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
       },
     );

@@ -230,7 +230,14 @@ export function autonomyRoutes(opts: HandleOpts, prefix = "/api",) {
       async (ctx,) => autonomyControl(database, ctx as Parameters<typeof autonomyControl>[1],),
       {
         ...controlSchema,
-        response: { 200: t.Any(), ...routeAuthError(), 403: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
+        response: {
+          200: t.Any(),
+          ...routeAuthError(),
+          403: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+          500: ErrorResponse,
+        },
         ...routeDetail({
           summary: "Pause, resume, or single-step a world's autonomy loop",
           description:
@@ -250,6 +257,7 @@ export function autonomyRoutes(opts: HandleOpts, prefix = "/api",) {
           403: ErrorResponse,
           ...routeNotFoundError(),
           422: ErrorResponse,
+          500: ErrorResponse,
         },
         ...routeDetail({
           summary: "Set a character's autonomy pacing override",

@@ -112,6 +112,7 @@ export function battleEquipmentDurabilityRoutes(opts: HandlerOpts, prefix = "/ap
           401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Apply combat equipment durability degradation",

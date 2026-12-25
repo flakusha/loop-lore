@@ -116,6 +116,7 @@ export function commandsRoutes(opts: { prefix?: string; database?: Kysely<DB> },
         response: {
           200: SuccessResponse,
           401: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "List registered chat commands",

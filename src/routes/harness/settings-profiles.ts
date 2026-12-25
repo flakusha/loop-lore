@@ -83,7 +83,7 @@ export function profileRoutes({ database, }: { database: Kysely<DB> }, prefix: s
           },);
         }, {
           body: HarnessProfileCrudBody,
-          response: { 200: HarnessSettingsResponse, 403: ErrorResponse, 400: ErrorResponse, },
+          response: { 200: HarnessSettingsResponse, 403: ErrorResponse, 400: ErrorResponse, 422: ErrorResponse, },
         },)
         .put(`${prefix}/harness/settings/profiles/:name`, async (ctx,) => {
           const { name, } = ctx.params as { name: string };
@@ -96,13 +96,13 @@ export function profileRoutes({ database, }: { database: Kysely<DB> }, prefix: s
         }, {
           params: profileNameParams,
           body: HarnessProfileCrudBody,
-          response: { 200: HarnessSettingsResponse, 403: ErrorResponse, 400: ErrorResponse, },
+          response: { 200: HarnessSettingsResponse, 403: ErrorResponse, 400: ErrorResponse, 422: ErrorResponse, },
         },)
         .delete(`${prefix}/harness/settings/profiles/:name`, async (ctx,) => {
           const { name, } = ctx.params as { name: string };
           return await profileCrudResponse(database, { action: "delete", name, },);
         }, {
           params: profileNameParams,
-          response: { 200: HarnessSettingsResponse, 403: ErrorResponse, 400: ErrorResponse, },
+          response: { 200: HarnessSettingsResponse, 403: ErrorResponse, 400: ErrorResponse, 422: ErrorResponse, },
         },),);
 }

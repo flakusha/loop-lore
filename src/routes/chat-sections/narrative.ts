@@ -121,6 +121,7 @@ export function narrativeRoutes(opts: HandlerOpts, prefix = "/api",) {
             200: t.Object({ ok: t.Boolean(), id: t.String(), section_id: t.String(), },),
             401: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Insert a narrative message for a section",

@@ -62,6 +62,7 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
             401: ErrorResponse,
             403: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Get user by ID",
@@ -110,6 +111,7 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
             401: ErrorResponse,
             403: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Update user by ID",
@@ -170,6 +172,7 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
             401: ErrorResponse,
             403: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Replace user settings",
@@ -216,6 +219,7 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
             400: ErrorResponse,
             401: ErrorResponse,
             403: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Delete user",

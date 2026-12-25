@@ -93,6 +93,7 @@ export function eventsRoutes(opts: HandlerOpts, prefix = "/api",) {
           201: t.Object({ id: t.String(), },),
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Log mood event",
@@ -131,6 +132,7 @@ export function eventsRoutes(opts: HandlerOpts, prefix = "/api",) {
           400: ErrorResponse,
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "List mood events",

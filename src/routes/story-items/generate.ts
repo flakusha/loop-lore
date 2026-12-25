@@ -134,6 +134,7 @@ export function storyItemGenerateRoutes({ database, }: { database: Kysely<DB> },
         401: ErrorResponse,
         404: ErrorResponse,
         409: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Generate item definitions",

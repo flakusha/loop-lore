@@ -93,6 +93,7 @@ export function craftingOrderRoutes({ database, }: { database: Db }, prefix = "/
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Place a crafting order",
@@ -113,7 +114,7 @@ export function craftingOrderRoutes({ database, }: { database: Db }, prefix = "/
       },), {
       params: t.Object({ worldId: Id, },),
       query: t.Object({ actorId: t.Optional(Id,), },),
-      response: { 200: listResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: { 200: listResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "List crafting orders",
         description: "List a world's crafting orders, optionally scoped to an actor.",
@@ -140,6 +141,7 @@ export function craftingOrderRoutes({ database, }: { database: Db }, prefix = "/
           401: ErrorResponse,
           403: ErrorResponse,
           409: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Accept a crafting order",
@@ -157,7 +159,7 @@ export function craftingOrderRoutes({ database, }: { database: Db }, prefix = "/
         },),
       {
         params: t.Object({ worldId: Id, orderId: Id, },),
-        response: { 200: fulfillResponse, 401: ErrorResponse, },
+        response: { 200: fulfillResponse, 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Fulfil a crafting order",
           description: "Run the recipe and transfer payment, marking the order fulfilled.",
@@ -185,6 +187,7 @@ export function craftingOrderRoutes({ database, }: { database: Db }, prefix = "/
           401: ErrorResponse,
           403: ErrorResponse,
           409: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Cancel a crafting order",

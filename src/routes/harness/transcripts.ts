@@ -168,7 +168,7 @@ export function harnessTranscriptRoutes(
             limit: t.Optional(t.String(),),
             cursor: t.Optional(t.String(),),
           },),
-          response: { 200: t.Any(), ...denied, },
+          response: { 200: t.Any(), ...denied, 422: ErrorResponse, },
         },)
         .post(`${prefix}/harness/transcripts/preview`, async (ctx,) => {
           const cfg = transcriptsConfig();
@@ -207,7 +207,7 @@ export function harnessTranscriptRoutes(
           }
         }, {
           body: t.Object({ source: t.String(), locator: t.String(), sessionId: t.Optional(t.String(),), },),
-          response: { 200: t.Any(), ...denied, },
+          response: { 200: t.Any(), ...denied, 422: ErrorResponse, },
         },)
         .post(`${prefix}/harness/transcripts/import`, async (ctx,) => {
           const cfg = transcriptsConfig();
@@ -297,7 +297,7 @@ export function harnessTranscriptRoutes(
           }
         }, {
           body: t.Object({ source: t.String(), locator: t.String(), sessionId: t.Optional(t.String(),), },),
-          response: { 200: t.Any(), 201: t.Any(), ...denied, },
+          response: { 200: t.Any(), 201: t.Any(), ...denied, 422: ErrorResponse, },
         },)
         .get(`${prefix}/harness/transcripts/imports/:id`, async (ctx,) => {
           const cfg = transcriptsConfig();

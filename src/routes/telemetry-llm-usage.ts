@@ -234,6 +234,7 @@ export function llmUsageRoutes(
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Get LLM usage rollups",

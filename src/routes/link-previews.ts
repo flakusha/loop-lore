@@ -44,7 +44,7 @@ export function linkPreviewRoutes(opts: HandlerOpts, prefix = "/api",) {
     {
       params: tChatIdParams,
       query: tPreviewQuery,
-      response: { 200: t.Any(), 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 200: t.Any(), 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Unfurl a generic link preview",
         description:

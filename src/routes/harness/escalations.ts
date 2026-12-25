@@ -108,6 +108,7 @@ export function harnessEscalationRoutes(
       200: HarnessEscalationDecisionResponse,
       404: ErrorResponse,
       409: ErrorResponse,
+      422: ErrorResponse,
       500: ErrorResponse,
       ...denied,
     },

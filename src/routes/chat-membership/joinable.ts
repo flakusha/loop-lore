@@ -6,6 +6,7 @@ import { chatsWithoutModerationBlock, } from "../../chat/service/moderation-visi
 import { ChatVisibility, } from "../../db/enums";
 import { WorldVisibility, } from "../../db/enums-story";
 import { can, } from "../../users/permissions";
+import { ErrorResponse, } from "../../validation/schemas";
 import { jsonError, jsonPaginated, requireAuth, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { log, } from "./log";
@@ -120,7 +121,7 @@ export function joinableRoutes(opts: HandlerOpts, prefix = "/api",) {
             pageSize: limit,
           },);
         },
-        { query: JoinableQuery, },
+        { query: JoinableQuery, response: { 422: ErrorResponse, }, },
       )
       // ── Discover nearby actors with joinable chats ──────────
       .get(
@@ -246,7 +247,7 @@ export function joinableRoutes(opts: HandlerOpts, prefix = "/api",) {
             pageSize: limit,
           },);
         },
-        { query: NearbyQuery, },
+        { query: NearbyQuery, response: { 422: ErrorResponse, }, },
       )
   );
 }

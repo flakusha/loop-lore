@@ -147,7 +147,7 @@ export function governanceStubRoutes(prefix = "/api/v1",) {
       },
       {
         params: TaskIdParams,
-        response: UserStubResponses,
+        response: { ...UserStubResponses, 422: ErrorResponse, },
         detail: {
           summary: "Get an offload task (reserved)",
           description: "Reserved for the offloading/task API. Always answers 501 until implemented.",
@@ -164,7 +164,7 @@ export function governanceStubRoutes(prefix = "/api/v1",) {
       },
       {
         params: TaskIdParams,
-        response: UserStubResponses,
+        response: { ...UserStubResponses, 422: ErrorResponse, },
         detail: {
           summary: "Cancel an offload task (reserved)",
           description: "Reserved for the offloading/task API. Always answers 501 until implemented.",

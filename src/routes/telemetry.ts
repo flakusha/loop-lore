@@ -152,7 +152,13 @@ export function telemetryRoutes(
       return jsonResponse({ ok: true, },);
     }, {
       body: TelemetryEventBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 429: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        422: ErrorResponse,
+        429: ErrorResponse,
+      },
       detail: {
         summary: "Record telemetry event",
         description: "Record a frontend telemetry event (requires telemetry to be enabled).",

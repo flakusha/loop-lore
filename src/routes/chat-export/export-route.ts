@@ -100,6 +100,7 @@ export function exportChatRoute({ database, config, }: HandlerOpts, prefix = "/a
         200: SuccessResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Export chat in requested format",

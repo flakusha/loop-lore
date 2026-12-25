@@ -73,6 +73,7 @@ export function bulkAssignRoutes(opts: HandlerOpts, prefix = "/api",) {
             200: t.Object({ ok: t.Boolean(), count: t.Number(), },),
             401: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Bulk assign messages to a section",

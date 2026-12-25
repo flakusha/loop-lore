@@ -29,6 +29,7 @@ import { Elysia, t, } from "elysia";
 import { readOffloadedBody, } from "../../async/offload";
 import type { AsyncStore, } from "../../async/store";
 import { isValidRequestId, } from "../../middleware/request-id";
+import { ErrorResponse, } from "../../validation/schemas";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "../http-utils";
 
 /** Minimal ctx shape consumed by the status handler. */
@@ -113,6 +114,7 @@ export function requestStatusRoutes(deps: { asyncStore: AsyncStore }, prefix = "
           200: t.Any(),
           400: t.Any(),
           404: t.Any(),
+          422: ErrorResponse,
         },
       },
     );

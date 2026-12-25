@@ -79,6 +79,7 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
             400: ErrorResponse,
             401: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Create chat section",

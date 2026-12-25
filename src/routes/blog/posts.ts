@@ -62,6 +62,7 @@ export function blogPostRoutes(opts: HandlerOpts, prefix = "/api",) {
       response: {
         200: SuccessResponse,
         401: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Create blog post",
@@ -205,6 +206,7 @@ export function blogPostRoutes(opts: HandlerOpts, prefix = "/api",) {
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Update blog post",

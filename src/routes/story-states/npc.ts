@@ -38,6 +38,7 @@ export function storyNpcStateRoutes({ database, }: { database: Kysely<DB> }, pre
         200: npcStateResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Get NPC state",
@@ -56,6 +57,7 @@ export function storyNpcStateRoutes({ database, }: { database: Kysely<DB> }, pre
         200: SuccessResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Update NPC state",
@@ -73,6 +75,7 @@ export function storyNpcStateRoutes({ database, }: { database: Kysely<DB> }, pre
         200: npcsAtLocationResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "List NPCs at location",

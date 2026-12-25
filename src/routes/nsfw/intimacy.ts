@@ -3,7 +3,7 @@
 
 import { Elysia, } from "elysia";
 import { IntimacyService, } from "../../rpg/intimacy/service";
-import { NsfwIntimacyActionBody, } from "../../validation/schemas";
+import { ErrorResponse, NsfwIntimacyActionBody, } from "../../validation/schemas";
 import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import {
@@ -120,7 +120,7 @@ export function intimacyRoutes(opts: HandlerOpts, prefix = "/api",) {
             return internalError(log(), "Failed to apply intimacy action", error,);
           }
         },
-        { body: NsfwIntimacyActionBody, },
+        { body: NsfwIntimacyActionBody, response: { 422: ErrorResponse, }, },
       )
   );
 }

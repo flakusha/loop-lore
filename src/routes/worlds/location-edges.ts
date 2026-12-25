@@ -180,6 +180,7 @@ export function locationEdgeRoutes(opts: HandleOpts, prefix = "/api",) {
             201: EdgeSchema,
             400: ErrorResponse,
             403: ErrorResponse,
+            422: ErrorResponse,
           },
           summary: "Create location edge",
           description: "Create one directed adjacency edge from a location. World owner or admin only.",
@@ -236,6 +237,7 @@ export function locationEdgeRoutes(opts: HandleOpts, prefix = "/api",) {
         query: t.Optional(t.Object({ actorId: t.Optional(t.String(),), },),),
         response: {
           200: t.Object({ data: t.Array(EdgeSchema,), },),
+          422: ErrorResponse,
           ...routeErrors(),
         },
         ...routeDetail({
@@ -286,6 +288,7 @@ export function locationEdgeRoutes(opts: HandleOpts, prefix = "/api",) {
             200: EdgeSchema,
             400: ErrorResponse,
             403: ErrorResponse,
+            422: ErrorResponse,
           },
           summary: "Update location edge",
           description: "Edit an edge's mode, travel time, discovery gating, or cost. Owner/admin only.",
@@ -363,6 +366,7 @@ export function locationEdgeRoutes(opts: HandleOpts, prefix = "/api",) {
               goldCharged: t.Union([t.Number(), t.Null(),],),
             },),
             400: ErrorResponse,
+            422: ErrorResponse,
           },
           summary: "Travel via location edge",
           description: "Move the actor along one adjacency edge. Locked edges return 404 not-yet-discovered; " +
@@ -388,6 +392,7 @@ export function locationEdgeRoutes(opts: HandleOpts, prefix = "/api",) {
         response: {
           200: t.Object({ ok: t.Boolean(), },),
           400: ErrorResponse,
+          422: ErrorResponse,
           ...routeAuthError(),
           403: ErrorResponse,
           ...routeNotFoundError(),

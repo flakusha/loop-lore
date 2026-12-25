@@ -64,6 +64,7 @@ export function blogCommentRoutes(opts: HandlerOpts, prefix = "/api",) {
         200: SuccessResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Add comment to post",

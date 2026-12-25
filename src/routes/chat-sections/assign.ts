@@ -65,6 +65,7 @@ export function assignRoutes(opts: HandlerOpts, prefix = "/api",) {
             200: MessageSectionAssignResponse,
             401: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Assign a message to a section",

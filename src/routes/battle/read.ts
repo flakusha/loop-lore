@@ -56,6 +56,7 @@ export function battleReadRoutes(opts: HandlerOpts, prefix = "/api",) {
             200: t.Any(),
             401: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Read persisted battle",

@@ -92,6 +92,7 @@ export function locationExplorerRoutes(opts: HandlerOpts, prefix = "/api/v1",) {
             200: t.Any(),
             401: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Location explorer data",
@@ -155,6 +156,7 @@ export function locationExplorerRoutes(opts: HandlerOpts, prefix = "/api/v1",) {
             200: t.Any(),
             401: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Location detail",

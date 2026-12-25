@@ -7,6 +7,7 @@ import { chatsWithoutModerationBlock, } from "../../chat/service/moderation-visi
 import type { DB, } from "../../db/schema";
 import { can, } from "../../users/permissions";
 import { unauthorized, } from "../../validation/middleware";
+import { ErrorResponse, } from "../../validation/schemas";
 import { extractAuth, jsonResponse, routeSpec, } from "../http-utils";
 import { requireWorldAccess, } from "./access";
 import type { HandleOpts, } from "./types";
@@ -88,6 +89,7 @@ export function chatsRoutes(opts: HandleOpts, prefix = "/api",) {
         ...routeSpec({
           response: {
             200: t.Object({ data: t.Array(t.Any(),), },),
+            422: ErrorResponse,
           },
           summary: "List world chats",
           description:

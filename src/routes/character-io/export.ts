@@ -54,6 +54,7 @@ export function exportRoutes(opts: HandlerOpts, prefix = "/api",) {
         response: {
           200: SuccessResponse,
           401: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Export character systems data as JSON",
@@ -102,6 +103,7 @@ export function exportRoutes(opts: HandlerOpts, prefix = "/api",) {
         response: {
           200: SuccessResponse,
           401: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Export character systems data with filters",

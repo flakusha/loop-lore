@@ -68,7 +68,7 @@ export function listRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
             },
             {
               query: ListQuery,
-              response: { 200: t.Unknown(), 401: ErrorResponse, 403: ErrorResponse, },
+              response: { 200: t.Unknown(), 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
             },
           )
           // ── Get one workflow row with its full payload ───────────

@@ -29,6 +29,8 @@ import { isServiceError, log, serviceErrorToResponse, } from "./helpers";
 import { captureVariantPosition, shiftSelectionAfterRemoval, } from "./swipe-selection";
 import type { HandlerOpts, } from "./types";
 
+const authErrors = { 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, };
+
 /**
  * @param opts
  * @param prefix
@@ -88,7 +90,7 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
       },
       {
         params: MessageIdParams,
-        response: { 204: t.Void(), 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+        response: { 204: t.Void(), 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
       },
     )
     // ── Edit message content (user messages only) ─────────────
@@ -211,9 +213,7 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
         response: {
           200: t.Object({ id: t.String(), content: t.String(), edited_at: t.Boolean(), },),
           400: ErrorResponse,
-          401: ErrorResponse,
-          403: ErrorResponse,
-          404: ErrorResponse,
+          ...authErrors,
         },
       },
     )
@@ -262,7 +262,7 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
       {
         params: MessageIdParams,
         body: MessageVisibilityUpdateBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+        response: { 200: SuccessResponse, ...authErrors, },
       },
     )
     .put(
@@ -282,7 +282,7 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
       {
         params: MessageIdParams,
         body: MessageStatusUpdateBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
       },
     );
 }

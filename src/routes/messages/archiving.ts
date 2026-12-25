@@ -100,7 +100,10 @@ export function archivingRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         return jsonResponse({ ok: true, },);
       },
-      { params: MessageIdParams, response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, }, },
+      {
+        params: MessageIdParams,
+        response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
+      },
     )
     .post(
       `${prefix}/messages/:id/restore`,
@@ -117,7 +120,10 @@ export function archivingRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         return jsonResponse({ ok: true, },);
       },
-      { params: MessageIdParams, response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, }, },
+      {
+        params: MessageIdParams,
+        response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
+      },
     )
     .post(
       `${prefix}/chats/:id/messages/purge`,
@@ -219,6 +225,9 @@ export function archivingRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         return jsonResponse({ ok: true, purged, },);
       },
-      { params: ChatIdParams, response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, }, },
+      {
+        params: ChatIdParams,
+        response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
+      },
     );
 }

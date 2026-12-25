@@ -101,6 +101,12 @@ export function modelComparisonsRoutes({ database, }: HandleOpts, prefix = "/api
       return jsonResponse({ id, ratings, },);
     }, {
       body: t.Object({ rating: t.Number({ minimum: 1, maximum: 5, },), notes: t.Optional(t.String(),), },),
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
     },);
 }

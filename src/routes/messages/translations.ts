@@ -97,7 +97,7 @@ export function translationRoutes(opts: HandlerOpts, prefix = "/api",) {
       },
       {
         params: MessageIdParams,
-        response: { 200: t.Array(t.Any(),), 401: ErrorResponse, 404: ErrorResponse, },
+        response: { 200: t.Array(t.Any(),), 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "List message translations",
           description: "List translation variant rows for a message (decrypted for render).",
@@ -157,7 +157,7 @@ export function translationRoutes(opts: HandlerOpts, prefix = "/api",) {
       },
       {
         params: MessageTranslationLocaleParams,
-        response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, },
+        response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
       },
     )
     .post(
@@ -249,7 +249,7 @@ export function translationRoutes(opts: HandlerOpts, prefix = "/api",) {
       {
         params: MessageIdParams,
         body: MessageTranslationBody,
-        response: { 200: t.Any(), 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+        response: { 200: t.Any(), 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Translate a message on demand",
           description:

@@ -37,6 +37,7 @@ export function removeRoutes(opts: HandlerOpts, prefix = "/api",) {
             200: t.Object({ ok: t.Boolean(), },),
             401: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Delete chat section",

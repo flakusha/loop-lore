@@ -83,6 +83,7 @@ export function notificationsRoutes({ database, }: { database: Kysely<DB> }, pre
           200: SuccessResponse,
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Mark notification read",
@@ -117,6 +118,7 @@ export function notificationsRoutes({ database, }: { database: Kysely<DB> }, pre
         200: SuccessResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Delete notification",
@@ -155,6 +157,7 @@ export function notificationsRoutes({ database, }: { database: Kysely<DB> }, pre
         response: {
           200: SuccessResponse,
           401: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Update notification preferences",

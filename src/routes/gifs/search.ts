@@ -16,6 +16,7 @@
  */
 import { Elysia, t, } from "elysia";
 import { safeResponseJson, } from "../../utils";
+import { ErrorResponse, } from "../../validation/schemas";
 import type { HandlerOpts, } from "../chat-membership/types";
 import { jsonError, jsonResponse, requireUserId, } from "../http-utils";
 
@@ -206,7 +207,7 @@ export function gifSearchRoutes(opts: GifSearchOpts, prefix = "/api",) {
 
         return jsonResponse({ data: normalizeGifResults(raw, limit,), },);
       },
-      { query: GifSearchQuery, },
+      { query: GifSearchQuery, response: { 422: ErrorResponse, }, },
     )
   );
 }

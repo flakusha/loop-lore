@@ -4,7 +4,7 @@
 import { Elysia, } from "elysia";
 import { SeductionService, } from "../../rpg/seduction/service";
 import type { ReputationTier, } from "../../schemas";
-import { NsfwSeductionAttemptBody, } from "../../validation/schemas";
+import { ErrorResponse, NsfwSeductionAttemptBody, } from "../../validation/schemas";
 import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import {
@@ -126,7 +126,7 @@ export function seductionRoutes(opts: HandlerOpts, prefix = "/api",) {
             return internalError(log(), "Failed to attempt seduction", error,);
           }
         },
-        { body: NsfwSeductionAttemptBody, },
+        { body: NsfwSeductionAttemptBody, response: { 422: ErrorResponse, }, },
       )
       .get(
         `${prefix}/nsfw/arousal/:actorId`,

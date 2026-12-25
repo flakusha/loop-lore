@@ -75,6 +75,7 @@ export function challengeRoute(
           401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
           429: ErrorResponse,
           502: ErrorResponse,
           503: ErrorResponse,

@@ -48,7 +48,13 @@ export function totpRoute(
       async ({ ...rest },) => handleTotpEnrollFactor({ database, config, ...identityFrom(rest,), limiter: enroll, },),
       {
         body: TotpEnrollBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, 429: ErrorResponse, 503: ErrorResponse, },
+        response: {
+          200: SuccessResponse,
+          401: ErrorResponse,
+          422: ErrorResponse,
+          429: ErrorResponse,
+          503: ErrorResponse,
+        },
         detail: {
           summary: "Enroll TOTP factor",
           description: "Mint an unconfirmed TOTP factor; the secret and otpauth URI are returned once.",
@@ -69,6 +75,7 @@ export function totpRoute(
           401: ErrorResponse,
           404: ErrorResponse,
           410: ErrorResponse,
+          422: ErrorResponse,
           429: ErrorResponse,
           503: ErrorResponse,
         },
@@ -100,6 +107,7 @@ export function totpRoute(
           401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
           429: ErrorResponse,
           500: ErrorResponse,
           503: ErrorResponse,

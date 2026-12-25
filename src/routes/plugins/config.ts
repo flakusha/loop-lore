@@ -221,6 +221,7 @@ export function pluginConfigRoutes({ database, }: { database: Kysely<DB> }, pref
           400: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
           500: ErrorResponse,
         },
         detail: {

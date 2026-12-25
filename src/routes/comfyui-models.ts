@@ -156,7 +156,7 @@ export function comfyUIModelRoutes(
     },
     {
       query: ComfyUIModelQuery,
-      response: { 200: ComfyUIModelsResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 200: ComfyUIModelsResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
     },
   );
 }

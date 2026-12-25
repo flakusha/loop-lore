@@ -58,6 +58,7 @@ export function stateRoutes(opts: HandlerOpts, prefix = "/api",) {
           200: MoodStateResponse,
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Get actor mood",
@@ -95,6 +96,7 @@ export function stateRoutes(opts: HandlerOpts, prefix = "/api",) {
           201: t.Object({ id: t.String(), },),
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Create actor mood",
@@ -137,6 +139,7 @@ export function stateRoutes(opts: HandlerOpts, prefix = "/api",) {
           200: SuccessResponse,
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Update actor mood",
@@ -167,6 +170,7 @@ export function stateRoutes(opts: HandlerOpts, prefix = "/api",) {
           200: MoodStateResponse,
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Apply happiness delta",

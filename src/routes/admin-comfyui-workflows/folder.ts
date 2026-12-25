@@ -182,6 +182,7 @@ export function folderRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
                 400: ErrorResponse,
                 401: ErrorResponse,
                 403: ErrorResponse,
+                422: ErrorResponse,
               },
             },
           )

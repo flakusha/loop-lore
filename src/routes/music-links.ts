@@ -9,6 +9,7 @@ import type { Kysely, } from "kysely";
 import { createMusicLinkService, } from "../chat/music-links";
 import { checkChatAccess, } from "../chat/service";
 import type { DB, } from "../db/schema";
+import { ErrorResponse, } from "../validation/schemas";
 import {
   ChatIdParams,
   MusicLinkCreateBody,
@@ -86,6 +87,7 @@ export function musicLinksRoutes(opts: MusicLinkHandlerOpts, prefix = "/api",) {
             400: t.Object({ error: t.String(), },),
             401: t.Void(),
             404: t.Object({ error: t.String(), },),
+            422: ErrorResponse,
           },
           detail: {
             summary: "Share a music link",
@@ -115,6 +117,7 @@ export function musicLinksRoutes(opts: MusicLinkHandlerOpts, prefix = "/api",) {
             200: t.Object({ data: t.Array(MusicLinkResponse,), },),
             401: t.Void(),
             404: t.Object({ error: t.String(), },),
+            422: ErrorResponse,
           },
           detail: {
             summary: "List music links in a chat",
@@ -141,6 +144,7 @@ export function musicLinksRoutes(opts: MusicLinkHandlerOpts, prefix = "/api",) {
             204: t.Void(),
             401: t.Void(),
             404: t.Object({ error: t.String(), },),
+            422: ErrorResponse,
           },
           detail: {
             summary: "Delete a music link",

@@ -64,6 +64,7 @@ export function reorderRoutes(opts: HandlerOpts, prefix = "/api",) {
             400: ErrorResponse,
             401: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Reorder chat sections",

@@ -33,6 +33,7 @@ export function storyLocationStateRoutes({ database, }: { database: Kysely<DB> }
         200: locationStateResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Get location state",
@@ -59,6 +60,7 @@ export function storyLocationStateRoutes({ database, }: { database: Kysely<DB> }
         200: SuccessResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Update location state",

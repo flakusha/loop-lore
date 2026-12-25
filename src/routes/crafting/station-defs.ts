@@ -140,6 +140,7 @@ export function craftingStationDefsRoutes({ database, }: { database: Db }, prefi
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Create crafting station definition",
@@ -159,7 +160,13 @@ export function craftingStationDefsRoutes({ database, }: { database: Db }, prefi
     }, {
       params: t.Object({ worldId: Id, },),
       query: t.Object({ type: t.Optional(t.String(),), },),
-      response: { 200: listDefsResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: listDefsResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "List crafting station definitions",
         description: "List station definitions for a world, optionally filtered by type.",
@@ -174,7 +181,13 @@ export function craftingStationDefsRoutes({ database, }: { database: Db }, prefi
       },);
     }, {
       params: t.Object({ worldId: Id, stationDefId: Id, },),
-      response: { 200: stationDefSchema, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: stationDefSchema,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Get crafting station definition",
         description: "Get a single station definition by ID.",
@@ -202,7 +215,14 @@ export function craftingStationDefsRoutes({ database, }: { database: Db }, prefi
     }, {
       params: t.Object({ worldId: Id, stationDefId: Id, },),
       body: updateStationDefBody,
-      response: { 200: okResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: okResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Update crafting station definition",
         description: "Update a station definition's properties.",
@@ -217,7 +237,7 @@ export function craftingStationDefsRoutes({ database, }: { database: Db }, prefi
       },);
     }, {
       params: t.Object({ worldId: Id, stationDefId: Id, },),
-      response: { 200: okResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: { 200: okResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Delete crafting station definition",
         description: "Delete a station definition.",

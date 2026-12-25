@@ -58,6 +58,7 @@ export function storyWorldStateRoutes({ database, }: { database: Kysely<DB> }, p
         400: ErrorResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "List world states",
@@ -85,6 +86,7 @@ export function storyWorldStateRoutes({ database, }: { database: Kysely<DB> }, p
         200: t.Object({ id: t.String(), },),
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Create world state",

@@ -28,6 +28,7 @@ import { resolveCredential, } from "../../integrations";
 import type { RateLimitConfig, RateLimiter, } from "../../middleware/rate-limit";
 import { createRateLimiter, rateLimitHeaders, } from "../../middleware/rate-limit";
 import { safeJsonParse, safeJsonStringify, } from "../../utils";
+import { ErrorResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
 
 /** Signature header carrying the hex HMAC-SHA256 over the raw body. */
@@ -292,6 +293,7 @@ export function integrationsSurface(
           parse: "none",
           params: t.Object({ adapter: t.String({ minLength: 1, },), },),
           headers: t.Object({ "x-loop-lore-signature": t.Optional(t.String(),), },),
+          response: { 422: ErrorResponse, },
         },
       ),
   );

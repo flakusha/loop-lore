@@ -4,7 +4,7 @@
 import { Elysia, } from "elysia";
 import { EncounterService, } from "../../rpg/encounters/service";
 import { LocationNsfwService, } from "../../rpg/location-nsfw/service";
-import { NsfwEncounterCreateBody, } from "../../validation/schemas";
+import { ErrorResponse, NsfwEncounterCreateBody, } from "../../validation/schemas";
 import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { requireWorldAccess, } from "../worlds/access";
@@ -99,7 +99,7 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
             return internalError(log(), "Failed to create encounter", error,);
           }
         },
-        { body: NsfwEncounterCreateBody, },
+        { body: NsfwEncounterCreateBody, response: { 422: ErrorResponse, }, },
       )
       .get(
         `${prefix}/nsfw/encounters/:id`,

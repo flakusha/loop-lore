@@ -80,7 +80,13 @@ export function appealsRoutes(opts: HandlerOpts, prefix = "/api",) {
         }
       }, {
         body: submitAppealBody,
-        response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, 500: ErrorResponse, },
+        response: {
+          200: SuccessResponse,
+          400: ErrorResponse,
+          403: ErrorResponse,
+          422: ErrorResponse,
+          500: ErrorResponse,
+        },
       },)
       // List own appeals — caller only.
       .get(`${prefix}/nsfw/moderation/appeals/me`, async (ctx,) => {
@@ -112,7 +118,7 @@ export function appealsRoutes(opts: HandlerOpts, prefix = "/api",) {
         }
       }, {
         query: t.Object({ limit: t.Optional(t.String(),), },),
-        response: { 200: SuccessResponse, 400: ErrorResponse, 500: ErrorResponse, },
+        response: { 200: SuccessResponse, 400: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
       },)
       // Review (approve/deny) — admin/moderator only. Caller is the reviewer.
       .put(`${prefix}/nsfw/moderation/appeals/:id/review`, async (ctx,) => {
@@ -128,7 +134,7 @@ export function appealsRoutes(opts: HandlerOpts, prefix = "/api",) {
       }, {
         params: appealIdParam,
         body: reviewAppealBody,
-        response: { 200: SuccessResponse, 400: ErrorResponse, 500: ErrorResponse, },
+        response: { 200: SuccessResponse, 400: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
       },)
       // Execute reversal — `admin.users` capability AND the executor MUST NOT
       // be the admin who approved the appeal. Both identities are server-side:
@@ -144,7 +150,13 @@ export function appealsRoutes(opts: HandlerOpts, prefix = "/api",) {
         }
       }, {
         params: appealIdParam,
-        response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, 500: ErrorResponse, },
+        response: {
+          200: SuccessResponse,
+          400: ErrorResponse,
+          403: ErrorResponse,
+          422: ErrorResponse,
+          500: ErrorResponse,
+        },
       },)
   );
 }

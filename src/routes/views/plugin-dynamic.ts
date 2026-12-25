@@ -5,7 +5,7 @@ import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { can, } from "../../users/permissions";
-import { SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { type ViewsViewer, } from "./access";
@@ -233,7 +233,7 @@ export function dynamicRoutes(database: Kysely<DB>,) {
       );
     }, {
       query: t.Object({ timeline: t.Optional(t.String({ maxLength: 64, },),), },),
-      ...ok200,
+      response: { 200: SuccessResponse, 422: ErrorResponse, },
     },)
     .get("/dynamic/characters/:id/edit-form", async (ctx,) => {
       const gate = guardedFragment(ctx, false, characterViewer,);

@@ -92,6 +92,7 @@ export function craftingStationInstancesRoutes({ database, }: { database: Db }, 
           401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Place crafting station instance",
@@ -111,7 +112,13 @@ export function craftingStationInstancesRoutes({ database, }: { database: Db }, 
         },),
       {
         params: t.Object({ worldId: Id, stationDefId: Id, },),
-        response: { 200: listInstancesResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+        response: {
+          200: listInstancesResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+        },
         detail: {
           summary: "List crafting station instances",
           description: "List placed station instances for a world.",
@@ -131,7 +138,13 @@ export function craftingStationInstancesRoutes({ database, }: { database: Db }, 
         },),
       {
         params: t.Object({ worldId: Id, stationDefId: Id, instanceId: Id, },),
-        response: { 200: stationInstanceSchema, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+        response: {
+          200: stationInstanceSchema,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+        },
         detail: {
           summary: "Get crafting station instance",
           description: "Get a single placed station instance by ID.",
@@ -159,7 +172,14 @@ export function craftingStationInstancesRoutes({ database, }: { database: Db }, 
       {
         params: t.Object({ worldId: Id, stationDefId: Id, instanceId: Id, },),
         body: updateStationInstanceBody,
-        response: { 200: okResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+        response: {
+          200: okResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+        },
         detail: {
           summary: "Update crafting station instance",
           description: "Update a placed station instance.",
@@ -179,7 +199,7 @@ export function craftingStationInstancesRoutes({ database, }: { database: Db }, 
         },),
       {
         params: t.Object({ worldId: Id, stationDefId: Id, instanceId: Id, },),
-        response: { 200: okResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+        response: { 200: okResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Delete crafting station instance",
           description: "Delete a placed station instance.",

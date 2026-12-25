@@ -57,7 +57,13 @@ export function mapRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         beforeHandle: [ownerGate,],
         body: CreateMapBody,
-        response: { 201: MapSchemas.Map, 400: ErrorResponse, ...routeAuthError(), 403: ErrorResponse, },
+        response: {
+          201: MapSchemas.Map,
+          400: ErrorResponse,
+          ...routeAuthError(),
+          403: ErrorResponse,
+          422: ErrorResponse,
+        },
         ...routeDetail({
           summary: "Create map",
           description: "Create a 2D or 3D tile surface for the world. Owner/admin only.",

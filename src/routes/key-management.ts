@@ -114,7 +114,11 @@ export function keyManagementRoutes({ database, }: { database: Kysely<DB> }, pre
       {
         body: t.Object({ name: t.String(), },),
         response: {
-          200: SuccessResponse,
+          200: t.Object({
+            id: t.String(),
+            name: t.String(),
+            status: t.String(),
+          },),
           400: ErrorResponse,
           401: ErrorResponse,
           422: ErrorResponse,
@@ -158,7 +162,11 @@ export function keyManagementRoutes({ database, }: { database: Kysely<DB> }, pre
         }
       },), {
       response: {
-        200: SuccessResponse,
+        200: t.Object({
+          id: t.String(),
+          status: t.String(),
+          message: t.String(),
+        },),
         401: ErrorResponse,
         500: ErrorResponse,
       },
@@ -211,7 +219,11 @@ export function keyManagementRoutes({ database, }: { database: Kysely<DB> }, pre
       {
         params: t.Object({ id: t.String(), },),
         response: {
-          200: SuccessResponse,
+          200: t.Object({
+            id: t.String(),
+            status: t.String(),
+            message: t.String(),
+          },),
           400: ErrorResponse,
           401: ErrorResponse,
           404: ErrorResponse,

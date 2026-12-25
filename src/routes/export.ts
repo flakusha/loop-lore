@@ -143,6 +143,7 @@ export function exportRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
     response: {
       200: SuccessResponse,
       401: ErrorResponse,
+      422: ErrorResponse,
     },
     detail: {
       summary: "Export data as ZIP archive",

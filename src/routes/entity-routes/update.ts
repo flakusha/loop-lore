@@ -81,6 +81,7 @@ export function updateRoutes(config: EntityConfig, opts: ConfigHandlerOpts, pref
           200: SuccessResponse,
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: `Update ${config.entityName}`,

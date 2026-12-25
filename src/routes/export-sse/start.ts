@@ -186,6 +186,7 @@ export function startRoutes(
       response: {
         200: SuccessResponse,
         401: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Start export with SSE progress",

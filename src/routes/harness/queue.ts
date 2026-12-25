@@ -174,6 +174,7 @@ export function harnessQueueRoutes(prefix = "/api/v1",) {
             200: HarnessQueueEnqueueResponse,
             400: ErrorResponse,
             409: ErrorResponse,
+            422: ErrorResponse,
             503: ErrorResponse,
             ...denied,
           },
@@ -200,7 +201,7 @@ export function harnessQueueRoutes(prefix = "/api/v1",) {
             limit: t.Optional(t.String({},),),
             status: t.Optional(HarnessQueueTurnStatusSchema,),
           },),
-          response: { 200: HarnessQueueResponse, ...denied, },
+          response: { 200: HarnessQueueResponse, ...denied, 422: ErrorResponse, },
         },)
         .post(`${prefix}/harness/queue/turns/:id/cancel`, async (ctx,) => {
           const queue = getHarnessTurnQueue();
@@ -223,7 +224,13 @@ export function harnessQueueRoutes(prefix = "/api/v1",) {
             },);
         }, {
           params: t.Object({ id: t.String({ minLength: 1, },), },),
-          response: { 200: HarnessQueueCancelResponse, 404: ErrorResponse, 409: ErrorResponse, ...denied, },
+          response: {
+            200: HarnessQueueCancelResponse,
+            404: ErrorResponse,
+            409: ErrorResponse,
+            422: ErrorResponse,
+            ...denied,
+          },
         },)
         .post(`${prefix}/harness/queue/turns/:id/priority`, async (ctx,) => {
           const queue = getHarnessTurnQueue();
@@ -248,7 +255,13 @@ export function harnessQueueRoutes(prefix = "/api/v1",) {
         }, {
           params: t.Object({ id: t.String({ minLength: 1, },), },),
           body: t.Object({ priority: t.Integer({},), },),
-          response: { 200: HarnessQueueCancelResponse, 404: ErrorResponse, 409: ErrorResponse, ...denied, },
+          response: {
+            200: HarnessQueueCancelResponse,
+            404: ErrorResponse,
+            409: ErrorResponse,
+            422: ErrorResponse,
+            ...denied,
+          },
         },)
         .post(`${prefix}/harness/queue/turns/:id/interrupt`, async (ctx,) => {
           const queue = getHarnessTurnQueue();
@@ -273,6 +286,12 @@ export function harnessQueueRoutes(prefix = "/api/v1",) {
         }, {
           params: t.Object({ id: t.String({ minLength: 1, },), },),
           body: t.Optional(t.Object({ reason: t.Optional(t.String({},),), },),),
-          response: { 200: HarnessQueueCancelResponse, 404: ErrorResponse, 409: ErrorResponse, ...denied, },
+          response: {
+            200: HarnessQueueCancelResponse,
+            404: ErrorResponse,
+            409: ErrorResponse,
+            422: ErrorResponse,
+            ...denied,
+          },
         },),);
 }

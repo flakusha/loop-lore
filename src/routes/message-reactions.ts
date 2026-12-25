@@ -183,10 +183,7 @@ export function messageReactionsRoutes(opts: HandlerOpts, prefix = "/api",) {
             .execute();
 
           if (uniqueCount.length >= MAX_REACTIONS_PER_MESSAGE) {
-            return Response.json(
-              { error: `Max ${MAX_REACTIONS_PER_MESSAGE} unique reactions per message`, },
-              { status: 400, },
-            );
+            return badRequestResponse(`Max ${MAX_REACTIONS_PER_MESSAGE} unique reactions per message`,);
           }
 
           // Add reaction. The UNIQUE index on (message_id, user_id, emoji)

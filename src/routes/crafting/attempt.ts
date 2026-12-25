@@ -123,6 +123,7 @@ export function craftingAttemptRoutes({ database, }: { database: Db }, prefix = 
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Attempt a craft",
@@ -144,6 +145,7 @@ export function craftingAttemptRoutes({ database, }: { database: Db }, prefix = 
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "List craft attempts",
@@ -161,7 +163,13 @@ export function craftingAttemptRoutes({ database, }: { database: Db }, prefix = 
       return jsonResponse(attempt,);
     }, {
       params: t.Object({ worldId: Id, attemptId: Id, },),
-      response: { 200: craftAttemptSchema, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: craftAttemptSchema,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Get craft attempt",
         description: "Get a single crafting attempt by id (ownership-gated).",
