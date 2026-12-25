@@ -13,6 +13,7 @@ import {
 import { parsePaginationParams, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { handleDefinition, handleDefinitions, handleDeleteDefinition, } from "./handlers";
+import { handleApproveDefinition, handlePendingDefinitions, } from "./review";
 export const StoryItemDefinitionListResponse = ListResponse(StoryItemResponse,);
 
 /**
@@ -139,5 +140,29 @@ export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB>
         description: "Create a new item definition in a world. Requires a name.",
         tags: ["Story Items",],
       },
+    },)
+    .get(`${prefix}/worlds/:worldId/items/pending`, async (ctx,) => {
+      const { userId, userRole, } = requestAuth(ctx,);
+      const { worldId, } = ctx.params;
+      return handlePendingDefinitions(database, worldId, userId, userRole,);
+    }, {
+      response: {
+        200: t.Object({ data: t.Array(t.Any(),), total: t.Number(), },),
+        404: ErrorResponse,
+      },
+      detail: { summary: "List pending item definitions (world owner)", tags: ["Story Items",], },
+    },)
+    .post(`${prefix}/worlds/:worldId/items/:itemId/approve`, async (ctx,) => {
+      const { userId, userRole, } = requestAuth(ctx,);
+      const { worldId, itemId, } = ctx.params;
+      return handleApproveDefinition(database, worldId, itemId, userId, userRole,);
+    }, {
+      params: t.Object({ worldId: Id, itemId: Id, },),
+      response: {
+        200: t.Object({ ok: t.Boolean(), id: t.String(), },),
+        403: ErrorResponse,
+        404: ErrorResponse,
+      },
+      detail: { summary: "Approve a pending item definition (world owner)", tags: ["Story Items",], },
     },);
 }

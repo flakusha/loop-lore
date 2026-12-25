@@ -164,6 +164,12 @@ export interface ToolExecutionContext {
   actorId: string;
   chatId: string;
   /**
+   * Chat role of the tool caller. The generation loop sets "assistant";
+   * mutating tools may treat absent as "assistant" (safe default) and skip
+   * their preview/confirm gate for a trusted "user" caller.
+   */
+  callerRole?: "assistant" | "user";
+  /**
    * Explicit escalation for the worktree scope guard
    * (`src/harness/worktree-scope.ts`): allows tool path arguments that resolve
    * outside the worktree root. Every escalation is logged; default is deny.

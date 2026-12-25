@@ -30,6 +30,8 @@ export const StoryItemResponse = t.Object({
   quantity: t.Number(),
   visibility: t.String(),
   created_at: t.String(),
+  // 074: review state. NULL = pending (assistant-generated, not live).
+  approved_at: t.Optional(t.Union([t.String(), t.Null(),],),),
 },);
 
 export const GenerateStoryItemBody = t.Object({

@@ -3991,6 +3991,7 @@ export async function insertItems(
     updated_at?: string;
     content_version?: number;
     record_hash?: string;
+    approved_at?: string | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};

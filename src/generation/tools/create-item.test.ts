@@ -75,6 +75,7 @@ describe("create_item tool", () => {
     expect(row.rarity,).toBe("common",);
     expect(row.stackable,).toBe("unique",);
     expect(row.description,).toBe("A reliable blade.",);
+    expect(row.approved_at,).not.toBeNull();
   });
 
   test("honors explicit category/rarity/stackable", async () => {
@@ -199,10 +200,13 @@ describe("create_item tool", () => {
       { db, actorId, chatId: "chat-r", },
     );
 
-    expect(result.isError,).toBe(true,);
-    const payload = JSON.parse(result.content,) as { error: string };
-    expect(payload.error,).toBe("item_generation_requires_review",);
-    expect(await db.selectFrom("items",).select("id",).execute(),).toHaveLength(0,);
+    expect(result.isError,).not.toBe(true,);
+    const payload = JSON.parse(result.content,) as { ok: boolean; pending: boolean; id: string };
+    expect(payload.ok,).toBe(true,);
+    expect(payload.pending,).toBe(true,);
+
+    const row = await db.selectFrom("items",).selectAll().where("id", "=", payload.id,).executeTakeFirstOrThrow();
+    expect(row.approved_at,).toBeNull();
   });
 
   test("auto_approve without confirmation previews and writes nothing", async () => {
@@ -226,6 +230,33 @@ describe("create_item tool", () => {
 
     const result = await itemCreationTool.handler(
       { name: "Unconfirmed Blade", confirmed: false, },
+      { db, actorId, chatId: "chat-1", },
+    );
+
+    const payload = JSON.parse(result.content,) as { requiresConfirmation: boolean };
+    expect(payload.requiresConfirmation,).toBe(true,);
+    expect(await db.selectFrom("items",).select("id",).execute(),).toHaveLength(0,);
+  });
+
+  // ── assistant-only confirmation (callerRole seam) ──────────
+  test("a user caller applies directly without confirmation", async () => {
+    await insertChats(db, "World chat", userId, { id: "chat-1", world_id: "world-a", } as never,);
+    const result = await itemCreationTool.handler(
+      { name: "User Blade", },
+      { db, actorId, chatId: "chat-1", callerRole: "user", },
+    );
+
+    expect(result.isError,).not.toBe(true,);
+    const payload = JSON.parse(result.content,) as { ok: boolean; pending: boolean };
+    expect(payload.ok,).toBe(true,);
+    expect(payload.pending,).toBe(false,);
+    expect(await db.selectFrom("items",).select("id",).execute(),).toHaveLength(1,);
+  });
+
+  test("absent callerRole is treated as assistant (preview required)", async () => {
+    await insertChats(db, "World chat", userId, { id: "chat-1", world_id: "world-a", } as never,);
+    const result = await itemCreationTool.handler(
+      { name: "Roleless Blade", },
       { db, actorId, chatId: "chat-1", },
     );
 

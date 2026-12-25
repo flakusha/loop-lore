@@ -18,6 +18,8 @@ import {
   createDefinition as createDefinitionDispatch,
   getDefinition as getDefinitionDispatch,
   listDefinitions as listDefinitionsDispatch,
+  approveDefinition as approveDefinitionDispatch,
+  listPendingDefinitions as listPendingDefinitionsDispatch,
 } from "./definitions";
 import { generateAndPersistItems as generateItemsDispatch, } from "./generate";
 import type { GenerateItemsInput, } from "./generate";
@@ -45,6 +47,20 @@ import type {
   ItemState,
   TransferResult,
 } from "./types";
+
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Items Service
+ *
+ * Manage item definitions (templates) and world item instances
+ * placed in locations or carried by NPCs.
+ *
+ * Method bodies live in sibling dispatcher modules (definitions)
+ * threaded with an explicit `ItemState` handle. The class is kept so
+ * the constructor-based public surface is unchanged.
+ */
 
 export { ITEM_POWER_BUDGETS, ItemPowerBudgetError, powerBudgetFor, validateItemPower, } from "./balance";
 export type { ItemPowerBudget, ItemPowerResult, } from "./balance";
@@ -100,6 +116,25 @@ export class ItemsService {
    */
   async createDefinition(def: ItemDefinition,): Promise<string> {
     return createDefinitionDispatch(this.state, def,);
+  }
+
+  /**
+   * List PENDING (approved_at IS NULL) definitions in a world — the review queue.
+   * @param worldId
+   * @returns pending item rows, oldest first
+   */
+  async listPendingDefinitions(worldId: string,) {
+    return listPendingDefinitionsDispatch(this.state, worldId,);
+  }
+
+  /**
+   * Approve a pending definition (sets approved_at).
+   * @param worldId
+   * @param itemId
+   * @returns the row id, or null when unknown/outside the world
+   */
+  async approveDefinition(worldId: string, itemId: string,): Promise<string | null> {
+    return approveDefinitionDispatch(this.state, worldId, itemId,);
   }
 
   /**

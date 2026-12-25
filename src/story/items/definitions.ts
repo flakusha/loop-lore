@@ -59,10 +59,57 @@ export async function createDefinition(
       })(),
       value: def.value,
       weight: def.weight,
+      // Pending (approved: false) definitions are not live: consumption
+      // surfaces filter on approved_at IS NULL until a world owner approves.
+      approved_at: def.approved === false ? null : new Date().toISOString(),
     },)
     .execute();
 
   return id;
+}
+
+/**
+ * List PENDING (approved_at IS NULL) definitions in a world, oldest first —
+ * the world owner's review queue.
+ * @param state
+ * @param worldId
+ * @returns pending item rows
+ */
+export async function listPendingDefinitions(state: ItemState, worldId: string,) {
+  return state.db
+    .selectFrom("items",)
+    .selectAll()
+    .where("world_id", "=", worldId,)
+    .where("approved_at", "is", null,)
+    .orderBy("created_at", "asc",)
+    .execute();
+}
+
+/**
+ * Approve a pending definition (sets approved_at). Approving an already-live
+ * row is a no-op that still returns the id.
+ * @param state
+ * @param worldId
+ * @param itemId
+ * @returns the row id, or null when the id is unknown or outside the world
+ */
+export async function approveDefinition(state: ItemState, worldId: string, itemId: string,): Promise<string | null> {
+  const row = await state.db
+    .selectFrom("items",)
+    .select("id",)
+    .where("id", "=", itemId,)
+    .where("world_id", "=", worldId,)
+    .executeTakeFirst();
+
+  if (!row) { return null; }
+
+  await state.db
+    .updateTable("items",)
+    .set({ approved_at: new Date().toISOString(), },)
+    .where("id", "=", itemId,)
+    .execute();
+
+  return row.id;
 }
 
 /** Get item definition by ID */

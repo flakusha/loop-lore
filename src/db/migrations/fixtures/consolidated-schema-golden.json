@@ -5476,7 +5476,7 @@
       "type": "table",
       "name": "items",
       "tbl_name": "items",
-      "sql": "CREATE TABLE items (id text primary key, world_id text not null references worlds (id), name text not null, description text, category text not null, rarity text default 'common' not null, stackable text default 'unique' not null, max_stack integer default 1 not null, properties text default '{}' not null, value integer default 0 not null, weight real default 0 not null, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null, content_version integer default 0 not null, record_hash text default '' not null, constraint ck_items_category check (category IN ('weapon','armor','consumable','key_item','quest_item','material','tool','container','treasure','book','artifact','misc','other')), constraint ck_items_rarity check (rarity IN ('common','uncommon','rare','epic','legendary','unique','artifact')))"
+      "sql": "CREATE TABLE items (id text primary key, world_id text not null references worlds (id), name text not null, description text, category text not null, rarity text default 'common' not null, stackable text default 'unique' not null, max_stack integer default 1 not null, properties text default '{}' not null, value integer default 0 not null, weight real default 0 not null, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null, content_version integer default 0 not null, record_hash text default '' not null, approved_at text, constraint ck_items_category check (category IN ('weapon','armor','consumable','key_item','quest_item','material','tool','container','treasure','book','artifact','misc','other')), constraint ck_items_rarity check (rarity IN ('common','uncommon','rare','epic','legendary','unique','artifact')))"
     },
     {
       "type": "table",
@@ -21457,6 +21457,14 @@
           "type": "TEXT",
           "notnull": 1,
           "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "cid": 15,
+          "name": "approved_at",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
           "pk": 0
         }
       ],

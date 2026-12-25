@@ -45,6 +45,8 @@ export function storyItemInstanceRoutes({ database, }: { database: Kysely<DB> },
         .select("id",)
         .where("id", "=", itemId,)
         .where("world_id", "=", worldId,)
+        // Pending definitions cannot spawn instances until approved.
+        .where("approved_at", "is not", null,)
         .executeTakeFirst();
 
       if (!item) {

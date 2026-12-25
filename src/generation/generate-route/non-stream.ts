@@ -96,6 +96,7 @@ export async function runNonStreaming({
         db: database,
         actorId: input.actorId,
         chatId: input.chatId,
+        callerRole: "assistant",
         allowedToolNames: Array.from(providerReq.tools ?? [], (t,) => t.function.name,),
         turnState,
       },);

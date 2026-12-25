@@ -2807,6 +2807,7 @@ export const ItemsSchema = t.Object({
   updated_at: t.Optional(t.String(),),
   content_version: t.Optional(t.Number(),),
   record_hash: t.Optional(t.String(),),
+  approved_at: t.Optional(t.String(),),
 },);
 
 // ── quest_progress ────────────────────────────────────────────

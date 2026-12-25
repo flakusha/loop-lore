@@ -20,6 +20,8 @@ export interface ItemState {
 /** */
 export interface ItemDefinition {
   worldId: string;
+  /** False writes the definition pending review (approved_at NULL); defaults to live. */
+  approved?: boolean;
   name: string;
   description: string;
   category: ItemCategory;

@@ -144,9 +144,9 @@ export const itemCreationTool: ToolDefinition = {
 
     const worldId = world.worldId;
 
-    // Per-world approval mode (073). `review_queue` is the default and
-    // currently blocks the write — there is no generic review-queue store for
-    // items yet, so fail closed with a typed error instead of going live.
+    // Per-world approval mode (073/074). review_queue (the default) writes
+    // the definition PENDING (approved_at NULL); the world owner approves it
+    // via POST /api/worlds/:worldId/items/:id/approve. auto_approve goes live.
     const worldRow = await ctx.db
       .selectFrom("worlds",)
       .select("item_generation_approval",)
@@ -154,31 +154,25 @@ export const itemCreationTool: ToolDefinition = {
       .executeTakeFirst();
 
     const approval = worldRow?.item_generation_approval ?? ItemGenerationApproval.ReviewQueue;
-    if (approval !== ItemGenerationApproval.AutoApprove) {
-      return {
-        content: jsonStringifyOr({
-          error: "item_generation_requires_review",
-          message:
-            "This world reviews generated items (itemGenerationApproval=review_queue); assistant item creation is blocked until an item review queue is available.",
-          worldId,
-          name,
-        },),
-        isError: true,
-      };
-    }
+    const pending = approval !== ItemGenerationApproval.AutoApprove;
 
     // Preview → confirmed → apply (DestructiveToolSpec.dryRun contract).
-    const preview = await previewItemCreation(params,);
-    if (preview.confirmed !== true) {
-      return {
-        content: jsonStringifyOr({
-          requiresConfirmation: true,
-          tool: CREATE_ITEM,
-          draft: { name, description, category, rarity, stackable, },
-          message: "Preview only — nothing was written. Re-call create_item with confirmed:true to create the item.",
-        },),
-        metadata: { requiresConfirmation: true, },
-      };
+    // Assistant-only: the generation loop sets ctx.callerRole; absent means
+    // assistant (safe default), a trusted "user" caller applies directly.
+    const callerRole = ctx.callerRole ?? "assistant";
+    if (callerRole === "assistant") {
+      const preview = await previewItemCreation(params,);
+      if (preview.confirmed !== true) {
+        return {
+          content: jsonStringifyOr({
+            requiresConfirmation: true,
+            tool: CREATE_ITEM,
+            draft: { name, description, category, rarity, stackable, },
+            message: "Preview only — nothing was written. Re-call create_item with confirmed:true to create the item.",
+          },),
+          metadata: { requiresConfirmation: true, },
+        };
+      }
     }
 
     const definition = {
@@ -192,6 +186,7 @@ export const itemCreationTool: ToolDefinition = {
       properties: {},
       value: 0,
       weight: 1,
+      approved: !pending,
     };
 
     const power = validateItemPower(definition,);
@@ -217,8 +212,17 @@ export const itemCreationTool: ToolDefinition = {
     }
 
     return {
-      content: jsonStringifyOr({ ok: true, id, name, worldId, },),
-      metadata: { id, name, worldId, },
+      content: jsonStringifyOr({
+        ok: true,
+        pending,
+        id,
+        name,
+        worldId,
+        message: pending
+          ? "Created as pending review; it is not live until the world owner approves it."
+          : "Created live.",
+      },),
+      metadata: { id, name, worldId, pending, },
     };
   },
 };

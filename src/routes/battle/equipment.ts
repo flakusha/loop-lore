@@ -80,6 +80,8 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
             ],)
             .where("items.id", "in", body.itemIds,)
             .where("worlds.owner_id", "=", userId,)
+            // Pending definitions cannot be equipped.
+            .where("items.approved_at", "is not", null,)
             .execute();
 
           const byId = new Map<string, (typeof rows)[number]>();

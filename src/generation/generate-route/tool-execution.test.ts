@@ -11,6 +11,8 @@ import type { Database, } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, spyOn, test, } from "bun:test";
 import { type Kysely, sql, } from "kysely";
 import { randomUUID, } from "node:crypto";
+import { readFileSync, } from "node:fs";
+import { join, } from "node:path";
 import { initSmk, } from "../../crypto/smk";
 import type { DB, } from "../../db/schema";
 import { TOOL_CATALOG_HASH, toolCatalogStamp, } from "../../harness/tool-catalog";
@@ -52,6 +54,50 @@ beforeEach(() => {
     directory: "/tmp/test-plugin",
   },);
 },);
+
+describe("executeToolCalls — callerRole context", () => {
+  beforeEach(() => {
+    registry.register({
+      manifest: { name: "caller-role-test", version: "1.0.0", description: "", author: "t", },
+      origin: "local",
+      directory: "/tmp/caller-role-test",
+    },);
+  },);
+
+  afterEach(() => {
+    registry.unregister("caller-role-test",);
+  },);
+
+  test("the handler receives callerRole from the execution context verbatim", async () => {
+    const received: Array<Record<string, unknown>> = [];
+    registry.addTools("caller-role-test", [{
+      name: "role_probe",
+      description: "probe",
+      parameters: {},
+      handler: async (_params, ctx,) => {
+        received.push({ callerRole: ctx?.callerRole, },);
+        return { content: "ok", };
+      },
+    },],);
+
+    await executeToolCalls([
+      { id: "call-role-user", function: { name: "role_probe", arguments: "{}", }, },
+    ], { db: {} as never, actorId: "a", chatId: "c", callerRole: "user", },);
+
+    await executeToolCalls([
+      { id: "call-role-assistant", function: { name: "role_probe", arguments: "{}", }, },
+    ], { db: {} as never, actorId: "a", chatId: "c", callerRole: "assistant", },);
+
+    expect(received.map((r,) => r.callerRole),).toEqual(["user", "assistant",],);
+  });
+
+  test("both generation-loop call sites construct the context as assistant", async () => {
+    for (const site of ["non-stream.ts", "stream-to-client.ts",]) {
+      const src = readFileSync(join(import.meta.dir, site,), "utf8",);
+      expect(src.includes('callerRole: "assistant"',), site,).toBe(true,);
+    }
+  });
+});
 
 describeReal("executeToolCalls context forwarding", () => {
   const ctx = { db: {} as never, actorId: "actor-1", chatId: "chat-1", };
