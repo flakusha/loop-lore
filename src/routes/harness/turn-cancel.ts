@@ -19,6 +19,7 @@ import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { cancelLiveHarnessTurn, } from "../../integrations/harness/live-turns";
+import { ErrorResponse, } from "../../validation/schemas";
 import {
   HttpStatus,
   type HttpStatusCode,
@@ -94,9 +95,11 @@ export function harnessTurnCancelRoutes(
           },),),
           response: {
             200: turnCancelBody,
+            401: ErrorResponse,
             403: turnCancelBody,
             404: turnCancelBody,
             409: turnCancelBody,
+            422: ErrorResponse,
           },
         },),
     );

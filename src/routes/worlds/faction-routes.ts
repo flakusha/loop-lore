@@ -45,7 +45,7 @@ export function factionRoutes(opts: HandleOpts, prefix = "/api",) {
         return jsonResponse({ data: factions, },);
       },
       routeSpec({
-        response: { 200: t.Object({ data: t.Array(t.Any(),), },), },
+        response: { 200: t.Object({ data: t.Array(t.Any(),), },), 404: ErrorResponse, },
         summary: "List factions",
         description: "Factions defined in a world.",
         tags: ["Worlds",],
@@ -78,7 +78,7 @@ export function factionRoutes(opts: HandleOpts, prefix = "/api",) {
           alignment: t.Optional(t.String(),),
         },),
         ...routeSpec({
-          response: { 201: t.Object({ id: t.String(), },), ...Errors, },
+          response: { 201: t.Object({ id: t.String(), },), ...Errors, 422: ErrorResponse, },
           summary: "Create faction",
           description: "Define a faction in a world.",
           tags: ["Worlds",],
@@ -114,7 +114,7 @@ export function factionRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         body: t.Object({ actorId: t.String({ minLength: 1, },), role: t.Optional(t.String(),), },),
         ...routeSpec({
-          response: { 201: t.Object({ id: t.String(), },), ...Errors, },
+          response: { 201: t.Object({ id: t.String(), },), ...Errors, 422: ErrorResponse, },
           summary: "Add faction member",
           description: "Seat an actor in a faction.",
           tags: ["Worlds",],
@@ -163,7 +163,7 @@ export function factionRoutes(opts: HandleOpts, prefix = "/api",) {
         return jsonResponse({ data: relationship, },);
       },
       routeSpec({
-        response: { ...DataResponse, 400: ErrorResponse, },
+        response: { ...DataResponse, 400: ErrorResponse, 404: ErrorResponse, },
         summary: "Get faction relationship",
         description: "Pair status, score, and history.",
         tags: ["Worlds",],
@@ -205,7 +205,7 @@ export function factionRoutes(opts: HandleOpts, prefix = "/api",) {
           reason: t.Optional(t.String({ maxLength: 2000, },),),
         },),
         ...routeSpec({
-          response: { ...DataResponse, ...Errors, },
+          response: { ...DataResponse, ...Errors, 422: ErrorResponse, },
           summary: "Set relationship",
           description: "Change a pair's status or score.",
           tags: ["Worlds",],
@@ -220,7 +220,7 @@ export function factionRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         body: PairBody,
         ...routeSpec({
-          response: { ...DataResponse, ...Errors, },
+          response: { ...DataResponse, ...Errors, 422: ErrorResponse, },
           summary: route.summary,
           description: route.description,
           tags: ["Worlds",],

@@ -94,7 +94,7 @@ export function karmaRoutes(opts: HandleOpts, prefix = "/api",) {
           reason: t.Optional(t.String({ maxLength: 2000, },),),
         },),
         ...routeSpec({
-          response: { ...DataResponse, ...Errors, },
+          response: { ...DataResponse, ...Errors, 422: ErrorResponse, },
           summary: "Record karma event",
           description: "Fold a karma delta into overall and its category.",
           tags: ["Worlds",],
@@ -126,7 +126,7 @@ export function karmaRoutes(opts: HandleOpts, prefix = "/api",) {
         },);
       },
       routeSpec({
-        response: { ...DataResponse, },
+        response: { ...DataResponse, ...Errors, },
         summary: "Get faction standing",
         description: "Actor standing with a faction, plus its effects.",
         tags: ["Worlds",],
@@ -165,7 +165,7 @@ export function karmaRoutes(opts: HandleOpts, prefix = "/api",) {
           reason: t.Optional(t.String({ maxLength: 2000, },),),
         },),
         ...routeSpec({
-          response: { ...DataResponse, ...Errors, },
+          response: { ...DataResponse, ...Errors, 422: ErrorResponse, },
           summary: "Adjust faction standing",
           description: "Move an actor's standing with a faction.",
           tags: ["Worlds",],
