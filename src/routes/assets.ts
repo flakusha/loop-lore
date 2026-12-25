@@ -86,38 +86,6 @@ import { type ConfigHandlerOpts, } from "./http-utils/handler-context";
 import { inheritedHiddenAssetIds, } from "./views/gallery";
 import { applyGalleryAssetFilters, } from "./views/gallery-query";
 
-// size-allow: 600
-/**
- * Asset batch routes (gallery batch operations §7.7).
- *
- *   POST /api/assets/batch-download — server-side zip of the selected assets
- *   POST /api/assets/download-all   — server-side zip of the gallery's current filter set
- *   POST /api/assets/batch-delete   — delete the selected caller-owned assets
- *   GET  /api/assets/preferences    — caller's download-naming override (null = admin default)
- *   PUT  /api/assets/preferences    — set/clear the caller's download-naming override
- *
- * Gates on BOTH endpoints:
- *   - Ownership/scope: download includes only assets the caller can access
- *     (`canAccessAsset` — owner, public, shared-with, or admin); delete
- *     follows the single-asset DELETE contract (owner-only, missing and
- *     not-yours indistinguishable via `requireAssetOwner` semantics).
- *     Inaccessible ids are silently skipped so neither response leaks which
- *     arbitrary asset ids exist.
- *   - NSFW rating visibility: an asset counts as NSFW when it is linked to an
- *     actor whose `content_rating` is NSFW (`asset_links` → `actors`) —
- *     assets carry no intrinsic rating column, so the actor link is the v1
- *     rating signal. Callers who fail the NSFW gate (`canAccessNsfw`: config
- *     toggle, age gate, moderation status) get those assets omitted. Delete
- *     deliberately does not consult NSFW: ownership already restricts it to
- *     the caller's own rows, and blocking owners from cleaning up their own
- *     content has no visibility upside.
- *   - Chat-encrypted assets are skipped in downloads (no chat context to
- *     derive the key from); those download individually via /assets/:id/raw.
- *
- * The zip is built buffered with JSZip — the established export pattern in
- * this repo (src/routes/export.ts) — bounded by the 200-id body cap.
- */
-
 /**
  * Dedupe zip entry names: sanitize like the single-asset download path and
  * suffix later collisions (`name-2.ext`) instead of silently overwriting.
