@@ -123,3 +123,60 @@ describe("admin asset-review queue", () => {
     expect(rows[0]?.state,).toBe("approved",);
   });
 });
+
+describe("asset review write routes", () => {
+  function post(app: Elysia, path: string, body: unknown,): Promise<Response> {
+    return (app as unknown as { handle: (r: Request,) => Promise<Response> }).handle(
+      new Request(`${BASE}${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify(body,),
+      },),
+    );
+  }
+
+  async function freshAsset(): Promise<string> {
+    const id = uid();
+    await insertAssets(db, reviewerId, `${id}.png`, "image/png", AssetType.Image, 10, `/${id}.png`, { id, },);
+    return id;
+  }
+
+  test("anonymous flag is refused", async () => {
+    const res = await post(appAs(null, null,), `/api/assets/${assetId}/review/flag`, { reason: "spam", },);
+    expect(res.status,).toBe(401,);
+  });
+
+  test("authenticated flag records the review", async () => {
+    const id = await freshAsset();
+    const res = await post(appAs(reviewerId, "user",), `/api/assets/${id}/review/flag`, { reason: "spam", },);
+    expect(res.status,).toBe(200,);
+
+    const body = await res.json() as { asset_id: string; state: string; reason: string | null };
+    expect(body.asset_id,).toBe(id,);
+    expect(body.state,).toBe("flagged",);
+    expect(body.reason,).toBe("spam",);
+  });
+
+  test("non-admin approve is refused", async () => {
+    const res = await post(appAs(uid(), "user",), `/api/assets/${assetId}/review/approve`, { reason: "ok", },);
+    expect(res.status,).toBe(403,);
+  });
+
+  test("admin approve and reject decide the review", async () => {
+    const approved = await post(appAs(reviewerId, "admin",), `/api/assets/${assetId}/review/approve`, {
+      reason: "fine",
+    },);
+    expect(approved.status,).toBe(200,);
+    const approvedBody = await approved.json() as { state: string };
+    expect(approvedBody.state,).toBe("approved",);
+
+    const rejectedId = await freshAsset();
+    await insertAssetReviews(db, rejectedId, { state: "flagged", reviewer_id: reviewerId, reason: REASON, },);
+    const rejected = await post(appAs(reviewerId, "admin",), `/api/assets/${rejectedId}/review/reject`, {
+      reason: "bad",
+    },);
+    expect(rejected.status,).toBe(200,);
+    const rejectedBody = await rejected.json() as { state: string };
+    expect(rejectedBody.state,).toBe("rejected",);
+  });
+});
