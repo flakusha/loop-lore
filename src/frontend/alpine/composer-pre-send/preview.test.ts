@@ -15,7 +15,13 @@ import { afterAll, describe, expect, test, } from "bun:test";
 import { marked, } from "marked";
 import { chatUtilsRender, } from "../chat-utils/render";
 import { SANITIZE_CONFIG, } from "../chat-utils/sanitize";
-import { renderPreviewHtml, } from "./preview";
+import {
+  isPreviewToggleEvent,
+  readStreamPreference,
+  renderPreviewHtml,
+  streamPrefKey,
+  writeStreamPreference,
+} from "./preview";
 
 type PreviewGlobals = { __DOMPurify?: { sanitize(html: string, config?: unknown,): string }; __marked?: unknown };
 
@@ -182,5 +188,144 @@ describe("renderPreviewHtml — sanitizer + marked (shared renderer path)", () =
     setSanitizer();
     setMarkedRenderer();
     expect(renderPreviewHtml("",),).toBe("",);
+  });
+});
+
+// Local in-memory Storage stub — no globals, no persistence.
+class MemoryStorage implements Storage {
+  private data = new Map<string, string>();
+
+  get length(): number {
+    return this.data.size;
+  }
+
+  clear(): void {
+    this.data.clear();
+  }
+
+  getItem(key: string,): string | null {
+    return this.data.get(key,) ?? null;
+  }
+
+  key(index: number,): string | null {
+    return [...this.data.keys(),][index] ?? null;
+  }
+
+  removeItem(key: string,): void {
+    this.data.delete(key,);
+  }
+
+  setItem(key: string, value: string,): void {
+    this.data.set(key, value,);
+  }
+}
+
+describe("streamPrefKey", () => {
+  test("derives the global key when no chatId is given", () => {
+    expect(streamPrefKey(),).toBe("loop-lore:stream-pref",);
+    expect(streamPrefKey(null,),).toBe("loop-lore:stream-pref",);
+    expect(streamPrefKey("",),).toBe("loop-lore:stream-pref",);
+  });
+
+  test("derives the per-chat key when chatId is present", () => {
+    expect(streamPrefKey("chat-123",),).toBe("loop-lore:stream-pref:chat-123",);
+  });
+});
+
+describe("readStreamPreference", () => {
+  test("defaults on when storage is absent or empty", () => {
+    expect(readStreamPreference(null,),).toBe(true,);
+    expect(readStreamPreference(null, "chat-123",),).toBe(true,);
+    expect(readStreamPreference(new MemoryStorage(),),).toBe(true,);
+  });
+
+  test("reads explicit global true and false values", () => {
+    const storage = new MemoryStorage();
+    storage.setItem("loop-lore:stream-pref", "false",);
+    expect(readStreamPreference(storage,),).toBe(false,);
+
+    storage.setItem("loop-lore:stream-pref", "true",);
+    expect(readStreamPreference(storage,),).toBe(true,);
+  });
+
+  test("per-chat false overrides a global true", () => {
+    const storage = new MemoryStorage();
+    storage.setItem("loop-lore:stream-pref", "true",);
+    storage.setItem("loop-lore:stream-pref:chat-123", "false",);
+    expect(readStreamPreference(storage, "chat-123",),).toBe(false,);
+    expect(readStreamPreference(storage, "chat-other",),).toBe(true,);
+  });
+
+  test("per-chat true overrides a global false", () => {
+    const storage = new MemoryStorage();
+    storage.setItem("loop-lore:stream-pref", "false",);
+    storage.setItem("loop-lore:stream-pref:chat-123", "true",);
+    expect(readStreamPreference(storage, "chat-123",),).toBe(true,);
+  });
+
+  test("falls back to the global value when the per-chat key is missing", () => {
+    const storage = new MemoryStorage();
+    storage.setItem("loop-lore:stream-pref", "false",);
+    expect(readStreamPreference(storage, "chat-123",),).toBe(false,);
+  });
+
+  test("only the literal string false opts out", () => {
+    const storage = new MemoryStorage();
+    storage.setItem("loop-lore:stream-pref", "FALSE",);
+    expect(readStreamPreference(storage,),).toBe(true,);
+    storage.setItem("loop-lore:stream-pref", "",);
+    expect(readStreamPreference(storage,),).toBe(true,);
+  });
+});
+
+describe("writeStreamPreference", () => {
+  test("writes the global true and false values", () => {
+    const storage = new MemoryStorage();
+    writeStreamPreference(storage, null, true,);
+    expect(storage.getItem("loop-lore:stream-pref",),).toBe("true",);
+    writeStreamPreference(storage, undefined, false,);
+    expect(storage.getItem("loop-lore:stream-pref",),).toBe("false",);
+  });
+
+  test("writes to the per-chat key without touching the global key", () => {
+    const storage = new MemoryStorage();
+    writeStreamPreference(storage, "chat-123", false,);
+    expect(storage.getItem("loop-lore:stream-pref:chat-123",),).toBe("false",);
+    expect(storage.getItem("loop-lore:stream-pref",),).toBeNull();
+  });
+
+  test("no-ops when storage is null", () => {
+    expect(() => writeStreamPreference(null, "chat-123", true,)).not.toThrow();
+  });
+
+  test("swallows a throwing storage.setItem", () => {
+    const throwingStorage = {
+      setItem() {
+        throw new Error("QuotaExceededError",);
+      },
+    } as unknown as Storage;
+
+    expect(() => writeStreamPreference(throwingStorage, "chat-123", true,)).not.toThrow();
+    expect(() => writeStreamPreference(throwingStorage, null, false,)).not.toThrow();
+  });
+});
+
+describe("isPreviewToggleEvent", () => {
+  test("matches Ctrl+Shift+P in both key cases", () => {
+    expect(isPreviewToggleEvent({ ctrlKey: true, shiftKey: true, key: "P", },),).toBe(true,);
+    expect(isPreviewToggleEvent({ ctrlKey: true, shiftKey: true, key: "p", },),).toBe(true,);
+  });
+
+  test("requires both ctrlKey and shiftKey", () => {
+    expect(isPreviewToggleEvent({ ctrlKey: false, shiftKey: true, key: "P", },),).toBe(false,);
+    expect(isPreviewToggleEvent({ ctrlKey: true, shiftKey: false, key: "P", },),).toBe(false,);
+    expect(isPreviewToggleEvent({ ctrlKey: false, shiftKey: false, key: "p", },),).toBe(false,);
+  });
+
+  test("rejects near-miss keys", () => {
+    expect(isPreviewToggleEvent({ ctrlKey: true, shiftKey: true, key: "Q", },),).toBe(false,);
+    expect(isPreviewToggleEvent({ ctrlKey: true, shiftKey: true, key: "q", },),).toBe(false,);
+    expect(isPreviewToggleEvent({ ctrlKey: true, shiftKey: true, key: "Enter", },),).toBe(false,);
+    expect(isPreviewToggleEvent({ ctrlKey: true, shiftKey: true, key: "", },),).toBe(false,);
   });
 });
