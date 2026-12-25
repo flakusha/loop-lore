@@ -7,6 +7,7 @@
  */
 import { describe, expect, test, } from "bun:test";
 import { FactionError, } from "./factions";
+import type { FactionDiplomaticStatus, } from "./factions";
 import { clampStanding, normalizePair, statusForStanding, } from "./factions-relationships";
 
 describe("normalizePair", () => {
@@ -38,7 +39,7 @@ describe("normalizePair", () => {
 
 describe("statusForStanding", () => {
   test("resolves exactly at every floor in STATUS_BY_FLOOR", () => {
-    const cases: readonly [number, string,][] = [
+    const cases: readonly [number, FactionDiplomaticStatus,][] = [
       [100, "allied",],
       [60, "allied",],
       [59, "friendly",],

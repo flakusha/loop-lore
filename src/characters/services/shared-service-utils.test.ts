@@ -3,7 +3,7 @@
  *
  * Unit tests for the world-scope helpers shared by the character services.
  */
-import { afterAll, beforeAll, describe, expect, it, } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";

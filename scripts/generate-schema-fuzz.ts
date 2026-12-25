@@ -133,8 +133,9 @@ function format(source: string,): string {
  * future module can never cross-wire another module's schemas.
  */
 export function aliasFor(module: string,): string {
-  // Strip ALL path separators so "routes/api-keys" → "routesApiKeys"
-  const noSlash = module.replace(/\//gu, "_",);
+  // Strip ALL path separators so "routes/api-keys" → "routesApiKeys"; dots
+  // (e.g. "routes/ivss/authoring.schemas") are likewise not identifier-safe.
+  const noSlash = module.replace(/[\/\.]/gu, "_",);
   const camel = noSlash.replace(/-([a-z])/gu, (_, c: string,) => c.toUpperCase(),);
   return /^[A-Za-z_$]/u.test(camel,) ? camel : `_${camel}`;
 }

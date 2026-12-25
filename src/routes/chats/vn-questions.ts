@@ -10,7 +10,7 @@
  * Mirrors chats/vn-choices.ts: same auth/access pattern, same
  * serviceErrorToResponse mapping so not_found/forbidden stay distinct.
  */
-import { type Context, Elysia, t, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import { checkChatAccess, } from "../../chat/service";
 import { answerVnQuestion, dismissVnQuestion, listVnQuestions, } from "../../chat/service/vn-questions";
@@ -21,7 +21,13 @@ import { serviceErrorToResponse, } from "../messages/helpers";
 import { statusFor, } from "./branch-shared";
 import type { HandlerOpts, } from "./types";
 
-export type VnCtx = Context & { userRole?: string | null };
+export type VnCtx = {
+  request: Request;
+  params: unknown;
+  query: unknown;
+  body: unknown;
+  userRole?: string | null;
+};
 
 /** Outcome of {@link guardVnChat}: identity + chat id, or the response to return. */
 export type VnGuardResult =

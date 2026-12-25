@@ -70,7 +70,7 @@ describe("buildPlanPrompt", () => {
       "2026-12-25",
     );
 
-    expect(messages[1].content,).toBe(
+    expect(messages[1]?.content,).toBe(
       [
         "Date: 2026-12-25",
         "Actor: Mira",
@@ -90,20 +90,20 @@ describe("buildPlanPrompt", () => {
       "2026-12-25",
     );
 
-    expect(messages[1].content,).toContain("Location: loc-99",);
+    expect(messages[1]?.content,).toContain("Location: loc-99",);
   });
 
   test("keeps a zero health value instead of treating it as missing", () => {
     const messages = buildPlanPrompt(facts({ health: 0, },), "2026-12-25",);
 
-    expect(messages[1].content,).toContain("Health: 0",);
+    expect(messages[1]?.content,).toContain("Health: 0",);
   });
 });
 
 describe("parsePlan", () => {
   const valid = {
     summary: "Check the harbor and visit the market.",
-    priority: "normal",
+    priority: "normal" as const,
     activities: [
       { description: "Inspect the docks", score: 80, },
       { description: "Buy supplies", score: 55, },
@@ -204,8 +204,8 @@ describe("parsePlan", () => {
 
     expect(parsed?.summary.length,).toBe(500,);
     expect(parsed?.summary,).toBe("s".repeat(500,),);
-    expect(parsed?.activities[0].description.length,).toBe(500,);
-    expect(parsed?.activities[0].description,).toBe("d".repeat(500,),);
+    expect(parsed?.activities[0]?.description.length,).toBe(500,);
+    expect(parsed?.activities[0]?.description,).toBe("d".repeat(500,),);
   });
 
   test("defaults non-numeric scores to 50 and clamps/rounds numeric scores to 0..100", () => {
@@ -272,7 +272,10 @@ describe("fallbackPlan", () => {
     ],);
 
     expect(stationary.summary,).toBe("Routine day around The Docks.",);
-    expect(stationary.activities[1],).toEqual({ description: "Rest and observe the mood at The Docks.", score: 40, },);
+    expect(stationary.activities[1] ?? null,).toEqual({
+      description: "Rest and observe the mood at The Docks.",
+      score: 40,
+    },);
   });
 
   test("falls back locationName -> locationId -> the usual haunts", () => {
@@ -290,9 +293,9 @@ describe("fallbackPlan", () => {
     const aboveThreshold = fallbackPlan(facts({ health: 31, },),);
 
     expect(atThreshold.priority,).toBe(PLAN_PRIORITIES.High,);
-    expect(atThreshold.activities[0].score,).toBe(80,);
+    expect(atThreshold.activities[0]?.score,).toBe(80,);
     expect(aboveThreshold.priority,).toBe(PLAN_PRIORITIES.Normal,);
-    expect(aboveThreshold.activities[0].score,).toBe(50,);
+    expect(aboveThreshold.activities[0]?.score,).toBe(50,);
   });
 
   test("marks hostile and afraid mental states as urgent", () => {

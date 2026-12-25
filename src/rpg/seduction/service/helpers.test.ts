@@ -9,6 +9,7 @@ import { describe, expect, test, } from "bun:test";
 import type { Selectable, } from "kysely";
 import type { DB, } from "../../../db/schema";
 import { rowToArousal, rowToDesireProfile, rowToSkill, } from "./helpers";
+import type { ArousalModifier, } from "./types";
 
 type DesireRow = Selectable<DB["character_desire_profile"]>;
 type SkillRow = Selectable<DB["character_seduction_skills"]>;
@@ -105,8 +106,8 @@ describe("rowToDesireProfile", () => {
 
     const result = rowToDesireProfile(row,);
 
-    expect(result.turnOns,).toEqual({ type: "object", },);
-    expect(result.turnOffs,).toEqual({ nested: [1, 2,], },);
+    expect(result.turnOns,).toEqual({ type: "object", } as unknown as string[],);
+    expect(result.turnOffs,).toEqual({ nested: [1, 2,], } as unknown as string[],);
   });
 
   test("falls back to [] on invalid JSON and empty strings in every JSON column", () => {
@@ -218,6 +219,6 @@ describe("rowToArousal", () => {
   test("parses a valid JSON object modifiers column through jsonParseOr", () => {
     expect(rowToArousal(arousalRow({ modifiers: JSON.stringify({ bonus: 2, },), },),).modifiers,).toEqual({
       bonus: 2,
-    },);
+    } as unknown as ArousalModifier[],);
   });
 });
