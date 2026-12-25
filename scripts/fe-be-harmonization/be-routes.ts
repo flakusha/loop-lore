@@ -4,7 +4,7 @@
 /**
  * Backend route collection: literal Elysia registrations plus the known
  * dynamic producers (createEntityRoutes factory, inviteRoutes factory,
- * memory-carry plugin).
+ * memory-carry plugin, server/handler.ts manual room-ICE dispatch).
  */
 
 import { readdirSync, readFileSync, } from "node:fs";
@@ -15,7 +15,7 @@ import { type BeRoute, callExtent, lineOf, norm, ROOT, walk, } from "./shared";
 export { expandEntityFactories, };
 
 const BE_SCAN_DIRS = ["src/routes", "src", "plugins", "packages/assets", "packages/plugins",];
-const BE_EXTRA_FILES = new Set(["src/elysia-app.ts",],);
+const BE_EXTRA_FILES = new Set(["src/elysia-app.ts", "src/server/handler.ts",],);
 const BE_FILE_RE = /(route|controller)\.ts$/i;
 function isBeFile(p: string,): boolean {
   if (p.includes("/routes/",)) { return true; }
@@ -149,9 +149,31 @@ export function scanBe(): BeRoute[] {
       expandInviteRoutes(src, rel, consts, out,);
       expandMemoryCarryPlugin(src, rel, consts, out,);
       expandPluginRoutes(src, rel, path.dirname(f,), out,);
+      expandRoomIceDispatch(src, rel, out,);
     }
   }
   return out;
+}
+
+/** Expand the room ICE dispatch in `server/handler.ts`: a manual pre-Elysia
+ * dispatch (`room.isIce(request)` -> gateway.handleRoomIce) serving
+ * `GET ROOM_ICE_PATH` from signaling.ts — invisible to literal scanning. */
+function expandRoomIceDispatch(src: string, rel: string, out: BeRoute[],): void {
+  if (rel !== "src/server/handler.ts") { return; }
+  const iceIdx = src.indexOf("isIce(request",);
+  if (iceIdx < 0 || !src.includes("handleRoomIce",)) { return; }
+  const signaling = readFileSync(path.join(ROOT, "src/remote-media/room/signaling.ts",), "utf8",);
+  const icePath = /ROOM_ICE_PATH\s*=\s*"([^"]+)"/.exec(signaling,)?.[1];
+  if (!icePath) { return; }
+  out.push({
+    method: "GET",
+    path: norm(icePath,),
+    raw: icePath.slice(0, 90,),
+    file: rel,
+    line: lineOf(src, iceIdx,),
+    bodySchema: null,
+    querySchema: null,
+  },);
 }
 
 /** Expand plugin-registered routes (`context.registerApiRoute({ method, path })`).
