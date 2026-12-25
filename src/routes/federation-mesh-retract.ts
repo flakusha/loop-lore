@@ -12,6 +12,7 @@ import {
 } from "../federation/mesh-proof";
 import { isRelayNode, } from "../federation/peer-capabilities";
 import { canonicalOrigin, } from "../federation/peer-fetch";
+import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { authorizeMeshPeer, type MeshRouteOpts, } from "./federation-mesh";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "./http-utils";
 
@@ -113,6 +114,13 @@ export function mountMeshRetractApi(app: Elysia, opts: MeshRouteOpts,): void {
       return jsonResponse({ ok: true, },);
     },
     {
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+      },
       detail: {
         summary: "Retract mesh content delivery",
         description:

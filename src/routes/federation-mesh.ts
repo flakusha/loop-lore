@@ -27,6 +27,7 @@ import {
   assertTrustedPeer,
   createInboundReservation,
 } from "../federation/sharing";
+import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { mountMeshRetractApi, } from "./federation-mesh-retract";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "./http-utils";
 
@@ -185,6 +186,14 @@ export function mountMeshApi(app: Elysia, opts: MeshRouteOpts,): void {
       }
     },
     {
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        409: ErrorResponse,
+        503: ErrorResponse,
+      },
       detail: {
         summary: "Reserve inbound mesh capacity",
         description: "Trusted peers reserve bytes before pushing content. Federation opt-in.",
@@ -284,6 +293,12 @@ export function mountMeshApi(app: Elysia, opts: MeshRouteOpts,): void {
       return jsonResponse({ verdict, },);
     },
     {
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        403: ErrorResponse,
+        503: ErrorResponse,
+      },
       detail: {
         summary: "Receive mesh content delivery",
         description: "Decrypts, verifies, and stores a pushed content envelope (LWW). Federation opt-in.",

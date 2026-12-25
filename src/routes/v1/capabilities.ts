@@ -34,6 +34,7 @@
 import { Elysia, } from "elysia";
 import { getFacadeRegistry, } from "../../integrations/loop-lore-facade/instance";
 import type { FacadeOp, FacadeScope, } from "../../integrations/loop-lore-facade/types";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { type ApiResponseMeta, jsonResponse, requireUserId, } from "../http-utils";
 import type { HandlerOpts, } from "../messages/types";
 
@@ -142,5 +143,7 @@ export function capabilityManifestRoutes(opts: HandlerOpts, prefix = "/api/v1",)
       },);
 
       return jsonResponse({ ops, } satisfies CapabilityManifest,);
+    }, {
+      response: { 200: SuccessResponse, 401: ErrorResponse, },
     },);
 }
