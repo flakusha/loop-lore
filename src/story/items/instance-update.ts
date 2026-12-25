@@ -7,7 +7,7 @@
  * Editable fields only: quantity, visibility, durability. Identity and
  * ownership (item, location, owner actor) go through transfer instead.
  */
-import { type Kysely, type Transaction, } from "kysely";
+import { type Kysely, type Selectable, type Transaction, type UpdateObject, } from "kysely";
 import { ItemVisibility, } from "../../db/enums";
 import type { DB, WorldItems, } from "../../db/schema";
 import type { ItemState, } from "./types";
@@ -38,7 +38,7 @@ export interface InstanceUpdatePatch {
  * @param trx
  * @throws {InvalidInstanceUpdateError} when the patch is empty or violates a stack/durability invariant
  * @throws {ItemWorldMismatchError} when the instance or its definition is not in worldId
- * @returns {Promise<WorldItems>} the updated instance row
+ * @returns {Promise<Selectable<WorldItems>>} the updated instance row
  */
 export async function updateInstance(
   state: ItemState,
@@ -46,7 +46,7 @@ export async function updateInstance(
   worldId: string,
   patch: InstanceUpdatePatch,
   trx?: Kysely<DB> | Transaction<DB>,
-): Promise<WorldItems> {
+): Promise<Selectable<WorldItems>> {
   const db = trx ?? state.db;
 
   if (
@@ -74,7 +74,7 @@ export async function updateInstance(
 
   if (!definition) { throw new ItemWorldMismatchError(source.item_id, worldId,); }
 
-  const updates: Partial<WorldItems> = {};
+  const updates: UpdateObject<DB, "world_items"> = {};
 
   if (patch.quantity !== undefined) {
     const maxStack = Math.max(1, definition.max_stack,);

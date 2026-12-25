@@ -436,7 +436,7 @@ describe("story-items route coverage", () => {
     async function seedInstance(
       name: string,
       opts?: { maxStack?: number; quantity?: number; durable?: { max: number; current: number; active: number } },
-    ): Promise<{ itemId: string; instanceId: string }> {
+    ): Promise<{ itemId: string; instanceId: string; quantity: number }> {
       const itemId = uid();
       await insertItems(db, worldId, name, "weapon", {
         id: itemId,
@@ -556,7 +556,7 @@ describe("story-items route coverage", () => {
     });
 
     test("404s unknown ids and foreign-world ids", async () => {
-      const { instanceId, } = await seedInstance("Local Anchor", { quantity: 1, },);
+      await seedInstance("Local Anchor", { quantity: 1, },);
 
       expect(
         (await req("PATCH", `/api/worlds/${worldId}/item-instances/${uid()}`, owner, "user", { quantity: 1, },)).status,
