@@ -70,6 +70,8 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
         params: ChatIdParams,
         body: MessageCreateBody,
         response: {
+          // Slash-command / GM-tool handled outcomes answer 200 (commandResponse), not 201.
+          200: t.Any(),
           201: t.Object({ id: t.String(), context: t.Any(), },),
           400: ErrorResponse,
           401: ErrorResponse,
@@ -77,6 +79,8 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
           404: ErrorResponse,
           // Pending VN choice / question — a state conflict, not a permission one.
           409: ErrorResponse,
+          429: ErrorResponse,
+          500: ErrorResponse,
           503: ErrorResponse,
         },
       },

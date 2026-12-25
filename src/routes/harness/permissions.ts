@@ -126,7 +126,7 @@ export function harnessPermissionRoutes(prefix = "/api/v1",) {
             items: decider.isAdmin ? items : items.filter((entry,) => entry.ownerUserId === decider.userId),
           },);
         }, {
-          response: { 200: HarnessPermissionsResponse, ...denied, },
+          response: { 200: HarnessPermissionsResponse, 401: ErrorResponse, 503: ErrorResponse, ...denied, },
         },)
         .post(`${prefix}/harness/permissions/:id/approve`, (ctx,) => {
           return decide((ctx.params as { id: string }).id, "approve", deciderOf(ctx,),);

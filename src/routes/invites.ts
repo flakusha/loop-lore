@@ -152,6 +152,7 @@ export function invitesRoutes(opts: HandlerOpts, prefix = "/api",) {
       revokeResponse: { 204: t.Void(), 401: ErrorResponse, 404: ErrorResponse, },
       joinResponse: {
         200: SuccessResponse,
+        400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,

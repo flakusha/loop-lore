@@ -120,7 +120,7 @@ export function characterInternalTraitsRoutes(opts: HandlerOpts, prefix = "/api"
       }
     }, {
       query: actorQuery,
-      response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, 500: ErrorResponse, },
+      response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
       detail: {
         summary: "Get character internal traits",
         description: "Get aspirations, moral disposition, autonomy, coping, approach, and voice patterns.",
@@ -150,7 +150,7 @@ export function characterInternalTraitsRoutes(opts: HandlerOpts, prefix = "/api"
       }
     }, {
       query: actorQuery,
-      response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, 500: ErrorResponse, },
+      response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
       body: inputBody,
       detail: {
         summary: "Create or update character internal traits",
@@ -178,7 +178,7 @@ export function characterInternalTraitsRoutes(opts: HandlerOpts, prefix = "/api"
       }
     }, {
       query: actorQuery,
-      response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, 500: ErrorResponse, },
+      response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
       detail: {
         summary: "Delete character internal traits",
         description: "Remove all internal traits for a character.",
@@ -209,7 +209,7 @@ export function characterInternalTraitsRoutes(opts: HandlerOpts, prefix = "/api"
         actorId: t.String(),
         includeHidden: t.Optional(t.String(),),
       },),
-      response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, 500: ErrorResponse, },
+      response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
       detail: {
         summary: "Get prompt assembly section for internal traits",
         description:

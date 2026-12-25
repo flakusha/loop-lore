@@ -109,6 +109,7 @@ export function worldInvitesRoutes(opts: HandlerOpts, prefix = "/api",) {
         200: SuccessResponse,
         400: ErrorResponse,
         401: ErrorResponse,
+        403: ErrorResponse,
         404: ErrorResponse,
         410: ErrorResponse,
       },

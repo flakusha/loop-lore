@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { adminViewGuard, } from "../../middleware/admin-gate";
@@ -45,7 +45,7 @@ export function pagesRoutes(database: Kysely<DB>,) {
       const result = serveCharacterChatList(ctx.params.slug, isHtmx, auth.userId, auth.sessionId, ctx.request,);
       return served(result,);
     }, {
-      response: { 200: SuccessResponse, },
+      response: { 200: SuccessResponse, 404: t.String(), },
     },)
     .get("/character/:slug/edit", async (ctx,) => {
       const isHtmx = isHtmxRequest(ctx,);
@@ -62,7 +62,7 @@ export function pagesRoutes(database: Kysely<DB>,) {
 
       return served(result,);
     }, {
-      response: { 200: SuccessResponse, },
+      response: { 200: SuccessResponse, 404: t.String(), },
     },)
     .get("/character/:slug/:chatId", (ctx,) => {
       const isHtmx = isHtmxRequest(ctx,);
@@ -78,7 +78,7 @@ export function pagesRoutes(database: Kysely<DB>,) {
 
       return served(result,);
     }, {
-      response: { 200: SuccessResponse, },
+      response: { 200: SuccessResponse, 404: t.String(), },
     },)
     .get("/characters/:id/edit", async (ctx,) => {
       const isHtmx = isHtmxRequest(ctx,);
@@ -95,7 +95,7 @@ export function pagesRoutes(database: Kysely<DB>,) {
 
       return served(result,);
     }, {
-      response: { 200: SuccessResponse, },
+      response: { 200: SuccessResponse, 404: t.String(), },
     },)
     // ── World routes ───────────────────────────────────────────
     .get("/worlds", (ctx,) => {
@@ -104,7 +104,7 @@ export function pagesRoutes(database: Kysely<DB>,) {
       const result = serveWorldsList(isHtmx, auth.userId, auth.sessionId, ctx.request, auth.t,);
       return served(result,);
     }, {
-      response: { 200: SuccessResponse, },
+      response: { 200: SuccessResponse, 404: t.String(), },
     },)
     .get("/worlds/:id", async (ctx,) => {
       const isHtmx = isHtmxRequest(ctx,);
@@ -122,7 +122,7 @@ export function pagesRoutes(database: Kysely<DB>,) {
 
       return served(result,);
     }, {
-      response: { 200: SuccessResponse, },
+      response: { 200: SuccessResponse, 404: t.String(), },
     },)
     .get("/worlds/:id/edit", async (ctx,) => {
       const isHtmx = isHtmxRequest(ctx,);
@@ -139,7 +139,7 @@ export function pagesRoutes(database: Kysely<DB>,) {
 
       return served(result,);
     }, {
-      response: { 200: SuccessResponse, },
+      response: { 200: SuccessResponse, 404: t.String(), },
     },)
     // ── Admin view (302 redirect for unauthenticated UX) ─────────
     .guard({ beforeHandle: adminViewGuard, }, (app,) =>
@@ -149,7 +149,7 @@ export function pagesRoutes(database: Kysely<DB>,) {
         const result = serveView("admin", isHtmx, auth.userId, auth.sessionId, ctx.request, auth.t,);
         return served(result,);
       }, {
-        response: { 200: SuccessResponse, },
+        response: { 200: SuccessResponse, 302: t.Any(), 404: t.String(), },
       },),)
     // ── NSFW moderation (defense-in-depth: admin.system) ─────
     .guard({ beforeHandle: nsfwGuard, }, (app,) =>
@@ -170,7 +170,7 @@ export function pagesRoutes(database: Kysely<DB>,) {
 
         return served(result,);
       }, {
-        response: { 200: SuccessResponse, },
+        response: { 200: SuccessResponse, 404: t.String(), },
       },),)
     // ── View templates (non-admin) ──────────────────────────────
     .get("/views/:name", (ctx,) => {
@@ -196,7 +196,7 @@ export function pagesRoutes(database: Kysely<DB>,) {
       const result = serveView(name, isHtmx, auth.userId, auth.sessionId, ctx.request, auth.t,);
       return served(result,);
     }, {
-      response: { 200: SuccessResponse, },
+      response: { 200: SuccessResponse, 302: t.Any(), 404: t.String(), },
     },)
     // ── egui WASM host page (standalone document, no view template) ──
     // Static HTML: never 404s, so no ALLOWED_VIEWS entry and no

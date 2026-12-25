@@ -62,6 +62,7 @@ export function mapRoutes(opts: HandleOpts, prefix = "/api",) {
           400: ErrorResponse,
           ...routeAuthError(),
           403: ErrorResponse,
+          404: ErrorResponse,
           422: ErrorResponse,
         },
         ...routeDetail({
