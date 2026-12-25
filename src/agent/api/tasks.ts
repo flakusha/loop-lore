@@ -16,6 +16,7 @@ import { join, resolve, } from "node:path";
 import { AgentTokenScope, } from "../../db/enums";
 import { lintBriefing, } from "../../plan/briefing-linter";
 import { HttpStatus, jsonError, jsonResponse, } from "../../routes/http-utils";
+import { ErrorResponse, } from "../../validation/schemas";
 import { requireAgentScope, } from "./auth";
 import { agentTokenOf, } from "./commit";
 import { MIN_TICKET_SCORE, } from "./tickets";
@@ -32,6 +33,7 @@ import {
 import type { AgentRouteOpts, } from "./types";
 
 const UPDATE_ACTION = "tasks_update";
+const SHARED_ERRORS = { 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, 429: ErrorResponse, };
 
 // ponytail: local mirror of the pinned giwt status-vocab; import it if this
 // route ever needs the full alias/fixup logic as a runtime dependency.
@@ -149,7 +151,22 @@ export function tasksRoutes(opts: AgentRouteOpts, prefix = "/api",): Elysia {
           markdown: t.String({ minLength: 1, },),
           force: t.Optional(t.Boolean(),),
         },),
-        beforeHandle: [guard,],
+        response: {
+          ...SHARED_ERRORS,
+          201: t.Object({
+            data: t.Object({
+              slug: t.String(),
+              path: t.String(),
+              score: t.Number(),
+              verdict: t.String(),
+              status: t.String(),
+            },),
+          },),
+          400: ErrorResponse,
+          409: ErrorResponse,
+          500: ErrorResponse,
+        },
+        beforeHandle: [guard,] as any,
         detail: {
           summary: "File a task ticket",
           description:
@@ -175,7 +192,16 @@ export function tasksRoutes(opts: AgentRouteOpts, prefix = "/api",): Elysia {
       },
       {
         body: t.Object({ status: t.Optional(t.String({ maxLength: 64, },),), },),
-        beforeHandle: [guard,],
+        response: {
+          ...SHARED_ERRORS,
+          200: t.Object({
+            data: t.Object({
+              tasks: t.Array(t.Object({ slug: t.String(), status: t.String(), },),),
+              total: t.Number(),
+            },),
+          },),
+        },
+        beforeHandle: [guard,] as any,
         detail: {
           summary: "List task tickets",
           description: "Reads ticket status from the markdown headers; an optional status filters the result.",
@@ -255,7 +281,19 @@ export function tasksRoutes(opts: AgentRouteOpts, prefix = "/api",): Elysia {
           resolution: t.Optional(t.String({ maxLength: 10_000, },),),
           reference: t.Optional(t.String({ maxLength: 256, },),),
         },),
-        beforeHandle: [guard,],
+        response: {
+          ...SHARED_ERRORS,
+          200: t.Object({
+            data: t.Object({
+              slug: t.String(),
+              status: t.String(),
+            },),
+          },),
+          400: ErrorResponse,
+          404: ErrorResponse,
+          500: ErrorResponse,
+        },
+        beforeHandle: [guard,] as any,
         detail: {
           summary: "Update an own-filed task status",
           description:

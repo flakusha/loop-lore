@@ -18,6 +18,7 @@ import { join, resolve, } from "node:path";
 import { AgentTokenScope, } from "../../db/enums";
 import { lintBriefing, } from "../../plan/briefing-linter";
 import { HttpStatus, jsonError, jsonResponse, } from "../../routes/http-utils";
+import { ErrorResponse, } from "../../validation/schemas";
 import { requireAgentScope, type ResolvedAgentToken, } from "./auth";
 import {
   auditTicketAction,
@@ -35,6 +36,7 @@ import type { AgentRouteOpts, } from "./types";
 
 /** A briefing must reach this score before it may be filed. */
 export const MIN_TICKET_SCORE = 3;
+const SHARED_ERRORS = { 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, 429: ErrorResponse, };
 
 /**
  * Ticket lifecycle plugin.
@@ -98,8 +100,21 @@ export function ticketRoutes(opts: AgentRouteOpts, prefix = "/api",): Elysia {
         return jsonResponse({ data: { slug, path, score: lint.score, verdict: lint.verdict, }, }, HttpStatus.Created,);
       },
       {
-        beforeHandle: [guard,],
+        beforeHandle: [guard,] as any,
         body: t.Object({ slug: t.String({ minLength: 1, },), markdown: t.String({ minLength: 1, },), },),
+        response: {
+          ...SHARED_ERRORS,
+          201: t.Object({
+            data: t.Object({
+              slug: t.String(),
+              path: t.String(),
+              score: t.Number(),
+              verdict: t.String(),
+            },),
+          },),
+          400: ErrorResponse,
+          409: ErrorResponse,
+        },
         detail: {
           summary: "File a validated .plan ticket",
           description:
@@ -184,12 +199,25 @@ export function ticketRoutes(opts: AgentRouteOpts, prefix = "/api",): Elysia {
         return jsonResponse({ data: { slug, status: "Done", reference: reference.trim(), }, },);
       },
       {
-        beforeHandle: [guard,],
+        beforeHandle: [guard,] as any,
         body: t.Object({
           slug: t.String({ minLength: 1, },),
           resolution: t.String({ minLength: 1, },),
           reference: t.String({ minLength: 1, },),
         },),
+        response: {
+          ...SHARED_ERRORS,
+          200: t.Object({
+            data: t.Object({
+              slug: t.String(),
+              status: t.Literal("Done",),
+              reference: t.String(),
+            },),
+          },),
+          400: ErrorResponse,
+          404: ErrorResponse,
+          409: ErrorResponse,
+        },
         detail: {
           summary: "Close an own-filed ticket",
           description:
@@ -250,11 +278,22 @@ export function ticketRoutes(opts: AgentRouteOpts, prefix = "/api",): Elysia {
         return jsonResponse({ data: { slug, commentLength: body.trim().length, }, },);
       },
       {
-        beforeHandle: [guard,],
+        beforeHandle: [guard,] as any,
         body: t.Object({
           slug: t.String({ minLength: 1, },),
           body: t.String({ minLength: 1, },),
         },),
+        response: {
+          ...SHARED_ERRORS,
+          200: t.Object({
+            data: t.Object({
+              slug: t.String(),
+              commentLength: t.Number(),
+            },),
+          },),
+          400: ErrorResponse,
+          404: ErrorResponse,
+        },
         detail: {
           summary: "Comment on an own-filed ticket",
           description: "Appends a timestamped comment to the ticket file; requires a non-empty body.",
