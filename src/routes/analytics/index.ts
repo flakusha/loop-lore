@@ -7,8 +7,8 @@
  * Endpoints: per-chat detail, cross-chat overview, per-character comparison.
  * Query bodies live in the sibling modules to keep each file under the size gate.
  */
-import { Elysia, } from "elysia";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { Elysia, t, } from "elysia";
+import { ErrorResponse, } from "../../validation/schemas";
 import type { HandlerOpts as HandleOpts, } from "../http-utils/handler-context";
 import { charactersHandler, } from "./characters";
 import { chatDetailHandler, } from "./chats";
@@ -23,7 +23,7 @@ import { qualityHandler, } from "./quality";
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
  */
 export function analyticsRoutes({ database, }: HandleOpts, prefix = "/api",): Elysia {
-  const hooks = { response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, }, };
+  const hooks = { response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, }, };
 
   return new Elysia({ name: "analytics", },)
     .get(

@@ -10,7 +10,6 @@ import {
   ErrorResponse,
   Id,
   ListResponse,
-  SuccessResponse,
 } from "../../validation/schemas";
 import { type HandlerOpts, } from "../actor-auth.js";
 import {
@@ -61,7 +60,7 @@ export function blogCommentRoutes(opts: HandlerOpts, prefix = "/api",) {
       params: t.Object({ id: Id, },),
       body: BlogCommentCreateBody,
       response: {
-        200: SuccessResponse,
+        200: t.Object({ success: t.Boolean(), comment: t.Any(), },),
         401: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,
@@ -124,7 +123,7 @@ export function blogCommentRoutes(opts: HandlerOpts, prefix = "/api",) {
       return jsonResponse({ success: true, comment, },);
     }, {
       response: {
-        200: SuccessResponse,
+        200: t.Object({ success: t.Boolean(), comment: t.Any(), },),
         404: ErrorResponse,
       },
       detail: {

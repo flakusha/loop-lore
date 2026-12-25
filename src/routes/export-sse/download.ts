@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { Elysia, t, } from "elysia";
+import { ErrorResponse, } from "../../validation/schemas";
 import { emotionJobNotFoundResponse, HttpStatus, jsonError, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { jobs, } from "./jobs";
@@ -53,7 +53,7 @@ export function downloadRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia {
       },);
     }, {
       response: {
-        200: SuccessResponse,
+        200: t.Any(),
         400: ErrorResponse,
         401: ErrorResponse,
         404: ErrorResponse,

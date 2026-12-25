@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { exportCharacterSystems, exportCharacterSystemsJson, } from "../../characters/exporters/character-systems";
 import type { CharacterSystemsExport, } from "../../characters/exporters/character-systems";
 import {
   ActorIdParams,
   CharacterSystemsExportBody,
   ErrorResponse,
-  SuccessResponse,
 } from "../../validation/schemas";
 import { checkActorOwnership, } from "../actor-auth";
 import { forbiddenResponse as forbidden, HttpStatus, jsonError, jsonResponse, withUserAuth, } from "../http-utils";
@@ -52,7 +51,7 @@ export function exportRoutes(opts: HandlerOpts, prefix = "/api",) {
         },), {
         params: ActorIdParams,
         response: {
-          200: SuccessResponse,
+          200: t.Any(),
           401: ErrorResponse,
           422: ErrorResponse,
         },
@@ -101,7 +100,7 @@ export function exportRoutes(opts: HandlerOpts, prefix = "/api",) {
         params: ActorIdParams,
         body: CharacterSystemsExportBody,
         response: {
-          200: SuccessResponse,
+          200: t.Any(),
           401: ErrorResponse,
           422: ErrorResponse,
         },

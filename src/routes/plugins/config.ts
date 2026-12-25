@@ -30,7 +30,7 @@ import { registry, } from "../../plugins/registry";
 import type { LoadedPlugin, } from "../../plugins/types";
 import { can, } from "../../users/permissions";
 import { forbidden, } from "../../validation/middleware";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 
@@ -147,7 +147,16 @@ export function pluginConfigRoutes({ database, }: { database: Kysely<DB> }, pref
       },
       {
         response: {
-          200: SuccessResponse,
+          200: t.Object({
+            config: t.Record(t.String(), t.Any(),),
+            form: t.Array(t.Object({
+              key: t.String(),
+              type: t.String(),
+              required: t.Boolean(),
+              writeOnly: t.Boolean(),
+              hasDefault: t.Boolean(),
+            },),),
+          },),
           403: ErrorResponse,
           404: ErrorResponse,
         },
@@ -217,7 +226,7 @@ export function pluginConfigRoutes({ database, }: { database: Kysely<DB> }, pref
       {
         body: PluginConfigBody,
         response: {
-          200: SuccessResponse,
+          200: t.Object({ config: t.Record(t.String(), t.Any(),), },),
           400: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,

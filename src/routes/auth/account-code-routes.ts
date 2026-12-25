@@ -8,7 +8,7 @@
  */
 import { Elysia, t, } from "elysia";
 import type { TranslatorFn, } from "../../i18n/types";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, } from "../../validation/schemas";
 import { handleAccountCodeRequest, handlePasswordReset, handleVerifyEmail, } from "./account-email";
 import { AccountChannel, AccountTokenPurpose, } from "./account-tokens";
 import { accountMailLimiter, accountTokenLimiter, getClientIp, } from "./shared";
@@ -57,7 +57,7 @@ export function accountCodeRoutes({ database, config, bridge, limiters, }: Handl
       {
         body: AccountEmailBody,
         response: {
-          200: SuccessResponse,
+          200: t.Object({ ok: t.Boolean(), },),
           400: ErrorResponse,
           422: ErrorResponse,
           429: ErrorResponse,
@@ -84,7 +84,7 @@ export function accountCodeRoutes({ database, config, bridge, limiters, }: Handl
         },),
       {
         body: AccountTokenBody,
-        response: { 200: SuccessResponse, 400: ErrorResponse, 422: ErrorResponse, 429: ErrorResponse, },
+        response: { 200: t.Object({ ok: t.Boolean(), },), 400: ErrorResponse, 422: ErrorResponse, 429: ErrorResponse, },
         detail: {
           summary: "Verify account email",
           description: "Consume a verification code and mark the account email verified.",
@@ -110,7 +110,7 @@ export function accountCodeRoutes({ database, config, bridge, limiters, }: Handl
       {
         body: AccountEmailBody,
         response: {
-          200: SuccessResponse,
+          200: t.Object({ ok: t.Boolean(), },),
           400: ErrorResponse,
           422: ErrorResponse,
           429: ErrorResponse,
@@ -138,7 +138,7 @@ export function accountCodeRoutes({ database, config, bridge, limiters, }: Handl
         },),
       {
         body: PasswordResetBody,
-        response: { 200: SuccessResponse, 400: ErrorResponse, 422: ErrorResponse, 429: ErrorResponse, },
+        response: { 200: t.Object({ ok: t.Boolean(), },), 400: ErrorResponse, 422: ErrorResponse, 429: ErrorResponse, },
         detail: {
           summary: "Reset password",
           description: "Consume a reset code, replace the password and revoke existing sessions.",

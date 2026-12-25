@@ -6,7 +6,7 @@ import crypto from "node:crypto";
 import { loadConfig, } from "../../config/load";
 import { getLogger, type Logger, } from "../../logger";
 import { resolveUserIdFromRequest, } from "../../middleware/auth";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { type ExportSseBody, jobs, processExport, sseData, storeExportJob, } from "./jobs";
@@ -184,7 +184,7 @@ export function startRoutes(
         chat_ids: t.Optional(t.Array(t.String({ maxLength: 128, },),),),
       },),),
       response: {
-        200: SuccessResponse,
+        200: t.Any(),
         401: ErrorResponse,
         422: ErrorResponse,
       },

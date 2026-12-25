@@ -7,6 +7,7 @@
 // Handles import via multipart upload with auto-detection.
 // Supports CHARX asset auto-import (avatars, audio, etc.).
 
+import { Type, } from "@sinclair/typebox";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { CharacterSource, } from "../../characters/sources/types";
@@ -14,7 +15,7 @@ import type { AuthConfig, Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { authenticate, } from "../../middleware/auth";
 import { can, } from "../../users/permissions";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { handleImport, } from "./handle";
@@ -81,7 +82,14 @@ export function importRoutes(
     // force inference.body=true and consume the multipart stream.
     parse: "none",
     response: {
-      200: SuccessResponse,
+      201: Type.Object({
+        id: Type.String(),
+        name: Type.String(),
+        format: Type.String(),
+        warnings: Type.Array(Type.String(),),
+        assets_imported: Type.Number(),
+        lore_entries_imported: Type.Number(),
+      },),
       400: ErrorResponse,
       401: ErrorResponse,
       403: ErrorResponse,

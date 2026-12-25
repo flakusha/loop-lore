@@ -9,7 +9,7 @@
  *   GET /api/chats/:id/story-turns/:id   — get single turn
  */
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { notFound, } from "../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { HttpStatus, jsonError, jsonPaginated, jsonResponse, parsePaginationParams, } from "./http-utils";
@@ -119,7 +119,7 @@ export function storyTurnsRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Ely
       return jsonResponse(turn,);
     }, {
       response: {
-        200: SuccessResponse,
+        200: t.Any(),
         401: ErrorResponse,
         404: ErrorResponse,
       },

@@ -10,7 +10,7 @@ import { listAuthFactors, } from "../../auth/factors/totp-enrollment";
 import type { RateLimiter, } from "../../middleware/rate-limit";
 import { uid, } from "../../utils";
 import { unauthorized, } from "../../validation/middleware";
-import { ErrorResponse, SuccessResponse, VerifyFactorBody, } from "../../validation/schemas";
+import { ErrorResponse, VerifyFactorBody, } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
 import { challengeRoute, } from "./challenge-routes";
 import { handleLogout, handleMe, } from "./session";
@@ -75,7 +75,18 @@ export function authProtectedRoutes({ database, config, bridge, limiters, }: Han
         return jsonResponse({ factors, },);
       },
       {
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: {
+          200: t.Object({
+            factors: t.Array(t.Object({
+              factorId: t.String(),
+              kind: t.String(),
+              target: t.Union([t.String(), t.Null(),],),
+              verifiedAt: t.Union([t.Number(), t.Null(),],),
+              createdAt: t.Number(),
+            },),),
+          },),
+          401: ErrorResponse,
+        },
         detail: {
           summary: "List MFA factors",
           description: "List the factors of the authenticated caller (kind + verification state, never secrets).",
@@ -101,7 +112,12 @@ export function authProtectedRoutes({ database, config, bridge, limiters, }: Han
       },
       {
         body: EnrollFactorBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, 429: ErrorResponse, },
+        response: {
+          200: t.Object({ factorId: t.String(), },),
+          401: ErrorResponse,
+          422: ErrorResponse,
+          429: ErrorResponse,
+        },
         detail: {
           summary: "Enroll MFA factor",
           description: "Bind a delivery destination to the authenticated MFA factor.",
@@ -118,7 +134,7 @@ export function authProtectedRoutes({ database, config, bridge, limiters, }: Han
         return handleLogout(request, database, userId, sessionId,);
       },
       {
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: t.Any(), 401: ErrorResponse, },
         detail: {
           summary: "Logout",
           description: "Revoke current session and clear authentication cookie.",
@@ -134,7 +150,17 @@ export function authProtectedRoutes({ database, config, bridge, limiters, }: Han
         return handleMe(request, database, userId,);
       },
       {
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: {
+          200: t.Object({
+            id: t.String(),
+            username: t.String(),
+            display_name: t.String(),
+            role: t.String(),
+            created_at: t.String(),
+            last_seen_at: t.Union([t.String(), t.Null(),],),
+          },),
+          401: ErrorResponse,
+        },
         detail: { summary: "Current user", description: "Get the authenticated profile.", tags: ["Auth",], },
       },
     )
@@ -166,7 +192,7 @@ export function authProtectedRoutes({ database, config, bridge, limiters, }: Han
       {
         body: VerifyFactorBody,
         response: {
-          200: SuccessResponse,
+          200: t.Any(),
           401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,

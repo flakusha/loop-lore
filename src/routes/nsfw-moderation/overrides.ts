@@ -76,7 +76,7 @@ export function overridesRoutes(opts: HandlerOpts, prefix = "/api",) {
       }, {
         params: t.Object({ chatId: t.String(), },),
         body: nsfwOverrideBody,
-        response: { 200: SuccessResponse, 422: ErrorResponse, 500: ErrorResponse, },
+        response: { 200: t.Any(), 422: ErrorResponse, 500: ErrorResponse, },
       },)
       .put(`${prefix}/nsfw/moderation/world/:worldId`, async (ctx,) => {
         const auth = requireModerationAction(ctx,);
@@ -91,7 +91,7 @@ export function overridesRoutes(opts: HandlerOpts, prefix = "/api",) {
       }, {
         params: t.Object({ worldId: t.String(), },),
         body: nsfwOverrideBody,
-        response: { 200: SuccessResponse, 422: ErrorResponse, 500: ErrorResponse, },
+        response: { 200: t.Any(), 422: ErrorResponse, 500: ErrorResponse, },
       },)
   );
 }

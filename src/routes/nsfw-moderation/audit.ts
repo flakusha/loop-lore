@@ -4,7 +4,7 @@
 /**
  * NSFW Moderation — audit log and GDPR export/delete routes.
  */
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { NsfwModerationService, } from "../../nsfw/moderation-service";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { jsonResponse, parsePaginationParams, } from "../http-utils";
@@ -69,7 +69,7 @@ export function auditRoutes(opts: HandlerOpts, prefix = "/api",) {
         }
       }, {
         params: userIdParam,
-        response: { 200: SuccessResponse, 403: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
+        response: { 200: t.Any(), 403: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
       },)
   );
 }

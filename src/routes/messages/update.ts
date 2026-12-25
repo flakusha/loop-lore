@@ -20,7 +20,6 @@ import {
   MessageIdParams,
   MessageStatusUpdateBody,
   MessageVisibilityUpdateBody,
-  SuccessResponse,
 } from "../../validation/schemas";
 import { ErrorCode, HttpStatus, jsonError, jsonNoContent, jsonResponse, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
@@ -262,7 +261,7 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
       {
         params: MessageIdParams,
         body: MessageVisibilityUpdateBody,
-        response: { 200: SuccessResponse, ...authErrors, },
+        response: { 200: t.Object({ ok: t.Boolean(), },), ...authErrors, },
       },
     )
     .put(
@@ -282,7 +281,7 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
       {
         params: MessageIdParams,
         body: MessageStatusUpdateBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
+        response: { 200: t.Object({ ok: t.Boolean(), },), 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
       },
     );
 }

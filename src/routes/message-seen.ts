@@ -16,7 +16,7 @@
 import { Elysia, t, } from "elysia";
 import { sql, } from "kysely";
 import { requireActorFromSession, } from "../middleware/scope-by-user";
-import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
+import { ErrorResponse, } from "../validation/schemas";
 import { resolveActorAccess, resolvePrimaryActorId, } from "./actor-access";
 import { extractAuth, jsonResponse, notFoundResponse, requireUserId, } from "./http-utils";
 import type { HandlerOpts, } from "./http-utils/handler-context";
@@ -169,7 +169,7 @@ export function messageSeenRoutes(opts: HandlerOpts, prefix = "/api",) {
           params: t.Object({ id: t.String(), },),
           body: t.Object({ state: t.Optional(seenStateSchema,), },),
           response: {
-            200: SuccessResponse,
+            200: t.Any(),
             401: ErrorResponse,
             400: ErrorResponse,
             403: ErrorResponse,
@@ -225,7 +225,7 @@ export function messageSeenRoutes(opts: HandlerOpts, prefix = "/api",) {
           params: t.Object({ id: t.String(), },),
           query: t.Object({ actorId: t.String(), },),
           response: {
-            200: SuccessResponse,
+            200: t.Object({ ok: t.Boolean(), },),
             401: ErrorResponse,
             400: ErrorResponse,
             403: ErrorResponse,

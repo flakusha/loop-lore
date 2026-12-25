@@ -106,7 +106,7 @@ export function worldInvitesRoutes(opts: HandlerOpts, prefix = "/api",) {
       listResponse: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
       revokeResponse: { 204: t.Void(), 401: ErrorResponse, 404: ErrorResponse, },
       joinResponse: {
-        200: SuccessResponse,
+        200: t.Object({ worldId: t.String(), alreadyMember: t.Boolean(), },),
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,

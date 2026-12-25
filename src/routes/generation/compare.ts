@@ -20,7 +20,7 @@ import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { resolveProvider, } from "../../generation/providers/registry";
 import { safeJsonStringify, uid, } from "../../utils";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, } from "../../validation/schemas";
 import { jsonResponse, withUserAuth, } from "../http-utils";
 import type { ConfigHandlerOpts, } from "../http-utils/handler-context";
 
@@ -118,7 +118,12 @@ export function generationCompareRoutes(
       },), {
       body: CompareBody,
       response: {
-        200: SuccessResponse,
+        200: t.Object({
+          id: t.String(),
+          createdAt: t.String(),
+          results: t.Array(t.Any(),),
+          sweep: t.Boolean(),
+        },),
         400: ErrorResponse,
         401: ErrorResponse,
         422: ErrorResponse,

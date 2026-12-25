@@ -10,7 +10,6 @@ import {
   MoodDeltaBody,
   MoodStateResponse,
   MoodUpdateBody,
-  SuccessResponse,
 } from "../../validation/schemas";
 import { checkActorOwnership, } from "../actor-auth";
 import { HttpStatus, jsonCreated, jsonError, jsonResponse, requireUserId, } from "../http-utils";
@@ -136,7 +135,7 @@ export function stateRoutes(opts: HandlerOpts, prefix = "/api",) {
         params: ActorIdParams,
         body: MoodUpdateBody,
         response: {
-          200: SuccessResponse,
+          200: t.Object({ ok: t.Boolean(), },),
           401: ErrorResponse,
           404: ErrorResponse,
           422: ErrorResponse,

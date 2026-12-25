@@ -4,7 +4,7 @@
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
-import { ErrorResponse, Id, NpcStateBody, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, Id, NpcStateBody, } from "../../validation/schemas";
 import { requestAuth, } from "../http-utils/handler-context";
 import { handleNpcsAtLocation, handleNpcState, } from "./handlers";
 
@@ -54,7 +54,7 @@ export function storyNpcStateRoutes({ database, }: { database: Kysely<DB> }, pre
       params: t.Object({ worldId: Id, actorId: Id, },),
       body: NpcStateBody,
       response: {
-        200: SuccessResponse,
+        200: t.Any(),
         401: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,

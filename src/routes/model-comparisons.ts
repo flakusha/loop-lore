@@ -9,7 +9,7 @@
  */
 import { Elysia, t, } from "elysia";
 import { jsonParseOr, safeJsonStringify, } from "../utils";
-import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
+import { ErrorResponse, } from "../validation/schemas";
 import { jsonError, jsonResponse, requireUserId, } from "./http-utils";
 import type { HandlerOpts as HandleOpts, } from "./http-utils/handler-context";
 
@@ -65,7 +65,10 @@ export function modelComparisonsRoutes({ database, }: HandleOpts, prefix = "/api
 
       return jsonResponse({ comparisons: rows.map(parseRun,), limit, offset, },);
     }, {
-      response: { 200: SuccessResponse, 401: ErrorResponse, },
+      response: {
+        200: t.Object({ comparisons: t.Array(t.Any(),), limit: t.Number(), offset: t.Number(), },),
+        401: ErrorResponse,
+      },
     },)
     .post(`${prefix}/comparisons/:id/rating`, async (ctx,) => {
       const userId = requireUserId(ctx,);
@@ -102,7 +105,7 @@ export function modelComparisonsRoutes({ database, }: HandleOpts, prefix = "/api
     }, {
       body: t.Object({ rating: t.Number({ minimum: 1, maximum: 5, },), notes: t.Optional(t.String(),), },),
       response: {
-        200: SuccessResponse,
+        200: t.Object({ id: t.String(), ratings: t.Record(t.String(), t.Any(),), },),
         400: ErrorResponse,
         401: ErrorResponse,
         404: ErrorResponse,

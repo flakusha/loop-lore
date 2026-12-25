@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Type, } from "@sinclair/typebox";
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { authenticate, } from "../../middleware/auth";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, } from "../../validation/schemas";
 import type { WorldBundle, } from "../export-shared";
 import { HttpStatus, jsonCreated, jsonError, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
@@ -59,8 +59,7 @@ export function worldImportRoutes({ database, config, }: HandlerOpts, prefix = "
     // shape at the boundary (rowOf checks below).
     body: Type.Unknown(),
     response: {
-      200: SuccessResponse,
-      201: SuccessResponse,
+      201: t.Object({ id: t.String(), imported: t.Any(), },),
       400: ErrorResponse,
       401: ErrorResponse,
       422: ErrorResponse,

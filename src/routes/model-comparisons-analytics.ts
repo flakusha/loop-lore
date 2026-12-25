@@ -2,10 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /** Legacy preference analytics routes kept separate from run comparison storage. */
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { sql, } from "kysely";
 import { uid, } from "../utils";
-import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
+import { ErrorResponse, } from "../validation/schemas";
 import { jsonError, jsonResponse, requireUserId, } from "./http-utils";
 import type { HandlerOpts as HandleOpts, } from "./http-utils/handler-context";
 
@@ -95,7 +95,19 @@ export function modelComparisonsAnalyticsRoutes(
         created_at: now,
       }, 201,);
     }, {
-      response: { 201: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, },
+      response: {
+        201: t.Object({
+          id: t.String(),
+          message_id: t.String(),
+          user_id: t.String(),
+          reference_model: t.String(),
+          preference: t.String(),
+          confidence: t.Number(),
+          created_at: t.String(),
+        },),
+        400: ErrorResponse,
+        401: ErrorResponse,
+      },
       detail: {
         summary: "Submit a model comparison",
         description:
@@ -132,7 +144,7 @@ export function modelComparisonsAnalyticsRoutes(
 
       return jsonResponse({ leaderboard, },);
     }, {
-      response: { 200: SuccessResponse, 401: ErrorResponse, },
+      response: { 200: t.Object({ leaderboard: t.Array(t.Any(),), },), 401: ErrorResponse, },
       detail: {
         summary: "Get model comparison leaderboard",
         description:
@@ -153,7 +165,7 @@ export function modelComparisonsAnalyticsRoutes(
 
       return jsonResponse({ comparisons: rows, },);
     }, {
-      response: { 200: SuccessResponse, 401: ErrorResponse, },
+      response: { 200: t.Object({ comparisons: t.Array(t.Any(),), },), 401: ErrorResponse, },
       detail: {
         summary: "List recent comparisons",
         description: "Retrieve recent model comparisons for the authenticated user, ordered by creation date.",

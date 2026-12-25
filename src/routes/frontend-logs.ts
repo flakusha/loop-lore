@@ -21,7 +21,7 @@ import { Elysia, t, } from "elysia";
 import type { Config, } from "../config/schema";
 import { getLogger, } from "../logger";
 import { createRateLimiter, type RateLimiter, rateLimitHeaders, } from "../middleware/rate-limit";
-import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
+import { ErrorResponse, } from "../validation/schemas";
 import { getClientIp, } from "./auth/shared";
 import { HttpStatus, jsonResponse, } from "./http-utils";
 
@@ -125,7 +125,7 @@ export function frontendLogsRoutes(prefix = "/api", opts: FrontendLogsOpts = {},
     }, {
       body: LogBatchSchema,
       response: {
-        200: SuccessResponse,
+        200: t.Object({ ok: t.Boolean(), ingested: t.Number(), },),
         400: ErrorResponse,
         429: ErrorResponse,
       },

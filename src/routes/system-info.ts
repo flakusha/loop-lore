@@ -11,10 +11,10 @@
  * Mounted unversioned at /api (same as health) and versioned at /api/v1
  * by the v1 barrel.
  */
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { computeBuildIdentity, } from "../build/identity";
 import { APP_VERSION, } from "../config/constants";
-import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
+import { ErrorResponse, } from "../validation/schemas";
 import { jsonResponse, } from "./http-utils";
 import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
 
@@ -42,7 +42,12 @@ export function systemInfoRoutes(_opts: ConfigHandlerOpts, prefix = "/api",): El
     },);
   }, {
     response: {
-      200: SuccessResponse,
+      200: t.Object({
+        name: t.String(),
+        version: t.String(),
+        buildId: t.Optional(t.String(),),
+        nodeRole: t.String(),
+      },),
       401: ErrorResponse,
     },
     detail: {

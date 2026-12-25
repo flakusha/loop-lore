@@ -23,7 +23,6 @@ import {
   ChatOutfitOverrideBody,
   ErrorResponse,
   LocationOutfitBindingsBody,
-  SuccessResponse,
   WardrobeChatParams,
   WorldActorParams,
 } from "../validation/schemas";
@@ -122,7 +121,7 @@ export function outfitOverrideRoutes(opts: HandlerOpts & { outfitChangeGate?: Ou
       params: WardrobeChatParams,
       body: ChatOutfitOverrideBody,
       response: {
-        200: SuccessResponse,
+        200: t.Object({ ok: t.Boolean(), },),
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
@@ -149,7 +148,7 @@ export function outfitOverrideRoutes(opts: HandlerOpts & { outfitChangeGate?: Ou
       params: WorldActorParams,
       body: LocationOutfitBindingsBody,
       response: {
-        200: SuccessResponse,
+        200: t.Object({ ok: t.Boolean(), },),
         401: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,

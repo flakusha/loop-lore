@@ -10,11 +10,11 @@
  * Split from index.ts (size-strict); mounted via .use() so the public
  * path is unchanged.
  */
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { createMfaEmailLimiter, } from "../../auth/channels/email";
 import { createMfaMessengerLimiter, } from "../../auth/channels/messenger";
 import type { ChallengePurpose, } from "../../db/enums";
-import { ErrorResponse, IssueChallengeBody, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, IssueChallengeBody, } from "../../validation/schemas";
 import { handleIssueChallenge, } from "./challenge";
 import type { HandleOpts, } from "./types";
 
@@ -70,7 +70,7 @@ export function challengeRoute(
       {
         body: IssueChallengeBody,
         response: {
-          200: SuccessResponse,
+          200: t.Object({ challengeId: t.String(), expiresAt: t.Number(), },),
           400: ErrorResponse,
           401: ErrorResponse,
           403: ErrorResponse,

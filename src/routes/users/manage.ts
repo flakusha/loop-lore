@@ -16,7 +16,6 @@ import { forbidden, notFound, } from "../../validation/middleware";
 import {
   ErrorResponse,
   settingsBodyRejection,
-  SuccessResponse,
   UserIdParams,
   UserProfileUpdateBody,
 } from "../../validation/schemas";
@@ -107,7 +106,7 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
           body: UserProfileUpdateBody,
           params: UserIdParams,
           response: {
-            200: SuccessResponse,
+            200: t.Object({ ok: t.Boolean(), },),
             400: ErrorResponse,
             401: ErrorResponse,
             403: ErrorResponse,

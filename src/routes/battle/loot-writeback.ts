@@ -6,11 +6,11 @@
  * and the battle-end writeback in `src/rpg/service/battles.ts` — a service
  * leg, not route wiring, so it lives here instead of equipment.ts.
  */
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { generateLoot, type LootTableEntry, } from "../../battle";
 import { ItemsService, } from "../../story/items";
 import { safeJsonStringify, uid, } from "../../utils";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, } from "../../validation/schemas";
 import { resolveActorAccess, } from "../actor-access";
 import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { HttpStatus, } from "../http-utils/status";
@@ -180,7 +180,7 @@ export function lootWritebackRoutes(opts: HandlerOpts, prefix = "/api",) {
       },
       {
         response: {
-          200: SuccessResponse,
+          200: t.Any(),
           400: ErrorResponse,
           401: ErrorResponse,
           403: ErrorResponse,

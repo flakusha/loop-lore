@@ -11,7 +11,7 @@
  * runner is injectable so contract tests can stub the provider.
  */
 import { Type, } from "@sinclair/typebox";
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import {
@@ -91,7 +91,25 @@ export function builderRunRoutes(
       return jsonResponse({ job, },);
     }, {
       params: JobParams,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
+      response: {
+        200: t.Object({
+          job: t.Object({
+            id: t.String(),
+            ownerId: t.String(),
+            chainId: t.String(),
+            status: t.String(),
+            totalSteps: t.Number(),
+            completedSteps: t.Number(),
+            results: t.Array(t.Any(),),
+            error: t.Union([t.String(), t.Null(),],),
+            startedAt: t.String(),
+            completedAt: t.Union([t.String(), t.Null(),],),
+          },),
+        },),
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: { summary: "Poll a builder chain run", tags: ["ComfyUI Builder",], },
     },);
 }

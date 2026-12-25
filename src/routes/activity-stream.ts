@@ -11,12 +11,12 @@
 //
 // Route: GET /api/activity/stream
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
 import { safeJsonStringify, } from "../utils";
-import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
+import { ErrorResponse, } from "../validation/schemas";
 import { type ActivityEntry, computeActivity, } from "./activity";
 import { requireUserId, } from "./http-utils";
 import { type SseSend, sseStream, } from "./sse-stream";
@@ -111,7 +111,7 @@ export function activityStreamRoutes({ database, }: { database: Kysely<DB> }, pr
     return streamer.open();
   }, {
     response: {
-      200: SuccessResponse,
+      200: t.Any(),
       401: ErrorResponse,
     },
     detail: {

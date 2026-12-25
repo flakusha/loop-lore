@@ -12,9 +12,9 @@
  * Reads the existing `model_comparisons` tracker table (see
  * src/routes/model-comparisons.ts) and `messages` for the prompt text.
  */
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { jsonParseOr, safeJsonStringify, } from "../utils";
-import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
+import { ErrorResponse, } from "../validation/schemas";
 import { jsonError, jsonResponse, withUserAuth, } from "./http-utils";
 import type { HandlerOpts as HandleOpts, } from "./http-utils/handler-context";
 
@@ -116,7 +116,7 @@ export function comparisonsExportRoutes(
         },);
       },), {
       response: {
-        200: SuccessResponse,
+        200: t.Any(),
         401: ErrorResponse,
         404: ErrorResponse,
       },

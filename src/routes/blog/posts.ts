@@ -12,7 +12,6 @@ import {
   ErrorResponse,
   Id,
   ListResponse,
-  SuccessResponse,
 } from "../../validation/schemas";
 import { type HandlerOpts, } from "../actor-auth.js";
 import { extractAuth, HttpStatus, jsonError, jsonResponse, withUserAuth, } from "../http-utils.js";
@@ -60,7 +59,7 @@ export function blogPostRoutes(opts: HandlerOpts, prefix = "/api",) {
       },), {
       body: BlogPostCreateBody,
       response: {
-        200: SuccessResponse,
+        200: t.Object({ success: t.Boolean(), post: t.Any(), },),
         401: ErrorResponse,
         422: ErrorResponse,
       },
@@ -91,7 +90,7 @@ export function blogPostRoutes(opts: HandlerOpts, prefix = "/api",) {
         return jsonResponse({ success: true, post, },);
       },), {
       response: {
-        200: SuccessResponse,
+        200: t.Object({ success: t.Boolean(), post: t.Any(), },),
         401: ErrorResponse,
         404: ErrorResponse,
       },
@@ -202,7 +201,7 @@ export function blogPostRoutes(opts: HandlerOpts, prefix = "/api",) {
       params: t.Object({ id: Id, },),
       body: BlogPostUpdateBody,
       response: {
-        200: SuccessResponse,
+        200: t.Object({ success: t.Boolean(), post: t.Any(), },),
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
@@ -228,7 +227,7 @@ export function blogPostRoutes(opts: HandlerOpts, prefix = "/api",) {
         return jsonResponse({ success: true, },);
       },), {
       response: {
-        200: SuccessResponse,
+        200: t.Object({ success: t.Boolean(), },),
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,

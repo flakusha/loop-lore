@@ -24,7 +24,7 @@ import { isTelemetryEnabled, } from "../telemetry/service";
 import { can, } from "../users/permissions";
 import { jsonParseOr, } from "../utils";
 import { parseExpiryMs, toDate, } from "../utils/date";
-import { ErrorResponse, SuccessResponse, } from "./../validation/schemas";
+import { ErrorResponse, } from "./../validation/schemas";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "./http-utils";
 import { requestAuth, } from "./http-utils/handler-context";
 
@@ -229,7 +229,15 @@ export function llmUsageRoutes(
         since: t.Optional(t.String(),),
       },),
       response: {
-        200: SuccessResponse,
+        200: t.Object({
+          rollups: t.Array(t.Any(),),
+          totalGroups: t.Number(),
+          scanned: t.Number(),
+          truncated: t.Boolean(),
+          droppedEvents: t.Number(),
+          sinceIso: t.String(),
+          untilIso: t.String(),
+        },),
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,

@@ -12,7 +12,7 @@ import { Elysia, t, } from "elysia";
 import JSZip from "jszip";
 import { loadConfig, } from "../config/load";
 import { resolveUserIdFromRequest, } from "../middleware/auth";
-import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
+import { ErrorResponse, } from "../validation/schemas";
 import {
   exportAssetsToZip,
   exportCharactersToZip,
@@ -141,7 +141,7 @@ export function exportRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
       chat_ids: t.Optional(t.Array(t.String({ maxLength: 128, },),),),
     },),
     response: {
-      200: SuccessResponse,
+      200: t.Any(),
       401: ErrorResponse,
       422: ErrorResponse,
     },

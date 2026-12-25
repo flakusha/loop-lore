@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { BlogService, } from "../../rpg/blog/service.js";
 import { can, } from "../../users/permissions";
 import {
   BlogPostResponse,
   ErrorResponse,
   ListResponse,
-  SuccessResponse,
 } from "../../validation/schemas";
 import { type HandlerOpts, } from "../actor-auth.js";
 import { extractAuth, HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils.js";
@@ -73,7 +72,7 @@ export function blogRagRoutes(opts: HandlerOpts, prefix = "/api",) {
       return jsonResponse({ success: true, source, },);
     }, {
       response: {
-        200: SuccessResponse,
+        200: t.Object({ success: t.Boolean(), source: t.Any(), },),
         401: ErrorResponse,
         403: ErrorResponse,
       },

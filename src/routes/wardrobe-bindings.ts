@@ -15,7 +15,6 @@ import {
 } from "../characters/services/wardrobe/bindings";
 import {
   ErrorResponse,
-  SuccessResponse,
   WardrobeBindBody,
   WardrobeBindingParams,
   WardrobeItemParams,
@@ -100,7 +99,7 @@ export function wardrobeBindingRoutes(opts: HandlerOpts, prefix = "/api",) {
     }, {
       params: WardrobeBindingParams,
       response: {
-        200: SuccessResponse,
+        200: t.Object({ ok: t.Boolean(), },),
         401: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,

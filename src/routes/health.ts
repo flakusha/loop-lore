@@ -21,9 +21,8 @@
  * v1 barrel (`src/routes/v1/base-surface.ts`) mounts it with an explicit
  * `/api/v1` so the versioned surface still serves `/api/v1/health`.
  */
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { getHealthCache, hasUnhealthyProviders, } from "../admin/provider-health";
-import { SuccessResponse, } from "../validation/schemas";
 import { jsonResponse, } from "./http-utils";
 import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
 
@@ -53,7 +52,13 @@ export function healthRoutes(_opts: ConfigHandlerOpts, prefix = "/api",): Elysia
     },);
   }, {
     response: {
-      200: SuccessResponse,
+      200: t.Object({
+        status: t.String(),
+        uptime: t.Number(),
+        timestamp: t.String(),
+        nodeRole: t.String(),
+        providers: t.Array(t.Object({ name: t.String(), status: t.String(), },),),
+      },),
     },
     detail: {
       summary: "Health check",

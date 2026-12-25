@@ -4,10 +4,9 @@
 /**
  * TOTP factor route mounting (Tier 1 item 1.8); handlers live in totp.ts.
  */
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import {
   ErrorResponse,
-  SuccessResponse,
   TotpConfirmBody,
   TotpEnrollBody,
   TotpVerifyBody,
@@ -49,7 +48,7 @@ export function totpRoute(
       {
         body: TotpEnrollBody,
         response: {
-          200: SuccessResponse,
+          200: t.Object({ factorId: t.String(), secret: t.String(), otpauthUri: t.String(), },),
           401: ErrorResponse,
           422: ErrorResponse,
           429: ErrorResponse,
@@ -71,7 +70,7 @@ export function totpRoute(
       {
         body: TotpConfirmBody,
         response: {
-          200: SuccessResponse,
+          200: t.Object({ verified: t.Boolean(), recoveryCodes: t.Array(t.String(),), },),
           401: ErrorResponse,
           404: ErrorResponse,
           410: ErrorResponse,
@@ -103,7 +102,7 @@ export function totpRoute(
       {
         body: TotpVerifyBody,
         response: {
-          200: SuccessResponse,
+          200: t.Any(),
           401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,

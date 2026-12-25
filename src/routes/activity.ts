@@ -14,11 +14,11 @@
  * Elysia plugin — uses auth guard for authentication.
  */
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { type Kysely, } from "kysely";
 import { hiddenChatsByModeration, } from "../chat/service/moderation-visibility";
 import type { DB, } from "../db/schema";
-import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
+import { ErrorResponse, } from "../validation/schemas";
 import { jsonResponse, requireUserId, } from "./http-utils";
 
 export interface ActivityEntry {
@@ -121,7 +121,16 @@ export function activityRoutes({ database, }: { database: Kysely<DB> }, prefix =
     return jsonResponse({ chats, },);
   }, {
     response: {
-      200: SuccessResponse,
+      200: t.Object({
+        chats: t.Record(
+          t.String(),
+          t.Object({
+            unseenCount: t.Number(),
+            lastMessageCreatedAt: t.Union([t.String(), t.Null(),],),
+            chatName: t.String(),
+          },),
+        ),
+      },),
       401: ErrorResponse,
     },
     detail: {

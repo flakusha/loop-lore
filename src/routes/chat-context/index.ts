@@ -14,7 +14,7 @@
  * `elysia-app.ts` wiring is unchanged.
  */
 import { Elysia, t, } from "elysia";
-import { ChatIdParams, ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ChatIdParams, ErrorResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import {
@@ -51,7 +51,24 @@ export function chatContextRoutes(opts: HandlerOpts, prefix = "/api",): Elysia {
       {
         params: ChatIdParams,
         response: {
-          200: SuccessResponse,
+          200: t.Object({
+            chatId: t.String(),
+            currentTokens: t.Number(),
+            maxTokens: t.Number(),
+            percentage: t.Number(),
+            status: t.String(),
+            threshold: t.String(),
+            willTrim: t.Boolean(),
+            available: t.Number(),
+            sections: t.Array(t.Any(),),
+            suggestions: t.Array(
+              t.Object({
+                section: t.String(),
+                tokens: t.Number(),
+                message: t.String(),
+              },),
+            ),
+          },),
           401: ErrorResponse,
           404: ErrorResponse,
           422: ErrorResponse,
@@ -80,7 +97,15 @@ export function chatContextRoutes(opts: HandlerOpts, prefix = "/api",): Elysia {
       {
         body: regenerateBodySchema,
         response: {
-          200: SuccessResponse,
+          200: t.Object({
+            ok: t.Boolean(),
+            chatId: t.String(),
+            messageId: t.String(),
+            parentId: t.Union([t.String(), t.Null(),],),
+            cancelled: t.Boolean(),
+            ready: t.Boolean(),
+            style: t.Union([t.String(), t.Null(),],),
+          },),
           401: ErrorResponse,
           404: ErrorResponse,
           422: ErrorResponse,

@@ -4,7 +4,7 @@
 import { Elysia, t, } from "elysia";
 import { checkChatAccess, } from "../../chat/service";
 import { notFound, } from "../../validation/middleware";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, } from "../../validation/schemas";
 import { requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { collectChatExport, } from "./collect";
@@ -97,7 +97,7 @@ export function exportChatRoute({ database, config, }: HandlerOpts, prefix = "/a
         },),
       ),
       response: {
-        200: SuccessResponse,
+        200: t.Any(),
         401: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,

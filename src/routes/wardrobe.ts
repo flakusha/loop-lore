@@ -19,7 +19,6 @@ import {
 } from "../characters/services/wardrobe/crud";
 import {
   ErrorResponse,
-  SuccessResponse,
   WardrobeActorParams,
   WardrobeItemCreateBody,
   WardrobeItemParams,
@@ -123,7 +122,7 @@ export function wardrobeRoutes(opts: HandlerOpts, prefix = "/api",) {
       params: WardrobeItemParams,
       body: WardrobeItemUpdateBody,
       response: {
-        200: SuccessResponse,
+        200: t.Object({ ok: t.Boolean(), },),
         401: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,
@@ -144,7 +143,7 @@ export function wardrobeRoutes(opts: HandlerOpts, prefix = "/api",) {
     }, {
       params: WardrobeItemParams,
       response: {
-        200: SuccessResponse,
+        200: t.Object({ ok: t.Boolean(), },),
         401: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,

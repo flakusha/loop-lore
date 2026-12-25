@@ -4,7 +4,7 @@
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
-import { ErrorResponse, Id, LocationStateBody, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, Id, LocationStateBody, } from "../../validation/schemas";
 import { requireAuth, } from "../http-utils";
 import { handleLocationState, } from "./handlers";
 
@@ -57,7 +57,7 @@ export function storyLocationStateRoutes({ database, }: { database: Kysely<DB> }
       params: t.Object({ id: Id, },),
       body: LocationStateBody,
       response: {
-        200: SuccessResponse,
+        200: t.Any(),
         401: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,
