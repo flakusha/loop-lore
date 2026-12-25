@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 879
+// size-allow: 915 — 2026-12-25: wave response-map additions outgrew the 879 allowance (dev proven green at old value; branch-caused)
 /**
  * World-scoped RAG HTTP surface: upload/ingest, document read, and retrieval.
  *
