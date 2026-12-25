@@ -108,6 +108,7 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
           params: UserIdParams,
           response: {
             200: SuccessResponse,
+            400: ErrorResponse,
             401: ErrorResponse,
             403: ErrorResponse,
             404: ErrorResponse,

@@ -889,6 +889,7 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
       parse: "none",
       body: RagQueryBody,
       response: {
+        200: t.Any(),
         400: ErrorResponse,
         401: ErrorResponse,
         404: ErrorResponse,

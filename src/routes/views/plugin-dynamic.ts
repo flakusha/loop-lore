@@ -56,6 +56,7 @@ function characterViewer(ctx: unknown,): ViewsViewer | Response {
 }
 
 const ok200 = { response: { 200: SuccessResponse, }, };
+const ok200Auth = { response: { 200: SuccessResponse, 401: ErrorResponse, }, };
 
 /**
  * @param ctx
@@ -144,7 +145,7 @@ export function dynamicRoutes(database: Kysely<DB>,) {
       }
 
       return await serveCharactersGrid(database, viewer,);
-    }, ok200,)
+    }, ok200Auth,)
     .get("/dynamic/gallery/grid", async (ctx,) => {
       const gate = fragmentGate(ctx, true,);
       if (gate instanceof Response) { return gate; }
@@ -201,7 +202,7 @@ export function dynamicRoutes(database: Kysely<DB>,) {
 
       const url = new URL(ctx.request.url,);
       return await serveCharactersSearch(database, url.searchParams, viewer,);
-    }, ok200,)
+    }, ok200Auth,)
     .get("/dynamic/worlds/search", async (ctx,) => {
       const gate = fragmentGate(ctx, false,);
       if (gate instanceof Response) { return gate; }
@@ -214,8 +215,8 @@ export function dynamicRoutes(database: Kysely<DB>,) {
         requestAuth(ctx,).t,
       );
     }, ok200,)
-    .get("/dynamic/chats/list", chatsHandler(loadChatsListViewModel, serveChatsListDb,), ok200,)
-    .get("/dynamic/chats/search", chatsHandler(loadChatsSearchViewModel, serveChatsSearch,), ok200,)
+    .get("/dynamic/chats/list", chatsHandler(loadChatsListViewModel, serveChatsListDb,), ok200Auth,)
+    .get("/dynamic/chats/search", chatsHandler(loadChatsSearchViewModel, serveChatsSearch,), ok200Auth,)
     .get("/dynamic/worlds/:id/detail", async (ctx,) => {
       const gate = fragmentGate(ctx, false,);
       if (gate instanceof Response) { return gate; }
@@ -247,12 +248,12 @@ export function dynamicRoutes(database: Kysely<DB>,) {
         ctx.request,
         requestAuth(ctx,).t,
       );
-    }, ok200,)
+    }, ok200Auth,)
     .get("/dynamic/characters/:id/chat-list", async (ctx,) => {
       const gate = guardedFragment(ctx, false, characterViewer,);
       if (gate instanceof Response) { return gate; }
       const { viewer, } = gate;
 
       return await serveCharacterChatListDb(ctx.params.id, database, viewer,);
-    }, ok200,);
+    }, ok200Auth,);
 }

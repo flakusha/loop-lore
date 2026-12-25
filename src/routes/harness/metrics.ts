@@ -23,7 +23,7 @@
  * what" needs the lifetime count of a profile that has since left the config,
  * and an admin can already see any profile name through `/harness/runs`.
  */
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { getExecLogCounters, } from "../../harness/exec-log";
 import { probeHarnessCommand, } from "../../integrations/harness/availability";
 import { DEFAULT_HARNESS_FLAVOR, } from "../../integrations/harness/flavor-factories";
@@ -169,7 +169,7 @@ export function harnessMetricsRoutes(prefix = "/api/v1",) {
           headers: { "content-type": PROM_TEXT_MIME, },
         },);
       }, {
-        response: { 503: ErrorResponse, ...denied, },
+        response: { 200: t.Any(), 503: ErrorResponse, ...denied, },
         detail: {
           summary: "Harness metrics (Prometheus)",
           description:

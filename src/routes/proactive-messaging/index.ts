@@ -48,7 +48,7 @@ export function proactiveMessagingRoutes(opts: ProactiveRouteOpts, prefix = "/ap
       }
     }, {
       query: chatActorQuery,
-      response: { 422: ErrorResponse, },
+      response: { 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
       detail: {
         summary: "Get proactive messaging config",
         description: "Get proactive messaging configuration for a chat+actor pair.",
@@ -74,7 +74,7 @@ export function proactiveMessagingRoutes(opts: ProactiveRouteOpts, prefix = "/ap
       }
     }, {
       query: chatQuery,
-      response: { 422: ErrorResponse, },
+      response: { 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
       detail: {
         summary: "List proactive messaging configs",
         description: "List all proactive messaging configurations for a chat.",
@@ -97,7 +97,7 @@ export function proactiveMessagingRoutes(opts: ProactiveRouteOpts, prefix = "/ap
     }, {
       query: chatActorQuery,
       body: configBody,
-      response: { 422: ErrorResponse, },
+      response: { 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
       detail: {
         summary: "Create or update proactive messaging config",
         description: "Set proactive messaging configuration for a chat+actor pair.",
@@ -118,7 +118,7 @@ export function proactiveMessagingRoutes(opts: ProactiveRouteOpts, prefix = "/ap
       }
     }, {
       query: chatActorQuery,
-      response: { 422: ErrorResponse, },
+      response: { 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
       detail: {
         summary: "Check if proactive message should be sent",
         description: "Evaluate timing, quiet hours, and backoff to determine if a proactive message is due.",
@@ -139,7 +139,7 @@ export function proactiveMessagingRoutes(opts: ProactiveRouteOpts, prefix = "/ap
       }
     }, {
       query: chatActorQuery,
-      response: { 422: ErrorResponse, },
+      response: { 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
       detail: {
         summary: "Record proactive message sent",
         description: "Mark that a proactive message was sent (resets backoff counter).",
@@ -160,7 +160,7 @@ export function proactiveMessagingRoutes(opts: ProactiveRouteOpts, prefix = "/ap
       }
     }, {
       query: chatActorQuery,
-      response: { 422: ErrorResponse, },
+      response: { 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
       detail: {
         summary: "Reset proactive messaging backoff",
         description: "Reset anti-spam backoff counter (call when user responds).",
@@ -170,7 +170,14 @@ export function proactiveMessagingRoutes(opts: ProactiveRouteOpts, prefix = "/ap
     // ── Send a proactive message (orchestration in send-handler.ts) ──
     .post(`${R}/send`, async (ctx: Context,) => sendProactiveHandler(opts, ctx,), {
       query: chatActorQuery,
-      response: { 422: ErrorResponse, },
+      response: {
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        409: ErrorResponse,
+        422: ErrorResponse,
+        500: ErrorResponse,
+      },
       detail: {
         summary: "Send a proactive message",
         description: "Trigger a proactive message when one is due (respecting quiet hours, frequency, and backoff).",
@@ -191,7 +198,7 @@ export function proactiveMessagingRoutes(opts: ProactiveRouteOpts, prefix = "/ap
       }
     }, {
       query: chatActorQuery,
-      response: { 422: ErrorResponse, },
+      response: { 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
       detail: {
         summary: "Increment proactive messaging backoff",
         description: "Increment the anti-spam backoff counter (call when the user has not responded).",
@@ -212,7 +219,7 @@ export function proactiveMessagingRoutes(opts: ProactiveRouteOpts, prefix = "/ap
       }
     }, {
       query: chatActorQuery,
-      response: { 422: ErrorResponse, },
+      response: { 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
       detail: {
         summary: "Delete proactive messaging config",
         description: "Remove proactive messaging configuration for a chat+actor pair.",

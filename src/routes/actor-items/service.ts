@@ -178,6 +178,7 @@ export function actorItemsGameplayRoutes({ database, }: { database: Db }, prefix
         },);
       }, {
         params: t.Object({ actorId: Id, },),
+        response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
         detail: {
           summary: "List equipped items",
           description: "List all items currently equipped by an actor.",

@@ -106,6 +106,7 @@ export function remoteImportRoutes(opts: RemoteImportRoutesOpts, prefix = "/api"
       query: CharacterSourceSearchQuery,
       response: {
         200: SourceSearchResponse,
+        400: ErrorResponse,
         401: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,
@@ -177,6 +178,7 @@ export function remoteImportRoutes(opts: RemoteImportRoutesOpts, prefix = "/api"
       response: {
         200: t.Any(),
         201: t.Any(),
+        400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,

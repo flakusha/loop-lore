@@ -20,8 +20,9 @@
  * operator can put it behind auth if they want it private.
  */
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { computeBuildIdentity, } from "../build/identity";
+import { ErrorResponse, } from "../validation/schemas";
 import { jsonResponse, type PermissionGuardCtx, requirePermissionUserId, } from "./http-utils";
 
 export interface BuildIdRouteOpts {
@@ -75,6 +76,7 @@ export function buildIdRoutes(opts: BuildIdRouteOpts = {},): Elysia {
       manifest: id.manifest,
     },);
   }, {
+    response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, },
     detail: {
       summary: "Build identity (admin)",
       description: "Full build-identity breakdown including source-tree hash and manifest. " +

@@ -175,6 +175,7 @@ export function governanceEndpoints(prefix = "/api/v1",) {
           response: {
             200: t.Any(),
             401: ErrorResponse,
+            429: ErrorResponse,
           },
         },
       )
@@ -199,6 +200,7 @@ export function governanceEndpoints(prefix = "/api/v1",) {
             200: t.Any(),
             401: ErrorResponse,
             403: ErrorResponse,
+            429: ErrorResponse,
           },
         },
       )

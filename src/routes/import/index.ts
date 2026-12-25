@@ -82,6 +82,7 @@ export function importRoutes(
     parse: "none",
     response: {
       200: SuccessResponse,
+      400: ErrorResponse,
       401: ErrorResponse,
       403: ErrorResponse,
     },

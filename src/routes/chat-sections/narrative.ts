@@ -120,6 +120,7 @@ export function narrativeRoutes(opts: HandlerOpts, prefix = "/api",) {
           response: {
             200: t.Object({ ok: t.Boolean(), id: t.String(), section_id: t.String(), },),
             401: ErrorResponse,
+            403: ErrorResponse,
             404: ErrorResponse,
             422: ErrorResponse,
           },

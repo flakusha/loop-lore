@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
-import { SuccessResponse, } from "../../validation/schemas";
+import { Elysia, t, } from "elysia";
 import { requestAuth, } from "../http-utils/handler-context";
 import { applyI18n, htmlResponse, } from "./layout";
 import { redirectUnlessFragment, } from "./negotiate";
@@ -23,6 +22,6 @@ export function staticRoutes() {
       if (!content) { return new Response("Not found", { status: 404, },); }
       return htmlResponse(applyI18n(content, requestAuth(ctx,).t,),);
     }, {
-      response: { 200: SuccessResponse, },
+      response: { 200: t.Any(), 302: t.Any(), 404: t.String(), },
     },);
 }

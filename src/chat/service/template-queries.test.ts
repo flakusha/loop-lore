@@ -1,34 +1,33 @@
-/**
- * Tests for chat/service/template-queries.ts — features JSON column parsing
- * (pure, no DB).
- */
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 import { describe, expect, test, } from "bun:test";
 import { parseFeatures, } from "./template-queries";
 
-describe("parseFeatures — features JSON column", () => {
-  test("null and empty strings yield null", () => {
+describe("parseFeatures", () => {
+  test("parses a JSON string array verbatim", () => {
+    expect(parseFeatures('["voice","memory"]',),).toEqual(["voice", "memory",],);
+    expect(parseFeatures("[]",),).toEqual([],);
+  });
+
+  test("null and empty raw values resolve to null, not an empty list", () => {
     expect(parseFeatures(null,),).toBeNull();
     expect(parseFeatures("",),).toBeNull();
   });
 
-  test("malformed JSON yields null", () => {
-    expect(parseFeatures("not-json",),).toBeNull();
-    expect(parseFeatures('["a",',),).toBeNull();
+  test("malformed JSON resolves to null", () => {
+    expect(parseFeatures("{not json",),).toBeNull();
+    expect(parseFeatures('["unterminated"',),).toBeNull();
   });
 
-  test("parsed non-array JSON yields null", () => {
-    expect(parseFeatures('"just a string"',),).toBeNull();
-    expect(parseFeatures('{"a":1}',),).toBeNull();
+  test("non-array JSON documents resolve to null", () => {
+    expect(parseFeatures('{"features":true}',),).toBeNull();
+    expect(parseFeatures('"voice"',),).toBeNull();
+    expect(parseFeatures("42",),).toBeNull();
     expect(parseFeatures("null",),).toBeNull();
   });
 
-  test("a JSON array of strings parses to the same strings", () => {
-    expect(parseFeatures('["a","b"]',),).toEqual(["a", "b",],);
-    expect(parseFeatures("[]",),).toEqual([],);
-  });
-
-  test("a mixed array is String()-coerced elementwise", () => {
-    expect(parseFeatures("[1,null,true]",),).toEqual(["1", "null", "true",],);
-    expect(parseFeatures('["a",2]',),).toEqual(["a", "2",],);
+  test("non-string elements are coerced with String()", () => {
+    expect(parseFeatures("[1,true,null]",),).toEqual(["1", "true", "null",],);
+    expect(parseFeatures("[\"a\",2]",),).toEqual(["a", "2",],);
   });
 });

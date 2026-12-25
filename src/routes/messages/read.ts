@@ -53,6 +53,7 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
             pageSize: t.Number(),
           },),
           401: ErrorResponse,
+          404: ErrorResponse,
           422: ErrorResponse,
         },
         detail: {
