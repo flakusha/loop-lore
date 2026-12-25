@@ -10,13 +10,9 @@
 import { Elysia, t, } from "elysia";
 import { join, } from "node:path";
 import { scrubEnv, } from "../../integrations/harness/env-scrub";
-import {
-  badRequestResponse,
-  internalErrorResponse,
-  jsonError,
-  notFoundResponse,
-} from "../../routes/http-utils";
+import { badRequestResponse, internalErrorResponse, jsonError, notFoundResponse, } from "../../routes/http-utils";
 import { safeJsonParse, safeJsonStringify, } from "../../utils";
+import { ErrorResponse, } from "../../validation/schemas";
 import { requireAgentScope, } from "./auth";
 import type { AgentRouteOpts, CheckExecution, } from "./types";
 
@@ -280,6 +276,15 @@ export function checkRoutes(opts: AgentRouteOpts, prefix = "/api",) {
           gates: t.Optional(t.String({ maxLength: 500, },),),
           timeoutMs: t.Optional(t.Integer({ minimum: 1000, maximum: MAX_CHECK_TIMEOUT_MS, },),),
         },),
+        response: {
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+          429: ErrorResponse,
+          500: ErrorResponse,
+        },
         beforeHandle: [requireAgentScope("agent:check", opts,),] as any,
         detail: {
           summary: "Stream bun run check over SSE",

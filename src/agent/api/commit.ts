@@ -19,6 +19,7 @@ import {
   jsonResponse,
   notFoundResponse,
 } from "../../routes/http-utils";
+import { ErrorResponse, } from "../../validation/schemas";
 import { requireAgentScope, type ResolvedAgentToken, } from "./auth";
 import { prepareCommit, } from "./commit-credentials";
 import { redactRemoteUrl, } from "./remote-redact";
@@ -286,7 +287,18 @@ export function commitRoutes(opts: AgentRouteOpts, prefix = "/api",): Elysia {
         message: t.Optional(t.String({ minLength: 1, maxLength: 10_000, },),),
         messageFile: t.Optional(t.String({ minLength: 1, maxLength: 1_000, },),),
       },),
-      beforeHandle: [guard,],
+      response: {
+        200: t.Object({ data: t.Object({ worktreeId: t.String(), branch: t.String(), commitHash: t.String(), },), },),
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+        429: ErrorResponse,
+        500: ErrorResponse,
+        503: ErrorResponse,
+      },
+      beforeHandle: [guard,] as any,
       detail: {
         summary: "Commit an agent worktree with pinned giwt",
         description:

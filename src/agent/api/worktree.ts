@@ -17,12 +17,9 @@ import { randomUUID, } from "node:crypto";
 import { resolve, } from "node:path";
 import { AgentTokenScope, } from "../../db/enums";
 import { scrubEnv, } from "../../integrations/harness/env-scrub";
-import {
-  badRequestResponse,
-  internalErrorResponse,
-  jsonResponse,
-} from "../../routes/http-utils";
+import { badRequestResponse, internalErrorResponse, jsonResponse, } from "../../routes/http-utils";
 import { safeJsonStringify, } from "../../utils";
+import { ErrorResponse, } from "../../validation/schemas";
 import { probeAnnexAdvisory, } from "./annex-advisory";
 import { requireAgentScope, } from "./auth";
 import { type WorktreeSlotOutcome, worktreeSlotQueue, } from "./queue";
@@ -83,10 +80,7 @@ async function runGit(
  * @param base - ref the spawn wants to branch from
  * @returns true when the ref resolves to a commit locally (no network). */
 async function resolveBase(cwd: string, base: string,): Promise<boolean> {
-  const { code, } = await runGit(
-    cwd,
-    ["rev-parse", "--verify", "--quiet", `${base}^{commit}`,],
-  );
+  const { code, } = await runGit(cwd, ["rev-parse", "--verify", "--quiet", `${base}^{commit}`,],);
 
   return code === 0;
 }
@@ -292,18 +286,30 @@ export function worktreeRoutes(opts: AgentRouteOpts, prefix = "/api",) {
           branch: t.String({ minLength: 1, maxLength: 120, },),
           base: t.Optional(t.String({ minLength: 1, maxLength: 120, },),),
         },),
-        response: t.Object({
-          data: t.Object({
-            worktreeId: t.String(),
-            path: t.String(),
-            branch: t.String(),
-            annex: t.Optional(t.Object({
-              dropped: t.Number(),
-              sample: t.Array(t.String(),),
-              note: t.Optional(t.String(),),
-            },),),
+        response: {
+          201: t.Object({
+            data: t.Object({
+              worktreeId: t.String(),
+              path: t.String(),
+              branch: t.String(),
+              annex: t.Optional(t.Object({
+                dropped: t.Number(),
+                sample: t.Array(t.String(),),
+                note: t.Optional(t.String(),),
+              },),),
+            },),
           },),
-        },),
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          409: ErrorResponse,
+          413: ErrorResponse,
+          422: ErrorResponse,
+          429: ErrorResponse,
+          500: ErrorResponse,
+          503: ErrorResponse,
+        },
         beforeHandle: [requireAgentScope(AgentTokenScope.Worktree, opts,),] as any,
         detail: {
           summary: "Spawn a TTY-free agent worktree",

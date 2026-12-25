@@ -19,6 +19,7 @@ import {
   jsonResponse,
   notFoundResponse,
 } from "../../routes/http-utils";
+import { ErrorResponse, } from "../../validation/schemas";
 import { requireAgentScope, } from "./auth";
 import { agentTokenOf, giwtBlockedBySigning, giwtFailure, runPinnedGiwt, } from "./commit";
 import { redactRemoteUrl, } from "./remote-redact";
@@ -128,7 +129,25 @@ export function finalizeRoutes(opts: AgentRouteOpts, prefix = "/api",): Elysia {
         worktreeId: t.String({ minLength: 1, maxLength: 120, },),
         confirm: t.Optional(t.Boolean(),),
       },),
-      beforeHandle: [guard,],
+      response: {
+        200: t.Object({
+          data: t.Object({
+            worktreeId: t.String(),
+            branch: t.String(),
+            merged: t.Boolean(),
+            hash: t.Union([t.String(), t.Null(),],),
+          },),
+        },),
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+        429: ErrorResponse,
+        500: ErrorResponse,
+        503: ErrorResponse,
+      },
+      beforeHandle: [guard,] as any,
       detail: {
         summary: "Finalize an agent worktree with pinned giwt",
         description:
