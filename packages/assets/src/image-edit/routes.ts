@@ -27,6 +27,7 @@ import {
   parseBody,
 } from "../../../../src/routes/http-utils";
 import {
+  ErrorResponse,
   imageEditBodyFields,
   ImageEditRunBody,
   type ImageEditRunBodyT,
@@ -436,6 +437,16 @@ export async function handleHealth(database?: Kysely<DB>,): Promise<Response> {
   },);
 }
 
+/** Error contract shared by the image-edit endpoints. */
+const imageEditErrorResponses = {
+  400: ErrorResponse,
+  401: ErrorResponse,
+  403: ErrorResponse,
+  404: ErrorResponse,
+  500: ErrorResponse,
+  503: ErrorResponse,
+};
+
 /**
  * Mount the image-edit routes as an Elysia group.
  *
@@ -477,10 +488,18 @@ export function imageEditRoutes(opts: { database: Kysely<DB> }, prefix = "/api",
       // A hydration failure must not blank the built-in templates.
       await ensureWorkflowRegistry(opts.database,).catch(() => 0);
       return handleTemplates(request,);
+    }, {
+      response: imageEditErrorResponses,
     },)
-    .get(`${prefix}/image-edit/nodes`, () => handleNodes(),)
-    .get(`${prefix}/image-edit/capabilities`, () => handleCapabilities(opts.database,),)
-    .get(`${prefix}/image-edit/health`, () => handleHealth(opts.database,),)
+    .get(`${prefix}/image-edit/nodes`, () => handleNodes(), {
+      response: imageEditErrorResponses,
+    },)
+    .get(`${prefix}/image-edit/capabilities`, () => handleCapabilities(opts.database,), {
+      response: imageEditErrorResponses,
+    },)
+    .get(`${prefix}/image-edit/health`, () => handleHealth(opts.database,), {
+      response: imageEditErrorResponses,
+    },)
     .post(`${prefix}/image-edit/run`, async (ctx,) => {
       const auth = ctx as unknown as { userId?: string | null; userRole?: string | null };
       return handleRun(ctx.request, {
@@ -490,6 +509,7 @@ export function imageEditRoutes(opts: { database: Kysely<DB> }, prefix = "/api",
       }, ctx.body as ImageEditRunBodyT,);
     }, {
       body: ImageEditRunBody,
+      response: { ...imageEditErrorResponses, 422: ErrorResponse, },
       // The summary and the tag are what the generated OpenAPI document
       // publishes for this route; without them the served reference carries a
       // bare path and a body schema nobody can place.

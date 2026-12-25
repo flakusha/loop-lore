@@ -17,7 +17,7 @@
  * The matted variant is served ONLY when explicitly requested — chat and
  * gallery surfaces keep the opaque original.
  */
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../../../src/config/schema";
 import { AssetAlphaStatus, AssetLinkEntity, } from "../../../../src/db/enums";
@@ -38,6 +38,7 @@ import {
   notFoundResponse,
   withUserAuth,
 } from "../../../../src/routes/http-utils";
+import { ErrorResponse, } from "../../../../src/validation/schemas";
 import { isEncryptedAsset, } from "./encryption";
 import { serveFile, } from "./serve-file";
 import { resolveForServe, signedUrlAuth, } from "./serve-handlers";
@@ -200,6 +201,12 @@ export function mattingRoutes(
           actorRole: userRole,
           ...signedUrlAuth(searchParams, "matted", config,),
         },);
+      }, {
+        response: {
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+        },
       },)
       .post(`${prefix}/assets/:id/matte`, (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
@@ -267,7 +274,16 @@ export function mattingRoutes(
           }
 
           return jsonCreated({ jobId: started.jobId, },);
-        },),)
+        },), {
+        response: {
+          201: t.Object({ jobId: t.String(), },),
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          409: ErrorResponse,
+        },
+      },)
       .get(`${prefix}/assets/:id/matte`, (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const job = listJobs(userId,).find(
@@ -287,6 +303,11 @@ export function mattingRoutes(
             startedAt: job.startedAt,
             completedAt: job.completedAt,
           },);
-        },),)
+        },), {
+        response: {
+          401: ErrorResponse,
+          404: ErrorResponse,
+        },
+      },)
   );
 }
