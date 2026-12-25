@@ -201,7 +201,7 @@ export function harnessQueueRoutes(prefix = "/api/v1",) {
             limit: t.Optional(t.String({},),),
             status: t.Optional(HarnessQueueTurnStatusSchema,),
           },),
-          response: { 200: HarnessQueueResponse, ...denied, 422: ErrorResponse, },
+          response: { 200: HarnessQueueResponse, ...denied, 422: ErrorResponse, 503: ErrorResponse, },
         },),)
     .use(harnessQueueTurnRoutes(prefix,),);
 }

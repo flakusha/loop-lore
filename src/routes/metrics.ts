@@ -12,7 +12,7 @@
  * counters, per-profile usage windows, breaker state); no secrets, user
  * identifiers, prompt content, or request-scoped data.
  */
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Config, } from "../config/schema";
 import { canvasMetricsBlock, gauge, harnessSharedBlock, PROM_TEXT_MIME, ragMetricsBlock, } from "./harness/prometheus";
 
@@ -118,6 +118,7 @@ export function metricsRoutes(opts: MetricsOpts,): Elysia {
         headers: { "content-type": PROM_TEXT_MIME, },
       },);
     }, {
+      response: { 200: t.Any(), },
       detail: {
         summary: "Prometheus metrics",
         description: "Process-level metrics in Prometheus text exposition format. No auth; opt-in.",

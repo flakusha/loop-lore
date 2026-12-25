@@ -56,6 +56,7 @@ export function harnessQueueTurnRoutes(prefix = "/api/v1",) {
             404: ErrorResponse,
             409: ErrorResponse,
             422: ErrorResponse,
+            503: ErrorResponse,
             ...denied,
           },
         },)
@@ -87,6 +88,7 @@ export function harnessQueueTurnRoutes(prefix = "/api/v1",) {
             404: ErrorResponse,
             409: ErrorResponse,
             422: ErrorResponse,
+            503: ErrorResponse,
             ...denied,
           },
         },)
@@ -118,6 +120,7 @@ export function harnessQueueTurnRoutes(prefix = "/api/v1",) {
             404: ErrorResponse,
             409: ErrorResponse,
             422: ErrorResponse,
+            503: ErrorResponse,
             ...denied,
           },
         },),);

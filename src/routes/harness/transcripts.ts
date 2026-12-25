@@ -124,7 +124,7 @@ export function harnessTranscriptRoutes(
 
           audit("sources", ctx as { userId?: string }, { sourceCount: sources.length, },);
           return jsonResponse({ enabled: true, sources, },);
-        }, { response: { 200: t.Any(), ...denied, }, },)
+        }, { response: { 200: t.Any(), ...denied, 503: ErrorResponse, }, },)
         .get(`${prefix}/harness/transcripts/sessions`, async (ctx,) => {
           const cfg = transcriptsConfig();
           if (!cfg?.enabled) { return jsonError(NOT_ENABLED,); }
@@ -168,7 +168,7 @@ export function harnessTranscriptRoutes(
             limit: t.Optional(t.String(),),
             cursor: t.Optional(t.String(),),
           },),
-          response: { 200: t.Any(), ...denied, 422: ErrorResponse, },
+          response: { 200: t.Any(), 400: ErrorResponse, ...denied, 422: ErrorResponse, 503: ErrorResponse, },
         },)
         .post(`${prefix}/harness/transcripts/preview`, async (ctx,) => {
           const cfg = transcriptsConfig();
@@ -207,7 +207,7 @@ export function harnessTranscriptRoutes(
           }
         }, {
           body: t.Object({ source: t.String(), locator: t.String(), sessionId: t.Optional(t.String(),), },),
-          response: { 200: t.Any(), ...denied, 422: ErrorResponse, },
+          response: { 200: t.Any(), 400: ErrorResponse, ...denied, 422: ErrorResponse, 503: ErrorResponse, },
         },)
         .post(`${prefix}/harness/transcripts/import`, async (ctx,) => {
           const cfg = transcriptsConfig();
@@ -297,7 +297,15 @@ export function harnessTranscriptRoutes(
           }
         }, {
           body: t.Object({ source: t.String(), locator: t.String(), sessionId: t.Optional(t.String(),), },),
-          response: { 200: t.Any(), 201: t.Any(), ...denied, 422: ErrorResponse, },
+          response: {
+            200: t.Any(),
+            201: t.Any(),
+            400: ErrorResponse,
+            ...denied,
+            422: ErrorResponse,
+            500: ErrorResponse,
+            503: ErrorResponse,
+          },
         },)
         .get(`${prefix}/harness/transcripts/imports/:id`, async (ctx,) => {
           const cfg = transcriptsConfig();
@@ -314,5 +322,5 @@ export function harnessTranscriptRoutes(
           }
 
           return jsonResponse({ imported: row, },);
-        }, { response: { 200: t.Any(), ...denied, }, },),);
+        }, { response: { 200: t.Any(), 404: ErrorResponse, ...denied, 503: ErrorResponse, }, },),);
 }

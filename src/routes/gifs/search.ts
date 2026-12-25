@@ -207,7 +207,18 @@ export function gifSearchRoutes(opts: GifSearchOpts, prefix = "/api",) {
 
         return jsonResponse({ data: normalizeGifResults(raw, limit,), },);
       },
-      { query: GifSearchQuery, response: { 200: t.Any(), 422: ErrorResponse, }, },
+      {
+        query: GifSearchQuery,
+        response: {
+          200: t.Any(),
+          400: ErrorResponse,
+          401: ErrorResponse,
+          422: ErrorResponse,
+          429: ErrorResponse,
+          501: ErrorResponse,
+          502: ErrorResponse,
+        },
+      },
     )
   );
 }
