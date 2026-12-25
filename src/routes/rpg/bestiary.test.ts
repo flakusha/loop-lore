@@ -193,6 +193,34 @@ describe("bestiary routes", () => {
     expect(res.status,).toBe(404,);
   });
 
+  test("spawn at another world's location is 404 and inserts nothing", async () => {
+    const app = authedApp();
+    const foreignLocationId = uid();
+    await insertLocations(db, otherWorldId, "Foreign Cavern", { id: foreignLocationId, } as never,);
+
+    const registered = await post(app, `/api/rpg/bestiary/worlds/${worldId}/monsters`, {
+      name: "Mismatched",
+      category: "beast",
+    },);
+
+    const { id: templateId, } = await registered.json() as { id: string };
+
+    const res = await post(app, `/api/rpg/bestiary/worlds/${worldId}/spawns`, {
+      locationId: foreignLocationId,
+      templateId,
+      territory: { centerX: 0, centerY: 0, radius: 10, },
+    },);
+
+    expect(res.status,).toBe(404,);
+
+    const inserted = await db.selectFrom("monster_spawns",)
+      .select("id",)
+      .where("template_id", "=", templateId,)
+      .execute();
+
+    expect(inserted,).toHaveLength(0,);
+  });
+
   test("despawn sweep removes expired spawns", async () => {
     const app = authedApp();
     const registered = await post(app, `/api/rpg/bestiary/worlds/${worldId}/monsters`, {
@@ -212,5 +240,50 @@ describe("bestiary routes", () => {
     expect(res.status,).toBe(200,);
     const body = await res.json() as { despawned: number };
     expect(body.despawned,).toBeGreaterThanOrEqual(1,);
+  });
+
+  test("despawn sweep only removes the caller world's expired spawns", async () => {
+    const app = authedApp();
+    const otherLocationId = uid();
+    await insertLocations(db, otherWorldId, "Other Cavern", { id: otherLocationId, } as never,);
+
+    const ownRegistered = await post(app, `/api/rpg/bestiary/worlds/${worldId}/monsters`, {
+      name: "Own Mayfly",
+      category: "beast",
+    },);
+
+    const foreignRegistered = await post(app, `/api/rpg/bestiary/worlds/${otherWorldId}/monsters`, {
+      name: "Foreign Mayfly",
+      category: "beast",
+    },);
+
+    const { id: ownTemplateId, } = await ownRegistered.json() as { id: string };
+    const { id: foreignTemplateId, } = await foreignRegistered.json() as { id: string };
+
+    await post(app, `/api/rpg/bestiary/worlds/${worldId}/spawns`, {
+      locationId,
+      templateId: ownTemplateId,
+      territory: { centerX: 0, centerY: 0, radius: 1, },
+      despawnAt: "2020-01-01T00:00:00.000Z",
+    },);
+
+    await post(app, `/api/rpg/bestiary/worlds/${otherWorldId}/spawns`, {
+      locationId: otherLocationId,
+      templateId: foreignTemplateId,
+      territory: { centerX: 0, centerY: 0, radius: 1, },
+      despawnAt: "2020-01-01T00:00:00.000Z",
+    },);
+
+    const res = await post(app, `/api/rpg/bestiary/worlds/${worldId}/despawn-expired`, {},);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { despawned: number };
+    expect(body.despawned,).toBeGreaterThanOrEqual(1,);
+
+    const foreignRemaining = await db.selectFrom("monster_spawns",)
+      .select("id",)
+      .where("world_id", "=", otherWorldId,)
+      .execute();
+
+    expect(foreignRemaining.length,).toBe(1,);
   });
 });

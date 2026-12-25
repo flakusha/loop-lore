@@ -19,6 +19,7 @@ import {
   despawnExpired,
   listMonstersAtLocation,
   listMonsterTemplates,
+  LocationWorldMismatchError,
   registerMonsterTemplate,
   rollMonsterLoot,
   spawnMonster,
@@ -209,6 +210,8 @@ export function bestiaryRoutes({ database, }: HandlerOpts, prefix = "/api",): El
 
         return jsonResponse({ spawn, loot, },);
       } catch (error) {
+        if (error instanceof LocationWorldMismatchError) { return notFoundResponse("Location",); }
+
         return internalError(log(), "Failed to spawn monster", error,);
       }
     }, {
@@ -235,7 +238,9 @@ export function bestiaryRoutes({ database, }: HandlerOpts, prefix = "/api",): El
       const denied = await requireWorldOwner(database, ctx.params.worldId, userId, requestAuth(ctx,).userRole,);
       if (denied) { return denied; }
       try {
-        return jsonResponse({ despawned: await despawnExpired({ db: database, now: new Date(), },), },);
+        return jsonResponse({
+          despawned: await despawnExpired({ db: database, worldId: ctx.params.worldId, now: new Date(), },),
+        },);
       } catch (error) {
         return internalError(log(), "Failed to despawn expired monsters", error,);
       }

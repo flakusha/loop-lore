@@ -29,6 +29,7 @@ import { ErrorResponse, } from "../../validation/schemas";
 import { buildEncounterContext, } from "../../worlds/encounter-context";
 import { EncounterError, recordEncounterOutcome, rollEncounter, } from "../../worlds/random-encounters";
 import { extractAuth, HttpStatus, jsonCreated, jsonError, jsonResponse, routeSpec, } from "../http-utils";
+import { checkChatOwnership, } from "../http-utils/chat-ownership";
 import { requireWorldAccess, requireWorldOwner, } from "./access";
 import type { HandleOpts, } from "./types";
 
@@ -200,16 +201,33 @@ export function encounterRoutes(opts: HandleOpts, prefix = "/api",) {
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
 
+        const body = ctx.body as typeof OutcomeBody.static;
+        if (body.chatId) {
+          const ownsChat = await checkChatOwnership(database, body.chatId, userId, userRole,);
+          if (!ownsChat) {
+            return jsonError({ message: "Chat not found", status: HttpStatus.NotFound, },);
+          }
+
+          const chat = await database
+            .selectFrom("chats",)
+            .select("world_id",)
+            .where("id", "=", body.chatId,)
+            .executeTakeFirst();
+
+          if (chat?.world_id !== ctx.params.worldId) {
+            return jsonError({ message: "Chat not found", status: HttpStatus.NotFound, },);
+          }
+        }
+
         try {
           const recorded = await recordEncounterOutcome({
             db: database,
             worldId: ctx.params.worldId,
             rollId: ctx.params.rollId,
-            outcome: (ctx.body as typeof OutcomeBody.static).outcome,
+            outcome: body.outcome,
           },);
 
           // B1: combat-outcome → battle conversion (opt-in per call).
-          const body = ctx.body as typeof OutcomeBody.static;
           let converted: { battleId: string | null; reason?: string } | undefined;
           if (body.chatId) {
             const { startBattleFromEncounter, } = await import("../../rpg/service/battles/triggers.js");
@@ -224,7 +242,7 @@ export function encounterRoutes(opts: HandleOpts, prefix = "/api",) {
                 db: database,
                 chatId: body.chatId,
                 worldId: ctx.params.worldId,
-                createdBy: body.createdBy ?? userId ?? "",
+                createdBy: userId ?? "",
                 template,
                 ambush: body.ambush ?? false,
               },);

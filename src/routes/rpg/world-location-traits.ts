@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 265
+// size-allow: 306
 
 /**
  * World & Location Traits Routes.
@@ -19,9 +19,10 @@
 import { Elysia, t, } from "elysia";
 import { WorldLocationTraitsService, } from "../../rpg/world-location-traits";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { internalError, jsonResponse, notFoundResponse, } from "../http-utils";
+import { badRequestResponse, internalError, jsonResponse, notFoundResponse, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { requireNsfwActorAccess, } from "../nsfw/shared";
+import { requireWorldOwner, } from "../worlds/access";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
 import { requireTraitActorAccess, } from "./world-location-traits-access";
@@ -43,6 +44,15 @@ import {
 export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "/api",): Elysia {
   const svc = (): WorldLocationTraitsService => new WorldLocationTraitsService(database,);
   const R = `${prefix}/rpg/world-location-traits`;
+  const resolveLocationWorldId = async (locationId: string,): Promise<string | undefined> => {
+    const location = await database
+      .selectFrom("locations",)
+      .select("world_id",)
+      .where("id", "=", locationId,)
+      .executeTakeFirst();
+
+    return location?.world_id;
+  };
 
   return new Elysia({ name: "rpg-world-location-traits", },)
     // ── World traits: list ───────────────────────────────
@@ -55,6 +65,8 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
       );
 
       if (typeof userId !== "string") { return userId; }
+      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, requestAuth(ctx,).userRole,);
+      if (denied) { return denied; }
       try {
         const traits = await svc().getWorldTraits(actorId, ctx.params.worldId,);
         return jsonResponse({ traits, },);
@@ -64,7 +76,13 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
     }, {
       params: t.Object({ worldId: t.String(), },),
       query: actorIdQuery,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "List world traits",
         description: "Get all traits for an actor within a world.",
@@ -73,7 +91,7 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
     },)
     // ── World traits: create ─────────────────────────────
     .post(`${R}/worlds/:worldId`, async (ctx,) => {
-      const body = ctx.body as { actor_id: string };
+      const body = ctx.body as { actor_id: string; world_id: string };
       const userId = await requireNsfwActorAccess(
         database,
         body.actor_id,
@@ -81,6 +99,12 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
       );
 
       if (typeof userId !== "string") { return userId; }
+      if (body.world_id !== ctx.params.worldId) {
+        return badRequestResponse("Body world_id must match path worldId",);
+      }
+
+      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, requestAuth(ctx,).userRole,);
+      if (denied) { return denied; }
       try {
         const trait = await svc().createWorldTrait(ctx.body as never,);
         return jsonResponse(trait, 201,);
@@ -95,6 +119,7 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,
+        404: ErrorResponse,
         422: ErrorResponse,
       },
       detail: {
@@ -167,6 +192,10 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
       );
 
       if (typeof userId !== "string") { return userId; }
+      const worldId = await resolveLocationWorldId(ctx.params.locationId,);
+      if (!worldId) { return notFoundResponse("Location",); }
+      const denied = await requireWorldOwner(database, worldId, userId, requestAuth(ctx,).userRole,);
+      if (denied) { return denied; }
       try {
         const traits = await svc().getLocationTraits(actorId, ctx.params.locationId,);
         return jsonResponse({ traits, },);
@@ -176,7 +205,13 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
     }, {
       params: t.Object({ locationId: t.String(), },),
       query: actorIdQuery,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "List location traits",
         description: "Get all traits for an actor within a location.",
@@ -185,7 +220,7 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
     },)
     // ── Location traits: create ──────────────────────────
     .post(`${R}/locations/:locationId`, async (ctx,) => {
-      const body = ctx.body as { actor_id: string };
+      const body = ctx.body as { actor_id: string; location_id: string };
       const userId = await requireNsfwActorAccess(
         database,
         body.actor_id,
@@ -193,6 +228,14 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
       );
 
       if (typeof userId !== "string") { return userId; }
+      if (body.location_id !== ctx.params.locationId) {
+        return badRequestResponse("Body location_id must match path locationId",);
+      }
+
+      const worldId = await resolveLocationWorldId(ctx.params.locationId,);
+      if (!worldId) { return notFoundResponse("Location",); }
+      const denied = await requireWorldOwner(database, worldId, userId, requestAuth(ctx,).userRole,);
+      if (denied) { return denied; }
       try {
         const trait = await svc().createLocationTrait(ctx.body as never,);
         return jsonResponse(trait, 201,);
@@ -207,6 +250,7 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,
+        404: ErrorResponse,
         422: ErrorResponse,
       },
       detail: {

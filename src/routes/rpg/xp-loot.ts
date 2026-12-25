@@ -31,6 +31,7 @@ import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { jsonError, jsonResponse, withUserAuth, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { requireNsfwActorAccess, } from "../nsfw/shared";
+import { requireWorldOwner, } from "../worlds/access";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
 import { AwardBody, GenerateBody, LevelBody, NextBody, PersistBody, } from "./xp-loot-schemas";
@@ -218,7 +219,7 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
       },)
       // ── Loot: persist ──────────────────────────────────────
       .post(`${R}/loot/persist`, (ctx,) =>
-        withUserAuth(ctx, async (_userId,) => {
+        withUserAuth(ctx, async (userId,) => {
           try {
             const body = ctx.body as {
               result: LootResult;
@@ -228,14 +229,26 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
               defaultCategory?: string;
             };
 
-            // Trust boundary: loot may only be persisted to the caller's own
-            // actor (or by admin/solo). Location drops are world-scoped and
-            // covered by the world's own guards downstream.
+            // Trust boundary: persistLoot performs no authorization, so the
+            // destination world must be mutable by the caller (owner/admin)
+            // for every drop, including location drops without an actorId.
+            const auth = requestAuth(ctx,);
+            const worldErr = await requireWorldOwner(
+              database,
+              body.worldId,
+              userId,
+              auth.userRole,
+            );
+
+            if (worldErr) { return worldErr; }
+
+            // The drop may also only target the caller's own actor (or be
+            // placed by admin/solo).
             if (body.actorId) {
               const actorErr = await requireNsfwActorAccess(
                 database,
                 body.actorId,
-                requestAuth(ctx,),
+                auth,
               );
 
               if (typeof actorErr !== "string") { return actorErr; }

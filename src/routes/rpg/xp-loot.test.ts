@@ -10,7 +10,7 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
-import { insertActors, insertUsers, insertWorlds, } from "../../test-utils/insert-helpers";
+import { insertActors, insertLocations, insertUsers, insertWorlds, } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
 import { xpLootRoutes, } from "./xp-loot";
 import { xpLootTablesRoutes, } from "./xp-loot-tables";
@@ -32,6 +32,8 @@ describe("XP & loot (auth-gated)", () => {
   let db: Kysely<DB>;
   let userId: string;
   let worldId: string;
+  let unauthorizedWorldId: string;
+  let unauthorizedLocationId: string;
 
   beforeAll(async () => {
     createLogger({ level: "error", },);
@@ -46,6 +48,22 @@ describe("XP & loot (auth-gated)", () => {
 
     worldId = uid();
     await insertWorlds(db, userId, "XP World", { id: worldId, } as never,);
+
+    const otherOwnerId = uid();
+    await insertUsers(
+      db,
+      `user-${otherOwnerId}`,
+      "OtherOwner",
+      { id: otherOwnerId, role: "solo", status: "active", settings: "{}", } as never,
+    );
+
+    unauthorizedWorldId = uid();
+    await insertWorlds(db, otherOwnerId, "Foreign World", { id: unauthorizedWorldId, } as never,);
+    unauthorizedLocationId = uid();
+    await insertLocations(db, unauthorizedWorldId, "Foreign Drop Site", {
+      id: unauthorizedLocationId,
+    } as never,);
+
     await insertActors(db, userId, {
       id: "actor-xp",
       actor_type: "character",
@@ -73,6 +91,83 @@ describe("XP & loot (auth-gated)", () => {
    */
   async function json<T,>(res: Response,): Promise<T> {
     return res.json() as T;
+  }
+
+  /**
+   * @param targetWorldId
+   * @param opts
+   */
+  function persistBody(
+    targetWorldId: string,
+    opts: { actorId?: string; locationId?: string; quantity?: number; name?: string } = {},
+  ) {
+    const quantity = opts.quantity ?? 1;
+    const totalGoldValue = 10 * quantity;
+    return {
+      result: {
+        drops: [{
+          name: opts.name ?? "Guard Dropped Blade",
+          description: "A test drop",
+          type: "weapon",
+          rarity: "common",
+          quantity,
+          goldValue: 10,
+          totalGoldValue,
+          metadata: {},
+        },],
+        totalGoldValue,
+        hasRareDrop: false,
+        worldItemIds: [],
+      },
+      worldId: targetWorldId,
+      ...(opts.actorId ? { actorId: opts.actorId, } : {}),
+      ...(opts.locationId ? { locationId: opts.locationId, } : {}),
+    };
+  }
+
+  /**
+   * @param body
+   */
+  function postPersist(body: unknown,) {
+    return authedApp().handle(
+      new Request("http://localhost/api/rpg/loot/persist", {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify(body,),
+      },),
+    );
+  }
+
+  /**
+   * @param overrides
+   */
+  function lootEntry(overrides: Record<string, unknown> = {},) {
+    return {
+      name: "Iron Sword",
+      description: "A sturdy blade",
+      type: "weapon",
+      rarity: "common",
+      weight: 10,
+      minQuantity: 1,
+      maxQuantity: 1,
+      minLevel: 1,
+      goldValue: 10,
+      metadata: {},
+      ...overrides,
+    };
+  }
+
+  /**
+   * @param body
+   */
+  function postGenerate(body: unknown,) {
+    return authedApp().handle(
+      new Request("http://localhost/api/rpg/loot/generate", {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify(body,),
+      },),
+    );
   }
 
   test("awards XP through the pipeline and persists the row + ledger", async () => {
@@ -240,6 +335,59 @@ describe("XP & loot (auth-gated)", () => {
     expect(body.worldItemIds.length,).toBeGreaterThanOrEqual(1,);
   });
 
+  test("rejects persist into an unauthorized world and writes nothing", async () => {
+    const res = await postPersist(persistBody(unauthorizedWorldId, {
+      actorId: "actor-xp",
+      name: "Forbidden Blade",
+    },),);
+
+    expect(res.status,).toBe(403,);
+    expect(
+      await db.selectFrom("items",).select("id",).where("world_id", "=", unauthorizedWorldId,).execute(),
+    ).toEqual([],);
+
+    expect(
+      await db.selectFrom("world_items",).select("id",).where("world_id", "=", unauthorizedWorldId,)
+        .execute(),
+    ).toEqual([],);
+  });
+
+  test("rejects a location drop into an unauthorized world without an actorId", async () => {
+    const res = await postPersist(persistBody(unauthorizedWorldId, {
+      locationId: unauthorizedLocationId,
+      name: "Forbidden Site Drop",
+    },),);
+
+    expect(res.status,).toBe(403,);
+    expect(
+      await db.selectFrom("items",).select("id",).where("world_id", "=", unauthorizedWorldId,).execute(),
+    ).toEqual([],);
+
+    expect(
+      await db.selectFrom("world_items",).select("id",).where("world_id", "=", unauthorizedWorldId,)
+        .execute(),
+    ).toEqual([],);
+  });
+
+  test("rejects persist into a missing world with the helper's 404", async () => {
+    const res = await postPersist(persistBody(uid(), { actorId: "actor-xp", },),);
+
+    expect(res.status,).toBe(404,);
+  });
+
+  test("allows the world owner to make a location drop", async () => {
+    const locationId = uid();
+    await insertLocations(db, worldId, "Owner Drop Site", { id: locationId, } as never,);
+
+    const res = await postPersist(persistBody(worldId, { locationId, name: "Owner Site Drop", },),);
+
+    expect(res.status,).toBe(200,);
+    const rows = await db.selectFrom("world_items",).select(["world_id", "location_id",],)
+      .where("location_id", "=", locationId,).execute();
+
+    expect(rows,).toEqual([{ world_id: worldId, location_id: locationId, },],);
+  });
+
   test("creates a loot table", async () => {
     const app = authedApp();
     const res = await app.handle(
@@ -312,6 +460,59 @@ describe("XP & loot (auth-gated)", () => {
     );
 
     expect(res.status,).toBe(401,);
+  });
+
+  test("loot generate rejects out-of-range dropCount", async () => {
+    for (const dropCount of [0, 21, 1.5,]) {
+      const res = await postGenerate({ entries: [lootEntry(),], level: 1, dropCount, },);
+      expect(res.status,).toBe(422,);
+    }
+  });
+
+  test("loot generate rejects out-of-range luckModifier", async () => {
+    for (const luckModifier of [-101, 101, 0.5,]) {
+      const res = await postGenerate({ entries: [lootEntry(),], level: 1, luckModifier, },);
+      expect(res.status,).toBe(422,);
+    }
+  });
+
+  test("loot generate rejects negative or fractional entry weight", async () => {
+    for (const weight of [-1, 0.5,]) {
+      const res = await postGenerate({ entries: [lootEntry({ weight, },),], level: 1, },);
+      expect(res.status,).toBe(422,);
+    }
+  });
+
+  test("loot generate rejects out-of-range entry minQuantity", async () => {
+    for (const minQuantity of [0, 1001, 1.5,]) {
+      const res = await postGenerate({ entries: [lootEntry({ minQuantity, },),], level: 1, },);
+      expect(res.status,).toBe(422,);
+    }
+  });
+
+  test("loot generate rejects out-of-range entry maxQuantity", async () => {
+    for (const maxQuantity of [0, 1001, 1.5,]) {
+      const res = await postGenerate({ entries: [lootEntry({ maxQuantity, },),], level: 1, },);
+      expect(res.status,).toBe(422,);
+    }
+  });
+
+  test("loot persist rejects out-of-range drop quantity", async () => {
+    for (const quantity of [0, 1001, 1.5,]) {
+      const res = await postPersist(persistBody(worldId, { actorId: "actor-xp", quantity, },),);
+      expect(res.status,).toBe(422,);
+    }
+  });
+
+  test("loot generate accepts inclusive boundary values", async () => {
+    const res = await postGenerate({
+      entries: [lootEntry({ weight: 0, minQuantity: 1, maxQuantity: 1000, },),],
+      level: 1,
+      dropCount: 20,
+      luckModifier: 100,
+    },);
+
+    expect(res.status,).toBe(200,);
   });
 
   afterAll(async () => {

@@ -181,6 +181,132 @@ describe("world & location traits (auth-gated)", () => {
     expect(res.status,).toBe(403,);
   });
 
+  test("rejects attaching traits to an inaccessible world or location", async () => {
+    const strangerId = uid();
+    await insertUsers(
+      db,
+      `user-${strangerId}`,
+      "Stranger",
+      { id: strangerId, role: "user", status: "active", settings: "{}", } as never,
+    );
+
+    const strangerActorId = uid();
+    await insertActors(db, "Stranger Actor", { id: strangerActorId, owner_id: strangerId, } as never,);
+    const stranger = authedApp(strangerId,);
+    const headers = { "Content-Type": "application/json", };
+
+    const worldRes = await stranger.handle(
+      new Request(`http://localhost/api/rpg/world-location-traits/worlds/${worldId}`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          actor_id: strangerActorId,
+          world_id: worldId,
+          trait_category: "magical",
+          trait_name: "Intruder World Trait",
+          trait_value: "bad",
+        },),
+      },),
+    );
+
+    expect(worldRes.status,).toBe(403,);
+
+    const locationRes = await stranger.handle(
+      new Request(`http://localhost/api/rpg/world-location-traits/locations/${locationId}`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          actor_id: strangerActorId,
+          location_id: locationId,
+          trait_name: "Intruder Location Trait",
+          trait_value: "bad",
+        },),
+      },),
+    );
+
+    expect(locationRes.status,).toBe(403,);
+
+    const listWorldRes = await stranger.handle(
+      new Request(`http://localhost/api/rpg/world-location-traits/worlds/${worldId}?actorId=${strangerActorId}`,),
+    );
+
+    expect(listWorldRes.status,).toBe(403,);
+
+    const listLocationRes = await stranger.handle(
+      new Request(`http://localhost/api/rpg/world-location-traits/locations/${locationId}?actorId=${strangerActorId}`,),
+    );
+
+    expect(listLocationRes.status,).toBe(403,);
+
+    const worldRows = await db
+      .selectFrom("character_world_traits",)
+      .select("id",)
+      .where("actor_id", "=", strangerActorId,)
+      .execute();
+
+    expect(worldRows.length,).toBe(0,);
+    const locationRows = await db
+      .selectFrom("character_location_traits",)
+      .select("id",)
+      .where("actor_id", "=", strangerActorId,)
+      .execute();
+
+    expect(locationRows.length,).toBe(0,);
+  });
+
+  test("rejects body ids that disagree with path ids", async () => {
+    const app = authedApp();
+    const headers = { "Content-Type": "application/json", };
+    const otherWorldId = uid();
+    const otherLocationId = uid();
+
+    const worldRes = await app.handle(
+      new Request(`http://localhost/api/rpg/world-location-traits/worlds/${worldId}`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          actor_id: actorId,
+          world_id: otherWorldId,
+          trait_category: "magical",
+          trait_name: "Mismatched World Trait",
+          trait_value: "bad",
+        },),
+      },),
+    );
+
+    expect(worldRes.status,).toBe(400,);
+
+    const locationRes = await app.handle(
+      new Request(`http://localhost/api/rpg/world-location-traits/locations/${locationId}`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          actor_id: actorId,
+          location_id: otherLocationId,
+          trait_name: "Mismatched Location Trait",
+          trait_value: "bad",
+        },),
+      },),
+    );
+
+    expect(locationRes.status,).toBe(400,);
+
+    const worldRows = await db
+      .selectFrom("character_world_traits",)
+      .select("id",)
+      .where("trait_name", "=", "Mismatched World Trait",)
+      .execute();
+
+    expect(worldRows.length,).toBe(0,);
+    const locationRows = await db
+      .selectFrom("character_location_traits",)
+      .select("id",)
+      .where("trait_name", "=", "Mismatched Location Trait",)
+      .execute();
+
+    expect(locationRows.length,).toBe(0,);
+  });
+
   test("rejects cross-user updates and deletes of by-id traits", async () => {
     const svc = new WorldLocationTraitsService(db,);
     const worldTrait = await svc.createWorldTrait({
