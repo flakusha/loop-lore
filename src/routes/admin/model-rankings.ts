@@ -52,6 +52,7 @@ export function modelRankingsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             capabilities: t.Array(t.String(),),
             metrics: t.Array(t.String(),),
           },),
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)
@@ -71,6 +72,7 @@ export function modelRankingsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         response: {
           200: t.Object({ overrides: t.Any(), sources: t.Array(t.Any(),), },),
           400: ErrorResponse,
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)

@@ -243,6 +243,7 @@ export function sdStatusDiscoveryRoutes(
         },
         response: {
           200: cfg.responseSchema,
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)

@@ -101,6 +101,7 @@ export function reviewStatsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             daily: t.Array(t.Object({ date: t.String(), count: t.Number(), },),),
             topContentTypes: t.Array(t.Object({ contentType: t.String(), count: t.Number(), },),),
           },),
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)

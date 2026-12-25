@@ -87,6 +87,7 @@ export function blenderStatusRoutes(opts: BlenderStatusRouteOpts, prefix = "/api
         },
         response: {
           200: BlenderStatusResponse,
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)

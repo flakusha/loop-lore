@@ -54,6 +54,7 @@ export function setupProvidersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         },
         response: {
           200: AdminSetupProvidersResponse,
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)
@@ -103,6 +104,7 @@ export function setupProvidersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         response: {
           200: AdminSetupProviderResponse,
           400: ErrorResponse,
+          401: ErrorResponse,
           403: ErrorResponse,
           502: ErrorResponse,
         },
@@ -138,6 +140,7 @@ export function setupProvidersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         response: {
           204: t.Void(),
           400: ErrorResponse,
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)

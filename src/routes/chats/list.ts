@@ -8,6 +8,7 @@ import { ChatVisibility, } from "../../db/enums";
 import { WorldVisibility, } from "../../db/enums-story";
 import type { DB, } from "../../db/schema";
 import { can, } from "../../users/permissions";
+import { ErrorResponse, } from "../../validation/schemas";
 import { extractAuth, jsonPaginated, parsePagination, } from "../http-utils";
 import { type ExplicitChatListFilters, loadChatListFilters, resolveChatListFilters, } from "./filters";
 import type { HandlerOpts, } from "./types";
@@ -260,7 +261,12 @@ export function listRoutes(opts: HandlerOpts, prefix = "/api",) {
           const total = countRow?.total ?? 0;
           return jsonPaginated({ data: chats, total, page, pageSize, },);
         },
-        { query: ChatListQuery, },
+        {
+          query: ChatListQuery,
+          response: {
+            422: ErrorResponse,
+          },
+        },
       )
   );
 }

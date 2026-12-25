@@ -42,6 +42,7 @@ export function keyRotationRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         response: {
           200: t.Any(),
           400: ErrorResponse,
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)

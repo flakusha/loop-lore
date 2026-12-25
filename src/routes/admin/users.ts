@@ -103,7 +103,9 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           query: PaginationQuery,
           response: {
             200: AdminPaginatedEnvelope(AdminUserRow,),
+            401: ErrorResponse,
             403: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "List users",
@@ -156,8 +158,10 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           params: UserIdParams,
           response: {
             200: t.Any(),
+            401: ErrorResponse,
             403: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Get user",
@@ -237,7 +241,14 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         {
           body: AdminRoleUpdateBody,
           params: UserIdParams,
-          response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+          response: {
+            200: SuccessResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
         },
       )
       .delete(
@@ -292,7 +303,14 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         },
         {
           params: UserIdParams,
-          response: { 204: t.Void(), 400: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+          response: {
+            204: t.Void(),
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
         },
       )
   );

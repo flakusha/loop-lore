@@ -65,7 +65,7 @@ export function federationBudgetRoutes(opts: AdminFederationRouteOpts, prefix = 
         if (off !== null) { return off; }
         return jsonResponse({ budgets: await listPerformanceBudgets(db,), },);
       },);
-    }, { response: { 200: SuccessResponse, 403: ErrorResponse, 503: ErrorResponse, }, },)
+    }, { response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 503: ErrorResponse, }, },)
     .put(`${prefix}/admin/federation/budgets`, async (ctx,) => {
       return withPermissionAuth(requestAuth(ctx,), "admin.system", async (actorId,) => {
         const off = federationOffResponse(opts.federationEnabled,);
@@ -114,8 +114,10 @@ export function federationBudgetRoutes(opts: AdminFederationRouteOpts, prefix = 
       response: {
         200: SuccessResponse,
         400: ErrorResponse,
+        401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
         503: ErrorResponse,
       },
     },)
@@ -150,14 +152,22 @@ export function federationBudgetRoutes(opts: AdminFederationRouteOpts, prefix = 
 
         return jsonResponse({ ok: true, cleared, },);
       },);
-    }, { response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, 503: ErrorResponse, }, },)
+    }, {
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        503: ErrorResponse,
+      },
+    },)
     .get(`${prefix}/admin/federation/matrix`, async (ctx,) => {
       return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
         const off = federationOffResponse(opts.federationEnabled,);
         if (off !== null) { return off; }
         return jsonResponse({ matrix: await readAssignmentMatrix(db,), },);
       },);
-    }, { response: { 200: SuccessResponse, 403: ErrorResponse, 503: ErrorResponse, }, },)
+    }, { response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 503: ErrorResponse, }, },)
     .put(`${prefix}/admin/federation/matrix`, async (ctx,) => {
       return withPermissionAuth(requestAuth(ctx,), "admin.system", async (actorId,) => {
         const off = federationOffResponse(opts.federationEnabled,);
@@ -194,6 +204,13 @@ export function federationBudgetRoutes(opts: AdminFederationRouteOpts, prefix = 
       },);
     }, {
       body: AdminFederationMatrixBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, 503: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        422: ErrorResponse,
+        503: ErrorResponse,
+      },
     },);
 }

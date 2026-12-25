@@ -101,6 +101,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               modifiedAt: t.String(),
             },),),
           },),
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)
@@ -131,6 +132,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       }, {
         response: {
           201: t.Object({ backup: t.Object({ name: t.String(), sizeBytes: t.Number(), },), },),
+          401: ErrorResponse,
           403: ErrorResponse,
           500: ErrorResponse,
         },
@@ -205,6 +207,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             preRestoreBackup: t.String(),
           },),
           400: ErrorResponse,
+          401: ErrorResponse,
           403: ErrorResponse,
           500: ErrorResponse,
         },
@@ -282,6 +285,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       }, {
         response: {
           400: ErrorResponse,
+          401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
         },
@@ -417,6 +421,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         response: {
           201: t.Object({ backup: tBackupMeta, },),
           400: ErrorResponse,
+          401: ErrorResponse,
           403: ErrorResponse,
           409: ErrorResponse,
           422: ErrorResponse,

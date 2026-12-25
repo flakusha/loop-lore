@@ -80,7 +80,9 @@ export function chatsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           query: PaginationQuery,
           response: {
             200: AdminPaginatedEnvelope(AdminChatRow,),
+            401: ErrorResponse,
             403: ErrorResponse,
+            422: ErrorResponse,
           },
         },
       )
@@ -122,7 +124,16 @@ export function chatsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             },);
           },);
         },
-        { params: ChatIdParams, response: { 200: AdminChatDetail, 403: ErrorResponse, 404: ErrorResponse, }, },
+        {
+          params: ChatIdParams,
+          response: {
+            200: AdminChatDetail,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },
       )
       .patch(
         `${prefix}/admin/chats/:id`,
@@ -162,7 +173,13 @@ export function chatsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         {
           body: AdminChatUpdateBody,
           params: ChatIdParams,
-          response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, },
+          response: {
+            200: SuccessResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            422: ErrorResponse,
+          },
         },
       )
       .delete(
@@ -174,7 +191,10 @@ export function chatsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             return jsonNoContent();
           },);
         },
-        { params: ChatIdParams, response: { 204: t.Void(), 403: ErrorResponse, }, },
+        {
+          params: ChatIdParams,
+          response: { 204: t.Void(), 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
+        },
       )
   );
 }

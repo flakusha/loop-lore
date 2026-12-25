@@ -107,7 +107,10 @@ export function itemPowerRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             },);
           },);
         },
-        { params: WorldIdParams, response: { 200: t.Any(), 403: ErrorResponse, }, },
+        {
+          params: WorldIdParams,
+          response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
+        },
       )
   );
 }

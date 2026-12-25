@@ -106,6 +106,7 @@ export function annotationRoutes(opts: HandlerOpts, prefix = "/api",) {
           400: ErrorResponse,
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
       },
     )
@@ -161,6 +162,7 @@ export function annotationRoutes(opts: HandlerOpts, prefix = "/api",) {
           200: SuccessResponse,
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
       },
     );

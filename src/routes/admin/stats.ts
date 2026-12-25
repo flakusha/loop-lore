@@ -118,6 +118,7 @@ export function statsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               assets: t.Number(),
             },),
           },),
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)

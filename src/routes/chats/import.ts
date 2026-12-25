@@ -78,6 +78,7 @@ export function chatImportRoutes(opts: HandlerOpts, prefix = "/api",) {
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Import a chat",

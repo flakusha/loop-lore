@@ -61,7 +61,7 @@ export function templatesRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse(payload,);
         },
-        { response: { 200: t.Array(ChatSetupTemplateSchema,), }, },
+        { response: { 200: t.Array(ChatSetupTemplateSchema,), 401: ErrorResponse, }, },
       )
       .post(
         `${prefix}/chat-setup-templates`,
@@ -101,7 +101,14 @@ export function templatesRoutes(opts: HandlerOpts, prefix = "/api",) {
         },
         {
           body: ChatSetupTemplateCreateBody,
-          response: { 201: ChatSetupTemplateSchema, 401: ErrorResponse, 403: ErrorResponse, 409: ErrorResponse, },
+          response: {
+            201: ChatSetupTemplateSchema,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            409: ErrorResponse,
+            422: ErrorResponse,
+          },
         },
       )
       .put(
@@ -139,7 +146,14 @@ export function templatesRoutes(opts: HandlerOpts, prefix = "/api",) {
         {
           params: t.Object({ templateId: t.String(), },),
           body: ChatSetupTemplateUpdateBody,
-          response: { 200: ChatSetupTemplateSchema, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+          response: {
+            200: ChatSetupTemplateSchema,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
         },
       )
       .delete(
@@ -164,7 +178,14 @@ export function templatesRoutes(opts: HandlerOpts, prefix = "/api",) {
         },
         {
           params: t.Object({ templateId: t.String(), },),
-          response: { 204: t.Void(), 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+          response: {
+            204: t.Void(),
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
         },
       )
   );

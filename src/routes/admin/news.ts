@@ -30,6 +30,7 @@ export function newsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       }, {
         response: {
           200: t.Object({ families: t.Array(t.Any(),), },),
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)
@@ -41,6 +42,7 @@ export function newsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       }, {
         response: {
           200: t.Object({ families: t.Array(t.Any(),), polled: t.Number(), },),
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)
@@ -59,7 +61,9 @@ export function newsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         body: t.Object({ itemId: t.String(), dismissed: t.Optional(t.Boolean(),), },),
         response: {
           200: t.Object({ itemId: t.String(), dismissed: t.Boolean(), },),
+          401: ErrorResponse,
           403: ErrorResponse,
+          422: ErrorResponse,
         },
       },)
       .get(`${prefix}/admin/model-news/weight-change/:modelId`, async (ctx,) => {
@@ -71,6 +75,7 @@ export function newsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       }, {
         response: {
           200: t.Object({ modelId: t.String(), weightChange: t.Boolean(), },),
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)

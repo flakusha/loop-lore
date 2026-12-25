@@ -14,6 +14,7 @@ import { SCHEMA, } from "../../db/schema-manifest";
 import { redactCredentials, } from "../../integrations/secrets";
 import { can, } from "../../users/permissions";
 import { parseIntOr, } from "../../utils/parse-number";
+import { ErrorResponse, } from "../../validation/schemas";
 import { badRequestResponse, forbiddenResponse, jsonResponse, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
@@ -227,6 +228,7 @@ export function dbBrowserRoutes(opts: AdminRouteOpts, prefix = "/api",): Elysia 
         400: t.Object({ error: t.String(), },),
         401: t.Object({ error: t.String(), },),
         403: t.Object({ error: t.String(), },),
+        422: ErrorResponse,
       },
       detail: {
         summary: "Browse an allowlisted database table",

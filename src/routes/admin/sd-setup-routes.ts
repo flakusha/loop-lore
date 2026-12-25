@@ -138,6 +138,7 @@ export function sdSetupRoutes(
         response: {
           200: cfg.createResponseSchema,
           400: ErrorResponse,
+          401: ErrorResponse,
           403: ErrorResponse,
           502: ErrorResponse,
         },
@@ -166,6 +167,7 @@ export function sdSetupRoutes(
         response: {
           204: t.Void(),
           400: ErrorResponse,
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)

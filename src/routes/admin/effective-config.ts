@@ -157,6 +157,7 @@ export function effectiveConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       }, {
         response: {
           200: t.Any(),
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)

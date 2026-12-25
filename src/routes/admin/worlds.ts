@@ -68,7 +68,9 @@ export function worldsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           query: PaginationQuery,
           response: {
             200: AdminPaginatedEnvelope(AdminWorldRow,),
+            401: ErrorResponse,
             403: ErrorResponse,
+            422: ErrorResponse,
           },
         },
       )
@@ -103,7 +105,16 @@ export function worldsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             },);
           },);
         },
-        { params: WorldIdParams, response: { 200: AdminWorldDetail, 403: ErrorResponse, 404: ErrorResponse, }, },
+        {
+          params: WorldIdParams,
+          response: {
+            200: AdminWorldDetail,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },
       )
       .delete(
         `${prefix}/admin/worlds/:id`,
@@ -114,7 +125,10 @@ export function worldsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             return jsonNoContent();
           },);
         },
-        { params: WorldIdParams, response: { 204: t.Void(), 403: ErrorResponse, }, },
+        {
+          params: WorldIdParams,
+          response: { 204: t.Void(), 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
+        },
       )
   );
 }

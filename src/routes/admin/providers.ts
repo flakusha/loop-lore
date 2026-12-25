@@ -62,6 +62,8 @@ export function providersRoutes(opts: { database?: Kysely<DB>; config?: Config }
       }, {
         response: {
           200: t.Object({ providers: t.Array(t.Any(),), },),
+          401: ErrorResponse,
+          403: ErrorResponse,
         },
         detail: {
           summary: "List active providers",
@@ -138,6 +140,8 @@ export function providersRoutes(opts: { database?: Kysely<DB>; config?: Config }
             },),),
           },),
           400: ErrorResponse,
+          401: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Resolve a provider name's ToS restriction and per-use verdicts",
@@ -175,6 +179,7 @@ export function providersRoutes(opts: { database?: Kysely<DB>; config?: Config }
             providers: t.Array(t.Any(),),
             watchdog: t.Union([t.Any(), t.Null(),],),
           },),
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)
@@ -224,6 +229,7 @@ export function providersRoutes(opts: { database?: Kysely<DB>; config?: Config }
       }, {
         response: {
           200: t.Object({ name: t.String(), label: t.String(), models: t.Array(t.Any(),), status: t.String(), },),
+          401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
         },
@@ -239,6 +245,7 @@ export function providersRoutes(opts: { database?: Kysely<DB>; config?: Config }
       }, {
         response: {
           200: t.Object({ providers: t.Array(t.Any(),), },),
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)

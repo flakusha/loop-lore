@@ -138,7 +138,7 @@ export function llamaSwapRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           async () => Response.json(await readStatus(opts,),),
         );
       }, {
-        response: { 200: AdminLlamaSwapStatusWithModelState, 403: ErrorResponse, },
+        response: { 200: AdminLlamaSwapStatusWithModelState, 401: ErrorResponse, 403: ErrorResponse, },
       },)
       .patch(`${prefix}/admin/llama-swap/config`, async (ctx,) => {
         const body = ctx.body;
@@ -177,6 +177,7 @@ export function llamaSwapRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         response: {
           200: AdminLlamaSwapStatusWithModelState,
           400: ErrorResponse,
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)

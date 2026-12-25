@@ -22,6 +22,7 @@ import {
   ChatLocationUpdateBody,
   ChatMarkReadBody,
   ChatPersonaUpdateBody,
+  ErrorResponse,
 } from "../../validation/schemas";
 import { autoSyncChatBackground, } from "../chat-backgrounds";
 import {
@@ -184,7 +185,17 @@ export function extrasRoutes(opts: HandlerOpts, prefix = "/api",) {
             locationId: (ctx.body as typeof ChatLocationUpdateBody.static).locationId,
           },);
         },
-        { body: ChatLocationUpdateBody, params: ChatIdParams, },
+        {
+          body: ChatLocationUpdateBody,
+          params: ChatIdParams,
+          response: {
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },
       )
       .put(
         `${prefix}/chats/:id/persona`,
@@ -210,7 +221,15 @@ export function extrasRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse({ ok: true, },);
         },
-        { body: ChatPersonaUpdateBody, params: ChatIdParams, },
+        {
+          body: ChatPersonaUpdateBody,
+          params: ChatIdParams,
+          response: {
+            401: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },
       )
       .put(
         `${prefix}/chats/:id/impersonate`,
@@ -242,7 +261,17 @@ export function extrasRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse({ ok: true, },);
         },
-        { body: ChatImpersonateBody, params: ChatIdParams, },
+        {
+          body: ChatImpersonateBody,
+          params: ChatIdParams,
+          response: {
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },
       )
       .put(
         `${prefix}/chats/:id/mark-read`,
@@ -288,7 +317,16 @@ export function extrasRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse({ ok: true, },);
         },
-        { body: ChatMarkReadBody, params: ChatIdParams, },
+        {
+          body: ChatMarkReadBody,
+          params: ChatIdParams,
+          response: {
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },
       )
   );
 }

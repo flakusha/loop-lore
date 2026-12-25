@@ -80,5 +80,5 @@ export function federationUsageRoutes(opts: AdminFederationRouteOpts, prefix = "
           ...buildAdminFederationView({ peers, budgets, storage, instance, gossipIngest: getGossipIngestSummary(), },),
         },);
       },);
-    }, { response: { 200: t.Any(), 403: ErrorResponse, }, },);
+    }, { response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, }, },);
 }

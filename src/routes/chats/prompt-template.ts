@@ -7,7 +7,7 @@ import { resolveSystemPromptSource, } from "../../assistant/prompt/sections/syst
 import { checkChatAccess, getChat, } from "../../chat/service";
 import { resolveSystemPrompt, } from "../../prompts";
 import { jsonParseOr, } from "../../utils";
-import { ChatIdParams, } from "../../validation/schemas";
+import { ChatIdParams, ErrorResponse, } from "../../validation/schemas";
 import {
   jsonResponse,
   notFoundResponse as notFound,
@@ -129,6 +129,13 @@ export function promptTemplateRoutes(opts: HandlerOpts, prefix = "/api",) {
           authorNote,
         },);
       },
-      { params: ChatIdParams, },
+      {
+        params: ChatIdParams,
+        response: {
+          401: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+        },
+      },
     );
 }

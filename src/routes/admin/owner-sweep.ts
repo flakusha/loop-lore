@@ -114,8 +114,10 @@ export function ownerSweepRoutes(opts: OwnerSweepRouteOpts, prefix = "/api/v1",)
       response: {
         200: OwnerSweepAppliedResponse,
         400: OwnerSweepRejectionResponse,
+        401: ErrorResponse,
         403: ErrorResponse,
         409: OwnerSweepRejectionResponse,
+        422: ErrorResponse,
         500: ErrorResponse,
       },
     },);

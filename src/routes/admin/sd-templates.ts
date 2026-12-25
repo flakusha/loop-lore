@@ -68,6 +68,7 @@ export function sdTemplatesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           }, {
             response: {
               200: t.Any(),
+              401: ErrorResponse,
               403: ErrorResponse,
             },
           },)
@@ -92,7 +93,16 @@ export function sdTemplatesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               await saveProfiles(opts.database, profiles,);
               return jsonResponse(profiles[id],);
             },
-            { body: AdminTemplateUpdateBody, response: { 200: t.Any(), 403: ErrorResponse, 404: ErrorResponse, }, },
+            {
+              body: AdminTemplateUpdateBody,
+              response: {
+                200: t.Any(),
+                401: ErrorResponse,
+                403: ErrorResponse,
+                404: ErrorResponse,
+                422: ErrorResponse,
+              },
+            },
           )
           .post(
             `${prefix}/admin/sd-templates`,
@@ -115,7 +125,16 @@ export function sdTemplatesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               await saveProfiles(opts.database, profiles,);
               return jsonResponse(profile,);
             },
-            { body: AdminTemplateCreateBody, response: { 200: t.Any(), 400: ErrorResponse, 403: ErrorResponse, }, },
+            {
+              body: AdminTemplateCreateBody,
+              response: {
+                200: t.Any(),
+                400: ErrorResponse,
+                401: ErrorResponse,
+                403: ErrorResponse,
+                422: ErrorResponse,
+              },
+            },
           )
           .delete(`${prefix}/admin/sd-templates/:id`, async (ctx,) => {
             const userId = requireUserId(ctx,);
@@ -137,6 +156,7 @@ export function sdTemplatesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           }, {
             response: {
               204: t.Void(),
+              401: ErrorResponse,
               403: ErrorResponse,
               404: ErrorResponse,
             },

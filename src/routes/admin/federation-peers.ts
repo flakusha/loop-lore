@@ -65,7 +65,7 @@ export function federationPeersRoutes(opts: AdminFederationRouteOpts, prefix = "
         if (off !== null) { return off; }
         return jsonResponse({ peers: await listWorkloadPeers(db,), },);
       },);
-    }, { response: { 200: t.Any(), 403: ErrorResponse, 503: ErrorResponse, }, },)
+    }, { response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, 503: ErrorResponse, }, },)
     .post(`${prefix}/admin/federation/peers`, async (ctx,) => {
       return withPermissionAuth(requestAuth(ctx,), "admin.system", async (actorId,) => {
         const off = federationOffResponse(opts.federationEnabled,);
@@ -74,7 +74,14 @@ export function federationPeersRoutes(opts: AdminFederationRouteOpts, prefix = "
       },);
     }, {
       body: AdminFederationPeerBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, 503: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        422: ErrorResponse,
+        503: ErrorResponse,
+      },
     },)
     .patch(`${prefix}/admin/federation/peers/:origin/workload`, async (ctx,) => {
       return withPermissionAuth(requestAuth(ctx,), "admin.system", async (actorId,) => {
@@ -148,8 +155,10 @@ export function federationPeersRoutes(opts: AdminFederationRouteOpts, prefix = "
       response: {
         200: SuccessResponse,
         400: ErrorResponse,
+        401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
         503: ErrorResponse,
       },
     },)
@@ -191,6 +200,7 @@ export function federationPeersRoutes(opts: AdminFederationRouteOpts, prefix = "
       response: {
         200: SuccessResponse,
         400: ErrorResponse,
+        401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
         503: ErrorResponse,

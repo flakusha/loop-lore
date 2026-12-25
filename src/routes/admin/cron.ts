@@ -50,6 +50,7 @@ export function cronRoutes(_opts: AdminRouteOpts, prefix = "/api",) {
       }, {
         response: {
           200: t.Any(),
+          401: ErrorResponse,
           403: ErrorResponse,
           503: ErrorResponse,
         },
@@ -86,6 +87,7 @@ export function cronRoutes(_opts: AdminRouteOpts, prefix = "/api",) {
         response: {
           200: t.Any(),
           400: ErrorResponse,
+          401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
           500: ErrorResponse,

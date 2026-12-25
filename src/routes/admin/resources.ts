@@ -80,7 +80,7 @@ export function resourcesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         if (typeof userId !== "string") { return userId; }
         return jsonResponse({ resources: await listInferenceResources(db,), },);
       }, {
-        response: { 200: AdminInferenceListResponse, 403: ErrorResponse, },
+        response: { 200: AdminInferenceListResponse, 401: ErrorResponse, 403: ErrorResponse, },
       },)
       // ── Inference: add ───────────────────────────────────
       .post(`${prefix}/admin/resources/inference`, async (ctx,) => {
@@ -133,7 +133,13 @@ export function resourcesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           secret: t.String(),
           quota: QuotaBody,
         },),
-        response: { 201: AdminInferenceAddResponse, 400: ErrorResponse, 403: ErrorResponse, },
+        response: {
+          201: AdminInferenceAddResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          422: ErrorResponse,
+        },
       },)
       // ── Inference: revoke ────────────────────────────────
       .delete(`${prefix}/admin/resources/inference/:id`, async (ctx,) => {
@@ -150,7 +156,12 @@ export function resourcesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           },);
         }
       }, {
-        response: { 200: t.Object({ revoked: t.String(), },), 403: ErrorResponse, 404: ErrorResponse, },
+        response: {
+          200: t.Object({ revoked: t.String(), },),
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+        },
       },)
       // ── Inference: test (dry-run, never calls out) ──────
       .post(`${prefix}/admin/resources/inference/:id/test`, async (ctx,) => {
@@ -158,7 +169,7 @@ export function resourcesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         if (typeof userId !== "string") { return userId; }
         return jsonResponse(await testInferenceResource(db, ctx.params.id,),);
       }, {
-        response: { 200: AdminInferenceProbeResponse, 403: ErrorResponse, },
+        response: { 200: AdminInferenceProbeResponse, 401: ErrorResponse, 403: ErrorResponse, },
       },)
       // ── Storage: list ────────────────────────────────────
       .get(`${prefix}/admin/resources/storage`, async (ctx,) => {
@@ -166,7 +177,7 @@ export function resourcesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         if (typeof userId !== "string") { return userId; }
         return jsonResponse({ resources: await listStorageResources(db,), },);
       }, {
-        response: { 200: AdminStorageListResponse, 403: ErrorResponse, },
+        response: { 200: AdminStorageListResponse, 401: ErrorResponse, 403: ErrorResponse, },
       },)
       // ── Storage: add ─────────────────────────────────────
       .post(`${prefix}/admin/resources/storage`, async (ctx,) => {
@@ -211,7 +222,13 @@ export function resourcesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           secret: t.String(),
           storageQuotaBytes: t.Optional(t.Number(),),
         },),
-        response: { 201: AdminStorageAddResponse, 400: ErrorResponse, 403: ErrorResponse, },
+        response: {
+          201: AdminStorageAddResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          422: ErrorResponse,
+        },
       },)
       // ── Storage: revoke ──────────────────────────────────
       .delete(`${prefix}/admin/resources/storage/:id`, async (ctx,) => {
@@ -228,7 +245,12 @@ export function resourcesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           },);
         }
       }, {
-        response: { 200: t.Object({ revoked: t.String(), },), 403: ErrorResponse, 404: ErrorResponse, },
+        response: {
+          200: t.Object({ revoked: t.String(), },),
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+        },
       },)
       // ── Storage: test (dry-run, never calls out) ─────────
       .post(`${prefix}/admin/resources/storage/:id/test`, async (ctx,) => {
@@ -236,7 +258,7 @@ export function resourcesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         if (typeof userId !== "string") { return userId; }
         return jsonResponse(await testStorageResource(db, ctx.params.id,),);
       }, {
-        response: { 200: AdminStorageProbeResponse, 403: ErrorResponse, },
+        response: { 200: AdminStorageProbeResponse, 401: ErrorResponse, 403: ErrorResponse, },
       },)
       // ── Backups: write (hash-checked) ─────────────────────
       .post(`${prefix}/admin/resources/backups`, async (ctx,) => {
@@ -277,7 +299,14 @@ export function resourcesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         }
       }, {
         body: t.Object({ resourceType: t.String(), payload: t.String(), storageQuotaBytes: t.Optional(t.Number(),), },),
-        response: { 201: AdminBackupWriteResponse, 400: ErrorResponse, 403: ErrorResponse, 507: ErrorResponse, },
+        response: {
+          201: AdminBackupWriteResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          422: ErrorResponse,
+          507: ErrorResponse,
+        },
       },)
       // ── Backups: integrity check ─────────────────────────
       .post(`${prefix}/admin/resources/backups/:id/verify`, async (ctx,) => {
@@ -302,7 +331,13 @@ export function resourcesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           },);
         }
       }, {
-        response: { 200: AdminBackupVerifyResponse, 403: ErrorResponse, 404: ErrorResponse, 409: ErrorResponse, },
+        response: {
+          200: AdminBackupVerifyResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          409: ErrorResponse,
+        },
       },)
   );
 }

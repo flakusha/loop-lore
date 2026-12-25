@@ -123,6 +123,7 @@ export function sdStatusRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       }, {
         response: {
           200: t.Object({ status: t.String(), port: t.Number(), latencyMs: t.Optional(t.Number(),), },),
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)

@@ -133,7 +133,9 @@ export function auditRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           query: PaginationQuery,
           response: {
             200: AdminPaginatedEnvelope(AdminAuditRow,),
+            401: ErrorResponse,
             403: ErrorResponse,
+            422: ErrorResponse,
           },
         },
       )
@@ -178,8 +180,10 @@ export function auditRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         params: t.Object({ id: t.String(), },),
         response: {
           200: t.Any(),
+          401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
       },)
   );

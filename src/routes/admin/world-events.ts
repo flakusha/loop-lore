@@ -67,6 +67,7 @@ export function worldEventsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           response: {
             200: AdminPaginatedEnvelope(AdminWorldEventRow,),
             400: ErrorResponse,
+            401: ErrorResponse,
             403: ErrorResponse,
           },
         },

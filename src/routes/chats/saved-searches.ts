@@ -130,6 +130,10 @@ export function savedSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
         },
         {
           query: SavedSearchListQuery,
+          response: {
+            401: ErrorResponse,
+            422: ErrorResponse,
+          },
           detail: {
             summary: "List the caller's saved chat searches",
             tags: ["Chats",],
@@ -177,7 +181,12 @@ export function savedSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
         },
         {
           body: SavedSearchBody,
-          response: { 200: SavedSearchResponse, 401: ErrorResponse, 404: ErrorResponse, },
+          response: {
+            200: SavedSearchResponse,
+            401: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
           detail: {
             summary: "Save a chat search",
             tags: ["Chats",],
@@ -236,7 +245,12 @@ export function savedSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
         {
           params: SavedSearchParams,
           body: SavedSearchBody,
-          response: { 200: SavedSearchResponse, 401: ErrorResponse, 404: ErrorResponse, },
+          response: {
+            200: SavedSearchResponse,
+            401: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
           detail: {
             summary: "Replace one of the caller's saved chat searches",
             tags: ["Chats",],
@@ -267,6 +281,7 @@ export function savedSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
             200: t.Object({ ok: t.Boolean(), },),
             401: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Delete one of the caller's saved chat searches",

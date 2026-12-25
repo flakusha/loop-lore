@@ -22,7 +22,7 @@ import { Elysia, t, } from "elysia";
 import type { Kysely, Selectable, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { safeJsonParse, } from "../../utils";
-import { ChatListFiltersBody, } from "../../validation/schemas";
+import { ChatListFiltersBody, ErrorResponse, } from "../../validation/schemas";
 import { jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import type { HandlerOpts, } from "./types";
 
@@ -171,6 +171,7 @@ export function chatFilterRoutes(opts: HandlerOpts, prefix = "/api",) {
                 updatedSince: t.Nullable(t.String(),),
               },),
             },),
+            401: ErrorResponse,
           },
           detail: {
             summary: "Get the caller's saved chat-list filter snapshot",
@@ -225,6 +226,10 @@ export function chatFilterRoutes(opts: HandlerOpts, prefix = "/api",) {
         },
         {
           body: ChatListFiltersBody,
+          response: {
+            401: ErrorResponse,
+            422: ErrorResponse,
+          },
           detail: {
             summary: "Replace the caller's saved chat-list filter snapshot",
             tags: ["Chats",],

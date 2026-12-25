@@ -222,6 +222,6 @@ export function honkboxStatusRoutes(opts: HonkboxStatusRouteOpts, prefix = "/api
           "retry-after, feature flags and external-tool availability. Read-only; no secrets or probe URL.",
         tags: ["Admin", "Integrations",],
       },
-      response: { 200: HonkboxStatusResponse, 403: ErrorResponse, },
+      response: { 200: HonkboxStatusResponse, 401: ErrorResponse, 403: ErrorResponse, },
     },);
 }

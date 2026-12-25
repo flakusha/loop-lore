@@ -241,6 +241,7 @@ export function gradingRoutes(
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Get shadow-grading characteristics",
@@ -309,6 +310,7 @@ export function gradingRoutes(
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Get shadow-grading runs",
@@ -413,6 +415,7 @@ export function gradingRoutes(
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Get grading decisions",
@@ -446,6 +449,7 @@ export function gradingRoutes(
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Approve a free-to-paid model alias",

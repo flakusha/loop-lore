@@ -171,6 +171,7 @@ const ERROR_RESPONSES = {
   401: ErrorResponse,
   403: ErrorResponse,
   409: ErrorResponse,
+  422: ErrorResponse,
   502: ErrorResponse,
   503: ErrorResponse,
 };

@@ -123,7 +123,9 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           response: {
             200: t.Object({ purged: t.Boolean(), },),
             400: ErrorResponse,
+            401: ErrorResponse,
             403: ErrorResponse,
+            422: ErrorResponse,
           },
         },
       )
@@ -164,7 +166,10 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           response: {
             200: t.Object({ reset: t.Boolean(), },),
             400: ErrorResponse,
+            401: ErrorResponse,
             403: ErrorResponse,
+            422: ErrorResponse,
+            500: ErrorResponse,
           },
         },
       )
@@ -210,7 +215,10 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           response: {
             200: t.Object({ reset: t.Boolean(), },),
             400: ErrorResponse,
+            401: ErrorResponse,
             403: ErrorResponse,
+            422: ErrorResponse,
+            500: ErrorResponse,
           },
         },
       )

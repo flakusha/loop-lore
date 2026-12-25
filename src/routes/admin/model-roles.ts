@@ -70,6 +70,7 @@ export function modelRolesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               autorouteScenario: t.Union([t.String(), t.Null(),],),
             },
           ),
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)
@@ -93,6 +94,7 @@ export function modelRolesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         response: {
           200: t.Object({ role: t.String(), config: t.Any(), },),
           400: ErrorResponse,
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)
@@ -134,7 +136,13 @@ export function modelRolesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         },
         {
           body: AdminModelRoleOverrideBody,
-          response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, },
+          response: {
+            200: SuccessResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            422: ErrorResponse,
+          },
         },
       )
       .delete(`${prefix}/admin/model-roles/:role`, async (ctx,) => {
@@ -156,6 +164,7 @@ export function modelRolesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         response: {
           204: t.Void(),
           400: ErrorResponse,
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)

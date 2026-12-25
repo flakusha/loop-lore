@@ -46,6 +46,7 @@ export function modelCapabilitiesRoutes(opts: AdminRouteOpts, prefix = "/api",) 
       }, {
         response: {
           200: t.Object({ capabilities: t.Array(t.Any(),), },),
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)
@@ -72,6 +73,7 @@ export function modelCapabilitiesRoutes(opts: AdminRouteOpts, prefix = "/api",) 
       }, {
         response: {
           200: t.Object({ capabilities: t.Any(), },),
+          401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
         },
@@ -158,8 +160,11 @@ export function modelCapabilitiesRoutes(opts: AdminRouteOpts, prefix = "/api",) 
         },),
         response: {
           200: t.Object({ capabilities: t.Any(), },),
+          400: ErrorResponse,
+          401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
       },)
       // ── Clear user override ────────────────────────────────
@@ -185,6 +190,7 @@ export function modelCapabilitiesRoutes(opts: AdminRouteOpts, prefix = "/api",) 
       }, {
         response: {
           200: t.Object({ success: t.Boolean(), },),
+          401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
         },

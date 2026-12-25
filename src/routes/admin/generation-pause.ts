@@ -47,7 +47,7 @@ export function generationPauseRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         return jsonResponse({ paused: state.paused, key: state.key, updatedAt: state.updatedAt, },);
       },);
     }, {
-      response: { 200: PauseStateResponse, 403: ErrorResponse, },
+      response: { 200: PauseStateResponse, 401: ErrorResponse, 403: ErrorResponse, },
     },)
     .put(`${prefix}/admin/generation/pause`, async (ctx,) => {
       // Elysia context is structurally compatible but not nominally typed as PermissionGuardCtx.
@@ -86,6 +86,12 @@ export function generationPauseRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       },);
     }, {
       body: t.Object({ paused: t.Boolean(), reason: t.Optional(t.String(),), },),
-      response: { 200: PauseStateResponse, 400: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        200: PauseStateResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        422: ErrorResponse,
+      },
     },);
 }
