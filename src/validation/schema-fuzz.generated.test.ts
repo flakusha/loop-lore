@@ -45,7 +45,6 @@ import * as routes_nsfwModeration_appeals from "@/routes/nsfw-moderation/appeals
 import * as routes_nsfwModeration_shared from "@/routes/nsfw-moderation/shared";
 import * as routes_omniSearch_types from "@/routes/omni-search/types";
 import * as routes_proactiveMessaging_schemas from "@/routes/proactive-messaging/schemas";
-import * as routes_quests_progress from "@/routes/quests/progress";
 import * as routes_quests_world from "@/routes/quests/world";
 import * as routes_rpg_achievementsSchemas from "@/routes/rpg/achievements-schemas";
 import * as routes_rpg_combatSchemas from "@/routes/rpg/combat-schemas";
@@ -2727,12 +2726,6 @@ describe("QuestProgressBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_quests.QuestProgressBody,));
 });
 
-describe("QuestProgressListResponse", () => {
-  test("accepts generated values", async () => checkAllValid(routes_quests_progress.QuestProgressListResponse,));
-
-  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_quests_progress.QuestProgressListResponse,));
-});
-
 describe("QuestResponse", () => {
   test("accepts generated values", async () => checkAllValid(validation_quests.QuestResponse,));
 
@@ -3601,4 +3594,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 561 schemas discovered across 682 module(s).
+// 560 schemas discovered across 682 module(s).
