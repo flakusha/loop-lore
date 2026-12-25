@@ -27,6 +27,7 @@ import {
   saveMfaMessengerSender,
   saveMfaMessengerWindowMs,
 } from "../../auth/channels/messenger";
+import { ErrorResponse, } from "../../validation/schemas";
 import { badRequestResponse, withPermissionAuth, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
@@ -41,6 +42,20 @@ const mfaPatchSchema = t.Object({
     botToken: t.Optional(t.String(),),
     windowMs: t.Optional(t.Number(),),
   },),),
+},);
+
+/** Response body of GET and PATCH: both channels key-for-key with readConfig. */
+const MfaConfigSchema = t.Object({
+  email: t.Object({
+    sender: t.String(),
+    windowMs: t.Number(),
+    configured: t.Boolean(),
+  },),
+  messenger: t.Object({
+    sender: t.String(),
+    windowMs: t.Number(),
+    tokenConfigured: t.Boolean(),
+  },),
 },);
 
 /**
@@ -85,6 +100,8 @@ export function mfaConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           "admin.system",
           async () => Response.json(await readConfig(opts,),),
         );
+      }, {
+        response: { 200: MfaConfigSchema, 401: ErrorResponse, 403: ErrorResponse, },
       },)
       .patch(`${prefix}/admin/mfa/config`, async (ctx,) => {
         const body = ctx.body;
@@ -134,6 +151,15 @@ export function mfaConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
           return Response.json(await readConfig(opts,),);
         },);
-      }, { body: mfaPatchSchema, },)
+      }, {
+        body: mfaPatchSchema,
+        response: {
+          200: MfaConfigSchema,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          422: ErrorResponse,
+        },
+      },)
   );
 }

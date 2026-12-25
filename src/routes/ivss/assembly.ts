@@ -12,6 +12,7 @@ import type { DB, } from "../../db/schema";
 import { assembleScenario, getAssembly, listAssemblies, } from "../../generation/ivss/assembly";
 import type { IvssComfyClient, IvssWorkflowLoader, } from "../../generation/ivss/run-pipeline";
 import { ComfyUIClient, } from "../../generation/providers/comfyui";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { HttpStatus, type HttpStatusCode, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 
 /**
@@ -60,6 +61,8 @@ export function ivssAssemblyRoutes(opts: {
       if (!assembly) { return jsonError("No assembly for this scenario", HttpStatus.NotFound,); }
 
       return jsonResponse(assembly,);
+    }, {
+      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
     },)
     .get(`${prefix}/ivss/scenarios/:id/assemblies`, async (ctx,) => {
       const userId = requireUserId(ctx,);
@@ -69,6 +72,8 @@ export function ivssAssemblyRoutes(opts: {
       if (scenario instanceof Response) { return scenario; }
 
       return jsonResponse(await listAssemblies(opts.database, scenario.id,),);
+    }, {
+      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
     },)
     .post(`${prefix}/ivss/scenarios/:id/assembly`, async (ctx,) => {
       const userId = requireUserId(ctx,);
@@ -122,5 +127,15 @@ export function ivssAssemblyRoutes(opts: {
         workflowHash: t.String({ minLength: 1, },),
         workflowVersion: t.Optional(t.String(),),
       },),
+      response: {
+        202: SuccessResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        409: ErrorResponse,
+        422: ErrorResponse,
+        500: ErrorResponse,
+        503: ErrorResponse,
+      },
     },);
 }
