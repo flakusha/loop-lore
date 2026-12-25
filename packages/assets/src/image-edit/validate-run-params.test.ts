@@ -9,7 +9,7 @@ import { describe, expect, it, } from "bun:test";
 import { missingRequiredParams, } from "../../../../src/validation/schemas";
 import { txt2img, } from "./templates/builtin/txt2img";
 import type { TemplateParameter, } from "./types";
-import { validateRunParams, } from "./validate-run-params";
+import { hasSamplingParams, validateRunParams, } from "./validate-run-params";
 
 const template = (parameters: TemplateParameter[],) => ({ parameters, });
 
@@ -146,5 +146,64 @@ describe("discovered sampling axes", () => {
       template: spec,
       params: { sampler: "unlisted", scheduler: "unlisted", },
     },),).toEqual([],);
+  });
+});
+
+describe("hasSamplingParams", () => {
+  it("recognizes each of the three sampling parameter names", () => {
+    for (const name of ["sampler", "sampler_name", "scheduler",]) {
+      expect(hasSamplingParams(template([{
+        name,
+        type: "string",
+        label: name,
+        default: "x",
+      },],),),).toBe(true,);
+    }
+  });
+
+  it("matches exact names only, case-sensitive", () => {
+    for (
+      const name of [
+        "Sampler",
+        "SAMPLER",
+        "Sampler_Name",
+        "SCHEDULER",
+        "sampler_name ",
+        "scheduler_name",
+        "sample",
+      ]
+    ) {
+      expect(hasSamplingParams(template([{
+        name,
+        type: "string",
+        label: name,
+        default: "x",
+      },],),),).toBe(false,);
+    }
+  });
+
+  it("returns false for an empty parameter list", () => {
+    expect(hasSamplingParams(template([],),),).toBe(false,);
+  });
+
+  it("returns false for non-sampling parameters and true when mixed with one", () => {
+    const regular = ["prompt", "steps", "width", "height", "seed", "cfg",];
+    const regularSpec = template(regular.map((name,) => ({
+      name,
+      type: "string" as const,
+      label: name,
+      default: "x",
+    })),);
+
+    expect(hasSamplingParams(regularSpec,),).toBe(false,);
+
+    const mixedSpec = template([...regular, "scheduler",].map((name,) => ({
+      name,
+      type: "string" as const,
+      label: name,
+      default: "x",
+    })),);
+
+    expect(hasSamplingParams(mixedSpec,),).toBe(true,);
   });
 });
