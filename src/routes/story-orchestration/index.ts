@@ -22,6 +22,7 @@ import { TurnStrategy, } from "../../db/enums";
 import { TurnStatus, } from "../../db/enums-story/turns";
 import { isGenerationHeld, } from "../../generation/global-hold";
 import { safeJsonStringify, } from "../../utils";
+import { ErrorResponse, } from "../../validation/schemas";
 import { forbiddenResponse, HttpStatus, jsonError, jsonResponse, withUserAuth, } from "../http-utils";
 import type { ConfigHandlerOpts, } from "../http-utils/handler-context";
 import { createGm, latestOpenTurn, loadChat, notFound, parseGmConfig, } from "./helpers";
@@ -36,6 +37,30 @@ const ConfigureBody = t.Object({
   maxTurns: t.Optional(t.Integer({ minimum: 1, },),),
   qualityThresholds: t.Optional(t.Record(t.String(), t.Number(),),),
 },);
+
+const StateResponse = t.Object({
+  chatId: t.String(),
+  currentTurn: t.Integer(),
+  isPaused: t.Boolean(),
+  isComplete: t.Boolean(),
+},);
+
+const PausedResponse = t.Object({ ok: t.Literal(true,), isPaused: t.Boolean(), },);
+const StepResponse = t.Object({
+  turnId: t.String(),
+  actorId: t.Union([t.String(), t.Null(),],),
+  decision: t.Union([t.Record(t.String(), t.Any(),), t.Null(),],),
+  response: t.Union([t.String(), t.Null(),],),
+},);
+
+const OkResponse = t.Object({ ok: t.Literal(true,), },);
+const EscalateResponse = t.Object({
+  ok: t.Literal(true,),
+  turnId: t.String(),
+  status: t.Literal(TurnStatus.Escalated,),
+},);
+
+const AuthErrors = { 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, };
 
 /**
  * @param opts
@@ -68,6 +93,9 @@ export function storyOrchestrationRoutes(
             isComplete: gm.isComplete,
           },);
         },),
+      {
+        response: { 200: StateResponse, ...AuthErrors, },
+      },
     )
     .post(
       `${prefix}/chats/:id/story/pause`,
@@ -82,6 +110,9 @@ export function storyOrchestrationRoutes(
           await gm.pause();
           return jsonResponse({ ok: true, isPaused: true, },);
         },),
+      {
+        response: { 200: PausedResponse, ...AuthErrors, },
+      },
     )
     .post(
       `${prefix}/chats/:id/story/resume`,
@@ -96,6 +127,9 @@ export function storyOrchestrationRoutes(
           await gm.resume();
           return jsonResponse({ ok: true, isPaused: false, },);
         },),
+      {
+        response: { 200: PausedResponse, ...AuthErrors, },
+      },
     )
     .post(
       `${prefix}/chats/:id/story/step`,
@@ -132,7 +166,10 @@ export function storyOrchestrationRoutes(
             response: result.response ?? null,
           },);
         },),
-      { body: StepBody, },
+      {
+        body: StepBody,
+        response: { 200: StepResponse, ...AuthErrors, 409: ErrorResponse, 422: ErrorResponse, },
+      },
     )
     .post(
       `${prefix}/chats/:id/story/configure`,
@@ -165,7 +202,10 @@ export function storyOrchestrationRoutes(
 
           return jsonResponse({ ok: true, },);
         },),
-      { body: ConfigureBody, },
+      {
+        body: ConfigureBody,
+        response: { 200: OkResponse, ...AuthErrors, 422: ErrorResponse, 500: ErrorResponse, },
+      },
     )
     .post(
       `${prefix}/chats/:id/story/narration`,
@@ -187,7 +227,10 @@ export function storyOrchestrationRoutes(
           await gm.injectNarration(chat.world_id, body.text,);
           return jsonResponse({ ok: true, },);
         },),
-      { body: NarrationBody, },
+      {
+        body: NarrationBody,
+        response: { 200: OkResponse, 400: ErrorResponse, ...AuthErrors, 422: ErrorResponse, },
+      },
     )
     .post(
       `${prefix}/chats/:id/gm/escalate`,
@@ -210,5 +253,8 @@ export function storyOrchestrationRoutes(
 
           return jsonResponse({ ok: true, turnId: turn.id, status: TurnStatus.Escalated, },);
         },),
+      {
+        response: { 200: EscalateResponse, ...AuthErrors, },
+      },
     );
 }
