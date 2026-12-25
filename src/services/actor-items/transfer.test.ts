@@ -11,9 +11,16 @@
  */
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
+import { StackableState, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
-import { insertActorItems, insertActors, insertUsers, } from "../../test-utils/insert-helpers";
+import {
+  insertActorItems,
+  insertActors,
+  insertItems,
+  insertUsers,
+  insertWorlds,
+} from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
 import { transferItems, } from "./transfer";
 
@@ -155,6 +162,97 @@ describe("transferItems — target stacking", () => {
       .execute();
 
     expect(allTargetRows.length,).toBe(1,);
+  });
+});
+
+describe("transferItems — definition stack cap", () => {
+  test("overflow splits at the definition max_stack cap", async () => {
+    const worldId = uid();
+    await insertUsers(db, `uu-${worldId}`, "Cap Owner", { id: `uu-${worldId}`, } as never,);
+    await insertWorlds(db, `uu-${worldId}`, "Cap World", { id: worldId, } as never,);
+    const defId = await insertItems(db, worldId, "Capped Crate", "misc", {
+      stackable: StackableState.Stackable,
+      max_stack: 4,
+    },);
+
+    const sourceId = await insertActorItems(db, fromActor, "Capped Crate", "misc", {
+      quantity: 10,
+      item_id: defId,
+    },);
+
+    await insertActorItems(db, toActor, "Capped Crate", "misc", {
+      quantity: 2,
+      item_id: defId,
+    },);
+
+    const result = await transferItems(db, fromActor, toActor, sourceId, 10,);
+    expect(result.ok,).toBe(true,);
+    expect(result.transferred,).toBe(10,);
+
+    const quantities = await db
+      .selectFrom("actor_items",)
+      .select("quantity",)
+      .where("actor_id", "=", toActor,)
+      .where("name", "=", "Capped Crate",)
+      .orderBy("quantity", "desc",)
+      .execute();
+
+    expect(quantities.map((row,) => row.quantity),).toEqual([4, 4, 4,],);
+  });
+
+  test("unique definitions never merge into the destination row", async () => {
+    const worldId = uid();
+    await insertUsers(db, `uu-${worldId}`, "Cap Owner", { id: `uu-${worldId}`, } as never,);
+    await insertWorlds(db, `uu-${worldId}`, "Unique World", { id: worldId, } as never,);
+    const defId = await insertItems(db, worldId, "Sealed Relic", "misc", {
+      stackable: StackableState.Unique,
+      max_stack: 1,
+    },);
+
+    const sourceId = await insertActorItems(db, fromActor, "Sealed Relic", "misc", {
+      quantity: 1,
+      item_id: defId,
+    },);
+
+    await insertActorItems(db, toActor, "Sealed Relic", "misc", {
+      quantity: 1,
+      item_id: defId,
+    },);
+
+    const result = await transferItems(db, fromActor, toActor, sourceId, 1,);
+    expect(result.ok,).toBe(true,);
+
+    const rows = await db
+      .selectFrom("actor_items",)
+      .select("quantity",)
+      .where("actor_id", "=", toActor,)
+      .where("name", "=", "Sealed Relic",)
+      .execute();
+
+    expect(rows,).toHaveLength(2,);
+    expect(rows.every((row,) => row.quantity === 1),).toBe(true,);
+  });
+
+  test("a row without an items link transfers without a cap", async () => {
+    const sourceId = await insertActorItems(db, fromActor, "Loose Stack", "misc", {
+      quantity: 25,
+    },);
+
+    await insertActorItems(db, toActor, "Loose Stack", "misc", { quantity: 5, },);
+
+    const result = await transferItems(db, fromActor, toActor, sourceId, 25,);
+    expect(result.ok,).toBe(true,);
+    expect(result.transferred,).toBe(25,);
+
+    const rows = await db
+      .selectFrom("actor_items",)
+      .select("quantity",)
+      .where("actor_id", "=", toActor,)
+      .where("name", "=", "Loose Stack",)
+      .execute();
+
+    expect(rows,).toHaveLength(1,);
+    expect(rows[0]?.quantity,).toBe(30,);
   });
 });
 
