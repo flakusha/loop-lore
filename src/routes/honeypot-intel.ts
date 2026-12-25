@@ -29,6 +29,7 @@ import {
 } from "../honeypot/intel-store";
 import { getLogger, } from "../logger";
 import { toDate, } from "../utils/date";
+import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { authorizeMeshPeer, type MeshRouteOpts, } from "./federation-mesh";
 import { ErrorCode, HttpStatus, type HttpStatusCode, jsonError, jsonResponse, } from "./http-utils";
 
@@ -159,6 +160,14 @@ export function mountMeshIntelApi(app: Elysia, opts: MeshRouteOpts,): void {
     }
 
     return jsonResponse({ accepted: result.accepted, delisted: result.delisted, duplicates: result.duplicates, },);
+  }, {
+    response: {
+      200: SuccessResponse,
+      400: ErrorResponse,
+      403: ErrorResponse,
+      429: ErrorResponse,
+      503: ErrorResponse,
+    },
   },);
 
   app.post("/api/mesh/intel/pull", async ({ body, },) => {
@@ -197,5 +206,12 @@ export function mountMeshIntelApi(app: Elysia, opts: MeshRouteOpts,): void {
 
     const records = await listActiveIntel(database, { since, },);
     return jsonResponse({ cursor: new Date().toISOString(), records, },);
+  }, {
+    response: {
+      200: SuccessResponse,
+      400: ErrorResponse,
+      403: ErrorResponse,
+      503: ErrorResponse,
+    },
   },);
 }
