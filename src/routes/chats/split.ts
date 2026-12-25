@@ -83,7 +83,7 @@ export function partySplitRoutes(opts: HandlerOpts, prefix = "/api",) {
  * @param database
  */
 function handleSplit(database: Kysely<DB>,) {
-  return async (ctx: Context,) => {
+  return async (ctx: Omit<Context, "status">,) => {
     const userId = requireUserId(ctx,);
     if (typeof userId !== "string") { return userId; }
 
@@ -113,7 +113,7 @@ function handleSplit(database: Kysely<DB>,) {
  * @param database
  */
 function handleReunite(database: Kysely<DB>,) {
-  return async (ctx: Context,) => {
+  return async (ctx: Omit<Context, "status">,) => {
     const userId = requireUserId(ctx,);
     if (typeof userId !== "string") { return userId; }
 

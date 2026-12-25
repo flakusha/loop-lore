@@ -75,10 +75,10 @@ export type BranchRouteParams = { id: string; branchId: string };
  * @returns the Elysia handler
  */
 export function branchRoute<P extends { id: string } = { id: string }, R extends object = object,>(
-  run: (params: P, actorId: string, ctx: Context,) => Promise<R>,
+  run: (params: P, actorId: string, ctx: Omit<Context, "status">,) => Promise<R>,
   envelope: (payload: R,) => Response = (payload,) => jsonResponse({ data: payload, },),
 ) {
-  return async (ctx: Context,) => {
+  return async (ctx: Omit<Context, "status">,) => {
     const userId = requireUserId(ctx,);
     if (typeof userId !== "string") { return userId; }
     const result = await run(ctx.params as P, userId, ctx,);
