@@ -21,6 +21,7 @@ import {
 } from "./definitions";
 import { generateAndPersistItems as generateItemsDispatch, } from "./generate";
 import type { GenerateItemsInput, } from "./generate";
+import type { InstanceUpdatePatch, } from "./instance-update";
 import {
   applyDrift as applyDriftDispatch,
   decrementDurability as decrementDurabilityDispatch,
@@ -32,6 +33,7 @@ import {
   giveToNpc as giveToNpcDispatch,
   placeInLocation as placeInLocationDispatch,
   transfer as transferDispatch,
+  updateInstance as updateInstanceDispatch,
 } from "./instances";
 import type {
   DurabilityOverride,
@@ -57,7 +59,13 @@ export {
 } from "./generate";
 export type { GeneratedItem, GeneratedItemMeta, GenerateItemsInput, } from "./generate";
 export { createSeededRng, } from "./generation-rules";
-export { DuplicateItemDefinitionError, ItemWorldMismatchError, UniqueItemAlreadyExistsError, } from "./types";
+export { type InstanceUpdatePatch, updateInstance, } from "./instance-update";
+export {
+  DuplicateItemDefinitionError,
+  InvalidInstanceUpdateError,
+  ItemWorldMismatchError,
+  UniqueItemAlreadyExistsError,
+} from "./types";
 
 export type {
   DurabilityOverride,
@@ -282,5 +290,25 @@ export class ItemsService {
    */
   async destroy(worldItemId: string, worldId: string, quantity?: number, trx?: Transaction<DB>,): Promise<boolean> {
     return destroyDispatch(this.state, worldItemId, worldId, quantity, trx,);
+  }
+
+  /**
+   * Update an existing instance in place (quantity, visibility, durability).
+   * Requires worldId to prevent cross-world IDOR.
+   * @param worldItemId
+   * @param worldId
+   * @param patch
+   * @param trx
+   * @throws {InvalidInstanceUpdateError} when the patch is empty or violates a stack/durability invariant
+   * @throws {ItemWorldMismatchError} when the instance is not in worldId
+   * @returns the updated instance row
+   */
+  async updateInstance(
+    worldItemId: string,
+    worldId: string,
+    patch: InstanceUpdatePatch,
+    trx?: Kysely<DB> | Transaction<DB>,
+  ) {
+    return updateInstanceDispatch(this.state, worldItemId, worldId, patch, trx,);
   }
 }

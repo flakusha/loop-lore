@@ -16,7 +16,7 @@ import { seedChatSetupTemplates, } from "../../chat/service";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
-import { insertUsers, } from "../../test-utils/insert-helpers";
+import { insertItems, insertUsers, insertWorldItems, insertWorlds, } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
 import { worldsRoutes, } from "../worlds";
 import { storyItemDefinitionsRoutes, } from "./definitions";
@@ -429,5 +429,189 @@ describe("story-items route coverage", () => {
     expect(res.status,).toBe(400,);
     const body: { error: string } = await res.json();
     expect(body.error,).toMatch(/effects must be an array/,);
+  });
+
+  describe("PATCH /worlds/:worldId/item-instances/:instanceId", () => {
+    /** Seed an item definition and a durable instance directly. */
+    async function seedInstance(
+      name: string,
+      opts?: { maxStack?: number; quantity?: number; durable?: { max: number; current: number; active: number } },
+    ): Promise<{ itemId: string; instanceId: string }> {
+      const itemId = uid();
+      await insertItems(db, worldId, name, "weapon", {
+        id: itemId,
+        ...(opts?.maxStack === undefined ? {} : { max_stack: opts.maxStack, }),
+      } as never,);
+
+      const instanceId = uid();
+      await insertWorldItems(db, worldId, itemId, {
+        id: instanceId,
+        quantity: opts?.quantity ?? 1,
+        ...(opts?.durable
+          ? {
+            max_durability: opts.durable.max,
+            current_durability: opts.durable.current,
+            is_active: opts.durable.active,
+          }
+          : {}),
+      } as never,);
+
+      return { itemId, instanceId, quantity: opts?.quantity ?? 1, };
+    }
+
+    test("updates quantity, visibility, and durability, returning the updated row", async () => {
+      const { instanceId, } = await seedInstance("Patch Sword", {
+        maxStack: 10,
+        quantity: 2,
+        durable: { max: 100, current: 50, active: 1, },
+      },);
+
+      const quantityRes = await req(
+        "PATCH",
+        `/api/worlds/${worldId}/item-instances/${instanceId}`,
+        owner,
+        "user",
+        { quantity: 7, },
+      );
+
+      expect(quantityRes.status,).toBe(200,);
+      const quantityBody: { id: string; quantity: number } = await quantityRes.json();
+      expect(quantityBody.id,).toBe(instanceId,);
+      expect(quantityBody.quantity,).toBe(7,);
+
+      const visibilityRes = await req(
+        "PATCH",
+        `/api/worlds/${worldId}/item-instances/${instanceId}`,
+        owner,
+        "user",
+        { visibility: "hidden", },
+      );
+
+      expect(visibilityRes.status,).toBe(200,);
+      const visibilityBody: { visibility: string } = await visibilityRes.json();
+      expect(visibilityBody.visibility,).toBe("hidden",);
+
+      const durabilityRes = await req(
+        "PATCH",
+        `/api/worlds/${worldId}/item-instances/${instanceId}`,
+        owner,
+        "user",
+        { currentDurability: 0, },
+      );
+
+      expect(durabilityRes.status,).toBe(200,);
+
+      const row = await db.selectFrom("world_items",).selectAll().where("id", "=", instanceId,)
+        .executeTakeFirstOrThrow();
+
+      expect(row.current_durability,).toBe(0,);
+      expect(row.is_active,).toBe(0,);
+    });
+
+    test("400s an empty body without changing the row", async () => {
+      const { instanceId, quantity, } = await seedInstance("Empty Patch", { quantity: 4, },);
+
+      const res = await req("PATCH", `/api/worlds/${worldId}/item-instances/${instanceId}`, owner, "user", {},);
+      expect(res.status,).toBe(400,);
+
+      const row = await db.selectFrom("world_items",).select("quantity",).where("id", "=", instanceId,)
+        .executeTakeFirst();
+
+      expect(row?.quantity,).toBe(quantity,);
+    });
+
+    test("400s invalid quantity and max_stack overflow", async () => {
+      const { instanceId, } = await seedInstance("Stacked Vial", { maxStack: 3, quantity: 1, },);
+      const base = `/api/worlds/${worldId}/item-instances/${instanceId}`;
+
+      expect((await req("PATCH", base, owner, "user", { quantity: 0, },)).status,).toBe(400,);
+      expect((await req("PATCH", base, owner, "user", { quantity: -2, },)).status,).toBe(400,);
+      expect((await req("PATCH", base, owner, "user", { quantity: 4, },)).status,).toBe(400,);
+
+      const row = await db.selectFrom("world_items",).select("quantity",).where("id", "=", instanceId,)
+        .executeTakeFirst();
+
+      expect(row?.quantity,).toBe(1,);
+    });
+
+    test("400s durability changes on non-durable instances and above max", async () => {
+      const { instanceId: nonDurable, } = await seedInstance("Loose Coin", { quantity: 1, },);
+      expect(
+        (await req("PATCH", `/api/worlds/${worldId}/item-instances/${nonDurable}`, owner, "user", {
+          currentDurability: 5,
+        },))
+          .status,
+      ).toBe(400,);
+
+      const { instanceId: durable, } = await seedInstance("Cracked Shield", {
+        durable: { max: 30, current: 30, active: 1, },
+      },);
+
+      expect(
+        (await req("PATCH", `/api/worlds/${worldId}/item-instances/${durable}`, owner, "user", {
+          currentDurability: 31,
+        },))
+          .status,
+      ).toBe(400,);
+    });
+
+    test("404s unknown ids and foreign-world ids", async () => {
+      const { instanceId, } = await seedInstance("Local Anchor", { quantity: 1, },);
+
+      expect(
+        (await req("PATCH", `/api/worlds/${worldId}/item-instances/${uid()}`, owner, "user", { quantity: 1, },)).status,
+      )
+        .toBe(404,);
+
+      const foreignUserId = uid();
+      await insertUsers(db, `user-${foreignUserId}`, "Patch Foreign", { id: foreignUserId, } as never,);
+      const foreignWorldId = uid();
+      await insertWorlds(db, foreignUserId, "Patch Foreign World", { id: foreignWorldId, } as never,);
+      const foreignItemId = uid();
+      await insertItems(db, foreignWorldId, "Foreign Coin", "weapon", { id: foreignItemId, } as never,);
+      const foreignInstanceId = uid();
+      await insertWorldItems(db, foreignWorldId, foreignItemId, { id: foreignInstanceId, quantity: 1, } as never,);
+
+      expect(
+        (await req("PATCH", `/api/worlds/${worldId}/item-instances/${foreignInstanceId}`, owner, "user", {
+          quantity: 2,
+        },))
+          .status,
+      ).toBe(404,);
+    });
+
+    test("404s a non-owner stranger like the sibling instance routes", async () => {
+      const { instanceId, quantity, } = await seedInstance("Guarded Relic", { quantity: 2, },);
+
+      const res = await req(
+        "PATCH",
+        `/api/worlds/${worldId}/item-instances/${instanceId}`,
+        stranger,
+        "user",
+        { quantity: 9, },
+      );
+
+      expect(res.status,).toBe(404,);
+
+      const row = await db.selectFrom("world_items",).select("quantity",).where("id", "=", instanceId,)
+        .executeTakeFirst();
+
+      expect(row?.quantity,).toBe(quantity,);
+    });
+
+    test("422s a malformed body and rejects identity-field patches", async () => {
+      const { instanceId, itemId, quantity, } = await seedInstance("Strict Vial", { maxStack: 5, quantity: 1, },);
+      const base = `/api/worlds/${worldId}/item-instances/${instanceId}`;
+
+      expect((await req("PATCH", base, owner, "user", { quantity: "three", },)).status,).toBe(422,);
+
+      const identityRes = await req("PATCH", base, owner, "user", { itemId, locationId: uid(), },);
+      expect([400, 422,],).toContain(identityRes.status,);
+
+      const row = await db.selectFrom("world_items",).select("quantity",).where("id", "=", instanceId,)
+        .executeTakeFirst();
+
+      expect(row?.quantity,).toBe(quantity,);
+    });
   });
 });

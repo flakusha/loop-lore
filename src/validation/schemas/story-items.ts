@@ -16,6 +16,13 @@ export const StoryItemInstanceBody = t.Object({
   quantity: t.Optional(t.Number({ minimum: 1, },),),
 },);
 
+/** PATCH /worlds/:worldId/item-instances/:instanceId — identity/ownership changes go through transfer. */
+export const StoryItemInstanceUpdateBody = t.Object({
+  quantity: t.Optional(t.Integer({},),),
+  visibility: t.Optional(t.Union([t.Literal("visible",), t.Literal("hidden",),],),),
+  currentDurability: t.Optional(t.Integer({},),),
+},);
+
 export const StoryItemResponse = t.Object({
   id: t.String({ format: "uuid", },),
   world_id: t.String(),

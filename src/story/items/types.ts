@@ -74,6 +74,14 @@ export class ItemWorldMismatchError extends Error {
 }
 
 /** Raised when a definition with the same (worldId, name, category) exists. */
+/** Raised when an instance update patch is empty or violates an instance invariant. */
+export class InvalidInstanceUpdateError extends Error {
+  constructor(message: string,) {
+    super(message,);
+    this.name = "InvalidInstanceUpdateError";
+  }
+}
+
 export class DuplicateItemDefinitionError extends Error {
   constructor(public readonly existingItemId: string,) {
     super(`Item definition already exists in this world: ${existingItemId}`,);

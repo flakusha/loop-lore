@@ -4,12 +4,15 @@
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
+import { type InstanceUpdatePatch, updateInstance, } from "../../story/items/instance-update";
+import { InvalidInstanceUpdateError, ItemWorldMismatchError, } from "../../story/items/types";
 import { uid, } from "../../utils";
 import {
   ErrorResponse,
   Id,
   ListResponse,
   StoryItemInstanceBody,
+  StoryItemInstanceUpdateBody,
   StoryItemResponse,
 } from "../../validation/schemas";
 import { HttpStatus, jsonCreated, jsonError, jsonResponse, } from "../http-utils";
@@ -161,6 +164,52 @@ export function storyItemInstanceRoutes({ database, }: { database: Kysely<DB> },
       detail: {
         summary: "Transfer item instance",
         description: "Transfer an item instance between locations or actors.",
+        tags: ["Story Items",],
+      },
+    },)
+    .patch(`${prefix}/worlds/:worldId/item-instances/:instanceId`, async (ctx,) => {
+      const { userId, } = requestAuth(ctx,);
+      const { userRole, } = requestAuth(ctx,);
+      const { worldId, instanceId, } = ctx.params;
+
+      if (!(await checkWorldOwnership(database, worldId, userId, userRole,))) {
+        return jsonError({ message: "Item instance not found", status: HttpStatus.NotFound, },);
+      }
+
+      try {
+        const updated = await updateInstance(
+          { db: database, },
+          instanceId,
+          worldId,
+          ctx.body as InstanceUpdatePatch,
+        );
+
+        return jsonResponse(updated,);
+      } catch (error) {
+        if (error instanceof ItemWorldMismatchError) {
+          return jsonError({ message: "Item instance not found", status: HttpStatus.NotFound, },);
+        }
+
+        if (error instanceof InvalidInstanceUpdateError) {
+          return jsonError({ message: error.message, status: HttpStatus.BadRequest, },);
+        }
+
+        throw error;
+      }
+    }, {
+      params: t.Object({ worldId: Id, instanceId: Id, },),
+      body: StoryItemInstanceUpdateBody,
+      response: {
+        200: StoryItemResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
+      detail: {
+        summary: "Update item instance",
+        description:
+          "Update an item instance's quantity, visibility, or durability. Identity and ownership changes go through transfer.",
         tags: ["Story Items",],
       },
     },)

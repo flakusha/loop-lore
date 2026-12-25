@@ -22,6 +22,7 @@ import {
 import { uid, } from "../../utils";
 import { ItemsService, } from "./index";
 import { isItemInstanceStateConsistent, placeInLocation, } from "./placement";
+import { InvalidInstanceUpdateError, ItemWorldMismatchError, } from "./types";
 
 let db: Kysely<DB>;
 let worldId: string;
@@ -292,6 +293,123 @@ describe("ItemsService.transfer", () => {
       .executeTakeFirst();
 
     expect(destRow?.quantity,).toBe(observed.quantity + 10 + 2,);
+  });
+});
+
+describe("updateInstance", () => {
+  const svc = () => new ItemsService(db,);
+
+  test("updates quantity within max_stack and returns the row", async () => {
+    const wId = uid();
+    const item = uid();
+    await insertItems(db, worldId, "Arrows", "weapon", { id: item, max_stack: 10, } as never,);
+    await insertWorldItems(db, worldId, item, { id: wId, location_id: locationA, quantity: 2, } as never,);
+
+    const updated = await svc().updateInstance(wId, worldId, { quantity: 7, },);
+    expect(updated.quantity,).toBe(7,);
+
+    const row = await db.selectFrom("world_items",).select("quantity",).where("id", "=", wId,).executeTakeFirst();
+    expect(row?.quantity,).toBe(7,);
+  });
+
+  test("rejects quantity above max_stack, zero, negative, and non-integer", async () => {
+    const wId = uid();
+    const item = uid();
+    await insertItems(db, worldId, "Throwing Knives", "weapon", { id: item, max_stack: 3, } as never,);
+    await insertWorldItems(db, worldId, item, { id: wId, location_id: locationA, quantity: 1, } as never,);
+
+    expect(() => svc().updateInstance(wId, worldId, { quantity: 4, },)).toThrow(InvalidInstanceUpdateError,);
+    expect(() => svc().updateInstance(wId, worldId, { quantity: 0, },)).toThrow(InvalidInstanceUpdateError,);
+    expect(() => svc().updateInstance(wId, worldId, { quantity: -1, },)).toThrow(InvalidInstanceUpdateError,);
+    expect(() => svc().updateInstance(wId, worldId, { quantity: 1.5, },)).toThrow(InvalidInstanceUpdateError,);
+  });
+
+  test("updates visibility", async () => {
+    const wId = uid();
+    const item = uid();
+    await insertItems(db, worldId, "Cloaked Blade", "weapon", { id: item, } as never,);
+    await insertWorldItems(
+      db,
+      worldId,
+      item,
+      { id: wId, location_id: locationA, visibility: ItemVisibility.Visible, } as never,
+    );
+
+    const updated = await svc().updateInstance(wId, worldId, { visibility: ItemVisibility.Hidden, },);
+    expect(updated.visibility,).toBe(ItemVisibility.Hidden,);
+  });
+
+  test("rejects an empty patch", async () => {
+    const wId = uid();
+    const item = uid();
+    await insertItems(db, worldId, "Dust", "consumable", { id: item, } as never,);
+    await insertWorldItems(db, worldId, item, { id: wId, location_id: locationA, quantity: 1, } as never,);
+
+    expect(() => svc().updateInstance(wId, worldId, {},)).toThrow(InvalidInstanceUpdateError,);
+  });
+
+  test("throws ItemWorldMismatchError for unknown and foreign-world instances", async () => {
+    const foreignUserId = uid();
+    await insertUsers(db, `user-${foreignUserId}`, "Other Owner", { id: foreignUserId, } as never,);
+    const foreignWorld = uid();
+    await insertWorlds(db, foreignUserId, "Other World", { id: foreignWorld, } as never,);
+    const item = uid();
+    await insertItems(db, foreignWorld, "Foreign Relic", "weapon", { id: item, } as never,);
+    const foreignInstance = uid();
+    await insertWorldItems(db, foreignWorld, item, { id: foreignInstance, quantity: 1, } as never,);
+
+    expect(() => svc().updateInstance(uid(), worldId, { quantity: 1, },)).toThrow(ItemWorldMismatchError,);
+    expect(() => svc().updateInstance(foreignInstance, worldId, { quantity: 1, },)).toThrow(ItemWorldMismatchError,);
+  });
+
+  test("updates durable instance durability and mirrors is_active", async () => {
+    const wId = uid();
+    const item = uid();
+    await insertItems(db, worldId, "Battle Axe", "weapon", { id: item, } as never,);
+    await insertWorldItems(
+      db,
+      worldId,
+      item,
+      { id: wId, location_id: locationA, max_durability: 100, current_durability: 50, is_active: 1, } as never,
+    );
+
+    const updated = await svc().updateInstance(wId, worldId, { currentDurability: 10, },);
+    expect(updated.current_durability,).toBe(10,);
+    expect(updated.is_active,).toBe(1,);
+
+    const broken = await svc().updateInstance(wId, worldId, { currentDurability: 0, },);
+    expect(broken.current_durability,).toBe(0,);
+    expect(broken.is_active,).toBe(0,);
+  });
+
+  test("rejects durability above max and on non-durable instances", async () => {
+    const durable = uid();
+    const durableItem = uid();
+    await insertItems(db, worldId, "Warhammer", "weapon", { id: durableItem, } as never,);
+    await insertWorldItems(
+      db,
+      worldId,
+      durableItem,
+      { id: durable, location_id: locationA, max_durability: 40, current_durability: 40, is_active: 1, } as never,
+    );
+
+    expect(() => svc().updateInstance(durable, worldId, { currentDurability: 41, },)).toThrow(
+      InvalidInstanceUpdateError,
+    );
+
+    const stackable = uid();
+    const stackableItem = uid();
+    await insertItems(db, worldId, "Bread", "consumable", { id: stackableItem, } as never,);
+    await insertWorldItems(
+      db,
+      worldId,
+      stackableItem,
+      { id: stackable, location_id: locationA, quantity: 2, max_durability: null, current_durability: null, } as never,
+    );
+
+    expect(() => svc().updateInstance(stackable, worldId, { currentDurability: 5, },)).toThrow(
+      InvalidInstanceUpdateError,
+    );
   });
 });
 

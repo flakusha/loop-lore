@@ -13,6 +13,7 @@ import { uid, } from "../../utils";
 import type { ItemState, TransferResult, } from "./types";
 
 export { applyDrift, decrementDurability, getUniqueItem, } from "./instance-state";
+export { type InstanceUpdatePatch, updateInstance, } from "./instance-update";
 export { getAtLocation, giveToNpc, placeInLocation, } from "./placement";
 
 export { getNpcInventory, getNpcInventoryBatch, } from "./npc-inventory";
