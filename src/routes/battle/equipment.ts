@@ -13,7 +13,7 @@ import {
   toEquipmentItem,
 } from "../../battle";
 import { jsonParseOr, } from "../../utils";
-import { SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { log, } from "./log";
 import { lootWritebackRoutes, } from "./loot-writeback";
@@ -39,7 +39,7 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: SuccessResponse, 500: ErrorResponse, },
         detail: {
           summary: "Calculate equipment modifiers",
           description: "Calculate stat modifiers from equipped items.",
@@ -103,7 +103,12 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
         }
       },
       {
-        response: { 200: SuccessResponse, 400: SuccessResponse, },
+        response: {
+          200: SuccessResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          500: ErrorResponse,
+        },
         detail: {
           summary: "Calculate modifiers from world item IDs",
           description: "Resolve world item definitions and compute equipment stat modifiers.",
@@ -128,7 +133,7 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: SuccessResponse, 500: ErrorResponse, },
         detail: {
           summary: "Check if item can be equipped",
           description: "Check level and stat requirements for equipment.",
@@ -148,7 +153,7 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: SuccessResponse, 500: ErrorResponse, },
         detail: {
           summary: "Apply durability damage",
           description: "Reduce item durability from combat usage.",
@@ -173,7 +178,7 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: SuccessResponse, 500: ErrorResponse, },
         detail: {
           summary: "Repair item durability",
           description: "Restore item durability at a gold cost.",

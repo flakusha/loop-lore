@@ -30,6 +30,7 @@ import { requireOwnedWardrobeItem, } from "./wardrobe-item-auth";
 /** 4xx contract shared by the batch and single outfit-generation routes. */
 const OutfitGenerateResponses = {
   201: t.Object({ jobId: t.String(), },),
+  400: ErrorResponse,
   401: ErrorResponse,
   404: ErrorResponse,
   422: ErrorResponse,

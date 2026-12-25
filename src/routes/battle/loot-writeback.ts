@@ -10,7 +10,7 @@ import { Elysia, } from "elysia";
 import { generateLoot, type LootTableEntry, } from "../../battle";
 import { ItemsService, } from "../../story/items";
 import { safeJsonStringify, } from "../../utils";
-import { SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { resolveActorAccess, } from "../actor-access";
 import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { HttpStatus, } from "../http-utils/status";
@@ -178,11 +178,12 @@ export function lootWritebackRoutes(opts: HandlerOpts, prefix = "/api",) {
       {
         response: {
           200: SuccessResponse,
-          400: SuccessResponse,
-          401: SuccessResponse,
-          403: SuccessResponse,
-          404: SuccessResponse,
-          409: SuccessResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          409: ErrorResponse,
+          500: ErrorResponse,
         },
         detail: {
           summary: "Generate loot from table",
