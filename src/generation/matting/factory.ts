@@ -73,6 +73,8 @@ function resolveComfyClient(config: Config,): ComfyUIClient | null {
  * Resolve the honkbox endpoint: the configured provider instance first, then
  * the environment variables. The base URL is normalised to the `/v1`-inclusive
  * form the capabilities probe and the image-ops route both expect.
+ * ponytail: config-only resolver; stored providers need DB threading, which
+ * resolveMattingProvider* does not receive. Align to shared resolver then.
  * @param config - server config
  * @returns the endpoint, or undefined when honkbox is not configured
  */
