@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-461 of 1208 operations have no `summary`/`description` in the spec; those rows render as `—`.
+461 of 1210 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -1155,8 +1155,10 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | DELETE | /api/v1/worlds/{worldId}/items/{itemId} | Delete item definition |
 | GET | /api/v1/worlds/{worldId}/items/{itemId} | Get item definition |
 | PUT | /api/v1/worlds/{worldId}/items/{itemId} | Update item definition |
+| POST | /api/v1/worlds/{worldId}/items/{itemId}/approve | Approve a pending item definition (world owner) |
 | GET | /api/v1/worlds/{worldId}/items/{itemId}/instances | List instances of item |
 | POST | /api/v1/worlds/{worldId}/items/generate | Generate item definitions |
+| GET | /api/v1/worlds/{worldId}/items/pending | List pending item definitions (world owner) |
 | DELETE | /api/v1/worlds/{worldId}/license | Delete world license |
 | GET | /api/v1/worlds/{worldId}/license | Read world license |
 | PUT | /api/v1/worlds/{worldId}/license | Replace world license |
