@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
-import { chatVoiceNoteMethods, } from "./chat-voice-notes";
+import { blobToWav, chatVoiceNoteMethods, } from "./chat-voice-notes";
 import type { ChatState, } from "./types";
 
 // Restore the pre-file globalThis.apiFetch after each test so the mock below
@@ -270,5 +270,47 @@ describe("toggleDictation", () => {
     FakeSpeechRecognition.latest!.emitError("not-allowed",);
 
     expect(toasts.join(" ",),).toContain("voiceMicDenied",);
+  });
+});
+
+describe("blobToWav", () => {
+  test("throws when AudioContext is unavailable", async () => {
+    const g = globalThis as { AudioContext?: unknown };
+    const saved = g.AudioContext;
+    delete g.AudioContext;
+    try {
+      await expect(blobToWav(new Blob([new Uint8Array([1, 2, 3,],),], { type: "audio/webm", },),),).rejects.toThrow(
+        "AudioContext unavailable",
+      );
+    } finally {
+      g.AudioContext = saved;
+    }
+  });
+
+  test("encodes decoded samples as a mono WAV blob", async () => {
+    const g = globalThis as { AudioContext?: unknown };
+    const saved = g.AudioContext;
+    class FakeAudioContext {
+      async decodeAudioData() {
+        return {
+          length: 2,
+          numberOfChannels: 1,
+          sampleRate: 8000,
+          getChannelData: () => new Float32Array([0.5, -0.5,],),
+        };
+      }
+      async close() {}
+    }
+    g.AudioContext = FakeAudioContext;
+    try {
+      const wav = await blobToWav(new Blob([new Uint8Array([9,],),], { type: "audio/webm", },),);
+      expect(wav.type,).toBe("audio/wav",);
+      const header = new TextDecoder().decode(await wav.slice(0, 12,).arrayBuffer(),);
+      expect(header.startsWith("RIFF",),).toBe(true,);
+      expect(header.endsWith("WAVE",),).toBe(true,);
+      expect(wav.size,).toBe(48,);
+    } finally {
+      g.AudioContext = saved;
+    }
   });
 });

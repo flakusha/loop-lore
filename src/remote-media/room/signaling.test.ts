@@ -9,7 +9,11 @@ import { parseRemoteMediaConfig, type RemoteMediaConfig, } from "../config";
 import {
   createRoomGateway,
   isMeshRoomEnabled,
+  isRoomIceRequest,
+  isRoomUpgradeRequest,
   parseClientSignalMessage,
+  ROOM_ICE_PATH,
+  ROOM_WS_PATH,
   type RoomSocketData,
 } from "./signaling";
 
@@ -97,6 +101,18 @@ describe("mesh gate", () => {
     expect(bag.data,).toBeNull();
     expect(await gw.handleRoomUpgrade(wsReq(), server, new Headers(),),).toBeUndefined();
     expect(bag.data,).toEqual({ roomId: "chat-1", peerId: "peer-1", userId: "u1", },);
+  });
+});
+
+describe("room path predicates", () => {
+  test("match only the room WS and ICE paths", () => {
+    expect(ROOM_WS_PATH,).toBe("/api/v1/remote-media/room",);
+    expect(ROOM_ICE_PATH,).toBe("/api/v1/remote-media/ice",);
+    expect(isRoomUpgradeRequest(new Request(`http://localhost${ROOM_WS_PATH}?roomId=c1`,),),).toBe(true,);
+    expect(isRoomUpgradeRequest(new Request("http://localhost/api/v1/chats",),),).toBe(false,);
+    expect(isRoomIceRequest(new Request(`http://localhost${ROOM_ICE_PATH}`,),),).toBe(true,);
+    expect(isRoomIceRequest(new Request(`http://localhost${ROOM_ICE_PATH}`, { method: "POST", },),),).toBe(false,);
+    expect(isRoomIceRequest(new Request("http://localhost/api/v1/remote-media/room",),),).toBe(false,);
   });
 });
 

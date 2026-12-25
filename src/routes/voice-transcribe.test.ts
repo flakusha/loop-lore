@@ -168,4 +168,58 @@ describe("voiceTranscribeRoutes", () => {
     expect(text,).not.toContain("sk-secret",);
     expect(text,).toContain("Transcription failed",);
   });
+
+  test("clamps out-of-range STT failure status to 502", async () => {
+    const stub: VoiceTranscribeFn = async () => ({ ok: false, error: "down", status: 999, });
+    const app = makeApp(db, config, ownerId, stub,);
+    const res = await app.handle(uploadRequest("chat-1", "audio/wav", 10,),);
+    expect(res.status,).toBe(502,);
+  });
+
+  test("accepts audio/x-wav", async () => {
+    const stub: VoiceTranscribeFn = async () => ({ ok: true, text: "xwav", mimeType: "application/json", });
+    const app = makeApp(db, config, ownerId, stub,);
+    const res = await app.handle(uploadRequest("chat-1", "audio/x-wav", 10,),);
+    expect(res.status,).toBe(200,);
+    expect(((await res.json()) as { transcript: string }).transcript,).toBe("xwav",);
+  });
+
+  test("rejects a non-multipart request with 400", async () => {
+    const stub: VoiceTranscribeFn = async () => ({ ok: true, text: "x", mimeType: "application/json", });
+    const app = makeApp(db, config, ownerId, stub,);
+    const res = await app.handle(
+      new Request(`${BASE}/api/chats/chat-1/voice-notes/transcribe`, { method: "POST", body: "raw", },),
+    );
+
+    expect(res.status,).toBe(400,);
+  });
+
+  test("rejects an empty file with 400", async () => {
+    const stub: VoiceTranscribeFn = async () => ({ ok: true, text: "x", mimeType: "application/json", });
+    const app = makeApp(db, config, ownerId, stub,);
+    const res = await app.handle(uploadRequest("chat-1", "audio/wav", 0,),);
+    expect(res.status,).toBe(400,);
+  });
+
+  test("rejects a missing file field with 400", async () => {
+    const stub: VoiceTranscribeFn = async () => ({ ok: true, text: "x", mimeType: "application/json", });
+    const app = makeApp(db, config, ownerId, stub,);
+    const form = new FormData();
+    form.append("other", "x",);
+    const res = await app.handle(
+      new Request(`${BASE}/api/chats/chat-1/voice-notes/transcribe`, { method: "POST", body: form, },),
+    );
+
+    expect(res.status,).toBe(400,);
+  });
+
+  test("defaults to the registry provider (503 when unregistered)", async () => {
+    const app = new Elysia({ name: "test-voice-transcribe-default", },).derive(() => ({
+      userId: ownerId,
+      userRole: "user",
+    })).use(voiceTranscribeRoutes({ database: db, config, }, "/api",),) as unknown as Elysia;
+
+    const res = await app.handle(uploadRequest("chat-1", "audio/wav", 10,),);
+    expect(res.status,).toBe(503,);
+  });
 });

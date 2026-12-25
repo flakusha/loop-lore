@@ -501,6 +501,7 @@ describeOrSkip("connectGenerationSSE", () => {
     expect(container.innerHTML,).toContain("<img",);
     expect(container.innerHTML,).toContain("/api/v1/assets/a1/raw",);
   });
+
   test("done reloads on the current chat", async () => {
     stubGlobals({ innerHTML: "", }, (html,) => html,);
     const host = genHost();
