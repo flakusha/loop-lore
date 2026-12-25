@@ -483,3 +483,90 @@ describe("battle equipmentRoutes /loot auth", () => {
     expect(after.length,).toBe(before.length,);
   });
 });
+
+describe("battle equipmentRoutes pure calculation routes auth", () => {
+  let db: Kysely<DB>;
+
+  beforeAll(async () => {
+    createLogger({ level: "error", },);
+    ({ db, } = await createTestDb());
+  },);
+
+  afterAll(async () => {
+    await db.destroy();
+  },);
+
+  /**
+   * @param actingUserId
+   */
+  function authedApp(actingUserId: string,): Elysia {
+    const base = new Elysia({ name: `test-equip-pure-${actingUserId}`, },);
+    if (actingUserId !== "anon") {
+      base.derive({ as: "scoped", }, (_ctx,) => ({
+        userId: actingUserId,
+        userRole: "user",
+      }),);
+    }
+
+    return base.use(equipmentRoutes({ database: db, config: {} as never, },),) as any;
+  }
+
+  const item = {
+    id: "item-1",
+    name: "Sword",
+    modifiers: [],
+    durability: 50,
+    maxDurability: 100,
+    equipped: false,
+    requiredLevel: 1,
+    description: "",
+  };
+
+  test("anonymous POST to each pure route returns 401", async () => {
+    const app = authedApp("anon",);
+    const cases: [string, string,][] = [
+      ["/calculate", JSON.stringify({ items: [item,], },),],
+      ["/can-equip", JSON.stringify({ item, characterLevel: 1, characterStats: {}, },),],
+      ["/durability", JSON.stringify({ item, damage: 5, },),],
+      ["/repair", JSON.stringify({ item, repairAmount: 5, goldCost: 1, },),],
+    ];
+
+    for (const [route, body,] of cases) {
+      const res = await app.handle(
+        new Request(`http://localhost/api/battle/equipment${route}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body,
+        },),
+      );
+
+      expect(res.status,).toBe(401,);
+    }
+  });
+
+  test("malformed body returns 422 instead of 500", async () => {
+    const app = authedApp("user-1",);
+    const res = await app.handle(
+      new Request("http://localhost/api/battle/equipment/calculate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ nope: true, },),
+      },),
+    );
+
+    expect(res.status,).toBe(422,);
+  });
+
+  test("authenticated calculate returns modifiers", async () => {
+    const app = authedApp("user-1",);
+    const res = await app.handle(
+      new Request("http://localhost/api/battle/equipment/calculate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ items: [item,], },),
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+  });
+});
