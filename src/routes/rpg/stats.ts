@@ -20,6 +20,7 @@ import {
   type StatBlock,
   validateStatBlock,
 } from "../../rpg/stats.js";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils.js";
 import { log, } from "./log.js";
 import { type HandlerOpts, StatsBody, StatsGenerateBody, } from "./types.js";
@@ -47,6 +48,7 @@ export function statsRoutes(_opts: HandlerOpts, prefix = "/api",) {
         },
         {
           body: StatsBody,
+          response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
           detail: {
             summary: "Compute ability modifiers",
             description: "Calculate modifier for each ability score using floor((stat-10)/2).",
@@ -68,6 +70,7 @@ export function statsRoutes(_opts: HandlerOpts, prefix = "/api",) {
         },
         {
           body: StatsBody,
+          response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
           detail: {
             summary: "Validate a stat block",
             description: "Check all six ability scores are within [1, 30].",
@@ -125,6 +128,13 @@ export function statsRoutes(_opts: HandlerOpts, prefix = "/api",) {
         },
         {
           body: StatsGenerateBody,
+          response: {
+            200: SuccessResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            422: ErrorResponse,
+            500: ErrorResponse,
+          },
           detail: {
             summary: "Generate stat block",
             description: "Generate stats using point-buy, 4d6-drop-lowest, or standard array.",

@@ -17,6 +17,7 @@ import {
   readWorldConfig,
 } from "../../rpg/service/stat-allocation.js";
 import { statCost, } from "../../rpg/stats/types.js";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { requireActorAccess, } from "../actor-auth.js";
 import { internalError, jsonError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils.js";
 import { log, } from "./log.js";
@@ -78,6 +79,7 @@ export function statAllocationRoutes(opts: HandlerOpts, prefix = "/api",) {
       },
       {
         query: t.Object({ worldId: t.Optional(t.String(),), },),
+        response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Get stat config",
           description: "World point-buy bounds + cost table for the allocation picker. 404 unknown world.",
@@ -105,6 +107,7 @@ export function statAllocationRoutes(opts: HandlerOpts, prefix = "/api",) {
         }
       },
       {
+        response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 500: ErrorResponse, },
         detail: {
           summary: "Get stat allocation",
           description: "Retrieve allocated stats + traits for an actor. Returns 404 if none exist.",
@@ -151,6 +154,14 @@ export function statAllocationRoutes(opts: HandlerOpts, prefix = "/api",) {
       },
       {
         body: StatAllocationBody,
+        response: {
+          200: SuccessResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+          500: ErrorResponse,
+        },
         detail: {
           summary: "Put stat allocation",
           description:
