@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { BUILTIN_PROFILES, type DetailLevel, type SdGenMode, } from "../../generation/prompt-templates";
+import { ErrorResponse, } from "../../validation/schemas";
 import {
   ErrorCode,
   HttpStatus,
@@ -103,6 +104,15 @@ export function updateRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
             return jsonResponse({ ok: true, profileId: id, },);
           },);
         },
+        {
+          response: {
+            200: t.Object({ ok: t.Boolean(), profileId: t.String(), },),
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+          },
+        },
       )
       // ── Update model defaults for a profile ───────────────
       .put(
@@ -142,6 +152,15 @@ export function updateRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
             log().info(`Model defaults updated: ${id}`,);
             return jsonResponse({ ok: true, profileId: id, },);
           },);
+        },
+        {
+          response: {
+            200: t.Object({ ok: t.Boolean(), profileId: t.String(), },),
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+          },
         },
       )
   );

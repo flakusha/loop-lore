@@ -8,6 +8,8 @@ import {
   BUILTIN_PROFILES,
   DEFAULT_PROFILE_REGISTRY,
 } from "../../generation/prompt-templates";
+import { ErrorResponse, } from "../../validation/schemas";
+import { AdminTemplateListResponse, } from "../../validation/schemas/responses-admin";
 import {
   HttpStatus,
   jsonError,
@@ -61,6 +63,13 @@ export function listRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
             status: HttpStatus.InternalServerError,
           },);
         }
+      }, {
+        response: {
+          200: AdminTemplateListResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          500: ErrorResponse,
+        },
       },)
       // ── Get full registry (all profiles with templates) ────
       .get(`${prefix}/admin/templates/registry`, async (ctx,) => {
@@ -83,7 +92,7 @@ export function listRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
             status: HttpStatus.InternalServerError,
           },);
         }
-      },)
+      }, { response: { 401: ErrorResponse, 403: ErrorResponse, 500: ErrorResponse, }, },)
       // ── Get one profile ───────────────────────────────────
       .get(`${prefix}/admin/templates/:id`, async (ctx,) => {
         const userId = requirePermissionUserId(requestAuth(ctx,), "admin.settings",);
@@ -102,6 +111,6 @@ export function listRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
           ...profile,
           isBuiltin: id in BUILTIN_PROFILES,
         },);
-      },)
+      }, { response: { 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, }, },)
   );
 }

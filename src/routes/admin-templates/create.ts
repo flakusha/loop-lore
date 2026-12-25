@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { BUILTIN_PROFILES, type ImageModelProfile, } from "../../generation/prompt-templates";
+import { ErrorResponse, } from "../../validation/schemas";
 import {
   HttpStatus,
   jsonError,
@@ -94,6 +95,15 @@ export function createRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
             log().info(`Custom profile created: ${body.id}`,);
             return jsonResponse({ ok: true, profileId: body.id, },);
           },);
+        },
+        {
+          response: {
+            200: t.Object({ ok: t.Boolean(), profileId: t.String(), },),
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            422: ErrorResponse,
+          },
         },
       )
   );
