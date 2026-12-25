@@ -17,6 +17,7 @@ import { createSqliteIntegrityChecker, } from "../../integrity/sqlite-check";
 import { clearSafeMode, getIntegrityState, recordVerdict, } from "../../integrity/state";
 import { can, } from "../../users/permissions";
 import { toDate, } from "../../utils/date";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { forbiddenResponse, HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
@@ -46,6 +47,7 @@ export function integrityRoutes(
         safeModeReason: state.safeModeReason,
       },);
     }, {
+      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, },
       detail: { summary: "Integrity status", tags: ["Admin", "Integrity",], },
     },)
     .post(`${prefix}/admin/integrity/recover`, (ctx,) => {
@@ -75,6 +77,14 @@ export function integrityRoutes(
       return jsonResponse({ verdict: result.verdict, safeMode: false, },);
     }, {
       body: t.Object({ acknowledged: t.Literal(true,), },),
+      response: {
+        200: SuccessResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        409: ErrorResponse,
+        422: ErrorResponse,
+        503: ErrorResponse,
+      },
       detail: { summary: "Acknowledge integrity recovery", tags: ["Admin", "Integrity",], },
     },);
 }

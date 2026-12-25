@@ -9,16 +9,28 @@
  * no model/integration is configured or the model saw no face. The detector
  * is injectable so route tests never touch a provider or the network.
  */
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import { getAsset, } from "../assets/service";
 import type { AssetRecord, } from "../assets/service";
 import type { Config, } from "../config/schema";
 import type { DB, } from "../db/schema";
 import { detectFaceAnchor, type FaceAnchorResult, } from "../generation/face-anchor";
+import { ErrorResponse, } from "../validation/schemas";
 import { jsonResponse, notFoundResponse, requireUserId, } from "./http-utils";
 import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
 import { HttpStatus, } from "./http-utils/status";
+
+const FaceAnchorSuggestionResponse = t.Object({
+  x: t.Number(),
+  y: t.Number(),
+  source: t.String(),
+},);
+
+const FaceAnchorUnavailableResponse = t.Object({
+  unavailable: t.Literal(true,),
+  error: t.String(),
+},);
 
 /** Injectable detector seam (defaults to the vision-model implementation). */
 export type FaceAnchorDetector = (opts: {
@@ -57,5 +69,13 @@ export function assetFaceAnchorRoutes(
         case "unavailable":
           return jsonResponse({ unavailable: true, error: result.reason, }, HttpStatus.ServiceUnavailable,);
       }
+    }, {
+      response: {
+        200: FaceAnchorSuggestionResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: FaceAnchorUnavailableResponse,
+        503: FaceAnchorUnavailableResponse,
+      },
     },);
 }

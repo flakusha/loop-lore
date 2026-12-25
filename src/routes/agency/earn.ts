@@ -18,6 +18,7 @@ import {
   earnStoryPoints,
   InvalidAmountError,
 } from "../../services/agency/story-points";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import {
   forbiddenResponse,
   internalErrorResponse,
@@ -84,6 +85,14 @@ export function agencyEarnRoute(
           reason: t.Optional(t.String(),),
           world_id: t.Optional(t.Union([t.String(), t.Null(),],),),
         },),
+        response: {
+          200: SuccessResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          422: ErrorResponse,
+          500: ErrorResponse,
+        },
         detail: {
           summary: "Credit story points to an actor",
           description: "Earn story points — awards story points for narrative beats and rewards.",
