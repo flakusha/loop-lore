@@ -78,7 +78,7 @@ export function npcMovementRoutes(opts: HandlerOpts, prefix = "/api",) {
       }
     }, {
       body: storeBody,
-      response: { 422: ErrorResponse, },
+      response: { 200: t.Any(), 422: ErrorResponse, },
       detail: {
         summary: "Store movement events in message metadata",
         description: "Attach NPC movement events to an existing message.",
@@ -106,7 +106,7 @@ export function npcMovementRoutes(opts: HandlerOpts, prefix = "/api",) {
       }
     }, {
       query: querySchema,
-      response: { 422: ErrorResponse, },
+      response: { 200: t.Any(), 422: ErrorResponse, },
       detail: {
         summary: "Get movement events for a chat",
         description: "Retrieve NPC movement events, optionally filtered by actor or time.",

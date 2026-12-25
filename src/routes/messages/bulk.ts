@@ -196,7 +196,7 @@ export function bulkRoutes(opts: HandlerOpts, prefix = "/api",) {
       {
         params: t.Object({ id: t.String(), },),
         body: BulkExportBody,
-        response: { 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
+        response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
       },
     );
 }

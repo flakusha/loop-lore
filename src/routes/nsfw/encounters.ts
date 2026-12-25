@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { EncounterService, } from "../../rpg/encounters/service";
 import { LocationNsfwService, } from "../../rpg/location-nsfw/service";
 import { ErrorResponse, NsfwEncounterCreateBody, } from "../../validation/schemas";
@@ -99,7 +99,7 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
             return internalError(log(), "Failed to create encounter", error,);
           }
         },
-        { body: NsfwEncounterCreateBody, response: { 422: ErrorResponse, }, },
+        { body: NsfwEncounterCreateBody, response: { 200: t.Any(), 422: ErrorResponse, }, },
       )
       .get(
         `${prefix}/nsfw/encounters/:id`,

@@ -24,7 +24,7 @@
  * window between two beats re-anchors silently — this is an operator tail,
  * not a durable feed, and dropping nothing is the exec-log file's job.
  */
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { listRuns, } from "../../harness/query";
 import { type HarnessRunRecord, toSummary, } from "../../harness/types";
 import { getHarnessRuntime, } from "../../integrations/harness/runtime";
@@ -171,7 +171,7 @@ export function harnessStreamRoutes(prefix = "/api/v1", opts: HarnessStreamOptio
         const decider = deciderOf(ctx,);
         return openHarnessStream(opts, decider.isAdmin ? null : decider.userId,);
       }, {
-        response: { 401: ErrorResponse, 503: ErrorResponse, ...denied, },
+        response: { 200: t.Any(), 401: ErrorResponse, 503: ErrorResponse, ...denied, },
         detail: {
           summary: "Stream harness exec-log and job status via SSE",
           description:

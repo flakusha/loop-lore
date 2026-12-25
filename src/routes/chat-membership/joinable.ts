@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { chatsWithoutModerationBlock, } from "../../chat/service/moderation-visibility";
 import { ChatVisibility, } from "../../db/enums";
 import { WorldVisibility, } from "../../db/enums-story";
@@ -121,7 +121,7 @@ export function joinableRoutes(opts: HandlerOpts, prefix = "/api",) {
             pageSize: limit,
           },);
         },
-        { query: JoinableQuery, response: { 422: ErrorResponse, }, },
+        { query: JoinableQuery, response: { 200: t.Any(), 422: ErrorResponse, }, },
       )
       // ── Discover nearby actors with joinable chats ──────────
       .get(
@@ -247,7 +247,7 @@ export function joinableRoutes(opts: HandlerOpts, prefix = "/api",) {
             pageSize: limit,
           },);
         },
-        { query: NearbyQuery, response: { 422: ErrorResponse, }, },
+        { query: NearbyQuery, response: { 200: t.Any(), 422: ErrorResponse, }, },
       )
   );
 }

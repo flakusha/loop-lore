@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { IntimacyService, } from "../../rpg/intimacy/service";
 import { ErrorResponse, NsfwIntimacyActionBody, } from "../../validation/schemas";
 import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
@@ -120,7 +120,7 @@ export function intimacyRoutes(opts: HandlerOpts, prefix = "/api",) {
             return internalError(log(), "Failed to apply intimacy action", error,);
           }
         },
-        { body: NsfwIntimacyActionBody, response: { 422: ErrorResponse, }, },
+        { body: NsfwIntimacyActionBody, response: { 200: t.Any(), 422: ErrorResponse, }, },
       )
   );
 }

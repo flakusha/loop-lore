@@ -293,7 +293,7 @@ export function integrationsSurface(
           parse: "none",
           params: t.Object({ adapter: t.String({ minLength: 1, },), },),
           headers: t.Object({ "x-loop-lore-signature": t.Optional(t.String(),), },),
-          response: { 422: ErrorResponse, },
+          response: { 202: t.Any(), 422: ErrorResponse, },
         },
       ),
   );

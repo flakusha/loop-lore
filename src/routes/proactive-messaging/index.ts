@@ -11,7 +11,7 @@
  *
  * See .plan/tickets/TASK-proactive-messaging.md.
  */
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { ProactiveMessagingService, } from "../../chat/proactive";
 import type { ProactiveConfigInput, } from "../../chat/proactive/types";
 import { checkChatAccess, } from "../../chat/service";
@@ -48,7 +48,7 @@ export function proactiveMessagingRoutes(opts: ProactiveRouteOpts, prefix = "/ap
       }
     }, {
       query: chatActorQuery,
-      response: { 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
+      response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
       detail: {
         summary: "Get proactive messaging config",
         description: "Get proactive messaging configuration for a chat+actor pair.",
@@ -74,7 +74,7 @@ export function proactiveMessagingRoutes(opts: ProactiveRouteOpts, prefix = "/ap
       }
     }, {
       query: chatQuery,
-      response: { 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
+      response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
       detail: {
         summary: "List proactive messaging configs",
         description: "List all proactive messaging configurations for a chat.",
@@ -97,7 +97,7 @@ export function proactiveMessagingRoutes(opts: ProactiveRouteOpts, prefix = "/ap
     }, {
       query: chatActorQuery,
       body: configBody,
-      response: { 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
+      response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
       detail: {
         summary: "Create or update proactive messaging config",
         description: "Set proactive messaging configuration for a chat+actor pair.",
@@ -118,7 +118,7 @@ export function proactiveMessagingRoutes(opts: ProactiveRouteOpts, prefix = "/ap
       }
     }, {
       query: chatActorQuery,
-      response: { 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
+      response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
       detail: {
         summary: "Check if proactive message should be sent",
         description: "Evaluate timing, quiet hours, and backoff to determine if a proactive message is due.",
@@ -139,7 +139,7 @@ export function proactiveMessagingRoutes(opts: ProactiveRouteOpts, prefix = "/ap
       }
     }, {
       query: chatActorQuery,
-      response: { 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
+      response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
       detail: {
         summary: "Record proactive message sent",
         description: "Mark that a proactive message was sent (resets backoff counter).",
@@ -160,7 +160,7 @@ export function proactiveMessagingRoutes(opts: ProactiveRouteOpts, prefix = "/ap
       }
     }, {
       query: chatActorQuery,
-      response: { 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
+      response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
       detail: {
         summary: "Reset proactive messaging backoff",
         description: "Reset anti-spam backoff counter (call when user responds).",
@@ -171,6 +171,7 @@ export function proactiveMessagingRoutes(opts: ProactiveRouteOpts, prefix = "/ap
     .post(`${R}/send`, async (ctx,) => sendProactiveHandler(opts, ctx,), {
       query: chatActorQuery,
       response: {
+        200: t.Any(),
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
@@ -198,7 +199,7 @@ export function proactiveMessagingRoutes(opts: ProactiveRouteOpts, prefix = "/ap
       }
     }, {
       query: chatActorQuery,
-      response: { 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
+      response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
       detail: {
         summary: "Increment proactive messaging backoff",
         description: "Increment the anti-spam backoff counter (call when the user has not responded).",
@@ -219,7 +220,7 @@ export function proactiveMessagingRoutes(opts: ProactiveRouteOpts, prefix = "/ap
       }
     }, {
       query: chatActorQuery,
-      response: { 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
+      response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, 500: ErrorResponse, },
       detail: {
         summary: "Delete proactive messaging config",
         description: "Remove proactive messaging configuration for a chat+actor pair.",

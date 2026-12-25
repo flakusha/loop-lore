@@ -45,6 +45,7 @@ export function agencyBalanceRoute(
           world_id: t.Optional(t.String(),),
         },),
         response: {
+          200: t.Any(),
           422: ErrorResponse,
         },
         detail: {

@@ -11,7 +11,7 @@
  * their body with variable substitution. Import/export live in transfer.ts.
  */
 import { Type, } from "@sinclair/typebox";
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import { PromptAssembler, } from "../../assistant/prompt-assembler";
 import { checkChatAccess, } from "../../chat/service";
@@ -123,7 +123,7 @@ export function templateApplyRoutes(
     }, {
       params: ApplyParams,
       body: TemplateApplyBody,
-      response: { 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
+      response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
       detail: { summary: "Render a prompt template", tags: ["Templates",], },
     },);
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { SeductionService, } from "../../rpg/seduction/service";
 import type { ReputationTier, } from "../../schemas";
 import { ErrorResponse, NsfwSeductionAttemptBody, } from "../../validation/schemas";
@@ -126,7 +126,7 @@ export function seductionRoutes(opts: HandlerOpts, prefix = "/api",) {
             return internalError(log(), "Failed to attempt seduction", error,);
           }
         },
-        { body: NsfwSeductionAttemptBody, response: { 422: ErrorResponse, }, },
+        { body: NsfwSeductionAttemptBody, response: { 200: t.Any(), 422: ErrorResponse, }, },
       )
       .get(
         `${prefix}/nsfw/arousal/:actorId`,
