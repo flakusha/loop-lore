@@ -84,7 +84,13 @@ export function bestiaryRoutes({ database, }: HandlerOpts, prefix = "/api",): El
       }
     }, {
       params: worldParams,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "List monster templates",
         description: "List a world's bestiary entries plus the global ones.",
@@ -114,7 +120,14 @@ export function bestiaryRoutes({ database, }: HandlerOpts, prefix = "/api",): El
     }, {
       params: worldParams,
       body: templateBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Register a monster template",
         description: "Add a bestiary entry scoped to a world.",
@@ -140,7 +153,13 @@ export function bestiaryRoutes({ database, }: HandlerOpts, prefix = "/api",): El
       }
     }, {
       params: t.Object({ worldId: t.String(), locationId: t.String(), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "List monsters at a location",
         description: "List the spawns standing at a location with their templates resolved.",
@@ -195,7 +214,14 @@ export function bestiaryRoutes({ database, }: HandlerOpts, prefix = "/api",): El
     }, {
       params: worldParams,
       body: spawnBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Spawn a monster",
         description: "Place a template at a location with a territorial radius; optionally roll its loot from a seed.",
@@ -215,7 +241,13 @@ export function bestiaryRoutes({ database, }: HandlerOpts, prefix = "/api",): El
       }
     }, {
       params: worldParams,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Despawn expired monsters",
         description: "Remove every spawn whose despawn time has passed.",

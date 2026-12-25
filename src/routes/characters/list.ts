@@ -117,6 +117,7 @@ export function listRoutes(opts: HandlerOpts, prefix = "/api",) {
         response: {
           200: t.Object({ data: t.Array(t.Any(),), total: t.Number(), page: t.Number(), pageSize: t.Number(), },),
           401: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "List actors",

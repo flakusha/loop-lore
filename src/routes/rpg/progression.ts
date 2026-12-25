@@ -35,7 +35,13 @@ import type { HandlerOpts, } from "./types";
 const ABILITY_VALUES = ["str", "dex", "con", "int", "wis", "cha",] as const;
 
 /** Shared response envelope for the mutating progression endpoints. */
-const WRITE_RESPONSE = { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, };
+const WRITE_RESPONSE = {
+  200: SuccessResponse,
+  400: ErrorResponse,
+  401: ErrorResponse,
+  403: ErrorResponse,
+  422: ErrorResponse,
+};
 
 /**
  * Shared Elysia schema for the mutating progression endpoints.
@@ -130,7 +136,7 @@ export function progressionRoutes({ database, }: HandlerOpts, prefix = "/api",):
             recentXp: ledger,
           },);
         },), {
-        response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
         detail: {
           summary: "Get progression state",
           description: "Level, XP, abilities and pending ASI for an actor.",

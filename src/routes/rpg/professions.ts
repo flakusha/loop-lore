@@ -92,7 +92,13 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
       }
     }, {
       body: createProfessionBody,
-      response: { 201: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        201: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Assign profession",
         description: "Assign a crafting/gathering discipline to an actor.",
@@ -118,7 +124,7 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
     }, {
       params: actorIdParams,
       query: professionsQuery,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "List actor professions",
         description: "List an actor's professions, optionally world-scoped (worldId='' matches the world-less scope).",
@@ -144,7 +150,7 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
       }
     }, {
       params: professionIdParams,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Get profession",
         description: "Get a single profession with its specializations.",
@@ -180,7 +186,13 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
     }, {
       params: professionIdParams,
       body: professionXpBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Add profession XP",
         description: "Add XP to a profession, possibly leveling it up and changing its title.",
@@ -215,7 +227,13 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
     }, {
       params: professionIdParams,
       body: professionSpecializeBody,
-      response: { 201: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        201: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Specialize profession",
         description: "Unlock a specialization on a profession.",

@@ -65,6 +65,7 @@ export function cardRoutes(opts: HandlerOpts, prefix = "/api",) {
           200: t.Any(),
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Get character card",

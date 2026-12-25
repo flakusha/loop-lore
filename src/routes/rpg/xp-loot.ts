@@ -101,7 +101,13 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
           }
         },), {
         body: AwardBody,
-        response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, },
+        response: {
+          200: SuccessResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          422: ErrorResponse,
+        },
         detail: {
           summary: "Award XP",
           description: "Award XP through the LevelService pipeline (level-up, HP, growth, ASI staging).",
@@ -132,7 +138,13 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
           actorId: t.String(),
           limit: t.Optional(t.String(),),
         },),
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: {
+          200: SuccessResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          422: ErrorResponse,
+        },
         detail: {
           summary: "Get XP history",
           description: "Fetch XP ledger entries for an actor.",
@@ -151,7 +163,7 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
           }
         },), {
         body: LevelBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Compute level from XP",
           description: "Return the highest level achievable with the given total XP.",
@@ -171,7 +183,7 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
           }
         },), {
         body: NextBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "XP to next level",
           description: "Return XP needed to advance from the current level.",
@@ -197,7 +209,7 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
           }
         },), {
         body: GenerateBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Generate loot",
           description: "Generate loot from a set of loot-table entries.",
@@ -243,7 +255,13 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
           }
         },), {
         body: PersistBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+        response: {
+          200: SuccessResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+        },
         detail: {
           summary: "Persist loot",
           description: "Turn generated loot into world_items instances.",

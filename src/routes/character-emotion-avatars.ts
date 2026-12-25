@@ -99,6 +99,11 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
 
       const jobs = emotionAvatarService.listJobs(actorId,);
       return jsonResponse(jobs,);
+    }, {
+      response: {
+        401: ErrorResponse,
+        404: ErrorResponse,
+      },
     },)
     // ── Get specific job status ───────────────────────────────────
     .get(`${prefix}/actors/:actorId/emotion-avatars/jobs/:jobId`, async (ctx,) => {
@@ -106,6 +111,11 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
       if (owned instanceof Response) { return owned; }
 
       return jsonResponse(owned.job,);
+    }, {
+      response: {
+        401: ErrorResponse,
+        404: ErrorResponse,
+      },
     },)
     // ── Stream job progress over SSE ────────────────────────────
     .get(`${prefix}/actors/:actorId/emotion-avatars/jobs/:jobId/stream`, async (ctx,) => {
@@ -113,6 +123,11 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
       if (owned instanceof Response) { return owned; }
 
       return handleJobStream(owned.job,);
+    }, {
+      response: {
+        401: ErrorResponse,
+        404: ErrorResponse,
+      },
     },)
     // ── Cancel a running job ──────────────────────────────────────
     .post(`${prefix}/actors/:actorId/emotion-avatars/jobs/:jobId/cancel`, async (ctx,) => {
@@ -130,6 +145,11 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
       }
 
       return jsonResponse({ ok: true, cancelled: true, },);
+    }, {
+      response: {
+        401: ErrorResponse,
+        404: ErrorResponse,
+      },
     },)
     // ── Start batch generation ───────────────────────────────────
     .post(`${prefix}/actors/:actorId/emotion-avatars`, async (ctx,) => {
@@ -176,6 +196,12 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
         const message = error instanceof Error ? error.message : "Failed to start generation";
         return jsonError({ message, status: HttpStatus.BadRequest, },);
       }
+    }, {
+      response: {
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+      },
     },)
     // ── Start actor-level regeneration (base/outfitless slots) ────
     .post(`${prefix}/actors/:actorId/emotion-avatars/regenerate`, async (ctx,) => {
@@ -259,7 +285,12 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
 
         const modifier = emotionAvatarService.getEmotionPromptModifier(emotion as EmotionType,);
         return jsonResponse({ emotion, modifier, },);
-      },),)
+      },), {
+      response: {
+        400: ErrorResponse,
+        401: ErrorResponse,
+      },
+    },)
     // ── List available emotion types ───────────────────────────
     .get(`${prefix}/emotions/types`, (ctx,) =>
       withUserAuth(ctx, async (_userId,) => {
@@ -269,10 +300,19 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
         }),);
 
         return jsonResponse(emotions,);
-      },),)
+      },), {
+      response: {
+        401: ErrorResponse,
+      },
+    },)
     // ── Get built-in emotion catalog ────────────────────────────
     .get(
       `${prefix}/emotions/catalog`,
       (ctx,) => withUserAuth(ctx, async (_userId,) => jsonResponse(resolveEmotionCatalog(),),),
+      {
+        response: {
+          401: ErrorResponse,
+        },
+      },
     );
 }

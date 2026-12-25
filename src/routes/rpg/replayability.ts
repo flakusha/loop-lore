@@ -54,7 +54,13 @@ export function replayabilityRoutes({ database, }: HandlerOpts, prefix = "/api",
       }
     }, {
       body: newGamePlusBody,
-      response: { 201: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        201: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Start new game plus",
         description: "Begin a new game plus playthrough carrying over progression.",
@@ -73,7 +79,7 @@ export function replayabilityRoutes({ database, }: HandlerOpts, prefix = "/api",
       }
     }, {
       params: t.Object({ playerId: t.String(), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Get meta-progression",
         description: "Get a player's meta-progression across playthroughs.",

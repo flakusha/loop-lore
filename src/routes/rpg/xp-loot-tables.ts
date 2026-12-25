@@ -44,7 +44,7 @@ export function xpLootTablesRoutes({ database, }: HandlerOpts, prefix = "/api",)
         }
       }, {
         body: CreateTableBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Create loot table",
           description: "Create a loot table definition.",
@@ -88,7 +88,7 @@ export function xpLootTablesRoutes({ database, }: HandlerOpts, prefix = "/api",)
       }, {
         params: t.Object({ id: t.String(), },),
         body: AddEntryBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Add loot entry",
           description: "Add a weighted entry to a loot table.",
@@ -109,7 +109,7 @@ export function xpLootTablesRoutes({ database, }: HandlerOpts, prefix = "/api",)
       }, {
         params: t.Object({ id: t.String(), },),
         body: OptionalRollBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Roll loot table",
           description:

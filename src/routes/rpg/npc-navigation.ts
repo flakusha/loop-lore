@@ -67,7 +67,13 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
     }, {
       params: t.Object({ actorId: t.String(), },),
       query: stateQuery,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Get NPC movement state",
         description: "Get an NPC's current movement state in a world.",
@@ -126,6 +132,7 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Update NPC movement state",
@@ -171,7 +178,14 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
     }, {
       params: t.Object({ actorId: t.String(), },),
       body: patternBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Set NPC movement pattern",
         description: "Set the autonomous movement pattern for an NPC in a world.",
@@ -206,6 +220,7 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Move NPC to location",
@@ -228,7 +243,13 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
       }
     }, {
       params: t.Object({ worldId: t.String(), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Process NPC movement tick",
         description: "Advance all NPCs in a world based on their movement patterns.",

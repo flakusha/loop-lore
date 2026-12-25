@@ -16,6 +16,7 @@ import {
   insertWorlds,
 } from "../../test-utils/insert-helpers";
 import {
+  containsPattern,
   getLoreEntry,
   getLoreEntryRef,
   listLoreEntries,
@@ -88,5 +89,23 @@ describe("lore query service", () => {
     expect(row?.content,).toContain("gate hums",);
     expect(row?.name,).toBe("Ash Gate",);
     expect(await getLoreEntry(db, "world", "no-such-id",),).toBeNull();
+  });
+});
+
+describe("containsPattern", () => {
+  test("wraps the literal query in wildcards", () => {
+    expect(containsPattern("",),).toBe("%%",);
+    expect(containsPattern("gate",),).toBe("%gate%",);
+  });
+
+  test("escapes LIKE metacharacters so they match literally", () => {
+    expect(containsPattern("100% power_",),).toBe("%100\\% power\\_%",);
+    expect(containsPattern("a\\b",),).toBe("%a\\\\b%",);
+    expect(containsPattern("a%b_c\\d",),).toBe("%a\\%b\\_c\\\\d%",);
+    expect(containsPattern("\\%",),).toBe("%\\\\\\%%",);
+  });
+
+  test("preserves unicode and case as-is", () => {
+    expect(containsPattern("Café_東京%",),).toBe("%Café\\_東京\\%%",);
   });
 });

@@ -64,7 +64,7 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
     }, {
       params: t.Object({ worldId: t.String(), },),
       query: actorIdQuery,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "List world traits",
         description: "Get all traits for an actor within a world.",
@@ -90,7 +90,13 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
     }, {
       params: t.Object({ worldId: t.String(), },),
       body: worldTraitBody,
-      response: { 201: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        201: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Create world trait",
         description: "Create a trait for an actor within a world.",
@@ -117,6 +123,7 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Update world trait",
@@ -137,7 +144,13 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
       }
     }, {
       params: idParams,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Delete world trait",
         description: "Delete a world trait by id.",
@@ -163,7 +176,7 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
     }, {
       params: t.Object({ locationId: t.String(), },),
       query: actorIdQuery,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "List location traits",
         description: "Get all traits for an actor within a location.",
@@ -189,7 +202,13 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
     }, {
       params: t.Object({ locationId: t.String(), },),
       body: locationTraitBody,
-      response: { 201: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        201: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Create location trait",
         description: "Create a trait for an actor within a location.",
@@ -216,6 +235,7 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Update location trait",
@@ -236,7 +256,13 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
       }
     }, {
       params: idParams,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Delete location trait",
         description: "Delete a location trait by id.",
@@ -260,7 +286,7 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
       }
     }, {
       params: t.Object({ actorId: t.String(), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Get all traits for actor",
         description: "Get all world and location traits for an actor.",

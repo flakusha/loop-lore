@@ -44,6 +44,7 @@ import {
   parsePaginationParams,
   withUserAuth,
 } from "../../../../src/routes/http-utils";
+import { ErrorResponse, } from "../../../../src/validation/schemas";
 import { resolveEffectiveNaming, } from "./download-resolution";
 import { isEncryptedAsset, } from "./encryption";
 import { authOf, findMattedDerivative, } from "./matting-routes";
@@ -165,6 +166,8 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
         },);
 
         return jsonPaginated({ data: result.data, total: result.total, page, pageSize, },);
+      }, {
+        response: { 400: ErrorResponse, 404: ErrorResponse, },
       },)
       // Asset collection/detail/patch/link/share/tag/transform routes are mounted via assetRoutes() in src/routes/v1/content-surface.ts.
       // No POST /api/assets upload handler in this controller (uploads go through handleUpload/voice-notes flows).
@@ -183,6 +186,8 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
           ...resolved.asset,
           matted_asset_id: matted?.asset_id ?? null,
         },);
+      }, {
+        response: { 404: ErrorResponse, },
       },)
       // ── Similar assets ──────────────────────────────
       // Owner-scoped: the source asset owner bounds the search, and a
@@ -198,6 +203,7 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
         },), {
         params: t.Object({ id: t.String(), },),
         query: SimilarAssetsQuery,
+        response: { 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
         error({ code, },) {
           // Caller input, not a protocol error: query-schema violations answer
           // 400 here (the app-global handler defaults to 422).
@@ -240,7 +246,9 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
           }
 
           return jsonResponse({ id: ctx.params.id, ok: true, },);
-        },),)
+        },), {
+        response: { 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      },)
       .delete(`${prefix}/assets/:id`, (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const owned = await requireAssetOwner(database, ctx.params.id, userId,);
@@ -257,7 +265,9 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
           }
 
           return jsonNoContent();
-        },),)
+        },), {
+        response: { 401: ErrorResponse, 404: ErrorResponse, },
+      },)
       // -- Transform routes (face-anchor / framing metadata) ----
       .get(`${prefix}/assets/:id/transform`, async (ctx,) => {
         const searchParams = new URL(ctx.request.url,).searchParams;
@@ -284,6 +294,8 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
 
         if (!transform) { return notFoundResponse("No transform for this context",); }
         return jsonResponse(transform,);
+      }, {
+        response: { 400: ErrorResponse, 404: ErrorResponse, },
       },)
       .put(`${prefix}/assets/:id/transform`, (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
@@ -309,7 +321,9 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
           } catch (err) {
             return transformErrorResponse(err,);
           }
-        },),)
+        },), {
+        response: { 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, 500: ErrorResponse, },
+      },)
       // ── File serving routes ──────────────────────────
       .get(`${prefix}/assets/:id/raw`, async (ctx,) => {
         const searchParams = new URL(ctx.request.url,).searchParams;
@@ -324,6 +338,8 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
           chatId,
           ...signedUrlAuth(searchParams, "raw", config,),
         },);
+      }, {
+        response: { 400: t.String(), 403: ErrorResponse, 404: ErrorResponse, 500: t.String(), },
       },)
       .get(`${prefix}/assets/:id/download`, async (ctx,) => {
         const searchParams = new URL(ctx.request.url,).searchParams;
@@ -344,6 +360,8 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
           },),
           ...signedUrlAuth(searchParams, "download", config,),
         },);
+      }, {
+        response: { 400: t.String(), 403: ErrorResponse, 404: ErrorResponse, 500: t.String(), },
       },)
       .get(`${prefix}/assets/:id/thumb`, async (ctx,) => {
         const searchParams = new URL(ctx.request.url,).searchParams;
@@ -357,6 +375,8 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
           actorRole: userRole,
           ...signedUrlAuth(searchParams, "thumb", config,),
         },);
+      }, {
+        response: { 400: t.String(), 403: ErrorResponse, 404: ErrorResponse, },
       },)
       .get(`${prefix}/assets/:id/compressed`, async (ctx,) => {
         const searchParams = new URL(ctx.request.url,).searchParams;
@@ -370,6 +390,8 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
           actorRole: userRole,
           ...signedUrlAuth(searchParams, "compressed", config,),
         },);
+      }, {
+        response: { 400: t.String(), 403: ErrorResponse, 404: ErrorResponse, },
       },)
       // ── Signed URLs ──────────────────────────────────
       // Mint a time-limited HMAC URL for a serve action. Gates on the same
@@ -412,7 +434,9 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
             `${prefix}/assets/${ctx.params.id}/${actionParam}?expires=${signed.expiresAt}&sig=${signed.token}`;
 
           return jsonResponse({ url, token: signed.token, expiresAt: signed.expiresAt, action: actionParam, },);
-        },),)
+        },), {
+        response: { 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      },)
       // ── Links sub-routes ─────────────────────────────
       .get(`${prefix}/assets/:id/links`, (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
@@ -422,7 +446,9 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
 
           const links = await getAssetLinks(database, ctx.params.id,);
           return jsonResponse(links,);
-        },),)
+        },), {
+        response: { 401: ErrorResponse, 404: ErrorResponse, },
+      },)
       .post(`${prefix}/assets/:id/links`, (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const owned = await requireAssetOwner(database, ctx.params.id, userId,);
@@ -465,7 +491,9 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
           }
 
           return jsonCreated({ id: ctx.params.id, },);
-        },),)
+        },), {
+        response: { 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      },)
       .delete(`${prefix}/assets/:id/links/:linkId`, (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const owned = await requireAssetOwner(database, ctx.params.id, userId,);
@@ -496,7 +524,9 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
 
             throw err;
           }
-        },),)
+        },), {
+        response: { 401: ErrorResponse, 404: ErrorResponse, 409: ErrorResponse, },
+      },)
       .post(`${prefix}/assets/:id/share`, (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const body = ctx.body as { actor_id?: string };
@@ -526,7 +556,9 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
           }
 
           return jsonCreated(share,);
-        },),)
+        },), {
+        response: { 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      },)
       .delete(`${prefix}/assets/:id/share`, (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const owned = await requireAssetOwner(database, ctx.params.id, userId,);
@@ -540,7 +572,9 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
 
           await unshareAsset({ database, assetId: ctx.params.id, sharedWithId: actorId, },);
           return jsonNoContent();
-        },),)
+        },), {
+        response: { 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      },)
       .get(`${prefix}/assets/:id/shares`, (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           // getAssetShares keys on asset_id alone, so ownership is enforced here.
@@ -549,6 +583,8 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
 
           const shares = await getAssetShares(database, ctx.params.id,);
           return jsonResponse(shares,);
-        },),)
+        },), {
+        response: { 401: ErrorResponse, 404: ErrorResponse, },
+      },)
   );
 }

@@ -86,6 +86,7 @@ export function characterRigRoutes(opts: ConfigHandlerOpts, prefix = "/api",) {
           200: RigGetResponse,
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Get actor rig manifest",
@@ -121,6 +122,7 @@ export function characterRigRoutes(opts: ConfigHandlerOpts, prefix = "/api",) {
           400: ErrorResponse,
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
           500: ErrorResponse,
         },
         detail: {
@@ -145,6 +147,7 @@ export function characterRigRoutes(opts: ConfigHandlerOpts, prefix = "/api",) {
           204: t.Void(),
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Detach actor rig manifest",

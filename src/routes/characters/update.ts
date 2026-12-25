@@ -203,6 +203,7 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
         body: ActorUpdateBody,
         response: {
           200: SuccessResponse,
+          400: ErrorResponse,
           401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,

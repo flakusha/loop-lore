@@ -59,7 +59,7 @@ export function combatRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia {
         }
       }, {
         body: InitiativeBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Roll initiative",
           description: "Roll d20+DEX initiative for each combatant and sort by result.",
@@ -101,7 +101,7 @@ export function combatRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia {
         }
       }, {
         body: AttackBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Resolve an attack roll",
           description: "Roll to-hit and damage for an attack against a target.",
@@ -127,7 +127,7 @@ export function combatRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia {
         }
       }, {
         body: SaveBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Make a saving throw",
           description: "Roll d20 + ability mod + proficiency against a DC.",
@@ -147,7 +147,7 @@ export function combatRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia {
         }
       }, {
         body: DamageBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Apply damage",
           description: "Reduce a combatant's HP and report overkill/defeat.",
@@ -167,7 +167,7 @@ export function combatRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia {
         }
       }, {
         body: HealBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Heal a combatant",
           description: "Restore HP up to the combatant's maximum.",

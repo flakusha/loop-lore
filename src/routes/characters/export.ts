@@ -261,6 +261,7 @@ export function exportRoutes(opts: HandlerOpts, prefix = "/api",) {
         200: t.Any(),
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
     },);
 }

@@ -77,7 +77,14 @@ export function craftingExecutionRoutes(opts: HandlerOpts, prefix = "/api",): El
           }
         },), {
         body: CraftBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+        response: {
+          200: SuccessResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+        },
         detail: {
           summary: "Attempt a craft",
           description: "Consume materials and roll for craft outcome. Optionally uses a station.",

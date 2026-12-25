@@ -57,7 +57,7 @@ export function achievementsRoutes({ database, }: HandlerOpts, prefix = "/api",)
       }
     }, {
       query: listAchievementsQuery,
-      response: { 200: SuccessResponse, 401: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "List achievements",
         description: "List achievement definitions, optionally filtered by category or including secret ones.",
@@ -77,7 +77,7 @@ export function achievementsRoutes({ database, }: HandlerOpts, prefix = "/api",)
       }
     }, {
       body: achievementBody,
-      response: { 201: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, },
+      response: { 201: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Create achievement",
         description: "Create a new achievement definition.",
@@ -97,7 +97,7 @@ export function achievementsRoutes({ database, }: HandlerOpts, prefix = "/api",)
       }
     }, {
       params: t.Object({ id: t.String(), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Get achievement",
         description: "Get a single achievement definition by id.",
@@ -118,7 +118,13 @@ export function achievementsRoutes({ database, }: HandlerOpts, prefix = "/api",)
     }, {
       params: t.Object({ id: t.String(), },),
       body: updateAchievementBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Update achievement",
         description: "Update an achievement definition's properties.",
@@ -139,7 +145,7 @@ export function achievementsRoutes({ database, }: HandlerOpts, prefix = "/api",)
       }
     }, {
       params: t.Object({ id: t.String(), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Delete achievement",
         description: "Delete an achievement definition.",

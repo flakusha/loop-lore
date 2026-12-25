@@ -85,7 +85,13 @@ export function npcMemoryRoutes({ database, }: HandlerOpts, prefix = "/api",): E
     }, {
       params: t.Object({ worldId: t.String(), npcId: t.String(), },),
       query: t.Object({ limit: t.Optional(t.Integer({ minimum: 1, maximum: 200, },),), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Recall NPC memories",
         description: "List an NPC's still-fresh memories, most important first.",
@@ -125,7 +131,14 @@ export function npcMemoryRoutes({ database, }: HandlerOpts, prefix = "/api",): E
     }, {
       params: t.Object({ worldId: t.String(), npcId: t.String(), },),
       body: memoryBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Record an NPC memory",
         description: "Store a memory for an NPC and stamp its decay clock.",
@@ -159,7 +172,13 @@ export function npcMemoryRoutes({ database, }: HandlerOpts, prefix = "/api",): E
       }
     }, {
       params: t.Object({ worldId: t.String(), memoryId: t.String(), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Reinforce an NPC memory",
         description: "Reset a memory's decay clock and bump its importance by one.",
@@ -196,7 +215,14 @@ export function npcMemoryRoutes({ database, }: HandlerOpts, prefix = "/api",): E
     }, {
       params: worldParams,
       body: relationshipBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Update an NPC relationship",
         description: "Shift an NPC's standing and bond toward a target, re-deriving the relationship band.",
@@ -216,7 +242,13 @@ export function npcMemoryRoutes({ database, }: HandlerOpts, prefix = "/api",): E
       }
     }, {
       params: worldParams,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Run the NPC memory decay sweep",
         description: "Decay every NPC memory once and forget what has expired or faded to zero.",

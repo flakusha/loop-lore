@@ -68,6 +68,7 @@ export function diceRoutes(opts: HandlerOpts, prefix = "/api",) {
           response: {
             200: SuccessResponse,
             401: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Roll dice with crypto entropy",
@@ -97,7 +98,9 @@ export function diceRoutes(opts: HandlerOpts, prefix = "/api",) {
           body: DiceNotationBody,
           response: {
             200: SuccessResponse,
+            400: ErrorResponse,
             401: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Roll from dice notation",
@@ -134,6 +137,7 @@ export function diceRoutes(opts: HandlerOpts, prefix = "/api",) {
           response: {
             200: SuccessResponse,
             401: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Roll d20 with advantage/disadvantage",

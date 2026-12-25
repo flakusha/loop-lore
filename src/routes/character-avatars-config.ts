@@ -53,6 +53,7 @@ export function characterAvatarsConfigPlugin(
         200: t.Any(),
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Get avatar config",
@@ -79,6 +80,7 @@ export function characterAvatarsConfigPlugin(
         201: t.Object({ id: t.String(), },),
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Update avatar config",

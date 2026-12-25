@@ -70,7 +70,7 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
     }, {
       params: actorParams,
       query: actorSkillsQuery,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Get actor skills",
         description: "Get all skills for an actor, optionally scoped to a world.",
@@ -101,7 +101,7 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
     }, {
       params: categoryParams,
       query: actorSkillsQuery,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Get actor skills by category",
         description: "Get an actor's skills filtered by category.",
@@ -127,7 +127,7 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
     }, {
       params: actorParams,
       query: actorSkillsQuery,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Build actor skill tree",
         description: "Build the skill tree for an actor, optionally scoped to a world.",
@@ -152,7 +152,13 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
       }
     }, {
       body: checkPrerequisitesBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Check skill prerequisites",
         description: "Check whether an actor meets a set of skill prerequisites.",
@@ -198,7 +204,14 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
     }, {
       params: t.Object({ id: t.String(), },),
       body: xpBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Add skill XP",
         description: "Add XP to a skill, possibly triggering level-ups.",
@@ -227,7 +240,13 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
     }, {
       params: t.Object({ id: t.String(), },),
       body: specializeBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Specialize skill",
         description: "Specialize a skill to unlock enhanced effects.",

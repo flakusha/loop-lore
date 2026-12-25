@@ -42,7 +42,13 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
       }
     }, {
       body: playthroughBody,
-      response: { 201: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        201: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Start playthrough",
         description: "Begin a new playthrough for a player in a world.",
@@ -63,7 +69,13 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
       }
     }, {
       params: t.Object({ id: t.String(), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Get playthrough",
         description: "Get a single playthrough by id.",
@@ -84,7 +96,7 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
     }, {
       params: t.Object({ playerId: t.String(), },),
       query: playthroughsQuery,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "List player playthroughs",
         description: "Get all playthroughs for a player, optionally filtered by world.",
@@ -125,6 +137,7 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Complete playthrough",
@@ -147,7 +160,13 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
       }
     }, {
       params: t.Object({ id: t.String(), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Record playthrough choice",
         description: "Record a choice made during a playthrough.",
@@ -177,6 +196,7 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Record secret found",

@@ -113,7 +113,7 @@ export function skillsRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
       }
     }, {
       query: skillsQuery,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "List skills",
         description: "List skills, optionally scoped to an actor or world.",
@@ -138,7 +138,13 @@ export function skillsRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
       }
     }, {
       body: skillBody,
-      response: { 201: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        201: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Create skill",
         description: "Create a new skill for an actor.",
@@ -164,7 +170,7 @@ export function skillsRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
       }
     }, {
       params: t.Object({ id: t.String(), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Get skill",
         description: "Get a single skill by id.",
@@ -193,7 +199,13 @@ export function skillsRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
     }, {
       params: t.Object({ id: t.String(), },),
       body: updateSkillBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Update skill",
         description: "Update a skill's properties.",
@@ -220,7 +232,7 @@ export function skillsRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
       }
     }, {
       params: t.Object({ id: t.String(), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Delete skill",
         description: "Delete a skill.",

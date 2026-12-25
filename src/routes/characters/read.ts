@@ -115,7 +115,9 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
         response: {
           200: t.Any(),
           401: ErrorResponse,
+          403: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Get actor",
