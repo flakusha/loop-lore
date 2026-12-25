@@ -9,7 +9,7 @@
 import { Elysia, } from "elysia";
 import { generateLoot, type LootTableEntry, } from "../../battle";
 import { ItemsService, } from "../../story/items";
-import { safeJsonStringify, } from "../../utils";
+import { safeJsonStringify, uid, } from "../../utils";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { resolveActorAccess, } from "../actor-access";
 import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
@@ -71,18 +71,21 @@ export async function persistRolledLoot(
     rollId?: string;
   },
 ): Promise<Response> {
-  const { loot, worldId, actorId, locationId, rollId, } = params;
+  const { loot, worldId, actorId, locationId, } = params;
+  // One id per roll: a client-supplied rollId is honoured verbatim; an
+  // absent one is generated with the same uid() generator the mint leg uses
+  // for ids, so every entry of this roll shares one dedupe key even when
+  // the caller never passed an id.
+  const rollId = params.rollId ?? uid();
 
   try {
     // Claim + mint run in one transaction: a failed mint rolls the dedupe
     // claim back, so a retry with the same rollId can still mint instead of
     // being refused 409 forever.
     return await database.transaction().execute(async (trx,) => {
-      if (rollId) {
-        const fresh = await claimLootRoll(trx, { worldId, actorId, locationId, rollId, },);
-        if (!fresh) {
-          return jsonError({ message: "duplicate rollId: loot already minted", status: HttpStatus.Conflict, },);
-        }
+      const fresh = await claimLootRoll(trx, { worldId, actorId, locationId, rollId, },);
+      if (!fresh) {
+        return jsonError({ message: "duplicate rollId: loot already minted", status: HttpStatus.Conflict, },);
       }
 
       const items = new ItemsService(trx,);
@@ -95,7 +98,7 @@ export async function persistRolledLoot(
         worldItemIds.push(id,);
       }
 
-      return jsonResponse({ loot, worldItemIds, },);
+      return jsonResponse({ loot, worldItemIds, rollId, },);
     },);
   } catch (error) {
     return internalError(log(), "Failed to generate loot", error,);
@@ -188,7 +191,7 @@ export function lootWritebackRoutes(opts: HandlerOpts, prefix = "/api",) {
         detail: {
           summary: "Generate loot from table",
           description:
-            "Roll loot drops based on monster level and loot table; persists instances when worldId + destination given. Pass rollId to make repeat posts idempotent.",
+            "Roll loot drops based on monster level and loot table; persists instances when worldId + destination given. rollId is optional: pass it to make repeat posts idempotent; when omitted a fresh id is generated per roll (shared by all entries of the roll) and returned in the response.",
 
           tags: ["Battle",],
         },

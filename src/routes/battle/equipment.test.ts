@@ -395,6 +395,52 @@ describe("battle equipmentRoutes /loot auth", () => {
     await expect(claimLootRoll(db, { worldId: otherWorldId, rollId, },),).resolves.toBe(true,);
   });
 
+  test("an absent rollId is auto-generated, shared by the roll, and returned", async () => {
+    const app = authedApp(userId,);
+    const url = "http://localhost/api/battle/equipment/loot";
+    const first = await app.handle(
+      new Request(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: bodyFor({ actorId, },),
+      },),
+    );
+
+    expect(first.status,).toBe(200,);
+    const data = (await json(first,)) as { loot: unknown[]; worldItemIds: string[]; rollId: unknown };
+    expect(typeof data.rollId,).toBe("string",);
+    expect((data.rollId as string).length,).toBeGreaterThan(0,);
+    expect(data.worldItemIds.length,).toBeGreaterThanOrEqual(1,);
+
+    // Every entry of one roll shares the single generated id: replaying the
+    // returned id is refused as a duplicate instead of double-minting.
+    const before = await db.selectFrom("world_items",).select("id",).execute();
+    const repeat = await app.handle(
+      new Request(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: bodyFor({ actorId, }, data.rollId as string,),
+      },),
+    );
+
+    expect(repeat.status,).toBe(409,);
+    const after = await db.selectFrom("world_items",).select("id",).execute();
+    expect(after.length,).toBe(before.length,);
+
+    // A second id-less roll gets its own fresh id and mints again.
+    const second = await app.handle(
+      new Request(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: bodyFor({ actorId, },),
+      },),
+    );
+
+    expect(second.status,).toBe(200,);
+    const secondData = (await json(second,)) as { rollId: string };
+    expect(secondData.rollId,).not.toBe(data.rollId,);
+  });
+
   // both sides kept: dev rollId-validation test, then lane writeback-dedupe test.
   test("unbounded rollId is rejected before any mint", async () => {
     const app = authedApp(userId,);
