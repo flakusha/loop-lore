@@ -665,6 +665,7 @@ export interface ActorItems {
   updated_at: Generated<string>;
   durability: Generated<number>;
   max_durability: Generated<number>;
+  item_id: string | null;
 }
 
 // ── actor_keys ────────────────────────────────────────────

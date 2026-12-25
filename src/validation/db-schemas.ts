@@ -350,6 +350,7 @@ export const ItemCategorySchema = t.UnionEnum([
   "misc",
   "other",
 ],);
+export const ItemGenerationApprovalSchema = t.UnionEnum(["review_queue", "auto_approve",],);
 export const ItemRaritySchema = t.UnionEnum([
   "common",
   "uncommon",
@@ -1349,6 +1350,7 @@ export const WorldsSchema = t.Object({
   stat_max: t.Optional(t.Number(),),
   prompt_budget_ratio: t.Optional(t.Number(),),
   system_prompt: t.Optional(t.String(),),
+  item_generation_approval: t.Optional(ItemGenerationApprovalSchema,),
 },);
 
 // ── playthroughs ────────────────────────────────────────────
@@ -1522,6 +1524,7 @@ export const ActorItemsSchema = t.Object({
   updated_at: t.Optional(t.String(),),
   durability: t.Optional(t.Number(),),
   max_durability: t.Optional(t.Number(),),
+  item_id: t.Optional(t.String(),),
 },);
 
 // ── actor_keys ────────────────────────────────────────────

@@ -6,7 +6,9 @@
  *
  * Verifies the builtin item-creation wizard: inserts an items row world-scoped
  * with category/rarity/stackable validation and defaults; resolves world id
- * from explicit param or chat; rejects missing name and context.
+ * from explicit param or chat; rejects missing name and context; honours the
+ * per-world item-generation approval mode (073) and the preview→confirmed
+ * gate (DestructiveToolSpec.dryRun contract) required for every caller.
  */
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
@@ -24,13 +26,27 @@ describe("create_item tool", () => {
   beforeEach(async () => {
     const fresh = await createTestDb();
     db = fresh.db;
+    // The tool only writes in auto_approve worlds; review_queue is the
+    // 073 default and is covered by its own test below.
     await insertUsers(db, `owner-${userId}`, "Owner", { id: userId, } as never,);
-    await insertWorlds(db, userId, "world-a", { id: "world-a", } as never,);
-    await insertWorlds(db, userId, "chat-world", { id: "chat-world", } as never,);
-    await insertWorlds(db, userId, "default", { id: "default", } as never,);
+    await insertWorlds(db, userId, "world-a", { id: "world-a", item_generation_approval: "auto_approve", } as never,);
+    await insertWorlds(
+      db,
+      userId,
+      "chat-world",
+      { id: "chat-world", item_generation_approval: "auto_approve", } as never,
+    );
+
+    await insertWorlds(db, userId, "default", { id: "default", item_generation_approval: "auto_approve", } as never,);
     // A world owned by somebody else: the model must not be able to name it.
     await insertUsers(db, `rival-${userId}`, "Rival", { id: rivalUserId, } as never,);
-    await insertWorlds(db, rivalUserId, "rival-world", { id: "rival-world", } as never,);
+    await insertWorlds(
+      db,
+      rivalUserId,
+      "rival-world",
+      { id: "rival-world", item_generation_approval: "auto_approve", } as never,
+    );
+
     await insertActors(db, "Generator", { id: actorId, user_id: userId, } as never,);
   },);
 
@@ -41,7 +57,7 @@ describe("create_item tool", () => {
   test("creates an item in the chat's world with defaults", async () => {
     await insertChats(db, "World chat", userId, { id: "chat-1", world_id: "world-a", } as never,);
     const result = await itemCreationTool.handler(
-      { name: "Iron Sword", description: "A reliable blade.", },
+      { name: "Iron Sword", description: "A reliable blade.", confirmed: true, },
       { db, actorId, chatId: "chat-1", },
     );
 
@@ -64,7 +80,13 @@ describe("create_item tool", () => {
   test("honors explicit category/rarity/stackable", async () => {
     await insertChats(db, "World chat", userId, { id: "chat-1", world_id: "world-a", } as never,);
     const result = await itemCreationTool.handler(
-      { name: "Potion", category: "consumable", rarity: "rare", stackable: "stackable", },
+      {
+        name: "Potion",
+        category: "consumable",
+        rarity: "rare",
+        stackable: "stackable",
+        confirmed: true,
+      },
       { db, actorId, chatId: "chat-1", },
     );
 
@@ -89,6 +111,7 @@ describe("create_item tool", () => {
         category: "not-a-category",
         rarity: "not-a-rarity",
         stackable: "not-a-state",
+        confirmed: true,
       },
       { db, actorId, chatId: "chat-1", },
     );
@@ -109,7 +132,7 @@ describe("create_item tool", () => {
   test("resolves world from the generating chat", async () => {
     await insertChats(db, "World chat", userId, { id: "chat-1", world_id: "chat-world", } as never,);
     const result = await itemCreationTool.handler(
-      { name: "Scroll", },
+      { name: "Scroll", confirmed: true, },
       { db, actorId, chatId: "chat-1", },
     );
 
@@ -119,7 +142,7 @@ describe("create_item tool", () => {
   test("rejects missing name", async () => {
     await insertChats(db, "World chat", userId, { id: "chat-1", world_id: "world-a", } as never,);
     const result = await itemCreationTool.handler(
-      { description: "no name", },
+      { description: "no name", confirmed: true, },
       { db, actorId, chatId: "chat-1", },
     );
 
@@ -128,7 +151,7 @@ describe("create_item tool", () => {
   });
 
   test("fails without execution context", async () => {
-    const result = await itemCreationTool.handler({ name: "Scroll", }, undefined,);
+    const result = await itemCreationTool.handler({ name: "Scroll", confirmed: true, }, undefined,);
     expect(result.isError,).toBe(true,);
   });
 
@@ -144,7 +167,7 @@ describe("create_item tool", () => {
     const result = await itemCreationTool.handler(
       // `additionalProperties: false` is a hint to the model, not a filter:
       // the argument reaches the handler either way.
-      { name: "Trojan Blade", worldId: "rival-world", },
+      { name: "Trojan Blade", worldId: "rival-world", confirmed: true, },
       { db, actorId, chatId: "chat-1", },
     );
 
@@ -155,9 +178,59 @@ describe("create_item tool", () => {
   test("a chat bound to a world the actor cannot access is refused", async () => {
     await insertChats(db, "Rival chat", userId, { id: "chat-1", world_id: "rival-world", } as never,);
 
-    const result = await itemCreationTool.handler({ name: "Trojan Blade", }, { db, actorId, chatId: "chat-1", },);
+    const result = await itemCreationTool.handler(
+      { name: "Trojan Blade", confirmed: true, },
+      { db, actorId, chatId: "chat-1", },
+    );
 
     expect(result.isError,).toBe(true,);
+    expect(await db.selectFrom("items",).select("id",).execute(),).toHaveLength(0,);
+  });
+
+  // ── 073: per-world item-generation approval ────────────────
+  test("review_queue (the default) blocks the write with a typed error", async () => {
+    // review_queue is the 073 column default: a world inserted without an
+    // explicit mode must block creation.
+    await insertWorlds(db, userId, "reviewed-world", { id: "reviewed-world", } as never,);
+    await insertChats(db, "Reviewed chat", userId, { id: "chat-r", world_id: "reviewed-world", } as never,);
+
+    const result = await itemCreationTool.handler(
+      { name: "Reviewed Blade", confirmed: true, },
+      { db, actorId, chatId: "chat-r", },
+    );
+
+    expect(result.isError,).toBe(true,);
+    const payload = JSON.parse(result.content,) as { error: string };
+    expect(payload.error,).toBe("item_generation_requires_review",);
+    expect(await db.selectFrom("items",).select("id",).execute(),).toHaveLength(0,);
+  });
+
+  test("auto_approve without confirmation previews and writes nothing", async () => {
+    await insertChats(db, "World chat", userId, { id: "chat-1", world_id: "world-a", } as never,);
+
+    const result = await itemCreationTool.handler(
+      { name: "Previewed Blade", description: "draft", },
+      { db, actorId, chatId: "chat-1", },
+    );
+
+    expect(result.isError,).not.toBe(true,);
+    const payload = JSON.parse(result.content,) as { requiresConfirmation: boolean; draft: { name: string } };
+    expect(payload.requiresConfirmation,).toBe(true,);
+    expect(payload.draft.name,).toBe("Previewed Blade",);
+    expect(result.metadata,).toMatchObject({ requiresConfirmation: true, },);
+    expect(await db.selectFrom("items",).select("id",).execute(),).toHaveLength(0,);
+  });
+
+  test("explicit confirmed:false still previews", async () => {
+    await insertChats(db, "World chat", userId, { id: "chat-1", world_id: "world-a", } as never,);
+
+    const result = await itemCreationTool.handler(
+      { name: "Unconfirmed Blade", confirmed: false, },
+      { db, actorId, chatId: "chat-1", },
+    );
+
+    const payload = JSON.parse(result.content,) as { requiresConfirmation: boolean };
+    expect(payload.requiresConfirmation,).toBe(true,);
     expect(await db.selectFrom("items",).select("id",).execute(),).toHaveLength(0,);
   });
 });

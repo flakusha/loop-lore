@@ -62,6 +62,7 @@ import type {
   InteractionOutcome,
   InviteStatus,
   ItemCategory,
+  ItemGenerationApproval,
   ItemRarity,
   ItemVisibility,
   KarmaCategory,
@@ -1204,6 +1205,7 @@ export async function insertWorlds(
     stat_max?: number;
     prompt_budget_ratio?: number;
     system_prompt?: string | null;
+    item_generation_approval?: ItemGenerationApproval;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -1538,6 +1540,7 @@ export async function insertActorItems(
     updated_at?: string;
     durability?: number;
     max_durability?: number;
+    item_id?: string | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};

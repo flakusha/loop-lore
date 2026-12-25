@@ -2058,6 +2058,7 @@ export const SCHEMA = new SchemaManifest()
     updated_at: col("text", { notNull: true, hasDefault: true, },),
     durability: col("integer", { notNull: true, hasDefault: true, },),
     max_durability: col("integer", { notNull: true, hasDefault: true, },),
+    item_id: col("text",),
   },)
   .table("actor_keys", {
     id: col("text", { primaryKey: true, },),
@@ -3492,6 +3493,7 @@ export const SCHEMA = new SchemaManifest()
     stat_max: col("integer", { notNull: true, hasDefault: true, },),
     prompt_budget_ratio: col("real", { notNull: true, hasDefault: true, },),
     system_prompt: col("text",),
+    item_generation_approval: col("text", { notNull: true, hasDefault: true, },),
   },)
   // ── Generation & Prompts ──────────────────────────────────────────────
   .table("model_capabilities", {

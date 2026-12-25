@@ -122,6 +122,12 @@
     },
     {
       "type": "index",
+      "name": "idx_actor_items_item_id",
+      "tbl_name": "actor_items",
+      "sql": "CREATE INDEX idx_actor_items_item_id on actor_items (item_id)"
+    },
+    {
+      "type": "index",
       "name": "idx_actor_items_updated_at",
       "tbl_name": "actor_items",
       "sql": "CREATE INDEX idx_actor_items_updated_at on actor_items (updated_at)"
@@ -4708,7 +4714,7 @@
       "type": "table",
       "name": "actor_items",
       "tbl_name": "actor_items",
-      "sql": "CREATE TABLE actor_items (id text primary key, actor_id text not null references actors (id), name text not null, description text, item_type text not null, quantity integer default 1 not null, value integer default 0 not null, weight real, tags text default '[]', metadata text default '{}', equipped text default 'unequipped' not null, sort_order integer default 0 not null, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null, durability integer default 100 not null, max_durability integer default 100 not null, constraint ck_actor_items_type check (item_type IN ('weapon','armor','consumable','key_item','quest_item','material','tool','container','treasure','book','artifact','misc','other')))"
+      "sql": "CREATE TABLE actor_items (id text primary key, actor_id text not null references actors (id), name text not null, description text, item_type text not null, quantity integer default 1 not null, value integer default 0 not null, weight real, tags text default '[]', metadata text default '{}', equipped text default 'unequipped' not null, sort_order integer default 0 not null, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null, durability integer default 100 not null, max_durability integer default 100 not null, item_id text references items (id) on delete set null, constraint ck_actor_items_type check (item_type IN ('weapon','armor','consumable','key_item','quest_item','material','tool','container','treasure','book','artifact','misc','other')))"
     },
     {
       "type": "table",
@@ -6454,7 +6460,7 @@
       "type": "table",
       "name": "worlds",
       "tbl_name": "worlds",
-      "sql": "CREATE TABLE worlds (id text primary key, owner_id text not null references users (id), name text not null, description text, lore text, publication_status text default 'draft' not null, kind text default 'rpg' not null, visibility text default 'private' not null, scan_depth integer default 100 not null, token_budget integer default 2000 not null, difficulty_modifier real default 1 not null, difficulty_reroll text default 'none' not null, difficulty_state text default 'alive' not null, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null, nsfw_override text, rpg_enabled integer default 0 not null, content_version integer default 0 not null, record_hash text default '' not null, rpg_dice integer default 0 not null, rpg_checks integer default 0 not null, rpg_combat integer default 0 not null, rpg_xp integer default 0 not null, rpg_loot integer default 0 not null, rpg_quests integer default 0 not null, rules text default ('{}') not null, autonomy_config text default ('{}') not null, rpg_skills integer default 0 not null, requires_stats integer default 0 not null, stat_point_budget integer default 27 not null, stat_min integer default 8 not null, stat_max integer default 15 not null, prompt_budget_ratio real default 1 not null, system_prompt text)"
+      "sql": "CREATE TABLE worlds (id text primary key, owner_id text not null references users (id), name text not null, description text, lore text, publication_status text default 'draft' not null, kind text default 'rpg' not null, visibility text default 'private' not null, scan_depth integer default 100 not null, token_budget integer default 2000 not null, difficulty_modifier real default 1 not null, difficulty_reroll text default 'none' not null, difficulty_state text default 'alive' not null, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null, nsfw_override text, rpg_enabled integer default 0 not null, content_version integer default 0 not null, record_hash text default '' not null, rpg_dice integer default 0 not null, rpg_checks integer default 0 not null, rpg_combat integer default 0 not null, rpg_xp integer default 0 not null, rpg_loot integer default 0 not null, rpg_quests integer default 0 not null, rules text default ('{}') not null, autonomy_config text default ('{}') not null, rpg_skills integer default 0 not null, requires_stats integer default 0 not null, stat_point_budget integer default 27 not null, stat_min integer default 8 not null, stat_max integer default 15 not null, prompt_budget_ratio real default 1 not null, system_prompt text, item_generation_approval text default 'review_queue' not null)"
     },
     {
       "type": "table",
@@ -7415,11 +7421,29 @@
           "notnull": 1,
           "dflt_value": "100",
           "pk": 0
+        },
+        {
+          "cid": 16,
+          "name": "item_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
         }
       ],
       "foreignKeys": [
         {
           "id": 0,
+          "seq": 0,
+          "table": "items",
+          "from": "item_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "SET NULL",
+          "match": "NONE"
+        },
+        {
+          "id": 1,
           "seq": 0,
           "table": "actors",
           "from": "actor_id",
@@ -36539,6 +36563,14 @@
           "type": "TEXT",
           "notnull": 0,
           "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 34,
+          "name": "item_generation_approval",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "'review_queue'",
           "pk": 0
         }
       ],

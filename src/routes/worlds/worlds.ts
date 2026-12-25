@@ -7,6 +7,7 @@ import { PROMPT_RATIO_BOUNDS, } from "../../config/sections/prompt";
 import {
   DifficultyReroll,
   DifficultyState,
+  ItemGenerationApproval,
   PublicationStatus,
   WorldKind,
   WorldVisibility,
@@ -132,6 +133,8 @@ export async function handleCreateWorld(database: Kysely<DB>, body: Record<strin
       difficulty_modifier: 1,
       difficulty_reroll: DifficultyReroll.None,
       difficulty_state: DifficultyState.Normal,
+      item_generation_approval: (body.itemGenerationApproval as ItemGenerationApproval | undefined) ??
+        ItemGenerationApproval.ReviewQueue,
       ...rpgFlags,
     },)
     .execute();
@@ -210,6 +213,23 @@ export async function handleUpdateWorld(
 
   if (body.difficultyModifier != null) { updates.difficulty_modifier = body.difficultyModifier; }
   if (body.difficultyReroll != null) { updates.difficulty_reroll = body.difficultyReroll; }
+  // Per-world LLM item-generation approval mode (073). Enum-guarded here so
+  // an unknown value is a 422 rather than a silent write.
+  if (body.itemGenerationApproval != null) {
+    const approvalMode = body.itemGenerationApproval;
+    if (
+      approvalMode !== ItemGenerationApproval.ReviewQueue &&
+      approvalMode !== ItemGenerationApproval.AutoApprove
+    ) {
+      return jsonError({
+        message: "itemGenerationApproval must be one of: review_queue, auto_approve",
+        status: HttpStatus.UnprocessableEntity,
+      },);
+    }
+
+    updates.item_generation_approval = approvalMode;
+  }
+
   if (body.difficultyState != null) { updates.difficulty_state = body.difficultyState; }
   if (body.kind != null) { updates.kind = body.kind; }
   if (body.visibility != null) { updates.visibility = body.visibility; }

@@ -129,6 +129,7 @@ export const PART_2: Record<string, Record<string, string>> = {
   },
   "Worlds": {
     "difficulty_reroll": "DifficultyReroll",
+    "item_generation_approval": "ItemGenerationApproval",
     "difficulty_state": "DifficultyState",
     "kind": "WorldKind",
     "publication_status": "PublicationStatus",

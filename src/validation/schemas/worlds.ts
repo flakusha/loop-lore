@@ -13,6 +13,18 @@ import { Id, Name, WorldKindSchema, WorldVisibilitySchema, } from "./primitives"
 /** Opt-in flag: boolean or 0/1 (normalized to 0/1 by the handler). */
 const Flag = t.Union([t.Boolean(), t.Integer({ minimum: 0, maximum: 1, },),],);
 
+/** Create-side item-generation approval enum. */
+const ItemGenerationApprovalSchema = t.Union([
+  t.Literal("review_queue",),
+  t.Literal("auto_approve",),
+],);
+
+/** Default-free update-side item-generation approval enum. */
+const ItemGenerationApprovalUpdate = t.Union([
+  t.Literal("review_queue",),
+  t.Literal("auto_approve",),
+],);
+
 export const WorldCreateBody = t.Object({
   name: Name,
   description: t.Optional(t.String(),),
@@ -21,6 +33,7 @@ export const WorldCreateBody = t.Object({
   locationCount: t.Optional(t.Numeric({ minimum: 0, },),),
   kind: t.Optional(WorldKindSchema,),
   visibility: t.Optional(WorldVisibilitySchema,),
+  itemGenerationApproval: t.Optional(ItemGenerationApprovalSchema,),
   rpgEnabled: t.Optional(Flag,),
   rpgDice: t.Optional(Flag,),
   rpgChecks: t.Optional(Flag,),
@@ -42,6 +55,7 @@ export const WorldCreateBody = t.Object({
  */
 const WorldKindUpdate = t.Union([t.Literal("rpg",), t.Literal("chat",),],);
 
+
 /** Default-free `visibility` for UPDATE bodies — see {@link WorldKindUpdate}. */
 const WorldVisibilityUpdate = t.Union([
   t.Literal("public",),
@@ -56,6 +70,10 @@ export const WorldUpdateBody = t.Object({
   systemPrompt: t.Optional(t.Union([t.String(), t.Null(),],),),
   kind: t.Optional(WorldKindUpdate,),
   visibility: t.Optional(WorldVisibilityUpdate,),
+  // 073: per-world LLM item-generation approval mode. Default-free literal
+  // union (see WorldKindUpdate): a baked default would reset the column on
+  // every partial update that omits it.
+  itemGenerationApproval: t.Optional(ItemGenerationApprovalUpdate,),
   rpgEnabled: t.Optional(Flag,),
   rpgDice: t.Optional(Flag,),
   rpgChecks: t.Optional(Flag,),

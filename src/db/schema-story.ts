@@ -10,6 +10,7 @@ import type {
   DifficultyState,
   ExtractionKind,
   ItemCategory,
+  ItemGenerationApproval,
   ItemRarity,
   ItemVisibility,
   LocationKind,
@@ -129,6 +130,7 @@ export interface Worlds extends AuditColumns {
   stat_max: Generated<number>;
   prompt_budget_ratio: Generated<number>;
   system_prompt: string | null;
+  item_generation_approval: Generated<ItemGenerationApproval>;
 }
 
 // ── world_timescale ────────────────────────────────────────────
