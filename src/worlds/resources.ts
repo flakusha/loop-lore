@@ -27,7 +27,7 @@
  * (`./resource-node`). This module is the public surface.
  */
 import type { Kysely, } from "kysely";
-import { mulberry32, } from "../autonomy/rng";
+import { hashSeed, mulberry32, } from "../autonomy/rng";
 import { NodeInstanceState, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
@@ -128,7 +128,9 @@ export async function listResources(
  *
  * Deterministic: the same `rngSeed` and `now` produce the same verdict and the
  * same yield on every run, which is what makes a retry, a replayed tick and a
- * test agree about what happened.
+ * test agree about what happened. When `rngSeed` is omitted it is derived from
+ * the attempt instant and the request identities, so two requests against the
+ * same node at different instants do not replay the same roll sequence.
  *
  * @param db Kysely handle
  * @param worldId world scope
@@ -138,7 +140,8 @@ export async function listResources(
  * @param options optional `abilityBonus`, `rngSeed`, `now`
  * @returns the verdict, DC, yield, and the node's remaining amount after
  * @throws {ResourceError} `not-found` when the node is absent or in another
- *   world, `depleted` when the node is spent and awaiting respawn
+ *   world, `location-mismatch` when the node is not at `locationId`, `depleted`
+ *   when the node is spent and awaiting respawn
  */
 export async function attemptExtraction(
   db: Kysely<DB>,
@@ -149,8 +152,18 @@ export async function attemptExtraction(
   options: { abilityBonus?: number; rngSeed?: number; now?: Date } = {},
 ): Promise<ExtractionResult> {
   const node = await loadNode(db, worldId, nodeInstanceId,);
-  const rng = mulberry32(options.rngSeed ?? 0,);
+  if (node.location_id !== locationId) {
+    throw new ResourceError(
+      "location-mismatch",
+      `node instance "${nodeInstanceId}" is not at location "${locationId}"`,
+    );
+  }
+
   const attemptedAt = (options.now ?? new Date()).toISOString();
+  const rngSeed = options.rngSeed ??
+    hashSeed(attemptedAt, worldId, nodeInstanceId, actorId, locationId,);
+
+  const rng = mulberry32(rngSeed,);
 
   const nodeState: ExtractionNodeState = {
     extraction_difficulty: node.extraction_difficulty,
@@ -168,35 +181,40 @@ export async function attemptExtraction(
   let remaining = node.remaining_amount;
   let succeeded = attempt.succeeded;
 
-  if (attempt.succeeded) {
-    try {
-      remaining = await consumeNode(db, nodeInstanceId, node, attemptedAt,);
-      await grantYield(db, worldId, actorId, produced,);
-    } catch (error) {
-      // A concurrent extraction spent the last unit between our read and the
-      // guarded decrement. Paying out anyway IS the double-yield that guard
-      // exists to prevent, so this attempt yields nothing — it is recorded and
-      // reported as a failure rather than aborting before the roll is logged.
-      if (!(error instanceof ResourceError) || error.code !== "depleted") { throw error; }
+  // Consume, grant, and the roll record are ONE transaction: a failing grant
+  // or roll insert must not leave the node consumed with nothing paid out.
+  await db.transaction().execute(async (trx,) => {
+    if (attempt.succeeded) {
+      try {
+        remaining = await consumeNode(trx, nodeInstanceId, node, attemptedAt,);
+        await grantYield(trx, worldId, actorId, produced,);
+      } catch (error) {
+        // A concurrent extraction spent the last unit between our read and the
+        // guarded decrement. Paying out anyway IS the double-yield that guard
+        // exists to prevent, so this attempt yields nothing — it is recorded and
+        // reported as a failure rather than aborting before the roll is logged.
+        // Any other error propagates and rolls the transaction back.
+        if (!(error instanceof ResourceError) || error.code !== "depleted") { throw error; }
 
-      succeeded = false;
-      remaining = 0;
+        succeeded = false;
+        remaining = 0;
+      }
     }
-  }
 
-  await db
-    .insertInto("extraction_rolls",)
-    .values({
-      world_id: worldId,
-      location_id: locationId,
-      node_instance_id: nodeInstanceId,
-      actor_id: actorId,
-      attempted_at: attemptedAt,
-      succeeded: succeeded ? 1 : 0,
-      difficulty,
-      yield: jsonStringifyOr(succeeded ? produced : [], "[]",),
-    },)
-    .execute();
+    await trx
+      .insertInto("extraction_rolls",)
+      .values({
+        world_id: worldId,
+        location_id: locationId,
+        node_instance_id: nodeInstanceId,
+        actor_id: actorId,
+        attempted_at: attemptedAt,
+        succeeded: succeeded ? 1 : 0,
+        difficulty,
+        yield: jsonStringifyOr(succeeded ? produced : [], "[]",),
+      },)
+      .execute();
+  },);
 
   await emitWorldEvent(discoveryDb(db,), {
     worldId,

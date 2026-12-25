@@ -176,6 +176,21 @@ export function questionsRoutes({ database, }: HandlerOpts, prefix = "/api",): E
     .post(`${prefix}/questions/:id/answer`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
+      const questionId = ctx.params.id as string;
+      const question = await database
+        .selectFrom("rpg_questions",)
+        .select("chat_id",)
+        .where("id", "=", questionId,)
+        .executeTakeFirst();
+
+      if (!question) {
+        return jsonError({ message: `Question not found: ${questionId}`, status: HttpStatus.NotFound, },);
+      }
+
+      if (!(await checkChatOwnership(database, question.chat_id, userId, requestAuth(ctx,).userRole,))) {
+        return jsonError({ message: "Chat not found", status: HttpStatus.NotFound, },);
+      }
+
       try {
         const answeredBy = await resolvePrimaryActorId(database, userId,);
         if (!answeredBy) {

@@ -281,4 +281,70 @@ describe("questions create/list/answer (auth-gated)", () => {
 
     expect(res.status,).toBe(400,);
   });
+
+  test("unknown question id returns 404", async () => {
+    const app = authedApp();
+    const res = await app.handle(
+      new Request(`http://localhost/api/questions/${uid()}/answer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ optionId: "a", },),
+      },),
+    );
+
+    expect(res.status,).toBe(404,);
+  });
+
+  test("rejects answering another user's question with 404 and leaves it unanswered", async () => {
+    const foreignUserId = uid();
+    await insertUsers(
+      db,
+      `user-${foreignUserId}`,
+      "Foreign Persona User",
+      { id: foreignUserId, role: "solo", status: "active", settings: "{}", } as never,
+    );
+
+    await insertActors(db, "Foreign Persona", { user_id: foreignUserId, } as never,);
+
+    const ownerApp = authedApp();
+    const createRes = await ownerApp.handle(
+      new Request(`http://localhost/api/chats/${chatId}/questions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({
+          type: "combat",
+          prompt: "Owned by the chat owner?",
+          options,
+          actorId: emitterActorId,
+        },),
+      },),
+    );
+
+    expect(createRes.status,).toBe(201,);
+    const created = (await createRes.json()) as { id: string };
+
+    const foreignApp = authedApp(foreignUserId,);
+    const res = await foreignApp.handle(
+      new Request(`http://localhost/api/questions/${created.id}/answer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ optionId: "a", },),
+      },),
+    );
+
+    expect(res.status,).toBe(404,);
+    const body = (await res.json()) as { error: string };
+    expect(body.error,).toBe("Chat not found",);
+
+    const row = await db.selectFrom("rpg_questions",)
+      .select(["status", "selected_option_id", "answered_at",],)
+      .where("id", "=", created.id,)
+      .executeTakeFirst();
+
+    expect(row,).toEqual({
+      status: "open",
+      selected_option_id: null,
+      answered_at: null,
+    },);
+  });
 });

@@ -56,7 +56,7 @@ export class ResourceError extends Error {
    * @param message human-readable detail
    */
   constructor(
-    public readonly code: "not-found" | "depleted" | "cross-world",
+    public readonly code: "not-found" | "depleted" | "cross-world" | "location-mismatch",
     message: string,
   ) {
     super(message,);

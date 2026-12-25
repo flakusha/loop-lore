@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, } from "bun:test";
 import { type Kysely, } from "kysely";
 import {
   ItemCategory,
+  QuestStatus,
   QuestType,
   RpgQuestionInputKind,
   RpgQuestionStatus,
@@ -153,6 +154,21 @@ describe("RpgQuestionsService", () => {
         },),
       ).rejects.toThrow("Duplicate option id",);
     });
+
+    it("rejects non-integer or non-finite quest progressDelta", async () => {
+      const base = { chatId, actorId: emitterActorId, type: RpgQuestionType.Custom, prompt: "Delta", options, };
+
+      await expect(
+        createQuestion(db, { ...base, effect: { quest: { questId: "q-1", progressDelta: 1.5, }, }, },),
+      ).rejects.toMatchObject({ code: "invalid_input", },);
+
+      await expect(
+        createQuestion(db, {
+          ...base,
+          effect: { quest: { questId: "q-1", progressDelta: Number.POSITIVE_INFINITY, }, },
+        },),
+      ).rejects.toMatchObject({ code: "invalid_input", },);
+    });
   });
 
   describe("getOpenQuestions", () => {
@@ -187,6 +203,34 @@ describe("RpgQuestionsService", () => {
       expect(open.some((q,) => q.id === kept.id),).toBe(true,);
       expect(open.some((q,) => q.id === answered.id),).toBe(false,);
       expect(open.some((q,) => q.prompt === "Other chat question"),).toBe(false,);
+    });
+
+    it("excludes expired questions while keeping unexpired ones", async () => {
+      const expiryChatId = uid();
+      await insertChats(db, "Expiry Chat", userId, { id: expiryChatId, } as never,);
+      const expiredId = await insertRpgQuestions(
+        db,
+        expiryChatId,
+        emitterActorId,
+        RpgQuestionType.Action,
+        "Expired prompt",
+        JSON.stringify(options,),
+        { time_limit: 60, created_at: new Date(Date.now() - 120_000,).toISOString(), },
+      );
+
+      const unexpiredId = await insertRpgQuestions(
+        db,
+        expiryChatId,
+        emitterActorId,
+        RpgQuestionType.Action,
+        "Fresh prompt",
+        JSON.stringify(options,),
+        { time_limit: 60, created_at: new Date(Date.now() - 10_000,).toISOString(), },
+      );
+
+      const open = await getOpenQuestions(db, expiryChatId,);
+      expect(open.some((q,) => q.id === expiredId),).toBe(false,);
+      expect(open.some((q,) => q.id === unexpiredId),).toBe(true,);
     });
   });
 
@@ -742,6 +786,95 @@ describe("RpgQuestionsService", () => {
       const answered = await answerQuestion(db, question.id, { optionId: "opt-1", }, playerActorId,);
       expect(answered.status,).toBe(RpgQuestionStatus.Answered,);
       expect(answered.effectsApplied,).toEqual([],);
+    });
+
+    it("clamps negative progress at zero and does not regress a completed quest", async () => {
+      const questId = uid();
+      await insertQuests(db, worldId, emitterActorId, "Mana Drain", QuestType.Discovery, 5, {
+        id: questId,
+        progress: 1,
+      } as never,);
+
+      const question = await createQuestion(db, {
+        ...base(),
+        prompt: "Drain the mana?",
+        effect: { quest: { questId, progressDelta: -3, }, },
+      },);
+
+      const answered = await answerQuestion(db, question.id, { optionId: "opt-1", }, playerActorId,);
+      expect(answered.effectsApplied,).toEqual([`quest:${questId}:progress`,],);
+      const quest = await db.selectFrom("quests",).selectAll()
+        .where("id", "=", questId,).executeTakeFirst();
+
+      expect(quest!.progress,).toBe(0,);
+      expect(quest!.status,).toBe("active",);
+
+      const completedQuestId = uid();
+      await insertQuests(db, worldId, emitterActorId, "Done Deal", QuestType.Discovery, 5, {
+        id: completedQuestId,
+        progress: 5,
+        status: QuestStatus.Completed,
+        completed_at: new Date().toISOString(),
+      } as never,);
+
+      const regressQuestion = await createQuestion(db, {
+        ...base(),
+        prompt: "Undo the win?",
+        effect: { quest: { questId: completedQuestId, progressDelta: -2, }, },
+      },);
+
+      const regressAnswered = await answerQuestion(
+        db,
+        regressQuestion.id,
+        { optionId: "opt-1", },
+        playerActorId,
+      );
+
+      expect(regressAnswered.effectsApplied,).toEqual([],);
+      const completed = await db.selectFrom("quests",).selectAll()
+        .where("id", "=", completedQuestId,).executeTakeFirst();
+
+      expect(completed!.progress,).toBe(5,);
+      expect(completed!.status,).toBe("completed",);
+    });
+
+    it("does not write effects referencing foreign-world quests or items", async () => {
+      const foreignWorldId = uid();
+      await insertWorlds(db, userId, "Foreign World", { id: foreignWorldId, } as never,);
+      const foreignQuestId = uid();
+      await insertQuests(db, foreignWorldId, emitterActorId, "Foreign Quest", QuestType.Discovery, 5, {
+        id: foreignQuestId,
+        progress: 1,
+      } as never,);
+
+      const foreignItemId = uid();
+      await insertItems(db, foreignWorldId, "Foreign Relic", ItemCategory.Weapon, { id: foreignItemId, },);
+
+      const questQuestion = await createQuestion(db, {
+        ...base(),
+        prompt: "Touch foreign quest?",
+        effect: { quest: { questId: foreignQuestId, progressDelta: 2, }, },
+      },);
+
+      const questAnswered = await answerQuestion(db, questQuestion.id, { optionId: "opt-1", }, playerActorId,);
+      expect(questAnswered.effectsApplied,).toEqual([],);
+      const foreignQuest = await db.selectFrom("quests",).selectAll()
+        .where("id", "=", foreignQuestId,).executeTakeFirst();
+
+      expect(foreignQuest!.progress,).toBe(1,);
+
+      const itemQuestion = await createQuestion(db, {
+        ...base(),
+        prompt: "Take foreign item?",
+        effect: { grantItemId: foreignItemId, },
+      },);
+
+      const itemAnswered = await answerQuestion(db, itemQuestion.id, { optionId: "opt-1", }, playerActorId,);
+      expect(itemAnswered.effectsApplied,).toEqual([],);
+      const foreignInstance = await db.selectFrom("world_items",).selectAll()
+        .where("item_id", "=", foreignItemId,).executeTakeFirst();
+
+      expect(foreignInstance,).toBeUndefined();
     });
   });
 });

@@ -140,9 +140,9 @@ export function assertValidEffect(effect: QuestionEffect,): void {
       throw new QuestionError("Effect quest id must not be empty", "invalid_input",);
     }
 
-    if (quest.progressDelta !== undefined && !Number.isFinite(quest.progressDelta,)) {
+    if (quest.progressDelta !== undefined && !Number.isInteger(quest.progressDelta,)) {
       throw new QuestionError(
-        "Effect quest progressDelta must be a finite number",
+        "Effect quest progressDelta must be a finite integer",
         "invalid_input",
       );
     }
