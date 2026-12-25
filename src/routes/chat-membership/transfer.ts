@@ -5,6 +5,7 @@ import { Elysia, t, } from "elysia";
 import { checkChatAccess, checkChatSettingsAccess, } from "../../chat/service";
 import { recordLocationChange, } from "../../chat/service/location-events";
 import { ensureSectionForLocation, } from "../../chat/service/section-transition";
+import { ErrorResponse, } from "../../validation/schemas";
 import { autoSyncChatBackground, } from "../chat-backgrounds";
 import { forbiddenResponse as forbidden, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
@@ -107,6 +108,18 @@ export function transferRoutes(opts: HandlerOpts, prefix = "/api",) {
         {
           params: t.Object({ id: t.String({ format: "uuid", },), },),
           body: t.Object({ locationId: t.String({ format: "uuid", },), },),
+          response: {
+            200: t.Object({
+              ok: t.Boolean(),
+              locationId: t.String(),
+              location_name: t.String(),
+            },),
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
         },
       )
   );

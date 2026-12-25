@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { checkChatAccess, } from "../../chat/service";
 import { recordTurnSkip, } from "../../chat/service/crud/turn-skip";
 import { isLlmGenerationConfigured, triggerAutoGeneration, } from "../../generation/auto-gen";
 import { createRateLimiter, rateLimitHeaders, } from "../../middleware/rate-limit";
-import { ChatIdParams, TurnSkipBody, } from "../../validation/schemas";
+import { ChatIdParams, ErrorResponse, TurnSkipBody, } from "../../validation/schemas";
 import {
   HttpStatus,
   jsonError,
@@ -128,7 +128,24 @@ export function turnSkipRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse({ ok: true, messageId: result.messageId, mode: result.mode, deduped: result.deduped, },);
         },
-        { body: TurnSkipBody, params: ChatIdParams, },
+        {
+          body: TurnSkipBody,
+          params: ChatIdParams,
+          response: {
+            200: t.Object({
+              ok: t.Boolean(),
+              messageId: t.String(),
+              mode: t.Union([t.Literal("hold",), t.Literal("advance",),],),
+              deduped: t.Boolean(),
+            },),
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            409: ErrorResponse,
+            422: ErrorResponse,
+            429: ErrorResponse,
+          },
+        },
       )
   );
 }

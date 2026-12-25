@@ -23,6 +23,7 @@ import {
   QuestionError,
 } from "../../rpg/questions";
 import { can, } from "../../users/permissions";
+import { ErrorResponse, } from "../../validation/schemas";
 import { resolvePrimaryActorId, } from "../actor-access";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { checkChatOwnership, } from "../http-utils/chat-ownership";
@@ -132,6 +133,14 @@ export function questionsRoutes({ database, }: HandlerOpts, prefix = "/api",): E
     }, {
       params: t.Object({ id: t.String(), },),
       body: createQuestionBody,
+      response: {
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        409: ErrorResponse,
+        422: ErrorResponse,
+        500: ErrorResponse,
+      },
       detail: {
         summary: "Create an RPG question",
         description:
@@ -152,6 +161,11 @@ export function questionsRoutes({ database, }: HandlerOpts, prefix = "/api",): E
       return jsonResponse({ questions, },);
     }, {
       params: t.Object({ id: t.String(), },),
+      response: {
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "List open RPG questions for a chat",
         description: "Returns the chat's open (unanswered, unexpired) questions.",
@@ -187,6 +201,14 @@ export function questionsRoutes({ database, }: HandlerOpts, prefix = "/api",): E
     }, {
       params: t.Object({ id: t.String(), },),
       body: answerQuestionBody,
+      response: {
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        409: ErrorResponse,
+        422: ErrorResponse,
+        500: ErrorResponse,
+      },
       detail: {
         summary: "Answer an RPG question",
         description:

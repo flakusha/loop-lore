@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { checkChatSettingsAccess, updateGmGuidance, } from "../../chat/service";
-import { ChatIdParams, GmGuidanceUpdateBody, } from "../../validation/schemas";
+import { ChatIdParams, ErrorResponse, GmGuidanceUpdateBody, } from "../../validation/schemas";
 import {
   forbiddenResponse as forbidden,
   jsonResponse,
@@ -51,6 +51,16 @@ export function gmGuidanceRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         return jsonResponse({ ok: true, },);
       },
-      { body: GmGuidanceUpdateBody, params: ChatIdParams, },
+      {
+        body: GmGuidanceUpdateBody,
+        params: ChatIdParams,
+        response: {
+          200: t.Object({ ok: t.Boolean(), },),
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+        },
+      },
     );
 }
