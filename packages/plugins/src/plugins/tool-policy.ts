@@ -163,10 +163,13 @@ export interface ToolIsolationSubject {
  * Resolve a tool boundary from the registry origin trust tiers.
  * @param subject - origin recorded at registration and its manifest opt-in
  * @returns "worker" for community and opt-in local, else "in-process"
- * @throws {PluginTrustRefusal} When the origin may not register tools at all
+ * @throws {PluginTrustRefusal} When the origin is unknown or may not register tools
  */
 export function toolIsolationFor(subject: ToolIsolationSubject,): ToolIsolation {
-  if (!PLUGIN_ORIGIN_CAPABILITIES[subject.origin].includes("tools",)) {
+  const capabilities: readonly string[] | undefined = Object.hasOwn(PLUGIN_ORIGIN_CAPABILITIES, subject.origin)
+    ? PLUGIN_ORIGIN_CAPABILITIES[subject.origin]
+    : undefined;
+  if (!capabilities?.includes("tools",)) {
     throw new PluginTrustRefusal({
       reason: "capability",
       pluginName: "tool:" + subject.origin,

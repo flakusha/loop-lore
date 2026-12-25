@@ -38,7 +38,7 @@ import {
   isStrictCodegenActive,
   toolIsolationFor,
 } from "./tool-policy";
-import { PluginTrustRefusal, } from "./registry-policy";
+import { PLUGIN_ORIGIN_CAPABILITIES, PluginTrustRefusal, } from "./registry-policy";
 import { safeJsonParse, } from "../../../../src/utils";
 
 const FIXTURE = new URL("strict-probe.fixture.ts", import.meta.url).pathname;
@@ -442,10 +442,30 @@ describe("toolIsolationFor", () => {
     expect(toolIsolationFor({ origin: "local", isolateTools: true, },),).toBe("worker",);
   });
 
-  test("all valid origins hold the tools capability; an unknown origin fails before the refusal gate", () => {
-    // PLUGIN_ORIGIN_CAPABILITIES grants "tools" to core, community and local,
-    // so the documented PluginTrustRefusal branch is unreachable for valid
-    // origins. An out-of-vocabulary origin instead dereferences undefined.
-    expect(() => toolIsolationFor({ origin: "sandbox" as never, },),).toThrow(TypeError,);
+  test("an origin present in the policy but lacking tools raises PluginTrustRefusal", () => {
+    const core = PLUGIN_ORIGIN_CAPABILITIES.core as unknown as string[];
+    const original = [...core,];
+    // Simulate an origin whose policy no longer grants "tools"; restored below
+    // so the shared capability map is unchanged for every other test.
+    try {
+      core.splice(0, core.length, "routes",);
+      const err = refusal(() => toolIsolationFor({ origin: "core", },),);
+      expect(err,).toBeInstanceOf(PluginTrustRefusal,);
+      expect(err.reason,).toBe("capability",);
+      expect(err.pluginName,).toBe("tool:core",);
+      expect(err.origin,).toBe("core",);
+      expect(err.capability,).toBe("tools",);
+    } finally {
+      core.splice(0, core.length, ...original,);
+    }
+  });
+
+  test("an out-of-vocabulary origin raises PluginTrustRefusal instead of TypeError", () => {
+    const err = refusal(() => toolIsolationFor({ origin: "sandbox" as never, },),);
+    expect(err,).toBeInstanceOf(PluginTrustRefusal,);
+    expect(err.reason,).toBe("capability",);
+    expect(err.pluginName,).toBe("tool:sandbox",);
+    expect(err.origin as string,).toBe("sandbox",);
+    expect(err.capability,).toBe("tools",);
   });
 });
