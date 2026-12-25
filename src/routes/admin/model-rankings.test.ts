@@ -79,6 +79,7 @@ describe("admin model-rankings routes", () => {
       overrides: { bans: { subject: string }[]; version: number };
       sources: unknown[];
     };
+
     expect(body.overrides.bans,).toEqual([{ subject: "vendor/model-x", },],);
     expect(body.overrides.version,).toBe(1,);
     expect(Array.isArray(body.sources,),).toBe(true,);
