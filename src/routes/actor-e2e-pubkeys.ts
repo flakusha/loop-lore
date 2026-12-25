@@ -82,6 +82,7 @@ export function actorE2EPubkeyRoutes(opts: HandlerOpts, prefix = "/api",) {
         200: PublicKeyResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Get actor's active E2E public key",
@@ -112,6 +113,7 @@ export function actorE2EPubkeyRoutes(opts: HandlerOpts, prefix = "/api",) {
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Register or rotate actor's E2E public key",
@@ -138,6 +140,7 @@ export function actorE2EPubkeyRoutes(opts: HandlerOpts, prefix = "/api",) {
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Revoke actor's active E2E public key",

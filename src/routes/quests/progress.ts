@@ -4,26 +4,18 @@
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
-import { ErrorResponse, Id, QuestProgressBody, } from "../../validation/schemas";
+import {
+  ErrorResponse,
+  Id,
+  ListResponse,
+  QuestProgressBody,
+  QuestResponse,
+} from "../../validation/schemas";
 import { requireAuth, } from "../http-utils";
 import { handleProgress, } from "./handlers";
+export const QuestProgressListResponse = ListResponse(QuestResponse,);
 
-const QuestProgressGetResponse = t.Object({
-  questId: t.Optional(t.String(),),
-  chatId: t.Optional(t.String(),),
-  quest_id: t.Optional(t.String(),),
-  chat_id: t.Optional(t.String(),),
-  progress: t.Number(),
-  id: t.Optional(t.String(),),
-  status: t.Optional(t.String(),),
-  contributed_events: t.Optional(t.String(),),
-  started_at: t.Optional(t.String(),),
-  created_at: t.Optional(t.String(),),
-  updated_at: t.Optional(t.String(),),
-  completed_at: t.Optional(t.Union([t.String(), t.Null(),],),),
-}, { additionalProperties: true, },);
-
-const QuestAdvanceResponse = t.Object({
+const QuestProgressEntryResponse = t.Object({
   questId: t.String(),
   questName: t.String(),
   questType: t.String(),
@@ -33,6 +25,25 @@ const QuestAdvanceResponse = t.Object({
   delta: t.Number(),
   milestoneHit: t.Union([t.String(), t.Null(),],),
   completed: t.Boolean(),
+},);
+
+const QuestChatProgressRowResponse = t.Object({
+  id: t.String(),
+  quest_id: t.String(),
+  chat_id: t.String(),
+  progress: t.Number(),
+  status: t.String(),
+  contributed_events: t.String(),
+  started_at: t.String(),
+  created_at: t.String(),
+  updated_at: t.String(),
+  completed_at: t.Union([t.String(), t.Null(),],),
+},);
+
+const QuestChatProgressDefaultResponse = t.Object({
+  questId: t.String(),
+  chatId: t.String(),
+  progress: t.Number(),
 },);
 
 /**
@@ -59,7 +70,7 @@ export function questProgressRoutes({ database, }: { database: Kysely<DB> }, pre
       params: t.Object({ id: Id, },),
       body: QuestProgressBody,
       response: {
-        200: QuestAdvanceResponse,
+        200: QuestProgressEntryResponse,
         401: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,
@@ -84,7 +95,7 @@ export function questProgressRoutes({ database, }: { database: Kysely<DB> }, pre
     }, {
       params: t.Object({ id: Id, chatId: Id, },),
       response: {
-        200: QuestProgressGetResponse,
+        200: t.Union([QuestChatProgressRowResponse, QuestChatProgressDefaultResponse,],),
         401: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,

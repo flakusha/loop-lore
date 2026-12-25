@@ -6,7 +6,6 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import {
   ErrorResponse,
-  Id,
   ListResponse,
   QuestCreateBody,
   QuestResponse,
@@ -14,8 +13,13 @@ import {
 import { parsePaginationParams, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { handleCreateQuest, handleListQuests, } from "./handlers";
+
 export const WorldQuestListResponse = ListResponse(QuestResponse,);
 
+const QuestCreatedResponse = t.Object({
+  id: t.String(),
+  meta: t.Optional(t.Any(),),
+},);
 /**
  * @param root0
  * @param root0.database
@@ -45,6 +49,7 @@ export function questWorldRoutes({ database, }: { database: Kysely<DB> }, prefix
       response: {
         200: WorldQuestListResponse,
         400: ErrorResponse,
+        401: ErrorResponse,
         404: ErrorResponse,
       },
       detail: {
@@ -68,7 +73,9 @@ export function questWorldRoutes({ database, }: { database: Kysely<DB> }, prefix
       {
         body: QuestCreateBody,
         response: {
-          201: t.Object({ id: Id, },),
+          201: QuestCreatedResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
           404: ErrorResponse,
           422: ErrorResponse,
         },
