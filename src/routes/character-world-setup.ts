@@ -12,7 +12,6 @@ import { CharacterWorldSetupService, } from "../characters/world-setup";
 import {
   ErrorResponse,
   Id,
-  SuccessResponse,
   WorldSetupResolvedResponse,
   WorldSetupResponse,
   WorldSetupUpsertBody,
