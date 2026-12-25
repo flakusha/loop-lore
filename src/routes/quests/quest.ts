@@ -32,6 +32,7 @@ export function questCrudRoutes({ database, }: { database: Kysely<DB> }, prefix 
         200: QuestResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Get quest",
@@ -58,6 +59,7 @@ export function questCrudRoutes({ database, }: { database: Kysely<DB> }, prefix 
         200: QuestResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Update quest",
@@ -84,6 +86,7 @@ export function questCrudRoutes({ database, }: { database: Kysely<DB> }, prefix 
         401: ErrorResponse,
         404: ErrorResponse,
         409: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Accept quest",
@@ -102,6 +105,7 @@ export function questCrudRoutes({ database, }: { database: Kysely<DB> }, prefix 
         204: t.Void(),
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Abandon quest",

@@ -19,6 +19,7 @@ import { type AskUserContract, askUserContract, } from "../../generation/ask-use
 import { deletePendingMessage, } from "../../generation/pending-message-store";
 import { publishPendingMessageChanges, } from "../../integrations/harness/pending-message-sse";
 import { getLogger, } from "../../logger";
+import { ErrorResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { serviceErrorToResponse, } from "../messages/helpers";
 import { sendUserMessage, } from "../messages/send-message";
@@ -41,6 +42,17 @@ export interface PendingMessageOpts extends HandlerOpts {
 
 const ChatParams = t.Object({ id: t.String({ minLength: 1, },), },);
 const AnswerBody = t.Object({ answer: t.String({ minLength: 1, maxLength: 4096, },), },);
+const PendingMessageStateResponse = t.Object({
+  chatId: t.String(),
+  pending: t.Union([
+    t.Object({
+      askId: t.String(),
+      question: t.String(),
+      createdAt: t.String(),
+    },),
+    t.Null(),
+  ],),
+},);
 
 type Authorized = { userId: string } | { error: Response };
 
@@ -84,7 +96,16 @@ export function pendingMessageRoutes(opts: PendingMessageOpts, prefix = "/api",)
         if ("error" in auth) { return auth.error; }
         return jsonResponse(contract.pendingMessageState(ctx.params.id,),);
       },
-      { params: ChatParams, },
+      {
+        params: ChatParams,
+        response: {
+          200: PendingMessageStateResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+        },
+      },
     )
     .post(
       `${prefix}/chats/:id/pending-message/answer`,
@@ -125,7 +146,22 @@ export function pendingMessageRoutes(opts: PendingMessageOpts, prefix = "/api",)
           requestId: identity.requestId,
         },);
       },
-      { params: ChatParams, body: AnswerBody, },
+      {
+        params: ChatParams,
+        body: AnswerBody,
+        response: {
+          // Conservative: sendUserMessage() proxies a varied 201 create/replay body
+          // (and may pass through generation error statuses); only route-owned
+          // error/validation statuses are declared precisely here.
+          201: t.Unknown(),
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          409: ErrorResponse,
+          422: ErrorResponse,
+        },
+      },
     )
     .delete(
       `${prefix}/chats/:id/pending-message`,
@@ -147,6 +183,16 @@ export function pendingMessageRoutes(opts: PendingMessageOpts, prefix = "/api",)
         publish(contract,);
         return jsonResponse(contract.pendingMessageState(ctx.params.id,),);
       },
-      { params: ChatParams, },
+      {
+        params: ChatParams,
+        response: {
+          200: PendingMessageStateResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          409: ErrorResponse,
+          422: ErrorResponse,
+        },
+      },
     );
 }

@@ -4,16 +4,36 @@
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
-import {
-  ErrorResponse,
-  Id,
-  ListResponse,
-  QuestProgressBody,
-  QuestResponse,
-} from "../../validation/schemas";
+import { ErrorResponse, Id, QuestProgressBody, } from "../../validation/schemas";
 import { requireAuth, } from "../http-utils";
 import { handleProgress, } from "./handlers";
-export const QuestProgressListResponse = ListResponse(QuestResponse,);
+
+const QuestProgressGetResponse = t.Object({
+  questId: t.Optional(t.String(),),
+  chatId: t.Optional(t.String(),),
+  quest_id: t.Optional(t.String(),),
+  chat_id: t.Optional(t.String(),),
+  progress: t.Number(),
+  id: t.Optional(t.String(),),
+  status: t.Optional(t.String(),),
+  contributed_events: t.Optional(t.String(),),
+  started_at: t.Optional(t.String(),),
+  created_at: t.Optional(t.String(),),
+  updated_at: t.Optional(t.String(),),
+  completed_at: t.Optional(t.Union([t.String(), t.Null(),],),),
+}, { additionalProperties: true, },);
+
+const QuestAdvanceResponse = t.Object({
+  questId: t.String(),
+  questName: t.String(),
+  questType: t.String(),
+  previousProgress: t.Number(),
+  newProgress: t.Number(),
+  target: t.Number(),
+  delta: t.Number(),
+  milestoneHit: t.Union([t.String(), t.Null(),],),
+  completed: t.Boolean(),
+},);
 
 /**
  * @param root0
@@ -39,9 +59,10 @@ export function questProgressRoutes({ database, }: { database: Kysely<DB> }, pre
       params: t.Object({ id: Id, },),
       body: QuestProgressBody,
       response: {
-        200: QuestResponse,
+        200: QuestAdvanceResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Update quest progress",
@@ -63,9 +84,10 @@ export function questProgressRoutes({ database, }: { database: Kysely<DB> }, pre
     }, {
       params: t.Object({ id: Id, chatId: Id, },),
       response: {
-        200: QuestProgressListResponse,
+        200: QuestProgressGetResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Get quest progress by chat",

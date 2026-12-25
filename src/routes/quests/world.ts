@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import {
   ErrorResponse,
+  Id,
   ListResponse,
   QuestCreateBody,
   QuestResponse,
@@ -44,7 +45,6 @@ export function questWorldRoutes({ database, }: { database: Kysely<DB> }, prefix
       response: {
         200: WorldQuestListResponse,
         400: ErrorResponse,
-        401: ErrorResponse,
         404: ErrorResponse,
       },
       detail: {
@@ -68,9 +68,9 @@ export function questWorldRoutes({ database, }: { database: Kysely<DB> }, prefix
       {
         body: QuestCreateBody,
         response: {
-          200: QuestResponse,
-          401: ErrorResponse,
+          201: t.Object({ id: Id, },),
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Create quest",
