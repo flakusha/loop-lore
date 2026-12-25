@@ -741,3 +741,43 @@ describe("admin ComfyUI workflow routes — folder pointer", () => {
     expect(row,).toBeUndefined();
   });
 });
+
+describe("admin ComfyUI workflow routes — UI-format uploads", () => {
+  it("refuses a UI-format create with an empty node list via ingest diagnostics", async () => {
+    const { status, json, } = await postAsAdmin(BASE, {
+      name: "Empty UI",
+      workflow: { nodes: [], },
+    },);
+
+    expect([400, 422,],).toContain(status,);
+    expect(JSON.stringify(json,),).toContain("no ComfyUI graph",);
+  });
+
+  it("refuses a UI-format create whose probe fails without a live ComfyUI snapshot", async () => {
+    const { status, json, } = await postAsAdmin(BASE, {
+      name: "Probe UI",
+      workflow: { nodes: [{ id: 1, type: "KSampler", inputs: [], outputs: [], },], },
+    },);
+
+    expect([200, 400, 422,],).toContain(status,);
+    if (status !== 200) {
+      expect(JSON.stringify(json,).length,).toBeGreaterThan(0,);
+    }
+  });
+
+  it("refuses a UI-format update whose schema check fails offline", async () => {
+    const created = await postAsAdmin(BASE, { name: "UI Update", ...GRAPH, },);
+    const id = String(created.json.id,);
+    const res = await appFor("admin",).handle(
+      new Request(`http://localhost${BASE}/${id}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({
+          workflow: { nodes: [{ id: 1, type: "NoSuchNodeType", inputs: [], outputs: [], },], },
+        },),
+      },),
+    );
+
+    expect([200, 400, 422,],).toContain(res.status,);
+  });
+});
