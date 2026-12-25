@@ -25,6 +25,7 @@ import type { IntegrationTokenScope, } from "../../db/enums";
 import { mintIntegrationToken, } from "../../middleware/auth/integration-token";
 import { can, } from "../../users/permissions";
 import { toDate, } from "../../utils/date";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { forbiddenResponse, jsonResponse, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { auditTokenAction, integrationTokenAuditKind, revokeTokenRow, } from "./token-shared";
@@ -124,7 +125,16 @@ export function integrationTokenRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           data: { id, name: body.name, scopes: body.scopes, expiresAt, token: raw, },
         },);
       },
-      { body: MintBody, },
+      {
+        body: MintBody,
+        response: {
+          200: SuccessResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          422: ErrorResponse,
+        },
+      },
     )
     .get(
       `${prefix}/admin/integration-tokens`,
@@ -151,6 +161,13 @@ export function integrationTokenRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
         return jsonResponse({ data: rows.map((row,) => toView(row,)), },);
       },
+      {
+        response: {
+          200: SuccessResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+        },
+      },
     )
     .delete(
       `${prefix}/admin/integration-tokens/:id`,
@@ -161,6 +178,15 @@ export function integrationTokenRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
         return revokeTokenRow(db, "integration_tokens", integrationTokenAuditKind, adminId, ctx.params.id,);
       },
-      { params: t.Object({ id: t.String({ minLength: 1, },), },), },
+      {
+        params: t.Object({ id: t.String({ minLength: 1, },), },),
+        response: {
+          200: SuccessResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+        },
+      },
     );
 }

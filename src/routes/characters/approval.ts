@@ -12,7 +12,7 @@ import type { Kysely, } from "kysely";
 import { approve, getPendingReviews, reject, submitForReview, } from "../../characters/service/approval";
 import type { DB, } from "../../db";
 import { can, } from "../../users/permissions";
-import { Id, ReviewDecisionBody, } from "../../validation/schemas";
+import { ErrorResponse, Id, ReviewDecisionBody, SuccessResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { type HandlerOpts, requestAuth, } from "../http-utils/handler-context";
 
@@ -101,6 +101,11 @@ export function approvalRoutes(opts: HandlerOpts, prefix = "/api",) {
       {
         params: t.Object({ id: Id, },),
         detail: { summary: "Submit character for review", tags: ["Characters", "Approval",], },
+        response: {
+          400: ErrorResponse,
+          401: ErrorResponse,
+          422: ErrorResponse,
+        },
       },
     )
     .post(
@@ -112,6 +117,12 @@ export function approvalRoutes(opts: HandlerOpts, prefix = "/api",) {
         params: t.Object({ id: Id, },),
         body: ReviewDecisionBody,
         detail: { summary: "Approve character", tags: ["Characters", "Approval",], },
+        response: {
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          422: ErrorResponse,
+        },
       },
     )
     .post(
@@ -123,6 +134,12 @@ export function approvalRoutes(opts: HandlerOpts, prefix = "/api",) {
         params: t.Object({ id: Id, },),
         body: ReviewDecisionBody,
         detail: { summary: "Reject character", tags: ["Characters", "Approval",], },
+        response: {
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          422: ErrorResponse,
+        },
       },
     )
     .get(
@@ -141,6 +158,12 @@ export function approvalRoutes(opts: HandlerOpts, prefix = "/api",) {
       },
       {
         detail: { summary: "List pending character reviews", tags: ["Characters", "Approval",], },
+        response: {
+          200: SuccessResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          500: ErrorResponse,
+        },
       },
     );
 }

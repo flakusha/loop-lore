@@ -15,6 +15,7 @@ import { Elysia, t, } from "elysia";
 import type { Db, } from "../db";
 import { listAuditLog, type MemoryAuditAction, } from "../memory/audit";
 import { parseIntOr, } from "../utils/parse-number";
+import { ErrorResponse, } from "../validation/schemas";
 import { checkOwnership, entityPaths, } from "./entity-routes/context";
 import { jsonError, jsonResponse, requireAuth, } from "./http-utils";
 
@@ -115,6 +116,11 @@ export function memoryAuditRoutes(opts: { database: Db }, prefix = "/api/v1",): 
         summary: "List memory audit log",
         description: "Cursor-paginated audit log for an actor's memories (FEAT-075).",
         tags: ["Memory",],
+      },
+      response: {
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
       },
     },);
 }

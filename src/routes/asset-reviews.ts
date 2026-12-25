@@ -11,6 +11,7 @@ import {
   type ReviewState,
 } from "../assets/service";
 import type { DB, } from "../db/schema";
+import { ErrorResponse, } from "../validation/schemas";
 import {
   HttpStatus,
   jsonError,
@@ -59,7 +60,7 @@ export function assetReviewRoutes({ database, }: { database: Kysely<DB> }, prefi
       const body = ctx.body as { reason?: string };
       const rec = await flagAsset({ database, assetId: ctx.params.id, actorId: userId, reason: body?.reason, },);
       return jsonResponse(rec,);
-    },)
+    }, { response: { 401: ErrorResponse, }, },)
     .post(`${prefix}/assets/:id/review/approve`, async (ctx,) => {
       const userId = requirePermissionUserId(requestAuth(ctx,), "admin.character",);
       if (typeof userId !== "string") { return userId; }
@@ -73,7 +74,7 @@ export function assetReviewRoutes({ database, }: { database: Kysely<DB> }, prefi
       },);
 
       return jsonResponse(rec,);
-    },)
+    }, { response: { 401: ErrorResponse, 403: ErrorResponse, }, },)
     .post(`${prefix}/assets/:id/review/reject`, async (ctx,) => {
       const userId = requirePermissionUserId(requestAuth(ctx,), "admin.character",);
       if (typeof userId !== "string") { return userId; }
@@ -87,7 +88,7 @@ export function assetReviewRoutes({ database, }: { database: Kysely<DB> }, prefi
       },);
 
       return jsonResponse(rec,);
-    },)
+    }, { response: { 401: ErrorResponse, 403: ErrorResponse, }, },)
     .get(`${prefix}/assets/:id/review`, async (ctx,) => {
       // The record carries reviewer ids and free-text reasons, so the read is
       // gated exactly like approve/reject — no anonymous or non-admin reader.
@@ -95,7 +96,7 @@ export function assetReviewRoutes({ database, }: { database: Kysely<DB> }, prefi
       if (typeof userId !== "string") { return userId; }
       const rec = await getAssetReview(database, ctx.params.id,);
       return jsonResponse(rec,);
-    },)
+    }, { response: { 401: ErrorResponse, 403: ErrorResponse, }, },)
     .get(`${prefix}/admin/asset-reviews`, async (ctx,) => {
       const userId = requirePermissionUserId(requestAuth(ctx,), "admin.character",);
       if (typeof userId !== "string") { return userId; }
@@ -114,5 +115,5 @@ export function assetReviewRoutes({ database, }: { database: Kysely<DB> }, prefi
       },);
 
       return jsonResponse(recs,);
-    },);
+    }, { response: { 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, }, },);
 }
