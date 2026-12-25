@@ -18,13 +18,13 @@
  */
 import type { Static, } from "@sinclair/typebox";
 import { Value, } from "@sinclair/typebox/value";
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import { isChatOwner, } from "../../chat/service/owners-core";
 import type { DB, } from "../../db/schema";
 import { getChatParticipantUserIds, } from "../../middleware/nsfw-gate/access";
 import { hasActiveConsent, recordNsfwConsent, } from "../../middleware/nsfw-gate/consent-ledger";
-import { NsfwConsentBody, } from "../../validation/schemas";
+import { ErrorResponse, NsfwConsentBody, } from "../../validation/schemas";
 import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { log, } from "./shared";
 import type { HandlerOpts, } from "./types";
@@ -127,6 +127,21 @@ export function consentRoutes(opts: HandlerOpts, prefix = "/api",) {
             const raw = await parseCtx.request.json().catch(() => undefined);
             Object.assign(parseCtx, { rawBody: raw, },);
             return raw;
+          },
+          response: {
+            200: t.Object({
+              chatId: t.String(),
+              action: t.String(),
+              scope: t.String(),
+              reason: t.Union([t.String(), t.Null(),],),
+              createdAt: t.String(),
+              revokedAt: t.Union([t.String(), t.Null(),],),
+              granted: t.Boolean(),
+            },),
+            401: ErrorResponse,
+            403: ErrorResponse,
+            422: ErrorResponse,
+            500: ErrorResponse,
           },
         },
       )

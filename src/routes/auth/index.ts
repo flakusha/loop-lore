@@ -15,7 +15,7 @@
  */
 
 import { Elysia, } from "elysia";
-import { SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { requestAuth, } from "../http-utils/handler-context";
 import { accountCodeRoutes, } from "./account-code-routes";
 import { handleDemoLogin, handleLogin, } from "./login";
@@ -57,7 +57,13 @@ export function authPublicRoutes({ database, config, bridge, limiters, }: Handle
         ),
       {
         parse: "none",
-        response: { 200: SuccessResponse, },
+        response: {
+          200: SuccessResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          429: ErrorResponse,
+          500: ErrorResponse,
+        },
         detail: {
           summary: "Login",
           description: "Authenticate with username/password, create session, return JWT in cookie.",
@@ -78,7 +84,12 @@ export function authPublicRoutes({ database, config, bridge, limiters, }: Handle
         ),
       {
         parse: "none",
-        response: { 200: SuccessResponse, },
+        response: {
+          200: SuccessResponse,
+          403: ErrorResponse,
+          429: ErrorResponse,
+          500: ErrorResponse,
+        },
         detail: {
           summary: "Demo login",
           description: "Solo/demo mode login — no password required. Creates or reuses the demo user.",
@@ -100,7 +111,15 @@ export function authPublicRoutes({ database, config, bridge, limiters, }: Handle
         ),
       {
         parse: "none",
-        response: { 200: SuccessResponse, },
+        response: {
+          200: SuccessResponse,
+          400: ErrorResponse,
+          403: ErrorResponse,
+          409: ErrorResponse,
+          422: ErrorResponse,
+          429: ErrorResponse,
+          500: ErrorResponse,
+        },
         detail: {
           summary: "Register",
           description: "Create a new account and automatically log in. Rate-limited to 3 attempts per hour.",

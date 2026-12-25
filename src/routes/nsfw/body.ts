@@ -3,6 +3,7 @@
 
 import { Elysia, t, } from "elysia";
 import { BodySystemService, } from "../../rpg/body-systems/service";
+import { ErrorResponse, } from "../../validation/schemas";
 import { internalError, jsonResponse, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import {
@@ -76,6 +77,13 @@ export function bodyRoutes(opts: HandlerOpts, prefix = "/api",) {
             return internalError(log(), "Failed to get body profile", error,);
           }
         },
+        {
+          response: {
+            401: ErrorResponse,
+            403: ErrorResponse,
+            500: ErrorResponse,
+          },
+        },
       )
       .put(
         `${prefix}/nsfw/body/:actorId`,
@@ -99,7 +107,16 @@ export function bodyRoutes(opts: HandlerOpts, prefix = "/api",) {
             return internalError(log(), "Failed to update body profile", error,);
           }
         },
-        { body: bodyUpdateSchema, },
+        {
+          body: bodyUpdateSchema,
+          response: {
+            200: t.Object({ success: t.Boolean(), },),
+            401: ErrorResponse,
+            403: ErrorResponse,
+            422: ErrorResponse,
+            500: ErrorResponse,
+          },
+        },
       )
   );
 }
