@@ -166,6 +166,7 @@ describe("asset review write routes", () => {
     const approved = await post(appAs(reviewerId, "admin",), `/api/assets/${assetId}/review/approve`, {
       reason: "fine",
     },);
+
     expect(approved.status,).toBe(200,);
     const approvedBody = await approved.json() as { state: string };
     expect(approvedBody.state,).toBe("approved",);
@@ -175,6 +176,7 @@ describe("asset review write routes", () => {
     const rejected = await post(appAs(reviewerId, "admin",), `/api/assets/${rejectedId}/review/reject`, {
       reason: "bad",
     },);
+
     expect(rejected.status,).toBe(200,);
     const rejectedBody = await rejected.json() as { state: string };
     expect(rejectedBody.state,).toBe("rejected",);
