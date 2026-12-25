@@ -11,7 +11,7 @@ import {
   AdminRoleUpdateBody,
   AdminSystemConfigBody,
 } from "./admin";
-import { GmConfigSchema, GmGuidanceSchema, } from "./primitives";
+import { ErrorResponse, GmConfigSchema, GmGuidanceSchema, } from "./primitives";
 
 describe("GmGuidanceSchema bounds", () => {
   test("accepts bounded guidance", () => {
@@ -259,5 +259,20 @@ describe("AdminChatUpdateBody bounds", () => {
   test("accepts normal status and rejects an oversized one", () => {
     expect(Value.Check(AdminChatUpdateBody, { status: "active", },),).toBe(true,);
     expect(Value.Check(AdminChatUpdateBody, { status: "x".repeat(33,), },),).toBe(false,);
+  });
+});
+
+describe("ErrorResponse guard-body envelope", () => {
+  test("accepts a guard body with meta.api_version", () => {
+    expect(
+      Value.Check(ErrorResponse, { error: "Unauthorized", code: "UNAUTHORIZED", meta: { api_version: "1" }, },),
+    ).toBe(true,);
+
+    expect(Value.Check(ErrorResponse, { error: "Forbidden", meta: { api_version: "1" }, },),).toBe(true,);
+  });
+
+  test("still rejects a body without error", () => {
+    expect(Value.Check(ErrorResponse, { code: "UNAUTHORIZED", meta: { api_version: "1" }, },),).toBe(false,);
+    expect(Value.Check(ErrorResponse, {},),).toBe(false,);
   });
 });

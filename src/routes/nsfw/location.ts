@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { LocationNsfwService, } from "../../rpg/location-nsfw/service";
+import { ErrorResponse, } from "../../validation/schemas";
 import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { requireWorldAccess, requireWorldOwner, } from "../worlds/access";
@@ -58,6 +59,15 @@ export function locationRoutes(opts: HandlerOpts, prefix = "/api",) {
             return internalError(log(), "Failed to get location config", error,);
           }
         },
+        {
+          response: {
+            200: t.Any(),
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            500: ErrorResponse,
+          },
+        },
       )
       .put(
         `${prefix}/nsfw/location/:locationId`,
@@ -78,6 +88,15 @@ export function locationRoutes(opts: HandlerOpts, prefix = "/api",) {
           } catch (error) {
             return internalError(log(), "Failed to update location config", error,);
           }
+        },
+        {
+          response: {
+            200: t.Any(),
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            500: ErrorResponse,
+          },
         },
       )
   );

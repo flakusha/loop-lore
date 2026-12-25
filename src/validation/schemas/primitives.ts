@@ -190,6 +190,10 @@ export const ErrorResponse = t.Object({
   details: t.Optional(t.Any()),
   id: t.Optional(t.String(),),
   context: t.Optional(t.Any()),
+  // Guard-built 401/403/404/500 bodies carry `meta: { api_version }`
+  // (validation/middleware.ts guards, http-utils/errors.ts jsonError) —
+  // declared so ErrorResponse-typed maps match the wire shape.
+  meta: t.Optional(t.Any(),),
 },);
 
 export const SuccessResponse = t.Object({

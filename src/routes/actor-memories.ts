@@ -150,7 +150,8 @@ export function actorMemoriesRoutes(opts: ConfigHandlerOpts, prefix = "/api",): 
     }, {
       response: {
         200: SuccessResponse,
-        401: ErrorResponse,
+        // No 401: the route has no auth guard — an anonymous caller fails
+        // checkOwnership (null userId never matches) and gets the 404 below.
         404: ErrorResponse,
       },
       detail: {
