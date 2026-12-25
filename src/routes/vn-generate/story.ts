@@ -8,6 +8,7 @@
  * the story prompt and its prose (non-JSON) completion shape.
  */
 import { Elysia, t, } from "elysia";
+import { ErrorResponse, } from "../../validation/schemas";
 import { handleVnGenerateRequest, runVnGeneration, } from "./shared";
 import type { GenerateStoryBody, StoryGenerationResult, VnGenerateRouteOpts, } from "./types";
 
@@ -76,6 +77,24 @@ export function storyRoutes(opts: VnGenerateRouteOpts,) {
         {
           body: StoryBodySchema,
           params: t.Object({ id: t.String(), },),
+          response: {
+            200: t.Object({
+              data: t.Object({
+                content: t.String(),
+                sceneIndex: t.Number(),
+                metadata: t.Object({
+                  model: t.Optional(t.String(),),
+                  provider: t.Optional(t.String(),),
+                  tokens: t.Optional(t.Number(),),
+                },),
+              },),
+            },),
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            422: ErrorResponse,
+            500: ErrorResponse,
+          },
         },
       )
   );

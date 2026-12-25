@@ -12,6 +12,7 @@
 import { Elysia, t, } from "elysia";
 import { getLogger, type Logger, } from "../../logger";
 import { jsonStringifyOr, uid, } from "../../utils";
+import { ErrorResponse, } from "../../validation/schemas";
 import { handleVnGenerateRequest, parseVnJsonList, runVnGeneration, } from "./shared";
 import type {
   GenerateQuestionsBody,
@@ -143,6 +144,16 @@ export function questionsRoutes(opts: VnGenerateRouteOpts,) {
         {
           body: QuestionsBodySchema,
           params: t.Object({ id: t.String(), },),
+          response: {
+            // 200 omitted: `questions` items are LLM-parsed JSON
+            // (parseVnJsonList) whose fields are not provable locally — the
+            // persistence loop itself defaults missing text.
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            422: ErrorResponse,
+            500: ErrorResponse,
+          },
         },
       )
   );
