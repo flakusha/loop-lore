@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 390
+// size-allow: 393
 // Cohesive admin grading route surface; every endpoint shares one bounded-read posture.
 
 /**

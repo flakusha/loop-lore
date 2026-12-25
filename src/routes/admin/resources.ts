@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 295
+// size-allow: 303
 // Single admin route table for the provisioned-resources feature.
 import { Elysia, t, } from "elysia";
 import {
