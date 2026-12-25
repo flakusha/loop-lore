@@ -614,4 +614,201 @@ describe("story-items route coverage", () => {
       expect(row?.quantity,).toBe(quantity,);
     });
   });
+
+  test("transfer of an actor-carried instance requires that actor's owner", async () => {
+    const itemId = await createDefinition("Pendant",);
+
+    const placed = await req(
+      "POST",
+      `/api/worlds/${worldId}/item-instances`,
+      owner,
+      "user",
+      { itemId, quantity: 1, ownerActorId: stranger, },
+    );
+
+    expect(placed.status,).toBe(201,);
+    const { id: instanceId, } = (await placed.json()) as { id: string };
+
+    // The world owner does not own the carrying actor: taking the item and
+    // dumping it into a location are both denied with the sibling 403.
+    const takenByOwner = await req(
+      "POST",
+      `/api/worlds/${worldId}/item-instances/${instanceId}/transfer`,
+      owner,
+      "user",
+      { quantity: 1, toActorId: owner, },
+    );
+
+    expect(takenByOwner.status,).toBe(403,);
+
+    const dumpLocationId = uid();
+    await db
+      .insertInto("locations",)
+      .values({ id: dumpLocationId, world_id: worldId, name: "Vault", connections: "[]", },)
+      .execute();
+
+    const dumpedByOwner = await req(
+      "POST",
+      `/api/worlds/${worldId}/item-instances/${instanceId}/transfer`,
+      owner,
+      "user",
+      { quantity: 1, toLocationId: dumpLocationId, },
+    );
+
+    expect(dumpedByOwner.status,).toBe(403,);
+
+    const destination = await req(
+      "POST",
+      `/api/worlds/${worldId}/item-instances/${instanceId}/transfer`,
+      stranger,
+      "user",
+      { quantity: 1, toActorId: owner, },
+    );
+
+    // The carrying actor's owner may not hand the item to a foreign actor either.
+    expect(destination.status,).toBe(403,);
+
+    // Unknown destination actor answers 404 like the actor-items sibling.
+    const unknownActor = await req(
+      "POST",
+      `/api/worlds/${worldId}/item-instances/${instanceId}/transfer`,
+      stranger,
+      "user",
+      { quantity: 1, toActorId: uid(), },
+    );
+
+    expect(unknownActor.status,).toBe(404,);
+
+    // Owner path: the world owner who is also the carrying actor's owner may
+    // move the item; the full transfer deletes the source row and lands a new
+    // one at the destination with no actor owner.
+    const locationId = uid();
+    await db
+      .insertInto("locations",)
+      .values({ id: locationId, world_id: worldId, name: "Shrine", connections: "[]", },)
+      .execute();
+
+    const ownActorId = uid();
+    await db
+      .insertInto("actors",)
+      .values({
+        id: ownActorId,
+        actor_type: "user",
+        display_name: "Owner Companion",
+        user_id: stranger,
+        owner_id: owner,
+        agent_type: "none",
+        settings: "{}",
+        row_version: 0,
+        visibility: "private",
+        import_spec: "{}",
+      },)
+      .execute();
+
+    const ownPlaced = await req(
+      "POST",
+      `/api/worlds/${worldId}/item-instances`,
+      owner,
+      "user",
+      { itemId, quantity: 1, ownerActorId: ownActorId, },
+    );
+
+    expect(ownPlaced.status,).toBe(201,);
+    const { id: ownInstanceId, } = (await ownPlaced.json()) as { id: string };
+
+    const movedByActorOwner = await req(
+      "POST",
+      `/api/worlds/${worldId}/item-instances/${ownInstanceId}/transfer`,
+      owner,
+      "user",
+      { quantity: 1, toLocationId: locationId, },
+    );
+
+    expect(movedByActorOwner.status,).toBe(200,);
+    const sourceGone = await db.selectFrom("world_items",).where("id", "=", ownInstanceId,).selectAll()
+      .executeTakeFirst();
+
+    expect(sourceGone,).toBeUndefined();
+
+    const landed = await db
+      .selectFrom("world_items",)
+      .where("item_id", "=", itemId,)
+      .where("location_id", "=", locationId,)
+      .selectAll()
+      .execute();
+
+    expect(landed.some((row,) => row.owner_actor_id === null),).toBe(true,);
+
+    // admin.character override: the world owner with the admin role may move
+    // a foreign actor-carried row, matching the actor-items siblings.
+    const placedForStranger = await req(
+      "POST",
+      `/api/worlds/${worldId}/item-instances`,
+      owner,
+      "user",
+      { itemId, quantity: 1, ownerActorId: stranger, },
+    );
+
+    expect(placedForStranger.status,).toBe(201,);
+    const { id: adminTargetId, } = (await placedForStranger.json()) as { id: string };
+
+    const movedByAdmin = await req(
+      "POST",
+      `/api/worlds/${worldId}/item-instances/${adminTargetId}/transfer`,
+      owner,
+      "admin",
+      { quantity: 1, toLocationId: locationId, },
+    );
+
+    expect(movedByAdmin.status,).toBe(200,);
+    const adminSourceGone = await db.selectFrom("world_items",).where("id", "=", adminTargetId,).selectAll()
+      .executeTakeFirst();
+
+    expect(adminSourceGone,).toBeUndefined();
+  });
+
+  test("location-to-location transfer by the world owner is unchanged", async () => {
+    const itemId = await createDefinition("Anvil",);
+
+    const fromLocationId = uid();
+    const toLocationId = uid();
+    await db
+      .insertInto("locations",)
+      .values([
+        { id: fromLocationId, world_id: worldId, name: "Forge", connections: "[]", },
+        { id: toLocationId, world_id: worldId, name: "Market", connections: "[]", },
+      ],)
+      .execute();
+
+    const placed = await req(
+      "POST",
+      `/api/worlds/${worldId}/item-instances`,
+      owner,
+      "user",
+      { itemId, locationId: fromLocationId, quantity: 1, },
+    );
+
+    expect(placed.status,).toBe(201,);
+    const { id: instanceId, } = (await placed.json()) as { id: string };
+
+    const moved = await req(
+      "POST",
+      `/api/worlds/${worldId}/item-instances/${instanceId}/transfer`,
+      owner,
+      "user",
+      { quantity: 1, toLocationId, },
+    );
+
+    expect(moved.status,).toBe(200,);
+    const sourceGone = await db.selectFrom("world_items",).where("id", "=", instanceId,).selectAll().executeTakeFirst();
+    expect(sourceGone,).toBeUndefined();
+    const landed = await db
+      .selectFrom("world_items",)
+      .where("item_id", "=", itemId,)
+      .where("location_id", "=", toLocationId,)
+      .selectAll()
+      .execute();
+
+    expect(landed.length,).toBe(1,);
+  });
 });
