@@ -561,6 +561,7 @@ describe("formatRemoteLine", () => {
     const line = formatRemoteLine({
       name: "{evil}",
       fetchUrl: `https://example.invalid/${"a".repeat(60,)}`,
+      pushUrl: null,
     },);
 
     expect(line,).toContain("{open}evil{close}",);

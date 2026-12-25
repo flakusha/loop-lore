@@ -79,11 +79,13 @@ const TEMPLATES: Record<DetailLevel, string> = {
 };
 
 describe("pickModalityTemplate", () => {
-  test.each([
-    ["instant", "short body",],
-    ["balanced", "balanced body",],
-    ["detailed", "detailed body",],
-  ],)("picks the requested %s body", (detail, expected,) => {
+  test.each(
+    [
+      ["instant", "short body",],
+      ["balanced", "balanced body",],
+      ["detailed", "detailed body",],
+    ] as const,
+  )("picks the requested %s body", (detail, expected,) => {
     expect(pickModalityTemplate(TEMPLATES, detail,),).toBe(expected,);
   },);
 
