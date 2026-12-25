@@ -239,16 +239,20 @@ describe("normalizeAudienceScope — event audience scope validation", () => {
   });
 
   test("a scope without a subject normalizes to a subject-less scope", () => {
-    // Shipped behaviour: the no-subject path always returns
-    // `{ requires_presence: undefined }` — a top-level boolean
-    // `requires_presence` is NOT honoured there (unlike subject-bearing
-    // scopes, where it is carried through).
     const bare = normalizeAudienceScope({ extra: true, },);
     expect(bare,).not.toBeNull();
-    expect(bare,).toStrictEqual({ requires_presence: undefined, },);
+    expect(bare,).toStrictEqual({},);
 
+    // A top-level boolean `requires_presence` is honoured on the no-subject
+    // path exactly like on subject-bearing scopes.
     expect(normalizeAudienceScope({ requires_presence: true, },),)
-      .toStrictEqual({ requires_presence: undefined, },);
+      .toStrictEqual({ requires_presence: true, },);
+
+    expect(normalizeAudienceScope({ requires_presence: false, },),)
+      .toStrictEqual({ requires_presence: false, },);
+
+    expect(normalizeAudienceScope({ requires_presence: "yes", extra: 1, },),)
+      .toStrictEqual({},);
   });
 
   test("a non-object subject is rejected", () => {
