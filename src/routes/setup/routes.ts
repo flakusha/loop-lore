@@ -42,6 +42,7 @@ export function setupRoutes(opts: { database?: Kysely<DB>; config: Config }, pre
     }, {
       response: {
         200: SetupStateResponse,
+        401: ErrorResponse,
         403: ErrorResponse,
       },
       detail: {

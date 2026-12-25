@@ -230,6 +230,7 @@ export function reportRoutes(
           response: {
             200: ToolingReportPostResponse,
             400: ErrorResponse,
+            401: ErrorResponse,
             ...denied,
             429: ErrorResponse,
             500: ErrorResponse,
@@ -274,7 +275,7 @@ export function reportRoutes(
           }
         }, {
           query: ToolingReportListQuery,
-          response: { 200: ToolingReportListResponse, ...denied, 500: ErrorResponse, },
+          response: { 200: ToolingReportListResponse, 401: ErrorResponse, ...denied, 500: ErrorResponse, },
           detail: {
             summary: "List tooling failure reports",
             description:

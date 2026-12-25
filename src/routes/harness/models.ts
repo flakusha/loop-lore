@@ -41,6 +41,6 @@ export function harnessModelRoutes(options: { database: Kysely<DB> }, prefix = "
         const profiles = await discoverHarnessModels({ runtime, db: options.database, },);
         return jsonResponse({ items: profiles.flatMap((profile,) => profile.models), },);
       }, {
-        response: { 200: HarnessModelsResponse, 503: ErrorResponse, ...denied, },
+        response: { 200: HarnessModelsResponse, 401: ErrorResponse, 503: ErrorResponse, ...denied, },
       },),);
 }

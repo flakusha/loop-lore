@@ -212,6 +212,6 @@ export function harnessUsageAggregateRoutes(
         const items = await aggregateHarnessUsage(opts.database, slug,);
         return jsonResponse({ items, },);
       }, {
-        response: { 200: HarnessUsageAggregateResponse, 503: ErrorResponse, ...denied, },
+        response: { 200: HarnessUsageAggregateResponse, 401: ErrorResponse, 503: ErrorResponse, ...denied, },
       },),);
 }

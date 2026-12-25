@@ -133,7 +133,7 @@ export function projectSummaryRoutes(
 
           return jsonResponse({ projects, },);
         }, {
-          response: { 200: summaryBody, 403: ErrorResponse, },
+          response: { 200: summaryBody, 401: ErrorResponse, 403: ErrorResponse, },
         },)
         .get(`${prefix}/projects/:projectId`, async (ctx,) => {
           const scope = await scopeFor(database, ctx,);
@@ -165,7 +165,7 @@ export function projectSummaryRoutes(
             remotes: summary.remotes,
           },);
         }, {
-          response: { 200: summaryBody, 403: ErrorResponse, 404: ErrorResponse, },
+          response: { 200: summaryBody, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
         },)
         .get(`${prefix}/projects/:projectId/worktrees`, async (ctx,) => {
           const scope = await scopeFor(database, ctx,);
@@ -186,7 +186,7 @@ export function projectSummaryRoutes(
 
           return jsonResponse(summary,);
         }, {
-          response: { 200: summaryBody, 403: ErrorResponse, 404: ErrorResponse, },
+          response: { 200: summaryBody, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
         },)
         .get(`${prefix}/projects/:projectId/worktrees/:ref`, async (ctx,) => {
           const scope = await scopeFor(database, ctx,);
@@ -216,6 +216,6 @@ export function projectSummaryRoutes(
 
           return jsonResponse(worktree,);
         }, {
-          response: { 200: summaryBody, 403: ErrorResponse, 404: ErrorResponse, },
+          response: { 200: summaryBody, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
         },),);
 }

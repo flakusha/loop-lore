@@ -60,6 +60,6 @@ export function harnessLedgerRoutes(prefix = "/api/v1",) {
 
         return jsonResponse({ items: runtime.ledger.snapshot(), },);
       }, {
-        response: { 200: HarnessLedgerResponse, 503: ErrorResponse, ...denied, },
+        response: { 200: HarnessLedgerResponse, 401: ErrorResponse, 503: ErrorResponse, ...denied, },
       },),);
 }

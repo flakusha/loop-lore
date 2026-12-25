@@ -76,6 +76,7 @@ export function projectEnrolRoutes(
         }, {
           response: {
             200: summaryBody,
+            401: ErrorResponse,
             403: ErrorResponse,
             404: ErrorResponse,
             409: ErrorResponse,
@@ -109,6 +110,7 @@ export function projectEnrolRoutes(
         }, {
           response: {
             200: summaryBody,
+            401: ErrorResponse,
             403: ErrorResponse,
             404: ErrorResponse,
             422: ErrorResponse,
@@ -137,6 +139,7 @@ export function projectEnrolRoutes(
         }, {
           response: {
             200: summaryBody,
+            401: ErrorResponse,
             403: ErrorResponse,
             404: ErrorResponse,
             422: ErrorResponse,
@@ -149,6 +152,6 @@ export function projectEnrolRoutes(
 
           return jsonResponse({ instances: await listInstanceProjects(database, projectId,), },);
         }, {
-          response: { 200: summaryBody, 403: ErrorResponse, 404: ErrorResponse, },
+          response: { 200: summaryBody, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
         },),);
 }

@@ -171,7 +171,7 @@ export function harnessStreamRoutes(prefix = "/api/v1", opts: HarnessStreamOptio
         const decider = deciderOf(ctx,);
         return openHarnessStream(opts, decider.isAdmin ? null : decider.userId,);
       }, {
-        response: { 503: ErrorResponse, ...denied, },
+        response: { 401: ErrorResponse, 503: ErrorResponse, ...denied, },
         detail: {
           summary: "Stream harness exec-log and job status via SSE",
           description:

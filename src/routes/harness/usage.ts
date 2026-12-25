@@ -59,6 +59,6 @@ export function harnessUsageRoutes(prefix = "/api/v1",) {
 
         return jsonResponse({ items: harnessProfileUsage(runtime,), },);
       }, {
-        response: { 200: HarnessUsageResponse, 503: ErrorResponse, ...denied, },
+        response: { 200: HarnessUsageResponse, 401: ErrorResponse, 503: ErrorResponse, ...denied, },
       },),);
 }
