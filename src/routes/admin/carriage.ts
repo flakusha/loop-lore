@@ -55,7 +55,7 @@ export function carriageRoutes(opts: AdminRouteOpts, prefix = "/api",) {
     },
     {
       params: ChatIdParams,
-      response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
     },
   );
 
@@ -108,7 +108,7 @@ export function carriageRoutes(opts: AdminRouteOpts, prefix = "/api",) {
     },
     {
       params: ChatIdParams,
-      response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
     },
   );
 

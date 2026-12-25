@@ -48,6 +48,7 @@ export function adminCharacterOverridesRoutes(opts: HandlerOpts, prefix = "/api"
       response: {
         200: SuccessResponse,
         401: ErrorResponse,
+        403: ErrorResponse,
       },
       detail: {
         summary: "List all character overrides",
@@ -80,6 +81,7 @@ export function adminCharacterOverridesRoutes(opts: HandlerOpts, prefix = "/api"
       response: {
         200: SuccessResponse,
         401: ErrorResponse,
+        403: ErrorResponse,
       },
       detail: {
         summary: "List overrides for a specific actor",
@@ -125,6 +127,8 @@ export function adminCharacterOverridesRoutes(opts: HandlerOpts, prefix = "/api"
       response: {
         201: SuccessResponse,
         401: ErrorResponse,
+        403: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Create a character override",
@@ -157,6 +161,7 @@ export function adminCharacterOverridesRoutes(opts: HandlerOpts, prefix = "/api"
       response: {
         200: SuccessResponse,
         401: ErrorResponse,
+        403: ErrorResponse,
       },
       detail: {
         summary: "Delete a character override",

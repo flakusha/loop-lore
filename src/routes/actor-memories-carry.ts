@@ -120,7 +120,13 @@ export function memoryCarryPlugin(
       },
       {
         body: t.Object({ chatId: t.String({ minLength: 1, },), },),
-        response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+        response: {
+          200: SuccessResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+        },
         detail: {
           summary: "Carry Memory into chat",
           description: "Create a chat-scoped copy of a Memory.",
@@ -176,7 +182,13 @@ export function memoryCarryPlugin(
       },
       {
         body: t.Object({ chatId: t.String({ minLength: 1, },), excludeId: t.String({ minLength: 1, },), },),
-        response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+        response: {
+          200: SuccessResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+        },
         detail: {
           summary: "Carry all Memories except one",
           description: "Convert a full-carry chat to selective by copying every memory except the excluded one.",

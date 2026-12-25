@@ -85,6 +85,7 @@ export function assetTagRoutes(opts: HandlerOpts, prefix = "/api",): Elysia {
           200: AssetTagListResponse,
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "List asset tags",
@@ -129,6 +130,7 @@ export function assetTagRoutes(opts: HandlerOpts, prefix = "/api",): Elysia {
           401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Add an asset tag",
@@ -163,6 +165,7 @@ export function assetTagRoutes(opts: HandlerOpts, prefix = "/api",): Elysia {
           401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Remove an asset tag",
@@ -207,6 +210,7 @@ export function assetTagRoutes(opts: HandlerOpts, prefix = "/api",): Elysia {
           401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Rename an asset tag",
@@ -229,6 +233,7 @@ export function assetTagRoutes(opts: HandlerOpts, prefix = "/api",): Elysia {
           200: TagPropositionListResponse,
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Propose asset tags",
@@ -253,6 +258,7 @@ export function assetTagRoutes(opts: HandlerOpts, prefix = "/api",): Elysia {
           204: t.Void(),
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Dismiss a proposed tag",
