@@ -24,8 +24,13 @@ const RELATIVE_IMPORT = /(?:from\s+|import\s*\(\s*|require\s*\(\s*)["'](\.[^"']*
  * image-edit SSE progress stream (progress-stream.ts) imports sseData and
  * API_META from the app tree, net +1 after the routes.ts wiring. Moving
  * those helpers into a package is part of the decoupling project above.
+ *
+ * Re-pinned 2026-12-25 from 193 to 194 (measured production count):
+ * assets/controller.ts response maps import ErrorResponse from
+ * src/validation/schemas, net +1. Moving the shared response schemas into
+ * the package is part of the decoupling project above.
  */
-const MAX_APP_RELATIVE_IMPORTS = 193;
+const MAX_APP_RELATIVE_IMPORTS = 194;
 
 /** Relative imports from assets that resolve into the app's `src/` tree. */
 function appRelativeImports(root: string, files: string[],): string[] {

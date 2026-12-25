@@ -16,7 +16,7 @@ describe("assembleMinimaxPrompt", () => {
     const result = assembleMinimaxPrompt({
       mode: "fl2va",
       shots: [
-        { description: "  A cyclist begins.  ", narration: "  Wind rises.  ", camera: " Slow push in. ", },
+        { description: "  A cyclist begins.  ", narration: "  Wind rises.  ", camera: " Slow push in. ", startMs: 0, },
         { description: " The umbrella opens.", startMs: 65_432, },
       ],
       style: "  Painted realism.  ",
@@ -54,7 +54,7 @@ describe("assembleMinimaxPrompt", () => {
     const result = assembleMinimaxPrompt({
       mode: "fl2va",
       shots: [
-        { description: "Cut one.", },
+        { description: "Cut one.", startMs: 0, },
         { description: "Cut two.", startMs: 2_000, },
       ],
     },);
@@ -84,7 +84,7 @@ describe("assembleMinimaxPrompt", () => {
     const result = assembleMinimaxPrompt({
       mode: "ref2va",
       shots: [
-        { description: " Wide shot of the hangar.", camera: " Static.", },
+        { description: " Wide shot of the hangar.", camera: " Static.", startMs: 0, },
         { description: " Close-up of the propeller.", startMs: 1_234, narration: "Engine hum.", },
       ],
       references: ["Picture 1", "Picture 2",],
@@ -125,7 +125,7 @@ describe("assembleMinimaxPrompt", () => {
     for (const startMs of [-1, 0, Number.NaN, Number.POSITIVE_INFINITY,]) {
       const result = assembleMinimaxPrompt({
         mode: "fl2va",
-        shots: [{ description: "First.", }, { description: "Second.", startMs, },],
+        shots: [{ description: "First.", startMs: 0, }, { description: "Second.", startMs, },],
       },);
 
       expect(result.ok,).toBe(true,);
@@ -139,7 +139,7 @@ describe("assembleMinimaxPrompt", () => {
     for (const [startMs, stamp,] of [[59_999, "00:59.999",], [60_000, "01:00.000",],] as const) {
       const result = assembleMinimaxPrompt({
         mode: "fl2va",
-        shots: [{ description: "First.", }, { description: "Second.", startMs, },],
+        shots: [{ description: "First.", startMs: 0, }, { description: "Second.", startMs, },],
       },);
 
       expect(result.ok,).toBe(true,);
@@ -161,7 +161,7 @@ describe("assembleMinimaxPrompt", () => {
     const result = assembleMinimaxPrompt({
       mode: "fl2va",
       shots: [
-        { description: "First.", },
+        { description: "First.", startMs: 0, },
         { description: "Second.", startMs: 3_000, },
         { description: "Third.", startMs: 1_000, },
       ],
@@ -177,7 +177,7 @@ describe("assembleMinimaxPrompt", () => {
     const result = assembleMinimaxPrompt({
       mode: "fl2va",
       shots: [
-        { description: "First.", },
+        { description: "First.", startMs: 0, },
         { description: "Second.", startMs: 1_000, },
         { description: "Third.", startMs: 1_000, },
       ],

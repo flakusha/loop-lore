@@ -42,7 +42,7 @@ describe("asRecord", () => {
     const value = { id: 1, };
     expect(asRecord(value,),).toBe(value,);
     const list = [1, 2,];
-    expect(asRecord(list,),).toBe(list,);
+    expect(asRecord(list,),).toBe(list as unknown as Record<string, unknown> | null,);
   });
 
   it("returns null for null, undefined, and primitives", () => {

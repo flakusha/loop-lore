@@ -6,7 +6,7 @@ import { parseTemplatePayload, } from "./template-types";
 
 const validSection = {
   identifier: "system",
-  role: "system",
+  role: "system" as const,
   content: "Hello",
   enabled: true,
   priority: 0,
@@ -72,9 +72,9 @@ describe("parseTemplatePayload — image and simple modalities", () => {
 describe("parseTemplatePayload — workflow", () => {
   test("accepts inline graph payloads", () => {
     const payload = {
-      body: { 1: { class_type: "KSampler", }, },
-      category: "image",
-      parameters: [{ name: "prompt", },],
+      body: { 1: { class_type: "KSampler", inputs: {}, }, },
+      category: "txt2img" as const,
+      parameters: [{ name: "prompt", type: "string" as const, label: "Prompt", default: "", },],
       requiredNodes: ["KSampler",],
     };
 
@@ -86,7 +86,7 @@ describe("parseTemplatePayload — workflow", () => {
       kind: "chain",
       steps: [{ templateId: "t1", params: { steps: 20, }, },],
       body: "not a graph",
-      category: "image",
+      category: "txt2img" as const,
       parameters: [],
       requiredNodes: [],
     };
@@ -97,7 +97,7 @@ describe("parseTemplatePayload — workflow", () => {
   test("rejects incomplete graphs and malformed chains", () => {
     const valid = {
       body: {},
-      category: "image",
+      category: "txt2img" as const,
       parameters: [],
       requiredNodes: [],
     };
