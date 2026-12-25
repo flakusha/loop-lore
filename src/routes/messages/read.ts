@@ -71,7 +71,13 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
       async (ctx,) => getMessageHandler(deps, ctx,),
       {
         params: MessageIdParams,
-        response: { 200: MessageListItemSchema, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
+        response: {
+          200: MessageListItemSchema,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+        },
       },
     )
     .get(
@@ -82,6 +88,7 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
         response: {
           200: t.Array(MessageVariantItemSchema,),
           401: ErrorResponse,
+          403: ErrorResponse,
           404: ErrorResponse,
           422: ErrorResponse,
         },
@@ -99,6 +106,7 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
           200: MessageVariantItemSchema,
           400: ErrorResponse,
           401: ErrorResponse,
+          403: ErrorResponse,
           404: ErrorResponse,
           422: ErrorResponse,
         },
@@ -114,6 +122,7 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
           200: MessageVariantItemSchema,
           400: ErrorResponse,
           401: ErrorResponse,
+          403: ErrorResponse,
           404: ErrorResponse,
           422: ErrorResponse,
         },

@@ -904,6 +904,7 @@ function omniSuggestRoutes(opts: HandlerOpts, prefix = "/api",) {
           400: ErrorResponse,
           401: ErrorResponse,
           429: ErrorResponse,
+          500: ErrorResponse,
         },
         detail: {
           summary: "Search suggestions",

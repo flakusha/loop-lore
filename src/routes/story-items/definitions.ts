@@ -55,6 +55,7 @@ export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB>
       body: StoryItemDefinitionUpdateBody,
       response: {
         200: t.Any(),
+        400: ErrorResponse,
         401: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,
@@ -148,8 +149,10 @@ export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB>
       body: StoryItemDefinitionCreateBody,
       response: {
         201: t.Object({ id: t.String(), },),
+        400: ErrorResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        409: ErrorResponse,
         422: ErrorResponse,
       },
       detail: {

@@ -160,6 +160,7 @@ export function authProtectedRoutes({ database, config, bridge, limiters, }: Han
             last_seen_at: t.Union([t.String(), t.Null(),],),
           },),
           401: ErrorResponse,
+          404: ErrorResponse,
         },
         detail: { summary: "Current user", description: "Get the authenticated profile.", tags: ["Auth",], },
       },

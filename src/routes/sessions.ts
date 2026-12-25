@@ -145,6 +145,7 @@ export function sessionsRoutes(opts: HandleOpts, prefix = "/api",): Elysia {
             },),
           },),
           401: ErrorResponse,
+          500: ErrorResponse,
         },
         detail: {
           summary: "List sessions",

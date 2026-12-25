@@ -117,6 +117,7 @@ export function aiActionRoutes(opts: HandlerOpts, prefix = "/api",) {
         response: {
           200: t.Object({ action: t.String(), result: t.String(), },),
           401: ErrorResponse,
+          403: ErrorResponse,
           404: ErrorResponse,
           422: ErrorResponse,
           503: ErrorResponse,

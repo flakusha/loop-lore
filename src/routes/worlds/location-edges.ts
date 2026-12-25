@@ -366,6 +366,7 @@ export function locationEdgeRoutes(opts: HandleOpts, prefix = "/api",) {
               goldCharged: t.Union([t.Number(), t.Null(),],),
             },),
             400: ErrorResponse,
+            401: ErrorResponse,
             422: ErrorResponse,
           },
           summary: "Travel via location edge",

@@ -93,6 +93,7 @@ export function importRoutes(
       400: ErrorResponse,
       401: ErrorResponse,
       403: ErrorResponse,
+      422: ErrorResponse,
     },
     detail: {
       summary: "Import a character",
