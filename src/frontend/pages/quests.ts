@@ -13,6 +13,19 @@ import { getErrorMessage, } from "./shared";
 
 const log = rootLog.child({ module: "quests", },);
 
+/**
+ * Numeric form fallback that keeps a legitimate 0: `Number(x) || fallback`
+ * silently rewrote 0 (a valid quest priority) to the default.
+ * @param value parsed form value
+ * @param fallback used for blank/non-numeric input
+ * @returns {number} the parsed value when finite, else the fallback
+ */
+export function finiteOr(value: string | number, fallback: number,): number {
+  if (typeof value === "string" && value.trim() === "") { return fallback; }
+  const n = Number(value,);
+  return Number.isFinite(n,) ? n : fallback;
+}
+
 globalThis.questsPage = function() {
   return {
     worldId: "",
@@ -134,7 +147,7 @@ globalThis.questsPage = function() {
           description: this.createDescription.trim() || "",
           type: this.createType,
           category: this.createCategory,
-          priority: Number(this.createPriority,) || 5,
+          priority: finiteOr(this.createPriority, 5,),
         };
 
         const res = await feFetch(`/api/v1/worlds/${encodeURIComponent(this.worldId,)}/quests`, {
@@ -212,7 +225,7 @@ globalThis.questsPage = function() {
           body: jsonBody({
             name: this.editName.trim(),
             description: this.editDescription.trim() || null,
-            priority: Number(this.editPriority,) || 5,
+            priority: finiteOr(this.editPriority, 5,),
           },),
         },);
 

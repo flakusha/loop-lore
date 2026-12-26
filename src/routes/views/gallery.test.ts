@@ -9,7 +9,7 @@ import type { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { renameAssetTag, } from "../../assets/service/tags";
-import { AssetLinkEntity, AssetTagScope, AssetType, } from "../../db/enums";
+import { ActorType, ActorVisibility, AssetLinkEntity, AssetTagScope, AssetType, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import {
@@ -590,6 +590,86 @@ describe("views/gallery — loadGalleryPage", () => {
     expect(page.rows,).toHaveLength(3,);
     expect(page.hasMore,).toBe(false,);
     expect(page.facets.types,).toEqual({ image: 2, video: 1, },);
+    await destroyTestDb(fixture,);
+  });
+
+  test("serves every visible row when private-character links hide rows inside the page window", async () => {
+    fixture = await createTestDb();
+    db = fixture.db;
+    await seedUser();
+    await insertUsers(db, "u2", "U2", { id: "user-2", },);
+    // A private character owned by someone else: assets linked to it are
+    // hidden from user-1 by inheritedHiddenAssetIds even though user-1 owns
+    // the assets themselves (the post-query visibility filter).
+    await insertActors(db, "Private Actor", {
+      id: "actor-priv",
+      actor_type: ActorType.Character,
+      owner_id: "user-2",
+      visibility: ActorVisibility.Private,
+    },);
+
+    // 210 assets sorting f000..f209; the first 40 are linked to the private
+    // actor and must be filtered BEFORE limit/offset, not after.
+    const total = GRID_PAGE_SIZE + 10;
+    for (let i = 0; i < total; i++) {
+      const id = await seedAsset({
+        id: `f${String(i,).padStart(3, "0",)}`,
+        filename: `f${String(i,).padStart(3, "0",)}.png`,
+      },);
+
+      if (i < 40) {
+        await insertAssetLinks(db, id, AssetLinkEntity.Actor, "actor-priv",);
+      }
+    }
+
+    const page = await loadGalleryPage(
+      { database: db, actorId: "user-1", actorRole: "user", },
+    );
+
+    const visibleIds = page.rows.map((r,) => r.id);
+    expect(page.rows,).toHaveLength(total - 40,);
+    // The tail of the sorted order must still be served (the old post-filter
+    // dropped it because hasMore used the filtered total against the
+    // unfiltered window).
+    expect(visibleIds,).toContain("f209",);
+    expect(visibleIds,).not.toContain("f000",);
+    expect(page.hasMore,).toBe(false,);
+    await destroyTestDb(fixture,);
+  });
+
+  test("chunks NOT IN groups when more than 1000 assets are hidden", async () => {
+    fixture = await createTestDb();
+    db = fixture.db;
+    await seedUser();
+    await insertUsers(db, "u2", "U2", { id: "user-2", },);
+    await insertActors(db, "Private Actor", {
+      id: "actor-priv",
+      actor_type: ActorType.Character,
+      owner_id: "user-2",
+      visibility: ActorVisibility.Private,
+    },);
+
+    // 1100 hidden-linked assets (3 chunked NOT IN groups at 500/chunk) plus
+    // 10 visible ones: the visible page must be complete.
+    const hiddenCount = 1100;
+    for (let i = 0; i < hiddenCount + 10; i++) {
+      const name = `g${String(i,).padStart(4, "0",)}`;
+      const id = await seedAsset({ id: name, filename: `${name}.png`, },);
+      if (i < hiddenCount) {
+        await insertAssetLinks(db, id, AssetLinkEntity.Actor, "actor-priv",);
+      }
+    }
+
+    const page = await loadGalleryPage(
+      { database: db, actorId: "user-1", actorRole: "user", },
+    );
+
+    expect(page.rows,).toHaveLength(10,);
+    expect(page.rows.map((r,) => r.id).sort(),).toEqual(
+      Array.from({ length: 10, }, (_, i,) => `g${String(hiddenCount + i,).padStart(4, "0",)}`,).sort(),
+    );
+
+    expect(page.hasMore,).toBe(false,);
     await destroyTestDb(fixture,);
   });
 });

@@ -185,8 +185,19 @@ export async function loadGalleryPage(
       pageQb = pageQb.orderBy("filename", "asc",);
     }
 
+    // Exclude hidden rows BEFORE limit/offset: filtering the fetched window
+    // afterwards both shrinks the page and, combined with the filtered-total
+    // hasMore below, can leave visible rows beyond the covered window
+    // unreachable (they sit past the last fetched offset). Chunked AND-ed
+    // NOT IN groups: SQLite bounds each list against its own bound-variable
+    // limit (999/32766 by build), and a private character can link thousands
+    // of assets.
+    for (const chunk of chunkGalleryIds(hidden,)) {
+      pageQb = pageQb.where("assets.id", "not in", chunk,) as typeof pageQb;
+    }
+
     const rawPage = await pageQb.limit(GRID_PAGE_SIZE,).offset(offset,).execute();
-    pageRows = hidden.size > 0 ? rawPage.filter((row,) => !hidden.has(row.id,)) : rawPage;
+    pageRows = rawPage;
     hasMore = offset + GRID_PAGE_SIZE < allMeta.length;
   }
 
@@ -211,6 +222,25 @@ export type GalleryGridLoad =
  * @param options
  * @returns the view-model, or `{ ok: false }` for an invalid filter combination
  */
+/** NOT IN chunk size, safely under SQLite bound-variable limits (999/32766). */
+const HIDDEN_ID_CHUNK = 500;
+
+/**
+ * Split the hidden-id set into AND-ed NOT IN chunks small enough for any
+ * SQLite bound-variable limit.
+ * @param hidden ids the viewer must not see
+ * @returns {string[][]} chunks of at most {@link HIDDEN_ID_CHUNK} ids
+ */
+function chunkGalleryIds(hidden: ReadonlySet<string>,): string[][] {
+  const all = [...hidden,];
+  const chunks: string[][] = [];
+  for (let i = 0; i < all.length; i += HIDDEN_ID_CHUNK) {
+    chunks.push(all.slice(i, i + HIDDEN_ID_CHUNK,),);
+  }
+
+  return chunks;
+}
+
 export async function loadGalleryGridViewModel(
   { database, params, actorId, actorRole, }: {
     database: Kysely<DB>;

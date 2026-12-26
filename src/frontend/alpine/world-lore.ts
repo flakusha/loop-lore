@@ -97,6 +97,19 @@ export function groupLoreEntries(entries: WorldLoreEntry[],): WorldPageState["lo
  * @param raw textarea content (stored JSON text form)
  * @returns {string}
  */
+/**
+ * Numeric form fallback that keeps a legitimate 0: `Number(x) || fallback`
+ * silently rewrote 0 (a valid lore priority) to the default.
+ * @param value parsed form value
+ * @param fallback used for blank/non-numeric input
+ * @returns {number} the parsed value when finite, else the fallback
+ */
+export function finiteOr(value: string | number, fallback: number,): number {
+  if (typeof value === "string" && value.trim() === "") { return fallback; }
+  const n = Number(value,);
+  return Number.isFinite(n,) ? n : fallback;
+}
+
 function revealConditionError(raw: string,): string {
   const trimmed = raw.trim();
   if (trimmed === "") { return ""; }
@@ -118,7 +131,7 @@ function lorePayload(form: WorldPageState["loreForm"],): Record<string, unknown>
     keys: parseLoreKeys(jsonStringifyOr(
       form.keys.split(",",).map((k,) => k.trim()).filter((k,) => k.length > 0),
     ),),
-    priority: Number(form.priority,) || 100,
+    priority: finiteOr(form.priority, 100,),
     constant: form.constant ? 1 : 0,
     enabled: "enabled",
     revealCondition: revealCondition === "" ? undefined : revealCondition,
