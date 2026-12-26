@@ -216,7 +216,14 @@ export function templatesRoutes(opts: HandlerOpts, prefix = "/api",) {
         },
         {
           params: t.Object({ templateId: t.String(), },),
-          response: { 204: t.Void(), 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
+          response: {
+            204: t.Void(),
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
         },
       )
   );

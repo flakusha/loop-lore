@@ -142,7 +142,13 @@ export function storageRoutes(opts: HandleOpts, prefix = "/api",) {
             requireSecurity: t.Optional(t.Integer({ minimum: 0, maximum: 100, },),),
           },),),
         },),
-        response: { 201: t.Object({ id: t.String(), },), 400: ErrorResponse, 403: ErrorResponse, ...routeNotFoundError(), 422: ErrorResponse, },
+        response: {
+          201: t.Object({ id: t.String(), },),
+          400: ErrorResponse,
+          403: ErrorResponse,
+          ...routeNotFoundError(),
+          422: ErrorResponse,
+        },
         ...routeDetail({ summary: "Create a storage container", tags: ["Worlds",], },),
       },
     )

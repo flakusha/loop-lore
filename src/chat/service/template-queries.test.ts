@@ -28,6 +28,6 @@ describe("parseFeatures", () => {
 
   test("non-string elements are coerced with String()", () => {
     expect(parseFeatures("[1,true,null]",),).toEqual(["1", "true", "null",],);
-    expect(parseFeatures("[\"a\",2]",),).toEqual(["a", "2",],);
+    expect(parseFeatures('["a",2]',),).toEqual(["a", "2",],);
   });
 });
