@@ -17,7 +17,7 @@ import { handleWorldStates, } from "./handlers";
 const worldStateListItem = t.Object({ id: t.String(), },);
 
 const worldStatesListResponse = t.Object({
-  data: t.Array(t.Object({ id: t.String(), },),),
+  data: t.Array(worldStateListItem,),
   pagination: t.Object({
     total: t.Number(),
     page: t.Number(),

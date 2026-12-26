@@ -38,7 +38,7 @@ describe("anomalyRoutes", () => {
   function makeApp(requesterId = ownerId,) {
     const app = new Elysia({ name: `test-anomalies-${requesterId}`, },);
     app.derive(() => ({ userId: requesterId, userRole: "user", }));
-    return app.use(anomalyRoutes({ database: db, },),);
+    return app.use(anomalyRoutes({ database: db, config: {} as never, },),);
   }
 
   const base = () => `http://localhost/api/worlds/${worldId}/anomalies`;

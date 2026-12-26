@@ -128,7 +128,7 @@ describe("equipment calculation routes", () => {
 
     expect(res.status,).toBe(200,);
     const body = await res.json() as { canEquip?: boolean };
-    expect([true, false,],).toContain(body.canEquip,);
+    expect(typeof body.canEquip,).toBe("boolean",);
   });
 
   test("durability damage reduces the item durability", async () => {
