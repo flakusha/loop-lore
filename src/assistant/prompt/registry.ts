@@ -25,6 +25,7 @@ import { groupParticipantsSection, } from "./sections/group-participants";
 import { groupTalkativitySection, } from "./sections/group-talkativity";
 import { interactionContextSection, } from "./sections/interaction-context";
 import { internalTraitsSection, } from "./sections/internal-traits";
+import { itemsSection, } from "./sections/items";
 import { loreSection, } from "./sections/lore";
 import { memorySection, } from "./sections/memories";
 import { nsfwContextSection, } from "./sections/nsfw-context";
@@ -105,6 +106,10 @@ export const PROMPT_SECTIONS: SectionBuilder[] = [
   // Sits with the steering block near gmNotes so layout-emission rules
   // travel with other scene directives.
   gameStateSection,
+  // Carried + visible items context (item-mechanics wave). Emits nothing
+  // (byte-identical prompt) when the actor carries nothing and the location
+  // shows nothing.
+  itemsSection,
   // Turn-skip absence contract (TASK-turn-skip-gm-absence-contract). Sits
   // next to gmNotes so the LLM sees the hold/advance rules in the same
   // steering block as other GM-only directives; turns into an empty

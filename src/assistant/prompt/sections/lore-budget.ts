@@ -19,6 +19,13 @@ export const MAX_CONVERGENT_EVENTS = PROMPT_DEFAULTS.loreMaxConvergentEvents;
  */
 export const MAX_LORE_TOKENS = 1024;
 
+/**
+ * Default token budget for the items section (item-mechanics wave, Lane A).
+ * Lines beyond the cap are dropped in render order (carried items first,
+ * then visible-here items), mirroring the lore/memories budget convention.
+ */
+export const MAX_ITEM_TOKENS = 1024;
+
 /** Per-entry gate outcome: admitted, how many keys matched, and why. */
 export interface EntryAdmission {
   admitted: boolean;

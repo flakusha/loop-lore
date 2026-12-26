@@ -390,6 +390,8 @@ export const PRIORITY = {
   emotionAvatar: 0,
   outfitContext: 0,
   gameState: 1,
+  /** Items context — budgeted, droppable context. */
+  items: 1,
   internalTraits: 1,
   /** Behavior-critical for both static and dynamic characters. */
   actorGrowth: 1,
@@ -456,6 +458,8 @@ export const SECTION_LOSSLESSNESS = {
   emotionAvatar: "lossless",
   outfitContext: "lossless",
   gameState: "lossless",
+  /** Items section is budgeted (MAX_ITEM_TOKENS) — lossy by design. */
+  items: "lossy",
   internalTraits: "lossless",
   actorGrowth: "lossless",
   pluginAgentRole: "lossless",
