@@ -7,11 +7,10 @@
 -->
 <div
   x-data="actorEmotionAvatarsFactory(actorId,)"
-  x-init="setActorId(actorId,)"
+  x-init="setActorId(actorId,); init()"
   class="emotion-avatars-panel"
 >
-  <!-- Load trigger on this heading: mount tag is stripped when inlined; x-init here runs post-proxy. -->
-  <h3 x-init="init()">Generate emotion avatars</h3>
+  <h3>Generate emotion avatars</h3>
 
   <label>
     Base avatar id

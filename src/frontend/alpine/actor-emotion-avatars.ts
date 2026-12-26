@@ -79,6 +79,7 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
   _pollHandle: null,
   _pollInterval: null,
   _destroyed: false,
+  _initGeneration: 0,
   _eaStreams: new Map(),
   _avatarCircleStyles: {} as Record<string, string>,
 
@@ -169,7 +170,8 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
 
   async startGeneration() {
     const actorId = this._eaActorId;
-    if (!actorId || this.busy || this._destroyed) { return false; }
+    if (!actorId || this.busy) { return false; }
+    this._destroyed = false;
     if (!this.baseAvatarId.trim()) {
       this.error = t("status.emotionAvatarsBaseRequired",);
       return false;
@@ -250,7 +252,10 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
 
   async regenerate(emotions?: string[],) {
     const actorId = this._eaActorId;
-    if (!actorId || this.busy || this._destroyed) { return false; }
+    if (!actorId || this.busy) { return false; }
+    // A user action proves the scope is alive: Alpine/htmx morphs can fire
+    // the init cleanup on a preserved scope without re-running init.
+    this._destroyed = false;
     this.busy = true;
     this.error = "";
     this.message = "";
@@ -294,7 +299,8 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
 
   async cancelJob(jobId: string,) {
     const actorId = this._eaActorId;
-    if (!actorId || this.busy || !jobId || this._destroyed) { return; }
+    if (!actorId || this.busy || !jobId) { return; }
+    this._destroyed = false;
     this.busy = true;
     this.error = "";
     try {
@@ -396,15 +402,20 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
    * @returns cleanup that stops polling and closes all open job streams.
    */
   init(this: ActorEmotionAvatarsState,): () => void {
+    // Alpine may fire this cleanup when htmx morphs the panel subtree,
+    // then re-run init on the morphed node. The generation token keeps a
+    // stale cleanup from disabling the revived scope.
+    const generation = this._initGeneration + 1;
+    this._initGeneration = generation;
     this._destroyed = false;
     void this.refresh();
     this.startPolling();
     return () => {
-      this._destroyed = true;
       this.stopPolling();
       for (const jobId of [...this._eaStreams.keys(),]) {
         this._closeJobStream(jobId,);
       }
+      if (this._initGeneration === generation) { this._destroyed = true; }
     };
   },
 

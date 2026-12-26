@@ -65,6 +65,7 @@ export interface ActorEmotionAvatarsState {
   _pollInterval: ReturnType<typeof setInterval> | null;
   /** Set once the panel teardown ran; makes late fetches and polling inert (private). */
   _destroyed: boolean;
+  _initGeneration: number;
   /** Internal map of open per-job SSE streams (private). */
   _eaStreams: Map<string, EventSource>;
   /** Per-asset avatar_circle object-position cache for the variant grid. */
