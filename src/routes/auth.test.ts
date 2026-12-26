@@ -145,9 +145,6 @@ function makeDb(
             countAll: () => ({ as: (_alias: string,) => "count_all_marker", }),
           },
           insertInto: insertIntoImpl,
-          fn: {
-            countAll: () => ({ as: (_alias: string,) => "count_all_marker", }),
-          },
           deleteFrom: (_table: string,) => ({
             where: () => ({
               orderBy: () => ({
