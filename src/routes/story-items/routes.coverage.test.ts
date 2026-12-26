@@ -141,6 +141,30 @@ describe("story-items route coverage", () => {
     expect(page.data.some((row,) => row.id === itemId),).toBe(true,);
   });
 
+  test("item definition bodies reject a description over the 1000-character cap", async () => {
+    const over = "x".repeat(1001,);
+
+    const created = await req("POST", `/api/worlds/${worldId}/items`, owner, "user", {
+      name: "Overlong",
+      description: over,
+    },);
+
+    expect(created.status,).toBe(422,);
+
+    const itemId = await createDefinition("Capped",);
+    const updated = await req("PUT", `/api/worlds/${worldId}/items/${itemId}`, owner, "user", {
+      description: over,
+    },);
+
+    expect(updated.status,).toBe(422,);
+
+    const exact = await req("PUT", `/api/worlds/${worldId}/items/${itemId}`, owner, "user", {
+      description: "x".repeat(1000,),
+    },);
+
+    expect(exact.status,).toBe(200,);
+  });
+
   test("GET /worlds/:worldId/items?category= filters the definition list", async () => {
     const itemId = await createDefinition("Lantern",);
 
