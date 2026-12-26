@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 255
+// size-allow: 263
 // Single route table for emotion-avatar CRUD + image serving; response maps added by the 2026-12-25 wave.
 
 /**

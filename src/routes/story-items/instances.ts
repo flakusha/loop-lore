@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 265
+// size-allow: 271
 // Cohesive instance-route module (list / by-item / transfer routes plus the
 // actor-ownership guard); split further only if a new route family lands here.
 
