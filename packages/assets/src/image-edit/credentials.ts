@@ -15,8 +15,7 @@
  * @module credentials
  */
 import type { Kysely, } from "kysely";
-import type { Config, } from "../../../../src/config/schema";
-import { pickSdProvider, } from "../../../../src/config/schema";
+import { type Config, pickSdProvider, } from "../../../../src/config/schema";
 import type { DB, } from "../../../../src/db/schema";
 import { listStoredSdCppProviders, } from "../../../../src/generation/image-engine/sdcpp-setup";
 import { ByoKeyDecryptError, userApiKeyResolver, } from "../../../../src/generation/providers/user-api-key";
