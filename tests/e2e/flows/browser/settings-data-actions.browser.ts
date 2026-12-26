@@ -140,7 +140,9 @@ describe("Settings data actions E2E", () => {
 
       await modal.locator("button.btn-primary",).click();
       expect((await createRes).ok(),).toBe(true,);
-      const keyRow = page.locator("[data-testid='settings-keys'] .space-y-2 > div",).filter({ hasText: keyName, },)
+      const keyRow = page.locator("[data-testid='settings-keys'] [data-testid='key-row']",).filter({
+        hasText: keyName,
+      },)
         .first();
 
       await keyRow.waitFor({ state: "visible", timeout: 15_000, },);

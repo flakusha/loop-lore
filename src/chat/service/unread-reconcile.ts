@@ -5,7 +5,7 @@
  * Chat Unread Reconcile
  *
  * Nightly self-heal for the trigger-maintained unread/visible counters
- * (migration 122). Counters can drift from exotic write semantics — notably
+ * (migration 005_chat). Counters can drift from exotic write semantics — notably
  * INSERT OR REPLACE, whose conflict-replace deletion skips AFTER DELETE
  * triggers when recursive_triggers is off (no production path does this
  * today, verified 2026-11-22). This pass recomputes the truth from the
@@ -27,7 +27,7 @@ export interface UnreadReconcileSummary {
 /**
  * Recompute chats.visible_message_count and chat_participants.unread_count
  * from the messages table. The unread predicate is identical to migration
- * 122's backfill (NULL watermark or deleted last-read message → count all
+ * 005_chat's backfill (NULL watermark or deleted last-read message → count all
  * visible).
  * @param db
  * @returns Drift-corrected row counts.

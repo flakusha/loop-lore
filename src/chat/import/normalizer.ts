@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 1144
+// size-allow: 1164
 // Cohesive pure normalizer: loop-lore JSON and SillyTavern JSONL parsing share the canonical ImportedChat construction; no I/O seam to split on.
 
 /**
@@ -32,6 +32,9 @@ const MAX_ATTACHMENTS_PER_MESSAGE = 20;
 const VISIBILITY_WARNING = "Some messages have no visibility in the export; they are imported as visible.";
 const STATUS_WARNING = "Message status is not in the export; messages are stored as confirmed.";
 const OPENWEBUI_UNSUPPORTED_BLOCK_WARNING = "OpenWebUI reasoning/function_call blocks were ignored.";
+const OPENWEBUI_CYCLE_TRUNCATED_WARNING =
+  "OpenWebUI parent cycle detected; the walk was truncated at an already-visited message and a deterministic root-to-latest leaf path was imported.";
+
 const OPENWEBUI_MODEL_PROVENANCE_WARNING =
   "OpenWebUI model ids are preserved as message provenance, not as loop-lore model config.";
 
@@ -454,7 +457,10 @@ function comparePathRecordsByLatestThenId(a: OpenWebUiPathRecord, b: OpenWebUiPa
  * latest-timestamp child (ties by id) — a deterministic root-to-latest path;
  * without parent links, import in chronological order. A pure parent cycle
  * with no current id has no roots, so the cycle breaks at the earliest-created
- * record and its rows are imported instead of being dropped silently.
+ * record and its rows are imported instead of being dropped silently. Cycles
+ * anchored under a real root truncate the walk at the first revisit; the
+ * returned warning names the cycle so the operator is never told a clean
+ * root-to-latest import happened when the walk ended inside a loop.
  * @param records - all message records of one chat (duplicate ids: last map write wins)
  * @param currentId - the export's current message id, or null when missing/unknown
  * @returns ordered ids (root -> leaf) and a warning when the currentId was not usable
@@ -466,6 +472,7 @@ export function selectOpenWebUiActivePath(
   const byId = new Map<string, OpenWebUiPathRecord>();
   for (const record of records) { byId.set(record.id, record,); }
 
+  let ancestryCycle = false;
   const walkAncestry = (leafId: string,): string[] => {
     const path: string[] = [];
     const seen = new Set<string>();
@@ -475,29 +482,14 @@ export function selectOpenWebUiActivePath(
       path.push(cur,);
       const entry = byId.get(cur,);
       const parent = entry?.parentId ?? null;
-      cur = parent !== null && byId.has(parent,) ? parent : null;
+      const next = parent !== null && byId.has(parent,) ? parent : null;
+      if (next !== null && seen.has(next,)) { ancestryCycle = true; }
+      cur = next;
     }
 
     path.reverse();
     return path;
   };
-
-  const usableCurrent = currentId !== null && currentId.trim() !== "" && byId.has(currentId,) ? currentId : null;
-  if (usableCurrent !== null) {
-    return { ids: walkAncestry(usableCurrent,), warning: null, };
-  }
-
-  const hasParentLinks = records.some((r,) => {
-    return r.parentId !== null && byId.has(r.parentId,) && r.parentId !== r.id;
-  },);
-
-  if (!hasParentLinks) {
-    const sorted = [...records,].sort(comparePathRecordsByCreatedThenId,);
-    return {
-      ids: sorted.map((r,) => r.id),
-      warning: "OpenWebUI current id was missing; imported messages in chronological order.",
-    };
-  }
 
   const children = new Map<string, OpenWebUiPathRecord[]>();
   const roots: OpenWebUiPathRecord[] = [];
@@ -510,6 +502,29 @@ export function selectOpenWebUiActivePath(
     } else {
       roots.push(record,);
     }
+  }
+
+  const usableCurrent = currentId !== null && currentId.trim() !== "" && byId.has(currentId,) ? currentId : null;
+  if (usableCurrent !== null) {
+    const ancestryPath = walkAncestry(usableCurrent,);
+    // A cyclic ancestry truncates the current chain silently. When a real root
+    // exists outside the cycle, fall through to the deterministic root walk so
+    // the path is anchored; a pure cycle keeps the ancestry order (every row
+    // still imports) and only the warning names the cycle.
+    if (!ancestryCycle) { return { ids: ancestryPath, warning: null, }; }
+    if (roots.length === 0) {
+      return { ids: ancestryPath, warning: OPENWEBUI_CYCLE_TRUNCATED_WARNING, };
+    }
+  }
+
+  // Any record whose parent is not a valid foreign id landed in `roots` above,
+  // so parent links exist exactly when some record was filed as a child.
+  if (roots.length === records.length) {
+    const sorted = [...records,].sort(comparePathRecordsByCreatedThenId,);
+    return {
+      ids: sorted.map((r,) => r.id),
+      warning: "OpenWebUI current id was missing; imported messages in chronological order.",
+    };
   }
 
   // A pure cycle leaves `roots` empty; break it at the earliest-created record
@@ -530,10 +545,13 @@ export function selectOpenWebUiActivePath(
   let cur = sortedRoots[0] ?? null;
   const ids: string[] = [];
   const seen = new Set<string>();
+  let anchoredCycle = false;
   while (cur !== null && !seen.has(cur.id,)) {
     seen.add(cur.id,);
     ids.push(cur.id,);
-    const kids = (children.get(cur.id,) ?? []).filter((k,) => !seen.has(k.id,));
+    const rawKids = children.get(cur.id,) ?? [];
+    const kids = rawKids.filter((k,) => !seen.has(k.id,));
+    if (kids.length !== rawKids.length) { anchoredCycle = true; }
     kids.sort(comparePathRecordsByLatestThenId,);
     cur = kids[0] ?? null;
   }
@@ -542,6 +560,8 @@ export function selectOpenWebUiActivePath(
     ids,
     warning: cycleBroken
       ? "OpenWebUI parent cycle with no current id; the cycle was broken at the earliest message and a deterministic root-to-latest leaf path was imported."
+      : ancestryCycle || anchoredCycle
+      ? OPENWEBUI_CYCLE_TRUNCATED_WARNING
       : "OpenWebUI current id was missing; imported a deterministic root-to-latest leaf path.",
   };
 }

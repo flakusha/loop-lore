@@ -373,6 +373,71 @@ describe("selectOpenWebUiActivePath — total timestamp ordering", () => {
   });
 });
 
+describe("selectOpenWebUiActivePath — cycles", () => {
+  // Duplicate ids fold by last-write-wins, so a later record with the same id
+  // re-parents the folded node — that is how root -> a -> b -> a is expressed.
+  const anchoredCycleRecords = [
+    { id: "root", parentId: null, timestamp: 1_700_000_000, },
+    { id: "a", parentId: "root", timestamp: 1_700_000_100, },
+    { id: "b", parentId: "a", timestamp: 1_700_000_200, },
+    { id: "a", parentId: "b", timestamp: 1_700_000_300, },
+  ];
+
+  test("a cycle anchored under a real root is truncated to the first visit with a cycle warning (missing current)", () => {
+    const result = selectOpenWebUiActivePath(anchoredCycleRecords, null,);
+
+    expect(result.ids,).toEqual(["root", "a", "b",],);
+    expect(result.warning,).toContain("cycle",);
+  });
+
+  test("a cyclic currentId ancestry falls back to the deterministic walk with a cycle warning", () => {
+    const result = selectOpenWebUiActivePath(anchoredCycleRecords, "a",);
+
+    expect(result.ids,).toEqual(["root", "a", "b",],);
+    expect(result.warning,).toContain("cycle",);
+  });
+
+  test("a plain tree keeps the unchanged generic warning", () => {
+    const result = selectOpenWebUiActivePath([
+      { id: "root", parentId: null, timestamp: 1_700_000_000, },
+      { id: "b", parentId: "root", timestamp: 1_700_000_100, },
+      { id: "a", parentId: "root", timestamp: 1_700_000_200, },
+    ], null,);
+
+    expect(result.ids,).toEqual(["root", "a",],);
+    expect(result.warning,).toBe(
+      "OpenWebUI current id was missing; imported a deterministic root-to-latest leaf path.",
+    );
+  });
+
+  test("a pure cycle keeps the existing cycle-broken warning", () => {
+    const result = selectOpenWebUiActivePath([
+      { id: "a", parentId: "b", timestamp: 1_700_000_000, },
+      { id: "b", parentId: "a", timestamp: 1_700_000_100, },
+    ], null,);
+
+    expect(result.ids,).toEqual(["a", "b",],);
+    expect(result.warning,).toBe(
+      "OpenWebUI parent cycle with no current id; the cycle was broken at the earliest message and a deterministic root-to-latest leaf path was imported.",
+    );
+  });
+
+  test("a two-node mutual cycle under a root with current = b stays deterministic with a cycle warning", () => {
+    // Folding: a re-parents to b (closing a <-> b); the per-record child map
+    // still walks root -> a -> b and stops at the already-visited "a", with
+    // the warning naming the cycle instead of reporting success silently.
+    const result = selectOpenWebUiActivePath([
+      { id: "root", parentId: null, timestamp: 1_700_000_000, },
+      { id: "a", parentId: "root", timestamp: 1_700_000_100, },
+      { id: "b", parentId: "a", timestamp: 1_700_000_200, },
+      { id: "a", parentId: "b", timestamp: 1_700_000_300, },
+    ], "b",);
+
+    expect(result.ids,).toEqual(["root", "a", "b",],);
+    expect(result.warning,).toContain("cycle",);
+  });
+});
+
 describe("sqlite UTC timestamps", () => {
   const ms = Date.UTC(2024, 0, 2, 3, 4, 5,);
 
