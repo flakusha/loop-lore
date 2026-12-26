@@ -11,7 +11,7 @@
  */
 import { type Kysely, sql, } from "kysely";
 import type { DB, } from "../../db";
-import { getStoredVectors, rankBySimilarity, SEMANTIC_RECALL_CAP, semanticRecall, } from "../../memory/embeddings";
+import { getStoredVectors, rankBySimilarity, semanticRecall, } from "../../memory/embeddings";
 import { bm25ToScore, } from "../rank";
 import type { SearchHit, TierProvider, } from "../types";
 
@@ -125,14 +125,13 @@ export function createMemoryProviders(
     if (scope.kind !== "memories") { return []; }
     const topK = query.topK ?? 20;
     const minScore = query.minScore ?? 0.3;
-    // Cap the id scan at the recall cap: downstream (getStoredVectors /
-    // semanticRecall) truncates in fetch order anyway, so fetching every id
-    // for a large actor only materialized rows destined to be dropped.
+    // No SQL-side cap: downstream (getStoredVectors / semanticRecall)
+    // truncates in fetch order and emits the truncation warning with the
+    // true arrived count; pre-limiting here would hide that signal.
     const candidates = await db
       .selectFrom("actor_memories",)
       .select("id",)
       .where("actor_id", "=", scope.actorId,)
-      .limit(SEMANTIC_RECALL_CAP,)
       .execute();
 
     const candidateIds = candidates.map((c,) => c.id);
