@@ -263,7 +263,6 @@ export async function resolveAllModelRoles(config: Config, db: Kysely<DB>,): Pro
  * @param tuning.temperature - Temperature override.
  * @param tuning.maxTokens - Max tokens override.
  * @throws {Error}
- * @throws {Error}
  * @returns {Promise<void>}
  */
 export async function setModelRoleOverride(

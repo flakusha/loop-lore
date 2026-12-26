@@ -190,7 +190,6 @@ export async function withBranch<R extends object,>(
 
 /**
  * Decorate rows with walk-derived metadata (message count + last activity)
- * Decorate rows with walk-derived metadata (message count + last activity)
  * in ONE recursive-CTE statement for the batch. The CTE seeds from every
  * branch tip at once; each step carries its branch of origin, so shared
  * ancestors are counted per branch inside SQLite instead of one
