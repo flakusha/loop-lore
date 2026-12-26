@@ -14,9 +14,10 @@ import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
 import { NsfwSection, } from "../../config/sections";
+import { AssetType, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
-import { insertUsers, } from "../../test-utils/insert-helpers";
+import { insertAssets, insertUsers, } from "../../test-utils/insert-helpers";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 
 import * as realLinks from "../../assets/service/links";
@@ -65,11 +66,26 @@ describeOrSkip("createRoutes avatar asset linking", () => {
   let testEnv: Awaited<ReturnType<typeof createTestDb>>;
   let app: Elysia;
   const USER = "00000000-0000-4000-8000-000000000001";
+  const STRANGER = "00000000-0000-4000-8000-000000000002";
   const ASSET = "00000000-0000-4000-8000-000000000099";
+  const FOREIGN_ASSET = "00000000-0000-4000-8000-000000000098";
 
   beforeEach(async () => {
     testEnv = await createTestDb();
     await insertUsers(testEnv.db, "tester", "Test User", { id: USER as never, },);
+    await insertUsers(testEnv.db, "stranger", "Stranger", { id: STRANGER as never, },);
+    await insertAssets(testEnv.db, USER, "avatar.png", "image/png", AssetType.Image, 8, "/avatar.png", { id: ASSET, },);
+    await insertAssets(
+      testEnv.db,
+      STRANGER,
+      "foreign.png",
+      "image/png",
+      AssetType.Image,
+      8,
+      "/foreign.png",
+      { id: FOREIGN_ASSET, },
+    );
+
     linkAssetCalls.length = 0;
     app = makeApp(testEnv.db, USER,);
   },);
@@ -96,6 +112,28 @@ describeOrSkip("createRoutes avatar asset linking", () => {
     expect(linkAssetCalls[0]?.link.entityType,).toBe("actor",);
     expect(linkAssetCalls[0]?.link.entityId,).toBeDefined();
     expect(linkAssetCalls[0]?.link.label,).toBe("avatar",);
+  });
+
+  test("rejects an unowned assetId with 404 and writes no actor", async () => {
+    const res = await app.handle(
+      new Request("http://test/api/actors", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({
+          displayName: "ForeignAvatar",
+          assetId: FOREIGN_ASSET,
+        },),
+      },),
+    );
+
+    expect(res.status,).toBe(404,);
+    expect(linkAssetCalls,).toHaveLength(0,);
+    const row = await testEnv.db
+      .selectFrom("actors",)
+      .select((eb,) => eb.fn.countAll().as("n",))
+      .executeTakeFirstOrThrow();
+
+    expect(Number(row.n,),).toBe(0,);
   });
 
   test("does NOT call linkAsset when assetId is omitted", async () => {

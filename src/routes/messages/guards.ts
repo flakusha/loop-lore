@@ -29,7 +29,7 @@ import {
   jsonResponse,
 } from "../http-utils";
 import type { HttpStatusCode, } from "../http-utils";
-import { AttachmentOwnershipError, } from "./attachment-ownership";
+import { AttachmentOwnershipError, verifyAttachmentsOwned, } from "./attachment-ownership";
 import { attachMessageAttachments, } from "./post";
 
 /** Attachment descriptor shape, matching MessageCreateBody.attachments. */
@@ -80,6 +80,38 @@ export async function enforceInjectionGate(
   );
 }
 
+function attachmentOwnershipForbidden(err: AttachmentOwnershipError,): Response {
+  const payload = safeJsonStringify({ error: "forbidden", message: err.message, },);
+  return new Response(payload.ok ? payload.value : "{}", {
+    status: 403 as HttpStatusCode,
+    headers: { "Content-Type": "application/json", },
+  },);
+}
+
+/**
+ * Validate every supplied attachment before any message write. Surfaces
+ * ownership violations as the same 403 response as
+ * {@link attachAttachmentsOrForbidden}; other failures rethrow.
+ * @param database
+ * @param attachments
+ * @param ownerId
+ * @returns 403 response on ownership violation; null when all are owned
+ * @throws {Error}
+ */
+export async function verifyAttachmentsOrForbidden(
+  database: Kysely<DB>,
+  attachments: MessageAttachment[],
+  ownerId: string,
+): Promise<Response | null> {
+  try {
+    await verifyAttachmentsOwned(database, attachments, ownerId,);
+    return null;
+  } catch (err) {
+    if (err instanceof AttachmentOwnershipError) { return attachmentOwnershipForbidden(err,); }
+    throw err;
+  }
+}
+
 /**
  * Attach validated message attachments to a freshly inserted message.
  * Attachment ownership violations are surfaced as a 403 response; other
@@ -101,14 +133,7 @@ export async function attachAttachmentsOrForbidden(
     await attachMessageAttachments(database, messageId, attachments, ownerId,);
     return null;
   } catch (err) {
-    if (err instanceof AttachmentOwnershipError) {
-      const payload = safeJsonStringify({ error: "forbidden", message: err.message, },);
-      return new Response(payload.ok ? payload.value : "{}", {
-        status: 403 as HttpStatusCode,
-        headers: { "Content-Type": "application/json", },
-      },);
-    }
-
+    if (err instanceof AttachmentOwnershipError) { return attachmentOwnershipForbidden(err,); }
     throw err;
   }
 }

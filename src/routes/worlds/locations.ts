@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 264
+// size-allow: 268
 
 import type { Kysely, } from "kysely";
 import { sql, } from "kysely";
 import { PublicationStatus, } from "../../db/enums-story";
 import { LOCATION_DEPTH_LIMIT, } from "../../db/enums-story/world";
 import type { DB, } from "../../db/schema";
+import { withTransaction, } from "../../db/transaction";
 import { LocationTreeService, } from "../../locations";
 import { getLogger, } from "../../logger";
 import { escapeLike, } from "../../search/query";
@@ -223,15 +224,18 @@ export async function handleUpdateLocation(
   const worldErr = await requireWorldOwner(database, worldId, userId, userRole,);
   if (worldErr) { return worldErr; }
 
+  const existing = await database
+    .selectFrom("locations",)
+    .select("id",)
+    .where("id", "=", locId,)
+    .where("world_id", "=", worldId,)
+    .executeTakeFirst();
+
+  if (!existing) { return notFound("Location not found",); }
+
   const updates: Record<string, unknown> = {};
   if (body.name) { updates.name = body.name; }
   if (body.description) { updates.description = body.description; }
-  const parentId = typeof body.parentLocationId === "string" ? body.parentLocationId : "";
-  if (parentId) {
-    const reparentErr = await reparentLocation(database, worldId, locId, parentId,);
-    if (reparentErr) { return reparentErr; }
-  }
-
   if (body.kind != null) { updates.kind = body.kind; }
   if (body.mobilityMode != null) { updates.mobility_mode = body.mobilityMode; }
   // Client-supplied `path` is never written: the path column is owned by the
@@ -254,12 +258,24 @@ export async function handleUpdateLocation(
 
   updates.updated_at = new Date().toISOString();
 
-  await database
-    .updateTable("locations",)
-    .set(updates,)
-    .where("id", "=", locId,)
-    .where("world_id", "=", worldId,)
-    .execute();
+  const parentId = typeof body.parentLocationId === "string" ? body.parentLocationId : "";
+  const writeErr = await withTransaction(database, async (trx,) => {
+    if (parentId) {
+      const reparentErr = await reparentLocation(trx, worldId, locId, parentId,);
+      if (reparentErr) { return reparentErr; }
+    }
+
+    await trx
+      .updateTable("locations",)
+      .set(updates,)
+      .where("id", "=", locId,)
+      .where("world_id", "=", worldId,)
+      .execute();
+
+    return null;
+  },);
+
+  if (writeErr) { return writeErr; }
 
   return jsonResponse({ ok: true, },);
 }

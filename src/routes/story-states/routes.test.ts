@@ -30,6 +30,9 @@ const WORLD_ID = "11111111-1111-4111-8111-111111111111";
 const LOCATION_ID = "22222222-2222-4222-8222-222222222222";
 const NPC_ID = "33333333-3333-4333-8333-333333333333";
 const MISSING_ID = "99999999-9999-4999-8999-999999999999";
+const FOREIGN_WORLD_ID = "44444444-4444-4444-8444-444444444444";
+const FOREIGN_LOCATION_ID = "55555555-5555-4555-8555-555555555555";
+const FOREIGN_NPC_ID = "66666666-6666-4666-8666-666666666666";
 
 /**
  * @param db
@@ -82,6 +85,14 @@ describe("story-state routes", () => {
     await insertLocationStates(db, LOCATION_ID, WORLD_ID, { weather: "rainy", },);
     await insertActors(db, "Goblin", { id: NPC_ID as never, },);
     await insertNpcStates(db, NPC_ID, WORLD_ID, { location_id: LOCATION_ID, health: 10, },);
+    await insertWorlds(db, "stranger", "Foreign World", { id: FOREIGN_WORLD_ID as never, },);
+    await insertLocations(db, FOREIGN_WORLD_ID, "Foreign Keep", { id: FOREIGN_LOCATION_ID as never, },);
+    await insertLocationStates(db, FOREIGN_LOCATION_ID, FOREIGN_WORLD_ID, { weather: "foggy", },);
+    await insertActors(db, "Foreign Goblin", { id: FOREIGN_NPC_ID as never, },);
+    await insertNpcStates(db, FOREIGN_NPC_ID, FOREIGN_WORLD_ID, {
+      location_id: FOREIGN_LOCATION_ID,
+      health: 50,
+    },);
   },);
 
   afterAll(() => sqlite.close());
@@ -195,6 +206,63 @@ describe("story-state routes", () => {
     expect(res.status,).toBe(422,);
   });
 
+  test("PUT NPC state accepts a locationId from the same world", async () => {
+    const res = await makeApp(db, "owner", "user",).handle(
+      putJson(`http://localhost/api/worlds/${WORLD_ID}/npc-states/${NPC_ID}`, {
+        locationId: LOCATION_ID,
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { location_id: string };
+    expect(body.location_id,).toBe(LOCATION_ID,);
+  });
+
+  test("PUT NPC state rejects a foreign-world locationId without writing", async () => {
+    const before = await db
+      .selectFrom("npc_states",)
+      .select(["health", "location_id",],)
+      .where("actor_id", "=", NPC_ID,)
+      .where("world_id", "=", WORLD_ID,)
+      .executeTakeFirstOrThrow();
+
+    const res = await makeApp(db, "owner", "user",).handle(
+      putJson(`http://localhost/api/worlds/${WORLD_ID}/npc-states/${NPC_ID}`, {
+        health: 99,
+        locationId: FOREIGN_LOCATION_ID,
+      },),
+    );
+
+    expect(res.status,).toBe(404,);
+    expect((await res.json() as { error: string }).error,).toBe("Location not found",);
+    const after = await db
+      .selectFrom("npc_states",)
+      .select(["health", "location_id",],)
+      .where("actor_id", "=", NPC_ID,)
+      .where("world_id", "=", WORLD_ID,)
+      .executeTakeFirstOrThrow();
+
+    expect(after,).toEqual(before,);
+  });
+
+  test("PUT NPC state returns 404 for an unknown npc id", async () => {
+    const res = await makeApp(db, "owner", "user",).handle(
+      putJson(`http://localhost/api/worlds/${WORLD_ID}/npc-states/${MISSING_ID}`, {
+        health: 42,
+      },),
+    );
+
+    expect(res.status,).toBe(404,);
+    expect((await res.json() as { error: string }).error,).toBe("NPC state not found",);
+    const row = await db
+      .selectFrom("npc_states",)
+      .select("id",)
+      .where("actor_id", "=", MISSING_ID,)
+      .executeTakeFirst();
+
+    expect(row,).toBeUndefined();
+  });
+
   test("GET NPC state returns 404 for unknown, foreign, and anon callers", async () => {
     const missing = await makeApp(db, "owner", "user",).handle(
       new Request(`http://localhost/api/worlds/${WORLD_ID}/npc-states/${MISSING_ID}`,),
@@ -236,6 +304,16 @@ describe("story-state routes", () => {
     );
 
     expect(anon.status,).toBe(404,);
+  });
+
+  test("GET NPCs-at-location rejects a location in an inaccessible world", async () => {
+    const res = await makeApp(db, "owner", "user",).handle(
+      new Request(`http://localhost/api/worlds/${WORLD_ID}/npcs-at/${FOREIGN_LOCATION_ID}`,),
+    );
+
+    expect(res.status,).toBe(404,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toBe("Location not found",);
   });
 
   test("GET world states starts empty, POST creates a snapshot, GET lists it", async () => {

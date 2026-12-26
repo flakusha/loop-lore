@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 260
+// size-allow: 280
+// cohesive route handler: asset-ownership gates and transactional voice attach
 
 import { Elysia, } from "elysia";
+import { requireAssetOwner, } from "../../assets/controller";
 import { parseAlternateGreetings, } from "../../characters/greetings";
 import { assertNoCrossBoundaryWrite, } from "../../characters/world-boundary";
 import { updateWithVersionCheck, } from "../../db/optimistic-locking";
@@ -34,6 +36,7 @@ import {
  */
 export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
   const { database, } = opts;
+  const rollback = Symbol("voice-attach-rollback",);
 
   return new Elysia({ name: "characters-update", },)
     .put(
@@ -96,11 +99,13 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
           return jsonError({ message: boundary.error.message, status: HttpStatus.UnprocessableEntity, },);
         }
 
-        const { voiceDescription, voiceSampleAssetId, removeVoiceSample: removeRequested, } = ctx.body as {
-          voiceDescription?: unknown;
-          voiceSampleAssetId?: unknown;
-          removeVoiceSample?: unknown;
-        };
+        const { avatarAssetId, voiceDescription, voiceSampleAssetId, removeVoiceSample: removeRequested, } = ctx
+          .body as {
+            avatarAssetId?: unknown;
+            voiceDescription?: unknown;
+            voiceSampleAssetId?: unknown;
+            removeVoiceSample?: unknown;
+          };
 
         if (
           (voiceDescription !== undefined && typeof voiceDescription !== "string") ||
@@ -169,32 +174,51 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
           updates.settings = merged;
         }
 
-        // Use optimistic locking
-        const result = await updateWithVersionCheck(
-          database,
-          "actors",
-          ctx.params.actorId,
-          actor.row_version,
-          updates,
-        );
-
-        if (!result.ok) {
-          return jsonError({ message: result.error ?? "Update failed", status: HttpStatus.Conflict, },);
+        if (typeof avatarAssetId === "string" && avatarAssetId !== "") {
+          const ownedAvatar = await requireAssetOwner(database, avatarAssetId, userId,);
+          if (ownedAvatar instanceof Response) { return ownedAvatar; }
         }
 
-        if (typeof voiceSampleAssetId === "string" && voiceSampleAssetId !== "") {
-          const attached = await attachVoiceSample({
-            database,
-            actorId: ctx.params.actorId,
-            assetId: voiceSampleAssetId,
-            userId,
-            userRole: auth.userRole,
+        let failure: Response | undefined;
+
+        try {
+          await database.transaction().execute(async (trx,) => {
+            // Use optimistic locking
+            const result = await updateWithVersionCheck(
+              trx,
+              "actors",
+              ctx.params.actorId,
+              actor.row_version,
+              updates,
+            );
+
+            if (!result.ok) {
+              failure = jsonError({ message: result.error ?? "Update failed", status: HttpStatus.Conflict, },);
+              return;
+            }
+
+            if (typeof voiceSampleAssetId === "string" && voiceSampleAssetId !== "") {
+              const attached = await attachVoiceSample({
+                database: trx,
+                actorId: ctx.params.actorId,
+                assetId: voiceSampleAssetId,
+                userId,
+                userRole: auth.userRole,
+              },);
+
+              if (!attached.ok) {
+                failure = voiceAttachError(attached.reason,);
+                throw rollback;
+              }
+            } else if (removeRequested === true) {
+              await removeVoiceSample({ database: trx, actorId: ctx.params.actorId, },);
+            }
           },);
-
-          if (!attached.ok) { return voiceAttachError(attached.reason,); }
-        } else if (removeRequested === true) {
-          await removeVoiceSample({ database, actorId: ctx.params.actorId, },);
+        } catch (error) {
+          if (error !== rollback) { throw error; }
         }
+
+        if (failure) { return failure; }
 
         return jsonResponse({ ok: true, contentVersion: actor.row_version + 1, },);
       },

@@ -47,6 +47,8 @@ let insertOutcome: { ok: boolean; response: Response; replayedId?: string } = {
   response: new Response(null, { status: 201, },),
 };
 
+let attachmentRejection: Response | null = null;
+
 if (ISOLATED) {
   // ── SUT collaborator stubs: intake must reach the GM step and storage
   // must reach the backoff reset without any real DB. ──
@@ -98,6 +100,7 @@ if (ISOLATED) {
       enforceNsfwConsentGate: async () => null,
       enforceInjectionGate: async () => null,
       attachAttachmentsOrForbidden: async () => null,
+      verifyAttachmentsOrForbidden: async () => attachmentRejection,
     };
   },);
 
@@ -230,5 +233,34 @@ describeIsolated("sendUserMessage backoff reset ordering (BUG-send-intake-side-e
 
     expect(response.status,).toBe(201,);
     expect(resetCalls,).toEqual([],);
+  });
+
+  test("rejected attachment → no insert and no backoff reset", async () => {
+    const rejection = new Response(JSON.stringify({ error: "forbidden", },), {
+      status: 403,
+      headers: { "Content-Type": "application/json", },
+    },);
+
+    attachmentRejection = rejection;
+    insertOutcome = { ok: true, response: new Response(null, { status: 201, },), };
+    resetCalls.length = 0;
+    gmCalls = 0;
+    insertCalls = 0;
+
+    try {
+      const response = await sendUserMessage({
+        ...PARAMS,
+        body: {
+          ...BODY,
+          attachments: [{ assetId: "foreign-asset", },],
+        } as Parameters<typeof sendUserMessage>[0]["body"],
+      },);
+
+      expect(response.status,).toBe(403,);
+      expect(insertCalls,).toBe(0,);
+      expect(resetCalls,).toEqual([],);
+    } finally {
+      attachmentRejection = null;
+    }
   });
 },);

@@ -23,7 +23,7 @@ import { uid, } from "../../utils";
 import type { MessageCreateBody, } from "../../validation/schemas";
 import { jsonCreated, } from "../http-utils";
 import { createResponse, } from "./create-response";
-import { attachAttachmentsOrForbidden, } from "./guards";
+import { verifyAttachmentsOrForbidden, } from "./guards";
 import { persistInitiative, } from "./initiative";
 import { insertUserMessageRow, } from "./insert-message";
 import { persistMentions, prepareContentStorage, } from "./post";
@@ -93,6 +93,16 @@ export async function sendUserMessage(params: SendMessageParams,): Promise<Respo
 
   void effectiveBody;
 
+  const explicitAttachments = body.attachments ?? [];
+  const mentionedAttachments = assetMentionIds
+    .filter((assetId,) => !explicitAttachments.some((a,) => a.assetId === assetId))
+    .map((assetId,) => ({ assetId, }));
+
+  const attachments = [...explicitAttachments, ...mentionedAttachments,];
+
+  const attachmentRejection = await verifyAttachmentsOrForbidden(database, attachments, actorId,);
+  if (attachmentRejection) { return attachmentRejection; }
+
   const { storedContent, contentEncoding, storedKeyId, storedPlaintext, } = await prepareContentStorage(
     database,
     config,
@@ -114,6 +124,8 @@ export async function sendUserMessage(params: SendMessageParams,): Promise<Respo
     storedPlaintext,
     contentEncoding: contentEncoding as ContentEncoding,
     idempotencyKey: body.idempotencyKey ? body.idempotencyKey : null,
+    attachments,
+    attachmentOwnerId: actorId,
   },);
 
   if (!inserted.ok) { return inserted.response; }
@@ -128,24 +140,18 @@ export async function sendUserMessage(params: SendMessageParams,): Promise<Respo
   }
 
   // ── Proactive-messaging backoff reset ────────────────────────
-  // BUG-send-intake-side-effects-before-row: this runs AFTER
-  // `insertUserMessageRow` succeeded (and NOT on a race replay, where the
+  // BUG-send-intake-side-effects-before-row: this runs AFTER the insert +
+  // attachment transaction committed (and NOT on a race replay, where the
   // winning request already reset the backoff), so a rejected insert
-  // (foreign parentId → 403, swipe exhaustion → 503) leaves the anti-spam
-  // backoff untouched. When the user responds, reset the backoff for every
-  // character with proactive messaging enabled in this chat.
+  // (foreign parentId → 403, swipe exhaustion → 503) or rejected/rolled-back
+  // attachment leaves the anti-spam backoff untouched. When the user
+  // responds, reset the backoff for every character with proactive messaging
+  // enabled in this chat.
   const proactive = new ProactiveMessagingService(database,);
   const proactiveConfigs = await proactive.getChatConfigs(chatId,);
   for (const pc of proactiveConfigs) {
     if (pc.enabled) { await proactive.resetBackoff(chatId, pc.actorId,); }
   }
-
-  const explicitAttachments = body.attachments ?? [];
-  const mentionedAttachments = assetMentionIds
-    .filter((assetId,) => !explicitAttachments.some((a,) => a.assetId === assetId))
-    .map((assetId,) => ({ assetId, }));
-
-  const attachments = [...explicitAttachments, ...mentionedAttachments,];
 
   // ── Profanity moderation gate ─────────────────────────
   if (hasProfanity) {
@@ -153,11 +159,6 @@ export async function sendUserMessage(params: SendMessageParams,): Promise<Respo
     if (profanityFilter) {
       await updateMessageVisibility(database, id, "hidden_by_moderator", "profanity",);
     }
-  }
-
-  if (attachments && attachments.length > 0) {
-    const attachmentRejection = await attachAttachmentsOrForbidden(database, id, attachments, actorId,);
-    if (attachmentRejection) { return attachmentRejection; }
   }
 
   // ── Persist initiative claim ────────────────────────────────

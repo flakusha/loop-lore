@@ -35,8 +35,13 @@ function makeConfig(): Config {
   return { nsfw: new NsfwSection({},), } as unknown as Config;
 }
 
-/** @param database - test DB. @param owner - asset owner. @param mimeType - media type. @returns Inserted asset id. */
-async function addAsset(database: Kysely<DB>, owner: string, mimeType: string,): Promise<string> {
+/** @param database - test DB. @param owner - asset owner. @param mimeType - media type. @param visibility - asset visibility. @returns Inserted asset id. */
+async function addAsset(
+  database: Kysely<DB>,
+  owner: string,
+  mimeType: string,
+  visibility: "private" | "shared" | "public" = "private",
+): Promise<string> {
   const id = uid();
   await database.insertInto("assets",).values({
     id,
@@ -46,6 +51,7 @@ async function addAsset(database: Kysely<DB>, owner: string, mimeType: string,):
     asset_type: mimeType.startsWith("audio/",) ? "audio" : "image",
     size_bytes: 12,
     storage_path: "/tmp/voice-test-asset",
+    visibility,
   },).execute();
 
   return id;
@@ -210,6 +216,49 @@ describe("per-character voice sample", () => {
     );
 
     expect(response.status,).toBe(422,);
+    const row = await fixture.db
+      .selectFrom("actors",)
+      .select((eb,) => eb.fn.countAll().as("n",))
+      .executeTakeFirstOrThrow();
+
+    expect(Number(row.n,),).toBe(0,);
+  });
+
+  test("create route rejects an inaccessible voice sample with 403 and writes no actor", async () => {
+    const foreign = await addAsset(fixture.db, STRANGER, "audio/mpeg",);
+    const app = mount(createRoutes, fixture.db, OWNER,);
+    const response = await app.handle(
+      new Request("http://localhost/api/actors", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ displayName: "Vocalist", voiceSampleAssetId: foreign, },),
+      },),
+    );
+
+    expect(response.status,).toBe(403,);
+    const row = await fixture.db
+      .selectFrom("actors",)
+      .select((eb,) => eb.fn.countAll().as("n",))
+      .executeTakeFirstOrThrow();
+
+    expect(Number(row.n,),).toBe(0,);
+  });
+
+  test("create route attaches a public voice sample owned by another user", async () => {
+    const publicAsset = await addAsset(fixture.db, STRANGER, "audio/mpeg", "public",);
+    const app = mount(createRoutes, fixture.db, OWNER,);
+    const response = await app.handle(
+      new Request("http://localhost/api/actors", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ displayName: "PublicVoice", voiceSampleAssetId: publicAsset, },),
+      },),
+    );
+
+    expect(response.status,).toBe(201,);
+    const { id, } = await response.json() as { id: string };
+    const binding = await readVoiceBinding({ database: fixture.db, actorId: id, },);
+    expect(binding.sampleAssetId,).toBe(publicAsset,);
   });
 
   test("GET actor exposes the voice binding", async () => {
@@ -263,6 +312,93 @@ describe("per-character voice sample", () => {
     );
 
     expect(denied.status,).toBe(403,);
+  });
+
+  test("update route rejects an audio-ineligible sample without committing actor changes", async () => {
+    await addActor(fixture.db, ACTOR, OWNER, JSON.stringify({ tags: ["keep",], },),);
+    const image = await addAsset(fixture.db, OWNER, "image/png",);
+    const app = mount(updateRoutes, fixture.db, OWNER,);
+    const response = await app.handle(
+      new Request(`http://localhost/api/actors/${ACTOR}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({
+          contentVersion: 0,
+          displayName: "Changed",
+          voiceSampleAssetId: image,
+        },),
+      },),
+    );
+
+    expect(response.status,).toBe(422,);
+    const actor = await fixture.db
+      .selectFrom("actors",)
+      .select(["display_name", "row_version", "settings",],)
+      .where("id", "=", ACTOR,)
+      .executeTakeFirst();
+
+    expect(actor?.display_name,).toBe("Voice Actor",);
+    expect(actor?.row_version,).toBe(0,);
+    expect(JSON.parse(actor?.settings ?? "{}",),).toEqual({ tags: ["keep",], },);
+  });
+
+  test("update route rejects an inaccessible voice sample with 403 and keeps the actor", async () => {
+    await addActor(fixture.db, ACTOR, OWNER,);
+    const foreign = await addAsset(fixture.db, STRANGER, "audio/mpeg",);
+    const app = mount(updateRoutes, fixture.db, OWNER,);
+    const response = await app.handle(
+      new Request(`http://localhost/api/actors/${ACTOR}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({
+          contentVersion: 0,
+          displayName: "Changed",
+          voiceSampleAssetId: foreign,
+        },),
+      },),
+    );
+
+    expect(response.status,).toBe(403,);
+    const actor = await fixture.db
+      .selectFrom("actors",)
+      .select(["display_name", "row_version",],)
+      .where("id", "=", ACTOR,)
+      .executeTakeFirst();
+
+    expect(actor?.display_name,).toBe("Voice Actor",);
+    expect(actor?.row_version,).toBe(0,);
+  });
+
+  test("update route attaches a shared voice sample owned by another user", async () => {
+    await insertActors(fixture.db, "Owner Actor", {
+      id: OWNER,
+      user_id: OWNER,
+      owner_id: OWNER,
+      visibility: "private",
+      settings: "{}",
+    } as never,);
+
+    await addActor(fixture.db, ACTOR, OWNER,);
+    const shared = await addAsset(fixture.db, STRANGER, "audio/mpeg", "shared",);
+    await fixture.db.insertInto("asset_shares",).values({
+      id: uid(),
+      asset_id: shared,
+      shared_with_id: OWNER,
+      shared_by_id: OWNER,
+    },).execute();
+
+    const app = mount(updateRoutes, fixture.db, OWNER,);
+    const response = await app.handle(
+      new Request(`http://localhost/api/actors/${ACTOR}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ contentVersion: 0, voiceSampleAssetId: shared, },),
+      },),
+    );
+
+    expect(response.status,).toBe(200,);
+    const binding = await readVoiceBinding({ database: fixture.db, actorId: ACTOR, },);
+    expect(binding.sampleAssetId,).toBe(shared,);
   });
 
   test("remove unlinks the sample but keeps the description", async () => {

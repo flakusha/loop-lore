@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
+import { requireAssetOwner, } from "../../assets/controller";
 import { linkAsset, } from "../../assets/service/links";
 import { ActorType, AgentType, AssetLinkEntity, } from "../../db/enums";
 import { can, } from "../../users/permissions";
@@ -78,6 +79,11 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
           ? null
           : undefined;
 
+        if (assetId) {
+          const ownedAvatar = await requireAssetOwner(database, assetId, userId,);
+          if (ownedAvatar instanceof Response) { return ownedAvatar; }
+        }
+
         // Spec mandatory set (description/personality/appearance + wardrobe) is
         // enforced at the import/validator layer (parser strict gate,
         // validator outfits/personality, assistant gates), not here: this is a
@@ -94,52 +100,61 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
         const baseSettings = parsedTags.length > 0 ? jsonStringifyOr({ tags: parsedTags, },) : "{}";
         const settings = settingsWithVoiceDescription(baseSettings, voiceDescription,) ?? "{}";
         const id = uid();
-        await database
-          .insertInto("actors",)
-          .values({
-            id,
-            actor_type: actorType ?? ActorType.Character,
-            display_name: displayName,
-            user_id: userId,
-            owner_id: userId,
-            agent_type: agentType ?? AgentType.Ai,
-            agent_role: agentRole ?? null,
-            content_rating: contentRating ?? "sfw",
-            description: description ?? null,
-            personality: personality ?? null,
-            appearance: appearance ?? null,
-            default_outfit: defaultOutfit ?? null,
-            outfits: outfits ?? null,
-            scenario: scenario ?? null,
-            welcome_message: welcomeMessage ?? null,
-            system_prompt: systemPrompt ?? null,
-            settings,
-            import_spec: "raw",
-            data_source_format: "json",
-            data_raw: null,
-            row_version: 0,
-          },)
-          .execute();
+        let voiceFailure: Response | undefined;
 
-        if (assetId) {
-          await writeLink({
-            database,
-            assetId,
-            link: { entityType: AssetLinkEntity.Actor, entityId: id, label: "avatar", },
-          },);
-        }
+        await database.transaction().execute(async (trx,) => {
+          if (voiceSampleAssetId) {
+            const attached = await attachVoiceSample({
+              database: trx,
+              actorId: id,
+              assetId: voiceSampleAssetId,
+              userId,
+              userRole: auth.userRole,
+            },);
 
-        if (voiceSampleAssetId) {
-          const attached = await attachVoiceSample({
-            database,
-            actorId: id,
-            assetId: voiceSampleAssetId,
-            userId,
-            userRole: auth.userRole,
-          },);
+            if (!attached.ok) {
+              voiceFailure = voiceAttachError(attached.reason,);
+              return;
+            }
+          }
 
-          if (!attached.ok) { return voiceAttachError(attached.reason,); }
-        }
+          await trx
+            .insertInto("actors",)
+            .values({
+              id,
+              actor_type: actorType ?? ActorType.Character,
+              display_name: displayName,
+              user_id: userId,
+              owner_id: userId,
+              agent_type: agentType ?? AgentType.Ai,
+              agent_role: agentRole ?? null,
+              content_rating: contentRating ?? "sfw",
+              description: description ?? null,
+              personality: personality ?? null,
+              appearance: appearance ?? null,
+              default_outfit: defaultOutfit ?? null,
+              outfits: outfits ?? null,
+              scenario: scenario ?? null,
+              welcome_message: welcomeMessage ?? null,
+              system_prompt: systemPrompt ?? null,
+              settings,
+              import_spec: "raw",
+              data_source_format: "json",
+              data_raw: null,
+              row_version: 0,
+            },)
+            .execute();
+
+          if (assetId) {
+            await writeLink({
+              database: trx,
+              assetId,
+              link: { entityType: AssetLinkEntity.Actor, entityId: id, label: "avatar", },
+            },);
+          }
+        },);
+
+        if (voiceFailure) { return voiceFailure; }
 
         return jsonCreated({ id, },);
       },

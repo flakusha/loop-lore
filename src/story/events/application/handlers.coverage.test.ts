@@ -416,6 +416,70 @@ describe("applyCombatEvent", () => {
   });
 });
 
+describe("cross-world event scoping", () => {
+  test("events for this world do not mutate foreign npc_states or location_states", async () => {
+    const foreignWorldId = uid();
+    await insertWorlds(db, userId, "Foreign World", { id: foreignWorldId, } as never,);
+    const foreignActorId = uid();
+    await insertActors(db, "Foreign Guard", { id: foreignActorId, } as never,);
+    const foreignLocationId = uid();
+    await insertLocations(db, foreignWorldId, "Foreign Keep", { id: foreignLocationId, } as never,);
+    await insertLocationStates(db, foreignLocationId, foreignWorldId, { time_of_day: "night", },);
+    await insertNpcStates(db, foreignActorId, foreignWorldId, {
+      location_id: foreignLocationId,
+      health: 80,
+      mental_state: "neutral",
+    } as never,);
+
+    const events: WorldEvent[] = [
+      event(WorldEventType.NpcStateChange, {
+        npcActorId: foreignActorId,
+        changes: { health: 1, mental_state: "defeated", },
+      },),
+      event(WorldEventType.LocationChange, {}, { actorId: foreignActorId, locationId: locA, },),
+      event(WorldEventType.CombatEvent, { defenderId: foreignActorId, damage: 10, },),
+      event(WorldEventType.LocationModification, {
+        locationId: foreignLocationId,
+        changes: { weather: "rain", },
+      },),
+    ];
+
+    for (const e of events) {
+      await applySingleEvent(db, worldId, items, e,);
+    }
+
+    const foreignNpc = await db
+      .selectFrom("npc_states",)
+      .select(["health", "mental_state", "location_id",],)
+      .where("actor_id", "=", foreignActorId,)
+      .executeTakeFirstOrThrow();
+
+    expect(foreignNpc,).toEqual({
+      health: 80,
+      mental_state: "neutral",
+      location_id: foreignLocationId,
+    },);
+
+    const foreignLocation = await db
+      .selectFrom("location_states",)
+      .select("weather",)
+      .where("location_id", "=", foreignLocationId,)
+      .executeTakeFirstOrThrow();
+
+    expect(foreignLocation.weather,).toBeNull();
+
+    // A location from another world cannot move an NPC in this event world.
+    await applySingleEvent(
+      db,
+      worldId,
+      items,
+      event(WorldEventType.LocationChange, {}, { actorId, locationId: foreignLocationId, },),
+    );
+
+    expect((await npcHealth()).location_id,).toBe(locA,);
+  });
+});
+
 describe("applySingleEvent dispatch", () => {
   test("routes each type and reports applied", async () => {
     const cases: WorldEvent[] = [

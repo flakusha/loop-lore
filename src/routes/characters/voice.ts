@@ -7,7 +7,7 @@
  * asset linked with label `voice`. No schema migration: both stores already
  * exist and are shared with avatar links.
  */
-import type { Kysely, } from "kysely";
+import { type Kysely, Transaction, } from "kysely";
 import { linkAsset, unlinkAsset, } from "../../assets/service/links";
 import { canAccessAsset, } from "../../assets/service/read";
 import { AssetLinkEntity, AssetType, } from "../../db/enums";
@@ -151,7 +151,7 @@ export async function attachVoiceSample(options: AttachVoiceSampleOptions,): Pro
     return { ok: false, reason: "forbidden", };
   }
 
-  await database.transaction().execute(async (trx,) => {
+  const writeLinks = async (trx: Kysely<DB>,) => {
     const previous = await trx
       .selectFrom("asset_links",)
       .select("asset_id",)
@@ -175,7 +175,13 @@ export async function attachVoiceSample(options: AttachVoiceSampleOptions,): Pro
       assetId,
       link: { entityType: AssetLinkEntity.Actor, entityId: actorId, label: VOICE_LINK_LABEL, },
     },);
-  },);
+  };
+
+  if (database instanceof Transaction) {
+    await writeLinks(database,);
+  } else {
+    await database.transaction().execute(writeLinks,);
+  }
 
   return { ok: true, binding: await readVoiceBinding({ database, actorId, },), };
 }

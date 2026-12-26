@@ -20,6 +20,7 @@ import {
 } from "../../crypto";
 import type { EncryptionLevel, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { withTransaction, } from "../../db/transaction";
 import { extractMentionedActorIds, } from "../../group-chat/mention-parser";
 import { notifyMention, } from "../../notifications/service";
 import { safeJsonStringify, uid, } from "../../utils";
@@ -126,6 +127,17 @@ export async function prepareContentStorage(
  * @returns {Promise<void>}
  */
 export async function attachMessageAttachments(
+  database: Kysely<DB>,
+  messageId: string,
+  attachments: { assetId: string; order?: number; caption?: string; label?: string }[],
+  ownerId: string,
+): Promise<void> {
+  await withTransaction(database, async (trx,) => {
+    await attachMessageAttachmentsInTransaction(trx, messageId, attachments, ownerId,);
+  },);
+}
+
+async function attachMessageAttachmentsInTransaction(
   database: Kysely<DB>,
   messageId: string,
   attachments: { assetId: string; order?: number; caption?: string; label?: string }[],

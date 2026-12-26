@@ -25,15 +25,15 @@ import { applyProfanityWritePolicy, } from "../../profanity/write-policy";
 import { uid, } from "../../utils";
 import { ErrorResponse, MessageForwardBody, } from "../../validation/schemas";
 import { Id, } from "../../validation/schemas/primitives";
-import { badRequestResponse, jsonCreated, jsonResponse, requireUserId, } from "../http-utils";
-import type { HttpStatusCode, } from "../http-utils";
+import { badRequestResponse, jsonCreated, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
-import { attachAttachmentsOrForbidden, enforceAgeGate, enforceNsfwConsentGate, } from "./guards";
+import { enforceAgeGate, enforceNsfwConsentGate, verifyAttachmentsOrForbidden, } from "./guards";
 import { serviceErrorToResponse, } from "./helpers";
+import { insertUserMessageRow, } from "./insert-message";
 import { flagNsfwUserMessage, } from "./nsfw-user-flag";
 import { prepareContentStorage, } from "./post";
 import { loadSourcePlaintext, } from "./source-message";
-import { findByIdempotencyKey, insertUserMessageWithRetry, SwipeInsertExhaustedError, } from "./swipe-race-insert";
+import { findByIdempotencyKey, } from "./swipe-race-insert";
 import type { HandlerOpts, } from "./types";
 
 const ForwardParams = t.Object({
@@ -108,8 +108,6 @@ export function forwardRoutes(opts: HandlerOpts, prefix = "/api",) {
           plaintext,
         );
 
-        await flagNsfwUserMessage(database, actorId, targetChatId, plaintext,);
-
         const links = await database
           .selectFrom("asset_links",)
           .select(["asset_id", "label", "sort_order",],)
@@ -137,6 +135,11 @@ export function forwardRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         const droppedAttachments = links.length - forwardable.length;
 
+        const attachmentRejection = await verifyAttachmentsOrForbidden(database, forwardable, actorId,);
+        if (attachmentRejection) { return attachmentRejection; }
+
+        await flagNsfwUserMessage(database, actorId, targetChatId, plaintext,);
+
         if (filteredContent.trim().length === 0 && forwardable.length === 0) {
           return badRequestResponse("Nothing to forward: empty content and no owned attachments.",);
         }
@@ -152,43 +155,32 @@ export function forwardRoutes(opts: HandlerOpts, prefix = "/api",) {
         );
 
         const id = uid();
-        try {
-          const inserted = await insertUserMessageWithRetry(database, {
-            id,
-            chatId: targetChatId,
-            actorId,
-            parentId: null,
-            storedContent,
-            storedKeyId,
-            storedPlaintext,
-            contentEncoding: contentEncoding as ContentEncoding,
-            idempotencyKey,
-          },);
+        const inserted = await insertUserMessageRow({
+          database,
+          chatId: targetChatId,
+          actorId,
+          id,
+          parentId: null,
+          storedContent,
+          storedKeyId,
+          storedPlaintext,
+          contentEncoding: contentEncoding as ContentEncoding,
+          idempotencyKey,
+          attachments: forwardable,
+          attachmentOwnerId: actorId,
+        },);
 
-          // Idempotency race replay: a concurrent forward with the same key
-          // committed first. Respond with the winner before ANY post-insert
-          // side effect (moderation, attachments) can double-fire.
-          if (inserted.replayedId) {
-            return jsonCreated({ id: inserted.replayedId, droppedAttachments: 0, },);
-          }
-        } catch (err) {
-          if (err instanceof SwipeInsertExhaustedError) {
-            return jsonResponse(
-              { error: "service_busy", message: err.message, },
-              503 as HttpStatusCode,
-            );
-          }
+        if (!inserted.ok) { return inserted.response; }
 
-          throw err;
+        // Idempotency race replay: a concurrent forward with the same key
+        // committed first. Respond with the winner before ANY post-insert
+        // side effect (moderation) can double-fire.
+        if (inserted.replayedId) {
+          return jsonCreated({ id: inserted.replayedId, droppedAttachments: 0, },);
         }
 
         if (hasProfanity && profanityEnabled) {
           await updateMessageVisibility(database, id, "hidden_by_moderator", "profanity",);
-        }
-
-        if (forwardable.length > 0) {
-          const attachmentRejection = await attachAttachmentsOrForbidden(database, id, forwardable, actorId,);
-          if (attachmentRejection) { return attachmentRejection; }
         }
 
         return jsonCreated({ id, droppedAttachments, },);
