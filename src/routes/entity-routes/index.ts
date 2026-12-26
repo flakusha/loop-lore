@@ -3,6 +3,7 @@
 
 import { Elysia, } from "elysia";
 import type { ConfigHandlerOpts, } from "../http-utils/handler-context";
+import { batchRemoveRoutes, } from "./batch-remove";
 import { createRoutes, } from "./create";
 import { getRoutes, } from "./get";
 import { listRoutes, } from "./list";
@@ -41,5 +42,6 @@ export function createEntityRoutes(
       .use(getRoutes(config, opts, prefix,),)
       .use(updateRoutes(config, opts, prefix,),)
       .use(removeRoutes(config, opts, prefix,),)
+      .use(batchRemoveRoutes(config, opts, prefix,),)
   );
 }
