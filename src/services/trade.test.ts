@@ -6,6 +6,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
+import { StackableState, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { createTestDb, } from "../test-utils/create-test-db";
 import {
@@ -49,7 +50,14 @@ describe("TradeService — offer lifecycle", () => {
     await insertActors(db, "Stranger", { id: stranger as never, user_id: userId, },);
     defA = uid();
     defB = uid();
-    await insertItems(db, worldId, "Potion", "consumable", { id: defA as never, },);
+    // Stackable + uncapped (max_stack 0) so a quantity-2 transfer merges into
+    // one destination row under the max_stack transfer cap (W1 semantics).
+    await insertItems(db, worldId, "Potion", "consumable", {
+      id: defA as never,
+      stackable: StackableState.Stackable as never,
+      max_stack: 0 as never,
+    },);
+
     await insertItems(db, worldId, "Sword", "weapon", { id: defB as never, },);
     buyerItem = uid();
     sellerItem = uid();

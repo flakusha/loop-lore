@@ -8,6 +8,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
+import { StackableState, } from "../../../db/enums";
 import { WorldEventType, } from "../../../db/enums-story";
 import type { DB, } from "../../../db/schema";
 import { createLogger, } from "../../../logger";
@@ -55,7 +56,13 @@ beforeAll(async () => {
     worldId,
     "Iron Sword",
     "weapon",
-    { id: itemId, approved_at: new Date().toISOString(), } as never,
+    {
+      id: itemId,
+      approved_at: new Date().toISOString(),
+      // Stackable + uncapped so multi-unit transfers land in one row (W1 cap).
+      stackable: StackableState.Stackable,
+      max_stack: 0,
+    } as never,
   );
 
   items = new ItemsService(db,);
@@ -189,7 +196,9 @@ describe("applyItemTransfer — pending definitions", () => {
   test("an approved definition transfers by the same name path", async () => {
     const approvedId = await insertItems(db, worldId, "Tempered Blade", "weapon", {
       approved_at: new Date().toISOString(),
-    },);
+      stackable: StackableState.Stackable,
+      max_stack: 0,
+    } as never,);
 
     const wId = uid();
     await insertWorldItems(db, worldId, approvedId, { id: wId, owner_actor_id: actorA, quantity: 2, } as never,);
