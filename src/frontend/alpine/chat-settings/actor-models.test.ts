@@ -88,7 +88,7 @@ describe("actorModelActions._actorModelRows", () => {
     rows[0]!.slot.model = "m2";
     rows[0]!.slot.provider = "p2";
 
-    expect(rows[0]!.slot,).toBe(host._actorModels.a1,);
+    expect(rows[0]!.slot,).toBe(host._actorModels.a1!,);
     expect(host._actorModels.a1,).toEqual({ model: "m2", provider: "p2", },);
   });
 });
