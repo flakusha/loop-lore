@@ -3,6 +3,7 @@
 
 import { Elysia, t, } from "elysia";
 import { sql, } from "kysely";
+import { hardDeleteChat, } from "../../chat/service";
 import { escapeLike, } from "../../search/query";
 import {
   AdminChatUpdateBody,
@@ -161,11 +162,19 @@ export function chatsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               },);
             }
 
-            await opts.database
+            const result = await opts.database
               .updateTable("chats",)
               .set(updates as any,)
               .where("id", "=", id,)
-              .execute();
+              .executeTakeFirst();
+
+            if (Number(result?.numUpdatedRows ?? 0,) === 0) {
+              return jsonError({
+                message: requestAuth(ctx,).t?.("admin.chatNotFound",) ?? "Chat not found",
+                status: HttpStatus.NotFound,
+                code: ErrorCode.NotFound,
+              },);
+            }
 
             return jsonResponse({ ok: true, },);
           },);
@@ -178,6 +187,7 @@ export function chatsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             400: ErrorResponse,
             401: ErrorResponse,
             403: ErrorResponse,
+            404: ErrorResponse,
             422: ErrorResponse,
           },
         },
@@ -187,13 +197,49 @@ export function chatsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         async (ctx,) => {
           return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             const { id, } = ctx.params as { id: string };
-            await opts.database.deleteFrom("chats",).where("id", "=", id,).execute();
+
+            // Existence pre-check: hardDeleteChat's settings guard
+            // short-circuits for admin.chat, so an unknown id would
+            // otherwise no-op to success instead of 404. Delegating to
+            // hardDeleteChat keeps its chat.delete/admin.chat +
+            // settings-access auth on top of this route's admin.system
+            // gate, and its cascade removes FK-bound participants and
+            // messages that a raw deleteFrom("chats") cannot.
+            const existing = await opts.database
+              .selectFrom("chats",)
+              .select("id",)
+              .where("id", "=", id,)
+              .executeTakeFirst();
+
+            if (!existing) {
+              return jsonError({
+                message: requestAuth(ctx,).t?.("admin.chatNotFound",) ?? "Chat not found",
+                status: HttpStatus.NotFound,
+                code: ErrorCode.NotFound,
+              },);
+            }
+
+            const result = await hardDeleteChat(
+              opts.database,
+              id,
+              requestAuth(ctx,).userId ?? "",
+              requestAuth(ctx,).userRole,
+            );
+
+            if ("code" in result) {
+              const status = result.code === "not_found"
+                ? HttpStatus.NotFound
+                : HttpStatus.Forbidden;
+
+              return jsonError(result.message, status, result.code,);
+            }
+
             return jsonNoContent();
           },);
         },
         {
           params: ChatIdParams,
-          response: { 204: t.Void(), 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
+          response: { 204: t.Void(), 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
         },
       )
   );

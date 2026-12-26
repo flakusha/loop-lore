@@ -210,12 +210,16 @@ export function participantRoutes(opts: HandlerOpts, prefix = "/api",) {
             return jsonError({ message: "No valid fields to update", status: HttpStatus.BadRequest, },);
           }
 
-          await database
+          const updated = await database
             .updateTable("chat_participants",)
             .set(updates,)
             .where("chat_id", "=", id,)
             .where("actor_id", "=", actorId,)
-            .execute();
+            .executeTakeFirst();
+
+          if (Number(updated?.numUpdatedRows ?? 0,) === 0) {
+            return notFound("Participant not found",);
+          }
 
           return jsonResponse({ ok: true, },);
         },

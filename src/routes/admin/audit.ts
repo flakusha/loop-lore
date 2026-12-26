@@ -50,7 +50,8 @@ export function auditRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             // `admin.audit.nsfw` capability on top of `admin.system`.
             const isNsfwEventQuery = eventType?.startsWith("nsfw.gate.",) ?? false;
             const { userRole, } = extractAuth(ctx,);
-            if (isNsfwEventQuery && !can(userRole, "admin.audit.nsfw",)) {
+            const canSeeNsfw = can(userRole, "admin.audit.nsfw",);
+            if (isNsfwEventQuery && !canSeeNsfw) {
               return jsonError({
                 message: requestAuth(ctx,).t?.("admin.nsfwAuditAccessRequired",) ?? "NSFW audit access required",
                 status: HttpStatus.Forbidden,
@@ -85,6 +86,15 @@ export function auditRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               query = query.where("event_type", "=", eventType,);
             }
 
+            if (!canSeeNsfw) {
+              query = query.where((eb,) =>
+                eb.or([
+                  eb("event_type", "is", null,),
+                  eb("event_type", "not like", "nsfw.gate.%",),
+                ],)
+              );
+            }
+
             if (userIdFilter) {
               query = query.where("user_id", "=", userIdFilter,);
             }
@@ -108,6 +118,15 @@ export function auditRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
             if (eventType) {
               countQuery = countQuery.where("event_type", "=", eventType,);
+            }
+
+            if (!canSeeNsfw) {
+              countQuery = countQuery.where((eb,) =>
+                eb.or([
+                  eb("event_type", "is", null,),
+                  eb("event_type", "not like", "nsfw.gate.%",),
+                ],)
+              );
             }
 
             if (userIdFilter) {
@@ -172,6 +191,14 @@ export function auditRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             message: requestAuth(ctx,).t?.("admin.logEntryNotFound",) ?? "Log entry not found",
             status: HttpStatus.NotFound,
             code: ErrorCode.NotFound,
+          },);
+        }
+
+        if (entry.event_type?.startsWith("nsfw.gate.",) && !can(extractAuth(ctx,).userRole, "admin.audit.nsfw",)) {
+          return jsonError({
+            message: requestAuth(ctx,).t?.("admin.nsfwAuditAccessRequired",) ?? "NSFW audit access required",
+            status: HttpStatus.Forbidden,
+            code: ErrorCode.Forbidden,
           },);
         }
 

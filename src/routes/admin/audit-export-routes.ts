@@ -76,7 +76,8 @@ export function auditExportRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
           // Same NSFW gate as the list route: nsfw.gate.* needs the dedicated capability.
           const { userRole, } = extractAuth(ctx,);
-          if (eventType?.startsWith("nsfw.gate.",) && !can(userRole, "admin.audit.nsfw",)) {
+          const canSeeNsfw = can(userRole, "admin.audit.nsfw",);
+          if (eventType?.startsWith("nsfw.gate.",) && !canSeeNsfw) {
             return jsonError({
               message: requestAuth(ctx,).t?.("admin.nsfwAuditAccessRequired",) ?? "NSFW audit access required",
               status: HttpStatus.Forbidden,
@@ -91,6 +92,15 @@ export function auditExportRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             .limit(AUDIT_EXPORT_LIMIT,);
 
           if (eventType) { query = query.where("event_type", "=", eventType,); }
+          if (!canSeeNsfw) {
+            query = query.where((eb,) =>
+              eb.or([
+                eb("event_type", "is", null,),
+                eb("event_type", "not like", "nsfw.gate.%",),
+              ],)
+            );
+          }
+
           if (userIdFilter) { query = query.where("user_id", "=", userIdFilter,); }
           if (entityType) { query = query.where("entity_type", "=", entityType,); }
 

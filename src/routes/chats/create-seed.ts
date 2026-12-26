@@ -18,21 +18,28 @@ import type { HandlerOpts, } from "./types";
  * new chat. Greetings go through the same store boundary as a posted
  * message: sealed for a `standard` chat instead of landing as the one
  * plaintext row in it.
+ *
+ * Runs on the caller's handle: pass the ambient transaction so the caller
+ * can make chat creation + greeting seeding atomic. Returns whether the
+ * caller should trigger auto-generation AFTER its transaction commits —
+ * the generator reads the chat row, so it must never observe the
+ * uncommitted state from inside the transaction.
  * @param database
  * @param chatId
  * @param body
  * @param body.participantIds
  * @param body.greetingIndex
  * @param opts
- * @param userId
+ * @param _userId
+ * @returns True when no greeting was seeded for a participant chat (auto-gen candidate)
  */
 export async function seedWelcomeMessages(
   database: HandlerOpts["database"],
   chatId: string,
   body: { participantIds?: string[]; greetingIndex?: number },
   opts: HandlerOpts,
-  userId: string,
-): Promise<void> {
+  _userId: string,
+): Promise<boolean> {
   const characterActors = await database
     .selectFrom("chat_participants",)
     .innerJoin("actors", "actors.id", "chat_participants.actor_id",)
@@ -70,18 +77,31 @@ export async function seedWelcomeMessages(
       .execute();
   }
 
-  if (characterActors.length === 0 && body.participantIds?.length) {
-    const { database: db, config, } = opts;
-    if (isLlmGenerationConfigured(config,)) {
-      void triggerAutoGeneration({ database: db, config, chatId, parentMessageId: null, userId, },).catch(
-        (error: unknown,) => {
-          // Fire-and-forget: surface failures via the structured logger instead
-          // of emitting an unhandled-rejection warning at runtime.
-          getLogger().child({ module: "chats", },).error(`triggerAutoGeneration failed: ${String(error,)}`, undefined, {
-            chatId,
-          },);
-        },
-      );
-    }
-  }
+  return characterActors.length === 0 && !!body.participantIds?.length;
+}
+
+/**
+ * Fire-and-forget auto-generation for a freshly created chat with no
+ * greeting. Callers must invoke this only AFTER the creating transaction
+ * has committed, so the generator never reads uncommitted rows.
+ * @param opts
+ * @param chatId
+ * @param userId
+ */
+export function triggerWelcomeAutoGeneration(
+  opts: HandlerOpts,
+  chatId: string,
+  userId: string,
+): void {
+  const { database: db, config, } = opts;
+  if (!isLlmGenerationConfigured(config,)) { return; }
+  void triggerAutoGeneration({ database: db, config, chatId, parentMessageId: null, userId, },).catch(
+    (error: unknown,) => {
+      // Fire-and-forget: surface failures via the structured logger instead
+      // of emitting an unhandled-rejection warning at runtime.
+      getLogger().child({ module: "chats", },).error(`triggerAutoGeneration failed: ${String(error,)}`, undefined, {
+        chatId,
+      },);
+    },
+  );
 }

@@ -232,7 +232,7 @@ export function systemConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         const key = ctx.params.key as string;
         const allConfig = await getAllConfig(opts.database,);
         if (!allConfig.find((c,) => c.key === key)) {
-          return jsonError(`Unknown config key: ${key}`, HttpStatus.BadRequest, ErrorCode.BadRequest,);
+          return jsonError(`Unknown config key: ${key}`, HttpStatus.NotFound, ErrorCode.NotFound,);
         }
 
         await deleteConfig(opts.database, key,);
@@ -262,6 +262,7 @@ export function systemConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           204: t.Void(),
           400: ErrorResponse,
           403: ErrorResponse,
+          404: ErrorResponse,
         },
       },)
   );

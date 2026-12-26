@@ -11,7 +11,18 @@ import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { createTestDb, resetTestDb, type TestDb, } from "../../test-utils/create-test-db";
+import { DEFAULT_PERMISSIONS, } from "../../users/permissions";
 import { auditRoutes, } from "./audit";
+
+/**
+ * Synthetic role holding `admin.system` WITHOUT `admin.audit.nsfw`.
+ * No default role has that split (admin/solo/tester hold `"*"`), and the
+ * routes call `can(role, perm)` with no overrides, so the split is only
+ * reachable through `DEFAULT_PERMISSIONS` itself, which `can()` reads
+ * at call time. Registered in beforeAll, removed in afterAll.
+ */
+const BLIND_ROLE = "__test_admin_system_without_nsfw__";
+const blindPerms = DEFAULT_PERMISSIONS as Record<string, readonly string[]>;
 
 /**
  * @param db
@@ -65,6 +76,7 @@ let db: Kysely<DB>;
 let sqlite: TestDb["sqlite"];
 
 beforeAll(async () => {
+  blindPerms[BLIND_ROLE] = ["admin.system",];
   const created = await createTestDb();
   db = created.db;
   sqlite = created.sqlite;
@@ -75,6 +87,7 @@ beforeEach(() => {
 },);
 
 afterAll(async () => {
+  delete blindPerms[BLIND_ROLE];
   await db.destroy();
 },);
 
@@ -112,6 +125,91 @@ describe("admin audit — NSFW event type capability gate", () => {
     const app = makeApp(db, "admin",);
     const res = await app.handle(new Request("http://localhost/api/admin/audit",),);
     expect(res.status,).toBe(200,);
+  });
+});
+
+describe("admin audit — caller without admin.audit.nsfw (admin.system only)", () => {
+  async function seedMixedRows(): Promise<{ nsfwId: string; plainId: string }> {
+    const nsfwId = await insertLogRow(db, "u1", "shared_reason",);
+    const plainId = await insertLogRow(db, "u2", "shared_reason", "admin.settings.update",);
+    return { nsfwId, plainId, };
+  }
+
+  test("unfiltered list excludes nsfw.gate.* rows and count", async () => {
+    await seedMixedRows();
+    const app = makeApp(db, BLIND_ROLE,);
+    const res = await app.handle(new Request("http://localhost/api/admin/audit",),);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { data: { event_type: string | null }[]; total: number };
+    expect(body.data.every((e,) => !e.event_type?.startsWith("nsfw.gate.",)),).toBe(true,);
+    expect(body.data.length,).toBe(1,);
+    expect(body.total,).toBe(1,);
+  });
+
+  test("entity_type-filtered list excludes nsfw.gate.* rows", async () => {
+    await seedMixedRows();
+    const app = makeApp(db, BLIND_ROLE,);
+    const res = await app.handle(new Request("http://localhost/api/admin/audit?entity_type=actor",),);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { data: { event_type: string | null }[]; total: number };
+    expect(body.data.length,).toBe(1,);
+    expect(body.total,).toBe(1,);
+    expect(body.data[0]!.event_type,).toBe("admin.settings.update",);
+  });
+
+  test("q-filtered list excludes nsfw.gate.* rows", async () => {
+    await seedMixedRows();
+    const app = makeApp(db, BLIND_ROLE,);
+    const res = await app.handle(new Request("http://localhost/api/admin/audit?q=shared_reason",),);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { data: { event_type: string | null }[]; total: number };
+    expect(body.data.length,).toBe(1,);
+    expect(body.total,).toBe(1,);
+  });
+
+  test("explicit event_type=nsfw.gate.* still returns 403", async () => {
+    await seedMixedRows();
+    const app = makeApp(db, BLIND_ROLE,);
+    const res = await app.handle(new Request("http://localhost/api/admin/audit?event_type=nsfw.gate.blocked",),);
+    expect(res.status,).toBe(403,);
+  });
+
+  test("detail for nsfw.gate.* row returns 403; non-NSFW row returns 200", async () => {
+    const { nsfwId, plainId, } = await seedMixedRows();
+    const app = makeApp(db, BLIND_ROLE,);
+    const denied = await app.handle(new Request(`http://localhost/api/admin/audit/${nsfwId}`,),);
+    expect(denied.status,).toBe(403,);
+    const allowed = await app.handle(new Request(`http://localhost/api/admin/audit/${plainId}`,),);
+    expect(allowed.status,).toBe(200,);
+  });
+
+  test("export excludes nsfw.gate.* rows", async () => {
+    await seedMixedRows();
+    const app = makeApp(db, BLIND_ROLE,);
+    const res = await app.handle(new Request("http://localhost/api/admin/audit/export",),);
+    expect(res.status,).toBe(200,);
+    const rows = JSON.parse(await res.text(),) as { event_type: string | null }[];
+    expect(rows.length,).toBe(1,);
+    expect(rows[0]!.event_type,).toBe("admin.settings.update",);
+  });
+
+  test("export with explicit nsfw.gate.* event_type still returns 403", async () => {
+    await seedMixedRows();
+    const app = makeApp(db, BLIND_ROLE,);
+    const res = await app.handle(new Request("http://localhost/api/admin/audit/export?event_type=nsfw.gate.blocked",),);
+    expect(res.status,).toBe(403,);
+  });
+
+  test("capable admin still sees nsfw.gate.* rows unfiltered and in detail", async () => {
+    const { nsfwId, } = await seedMixedRows();
+    const app = makeApp(db, "admin",);
+    const list = await app.handle(new Request("http://localhost/api/admin/audit",),);
+    expect(list.status,).toBe(200,);
+    const body = await list.json() as { data: { event_type: string | null }[]; total: number };
+    expect(body.data.some((e,) => e.event_type?.startsWith("nsfw.gate.",)),).toBe(true,);
+    expect(body.total,).toBe(2,);
+    const detail = await app.handle(new Request(`http://localhost/api/admin/audit/${nsfwId}`,),);
+    expect(detail.status,).toBe(200,);
   });
 });
 

@@ -290,6 +290,15 @@ describe("admin system-config routes", () => {
     expect(entry?.entity_type,).toBe("system",);
   });
 
+  test("DELETE /api/admin/system-config/:key returns 404 for unknown key", async () => {
+    const app = makeApp(db, "admin",);
+    const res = await app.handle(
+      new Request("http://localhost/api/admin/system-config/no.such.key", { method: "DELETE", },),
+    );
+
+    expect(res.status,).toBe(404,);
+  });
+
   test("DELETE /api/admin/system-config/:key returns 403 for non-admin", async () => {
     const app = makeApp(db, "user",);
     const res = await app.handle(

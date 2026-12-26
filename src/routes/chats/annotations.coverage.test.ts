@@ -245,11 +245,25 @@ describe("chats/annotations - POST", () => {
     await db.destroy();
   });
 
-  test("a shadow annotation is persisted to shadow_notes", async () => {
+  test("a participant cannot plant a shadow note (403, nothing persisted)", async () => {
     const { db, } = await createTestDb();
     await seed(db,);
 
     const res = await postAnnotation(makeApp(db, PARTICIPANT_ID,), CHAT_ID, {
+      kind: "shadow",
+      body: "The duke is a doppelganger",
+    },);
+
+    expect(res.status,).toBe(403,);
+    expect(await db.selectFrom("shadow_notes",).select("id",).execute(),).toHaveLength(0,);
+    await db.destroy();
+  });
+
+  test("an owner shadow annotation is persisted to shadow_notes", async () => {
+    const { db, } = await createTestDb();
+    await seed(db,);
+
+    const res = await postAnnotation(makeApp(db, OWNER_ID,), CHAT_ID, {
       kind: "shadow",
       body: "The duke is a doppelganger",
     },);
@@ -267,6 +281,25 @@ describe("chats/annotations - POST", () => {
     expect(rows[0]!.id,).toBe(body.data.id,);
     expect(rows[0]!.chat_id,).toBe(CHAT_ID,);
     expect(rows[0]!.content,).toBe("The duke is a doppelganger",);
+    await db.destroy();
+  });
+
+  test("a GM shadow annotation is persisted to shadow_notes", async () => {
+    const { db, } = await createTestDb();
+    await seed(db,);
+    await db.updateTable("chat_participants",).set({ role_in_chat: "gm", },).where("chat_id", "=", CHAT_ID,).where(
+      "actor_id",
+      "=",
+      PARTICIPANT_ID,
+    ).execute();
+
+    const res = await postAnnotation(makeApp(db, PARTICIPANT_ID,), CHAT_ID, {
+      kind: "shadow",
+      body: "The duke is a doppelganger",
+    },);
+
+    expect(res.status,).toBe(201,);
+    expect(await db.selectFrom("shadow_notes",).select("id",).execute(),).toHaveLength(1,);
     await db.destroy();
   });
 

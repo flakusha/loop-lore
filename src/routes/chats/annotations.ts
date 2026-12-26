@@ -24,6 +24,7 @@ import { checkChatAccess, checkChatSettingsAccess, } from "../../chat/service";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import {
   badRequestResponse as badRequest,
+  forbiddenResponse,
   jsonCreated,
   jsonResponse,
   notFoundResponse as notFound,
@@ -71,6 +72,14 @@ export function annotationRoutes(opts: HandlerOpts, prefix = "/api",) {
           );
         }
 
+        if (body.kind === "shadow") {
+          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
+          const gmAccess = await checkChatSettingsAccess(database, chatId, userId, userRole,);
+          if (!gmAccess.ok) {
+            return forbiddenResponse("Only the chat creator, an owner, or a GM can create shadow notes",);
+          }
+        }
+
         if (typeof body.body !== "string" || body.body.length === 0) {
           return badRequest("Annotation body cannot be empty",);
         }
@@ -105,6 +114,7 @@ export function annotationRoutes(opts: HandlerOpts, prefix = "/api",) {
           201: SuccessResponse,
           400: ErrorResponse,
           401: ErrorResponse,
+          403: ErrorResponse,
           404: ErrorResponse,
           422: ErrorResponse,
         },
