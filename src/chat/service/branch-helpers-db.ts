@@ -11,6 +11,7 @@ import { type Kysely, type RawBuilder, sql, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { checkChatAccess, } from "./access";
 import type { ChatBranchWithMeta, ListBranchesResult, } from "./branches";
+import { checkMergeAccess, } from "./merge/merge-service";
 import type { ServiceError, } from "./types";
 /** Shared 404 for a branch row that is missing or owned by another chat. */
 export const BRANCH_NOT_FOUND: ServiceError = {
@@ -172,11 +173,15 @@ export async function loadBranch(
  */
 export async function withBranch<R extends object,>(
   db: Kysely<DB>,
-  params: { chatId: string; branchId: string; actorId: string },
+  params: { chatId: string; branchId: string; actorId: string; userRole?: string | null },
   run: (row: BranchRow,) => Promise<R>,
+  opts?: { requireMembership?: boolean },
 ): Promise<R | ServiceError> {
   const { chatId, branchId, actorId, } = params;
-  const access = await checkChatAccess(db, chatId, actorId, null,);
+  const access = opts?.requireMembership
+    ? await checkMergeAccess(db, chatId, actorId, params.userRole ?? null,)
+    : await checkChatAccess(db, chatId, actorId, null,);
+
   if (!access.ok) { return access.error; }
   const row = await loadBranch(db, chatId, branchId,);
   if (!row) { return BRANCH_NOT_FOUND; }

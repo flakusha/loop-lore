@@ -3,6 +3,7 @@
 
 import { t, } from "elysia";
 import { getMessageWithAccess, } from "../../chat/service";
+import { checkMergeAccess, } from "../../chat/service/merge/merge-service";
 import { MessageVariantQuery, } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
@@ -254,6 +255,15 @@ export async function patchMessageVariantHandler(deps: ReadHandlerDeps, ctx: Rea
       status: HttpStatus.BadRequest,
     },);
   }
+
+  // Shared-state write: `selected_swipe_index` persists on the parent row
+  // for every reader, so read-level access is not enough — require
+  // participant-level membership (the merge-write gate: creator/owner,
+  // `chat_participants` member, or `admin.chat`). Denial keeps the
+  // `not_found` shape above; anon (`userId` null) callers match no
+  // membership row and are denied here too.
+  const access = await checkMergeAccess(database, parentChatId, auth.userId ?? "", auth.userRole,);
+  if (!access.ok) { return serviceErrorToResponse(access.error,); }
 
   await database
     .updateTable("messages",)

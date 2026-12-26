@@ -29,6 +29,8 @@ interface BranchMutationParams {
   chatId: string;
   branchId: string;
   actorId: string;
+  /** Session role for the `admin.chat` bypass on writes; null when absent. */
+  userRole?: string | null;
 }
 
 /** Result type for `getBranch`. */
@@ -89,14 +91,14 @@ export async function renameBranch(
     }
 
     if (params.activate === true) {
-      const switched = await switchActiveBranch(db, { chatId, branchId, actorId, },);
+      const switched = await switchActiveBranch(db, { chatId, branchId, actorId, userRole: params.userRole ?? null, },);
       if ("code" in switched) { return switched; }
     }
 
     const fresh = await loadBranch(db, chatId, branchId,);
     if (!fresh) { return BRANCH_NOT_FOUND; }
     return { ok: true, branch: await withMeta(db, chatId, fresh,), };
-  },);
+  }, { requireMembership: true, },);
 }
 
 /**
@@ -142,5 +144,5 @@ export async function deleteBranch(
     }
 
     return { ok: true, deletedBranchId: branchId, };
-  },);
+  }, { requireMembership: true, },);
 }

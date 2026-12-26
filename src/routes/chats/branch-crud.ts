@@ -25,6 +25,7 @@ import {
 import { mergeBranch, type MergeBranchResult, } from "../../chat/service/branch-merge";
 import type { DB, } from "../../db/schema";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { extractAuth, } from "../http-utils";
 import {
   BranchName,
   BranchParams,
@@ -120,6 +121,7 @@ function handleRename(database: Kysely<DB>,) {
         chatId,
         branchId,
         actorId,
+        userRole: extractAuth(ctx,).userRole,
         name: body.name,
         activate: body.activate,
       },);
@@ -133,7 +135,8 @@ function handleRename(database: Kysely<DB>,) {
  */
 function handleDelete(database: Kysely<DB>,) {
   return branchRoute<BranchRouteParams, DeleteBranchResult>(
-    ({ id: chatId, branchId, }, actorId,) => deleteBranch(database, { chatId, branchId, actorId, },),
+    ({ id: chatId, branchId, }, actorId, ctx,) =>
+      deleteBranch(database, { chatId, branchId, actorId, userRole: extractAuth(ctx,).userRole, },),
   );
 }
 
@@ -147,6 +150,7 @@ function handleMerge(database: Kysely<DB>,) {
         chatId,
         branchId,
         actorId,
+        userRole: extractAuth(ctx,).userRole,
         intoBranchId: body.intoBranchId,
       },);
     },

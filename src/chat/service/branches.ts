@@ -10,9 +10,9 @@
  */
 import { type Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
-import { checkChatAccess, } from "./access";
 import { insertForkRow, } from "./branch-fork";
 import { setActiveBranchId, walkMessagePath, } from "./branch-helpers";
+import { checkMergeAccess, } from "./merge/merge-service";
 import type { ServiceError, } from "./types";
 
 /** One branch as returned to the caller. */
@@ -30,6 +30,8 @@ export interface ForkBranchParams {
   chatId: string;
   messageId: string;
   actorId: string;
+  /** Session role for the `admin.chat` bypass; null when absent. */
+  userRole?: string | null;
   /** Optional user-supplied branch label. Defaults to "Branch N". */
   name?: string;
 }
@@ -44,6 +46,8 @@ export interface SwitchActiveBranchParams {
   chatId: string;
   branchId: string;
   actorId: string;
+  /** Session role for the `admin.chat` bypass; null when absent. */
+  userRole?: string | null;
 }
 
 /** Result type for `switchActiveBranch`. */
@@ -80,7 +84,7 @@ export async function forkBranch(
 ): Promise<ForkBranchResult> {
   const { chatId, messageId, actorId, } = params;
 
-  const access = await checkChatAccess(db, chatId, actorId, null,);
+  const access = await checkMergeAccess(db, chatId, actorId, params.userRole ?? null,);
   if (!access.ok) { return access.error; }
 
   const message = await db
@@ -130,7 +134,7 @@ export async function switchActiveBranch(
 ): Promise<SwitchActiveBranchResult> {
   const { chatId, branchId, actorId, } = params;
 
-  const access = await checkChatAccess(db, chatId, actorId, null,);
+  const access = await checkMergeAccess(db, chatId, actorId, params.userRole ?? null,);
   if (!access.ok) { return access.error; }
 
   const branch = await db

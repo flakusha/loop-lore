@@ -34,10 +34,10 @@ const OTHER_CHAT_ID = randomUUID();
 
 let tdb: TestDb;
 
-function makeApp(db: TestDb["db"], userId: string | null,) {
+function makeApp(db: TestDb["db"], userId: string | null, userRole: string | null = null,) {
   const config = createConfigSchema().defaults as Config;
   return new Elysia()
-    .derive(() => ({ userId, }))
+    .derive(() => ({ userId, userRole, }))
     .use(chatBranchRoutes({ database: db, config, },),);
 }
 
@@ -274,5 +274,55 @@ describe("chatBranchRoutes", () => {
     );
 
     expect(res.status,).toBe(201,);
+  });
+
+  test("stranger on a public chat gets 404 on fork (no branch created)", async () => {
+    const rootId = await insertMessages(tdb.db, CHAT_ID, OWNER_ID, MessageRole.User, "hi",);
+    await tdb.db.updateTable("chats",).set({ visibility: "public", },).where("id", "=", CHAT_ID,).execute();
+    const app = makeApp(tdb.db, STRANGER_ID,);
+    const res = await app.handle(
+      new Request(`http://localhost/api/chats/${CHAT_ID}/fork`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ messageId: rootId, },),
+      },),
+    );
+
+    expect(res.status,).toBe(404,);
+    const rows = await tdb.db.selectFrom("chat_branches",).select("id",).where("chat_id", "=", CHAT_ID,).execute();
+    expect(rows,).toHaveLength(0,);
+  });
+
+  test("admin role (plumbed through branchRoute) can fork as a non-member → 201", async () => {
+    const rootId = await insertMessages(tdb.db, CHAT_ID, OWNER_ID, MessageRole.User, "hi",);
+    const app = makeApp(tdb.db, STRANGER_ID, "admin",);
+    const res = await app.handle(
+      new Request(`http://localhost/api/chats/${CHAT_ID}/fork`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ messageId: rootId, },),
+      },),
+    );
+
+    expect(res.status,).toBe(201,);
+  });
+
+  test("stranger can still list branches of a public chat (read unchanged)", async () => {
+    const rootId = await insertMessages(tdb.db, CHAT_ID, OWNER_ID, MessageRole.User, "hi",);
+    const ownerApp = makeApp(tdb.db, OWNER_ID,);
+    await ownerApp.handle(
+      new Request(`http://localhost/api/chats/${CHAT_ID}/fork`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ messageId: rootId, },),
+      },),
+    );
+
+    await tdb.db.updateTable("chats",).set({ visibility: "public", },).where("id", "=", CHAT_ID,).execute();
+
+    const app = makeApp(tdb.db, STRANGER_ID,);
+    const res = await app.handle(new Request(`http://localhost/api/chats/${CHAT_ID}/branches`, { method: "GET", },),);
+
+    expect(res.status,).toBe(200,);
   });
 });

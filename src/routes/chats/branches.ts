@@ -24,7 +24,7 @@ import { forkBranch, switchActiveBranch, } from "../../chat/service/branches";
 import type { DB, } from "../../db/schema";
 import { parseIntOr, } from "../../utils/parse-number";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { HttpStatus, jsonCreated, jsonError, } from "../http-utils";
+import { extractAuth, HttpStatus, jsonCreated, jsonError, } from "../http-utils";
 import { branchCrudRoutes, } from "./branch-crud";
 import { branchMergeRoutes, } from "./branch-merges";
 import {
@@ -116,6 +116,7 @@ function handleFork(database: Kysely<DB>,) {
         chatId,
         messageId: body.messageId,
         actorId,
+        userRole: extractAuth(ctx,).userRole,
         name: body.name,
       },);
     },
@@ -134,6 +135,7 @@ function handleSwitch(database: Kysely<DB>,) {
       chatId,
       branchId: body.branchId,
       actorId,
+      userRole: extractAuth(ctx,).userRole,
     },);
   },);
 }
