@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { safeResponseJson, } from "../../utils";
+import { safeJsonStringify, safeResponseJson, } from "../../utils";
+import { safeFetch, } from "../../utils/safe-fetch";
 import { AdminPaginatedEnvelope, AdminWorldRow, } from "../../validation/schemas/responses";
 import { t, } from "./i18n";
 import { log as rootLog, } from "./logger";
@@ -32,6 +33,23 @@ export const adminWorlds = {
   worldTotal: 0,
   loadingWorlds: false,
   confirmDeleteWorld: "",
+  selectedWorldIds: [] as string[],
+  toggleWorldSelection(id: string,) {
+    const i = this.selectedWorldIds.indexOf(id,);
+    if (i >= 0) { this.selectedWorldIds.splice(i, 1,); }
+    else { this.selectedWorldIds.push(id,); }
+  },
+  async bulkDeleteWorlds() {
+    if (this.selectedWorldIds.length === 0) { return; }
+    await safeFetch("/api/v1/admin/worlds/batch/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", },
+      body: safeJsonStringify({ ids: this.selectedWorldIds, },),
+    },);
+
+    this.selectedWorldIds = [];
+    await this.loadWorlds();
+  },
   worldSearch: "",
 
   // ── World detail (GET /api/v1/admin/worlds/:id) ──────

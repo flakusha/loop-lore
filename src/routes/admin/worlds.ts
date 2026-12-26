@@ -130,5 +130,38 @@ export function worldsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           response: { 204: t.Void(), 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
         },
       )
+      .post(
+        `${prefix}/admin/worlds/batch/delete`,
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
+            const ids = (ctx.body as { ids: string[] }).ids;
+            const succeeded = [];
+            const failed = [];
+            for (const id of ids) {
+              try {
+                await opts.database.deleteFrom("worlds",).where("id", "=", id,).execute();
+                succeeded.push(id,);
+              } catch (e) {
+                failed.push({ id: id, reason: e.message, },);
+              }
+            }
+
+            return jsonResponse({ ok: failed.length === 0, succeeded: succeeded, failed: failed, },);
+          },);
+        },
+        {
+          body: t.Object({ ids: t.Array(t.String(), { minItems: 1, maxItems: 100, },), },),
+          response: {
+            200: t.Object({
+              ok: t.Boolean(),
+              succeeded: t.Array(t.String(),),
+              failed: t.Array(t.Object({ id: t.String(), reason: t.String(), },),),
+            },),
+            401: ErrorResponse,
+            403: ErrorResponse,
+            422: ErrorResponse,
+          },
+        },
+      )
   );
 }
