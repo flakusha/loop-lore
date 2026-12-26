@@ -250,3 +250,47 @@ describe("GET /chats/:id/prompt-template author note preview", () => {
     },);
   });
 });
+
+describe("POST /chats/:id/rename", () => {
+  const rename = (app: ReturnType<typeof makeApp>, chatId: string, name: string,) =>
+    app.handle(
+      new Request(`http://localhost/api/chats/${chatId}/rename`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ name, },),
+      },),
+    );
+
+  test("unknown chat returns 404", async () => {
+    const { db, } = await createTestDb();
+    await seed(db,);
+    const app = makeApp(db, OWNER_ID,);
+
+    const res = await rename(app, crypto.randomUUID(), "New Name",);
+    expect(res.status,).toBe(404,);
+  });
+
+  test("plain member on an existing chat still returns 403 and does not rename", async () => {
+    const { db, } = await createTestDb();
+    await seed(db,);
+    const app = makeApp(db, MEMBER_ID,);
+
+    const res = await rename(app, CHAT_ID, "Member Rename",);
+    expect(res.status,).toBe(403,);
+
+    const row = await db.selectFrom("chats",).select("name",).where("id", "=", CHAT_ID,).executeTakeFirst();
+    expect(row?.name,).toBe("Noted",);
+  });
+
+  test("owner renames successfully", async () => {
+    const { db, } = await createTestDb();
+    await seed(db,);
+    const app = makeApp(db, OWNER_ID,);
+
+    const res = await rename(app, CHAT_ID, "Renamed Chat",);
+    expect(res.status,).toBe(200,);
+
+    const row = await db.selectFrom("chats",).select("name",).where("id", "=", CHAT_ID,).executeTakeFirst();
+    expect(row?.name,).toBe("Renamed Chat",);
+  });
+});

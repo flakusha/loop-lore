@@ -5,6 +5,7 @@
 import type { Kysely, } from "kysely";
 import { AssetTagScope, AssetTagSource, } from "../../../../../src/db/enums";
 import type { DB, } from "../../../../../src/db/schema";
+import { withTransaction, } from "../../../../../src/db/transaction";
 import { uid, } from "../../../../../src/utils";
 import { normalizeTag, scopeOwnerPredicate, } from "./tags-query";
 import { deleteAssetTags, tagVocabulary, } from "./tags-vocabulary";
@@ -172,9 +173,11 @@ export async function removeAssetTag(
 }
 
 /**
- * Rename a tag within a scope; null when the pair is identical or the new
- * tag is empty. When the target exists the old row is dropped; otherwise
- * the old row's tag is updated in place so its `id` is stable.
+ * Rename a tag within a scope; null when the pair is identical, the new
+ * tag is empty, or the old tag does not exist in scope (no writes then).
+ * When the target exists the old row is dropped; otherwise the old row's
+ * tag is updated in place so its `id` is stable. Atomic: any failure rolls
+ * back both sides.
  * @param options - single-argument options object
  * @param options.database
  * @param options.assetId
@@ -201,8 +204,49 @@ export async function renameAssetTag(options: {
     return null;
   }
 
-  const target = await insertTag(options, { tag: normalizedNew, },);
-  // Insert target first; then drop the old row unconditionally.
-  await removeAssetTag(database, assetId, normalizedOld, scope, ownerId,);
-  return target;
+  // One transaction: existence check, then either an in-place update
+  // (target absent, id stable) or deletion of the old row (target
+  // present). An absent old tag returns null with no writes — never a
+  // phantom target row.
+  return withTransaction(database, async (trx,) => {
+    const scopedTag = (tag: string,) => {
+      let q = trx
+        .selectFrom("asset_tags",)
+        .select(["id", "tag", "scope", "source",],)
+        .where("asset_id", "=", assetId,)
+        .where("tag", "=", tag,)
+        .where("scope", "=", scope,);
+
+      if (scope === AssetTagScope.User) {
+        q = q.where("owner_id", "=", ownerId ?? "",);
+      }
+
+      return q;
+    };
+
+    const oldRow = await scopedTag(normalizedOld,).executeTakeFirst();
+    if (!oldRow) { return null; }
+
+    const targetRow = await scopedTag(normalizedNew,).executeTakeFirst();
+
+    if (targetRow) {
+      await trx.deleteFrom("asset_tags",).where("id", "=", oldRow.id,).execute();
+
+      return {
+        id: targetRow.id,
+        tag: targetRow.tag,
+        scope: targetRow.scope as AssetTagScope,
+        source: targetRow.source as AssetTagSource,
+      };
+    }
+
+    await trx.updateTable("asset_tags",).set({ tag: normalizedNew, },).where("id", "=", oldRow.id,).execute();
+
+    return {
+      id: oldRow.id,
+      tag: normalizedNew,
+      scope: oldRow.scope as AssetTagScope,
+      source: oldRow.source as AssetTagSource,
+    };
+  },);
 }

@@ -217,7 +217,13 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
           const body = ctx.body as typeof ChatRenameBody.static;
 
           const access = await checkChatSettingsAccess(database, id, userId, userRole,);
-          if (!access.ok) { return forbidden(); }
+          if (!access.ok) {
+            const status = access.error.code === "not_found"
+              ? HttpStatus.NotFound
+              : HttpStatus.Forbidden;
+
+            return jsonError(access.error.message, status, access.error.code as never,);
+          }
 
           // Validate name length (1-60 characters)
           if (!body.name || body.name.length === 0 || body.name.length > 60) {
@@ -242,21 +248,31 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
           }
 
           // Update name and name_source
-          await database
+          const updated = await database
             .updateTable("chats",)
             .set({
               name: body.name,
               name_source: body.name_source ?? null,
             },)
             .where("id", "=", id,)
-            .execute();
+            .executeTakeFirst();
+
+          if (Number(updated?.numUpdatedRows ?? 0,) === 0) {
+            return notFound("Chat not found",);
+          }
 
           return jsonResponse({ ok: true, },);
         },
         {
           body: ChatRenameBody,
           params: ChatIdParams,
-          response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
+          response: {
+            200: SuccessResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+          },
         },
       )
       .use(convertToGroupRoutes(opts, prefix,),)

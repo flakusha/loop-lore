@@ -310,15 +310,20 @@ export async function setModelRoleOverride(
  * @param role - The role to clear.
  * @param db - Database instance.
  * @throws {Error}
- * @returns {Promise<void>}
+ * @returns {Promise<boolean>} true when an override row was deleted.
  */
-export async function clearModelRoleOverride(role: ModelRole, db: Kysely<DB>,): Promise<void> {
+export async function clearModelRoleOverride(role: ModelRole, db: Kysely<DB>,): Promise<boolean> {
   if (!(VALID_ROLES as readonly string[]).includes(role,)) {
     throw new Error(`Invalid model role: "${role}"`,);
   }
 
-  await db.deleteFrom("model_role_overrides",).where("role", "=", role,).execute();
-  getChildLogger("model-roles",)?.info("Model role override cleared", { role, },);
+  const result = await db.deleteFrom("model_role_overrides",).where("role", "=", role,).executeTakeFirst();
+  const deleted = Number(result?.numDeletedRows ?? 0,) > 0;
+  if (deleted) {
+    getChildLogger("model-roles",)?.info("Model role override cleared", { role, },);
+  }
+
+  return deleted;
 }
 
 /**

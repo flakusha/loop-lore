@@ -12,13 +12,13 @@ import { emitPluginEvent, } from "../../../plugins/event-bus";
 import { registry, } from "../../../plugins/registry";
 import { prepareContentStorage, } from "../../../routes/messages/post";
 import { uid, } from "../../../utils";
-import { checkChatAccess, } from "../access";
 import { nextAutoName, } from "../branch-helpers";
 import type { MergeConflictChoice, MergeError, } from "./merge-criteria";
 import type { MergeHunk, } from "./merge-diff";
 import { applyHunks, } from "./merge-overlay";
 import { parseMetadata, } from "./merge-render";
 import { insertResultRows, } from "./merge-result-rows";
+import { checkMergeAccess, } from "./merge-service";
 import { finalizeMergeRow, guardDraftToConfirmed, loadMerge, } from "./merge-store";
 
 /** Aborts a merge transaction (throw-to-rollback). */
@@ -63,7 +63,7 @@ export async function confirmMerge(options: ConfirmMergeOptions,): Promise<Confi
   const { database, config, params, } = options;
   const { chatId, mergeId, actorId, userRole, content, conflictChoices, branchName, activate = true, } = params;
 
-  const access = await checkChatAccess(database, chatId, actorId, userRole,);
+  const access = await checkMergeAccess(database, chatId, actorId, userRole,);
   if (!access.ok) { return access.error; }
 
   const merge = await loadMerge(database, mergeId,);

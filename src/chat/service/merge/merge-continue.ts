@@ -15,8 +15,8 @@ import { enforceAgeGate, enforceNsfwConsentForChatActors, } from "../../../route
 import { insertUserMessageRow, } from "../../../routes/messages/insert-message";
 import { maybeAutoReply, } from "../../../routes/messages/reply";
 import { uid, } from "../../../utils";
-import { checkChatAccess, } from "../access";
 import type { MergeError, } from "./merge-criteria";
+import { checkMergeAccess, } from "./merge-service";
 import { loadMerge, } from "./merge-store";
 
 /** Options for {@link continueFromMerge}. */
@@ -55,7 +55,7 @@ export async function continueFromMerge(
   const { database, config, params, request, requestId, asyncStore, } = options;
   const { chatId, mergeId, actorId, userRole, prompt, responderId, } = params;
 
-  const access = await checkChatAccess(database, chatId, actorId, userRole,);
+  const access = await checkMergeAccess(database, chatId, actorId, userRole,);
   if (!access.ok) { return access.error; }
 
   // Age gate (theme-5 send-time enforcement): continuation inserts a user

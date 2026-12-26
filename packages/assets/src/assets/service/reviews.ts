@@ -27,9 +27,26 @@ export async function getAssetReview(database: Kysely<DB>, assetId: string,): Pr
   return (row as AssetReviewRecord | undefined) ?? null;
 }
 
+/**
+ * Existence pre-check so writes to `asset_reviews` never target a missing
+ * asset (its `asset_id` FK would surface as a 500 instead of a null).
+ * Race note: an asset deleted between this check and the insert still
+ * fails the FK — accepted, no retry invented here.
+ * @param database
+ * @param assetId
+ * @returns Whether an `assets` row exists
+ */
+async function assetExists(database: Kysely<DB>, assetId: string,): Promise<boolean> {
+  const row = await database.selectFrom("assets",).select("id",).where("id", "=", assetId,).executeTakeFirst();
+  return row !== undefined;
+}
+
 export async function flagAsset(
   { database, assetId, actorId, reason, }: { database: Kysely<DB>; assetId: string; actorId: string; reason?: string },
-): Promise<AssetReviewRecord> {
+): Promise<AssetReviewRecord | null> {
+  const exists = await assetExists(database, assetId,);
+  if (!exists) { return null; }
+
   const existing = await getAssetReview(database, assetId,);
   if (existing) {
     await database.updateTable("asset_reviews",).set({
@@ -63,6 +80,9 @@ export async function decideAsset(
     reason?: string;
   },
 ): Promise<AssetReviewRecord | null> {
+  const exists = await assetExists(database, assetId,);
+  if (!exists) { return null; }
+
   const existing = await getAssetReview(database, assetId,);
   if (existing) {
     await database.updateTable("asset_reviews",).set({

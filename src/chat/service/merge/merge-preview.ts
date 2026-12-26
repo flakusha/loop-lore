@@ -9,7 +9,6 @@ import type { Kysely, } from "kysely";
 import type { Config, } from "../../../config/schema";
 import type { DB, } from "../../../db/schema";
 import { estimateTokens, } from "../../token-utils";
-import { checkChatAccess, } from "../access";
 import {
   baseOrdinal,
   type MergeDraftMessage,
@@ -35,6 +34,7 @@ import {
   parseMetadata,
   renderTailLines,
 } from "./merge-render";
+import { checkMergeAccess, } from "./merge-service";
 import {
   loadMerge,
   updateMergeMetadata,
@@ -87,7 +87,7 @@ export async function buildPreview(options: BuildPreviewOptions,): Promise<Build
   const { database, config, params, } = options;
   const { chatId, mergeId, actorId, userRole, regenerate, styleHint, } = params;
 
-  const access = await checkChatAccess(database, chatId, actorId, userRole,);
+  const access = await checkMergeAccess(database, chatId, actorId, userRole,);
   if (!access.ok) { return access.error; }
 
   const merge = await loadMerge(database, mergeId,);

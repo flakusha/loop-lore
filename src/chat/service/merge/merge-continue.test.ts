@@ -155,6 +155,35 @@ describe("merge-continue", () => {
     if (!("ok" in result)) { expect(result.code,).toBe("not_found",); }
   });
 
+  test("rejects a non-member stranger on a public chat (no message inserted)", async () => {
+    const mergeId = await seedConfirmedMerge();
+    await tdb.db.updateTable("chats",).set({ visibility: "public", },).where("id", "=", chatId,).execute();
+    const before = await tdb.db.selectFrom("messages",).select("id",).where("chat_id", "=", chatId,).execute();
+    try {
+      const result = await continueFromMerge({
+        database: tdb.db,
+        config: {} as never,
+        params: {
+          chatId,
+          mergeId,
+          actorId: STRANGER_ID,
+          userRole: null,
+          prompt: "stranger prompt",
+          responderId: undefined,
+        },
+        request: new Request("http://localhost",),
+      },);
+
+      expect("ok" in result,).toBe(false,);
+      if (!("ok" in result)) { expect(result.code,).toBe("not_found",); }
+    } finally {
+      await tdb.db.updateTable("chats",).set({ visibility: "private", },).where("id", "=", chatId,).execute();
+    }
+
+    const after = await tdb.db.selectFrom("messages",).select("id",).where("chat_id", "=", chatId,).execute();
+    expect(after,).toHaveLength(before.length,);
+  });
+
   test("returns not_found for an unknown merge id", async () => {
     const result = await continueFromMerge({
       database: tdb.db,

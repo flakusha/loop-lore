@@ -36,6 +36,7 @@ import {
   SuccessResponse,
 } from "../../validation/schemas";
 import {
+  extractAuth,
   HttpStatus,
   type HttpStatusCode,
   jsonCreated,
@@ -170,7 +171,7 @@ function handleInitiate(database: Kysely<DB>, config: Config,) {
         params: {
           chatId,
           actorId,
-          userRole: null,
+          userRole: extractAuth(ctx,).userRole,
           mode: body.mode,
           sourceTips: body.sourceTips,
           idempotencyKey: body.idempotencyKey,
@@ -193,7 +194,7 @@ function handlePreview(database: Kysely<DB>, config: Config,) {
           chatId,
           mergeId,
           actorId,
-          userRole: null,
+          userRole: extractAuth(ctx,).userRole,
           regenerate: body.regenerate,
           styleHint: body.styleHint,
         },
@@ -222,7 +223,7 @@ function handleConfirm(database: Kysely<DB>, config: Config,) {
           chatId,
           mergeId,
           actorId,
-          userRole: null,
+          userRole: extractAuth(ctx,).userRole,
           content: body.content,
           conflictChoices: body.conflictChoices,
           branchName: body.branchName,
@@ -247,7 +248,7 @@ function handleContinue(database: Kysely<DB>, config: Config,) {
           chatId,
           mergeId,
           actorId,
-          userRole: null,
+          userRole: extractAuth(ctx,).userRole,
           prompt: body.prompt,
           responderId: actorId,
         },

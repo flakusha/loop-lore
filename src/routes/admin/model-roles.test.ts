@@ -247,6 +247,15 @@ describeReal("admin model-roles routes", () => {
       expect(checkBody.overrides!.main,).toBeUndefined();
     });
 
+    test("404 when no override exists for the role", async () => {
+      const app = makeApp(db, "admin", mockConfig,);
+      const res = await app.handle(
+        new Request("http://localhost/api/admin/model-roles/captioning", { method: "DELETE", },),
+      );
+
+      expect(res.status,).toBe(404,);
+    });
+
     test("400 for invalid role", async () => {
       const app = makeApp(db, "admin", mockConfig,);
       const res = await app.handle(

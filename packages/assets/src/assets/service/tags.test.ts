@@ -8,7 +8,7 @@
  */
 import type { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
-import type { Kysely, } from "kysely";
+import { type Kysely, sql, } from "kysely";
 import { AssetType, AssetVisibility, } from "../../../../../src/db/enums";
 import type { DB, } from "../../../../../src/db/schema";
 import { createTestDb, } from "../../../../../src/test-utils/create-test-db";
@@ -173,6 +173,87 @@ describe("renameAssetTag", () => {
         ownerId: viewerId,
       },),
     ).toBeNull();
+  });
+
+  test("returns null and writes nothing when the old tag is absent", async () => {
+    const assetId = await seedAsset();
+    await addAssetTag({ database: db, assetId, tag: "kept", scope: "user", ownerId: viewerId, },);
+
+    const renamed = await renameAssetTag({
+      database: db,
+      assetId,
+      oldTag: "ghost",
+      newTag: "new",
+      scope: "user",
+      ownerId: viewerId,
+    },);
+
+    expect(renamed,).toBeNull();
+    expect((await listAssetTags(db, assetId, viewerId,)).map((t,) => t.tag),).toEqual(["kept",],);
+  });
+
+  test("preserves the row id when the target is absent", async () => {
+    const assetId = await seedAsset();
+    const added = await addAssetTag({ database: db, assetId, tag: "old", scope: "user", ownerId: viewerId, },);
+
+    const renamed = await renameAssetTag({
+      database: db,
+      assetId,
+      oldTag: "old",
+      newTag: "new",
+      scope: "user",
+      ownerId: viewerId,
+    },);
+
+    expect(added,).not.toBeNull();
+    expect(renamed?.id,).toBe(added?.id,);
+    expect(renamed?.tag,).toBe("new",);
+  });
+
+  test("drops the old row and keeps one row when the target exists", async () => {
+    const assetId = await seedAsset();
+    await addAssetTag({ database: db, assetId, tag: "old", scope: "user", ownerId: viewerId, },);
+    const target = await addAssetTag({ database: db, assetId, tag: "new", scope: "user", ownerId: viewerId, },);
+
+    const renamed = await renameAssetTag({
+      database: db,
+      assetId,
+      oldTag: "old",
+      newTag: "new",
+      scope: "user",
+      ownerId: viewerId,
+    },);
+
+    expect(target,).not.toBeNull();
+    expect(renamed?.id,).toBe(target?.id,);
+    expect((await listAssetTags(db, assetId, viewerId,)).map((t,) => t.tag),).toEqual(["new",],);
+  });
+
+  test("a failure mid-rename rolls back leaving only the old tag", async () => {
+    const assetId = await seedAsset();
+    await addAssetTag({ database: db, assetId, tag: "old", scope: "user", ownerId: viewerId, },);
+    await sql`CREATE TRIGGER fail_tag_rename BEFORE UPDATE ON asset_tags WHEN NEW.tag = 'new' BEGIN SELECT RAISE(ABORT, 'injected rename failure'); END`
+      .execute(db,);
+
+    let threw = false;
+
+    try {
+      await renameAssetTag({
+        database: db,
+        assetId,
+        oldTag: "old",
+        newTag: "new",
+        scope: "user",
+        ownerId: viewerId,
+      },);
+    } catch {
+      threw = true;
+    }
+
+    await sql`DROP TRIGGER IF EXISTS fail_tag_rename`.execute(db,);
+
+    expect(threw,).toBe(true,);
+    expect((await listAssetTags(db, assetId, viewerId,)).map((t,) => t.tag),).toEqual(["old",],);
   });
 });
 

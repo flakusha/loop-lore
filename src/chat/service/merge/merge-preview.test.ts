@@ -106,6 +106,30 @@ describe("merge-preview", () => {
     if (!("ok" in result)) { expect(result.code,).toBe("not_found",); }
   });
 
+  test("rejects a non-member stranger on a public chat", async () => {
+    const mergeId = await seedMerge(MergeMode.Combined,);
+    await tdb.db.updateTable("chats",).set({ visibility: "public", },).where("id", "=", chatId,).execute();
+    try {
+      const result = await buildPreview({
+        database: tdb.db,
+        config: { templates: { llm: {}, }, } as never,
+        params: {
+          chatId,
+          mergeId,
+          actorId: STRANGER_ID,
+          userRole: null,
+          regenerate: undefined,
+          styleHint: undefined,
+        },
+      },);
+
+      expect("ok" in result,).toBe(false,);
+      if (!("ok" in result)) { expect(result.code,).toBe("not_found",); }
+    } finally {
+      await tdb.db.updateTable("chats",).set({ visibility: "private", },).where("id", "=", chatId,).execute();
+    }
+  });
+
   test("returns not_found for an unknown merge id", async () => {
     const result = await buildPreview({
       database: tdb.db,

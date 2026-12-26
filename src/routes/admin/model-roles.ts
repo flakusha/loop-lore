@@ -158,7 +158,15 @@ export function modelRolesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           },);
         }
 
-        await clearModelRoleOverride(role as ModelRole, opts.database,);
+        const deleted = await clearModelRoleOverride(role as ModelRole, opts.database,);
+        if (!deleted) {
+          return jsonError({
+            message: `No model role override for role: "${role}"`,
+            status: HttpStatus.NotFound,
+            code: ErrorCode.NotFound,
+          },);
+        }
+
         return jsonNoContent();
       }, {
         response: {
@@ -166,6 +174,7 @@ export function modelRolesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           400: ErrorResponse,
           401: ErrorResponse,
           403: ErrorResponse,
+          404: ErrorResponse,
         },
       },)
   );
