@@ -101,6 +101,27 @@ describe("search/service (mode dispatch)", () => {
     expect(err.partial.map((h: SearchHit,) => h.id),).toEqual(["fast",],);
   });
 
+  it("a tier rejecting after the timeout wins does not crash with an unhandled rejection", async () => {
+    // The vector tier rejects 80ms in, well after the 20ms cap fired: the race
+    // is long settled, so the late rejection must be swallowed (the timeout
+    // error already carries the partials), not surface unhandled.
+    const lateReject: TierProvider = () =>
+      new Promise<SearchHit[]>((_, reject,) => {
+        setTimeout(() => reject(new Error("late vector failure",),), 80,);
+      },);
+
+    const svc = createUnifiedSearchService({
+      providers: { keyword: provider([hit("fast", 0.9,),],), vector: lateReject, },
+      timeCaps: { global: { defaultMs: 20, maxMs: 20, }, },
+    },);
+
+    const err = await svc.search({ q: "tavern", mode: "hybrid", }, scope,).catch((e,) => e);
+    expect(err,).toBeInstanceOf(SearchTimeoutError,);
+
+    // Bun fails the run on unhandled rejections, so reaching here is the proof.
+    await new Promise((r,) => setTimeout(r, 120,));
+  });
+
   it("a rejected tier is logged at warn with the tier index and mode, fulfilled tiers still returned", async () => {
     const { calls, restore, } = installFakeLogger();
 

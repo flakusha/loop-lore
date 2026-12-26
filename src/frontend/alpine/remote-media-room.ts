@@ -124,13 +124,21 @@ export function remoteMediaRoomFactory() {
         const parsed = safeJsonParse<Record<string, unknown>>(String(ev.data,),);
         if (parsed.ok) { void this._onSignal(parsed.value,); }
       };
+
+      // An unexpected socket drop must tear the session down like leaveRoom
+      // (capture off, peers closed) or the UI stays stuck on "joined" with a
+      // live mic/cam. Intentional leaves null _ws before close(), so the
+      // identity check keeps this handler out of their way.
+      ws.onclose = () => {
+        if (this._ws !== ws) { return; }
+        this._ws = null;
+        this._leaveLocalMedia();
+        this.error = "Signaling connection closed.";
+      };
     },
 
-    /** */
-    leaveRoom() {
-      this._send({ type: "leave", },);
-      this._ws?.close();
-      this._ws = null;
+    /** Stop local capture and peer connections without touching signaling. */
+    _leaveLocalMedia() {
       for (const peer of this.peers) { peer.pc.close(); }
       this.peers = [];
       this._localStream?.getTracks().forEach((t,) => t.stop());
@@ -138,7 +146,20 @@ export function remoteMediaRoomFactory() {
       this.joined = false;
       this.consented = false;
       this.recordingAllowed = false;
+      // Session toggles must not leak into the next capture: a fresh
+      // getUserMedia stream starts with enabled tracks.
+      this.micOn = true;
+      this.camOn = true;
       this._selfId = "";
+    },
+
+    /** */
+    leaveRoom() {
+      this._send({ type: "leave", },);
+      const ws = this._ws;
+      this._ws = null;
+      ws?.close();
+      this._leaveLocalMedia();
     },
 
     /** Consent toggle shows when all-party consent is required or recording is enabled. */

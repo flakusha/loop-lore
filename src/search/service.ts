@@ -92,15 +92,19 @@ export function createUnifiedSearchService(opts: ServiceOptions,): UnifiedSearch
     };
 
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const runPromise = run();
     try {
       const timeout = new Promise<never>((_, reject,) => {
         timer = setTimeout(() => reject(new SearchTimeoutError(timeoutMs, [...partial,],),), timeoutMs,);
       },);
 
-      const hits = await Promise.race([run(), timeout,],);
+      const hits = await Promise.race([runPromise, timeout,],);
       return applyFloor(hits, query.minScore, topK,);
     } finally {
       clearTimeout(timer,);
+      // A tier that rejects AFTER the timeout won the race must not surface as
+      // an unhandled rejection; the timeout error already carries the partials.
+      runPromise.catch(() => undefined);
     }
   }
 

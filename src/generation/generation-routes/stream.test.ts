@@ -238,6 +238,12 @@ describe("handleGenerationStream", () => {
     const doneBlock = body.split("\n\n",).find((block,) => block.includes("event: stream-done",));
     expect(doneBlock,).toContain("id: 2\nevent: stream-done",);
     expect(body,).toContain("event: stream-done\ndata: {}",);
+
+    // The terminal done frame must detach the stream from the buffer: the
+    // buffer lives on for 300s and the subscriber would otherwise pin the
+    // closed controller (and keep the keepalive interval alive) until the
+    // buffer is evicted.
+    expect(buf.subscriberCount,).toBe(0,);
   });
 
   test("streams a stream-error event when the buffer signals an error", async () => {
@@ -266,6 +272,7 @@ describe("handleGenerationStream", () => {
     const body = chunks.join("",);
     expect(body,).toContain("id: 0\nevent: stream-error",);
     expect(body,).toContain('data: {"error":"provider blew up"}',);
+    expect(buf.subscriberCount,).toBe(0,);
   });
 
   test("closes with a terminal frame when the buffer already errored before connect", async () => {

@@ -126,6 +126,11 @@ export class StreamBuffer {
     return this.events.length === 0;
   }
 
+  /** Live subscriber count (observability: cleanup paths must detach). */
+  get subscriberCount(): number {
+    return this.onEvent.size;
+  }
+
   /** */
   get currentSequence(): number {
     return this.sequence;

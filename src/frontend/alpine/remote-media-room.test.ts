@@ -82,6 +82,7 @@ class FakeWebSocket {
   closed = false;
   onopen: (() => void) | null = null;
   onerror: (() => void) | null = null;
+  onclose: (() => void) | null = null;
   onmessage: ((ev: { data: string },) => void) | null = null;
   constructor(url: string,) {
     this.url = url;
@@ -262,6 +263,42 @@ describe("remoteMediaRoomFactory", () => {
     expect(room.consented,).toBe(false,);
     expect(room.recordingAllowed,).toBe(false,);
     expect(audioTrack.stopped,).toBe(true,);
+  });
+
+  test("an unexpected socket drop tears the session down like leaveRoom", async () => {
+    const { audioTrack, videoTrack, } = installGlobals();
+    const room = remoteMediaRoomFactory();
+    room.initRoom("chat-1",);
+    await room.joinRoom();
+    const ws = FakeWebSocket.instances[0]!;
+    room.toggleMic();
+    room.toggleCam();
+    expect(room.micOn,).toBe(false,);
+    expect(room.camOn,).toBe(false,);
+
+    ws.onclose?.();
+    expect(room.joined,).toBe(false,);
+    expect(room._ws,).toBe(null,);
+    expect(room.micOn,).toBe(true,);
+    expect(room.camOn,).toBe(true,);
+    expect(audioTrack.stopped,).toBe(true,);
+    expect(videoTrack.stopped,).toBe(true,);
+    expect(room.error,).toBe("Signaling connection closed.",);
+  });
+
+  test("an intentional leave does not fire the socket-drop teardown", async () => {
+    const room = remoteMediaRoomFactory();
+    room.initRoom("chat-1",);
+    await room.joinRoom();
+    const ws = FakeWebSocket.instances[0]!;
+    room.leaveRoom();
+    expect(room.joined,).toBe(false,);
+    expect(room.error,).toBe("",);
+
+    // close() was called by leaveRoom; a late onclose must be ignored.
+    ws.onclose?.();
+    expect(room.joined,).toBe(false,);
+    expect(room.error,).toBe("",);
   });
 
   test("consentToggleVisible is false without recording or all-party consent", async () => {

@@ -58,6 +58,7 @@ export interface BackfillTokensOpts {
 /** One candidate row joined with its chat's tier + owner. */
 interface CandidateRow {
   id: string;
+  rowid: number;
   chat_id: string;
   content: string;
   content_encoding: string;
@@ -106,7 +107,9 @@ export async function backfillMessageTokens(
 
     for (const row of rows) {
       summary.candidates += 1;
-      summary.cursor = Math.max(summary.cursor, await cursorOf(db, row.id,),);
+      // rowid ships with the batch (loadBatch selects it); a per-row cursorOf
+      // lookup here made the backfill O(2N) queries instead of O(N).
+      summary.cursor = Math.max(summary.cursor, row.rowid,);
 
       if (row.encryption_level === "none") {
         summary.skipped += 1;
@@ -165,6 +168,9 @@ async function loadBatch(
     .innerJoin("chats", "chats.id", "messages.chat_id",)
     .select([
       "messages.id",
+      // rowid is not a schema column: raw ref (qualified — the join makes an
+      // unqualified rowid ambiguous between messages and chats).
+      sql<number>`messages.rowid`.as("rowid",),
       "messages.chat_id",
       "messages.content",
       "messages.content_encoding",
@@ -174,8 +180,6 @@ async function loadBatch(
     ],)
     .where("messages.content_plaintext", "is", null,)
     .where("messages.key_id", "is not", null,)
-    // rowid is not a schema column: raw ref (qualified — the join makes an
-    // unqualified rowid ambiguous between messages and chats).
     .where(sql<boolean>`messages.rowid > ${afterRowid}`,)
     .orderBy(sql`messages.rowid`, "asc",)
     .limit(batchSize,)
@@ -199,22 +203,6 @@ async function countCandidates(db: Kysely<DB>, afterRowid: number,): Promise<num
     .executeTakeFirst();
 
   return Number(row?.total ?? 0,);
-}
-
-/**
- * Resolve a message id to its rowid cursor value.
- * @param db - typed Kysely instance
- * @param messageId - messages.id
- * @returns the row's rowid (0 when the row vanished mid-run)
- */
-async function cursorOf(db: Kysely<DB>, messageId: string,): Promise<number> {
-  const row = await db
-    .selectFrom("messages",)
-    .select(sql<number>`rowid`.as("rowid",),)
-    .where("id", "=", messageId,)
-    .executeTakeFirst() as { rowid?: number } | undefined;
-
-  return row?.rowid ?? 0;
 }
 
 /**

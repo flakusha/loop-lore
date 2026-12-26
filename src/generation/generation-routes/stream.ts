@@ -143,6 +143,10 @@ export async function handleGenerationStream(
         return;
       }
 
+      // Terminal frames must tear down the keepalive timer and detach this
+      // stream's subscribers from the buffer: the buffer outlives the
+      // response by up to 300s, and leaving the closures attached pins the
+      // (closed) controller and re-fires on the NEXT generation's done/error.
       const unsubscribe = buffer.subscribe(
         (event,) => {
           try {
@@ -155,6 +159,7 @@ export async function handleGenerationStream(
         },
         () => {
           try {
+            cleanup?.();
             controller.enqueue(
               encoder.encode(formatSseFrame("stream-done", "{}", terminalFrameId(buffer.currentSequence,),),),
             );
@@ -166,6 +171,7 @@ export async function handleGenerationStream(
         },
         (error: unknown,) => {
           try {
+            cleanup?.();
             const payload = safeJsonStringify({ error: String(error,), },);
             controller.enqueue(
               encoder.encode(
