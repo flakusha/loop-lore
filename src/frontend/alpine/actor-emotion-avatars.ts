@@ -415,6 +415,7 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
       for (const jobId of [...this._eaStreams.keys(),]) {
         this._closeJobStream(jobId,);
       }
+
       if (this._initGeneration === generation) { this._destroyed = true; }
     };
   },
