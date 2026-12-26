@@ -4,6 +4,7 @@
 # TASK: Message multi-select bulk actions
 
 **Status:** Done
+**Status Note:** 2026-12-26 re-verified (dev @af2cc666a): premature 2026-11-19 registry close superseded — selection primitive + message bulk shipped since (`src/frontend/alpine/chat-actions/message-bulk.ts` reducer/toolbar, `src/routes/messages/bulk.ts` delete/section/export with per-id `authorizeMessageDelete` guard and `collectChatExport`, tests `message-bulk.test.ts` + `bulk.test.ts` incl. cross-chat rejection and partial-failure `failed[]`). AC boxes ticked on that evidence.
 **Scope:** Message multi-select bulk actions
 **Priority:** medium
 **Effort:** Medium
@@ -16,12 +17,12 @@ The gallery already ships the exact pattern to copy: multi-select state, batch d
 
 **Acceptance Criteria:**
 
-- [ ] Selection mode in the message list (checkbox or long-press/gesture, mobile-compatible with the 44px target rules)
-- [ ] Bulk delete with confirm + optimistic UI, reusing the existing per-message delete authorization per selected id (partial-failure surfaced, not silent)
-- [ ] Bulk move-to-section via the existing chat-sections assign endpoint semantics
-- [ ] Export selection to markdown/json via the existing chat-export formatter subset
-- [ ] Encrypted chats: bulk paths go through the same decrypt/gate helpers as single-message ops — no plaintext bypass
-- [ ] Unit tests: selection state reducer, bulk route authorization (cross-chat id rejected), partial-failure reporting
+- [x] Selection mode in the message list (checkbox or long-press/gesture, mobile-compatible with the 44px target rules)
+- [x] Bulk delete with confirm + optimistic UI, reusing the existing per-message delete authorization per selected id (partial-failure surfaced, not silent)
+- [x] Bulk move-to-section via the existing chat-sections assign endpoint semantics
+- [x] Export selection to markdown/json via the existing chat-export formatter subset
+- [x] Encrypted chats: bulk paths go through the same decrypt/gate helpers as single-message ops — no plaintext bypass
+- [x] Unit tests: selection state reducer, bulk route authorization (cross-chat id rejected), partial-failure reporting
 
 **Caveats:**
 

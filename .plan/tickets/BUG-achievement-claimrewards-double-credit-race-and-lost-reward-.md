@@ -4,6 +4,7 @@
 # BUG: Achievement claimRewards double-credit race and lost reward on crash
 
 **Status:** Done
+**Status Note:** 2026-12-26 re-verified (dev @af2cc666a): `claimRewards` transaction + `claimed_at IS NULL` conditional + affected-rows gate at `src/rpg/achievements/service/progress.ts:175-210`; nw1226a achievements landing `d6c0b22f0` (via `44c5e533d`). Documentation AC left unchecked (no docs change).
 **Priority:** high
 **Effort:** Medium
 
@@ -17,6 +18,6 @@ Context: src/rpg/achievements/service/progress.ts:144-182. Severity: blocking. C
 
 ## Acceptance Criteria
 
-- [ ] Implementation complete
-- [ ] Tests passing
+- [x] Implementation complete
+- [x] Tests passing
 - [ ] Documentation updated

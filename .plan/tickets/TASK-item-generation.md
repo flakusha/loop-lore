@@ -9,7 +9,7 @@
 
 
 **Status:** In Progress
-**Status Note:** 2026-12-20 (blocksplay Lane C): procedural generation shipped — `POST /api/worlds/:worldId/items/generate` (templateId/category/rarity/seed/count) over the built-in template set (`ITEMS_DEFAULTS`, the same set `seedItemTemplates` seeds), seeded-RNG deterministic, balance/drift caps enforced via `src/story/items/balance.ts`, world-scoped definitions persisted idempotently; authZ mirrors story-items handlers (404 for non-owners). Residuals: LLM path (`/generate-llm` via creative-studio workflow), generation UI/preview, provisioning dashboard surfacing, and story-introduced in-place mechanism remain open below.
+**Status Note:** 2026-12-20 (blocksplay Lane C): procedural generation shipped — `POST /api/worlds/:worldId/items/generate` (templateId/category/rarity/seed/count) over the built-in template set (`ITEMS_DEFAULTS`, the same set `seedItemTemplates` seeds), seeded-RNG deterministic, balance/drift caps enforced via `src/story/items/balance.ts`, world-scoped definitions persisted idempotently; authZ mirrors story-items handlers (404 for non-owners). Residuals: LLM path (`/generate-llm` via creative-studio workflow), generation UI/preview, provisioning dashboard surfacing, and story-introduced in-place mechanism remain open below. 2026-12-26: inv-link-1225 `f8b883bd8` shipped the generation-approval leg — mig073 `actor_items.item_id` FK + `worlds.item_generation_approval`, mig074 `items.approved_at` pending/review with pending filters; LLM path/UI/preview residuals above remain open.
 **Priority:** P2 — Medium
 **Effort:** Medium
 **Epic:** epic-item-systems-unification

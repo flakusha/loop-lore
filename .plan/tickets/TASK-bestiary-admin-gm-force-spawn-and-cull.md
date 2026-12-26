@@ -4,6 +4,7 @@
 # TASK: Bestiary Bestiary Admin GM Force Spawn And Cull
 
 **Status:** Not Started
+**Status Note:** 2026-12-26 overlap check (dev @af2cc666a): spawn POST exists (`src/routes/rpg/bestiary.ts`) but admin/GM force-spawn/cull endpoints as specd not found. Stays Not Started.
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-enemies-monsters

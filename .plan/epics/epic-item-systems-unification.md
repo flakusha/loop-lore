@@ -7,7 +7,7 @@
 
 
 **Status:** In Progress
-**Status Note:** backend wiring merged 2026-08-14 — `rpg-wire-routes`; item frontend/UX tickets remain
+**Status Note:** backend wiring merged 2026-08-14 — `rpg-wire-routes`; item frontend/UX tickets remain. 2026-12-26 reconcile: inv-link-1225 `f8b883bd8` (mig073 `actor_items.item_id` FK + `worlds.item_generation_approval`, mig074 `items.approved_at` pending/review), item-wave-1226/1226b `1a1b00b47`/`5f067c8ae` (max_stack caps, transfer ownership, prompt items section, crafting grant link), and item-wave-1226c `9b96a864d` (place/give tools, mig075, item pictures) shipped; frontend/UX remainder above stays open
 **Priority:** High
 **Effort:** High
 **Type:** Feature Epic

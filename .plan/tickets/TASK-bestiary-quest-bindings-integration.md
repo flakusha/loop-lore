@@ -4,6 +4,7 @@
 # TASK: Bestiary Bestiary Quest Bindings Integration
 
 **Status:** Not Started
+**Status Note:** 2026-12-26 overlap check (dev @af2cc666a): no quest-binding code found on dev — nw1226a `bed9879b7` scoping (templates/spawns) does not touch quest objectives. Stays Not Started.
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-enemies-monsters

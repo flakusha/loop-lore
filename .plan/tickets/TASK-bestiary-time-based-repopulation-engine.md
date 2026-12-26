@@ -4,6 +4,7 @@
 # TASK: Bestiary Bestiary Time Based Repopulation Engine
 
 **Status:** Not Started
+**Status Note:** 2026-12-26 overlap check (dev @af2cc666a): despawn-expired exists (`src/rpg/bestiary.ts`); tick-driven repopulation engine not found. Stays Not Started.
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-enemies-monsters

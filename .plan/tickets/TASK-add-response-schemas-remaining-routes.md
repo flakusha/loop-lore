@@ -9,7 +9,8 @@
 **Acceptance Criteria:** (none captured)
 
 
-**Status:** Not Started
+**Status:** In Progress
+**Status Note:** 2026-12-26 reconcile (dev @af2cc666a): next-wave-1225d `5becdf11a` (31 commits: response-map/422/ErrorResponse-meta waves + route splits) landed the bulk of this scope. Verified `response:` declarations per formerly-missing file (rg -c): character-emotion-avatars 10, telemetry 7, key-management 5, message-reactions 5, character-licensing 5, character-availability 4, model-comparisons 3, story-turns 3, message-encryption 3, i18n 3, health 2, activity 2, activity-stream 2, export 2; reorganized trees blog/*, notifications/index (9), character-io/*, export-sse/*, import/*, auth/* likewise carry response maps (routes now live in subdirectories). Exhaustive per-handler audit not done — AC stays unchecked; views (frontend HTMX) and auth form routes remain skipped per Rules below.
 **Priority:** Medium
 **Epic:** epic-openapi-reference
 

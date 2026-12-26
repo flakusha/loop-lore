@@ -3,7 +3,8 @@
 
 # TASK: Bestiary Bestiary CRUD Routes Admin GM
 
-**Status:** Not Started
+**Status:** In Progress
+**Status Note:** 2026-12-26 overlap check (dev @af2cc666a): read/register + spawn routes live world-scoped (`src/routes/rpg/bestiary.ts` GET/POST monsters, spawns, despawn-expired; nw1226a `bed9879b7`); full CRUD (update/delete) + admin/GM gate as specd unverified. In Progress, not Done.
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-enemies-monsters

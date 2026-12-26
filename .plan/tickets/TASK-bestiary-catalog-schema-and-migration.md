@@ -4,6 +4,7 @@
 # TASK: Bestiary Bestiary Catalog Schema And Migration
 
 **Status:** Not Started
+**Status Note:** 2026-12-26 overlap check (dev @af2cc666a): substrate tables `monster_templates`/`monster_spawns` shipped (`src/rpg/bestiary.ts`, nw1226a `bed9879b7` scoping), but the specd `bestiary_entries`/`location_population` schema + migration is not what shipped — catalog/migration AC unverified. Stays Not Started; do not close on that landing.
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-enemies-monsters

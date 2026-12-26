@@ -4,6 +4,7 @@
 # TASK: Bestiary Bestiary UI Compendium And Per Location Population
 
 **Status:** Not Started
+**Status Note:** 2026-12-26 overlap check (dev @af2cc666a): no compendium UI found in admin/world surfaces checked; routes substrate only. Stays Not Started.
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-enemies-monsters

@@ -8,13 +8,14 @@
 **Overview:** (see sections below)
 
 
-**Status:** Not Started
+**Status:** Done
+**Status Note:** 2026-12-26 reconcile: all four scope items shipped and live on dev (see Why); every bound ticket is Done. Re-verified against dev @af2cc666a.
 **Priority:** Medium — messenger/AI parity gap
 **Tags:** chat, polls, link-preview, voice-notes, ai-utilities
 
 ## Why
 
-Polls, link unfurl, and voice notes all grep-clean (zero implementation).
+All four scope items shipped (verified 2026-12-26; the previous grep-clean premise was false): polls/votes (`src/chat/service/polls.ts`, `/poll` command `src/assistant/commands/poll.ts`, participant write gates via nw1226a `2952d6427`), link unfurl (`src/chat/service/link-previews.ts`, mig072 `link_previews`, participant-gated), voice notes (`src/frontend/alpine/chat-voice-notes.ts`, `src/routes/voice-notes.ts`), and AI utilities incl. selection translate (`src/routes/messages/ai-action.ts`; `TASK-ai-message-utilities` Resolution 2026-10-22). Bound tickets `TASK-message-polls-votes`, `TASK-link-previews-unfurl`, `TASK-voice-notes-playback`, `TASK-ai-message-utilities`, `TASK-poll-command-for-group-chat` are all Done.
 AI message utilities (summarize/translate/explain) are spec'd P2 in
 `docs/frontend/chat/message-actions.md`; translate is LLM-first wired
 (BUG-assistant-improve-translate-rewrite-never-call-llm is **Done** —
