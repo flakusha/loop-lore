@@ -139,7 +139,7 @@ export const SEMANTIC_RECALL_CAP = 64;
  * Never includes memory content — only counts and the cap.
  * @param event - arrival/keep counts for candidates and/or topK
  */
-function logRecallTruncation(
+export function logRecallTruncation(
   event: {
     candidatesArrived: number;
     candidatesKept: number;

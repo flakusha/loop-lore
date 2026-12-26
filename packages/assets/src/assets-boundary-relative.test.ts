@@ -29,8 +29,12 @@ const RELATIVE_IMPORT = /(?:from\s+|import\s*\(\s*|require\s*\(\s*)["'](\.[^"']*
  * response-map extraction (controller-response-maps.ts) imports ErrorResponse
  * and shared response helpers from the app validation tree, +2 sites. Same
  * decoupling project.
+ *
+ * Re-pinned 2026-12-26 from 195 to 196 (measured production count):
+ * asset service tags (assets/service/tags.ts) import withTransaction from
+ * src/db/transaction, +1 site. Same decoupling project.
  */
-const MAX_APP_RELATIVE_IMPORTS = 195;
+const MAX_APP_RELATIVE_IMPORTS = 196;
 
 /** Relative imports from assets that resolve into the app's `src/` tree. */
 function appRelativeImports(root: string, files: string[],): string[] {

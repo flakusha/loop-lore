@@ -3,7 +3,7 @@
  *
  * Pins intimidation margins and morale-drop caps.
  */
-import { describe, expect, it, } from "bun:test";
+import { describe, expect, it, setSystemTime, } from "bun:test";
 import { type MoraleState, } from "./integration-schemas/morale.js";
 import {
   calculateDemoralizeEffect,
@@ -103,6 +103,9 @@ describe("calculateIntimidationEffect", () => {
 
 describe("calculateTauntEffect", () => {
   it("aggressive personality is easiest to taunt and applies -15 morale", () => {
+    // appliedAt and lastUpdated are two clock reads; freeze the clock so a
+    // millisecond tick between them cannot flake the equality assertion.
+    setSystemTime(new Date("2026-01-01T00:00:00.000Z",),);
     const before = morale(50,);
     const res = calculateTauntEffect(40, before, "aggressive",);
     // bonus = 40 + 10 = 50; resistance = 50 - 10 = 40; margin = 10.
@@ -119,6 +122,7 @@ describe("calculateTauntEffect", () => {
     },],);
 
     expect(res.narrative,).toBe("Taunt successful! Target becomes reckless.",);
+    setSystemTime(new Date(),);
   });
 
   it("cautious personality raises resistance and failure leaves morale untouched", () => {
@@ -180,6 +184,9 @@ describe("calculateTauntEffect", () => {
 
 describe("calculateDemoralizeEffect", () => {
   it("succeeds on positive margin with half-margin morale drop", () => {
+    // appliedAt and lastUpdated are two clock reads; freeze the clock so a
+    // millisecond tick between them cannot flake the equality assertion.
+    setSystemTime(new Date("2026-01-01T00:00:00.000Z",),);
     const before = morale(50,);
     const res = calculateDemoralizeEffect(60, 5, before,);
     // bonus = 60 + 10 = 70; resistance = 50 + 15 = 65; margin = 5; drop = 2.5.
@@ -195,7 +202,8 @@ describe("calculateDemoralizeEffect", () => {
       appliedAt: res.targetMorale.lastUpdated,
     },],);
 
-    expect(res.narrative,).toBe("Demoralize successful! Target's morale drops by 2.5.",);
+    expect(res.narrative,).toBe("Demoralize successful! Target\u0027s morale drops by 2.5.",);
+    setSystemTime(new Date(),);
   });
 
   it("caps the morale drop at 25", () => {

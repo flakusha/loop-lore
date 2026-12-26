@@ -139,6 +139,11 @@ function makeDb(
         // insertUnique probes by selectFrom(table).where(...). The trx
         // must expose that chain on the inner call too.
         const trx = {
+          // createSessionAndCookie counts sessions through the trx handle
+          // (session eviction cap), so the inner handle needs fn too.
+          fn: {
+            countAll: () => ({ as: (_alias: string,) => "count_all_marker", }),
+          },
           insertInto: insertIntoImpl,
           fn: {
             countAll: () => ({ as: (_alias: string,) => "count_all_marker", }),

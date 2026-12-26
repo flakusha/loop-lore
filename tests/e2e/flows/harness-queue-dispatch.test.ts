@@ -57,7 +57,7 @@ function acpConfig(): HarnessAcpConfig {
   };
 }
 
-/** Poll one queue turn until it leaves `queued`, bounded (~3s). */
+/** Poll one queue turn until it reaches a terminal status (bounded ~3s). */
 async function waitForTurn(
   api: ApiClient,
   batchId: string,
@@ -70,11 +70,13 @@ async function waitForTurn(
 
     expect(res.ok,).toBe(true,);
     const row = res.data!.items.find((item,) => item.id === turnId);
-    if (row && row.status !== "queued") { return row; }
+    // `running` is a transient dispatch state: returning it here raced the
+    // fake adapter under parallel load and flaked the completed assertion.
+    if (row && row.status !== "queued" && row.status !== "running") { return row; }
     await Bun.sleep(50,);
   }
 
-  throw new Error(`queue turn ${turnId} never left the queued state`,);
+  throw new Error(`queue turn ${turnId} never reached a terminal state`,);
 }
 
 describe("Harness queue dispatch E2E", () => {

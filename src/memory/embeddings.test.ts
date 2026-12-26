@@ -27,12 +27,64 @@ import {
   deleteEmbedding,
   embedText,
   getStoredVectors,
+  logRecallTruncation,
   rankBySimilarity,
   SEMANTIC_RECALL_CAP,
   type SemanticMatch,
   semanticRecall,
   storeEmbedding,
 } from "./embeddings";
+
+describe("logRecallTruncation", () => {
+  const entries: Array<{ message: string | Record<string, unknown>; meta?: Record<string, unknown> }> = [];
+  let prevRoot: ReturnType<typeof getLogger>;
+  let probeLogger: ReturnType<typeof createLogger>;
+
+  beforeEach(() => {
+    entries.length = 0;
+    prevRoot = getLogger();
+    probeLogger = createLogger({ level: "warn", console: false, },);
+    probeLogger.addTransport({
+      name: "probe",
+      async write(entry,) {
+        entries.push(entry,);
+      },
+      async flush() {},
+    },);
+
+    setGlobalLogger(probeLogger,);
+  },);
+
+  afterEach(() => {
+    setGlobalLogger(prevRoot,);
+  },);
+
+  test("stays silent when candidates fit under the cap", async () => {
+    logRecallTruncation({ candidatesArrived: 10, candidatesKept: 10, topKArrived: 20, topKKept: 10, },);
+    await probeLogger.flush();
+    expect(entries,).toHaveLength(0,);
+  });
+
+  test("warns once with arrival/keep counts and the cap", async () => {
+    logRecallTruncation({
+      candidatesArrived: SEMANTIC_RECALL_CAP + 6,
+      candidatesKept: SEMANTIC_RECALL_CAP,
+      topKArrived: 100,
+      topKKept: 64,
+    },);
+
+    await probeLogger.flush();
+    expect(entries,).toHaveLength(1,);
+    expect(String(entries[0]?.message,),).toContain("fetch order",);
+    expect(entries[0]?.meta,).toEqual(expect.objectContaining({
+      candidatesArrived: SEMANTIC_RECALL_CAP + 6,
+      candidatesKept: SEMANTIC_RECALL_CAP,
+      cap: SEMANTIC_RECALL_CAP,
+      topKArrived: 100,
+      topKKept: 64,
+    },),);
+  });
+});
 
 /**
  * 024 added a real FK from `memory_embeddings.memory_id` to

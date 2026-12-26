@@ -136,6 +136,7 @@ export function createMemoryProviders(
 
     const candidateIds = candidates.map((c,) => c.id);
     if (candidateIds.length === 0) { return []; }
+
     if (opts?.embedQuery !== undefined) {
       return rankWithCustomEmbed(db, candidateIds, query.q, opts.embedQuery, topK, minScore,);
     }
