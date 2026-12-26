@@ -7,6 +7,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
+import { ItemVisibility, StackableState, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
@@ -22,15 +23,6 @@ import { uid, } from "../../utils";
 import { ItemsService, } from "./index";
 import { isItemInstanceStateConsistent, placeInLocation, } from "./placement";
 import { InvalidInstanceUpdateError, ItemWorldMismatchError, } from "./types";
-
-
-/**
- * Item instance transfer/destroy tests.
- *
- * Verifies full transfer deletes the source `world_items` row (no
- * zero-quantity orphans), partial transfer keeps remaining quantity, and
- * destroy removes rows.
- */
 
 let db: Kysely<DB>;
 let worldId: string;

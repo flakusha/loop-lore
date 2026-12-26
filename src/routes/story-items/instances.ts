@@ -6,6 +6,7 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { type InstanceUpdatePatch, updateInstance, } from "../../story/items/instance-update";
 import { InvalidInstanceUpdateError, ItemWorldMismatchError, } from "../../story/items/types";
+import { can, } from "../../users/permissions";
 import { uid, } from "../../utils";
 import {
   ErrorResponse,
@@ -15,12 +16,10 @@ import {
   StoryItemInstanceUpdateBody,
   StoryItemResponse,
 } from "../../validation/schemas";
+import { HttpStatus, jsonCreated, jsonError, jsonResponse, notFoundResponse, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { checkWorldOwnership, handleInstance, handleInstances, handleTransfer, } from "./handlers";
-import { can, } from "../../users/permissions";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 export const StoryItemInstanceListResponse = ListResponse(StoryItemResponse,);
 export const StoryItemInstanceByItemListResponse = ListResponse(StoryItemResponse,);
 
@@ -94,6 +93,7 @@ async function denyForeignTransfer(
 
   return null;
 }
+
 /**
  * @param root0
  * @param root0.database
