@@ -85,3 +85,32 @@ export const StoryItemDefinitionUpdateBody = t.Object({
   weight: t.Optional(t.Number({ minimum: 0, },),),
   properties: t.Optional(t.Record(t.String(), t.Unknown(),),),
 },);
+
+// ── Placement request review (075) ────────────────────────
+
+export const StoryItemPlacementRequestResponse = t.Object({
+  id: t.String(),
+  world_id: t.String(),
+  item_id: t.String(),
+  kind: t.Union([t.Literal("location",), t.Literal("actor",),],),
+  location_id: t.Union([t.String(), t.Null(),],),
+  actor_id: t.Union([t.String(), t.Null(),],),
+  quantity: t.Number(),
+  hidden: t.Number(),
+  chat_id: t.String(),
+  requested_by_role: t.Union([t.Literal("user",), t.Literal("assistant",),],),
+  status: t.Union([t.Literal("pending",), t.Literal("approved",), t.Literal("rejected",),],),
+  created_at: t.String(),
+  resolved_at: t.Union([t.String(), t.Null(),],),
+},);
+
+export const StoryItemPlacementListResponse = t.Object({
+  data: t.Array(StoryItemPlacementRequestResponse,),
+  total: t.Number(),
+},);
+
+export const StoryItemPlacementResolveResponse = t.Object({
+  ok: t.Boolean(),
+  id: t.String(),
+  instance_id: t.Optional(t.String(),),
+},);

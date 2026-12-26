@@ -30,7 +30,10 @@ import {
   insertCharacterStats,
   insertItems,
   insertLocations,
+  insertLocationStorage,
+  insertLocationStorageItems,
   insertUsers,
+  insertWorldItems,
   insertWorlds,
 } from "../../../test-utils/insert-helpers";
 import { createFacadeRegistry, type FacadeRegistry, runFacadeOp, } from "../registry";
@@ -239,6 +242,72 @@ describe("facade rpg ops", () => {
     const json = result.json as { physical: { name: string }; spatial: { name: string } };
     expect(json.physical.name,).toBe("The Common Room",);
     expect(json.spatial.name,).toBe("The Village Square",);
+  });
+
+  test("rpg.location reports the world-scoped item view of the physical place additively", async () => {
+    await seedRpg();
+
+    const sword = await insertItems(db, "facade-rpg-world", "Sword", ItemCategory.Weapon, {
+      description: "A dull sword.",
+    },);
+
+    await insertWorldItems(db, "facade-rpg-world", sword, {
+      id: "facade-rpg-sword",
+      location_id: "facade-rpg-place",
+      quantity: 1,
+    },);
+
+    const chest = await insertLocationStorage(db, "facade-rpg-world", "facade-rpg-place", "Chest", {
+      id: "facade-rpg-chest",
+    },);
+
+    const arrows = await insertItems(db, "facade-rpg-world", "Arrows", ItemCategory.Consumable, {
+      description: "Bundle of arrows",
+    },);
+
+    await insertLocationStorageItems(db, chest, arrows, { quantity: 12, },);
+
+    const result = await runFacadeOp(buildRegistry(), ctxFor(USER,), "rpg.location", { actorId: OWN_ACTOR, },);
+
+    expect(result.ok,).toBe(true,);
+    expect(result.status,).toBe(200,);
+
+    // Existing fields unchanged; the item view arrives additively.
+    const json = result.json as {
+      physical: { name: string };
+      spatial: { name: string };
+      enteredAt: string;
+      itemsAtLocation: {
+        loose: { world_item_id: string; name: string; quantity: number }[];
+        stored: {
+          containerId: string;
+          containerName: string;
+          name: string;
+          quantity: number;
+          description: string | null;
+        }[];
+      };
+    };
+
+    expect(json.physical.name,).toBe("The Common Room",);
+    expect(json.spatial.name,).toBe("The Village Square",);
+    expect(json.enteredAt,).toBeString();
+
+    expect(json.itemsAtLocation.loose,).toHaveLength(1,);
+    expect(json.itemsAtLocation.loose[0],).toMatchObject({
+      world_item_id: "facade-rpg-sword",
+      name: "Sword",
+      quantity: 1,
+    },);
+
+    expect(json.itemsAtLocation.stored,).toHaveLength(1,);
+    expect(json.itemsAtLocation.stored[0],).toMatchObject({
+      containerId: "facade-rpg-chest",
+      containerName: "Chest",
+      name: "Arrows",
+      quantity: 12,
+      description: "Bundle of arrows",
+    },);
   });
 
   test("a malformed body is refused with the facade's own 400 shape", async () => {

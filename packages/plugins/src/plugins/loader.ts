@@ -21,7 +21,9 @@ import { checkRouteAccess, type PluginCaller, } from "./route-access";
 import { defaultPluginStatus, readStoredPluginConfig, resolveStoredPluginConfig, } from "./config-store";
 import { getLogger } from "../../../../src/logger";
 import { isAbsolute, join } from "node:path";
+import { giveItemTool, } from "../../../../src/generation/tools/give-item";
 import { itemCreationTool, } from "../../../../src/generation/tools/create-item";
+import { placeItemTool, } from "../../../../src/generation/tools/place-item";
 import { locationCreationTool, } from "../../../../src/generation/tools/create-location";
 import { mergePluginConfig } from "./config-merge";
 import { normalizePluginRoutePath, } from "./registry-policy";
@@ -108,6 +110,8 @@ export async function loadAllPlugins(
     worldCreationTool,
     locationCreationTool,
     itemCreationTool,
+    placeItemTool,
+    giveItemTool,
     skillsTool,
     askUserTool,
   ];

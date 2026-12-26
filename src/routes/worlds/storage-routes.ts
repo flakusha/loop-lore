@@ -22,6 +22,7 @@
  * being the owner.
  */
 import { Elysia, t, } from "elysia";
+import { getLocationItemView, } from "../../story/items/location-view";
 import { ErrorResponse, } from "../../validation/schemas";
 import {
   createStorage,
@@ -45,6 +46,28 @@ import {
 } from "./storage-route-support";
 import type { HandleOpts, } from "./types";
 
+/** A loose (world_items) row as exposed by the additive `locationItems` field. */
+const LooseLocationItemBody = t.Object({
+  world_item_id: t.String(),
+  item_id: t.String(),
+  quantity: t.Number(),
+  visibility: t.String(),
+  location_id: t.Union([t.String(), t.Null(),],),
+  owner_actor_id: t.Union([t.String(), t.Null(),],),
+  world_id: t.String(),
+  instance_properties: t.String(),
+  current_durability: t.Union([t.Number(), t.Null(),],),
+  max_durability: t.Union([t.Number(), t.Null(),],),
+  is_active: t.Number(),
+  name: t.String(),
+  description: t.Union([t.String(), t.Null(),],),
+  category: t.String(),
+  rarity: t.String(),
+  properties: t.String(),
+  value: t.Number(),
+  weight: t.Number(),
+},);
+
 export function storageRoutes(opts: HandleOpts, prefix = "/api",) {
   const { database, } = opts;
 
@@ -57,11 +80,26 @@ export function storageRoutes(opts: HandleOpts, prefix = "/api",) {
         if (worldErr) { return worldErr; }
 
         const list = await listStorages(database, ctx.params.worldId, ctx.query.locationId,);
-        return jsonResponse({ data: list, },);
+
+        // ADDITIVE: with ?locationId= the response also carries the loose
+        // (world_items) view of that location, from the shared read-side
+        // union in src/story/items/location-view.ts. Absent without the
+        // query param; existing `data` shape unchanged.
+        const locationItems = ctx.query.locationId === undefined
+          ? undefined
+          : (await getLocationItemView(database, ctx.params.worldId, ctx.query.locationId,)).loose;
+
+        return jsonResponse(locationItems === undefined ? { data: list, } : { data: list, locationItems, },);
       },
       {
         query: t.Object({ locationId: t.Optional(t.String(),), },),
-        response: { 200: t.Object({ data: t.Array(StorageSummary,), },), ...routeNotFoundError(), },
+        response: {
+          200: t.Object({
+            data: t.Array(StorageSummary,),
+            locationItems: t.Optional(t.Array(LooseLocationItemBody,),),
+          },),
+          ...routeNotFoundError(),
+        },
         ...routeDetail({ summary: "List storage containers", tags: ["Worlds",], },),
       },
     )

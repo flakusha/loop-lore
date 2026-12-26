@@ -296,4 +296,5 @@ export interface DB {
   projects: import("./schema-core").Projects;
   project_worktrees: import("./schema-core").ProjectWorktrees;
   instance_projects: import("./schema-core").InstanceProjects;
+  item_placement_requests: import("./schema-story").ItemPlacementRequests;
 }

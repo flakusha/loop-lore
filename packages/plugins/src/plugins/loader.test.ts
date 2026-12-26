@@ -23,6 +23,8 @@ import type { Logger, } from "../../../../src/logger";
 import { createLogger, getLogger, setGlobalLogger, } from "../../../../src/logger";
 import { jsonStringifyOr, } from "../../../../src/utils";
 import { skillsTool, } from "../../../../src/agents/skills/tool";
+import { giveItemTool, } from "../../../../src/generation/tools/give-item";
+import { placeItemTool, } from "../../../../src/generation/tools/place-item";
 import { writeMemoryNoteTool, } from "../../../../src/generation/tools/write-memory-note";
 import { createTestDb, } from "../../../../src/test-utils/create-test-db";
 import { templateRegistry, } from "../../../../src/image-edit/template-registry";
@@ -637,6 +639,9 @@ describe("loadAllPlugins", () => {
     expect(registry.getPlugin("dice-roller")?.origin,).toBe("core",);
     // Builtin core tools register on every boot.
     expect(registry.getAllTools(),).toContain(writeMemoryNoteTool,);
+    // 075: assistant placement tools register alongside create_item.
+    expect(registry.getAllTools(),).toContain(placeItemTool,);
+    expect(registry.getAllTools(),).toContain(giveItemTool,);
     // Each loaded plugin persisted a row scoped to its origin.
     expect(inserts.length,).toBeGreaterThan(0,);
     for (const row of inserts) {

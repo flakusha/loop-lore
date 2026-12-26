@@ -160,6 +160,7 @@ const DOMAIN_MAP: Record<string, string> = {
   locations: "story",
   items: "story",
   world_items: "story",
+  item_placement_requests: "story",
   quest_reward_ledger: "story",
   rpg_questions: "story",
   world_lore_entries: "story",

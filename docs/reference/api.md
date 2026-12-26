@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-462 of 1218 operations have no `summary`/`description` in the spec; those rows render as `—`.
+462 of 1222 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -1155,6 +1155,9 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | DELETE | /api/v1/worlds/{worldId}/item-instances/{instanceId} | Destroy item instance |
 | PATCH | /api/v1/worlds/{worldId}/item-instances/{instanceId} | Update item instance |
 | POST | /api/v1/worlds/{worldId}/item-instances/{instanceId}/transfer | Transfer item instance |
+| POST | /api/v1/worlds/{worldId}/item-placement-requests/{id}/approve | Approve a pending item placement request (world owner) |
+| POST | /api/v1/worlds/{worldId}/item-placement-requests/{id}/reject | Reject a pending item placement request (world owner) |
+| GET | /api/v1/worlds/{worldId}/item-placement-requests/pending | List pending item placement requests (world owner) |
 | GET | /api/v1/worlds/{worldId}/items | List item definitions |
 | POST | /api/v1/worlds/{worldId}/items | Create item definition |
 | DELETE | /api/v1/worlds/{worldId}/items/{itemId} | Delete item definition |
@@ -1162,6 +1165,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | PUT | /api/v1/worlds/{worldId}/items/{itemId} | Update item definition |
 | POST | /api/v1/worlds/{worldId}/items/{itemId}/approve | Approve a pending item definition (world owner) |
 | GET | /api/v1/worlds/{worldId}/items/{itemId}/instances | List instances of item |
+| POST | /api/v1/worlds/{worldId}/items/{itemId}/picture | Generate item picture |
 | POST | /api/v1/worlds/{worldId}/items/generate | Generate item definitions |
 | GET | /api/v1/worlds/{worldId}/items/pending | List pending item definitions (world owner) |
 | DELETE | /api/v1/worlds/{worldId}/license | Delete world license |

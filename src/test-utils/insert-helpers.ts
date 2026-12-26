@@ -63,6 +63,8 @@ import type {
   InviteStatus,
   ItemCategory,
   ItemGenerationApproval,
+  ItemPlacementKind,
+  ItemPlacementStatus,
   ItemRarity,
   ItemVisibility,
   KarmaCategory,
@@ -7624,4 +7626,36 @@ export async function insertInstanceProjects(
     last_heartbeat_at,
     ...restOpts,
   },);
+}
+
+/** Insert a item_placement_requests row. */
+export async function insertItemPlacementRequests(
+  db: Db,
+  world_id: string,
+  item_id: string,
+  kind: ItemPlacementKind,
+  chat_id: string,
+  opts?: {
+    id?: string;
+    location_id?: string | null;
+    actor_id?: string | null;
+    quantity?: number;
+    hidden?: number;
+    requested_by_role?: string;
+    status?: ItemPlacementStatus;
+    created_at?: string;
+    resolved_at?: string | null;
+  },
+): Promise<string> {
+  const { id: providedId, ...restOpts } = opts ?? {};
+  const id = providedId ?? crypto.randomUUID();
+  await insertRow(db, "item_placement_requests", {
+    id,
+    world_id,
+    item_id,
+    kind,
+    chat_id,
+    ...restOpts,
+  },);
+  return id;
 }

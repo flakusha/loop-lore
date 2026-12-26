@@ -21,6 +21,8 @@ export interface InventoryItem {
   equipped?: string | boolean | null;
   tags?: string[] | string | null;
   metadata?: Record<string, unknown> | string | null;
+  /** Live definition picture URL (`asset_links` item link); absent when none. */
+  imageUrl?: string | null;
 }
 
 /** Sort keys supported by the inventory header. */

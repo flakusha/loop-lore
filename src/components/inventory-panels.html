@@ -93,6 +93,9 @@
   >
     <template x-for="item in visibleItems()" :key="item.id">
       <div class="trade-offer-row" role="listitem" :data-item-id="item.id">
+        <template x-if="item.imageUrl">
+          <img class="item-tile-thumb" :src="item.imageUrl" :alt="item.name" />
+        </template>
         <span x-text="item.name + (item.quantity ? ' × ' + item.quantity : '')"></span>
         <span class="tag" x-text="item.itemType"></span>
         <span class="muted" x-text="(item.value ?? 0) + ' Gold'"></span>

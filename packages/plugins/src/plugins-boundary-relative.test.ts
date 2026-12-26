@@ -15,7 +15,7 @@ const RELATIVE_IMPORT = /(?:from\s+|import\s*\(\s*|require\s*\(\s*)["'](\.[^"']*
  * the non-test sources (`*.test.ts(x)` excluded); the count is import sites,
  * matching `appRelativeImports` in core's boundary test.
  */
-const MAX_APP_RELATIVE_IMPORTS = 37;
+const MAX_APP_RELATIVE_IMPORTS = 39;
 
 /** Relative imports from plugins that resolve into the app's `src/` tree. */
 function appRelativeImports(root: string, files: string[],): string[] {

@@ -10,7 +10,7 @@ import { deleteAsset, } from "../assets/service/delete";
 import type { AssetLinkInput, } from "../assets/service/types";
 import { bindGeneratedActorAvatar, } from "../characters/services/avatar-service";
 import { loadConfig, } from "../config/load";
-import { listSdProviders, } from "../config/schema";
+import { type Config, type ImageProviderConfig, listSdProviders, } from "../config/schema";
 import { AssetType, } from "../db/enums";
 import { getDatabase, } from "../db/index";
 import type { DB, } from "../db/schema";
@@ -22,8 +22,10 @@ import { emitGenerationProgressToChat, } from "./generation-progress";
 import { isGenerationHeld, } from "./global-hold";
 
 import { registerDiscardOnCancel, } from "./cancellation-actions/side-effects";
+import type { DiscardOnCancelHandle, } from "./cancellation-actions/side-effects";
 import {
   dispatchHonkboxImageJob,
+  type HonkboxImageTarget,
   honkboxImageTarget,
 } from "./honkbox-image-dispatch";
 import { generateImagesWithFailover, type InitImage, } from "./image-engine";
@@ -49,6 +51,7 @@ import { validateImageGenNumericBody, } from "./image-gen-body";
 import { draftImagePrompt, } from "./image-prompt-draft";
 import type { DetailLevel, SdGenMode, } from "./prompt-templates/types";
 
+import type { IngestHonkboxJobResultOutcome, } from "../integrations/honkbox";
 import { asError, } from "../utils";
 
 /**
@@ -213,9 +216,19 @@ async function discardPersistedAssets(
   }
 }
 
-/** Run the honkbox-only image path and return the same response shape. */
-async function honkboxImageResponse(opts: {
-  readonly honkbox: NonNullable<Awaited<ReturnType<typeof honkboxImageTarget>>>;
+/** Artifacts of one landed honkbox ingest (asset rows already persisted). */
+type HonkboxIngestArtifacts = Extract<IngestHonkboxJobResultOutcome, { ok: true }>[
+  "artifacts"
+];
+
+/** Outcome of one honkbox image dispatch — cancelled/failed never create assets. */
+export type HonkboxImageRun =
+  | { readonly ok: true; readonly artifacts: HonkboxIngestArtifacts }
+  | { readonly ok: false; readonly status: 409 | 502; readonly detail: string; };
+
+/** Options for one honkbox image dispatch (all generation knobs optional). */
+export interface HonkboxImageRunOptions {
+  readonly honkbox: HonkboxImageTarget;
   readonly database: Kysely<DB>;
   readonly uploadDir: string;
   readonly userId: string;
@@ -238,15 +251,21 @@ async function honkboxImageResponse(opts: {
   readonly model?: string;
   readonly gridAxes?: readonly { readonly axis: string; readonly values: readonly (string | number)[] }[];
   readonly links: readonly AssetLinkInput[];
-  readonly discard: ReturnType<typeof registerDiscardOnCancel>;
-},): Promise<Response> {
-  const { honkbox, database, uploadDir, userId, links, discard, } = opts;
-  if (discard.isDiscarded()) { return cancelledGenerationResponse(); }
+  /** Caller cancellation; a route without a chat attempt omits it. */
+  readonly signal?: AbortSignal;
+}
 
+/**
+ * Run the honkbox-only image dispatch and landed ingest. Shared by the image
+ * generation route and generic entity-picture routes (e.g. item pictures) so
+ * both go through the SAME honkbox path: honkbox owns GPU admission and the
+ * ingest persists the asset rows and links.
+ */
+export async function runHonkboxImage(opts: HonkboxImageRunOptions,): Promise<HonkboxImageRun> {
   let ingested;
   try {
     ingested = await dispatchHonkboxImageJob({
-      ...honkbox,
+      ...opts.honkbox,
       prompt: opts.prompt,
       ...(opts.negativePrompt ? { negativePrompt: opts.negativePrompt, } : {}),
       outputFormat: opts.outputFormat,
@@ -265,38 +284,106 @@ async function honkboxImageResponse(opts: {
       ...(opts.denoise === undefined ? {} : { denoise: opts.denoise, }),
       ...(opts.model ? { model: opts.model, } : {}),
       ...(opts.gridAxes?.length ? { gridAxes: opts.gridAxes, } : {}),
-      database,
-      uploadDir,
-      ownerId: userId,
-      links,
-      signal: discard.signal,
+      database: opts.database,
+      uploadDir: opts.uploadDir,
+      ownerId: opts.userId,
+      links: opts.links,
+      signal: opts.signal,
     },);
   } catch (error) {
-    const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error,);
-    return Response.json({ error: detail, status: 502, }, { status: 502, },);
+    return {
+      ok: false,
+      status: 502,
+      detail: error instanceof Error ? `${error.name}: ${error.message}` : String(error,),
+    };
   }
 
+  if (!ingested.ok) {
+    return ingested.reason === "cancelled"
+      ? { ok: false, status: 409, detail: ingested.detail, }
+      : { ok: false, status: 502, detail: ingested.detail, };
+  }
+
+  return { ok: true, artifacts: ingested.artifacts, };
+}
+
+/** Run the honkbox-only image path and return the same response shape. */
+async function honkboxImageResponse(opts: {
+  readonly honkbox: HonkboxImageTarget;
+  readonly database: Kysely<DB>;
+  readonly uploadDir: string;
+  readonly userId: string;
+  readonly prompt: string;
+  readonly negativePrompt?: string;
+  readonly outputFormat: string;
+  readonly size?: string;
+  readonly width?: number;
+  readonly height?: number;
+  readonly n?: number;
+  readonly samplerName?: string;
+  readonly schedulerName?: string;
+  readonly scheduler?: string;
+  readonly cfgScale?: number;
+  readonly steps?: number;
+  readonly seed?: number;
+  readonly enableHr?: boolean;
+  readonly hrScale?: number;
+  readonly denoise?: number;
+  readonly model?: string;
+  readonly gridAxes?: readonly { readonly axis: string; readonly values: readonly (string | number)[] }[];
+  readonly links: readonly AssetLinkInput[];
+  readonly discard: DiscardOnCancelHandle;
+},): Promise<Response> {
+  const { honkbox, database, uploadDir, userId, links, discard, } = opts;
+  if (discard.isDiscarded()) { return cancelledGenerationResponse(); }
+
+  const run = await runHonkboxImage({
+    honkbox,
+    database,
+    uploadDir,
+    userId,
+    prompt: opts.prompt,
+    ...(opts.negativePrompt ? { negativePrompt: opts.negativePrompt, } : {}),
+    outputFormat: opts.outputFormat,
+    size: opts.size,
+    width: opts.width,
+    height: opts.height,
+    ...(opts.n === undefined ? {} : { n: opts.n, }),
+    ...(opts.samplerName ? { samplerName: opts.samplerName, } : {}),
+    ...(opts.schedulerName ? { schedulerName: opts.schedulerName, } : {}),
+    ...(opts.scheduler ? { scheduler: opts.scheduler, } : {}),
+    ...(opts.cfgScale === undefined ? {} : { cfgScale: opts.cfgScale, }),
+    ...(opts.steps === undefined ? {} : { steps: opts.steps, }),
+    ...(opts.seed === undefined ? {} : { seed: opts.seed, }),
+    ...(opts.enableHr === undefined ? {} : { enableHr: opts.enableHr, }),
+    ...(opts.hrScale === undefined ? {} : { hrScale: opts.hrScale, }),
+    ...(opts.denoise === undefined ? {} : { denoise: opts.denoise, }),
+    ...(opts.model ? { model: opts.model, } : {}),
+    ...(opts.gridAxes?.length ? { gridAxes: opts.gridAxes, } : {}),
+    links,
+    signal: discard.signal,
+  },);
+
   if (discard.isDiscarded()) {
-    if (ingested.ok) {
+    if (run.ok) {
       await discardPersistedAssets(
         database,
         uploadDir,
-        ingested.artifacts.map((artifact,) => artifact.asset.id),
+        run.artifacts.map((artifact,) => artifact.asset.id),
       );
     }
 
     return cancelledGenerationResponse();
   }
 
-  if (!ingested.ok) {
-    const status = ingested.reason === "cancelled" ? 409 : 502;
-    return Response.json({ error: ingested.detail, status, }, { status, },);
+  if (!run.ok) {
+    return Response.json({ error: run.detail, status: run.status, }, { status: run.status, },);
   }
 
   // ponytail: the honkbox path owns only the asset rows; avatar binding and
   // chat-background extras stay on the local inline path for now.
   return Response.json({
-    data: ingested.artifacts.map((artifact,) => ({
+    data: run.artifacts.map((artifact,) => ({
       id: artifact.asset.id,
       url: `/api/v1/assets/${artifact.asset.id}/raw`,
       filename: artifact.asset.filename,
@@ -304,6 +391,34 @@ async function honkboxImageResponse(opts: {
       avatarId: null,
     })),
   },);
+}
+
+/** Probed image-generation dispatch targets (shared probe surface). */
+export interface ImageProviderProbe {
+  /** Ordered local failover candidates; empty on a honkbox-only deployment. */
+  readonly sd: ImageProviderConfig[];
+  /** Probed honkbox target; undefined when unavailable or unsupported. */
+  readonly honkbox: HonkboxImageTarget | undefined;
+}
+
+/**
+ * Probe the configured image-generation dispatch targets: the local sd
+ * provider chain (stored setups merged over config) and the honkbox fallback
+ * endpoint. Shared by the image generation route and the generic
+ * entity-picture routes so provider selection cannot drift.
+ */
+export async function probeImageProviders(
+  database: Kysely<DB>,
+  config: Config,
+): Promise<ImageProviderProbe> {
+  const storedSd = await listStoredSdCppProviders(database,);
+  const storedComfy = await listStoredComfyUIProviders(database,);
+  const mergedSd = mergeSdCppSetups(config.generation.providers.sd, storedSd,);
+  const merged = mergeComfyUISetups(mergedSd, storedComfy,);
+  return {
+    sd: listSdProviders(merged, "generate",),
+    honkbox: await honkboxImageTarget({ config, database, },),
+  };
 }
 
 /**
@@ -454,9 +569,12 @@ export async function handleImageGeneration(
   }
 
   const config = loadConfig();
-  // A honkbox-only deployment has no local sd provider; the probed endpoint
-  // is the fallback dispatch target, never a second job alongside a local one.
-  const honkbox = await honkboxImageTarget({ config, database: db, },);
+  // Shared probe (the generic entity-picture routes use it too): stored
+  // local-engine setups (admin setup surface) join the config-file providers,
+  // replacing same-name entries — one indexed query per family. A honkbox-only
+  // deployment has no local sd provider; the probed endpoint is the fallback
+  // dispatch target, never a second job alongside a local one.
+  const { sd: configuredSd, honkbox, } = await probeImageProviders(db, config);
 
   // Init image (img2img): reference an asset by id only. Ownership is proven
   // before any bytes are read, so a caller cannot name an arbitrary path or
@@ -483,16 +601,6 @@ export async function handleImageGeneration(
 
     initImage = { assetId: req.init_image, buffer, };
   }
-
-  // Stored local-engine setups (admin setup surface) join the failover
-  // candidates immediately — a stored setup replaces a config-file provider
-  // with the same name. One indexed query per family; empty when the operator
-  // saved nothing.
-  const storedSd = await listStoredSdCppProviders(db,);
-  const storedComfy = await listStoredComfyUIProviders(db,);
-  const mergedSd = mergeSdCppSetups(config.generation.providers.sd, storedSd,);
-  const mergedSdAndComfy = mergeComfyUISetups(mergedSd, storedComfy,);
-  const configuredSd = listSdProviders(mergedSdAndComfy, "generate",);
 
   if (configuredSd.length === 0 && !honkbox) {
     return Response.json(

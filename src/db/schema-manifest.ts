@@ -945,6 +945,21 @@ export const SCHEMA = new SchemaManifest()
     agency_mode: col("text", { notNull: true, hasDefault: true, },),
     action_type: col("text",),
   },)
+  .table("item_placement_requests", {
+    id: col("text", { primaryKey: true, },),
+    world_id: col("text", { notNull: true, },),
+    item_id: col("text", { notNull: true, },),
+    kind: col("text", { notNull: true, },),
+    location_id: col("text",),
+    actor_id: col("text",),
+    quantity: col("integer", { notNull: true, hasDefault: true, },),
+    hidden: col("integer", { notNull: true, hasDefault: true, },),
+    chat_id: col("text", { notNull: true, },),
+    requested_by_role: col("text", { notNull: true, hasDefault: true, },),
+    status: col("text", { notNull: true, hasDefault: true, },),
+    created_at: col("text", { notNull: true, hasDefault: true, },),
+    resolved_at: col("text",),
+  },)
   .table("karma_events", {
     id: col("text", { primaryKey: true, },),
     world_id: col("text", { notNull: true, },),

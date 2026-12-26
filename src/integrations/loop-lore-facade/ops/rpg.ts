@@ -18,6 +18,7 @@ import { chatPolicy, } from "../../../api-governance/rate-limiting/policies";
 import type { Config, } from "../../../config/schema";
 import type { DB, } from "../../../db/schema";
 import { getCharacterStats, } from "../../../rpg/service/character-stats";
+import { getLocationItemView, } from "../../../story/items/location-view";
 import { type FacadeRegistry, } from "../registry";
 import type { FacadeContext, FacadeOp, FacadeOutputSchema, FacadeResult, } from "../types";
 import { badBodyResult, callerIdentity, callerOwnsActor, notFoundResult, READ_ONLY_ANNOTATIONS, } from "./shared";
@@ -84,6 +85,25 @@ export const RpgInventoryOutputSchema: FacadeOutputSchema = {
   required: ["data", "total",],
 };
 
+/** The loose/stored item lines rpg.location reports for the physical place. */
+const LOCATION_ITEM_VIEW_PROPERTIES = {
+  loose: { type: "array", items: { type: "object", }, },
+  stored: {
+    type: "array",
+    items: {
+      type: "object",
+      properties: {
+        containerId: { type: "string", },
+        containerName: { type: "string", },
+        itemId: { type: "string", },
+        name: { type: "string", },
+        quantity: { type: "number", },
+        description: { type: ["string", "null",], },
+      },
+    },
+  },
+};
+
 /** rpg.location's structured result: the character's two locations. */
 export const RpgLocationOutputSchema: FacadeOutputSchema = {
   type: "object",
@@ -91,6 +111,7 @@ export const RpgLocationOutputSchema: FacadeOutputSchema = {
     physical: { type: "object", properties: PLACE_PROPERTIES, },
     spatial: { type: "object", properties: PLACE_PROPERTIES, },
     enteredAt: { type: "string", },
+    itemsAtLocation: { type: "object", properties: LOCATION_ITEM_VIEW_PROPERTIES, },
   },
   required: ["physical", "spatial", "enteredAt",],
 };
@@ -240,6 +261,19 @@ export function registerRpgOps(registry: FacadeRegistry, deps: RpgFacadeDeps,): 
 
         const nameOf = (id: string,): string | null => places.find((place,) => place.id === id)?.name ?? null;
 
+        // ADDITIVE: the world-scoped item view of the physical place (loose
+        // world_items + container contents). The physical location carries its
+        // own world_id, which scopes every query inside getLocationItemView.
+        const physicalWorld = await database
+          .selectFrom("locations",)
+          .select(["world_id",],)
+          .where("id", "=", row.physical_location_id,)
+          .executeTakeFirst();
+
+        const itemsAtLocation = physicalWorld
+          ? await getLocationItemView(database, physicalWorld.world_id, row.physical_location_id,)
+          : { loose: [], stored: [], };
+
         return {
           ok: true,
           status: 200,
@@ -247,6 +281,7 @@ export function registerRpgOps(registry: FacadeRegistry, deps: RpgFacadeDeps,): 
             physical: { id: row.physical_location_id, name: nameOf(row.physical_location_id,), },
             spatial: { id: row.spatial_location_id, name: nameOf(row.spatial_location_id,), },
             enteredAt: row.entered_at,
+            itemsAtLocation,
           },
         };
       },

@@ -41,6 +41,26 @@ export const ItemVisibility = {
 /** */
 export type ItemVisibility = (typeof ItemVisibility)[keyof typeof ItemVisibility];
 
+/**
+ * Target of a pending placement request (075): a loose instance at a location
+ * or a carried instance on an actor.
+ */
+export const ItemPlacementKind = {
+  Location: "location",
+  Actor: "actor",
+} as const;
+/** */
+export type ItemPlacementKind = (typeof ItemPlacementKind)[keyof typeof ItemPlacementKind];
+
+/** Review lifecycle of a placement request (075). */
+export const ItemPlacementStatus = {
+  Pending: "pending",
+  Approved: "approved",
+  Rejected: "rejected",
+} as const;
+/** */
+export type ItemPlacementStatus = (typeof ItemPlacementStatus)[keyof typeof ItemPlacementStatus];
+
 /** Publication lifecycle for generated/created entities (worlds, locations, items). */
 export const PublicationStatus = {
   Draft: "draft",

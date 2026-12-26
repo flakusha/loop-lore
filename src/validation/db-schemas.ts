@@ -351,6 +351,8 @@ export const ItemCategorySchema = t.UnionEnum([
   "other",
 ],);
 export const ItemGenerationApprovalSchema = t.UnionEnum(["review_queue", "auto_approve",],);
+export const ItemPlacementKindSchema = t.UnionEnum(["location", "actor",],);
+export const ItemPlacementStatusSchema = t.UnionEnum(["pending", "approved", "rejected",],);
 export const ItemRaritySchema = t.UnionEnum([
   "common",
   "uncommon",
@@ -4643,4 +4645,20 @@ export const InstanceProjectsSchema = t.Object({
   last_heartbeat_at: t.String(),
   caps: t.Optional(t.String(),),
   credential_id: t.Optional(t.String(),),
+},);
+
+// ── item_placement_requests ────────────────────────────────────────────
+export const ItemPlacementRequestsSchema = t.Object({
+  world_id: t.String(),
+  item_id: t.String(),
+  kind: ItemPlacementKindSchema,
+  chat_id: t.String(),
+  location_id: t.Optional(t.String(),),
+  actor_id: t.Optional(t.String(),),
+  quantity: t.Optional(t.Number(),),
+  hidden: t.Optional(t.Number(),),
+  requested_by_role: t.Optional(t.String(),),
+  status: t.Optional(ItemPlacementStatusSchema,),
+  created_at: t.Optional(t.String(),),
+  resolved_at: t.Optional(t.String(),),
 },);

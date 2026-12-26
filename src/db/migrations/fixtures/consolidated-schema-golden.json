@@ -1130,6 +1130,12 @@
     },
     {
       "type": "index",
+      "name": "idx_item_placement_requests_world_status",
+      "tbl_name": "item_placement_requests",
+      "sql": "CREATE INDEX idx_item_placement_requests_world_status on item_placement_requests (world_id, status)"
+    },
+    {
+      "type": "index",
       "name": "idx_items_category",
       "tbl_name": "items",
       "sql": "CREATE INDEX idx_items_category on items (category)"
@@ -3482,6 +3488,12 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_item_placement_requests_1",
+      "tbl_name": "item_placement_requests",
+      "sql": ""
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_items_1",
       "tbl_name": "items",
       "sql": ""
@@ -5471,6 +5483,12 @@
       "name": "interaction_logs",
       "tbl_name": "interaction_logs",
       "sql": "CREATE TABLE interaction_logs (id text default (lower(hex(randomblob(16)))) primary key, chat_id text not null references chats (id), world_id text references worlds (id), actor_id text not null references actors (id), target_actor_id text references actors (id), location_id text references locations (id), command text not null, category text not null, skill text not null, difficulty integer not null, roll_sides integer, roll_count integer, roll_modifier integer, roll_mode text, roll_values text, roll_raw_total integer, roll_total integer, roll_margin integer, outcome text not null, action_points integer default 1 not null, modifiers text default '[]' not null, result text default '{}' not null, state_changes text default '{}' not null, created_at text default (datetime('now')) not null, agency_mode text default 'free' not null, action_type text)"
+    },
+    {
+      "type": "table",
+      "name": "item_placement_requests",
+      "tbl_name": "item_placement_requests",
+      "sql": "CREATE TABLE item_placement_requests (id text primary key, world_id text not null references worlds (id) on delete cascade, item_id text not null references items (id) on delete cascade, kind text not null check (kind IN ('location', 'actor')), location_id text references locations (id) on delete cascade, actor_id text references actors (id) on delete cascade, quantity integer default 1 not null check (quantity > 0), hidden integer default 0 not null, chat_id text not null references chats (id) on delete cascade, requested_by_role text default 'assistant' not null check (requested_by_role IN ('user', 'assistant')), status text default 'pending' not null check (status IN ('pending', 'approved', 'rejected')), created_at text default (datetime('now')) not null, resolved_at text)"
     },
     {
       "type": "table",
@@ -21333,6 +21351,166 @@
           "to": "id",
           "on_update": "NO ACTION",
           "on_delete": "NO ACTION",
+          "match": "NONE"
+        }
+      ]
+    },
+    "item_placement_requests": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "world_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "item_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "kind",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "location_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "actor_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "quantity",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": "1",
+          "pk": 0
+        },
+        {
+          "cid": 7,
+          "name": "hidden",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "cid": 8,
+          "name": "chat_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 9,
+          "name": "requested_by_role",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "'assistant'",
+          "pk": 0
+        },
+        {
+          "cid": 10,
+          "name": "status",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "'pending'",
+          "pk": 0
+        },
+        {
+          "cid": 11,
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "datetime('now')",
+          "pk": 0
+        },
+        {
+          "cid": 12,
+          "name": "resolved_at",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "chats",
+          "from": "chat_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "CASCADE",
+          "match": "NONE"
+        },
+        {
+          "id": 1,
+          "seq": 0,
+          "table": "actors",
+          "from": "actor_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "CASCADE",
+          "match": "NONE"
+        },
+        {
+          "id": 2,
+          "seq": 0,
+          "table": "locations",
+          "from": "location_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "CASCADE",
+          "match": "NONE"
+        },
+        {
+          "id": 3,
+          "seq": 0,
+          "table": "items",
+          "from": "item_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "CASCADE",
+          "match": "NONE"
+        },
+        {
+          "id": 4,
+          "seq": 0,
+          "table": "worlds",
+          "from": "world_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "CASCADE",
           "match": "NONE"
         }
       ]

@@ -72,6 +72,9 @@ export function listRoutes(config: EntityConfig, opts: ConfigHandlerOpts, prefix
 
       const entities = await query.limit(pageSize,).offset(offset,).execute();
       const mapped = Array.from(entities, (e,) => applyResponseTransforms(config, e,),);
+      if (config.enrichListRows) {
+        await config.enrichListRows(db, mapped,);
+      }
 
       return jsonPaginated({ data: mapped, total, page, pageSize, },);
     }, {

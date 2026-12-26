@@ -24,6 +24,12 @@ export interface EntityConfig {
   valueTransforms?: Record<string, (value: unknown,) => unknown>;
   /** Optional per-field transforms applied on read (camel key → fn) — inverse of valueTransforms. */
   responseTransforms?: Record<string, (value: unknown,) => unknown>;
+  /**
+   * Optional additive enrichment of LIST rows (e.g. resolved image URLs).
+   * Mutates rows in place after the response transforms; absent fields stay
+   * absent so the wire shape only grows when data exists.
+   */
+  enrichListRows?: (database: Db, rows: Record<string, unknown>[],) => Promise<void>;
   checkOwnership?: (opts: {
     database: Db;
     parentId: string;

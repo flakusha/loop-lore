@@ -75,6 +75,8 @@ export {
 export type { GeneratedItem, GeneratedItemMeta, GenerateItemsInput, } from "./generate";
 export { createSeededRng, } from "./generation-rules";
 export { type InstanceUpdatePatch, updateInstance, } from "./instance-update";
+export { getLocationItemView, } from "./location-view";
+export type { LocationItemView, LooseLocationItem, StoredLocationItem, } from "./location-view";
 export {
   DuplicateItemDefinitionError,
   InvalidInstanceUpdateError,

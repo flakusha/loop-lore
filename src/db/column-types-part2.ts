@@ -120,6 +120,11 @@ export const PART_2: Record<string, Record<string, string>> = {
   "WorldItems": {
     "visibility": "ItemVisibility",
   },
+  // 075: pending placement queue for assistant place_item / give_item
+  "ItemPlacementRequests": {
+    "kind": "ItemPlacementKind",
+    "status": "ItemPlacementStatus",
+  },
   "WorldLoreEntries": {
     "enabled": "LoreEntryStatus",
     "position": "LorePosition",

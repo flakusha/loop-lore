@@ -11,6 +11,8 @@ import type {
   ExtractionKind,
   ItemCategory,
   ItemGenerationApproval,
+  ItemPlacementKind,
+  ItemPlacementStatus,
   ItemRarity,
   ItemVisibility,
   LocationKind,
@@ -375,4 +377,21 @@ export interface Locations extends AuditColumns {
   coord_z: number | null;
   current_route_id: string | null;
   travel_progress: Generated<number>;
+}
+
+// ── item_placement_requests ────────────────────────────────────────────
+export interface ItemPlacementRequests {
+  id: string;
+  world_id: string;
+  item_id: string;
+  kind: ItemPlacementKind;
+  location_id: string | null;
+  actor_id: string | null;
+  quantity: Generated<number>;
+  hidden: Generated<number>;
+  chat_id: string;
+  requested_by_role: Generated<string>;
+  status: Generated<ItemPlacementStatus>;
+  created_at: Generated<string>;
+  resolved_at: string | null;
 }

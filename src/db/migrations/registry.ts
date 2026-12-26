@@ -76,6 +76,7 @@ import * as m70 from "./071_instance_projects";
 import * as m71 from "./072_instance_projects_credential_id";
 import * as m72 from "./073_actor_items_item_link";
 import * as m73 from "./074_items_approved_at";
+import * as m74 from "./075_item_placement_requests";
 
 /** Migration name (filename without .ts) -> module, in declared order. Static list so compiled bundles need no directory scan. Add entries when adding migration files. */
 export const schemaMigrations: Record<string, Migration> = {
@@ -153,4 +154,5 @@ export const schemaMigrations: Record<string, Migration> = {
   "072_instance_projects_credential_id": m71,
   "073_actor_items_item_link": m72,
   "074_items_approved_at": m73,
+  "075_item_placement_requests": m74,
 };
