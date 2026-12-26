@@ -18,6 +18,7 @@ import { can, } from "../../users/permissions";
 import { jsonParseOr, safeJsonStringify, uid, } from "../../utils";
 import { parseExpiryMs, } from "../../utils/date";
 import { checkChatAccess, } from "./access";
+import { checkMergeAccess, } from "./merge/merge-service";
 import { isChatOwner, } from "./owners-core";
 import type { ServiceError, } from "./types";
 
@@ -138,12 +139,17 @@ function validatePollInput(
   return null;
 }
 
-/** Resolve a message's chat and verify participant access. */
+/**
+ * Resolve a message's chat and verify access. Reads use read-level
+ * `checkChatAccess`; writes (`gate: "write"`) require participant-level
+ * membership via `checkMergeAccess` (participant/creator/owner/admin.chat).
+ */
 async function resolveMessageAccess(
   database: Kysely<DB>,
   messageId: string,
   userId: string,
   userRole: string | null,
+  gate: "read" | "write" = "read",
 ): Promise<{ ok: true; chatId: string } | { ok: false; error: ServiceError }> {
   const msg = await database
     .selectFrom("messages",)
@@ -155,7 +161,10 @@ async function resolveMessageAccess(
     return { ok: false, error: { code: "not_found", message: "Message not found", }, };
   }
 
-  const access = await checkChatAccess(database, msg.chat_id, userId, userRole,);
+  const access = gate === "write"
+    ? await checkMergeAccess(database, msg.chat_id, userId, userRole,)
+    : await checkChatAccess(database, msg.chat_id, userId, userRole,);
+
   if (!access.ok) {
     return { ok: false, error: { code: "not_found", message: "Message not found", }, };
   }
@@ -314,7 +323,7 @@ export async function createPoll(
   const inputError = validatePollInput(question, options,);
   if (inputError) { return { ok: false, error: inputError, }; }
 
-  const access = await resolveMessageAccess(database, messageId, userId, userRole,);
+  const access = await resolveMessageAccess(database, messageId, userId, userRole, "write",);
   if (!access.ok) { return access; }
 
   const existing = await database
@@ -385,7 +394,7 @@ export async function votePoll(
   params: VotePollParams,
 ): Promise<VotePollResult> {
   const { database, messageId, userId, userRole, optionIdx, } = params;
-  const access = await resolveMessageAccess(database, messageId, userId, userRole,);
+  const access = await resolveMessageAccess(database, messageId, userId, userRole, "write",);
   if (!access.ok) { return access; }
 
   const poll = await loadPollByMessage(database, messageId,);

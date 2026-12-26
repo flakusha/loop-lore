@@ -25,7 +25,7 @@ import { createHash, } from "node:crypto";
 import type { DB, } from "../../db/schema";
 import { toDate, } from "../../utils/date";
 import { safeFetch, } from "../../utils/safe-fetch";
-import { checkChatAccess, } from "./access";
+import { checkMergeAccess, } from "./merge/merge-service";
 import type { ServiceError, } from "./types";
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -269,7 +269,7 @@ export async function unfurlLinkPreview(
   params: UnfurlParams,
 ): Promise<UnfurlResult> {
   const { database, chatId, userId, userRole, url, } = params;
-  const access = await checkChatAccess(database, chatId, userId, userRole,);
+  const access = await checkMergeAccess(database, chatId, userId, userRole,);
   if (!access.ok) {
     return { ok: false, error: { code: "not_found", message: "Chat not found", }, };
   }
