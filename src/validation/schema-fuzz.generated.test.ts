@@ -3605,6 +3605,13 @@ describe("WorldAvatarConfigBody", () => {
     checkJsonRoundTrip(validation_characterSystems.WorldAvatarConfigBody,));
 });
 
+describe("WorldAvatarConfigResponse", () => {
+  test("accepts generated values", async () => checkAllValid(validation_characterSystems.WorldAvatarConfigResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_characterSystems.WorldAvatarConfigResponse,));
+});
+
 describe("WorldCreateBody", () => {
   test("accepts generated values", async () => checkAllValid(validation_worlds.WorldCreateBody,));
 
@@ -3723,4 +3730,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 579 schemas discovered across 690 module(s).
+// 580 schemas discovered across 690 module(s).

@@ -109,6 +109,8 @@ export function achievementsRoutes({ database, }: HandlerOpts, prefix = "/api",)
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
+        const existing = await svc().getAchievement(ctx.params.id,);
+        if (!existing) { return notFoundResponse("Achievement",); }
         const body = ctx.body as Record<string, unknown>;
         const achievement = await svc().updateAchievement(ctx.params.id, body,);
         return jsonResponse(achievement,);

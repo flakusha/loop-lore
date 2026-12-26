@@ -20,7 +20,6 @@ import { Elysia, t, } from "elysia";
 import { requireAssetOwner, } from "../assets/controller";
 import { unlinkAsset, } from "../assets/service";
 import { AvatarService, } from "../characters/services/avatar-service";
-import { AvatarSelectionRule, } from "../db/enums";
 import { AssetLinkEntity, } from "../db/enums-content";
 import {
   ActorIdAssetIdParams,
@@ -30,6 +29,7 @@ import {
   SuccessResponse,
   WorldActorParams,
   WorldAvatarConfigBody,
+  WorldAvatarConfigResponse,
 } from "../validation/schemas";
 import { type HandlerOpts, requireActorAccess, } from "./actor-auth";
 import { HttpStatus, jsonError, jsonNoContent, jsonResponse, } from "./http-utils";
@@ -136,7 +136,7 @@ export function characterAvatarsExtraPlugin(opts: HandlerOpts, prefix = "/api",)
     }, {
       params: WorldActorParams,
       response: {
-        200: AvatarResponse,
+        200: WorldAvatarConfigResponse,
         401: ErrorResponse,
         404: ErrorResponse,
       },
@@ -159,19 +159,8 @@ export function characterAvatarsExtraPlugin(opts: HandlerOpts, prefix = "/api",)
       const worldErr = await requireWorldOwner(database, worldId, userId, requestAuth(ctx,).userRole,);
       if (worldErr) { return worldErr; }
 
-      // The body schema types this as a free string; an unrecognised rule
-      // would persist and silently degrade every later avatar selection
-      // (calculateAvatarScore has no default branch), so reject it here.
-      const RULES: string[] = Object.values(AvatarSelectionRule,);
-      if (selection_rule_override !== undefined && !RULES.includes(selection_rule_override,)) {
-        return jsonError({
-          message: `selection_rule_override must be one of: ${RULES.join(", ",)}`,
-          status: HttpStatus.BadRequest,
-        },);
-      }
-
       await avatarService.upsertWorldAvatarConfig(actorId, worldId, {
-        selectionRuleOverride: selection_rule_override as AvatarSelectionRule | undefined,
+        selectionRuleOverride: selection_rule_override,
       },);
 
       return jsonResponse({ ok: true, },);

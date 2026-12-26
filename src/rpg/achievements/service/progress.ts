@@ -106,7 +106,11 @@ export async function updateProgress(
   }
 
   const oldProgress = playerAchievement.progress;
-  const newProgress = Math.min(oldProgress + progressIncrement, playerAchievement.maxProgress,);
+  const newProgress = Math.max(
+    0,
+    Math.min(oldProgress + progressIncrement, playerAchievement.maxProgress,),
+  );
+
   const unlocked = newProgress >= playerAchievement.maxProgress;
 
   await (db as any)
@@ -194,7 +198,14 @@ export async function claimRewards(
 
       // Apply rewards — see `./reward-apply` for the per-type applicator.
       for (const reward of achievement.rewards) {
-        await applySingleAchievementReward(reward, { db: trx, playerId, achievementId, },);
+        const applied = await applySingleAchievementReward(
+          reward,
+          { db: trx, playerId, achievementId, },
+        );
+
+        if (reward.type === "story_points" && !applied) {
+          throw new Error(`Failed to apply achievement reward: ${reward.type}`,);
+        }
       }
     },);
 

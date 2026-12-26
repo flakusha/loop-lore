@@ -28,6 +28,15 @@ import { requestAuth, } from "./http-utils/handler-context";
 export function characterWorldSetupRoutes(opts: HandlerOpts, prefix = "/api",) {
   const { database, } = opts;
   const service = CharacterWorldSetupService(database,);
+  const worldExists = async (worldId: string,): Promise<boolean> => {
+    const world = await database
+      .selectFrom("worlds",)
+      .select("id",)
+      .where("id", "=", worldId,)
+      .executeTakeFirst();
+
+    return Boolean(world,);
+  };
 
   return (
     new Elysia({ name: "character-world-setup", },)
@@ -71,6 +80,10 @@ export function characterWorldSetupRoutes(opts: HandlerOpts, prefix = "/api",) {
             return jsonError({ message: "errors.notFound", status: HttpStatus.NotFound, },);
           }
 
+          if (!(await worldExists(worldId,))) {
+            return jsonError({ message: "errors.notFound", status: HttpStatus.NotFound, },);
+          }
+
           const resolved = await service.resolveCharacterWorldSetup(actorId, worldId,);
           if (!resolved) { return jsonError({ message: "errors.notFound", status: HttpStatus.NotFound, },); }
           return jsonResponse(resolved,);
@@ -98,6 +111,10 @@ export function characterWorldSetupRoutes(opts: HandlerOpts, prefix = "/api",) {
           const body = ctx.body;
 
           if (!(await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,))) {
+            return jsonError({ message: "errors.notFound", status: HttpStatus.NotFound, },);
+          }
+
+          if (!(await worldExists(worldId,))) {
             return jsonError({ message: "errors.notFound", status: HttpStatus.NotFound, },);
           }
 

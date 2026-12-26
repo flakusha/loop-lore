@@ -268,6 +268,41 @@ describe("World traits", () => {
     const listed = await app.handle(new Request(`http://localhost/api/actors/${OWNER}/traits/world/${WORLD}`,),);
     expect(await listed.json(),).toEqual([],);
   });
+
+  test("world trait routes return 404 for a nonexistent world without writing", async () => {
+    const app = makeApp(db, OWNER_USER, "user",);
+    const missing = "00000000-0000-4000-8000-000000000199";
+
+    const post = await app.handle(
+      new Request(`http://localhost/api/actors/${OWNER}/traits/world/${missing}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ trait_category: "reputation", trait_name: "ghost", value: "none", },),
+      },),
+    );
+
+    expect(post.status,).toBe(404,);
+
+    const row = await db
+      .selectFrom("character_world_traits",)
+      .select("id",)
+      .where("world_id", "=", missing,)
+      .executeTakeFirst();
+
+    expect(row,).toBeUndefined();
+
+    const get = await app.handle(
+      new Request(`http://localhost/api/actors/${OWNER}/traits/world/${missing}`,),
+    );
+
+    expect(get.status,).toBe(404,);
+
+    const del = await app.handle(
+      new Request(`http://localhost/api/actors/${OWNER}/traits/world/${missing}/ghost`, { method: "DELETE", },),
+    );
+
+    expect(del.status,).toBe(404,);
+  });
 });
 
 describe("Location traits", () => {
@@ -346,5 +381,40 @@ describe("Location traits", () => {
     expect(await res.text(),).toBe("",);
     const listed = await app.handle(new Request(`http://localhost/api/actors/${OWNER}/traits/location/${LOCATION}`,),);
     expect(await listed.json(),).toEqual([],);
+  });
+
+  test("location trait routes return 404 for a nonexistent location without writing", async () => {
+    const app = makeApp(db, OWNER_USER, "user",);
+    const missing = "00000000-0000-4000-8000-000000000299";
+
+    const post = await app.handle(
+      new Request(`http://localhost/api/actors/${OWNER}/traits/location/${missing}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ trait_category: "comfort", trait_name: "ghost", value: "none", },),
+      },),
+    );
+
+    expect(post.status,).toBe(404,);
+
+    const row = await db
+      .selectFrom("character_location_traits",)
+      .select("id",)
+      .where("location_id", "=", missing,)
+      .executeTakeFirst();
+
+    expect(row,).toBeUndefined();
+
+    const get = await app.handle(
+      new Request(`http://localhost/api/actors/${OWNER}/traits/location/${missing}`,),
+    );
+
+    expect(get.status,).toBe(404,);
+
+    const del = await app.handle(
+      new Request(`http://localhost/api/actors/${OWNER}/traits/location/${missing}/ghost`, { method: "DELETE", },),
+    );
+
+    expect(del.status,).toBe(404,);
   });
 });

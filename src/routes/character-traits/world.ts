@@ -33,6 +33,15 @@ const ActorIdWorldTraitParams = t.Object({
 export function worldTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
   const { database, } = opts;
   const traitsService = TraitsService(database,);
+  const worldExists = async (worldId: string,): Promise<boolean> => {
+    const world = await database
+      .selectFrom("worlds",)
+      .select("id",)
+      .where("id", "=", worldId,)
+      .executeTakeFirst();
+
+    return Boolean(world,);
+  };
 
   return new Elysia({ name: "character-traits-world", },)
     .get(`${prefix}/actors/:actorId/traits/world/:worldId`, async (ctx,) => {
@@ -40,6 +49,10 @@ export function worldTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
       if (userId instanceof Response) { return userId; }
 
       const { actorId, worldId, } = ctx.params as { actorId: string; worldId: string };
+      if (!(await worldExists(worldId,))) {
+        return jsonError({ message: "World not found", status: HttpStatus.NotFound, },);
+      }
+
       const traits = await traitsService.getWorldTraits(actorId, worldId,);
       return jsonResponse(traits,);
     }, {
@@ -56,6 +69,10 @@ export function worldTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
       if (userId instanceof Response) { return userId; }
 
       const { actorId, worldId, } = ctx.params as { actorId: string; worldId: string };
+      if (!(await worldExists(worldId,))) {
+        return jsonError({ message: "World not found", status: HttpStatus.NotFound, },);
+      }
+
       const { trait_category, trait_name, value, } = (ctx.body ?? {}) as Record<string, unknown>;
 
       if (!trait_name || !trait_category) {
@@ -86,6 +103,10 @@ export function worldTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
       if (userId instanceof Response) { return userId; }
 
       const { actorId, worldId, traitName, } = ctx.params as { actorId: string; worldId: string; traitName: string };
+      if (!(await worldExists(worldId,))) {
+        return jsonError({ message: "World not found", status: HttpStatus.NotFound, },);
+      }
+
       await traitsService.deleteWorldTrait(actorId, worldId, traitName,);
       return jsonNoContent();
     }, {

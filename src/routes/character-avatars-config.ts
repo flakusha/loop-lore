@@ -69,7 +69,7 @@ export function characterAvatarsConfigPlugin(
       const { selection_rule_override, } = ctx.body ?? {};
 
       const configId = await avatarService.upsertAvatarConfig(actorId, {
-        selectionRule: selection_rule_override as any,
+        selectionRule: selection_rule_override,
       },);
 
       return jsonCreated({ id: configId, },);

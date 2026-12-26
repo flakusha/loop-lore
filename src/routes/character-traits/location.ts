@@ -33,6 +33,15 @@ const ActorIdLocationTraitParams = t.Object({
 export function locationTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
   const { database, } = opts;
   const traitsService = TraitsService(database,);
+  const locationExists = async (locationId: string,): Promise<boolean> => {
+    const location = await database
+      .selectFrom("locations",)
+      .select("id",)
+      .where("id", "=", locationId,)
+      .executeTakeFirst();
+
+    return Boolean(location,);
+  };
 
   return new Elysia({ name: "character-traits-location", },)
     .get(`${prefix}/actors/:actorId/traits/location/:locationId`, async (ctx,) => {
@@ -40,6 +49,10 @@ export function locationTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
       if (userId instanceof Response) { return userId; }
 
       const { actorId, locationId, } = ctx.params as { actorId: string; locationId: string };
+      if (!(await locationExists(locationId,))) {
+        return jsonError({ message: "Location not found", status: HttpStatus.NotFound, },);
+      }
+
       const traits = await traitsService.getLocationTraits(actorId, locationId,);
       return jsonResponse(traits,);
     }, {
@@ -56,6 +69,10 @@ export function locationTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
       if (userId instanceof Response) { return userId; }
 
       const { actorId, locationId, } = ctx.params as { actorId: string; locationId: string };
+      if (!(await locationExists(locationId,))) {
+        return jsonError({ message: "Location not found", status: HttpStatus.NotFound, },);
+      }
+
       const body = (ctx.body ?? {}) as Record<string, unknown>;
 
       const { trait_category, trait_name, value, bonus, penalty, effects, } = body;
@@ -94,6 +111,10 @@ export function locationTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
         locationId: string;
         traitName: string;
       };
+
+      if (!(await locationExists(locationId,))) {
+        return jsonError({ message: "Location not found", status: HttpStatus.NotFound, },);
+      }
 
       await traitsService.deleteLocationTrait(actorId, locationId, traitName,);
       return jsonNoContent();

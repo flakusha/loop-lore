@@ -7,6 +7,7 @@
  */
 
 import { t, } from "elysia";
+import { AvatarSelectionRule, } from "../../db/enums";
 
 // Shared caps for user-supplied strings, kept consistent with sibling schemas:
 // enum-like tokens use 32 (image-edit backend, model-download role), short
@@ -175,15 +176,28 @@ export const AvatarSelectBody = t.Object({
   avatar_id: t.String({ format: "uuid", },),
 },);
 
+// Default-free literal union: t.UnionEnum bakes its first member as a default,
+// which would overwrite an omitted override. Mirrors AvatarSelectionRule.
+const AvatarSelectionRuleSchema = t.Union([
+  t.Literal(AvatarSelectionRule.EmotionFirst,),
+  t.Literal(AvatarSelectionRule.MoodFirst,),
+  t.Literal(AvatarSelectionRule.ActionFirst,),
+  t.Literal(AvatarSelectionRule.ContextFirst,),
+  t.Literal(AvatarSelectionRule.Weighted,),
+  t.Literal(AvatarSelectionRule.Random,),
+  t.Literal(AvatarSelectionRule.Fixed,),
+],);
+
+// fallback_avatar_id has no DB column and is silently ignored, so reject it at
+// the boundary. t.Never() (not additionalProperties: false) keeps unknown keys
+// visible to the validator instead of letting Elysia strip them.
 export const AvatarConfigBody = t.Object({
-  selection_rule_override: t.Optional(t.String({ maxLength: MAX_TOKEN, },),),
-  fallback_avatar_id: t.Optional(t.String({ format: "uuid", },),),
-},);
+  selection_rule_override: t.Optional(AvatarSelectionRuleSchema,),
+}, { additionalProperties: t.Never(), },);
 
 export const WorldAvatarConfigBody = t.Object({
-  selection_rule_override: t.Optional(t.String({ maxLength: MAX_TOKEN, },),),
-  fallback_avatar_id: t.Optional(t.String({ format: "uuid", },),),
-},);
+  selection_rule_override: t.Optional(AvatarSelectionRuleSchema,),
+}, { additionalProperties: t.Never(), },);
 
 export const AvatarResponse = t.Object({
   id: t.String({ format: "uuid", },),
@@ -192,6 +206,14 @@ export const AvatarResponse = t.Object({
   mood: t.Optional(t.String(),),
   image_url: t.Optional(t.String(),),
   created_at: t.String(),
+},);
+
+export const WorldAvatarConfigResponse = t.Object({
+  id: t.String({ format: "uuid", },),
+  worldId: t.String({ format: "uuid", },),
+  actorId: t.String({ format: "uuid", },),
+  selectionRuleOverride: t.Optional(AvatarSelectionRuleSchema,),
+  weightsOverride: t.Optional(t.Record(t.String(), t.Number(),),),
 },);
 
 export const ActorIdAssetIdParams = t.Object({

@@ -169,6 +169,49 @@ describe("character-world-setup routes", () => {
     expect(body.startingInventory,).toEqual([],);
   });
 
+  test("missing world returns 404 on every route without writing", async () => {
+    const app = makeApp(db, "owner", "user",);
+    const missing = "00000000-0000-4000-8000-000000000999";
+
+    const put = await app.handle(
+      new Request(`http://localhost/api/actors/${ACTOR}/world-setup/${missing}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ backstory: "should not write", },),
+      },),
+    );
+
+    expect(put.status,).toBe(404,);
+    const putBody = await put.json() as SetupBody;
+    expect(putBody.error,).toBe("errors.notFound",);
+
+    const row = await db
+      .selectFrom("character_world_setup",)
+      .select("id",)
+      .where("world_id", "=", missing,)
+      .executeTakeFirst();
+
+    expect(row,).toBeUndefined();
+
+    const resolve = await app.handle(
+      new Request(`http://localhost/api/actors/${ACTOR}/world-setup/${missing}/resolve`,),
+    );
+
+    expect(resolve.status,).toBe(404,);
+
+    const get = await app.handle(
+      new Request(`http://localhost/api/actors/${ACTOR}/world-setup/${missing}`,),
+    );
+
+    expect(get.status,).toBe(404,);
+
+    const del = await app.handle(
+      new Request(`http://localhost/api/actors/${ACTOR}/world-setup/${missing}`, { method: "DELETE", },),
+    );
+
+    expect(del.status,).toBe(404,);
+  });
+
   test("PUT returns 404 for another user's actor", async () => {
     const res = await makeApp(db, "other", "user",).handle(
       new Request(`http://localhost/api/actors/${ACTOR}/world-setup/${WORLD}`, {

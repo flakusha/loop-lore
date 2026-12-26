@@ -6,7 +6,7 @@
  */
 import { getRelationship, } from "./read";
 import type { LogRelationshipEventOpts, RelationshipsContext, UpdateRelationshipOpts, } from "./types";
-import { updateRelationship, } from "./write";
+import { RelationshipNotFoundError, updateRelationship, } from "./write";
 
 /** Args for {@link logEvent}. */
 export interface LogEventArgs {
@@ -19,7 +19,7 @@ export interface LogEventArgs {
  * @param root0
  * @param root0.thisL
  * @param root0.opts
- * @throws {Error}
+ * @throws {RelationshipNotFoundError}
  * @returns {Promise<void>}
  */
 export async function logEvent(
@@ -33,9 +33,7 @@ export async function logEvent(
   },);
 
   if (!relationship) {
-    throw new Error(
-      `Relationship not found between ${opts.actorId} and ${opts.targetActorId}`,
-    );
+    throw new RelationshipNotFoundError(opts.actorId, opts.targetActorId,);
   }
 
   // Apply deltas
