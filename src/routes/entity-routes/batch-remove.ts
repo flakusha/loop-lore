@@ -61,7 +61,7 @@ export function batchRemoveRoutes(config: EntityConfig, opts: ConfigHandlerOpts,
             .deleteFrom(config.tableName,)
             .where("id", "=", entityId,)
             .where(config.parentFk, "=", parentId,)
-            .execute();
+            .executeTakeFirst();
 
           if (result.numDeletedRows === 0n) {
             failed.push({ id: entityId, reason: "not found", },);

@@ -197,7 +197,7 @@ export function locationRoutes(opts: HandleOpts, prefix = "/api",) {
                 "world_id",
                 "=",
                 ctx.params.worldId as string,
-              ).execute();
+              ).executeTakeFirst();
 
               if (locResult.numDeletedRows === 0n) {
                 throw new Error("not found",);

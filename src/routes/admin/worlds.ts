@@ -139,7 +139,7 @@ export function worldsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             const failed = [];
             for (const id of ids) {
               try {
-                const result = await opts.database.deleteFrom("worlds",).where("id", "=", id,).execute();
+                const result = await opts.database.deleteFrom("worlds",).where("id", "=", id,).executeTakeFirst();
                 if (result.numDeletedRows === 0n) {
                   failed.push({ id: id, reason: "not found", },);
                 } else {
