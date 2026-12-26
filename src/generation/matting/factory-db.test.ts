@@ -26,6 +26,7 @@ beforeAll(async () => {
     compressThreshold: 1024,
     compressAlgorithm: "gzip",
   },);
+
   await setConfig(
     db,
     serverProviderDescriptorKey("honkbox",),
@@ -41,6 +42,7 @@ beforeAll(async () => {
       setDefault: false,
     },),
   );
+
   await setConfig(db, serverProviderSecretKey("honkbox",), "sk-seeded",);
 },);
 
@@ -52,6 +54,7 @@ test("resolveMattingProvider uses stored honkbox provider when db is provided", 
   const config = {
     generation: { matting: { backend: "honkbox", timeoutMs: 1000, }, providers: { sd: [], }, },
   } as unknown as Config;
+
   const provider = await resolveMattingProvider(config, undefined, db,);
   expect(provider,).not.toBeNull();
 });
