@@ -84,6 +84,10 @@ export function permanentTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
       const { actorId, traitName, } = ctx.params as { actorId: string; traitName: string };
       const { value, } = (ctx.body ?? {}) as Record<string, unknown>;
 
+      if (!(await traitsService.getPermanentTrait(actorId, traitName,))) {
+        return jsonError({ message: "Trait not found", status: HttpStatus.NotFound, },);
+      }
+
       await traitsService.updatePermanentTrait(actorId, { name: traitName, value: (value as string) ?? "", },);
       return jsonResponse({ ok: true, },);
     }, {
@@ -101,6 +105,10 @@ export function permanentTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
       if (userId instanceof Response) { return userId; }
 
       const { actorId, traitName, } = ctx.params as { actorId: string; traitName: string };
+      if (!(await traitsService.getPermanentTrait(actorId, traitName,))) {
+        return jsonError({ message: "Trait not found", status: HttpStatus.NotFound, },);
+      }
+
       await traitsService.deletePermanentTrait(actorId, traitName,);
       return jsonNoContent();
     }, {

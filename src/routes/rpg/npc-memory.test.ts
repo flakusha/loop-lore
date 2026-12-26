@@ -149,4 +149,56 @@ describe("npc memory routes", () => {
     const res = await post(authedApp(), `/api/rpg/npc-memory/worlds/${worldId}/decay`, {},);
     expect(res.status,).toBe(200,);
   });
+
+  test("decay sweep leaves other worlds untouched", async () => {
+    const otherOwnerId = uid();
+    await insertUsers(db, `other-${otherOwnerId}`, "Other Owner", {
+      id: otherOwnerId,
+      role: "user",
+      status: "active",
+      settings: "{}",
+    } as never,);
+
+    const otherOwnerWorldId = uid();
+    await insertWorlds(db, otherOwnerId, "Other Owner World", { id: otherOwnerWorldId, } as never,);
+
+    const otherApp = authedApp(otherOwnerId,);
+    for (
+      const memory of [
+        { content: "other world expired", importance: 90, expiresAt: "2020-01-01T00:00:00.000Z", },
+        { content: "other world fragile", importance: 2, decayRate: 5, },
+        { content: "other world stubborn", importance: 90, decayRate: 5, },
+      ]
+    ) {
+      const seeded = await post(
+        otherApp,
+        `/api/rpg/npc-memory/worlds/${otherOwnerWorldId}/npcs/npc-1/memories`,
+        memory,
+      );
+
+      expect(seeded.status,).toBe(200,);
+    }
+
+    const beforeOther = await db
+      .selectFrom("npc_memories",)
+      .selectAll()
+      .where("world_id", "=", otherOwnerWorldId,)
+      .execute();
+
+    const res = await post(authedApp(), `/api/rpg/npc-memory/worlds/${worldId}/decay`, {},);
+    expect(res.status,).toBe(200,);
+
+    const afterOther = await db
+      .selectFrom("npc_memories",)
+      .selectAll()
+      .where("world_id", "=", otherOwnerWorldId,)
+      .execute();
+
+    expect(afterOther,).toEqual(beforeOther,);
+  });
+
+  test("decay sweep denies non-owners", async () => {
+    const res = await post(authedApp("stranger",), `/api/rpg/npc-memory/worlds/${worldId}/decay`, {},);
+    expect(res.status,).toBe(403,);
+  });
 });

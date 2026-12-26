@@ -236,7 +236,7 @@ export function npcMemoryRoutes({ database, }: HandlerOpts, prefix = "/api",): E
       const denied = await requireWorldOwner(database, ctx.params.worldId, userId, requestAuth(ctx,).userRole,);
       if (denied) { return denied; }
       try {
-        return jsonResponse(await decayMemories(database, new Date(),),);
+        return jsonResponse(await decayMemories(database, new Date(), ctx.params.worldId,),);
       } catch (error) {
         return internalError(log(), "Failed to decay NPC memories", error,);
       }
