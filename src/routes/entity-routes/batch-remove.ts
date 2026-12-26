@@ -13,7 +13,7 @@ const MAX_BATCH = 200;
 
 export function batchRemoveRoutes(config: EntityConfig, opts: ConfigHandlerOpts, prefix = "/api",): Elysia {
   const { withIdPath, parentParam, } = entityPaths(config, prefix,);
-  const collectionPath = withIdPath.replace("/:id", "",);
+  const collectionPath = withIdPath.replace("/:entityId", "",);
   const batchPath = `${collectionPath}/batch/delete`;
 
   return new Elysia({ name: `${config.entityPath}-batch-remove`, },)
@@ -58,8 +58,9 @@ export function batchRemoveRoutes(config: EntityConfig, opts: ConfigHandlerOpts,
             .where(config.parentFk, "=", parentId,)
             .execute();
 
-          if (result.length === 0) { failed.push({ id: entityId, reason: "not found", },); }
-          else { succeeded.push(entityId,); }
+          if (Number(result[0]?.numDeletedRows ?? 0,) === 0) {
+            failed.push({ id: entityId, reason: "not found", },);
+          } else { succeeded.push(entityId,); }
         } catch (err) {
           failed.push({ id: entityId, reason: err instanceof Error ? err.message : "error", },);
         }
