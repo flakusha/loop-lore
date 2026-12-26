@@ -192,7 +192,13 @@ export class EnqueuePrompt {
     try {
       const result = await this.host.post(payload,);
       if (!result.ok) {
+        // A server refusal must not throw away the typed draft: reopen the
+        // form on the first field with every committed value intact, so the
+        // fix is a re-Enter walk, not a retyping of all eleven fields.
         this.error = result.error;
+        this.field = 0;
+        this.input.prompt = enqueuePromptLabel(ENQUEUE_FIELDS[0]!,);
+        this.input.setValue(this.draft.profile,);
         return;
       }
 

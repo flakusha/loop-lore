@@ -73,14 +73,32 @@ describe("EnqueuePrompt", () => {
     expect(prompt.render(40,).join("\n",),).toContain("effort must be one of",);
   });
 
-  test("renders a server refusal after the form closes", async () => {
-    const refusal = Promise.resolve({ ok: false, error: "queue full", } as const,);
-    const prompt = makePrompt(() => refusal);
+  test("reopens the form with the draft intact on a server refusal", async () => {
+    let fail = true;
+    const posted: QueueEnqueuePayload[] = [];
+    const prompt = makePrompt(async (payload,) => {
+      if (fail) { return { ok: false, error: "queue full", }; }
+      posted.push(payload,);
+      return { ok: true, };
+    },);
+
     prompt.start();
-    for (const value of ["1", "c1", "a1", "hello", "", "", "", "", "", "", "",]) { enter(prompt, value,); }
-    await refusal;
+    for (const value of ["1", "c1", "a1", "hello", "", "high", "5", "", "", "", "b1",]) {
+      enter(prompt, value,);
+    }
+
+    await new Promise((resolve,) => setTimeout(resolve, 0,));
+
+    // The refusal stays on screen but the form reopens on the first field
+    // with the committed values retained — no retyping to retry.
+    expect(prompt.isOpen(),).toBe(true,);
+    expect(prompt.render(40,).join("\n",),).toContain("Enqueue failed: queue full",);
+    expect(prompt.render(40,).join("\n",),).toContain("profile",);
+
+    fail = false;
+    enter(prompt, "",); // keep the retained profile; re-commit every field
+    for (let i = 0; i < 10; i++) { enter(prompt, "",); }
 
     expect(prompt.isOpen(),).toBe(false,);
-    expect(prompt.render(40,).join("\n",),).toContain("Enqueue failed: queue full",);
   });
 });

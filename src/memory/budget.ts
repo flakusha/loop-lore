@@ -93,19 +93,17 @@ export async function getMemoriesWithinBudget(
 ): Promise<{ content: string; memory_type: string; importance: number; confidence: number; pinned: boolean }[]> {
   const { maxTokens = PROMPT_DEFAULTS.memoryTokenBudget, minConfidence = 0.3, respectPins = true, } = config;
 
-  // Fetch all memories for the actor, ordered by importance
-  const allMemories = await db
+  // Confidence filter is pushed into SQL: the rows carry full `content`
+  // text, so fetching every memory of the actor only to drop most of them
+  // in JS is a pure transfer cost. Pinned memories bypass the filter — the
+  // same bypass the previous JS loop applied.
+  const filtered = await db
     .selectFrom("actor_memories",)
     .select(["content", "memory_type", "importance", "confidence", "pinned",],)
     .where("actor_id", "=", actorId,)
+    .where((eb,) => eb.or([eb("pinned", "=", "pinned",), eb("confidence", ">=", minConfidence,),],))
     .orderBy("importance", "desc",)
     .execute();
-
-  // Apply confidence filter (pinned memories bypass this)
-  const filtered: typeof allMemories = [];
-  for (const m of allMemories) {
-    if (m.pinned === "pinned" || m.confidence >= minConfidence) { filtered.push(m,); }
-  }
 
   // Apply budget (pinned memories are never dropped — see selectWithinBudget)
   return selectWithinBudget(
