@@ -14,9 +14,11 @@ export interface NotificationBellState {
   open: boolean;
   unreadCount: number;
   items: NotificationListItem[];
-  init: () => void;
+  /** Returns the unsubscribe function used as the Alpine destroy cleanup. */
+  init: () => () => void;
   refresh: () => Promise<void>;
-  connect: () => void;
+  /** Subscribes the instance to the shared SSE dispatcher; returns its unsubscribe. */
+  connect: () => () => void;
   toggle: () => void;
   iconFor: (type: string,) => string;
   markRead: (id: string,) => Promise<void>;

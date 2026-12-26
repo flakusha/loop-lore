@@ -4,6 +4,7 @@
 import "./i18n.test-helper";
 import { afterEach, beforeEach, describe, expect, test as bunTest, } from "bun:test";
 import { syncAppBadge, } from "./user-notifications";
+import { subscribeBellStream, } from "./user-notifications-stream";
 
 // Serial: tests swap globalThis apiFetch/EventSource per test — --concurrent interleaving breaks them.
 const test = bunTest.serial;
@@ -17,7 +18,10 @@ type Bell = {
   unreadCount: number;
   items: NotifItem[];
   refresh(): Promise<void>;
-  connect(): void;
+  /** Subscribes to the shared SSE dispatcher; returns the unsubscribe function. */
+  connect(): () => void;
+  /** Alpine init; returns the destroy cleanup. */
+  init(): () => void;
   toggle(): void;
   iconFor(type: string,): string;
   markRead(id: string,): Promise<void>;
@@ -97,6 +101,10 @@ class FakeEventSource {
     list.push(cb,);
     this.listeners.set(type, list,);
   }
+  removeEventListener(type: string, cb: (ev: { data: string },) => void,) {
+    const list = (this.listeners.get(type,) ?? []).filter((l,) => l !== cb);
+    this.listeners.set(type, list,);
+  }
   close() {
     this.closed = true;
   }
@@ -140,6 +148,112 @@ afterEach(() => {
 
 const bellFactory = () => (globalThis as unknown as { notificationsBell: () => Bell }).notificationsBell();
 const prefsFactory = () => (globalThis as unknown as { notificationPrefs: () => Prefs }).notificationPrefs();
+// Runs before the SSE-connect suite on purpose: these tests fully unsubscribe,
+// which closes and drops the module-level stream, and the suites below must
+// keep working with connect() re-opening it.
+describe("notificationsBell subscriber lifecycle", () => {
+  const snapshot = (items: NotifItem[],) => items.map((i,) => i.id);
+  const payload = JSON.stringify({
+    unreadCount: 1,
+    items: [
+      { id: "n", type: "system", title: "n", body: null, link: null, read: 0, },
+    ],
+  },);
+
+  test("N mount/teardown cycles leave one listener and zero live subscribers", () => {
+    for (let cycle = 0; cycle < 5; cycle += 1) {
+      const bell = bellFactory();
+      const unsubscribe = bell.connect();
+      const source = FakeEventSource.all[FakeEventSource.all.length - 1] as FakeEventSource;
+      // The shared dispatcher binds exactly one listener regardless of mounts.
+      expect(source.listeners.get("notifications",)!.length,).toBe(1,);
+
+      unsubscribe();
+      expect(bell.unreadCount,).toBe(0,);
+    }
+
+    // Last unsubscribe closed the stream; nothing keeps listening.
+    const last = FakeEventSource.all[FakeEventSource.all.length - 1] as FakeEventSource;
+    expect(last.closed,).toBe(true,);
+    expect(last.listeners.get("notifications",)!.length,).toBe(0,);
+  });
+
+  test("a disposed instance receives no further events", () => {
+    const bellA = bellFactory();
+    const bellB = bellFactory();
+    const unsubA = bellA.connect();
+    const unsubB = bellB.connect();
+    const source = FakeEventSource.all[FakeEventSource.all.length - 1] as FakeEventSource;
+
+    unsubA();
+    source.emit("notifications", payload,);
+
+    expect(snapshot(bellA.items,),).toEqual([],);
+    expect(snapshot(bellB.items,),).toEqual(["n",],);
+
+    unsubB();
+  });
+
+  test("two concurrently mounted instances each receive an event exactly once", () => {
+    const bellA = bellFactory();
+    const bellB = bellFactory();
+    const unsubA = bellA.connect();
+    const unsubB = bellB.connect();
+    const source = FakeEventSource.all[FakeEventSource.all.length - 1] as FakeEventSource;
+
+    source.emit("notifications", payload,);
+
+    expect(snapshot(bellA.items,),).toEqual(["n",],);
+    expect(snapshot(bellB.items,),).toEqual(["n",],);
+    expect(bellA.unreadCount,).toBe(1,);
+    expect(bellB.unreadCount,).toBe(1,);
+
+    unsubA();
+    unsubB();
+  });
+
+  test("a throwing subscriber does not block the others", () => {
+    const originalConsoleError = console.error;
+    console.error = () => {};
+    try {
+      // The bad subscriber is registered FIRST: a dispatcher that aborts on
+      // throw would swallow the event before the bell handler ever sees it.
+      const badUnsub = subscribeBellStream(() => {
+        throw new Error("boom",);
+      },);
+
+      const bell = bellFactory();
+      const unsub = bell.connect();
+      const source = FakeEventSource.all[FakeEventSource.all.length - 1] as FakeEventSource;
+
+      source.emit("notifications", payload,);
+
+      expect(snapshot(bell.items,),).toEqual(["n",],);
+
+      badUnsub();
+      unsub();
+    } finally {
+      console.error = originalConsoleError;
+    }
+  });
+
+  test("re-connect after the last subscriber left reopens the stream", () => {
+    const beforeCount = FakeEventSource.all.length;
+    const bell = bellFactory();
+    const unsubscribe = bell.connect();
+
+    // Previous tests drained the subscribers, so this is a brand-new stream.
+    expect(FakeEventSource.all.length,).toBe(beforeCount + 1,);
+    const source = FakeEventSource.all[FakeEventSource.all.length - 1] as FakeEventSource;
+    expect(source.closed,).toBe(false,);
+
+    source.emit("notifications", payload,);
+    expect(snapshot(bell.items,),).toEqual(["n",],);
+
+    unsubscribe();
+    expect(source.closed,).toBe(true,);
+  });
+});
 
 describe("notificationsBell refresh", () => {
   test("loads items and computes unreadCount", async () => {

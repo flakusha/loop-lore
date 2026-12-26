@@ -10,14 +10,13 @@
 // Reuses the existing global `showToast` (declared on Window) for push toasts.
 
 import { safeResponseJson, } from "../../utils";
-import { NotificationsEvent, NotificationsRefresh, } from "../../validation/schemas/responses";
+import { NotificationsRefresh, } from "../../validation/schemas/responses";
 import { t, } from "./i18n";
-import { jsonBody, jsonParseOr, } from "./json";
+import { jsonBody, } from "./json";
 import { NOTIFICATION_TYPE_ICONS, notificationTypeList, } from "./notification-types";
 import type { NotificationBellState, NotificationPrefsState, } from "./types";
+import { parseBellEvent, subscribeBellStream, } from "./user-notifications-stream";
 import { parseOr, } from "./validation";
-
-let bellStream: EventSource | null = null;
 
 /**
  * Mirror the bell's unread count into the installed-app Badging API.
@@ -53,7 +52,10 @@ globalThis.notificationsBell = function(): NotificationBellState {
      */
     init() {
       void this.refresh();
-      this.connect();
+      const unsubscribe = this.connect();
+      // Alpine calls the returned function when the component is destroyed
+      // (htmx swap), matching the world.ts cleanup convention.
+      return unsubscribe;
     },
 
     /**
@@ -79,40 +81,27 @@ globalThis.notificationsBell = function(): NotificationBellState {
      */
     connect() {
       // One EventSource per page (an SSE connection is per-tab, not per
-      // component instance), but every instance binds its own listener so a
-      // late-mounted bell still receives events instead of silently never
-      // connecting.
-      if (!bellStream) {
-        bellStream = new EventSource("/api/v1/notifications/stream",);
-      }
-
-      bellStream.addEventListener("notifications", (ev: MessageEvent,) => {
-        let valid = true;
-        const data = parseOr(
-          NotificationsEvent,
-          jsonParseOr(ev.data, null,),
-          {
-            unreadCount: 0,
-            items: [],
-          },
-          () => {
-            valid = false;
-          },
-        );
-
+      // component instance). This instance subscribes to the shared stream
+      // module's dispatcher; the returned unsubscribe removes it again
+      // (used by the init() cleanup on Alpine destroy / htmx swap).
+      // init() is the only caller, called once per mount, so an instance
+      // cannot double-subscribe unless it re-connects deliberately (which
+      // callers must pair with the returned unsubscribe).
+      return subscribeBellStream((evData: string,) => {
+        const { valid, unreadCount, items, } = parseBellEvent(evData,);
         if (!valid) { return; }
 
         const known = new Set(Array.from(this.items, (i,) => i.id,),);
-        for (const n of data.items) {
+        for (const n of items) {
           if (!known.has(n.id,)) { globalThis.showToast("info", n.title,); }
         }
 
-        this.items = data.items;
+        this.items = items;
         let unread = 0;
-        if (data.unreadCount == null) {
-          for (const i of data.items) { if (!i.read) { unread += 1; } }
+        if (unreadCount == null) {
+          for (const i of items) { if (!i.read) { unread += 1; } }
         } else {
-          unread = data.unreadCount;
+          unread = unreadCount;
         }
 
         this.unreadCount = unread;
