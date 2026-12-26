@@ -116,8 +116,8 @@ describe("POST /api/worlds/:worldId/locations/batch/delete", () => {
     expect(body.ok,).toBe(false,);
     expect(body.succeeded,).toEqual([lonely,],);
     expect(body.failed,).toHaveLength(1,);
-    expect(body.failed[0].id,).toBe(parent,);
-    expect(typeof body.failed[0].reason,).toBe("string",);
+    expect(body.failed[0]?.id,).toBe(parent,);
+    expect(typeof body.failed[0]?.reason,).toBe("string",);
 
     const parentRow = await db.selectFrom("locations",).select("id",).where("id", "=", parent,)
       .executeTakeFirst();
@@ -214,7 +214,7 @@ describe("POST /api/worlds/:worldId/locations/batch/reparent", () => {
     expect(body.ok,).toBe(false,);
     expect(body.succeeded,).toEqual([moving,],);
     expect(body.failed,).toHaveLength(1,);
-    expect(body.failed[0].id,).toBe(missingId,);
-    expect(typeof body.failed[0].reason,).toBe("string",);
+    expect(body.failed[0]?.id,).toBe(missingId,);
+    expect(typeof body.failed[0]?.reason,).toBe("string",);
   });
 });

@@ -87,8 +87,8 @@ describe("POST /api/admin/worlds/batch/delete", () => {
     expect(body.ok,).toBe(false,);
     expect(body.succeeded,).toEqual([cleanId,],);
     expect(body.failed,).toHaveLength(1,);
-    expect(body.failed[0].id,).toBe(blockedId,);
-    expect(typeof body.failed[0].reason,).toBe("string",);
+    expect(body.failed[0]?.id,).toBe(blockedId,);
+    expect(typeof body.failed[0]?.reason,).toBe("string",);
 
     const cleanRow = await db.selectFrom("worlds",).select("id",).where("id", "=", cleanId,)
       .executeTakeFirst();

@@ -4,7 +4,7 @@
 import { Elysia, t, } from "elysia";
 import { notFound, } from "../../validation/middleware";
 import { ErrorResponse, } from "../../validation/schemas";
-import { jsonError, } from "../http-utils";
+import { jsonError, jsonResponse, } from "../http-utils";
 import type { ConfigHandlerOpts, } from "../http-utils/handler-context";
 import { checkOwnership, entityDb, entityPaths, readEntityAuth, readEntityParams, } from "./context";
 import type { EntityConfig, } from "./types";
@@ -71,7 +71,7 @@ export function batchRemoveRoutes(config: EntityConfig, opts: ConfigHandlerOpts,
         }
       }
 
-      return { ok: failed.length === 0, succeeded, failed, };
+      return jsonResponse({ ok: failed.length === 0, succeeded, failed, },);
     }, {
       body: t.Object({ ids: t.Array(t.String(), { minItems: 1, maxItems: MAX_BATCH, },), },),
       response: {
