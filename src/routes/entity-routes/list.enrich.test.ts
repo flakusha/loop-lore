@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
-import type { DB, } from "../../db/schema"
+import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActorItems, insertActors, insertUsers, } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
@@ -50,7 +50,7 @@ describe("entity list enrichListRows opt-in", () => {
   };
 
   function app(config: EntityConfig,): Elysia {
-    return new Elysia({ name: `enrich-list-${Math.random().toString(36).slice(2,)}`, },)
+    return new Elysia({ name: `enrich-list-${Math.random().toString(36,).slice(2,)}`, },)
       .derive(() => ({ userId: ownerId, userRole: null, }))
       .use(listRoutes(config, { database: db, config: {} as Config, },),) as unknown as Elysia;
   }
@@ -69,7 +69,7 @@ describe("entity list enrichListRows opt-in", () => {
     const rows = await listRows(baseConfig as EntityConfig,);
     expect(rows,).toHaveLength(1,);
     expect(rows[0]!.id,).toBe(rowId,);
-    expect("imageUrl" in rows[0]!,).toBe(false);
+    expect("imageUrl" in rows[0]!,).toBe(false,);
   });
 
   test("an entity WITH enrichListRows has its rows enriched in place", async () => {
@@ -81,6 +81,6 @@ describe("entity list enrichListRows opt-in", () => {
 
     const rows = await listRows({ ...baseConfig, enrichListRows: enrich, } as EntityConfig,);
     expect(enriched,).toBe(1,);
-    expect(rows[0]!.enriched,).toBe(true);
+    expect(rows[0]!.enriched,).toBe(true,);
   });
 });

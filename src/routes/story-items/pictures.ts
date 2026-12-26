@@ -10,11 +10,11 @@ import type { DB, } from "../../db/schema";
 import { buildAssetPipeline, } from "../../generation/asset-pipeline";
 import { generateImagesWithFailover, type ImageGenOutcome, } from "../../generation/image-engine";
 import {
-  probeImageProviders,
-  runHonkboxImage,
   type HonkboxImageRun,
   type HonkboxImageRunOptions,
   type ImageProviderProbe,
+  probeImageProviders,
+  runHonkboxImage,
 } from "../../generation/image-gen-route";
 import { userApiKeyResolver, } from "../../generation/providers/user-api-key";
 import { ErrorResponse, Id, } from "../../validation/schemas";
@@ -45,7 +45,6 @@ export interface ItemPictureOpts {
   /** Honkbox dispatch seam (tests); defaults to the shared runner. */
   dispatchHonkbox?: (opts: HonkboxImageRunOptions,) => Promise<HonkboxImageRun>;
 }
-
 
 /**
  * Owner-triggered item picture (Lane V, wave 1226c).
@@ -134,7 +133,7 @@ export async function handleItemPicture(
     entityType: AssetLinkEntity.Item,
     entityId: itemId,
     label: "picture",
-  }];
+  },];
 
   let outcome: ImageGenOutcome;
   if (opts.generate) {

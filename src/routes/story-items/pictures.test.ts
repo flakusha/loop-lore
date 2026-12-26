@@ -14,9 +14,9 @@ import { rmSync, } from "node:fs";
 import { join, } from "node:path";
 import { AssetLinkEntity, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
-import type { HonkboxImageRun, HonkboxImageRunOptions, } from "../../generation/image-gen-route";
 import type { HonkboxImageTarget, } from "../../generation/honkbox-image-dispatch";
 import type { ImageGenOutcome, } from "../../generation/image-engine";
+import type { HonkboxImageRun, HonkboxImageRunOptions, } from "../../generation/image-gen-route";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import {
@@ -172,8 +172,9 @@ describe("handleItemPicture", () => {
       dispatchOpts = opts;
       return Promise.resolve({
         ok: true,
-        artifacts: [{ asset: { id: assetId, filename: "h.png", mime_type: "image/png", }, },] as HonkboxImageRun extends { ok: true; artifacts: infer A } ? A : never,
-      });
+        artifacts: [{ asset: { id: assetId, filename: "h.png", mime_type: "image/png", }, },] as HonkboxImageRun extends
+          { ok: true; artifacts: infer A } ? A : never,
+      },);
     };
 
     const res = await handleItemPicture(db, worldId, itemId, owner, "user", {
@@ -196,7 +197,7 @@ describe("handleItemPicture", () => {
       entityType: AssetLinkEntity.Item,
       entityId: itemId,
       label: "picture",
-    }],);
+    },],);
   });
 
   test("honkbox dispatch failure is surfaced with its status and leaves no link", async () => {
@@ -204,8 +205,7 @@ describe("handleItemPicture", () => {
     const res = await handleItemPicture(db, worldId, itemId, owner, "user", {
       uploadDir,
       probe: { sd: [], honkbox: {} as HonkboxImageTarget, },
-      dispatchHonkbox: () =>
-        Promise.resolve({ ok: false, status: 502, detail: "honkbox ingest failed", }),
+      dispatchHonkbox: () => Promise.resolve({ ok: false, status: 502, detail: "honkbox ingest failed", },),
     },);
 
     expect(res.status,).toBe(502,);

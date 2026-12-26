@@ -224,7 +224,7 @@ type HonkboxIngestArtifacts = Extract<IngestHonkboxJobResultOutcome, { ok: true 
 /** Outcome of one honkbox image dispatch — cancelled/failed never create assets. */
 export type HonkboxImageRun =
   | { readonly ok: true; readonly artifacts: HonkboxIngestArtifacts }
-  | { readonly ok: false; readonly status: 409 | 502; readonly detail: string; };
+  | { readonly ok: false; readonly status: 409 | 502; readonly detail: string };
 
 /** Options for one honkbox image dispatch (all generation knobs optional). */
 export interface HonkboxImageRunOptions {
@@ -574,7 +574,7 @@ export async function handleImageGeneration(
   // replacing same-name entries — one indexed query per family. A honkbox-only
   // deployment has no local sd provider; the probed endpoint is the fallback
   // dispatch target, never a second job alongside a local one.
-  const { sd: configuredSd, honkbox, } = await probeImageProviders(db, config);
+  const { sd: configuredSd, honkbox, } = await probeImageProviders(db, config,);
 
   // Init image (img2img): reference an asset by id only. Ownership is proven
   // before any bytes are read, so a caller cannot name an arbitrary path or
