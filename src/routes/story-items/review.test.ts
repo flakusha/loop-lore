@@ -135,6 +135,7 @@ describe("item definition review surface (074)", () => {
 
     const row = await db.selectFrom("items",).select("approved_at",).where("id", "=", freshPendingId,)
       .executeTakeFirst();
+
     expect(row?.approved_at,).not.toBeNull();
 
     const approveRes = await handleApproveDefinition(db, worldId, freshPendingId, ownerId, "user",);

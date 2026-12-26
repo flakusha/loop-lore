@@ -72,6 +72,7 @@ describe("crafting attempt lifecycle", () => {
       "consumable",
       { id: materialItemId, approved_at: new Date().toISOString(), } as never,
     );
+
     await insertItems(
       db,
       worldId,

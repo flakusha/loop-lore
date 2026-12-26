@@ -81,11 +81,13 @@ describe("Crafting routes", () => {
       value: 5 as never,
       approved_at: new Date().toISOString() as never,
     },);
+
     await insertItems(db, W, "Iron Sword", "weapon", {
       id: SWORD as never,
       value: 50 as never,
       approved_at: new Date().toISOString() as never,
     },);
+
     await insertActorItems(db, A, "Iron Ore", "material", { quantity: 10 as never, value: 5 as never, },);
     await insertCraftingRecipes(db, W, "Sword", "smithing", SWORD, NOW, NOW, {
       id: RCP as never,
