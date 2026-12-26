@@ -87,6 +87,8 @@ export interface ChatCoreChatThreadState {
   _groupPaused: boolean;
   _renameChatId: string;
   _renameChatName: string;
+  _chatSelectionAnchorId: string | null;
+  _chatBulkBusy: boolean;
   _personas: { id: string; name?: string }[];
   _selectedPersonaId: string | null;
   _impersonatingActorId: string | null;
