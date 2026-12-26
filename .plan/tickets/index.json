@@ -11479,7 +11479,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-tui-chat-picker-user-keys-overlays-missing-sequence-guard.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "cc3f8a6"
   },
   "BUG-TUI-EGUI-FIXES-HOLD-LANDING-PAGE-1-ONLY-CLIENT-GALLERY-HAS-M": {
@@ -14467,7 +14467,7 @@
     "label": "epic",
     "priority": "Medium — messenger/AI parity gap",
     "source": ".plan/epics/epic-chat-rich-engagement.md",
-    "status": "Proposed",
+    "status": "done",
     "tags": [
       "chat",
       "polls",
