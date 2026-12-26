@@ -20,14 +20,12 @@ import {
   honkboxEditCapabilityGate,
   isHonkboxEditCompatible,
 } from "./provider-selection";
-import * as realProviderSelection from "./provider-selection";
 import { handleRun, } from "./routes";
 import { templateRegistry, } from "./template-registry";
 import type { ImageEditProvider, ImageEditResult, WorkflowTemplate, } from "./types";
 
-// Value-snapshot both namespaces before mock.module rewrites their bindings.
+// Value-snapshot the namespace before mock.module rewrites its bindings.
 const REAL_CONFIG_LOAD: Record<string, unknown> = { ...realConfigLoad, };
-const REAL_PROVIDER_SELECTION: Record<string, unknown> = { ...realProviderSelection, };
 
 const capableCapabilities = {
   apiVersion: "v1",
@@ -107,6 +105,18 @@ const stubProvider: ImageEditProvider = {
   },
 };
 
+/**
+ * Hermetic honkbox resolvers handed to `handleRun` via the `honkboxDeps` seam:
+ * the probe outcome comes from the mutable `probe` variable and the provider is
+ * always the stub, so no test here touches a live honkbox endpoint and none
+ * depends on cross-file `mock.module` state (bun has no mock unregister and
+ * module mocks leak across files in one process).
+ */
+const honkboxDeps = {
+  probeForImgEdit: async () => probe,
+  createEditProvider: () => stubProvider,
+};
+
 function run() {
   return handleRun(
     new Request("http://localhost/api/v1/image-edit/run", {
@@ -118,7 +128,7 @@ function run() {
         params: {},
       },),
     },),
-    { database: db, userId: "honkbox-gate-owner", userRole: "user", },
+    { database: db, userId: "honkbox-gate-owner", userRole: "user", honkboxDeps, },
   );
 }
 
@@ -128,18 +138,11 @@ beforeAll(async () => {
     loadConfig: () => ({ generation: { providers: { sd: [], }, }, }),
   }),);
 
-  mock.module("./provider-selection", () => ({
-    ...REAL_PROVIDER_SELECTION,
-    honkboxProbeForImgEdit: async () => probe,
-    createHonkboxEditProvider: () => stubProvider,
-  }),);
-
   ({ db, } = await createTestDb());
   templateRegistry.register(template,);
 },);
 
 afterAll(async () => {
-  mock.module("./provider-selection", () => ({ ...REAL_PROVIDER_SELECTION, }),);
   mock.module("../../../../src/config/load", () => ({ ...REAL_CONFIG_LOAD, }),);
   templateRegistry.unregister(template.id,);
   await db.destroy();

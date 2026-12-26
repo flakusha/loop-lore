@@ -37,6 +37,13 @@ export function validateConfig(config: Config,): void {
 export interface LoadConfigOptions {
   /** Skip first-boot secret promotion and promotion-file upgrades. Default false. */
   skipFirstBootPromotion?: boolean;
+  /**
+   * Skip per-instance env seeding + loading (steps 4.5 / 5.5). Default: skipped
+   * automatically under a test runner (NODE_ENV=test, which bun sets) — seeding
+   * exports generated AUTH_* secrets into `process.env`, state that leaks
+   * across test files in one process and flaky-fies env assertions.
+   */
+  skipInstanceEnv?: boolean;
 }
 
 /**
@@ -63,6 +70,40 @@ function effectiveServerBind(server: Config["server"], env: NodeJS.ProcessEnv = 
 }
 
 /**
+ * Step 4.5: auto-seed the per-instance env file before env-var overrides. A
+ * no-op under a test runner ({@link LoadConfigOptions.skipInstanceEnv}): the
+ * seeding exports generated AUTH_* secrets into `process.env`, state that
+ * leaks across test files in one bun process.
+ * @param config - config loaded so far (pre-override auth/encryption values)
+ * @param options - read-only callers can suppress promotion writes
+ * @param skipInstanceEnv - resolved skip flag (options or test-runner default)
+ * @returns void
+ */
+function seedInstanceEnv(config: Config, options: LoadConfigOptions, skipInstanceEnv: boolean,): void {
+  if (options.skipFirstBootPromotion || skipInstanceEnv) { return; }
+
+  // Effective bind (PORT/HOST included) so the seeded/backed-up instance dir
+  // is the one loadInstanceEnvFile and the runtime resolve below.
+  const effectiveBind = effectiveServerBind(config.server,);
+  backupStateBeforeSlugChange(process.env, effectiveBind,);
+  seedInstanceEnvFile(process.env, effectiveBind, {
+    auth: {
+      required: config.auth?.required,
+      jwtSecret: config.auth?.jwtSecret,
+      csrfSecret: config.auth?.csrfSecret,
+      adminUsername: config.auth?.adminUsername,
+      adminPassword: config.auth?.adminPassword,
+    },
+    encryption: {
+      required: config.encryption?.required,
+      serverEncryptionKey: config.encryption?.serverEncryptionKey,
+    },
+  }, {
+    skipFirstBootPromotion: false,
+  },);
+}
+
+/**
  * @param cwd - project root to search for config files
  * @param options - read-only callers can suppress promotion writes
  * @returns void
@@ -70,6 +111,7 @@ function effectiveServerBind(server: Config["server"], env: NodeJS.ProcessEnv = 
  */
 export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Config {
   const directory = cwd ?? process.cwd();
+  const skipInstanceEnv = options.skipInstanceEnv ?? process.env.NODE_ENV === "test";
   const mainRoot = findMainRepoRoot(directory,);
   const explicit = explicitConfigFile(directory,);
   let config: Config = structuredClone(createConfigSchema().defaults,);
@@ -172,27 +214,7 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
   }
 
   // 4.5. Auto-seed per-instance env file before overrides
-  if (!options?.skipFirstBootPromotion) {
-    // Effective bind (PORT/HOST included) so the seeded/backed-up instance dir
-    // is the one loadInstanceEnvFile and the runtime resolve below.
-    const effectiveBind = effectiveServerBind(config.server,);
-    backupStateBeforeSlugChange(process.env, effectiveBind,);
-    seedInstanceEnvFile(process.env, effectiveBind, {
-      auth: {
-        required: config.auth?.required,
-        jwtSecret: config.auth?.jwtSecret,
-        csrfSecret: config.auth?.csrfSecret,
-        adminUsername: config.auth?.adminUsername,
-        adminPassword: config.auth?.adminPassword,
-      },
-      encryption: {
-        required: config.encryption?.required,
-        serverEncryptionKey: config.encryption?.serverEncryptionKey,
-      },
-    }, {
-      skipFirstBootPromotion: false,
-    },);
-  }
+  seedInstanceEnv(config, options, skipInstanceEnv,);
 
   // 5. Apply env var overrides — highest priority
   config = applyEnvironmentOverrides(config, ENV_MAP,);
@@ -202,7 +224,9 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
   //      for keys not already set. Runs after config is final so the
   //      instance slug matches the runtime dir; feeds call-time env readers
   //      that bypass config (HONKBOX_API_KEY, HONKBOX_BASE_URL).
-  loadInstanceEnvFile(process.env, { host: config.server.host, port: config.server.port, },);
+  if (!skipInstanceEnv) {
+    loadInstanceEnvFile(process.env, { host: config.server.host, port: config.server.port, },);
+  }
 
   // 6. Load template configs from configs/templates/ directory
   config.templates = loadTemplateConfig(directory,);

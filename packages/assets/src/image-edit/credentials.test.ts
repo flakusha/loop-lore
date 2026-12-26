@@ -12,8 +12,8 @@
 import type { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
-import { loadConfig, } from "../../../../src/config/load";
 import type { Config, ImageProviderConfig, } from "../../../../src/config/schema";
+import { createConfigSchema, } from "../../../../src/config/schema-class";
 import { encryptValue, } from "../../../../src/crypto";
 import type { DB, } from "../../../../src/db/schema";
 import { saveSdCppSetup, } from "../../../../src/generation/image-engine/sdcpp-setup";
@@ -40,8 +40,11 @@ function sdInstance(name: string, allowUserApiKey?: boolean,): ImageProviderConf
 
 /** Config whose edit-purpose head is the named provider. */
 function config(providerName: string, allowUserApiKey?: boolean,): Config {
+  // Schema defaults, not loadConfig(): the real loader auto-seeds the
+  // instance env file and exports AUTH_* vars into process.env, which leaks
+  // into later test files in the same bun process.
   const cfg: Config = {
-    ...loadConfig(),
+    ...(createConfigSchema().defaults as Config),
     generation: {
       providers: {
         openaiCompatible: [],

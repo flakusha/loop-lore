@@ -87,16 +87,19 @@ const sdServerProvider = new SDServerEditProvider();
  */
 async function honkboxProvider(
   database?: Kysely<DB>,
+  deps?: HandleRunAuth["honkboxDeps"],
 ): Promise<ImageEditProvider> {
+  const probeForImgEdit = deps?.probeForImgEdit ?? honkboxProbeForImgEdit;
+  const createEditProvider = deps?.createEditProvider ?? createHonkboxEditProvider;
   try {
     const opts = database ? { config: loadConfig(), database, } : undefined;
     const endpoint = await honkboxEndpointForImgEdit(opts,);
-    return createHonkboxEditProvider(
-      await honkboxProbeForImgEdit(opts,),
+    return createEditProvider(
+      await probeForImgEdit(opts,),
       endpoint,
     );
   } catch {
-    return createHonkboxEditProvider(undefined,);
+    return createEditProvider(undefined,);
   }
 }
 
@@ -108,6 +111,7 @@ async function honkboxProvider(
 async function getProvider(
   backend: ImageEditBackend,
   database?: Kysely<DB>,
+  deps?: HandleRunAuth["honkboxDeps"],
 ): Promise<ImageEditProvider> {
   switch (backend) {
     case "comfyui": {
@@ -119,7 +123,7 @@ async function getProvider(
     }
 
     case "honkbox": {
-      return honkboxProvider(database,);
+      return honkboxProvider(database, deps,);
     }
 
     default: {
@@ -204,7 +208,7 @@ export async function handleRun(
   await ensureWorkflowRegistry(db,).catch(() => 0);
   // Operator-named configs/workflows edit templates register on first use,
   // mirroring the DB-backed library hydration above.
-  await ensureWorkflowFileTemplates();
+  await (opts?.loadFileTemplates ?? ensureWorkflowFileTemplates)();
   const template = templateRegistry.get(body.template_id,);
   if (!template) {
     return jsonError({ message: `Unknown template: ${body.template_id}`, status: HttpStatus.NotFound, },);
@@ -214,8 +218,9 @@ export async function handleRun(
   // is built or executed. Template compatibility is not a factor: the caller
   // named the backend. Non-honkbox backends never probe and stay unchanged.
   if (body.backend === "honkbox") {
+    const probeForImgEdit = opts?.honkboxDeps?.probeForImgEdit ?? honkboxProbeForImgEdit;
     const gate = honkboxEditCapabilityGate(
-      await honkboxProbeForImgEdit({ config: loadConfig(), database: db, },),
+      await probeForImgEdit({ config: loadConfig(), database: db, },),
     );
 
     if (gate === "unavailable") {
@@ -242,7 +247,7 @@ export async function handleRun(
     },);
   }
 
-  const provider = await getProvider(body.backend, db,);
+  const provider = await getProvider(body.backend, db, opts?.honkboxDeps,);
 
   // One request-time gate before any backend executes: a malformed graph or
   // LoRA config is rejected for every provider (no failover probe billed).
@@ -340,9 +345,11 @@ export async function handleTemplates(
   deps: {
     discovery?: () => Promise<NodeDiscovery>;
     registry?: TemplateRegistry;
+    /** Injectable config-file hydration (tests): the shared memoized loader by default. */
+    loadFileTemplates?: () => Promise<void>;
   } = {},
 ): Promise<Response> {
-  await ensureWorkflowFileTemplates();
+  await (deps.loadFileTemplates ?? ensureWorkflowFileTemplates)();
   const url = new URL(request.url,);
 
   return jsonResponse(

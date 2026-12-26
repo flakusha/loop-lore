@@ -10,8 +10,8 @@
 import type { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
-import { loadConfig, } from "../../../../src/config/load";
 import type { Config, ImageProviderConfig, } from "../../../../src/config/schema";
+import { createConfigSchema, } from "../../../../src/config/schema-class";
 import type { DB, } from "../../../../src/db/schema";
 import { ByoKeyDecryptError, } from "../../../../src/generation/providers/user-api-key";
 import { createTestDb, destroyTestDb, } from "../../../../src/test-utils/create-test-db";
@@ -41,8 +41,11 @@ function sdInstance(name: string,): ImageProviderConfig {
 }
 
 function config(): Config {
+  // Schema defaults, not loadConfig(): the real loader auto-seeds the
+  // instance env file and exports AUTH_* vars into process.env, which leaks
+  // into later test files in the same bun process.
   const cfg: Config = {
-    ...loadConfig(),
+    ...(createConfigSchema().defaults as Config),
     generation: {
       providers: {
         openaiCompatible: [],

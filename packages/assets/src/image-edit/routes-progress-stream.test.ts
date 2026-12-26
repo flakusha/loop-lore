@@ -65,7 +65,13 @@ function run(headers?: Record<string, string>,): Promise<Response> {
       headers: { "content-type": "application/json", ...headers, },
       body: JSON.stringify({ template_id: template.id, backend: "comfyui", params: {}, },),
     },),
-    { database: db, userId: "progress-owner", userRole: "user", },
+    {
+      database: db,
+      userId: "progress-owner",
+      userRole: "user", // Config-file hydration reads the real loader (which seeds instance env
+      // into process.env); this test exercises the progress path only.
+      loadFileTemplates: async () => {},
+    },
   );
 }
 

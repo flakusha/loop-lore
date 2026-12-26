@@ -61,6 +61,9 @@ async function list(
   const res = await handleTemplates(new Request(COMFY_TEMPLATES,), {
     registry,
     discovery: async () => discovery(nodes, reachable,),
+    // Config-file hydration reads the real loader (which seeds instance env
+    // into process.env); this test exercises the registry it passes in.
+    loadFileTemplates: async () => {},
   },);
 
   expect(res.status,).toBe(200,);
@@ -112,6 +115,7 @@ describe("GET /templates node availability", () => {
         probed = true;
         return discovery([],);
       },
+      loadFileTemplates: async () => {},
     },);
 
     const body = (await res.json()) as ListBody;

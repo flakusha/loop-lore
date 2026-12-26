@@ -121,6 +121,16 @@ class StubbedProvider extends ComfyUIEditProvider {
   protected override getClient(_config?: Config,): ComfyUIClient {
     return stubClient();
   }
+
+  // Static config: the real loader seeds the instance env file and exports
+  // AUTH_* vars into process.env, which leaks into later test files in the
+  // same bun process. The uploadDir comes from the constructor here anyway.
+  protected override loadConfig(): Config {
+    return {
+      assets: { uploadDir: "", },
+      generation: { providers: { sd: [], }, },
+    } as unknown as Config;
+  }
 }
 
 let db: Kysely<DB>;

@@ -89,12 +89,22 @@ export class ComfyUIEditProvider implements ImageEditProvider {
    * parallel.
    * @param config
    */
+  /**
+   * Config seam: tests stub this instead of the real loader. The real
+   * `loadConfig()` auto-seeds the instance env file and exports AUTH_* vars
+   * into `process.env`, state that leaks into later test files in the same
+   * bun process.
+   */
+  protected loadConfig(): Config {
+    return loadConfig();
+  }
+
   protected getClient(
     config?: Config,
     apiKey?: string,
     progress?: { clientId: string; onProgress: (event: ComfyUIProgressEvent,) => void },
   ): ComfyUIClient {
-    const sdConfig = pickSdProvider((config ?? loadConfig()).generation.providers.sd, "edit",);
+    const sdConfig = pickSdProvider((config ?? this.loadConfig()).generation.providers.sd, "edit",);
 
     return new ComfyUIClient({
       baseUrl: sdConfig?.baseUrl ?? "http://127.0.0.1:8188",
@@ -188,7 +198,7 @@ export class ComfyUIEditProvider implements ImageEditProvider {
   ): Promise<ImageEditResult[]> {
     const onProgress = opts.onProgress;
     // One `loadConfig()` for both the client and the upload dir below.
-    const config = loadConfig();
+    const config = this.loadConfig();
     const client = this.getClient(config, opts.apiKey, {
       clientId: randomUUID(),
       onProgress: (event: ComfyUIProgressEvent,) => {

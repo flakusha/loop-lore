@@ -6,12 +6,25 @@ import { checkChatAccess, } from "../../../../src/chat/service";
 import { getDatabase, } from "../../../../src/db";
 import type { DB, } from "../../../../src/db/schema";
 import { forbiddenResponse, } from "../../../../src/routes/http-utils";
+import type { createHonkboxEditProvider, honkboxProbeForImgEdit, } from "./provider-selection";
 import type { ImageEditRequest, } from "./types";
 
 export interface HandleRunAuth {
   database?: Kysely<DB>;
   userId?: string;
   userRole?: string | null;
+  /**
+   * Injectable honkbox resolvers (tests): the shared provider-selection
+   * implementations by default. The seam exists so route tests never touch a
+   * live honkbox endpoint and never depend on cross-file `mock.module` state,
+   * which leaks across files in one bun process.
+   */
+  honkboxDeps?: {
+    probeForImgEdit?: typeof honkboxProbeForImgEdit;
+    createEditProvider?: typeof createHonkboxEditProvider;
+  };
+  /** Injectable config-file hydration (tests): the shared memoized loader by default. */
+  loadFileTemplates?: () => Promise<void>;
 }
 
 /**

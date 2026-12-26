@@ -157,7 +157,7 @@ beforeAll(async () => {
   // really asserting "nothing else on this host holds 8188" — untrue the
   // moment a second worktree runs its own suite.
   const deadPort = await reserveDeadPort();
-  mock.module("../config/load", () => ({
+  mock.module("../../../../src/config/load", () => ({
     ...REAL_CONFIG_LOAD,
     loadConfig: () => ({
       generation: {
@@ -221,7 +221,7 @@ beforeAll(async () => {
 },);
 
 afterAll(async () => {
-  mock.module("../config/load", () => ({ ...REAL_CONFIG_LOAD, }),);
+  mock.module("../../../../src/config/load", () => ({ ...REAL_CONFIG_LOAD, }),);
   setTestDatabase(null,);
   await db.destroy();
 },);

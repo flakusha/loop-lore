@@ -898,7 +898,9 @@ type = "postgres"
     },);
     setupConfigFiles({},);
     try {
-      const config = loadConfig(tmpDir,);
+      // These integration tests exercise the seeding side effect itself, so
+      // they opt back into it despite the test-runner default skip.
+      const config = loadConfig(tmpDir, { skipInstanceEnv: false, },);
       expect(config.server.port,).toBe(8080,);
       expect(existsSync(join(tmpDir, "state", "port-8080", "env",),),).toBe(true,);
       expect(existsSync(join(tmpDir, "state", "port-3000", "env",),),).toBe(false,);
@@ -918,7 +920,7 @@ type = "postgres"
     },);
     setupConfigFiles({},);
     try {
-      loadConfig(tmpDir,);
+      loadConfig(tmpDir, { skipInstanceEnv: false, },);
       const slugs = readdirSync(join(tmpDir, "state",),).filter((name,) => name.includes("slug",)).sort();
       expect(slugs,).toEqual([".last-slug",],);
     } finally {
@@ -947,7 +949,7 @@ type = "postgres"
       "config.yaml": `encryption:\n  required: true\n  serverEncryptionKey: "${smk}"\n`,
     },);
     try {
-      const config = loadConfig(tmpDir,);
+      const config = loadConfig(tmpDir, { skipInstanceEnv: false, },);
       expect(config.encryption.serverEncryptionKey,).toBe(smk,);
       const envFile = readFileSync(join(tmpDir, "state", "port-3000", "env",), "utf8",);
       expect(envFile,).toContain("AUTH_JWT_SECRET=",);
