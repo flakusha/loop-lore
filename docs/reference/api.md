@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-461 of 1210 operations have no `summary`/`description` in the spec; those rows render as `—`.
+462 of 1218 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -101,6 +101,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/actors/{actorId}/items/{itemId}/transfer | Transfer actor item |
 | POST | /api/v1/actors/{actorId}/items/{itemId}/unequip | Unequip actor item |
 | POST | /api/v1/actors/{actorId}/items/{itemId}/use | Use actor item outside battle |
+| POST | /api/v1/actors/{actorId}/items/batch/delete | Batch delete Item |
 | GET | /api/v1/actors/{actorId}/items/carry | Actor carry status |
 | GET | /api/v1/actors/{actorId}/items/equipped | List equipped items |
 | DELETE | /api/v1/actors/{actorId}/licensing | Delete character licensing |
@@ -112,6 +113,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | DELETE | /api/v1/actors/{actorId}/lore-entries/{entityId} | Delete Lore entry |
 | GET | /api/v1/actors/{actorId}/lore-entries/{entityId} | Get Lore entry |
 | PUT | /api/v1/actors/{actorId}/lore-entries/{entityId} | Update Lore entry |
+| POST | /api/v1/actors/{actorId}/lore-entries/batch/delete | Batch delete Lore entry |
 | GET | /api/v1/actors/{actorId}/memories | List Memory |
 | POST | /api/v1/actors/{actorId}/memories | Create Memory |
 | DELETE | /api/v1/actors/{actorId}/memories/{entityId} | Delete Memory |
@@ -120,6 +122,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/actors/{actorId}/memories/{entityId}/carry | Carry Memory into chat |
 | GET | /api/v1/actors/{actorId}/memories/{entityId}/expand | Expand Memory source chain |
 | GET | /api/v1/actors/{actorId}/memories/audit | List memory audit log |
+| POST | /api/v1/actors/{actorId}/memories/batch/delete | Batch delete Memory |
 | POST | /api/v1/actors/{actorId}/memories/carry-except | Carry all Memories except one |
 | GET | /api/v1/actors/{actorId}/mood | Get actor mood |
 | POST | /api/v1/actors/{actorId}/mood | Create actor mood |
@@ -132,6 +135,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | DELETE | /api/v1/actors/{actorId}/notes/{entityId} | Delete Note |
 | GET | /api/v1/actors/{actorId}/notes/{entityId} | Get Note |
 | PUT | /api/v1/actors/{actorId}/notes/{entityId} | Update Note |
+| POST | /api/v1/actors/{actorId}/notes/batch/delete | Batch delete Note |
 | POST | /api/v1/actors/{actorId}/outfit-resolve | Resolve outfit and avatar |
 | GET | /api/v1/actors/{actorId}/plan | — |
 | GET | /api/v1/actors/{actorId}/position | Get actor position |
@@ -337,6 +341,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | DELETE | /api/v1/admin/worlds/{id} | — |
 | GET | /api/v1/admin/worlds/{id} | — |
 | GET | /api/v1/admin/worlds/{id}/items/power-audit | — |
+| POST | /api/v1/admin/worlds/batch/delete | — |
 | POST | /api/v1/age-gate/accept | — |
 | GET | /api/v1/age-gate/status | — |
 | GET | /api/v1/agency/balance | Read an actor's story point balance |
@@ -1180,12 +1185,15 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/worlds/{worldId}/locations/{locId}/move | Move location |
 | GET | /api/v1/worlds/{worldId}/locations/{locId}/path | Location path |
 | POST | /api/v1/worlds/{worldId}/locations/{locId}/travel | Travel via location edge |
+| POST | /api/v1/worlds/{worldId}/locations/batch/delete | Batch delete locations |
+| POST | /api/v1/worlds/{worldId}/locations/batch/reparent | Batch reparent locations |
 | GET | /api/v1/worlds/{worldId}/locations/tree | Recursive location tree |
 | GET | /api/v1/worlds/{worldId}/lore-entries | List Lore entry |
 | POST | /api/v1/worlds/{worldId}/lore-entries | Create Lore entry |
 | DELETE | /api/v1/worlds/{worldId}/lore-entries/{entityId} | Delete Lore entry |
 | GET | /api/v1/worlds/{worldId}/lore-entries/{entityId} | Get Lore entry |
 | PUT | /api/v1/worlds/{worldId}/lore-entries/{entityId} | Update Lore entry |
+| POST | /api/v1/worlds/{worldId}/lore-entries/batch/delete | Batch delete Lore entry |
 | GET | /api/v1/worlds/{worldId}/maps | List maps |
 | POST | /api/v1/worlds/{worldId}/maps | Create map |
 | GET | /api/v1/worlds/{worldId}/maps/{mapId}/zone-at | Resolve zone at a tile |
