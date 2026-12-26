@@ -8,7 +8,7 @@
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
-import { QuestType, WorldEventType, } from "../../db/enums";
+import { QuestProgressStatus, QuestType, WorldEventType, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
@@ -20,6 +20,7 @@ import type { CollectionQuestConfig, WorldEvent, } from "../types";
 import { QuestEngine, } from "./index";
 
 let db: Kysely<DB>;
+let sqlite: import("bun:sqlite").Database;
 let engine: QuestEngine;
 let items: ItemsService;
 let worldId: string;
@@ -50,6 +51,24 @@ async function statusOf(id: string,): Promise<string> {
   return row.status;
 }
 
+async function insertProgressRow(questId: string, status: QuestProgressStatus,): Promise<void> {
+  await db.insertInto("quest_progress",).values({
+    id: uid(),
+    quest_id: questId,
+    chat_id: chatId,
+    status,
+    contributed_events: "[]",
+  },).execute();
+}
+
+async function snapshotQuest(questId: string,): Promise<string> {
+  const quest = await db.selectFrom("quests",).selectAll().where("id", "=", questId,).executeTakeFirstOrThrow();
+  const progress = await db.selectFrom("quest_progress",).selectAll().where("quest_id", "=", questId,).orderBy("id",)
+    .execute();
+
+  return JSON.stringify({ quest, progress, },);
+}
+
 async function createQuest(
   extra: {
     giverActorId?: string;
@@ -74,7 +93,7 @@ beforeAll(() => {
 },);
 
 beforeEach(async () => {
-  ({ db, } = await createTestDb());
+  ({ db, sqlite, } = await createTestDb());
   engine = new QuestEngine(db, undefined, new ItemsService(db,),);
   items = new ItemsService(db,);
   userId = uid();
@@ -104,6 +123,7 @@ describe("offered/accept lifecycle", () => {
 
   test("accept transitions offered -> active, binds assignee, and is idempotent", async () => {
     const id = await createQuest({ giverActorId: giverId, },);
+    await insertProgressRow(id, QuestProgressStatus.Ignored,);
     expect(await statusOf(id,),).toBe("offered",);
     expect(await engine.acceptQuest(id, assigneeId,),).toBe(true,);
     expect(await statusOf(id,),).toBe("active",);
@@ -111,6 +131,10 @@ describe("offered/accept lifecycle", () => {
       .executeTakeFirstOrThrow();
 
     expect(row.assignee_actor_id,).toBe(assigneeId,);
+    const progress = await db.selectFrom("quest_progress",).select("status",).where("quest_id", "=", id,)
+      .executeTakeFirstOrThrow();
+
+    expect(progress.status,).toBe(QuestProgressStatus.Active,);
     expect(await engine.acceptQuest(id, assigneeId,),).toBe(false,);
     expect(await statusOf(id,),).toBe("active",);
   });
@@ -131,6 +155,33 @@ describe("offered/accept lifecycle", () => {
     await engine.advanceProgress(id, chatId, 100,);
     expect(await statusOf(id,),).toBe("completed",);
     expect(engine.acceptQuest(id,),).rejects.toThrow();
+  });
+
+  test("accept rolls back both writes when the progress update fails", async () => {
+    const id = await createQuest({ giverActorId: giverId, },);
+    await insertProgressRow(id, QuestProgressStatus.Ignored,);
+    const before = await snapshotQuest(id,);
+    sqlite.exec(
+      `CREATE TRIGGER fail_accept_progress_update BEFORE UPDATE ON quest_progress
+       BEGIN SELECT RAISE(ABORT, 'simulated progress update failure'); END;`,
+    );
+
+    try {
+      await expect(engine.acceptQuest(id, assigneeId,),).rejects.toThrow();
+      expect(await snapshotQuest(id,),).toBe(before,);
+    } finally {
+      sqlite.exec("DROP TRIGGER fail_accept_progress_update;",);
+    }
+  });
+
+  test("accept reuses a caller-supplied transaction without nesting", async () => {
+    const id = await createQuest({ giverActorId: giverId, },);
+    await db.transaction().execute(async (trx,) => {
+      const trxEngine = new QuestEngine(trx,);
+      expect(await trxEngine.acceptQuest(id, assigneeId,),).toBe(true,);
+    },);
+
+    expect(await statusOf(id,),).toBe("active",);
   });
 });
 

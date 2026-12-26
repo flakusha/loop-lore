@@ -9,6 +9,7 @@
  * Row composer + audit recorder live in `./character-licensing-helpers`.
  */
 import { Elysia, t, } from "elysia";
+import { withTransaction, } from "../db/transaction";
 import { assertValidWrite, } from "../db/validators/enforce";
 import { ActorIdParams, ErrorResponse, LicensingBody, SuccessResponse, } from "../validation/schemas";
 import { checkActorOwnership, type HandlerOpts, } from "./actor-auth";
@@ -157,16 +158,19 @@ export function characterLicensingRoutes(opts: HandlerOpts, prefix = "/api",) {
             },);
           }
 
-          await database
-            .updateTable("character_licensing",)
-            .set({
-              ...effective,
-              updated_at: new Date().toISOString(),
-            },)
-            .where("id", "=", existing.id,)
-            .execute();
+          await withTransaction(database, async (trx,) => {
+            await trx
+              .updateTable("character_licensing",)
+              .set({
+                ...effective,
+                updated_at: new Date().toISOString(),
+              },)
+              .where("id", "=", existing.id,)
+              .execute();
 
-          await recordLicenseHistory(database, actorId, effective, userId,);
+            await recordLicenseHistory(trx, actorId, effective, userId,);
+          },);
+
           return jsonResponse({ id: existing.id, updated: true, },);
         }
 
@@ -181,18 +185,20 @@ export function characterLicensingRoutes(opts: HandlerOpts, prefix = "/api",) {
           },);
         }
 
-        await database
-          .insertInto("character_licensing",)
-          .values({
-            id,
-            actor_id: actorId,
-            ...created,
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          },)
-          .execute();
+        await withTransaction(database, async (trx,) => {
+          await trx
+            .insertInto("character_licensing",)
+            .values({
+              id,
+              actor_id: actorId,
+              ...created,
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            },)
+            .execute();
 
-        await recordLicenseHistory(database, actorId, created, userId,);
+          await recordLicenseHistory(trx, actorId, created, userId,);
+        },);
 
         return jsonCreated({ id, },);
       },), {
@@ -230,21 +236,23 @@ export function characterLicensingRoutes(opts: HandlerOpts, prefix = "/api",) {
           .where("actor_id", "=", actorId,)
           .executeTakeFirst();
 
-        await database
-          .deleteFrom("character_licensing",)
-          .where("actor_id", "=", actorId,)
-          .execute();
+        await withTransaction(database, async (trx,) => {
+          await trx
+            .deleteFrom("character_licensing",)
+            .where("actor_id", "=", actorId,)
+            .execute();
 
-        if (existing) {
-          await recordLicenseHistory(database, actorId, {
-            license_type: "removed",
-            custom_license_text: existing.custom_license_text,
-            attribution: existing.attribution,
-            allow_derivatives: existing.allow_derivatives,
-            allow_commercial: existing.allow_commercial,
-            share_alike: existing.share_alike,
-          }, userId,);
-        }
+          if (existing) {
+            await recordLicenseHistory(trx, actorId, {
+              license_type: "removed",
+              custom_license_text: existing.custom_license_text,
+              attribution: existing.attribution,
+              allow_derivatives: existing.allow_derivatives,
+              allow_commercial: existing.allow_commercial,
+              share_alike: existing.share_alike,
+            }, userId,);
+          }
+        },);
 
         return jsonResponse({ ok: true, },);
       },), {

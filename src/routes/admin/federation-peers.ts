@@ -105,24 +105,26 @@ export function federationPeersRoutes(opts: AdminFederationRouteOpts, prefix = "
         }
 
         try {
-          if (ctx.body.workloadTrust !== undefined) {
-            await setWorkloadTrust(db, { origin, workloadTrust: ctx.body.workloadTrust, },);
-          }
+          await db.transaction().execute(async (trx,) => {
+            if (ctx.body.workloadTrust !== undefined) {
+              await setWorkloadTrust(trx, { origin, workloadTrust: ctx.body.workloadTrust, },);
+            }
 
-          if (ctx.body.allowedWorkloadClasses !== undefined) {
-            await setAllowedWorkloadClasses(db, {
-              origin,
-              classes: ctx.body.allowedWorkloadClasses.filter(isWorkloadClass,),
-            },);
-          }
+            if (ctx.body.allowedWorkloadClasses !== undefined) {
+              await setAllowedWorkloadClasses(trx, {
+                origin,
+                classes: ctx.body.allowedWorkloadClasses.filter(isWorkloadClass,),
+              },);
+            }
 
-          if (ctx.body.stickyEnabled !== undefined) {
-            await db.updateTable("mesh_peers",).set({ sticky_enabled: ctx.body.stickyEnabled ? 1 : 0, },).where(
-              "origin",
-              "=",
-              origin,
-            ).execute();
-          }
+            if (ctx.body.stickyEnabled !== undefined) {
+              await trx.updateTable("mesh_peers",).set({ sticky_enabled: ctx.body.stickyEnabled ? 1 : 0, },).where(
+                "origin",
+                "=",
+                origin,
+              ).execute();
+            }
+          },);
         } catch (error) {
           if (error instanceof PeerWorkloadValidationError) {
             return jsonError({

@@ -10,6 +10,7 @@
 import { randomUUID, } from "node:crypto";
 import { QuestCategory, QuestProgressStatus, QuestStatus, QuestType, } from "../../db/enums";
 import { questStatusMachine, } from "../../db/enums-story/quests";
+import { withTransaction, } from "../../db/transaction";
 import { emitMemoryEvent, MEMORY_EVENT_QUEST_OPENED, } from "../../memory/events";
 import { serializeOrThrow, transitionQuestStatus, } from "../shared/story-utils";
 import type { QuestConfig, QuestReward, } from "../types";
@@ -114,21 +115,23 @@ export async function acceptQuest(
   if (!row) { throw new Error(`Quest ${questId} not found`,); }
   if (row.status === QuestStatus.Active) { return false; }
   if (row.status !== QuestStatus.Offered) { throw new Error(`Quest ${questId} is ${row.status}, cannot accept`,); }
-  const updated = await state.db
-    .updateTable("quests",)
-    .set({ status: QuestStatus.Active, ...(assigneeActorId ? { assignee_actor_id: assigneeActorId, } : {}), },)
-    .where("id", "=", questId,)
-    .where("status", "=", QuestStatus.Offered,)
-    .executeTakeFirst();
+  return withTransaction(state.db, async (trx,) => {
+    const updated = await trx
+      .updateTable("quests",)
+      .set({ status: QuestStatus.Active, ...(assigneeActorId ? { assignee_actor_id: assigneeActorId, } : {}), },)
+      .where("id", "=", questId,)
+      .where("status", "=", QuestStatus.Offered,)
+      .executeTakeFirst();
 
-  if (Number(updated.numUpdatedRows ?? 0,) === 0) { return false; }
-  await state.db.updateTable("quest_progress",).set({ status: QuestProgressStatus.Active, },).where(
-    "quest_id",
-    "=",
-    questId,
-  ).execute();
+    if (Number(updated.numUpdatedRows ?? 0,) === 0) { return false; }
+    await trx.updateTable("quest_progress",).set({ status: QuestProgressStatus.Active, },).where(
+      "quest_id",
+      "=",
+      questId,
+    ).execute();
 
-  return true;
+    return true;
+  },);
 }
 
 /**

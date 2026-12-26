@@ -749,6 +749,85 @@ describe("federation admin — assignment matrix drives the real router", () => 
   });
 });
 
+describe("federation admin — workload policy PATCH atomicity", () => {
+  test("PATCH applies workloadTrust, allowedWorkloadClasses, and stickyEnabled together", async () => {
+    const { db, } = await createTestDb();
+    const app = createApp(db, "admin",);
+    try {
+      const saved = await app.handle(peerPost(REMOTE,),);
+      expect(saved.status,).toBe(200,);
+
+      const res = await app.handle(
+        new Request(
+          `http://localhost/api/admin/federation/peers/${encodeURIComponent(REMOTE,)}/workload`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({
+              workloadTrust: true,
+              allowedWorkloadClasses: [PeerWorkloadClass.Chat,],
+              stickyEnabled: true,
+            },),
+            headers: { "Content-Type": "application/json", },
+          },
+        ),
+      );
+
+      expect(res.status,).toBe(200,);
+      const body = await res.json() as {
+        peer: { workloadTrust: boolean; allowedWorkloadClasses: string[]; stickyEnabled: boolean };
+      };
+
+      expect(body.peer.workloadTrust,).toBe(true,);
+      expect(body.peer.allowedWorkloadClasses,).toEqual([PeerWorkloadClass.Chat,],);
+      expect(body.peer.stickyEnabled,).toBe(true,);
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  test("a failure on the third workload policy update rolls back all three fields", async () => {
+    const { db, sqlite, } = await createTestDb();
+    const app = createApp(db, "admin",);
+    try {
+      const saved = await app.handle(peerPost(REMOTE,),);
+      expect(saved.status,).toBe(200,);
+
+      const policy = () =>
+        db
+          .selectFrom("mesh_peers",)
+          .select(["workload_trust", "allowed_workload_classes", "sticky_enabled",],)
+          .where("origin", "=", REMOTE,)
+          .executeTakeFirst();
+
+      const before = await policy();
+
+      sqlite.run(
+        "CREATE TRIGGER fail_third_workload_update BEFORE UPDATE ON mesh_peers WHEN NEW.sticky_enabled != OLD.sticky_enabled BEGIN SELECT RAISE(ABORT, 'third policy update failed'); END",
+      );
+
+      const res = await app.handle(
+        new Request(
+          `http://localhost/api/admin/federation/peers/${encodeURIComponent(REMOTE,)}/workload`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({
+              workloadTrust: true,
+              allowedWorkloadClasses: [PeerWorkloadClass.Chat,],
+              stickyEnabled: true,
+            },),
+            headers: { "Content-Type": "application/json", },
+          },
+        ),
+      );
+
+      expect(res.status,).toBe(500,);
+      expect(await policy(),).toEqual(before,);
+    } finally {
+      await db.destroy();
+    }
+  });
+});
+
 describe("federation admin — disabled federation", () => {
   // [method, path, body]; `body` is undefined for the bodiless DELETE.
   const MUTATIONS: [string, string, unknown,][] = [

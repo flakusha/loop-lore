@@ -22,6 +22,7 @@
 import { ITEMS_DEFAULTS, } from "../../config/sections/items";
 import type { ItemTemplate, } from "../../config/sections/items/types";
 import type { ItemCategory, ItemRarity, } from "../../db/enums";
+import { withTransaction, } from "../../db/transaction";
 import { safeJsonParse, uid, } from "../../utils";
 import { driftCapFor, validateItemPower, } from "./balance";
 import { createDefinition, getDefinition, } from "./definitions";
@@ -242,30 +243,33 @@ export async function generateAndPersistItems(
     templates,
   );
 
-  const results: GeneratedItem[] = [];
-  for (const definition of definitions) {
-    let attempt = definition;
-    for (let suffix = 1; suffix <= 50; suffix++) {
-      try {
-        const id = await createDefinition(state, attempt,);
-        results.push({ id, definition: attempt, },);
-        break;
-      } catch (error) {
-        if (!(error instanceof DuplicateItemDefinitionError)) { throw error; }
-        const existing = await getDefinition(state, error.existingItemId, input.worldId,);
-        const parsed = existing ? safeJsonParse(existing.properties,) : undefined;
-        const existingProps = parsed?.ok ? parsed.value : undefined;
-
-        if (existing && existing.name === attempt.name && isSameGeneration(existingProps, attempt,)) {
-          results.push({ id: error.existingItemId, definition: attempt, },);
+  return withTransaction(state.db, async (trx,) => {
+    const txState: ItemState = { db: trx, };
+    const results: GeneratedItem[] = [];
+    for (const definition of definitions) {
+      let attempt = definition;
+      for (let suffix = 1; suffix <= 50; suffix++) {
+        try {
+          const id = await createDefinition(txState, attempt,);
+          results.push({ id, definition: attempt, },);
           break;
-        }
+        } catch (error) {
+          if (!(error instanceof DuplicateItemDefinitionError)) { throw error; }
+          const existing = await getDefinition(txState, error.existingItemId, input.worldId,);
+          const parsed = existing ? safeJsonParse(existing.properties,) : undefined;
+          const existingProps = parsed?.ok ? parsed.value : undefined;
 
-        if (suffix === 50) { throw error; }
-        attempt = { ...attempt, name: `${definition.name} ${suffix + 1}`, };
+          if (existing && existing.name === attempt.name && isSameGeneration(existingProps, attempt,)) {
+            results.push({ id: error.existingItemId, definition: attempt, },);
+            break;
+          }
+
+          if (suffix === 50) { throw error; }
+          attempt = { ...attempt, name: `${definition.name} ${suffix + 1}`, };
+        }
       }
     }
-  }
 
-  return results;
+    return results;
+  },);
 }

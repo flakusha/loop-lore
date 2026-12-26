@@ -11,7 +11,7 @@
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
-import { createTestDb, } from "../test-utils/create-test-db";
+import { createTestDb, type TestDb, } from "../test-utils/create-test-db";
 import { insertUsers, insertWorlds, } from "../test-utils/insert-helpers";
 import {
   advanceConditions,
@@ -37,12 +37,13 @@ import {
 import { ConditionsError, defaultSeed, ensureConditionsRow, isTickDue, snapshot, } from "./conditions-store";
 
 let db: Kysely<DB>;
+let sqlite: TestDb["sqlite"];
 
 /** Fixed base instant; tests move `clockMs` forward to vary stamps. */
 let clockMs: number;
 
 beforeEach(async () => {
-  ({ db, } = await createTestDb());
+  ({ db, sqlite, } = await createTestDb());
   await insertUsers(db, "owner", "Owner", { id: "user-owner", },);
   await insertWorlds(db, "user-owner", "Test World", { id: "w1", },);
   clockMs = Date.UTC(2026, 0, 1, 0, 0, 0, 0,);
@@ -334,5 +335,103 @@ describe("store helpers", () => {
   test("isTickDue returns false for an invalid stamp", () => {
     const row = { last_tick_at: "2026-01-01T00:00:00Z", tick_interval_minutes: 60, } as never;
     expect(isTickDue(row, "not-a-date",),).toBe(false,);
+  });
+});
+
+describe("transactional advance", () => {
+  test("rolls back condition state when the history insert fails", async () => {
+    await setSeed("w1", 42,);
+    const before = await db
+      .selectFrom("world_conditions",)
+      .selectAll()
+      .where("world_id", "=", "w1",)
+      .executeTakeFirstOrThrow();
+
+    sqlite.exec(
+      "CREATE TRIGGER fail_condition_history BEFORE INSERT ON world_condition_history BEGIN SELECT RAISE(ABORT, 'injected history failure'); END;",
+    );
+
+    try {
+      await expect(advance("w1", 600,),).rejects.toThrow("injected history failure",);
+    } finally {
+      sqlite.exec("DROP TRIGGER fail_condition_history",);
+    }
+
+    const after = await db
+      .selectFrom("world_conditions",)
+      .selectAll()
+      .where("world_id", "=", "w1",)
+      .executeTakeFirstOrThrow();
+
+    expect(after,).toEqual(before,);
+    expect(await listConditionHistory({ db, worldId: "w1", limit: 10, },),).toHaveLength(0,);
+    const events = await db.selectFrom("world_event_log",).selectAll().where("world_id", "=", "w1",).execute();
+    expect(events,).toHaveLength(0,);
+  });
+
+  test("keeps state and history committed when event emission fails", async () => {
+    await getConditions({ db, worldId: "w1", now: at(0,), },);
+    sqlite.exec(
+      "CREATE TRIGGER fail_condition_event BEFORE INSERT ON world_event_log BEGIN SELECT RAISE(ABORT, 'injected event failure'); END;",
+    );
+
+    try {
+      await expect(advance("w1", 600,),).rejects.toThrow("injected event failure",);
+    } finally {
+      sqlite.exec("DROP TRIGGER fail_condition_event",);
+    }
+
+    const history = await listConditionHistory({ db, worldId: "w1", limit: 10, },);
+    expect(history,).toHaveLength(1,);
+    expect(history[0]!.worldMinute,).toBe(600,);
+    const row = await db
+      .selectFrom("world_conditions",)
+      .selectAll()
+      .where("world_id", "=", "w1",)
+      .executeTakeFirstOrThrow();
+
+    expect(row.updated_at,).toBe(at(600,).toISOString(),);
+  });
+
+  test("rolls back tick state and history when the tick write fails", async () => {
+    await getConditions({ db, worldId: "w1", now: at(0,), },);
+    const before = await db
+      .selectFrom("world_conditions",)
+      .selectAll()
+      .where("world_id", "=", "w1",)
+      .executeTakeFirstOrThrow();
+
+    sqlite.exec(
+      "CREATE TRIGGER fail_condition_tick BEFORE UPDATE ON world_conditions WHEN NEW.last_tick_at IS NOT NULL BEGIN SELECT RAISE(ABORT, 'injected tick failure'); END;",
+    );
+
+    try {
+      await expect(runConditionsTick({ db, worldId: "w1", now: at(600,), },),).rejects.toThrow(
+        "injected tick failure",
+      );
+    } finally {
+      sqlite.exec("DROP TRIGGER fail_condition_tick",);
+    }
+
+    const after = await db
+      .selectFrom("world_conditions",)
+      .selectAll()
+      .where("world_id", "=", "w1",)
+      .executeTakeFirstOrThrow();
+
+    expect(after,).toEqual(before,);
+    expect(await listConditionHistory({ db, worldId: "w1", limit: 10, },),).toHaveLength(0,);
+    const events = await db.selectFrom("world_event_log",).selectAll().where("world_id", "=", "w1",).execute();
+    expect(events,).toHaveLength(0,);
+  });
+
+  test("reuses a caller transaction handle", async () => {
+    await getConditions({ db, worldId: "w1", now: at(0,), },);
+    await db.transaction().execute(async (trx,) => {
+      const snap = await advanceConditions({ db: trx, worldId: "w1", worldMinutes: 60, now: at(60,), },);
+      expect(snap.worldMinute,).toBe(60,);
+    },);
+
+    expect(await listConditionHistory({ db, worldId: "w1", limit: 10, },),).toHaveLength(1,);
   });
 });

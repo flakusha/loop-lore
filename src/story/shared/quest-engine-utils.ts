@@ -18,6 +18,7 @@ import {
 } from "../../db/enums-story/quests";
 import type { DB, } from "../../db/schema";
 import { TransitionError, } from "../../db/state";
+import { withTransaction, } from "../../db/transaction";
 import { getLogger, } from "../../logger";
 import { emitMemoryEvent, } from "../../memory/events";
 import { safeJsonStringify, } from "../../utils";
@@ -99,17 +100,19 @@ export async function transitionQuestStatus(
   const from = await requireQuestTransition(db, questId, questStatus,);
   questProgressValidator.assertValid(questStatus, progressStatus,);
 
-  await db
-    .updateTable("quests",)
-    .set({ status: questStatus, },)
-    .where("id", "=", questId,)
-    .execute();
+  await withTransaction(db, async (trx,) => {
+    await trx
+      .updateTable("quests",)
+      .set({ status: questStatus, },)
+      .where("id", "=", questId,)
+      .execute();
 
-  await db
-    .updateTable("quest_progress",)
-    .set({ status: progressStatus, },)
-    .where("quest_id", "=", questId,)
-    .execute();
+    await trx
+      .updateTable("quest_progress",)
+      .set({ status: progressStatus, },)
+      .where("quest_id", "=", questId,)
+      .execute();
+  },);
 
   // Memory event (AC5): surface every completed transition on the memory
   // event stream — fire-and-forget (emitMemoryEvent swallows failures).

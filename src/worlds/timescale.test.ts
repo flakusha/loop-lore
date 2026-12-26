@@ -8,10 +8,15 @@
  * is injected, so every stamp is deterministic.
  */
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
-import type { Kysely, } from "kysely";
+import type { Kysely, KyselyPlugin, } from "kysely";
 import type { DB, } from "../db/schema";
-import { createTestDb, } from "../test-utils/create-test-db";
-import { insertUsers, insertWorlds, insertWorldTimescale, } from "../test-utils/insert-helpers";
+import { createTestDb, type TestDb, } from "../test-utils/create-test-db";
+import {
+  insertUsers,
+  insertWorlds,
+  insertWorldTimescale,
+  insertWorldTimescaleHistory,
+} from "../test-utils/insert-helpers";
 import {
   createTimescaleService,
   DEFAULT_EPOCH,
@@ -21,12 +26,13 @@ import {
 } from "./timescale";
 
 let db: Kysely<DB>;
+let sqlite: TestDb["sqlite"];
 
 /** Fixed base instant; tests move `clockMs` forward to vary stamps. */
 let clockMs: number;
 
 beforeEach(async () => {
-  ({ db, } = await createTestDb());
+  ({ db, sqlite, } = await createTestDb());
   await insertUsers(db, "owner", "Owner", { id: "user-owner", },);
   await insertWorlds(db, "user-owner", "Test World", { id: "w1", },);
   clockMs = Date.UTC(2026, 0, 1, 0, 0, 0, 0,);
@@ -289,5 +295,99 @@ describe("row lifecycle", () => {
     expect(time.day,).toBe(1,);
     expect(time.hour,).toBe(2,);
     expect(time.minute,).toBe(15,);
+  });
+});
+
+/** Hide the first world_timescale SELECT to force ensureRow into the race insert path. */
+function hideFirstTimescaleSelect(database: Kysely<DB>,) {
+  const hidden = new WeakSet<object>();
+  let active = true;
+  let hiddenCount = 0;
+  const plugin = {
+    transformQuery: (args,) => {
+      if (active && args.node.kind === "SelectQueryNode" && JSON.stringify(args.node,).includes("world_timescale",)) {
+        active = false;
+        hidden.add(args.queryId,);
+        hiddenCount += 1;
+      }
+
+      return args.node;
+    },
+    transformResult: async (args,) => {
+      if (hidden.has(args.queryId,)) { return { ...args.result, rows: [], }; }
+      return args.result;
+    },
+  } satisfies KyselyPlugin;
+
+  return { db: database.withPlugin(plugin,), hiddenSelects: () => hiddenCount, };
+}
+
+function failHistoryInserts() {
+  sqlite.exec(
+    "CREATE TRIGGER fail_timescale_history BEFORE INSERT ON world_timescale_history BEGIN SELECT RAISE(ABORT, 'injected history failure'); END;",
+  );
+}
+
+describe("transactional writes", () => {
+  test("rolls back default row creation when its history insert fails", async () => {
+    const service = makeService();
+    failHistoryInserts();
+    try {
+      await expect(service.getTimescale("w1",),).rejects.toThrow("injected history failure",);
+    } finally {
+      sqlite.exec("DROP TRIGGER fail_timescale_history",);
+    }
+
+    expect(await db.selectFrom("world_timescale",).selectAll().execute(),).toHaveLength(0,);
+    expect(await db.selectFrom("world_timescale_history",).selectAll().execute(),).toHaveLength(0,);
+  });
+
+  test("rolls back epoch state when its history insert fails", async () => {
+    const service = makeService();
+    const before = await service.getTimescale("w1",);
+    const historyBefore = await db.selectFrom("world_timescale_history",).selectAll().execute();
+    clockMs += 60_000;
+    failHistoryInserts();
+    try {
+      await expect(service.setTimescale("w1", { epoch: "second_age", },),).rejects.toThrow(
+        "injected history failure",
+      );
+    } finally {
+      sqlite.exec("DROP TRIGGER fail_timescale_history",);
+    }
+
+    expect(await service.getTimescale("w1",),).toEqual(before,);
+    expect(await db.selectFrom("world_timescale_history",).selectAll().execute(),).toEqual(historyBefore,);
+  });
+
+  test("only appends first-seen history when the conflicting insert applied", async () => {
+    await insertWorldTimescale(db, "w1", { epoch: "seeded_age", },);
+    await insertWorldTimescaleHistory(db, "w1", "seeded_age", { changed_at: "2025-12-31T00:00:00.000Z", },);
+    const race = hideFirstTimescaleSelect(db,);
+    const service = createTimescaleService(race.db, { now: () => new Date(clockMs,), },);
+    const row = await service.getTimescale("w1",);
+    expect(race.hiddenSelects(),).toBe(1,);
+    expect(row.epoch,).toBe("seeded_age",);
+    const history = await db
+      .selectFrom("world_timescale_history",)
+      .selectAll()
+      .where("world_id", "=", "w1",)
+      .execute();
+
+    expect(history.map((entry,) => entry.epoch),).toEqual(["seeded_age",],);
+  });
+
+  test("reuses a caller transaction handle", async () => {
+    await db.transaction().execute(async (trx,) => {
+      const service = createTimescaleService(trx, { now: () => new Date(clockMs,), },);
+      await service.getTimescale("w1",);
+      const row = await service.setTimescale("w1", { epoch: "second_age", },);
+      expect(row.epoch,).toBe("second_age",);
+    },);
+
+    const timescaleRows = await db.selectFrom("world_timescale",).selectAll().execute();
+    expect(timescaleRows,).toHaveLength(1,);
+    const history = await db.selectFrom("world_timescale_history",).selectAll().execute();
+    expect(history.map((entry,) => entry.epoch),).toEqual([DEFAULT_EPOCH, "second_age",],);
   });
 });

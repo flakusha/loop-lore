@@ -5,6 +5,7 @@
  * Runtime item generation tests: seeded determinism, balance/drift caps,
  * world-scope rejection, and idempotent persistence.
  */
+import type { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { ItemTemplate, } from "../../config/sections/items/types";
@@ -200,12 +201,13 @@ describe("generateItemDefinitions (pure)", () => {
 
 describe("generateAndPersistItems", () => {
   let db: Kysely<DB>;
+  let sqlite: Database;
   let state: ItemState;
   let worldId: string;
 
   beforeAll(async () => {
     createLogger({ level: "error", },);
-    ({ db, } = await createTestDb());
+    ({ db, sqlite, } = await createTestDb());
     state = { db, };
     const userId = uid();
     await insertUsers(db, `user-${userId}`, "Gen Owner", { id: userId, } as never,);
@@ -259,5 +261,60 @@ describe("generateAndPersistItems", () => {
       { worldId, templateId: "tpl-foreign", seed: "x", },
       POOL,
     ),).rejects.toThrow(ItemTemplateWorldMismatchError,);
+  });
+
+  test("a later insert failure rolls back earlier definitions in the batch", async () => {
+    const template: ItemTemplate = {
+      id: "tpl-batch-fail",
+      name: `Batch Fail ${uid()}`,
+      description: "Batch rollback fixture.",
+      category: "weapon",
+      rarity: "common",
+      value: 5,
+      weight: 0.5,
+      properties: {},
+    };
+
+    const seed = `batch-fail-${uid()}`;
+    const definitions = generateItemDefinitions(
+      { worldId, templateId: template.id, seed, count: 2, },
+      [template,],
+    );
+
+    expect(definitions.length,).toBe(2,);
+    const trigger = `fail_item_insert_${uid().replaceAll("-", "_",)}`;
+    sqlite.run(
+      `CREATE TRIGGER "${trigger}" BEFORE INSERT ON items WHEN NEW.name = '${
+        definitions[1]!.name.replaceAll("'", "''",)
+      }' BEGIN SELECT RAISE(ABORT, 'later insert failed'); END`,
+    );
+
+    try {
+      await expect(
+        generateAndPersistItems(state, { worldId, templateId: template.id, seed, count: 2, }, [template,],),
+      ).rejects.toThrow("later insert failed",);
+    } finally {
+      sqlite.run(`DROP TRIGGER "${trigger}"`,);
+    }
+
+    const rows = await db.selectFrom("items",)
+      .select("id",)
+      .where("world_id", "=", worldId,)
+      .where("name", "in", definitions.map((d,) => d.name),)
+      .execute();
+
+    expect(rows.length,).toBe(0,);
+  });
+
+  test("reuses an ambient transaction handle without nesting", async () => {
+    const seed = `ambient-${uid()}`;
+    const generated = await db.transaction().execute(async (trx,) => {
+      const txState = { db: trx, } as unknown as ItemState;
+      return generateAndPersistItems(txState, { worldId, templateId: "tpl-blade", seed, }, POOL,);
+    },);
+
+    expect(generated.length,).toBe(1,);
+    const row = await db.selectFrom("items",).select("id",).where("id", "=", generated[0]!.id,).executeTakeFirst();
+    expect(row?.id,).toBe(generated[0]!.id,);
   });
 });

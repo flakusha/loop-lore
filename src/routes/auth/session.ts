@@ -71,39 +71,10 @@ async function createSessionAndCookie(
 
   const userAgent = request.headers.get("User-Agent",);
   const sessionId = uid();
-
-  // Enforce maxSessionsPerUser cap: evict oldest session if at limit
-  const maxSessions = config.auth.maxSessionsPerUser ?? 10;
-  const existingCount = await database
-    .selectFrom("sessions",)
-    .select(database.fn.countAll().as("cnt",),)
-    .where("user_id", "=", userId,)
-    .executeTakeFirst();
-
-  const cnt = Number(existingCount?.cnt ?? 0,);
-  if (cnt >= maxSessions) {
-    // Evict the oldest session by creation time (session ids are random UUIDs)
-    await database
-      .deleteFrom("sessions",)
-      .where("user_id", "=", userId,)
-      .orderBy("created_at", "asc",)
-      .limit(1,)
-      .execute();
-  }
-
-  await database
-    .insertInto("sessions",)
-    .values({
-      id: sessionId,
-      user_id: userId,
-      secret_hash: `jwt:${sessionId}`,
-      ip,
-      user_agent: userAgent,
-      expires_at: new Date(Date.now() + config.auth.sessionTimeoutHours * 60 * 60 * 1000,).toISOString(),
-    },)
-    .execute();
-
   const jwtExpiresIn = config.auth.jwtExpiresIn ?? 86_400;
+
+  // Sign before every DB write: a signing failure must not insert a session
+  // row or evict an existing one.
   const token = await signJwt({
     secret: jwtSecret,
     issuer: config.auth.jwtIssuer,
@@ -111,6 +82,39 @@ async function createSessionAndCookie(
     role,
     sessionId,
     expiresInSeconds: jwtExpiresIn,
+  },);
+
+  await database.transaction().execute(async (trx,) => {
+    // Enforce maxSessionsPerUser cap: evict oldest session if at limit
+    const maxSessions = config.auth.maxSessionsPerUser ?? 10;
+    const existingCount = await trx
+      .selectFrom("sessions",)
+      .select(trx.fn.countAll().as("cnt",),)
+      .where("user_id", "=", userId,)
+      .executeTakeFirst();
+
+    const cnt = Number(existingCount?.cnt ?? 0,);
+    if (cnt >= maxSessions) {
+      // Evict the oldest session by creation time (session ids are random UUIDs)
+      await trx
+        .deleteFrom("sessions",)
+        .where("user_id", "=", userId,)
+        .orderBy("created_at", "asc",)
+        .limit(1,)
+        .execute();
+    }
+
+    await trx
+      .insertInto("sessions",)
+      .values({
+        id: sessionId,
+        user_id: userId,
+        secret_hash: `jwt:${sessionId}`,
+        ip,
+        user_agent: userAgent,
+        expires_at: new Date(Date.now() + config.auth.sessionTimeoutHours * 60 * 60 * 1000,).toISOString(),
+      },)
+      .execute();
   },);
 
   // Pin or clear the UI-locale cookie from the stored preference so a new

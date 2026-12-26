@@ -255,5 +255,44 @@ describe("createSessionAndCookie — session cap eviction order", () => {
     const ids = rows.map((r,) => r.id);
     expect(ids,).not.toContain(older,);
     expect(ids,).toContain(newer,);
+    expect(res.headers.get("HX-Redirect",),).toBe("/views/chat",);
+    expect(res.headers.get("Set-Cookie",) ?? "",).toContain(`${TOKEN_COOKIE}=`,);
+  });
+
+  test("a signing failure leaves no session row and does not evict existing sessions", async () => {
+    const expires = new Date(Date.now() + 3_600_000,).toISOString();
+    const existing = await insertSessions(db, "user-alice", "jwt:existing", expires, {
+      id: "existing-session",
+      created_at: "2026-01-01T00:00:00.000Z",
+    },);
+
+    const originalSign = crypto.subtle.sign;
+    crypto.subtle.sign = (() => {
+      throw new Error("forced signing failure",);
+    }) as typeof crypto.subtle.sign;
+
+    try {
+      await expect(
+        createSessionAndCookie(
+          new Request("http://localhost/api/auth/login",),
+          db,
+          makeConfig(1,),
+          "user-alice",
+          UserRole.User,
+          "127.0.0.1",
+          undefined,
+        ),
+      ).rejects.toThrow("forced signing failure",);
+
+      const rows = await db
+        .selectFrom("sessions",)
+        .select("id",)
+        .where("user_id", "=", "user-alice",)
+        .execute();
+
+      expect(rows.map((row,) => row.id),).toEqual([existing,],);
+    } finally {
+      crypto.subtle.sign = originalSign;
+    }
   });
 });

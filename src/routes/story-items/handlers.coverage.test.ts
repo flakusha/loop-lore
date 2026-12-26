@@ -4,6 +4,7 @@
 /**
  * Coverage tests for story-item handlers (definitions / instances / transfer).
  */
+import type { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
@@ -52,13 +53,14 @@ async function seedUser(db: Kysely<DB>, id: string, name: string,): Promise<void
 
 describe("story-items handlers coverage", () => {
   let db: Kysely<DB>;
+  let sqlite: Database;
   const owner = uid();
   const stranger = uid();
   let worldId: string;
 
   beforeAll(async () => {
     createLogger({ level: "error", },);
-    ({ db, } = await createTestDb());
+    ({ db, sqlite, } = await createTestDb());
     await seedChatSetupTemplates(db,);
     await seedUser(db, owner, "Owner",);
     await seedUser(db, stranger, "Stranger",);
@@ -214,6 +216,15 @@ describe("story-items handlers coverage", () => {
     expect(deniedPut.status,).toBe(404,);
   });
 
+  test("PUT of a missing definition returns the existing 404 response", async () => {
+    const missingId = uid();
+    const missingGet = await handleDefinition(db, "GET", worldId, missingId, owner, "user",);
+    const missingPut = await handleDefinition(db, "PUT", worldId, missingId, owner, "user", { name: "Ghost", },);
+
+    expect(missingPut.status,).toBe(404,);
+    expect(await missingPut.json(),).toEqual(await missingGet.json(),);
+  });
+
   test("delete definition wipes rows; strangers are denied", async () => {
     const created = await handleDefinitions(
       db,
@@ -236,6 +247,94 @@ describe("story-items handlers coverage", () => {
     expect(deleted.status,).toBe(204,);
     const gone = await handleDefinition(db, "GET", worldId, createdBody.id, owner, "user",);
     expect(gone.status,).toBe(404,);
+  });
+
+  test("delete of an unknown definition returns 404 and preserves its world_items", async () => {
+    const unknownId = uid();
+    const instanceId = uid();
+    sqlite.run("PRAGMA foreign_keys = OFF",);
+    try {
+      await insertWorldItems(db, worldId, unknownId, { id: instanceId, } as never,);
+    } finally {
+      sqlite.run("PRAGMA foreign_keys = ON",);
+    }
+
+    const res = await handleDeleteDefinition(db, worldId, unknownId, owner, "user",);
+    expect(res.status,).toBe(404,);
+    const stillThere = await db.selectFrom("world_items",).select("id",).where("id", "=", instanceId,)
+      .executeTakeFirst();
+
+    expect(stillThere?.id,).toBe(instanceId,);
+  });
+
+  test("delete rolls back when the dependent world_items delete fails", async () => {
+    const created = await handleDefinitions(
+      db,
+      "POST",
+      worldId,
+      owner,
+      "user",
+      1,
+      20,
+      undefined,
+      { name: "Guarded Item", },
+    );
+
+    const createdBody: { id: string } = await created.json();
+    const instanceId = uid();
+    await insertWorldItems(db, worldId, createdBody.id, { id: instanceId, } as never,);
+    const trigger = `fail_world_items_delete_${uid().replaceAll("-", "_",)}`;
+    sqlite.run(
+      `CREATE TRIGGER "${trigger}" BEFORE DELETE ON world_items WHEN OLD.id = '${instanceId}' BEGIN SELECT RAISE(ABORT, 'dependent delete failed'); END`,
+    );
+
+    try {
+      await expect(handleDeleteDefinition(db, worldId, createdBody.id, owner, "user",),).rejects.toThrow(
+        "dependent delete failed",
+      );
+    } finally {
+      sqlite.run(`DROP TRIGGER "${trigger}"`,);
+    }
+
+    const definition = await handleDefinition(db, "GET", worldId, createdBody.id, owner, "user",);
+    expect(definition.status,).toBe(200,);
+    const instance = await db.selectFrom("world_items",).select("id",).where("id", "=", instanceId,).executeTakeFirst();
+    expect(instance?.id,).toBe(instanceId,);
+  });
+
+  test("delete rolls back the world_items delete when the definition delete fails", async () => {
+    const created = await handleDefinitions(
+      db,
+      "POST",
+      worldId,
+      owner,
+      "user",
+      1,
+      20,
+      undefined,
+      { name: "Transactional Item", },
+    );
+
+    const createdBody: { id: string } = await created.json();
+    const instanceId = uid();
+    await insertWorldItems(db, worldId, createdBody.id, { id: instanceId, } as never,);
+    const trigger = `fail_definition_delete_${uid().replaceAll("-", "_",)}`;
+    sqlite.run(
+      `CREATE TRIGGER "${trigger}" BEFORE DELETE ON items WHEN OLD.id = '${createdBody.id}' BEGIN SELECT RAISE(ABORT, 'definition delete failed'); END`,
+    );
+
+    try {
+      await expect(handleDeleteDefinition(db, worldId, createdBody.id, owner, "user",),).rejects.toThrow(
+        "definition delete failed",
+      );
+    } finally {
+      sqlite.run(`DROP TRIGGER "${trigger}"`,);
+    }
+
+    const definition = await handleDefinition(db, "GET", worldId, createdBody.id, owner, "user",);
+    expect(definition.status,).toBe(200,);
+    const instance = await db.selectFrom("world_items",).select("id",).where("id", "=", instanceId,).executeTakeFirst();
+    expect(instance?.id,).toBe(instanceId,);
   });
 
   test("instances list seeded rows; strangers are denied", async () => {

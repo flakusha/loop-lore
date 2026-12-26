@@ -6,6 +6,7 @@
 import type { Kysely, } from "kysely";
 import { ItemCategory, ItemRarity, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { withTransaction, } from "../../db/transaction";
 import { DuplicateItemDefinitionError, ItemsService, } from "../../story/items";
 import { parseItemEffects, } from "../../story/items/effects";
 import { can, } from "../../users/permissions";
@@ -124,6 +125,7 @@ export async function handleDefinition(
     .execute();
 
   const updated = await items.getDefinition(itemId, worldId,);
+  if (!updated) { return notFound("Item not found",); }
   return jsonResponse(updated,);
 }
 
@@ -138,11 +140,21 @@ export async function handleDeleteDefinition(
     return jsonError({ message: "Item not found", status: HttpStatus.NotFound, },);
   }
 
-  await database.deleteFrom("world_items",).where("item_id", "=", itemId,).where("world_id", "=", worldId,).execute();
-  const deleted = await database.deleteFrom("items",).where("id", "=", itemId,).where("world_id", "=", worldId,)
-    .executeTakeFirst();
+  const deleted = await withTransaction(database, async (trx,) => {
+    const existing = await trx.selectFrom("items",)
+      .select("id",)
+      .where("id", "=", itemId,)
+      .where("world_id", "=", worldId,)
+      .executeTakeFirst();
 
-  if (Number(deleted.numDeletedRows ?? 0,) === 0) {
+    if (!existing) { return false; }
+
+    await trx.deleteFrom("world_items",).where("item_id", "=", itemId,).where("world_id", "=", worldId,).execute();
+    await trx.deleteFrom("items",).where("id", "=", itemId,).where("world_id", "=", worldId,).execute();
+    return true;
+  },);
+
+  if (!deleted) {
     return jsonError({ message: "Item not found", status: HttpStatus.NotFound, },);
   }
 
