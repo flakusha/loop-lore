@@ -291,6 +291,50 @@ describe("advanceProgress", () => {
     expect(await questStatus(locked,),).toBe(QuestStatus.Active,);
   });
 
+  test("unlockQuests rewards cannot activate quests in another world", async () => {
+    const otherWorldId = uid();
+    await insertWorlds(db, userId, "Other World", { id: otherWorldId, } as never,);
+    const foreign = await engine.createQuest({
+      worldId: otherWorldId,
+      creatorId,
+      name: "Foreign quest",
+      description: null,
+      type: QuestType.Collection,
+      config: COLLECTION,
+      target: 10,
+    },);
+
+    await engine.abandon(foreign,);
+    expect(await questStatus(foreign,),).toBe(QuestStatus.Abandoned,);
+
+    const sameWorld = await engine.createQuest({
+      worldId,
+      creatorId,
+      name: "Same-world quest",
+      description: null,
+      type: QuestType.Collection,
+      config: COLLECTION,
+      target: 10,
+    },);
+
+    await engine.abandon(sameWorld,);
+
+    const main = await engine.createQuest({
+      worldId,
+      creatorId,
+      name: "Main quest",
+      description: null,
+      type: QuestType.Collection,
+      config: COLLECTION,
+      target: 10,
+      rewards: { unlockQuests: [foreign, sameWorld,], },
+    },);
+
+    await engine.advanceProgress(main, chatId, 10,);
+    expect(await questStatus(foreign,),).toBe(QuestStatus.Abandoned,);
+    expect(await questStatus(sameWorld,),).toBe(QuestStatus.Active,);
+  });
+
   test("item rewards create definitions through the items service", async () => {
     const withItems = new QuestEngine(db, undefined, new ItemsService(db,),);
     const id = await withItems.createQuest({

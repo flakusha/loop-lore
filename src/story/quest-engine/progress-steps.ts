@@ -161,6 +161,7 @@ async function distributeRewards(
         .updateTable("quests",)
         .set({ status: QuestStatus.Active, },)
         .where("id", "=", subQuestId,)
+        .where("world_id", "=", worldId,)
         .where("status", "in", [QuestStatus.Abandoned, QuestStatus.Offered,],)
         .execute();
     }

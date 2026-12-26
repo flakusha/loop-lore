@@ -221,3 +221,153 @@ describe("importWorldBundle — enum vocabulary", () => {
     expect(quest.status,).toBe(QuestStatus.Active,);
   });
 });
+
+describe("importWorldBundle — id remapping", () => {
+  test("remaps location lore scope and quest unlock rewards to fresh ids", async () => {
+    const actorId = randomUUID();
+    await insertUsers(testDb.db, `remap-${actorId}`, "Bundle Remap Owner", { id: actorId, },);
+    await insertActors(testDb.db, "Bundle Remap Owner", { id: actorId, },);
+
+    const oldLocationId = randomUUID();
+    const oldMainQuestId = randomUUID();
+    const oldSubQuestId = randomUUID();
+    const name = "BundleRemap";
+    const bundle = {
+      world: { name, },
+      locations: [
+        { id: oldLocationId, name: "Room", parent_location_id: null, },
+      ],
+      world_lore_entries: [
+        {
+          name: "RoomLore",
+          content: "hidden",
+          audience_scope: JSON.stringify({
+            subject: { kind: "location", locationId: oldLocationId, },
+            requires_presence: true,
+          },),
+        },
+      ],
+      quests: [
+        {
+          id: oldMainQuestId,
+          name: "MainQuest",
+          rewards: JSON.stringify({ xp: 50, unlockQuests: [oldSubQuestId,], },),
+        },
+        { id: oldSubQuestId, name: "SubQuest", rewards: "[]", },
+      ],
+      world_states: [],
+      location_states: [],
+    } as unknown as WorldBundle;
+
+    const { worldId: importedId, counts, } = await importWorldBundle(testDb.db, actorId, bundle,);
+    expect(counts.locations,).toBe(1,);
+    expect(counts.world_lore_entries,).toBe(1,);
+    expect(counts.quests,).toBe(2,);
+
+    const location = await testDb.db
+      .selectFrom("locations",)
+      .select("id",)
+      .where("world_id", "=", importedId,)
+      .executeTakeFirstOrThrow();
+
+    const lore = await testDb.db
+      .selectFrom("world_lore_entries",)
+      .select("audience_scope",)
+      .where("world_id", "=", importedId,)
+      .executeTakeFirstOrThrow();
+
+    const quests = await testDb.db
+      .selectFrom("quests",)
+      .select(["id", "name", "rewards",],)
+      .where("world_id", "=", importedId,)
+      .execute();
+
+    const mainQuest = quests.find((quest,) => quest.name === "MainQuest");
+    const subQuest = quests.find((quest,) => quest.name === "SubQuest");
+    expect(mainQuest,).toBeDefined();
+    expect(subQuest,).toBeDefined();
+
+    const scope = JSON.parse(lore.audience_scope ?? "null",) as {
+      subject?: { kind?: string; locationId?: string };
+    };
+
+    expect(scope.subject?.locationId,).toBe(location.id,);
+    expect(location.id,).not.toBe(oldLocationId,);
+    expect(lore.audience_scope,).not.toContain(oldLocationId,);
+
+    const rewards = JSON.parse(mainQuest?.rewards ?? "null",) as {
+      xp?: number;
+      unlockQuests?: string[];
+    };
+
+    expect(rewards.xp,).toBe(50,);
+    expect(rewards.unlockQuests,).toEqual([subQuest!.id,],);
+    expect(mainQuest?.id,).not.toBe(oldMainQuestId,);
+    expect(subQuest?.id,).not.toBe(oldSubQuestId,);
+    expect(mainQuest?.rewards,).not.toContain(oldSubQuestId,);
+
+    const storedRows = JSON.stringify([location, lore, ...quests,],);
+    expect(storedRows,).not.toContain(oldLocationId,);
+    expect(storedRows,).not.toContain(oldMainQuestId,);
+    expect(storedRows,).not.toContain(oldSubQuestId,);
+  });
+
+  test("clears unmapped lore location scope and drops unmapped unlock quests", async () => {
+    const actorId = randomUUID();
+    await insertUsers(testDb.db, `unmapped-${actorId}`, "Bundle Unmapped Owner", { id: actorId, },);
+    await insertActors(testDb.db, "Bundle Unmapped Owner", { id: actorId, },);
+
+    const locationId = randomUUID();
+    const missingLocationId = randomUUID();
+    const missingQuestId = randomUUID();
+    const bundle = {
+      world: { name: "BundleUnmapped", },
+      locations: [{ id: locationId, name: "Room", parent_location_id: null, },],
+      world_lore_entries: [
+        {
+          name: "StaleLore",
+          content: "hidden",
+          audience_scope: JSON.stringify({
+            subject: { kind: "location", locationId: missingLocationId, },
+            requires_presence: true,
+          },),
+        },
+      ],
+      quests: [
+        {
+          name: "StaleReward",
+          rewards: JSON.stringify({
+            xp: 25,
+            unlockQuests: [missingQuestId,],
+            loreUnlocks: ["kept",],
+          },),
+        },
+      ],
+      world_states: [],
+      location_states: [],
+    } as unknown as WorldBundle;
+
+    const { worldId: importedId, } = await importWorldBundle(testDb.db, actorId, bundle,);
+    const lore = await testDb.db
+      .selectFrom("world_lore_entries",)
+      .select("audience_scope",)
+      .where("world_id", "=", importedId,)
+      .executeTakeFirstOrThrow();
+
+    expect(lore.audience_scope,).toBeNull();
+
+    const quest = await testDb.db
+      .selectFrom("quests",)
+      .select("rewards",)
+      .where("world_id", "=", importedId,)
+      .executeTakeFirstOrThrow();
+
+    expect(JSON.parse(quest.rewards,),).toEqual({
+      xp: 25,
+      unlockQuests: [],
+      loreUnlocks: ["kept",],
+    },);
+
+    expect(quest.rewards,).not.toContain(missingQuestId,);
+  });
+});

@@ -8,7 +8,7 @@ import { OptionalKind, } from "@sinclair/typebox";
 import { Value, } from "@sinclair/typebox/value";
 import { describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
-import type { Kysely, } from "kysely";
+import { type Kysely, sql, } from "kysely";
 import {
   MessageRole,
   ShadowNoteType,
@@ -573,6 +573,68 @@ describe("gmNotesRoutes", () => {
 
     expect(narration,).toHaveLength(1,);
     expect(narration[0]!.content,).toContain("The well whispers at midnight.",);
+  });
+
+  test("narration failure rolls the reveal back and the note stays hidden", async () => {
+    const db = await setup();
+    await insertActors(
+      db,
+      "Narrator",
+      { id: "narrator-1", actor_type: "narrator", agent_type: "narrator", } as never,
+    );
+
+    const chatId = "11111111-1111-4111-8111-111111111111";
+    const chatPath = `${BASE}/api/chats/${chatId}/shadow-notes`;
+    const noteId = await insertShadowNotes(
+      db,
+      chatId,
+      ShadowNoteType.WorldSecret,
+      "The well whispers at midnight.",
+      "2026-08-01T00:00:00Z",
+      { visibility: ShadowNoteVisibility.UserVisible, },
+    );
+
+    await sql`CREATE TRIGGER fail_narration BEFORE INSERT ON messages BEGIN SELECT RAISE(ABORT, 'injected narration failure'); END`
+      .execute(db,);
+
+    const app = makeApp(db, "owner-1",);
+    const revealed = await app.handle(
+      new Request(`${chatPath}/${noteId}/reveal`, { method: "POST", },),
+    );
+
+    expect(revealed.status,).toBe(500,);
+
+    const row = await db
+      .selectFrom("shadow_notes",)
+      .select(["status", "visibility",],)
+      .where("id", "=", noteId,)
+      .executeTakeFirst();
+
+    expect(row?.status,).toBe("hidden",);
+    expect(row?.visibility,).toBe("user_visible",);
+
+    const messages = await db
+      .selectFrom("messages",)
+      .select("id",)
+      .where("chat_id", "=", chatId,)
+      .execute();
+
+    expect(messages,).toHaveLength(0,);
+
+    // Once narration can succeed again, the retried reveal completes.
+    await sql`DROP TRIGGER fail_narration`.execute(db,);
+    const retried = await app.handle(
+      new Request(`${chatPath}/${noteId}/reveal`, { method: "POST", },),
+    );
+
+    expect(retried.status,).toBe(204,);
+    const narrated = await db
+      .selectFrom("messages",)
+      .select("id",)
+      .where("chat_id", "=", chatId,)
+      .execute();
+
+    expect(narrated,).toHaveLength(1,);
   });
 
   test("RevealBody schema: revealedTo is an optional array of strings", () => {

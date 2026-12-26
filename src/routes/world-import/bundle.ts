@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 340
+// size-allow: 370
 // One transactional bundle import: every section shares the id maps built for
 // the sections before it (locations -> quests/lore remap), so the sections
 // cannot be split without threading those maps through each helper.
@@ -67,6 +67,58 @@ function enumOr<T extends string,>(
   }
 
   return fallback;
+}
+
+/**
+ * Remap a stored lore `audience_scope` location subject through the imported
+ * location id map. An unmapped location subject clears the scope instead of
+ * keeping a foreign id; malformed JSON is preserved untouched so odd stored
+ * data cannot abort the import.
+ * @param raw - the bundle row's audience_scope JSON string
+ * @param locationIdMap - old location id -> new location id
+ * @returns the remapped JSON string, null when cleared, or raw when untouched
+ */
+function remapAudienceScope(raw: string | null, locationIdMap: Map<string, string>,): string | null {
+  if (!raw) { return raw; }
+  const parsed = safeJsonParse<unknown>(raw,);
+  if (!parsed.ok || !parsed.value || typeof parsed.value !== "object" || Array.isArray(parsed.value,)) {
+    return raw;
+  }
+
+  const scope = parsed.value as Record<string, unknown>;
+  const subject = scope.subject;
+  if (!subject || typeof subject !== "object" || Array.isArray(subject,)) { return raw; }
+  const subjectRecord = subject as Record<string, unknown>;
+  if (subjectRecord.kind !== "location") { return raw; }
+  const oldId = typeof subjectRecord.locationId === "string" ? subjectRecord.locationId : null;
+  const newId = oldId ? locationIdMap.get(oldId,) : undefined;
+  if (!newId) { return null; }
+  subjectRecord.locationId = newId;
+  return jsonStringifyOr(scope, raw,);
+}
+
+/**
+ * Remap quest reward `unlockQuests` ids through the pre-assigned quest map.
+ * Unmapped ids are dropped and all other reward fields are preserved; malformed
+ * JSON is kept verbatim.
+ * @param raw - the bundle row's rewards JSON string
+ * @param questIdMap - old quest id -> new quest id
+ * @returns the remapped rewards JSON string
+ */
+function remapQuestRewards(raw: string, questIdMap: Map<string, string>,): string {
+  const parsed = safeJsonParse<unknown>(raw,);
+  if (!parsed.ok || !parsed.value || typeof parsed.value !== "object" || Array.isArray(parsed.value,)) {
+    return raw;
+  }
+
+  const rewards = parsed.value as Record<string, unknown>;
+  if (!Array.isArray(rewards.unlockQuests,)) { return raw; }
+  rewards.unlockQuests = rewards.unlockQuests.flatMap((oldId,) => {
+    const mapped = typeof oldId === "string" ? questIdMap.get(oldId,) : undefined;
+    return mapped ? [mapped,] : [];
+  },);
+
+  return jsonStringifyOr(rewards, raw,);
 }
 
 /**
@@ -296,7 +348,7 @@ export async function importWorldBundle(
           sort_order: num(row, "sort_order",) ?? 0,
           cooldown_seconds: num(row, "cooldown_seconds",) ?? 0,
           last_activated: strOrNull(row, "last_activated",),
-          audience_scope: strOrNull(row, "audience_scope",),
+          audience_scope: remapAudienceScope(strOrNull(row, "audience_scope",), locationIdMap,),
         } satisfies Insertable<WorldLoreEntries>,
       ).execute();
 
@@ -309,8 +361,17 @@ export async function importWorldBundle(
 
     // ── quests + quest_progress ────────────────────────────────
     const questRows = rowsOf(bundle.quests,);
-    for (const row of questRows) {
-      const newId = uid();
+    // Pre-assign every quest id so rewards can reference quests that appear
+    // later in the bundle before any quest row is inserted.
+    const questIdMap = new Map<string, string>();
+    const mappedQuests = questRows.map((row,) => {
+      const id = uid();
+      const oldId = str(row, "id",);
+      if (oldId) { questIdMap.set(oldId, id,); }
+      return { row, id, };
+    },);
+
+    for (const { row, id: newId, } of mappedQuests) {
       // Remap through the location id map; null when the referenced location
       // is not part of the bundle — OLD ids cannot exist in the fresh world,
       // so a raw copy would violate the quests FK and abort the whole import
@@ -336,7 +397,7 @@ export async function importWorldBundle(
           start_time: strOrNull(row, "start_time",),
           deadline: strOrNull(row, "deadline",),
           time_location_id: timeLocationId,
-          rewards: str(row, "rewards",) ?? "[]",
+          rewards: remapQuestRewards(str(row, "rewards",) ?? "[]", questIdMap,),
           narrative_hooks: str(row, "narrative_hooks",) ?? "[]",
           completed_at: strOrNull(row, "completed_at",),
         } satisfies Insertable<Quests>,

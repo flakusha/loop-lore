@@ -158,21 +158,29 @@ export function shadowRoutes(opts: HandlerOpts, prefix = "/api",) {
             if (Number(result?.numUpdatedRows ?? 0,) === 0) { return { kind: "notfound" as const, }; }
 
             const wasRevealed = note.status === ShadowNoteStatus.Revealed;
+            // Narrate only on the hidden -> revealed transition — re-revealing
+            // must not re-emit; gm_only reveals never narrate (dev log only).
+            // Narration runs inside the transaction so a failure rolls the
+            // reveal back and the transition stays retryable.
+            if (!wasRevealed && note.visibility === ShadowNoteVisibility.UserVisible) {
+              await injectShadowRevealNarration(trx, id, note.content,);
+            }
+
             return { kind: "ok" as const, note, revealedTo, nextVisibility, wasRevealed, };
           },);
 
           if (outcome.kind === "notfound") { return notFound("Shadow note not found",); }
           const { note, wasRevealed, } = outcome;
 
-          // Narrate only on the hidden -> revealed transition — re-revealing
-          // must not re-emit; gm_only reveals never narrate (dev log only).
-          if (!wasRevealed && note.visibility === ShadowNoteVisibility.UserVisible) {
-            await injectShadowRevealNarration(database, id, note.content,);
-          } else if (!wasRevealed) {
-            getChildLogger("gm-notes",)?.info(
-              "gm.note.reveal: gm_only note revealed — narration suppressed",
-              { chatId: id, noteId, visibility: note.visibility, },
-            );
+          if (!wasRevealed && note.visibility !== ShadowNoteVisibility.UserVisible) {
+            try {
+              getChildLogger("gm-notes",)?.info(
+                "gm.note.reveal: gm_only note revealed — narration suppressed",
+                { chatId: id, noteId, visibility: note.visibility, },
+              );
+            } catch {
+              // Post-commit logging must never fail an already-committed reveal.
+            }
           }
 
           return jsonNoContent();
