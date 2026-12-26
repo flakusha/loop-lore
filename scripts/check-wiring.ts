@@ -109,10 +109,29 @@ const NON_MOUNT_POINTS = new Set([
 
 await collectRouteFactories();
 
+// Aggregator modules (e.g. src/routes/rag.ts) compose sub-factories via
+// `.use(<sub-factory>(...)` and are themselves mounted from mountSource.
+// Follow one level of indirection: a factory mounted inside an already-
+// mounted aggregator counts as mounted.
+const aggregatorSource: string[] = [];
+for (const glob of [routeFileGlob, routeDirGlob,]) {
+  for await (const file of glob.scan({ cwd: ROOT, },)) {
+    if (file.includes(".test.",)) { continue; }
+    const text = await Bun.file(ROOT + "/" + file,).text();
+    for (const m of text.matchAll(/export (?:function|const) ([a-zA-Z]+Routes)/g,)) {
+      if (new RegExp(`\\.use\\(\\s*${m[1]}\\s*\\(`,).test(mountSource,)) {
+        aggregatorSource.push(text,);
+        break;
+      }
+    }
+  }
+}
+const effectiveMountSource = mountSource + "\n" + aggregatorSource.join("\n",);
+
 for (const factory of routeFactories) {
   if (NON_MOUNT_POINTS.has(factory,)) { continue; }
   // Mounted if the factory name appears as `.use(<factory>(` in mount source.
-  const mounted = new RegExp(`\\.use\\(\\s*${factory}\\s*\\(`,).test(mountSource,);
+  const mounted = new RegExp(`\\.use\\(\\s*${factory}\\s*\\(`,).test(effectiveMountSource,);
   if (!mounted) {
     errors.push(
       `[wiring] route factory \`${factory}\` is exported but NOT mounted in register-plugins.ts / elysia-app.ts`,
