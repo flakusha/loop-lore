@@ -15,6 +15,8 @@ export const chatManagement: Partial<ChatState> & ThisType<ChatState> = {
   _renameChatId: "",
   _renameChatName: "",
   selectedChats: [] as string[],
+  _chatSelectionAnchorId: null as string | null,
+  _chatBulkBusy: false,
 
   async deleteChat(chatId: string, event: Event,) {
     log.info("deleteChat", { chatId, },);
@@ -127,8 +129,9 @@ export const chatManagement: Partial<ChatState> & ThisType<ChatState> = {
 
   toggleChatSelection(chatId: string, shiftKey = false,) {
     const visibleIds = this.chats.map((c,) => c.id);
-    const next = reduceSelection(this.selectedChats, null, visibleIds, shiftKey, chatId,);
+    const next = reduceSelection(this.selectedChats, this._chatSelectionAnchorId, visibleIds, shiftKey, chatId,);
     this.selectedChats = next.ids;
+    this._chatSelectionAnchorId = next.anchor;
   },
 
   async batchArchive() {
@@ -164,9 +167,11 @@ export const chatManagement: Partial<ChatState> & ThisType<ChatState> = {
   },
 
   async batchDelete() {
-    const ids = this.selectedChats;
+    if (this._chatBulkBusy) { return; }
+    const ids = [...this.selectedChats,];
     if (ids.length === 0) { return; }
     if (!confirm(t("modals.deleteChatsCount", { count: String(ids.length,), },),)) { return; }
+    this._chatBulkBusy = true;
     try {
       const res = await apiFetch("/api/v1/chats/batch/delete", {
         method: "POST",
@@ -175,11 +180,14 @@ export const chatManagement: Partial<ChatState> & ThisType<ChatState> = {
       },);
 
       if (res.ok) {
+        const data = await safeResponseJson(res,) as { succeeded?: string[] } | null;
+        const succeeded = data?.succeeded ?? ids;
+        const succeededSet = new Set(succeeded,);
         const filtered: typeof this.chats = [];
-        for (const c of this.chats) { if (!ids.includes(c.id,)) { filtered.push(c,); } }
+        for (const c of this.chats) { if (!succeededSet.has(c.id,)) { filtered.push(c,); } }
         this.chats = filtered;
-        this.selectedChats = [];
-        if (this.activeChat && ids.includes(this.activeChat,)) {
+        this.selectedChats = this.selectedChats.filter((id,) => !succeededSet.has(id,));
+        if (this.activeChat && succeededSet.has(this.activeChat,)) {
           this.activeChat = null;
           this.activeChatName = t("chats.welcomeTitle",);
           this.messages = [];
@@ -188,7 +196,7 @@ export const chatManagement: Partial<ChatState> & ThisType<ChatState> = {
 
         this.$dispatch?.("show-toast", {
           type: "success",
-          message: t("toasts.deletedCount", { count: String(ids.length,), },),
+          message: t("toasts.deletedCount", { count: String(succeeded.length,), },),
         },);
       } else {
         const err = await safeResponseJson(res,) as Record<string, any>;
@@ -200,6 +208,8 @@ export const chatManagement: Partial<ChatState> & ThisType<ChatState> = {
       }
     } catch {
       this.$dispatch?.("show-toast", { type: "error", message: t("toasts.networkErrorDeletingChats",), },);
+    } finally {
+      this._chatBulkBusy = false;
     }
   },
 

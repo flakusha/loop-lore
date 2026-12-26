@@ -56,7 +56,7 @@ export function removeRoutes(config: EntityConfig, opts: ConfigHandlerOpts, pref
         .where(config.parentFk, "=", parentId,)
         .execute();
 
-      if (Number(result[0]?.numDeletedRows ?? 0,) === 0) {
+      if (result.numDeletedRows === 0n) {
         return notFound(`${config.entityName} not found`,);
       }
 

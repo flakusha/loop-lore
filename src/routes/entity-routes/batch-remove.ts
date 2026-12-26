@@ -45,6 +45,11 @@ export function batchRemoveRoutes(config: EntityConfig, opts: ConfigHandlerOpts,
               .where(config.parentFk, "=", parentId,)
               .executeTakeFirst()) ?? null;
 
+            if (row === null) {
+              failed.push({ id: entityId, reason: "not found", },);
+              continue;
+            }
+
             const guard = await config.writeGuard({ body: {}, existing: row, userId, userRole, },);
             if (!guard.ok) {
               failed.push({ id: entityId, reason: guard.message, },);
@@ -58,7 +63,7 @@ export function batchRemoveRoutes(config: EntityConfig, opts: ConfigHandlerOpts,
             .where(config.parentFk, "=", parentId,)
             .execute();
 
-          if (Number(result[0]?.numDeletedRows ?? 0,) === 0) {
+          if (result.numDeletedRows === 0n) {
             failed.push({ id: entityId, reason: "not found", },);
           } else { succeeded.push(entityId,); }
         } catch (err) {

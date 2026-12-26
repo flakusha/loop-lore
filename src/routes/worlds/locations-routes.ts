@@ -190,12 +190,18 @@ export function locationRoutes(opts: HandleOpts, prefix = "/api",) {
                 "=",
                 id,
               ).execute();
+
               await trx.deleteFrom("location_states",).where("location_id", "=", id,).execute();
-              await trx.deleteFrom("locations",).where("id", "=", id,).where(
+
+              const locResult = await trx.deleteFrom("locations",).where("id", "=", id,).where(
                 "world_id",
                 "=",
                 ctx.params.worldId as string,
               ).execute();
+
+              if (locResult.numDeletedRows === 0n) {
+                throw new Error("not found",);
+              }
             },);
 
             succeeded.push(id,);
@@ -240,6 +246,7 @@ export function locationRoutes(opts: HandleOpts, prefix = "/api",) {
               "not-found",
               "cross-world",
             ],);
+
             if (err) { failed.push({ id, reason: "move failed", },); }
             else { succeeded.push(id,); }
           } catch (e) {
