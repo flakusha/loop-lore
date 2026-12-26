@@ -2,8 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
+import { withTransaction, } from "../../db/transaction";
 import { ErrorResponse, } from "../../validation/schemas";
-import { extractAuth, routeSpec, } from "../http-utils";
+import { extractAuth, jsonResponse, routeSpec, } from "../http-utils";
+import { requireWorldOwner, } from "./access";
+import { moveLocationOrError, } from "./location-tree-move";
 import {
   handleCreateLocation,
   handleGetLocation,
@@ -166,6 +169,102 @@ export function locationRoutes(opts: HandleOpts, prefix = "/api",) {
           response: { 204: t.Void(), 403: ErrorResponse, },
           summary: "Delete location",
           description: "Delete a location from a world.",
+          tags: ["Worlds",],
+        },),
+      },
+    )
+    .post(
+      `${prefix}/worlds/:worldId/locations/batch/delete`,
+      async (ctx,) => {
+        const { userId, userRole, } = extractAuth(ctx,);
+        const worldErr = await requireWorldOwner(database, ctx.params.worldId as string, userId, userRole,);
+        if (worldErr) { return worldErr; }
+        const ids = (ctx.body as { ids: string[] }).ids;
+        const succeeded: string[] = [];
+        const failed: { id: string; reason: string }[] = [];
+        for (const id of ids) {
+          try {
+            await withTransaction(database, async (trx,) => {
+              await trx.updateTable("chats",).set({ current_location_id: null, },).where(
+                "current_location_id",
+                "=",
+                id,
+              ).execute();
+              await trx.deleteFrom("location_states",).where("location_id", "=", id,).execute();
+              await trx.deleteFrom("locations",).where("id", "=", id,).where(
+                "world_id",
+                "=",
+                ctx.params.worldId as string,
+              ).execute();
+            },);
+
+            succeeded.push(id,);
+          } catch (e) {
+            failed.push({ id, reason: (e as Error).message, },);
+          }
+        }
+
+        return jsonResponse({ ok: failed.length === 0, succeeded, failed, },);
+      },
+      {
+        body: t.Object({ ids: t.Array(t.String(), { minItems: 1, maxItems: 200, },), },),
+        ...routeSpec({
+          response: {
+            200: t.Object({
+              ok: t.Boolean(),
+              succeeded: t.Array(t.String(),),
+              failed: t.Array(t.Object({ id: t.String(), reason: t.String(), },),),
+            },),
+            403: ErrorResponse,
+            422: ErrorResponse,
+          },
+          summary: "Batch delete locations",
+          tags: ["Worlds",],
+        },),
+      },
+    )
+    .post(
+      `${prefix}/worlds/:worldId/locations/batch/reparent`,
+      async (ctx,) => {
+        const { userId, userRole, } = extractAuth(ctx,);
+        const worldErr = await requireWorldOwner(database, ctx.params.worldId as string, userId, userRole,);
+        if (worldErr) { return worldErr; }
+        const body = ctx.body as { ids: string[]; targetParentId: string | null };
+        const ids = body.ids;
+        const targetParentId = body.targetParentId ?? null;
+        const succeeded: string[] = [];
+        const failed: { id: string; reason: string }[] = [];
+        for (const id of ids) {
+          try {
+            const err = await moveLocationOrError(database, ctx.params.worldId as string, id, targetParentId, [
+              "not-found",
+              "cross-world",
+            ],);
+            if (err) { failed.push({ id, reason: "move failed", },); }
+            else { succeeded.push(id,); }
+          } catch (e) {
+            failed.push({ id, reason: (e as Error).message, },);
+          }
+        }
+
+        return jsonResponse({ ok: failed.length === 0, succeeded, failed, },);
+      },
+      {
+        body: t.Object({
+          ids: t.Array(t.String(), { minItems: 1, maxItems: 200, },),
+          targetParentId: t.Union([t.String(), t.Null(),],),
+        },),
+        ...routeSpec({
+          response: {
+            200: t.Object({
+              ok: t.Boolean(),
+              succeeded: t.Array(t.String(),),
+              failed: t.Array(t.Object({ id: t.String(), reason: t.String(), },),),
+            },),
+            403: ErrorResponse,
+            422: ErrorResponse,
+          },
+          summary: "Batch reparent locations",
           tags: ["Worlds",],
         },),
       },
