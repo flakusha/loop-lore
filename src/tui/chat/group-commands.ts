@@ -11,6 +11,7 @@
 import { resolveMention, } from "../../group-chat/mention-parser";
 import { safeFetch as _realFetch, } from "../../utils";
 import { parseIntOr, } from "../../utils/parse-number";
+import { glyph, } from "../glyphs";
 import { API_BASE, type CommandDescriptor, } from "./api";
 import type { ChatHost, } from "./types";
 
@@ -218,7 +219,7 @@ export async function dispatchGroupCommand(host: ChatHost, text: string,): Promi
       role: "system",
       content: actorId === null
         ? `No participant named "${query}". Run /participants to list.`
-        : `@${query} → ${actorId} — type @${query} in a message to address them.`,
+        : `@${query} ${glyph("arrowRight",)} ${actorId} — type @${query} in a message to address them.`,
     },);
 
     return true;

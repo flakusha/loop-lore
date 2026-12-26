@@ -3,6 +3,7 @@
 
 import { safeJsonStringify, } from "../../utils";
 import { truncateWithEllipsis, } from "../../utils/text";
+import { glyph, } from "../glyphs";
 import { escapeMarkup, } from "../markup";
 import type { Escalation, PendingPermission, QueuedTurn, SandboxFiles, SettingsProfile, } from "./api";
 import type {
@@ -44,13 +45,15 @@ export function truncateTask(task: string,): string {
 }
 
 /**
- * Result marker character: ✔ for success, ✘ for failure.
+ * Result marker glyph: the active set failure glyph for errors, success glyph otherwise.
  * @param summary
  * @param summary.result
  * @returns the green or red blessed marker for that result.
  */
 export function resultMarker(summary: { result: HarnessResult },): string {
-  return summary.result !== "ok" ? "{red-fg}✘{/red-fg}" : "{green-fg}✔{/green-fg}";
+  return summary.result !== "ok"
+    ? `{red-fg}${glyph("failure",)}{/red-fg}`
+    : `{green-fg}${glyph("success",)}{/green-fg}`;
 }
 
 /**

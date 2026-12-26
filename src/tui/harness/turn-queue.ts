@@ -7,6 +7,7 @@
  * for running ones. Pure client state — the HTTP calls live in ./api; this
  * stays a block inside the existing harness screen, not a second one.
  */
+import { glyph, } from "../glyphs";
 import { escapeMarkup, } from "../markup";
 import { MenuList, } from "../menu";
 import {
@@ -256,7 +257,7 @@ export class TurnQueue {
   render(width: number, focused: boolean,): readonly string[] {
     if (this.items.length === 0) { return []; }
 
-    const marker = focused ? " ←" : "";
+    const marker = focused ? ` ${glyph("arrowLeft",)}` : "";
     const lines: string[] = [
       `{bold}Turn queue${marker}{/bold}  ${formatQueueStatusLine(this.items,)}`,
       ...this.menu.render(width,),

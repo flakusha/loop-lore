@@ -20,6 +20,7 @@ import {
 } from "./account-api";
 import { tagsToAnsi, } from "./ansi";
 import { renderFramed, } from "./frame";
+import { glyph, } from "./glyphs";
 import { tuiT, } from "./i18n";
 import { escapeMarkup, } from "./markup";
 import { MenuList, } from "./menu";
@@ -310,7 +311,7 @@ export class UserKeysOverlay implements Component, Focusable {
       if (!this.visibleFlag || openSeq !== this.openSeq) { return; }
       this.status = `Saved ${escapeMarkup(provider,)} | ${HINT}`;
     } else {
-      const hint = result.status === 400 ? " | check F7 → Models for configured names" : "";
+      const hint = result.status === 400 ? ` | check F7 ${glyph("arrowRight",)} Models for configured names` : "";
       this.status = `{red-fg}${escapeMarkup(result.error,)}{/red-fg}${hint} | ${HINT}`;
     }
 

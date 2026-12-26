@@ -6,6 +6,7 @@
  * reports or falls back to. Pure client state — the HTTP call lives in ./api;
  * this stays a block inside the existing harness screen, not a second one.
  */
+import { glyph, } from "../glyphs";
 import { escapeMarkup, } from "../markup";
 import { MenuList, } from "../menu";
 import { type DiscoveredModel, loadModels, } from "./api";
@@ -99,7 +100,7 @@ export class HarnessModels {
   render(width: number, focused: boolean,): readonly string[] {
     if (this.items.length === 0) { return []; }
 
-    const marker = focused ? " ←" : "";
+    const marker = focused ? ` ${glyph("arrowLeft",)}` : "";
     const lines: string[] = [
       `{bold}Models${marker}{/bold}`,
       ...this.menu.render(width,),

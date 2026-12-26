@@ -6,6 +6,7 @@
  * summary message, render one grouped card, and render the full log rows for
  * the overlay. Pure string work over already-guarded payloads.
  */
+import { glyph, } from "../glyphs";
 import { escapeMarkup, } from "../markup";
 import type { BattleCardEntry, BattleLogEntryPayload, BattleSummaryPayload, } from "./battle-types";
 
@@ -165,11 +166,13 @@ function formatLogEntry(entry: BattleLogEntryPayload,): string {
     ? `${entry.description.slice(0, BATTLE_LOG_DESCRIPTION_CAP,)}…`
     : entry.description;
 
-  let row = `• [${escapeMarkup(entry.type,)}] ${escapeMarkup(description,)}`;
+  let row = `${glyph("bullet",)} [${escapeMarkup(entry.type,)}] ${escapeMarkup(description,)}`;
   if (entry.damage !== undefined) { row += ` [${entry.damage} dmg]`; }
   if (entry.roll) {
     const { natural, total, dc, hit, criticalMiss, } = entry.roll;
-    row += ` [d20 ${natural} → ${total} vs DC ${dc}${hit ? "" : " (miss)"}${criticalMiss ? " (crit miss)" : ""}]`;
+    row += ` [d20 ${natural} ${glyph("arrowRight",)} ${total} vs DC ${dc}${hit ? "" : " (miss)"}${
+      criticalMiss ? " (crit miss)" : ""
+    }]`;
   }
 
   return entry.critical ? `${row} [crit]` : row;

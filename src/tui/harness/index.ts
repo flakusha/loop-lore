@@ -20,6 +20,7 @@
 
 import { clampHarnessRunsLimit, } from "../../config/sections/tui";
 import { renderFramed, } from "../frame";
+import { glyph, } from "../glyphs";
 import { LOCAL_SERVER_STARTING, } from "../local-server";
 import { escapeMarkup, } from "../markup";
 import { MenuList, } from "../menu";
@@ -409,7 +410,7 @@ export class HarnessView implements Component, Focusable {
         } else {
           // The run list is a plain menu block; an inner frame would force ANSI
           // rows through a second border pass and invite width drift.
-          lines.push(`{bold}Runs ←{/bold}`, ...this.menu.render(inner,),);
+          lines.push(`{bold}Runs ${glyph("arrowLeft",)}{/bold}`, ...this.menu.render(inner,),);
         }
 
         lines.push(...this.detailLines, ...this.usageLines, ...this.statsLines,);

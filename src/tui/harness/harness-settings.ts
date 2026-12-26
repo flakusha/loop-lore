@@ -9,6 +9,7 @@
  * confirmed delete) and a read-only metrics scrape. No BYOK fields.
  */
 import type { HarnessUseSettingsView, } from "../../frontend/alpine/admin-harness-schema";
+import { glyph, } from "../glyphs";
 import { escapeMarkup, } from "../markup";
 import { MenuList, } from "../menu";
 import { loadSettings, type SettingsProfile, type SettingsView, } from "./api";
@@ -298,7 +299,7 @@ export class HarnessSettings {
   render(width: number, focused: boolean,): readonly string[] {
     if (this.view === null) { return []; }
 
-    const marker = focused ? " ←" : "";
+    const marker = focused ? ` ${glyph("arrowLeft",)}` : "";
     const dirty = this.hasPendingChanges() ? " {yellow-fg}[unsaved]{/yellow-fg}" : "";
     const repoDirty = this.actions.repoAccessDirty(this.view,) ? " {yellow-fg}[unsaved]{/yellow-fg}" : "";
 
@@ -347,7 +348,7 @@ export class HarnessSettings {
       const cursor = this.useCursor % uses.length;
       const checklist = uses.map((use, index,) => {
         const acked = this.draftUseAcks[use.ackKey] ?? use.acknowledged;
-        return `${index === cursor ? "▸" : ""}${use.use}${acked ? "[x]" : "[ ]"}`;
+        return `${index === cursor ? glyph("pointer",) : ""}${use.use}${acked ? "[x]" : "[ ]"}`;
       },).join(" ",);
 
       return `${row}  ${checklist}`;

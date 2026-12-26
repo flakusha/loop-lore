@@ -7,6 +7,7 @@
  * writes and no second screen.
  */
 import { toDate, } from "../../utils/date";
+import { glyph, } from "../glyphs";
 import { escapeMarkup, } from "../markup";
 import { MenuList, } from "../menu";
 import { type LedgerRow, loadLedger, } from "./api";
@@ -101,7 +102,7 @@ export class HarnessLedger {
   render(width: number, focused: boolean,): readonly string[] {
     if (this.items.length === 0) { return []; }
 
-    const marker = focused ? " ←" : "";
+    const marker = focused ? ` ${glyph("arrowLeft",)}` : "";
     const lines: string[] = [
       `{bold}Ledger${marker}{/bold}`,
       ...this.menu.render(width,),
