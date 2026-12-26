@@ -140,6 +140,16 @@ function makeDb(
         // must expose that chain on the inner call too.
         const trx = {
           insertInto: insertIntoImpl,
+          fn: {
+            countAll: () => ({ as: (_alias: string,) => "count_all_marker", }),
+          },
+          deleteFrom: (_table: string,) => ({
+            where: () => ({
+              orderBy: () => ({
+                limit: () => ({ execute: async () => ({ numAffectedRows: 0n, }), }),
+              }),
+            }),
+          }),
           selectFrom: (_t: string,) => ({
             select: (_cols: unknown,) => ({
               where: (_col: string, _op: unknown, _val: unknown,) => ({
