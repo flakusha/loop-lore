@@ -197,6 +197,7 @@ describe("placement review routes", () => {
       owner,
       "user",
     );
+
     expect(res.status,).toBe(409,);
 
     const instances = await db.selectFrom("world_items",).selectAll()
