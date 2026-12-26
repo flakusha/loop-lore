@@ -355,7 +355,7 @@ describeOrSkip("questsPage — write actions", () => {
       description: "look nearby",
       type: "collection",
       category: "side",
-      priority: 5,
+      priority: 0,
     },);
 
     expect(p.showCreateForm,).toBe(false,);
@@ -421,7 +421,7 @@ describeOrSkip("questsPage — write actions", () => {
     await p.saveQuest("q1",);
     const put = fetchCalls.find((c,) => c.opts?.method === "PUT")!;
     expect(put.url,).toBe("/api/v1/quests/q1",);
-    expect(JSON.parse(String(put.opts?.body,),),).toEqual({ name: "Renamed", description: null, priority: 5, },);
+    expect(JSON.parse(String(put.opts?.body,),),).toEqual({ name: "Renamed", description: null, priority: 0, },);
     expect(p.expandedQuest,).toBe("",);
     expect(fakeDoc.toasts(),).toEqual([{ type: "success", message: "Quest updated", },],);
 
