@@ -107,7 +107,7 @@ function handleDismissVnChoice(database: Kysely<DB>,) {
   return async (ctx: VnCtx,) => {
     // IDOR guard (in guardVnChat): a choice from another chat reads as
     // not_found rather than being dismissable cross-chat.
-    const guard = await guardVnChat(database, ctx,);
+    const guard = await guardVnChat(database, ctx, "write",);
     if (!guard.ok) { return guard.response; }
     const { chatId, } = guard;
 
@@ -133,7 +133,7 @@ function handleDismissVnChoice(database: Kysely<DB>,) {
  */
 function handleCreateCustomChoice(database: Kysely<DB>,) {
   return async (ctx: VnCtx,) => {
-    const guard = await guardVnChat(database, ctx,);
+    const guard = await guardVnChat(database, ctx, "write",);
     if (!guard.ok) { return guard.response; }
     const { userId, chatId, } = guard;
 
@@ -198,7 +198,7 @@ function handleListVnChoices(database: Kysely<DB>,) {
  */
 function handleSelectVnChoice(database: Kysely<DB>,) {
   return async (ctx: VnCtx,) => {
-    const guard = await guardVnChat(database, ctx,);
+    const guard = await guardVnChat(database, ctx, "write",);
     if (!guard.ok) { return guard.response; }
     const { userId, chatId, } = guard;
 

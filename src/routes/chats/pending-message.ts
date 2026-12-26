@@ -20,6 +20,7 @@ import { deletePendingMessage, } from "../../generation/pending-message-store";
 import { publishPendingMessageChanges, } from "../../integrations/harness/pending-message-sse";
 import { getLogger, } from "../../logger";
 import { ErrorResponse, } from "../../validation/schemas";
+import { checkChatMembership, } from "../chat-membership-guard";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { serviceErrorToResponse, } from "../messages/helpers";
 import { sendUserMessage, } from "../messages/send-message";
@@ -56,22 +57,25 @@ const PendingMessageStateResponse = t.Object({
 
 type Authorized = { userId: string } | { error: Response };
 
-/** Authenticate + verify chat ownership before touching the pending map. */
+/** Authenticate + verify chat access before touching the pending map. */
 async function authorize(
   ctx: PendingMessageCtx,
   chatId: string,
   database: Kysely<DB>,
+  mode: "read" | "write" = "read",
 ): Promise<Authorized> {
   const userId = requireUserId(ctx,);
   if (typeof userId !== "string") { return { error: userId, }; }
-  const access = await checkChatAccess(
-    database,
-    chatId,
-    userId,
-    (ctx as { userRole?: string | null }).userRole ?? null,
-  );
+  const userRole = ctx.userRole ?? null;
+  const access = await checkChatAccess(database, chatId, userId, userRole,);
 
   if (!access.ok) { return { error: serviceErrorToResponse(access.error,), }; }
+
+  if (mode === "write") {
+    const membership = await checkChatMembership(database, chatId, userId, userRole,);
+    if (!membership.ok) { return { error: serviceErrorToResponse(membership.error,), }; }
+  }
+
   return { userId, };
 }
 
@@ -111,7 +115,7 @@ export function pendingMessageRoutes(opts: PendingMessageOpts, prefix = "/api",)
       `${prefix}/chats/:id/pending-message/answer`,
       async (ctx,) => {
         const identity = ctx as PendingMessageCtx;
-        const auth = await authorize(identity, ctx.params.id, database,);
+        const auth = await authorize(identity, ctx.params.id, database, "write",);
         if ("error" in auth) { return auth.error; }
         const answer = ctx.body.answer.trim();
         if (!answer) {
@@ -168,7 +172,7 @@ export function pendingMessageRoutes(opts: PendingMessageOpts, prefix = "/api",)
       `${prefix}/chats/:id/pending-message`,
       async (ctx,) => {
         const identity = ctx as PendingMessageCtx;
-        const auth = await authorize(identity, ctx.params.id, database,);
+        const auth = await authorize(identity, ctx.params.id, database, "write",);
         if ("error" in auth) { return auth.error; }
         if (!contract.dismiss(ctx.params.id,)) {
           return jsonError("no pending message for this chat", HttpStatus.Conflict,);

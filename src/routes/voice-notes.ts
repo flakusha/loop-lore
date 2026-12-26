@@ -16,6 +16,7 @@ import { Elysia, t, } from "elysia";
 import { checkChatAccess, } from "../chat/service";
 import { getLogger, } from "../logger";
 import { ErrorResponse, } from "../validation/schemas";
+import { checkChatMembership, } from "./chat-membership-guard";
 import { HttpStatus, jsonError, requireUserId, } from "./http-utils";
 import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
 
@@ -50,14 +51,15 @@ export function voiceNoteRoutes(opts: ConfigHandlerOpts, prefix = "/api",) {
       if (typeof userId !== "string") { return userId; }
       const chatId = ctx.params.id;
 
-      const access = await checkChatAccess(
-        database,
-        chatId,
-        userId,
-        (ctx as { userRole?: string | null }).userRole ?? null,
-      );
+      const userRole = (ctx as { userRole?: string | null }).userRole ?? null;
+      const access = await checkChatAccess(database, chatId, userId, userRole,);
 
       if (!access.ok) { return jsonError({ message: "Chat not found", status: HttpStatus.NotFound, },); }
+
+      // Uploads store a chat-scoped asset: require membership beyond read-level
+      // access so a public-chat stranger cannot write into the chat's storage.
+      const membership = await checkChatMembership(database, chatId, userId, userRole,);
+      if (!membership.ok) { return jsonError({ message: "Chat not found", status: HttpStatus.NotFound, },); }
 
       if (!config.assets.enabled) {
         return jsonError({ message: "Asset system is disabled", status: HttpStatus.NotFound, },);

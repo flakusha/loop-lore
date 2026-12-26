@@ -16,6 +16,7 @@ import { checkChatAccess, } from "../../chat/service";
 import { answerVnQuestion, dismissVnQuestion, listVnQuestions, } from "../../chat/service/vn-questions";
 import type { DB, } from "../../db/schema";
 import { ErrorResponse, } from "../../validation/schemas";
+import { checkChatMembership, } from "../chat-membership-guard";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { serviceErrorToResponse, } from "../messages/helpers";
 import { statusFor, } from "./branch-shared";
@@ -42,11 +43,15 @@ export type VnGuardResult =
  * this replaces.
  * @param database
  * @param ctx
+ * @param mode `"read"` (default) allows public-chat readers; `"write"`
+ *   additionally requires owner/participant/admin membership so a public-chat
+ *   stranger cannot mutate VN state.
  * @returns the caller/chat id, or the short-circuit response to return
  */
 export async function guardVnChat(
   database: Kysely<DB>,
   ctx: VnCtx,
+  mode: "read" | "write" = "read",
 ): Promise<VnGuardResult> {
   const userId = requireUserId(ctx,);
   if (typeof userId !== "string") { return { ok: false, response: userId, }; }
@@ -56,6 +61,13 @@ export async function guardVnChat(
   const access = await checkChatAccess(database, chatId, userId, userRole,);
   if (!access.ok) {
     return { ok: false, response: serviceErrorToResponse(access.error,), };
+  }
+
+  if (mode === "write") {
+    const membership = await checkChatMembership(database, chatId, userId, userRole,);
+    if (!membership.ok) {
+      return { ok: false, response: serviceErrorToResponse(membership.error,), };
+    }
   }
 
   return { ok: true, userId, chatId, };
@@ -175,7 +187,7 @@ function handleListVnQuestions(database: Kysely<DB>,) {
  */
 function handleAnswerVnQuestion(database: Kysely<DB>,) {
   return async (ctx: VnCtx,) => {
-    const guard = await guardVnChat(database, ctx,);
+    const guard = await guardVnChat(database, ctx, "write",);
     if (!guard.ok) { return guard.response; }
     const { userId, chatId, } = guard;
 
@@ -214,7 +226,7 @@ function handleDismissVnQuestion(database: Kysely<DB>,) {
   return async (ctx: VnCtx,) => {
     // IDOR guard (in guardVnChat): a question from another chat reads as
     // not_found rather than being dismissable cross-chat.
-    const guard = await guardVnChat(database, ctx,);
+    const guard = await guardVnChat(database, ctx, "write",);
     if (!guard.ok) { return guard.response; }
     const { chatId, } = guard;
 

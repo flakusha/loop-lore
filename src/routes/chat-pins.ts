@@ -13,6 +13,7 @@ import { uid, } from "../utils";
 import { notFound, } from "../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 
+import { checkChatMembership, } from "./chat-membership-guard";
 import { forbiddenResponse, requireUserId, } from "./http-utils";
 import { requestAuth, } from "./http-utils/handler-context";
 import type { HandlerOpts, } from "./http-utils/handler-context";
@@ -88,6 +89,9 @@ export function chatPinRoutes(opts: HandlerOpts, prefix = "/api",) {
           // Only chat participants (or owner/admin) can pin
           const access = await checkChatAccess(database, chatId, userId, requestAuth(ctx,).userRole,);
           if (!access.ok) { return notFound("Chat not found",); }
+
+          const membership = await checkChatMembership(database, chatId, userId, requestAuth(ctx,).userRole,);
+          if (!membership.ok) { return notFound("Chat not found",); }
 
           const { messageId, } = ctx.body as { messageId: string };
 
