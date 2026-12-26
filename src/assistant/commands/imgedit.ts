@@ -23,6 +23,7 @@ import {
 } from "../../image-edit/template-registry";
 import type { ImageEditProvider, WorkflowTemplate, } from "../../image-edit/types";
 import type { HonkboxProbeResult, } from "../../integrations/honkbox";
+import { findLastImageMessage, } from "./find-last-image";
 import {
   type CommandContext,
   type CommandResult,
@@ -106,22 +107,10 @@ export async function imgeditCommandHandler(
     }
 
     // The most recent chat message with an attached image, mirroring /caption.
-    for (const msg of [...(ctx.messages ?? []),].reverse()) {
-      const assets = await db
-        .selectFrom("asset_links",)
-        .innerJoin("assets", "assets.id", "asset_links.asset_id",)
-        .where("asset_links.entity_type", "=", "message",)
-        .where("asset_links.entity_id", "=", msg.id,)
-        .where("assets.mime_type", "like", "image/%",)
-        .select(["assets.id",],)
-        .limit(1,)
-        .execute();
-
-      if (assets.length > 0) {
-        messageId = msg.id;
-        inputImage = assets[0]!.id;
-        break;
-      }
+    const hit = await findLastImageMessage(db, ctx.messages,);
+    if (hit) {
+      messageId = hit.messageId;
+      inputImage = hit.assetId;
     }
 
     if (!inputImage) {

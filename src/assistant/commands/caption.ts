@@ -12,6 +12,7 @@
 
 import { handleImageCaption, } from "../../generation/caption-route";
 import { safeResponseJson, } from "../../utils";
+import { findLastImageMessage, } from "./find-last-image";
 import { type CommandResult, registerCommand, } from "./registry";
 
 registerCommand("caption", async (args, ctx,): Promise<CommandResult> => {
@@ -24,24 +25,9 @@ registerCommand("caption", async (args, ctx,): Promise<CommandResult> => {
   let messageId: string | undefined;
 
   if (target === "last") {
-    // Find the most recent message with an attached image
-    const recentMsgs = ctx.messages ?? [];
-    for (const msg of [...recentMsgs,].reverse()) {
-      const assets = await db
-        .selectFrom("asset_links",)
-        .innerJoin("assets", "assets.id", "asset_links.asset_id",)
-        .where("asset_links.entity_type", "=", "message",)
-        .where("asset_links.entity_id", "=", msg.id,)
-        .where("assets.mime_type", "like", "image/%",)
-        .select(["assets.id",],)
-        .limit(1,)
-        .execute();
-
-      if (assets.length > 0) {
-        messageId = msg.id;
-        break;
-      }
-    }
+    // Find the most recent message with an attached image (one query).
+    const hit = await findLastImageMessage(db, ctx.messages,);
+    if (hit) { messageId = hit.messageId; }
   } else {
     // Treat as message ID
     messageId = target;

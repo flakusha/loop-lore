@@ -27,16 +27,23 @@ export async function initializeNpcStates(state: WorldState, worldId: string,): 
     .where("agent_type", "in", ["ai", "npc",] as ("ai" | "npc")[],)
     .execute();
 
+  const characterIds = Array.from(characters, (c,) => c.id,);
+  const existingIds = new Set(
+    characterIds.length === 0
+      ? []
+      : (
+        await state.db
+          .selectFrom("npc_states",)
+          .select("actor_id",)
+          .where("actor_id", "in", characterIds,)
+          .where("world_id", "=", worldId,)
+          .execute()
+      ).map((row,) => row.actor_id),
+  );
+
   let count = 0;
   for (const character of characters) {
-    const existing = await state.db
-      .selectFrom("npc_states",)
-      .select("id",)
-      .where("actor_id", "=", character.id,)
-      .where("world_id", "=", worldId,)
-      .executeTakeFirst();
-
-    if (!existing) {
+    if (!existingIds.has(character.id,)) {
       await state.db
         .insertInto("npc_states",)
         .values({
@@ -75,16 +82,23 @@ export async function initializeCharacterWorldSetup(state: WorldState, worldId: 
     .where("agent_type", "in", ["ai", "npc",] as ("ai" | "npc")[],)
     .execute();
 
+  const characterIds = Array.from(characters, (c,) => c.id,);
+  const existingIds = new Set(
+    characterIds.length === 0
+      ? []
+      : (
+        await state.db
+          .selectFrom("character_world_setup",)
+          .select("actor_id",)
+          .where("actor_id", "in", characterIds,)
+          .where("world_id", "=", worldId,)
+          .execute()
+      ).map((row,) => row.actor_id),
+  );
+
   let count = 0;
   for (const character of characters) {
-    const existing = await state.db
-      .selectFrom("character_world_setup",)
-      .select("id",)
-      .where("actor_id", "=", character.id,)
-      .where("world_id", "=", worldId,)
-      .executeTakeFirst();
-
-    if (!existing) {
+    if (!existingIds.has(character.id,)) {
       await state.db
         .insertInto("character_world_setup",)
         .values({
@@ -134,19 +148,26 @@ export async function seedStartingInventory(state: WorldState, worldId: string,)
   const known = new Set<string>();
   for (const item of itemDefs) { known.add(item.id,); }
 
+  const setupActorIds = Array.from(setups, (s,) => s.actor_id,);
+  const ownersWithItems = new Set(
+    setupActorIds.length === 0
+      ? []
+      : (
+        await state.db
+          .selectFrom("world_items",)
+          .select("owner_actor_id",)
+          .where("owner_actor_id", "in", setupActorIds,)
+          .where("world_id", "=", worldId,)
+          .execute()
+      ).map((row,) => row.owner_actor_id),
+  );
+
   let granted = 0;
   for (const setup of setups) {
     const starting = jsonParseOr<WorldSetupInventoryItem[]>(setup.starting_inventory, [],);
     if (starting.length === 0) { continue; }
 
-    const existing = await state.db
-      .selectFrom("world_items",)
-      .select("id",)
-      .where("owner_actor_id", "=", setup.actor_id,)
-      .where("world_id", "=", worldId,)
-      .executeTakeFirst();
-
-    if (existing) { continue; }
+    if (ownersWithItems.has(setup.actor_id,)) { continue; }
 
     for (const item of starting) {
       if (!known.has(item.item_id,)) { continue; }
@@ -187,15 +208,22 @@ export async function seedStartingInventory(state: WorldState, worldId: string,)
     .where("world_id", "=", worldId,)
     .execute();
 
+  const locationIds = Array.from(locations, (l,) => l.id,);
+  const statedLocationIds = new Set(
+    locationIds.length === 0
+      ? []
+      : (
+        await state.db
+          .selectFrom("location_states",)
+          .select("location_id",)
+          .where("location_id", "in", locationIds,)
+          .execute()
+      ).map((row,) => row.location_id),
+  );
+
   let count = 0;
   for (const loc of locations) {
-    const existing = await state.db
-      .selectFrom("location_states",)
-      .select("id",)
-      .where("location_id", "=", loc.id,)
-      .executeTakeFirst();
-
-    if (!existing) {
+    if (!statedLocationIds.has(loc.id,)) {
       await state.db
         .insertInto("location_states",)
         .values({

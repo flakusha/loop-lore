@@ -98,23 +98,22 @@ export interface ListTimelineOpts {
 export async function appendTimelineEvents(
   { db, worldId, storyId, events, }: AppendTimelineOpts,
 ): Promise<void> {
+  if (events.length === 0) { return; }
   const now = new Date().toISOString();
-  for (const event of events) {
-    await db
-      .insertInto("world_timeline_events",)
-      .values({
-        id: randomUUID(),
-        world_id: worldId,
-        story_id: storyId,
-        event_type: event.type,
-        actor_id: event.actorId ?? null,
-        description: event.description,
-        data: serializeOrThrow(event.data, "data",),
-        occurred_at: event.timestamp,
-        created_at: now,
-      },)
-      .execute();
-  }
+  await db
+    .insertInto("world_timeline_events",)
+    .values(Array.from(events, (event,) => ({
+      id: randomUUID(),
+      world_id: worldId,
+      story_id: storyId,
+      event_type: event.type,
+      actor_id: event.actorId ?? null,
+      description: event.description,
+      data: serializeOrThrow(event.data, "data",),
+      occurred_at: event.timestamp,
+      created_at: now,
+    }),),)
+    .execute();
 }
 
 /**
@@ -350,19 +349,20 @@ export async function mergeTimelineEvents(
 
   const targetKeys = new Set(Array.from(targetRows, eventIdentityKey,),);
 
-  let moved = 0;
+  const moveIds: string[] = [];
   for (const event of source) {
     const key = eventIdentityKey(event,);
     if (targetKeys.has(key,)) { continue; }
-    await db
-      .updateTable("world_timeline_events",)
-      .set({ timeline_id: intoTimelineId, },)
-      .where("id", "=", event.id,)
-      .execute();
-
+    moveIds.push(event.id,);
     targetKeys.add(key,);
-    moved++;
   }
 
-  return moved;
+  if (moveIds.length === 0) { return 0; }
+  await db
+    .updateTable("world_timeline_events",)
+    .set({ timeline_id: intoTimelineId, },)
+    .where("id", "in", moveIds,)
+    .execute();
+
+  return moveIds.length;
 }
