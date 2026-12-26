@@ -48,6 +48,7 @@ function transferRowValues(
     is_active: source.is_active,
   };
 }
+
 /**
  * Transfer items between locations, NPCs, or from world to actor. Requires worldId to prevent cross-world IDOR.
  * @param state
