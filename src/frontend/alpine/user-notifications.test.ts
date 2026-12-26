@@ -4,7 +4,7 @@
 import "./i18n.test-helper";
 import { afterEach, beforeEach, describe, expect, test as bunTest, } from "bun:test";
 import { syncAppBadge, } from "./user-notifications";
-import { subscribeBellStream, } from "./user-notifications-stream";
+import { parseBellEvent, subscribeBellStream, } from "./user-notifications-stream";
 
 // Serial: tests swap globalThis apiFetch/EventSource per test — --concurrent interleaving breaks them.
 const test = bunTest.serial;
@@ -655,5 +655,30 @@ describe("notificationsBell stream binding per instance", () => {
     expect(bellB.items.map((i,) => i.id),).toEqual(["p",],);
     expect(bellA.unreadCount,).toBe(3,);
     expect(bellB.unreadCount,).toBe(3,);
+  });
+});
+
+describe("parseBellEvent", () => {
+  test("parses a valid notifications payload", () => {
+    const parsed = parseBellEvent(JSON.stringify({
+      unreadCount: 2,
+      items: [{ id: "n1", type: "system", title: "Hi", body: null, link: null, read: 0, },],
+    },),);
+
+    expect(parsed.valid,).toBe(true,);
+    expect(parsed.unreadCount,).toBe(2,);
+    expect(parsed.items?.map((i,) => i.id),).toEqual(["n1",],);
+  });
+
+  test("reports invalid for malformed JSON", () => {
+    const parsed = parseBellEvent("not-json",);
+    expect(parsed.valid,).toBe(false,);
+    expect(parsed.unreadCount,).toBe(0,);
+    expect(parsed.items,).toEqual([],);
+  });
+
+  test("reports invalid for a schema-mismatched payload", () => {
+    const parsed = parseBellEvent(JSON.stringify({ unreadCount: "many", items: [], },),);
+    expect(parsed.valid,).toBe(false,);
   });
 });
