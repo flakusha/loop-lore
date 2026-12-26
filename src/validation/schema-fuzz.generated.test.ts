@@ -2016,6 +2016,12 @@ describe("ItemCategorySchema", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.ItemCategorySchema,));
 });
 
+describe("ItemDescription", () => {
+  test("accepts generated values", async () => checkAllValid(validation_storyItems.ItemDescription,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_storyItems.ItemDescription,));
+});
+
 describe("ItemRaritySchema", () => {
   test("accepts generated values", async () => checkAllValid(validation_primitives.ItemRaritySchema,));
 
@@ -3137,12 +3143,26 @@ describe("StorageUsageBody", () => {
     checkJsonRoundTrip(routes_worlds_storageRouteSupport.StorageUsageBody,));
 });
 
+describe("StoryItemDefinitionCreateBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_storyItems.StoryItemDefinitionCreateBody,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_storyItems.StoryItemDefinitionCreateBody,));
+});
+
 describe("StoryItemDefinitionListResponse", () => {
   test("accepts generated values", async () =>
     checkAllValid(routes_storyItems_definitions.StoryItemDefinitionListResponse,));
 
   test("survives a JSON round-trip", async () =>
     checkJsonRoundTrip(routes_storyItems_definitions.StoryItemDefinitionListResponse,));
+});
+
+describe("StoryItemDefinitionUpdateBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_storyItems.StoryItemDefinitionUpdateBody,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_storyItems.StoryItemDefinitionUpdateBody,));
 });
 
 describe("StoryItemInstanceBody", () => {
@@ -3665,4 +3685,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 571 schemas discovered across 684 module(s).
+// 574 schemas discovered across 684 module(s).

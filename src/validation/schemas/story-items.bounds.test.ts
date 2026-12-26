@@ -11,6 +11,7 @@ import { describe, expect, test, } from "bun:test";
 import { Value, } from "@sinclair/typebox/value";
 import {
   ITEM_DESCRIPTION_MAX_LENGTH,
+  ItemDescription,
   StoryItemDefinitionCreateBody,
   StoryItemDefinitionUpdateBody,
 } from "./story-items";
@@ -56,5 +57,13 @@ describe("StoryItemDefinitionUpdateBody bounds", () => {
   test("rejects a description over the cap", () => {
     const body = { description: str(ITEM_DESCRIPTION_MAX_LENGTH + 1,), };
     expect(Value.Check(StoryItemDefinitionUpdateBody, body,),).toBe(false,);
+  });
+});
+
+describe("ItemDescription", () => {
+  test("accepts a description of exactly the cap and rejects over it", () => {
+    expect(Value.Check(ItemDescription, str(ITEM_DESCRIPTION_MAX_LENGTH,),),).toBe(true,);
+    expect(Value.Check(ItemDescription, str(ITEM_DESCRIPTION_MAX_LENGTH + 1,),),).toBe(false,);
+    expect(Value.Check(ItemDescription, "",),).toBe(true,);
   });
 });
