@@ -3,11 +3,11 @@
 
 # TASK: Plugins boundary ratchet test for packages/plugins
 
-**Status:** In Progress
+**Status:** Done (commit a1cbe241e on branch `packages-wave-1226i`, not yet finalized)
 **Priority:** high
 **Effort:** Small
 **Epic:** epic-monorepo-package-separation.md
-**Owner:** pkg-1226i-boundary (branch `packages-wave-1226i`, no commit landed on it as of 2026-12-26)
+**Owner:** pkg-1226i-boundary
 **Caveats:** nobody has measured plugins hermeticity — the package imports DB, harness tools and the image-edit registry (PSH:102); the ratchet pins the current ~21 app-import lines (loader.ts:13-27, tool-executor.ts:33-35, config-store.ts:15-20) without forcing decoupling.
 
 **Summary:**
@@ -18,6 +18,6 @@ Mirror `packages/assets/src/assets-boundary-relative.test.ts`: add `packages/plu
 
 **Acceptance Criteria:**
 
-- [x] New test pins the current escape count
-- [ ] A fresh app-relative import into `packages/plugins/src` fails the test
-- [ ] Known-gap comment records the unmeasured hermeticity
+- [x] New test pins the current escape count (67 escapes, commit a1cbe241e)
+- [x] A fresh app-relative import into `packages/plugins/src` fails the test
+- [x] Known-gap comment records the unmeasured hermeticity

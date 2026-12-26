@@ -20,7 +20,7 @@ Track the remaining package-separation slices. Already decided, do not relitigat
 ## Tasks
 
 - [ ] Slice 2 gates remainder — size/wiring/knip/ESLint coverage of `packages/` (TASK-slice-2-gates-remainder-package-coverage-for-size-wiring-kni.md)
-- [ ] Plugins boundary ratchet test (TASK-plugins-boundary-ratchet-test-for-packages-plugins.md)
+- [x] Plugins boundary ratchet test (TASK-plugins-boundary-ratchet-test-for-packages-plugins.md) — Done via commit a1cbe241e on `packages-wave-1226i` (pending finalize)
 - [ ] Assets ratchet 195 ratify-or-decouple decision (TASK-assets-ratchet-195-ratify-or-schedule-decoupling.md)
 - [ ] Next extraction candidate research: chat, rpg, assistant (TASK-next-package-extraction-candidate-research-chat-rpg-assistan.md)
 - [ ] `src/db` into core — deferred decision record (TASK-move-src-db-into-core-deferred-decision-record.md)
