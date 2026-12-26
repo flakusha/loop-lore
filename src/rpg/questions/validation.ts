@@ -128,7 +128,7 @@ function resolveNumeric(
 
 /**
  * Validate the effect payload shape: quest id / grant item id must be
- * non-empty strings, the progress delta a finite number, complete a boolean.
+ * non-empty strings, the progress delta a finite integer, complete a boolean.
  * @param effect
  * @throws {QuestionError} `invalid_input` when the effect is malformed.
  * @returns {void}

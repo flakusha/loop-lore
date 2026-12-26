@@ -236,11 +236,11 @@ describe("assertValidEffect", () => {
     }
   });
 
-  test("rejects non-finite progressDelta", () => {
-    for (const progressDelta of [Number.NaN, Number.POSITIVE_INFINITY,]) {
+  test("rejects non-integer or non-finite progressDelta", () => {
+    for (const progressDelta of [Number.NaN, Number.POSITIVE_INFINITY, 1.5,]) {
       const error = captureError(() => assertValidEffect({ quest: { questId: "quest-1", progressDelta, }, },));
       expect(error.code,).toBe("invalid_input",);
-      expect(error.message,).toBe("Effect quest progressDelta must be a finite number",);
+      expect(error.message,).toBe("Effect quest progressDelta must be a finite integer",);
     }
   });
 
