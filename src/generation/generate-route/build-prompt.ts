@@ -18,6 +18,7 @@ import { activeBranchId, } from "../../chat/service/branch-helpers";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { resolveSystemPrompt, } from "../../prompts";
+import { attachHistoryImages, resolveSupportsVision, } from "../attachment-images";
 import { emitPromptAssembled, } from "../prompt-events";
 import { compactWithCheckpoint, } from "../summary-checkpoint";
 import type { GenerationMessage, } from "../types";
@@ -135,6 +136,17 @@ export async function buildPrompt({
   } catch {
     /* compaction is best-effort; proceed with full context on failure */
   }
+
+  // Chat image attachments → provider inline `images` (vision models only;
+  // fail-closed per attachment — see attachment-images.ts).
+  messages = await attachHistoryImages({
+    database,
+    messages,
+    chatId: input.chatId,
+    uploadDir: cfg.assets.uploadDir,
+    supportsVision: await resolveSupportsVision(database, resolvedProviderName, resolvedModel,),
+    userId,
+  },);
 
   return { messages, systemPrompt, compression, sections, };
 }

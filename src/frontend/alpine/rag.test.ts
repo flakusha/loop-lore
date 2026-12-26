@@ -199,6 +199,98 @@ describe("ragPanel upload", () => {
   });
 });
 
+describe("ragPanel file upload", () => {
+  test("valid .txt posts multipart with worldId, file bytes and no JSON content type", async () => {
+    handler = async (url,) =>
+      url.includes("?",)
+        ? Response.json(listBody([doc(),],),)
+        : Response.json({ documentId: "d1", },);
+
+    const s = fresh();
+    s.worldId = "w1";
+    const file = new File(["file body",], "notes.txt", { type: "text/plain", },);
+    s.onFileChosen(file,);
+    await s.uploadFileDoc();
+
+    expect(calls.map((c,) => c.url),).toEqual([
+      "/api/v1/rag/documents",
+      "/api/v1/rag/documents?worldId=w1&page=1&pageSize=20",
+    ],);
+
+    const opts = calls[0]!.opts!;
+    expect(opts.body,).toBeInstanceOf(FormData,);
+    const form = opts.body as FormData;
+    expect(form.get("worldId",),).toBe("w1",);
+    const sent = form.get("file",) as File;
+    expect(sent.name,).toBe("notes.txt",);
+    expect(await sent.text(),).toBe("file body",);
+    expect(form.has("chatId",),).toBe(false,);
+    expect((opts.headers as Record<string, string> | undefined)?.["Content-Type"],).toBeUndefined();
+    expect(s.uploadDone,).toBe(true,);
+    expect(s.uploadError,).toBe(false,);
+  });
+
+  test("accepts a .pdf and sends the picked title when set", async () => {
+    handler = async (url,) =>
+      url.includes("?",) ? Response.json(listBody([],),) : Response.json({ documentId: "d2", },);
+
+    const s = fresh();
+    s.worldId = "w1";
+    s.uploadTitle = "Manual";
+    s.onFileChosen(new File(["%PDF-1.4 fake",], "guide.pdf", { type: "application/pdf", },),);
+    await s.uploadFileDoc();
+
+    const form = calls[0]!.opts!.body as FormData;
+    expect((form.get("file",) as File).name,).toBe("guide.pdf",);
+    expect(form.get("title",),).toBe("Manual",);
+    expect(s.uploadDone,).toBe(true,);
+  });
+
+  test("disallowed extension is rejected locally without fetching", async () => {
+    const s = fresh();
+    s.worldId = "w1";
+    s.onFileChosen(new File(["x",], "doc.exe", { type: "application/octet-stream", },),);
+    await s.uploadFileDoc();
+    expect(calls,).toHaveLength(0,);
+    expect(s.uploadError,).toBe(true,);
+  });
+
+  test("server error surfaces in uploadError", async () => {
+    handler = async () => new Response('{"message":"nope"}', { status: 422, },);
+
+    const s = fresh();
+    s.worldId = "w1";
+    s.onFileChosen(new File(["body",], "notes.md", { type: "text/markdown", },),);
+    await s.uploadFileDoc();
+    expect(calls,).toHaveLength(1,);
+    expect(s.uploadError,).toBe(true,);
+    expect(s.uploadDone,).toBe(false,);
+    expect(s.uploading,).toBe(false,);
+  });
+
+  test("missing worldId is rejected locally without fetching", async () => {
+    const s = fresh();
+    s.onFileChosen(new File(["body",], "notes.txt", { type: "text/plain", },),);
+    await s.uploadFileDoc();
+    expect(calls,).toHaveLength(0,);
+    expect(s.uploadError,).toBe(true,);
+  });
+
+  test("paste-text flow still sends JSON", async () => {
+    handler = async (url,) =>
+      url.includes("?",) ? Response.json(listBody([],),) : Response.json({ documentId: "d3", },);
+
+    const s = fresh();
+    s.worldId = "w1";
+    s.uploadText = "pasted";
+    await s.upload();
+    const opts = calls[0]!.opts!;
+    expect(opts.headers,).toEqual({ "Content-Type": "application/json", },);
+    expect(opts.body,).toBe(JSON.stringify({ worldId: "w1", text: "pasted", },),);
+    expect(opts.body,).not.toBeInstanceOf(FormData,);
+  });
+});
+
 describe("ragPanel init", () => {
   test("seeds worldId from the URL and loads the first page", async () => {
     g.location = { search: "?worldId=w9", assign: () => {}, };

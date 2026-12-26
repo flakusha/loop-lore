@@ -1793,6 +1793,10 @@
     "categoryLabel": "Category"
   },
   "chats": {
+    "attach": "ファイルを添付",
+    "attachmentDropzone": "メッセージ入力欄 — ファイルをドラッグするか画像を貼り付けて添付できます",
+    "pendingAttachments": "送信待ちの添付ファイル",
+    "removeAttachment": "添付ファイル {filename} を削除",
     "title": "Chats",
     "noChatsFound": "No chats found",
     "chatNotFound": "Chat not found",
@@ -3699,6 +3703,8 @@
     "upload": "Upload text",
     "uploadTitlePlaceholder": "Title (optional)",
     "uploadTextPlaceholder": "Document text…",
+    "uploadFileLabel": "Add a document file (.txt, .md or .pdf)",
+    "uploadFileUnsupported": "Unsupported file type. Use a .txt, .md or .pdf file.",
     "uploadError": "Upload failed. Add a world ID and document text, then try again.",
     "uploadDone": "Document indexed.",
     "history": "History",

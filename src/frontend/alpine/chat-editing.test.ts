@@ -153,7 +153,7 @@ type MockApiState = {
   messages: { id: string; content: string; role: string; created_at: string }[];
   editingMessageId: string | null;
   editContent: string;
-  pendingAssets: { assetId: string; filename: string }[];
+  pendingAssets: { assetId: string; filename: string; thumbUrl?: string }[];
   $dispatch?: (name: string, detail: { type: string; message: string },) => void;
 };
 
@@ -446,8 +446,8 @@ describe("chatEditing API flows", () => {
 
       expect(fetchCalls.length,).toBe(2,);
       expect(state.pendingAssets,).toEqual([
-        { assetId: "asset-9", filename: "one.png", },
-        { assetId: "asset-9", filename: "two.png", },
+        { assetId: "asset-9", filename: "one.png", thumbUrl: "/api/v1/assets/asset-9/thumb", },
+        { assetId: "asset-9", filename: "two.png", thumbUrl: "/api/v1/assets/asset-9/thumb", },
       ],);
 
       expect(input.value,).toBe("",);
@@ -505,5 +505,245 @@ describe("chatEditing API flows", () => {
 
       expect(toasts,).toEqual([{ type: "error", message: "toasts.networkErrorUploading", },],);
     });
+  });
+});
+
+// ── Composer drag-drop + paste uploads (initComposerUploads) ──
+
+type UploadMockState = {
+  activeChat: string | null;
+  pendingAssets: { assetId: string; filename: string; thumbUrl?: string }[];
+  _dropActive: boolean;
+  _composerUploadCleanup: (() => void) | null;
+  $dispatch?: (name: string, detail: { type: string; message: string },) => void;
+};
+
+function makeUploadState(overrides: Partial<UploadMockState> = {},): UploadMockState {
+  return {
+    activeChat: "chat-1",
+    pendingAssets: [],
+    _dropActive: false,
+    _composerUploadCleanup: null,
+    ...overrides,
+  };
+}
+
+interface FakeComposerEl {
+  listeners: Map<string, (event: unknown,) => void>;
+  removed: string[];
+}
+
+function makeComposerEl(): HTMLElement & FakeComposerEl {
+  const el: HTMLElement & FakeComposerEl = {
+    listeners: new Map<string, (event: unknown,) => void>(),
+    removed: [],
+    addEventListener(type: string, fn: (event: unknown,) => void,) {
+      el.listeners.set(type, fn,);
+    },
+    removeEventListener(type: string,) {
+      el.removed.push(type,);
+      el.listeners.delete(type,);
+    },
+  } as unknown as HTMLElement & FakeComposerEl;
+
+  return el;
+}
+
+function dragEvent(types: string[], files?: File[],) {
+  const event = {
+    dataTransfer: { types, files: files ?? [], },
+    prevented: false,
+    preventDefault() {
+      event.prevented = true;
+    },
+  };
+
+  return event as unknown as DragEvent & { prevented: boolean };
+}
+
+function pasteEvent(files: File[],) {
+  const event = {
+    clipboardData: { files, },
+    prevented: false,
+    preventDefault() {
+      event.prevented = true;
+    },
+  };
+
+  return event as unknown as ClipboardEvent & { prevented: boolean };
+}
+
+const flushUploads = () => new Promise((resolve,) => setTimeout(resolve, 0,));
+
+describe("initComposerUploads", () => {
+  const realFetch = globalThis.fetch;
+  let fetchCalls: { url: string; init?: RequestInit }[] = [];
+  let fetchImpl: (url: string, init?: RequestInit,) => Promise<Response> = () =>
+    Promise.resolve(new Response("{}", { status: 200, },),);
+
+  beforeEach(() => {
+    fetchCalls = [];
+    fetchImpl = () => Promise.resolve(new Response("{}", { status: 200, },),);
+    (globalThis as Record<string, unknown>).__localeStrings = {
+      toasts: { readyToAttach: "Ready: {filename}", },
+    };
+
+    globalThis.fetch = ((url: string, init?: RequestInit,) => {
+      fetchCalls.push({ url, init, },);
+      return fetchImpl(url, init,);
+    }) as unknown as typeof fetch;
+  },);
+
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    (globalThis as Record<string, unknown>).__localeStrings = {};
+  },);
+
+  test("dragover with files is prevented and flags the drop-active state", () => {
+    const el = makeComposerEl();
+    const state = makeUploadState();
+    chatEditing.initComposerUploads!.call(state, el,);
+
+    const over = dragEvent(["Files",],);
+    el.listeners.get("dragover",)!(over,);
+    expect(over.prevented,).toBe(true,);
+    expect(state._dropActive,).toBe(true,);
+
+    el.listeners.get("dragleave",)!(dragEvent(["Files",],),);
+    expect(state._dropActive,).toBe(false,);
+  });
+
+  test("drags without file types are ignored (internal drags keep working)", () => {
+    const el = makeComposerEl();
+    const state = makeUploadState();
+    chatEditing.initComposerUploads!.call(state, el,);
+
+    const over = dragEvent(["text/plain",],);
+    el.listeners.get("dragover",)!(over,);
+    el.listeners.get("dragenter",)!(dragEvent(["text/plain",],),);
+    el.listeners.get("drop",)!(dragEvent(["text/plain",],),);
+
+    expect(over.prevented,).toBe(false,);
+    expect(state._dropActive,).toBe(false,);
+    expect(fetchCalls.length,).toBe(0,);
+  });
+
+  test("drop with files uploads through the same pendingAssets path", async () => {
+    fetchImpl = () => Promise.resolve(new Response(JSON.stringify({ id: "asset-drop", },), { status: 200, },),);
+
+    const el = makeComposerEl();
+    const state = makeUploadState();
+    const toasts: { type: string; message: string }[] = [];
+    state.$dispatch = (_name: string, detail: { type: string; message: string },) => {
+      toasts.push(detail,);
+    };
+
+    chatEditing.initComposerUploads!.call(state, el,);
+
+    el.listeners.get("dragenter",)!(dragEvent(["Files",],),);
+    const file = new File(["a",], "dropped.png", { type: "image/png", },);
+    const drop = dragEvent(["Files",], [file,],);
+    el.listeners.get("drop",)!(drop,);
+    await flushUploads();
+
+    expect(drop.prevented,).toBe(true,);
+    expect(fetchCalls.length,).toBe(1,);
+    expect(fetchCalls[0]?.url,).toBe("/api/v1/assets",);
+    expect(fetchCalls[0]?.init?.method,).toBe("POST",);
+    expect(state.pendingAssets,).toEqual([
+      { assetId: "asset-drop", filename: "dropped.png", thumbUrl: "/api/v1/assets/asset-drop/thumb", },
+    ],);
+
+    expect(state._dropActive,).toBe(false,);
+    expect(toasts.length,).toBe(1,);
+    expect(toasts[0]?.type,).toBe("success",);
+  });
+
+  test("paste with image files uploads and intercepts the default paste", async () => {
+    fetchImpl = () => Promise.resolve(new Response(JSON.stringify({ id: "asset-paste", },), { status: 200, },),);
+
+    const el = makeComposerEl();
+    const state = makeUploadState();
+    chatEditing.initComposerUploads!.call(state, el,);
+
+    const image = new File(["a",], "pasted.png", { type: "image/png", },);
+    const paste = pasteEvent([image,],);
+    el.listeners.get("paste",)!(paste,);
+    await flushUploads();
+
+    expect(paste.prevented,).toBe(true,);
+    expect(fetchCalls.length,).toBe(1,);
+    expect(fetchCalls[0]?.url,).toBe("/api/v1/assets",);
+    expect(state.pendingAssets,).toEqual([
+      { assetId: "asset-paste", filename: "pasted.png", thumbUrl: "/api/v1/assets/asset-paste/thumb", },
+    ],);
+  });
+
+  test("paste without image files is left alone", () => {
+    const el = makeComposerEl();
+    const state = makeUploadState();
+    chatEditing.initComposerUploads!.call(state, el,);
+
+    const plain = pasteEvent([],);
+    el.listeners.get("paste",)!(plain,);
+    expect(plain.prevented,).toBe(false,);
+    expect(fetchCalls.length,).toBe(0,);
+
+    const pdf = pasteEvent([new File(["a",], "doc.pdf", { type: "application/pdf", },),],);
+    el.listeners.get("paste",)!(pdf,);
+    expect(pdf.prevented,).toBe(false,);
+    expect(fetchCalls.length,).toBe(0,);
+  });
+
+  test("cleanup removes every listener and resets the drop state", () => {
+    const el = makeComposerEl();
+    const state = makeUploadState();
+    const cleanup = chatEditing.initComposerUploads!.call(state, el,);
+
+    el.listeners.get("dragenter",)!(dragEvent(["Files",],),);
+    expect(state._dropActive,).toBe(true,);
+
+    cleanup();
+
+    expect(el.removed,).toEqual(["dragenter", "dragover", "dragleave", "drop", "paste",],);
+    expect(el.listeners.size,).toBe(0,);
+    expect(state._dropActive,).toBe(false,);
+    expect(state._composerUploadCleanup,).toBe(null,);
+
+    // Post-cleanup events are no-ops: no drop flag, no upload.
+    const drop = dragEvent(["Files",], [new File(["a",], "late.png",),],);
+    el.listeners.get("drop",)?.(drop,);
+    expect(drop.prevented,).toBe(false,);
+    expect(fetchCalls.length,).toBe(0,);
+  });
+
+  test("uploads without an active chat warn and never hit the network", async () => {
+    const el = makeComposerEl();
+    const toasts: { type: string; message: string }[] = [];
+    const state = makeUploadState({ activeChat: null, },);
+    state.$dispatch = (_name: string, detail: { type: string; message: string },) => {
+      toasts.push(detail,);
+    };
+
+    chatEditing.initComposerUploads!.call(state, el,);
+
+    el.listeners.get("drop",)!(dragEvent(["Files",], [new File(["a",], "x.png",),],),);
+    await flushUploads();
+
+    expect(fetchCalls.length,).toBe(0,);
+    expect(toasts,).toEqual([{ type: "warning", message: "toasts.selectChatFirst", },],);
+  });
+
+  test("non-image uploads get no thumbnail URL", async () => {
+    fetchImpl = () => Promise.resolve(new Response(JSON.stringify({ id: "asset-bin", },), { status: 200, },),);
+
+    const el = makeComposerEl();
+    const state = makeUploadState();
+    chatEditing.initComposerUploads!.call(state, el,);
+
+    el.listeners.get("drop",)!(dragEvent(["Files",], [new File(["a",], "note.txt", { type: "text/plain", },),],),);
+    await flushUploads();
+
+    expect(state.pendingAssets,).toEqual([{ assetId: "asset-bin", filename: "note.txt", },],);
   });
 });

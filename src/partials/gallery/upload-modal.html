@@ -16,8 +16,7 @@
       <form
         hx-post="/api/v1/assets"
         hx-encoding="multipart/form-data"
-        hx-target="#asset-grid"
-        hx-swap="innerHTML"
+        hx-swap="none"
         hx-target-error="#toast-container"
         data-hx-success-event="asset:uploaded"
         data-testid="upload-form"

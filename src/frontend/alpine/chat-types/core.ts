@@ -124,6 +124,8 @@ export interface ChatCoreState
   getMediaStyle(asset: any, totalCount: number,): Record<string, string>;
   openMediaPreview(asset: any,): void;
   removePendingAsset(assetId: string,): void;
+  /** Arm composer drag-drop/paste uploads; returns the teardown closure. */
+  initComposerUploads(el: HTMLElement,): () => void;
   openAssetPreview(asset: { id: string; asset_type?: string; filename?: string; name?: string },): void;
   openChatSettings(): Promise<void>;
   updateVnMode(): void;

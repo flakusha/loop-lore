@@ -57,6 +57,8 @@ export interface RagPanelState {
   uploadText: string;
   uploading: boolean;
   uploadError: boolean;
+  /** Last failure was an unsupported picked-file extension (picks the error copy). */
+  uploadFileUnsupported: boolean;
   uploadDone: boolean;
   init: () => Promise<void>;
   loadDocuments: (page?: number,) => Promise<void>;
@@ -67,4 +69,8 @@ export interface RagPanelState {
   noResultsLabel: () => string;
   loadHistory: () => Promise<void>;
   upload: () => Promise<void>;
+  /** File-picker change handler: pre-checks the extension, arms the pick. */
+  onFileChosen: (file?: File | null,) => void;
+  /** Multipart upload of the picked file (POST /rag/documents). */
+  uploadFileDoc: () => Promise<void>;
 }

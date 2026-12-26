@@ -37,7 +37,11 @@ import { urlImportRoutes, } from "./url-import";
 export function importRoutes(
   { database, config, sources, }: {
     database: Kysely<DB>;
-    config: { auth: AuthConfig; assets?: { uploadDir?: string }; nsfw?: Config["nsfw"] };
+    config: {
+      auth: AuthConfig;
+      assets?: { uploadDir?: string; maxFileSize?: number };
+      nsfw?: Config["nsfw"];
+    };
     sources?: CharacterSource[];
   },
   prefix = "/api",
@@ -63,7 +67,14 @@ export function importRoutes(
       },);
     }
 
-    return handleImport(ctx.request, database, authResult.context.userId, uploadDir,);
+    // Same fallback convention as the admin db-backup upload route.
+    return handleImport(
+      ctx.request,
+      database,
+      authResult.context.userId,
+      uploadDir,
+      config.assets?.maxFileSize,
+    );
   }, {
     // parse: "none" — handler uses ctx.request directly for both multipart
     // and JSON variants; sibling JSON routes in sub-plugins would otherwise

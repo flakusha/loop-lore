@@ -45,7 +45,14 @@
     </div>
   </div>
 
-  <form x-ref="messageForm" @submit.prevent="sendMessage()" data-testid="message-form">
+  <form
+    x-ref="messageForm"
+    @submit.prevent="sendMessage()"
+    x-init="initComposerUploads($el)"
+    :class="_dropActive ? 'input-drop-active' : ''"
+    :aria-label="t('chats.attachmentDropzone')"
+    data-testid="message-form"
+  >
     <div x-show="pendingMessage" class="pending-message-banner" data-testid="pending-message-banner">
       <strong x-text="t('chat.pendingMessageTitle')"></strong>
       <p class="pending-message-question" x-text="pendingMessage?.question" data-testid="pending-message-question"></p>
@@ -176,7 +183,12 @@
           </div>
         </div>
       </template>
-      <label class="btn btn-ghost" style="cursor: pointer; font-size: 12px; padding: var(--space-2)">
+      <label
+        class="btn btn-ghost"
+        style="cursor: pointer; font-size: 12px; padding: var(--space-2)"
+        :aria-label="t('chats.attach')"
+        :title="t('chats.attach')"
+      >
         📎
         <input
           type="file"
@@ -536,15 +548,28 @@
         data-testid="stream-toggle"
       ><span x-text="_streamResponses ? '🌊' : '📨'"></span></button>
       <template x-if="pendingAssets.length > 0">
-        <div class="pending-assets">
+        <div
+          class="pending-assets"
+          role="list"
+          aria-live="polite"
+          :aria-label="t('chats.pendingAttachments')"
+          data-testid="pending-assets"
+        >
           <template x-for="(pa, paIdx) in pendingAssets" :key="pa.assetId">
-            <span class="tag pending-asset-tag">
+            <span class="tag pending-asset-tag" role="listitem">
+              <img
+                x-show="pa.thumbUrl"
+                :src="pa.thumbUrl"
+                :alt="pa.filename"
+                class="pending-asset-thumb"
+                data-testid="pending-asset-thumb"
+              />
               <span>📎 <span x-text="pa.filename"></span></span>
               <button
                 class="btn-icon"
                 style="padding: 0; width: 16px; height: 16px; font-size: 12px"
                 @click="removePendingAsset(pa.assetId)"
-                x-bind:aria-label="t('common.remove')"
+                x-bind:aria-label="t('chats.removeAttachment', { filename: pa.filename })"
               >
                 &times;
               </button>

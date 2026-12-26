@@ -1506,6 +1506,19 @@ body {
   white-space: nowrap;
 }
 
+.pending-asset-thumb {
+  width: 24px;
+  height: 24px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+}
+
+/* Composer form while a file drag hovers it. */
+.input-area .input-drop-active {
+  outline: 2px dashed var(--accent-primary);
+  outline-offset: 2px;
+}
+
 /* --- Media Attachments --- */
 .media-attachments {
   margin: var(--space-2) 0;

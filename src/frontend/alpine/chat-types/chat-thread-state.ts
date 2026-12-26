@@ -64,7 +64,7 @@ export interface ChatCoreChatThreadState {
   editingMessageId: string | null;
   editContent: string;
   previewMediaAsset: GalleryAsset | null;
-  pendingAssets: { assetId: string; filename: string }[];
+  pendingAssets: { assetId: string; filename: string; thumbUrl?: string }[];
   groupedMessages: GroupedMessage[];
   _observer: MutationObserver | null;
   _groupedKey: string;

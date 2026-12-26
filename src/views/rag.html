@@ -163,6 +163,19 @@
 
           <div class="list-toolbar">
             <input
+              id="rag-upload-file"
+              class="form-input"
+              type="file"
+              accept=".txt, .md, .pdf"
+              x-on:change="onFileChosen($event.target.files && $event.target.files[0]); uploadFileDoc()"
+              x-bind:aria-label="$t('rag.uploadFileLabel')"
+              aria-describedby="rag-upload-error-text"
+              x-bind:disabled="uploading"
+              data-testid="rag-upload-file"
+            />
+          </div>
+          <div class="list-toolbar">
+            <input
               id="rag-upload-title"
               class="form-input"
               type="text"
@@ -198,9 +211,16 @@
             <span class="icon">✅</span>
             <div class="description">{{{t("rag.uploadDone")}}}</div>
           </div>
-          <div class="empty-state" x-show="uploadError" data-testid="rag-upload-error">
+          <div
+            class="empty-state"
+            id="rag-upload-error-text"
+            role="alert"
+            x-show="uploadError"
+            data-testid="rag-upload-error"
+          >
             <span class="icon">⚠️</span>
-            <div class="description">{{{t("rag.uploadError")}}}</div>
+            <div class="description" x-show="!uploadFileUnsupported">{{{t("rag.uploadError")}}}</div>
+            <div class="description" x-show="uploadFileUnsupported">{{{t("rag.uploadFileUnsupported")}}}</div>
           </div>
         </section>
 

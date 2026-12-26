@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 300
 
 // src/frontend/alpine/rag.ts
 //
@@ -32,6 +33,10 @@ globalThis.ragPanel = function(): RagPanelState {
   let docsSeq = 0;
   let querySeq = 0;
 
+  // Picked file input (not reactive state: the byte payload never needs to
+  // re-render anything; extension pre-check runs at pick time).
+  let pickedFile: File | null = null;
+
   return {
     worldId: "",
     documents: [...EMPTY_DOCS,],
@@ -54,6 +59,7 @@ globalThis.ragPanel = function(): RagPanelState {
     uploadText: "",
     uploading: false,
     uploadError: false,
+    uploadFileUnsupported: false,
     uploadDone: false,
 
     /**
@@ -240,6 +246,71 @@ globalThis.ragPanel = function(): RagPanelState {
         this.uploadDone = true;
         this.uploadText = "";
         this.uploadTitle = "";
+        await this.loadDocuments(1,);
+      } catch {
+        this.uploadError = true;
+      } finally {
+        this.uploading = false;
+      }
+    },
+
+    /**
+     * File-picker change handler: only `.txt` / `.md` / `.pdf` are accepted
+     * (mirrors the input's `accept` list and the server's byte-sniffed
+     * kinds). Anything else is rejected before any request is made. The
+     * server-side size cap (`rag.uploadMaxBytes` / `MAX_PDF_UPLOAD_BYTES`)
+     * is not exposed to the client, so no size pre-check runs here.
+     * @param file - picked file (may be absent when the picker is cancelled)
+     */
+    onFileChosen(file?: File | null,) {
+      pickedFile = null;
+      this.uploadError = false;
+      this.uploadFileUnsupported = false;
+      if (!file) { return; }
+      const name = file.name.toLowerCase();
+      if (!(name.endsWith(".txt",) || name.endsWith(".md",) || name.endsWith(".pdf",))) {
+        this.uploadError = true;
+        this.uploadFileUnsupported = true;
+        return;
+      }
+
+      pickedFile = file;
+    },
+
+    /**
+     * Upload the picked file as multipart/form-data to the existing
+     * POST /api/v1/rag/documents route (world-scoped like the JSON text
+     * flow; the parser derives title/mime from the file itself), then
+     * refresh the first document page.
+     * @returns {Promise<void>}
+     */
+    async uploadFileDoc() {
+      const worldId = this.worldId.trim();
+      if (worldId === "" || pickedFile === null || this.uploading) {
+        this.uploadError = worldId === "" || pickedFile === null;
+        this.uploadDone = false;
+        return;
+      }
+
+      this.uploading = true;
+      this.uploadError = false;
+      this.uploadDone = false;
+      try {
+        const form = new FormData();
+        form.append("worldId", worldId,);
+        form.append("file", pickedFile,);
+        const title = this.uploadTitle.trim();
+        if (title !== "") { form.append("title", title,); }
+
+        const res = await apiFetch("/api/v1/rag/documents", {
+          method: "POST",
+          body: form,
+        },);
+
+        if (!res.ok) { throw new Error(`rag upload failed: ${String(res.status,)}`,); }
+        this.uploadDone = true;
+        this.uploadTitle = "";
+        pickedFile = null;
         await this.loadDocuments(1,);
       } catch {
         this.uploadError = true;

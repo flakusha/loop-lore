@@ -1793,6 +1793,10 @@
     "categoryLabel": "Category"
   },
   "chats": {
+    "attach": "파일 첨부",
+    "attachmentDropzone": "메시지 입력창 — 파일을 끌어다 놓거나 이미지를 붙여넣어 첨부하세요",
+    "pendingAttachments": "대기 중인 첨부 파일",
+    "removeAttachment": "첨부 파일 {filename} 제거",
     "title": "Chats",
     "noChatsFound": "No chats found",
     "chatNotFound": "Chat not found",
@@ -3699,6 +3703,8 @@
     "upload": "Upload text",
     "uploadTitlePlaceholder": "Title (optional)",
     "uploadTextPlaceholder": "Document text…",
+    "uploadFileLabel": "Add a document file (.txt, .md or .pdf)",
+    "uploadFileUnsupported": "Unsupported file type. Use a .txt, .md or .pdf file.",
     "uploadError": "Upload failed. Add a world ID and document text, then try again.",
     "uploadDone": "Document indexed.",
     "history": "History",

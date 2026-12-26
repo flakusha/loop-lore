@@ -2,9 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { Kysely, } from "kysely";
+import { validateFileSize, } from "../../assets/service/validate";
 import { extractCharx, } from "../../characters/charx";
 import { handleImportExportError, } from "../../characters/errors";
 import { parseCharacterCard, } from "../../characters/parser";
+import { ASSETS_DEFAULTS, } from "../../config/sections/assets";
 import type { DB, } from "../../db/schema";
 import { jsonStringifyOr, safeJsonStringify, } from "../../utils";
 import { safeFromUint8Array, } from "../../utils/safe-buffer";
@@ -155,6 +157,8 @@ export async function importFromBytes(
  * @param database
  * @param userId
  * @param uploadDir
+ * @param maxFileSize - upload size cap in bytes; defaults to the asset
+ *   pipeline's configured maximum (`assets.maxFileSize`).
  * @returns {Promise<Response>}
  */
 export async function handleImport(
@@ -162,6 +166,7 @@ export async function handleImport(
   database: Kysely<DB>,
   userId: string,
   uploadDir?: string,
+  maxFileSize: number = ASSETS_DEFAULTS.maxFileSize,
 ): Promise<Response> {
   if (!userId) { return unauthorizedResponse(); }
 
@@ -172,6 +177,15 @@ export async function handleImport(
     const file = formData.get("file",);
     if (!file || !(file instanceof File)) {
       return jsonError({ message: "file field is required", status: HttpStatus.BadRequest, },);
+    }
+
+    // Reject on the parsed File size BEFORE reading the bytes: arrayBuffer()
+    // allocates the whole upload, so an oversized body would be copied into
+    // memory only to be thrown away (memory DoS by an authenticated user).
+    // Same contract as handleUpload (packages/assets upload.ts).
+    const sizeError = validateFileSize(file.size, maxFileSize,);
+    if (sizeError) {
+      return jsonError({ message: sizeError, status: HttpStatus.BadRequest, },);
     }
 
     const fileBytesResult = safeFromUint8Array(new Uint8Array(await file.arrayBuffer(),),);

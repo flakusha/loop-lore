@@ -146,4 +146,49 @@ describe("handleImport", () => {
     // Either handled (400) or generic (400) — both paths land at 400
     expect(res.status,).toBe(400,);
   });
+
+  test("rejects an oversized file before reading its bytes", async () => {
+    const fd = new FormData();
+    // A few KB of JSON: oversized only relative to the tiny injected cap.
+    fd.append("file", new File([Buffer.alloc(4096, 0x61,),], "big.json", { type: "application/json", },),);
+    const req = new Request("http://localhost/api/import", { method: "POST", body: fd, },);
+
+    const calls: Array<unknown> = [];
+    const original = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = function(): Promise<ArrayBuffer> {
+      calls.push(this,);
+      return original.call(this,);
+    };
+
+    try {
+      const res = await handleImport(req, db, userId, undefined, 16,);
+      expect(res.status,).toBe(400,);
+      const body = (await res.json()) as { error: string };
+      expect(typeof body.error === "string" && body.error.includes("File too large",),).toBe(true,);
+      // The cap must fire BEFORE arrayBuffer(): no byte read happened.
+      expect(calls.length,).toBe(0,);
+    } finally {
+      File.prototype.arrayBuffer = original;
+    }
+  });
+
+  test("accepts a file exactly at the cap", async () => {
+    const card = JSON.stringify({
+      name: "At Cap Hero",
+      description: "Imported at exactly maxFileSize",
+      personality: "bold",
+      appearance: "Tall ranger",
+      default_outfit: "travel-gear",
+      outfits: [{ id: "travel-gear", name: "Travel Gear", descriptor: "Sturdy clothes", },],
+      tags: ["fantasy",],
+      extensions: {},
+    },);
+
+    const fd = new FormData();
+    fd.append("file", new File([card,], "cap.json", { type: "application/json", },),);
+    const req = new Request("http://localhost/api/import", { method: "POST", body: fd, },);
+
+    const res = await handleImport(req, db, userId, undefined, card.length,);
+    expect(res.status,).toBe(201,);
+  });
 });

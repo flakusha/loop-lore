@@ -1793,6 +1793,10 @@
     "categoryLabel": "Category"
   },
   "chats": {
+    "attach": "Joindre des fichiers",
+    "attachmentDropzone": "Zone de message — glissez des fichiers ici ou collez des images pour les joindre",
+    "pendingAttachments": "Pièces jointes en attente",
+    "removeAttachment": "Retirer la pièce jointe {filename}",
     "title": "Chats",
     "noChatsFound": "No chats found",
     "chatNotFound": "Chat not found",
@@ -3699,6 +3703,8 @@
     "upload": "Upload text",
     "uploadTitlePlaceholder": "Title (optional)",
     "uploadTextPlaceholder": "Document text…",
+    "uploadFileLabel": "Add a document file (.txt, .md or .pdf)",
+    "uploadFileUnsupported": "Unsupported file type. Use a .txt, .md or .pdf file.",
     "uploadError": "Upload failed. Add a world ID and document text, then try again.",
     "uploadDone": "Document indexed.",
     "history": "History",
