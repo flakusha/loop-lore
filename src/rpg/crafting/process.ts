@@ -6,10 +6,11 @@
 import type { Kysely, Selectable, } from "kysely";
 import { triggerItemOutfitChange, } from "../../characters/services/wardrobe/item-trigger";
 import { CraftingAttemptStatus, DiscoveryMethod, EquipState, } from "../../db/enums";
-import type { ItemCategory, } from "../../db/enums";
+import type { ItemCategory, StackableState, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import type { CraftingRecipeMaterials, } from "../../db/schema-crafting";
 import { withTransaction, } from "../../db/transaction";
+import { stackHeadroom, } from "../../story/items/placement";
 import { jsonParseOr, jsonStringifyOr, uid, } from "../../utils";
 import { emitRecipeDiscovered, hasDiscovery, insertDiscovery, } from "./discovery";
 import { craftXpForAttempt, LEVEL_XP, MAX_LEVEL, progressionBonuses, titleForLevel, } from "./professions";
@@ -18,7 +19,6 @@ import type {
   CraftAttempt,
   CraftAttemptOpts,
   CraftResult,
-  ItemDef,
   MaterialRecord,
   RecipeDiscovery,
   StationBonuses,
@@ -34,38 +34,73 @@ export type {
 export { CRAFT_XP_MIN, CRAFT_XP_PER_TIER, } from "./professions";
 
 /**
- * Find or merge quantity into an actor's inventory.
+ * Definition fields the grant needs, mirroring the relevant `items` columns.
+ */
+interface GrantDef {
+  id: string;
+  name: string;
+  description: string | null;
+  category: ItemCategory;
+  value: number;
+  weight: number;
+  stackable: StackableState;
+  max_stack: number | null;
+}
+
+/**
+ * Grant a definition-keyed quantity into an actor's inventory, stacking only
+ * onto rows already linked to the same definition (`actor_items.item_id`) and
+ * only up to the definition's `max_stack` via `stackHeadroom`; overflow lands
+ * in additional rows of at most `max_stack` each. `unique` definitions never
+ * merge and a null/<= 0 cap is unlimited — the same semantics as
+ * `transferItems`. Pre-073 loose rows (no `item_id`) are never merged.
  * @param trx
  * @param actorId
- * @param item
+ * @param def the granting definition; `item_id` is the merge identity
  * @param qty
  */
-async function upsertActorItem(
+async function grantActorItem(
   trx: Kysely<DB>,
   actorId: string,
-  item: ItemDef,
+  def: GrantDef,
   qty: number,
 ): Promise<void> {
-  const ex = await trx.selectFrom("actor_items",)
+  const maxStack = def.max_stack ?? 0;
+  const existing = await trx.selectFrom("actor_items",)
     .select(["id", "quantity",],)
-    .where("actor_id", "=", actorId,).where("name", "=", item.name,)
+    .where("actor_id", "=", actorId,).where("item_id", "=", def.id,)
+    .orderBy("created_at", "asc",)
     .executeTakeFirst();
 
-  if (ex) {
-    await trx.updateTable("actor_items",)
-      .set({ quantity: ex.quantity + qty, },).where("id", "=", ex.id,).execute();
-  } else {
+  let toPlace = qty;
+  if (existing) {
+    const headroom = stackHeadroom(existing.quantity, maxStack, def.stackable,);
+    const merged = Math.min(toPlace, headroom,);
+    if (merged > 0) {
+      await trx.updateTable("actor_items",)
+        .set((eb,) => ({ quantity: eb("quantity", "+", merged,), }))
+        .where("id", "=", existing.id,).execute();
+
+      toPlace -= merged;
+    }
+  }
+
+  while (toPlace > 0) {
+    const rowQty = maxStack > 0 ? Math.min(toPlace, maxStack,) : toPlace;
     await trx.insertInto("actor_items",).values({
       id: uid(),
       actor_id: actorId,
-      name: item.name,
-      description: item.description,
-      item_type: item.category,
-      quantity: qty,
-      value: item.value,
-      weight: item.weight,
+      item_id: def.id,
+      name: def.name,
+      description: def.description,
+      item_type: def.category,
+      quantity: rowQty,
+      value: def.value,
+      weight: def.weight,
       equipped: EquipState.Unequipped,
     },).execute();
+
+    toPlace -= rowQty;
   }
 }
 
@@ -242,18 +277,18 @@ export class CraftingProcessService {
         .execute()
       : [];
 
-    const defMap = new Map<
-      string,
-      { name: string; description: string | null; category: ItemCategory; value: number; weight: number }
-    >();
+    const defMap = new Map<string, GrantDef>();
 
     for (const d of defs) {
       defMap.set(d.id, {
+        id: d.id,
         name: d.name,
         description: d.description,
         category: d.category,
         value: d.value,
         weight: d.weight,
+        stackable: d.stackable,
+        max_stack: d.max_stack,
       },);
     }
 
@@ -337,13 +372,10 @@ export class CraftingProcessService {
         if (outDef) {
           outputItemId = outDef.id;
           outputQuantity = recipe.output_quantity;
-          await upsertActorItem(trx, opts.actorId, {
-            name: outDef.name,
-            description: outDef.description,
-            category: outDef.category,
-            value: outDef.value,
-            weight: outDef.weight,
-          }, outputQuantity,);
+          // Grants match loot writeback semantics: a pending definition
+          // (`approved_at IS NULL`) still grants — approval gates live on
+          // definition-creation surfaces only, never on grants.
+          await grantActorItem(trx, opts.actorId, outDef, outputQuantity,);
         }
       } else {
         const saveChance = Math.min(1, (station?.materialSavingChance ?? 0) + (prof?.materialSaving ?? 0),);
@@ -355,7 +387,7 @@ export class CraftingProcessService {
           const sq = Math.floor(mat.quantity / 2,);
           if (sq > 0) {
             saved.push({ itemId: mat.item_id, quantity: sq, },);
-            await upsertActorItem(trx, opts.actorId, defMap.get(mat.item_id,)!, sq,);
+            await grantActorItem(trx, opts.actorId, defMap.get(mat.item_id,)!, sq,);
           }
         }
       }
