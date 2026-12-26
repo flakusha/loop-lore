@@ -9,7 +9,7 @@
  * confirmed delete) and a read-only metrics scrape. No BYOK fields.
  */
 import type { HarnessUseSettingsView, } from "../../frontend/alpine/admin-harness-schema";
-import { glyph, } from "../glyphs";
+import { symbol, } from "../../utils/symbols";
 import { escapeMarkup, } from "../markup";
 import { MenuList, } from "../menu";
 import { loadSettings, type SettingsProfile, type SettingsView, } from "./api";
@@ -299,11 +299,13 @@ export class HarnessSettings {
   render(width: number, focused: boolean,): readonly string[] {
     if (this.view === null) { return []; }
 
-    const marker = focused ? ` ${glyph("arrowLeft",)}` : "";
+    const marker = focused ? " ←" : "";
     const dirty = this.hasPendingChanges() ? " {yellow-fg}[unsaved]{/yellow-fg}" : "";
     const repoDirty = this.actions.repoAccessDirty(this.view,) ? " {yellow-fg}[unsaved]{/yellow-fg}" : "";
 
-    const enabled = this.draftEnabled ? "[x] enabled: on" : "[ ] enabled: off";
+    const enabled = this.draftEnabled
+      ? `${symbol("checkboxOn",)} enabled: on`
+      : `${symbol("checkboxOff",)} enabled: off`;
 
     const lines: string[] = [
       `{bold}Harness settings${marker}{/bold}${dirty}`,
@@ -348,7 +350,9 @@ export class HarnessSettings {
       const cursor = this.useCursor % uses.length;
       const checklist = uses.map((use, index,) => {
         const acked = this.draftUseAcks[use.ackKey] ?? use.acknowledged;
-        return `${index === cursor ? glyph("pointer",) : ""}${use.use}${acked ? "[x]" : "[ ]"}`;
+        return `${index === cursor ? symbol("cursor",) : ""}${use.use}${
+          acked ? symbol("checkboxOn",) : symbol("checkboxOff",)
+        }`;
       },).join(" ",);
 
       return `${row}  ${checklist}`;

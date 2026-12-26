@@ -14,10 +14,10 @@
 
 import { asError, safeFetch, } from "../utils";
 import { formatSize, } from "../utils/format-size";
+import { symbol, } from "../utils/symbols";
 import { tagsToAnsi, } from "./ansi";
 import { API_BASE, } from "./chat";
 import { renderFramed, } from "./frame";
-import { glyph, } from "./glyphs";
 import { escapeMarkup, } from "./markup";
 import { type Component, type Focusable, truncateToWidth, visibleWidth, } from "./pi";
 
@@ -98,7 +98,7 @@ function assetRows(asset: LinkedAsset, index: number, count: number, inner: numb
     rows.push(`{bold}Alt:{/bold} ${escapeMarkup(fitName(asset.alt_text, Math.max(1, inner - 5,),),)}`,);
   }
 
-  rows.push("", `{cyan-fg}${glyph("arrowLeft",)} ${glyph("arrowRight",)} navigate{/cyan-fg}`,);
+  rows.push("", "{cyan-fg}← → navigate{/cyan-fg}",);
   return rows;
 }
 
@@ -153,9 +153,9 @@ export class AssetView implements Component, Focusable {
     if (!this.visibleFlag) { return ""; }
     const asset = this.assets[this.currentIndex];
     const text = asset
-      ? `${glyph("pointer",)} ${this.currentIndex + 1}/${this.assets.length} ${asset.filename} ${
-        glyph("separator",)
-      } ${asset.asset_type} ${glyph("separator",)} ${formatSize(asset.size_bytes,)}`
+      ? `${symbol("cursor",)} ${this.currentIndex + 1}/${this.assets.length} ${asset.filename} ${
+        symbol("separator",)
+      } ${asset.asset_type} ${symbol("separator",)} ${formatSize(asset.size_bytes,)}`
       : this.info ?? "No assets";
 
     return truncateToWidth(tagsToAnsi(text,), Math.max(0, width,),);

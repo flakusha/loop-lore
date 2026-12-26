@@ -8,7 +8,6 @@
  * approve/deny keys and rendered block. Pure client state — HTTP lives in
  * ./api, formatting in ./display.
  */
-import { glyph, } from "../glyphs";
 import { escapeMarkup, } from "../markup";
 import { MenuList, } from "../menu";
 import {
@@ -136,7 +135,7 @@ export class PendingPermissions {
   render(width: number, focused: boolean,): readonly string[] {
     if (this.items.length === 0) { return []; }
 
-    const marker = focused ? ` ${glyph("arrowLeft",)}` : "";
+    const marker = focused ? " ←" : "";
     const lines: string[] = [
       `{bold}Pending requests${marker}{/bold}`,
       ...this.menu.render(width,),

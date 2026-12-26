@@ -8,7 +8,6 @@
  */
 import { jsonParseOr, } from "../../utils";
 import { API_BASE, } from "../chat";
-import { glyph, } from "../glyphs";
 import { escapeMarkup, } from "../markup";
 import { MenuList, } from "../menu";
 
@@ -161,7 +160,7 @@ export class HarnessTail {
    */
   render(width: number, focused: boolean,): readonly string[] {
     if (this.items.length === 0 && this.error === null && !this.connected) { return []; }
-    const marker = focused ? ` ${glyph("arrowLeft",)}` : "";
+    const marker = focused ? " ←" : "";
     const lines: string[] = [`{bold}Tail${marker}{/bold}`,];
     if (this.items.length > 0) {
       lines.push(...this.menu.render(width,),);

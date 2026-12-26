@@ -6,7 +6,6 @@
  * `GET /harness/reports` returns. The HTTP call lives in ./api; this pane only
  * lists and navigates — no writes and no second screen.
  */
-import { glyph, } from "../glyphs";
 import { escapeMarkup, } from "../markup";
 import { MenuList, } from "../menu";
 import { type HarnessReportFilters, loadReports, type ReportRow, } from "./api";
@@ -181,7 +180,7 @@ export class HarnessReports {
   render(width: number, focused: boolean,): readonly string[] {
     if (this.items.length === 0 && !this.hasFilters()) { return []; }
 
-    const marker = focused ? ` ${glyph("arrowLeft",)}` : "";
+    const marker = focused ? " ←" : "";
     const page = Math.floor(this.offset / PAGE_SIZE,) + 1;
     const pages = Math.max(1, Math.ceil(this.total / PAGE_SIZE,),);
     const source = SOURCE_FILTERS[this.sourceIndex] ?? "all";

@@ -7,7 +7,6 @@
  * Pure client state — the HTTP calls live in ./api; this stays a block inside
  * the existing harness screen, not a second one.
  */
-import { glyph, } from "../glyphs";
 import { escapeMarkup, } from "../markup";
 import { MenuList, } from "../menu";
 import { decideEscalation, loadEscalations, type PendingEscalation, type PermissionDecision, } from "./api";
@@ -133,7 +132,7 @@ export class PendingEscalations {
   render(width: number, focused: boolean,): readonly string[] {
     if (this.items.length === 0) { return []; }
 
-    const marker = focused ? ` ${glyph("arrowLeft",)}` : "";
+    const marker = focused ? " ←" : "";
     const lines: string[] = [
       `{bold}Escalations${marker}{/bold}`,
       ...this.menu.render(width,),

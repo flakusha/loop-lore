@@ -316,6 +316,16 @@
           "default": 25,
           "description": "Recent harness runs requested by the TUI harness view (bounded 1-200)"
         },
+        "symbols": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "always",
+            "never"
+          ],
+          "default": "auto",
+          "description": "Terminal symbol tier: auto (Nerd Font on a TTY without NO_COLOR), always, or never (plain UTF-8)"
+        },
         "sessionToken": {
           "type": "string",
           "description": "Bearer token for authenticated chat routes; omit to run anonymous against solo deployments."

@@ -10,7 +10,6 @@
 import { noColor, tagsToAnsi, } from "./ansi";
 import type { AssetView, } from "./asset-view";
 import type { ChatWidget, } from "./chat";
-import { glyph, } from "./glyphs";
 import { type Component, padding, theme, truncateToWidth, visibleWidth, } from "./pi";
 
 /** Share of the body width the chat column keeps while the sidebar is open. */
@@ -75,8 +74,8 @@ export class AppShell implements Component {
         const rightRow = right[i] ?? "";
         const rightPad = Math.max(0, sidebarWidth - visibleWidth(rightRow,),);
         const divider = i === 0 && typeof theme !== "undefined" && !noColor()
-          ? `${theme.getFgAnsi("warning",)}${glyph("vertical",)}\x1b[39m`
-          : glyph("vertical",);
+          ? `${theme.getFgAnsi("warning",)}│\x1b[39m`
+          : "│";
 
         row += divider + `${rightRow}${padding(rightPad,)}`;
       }

@@ -19,7 +19,6 @@ import { TUI_DEFAULTS, } from "../../config/sections/tui";
 import { asError, } from "../../utils";
 import { tagsToAnsi, } from "../ansi";
 import { renderFramed, } from "../frame";
-import { glyph, } from "../glyphs";
 import { escapeMarkup, } from "../markup";
 import { type Component, truncateToWidth, } from "../pi";
 import {
@@ -409,7 +408,7 @@ export class ChatWidget implements Component, ChatHost {
    * @param message - error text to append in red
    */
   showError(message: string,): void {
-    this.transcriptLines.push(`{red-fg}${glyph("warning",)} Error: ${escapeMarkup(message,)}{/red-fg}`,);
+    this.transcriptLines.push(`{red-fg}⚠ Error: ${escapeMarkup(message,)}{/red-fg}`,);
     this.scrollToBottom();
   }
   /** Fetch pending cards once and render them; stale/changed chats are ignored. */

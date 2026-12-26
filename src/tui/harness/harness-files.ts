@@ -7,7 +7,6 @@
  * ./api; this pane only lists, navigates and repaints — no writes.
  */
 import { formatTime, } from "../../utils/date";
-import { glyph, } from "../glyphs";
 import { escapeMarkup, } from "../markup";
 import { MenuList, } from "../menu";
 import { matchesKey, } from "../pi";
@@ -211,7 +210,7 @@ export class HarnessFiles {
   render(width: number, focused: boolean,): readonly string[] {
     if (this.view === null) { return []; }
 
-    const marker = focused ? ` ${glyph("arrowLeft",)}` : "";
+    const marker = focused ? " ←" : "";
     const location = this.view.path === "" ? "root" : escapeMarkup(this.view.path,);
     if (this.fileView !== null) {
       const text = escapeMarkup(this.fileView.text,).split("\n",);

@@ -21,6 +21,7 @@ import { TUI_DEFAULTS, } from "../config/sections/tui";
 import { setEffectiveServerBind, } from "../config/state-dir";
 import { createLogger, getLogger, setGlobalLogger, } from "../logger";
 import { asError, } from "../utils";
+import { configureSymbols, } from "../utils/symbols";
 import { AdminStatusOverlay, } from "./admin-status-overlay";
 import { bindGlobalKeys, } from "./app-keys";
 import { AssetView, } from "./asset-view";
@@ -158,6 +159,7 @@ export class TUIApp {
     // the reason so the first paint can say why the defaults are in use.
     let configError: string | undefined;
     let tuiEnabled = TUI_DEFAULTS.enabled;
+    configureSymbols("auto",);
     try {
       const config = loadConfig();
       // Token and log paths are instance-dir based: pin the effective bind
@@ -166,6 +168,7 @@ export class TUIApp {
       sendTimeoutMs = config.tui.sendTimeoutMs;
       harnessRunsLimit = config.tui.harnessRunsLimit;
       tuiEnabled = config.tui.enabled;
+      configureSymbols(config.tui.symbols,);
     } catch (error) {
       configError = asError(error,).message;
       getLogger().warn(`tui: failed to load config; using defaults: ${configError}`,);

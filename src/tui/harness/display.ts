@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { safeJsonStringify, } from "../../utils";
+import { symbol, } from "../../utils/symbols";
 import { truncateWithEllipsis, } from "../../utils/text";
-import { glyph, } from "../glyphs";
 import { escapeMarkup, } from "../markup";
 import type { Escalation, PendingPermission, QueuedTurn, SandboxFiles, SettingsProfile, } from "./api";
 import type {
@@ -52,8 +52,8 @@ export function truncateTask(task: string,): string {
  */
 export function resultMarker(summary: { result: HarnessResult },): string {
   return summary.result !== "ok"
-    ? `{red-fg}${glyph("failure",)}{/red-fg}`
-    : `{green-fg}${glyph("success",)}{/green-fg}`;
+    ? `{red-fg}${symbol("runFail",)}{/red-fg}`
+    : `{green-fg}${symbol("runOk",)}{/green-fg}`;
 }
 
 /**

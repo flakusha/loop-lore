@@ -31,6 +31,7 @@
   "TUI_ENABLED": "tui.enabled",
   "TUI_SENDTIMEOUTMS": "tui.sendTimeoutMs",
   "TUI_HARNESSRUNSLIMIT": "tui.harnessRunsLimit",
+  "TUI_SYMBOLS": "tui.symbols",
   "DOCS_ENABLED": "docs.enabled",
   "AGEGATE_ENABLED": "ageGate.enabled",
   "AGEGATE_MINIMUMAGE": "ageGate.minimumAge",

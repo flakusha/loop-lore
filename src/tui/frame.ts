@@ -7,7 +7,6 @@
  */
 
 import { tagsToAnsi, themeFgAnsi, } from "./ansi";
-import { glyph, } from "./glyphs";
 import { padding, type ThemeColor, truncateToWidth, visibleWidth, } from "./pi";
 
 /** ANSI colors used by the frames (the old blessed border fg values). */
@@ -42,19 +41,14 @@ export function renderFramed(options: {
   const label = ` ${title} `;
   const labelCut = truncateToWidth(label, Math.max(0, inner,),);
   const topPad = Math.max(0, inner - visibleWidth(labelCut,),);
-  const top = `${colorCode}${glyph("topLeft",)}${reset}${labelCut}${padding(topPad,)}${colorCode}${
-    glyph("topRight",)
-  }${reset}`;
-
-  const bottom = `${colorCode}${glyph("bottomLeft",)}${glyph("horizontal",).repeat(inner,)}${
-    glyph("bottomRight",)
-  }${reset}`;
+  const top = `${colorCode}┌${reset}${labelCut}${padding(topPad,)}${colorCode}┐${reset}`;
+  const bottom = `${colorCode}└${"─".repeat(inner,)}┘${reset}`;
 
   const body = options.rows.map((raw,) => {
     const line = tagsToAnsi(raw,);
     const cut = truncateToWidth(line, inner,);
     const pad = Math.max(0, inner - visibleWidth(cut,),);
-    return `${colorCode}${glyph("vertical",)}${reset}${cut}${padding(pad,)}${colorCode}${glyph("vertical",)}${reset}`;
+    return `${colorCode}│${reset}${cut}${padding(pad,)}${colorCode}│${reset}`;
   },);
 
   return [top, ...body, bottom,];

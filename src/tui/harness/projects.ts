@@ -9,7 +9,6 @@
  * and no second screen. The D-3 principal-scope stub (501) renders as a
  * dedicated "not available for your account yet" state.
  */
-import { glyph, } from "../glyphs";
 import { escapeMarkup, } from "../markup";
 import { MenuList, } from "../menu";
 import {
@@ -357,13 +356,13 @@ export class HarnessProjects {
       if (!this.unavailable) { return []; }
 
       return [
-        `{bold}Projects${focused ? ` ${glyph("arrowLeft",)}` : ""}{/bold}`,
+        `{bold}Projects${focused ? " ←" : ""}{/bold}`,
         "{gray-fg}Not available for your account yet.{/gray-fg}",
         "{gray-fg}[Tab] switch list{/gray-fg}",
       ];
     }
 
-    const marker = focused ? ` ${glyph("arrowLeft",)}` : "";
+    const marker = focused ? " ←" : "";
     const lines: string[] = [`{bold}Projects${marker}{/bold}`,];
     const cursor = this.menu.getCursor();
     let rowOffset = 0;

@@ -3,6 +3,10 @@
 
 // src/config/sections/tui.ts — TUI config section
 
+/** Valid `[tui].symbols` modes. */
+export const TUI_SYMBOL_MODES = ["auto", "always", "never",] as const;
+export type TuiSymbolMode = (typeof TUI_SYMBOL_MODES)[number];
+
 export const TUI_DEFAULTS = {
   enabled: true,
   // Sending a message blocks on a whole assistant generation (see
@@ -13,6 +17,8 @@ export const TUI_DEFAULTS = {
   // Recent harness runs requested by the TUI harness view. Was the
   // hardcoded RUN_LIMIT=25 in src/tui/harness/index.ts.
   harnessRunsLimit: 25,
+  // Glyph tier: auto (Nerd Font on a TTY without NO_COLOR), always, or never.
+  symbols: "auto" as TuiSymbolMode,
 };
 
 /** Inclusive bounds for `harnessRunsLimit`: a positive, capped page size. */
@@ -34,6 +40,7 @@ export class TuiSection {
   enabled = TUI_DEFAULTS.enabled;
   sendTimeoutMs = TUI_DEFAULTS.sendTimeoutMs;
   harnessRunsLimit = TUI_DEFAULTS.harnessRunsLimit;
+  symbols: TuiSymbolMode = TUI_DEFAULTS.symbols;
   // sessionToken intentionally has no default; absence = anonymous mode.
   // Config-only bearer credential: no UI surface may render or edit it.
   sessionToken?: string;
@@ -65,6 +72,12 @@ export const tuiMeta = {
       type: "integer",
       default: TUI_DEFAULTS.harnessRunsLimit,
       description: "Recent harness runs requested by the TUI harness view (bounded 1-200)",
+    },
+    symbols: {
+      type: "string",
+      enum: [...TUI_SYMBOL_MODES,],
+      default: TUI_DEFAULTS.symbols,
+      description: "Terminal symbol tier: auto (Nerd Font on a TTY without NO_COLOR), always, or never (plain UTF-8)",
     },
     sessionToken: {
       type: "string",
