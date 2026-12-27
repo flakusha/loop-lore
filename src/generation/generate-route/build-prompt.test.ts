@@ -133,6 +133,9 @@ afterEach(() => {
 
 const mockConfig = {
   templates: { llm: { systemPrompts: { assistant: "custom assistant", }, }, },
+  // buildPrompt reads cfg.assets.uploadDir for history-image attachment;
+  // the stub messages carry no asset refs, so the value is never opened.
+  assets: { uploadDir: "/tmp", },
 } as unknown as Config;
 
 const baseInput = {
