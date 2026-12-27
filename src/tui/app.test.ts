@@ -42,7 +42,7 @@ import { createHarnessView, } from "./harness";
 import { HelpOverlay, } from "./help-overlay";
 import { LoginOverlay, } from "./login-overlay";
 import { MenuList, } from "./menu";
-import { setFetch as setModelsFetch, } from "./models-api";
+import { setFetch as setModelsFetch, setServerReadyGate, } from "./models-api";
 import { ModelsOverlay, } from "./models-overlay";
 import { initThemeSync, onTerminalAppearanceChange, ProcessTerminal, theme, TUI, visibleWidth, } from "./pi";
 import { SettingsOverlay, } from "./settings-overlay";
@@ -755,6 +755,10 @@ describe("TUI logging", () => {
       else { process.env.LOOP_LORE_INSTANCE = savedInstance; }
 
       resetEffectiveServerBindForTests();
+      // The bare createTUIApp() above registers the module readiness gate
+      // (app.ts keeps it global); restore the no-op default so sibling files
+      // in a shared-registry run do not await a boot that never resolves.
+      setServerReadyGate();
       rmSync(stateDir, { recursive: true, force: true, },);
     }
   });
