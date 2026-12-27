@@ -8,48 +8,12 @@
 // existing location CRUD in routes/worlds.ts; this module only exposes the full
 // (unpaginated) tree data + enriched detail the explorer/detail panels need.
 import { Elysia, t, } from "elysia";
-import type { Kysely, } from "kysely";
-import { WorldVisibility, } from "../db/enums-story";
-import type { DB, } from "../db/schema";
-import { can, } from "../users/permissions";
 import { safeJsonParse, } from "../utils";
 import { notFound, } from "../validation/middleware";
 import { ErrorResponse, } from "../validation/schemas";
 import { jsonResponse, requireUserId, } from "./http-utils";
 import { type HandlerOpts, requestAuth, } from "./http-utils/handler-context";
-
-/**
- * World access (owner, admin, member, or public+authenticated). Returns a denied Response or null when OK.
- * @param database
- * @param worldId
- * @param userId
- * @param userRole
- */
-async function requireWorldAccess(
-  database: Kysely<DB>,
-  worldId: string,
-  userId: string,
-  userRole: string | null,
-): Promise<Response | null> {
-  const world = await database
-    .selectFrom("worlds",)
-    .select(["owner_id", "visibility",],)
-    .where("id", "=", worldId,)
-    .executeTakeFirst();
-
-  if (!world) { return notFound("World not found",); }
-  if (can(userRole, "admin.world",) || world.owner_id === userId) { return null; }
-  if (world.visibility === WorldVisibility.Public) { return null; }
-  const member = await database
-    .selectFrom("world_members",)
-    .select("actor_id",)
-    .where("world_id", "=", worldId,)
-    .where("actor_id", "=", userId,)
-    .executeTakeFirst();
-
-  if (member) { return null; }
-  return notFound("World not found",);
-}
+import { requireWorldAccess, } from "./worlds/access";
 
 /**
  * @param opts
