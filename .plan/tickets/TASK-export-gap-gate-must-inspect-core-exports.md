@@ -3,7 +3,7 @@
 
 # TASK: Export-gap gate must inspect core exports
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** High
 **Effort:** Medium
 **Epic:** epic-cicd-pipeline
@@ -26,10 +26,13 @@ The export-gap check does not inspect core exports, so missing core coverage can
 
 **Acceptance Criteria:**
 
-- [ ] Core exports are included in export-gap analysis.
-- [ ] Core specifier resolution is tested.
-- [ ] The regenerated baseline reflects the corrected walk.
-- [ ] Relevant gates pass.
+- [x] Core exports are included in export-gap analysis.
+- [x] Core specifier resolution is tested.
+- [x] The regenerated baseline reflects the corrected walk.
+- [x] Relevant gates pass.
+
+**Resolution:**
+Closed as fixed under PLAN-package-split S2 (stale `Not Started`). Core-walk landed in `af4922be5`: `scripts/check/test-gaps.mjs:73,439-441,450` walks `packages/core/src` (assets extension `4e545f736`); `@loop-lore/core/*` re-export resolution tested at `scripts/check/test-gaps.test.mjs:391-400`; baseline regenerated in the same commit (`test-gaps-baseline.json` +173 lines). Targeted re-run 2026-12-27: 22 pass / 0 fail.
 
 
 git issue: ab1f62e

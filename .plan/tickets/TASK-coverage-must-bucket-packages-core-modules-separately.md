@@ -3,7 +3,7 @@
 
 # TASK: Coverage must bucket `packages/core` modules separately
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** High
 **Effort:** Medium
 **Epic:** epic-cicd-pipeline
@@ -30,9 +30,12 @@ Coverage aggregation collapses all `packages/core` modules into one bucket, hidi
 
 **Acceptance Criteria:**
 
-- [ ] Core modules have separate coverage buckets.
-- [ ] A regression test fails if the buckets collapse again.
+- [x] Core modules have separate coverage buckets.
+- [x] A regression test fails if the buckets collapse again.
 
 git issue: 153d530
 
-- [ ] Coverage/check gates pass for the affected scope.
+- [x] Coverage/check gates pass for the affected scope.
+
+**Resolution:**
+Closed as fixed under PLAN-package-split S2 (stale `Not Started`). Per-package coverage bucketing landed in `96299fda2`: `<pkg>:<dir>` buckets in `scripts/check/coverage/lcov.mjs:40-51`, regression tests in `scripts/check/coverage-lcov.test.ts:25-61` (exact per-package bucket assertions; a collapse fails). Targeted re-run 2026-12-27: `coverage-lcov.test.ts` + `test-gaps.test.mjs` 22 pass / 0 fail.
