@@ -51,6 +51,25 @@ function flatten(obj, prefix = "",) {
   return result;
 }
 
+/**
+ * Whether an i18n-dynamic-key marker appears between the call line and the
+ * nearest tag-closing line: inside the enclosing start tag's attribute
+ * region, or in the comment block immediately preceding the element (a
+ * `-->` terminator does not count as a tag close). Stops at element
+ * boundaries, so a marker before element N never exempts a call in N+1.
+ * @param rawLines unmasked source lines
+ * @param callLine index of the line holding the t() call
+ * @returns true when a marker is in scope
+ */
+function markerAbove(rawLines, callLine,) {
+  for (let k = callLine - 1; k >= 0; k--) {
+    const line = rawLines[k];
+    if (line.includes("i18n-dynamic-key",)) { return true; }
+    if (line.includes(">",) && !line.trimEnd().endsWith("-->",)) { return false; }
+  }
+  return false;
+}
+
 /** Recursively collect source files. */
 function collectFiles(dir,) {
   const out = [];
@@ -231,7 +250,13 @@ function extractKeys(text, file,) {
       // string. Template literals and call expressions stay out: they are
       // deliberate dynamic-key sites.
       const dynamicKeyAllowed = rawLines[i]?.includes("i18n-dynamic-key",) ||
-        rawLines[i - 1]?.includes("i18n-dynamic-key",);
+        rawLines[i - 1]?.includes("i18n-dynamic-key",) ||
+        // In HTML a well-formed marker cannot sit inside a start tag, so the
+        // marker counts anywhere between the call and the nearest line that
+        // closes a tag — inside the enclosing start tag's attribute list or in
+        // the comment block immediately before the element — but never across
+        // an element boundary. TS keeps the two-line rule above.
+        (file.endsWith(".html",) && markerAbove(rawLines, i,));
       if (
         flagUnquoted &&
         !dynamicKeyAllowed &&

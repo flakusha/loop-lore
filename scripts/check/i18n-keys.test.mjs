@@ -112,6 +112,65 @@ test("i18n-dynamic-key marker on the line above allows a dynamic HTML key", () =
   expect(code,).toBe(0,);
 });
 
+test("marker lines above inside the same multi-line start tag is allowed", () => {
+  const { code, } = runFixture({
+    "src/public/locales/en.json": EN_JSON,
+    "src/components/widget.html": [
+      "<div",
+      "  <!-- i18n-dynamic-key -->",
+      "  x-show=\"open\"",
+      "  x-text=\"t(opt.labelKey)\"",
+      "></div>",
+      "",
+    ].join("\n",),
+  },);
+  expect(code,).toBe(0,);
+});
+
+test("marker inside a preceding comment block is allowed", () => {
+  const { code, } = runFixture({
+    "src/public/locales/en.json": EN_JSON,
+    "src/components/widget.html": [
+      "<!--",
+      "i18n-dynamic-key",
+      "-->",
+      "<div",
+      "  x-text=\"t(opt.labelKey)\"",
+      "></div>",
+      "",
+    ].join("\n",),
+  },);
+  expect(code,).toBe(0,);
+});
+
+test("marker belonging to the previous element does not exempt the next element", () => {
+  const { code, out, } = runFixture({
+    "src/public/locales/en.json": EN_JSON,
+    "src/components/widget.html": [
+      "<!-- i18n-dynamic-key -->",
+      "<span x-text=\"t(a.first)\"></span>",
+      "<span x-text=\"t(other.key)\"></span>",
+      "",
+    ].join("\n",),
+  },);
+  expect(code,).toBe(1,);
+  expect(out,).toContain("other.key",);
+});
+
+test("marker two elements back does not exempt the current element", () => {
+  const { code, } = runFixture({
+    "src/public/locales/en.json": EN_JSON,
+    "src/components/widget.html": [
+      "<!-- i18n-dynamic-key -->",
+      "<span x-text=\"t(a.first)\"></span>",
+      "<div></div>",
+      "<span x-text=\"t(other.key)\"></span>",
+      "",
+    ].join("\n",),
+  },);
+  expect(code,).toBe(1,);
+});
+
 test("concatenated keys are skipped (not static)", () => {
   const { code, } = runFixture({
     "src/public/locales/en.json": EN_JSON,
