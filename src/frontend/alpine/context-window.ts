@@ -148,8 +148,12 @@ interface ContextWindowState {
           headers: { Accept: "application/json", },
         },);
 
+        // A newer chat was loaded while this fetch was in flight — drop it.
+        if (this.chatId !== chatId) { return; }
+
         if (res.ok) {
           const data = await safeResponseJson(res,) as any;
+          if (this.chatId !== chatId) { return; }
           if (data === null) { throw new Error("Malformed JSON response",); }
           this.currentTokens = data.currentTokens ?? this.currentTokens;
           this.maxTokens = data.maxTokens ?? this.maxTokens;
@@ -161,9 +165,12 @@ interface ContextWindowState {
           this.suggestions = Array.isArray(data.suggestions,) ? data.suggestions : [];
         }
       } catch {
+        if (this.chatId !== chatId) { return; }
         /* ignore — keep last known state */
       } finally {
-        this.loading = false;
+        // Only the load for the current chat may clear the flag, or it
+        // would cancel a newer in-flight load indicator.
+        if (this.chatId === chatId) { this.loading = false; }
       }
     },
 

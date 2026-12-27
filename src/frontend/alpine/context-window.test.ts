@@ -216,6 +216,59 @@ describeOrSkip("contextWindow.refresh", () => {
   });
 },);
 
+describeOrSkip("contextWindow.load stale guard", () => {
+  test("a late response for an old chat does not overwrite the current one", async () => {
+    const s = fresh();
+    let resolveStale: ((r: Response,) => void) | null = null;
+    let call = 0;
+    fetchHandler = () => {
+      call += 1;
+      if (call === 1) {
+        return new Promise<Response>((resolve,) => {
+          resolveStale = resolve;
+        },);
+      }
+
+      return Response.json({ currentTokens: 900, sections: [{ name: "b", tokens: 1, pct: 1, },], },);
+    };
+
+    const stale = s.load("chat-a",);
+    await s.load("chat-b",);
+    expect(s.chatId,).toBe("chat-b",);
+    expect(s.currentTokens,).toBe(900,);
+
+    resolveStale!(Response.json({ currentTokens: 111, sections: [{ name: "a", tokens: 9, pct: 9, },], },),);
+    await stale;
+    expect(s.chatId,).toBe("chat-b",);
+    expect(s.currentTokens,).toBe(900,);
+    expect(s.sections,).toEqual([{ name: "b", tokens: 1, pct: 1, },],);
+    expect(s.loading,).toBe(false,);
+  });
+
+  test("a stale load finishing first does not clear the newer load indicator", async () => {
+    const s = fresh();
+    const resolvers: ((r: Response,) => void)[] = [];
+    fetchHandler = () =>
+      new Promise<Response>((resolve,) => {
+        resolvers.push(resolve,);
+      },);
+
+    const stale = s.load("chat-a",);
+    const current = s.load("chat-b",);
+    expect(resolvers,).toHaveLength(2,);
+
+    resolvers[0]!(Response.json({ currentTokens: 111, },),);
+    await stale;
+    // chat-b is still in flight: its loading flag must survive the stale finally.
+    expect(s.loading,).toBe(true,);
+
+    resolvers[1]!(Response.json({ currentTokens: 900, },),);
+    await current;
+    expect(s.loading,).toBe(false,);
+    expect(s.currentTokens,).toBe(900,);
+  });
+},);
+
 describeOrSkip("contextWindow.load field fallbacks", () => {
   test("derives available from max-current when missing", async () => {
     mockFetch(200, { currentTokens: 500, maxTokens: 8000, },);

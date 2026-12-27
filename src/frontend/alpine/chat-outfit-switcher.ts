@@ -85,11 +85,16 @@ interface SwitcherOutfit {
           apiFetch(`/api/v1/chats/${chatId}/wardrobe-override/${actorId}`,),
         ],);
 
+        // The chat or actor switched while these fetches were in flight —
+        // drop the stale payloads instead of rendering them.
+        if (this.chatId !== chatId || this.actorId !== actorId) { return; }
+
         // Rejections keep the old Promise.all semantics: surface error.
         if (itemsRes.status === "rejected") { throw itemsRes.reason; }
         if (overrideRes.status === "rejected") { throw overrideRes.reason; }
         if (itemsRes.value.ok) {
           const outfits = await safeResponseJson(itemsRes.value,);
+          if (this.chatId !== chatId || this.actorId !== actorId) { return; }
           if (outfits === null) {
             throw new Error("Malformed JSON response",);
           }
@@ -103,6 +108,7 @@ interface SwitcherOutfit {
 
         if (overrideRes.value.ok) {
           const override = await safeResponseJson(overrideRes.value,);
+          if (this.chatId !== chatId || this.actorId !== actorId) { return; }
           if (override === null) {
             throw new Error("Malformed JSON response",);
           }
@@ -114,10 +120,13 @@ interface SwitcherOutfit {
           this.overrideId = null;
         }
       } catch (error) {
+        if (this.chatId !== chatId || this.actorId !== actorId) { return; }
         log.error("Failed to load outfit switcher", error instanceof Error ? error : undefined, {},);
         this.error = t("status.wardrobeLoadFailed",);
       } finally {
-        this.loading = false;
+        // Only the load matching the current chat/actor may clear the flag,
+        // or it would cancel a newer in-flight load indicator.
+        if (this.chatId === chatId && this.actorId === actorId) { this.loading = false; }
       }
     },
 
