@@ -12,6 +12,7 @@ import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 
 const GATE = join(import.meta.dir, "i18n-keys.mjs",);
+const LEXER = join(import.meta.dir, "i18n-keys-lexer.mjs",);
 import { DYNAMIC_PREFIXES, } from "./i18n-dead-keys.mjs";
 import { allFamilyKeys, DYNAMIC_FAMILIES, } from "./i18n-dynamic-families.mjs";
 
@@ -46,6 +47,7 @@ function runFixture(files,) {
     ) {
       copyFileSync(join(import.meta.dir, sibling,), join(root, "scripts", "check", sibling,),);
     }
+    copyFileSync(LEXER, join(root, "scripts", "check", "i18n-keys-lexer.mjs",),);
     // Stub source modules for the import-backed families so the enumerator
     // resolves inside the fixture (the real gate run imports the real src/).
     const stubs = {
@@ -530,6 +532,45 @@ test("multi-line t() params object is not mistaken for a key", () => {
   "greetings.hello",
   { name: "Bob", other: "x" },
 )`,
+  },);
+  expect(code,).toBe(0,);
+});
+
+test("apostrophe inside a backtick template does not poison later calls", () => {
+  // Regression: the whole-text scanner must lex template literals, so a
+  // quoted word or "it's" inside a backtick string cannot flip string
+  // state and silently swallow every later t( in the file. The later
+  // valid key must still be extracted; the template text must not.
+  const { code, out, } = runFixture({
+    "src/public/locales/en.json": EN_JSON,
+    "src/frontend/app.ts": [
+      'const banner = `it\'s a "quoted" template`;',
+      't("greetings.hello");',
+      't("errors.notFound");',
+      "",
+    ].join("\n",),
+  },);
+  if (code !== 0) { console.error("FAIL template-apostrophe:", { code, out, },); }
+  expect(code,).toBe(0,);
+  expect(out,).not.toContain(`a "quoted" template`,);
+});
+
+test("unterminated t( call — exit 1 with file:line", () => {
+  // A mis-lexed or malformed call must fail loudly instead of silently
+  // under-reporting every later call site in the file.
+  const { code, out, } = runFixture({
+    "src/public/locales/en.json": EN_JSON,
+    "src/frontend/app.ts": 't("greetings.hello"\nt("errors.notFound");\n',
+  },);
+  expect(code,).toBe(1,);
+  expect(out,).toContain("unterminated t()",);
+  expect(out,).toContain("(frontend/app.ts:1)",);
+});
+
+test("t( inside a string literal is text, not a call", () => {
+  const { code, } = runFixture({
+    "src/public/locales/en.json": EN_JSON,
+    "src/frontend/app.ts": 'expect(html).toContain("{{{t(");\nt("greetings.hello");\n',
   },);
   expect(code,).toBe(0,);
 });

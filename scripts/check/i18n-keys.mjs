@@ -43,6 +43,7 @@ import {
   unkeyedCommandLines,
 } from "./i18n-dynamic-markers.mjs";
 import { matchFamily, parseTemplateArg, } from "./i18n-template-args.mjs";
+import { findCallSites, firstArgEnd, } from "./i18n-keys-lexer.mjs";
 
 // TODO(env): bun-only — import.meta.dir is bun-specific. Add node shim when node target lands.
 const PROJECT_ROOT = import.meta.dir.replace(/\/scripts\/check$/, "",);
@@ -75,45 +76,6 @@ function collectFiles(dir,) {
   }
   return out;
 }
-
-/**
- * Extract static t() keys from source text.
- * Returns array of { key, file, line }.
- */
-/**
- * Index of the first top-level comma in a t() argument span, so a params
- * object cannot be mistaken for keys or literals.
- * @param span
- * @returns {number}
- */
-function firstArgEnd(span,) {
-  let depth = 0;
-  let inStr = false;
-  let strCh = "";
-  for (let i = 0; i < span.length; i++) {
-    const ch = span[i];
-    if (inStr) {
-      if (ch === "\\") {
-        i++;
-        continue;
-      }
-      if (ch === strCh) { inStr = false; }
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      inStr = true;
-      strCh = ch;
-    } else if (ch === "(" || ch === "[" || ch === "{") {
-      depth++;
-    } else if (ch === ")" || ch === "]" || ch === "}") {
-      depth--;
-    } else if (ch === "," && depth === 0) {
-      return i;
-    }
-  }
-  return span.length;
-}
-
 /** @param key - candidate first-argument literal
  *  @returns {boolean} whether it reads as human text rather than a key token */
 function isHumanReadable(key,) {
@@ -198,7 +160,8 @@ function extractKeys(text, file,) {
     relPath.startsWith("frontend/",);
   // Comment bodies are blanked first: a t() call inside a doc comment is
   // not a call site, and its placeholder literal must not be reported.
-  const masked = maskComments(text, file.endsWith(".html",),);
+  const isHtml = file.endsWith(".html",);
+  const masked = maskComments(text, isHtml,);
   // Raw lines back the i18n-dynamic-key allow-list marker: comment bodies are
   // masked above, so the marker is read from the unmasked source. It may sit
   // on the call line or on the line directly above it (HTML attributes
@@ -221,35 +184,31 @@ function extractKeys(text, file,) {
     return lo;
   };
   // Scan the whole masked text so a t() call whose argument closes on a
-  // later line is still extracted (multi-line call sites).
-  const callRe = /\bt\(/g;
-  let cm;
-  while ((cm = callRe.exec(masked,)) !== null) {
-    // Find the matching close paren, tracking string state
-    let depth = 1;
-    let j = cm.index + 2;
-    let inStr = false;
-    let strCh = "";
-    for (; j < masked.length && depth > 0; j++) {
-      const ch = masked[j];
-      if (inStr) {
-        if (ch === "\\") {
-          j++;
-          continue;
-        }
-        if (ch === strCh) { inStr = false; }
-      } else if (ch === '"' || ch === "'") {
-        inStr = true;
-        strCh = ch;
-      } else if (ch === "(") { depth++; }
-      else if (ch === ")") { depth--; }
+  // later line is still extracted (multi-line call sites). The lexer
+  // (i18n-keys-lexer.mjs) keeps string/template context, so a t( inside a
+  // string or template literal is text, not a call, and an apostrophe in a
+  // backtick template cannot flip string state for the rest of the file.
+  // Each call scan is bounded to a window of lines: a call whose argument
+  // does not close within it is reported unterminated (hard fail) instead
+  // of silently swallowing every later call site in the file.
+  const callWindow = 12;
+  const windowFor = (open,) => {
+    const line = lineIndexAt(open,);
+    // Exclusive limit at the START of line+callWindow+1, so the closing
+    // paren on line+callWindow itself stays inside the window.
+    return lineStarts[line + callWindow + 1] ?? masked.length;
+  };
+  for (const site of findCallSites(masked, windowFor, isHtml,)) {
+    const i = lineIndexAt(site.start,);
+    if (!site.closed) {
+      results.push({ unterminated: true, file: relPath, line: i + 1, },);
+      continue;
     }
-    const argSpan = masked.slice(cm.index + 2, j - 1,);
+    const argSpan = masked.slice(site.open + 1, site.end - 1,);
     const firstArgLimit = firstArgEnd(argSpan,);
     // The whole first argument, verbatim: a single literal here is a bare
     // token that is not a dot-namespaced catalog key.
     const firstArgText = argSpan.slice(0, firstArgLimit,).trim();
-    const i = lineIndexAt(cm.index,);
     // Unquoted identifier or member expression (t(chats.foo) / t(key)): in
     // UI surfaces this renders the raw identifier, never a translated
     // string. Template literals and call expressions stay out: they are
@@ -342,12 +301,20 @@ async function main() {
   const unquoted = [];
   const dynamics = [];
   const reasonless = [];
+  const unterminated = [];
   const familySites = new Set();
   const seen = new Set();
   // seen also carries literal/unquoted/dynamic/reasonless bookkeeping ids,
   // so the success message counts static keys from this dedicated set.
   const staticKeys = new Set();
   for (const entry of allKeys) {
+    if (entry.unterminated) {
+      const id = `unterminated:${entry.file}:${entry.line}`;
+      if (seen.has(id,)) { continue; }
+      seen.add(id,);
+      unterminated.push(entry,);
+      continue;
+    }
     if (entry.literal) {
       const id = `literal:${entry.literal}@${entry.file}:${entry.line}`;
       if (seen.has(id,)) { continue; }
@@ -424,8 +391,17 @@ async function main() {
 
   const reasonlessBlocking = REASONLESS_MARKER_MODE === "error" && reasonless.length > 0;
   const clean = missing.length === 0 && unkeyed.length === 0 && literals.length === 0 &&
-    unquoted.length === 0 && dynamics.length === 0 && !familyBlocking && !reasonlessBlocking;
+    unquoted.length === 0 && dynamics.length === 0 && unterminated.length === 0 &&
+    !familyBlocking && !reasonlessBlocking;
 
+  if (unterminated.length > 0) {
+    console.log(
+      `i18n - keys: ${unterminated.length} unterminated t() call(s) (argument does not close within the scan window):`,
+    );
+    for (const { file, line, } of unterminated.sort((a, b,) => a.file.localeCompare(b.file,) || a.line - b.line)) {
+      console.log(`  (${file}:${line})`,);
+    }
+  }
   for (const line of gateFindingLines({ missing, literals, unquoted, dynamics, },)) {
     console.log(line,);
   }
