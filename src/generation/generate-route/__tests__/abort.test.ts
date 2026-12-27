@@ -25,12 +25,14 @@
  * streamToClient actually emits. This is the canonical Bun pattern for
  * `mock.module` interception.
  */
+import type { Database, } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, mock, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { CancelReason, CancelSource, } from "../../../db/enums";
 import type { DB, } from "../../../db/schema";
 import { createLogger, } from "../../../logger";
 import { createTestDb, } from "../../../test-utils/create-test-db";
+import { insertActors, insertMessages, } from "../../../test-utils/insert-helpers";
 import { describeOrSkipStrict, STRICTLY_ISOLATED, } from "../../../test-utils/isolate-only";
 import type {
   GenerateRequest as ProviderRequest,
@@ -216,19 +218,46 @@ function makeChunkyProvider(state: ProviderState,): LLMProvider {
 /**
  * Drive streamToClient with a pre-tracked attempt.
  */
+const userId = "user-abort-stream";
+let seq = 0;
+let db: Kysely<DB>;
+let sqlite: Database;
+
+/**
+ * Drive streamToClient with a pre-tracked attempt. The attempt row has FK
+ * columns (chat_id / parent_message_id / actor_id), so seed user, actor,
+ * chat and the parent message first — same shape as cancel-stream.test.ts.
+ */
 async function startStream(chatId: string,): Promise<{
   response: Response;
   attemptId: string;
   abortController: AbortController;
   state: ProviderState;
 }> {
-  const { db, } = await createTestDb();
+  await db.insertInto("chats",).values({
+    id: chatId,
+    name: `Abort Stream ${seq++}`,
+    type: "direct",
+    mode: "direct",
+    created_by: userId,
+    max_turns: null,
+  } as never,).execute();
+
+  await db.insertInto("chat_participants",).values({
+    chat_id: chatId,
+    actor_id: "actor-ai-1",
+    role_in_chat: "member",
+    talkativity: 5,
+  } as never,).execute();
+
+  const parentMessageId = `msg-${chatId}`;
+  await insertMessages(db, chatId, "actor-ai-1", "user", "hi", { id: parentMessageId, } as never,);
 
   const { attemptId, abortSignal, } = await startGenerationTracking({
     options: {
       chatId,
-      parentMessageId: "msg-parent",
-      actorId: "actor-1",
+      parentMessageId,
+      actorId: "actor-ai-1",
       modelId: "m",
       provider: "p",
       prompt: [{ role: "user", content: "hi", },],
@@ -256,11 +285,11 @@ async function startStream(chatId: string,): Promise<{
   const provider = makeChunkyProvider(state,);
 
   const response = streamToClient({
-    input: { chatId, actorId: "actor-1", parentMessageId: "msg-parent", } as unknown as GenerateRequest,
+    input: { chatId, actorId: "actor-ai-1", parentMessageId, } as unknown as GenerateRequest,
     database: db,
     messages: [],
     cfg: { generation: {}, } as never,
-    userId: "user-1",
+    userId,
     attemptId,
     modelId: "m",
     providerName: "p",
@@ -275,13 +304,38 @@ async function startStream(chatId: string,): Promise<{
   return { response, attemptId, abortController: ac, state, };
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   recordedEvents.length = 0;
   activeGenerations.clear();
+
+  const created = await createTestDb();
+  db = created.db;
+  sqlite = created.sqlite;
+
+  await db.insertInto("users",).values({
+    id: userId,
+    username: "abortstream",
+    display_name: "Abort Stream",
+    role: "solo",
+    status: "active",
+    settings: "{}",
+  },).execute();
+
+  await insertActors(db, "Alice", {
+    id: "actor-ai-1",
+    actor_type: "character",
+    owner_id: userId,
+    agent_type: "ai",
+    settings: "{}",
+    import_spec: "raw",
+    data_source_format: "json",
+    data_raw: null,
+  } as never,);
 },);
 
 afterEach(() => {
   activeGenerations.clear();
+  sqlite.close();
 },);
 
 describeFullyOurs("streamToClient — stop-and-respond interrupt", () => {
