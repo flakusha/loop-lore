@@ -20,15 +20,14 @@
   <p style="color: var(--text-secondary); font-size: 13px">
     {{{t("frontend.keynav.editor.hint")}}}
   </p>
+  <!-- i18n-dynamic-key -->
   <div
     x-show="keynavError"
     role="alert"
     style="margin: var(--space-3) 0; padding: var(--space-2) var(--space-3); background: #ffd8d8; border: 1px solid #e6a0a0; border-radius: var(--radius-md); color: #6b0a0a; font-size: 13px"
-    <!--
-    i18n-dynamic-key
-    --
+    x-text="t(keynavError)"
+    data-testid="keynav-editor-error"
   >
-    x-text="t(keynavError)" data-testid="keynav-editor-error" >
   </div>
   <table class="keynav-help-table" style="width: 100%; margin-top: var(--space-3)">
     <thead>

@@ -383,13 +383,11 @@
               ></span>
               <div style="margin-top: var(--space-1)">
                 <template x-for="u in row.tosUses" :key="u.ackKey">
+                  <!-- i18n-dynamic-key -->
                   <label
                     style="display: flex; align-items: center; gap: 4px; font-size: 11px"
-                    <!--
-                    i18n-dynamic-key
-                    --
+                    :title="u.noteKey ? t(u.noteKey) : ''"
                   >
-                    :title="u.noteKey ? t(u.noteKey) : ''" >
                     <input
                       type="checkbox"
                       :checked="u.acknowledged"
