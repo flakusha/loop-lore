@@ -332,6 +332,9 @@ async function main() {
   const reasonless = [];
   const familySites = new Set();
   const seen = new Set();
+  // seen also carries literal/unquoted/dynamic/reasonless bookkeeping ids,
+  // so the success message counts static keys from this dedicated set.
+  const staticKeys = new Set();
   for (const entry of allKeys) {
     if (entry.literal) {
       const id = `literal:${entry.literal}@${entry.file}:${entry.line}`;
@@ -369,6 +372,7 @@ async function main() {
     const { key, file, line, } = entry;
     if (seen.has(key,)) { continue; }
     seen.add(key,);
+    staticKeys.add(key,);
     if (!catalog.has(key,)) {
       missing.push({ key, file, line, },);
     }
@@ -422,7 +426,7 @@ async function main() {
   }
   if (clean) {
     console.log(
-      `i18n - keys: all ${seen.size} static t() keys and all dynamic family keys resolve in en.json; no bare or human-readable t() literals; no unquoted t() keys; all runtime commands keyed`,
+      `i18n - keys: all ${staticKeys.size} static t() keys and all dynamic family keys resolve in en.json; no bare or human-readable t() literals; no unquoted t() keys; all runtime commands keyed`,
     );
     return;
   }

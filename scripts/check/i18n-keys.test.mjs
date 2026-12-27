@@ -83,6 +83,18 @@ const EN_JSON = JSON.stringify(
   2,
 );
 
+test("success count is static keys only — bare-marker sites are not counted", () => {
+  // Regression guard: reasonless-marker records share the dedupe set with
+  // static keys; the reported count must come from the static-key set alone.
+  const { code, out, } = runFixture({
+    "src/public/locales/en.json": EN_JSON,
+    "src/frontend/alpine/widget.ts": 't("greetings.hello")\nt(someVar) // i18n-dynamic-key\n',
+  },);
+  expect(code,).toBe(0,);
+  expect(out,).toContain("all 1 static t() keys",);
+  expect(out,).not.toContain("all 2 static t() keys",);
+});
+
 test("all keys resolve — exit 0", () => {
   const { code, out, err, } = runFixture({
     "src/public/locales/en.json": EN_JSON,
