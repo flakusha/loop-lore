@@ -1794,6 +1794,8 @@
   },
   "chats": {
     "attach": "附加文件",
+    "composerReadOnly": "你正在以只读方式查看此聊天 — 加入后才能发送消息。",
+    "composerJoinPrompt": "通过邀请码加入",
     "attachmentDropzone": "消息输入区 — 拖入文件或粘贴图片即可附加",
     "pendingAttachments": "待发送的附件",
     "removeAttachment": "移除附件 {filename}",

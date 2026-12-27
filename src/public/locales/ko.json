@@ -1794,6 +1794,8 @@
   },
   "chats": {
     "attach": "파일 첨부",
+    "composerReadOnly": "이 채팅은 읽기 전용입니다 — 메시지를 보내려면 참여하세요.",
+    "composerJoinPrompt": "초대 코드로 참여",
     "attachmentDropzone": "메시지 입력창 — 파일을 끌어다 놓거나 이미지를 붙여넣어 첨부하세요",
     "pendingAttachments": "대기 중인 첨부 파일",
     "removeAttachment": "첨부 파일 {filename} 제거",

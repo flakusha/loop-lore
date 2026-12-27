@@ -1794,6 +1794,8 @@
   },
   "chats": {
     "attach": "Dateien anhängen",
+    "composerReadOnly": "Du siehst diesen Chat nur lesend — tritt ihm bei, um Nachrichten zu senden.",
+    "composerJoinPrompt": "Per Einladungscode beitreten",
     "attachmentDropzone": "Nachrichten-Eingabe – Dateien hierher ziehen oder Bilder einfügen, um sie anzuhängen",
     "pendingAttachments": "Ausstehende Anhänge",
     "removeAttachment": "Anhang {filename} entfernen",

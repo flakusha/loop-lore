@@ -1794,6 +1794,8 @@
   },
   "chats": {
     "attach": "إرفاق ملفات",
+    "composerReadOnly": "أنت تشاهد هذه المحادثة للقراءة فقط — انضم لها لإرسال الرسائل.",
+    "composerJoinPrompt": "الانضمام عبر رمز الدعوة",
     "attachmentDropzone": "منطقة كتابة الرسالة — اسحب الملفات هنا أو الصق الصور لإرفاقها",
     "pendingAttachments": "المرفقات المعلقة",
     "removeAttachment": "إزالة المرفق {filename}",

@@ -1794,6 +1794,8 @@
   },
   "chats": {
     "attach": "Joindre des fichiers",
+    "composerReadOnly": "Vous consultez ce chat en lecture seule — rejoignez-le pour envoyer des messages.",
+    "composerJoinPrompt": "Rejoindre via code d’invitation",
     "attachmentDropzone": "Zone de message — glissez des fichiers ici ou collez des images pour les joindre",
     "pendingAttachments": "Pièces jointes en attente",
     "removeAttachment": "Retirer la pièce jointe {filename}",

@@ -104,12 +104,12 @@
       x-show="activeChat && !canWriteToChat"
       data-testid="composer-write-note"
     >
-      <span x-text="t(chats.composerReadOnly)"></span>
+      <span x-text="t('chats.composerReadOnly')"></span>
       <button
         type="button"
         class="btn btn-ghost btn-sm"
         @click="$store.ui.showChatList = true"
-        x-text="t(chats.composerJoinPrompt)"
+        x-text="t('chats.composerJoinPrompt')"
         data-testid="composer-join-button"
       ></button>
     </div>

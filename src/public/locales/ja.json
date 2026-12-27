@@ -1794,6 +1794,8 @@
   },
   "chats": {
     "attach": "ファイルを添付",
+    "composerReadOnly": "このチャットは閲覧専用です — 送信するには参加してください。",
+    "composerJoinPrompt": "招待コードで参加",
     "attachmentDropzone": "メッセージ入力欄 — ファイルをドラッグするか画像を貼り付けて添付できます",
     "pendingAttachments": "送信待ちの添付ファイル",
     "removeAttachment": "添付ファイル {filename} を削除",

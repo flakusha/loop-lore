@@ -1789,6 +1789,8 @@
   },
   "chats": {
     "attach": "Attach files",
+    "composerReadOnly": "You are viewing this chat read-only — join it to send messages.",
+    "composerJoinPrompt": "Join via invite code",
     "attachmentDropzone": "Message composer — drag files here or paste images to attach",
     "pendingAttachments": "Pending attachments",
     "removeAttachment": "Remove attachment {filename}",
