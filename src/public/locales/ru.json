@@ -1099,11 +1099,11 @@
     "sourceUpdateFailed": "Не удалось обновить из источника",
     "systemsPastePlaceholder": "Paste exported systems JSON",
     "gallery": {
-      "noLinkedAssets": "No linked assets.",
-      "failedLoadGallery": "Failed to load gallery.",
-      "avatar": "avatar",
-      "unlinkFromCharacter": "Unlink from character",
-      "unlink": "Unlink"
+      "noLinkedAssets": "Нет связанных ресурсов.",
+      "failedLoadGallery": "Не удалось загрузить галерею.",
+      "avatar": "аватар",
+      "unlinkFromCharacter": "Отвязать от персонажа",
+      "unlink": "Отвязать"
     }
   },
   "characterSources": {
@@ -3791,16 +3791,16 @@
 
   "effects": {
     "conditions": {
-      "combat": "Combat",
-      "danger": "Danger",
-      "magic": "Magic",
-      "night": "Night",
-      "fire": "Fire",
-      "romance": "Romance",
-      "warning": "Warning",
-      "music": "Music"
+      "combat": "Бой",
+      "danger": "Опасность",
+      "magic": "Магия",
+      "night": "Ночь",
+      "fire": "Огонь",
+      "romance": "Романтика",
+      "warning": "Предупреждение",
+      "music": "Музыка"
     },
-    "location": "Location: {{location}}"
+    "location": "Локация: {{location}}"
   },
-  "galleryBulkTagAdd": "Add tag…"
+  "galleryBulkTagAdd": "Добавить тег…"
 }

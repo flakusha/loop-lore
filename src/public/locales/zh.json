@@ -1099,11 +1099,11 @@
     "sourceUpdateFailed": "来源更新失败",
     "systemsPastePlaceholder": "Paste exported systems JSON",
     "gallery": {
-      "noLinkedAssets": "No linked assets.",
-      "failedLoadGallery": "Failed to load gallery.",
-      "avatar": "avatar",
-      "unlinkFromCharacter": "Unlink from character",
-      "unlink": "Unlink"
+      "noLinkedAssets": "没有关联的资源。",
+      "failedLoadGallery": "加载图库失败。",
+      "avatar": "头像",
+      "unlinkFromCharacter": "从角色取消关联",
+      "unlink": "取消关联"
     }
   },
   "characterSources": {
@@ -3791,16 +3791,16 @@
 
   "effects": {
     "conditions": {
-      "combat": "Combat",
-      "danger": "Danger",
-      "magic": "Magic",
-      "night": "Night",
-      "fire": "Fire",
-      "romance": "Romance",
-      "warning": "Warning",
-      "music": "Music"
+      "combat": "战斗",
+      "danger": "危险",
+      "magic": "魔法",
+      "night": "夜晚",
+      "fire": "火焰",
+      "romance": "浪漫",
+      "warning": "警告",
+      "music": "音乐"
     },
-    "location": "Location: {{location}}"
+    "location": "位置：{{location}}"
   },
-  "galleryBulkTagAdd": "Add tag…"
+  "galleryBulkTagAdd": "添加标签…"
 }
