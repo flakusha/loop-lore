@@ -349,6 +349,20 @@ describe("seedDefaults", () => {
       expect(model?.value,).toBe("",);
     });
 
+    test("seedDefaults does not overwrite an existing key's value or description", async () => {
+      await setConfig(db, "log_retention_days", "7", "operator override",);
+      await expect(seedDefaults(db, {} as Config,),).resolves.toBeUndefined();
+
+      const kept = await db
+        .selectFrom("system_config",)
+        .selectAll()
+        .where("key", "=", "log_retention_days",)
+        .executeTakeFirst();
+
+      expect(kept?.value,).toBe("7",);
+      expect(kept?.description,).toBe("operator override",);
+    });
+
     test("archive_retention_days is seeded from the exported default constant", async () => {
       // Fails if the default itself changes without the test following it.
       expect(ARCHIVE_RETENTION_DAYS_DEFAULT,).toBe(90,);

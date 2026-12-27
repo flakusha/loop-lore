@@ -212,14 +212,18 @@ export async function seedDefaults(db: Kysely<DB>, config: Config,): Promise<voi
     },
   );
 
+  // One batched existence read instead of one SELECT per key; seeding only
+  // fills keys that are missing entirely, so presence is all we need.
+  const existingKeys = new Set(
+    (await db.selectFrom("system_config",).select("key",).execute()).map((row,) => row.key),
+  );
+
   for (const d of defaults) {
-    const existing = await getConfig(db, d.key,);
-    if (!existing) {
-      try {
-        await setConfig(db, d.key, d.value, d.description,);
-      } catch (error) {
-        log().warn("Failed to seed config default", { key: d.key, error: asError(error,).message, },);
-      }
+    if (existingKeys.has(d.key,)) { continue; }
+    try {
+      await setConfig(db, d.key, d.value, d.description,);
+    } catch (error) {
+      log().warn("Failed to seed config default", { key: d.key, error: asError(error,).message, },);
     }
   }
 

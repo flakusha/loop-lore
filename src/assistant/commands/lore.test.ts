@@ -163,6 +163,33 @@ describe("lorebook commands", () => {
     expect(result.systemMessage,).toContain("No lore matches",);
   });
 
+  test("character section header shows the actor display name, not the uuid", async () => {
+    const result = await loreSearch(["flask",], ctx(),);
+    expect(result.systemMessage,).toContain(`**Character Iria:**`,);
+    expect(result.systemMessage,).not.toContain(charId,);
+  });
+
+  test("multi-actor sections appear in actor order after the world section", async () => {
+    await insertWorldLoreEntries(db, worldId, "The archivist keeps the gate ledger.", { name: "Gate Ledger", },);
+    const secondId = await insertActors(db, "Vex", {
+      actor_type: ActorType.Character,
+      owner_id: ownerId,
+      agent_type: "ai",
+    },);
+
+    await insertActorLoreEntries(db, secondId, "Vex keeps a brass lantern.", { name: "Brass Lantern", },);
+
+    const result = await loreSearch(["keeps",], ctx({ activeChat: { id: "chat-1", worldId, }, },),);
+    const msg = result.systemMessage ?? "";
+
+    const worldAt = msg.indexOf("**World lore:**",);
+    const iriaAt = msg.indexOf("**Character Iria:**",);
+    const vexAt = msg.indexOf("**Character Vex:**",);
+    expect(worldAt,).toBeGreaterThanOrEqual(0,);
+    expect(iriaAt,).toBeGreaterThan(worldAt,);
+    expect(vexAt,).toBeGreaterThan(iriaAt,);
+  });
+
   test("search never surfaces another user's world or character lore", async () => {
     const result = await loreSearch(
       ["secret",],

@@ -87,6 +87,7 @@ registerCommand("lore-search", async (args, ctx,): Promise<CommandResult> => {
     return { systemMessage: `Usage: /lore-search <query> — 1..${MAX_QUERY_LENGTH} characters.`, handled: true, };
   }
 
+  const db = ctx.db;
   const worldId = ctx.activeChat?.worldId;
   const sections: string[] = [];
   if (worldId) {
@@ -101,13 +102,26 @@ registerCommand("lore-search", async (args, ctx,): Promise<CommandResult> => {
   // never enter the process.
   const ownChars = await ctx.db
     .selectFrom("actors",)
-    .select("id",)
+    .select(["id", "display_name",],)
     .where("owner_id", "=", userId,)
     .execute();
 
-  for (const actor of ownChars) {
-    const hits = await searchLoreEntries(ctx.db, { actorId: actor.id, query, },);
-    if (hits.length > 0) { sections.push(`**Character ${actor.id}:**\n${formatRows(hits,)}`,); }
+  // Concurrent per-actor searches (allSettled: eslint bans Promise.all);
+  // results are consumed in `ownChars` order so the output stays
+  // deterministic. A failed search rethrows in actor order, matching the
+  // sequential error behavior.
+  const perActor = await Promise.allSettled(
+    ownChars.map(async (actor,) => ({
+      actor,
+      hits: await searchLoreEntries(db, { actorId: actor.id, query, },),
+    })),
+  );
+
+  for (let i = 0; i < perActor.length; i++) {
+    const outcome = perActor[i]!;
+    if (outcome.status === "rejected") { throw outcome.reason; }
+    const { actor, hits, } = outcome.value;
+    if (hits.length > 0) { sections.push(`**Character ${actor.display_name}:**\n${formatRows(hits,)}`,); }
   }
 
   if (sections.length === 0) {
