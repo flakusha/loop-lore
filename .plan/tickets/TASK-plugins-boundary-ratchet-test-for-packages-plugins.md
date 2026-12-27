@@ -3,7 +3,7 @@
 
 # TASK: Plugins boundary ratchet test for packages/plugins
 
-**Status:** Done (commit a1cbe241e on branch `packages-wave-1226i`, not yet finalized)
+**Status:** Done
 **Priority:** high
 **Effort:** Small
 **Epic:** epic-monorepo-package-separation.md
