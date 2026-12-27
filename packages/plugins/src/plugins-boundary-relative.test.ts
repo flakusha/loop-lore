@@ -17,6 +17,11 @@ const IMPORT_PATTERN = new RegExp("(?:from\\s+|import\\s*\\(|require\\s*\\()\\s*
  * `packages/plugins`. Every escape present today is pinned in KNOWN_ESCAPES, so a
  * NEW one cannot be added without editing this file - a visible review
  * decision rather than a silent dependency on app internals.
+ *
+ * FROZEN 2026-12-27: KNOWN_ESCAPES may only shrink, or grow with a
+ * linked decoupling ticket (PLAN-package-split-2026-12-26 S1); the
+ * Dec pattern of quietly normalizing new escapes (assets re-pinned
+ * up 174→195) ends here.
  */
 
 /**

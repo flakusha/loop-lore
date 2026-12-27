@@ -14,6 +14,10 @@ const RELATIVE_IMPORT = /(?:from\s+|import\s*\(\s*|require\s*\(\s*)["'](\.[^"']*
  * quietly becoming precedent. Production files are the non-test sources
  * (`*.test.ts(x)` excluded); the count is import sites, matching
  * `appRelativeImports` in core's boundary test.
+ *
+ * FROZEN 2026-12-27: maxima may only move DOWN, or UP with a linked
+ * decoupling ticket (PLAN-package-split-2026-12-26 S1); assets was
+ * re-pinned up 174→195 during Dec — that pattern ends here.
  */
 const MAX_APP_RELATIVE_IMPORTS = 0;
 

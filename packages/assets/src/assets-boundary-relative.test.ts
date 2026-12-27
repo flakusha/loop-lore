@@ -33,6 +33,10 @@ const RELATIVE_IMPORT = /(?:from\s+|import\s*\(\s*|require\s*\(\s*)["'](\.[^"']*
  * Re-pinned 2026-12-26 from 195 to 196 (measured production count):
  * asset service tags (assets/service/tags.ts) import withTransaction from
  * src/db/transaction, +1 site. Same decoupling project.
+ *
+ * FROZEN 2026-12-27: this maximum may only move DOWN, or UP with a
+ * linked decoupling ticket (PLAN-package-split-2026-12-26 S1); the
+ * Dec pattern of re-pinning up (174→192→193→195→196) ends here.
  */
 const MAX_APP_RELATIVE_IMPORTS = 196;
 

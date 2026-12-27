@@ -16,6 +16,10 @@ const RELATIVE_IMPORT = /(?:from\s+|import\s*\(\s*|require\s*\(\s*)["'](\.[^"']*
  * Ratchet, not a target: core still imports app code through relative paths
  * (decoupling is a separate project). Pin today's count so a NEW escape fails
  * without forcing the 85-file decoupling first.
+ *
+ * FROZEN 2026-12-27: maxima may only move DOWN, or UP with a linked
+ * decoupling ticket (PLAN-package-split-2026-12-26 S1); assets was
+ * re-pinned up 174→195 during Dec — that pattern ends here.
  */
 const MAX_APP_RELATIVE_IMPORTS = 141;
 
