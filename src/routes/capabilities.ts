@@ -14,6 +14,7 @@
  * message-create schema constant.
  */
 import { Elysia, t, } from "elysia";
+import { ASSETS_DEFAULTS, } from "../config/sections/assets";
 import { ErrorResponse, } from "../validation/schemas";
 import { MAX_MESSAGE_ATTACHMENTS, } from "../validation/schemas/messages";
 import { jsonResponse, requireUserId, } from "./http-utils";
@@ -37,7 +38,7 @@ export function capabilitiesRoutes(opts: ConfigHandlerOpts, prefix = "/api",): E
       ctx.set.headers["Cache-Control"] = "private, max-age=300";
 
       return jsonResponse({
-        maxUploadBytes: opts.config.assets.maxFileSize,
+        maxUploadBytes: opts.config.assets?.maxFileSize ?? ASSETS_DEFAULTS.maxFileSize,
         maxAttachmentsPerMessage: MAX_MESSAGE_ATTACHMENTS,
       },);
     },

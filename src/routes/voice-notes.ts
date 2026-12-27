@@ -23,6 +23,8 @@ import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
 import { requestAuth, } from "./http-utils/handler-context";
 
 /** MediaRecorder outputs (ogg/webm/mp4) plus common interchange mimes. */
+import { ASSETS_DEFAULTS, } from "../config/sections/assets";
+
 const VOICE_MIME_ALLOWLIST = new Set([
   "audio/ogg",
   "audio/oga",
@@ -46,7 +48,7 @@ export function voiceNoteRoutes(opts: ConfigHandlerOpts, prefix = "/api",) {
 
   // Shared upload cap: the same effective value the composer pre-checks
   // against (GET /api/v1/capabilities) and handleUpload enforces.
-  const maxVoiceNoteBytes = config.assets.maxFileSize;
+  const maxVoiceNoteBytes = config.assets?.maxFileSize ?? ASSETS_DEFAULTS.maxFileSize;
 
   return new Elysia({ name: "voice-notes", },).post(
     `${prefix}/chats/:id/voice-notes`,
