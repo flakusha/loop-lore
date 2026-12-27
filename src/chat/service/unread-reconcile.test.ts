@@ -157,6 +157,40 @@ describe("runUnreadReconcile", () => {
     expect(participant?.unread_count,).toBe(2,);
   });
 
+  test("reconcile nulls a stale watermark for a missing message and never bumps updated_at", async () => {
+    // Pins the intended contract: (1) the watermark refresh derives
+    // last_read_created_at from the referenced message's created_at and
+    // NULLs a stale non-NULL value when the message is missing — the
+    // dangling case; (2) the reconcile UPDATEs deliberately do not bump
+    // updated_at (chats here; chat_participants has no such column).
+    const chatId = await seedChat(2,);
+    await insertChatParticipants(db, chatId, actorId, {
+      last_read_message_id: crypto.randomUUID(),
+      last_read_created_at: "2029-01-01 00:00:00",
+      unread_count: 0,
+    },);
+
+    // Seed visible-counter drift so the chats UPDATE really fires.
+    await db.updateTable("chats",).set({
+      visible_message_count: 99,
+      updated_at: "2020-01-01 00:00:00",
+    },).where("id", "=", chatId,).execute();
+
+    const summary = await runUnreadReconcile(db,);
+    const participant = (await snapshot(chatId,)).participants[0];
+
+    expect(summary.participants,).toBe(1,);
+    expect(participant?.last_read_created_at,).toBeNull();
+    const chat = await db
+      .selectFrom("chats",)
+      .select(["visible_message_count", "updated_at",],)
+      .where("id", "=", chatId,)
+      .executeTakeFirstOrThrow();
+
+    expect(chat.visible_message_count,).toBe(2,);
+    expect(chat.updated_at,).toBe("2020-01-01 00:00:00",);
+  });
+
   test("second pass after correction is a no-op", async () => {
     const chatId = await seedChat(2,);
     await insertChatParticipants(db, chatId, actorId,);

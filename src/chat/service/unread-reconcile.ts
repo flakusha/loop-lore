@@ -47,6 +47,16 @@ export async function runUnreadReconcile(db: Kysely<DB>,): Promise<UnreadReconci
 
   // Refresh the watermark first: a deleted last-read message leaves it
   // dangling, and the unread predicate below reads it.
+  // Contract (intended behaviour, do not "fix"):
+  // - last_read_created_at is set from the referenced message's created_at,
+  //   so a live reference always carries the message's own timestamp;
+  // - a stale non-NULL value is nulled (IS NOT matches the NULL produced by
+  //   the subquery) when the referenced message is missing or its id is
+  //   NULL — last_read_message_id is intentionally kept, only the derived
+  //   timestamp is cleared;
+  // - this refresh and the reconcile UPDATEs below deliberately do NOT
+  //   bump updated_at: a self-heal pass must not look like participant
+  //   activity to clients or ordering logic.
   await sql`
     UPDATE chat_participants SET last_read_created_at = (
       SELECT c.created_at FROM messages c WHERE c.id = chat_participants.last_read_message_id
