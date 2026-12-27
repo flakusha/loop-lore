@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 302
+// size-allow: 321
 
 /**
  * i18n static-key gate — extracts all t("...") call sites from src/ and

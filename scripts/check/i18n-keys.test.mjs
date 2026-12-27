@@ -118,8 +118,8 @@ test("marker lines above inside the same multi-line start tag is allowed", () =>
     "src/components/widget.html": [
       "<div",
       "  <!-- i18n-dynamic-key -->",
-      "  x-show=\"open\"",
-      "  x-text=\"t(opt.labelKey)\"",
+      '  x-show="open"',
+      '  x-text="t(opt.labelKey)"',
       "></div>",
       "",
     ].join("\n",),
@@ -135,7 +135,7 @@ test("marker inside a preceding comment block is allowed", () => {
       "i18n-dynamic-key",
       "-->",
       "<div",
-      "  x-text=\"t(opt.labelKey)\"",
+      '  x-text="t(opt.labelKey)"',
       "></div>",
       "",
     ].join("\n",),
@@ -148,8 +148,8 @@ test("marker belonging to the previous element does not exempt the next element"
     "src/public/locales/en.json": EN_JSON,
     "src/components/widget.html": [
       "<!-- i18n-dynamic-key -->",
-      "<span x-text=\"t(a.first)\"></span>",
-      "<span x-text=\"t(other.key)\"></span>",
+      '<span x-text="t(a.first)"></span>',
+      '<span x-text="t(other.key)"></span>',
       "",
     ].join("\n",),
   },);
@@ -162,9 +162,9 @@ test("marker two elements back does not exempt the current element", () => {
     "src/public/locales/en.json": EN_JSON,
     "src/components/widget.html": [
       "<!-- i18n-dynamic-key -->",
-      "<span x-text=\"t(a.first)\"></span>",
+      '<span x-text="t(a.first)"></span>',
       "<div></div>",
-      "<span x-text=\"t(other.key)\"></span>",
+      '<span x-text="t(other.key)"></span>',
       "",
     ].join("\n",),
   },);
