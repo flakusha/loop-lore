@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test, } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import path from "node:path";
+import { restoreEnv, saveEnv, } from "../../../../../src/test-utils/env-snapshot";
 import { domainConfigsDir, explicitConfigFile, findConfigFile, firstExisting, isNetworkFilesystem, } from "./fs";
 
 const cleanup: string[] = [];
@@ -17,12 +18,11 @@ function tempRoot(): string {
 }
 
 function withLoopLoreConfig(value: string | undefined,): () => void {
-  const prev = process.env.LOOP_LORE_CONFIG;
+  const saved = saveEnv(["LOOP_LORE_CONFIG",],);
   if (value === undefined) { delete process.env.LOOP_LORE_CONFIG; }
   else { process.env.LOOP_LORE_CONFIG = value; }
   return () => {
-    if (prev === undefined) { delete process.env.LOOP_LORE_CONFIG; }
-    else { process.env.LOOP_LORE_CONFIG = prev; }
+    restoreEnv(saved,);
   };
 }
 

@@ -6,6 +6,7 @@ import { describe, expect, it, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../../../src/config/schema";
 import type { DB, } from "../../../../src/db/schema";
+import { withEnv, } from "../../../../src/test-utils/env-snapshot";
 import {
   createHonkboxEditProvider,
   honkboxEndpointForImgEdit,
@@ -77,7 +78,6 @@ describe("image-edit provider selection", () => {
   });
 
   it("resolves a config-file honkbox endpoint when env is unset", async () => {
-    const original = process.env.HONKBOX_BASE_URL;
     const url = "http://127.0.0.1:19241";
     const config = {
       generation: {
@@ -92,30 +92,17 @@ describe("image-edit provider selection", () => {
     } as unknown as Config;
 
     const database = {} as Kysely<DB>;
-    try {
-      delete process.env.HONKBOX_BASE_URL;
+    await withEnv({ HONKBOX_BASE_URL: undefined, }, async () => {
       await expect(honkboxEndpointForImgEdit({ config, database, },),).resolves.toEqual({
         baseUrl: url,
         apiKey: "file-secret",
       },);
-    } finally {
-      if (original === undefined) { delete process.env.HONKBOX_BASE_URL; }
-      else {
-        process.env.HONKBOX_BASE_URL = original;
-      }
-    }
+    },);
   });
 
   it("does not probe when HONKBOX_BASE_URL is unset", async () => {
-    const original = process.env.HONKBOX_BASE_URL;
-    try {
-      delete process.env.HONKBOX_BASE_URL;
+    await withEnv({ HONKBOX_BASE_URL: undefined, }, async () => {
       expect(await honkboxProbeForImgEdit(),).toBeUndefined();
-    } finally {
-      if (original === undefined) { delete process.env.HONKBOX_BASE_URL; }
-      else {
-        process.env.HONKBOX_BASE_URL = original;
-      }
-    }
+    },);
   });
 });

@@ -4,6 +4,7 @@
 // src/config/load/safety.test.ts — solo run-mode policy matrix (negative cases)
 
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { type EnvSnapshot, restoreEnv, saveEnv, } from "../../../../../src/test-utils/env-snapshot";
 import { DEV_RUN_MODE, RUN_MODE_ENV_VAR, } from "../run-mode";
 import type { Config, } from "../schema";
 import { createConfigSchema, } from "../schema-class";
@@ -42,22 +43,16 @@ const AUTH_REQUIRED_CASES: Array<{ label: string; value: string | undefined; exp
 ];
 
 describe("soloModeDisallowedReason matrix", () => {
-  let savedEnv: Map<string, string | undefined>;
+  let savedEnv: EnvSnapshot;
 
   beforeEach(() => {
-    savedEnv = new Map([
-      [RUN_MODE_ENV_VAR, process.env[RUN_MODE_ENV_VAR],],
-      ["AUTH_REQUIRED", process.env.AUTH_REQUIRED,],
-    ],);
+    savedEnv = saveEnv([RUN_MODE_ENV_VAR, "AUTH_REQUIRED",],);
     delete process.env[RUN_MODE_ENV_VAR];
     delete process.env.AUTH_REQUIRED;
   },);
 
   afterEach(() => {
-    for (const [key, value,] of savedEnv) {
-      if (value === undefined) { delete process.env[key]; }
-      else { process.env[key] = value; }
-    }
+    restoreEnv(savedEnv,);
   },);
 
   for (const mode of RUN_MODE_CASES) {
@@ -98,22 +93,16 @@ describe("solo run-mode refusal at the validateAuthSafety seam", () => {
     return defaults;
   }
 
-  let savedEnv: Map<string, string | undefined>;
+  let savedEnv: EnvSnapshot;
 
   beforeEach(() => {
-    savedEnv = new Map([
-      [RUN_MODE_ENV_VAR, process.env[RUN_MODE_ENV_VAR],],
-      ["AUTH_REQUIRED", process.env.AUTH_REQUIRED,],
-    ],);
+    savedEnv = saveEnv([RUN_MODE_ENV_VAR, "AUTH_REQUIRED",],);
     delete process.env[RUN_MODE_ENV_VAR];
     delete process.env.AUTH_REQUIRED;
   },);
 
   afterEach(() => {
-    for (const [key, value,] of savedEnv) {
-      if (value === undefined) { delete process.env[key]; }
-      else { process.env[key] = value; }
-    }
+    restoreEnv(savedEnv,);
   },);
 
   test("dev run mode with AUTH_REQUIRED=true refuses to boot solo", () => {
