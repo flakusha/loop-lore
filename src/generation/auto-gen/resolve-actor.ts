@@ -51,11 +51,12 @@ export async function resolveActor(
 
   if (type === "group") {
     if (cascadeActorId) {
-      const cascade = await verifyCascadeActor({ database, chatId, cascadeActorId, },);
-      if (!cascade) { return null; }
-      // Participant row survived but its actor row did not — still generate.
-      const cascadeName = await actorName(database, cascadeActorId,);
-      return { characterId: cascadeActorId, characterName: cascadeName ?? "Unknown", };
+      // chat_participants.actor_id is NOT NULL REFERENCES actors.id with no
+      // ON DELETE action and PRAGMA foreign_keys is ON, so an eligible
+      // membership row always has its actor row — the name lookup cannot fail.
+      const cascadeName = await verifyCascadeActor({ database, chatId, cascadeActorId, },);
+      if (cascadeName === null) { return null; }
+      return { characterId: cascadeActorId, characterName: cascadeName, };
     }
 
     const selectedId = await selectNextGroupActor({
@@ -116,7 +117,8 @@ export async function resolveActor(
 }
 
 /**
- * Verify a pre-selected cascade actor is still eligible to generate.
+ * Verify a pre-selected cascade actor is still eligible to generate and
+ * resolve its display name in the same query.
  *
  * Cascade mode: the id arrives from the prior cascade depth and may be stale
  * (actor left) or forged (direct triggerAutoGeneration call). Rejects muted
@@ -127,25 +129,26 @@ export async function resolveActor(
  * @param options.database
  * @param options.chatId
  * @param options.cascadeActorId
- * @returns True when the actor may generate.
+ * @returns The actor display name when the actor may generate, otherwise null.
  */
 async function verifyCascadeActor(options: {
   database: Kysely<DB>;
   chatId: string;
   cascadeActorId: string;
-},): Promise<boolean> {
+},): Promise<string | null> {
   const { database, chatId, cascadeActorId, } = options;
   const membership = await database
     .selectFrom("chat_participants",)
-    .select(["actor_id", "muted_until",],)
+    .innerJoin("actors", "actors.id", "chat_participants.actor_id",)
+    .select(["chat_participants.actor_id", "chat_participants.muted_until", "actors.display_name",],)
     .where("chat_id", "=", chatId,)
     .where("actor_id", "=", cascadeActorId,)
     .executeTakeFirst();
 
-  if (!membership) { return false; }
+  if (!membership) { return null; }
   if (isMuted(membership, Date.now(),)) {
     logMuteSuppress(chatId, cascadeActorId,);
-    return false;
+    return null;
   }
 
   if ((await fetchImpersonatedActorIds(database, chatId,)).has(cascadeActorId,)) {
@@ -154,10 +157,10 @@ async function verifyCascadeActor(options: {
       { chatId, actorId: cascadeActorId, },
     );
 
-    return false;
+    return null;
   }
 
-  return true;
+  return membership.display_name;
 }
 
 /**

@@ -239,6 +239,45 @@ describe("bulkRoutes", () => {
     expect(foreign.status,).toBe(404,);
   });
 
+  test("bulk section handles a multi-id batch with duplicates and unassigns on null", async () => {
+    const app = makeApp(db, owner,);
+    const section = await insertChatSections(db, chatA, "Act Two",);
+    const a = await seedMessage(db, chatA, owner, "batch-a",);
+    const b = await seedMessage(db, chatA, owner, "batch-b",);
+    const other = await seedMessage(db, chatB, owner, "batch-other",);
+
+    const assigned = await post(app, `/api/chats/${chatA}/messages/bulk/section`, {
+      ids: [a, other, b, a, other,],
+      sectionId: section,
+    },);
+
+    expect(assigned.status,).toBe(200,);
+    const body = await assigned.json() as BulkResult;
+    expect(body.succeeded,).toEqual([a, b,],);
+    expect(body.failed,).toEqual([{ id: other, reason: "not_found", },],);
+    const moved = await db.selectFrom("messages",).select("section_id",)
+      .where("id", "in", [a, b,],).execute();
+
+    expect(moved.map((m,) => m.section_id),).toEqual([section, section,],);
+    const untouched = await db.selectFrom("messages",).select("section_id",)
+      .where("id", "=", other,).executeTakeFirst();
+
+    expect(untouched?.section_id,).toBeNull();
+
+    const cleared = await post(app, `/api/chats/${chatA}/messages/bulk/section`, {
+      ids: [b,],
+      sectionId: null,
+    },);
+
+    expect(cleared.status,).toBe(200,);
+    const clearedBody = await cleared.json() as BulkResult;
+    expect(clearedBody.succeeded,).toEqual([b,],);
+    const row = await db.selectFrom("messages",).select("section_id",)
+      .where("id", "=", b,).executeTakeFirst();
+
+    expect(row?.section_id,).toBeNull();
+  });
+
   test("bulk export formats only selected messages of this chat", async () => {
     const app = makeApp(db, owner,);
     const inChat = await seedMessage(db, chatA, owner, "unique-export-content",);

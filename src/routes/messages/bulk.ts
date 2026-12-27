@@ -139,22 +139,36 @@ export function bulkRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         const succeeded: string[] = [];
         const failed: { id: string; reason: string }[] = [];
-        for (const id of new Set(body.ids,)) {
-          // Same message-in-chat check as the single assign route.
-          const message = await database
-            .selectFrom("messages",)
-            .select("id",)
-            .where("id", "=", id,)
-            .where("chat_id", "=", chatId,)
-            .executeTakeFirst();
+        const ids = [...new Set(body.ids,),];
+        // One membership query for the whole batch; per-id results are read
+        // from the returned id set. Same message-in-chat check as the single
+        // assign route.
+        const found = new Set(
+          (
+            await database
+              .selectFrom("messages",)
+              .select("id",)
+              .where("id", "in", ids,)
+              .where("chat_id", "=", chatId,)
+              .execute()
+          ).map((row,) => row.id),
+        );
 
-          if (!message) {
+        for (const id of ids) {
+          if (!found.has(id,)) {
             failed.push({ id, reason: "not_found", },);
             continue;
           }
 
-          await database.updateTable("messages",).set({ section_id: sectionId, },).where("id", "=", id,).execute();
           succeeded.push(id,);
+        }
+
+        if (succeeded.length > 0) {
+          await database
+            .updateTable("messages",)
+            .set({ section_id: sectionId, },)
+            .where("id", "in", succeeded,)
+            .execute();
         }
 
         return jsonResponse({ ok: true, succeeded, failed, },);
