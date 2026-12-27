@@ -59,6 +59,73 @@ describe("battle reconciliation", () => {
     expect(persisted?.durability,).toBe(75,);
   });
 
+  it("snapshots and settles multiple actors in one batched lookup", async () => {
+    const userId = `user-batch-${Date.now()}`;
+    await insertUsers(
+      db,
+      userId,
+      "Batch Owner",
+      { id: userId, role: "solo", status: "active", settings: "{}", } as never,
+    );
+
+    const actorA = `actor-a-${Date.now()}`;
+    const actorB = `actor-b-${Date.now()}`;
+    await insertActors(db, "Archer", { id: actorA, user_id: userId, } as never,);
+    await insertActors(db, "Brawler", { id: actorB, user_id: userId, } as never,);
+    const itemA = `item-a-${Date.now()}`;
+    const itemB1 = `item-b1-${Date.now()}`;
+    const itemB2 = `item-b2-${Date.now()}`;
+    await insertActorItems(db, actorA, "Bow", "weapon", {
+      id: itemA,
+      equipped: EquipState.Equipped,
+      durability: 100,
+      max_durability: 100,
+    } as never,);
+
+    await insertActorItems(db, actorB, "Axe", "weapon", {
+      id: itemB1,
+      equipped: EquipState.Equipped,
+      durability: 80,
+      max_durability: 100,
+    } as never,);
+
+    await insertActorItems(db, actorB, "Buckler", "armor", {
+      id: itemB2,
+      equipped: EquipState.Equipped,
+      durability: 60,
+      max_durability: 100,
+    } as never,);
+
+    const snaps = await snapshotBattlePrep(db, [actorA, actorB,],);
+    expect(snaps.map((s,) => s.actorId),).toEqual([actorA, actorB,],);
+    expect(snaps[0]?.items,).toEqual([{ id: itemA, name: "Bow", durability: 100, },],);
+    expect(snaps[1]?.items.map((i,) => i.id),).toEqual([itemB1, itemB2,],);
+
+    const archer = buildCombatant(actorA, "Archer", stats, 5, 30, 16, false,) as Combatant;
+    const brawler = buildCombatant(actorB, "Brawler", stats, 5, 30, 16, false,) as Combatant;
+    const worn = await reconcileBattleWear(
+      db,
+      [archer, brawler,],
+      new Map([[actorA, 50,], [actorB, 0,],],),
+      new Map([[actorB, 3,],],),
+    );
+
+    expect(worn.get(actorA,)?.map((i,) => i.durability),).toEqual([50,],);
+    // Zero damage leaves the items untouched while fatigue still applies.
+    expect(worn.get(actorB,)?.map((i,) => i.durability),).toEqual([80, 60,],);
+
+    const persisted = await db.selectFrom("actor_items",)
+      .select(["id", "durability",],)
+      .where("id", "in", [itemA, itemB1, itemB2,],)
+      .execute();
+
+    expect(Object.fromEntries(persisted.map((r,) => [r.id, r.durability,]),),).toEqual({
+      [itemA]: 50,
+      [itemB1]: 80,
+      [itemB2]: 60,
+    },);
+  });
+
   it("skips NPCs, the fallen, and zero-damage actors", async () => {
     const orc = buildCombatant("orc", "Orc", stats, 5, 0, 16, true,) as Combatant;
     const worn = await reconcileBattleWear(db, [orc,], new Map([["orc", 50,],],),);

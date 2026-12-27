@@ -192,6 +192,46 @@ describeOrSkip("actor-level (outfitless) regenerate slot semantics", () => {
     expect((await avatars.getAvatar(fresh as string,))?.outfitId ?? null,).toBeNull();
   });
 
+  it("slot replace deletes every prior variant in the slot", async () => {
+    const oldOne = await avatars.createAvatar({
+      actorId: ACTOR,
+      assetId: "asset-old-happy-base",
+      label: "old happy base one",
+      tags: { emotion: EmotionType.Happy, },
+    },);
+
+    const oldTwo = await avatars.createAvatar({
+      actorId: ACTOR,
+      assetId: "asset-old-sad-base",
+      label: "old happy base two",
+      tags: { emotion: EmotionType.Happy, },
+    },);
+
+    generateImpl = async () => ({
+      avatarId: await avatars.createAvatar({
+        actorId: ACTOR,
+        assetId: "asset-fresh-happy-base",
+        label: "fresh happy base",
+        tags: { emotion: EmotionType.Happy, },
+      },),
+      assetId: "asset-fresh-happy-base",
+    });
+
+    const job = createJob({
+      id: "job-regen-slot-multi" as BatchJobId,
+      actorId: ACTOR,
+      baseAvatarId: "avatar-base",
+      emotions: [EmotionType.Happy,],
+    },);
+
+    await runBatchGeneration(svc, job, makeOpts({ replace: true, },),);
+
+    expect(job.status,).toBe("completed",);
+    expect(await avatars.getAvatar(oldOne,),).toBeUndefined();
+    expect(await avatars.getAvatar(oldTwo,),).toBeUndefined();
+    expect(await avatars.getAvatar(job.results[0]?.avatarId as string,),).toBeDefined();
+  });
+
   it("failed re-roll keeps the previous variant bound", async () => {
     const oldHappyBase = await avatars.createAvatar({
       actorId: ACTOR,

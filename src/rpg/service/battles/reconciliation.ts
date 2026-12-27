@@ -10,10 +10,10 @@
  * dealt, mirroring the victory-XP leg's best-effort contract — a settlement
  * failure is logged and swallowed so resolution never fails on bookkeeping.
  */
-import type { Kysely, } from "kysely";
+import type { Kysely, Selectable, } from "kysely";
 import { applyDurabilityDamage, toEquipmentItem, } from "../../../battle/items-integration.js";
 import { EquipState, } from "../../../db/enums.js";
-import type { DB, } from "../../../db/schema.js";
+import type { ActorItems, DB, } from "../../../db/schema.js";
 import type { Combatant, } from "../../../rpg/combat.js";
 import { safeJsonStringify, } from "../../../utils.js";
 import { jsonParseOr, } from "../../../utils/safe-json.js";
@@ -25,12 +25,73 @@ export interface PrepSnapshot {
   items: { id: string; name: string; durability: number }[];
 }
 
+/**
+ * SQLite's conservative default host-parameter ceiling; roster id lists are
+ * chunked so an IN lookup never exceeds it.
+ */
+const IN_CHUNK = 500;
+
+/** One equipped `actor_items` row, all columns. */
+type EquippedRow = Selectable<ActorItems>;
+
+/**
+ * Load every equipped `actor_items` row for the given actor ids in at most
+ * one query per chunk, grouped by actor id in query (insertion) order.
+ * @param db Database handle
+ * @param actorIds Actor ids to load (duplicate ids yield duplicate rows)
+ * @returns Rows grouped per actor id; actors without equipped items are absent
+ */
+async function loadEquippedItems(
+  db: Kysely<DB>,
+  actorIds: string[],
+): Promise<Map<string, EquippedRow[]>> {
+  const byActor = new Map<string, EquippedRow[]>();
+  for (let i = 0; i < actorIds.length; i += IN_CHUNK) {
+    const rows = await db.selectFrom("actor_items",)
+      .selectAll()
+      .where("actor_id", "in", actorIds.slice(i, i + IN_CHUNK,),)
+      .where("equipped", "=", EquipState.Equipped,)
+      .execute();
+
+    for (const row of rows) {
+      const bucket = byActor.get(row.actor_id,);
+      if (bucket) { bucket.push(row,); }
+      else { byActor.set(row.actor_id, [row,],); }
+    }
+  }
+
+  return byActor;
+}
+
 /** Per-item wear applied during settlement. */
 export interface ReconciledItem {
   id: string;
   name: string;
   durability: number;
   broken: boolean;
+}
+
+/**
+ * Batched equipped-item lookup for the settlement scope. Null = the lookup
+ * failed; the caller logs a skip per scoped combatant (each would have
+ * failed identically against the old per-actor query).
+ */
+async function loadScopeOrLog(
+  db: Kysely<DB>,
+  scope: Combatant[],
+): Promise<Map<string, EquippedRow[]> | null> {
+  try {
+    return await loadEquippedItems(db, scope.map((c,) => c.id),);
+  } catch (cause) {
+    for (const c of scope) {
+      log().warn("Battle wear settlement skipped", {
+        actorId: c.id,
+        cause: cause instanceof Error ? cause.message : String(cause,),
+      },);
+    }
+
+    return null;
+  }
 }
 
 /**
@@ -52,12 +113,9 @@ export async function snapshotBattlePrep(
 ): Promise<PrepSnapshot[]> {
   const snapshots: PrepSnapshot[] = [];
   if (ambush) { return snapshots; }
+  const rowsByActor = await loadEquippedItems(db, actorIds,);
   for (const actorId of actorIds) {
-    const rows = await db.selectFrom("actor_items",)
-      .select(["id", "name", "durability", "metadata",],)
-      .where("actor_id", "=", actorId,)
-      .where("equipped", "=", EquipState.Equipped,)
-      .execute();
+    const rows = rowsByActor.get(actorId,) ?? [];
 
     snapshots.push({
       actorId,
@@ -126,17 +184,21 @@ export async function reconcileBattleWear(
   roundsSurvived: Map<string, number> = new Map(),
 ): Promise<Map<string, ReconciledItem[]>> {
   const worn = new Map<string, ReconciledItem[]>();
+  const scope = combatants.filter((c,) =>
+    !c.isNpc && c.hp > 0 &&
+    ((damageByActor.get(c.id,) ?? 0) > 0 || (roundsSurvived.get(c.id,) ?? 0) > 0)
+  );
+
+  const rowsByActor = await loadScopeOrLog(db, scope,);
+  if (!rowsByActor) { return worn; }
+
   for (const c of combatants) {
     if (c.isNpc || c.hp <= 0) { continue; }
     const damage = damageByActor.get(c.id,) ?? 0;
     const survived = roundsSurvived.get(c.id,) ?? 0;
     if (damage <= 0 && survived <= 0) { continue; }
     try {
-      const rows = await db.selectFrom("actor_items",)
-        .selectAll()
-        .where("actor_id", "=", c.id,)
-        .where("equipped", "=", EquipState.Equipped,)
-        .execute();
+      const rows = rowsByActor.get(c.id,) ?? [];
 
       const settled: ReconciledItem[] = [];
       for (const row of rows) {

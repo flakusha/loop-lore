@@ -100,6 +100,24 @@ describe("POST /api/worlds/:worldId/locations/batch/delete", () => {
     expect(state,).toBeUndefined();
   });
 
+  test("batched delete keeps per-id 404 for missing ids", async () => {
+    const present = await insertLocations(db, worldId, "Present Batched",);
+    const missing = randomUUID();
+
+    const res = await post(appWithAuth(ownerId, "solo",), "delete", { ids: [missing, present,], },);
+    expect(res.status,).toBe(200,);
+    expect(await res.json(),).toMatchObject({
+      ok: false,
+      succeeded: [present,],
+      failed: [{ id: missing, reason: "not found", },],
+    },);
+
+    const row = await db.selectFrom("locations",).select("id",).where("id", "=", present,)
+      .executeTakeFirst();
+
+    expect(row,).toBeUndefined();
+  });
+
   test("partial failure reports succeeded and failed ids", async () => {
     const lonely = await insertLocations(db, worldId, "Lonely",);
     const parent = await insertLocations(db, worldId, "Parent",);

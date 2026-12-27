@@ -87,8 +87,13 @@ export async function deleteOutfitEmotionVariants(
   // half-replaced slot.
 
   await svc.db.transaction().execute(async (trx,) => {
+    if (targets.length > 0) {
+      await trx.deleteFrom("character_avatars",)
+        .where("id", "in", targets.map((avatar,) => avatar.id),)
+        .execute();
+    }
+
     for (const avatar of targets) {
-      await trx.deleteFrom("character_avatars",).where("id", "=", avatar.id,).execute();
       await unlinkAsset({
         database: trx,
         assetId: avatar.assetId,
