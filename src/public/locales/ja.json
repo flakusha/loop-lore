@@ -60,7 +60,9 @@
     "closeTerminal": "Close terminal",
     "providerListAdminOnly": "The provider list is only available to administrators.",
     "providerListUnavailable": "The provider list could not be loaded.",
-    "refresh": "Refresh"
+    "refresh": "Refresh",
+    "dismiss": "閉じる",
+    "revert": "元に戻す"
   },
   "auth": {
     "login": "Log In",
@@ -382,7 +384,21 @@
     "moveAllMessagesHere": "Move all messages here (bulk)",
     "sectionLabelPlaceholder": "Section label (e.g. The Dark Forest)",
     "sectionDescriptionPlaceholder": "Description (optional)",
-    "jumpToSection": "Jump to section"
+    "jumpToSection": "Jump to section",
+    "header": {
+      "panels": "パネル",
+      "tools": "ツール"
+    },
+    "musicPanel": {
+      "title": "音楽",
+      "empty": "音楽リンクはまだありません。下に Spotify・YouTube Music・SoundCloud・Apple Music・Bandcamp の URL を貼り付けてください。",
+      "addLink": "音楽リンクを追加",
+      "remove": "削除",
+      "removeTitle": "音楽リンクを削除",
+      "removeConfirm": "このリンクを削除しますか？",
+      "add": "追加",
+      "adding": "追加中…"
+    }
   },
   "actor": {
     "pin": {
@@ -534,7 +550,20 @@
     "nsfwMaxRatingHint": "This is your own ceiling. Each character content rating still caps what can be shown, so raising it here never unlocks content that character does not allow.",
     "tablesAsCards": "Tables as cards",
     "tabs": "設定タブ",
-    "providerApiKeys": "Provider API keys"
+    "providerApiKeys": "Provider API keys",
+    "restartBanner": "サーバーの再起動が保留中です。",
+    "restartBannerHint": "保存された一部のシステム設定値は、再起動後に有効になります:",
+    "confirmRestoreBackup": "このバックアップを復元しますか？現在のバージョンは上書きされます。",
+    "confirmFactoryReset": "すべてのデータが完全に削除されます。続行しますか？",
+    "comfy": {
+      "checkpoint": "チェックポイント",
+      "clipVision": "CLIP ビジョン",
+      "textEncoder": "テキストエンコーダー",
+      "diffusion": "拡散モデル",
+      "vae": "VAE",
+      "noVaeModel": "VAE モデルなし",
+      "firstDiscovered": "最初に検出されたモデル"
+    }
   },
   "admin": {
     "configurationTitle": "設定",
@@ -1191,6 +1220,35 @@
       "saveFailed": "Failed to change the generation pause state.",
       "forbidden": "You do not have permission to control generation.",
       "unauthorized": "Your session is not authorized to control generation."
+    },
+    "dashboardTitle": "管理ダッシュボード",
+    "tabs": {
+      "overview": "概要",
+      "users": "ユーザー",
+      "worlds": "ワールド",
+      "chats": "チャット",
+      "audit": "監査",
+      "worldEvents": "ワールドイベント",
+      "review": "レビュー",
+      "models": "モデル",
+      "templates": "テンプレート",
+      "workflows": "ワークフロー",
+      "builder": "ビルダー",
+      "plugins": "プラグイン",
+      "system": "システム",
+      "analytics": "分析",
+      "health": "状態",
+      "agentActions": "エージェントアクション"
+    },
+    "nsfwAudit": {
+      "userIdPlaceholder": "ユーザー ID（自分は空欄）",
+      "load": "読み込む",
+      "consentState": "同意状態",
+      "auditLog": "モデレーション監査ログ",
+      "time": "時刻",
+      "action": "操作",
+      "performedBy": "実行者",
+      "reason": "理由"
     }
   },
   "errors": {
@@ -1296,6 +1354,107 @@
       "avatar": "アバター",
       "unlinkFromCharacter": "キャラクターからリンク解除",
       "unlink": "リンク解除"
+    },
+    "confirmDelete": "このキャラクターを削除しますか？",
+    "systems": {
+      "export": "エクスポート",
+      "import": "インポート",
+      "sections": "セクション",
+      "worldOptional": "ワールド（任意）",
+      "downloadJson": "JSON をダウンロード",
+      "fromUrl": "URL から",
+      "url": "URL",
+      "importFromUrl": "URL からインポート",
+      "fromJsonPayload": "JSON データから",
+      "importPayload": "データをインポート",
+      "resetImportForm": "インポートフォームをリセット"
+    },
+    "traits": {
+      "title": "特性",
+      "search": "検索",
+      "searchPlaceholder": "名前 / 値",
+      "category": "カテゴリ",
+      "all": "すべて",
+      "editTrait": "特性を編集",
+      "newTrait": "新しい特性",
+      "name": "名前",
+      "namePlaceholder": "例: 勇敢",
+      "value": "値",
+      "valuePlaceholder": "例: true",
+      "update": "更新",
+      "create": "作成",
+      "actions": "操作"
+    },
+    "wardrobe": {
+      "title": "ワードローブ",
+      "editOutfit": "衣装を編集",
+      "newOutfit": "新しい衣装",
+      "name": "名前",
+      "namePlaceholder": "例: 宮廷ドレス",
+      "descriptor": "記述子",
+      "descriptorPlaceholder": "プロンプト断片、例: 銀刺繍のシルクドレス",
+      "tags": "タグ（カンマ区切り）",
+      "tagsPlaceholder": "フォーマル、夏",
+      "variantGrid": "バリアントグリッド",
+      "variantHint": "アバターのバリアントを衣装、次に感情タグごとにグループ化します。",
+      "noVariants": "アバターのバリアントはまだありません。"
+    },
+    "licensing": {
+      "title": "ライセンス",
+      "help": "他の人がこのキャラクターをどう使えるか。",
+      "loading": "ライセンスを読み込み中…",
+      "licenseType": "ライセンス種別",
+      "attribution": "クレジット表記",
+      "derivatives": "改変作品:",
+      "commercial": "商用:",
+      "shareAlike": "継承:",
+      "allowed": "許可",
+      "notAllowed": "不許可",
+      "required": "必須",
+      "notRequired": "不要",
+      "customLicenseText": "カスタムライセンス文",
+      "attributionPlaceholder": "例: Aria 原作",
+      "allowDerivatives": "改変を許可",
+      "allowCommercial": "商用利用を許可",
+      "requireShareAlike": "継承を必須にする",
+      "history": "履歴",
+      "empty": "このキャラクターにはまだライセンスが設定されていません。",
+      "add": "ライセンスを追加"
+    },
+    "entities": {
+      "help": "このキャラクターの{name}を作成・編集・削除します。",
+      "untitled": "（無題）",
+      "noEntries": "項目はありません。",
+      "create": "作成"
+    },
+    "extensions": {
+      "title": "拡張フィールド",
+      "help": "正規キャラクターの拡張フィールドを JSON ドキュメントとして編集します。保存時にバンドルの要件が検証されます。",
+      "bundle": "プラグインバンドル",
+      "bundleHint": "バンドルを切り替えると、新しいバンドルの必須フィールドに対して検証が再実行されます。",
+      "payload": "拡張データ（JSON）",
+      "payloadHint": "編集のたびに JSON がドラフトへ再解析されます。無効な JSON の場合ドラフトは変更されません。",
+      "saveExtensions": "拡張を保存"
+    },
+    "emotionAvatars": {
+      "title": "感情アバターを生成",
+      "baseAvatarId": "ベースアバター ID",
+      "emotions": "感情",
+      "promptPrefix": "プロンプト接頭辞（任意）",
+      "negativePrompt": "ネガティブプロンプト（任意）",
+      "baseSeed": "ベースシード（任意）",
+      "reuseSeed": "このアクターに記録されたシードを再利用",
+      "startBatch": "一括生成を開始",
+      "regenerateAll": "すべて再生成",
+      "regenerateSelected": "選択分を再生成",
+      "current": "現在の感情アバター",
+      "refreshVariants": "バリアントを更新",
+      "noVariants": "感情アバターはまだありません。",
+      "jobs": "ジョブ",
+      "job": "ジョブ",
+      "status": "状態",
+      "progress": "進捗",
+      "emotionsCol": "感情"
     }
   },
   "characterSources": {
@@ -1710,7 +1869,11 @@
     "findSimilarEmpty": "No similar assets found",
     "findSimilarFailed": "Could not load similar assets",
     "findSimilarDistance": "Distance {distance}",
-    "searchAssetsLabel": "Search assets"
+    "searchAssetsLabel": "Search assets",
+    "loadMore": "さらに読み込む",
+    "switchToList": "リスト表示に切り替え",
+    "switchToGrid": "グリッド表示に切り替え",
+    "confirmDeleteAsset": "このアセットを削除しますか？"
   },
   "blog": {
     "title": "ブログ",
@@ -1813,7 +1976,9 @@
     "typeGmAction": "GMアクション",
     "typeSystem": "システム",
     "typeBlogPost": "ブログ投稿",
-    "typeBlogComment": "ブログコメント"
+    "typeBlogComment": "ブログコメント",
+    "markAllRead": "すべて既読にする",
+    "empty": "通知はありません"
   },
   "placeholders": {
     "chatName": "チャット名",
@@ -1933,7 +2098,36 @@
     "assistantRole": "アシスタントロール",
     "storyMode": "ストーリーモード",
     "groupChat": "グループチャット",
-    "自由記述": "Freeform"
+    "自由記述": "Freeform",
+    "playAs": "キャラクターとして演じる",
+    "stopPlayAs": "キャラクターを演じるのをやめる",
+    "assistantOverrideHint": "通常のアシスタント応答のチャット別上書き。空にするとサーバーのデフォルトを使用します。",
+    "assistantMaxTokens": "アシスタントの最大トークン数",
+    "serverDefaultPlaceholder": "サーバーのデフォルト",
+    "actorModelsTitle": "アクター別モデル（マルチ LLM）",
+    "actorModelsHint": "ストーリーの参加者ごとに異なるモデルを割り当てます。空欄は上の GM モデルを使用。",
+    "assistantTemperature": "アシスタントの温度",
+    "promptTemplateTitle": "プロンプトテンプレート",
+    "promptPurpose": "用途:",
+    "promptFromCharacter": "（{name} から）",
+    "promptDefaultSource": "（デフォルト）",
+    "promptEditHint": "キャラクターごとにカスタマイズするにはキャラクター設定で編集します。設定の上書きは configs/templates/llm.yaml から。",
+    "perChatOverride": "チャット別の上書き",
+    "overridePlaceholder": "空欄で上のデフォルトを使用（キャラクター / ワールド / レジストリ）",
+    "improve": "改善",
+    "improving": "改善中…",
+    "saveOverride": "上書きを保存",
+    "overrideHint": "このチャットのキャラクター / ワールド設定 / レジストリのシステムプロンプトを上書きします。",
+    "chatPromptTemplate": "チャットのプロンプトテンプレート",
+    "useDefaultResolution": "デフォルトの解決を使用",
+    "saveTemplate": "テンプレートを保存",
+    "templateHint": "このチャットの LLM プロンプト全体を保存済みテンプレートに置き換えます。",
+    "quickRepliesTitle": "クイック返信ボタン",
+    "quickRepliesHint": "入力欄の上に表示されるボタン。それぞれスラッシュコマンドを実行します。startup トリガーはチャットを開くたびに 1 回実行されます。",
+    "qrLabelPlaceholder": "ラベル",
+    "qrAddButton": "ボタンを追加",
+    "qrSaveButtons": "ボタンを保存",
+    "authorNoteNone": "（なし）"
   },
   "mood": {
     "adjustHappiness": "幸福感を調整",
@@ -2453,7 +2647,16 @@
     "clearInitImage": "初期画像を解除",
     "statusActive": "アクティブ",
     "statusArchived": "アーカイブ済み",
-    "humanPlayed": "Human-played"
+    "humanPlayed": "Human-played",
+    "exportMarkdown": "Markdown",
+    "variants": "バリアント",
+    "noVariants": "バリアントはありません。",
+    "use": "使用",
+    "archiveMessage": "メッセージをアーカイブ",
+    "confirmDeleteChat": "このチャットとすべてのメッセージを削除しますか？",
+    "confirmPurgeArchive": "保持期間を過ぎたアーカイブ済みメッセージを完全に削除しますか？",
+    "greeting": "挨拶",
+    "defaultGreeting": "デフォルトの挨拶"
   },
   "personas": {
     "title": "Personas",
@@ -2482,7 +2685,8 @@
     "maxTokensOverride": "Max Tokens Override",
     "maxTokensPlaceholder": "Leave blank to inherit",
     "temperatureOverride": "Temperature Override",
-    "tuningOverrides": "Tuning Overrides"
+    "tuningOverrides": "Tuning Overrides",
+    "confirmDelete": "このペルソナを削除しますか？"
   },
   "messages": {
     "invalidVariantIndex": "Invalid variant index",
@@ -2956,7 +3160,15 @@
     "galleryBulkTagged": "Tagged {count} asset(s) with \"{tag}\"",
     "galleryBulkUntagged": "Removed \"{tag}\" from {count} asset(s)",
     "galleryBulkTagPartial": "Tag \"{tag}\": {succeeded} succeeded, {failed} failed",
-    "galleryBulkTagTooMany": "Select at most {limit} assets for a bulk tag change"
+    "galleryBulkTagTooMany": "Select at most {limit} assets for a bulk tag change",
+    "gameCanvas": {
+      "choiceRejected": "選択の確定が拒否されました",
+      "noChat": "キャンバス選択対象のアクティブなチャットがありません",
+      "noLocation": "移動元のワールドロケーションがありません",
+      "mapLookupFailed": "マップの取得に失敗しました",
+      "travelRejected": "移動が拒否されました",
+      "noDestination": "このタイルに移動先がありません"
+    }
   },
   "status": {
     "characterResponding": "キャラクターが応答中...",
@@ -3035,7 +3247,8 @@
     "generatingProgress": "生成中{elapsed}{chars}",
     "generationElapsed": "（{seconds}秒）",
     "generationChars": " · {count}文字",
-    "emotionAvatarsRegenerateEmotions": "Regenerate emotions"
+    "emotionAvatarsRegenerateEmotions": "Regenerate emotions",
+    "storyPointsTitle": "ストーリーポイント — Bennies / FATE ポイント / インスピレーション"
   },
   "commands": {
     "timeline": "ワールドのタイムラインブランチを管理 (list/fork/switch)",
@@ -3562,7 +3775,12 @@
     "mergeFailedInitiate": "マージの開始に失敗しました",
     "mergeFailedPreview": "プレビューの読み込みに失敗しました",
     "mergeFailedConfirm": "マージの確認に失敗しました",
-    "mergeFailedContinue": "マージからの続行に失敗しました"
+    "mergeFailedContinue": "マージからの続行に失敗しました",
+    "mergedName": "マージ {count}",
+    "invalidResponse": "無効なレスポンス本文",
+    "noMergeId": "マージ ID が返されませんでした",
+    "branch": "ブランチ",
+    "variant": "バリアント"
   },
   "wardrobe": {
     "baseOutfit": "Base outfit",
@@ -3623,7 +3841,8 @@
     "name": "Name",
     "new": "New Template",
     "payload": "Payload (JSON)",
-    "preset": "Preset"
+    "preset": "Preset",
+    "confirmDelete": "このテンプレートを削除しますか？"
   },
   "planning": {
     "board": "Planning Board"
@@ -3729,7 +3948,54 @@
       "specializeNameRequired": "Enter a specialization name.",
       "expand": "Expand professions"
     },
-    "specializationNamePlaceholder": "Specialization name"
+    "specializationNamePlaceholder": "Specialization name",
+    "statAllocation": {
+      "title": "ステータス割り当て",
+      "worldId": "ワールド ID",
+      "enterWorldId": "上にワールド ID を入力するとポイント制の上限を読み込みます。",
+      "pointBuy": "ワールド単位のポイント制（{budget} ポイント、{min}〜{max}）。requires_stats ワールド用。",
+      "notRequired": "このワールドはステータスを必要としないため、割り当ては無効です。",
+      "budgetRemaining": "残り予算:",
+      "mod": "修正値",
+      "gameplayTraits": "ゲームプレイ特性",
+      "saveAllocation": "割り当てを保存"
+    },
+    "professionsPanel": {
+      "title": "職業",
+      "noProfessions": "職業はまだありません。",
+      "summary": "{count} 分野 · 最高 {level}",
+      "levelShort": "Lv {level}",
+      "successPct": "成功率 +{value}%",
+      "qualityPct": "品質 +{value}%",
+      "speedPct": "速度 +{value}%",
+      "materialsPct": "材料 +{value}%",
+      "nextTitle": "· 次の称号は {level}",
+      "levelUp": "レベルアップ！",
+      "nowTitle": "— 現在 {title}",
+      "requiresLevel": "（レベル {level} 必要）",
+      "noSpecializations": "専門化はまだありません。",
+      "specialize": "専門化",
+      "pickDiscipline": "分野を選択…",
+      "assign": "割り当て",
+      "bonusQuality": "品質",
+      "bonusSpeed": "速度",
+      "bonusSuccess": "成功率",
+      "bonusMaterials": "材料節約",
+      "bonusXp": "XP",
+      "specBonus": "+{value}% {type}"
+    },
+    "skillsPanel": {
+      "title": "スキル",
+      "noSkills": "スキルはまだありません。",
+      "summary": "スキル {count} · 最高レベル {level} · 専門化 {specialized}",
+      "lock": "[ロック] ",
+      "levelUp": "レベルアップ！",
+      "newProficiency": " 新しい熟練度: {value}",
+      "xp": "XP",
+      "prerequisites": "前提条件:",
+      "locked": "ロック中",
+      "specialization": "専門化:"
+    }
   },
   "partySplit": {
     "title": "Party Split",
@@ -3758,7 +4024,10 @@
     "failedReunite": "Failed to reunite the party."
   },
   "banners": {
-    "offline": "オフラインです — 送信したメッセージは接続の回復までキューに保存されます。"
+    "offline": "オフラインです — 送信したメッセージは接続の回復までキューに保存されます。",
+    "setupIncomplete": "初回セットアップが未完了です。",
+    "openProviderWizard": "プロバイダーウィザードを開く",
+    "orRun": "または実行"
   },
   "search": {
     "title": "Search",
@@ -4060,7 +4329,15 @@
     "saved": "Saved",
     "loading": "Loading configuration...",
     "groups": "設定グループ",
-    "sections": "設定セクション"
+    "sections": "設定セクション",
+    "requiresRestart": "サーバー再起動が必要",
+    "secretValue": "シークレット値",
+    "perChatOverride": "チャットごとに上書き可能",
+    "readOnly": "このカタログでは読み取り専用",
+    "badgeRestart": "再起動",
+    "badgeSecret": "シークレット",
+    "badgePerChat": "チャット別",
+    "badgeReadOnly": "読み取り専用"
   },
   "ivss": {
     "title": "IVSS Authoring",
@@ -4122,9 +4399,29 @@
     "tickInterval": "Tick interval (ms)",
     "perUserCap": "Per-user cap (per minute)",
     "perAgentCap": "Per-agent cap (per minute)",
-    "inheritPlaceholder": "Inherit"
+    "inheritPlaceholder": "Inherit",
+    "title": "オートノミー",
+    "help": "キャラクターが自発的に行動する速さ。空の項目は下位から継承されます。",
+    "perCharacterOverride": "キャラクター別の上書き",
+    "perCharacterHelp": "このキャラクターにのみ適用。空の場合は下位の設定をすべて継承します。",
+    "character": "キャラクター",
+    "noneSelected": "未選択",
+    "preset": "プリセット",
+    "thisChat": "このチャット",
+    "thisWorld": "このワールド",
+    "saveCharacterOverride": "キャラクターの上書きを保存",
+    "loading": "オートノミーを読み込み中…",
+    "simulation": "シミュレーション",
+    "paused": "一時停止中",
+    "running": "実行中",
+    "ticks": "{count} ティック",
+    "pause": "一時停止",
+    "resume": "再開",
+    "stepOnce": "1 ステップ進める",
+    "budgetLeft": "予算: 残り {remaining} / {cap}",
+    "unlimited": "無制限",
+    "inherited": "継承: {value}"
   },
-
   "effects": {
     "conditions": {
       "combat": "戦闘",
@@ -4137,5 +4434,31 @@
       "music": "音楽"
     },
     "location": "場所: {location}"
+  },
+
+  "generation": {
+    "imageOptions": "画像オプション",
+    "sizePreset": "サイズプリセット",
+    "default": "デフォルト",
+    "width": "幅",
+    "height": "高さ",
+    "seed": "シード",
+    "random": "ランダム",
+    "backendDefault": "バックエンドのデフォルト",
+    "negativePrompt": "ネガティブプロンプト",
+    "imagesCount": "画像数（1〜4）",
+    "outputFormat": "出力フォーマット",
+    "portrait": "縦",
+    "landscape": "横",
+    "mediaOptions": "メディアオプション",
+    "videoLength": "動画の長さ（秒）",
+    "videoWidth": "動画の幅",
+    "videoHeight": "動画の高さ",
+    "samplingSteps": "サンプリングステップ数",
+    "cfgScale": "CFG スケール",
+    "musicLength": "音楽の長さ（秒）",
+    "workflowDefault": "ワークフローのデフォルト",
+    "voiceNote": "音声ナレーションは設定された TTS プロバイダーに従います。チャットごとのオプションはまだありません。",
+    "delayUntilLater": "後で延期"
   }
 }

@@ -5,6 +5,7 @@ import { isLocale, UI_LOCALE_AUTO, } from "../../../i18n/locale-registry";
 import { isRecord, safeJsonStringify, safeResponseJson, } from "../../../utils";
 import { $, } from "../../dom";
 import { storageGet, } from "../../storage";
+import { t, } from "../i18n";
 import { isLocalInferenceOptedIn, } from "../local-inference";
 import { log as rootLog, } from "../logger";
 import { fetchProviderList, } from "../provider-list";
@@ -341,7 +342,7 @@ export function general(): Partial<SettingsState> & ThisType<SettingsState> {
      */
     async deleteAllData() {
       if (this.confirmDeleteText !== "DELETE") { return; }
-      if (!confirm("This will permanently delete ALL your data. Continue?",)) { return; }
+      if (!confirm(t("settings.confirmFactoryReset",),)) { return; }
       try {
         const res = await apiFetch("/api/v1/users/me", { method: "DELETE", },);
         if (!res.ok) { throw new Error("Delete failed",); }

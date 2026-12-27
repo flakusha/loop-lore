@@ -139,8 +139,8 @@
       class="btn-icon-action"
       :class="impersonationActive ? 'action-active' : ''"
       @click="toggleImpersonate()"
-      :title="impersonationActive ? 'Stop playing as character' : 'Play as character'"
-      :aria-label="impersonationActive ? 'Stop playing as character' : 'Play as character'"
+      :title="impersonationActive ? t('chatSettings.stopPlayAs') : t('chatSettings.playAs')"
+      :aria-label="impersonationActive ? t('chatSettings.stopPlayAs') : t('chatSettings.playAs')"
     >
       🎭
     </button>

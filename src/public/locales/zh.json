@@ -60,7 +60,9 @@
     "closeTerminal": "Close terminal",
     "providerListAdminOnly": "The provider list is only available to administrators.",
     "providerListUnavailable": "The provider list could not be loaded.",
-    "refresh": "Refresh"
+    "refresh": "Refresh",
+    "dismiss": "关闭",
+    "revert": "还原"
   },
   "auth": {
     "login": "Log In",
@@ -382,7 +384,21 @@
     "moveAllMessagesHere": "Move all messages here (bulk)",
     "sectionLabelPlaceholder": "Section label (e.g. The Dark Forest)",
     "sectionDescriptionPlaceholder": "Description (optional)",
-    "jumpToSection": "Jump to section"
+    "jumpToSection": "Jump to section",
+    "header": {
+      "panels": "面板",
+      "tools": "工具"
+    },
+    "musicPanel": {
+      "title": "音乐",
+      "empty": "还没有音乐链接。请在下方粘贴 Spotify、YouTube Music、SoundCloud、Apple Music 或 Bandcamp 链接。",
+      "addLink": "添加音乐链接",
+      "remove": "移除",
+      "removeTitle": "移除音乐链接",
+      "removeConfirm": "移除此链接？",
+      "add": "添加",
+      "adding": "添加中…"
+    }
   },
   "actor": {
     "pin": {
@@ -534,7 +550,20 @@
     "nsfwMaxRatingHint": "This is your own ceiling. Each character content rating still caps what can be shown, so raising it here never unlocks content that character does not allow.",
     "tablesAsCards": "Tables as cards",
     "tabs": "设置标签页",
-    "providerApiKeys": "Provider API keys"
+    "providerApiKeys": "Provider API keys",
+    "restartBanner": "服务器重启待执行。",
+    "restartBannerHint": "部分已保存的系统配置值需要重启后才能生效：",
+    "confirmRestoreBackup": "恢复此备份？当前版本将被覆盖。",
+    "confirmFactoryReset": "这将永久删除您的所有数据。继续吗？",
+    "comfy": {
+      "checkpoint": "检查点模型",
+      "clipVision": "CLIP 视觉",
+      "textEncoder": "文本编码器",
+      "diffusion": "扩散模型",
+      "vae": "VAE",
+      "noVaeModel": "无 VAE 模型",
+      "firstDiscovered": "首个发现的模型"
+    }
   },
   "admin": {
     "configurationTitle": "配置",
@@ -1191,6 +1220,35 @@
       "saveFailed": "Failed to change the generation pause state.",
       "forbidden": "You do not have permission to control generation.",
       "unauthorized": "Your session is not authorized to control generation."
+    },
+    "dashboardTitle": "管理面板",
+    "tabs": {
+      "overview": "概览",
+      "users": "用户",
+      "worlds": "世界",
+      "chats": "聊天",
+      "audit": "审计",
+      "worldEvents": "世界事件",
+      "review": "审核",
+      "models": "模型",
+      "templates": "模板",
+      "workflows": "工作流",
+      "builder": "构建器",
+      "plugins": "插件",
+      "system": "系统",
+      "analytics": "分析",
+      "health": "健康",
+      "agentActions": "代理操作"
+    },
+    "nsfwAudit": {
+      "userIdPlaceholder": "用户 ID（留空表示自己）",
+      "load": "加载",
+      "consentState": "同意状态",
+      "auditLog": "审核日志",
+      "time": "时间",
+      "action": "操作",
+      "performedBy": "执行者",
+      "reason": "原因"
     }
   },
   "errors": {
@@ -1296,6 +1354,107 @@
       "avatar": "头像",
       "unlinkFromCharacter": "从角色取消关联",
       "unlink": "取消关联"
+    },
+    "confirmDelete": "删除此角色？",
+    "systems": {
+      "export": "导出",
+      "import": "导入",
+      "sections": "分区",
+      "worldOptional": "世界（可选）",
+      "downloadJson": "下载 JSON",
+      "fromUrl": "从 URL",
+      "url": "URL",
+      "importFromUrl": "从 URL 导入",
+      "fromJsonPayload": "从 JSON 数据",
+      "importPayload": "导入数据",
+      "resetImportForm": "重置导入表单"
+    },
+    "traits": {
+      "title": "特性",
+      "search": "搜索",
+      "searchPlaceholder": "名称 / 值",
+      "category": "类别",
+      "all": "全部",
+      "editTrait": "编辑特性",
+      "newTrait": "新建特性",
+      "name": "名称",
+      "namePlaceholder": "例如：勇敢",
+      "value": "值",
+      "valuePlaceholder": "例如：true",
+      "update": "更新",
+      "create": "创建",
+      "actions": "操作"
+    },
+    "wardrobe": {
+      "title": "衣橱",
+      "editOutfit": "编辑服装",
+      "newOutfit": "新建服装",
+      "name": "名称",
+      "namePlaceholder": "例如：宫廷礼服",
+      "descriptor": "描述符",
+      "descriptorPlaceholder": "提示词片段，例如：银线刺绣的丝绸长裙",
+      "tags": "标签（逗号分隔）",
+      "tagsPlaceholder": "正式，夏季",
+      "variantGrid": "变体网格",
+      "variantHint": "头像变体按服装分组，再按情绪标签分组。",
+      "noVariants": "暂无头像变体。"
+    },
+    "licensing": {
+      "title": "许可",
+      "help": "其他人可以如何使用此角色。",
+      "loading": "加载许可…",
+      "licenseType": "许可证类型",
+      "attribution": "署名",
+      "derivatives": "衍生作品：",
+      "commercial": "商业用途：",
+      "shareAlike": "相同方式共享：",
+      "allowed": "允许",
+      "notAllowed": "不允许",
+      "required": "必须",
+      "notRequired": "不强制",
+      "customLicenseText": "自定义许可文本",
+      "attributionPlaceholder": "例如：Aria 原作",
+      "allowDerivatives": "允许衍生作品",
+      "allowCommercial": "允许商业使用",
+      "requireShareAlike": "要求相同方式共享",
+      "history": "历史",
+      "empty": "此角色尚未设置许可。",
+      "add": "添加许可"
+    },
+    "entities": {
+      "help": "创建、编辑和删除此角色的{name}。",
+      "untitled": "（无标题）",
+      "noEntries": "暂无条目。",
+      "create": "创建"
+    },
+    "extensions": {
+      "title": "丰富扩展字段",
+      "help": "以 JSON 文档编辑该角色的丰富扩展字段。保存时将强制执行扩展包要求。",
+      "bundle": "插件扩展包",
+      "bundleHint": "切换扩展包将针对新扩展包的必填字段重新验证。",
+      "payload": "扩展数据（JSON）",
+      "payloadHint": "每次编辑时，JSON 都会重新解析回草稿。无效的 JSON 不会更改草稿。",
+      "saveExtensions": "保存扩展"
+    },
+    "emotionAvatars": {
+      "title": "生成情绪头像",
+      "baseAvatarId": "基础头像 ID",
+      "emotions": "情绪",
+      "promptPrefix": "提示词前缀（可选）",
+      "negativePrompt": "反向提示词（可选）",
+      "baseSeed": "基础种子（可选）",
+      "reuseSeed": "复用此角色记录的种子",
+      "startBatch": "开始批量生成",
+      "regenerateAll": "全部重新生成",
+      "regenerateSelected": "重新生成所选",
+      "current": "当前情绪头像",
+      "refreshVariants": "刷新变体",
+      "noVariants": "暂无情绪头像。",
+      "jobs": "任务",
+      "job": "任务",
+      "status": "状态",
+      "progress": "进度",
+      "emotionsCol": "情绪"
     }
   },
   "characterSources": {
@@ -1710,7 +1869,11 @@
     "findSimilarEmpty": "No similar assets found",
     "findSimilarFailed": "Could not load similar assets",
     "findSimilarDistance": "Distance {distance}",
-    "searchAssetsLabel": "Search assets"
+    "searchAssetsLabel": "Search assets",
+    "loadMore": "加载更多",
+    "switchToList": "切换到列表视图",
+    "switchToGrid": "切换到网格视图",
+    "confirmDeleteAsset": "删除此资源？"
   },
   "blog": {
     "title": "博客",
@@ -1813,7 +1976,9 @@
     "typeGmAction": "GM操作",
     "typeSystem": "系统",
     "typeBlogPost": "博客文章",
-    "typeBlogComment": "博客评论"
+    "typeBlogComment": "博客评论",
+    "markAllRead": "全部标为已读",
+    "empty": "暂无通知"
   },
   "placeholders": {
     "chatName": "聊天名称",
@@ -1933,7 +2098,36 @@
     "assistantRole": "助手角色",
     "storyMode": "故事模式",
     "groupChat": "群聊",
-    "自由記述": "Freeform"
+    "自由記述": "Freeform",
+    "playAs": "扮演角色",
+    "stopPlayAs": "停止扮演角色",
+    "assistantOverrideHint": "针对常规助手回复的按聊天覆盖。留空使用服务器默认值。",
+    "assistantMaxTokens": "助手最大 Token 数",
+    "serverDefaultPlaceholder": "服务器默认值",
+    "actorModelsTitle": "按角色模型（多 LLM）",
+    "actorModelsHint": "为每个故事参与者分配不同的模型。留空则使用上方的 GM 模型。",
+    "assistantTemperature": "助手温度",
+    "promptTemplateTitle": "提示词模板",
+    "promptPurpose": "用途：",
+    "promptFromCharacter": "（来自 {name}）",
+    "promptDefaultSource": "（默认）",
+    "promptEditHint": "在角色设置中编辑以按角色自定义。配置覆盖请通过 configs/templates/llm.yaml。",
+    "perChatOverride": "按聊天覆盖",
+    "overridePlaceholder": "留空使用上方默认值（角色 / 世界 / 注册表）",
+    "improve": "改善",
+    "improving": "改善中…",
+    "saveOverride": "保存覆盖",
+    "overrideHint": "覆盖此聊天的角色 / 世界设置 / 注册表系统提示词。",
+    "chatPromptTemplate": "聊天提示词模板",
+    "useDefaultResolution": "使用默认解析",
+    "saveTemplate": "保存模板",
+    "templateHint": "将此聊天的整个 LLM 提示词替换为已保存的模板。",
+    "quickRepliesTitle": "快速回复按钮",
+    "quickRepliesHint": "显示在输入框上方的按钮。每个按钮运行一个斜杠命令。startup 触发器在每次打开聊天时运行一次。",
+    "qrLabelPlaceholder": "标签",
+    "qrAddButton": "添加按钮",
+    "qrSaveButtons": "保存按钮",
+    "authorNoteNone": "（无）"
   },
   "mood": {
     "adjustHappiness": "调整幸福感",
@@ -2453,7 +2647,16 @@
     "clearInitImage": "清除初始图像",
     "statusActive": "活跃",
     "statusArchived": "已归档",
-    "humanPlayed": "Human-played"
+    "humanPlayed": "Human-played",
+    "exportMarkdown": "Markdown",
+    "variants": "变体",
+    "noVariants": "暂无变体。",
+    "use": "使用",
+    "archiveMessage": "归档消息",
+    "confirmDeleteChat": "删除此聊天及其所有消息？",
+    "confirmPurgeArchive": "永久删除超出保留期的已归档消息？",
+    "greeting": "开场白",
+    "defaultGreeting": "默认开场白"
   },
   "personas": {
     "title": "Personas",
@@ -2482,7 +2685,8 @@
     "maxTokensOverride": "Max Tokens Override",
     "maxTokensPlaceholder": "Leave blank to inherit",
     "temperatureOverride": "Temperature Override",
-    "tuningOverrides": "Tuning Overrides"
+    "tuningOverrides": "Tuning Overrides",
+    "confirmDelete": "删除此角色扮演设定？"
   },
   "messages": {
     "invalidVariantIndex": "Invalid variant index",
@@ -2956,7 +3160,15 @@
     "galleryBulkTagged": "Tagged {count} asset(s) with \"{tag}\"",
     "galleryBulkUntagged": "Removed \"{tag}\" from {count} asset(s)",
     "galleryBulkTagPartial": "Tag \"{tag}\": {succeeded} succeeded, {failed} failed",
-    "galleryBulkTagTooMany": "Select at most {limit} assets for a bulk tag change"
+    "galleryBulkTagTooMany": "Select at most {limit} assets for a bulk tag change",
+    "gameCanvas": {
+      "choiceRejected": "选项选择被拒绝",
+      "noChat": "没有可用于画布选择的活跃聊天",
+      "noLocation": "没有可出发的世界地点",
+      "mapLookupFailed": "地图查询失败",
+      "travelRejected": "移动被拒绝",
+      "noDestination": "此格子上没有目的地"
+    }
   },
   "status": {
     "characterResponding": "角色正在回复……",
@@ -3035,7 +3247,8 @@
     "generatingProgress": "生成中{elapsed}{chars}",
     "generationElapsed": "（{seconds}秒）",
     "generationChars": " · {count} 字",
-    "emotionAvatarsRegenerateEmotions": "Regenerate emotions"
+    "emotionAvatarsRegenerateEmotions": "Regenerate emotions",
+    "storyPointsTitle": "剧情点 —— 你的 Bennies / FATE 点数 / 灵感"
   },
   "commands": {
     "timeline": "管理世界时间线分支 (list/fork/switch)",
@@ -3562,7 +3775,12 @@
     "mergeFailedInitiate": "启动合并失败",
     "mergeFailedPreview": "加载预览失败",
     "mergeFailedConfirm": "确认合并失败",
-    "mergeFailedContinue": "从合并继续失败"
+    "mergeFailedContinue": "从合并继续失败",
+    "mergedName": "合并 {count}",
+    "invalidResponse": "响应正文无效",
+    "noMergeId": "未返回合并 ID",
+    "branch": "分支",
+    "variant": "变体"
   },
   "wardrobe": {
     "baseOutfit": "Base outfit",
@@ -3623,7 +3841,8 @@
     "name": "Name",
     "new": "New Template",
     "payload": "Payload (JSON)",
-    "preset": "Preset"
+    "preset": "Preset",
+    "confirmDelete": "删除此模板？"
   },
   "planning": {
     "board": "Planning Board"
@@ -3729,7 +3948,54 @@
       "specializeNameRequired": "Enter a specialization name.",
       "expand": "Expand professions"
     },
-    "specializationNamePlaceholder": "Specialization name"
+    "specializationNamePlaceholder": "Specialization name",
+    "statAllocation": {
+      "title": "属性分配",
+      "worldId": "世界 ID",
+      "enterWorldId": "在上方输入世界 ID 以加载其点数购买上限。",
+      "pointBuy": "世界级点数购买（{budget} 点，{min}–{max}），用于 requires_stats 世界。",
+      "notRequired": "此世界不需要属性——属性分配已禁用。",
+      "budgetRemaining": "剩余预算：",
+      "mod": "修正",
+      "gameplayTraits": "玩法特性",
+      "saveAllocation": "保存分配"
+    },
+    "professionsPanel": {
+      "title": "职业",
+      "noProfessions": "暂无职业。",
+      "summary": "{count} 个学科 · 最高 {level}",
+      "levelShort": "等级 {level}",
+      "successPct": "成功率 +{value}%",
+      "qualityPct": "品质 +{value}%",
+      "speedPct": "速度 +{value}%",
+      "materialsPct": "材料 +{value}%",
+      "nextTitle": "· {level} 级获得下一个头衔",
+      "levelUp": "升级了！",
+      "nowTitle": "——现在是 {title}",
+      "requiresLevel": "（需要 {level} 级）",
+      "noSpecializations": "暂无专精。",
+      "specialize": "专精",
+      "pickDiscipline": "选择学科…",
+      "assign": "分配",
+      "bonusQuality": "品质",
+      "bonusSpeed": "速度",
+      "bonusSuccess": "成功率",
+      "bonusMaterials": "材料节约",
+      "bonusXp": "经验",
+      "specBonus": "+{value}% {type}"
+    },
+    "skillsPanel": {
+      "title": "技能",
+      "noSkills": "暂无技能。",
+      "summary": "{count} 项技能 · 最高等级 {level} · {specialized} 项已专精",
+      "lock": "【锁定】",
+      "levelUp": "升级了！",
+      "newProficiency": " 新熟练度：{value}",
+      "xp": "经验",
+      "prerequisites": "前置要求：",
+      "locked": "已锁定",
+      "specialization": "专精："
+    }
   },
   "partySplit": {
     "title": "Party Split",
@@ -3758,7 +4024,10 @@
     "failedReunite": "Failed to reunite the party."
   },
   "banners": {
-    "offline": "您已离线 — 发送的消息将进入队列，等待连接恢复后发送。"
+    "offline": "您已离线 — 发送的消息将进入队列，等待连接恢复后发送。",
+    "setupIncomplete": "首次运行设置未完成。",
+    "openProviderWizard": "打开提供商向导",
+    "orRun": "或运行"
   },
   "search": {
     "title": "Search",
@@ -4060,7 +4329,15 @@
     "saved": "Saved",
     "loading": "Loading configuration...",
     "groups": "配置分组",
-    "sections": "配置分区"
+    "sections": "配置分区",
+    "requiresRestart": "需要重启服务器",
+    "secretValue": "保密值",
+    "perChatOverride": "可按聊天覆盖",
+    "readOnly": "在此目录中只读",
+    "badgeRestart": "重启",
+    "badgeSecret": "保密",
+    "badgePerChat": "按聊天",
+    "badgeReadOnly": "只读"
   },
   "ivss": {
     "title": "IVSS Authoring",
@@ -4122,9 +4399,29 @@
     "tickInterval": "Tick interval (ms)",
     "perUserCap": "Per-user cap (per minute)",
     "perAgentCap": "Per-agent cap (per minute)",
-    "inheritPlaceholder": "Inherit"
+    "inheritPlaceholder": "Inherit",
+    "title": "自主性",
+    "help": "角色自主行动的速度。留空字段将从下方继承。",
+    "perCharacterOverride": "按角色覆盖",
+    "perCharacterHelp": "仅适用于此角色。留空将继承下方所有设置。",
+    "character": "角色",
+    "noneSelected": "未选择",
+    "preset": "预设",
+    "thisChat": "此聊天",
+    "thisWorld": "此世界",
+    "saveCharacterOverride": "保存角色覆盖",
+    "loading": "加载自主性设置…",
+    "simulation": "模拟",
+    "paused": "已暂停",
+    "running": "运行中",
+    "ticks": "{count} 个节拍",
+    "pause": "暂停",
+    "resume": "继续",
+    "stepOnce": "单步执行",
+    "budgetLeft": "预算：剩余 {remaining} / {cap}",
+    "unlimited": "无限制",
+    "inherited": "继承自：{value}"
   },
-
   "effects": {
     "conditions": {
       "combat": "战斗",
@@ -4137,5 +4434,31 @@
       "music": "音乐"
     },
     "location": "位置：{location}"
+  },
+
+  "generation": {
+    "imageOptions": "图像选项",
+    "sizePreset": "尺寸预设",
+    "default": "默认",
+    "width": "宽度",
+    "height": "高度",
+    "seed": "种子",
+    "random": "随机",
+    "backendDefault": "后端默认值",
+    "negativePrompt": "反向提示词",
+    "imagesCount": "图像数（1–4）",
+    "outputFormat": "输出格式",
+    "portrait": "竖版",
+    "landscape": "横版",
+    "mediaOptions": "媒体选项",
+    "videoLength": "视频长度（秒）",
+    "videoWidth": "视频宽度",
+    "videoHeight": "视频高度",
+    "samplingSteps": "采样步数",
+    "cfgScale": "CFG 强度",
+    "musicLength": "音乐长度（秒）",
+    "workflowDefault": "工作流默认值",
+    "voiceNote": "语音旁白遵循已配置的 TTS 提供商；尚无按聊天设置。",
+    "delayUntilLater": "延后处理"
   }
 }

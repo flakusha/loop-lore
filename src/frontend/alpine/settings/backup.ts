@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { safeResponseJson, } from "../../../utils";
+import { t, } from "../i18n";
 import { jsonBody, jsonParseOr, safeJsonStringify, } from "../json";
 import { log as rootLog, } from "../logger";
 import type { SettingsState, } from "./types";
@@ -197,7 +198,7 @@ export function backup(): Partial<SettingsState> & ThisType<SettingsState> {
      * @returns {Promise<void>}
      */
     async recoverBackup(backupId: string,): Promise<void> {
-      if (!confirm("Restore this backup? The current version will be overwritten.",)) {
+      if (!confirm(t("settings.confirmRestoreBackup",),)) {
         this.backupNotice = "backupConfirmRequired";
         return;
       }

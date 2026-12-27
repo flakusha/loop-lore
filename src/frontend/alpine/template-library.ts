@@ -10,6 +10,7 @@
  */
 import { safeResponseJson, } from "../../utils";
 import { autoResize as autoResizeImpl, } from "./auto-resize";
+import { t, } from "./i18n";
 import { jsonBody, safeJsonParse, safeJsonStringify, } from "./json";
 
 interface TemplateSummary {
@@ -166,7 +167,7 @@ interface TemplateDetail extends TemplateSummary {
      * @returns {Promise<void>}
      */
     async remove(id: string,) {
-      if (!confirm("Delete this template?",)) { return; }
+      if (!confirm(t("templates.confirmDelete",),)) { return; }
       try {
         await apiFetch(`/api/v1/templates/${encodeURIComponent(id,)}`, { method: "DELETE", },);
         await this.load();

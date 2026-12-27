@@ -219,9 +219,9 @@ export async function downloadAsset(): Promise<void> {
  * @returns {Promise<boolean>}
  */
 export async function deleteAssetPreview(): Promise<boolean> {
-  const a = globalThis.__previewAsset;
-  if (!a?.id || !confirm("Delete this asset?",)) { return false; }
   const { showToast, t, } = await import("./ui");
+  const a = globalThis.__previewAsset;
+  if (!a?.id || !confirm(t("gallery.confirmDeleteAsset",),)) { return false; }
   try {
     const res = await feFetch(`/api/v1/assets/${encodeURIComponent(a.id,)}`, { method: "DELETE", },);
     if (res.ok) {

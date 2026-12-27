@@ -60,7 +60,9 @@
     "closeTerminal": "Close terminal",
     "providerListAdminOnly": "The provider list is only available to administrators.",
     "providerListUnavailable": "The provider list could not be loaded.",
-    "refresh": "Refresh"
+    "refresh": "Refresh",
+    "dismiss": "Скрыть",
+    "revert": "Отменить изменения"
   },
   "auth": {
     "login": "Log In",
@@ -382,7 +384,21 @@
     "moveAllMessagesHere": "Move all messages here (bulk)",
     "sectionLabelPlaceholder": "Section label (e.g. The Dark Forest)",
     "sectionDescriptionPlaceholder": "Description (optional)",
-    "jumpToSection": "Jump to section"
+    "jumpToSection": "Jump to section",
+    "header": {
+      "panels": "Панели",
+      "tools": "Инструменты"
+    },
+    "musicPanel": {
+      "title": "Музыка",
+      "empty": "Музыкальных ссылок пока нет. Вставьте ниже URL Spotify, YouTube Music, SoundCloud, Apple Music или Bandcamp.",
+      "addLink": "Добавить музыкальную ссылку",
+      "remove": "Удалить",
+      "removeTitle": "Удалить музыкальную ссылку",
+      "removeConfirm": "Удалить эту ссылку?",
+      "add": "Добавить",
+      "adding": "Добавление…"
+    }
   },
   "actor": {
     "pin": {
@@ -534,7 +550,20 @@
     "nsfwMaxRatingHint": "This is your own ceiling. Each character content rating still caps what can be shown, so raising it here never unlocks content that character does not allow.",
     "tablesAsCards": "Tables as cards",
     "tabs": "Вкладки настроек",
-    "providerApiKeys": "Provider API keys"
+    "providerApiKeys": "Provider API keys",
+    "restartBanner": "Ожидается перезапуск сервера.",
+    "restartBannerHint": "Некоторые сохранённые значения конфигурации требуют перезапуска, чтобы вступить в силу:",
+    "confirmRestoreBackup": "Восстановить эту резервную копию? Текущая версия будет перезаписана.",
+    "confirmFactoryReset": "Все ваши данные будут безвозвратно удалены. Продолжить?",
+    "comfy": {
+      "checkpoint": "Чекпоинт",
+      "clipVision": "CLIP vision",
+      "textEncoder": "Текстовый энкодер",
+      "diffusion": "Диффузионная модель",
+      "vae": "VAE",
+      "noVaeModel": "Без VAE-модели",
+      "firstDiscovered": "Первая обнаруженная модель"
+    }
   },
   "admin": {
     "configurationTitle": "Конфигурация",
@@ -1191,6 +1220,35 @@
       "saveFailed": "Failed to change the generation pause state.",
       "forbidden": "You do not have permission to control generation.",
       "unauthorized": "Your session is not authorized to control generation."
+    },
+    "dashboardTitle": "Панель администратора",
+    "tabs": {
+      "overview": "Обзор",
+      "users": "Пользователи",
+      "worlds": "Миры",
+      "chats": "Чаты",
+      "audit": "Аудит",
+      "worldEvents": "События мира",
+      "review": "Проверка",
+      "models": "Модели",
+      "templates": "Шаблоны",
+      "workflows": "Процессы",
+      "builder": "Конструктор",
+      "plugins": "Плагины",
+      "system": "Система",
+      "analytics": "Аналитика",
+      "health": "Состояние",
+      "agentActions": "Действия агента"
+    },
+    "nsfwAudit": {
+      "userIdPlaceholder": "ID пользователя (пусто — для себя)",
+      "load": "Загрузить",
+      "consentState": "Статус согласия",
+      "auditLog": "Журнал аудита модерации",
+      "time": "Время",
+      "action": "Действие",
+      "performedBy": "Выполнил",
+      "reason": "Причина"
     }
   },
   "errors": {
@@ -1296,6 +1354,107 @@
       "avatar": "аватар",
       "unlinkFromCharacter": "Отвязать от персонажа",
       "unlink": "Отвязать"
+    },
+    "confirmDelete": "Удалить этого персонажа?",
+    "systems": {
+      "export": "Экспорт",
+      "import": "Импорт",
+      "sections": "Разделы",
+      "worldOptional": "Мир (необязательно)",
+      "downloadJson": "Скачать JSON",
+      "fromUrl": "Из URL",
+      "url": "URL",
+      "importFromUrl": "Импорт из URL",
+      "fromJsonPayload": "Из JSON-данных",
+      "importPayload": "Импортировать данные",
+      "resetImportForm": "Сбросить форму импорта"
+    },
+    "traits": {
+      "title": "Черты",
+      "search": "Поиск",
+      "searchPlaceholder": "имя / значение",
+      "category": "Категория",
+      "all": "Все",
+      "editTrait": "Изменить черту",
+      "newTrait": "Новая черта",
+      "name": "Имя",
+      "namePlaceholder": "напр. смелый",
+      "value": "Значение",
+      "valuePlaceholder": "напр. true",
+      "update": "Обновить",
+      "create": "Создать",
+      "actions": "Действия"
+    },
+    "wardrobe": {
+      "title": "Гардероб",
+      "editOutfit": "Изменить наряд",
+      "newOutfit": "Новый наряд",
+      "name": "Имя",
+      "namePlaceholder": "напр. придворное платье",
+      "descriptor": "Дескриптор",
+      "descriptorPlaceholder": "фрагмент промпта, напр. шёлковое платье с серебряной вышивкой",
+      "tags": "Теги (через запятую)",
+      "tagsPlaceholder": "формальный, лето",
+      "variantGrid": "Сетка вариантов",
+      "variantHint": "Варианты аватара, сгруппированные по наряду, затем по тегу эмоции.",
+      "noVariants": "Вариантов аватара пока нет."
+    },
+    "licensing": {
+      "title": "Лицензирование",
+      "help": "Как другие могут использовать этого персонажа.",
+      "loading": "Загрузка лицензии…",
+      "licenseType": "Тип лицензии",
+      "attribution": "Указание авторства",
+      "derivatives": "Производные:",
+      "commercial": "Коммерческое:",
+      "shareAlike": "На тех же условиях:",
+      "allowed": "Разрешено",
+      "notAllowed": "Не разрешено",
+      "required": "Требуется",
+      "notRequired": "Не требуется",
+      "customLicenseText": "Свой текст лицензии",
+      "attributionPlaceholder": "напр. Оригинал от Aria",
+      "allowDerivatives": "Разрешить производные",
+      "allowCommercial": "Разрешить коммерческое использование",
+      "requireShareAlike": "Требовать передачи на тех же условиях",
+      "history": "История",
+      "empty": "Для этого персонажа лицензия ещё не задана.",
+      "add": "Добавить лицензию"
+    },
+    "entities": {
+      "help": "Создавайте, изменяйте и удаляйте {name} для этого персонажа.",
+      "untitled": "(без названия)",
+      "noEntries": "Нет записей.",
+      "create": "Создать"
+    },
+    "extensions": {
+      "title": "Расширенные поля расширений",
+      "help": "Редактируйте расширенные поля канонического персонажа как JSON-документ. Требования набора проверяются при сохранении.",
+      "bundle": "Набор плагинов",
+      "bundleHint": "Смена набора повторно проверяет обязательные поля нового набора.",
+      "payload": "Данные расширения (JSON)",
+      "payloadHint": "При каждом изменении JSON снова разбирается в черновик. Неверный JSON оставляет черновик без изменений.",
+      "saveExtensions": "Сохранить расширения"
+    },
+    "emotionAvatars": {
+      "title": "Создать аватары эмоций",
+      "baseAvatarId": "ID базового аватара",
+      "emotions": "Эмоции",
+      "promptPrefix": "Префикс промпта (необязательно)",
+      "negativePrompt": "Негативный промпт (необязательно)",
+      "baseSeed": "Базовый seed (необязательно)",
+      "reuseSeed": "Повторно использовать seed, записанный для этого актёра",
+      "startBatch": "Запустить пакетную генерацию",
+      "regenerateAll": "Пересоздать все",
+      "regenerateSelected": "Пересоздать выбранные",
+      "current": "Текущие аватары эмоций",
+      "refreshVariants": "Обновить варианты",
+      "noVariants": "Аватаров эмоций пока нет.",
+      "jobs": "Задания",
+      "job": "Задание",
+      "status": "Статус",
+      "progress": "Прогресс",
+      "emotionsCol": "Эмоции"
     }
   },
   "characterSources": {
@@ -1710,7 +1869,11 @@
     "findSimilarEmpty": "No similar assets found",
     "findSimilarFailed": "Could not load similar assets",
     "findSimilarDistance": "Distance {distance}",
-    "searchAssetsLabel": "Search assets"
+    "searchAssetsLabel": "Search assets",
+    "loadMore": "Загрузить ещё",
+    "switchToList": "Переключить на список",
+    "switchToGrid": "Переключить на сетку",
+    "confirmDeleteAsset": "Удалить этот ресурс?"
   },
   "blog": {
     "title": "Блог",
@@ -1813,7 +1976,9 @@
     "typeGmAction": "Действие ГМа",
     "typeSystem": "Система",
     "typeBlogPost": "Запись в блоге",
-    "typeBlogComment": "Комментарий в блоге"
+    "typeBlogComment": "Комментарий в блоге",
+    "markAllRead": "Отметить все прочитанными",
+    "empty": "Нет уведомлений"
   },
   "placeholders": {
     "chatName": "Название чата",
@@ -1933,7 +2098,36 @@
     "assistantRole": "Роль ассистента",
     "storyMode": "Режим истории",
     "groupChat": "Групповой чат",
-    "自由記述": "Freeform"
+    "自由記述": "Freeform",
+    "playAs": "Играть за персонажа",
+    "stopPlayAs": "Прекратить игру за персонажа",
+    "assistantOverrideHint": "Переопределение для обычных ответов ассистента в рамках чата. Пусто — серверное значение по умолчанию.",
+    "assistantMaxTokens": "Макс. токены ассистента",
+    "serverDefaultPlaceholder": "По умолчанию сервера",
+    "actorModelsTitle": "Модели по актёрам (мульти-LLM)",
+    "actorModelsHint": "Назначьте отдельную модель каждому участнику истории. Пусто — используется модель GM выше.",
+    "assistantTemperature": "Температура ассистента",
+    "promptTemplateTitle": "Шаблон промпта",
+    "promptPurpose": "Назначение:",
+    "promptFromCharacter": "(из {name})",
+    "promptDefaultSource": "(по умолчанию)",
+    "promptEditHint": "Измените в настройках персонажа для настройки по персонажу. Переопределения конфигурации через configs/templates/llm.yaml.",
+    "perChatOverride": "Переопределение для чата",
+    "overridePlaceholder": "Оставьте пустым, чтобы использовать значение по умолчанию выше (персонаж / мир / реестр)",
+    "improve": "Улучшить",
+    "improving": "Улучшение…",
+    "saveOverride": "Сохранить переопределение",
+    "overrideHint": "Переопределяет системный промпт персонажа / мира / реестра для этого чата.",
+    "chatPromptTemplate": "Шаблон промпта чата",
+    "useDefaultResolution": "Использовать разрешение по умолчанию",
+    "saveTemplate": "Сохранить шаблон",
+    "templateHint": "Заменяет весь промпт LLM этого чата сохранённым шаблоном.",
+    "quickRepliesTitle": "Кнопки быстрого ответа",
+    "quickRepliesHint": "Кнопки над полем ввода. Каждая выполняет слэш-команду. Триггер startup срабатывает один раз при открытии чата.",
+    "qrLabelPlaceholder": "Подпись",
+    "qrAddButton": "Добавить кнопку",
+    "qrSaveButtons": "Сохранить кнопки",
+    "authorNoteNone": "(нет)"
   },
   "mood": {
     "adjustHappiness": "Настроить уровень счастья",
@@ -2453,7 +2647,16 @@
     "clearInitImage": "Убрать начальное изображение",
     "statusActive": "Активные",
     "statusArchived": "В архиве",
-    "humanPlayed": "Human-played"
+    "humanPlayed": "Human-played",
+    "exportMarkdown": "Markdown",
+    "variants": "Варианты",
+    "noVariants": "Нет вариантов.",
+    "use": "Применить",
+    "archiveMessage": "Архивировать сообщение",
+    "confirmDeleteChat": "Удалить этот чат и все его сообщения?",
+    "confirmPurgeArchive": "Окончательно удалить архивные сообщения старше срока хранения?",
+    "greeting": "Приветствие",
+    "defaultGreeting": "Приветствие по умолчанию"
   },
   "personas": {
     "title": "Personas",
@@ -2482,7 +2685,8 @@
     "maxTokensOverride": "Max Tokens Override",
     "maxTokensPlaceholder": "Leave blank to inherit",
     "temperatureOverride": "Temperature Override",
-    "tuningOverrides": "Tuning Overrides"
+    "tuningOverrides": "Tuning Overrides",
+    "confirmDelete": "Удалить эту персону?"
   },
   "messages": {
     "invalidVariantIndex": "Invalid variant index",
@@ -2956,7 +3160,15 @@
     "galleryBulkTagged": "Tagged {count} asset(s) with \"{tag}\"",
     "galleryBulkUntagged": "Removed \"{tag}\" from {count} asset(s)",
     "galleryBulkTagPartial": "Tag \"{tag}\": {succeeded} succeeded, {failed} failed",
-    "galleryBulkTagTooMany": "Select at most {limit} assets for a bulk tag change"
+    "galleryBulkTagTooMany": "Select at most {limit} assets for a bulk tag change",
+    "gameCanvas": {
+      "choiceRejected": "Выбор варианта был отклонён",
+      "noChat": "Нет активного чата для выбора на холсте",
+      "noLocation": "Нет локации мира для отправления",
+      "mapLookupFailed": "Не удалось получить карту",
+      "travelRejected": "Путешествие было отклонено",
+      "noDestination": "На этой клетке нет назначения"
+    }
   },
   "status": {
     "characterResponding": "Персонаж отвечает...",
@@ -3035,7 +3247,8 @@
     "generatingProgress": "Генерация{elapsed}{chars}",
     "generationElapsed": " ({seconds}с)",
     "generationChars": " · {count} симв.",
-    "emotionAvatarsRegenerateEmotions": "Regenerate emotions"
+    "emotionAvatarsRegenerateEmotions": "Regenerate emotions",
+    "storyPointsTitle": "Очки истории — ваши Bennies / очки FATE / Вдохновение"
   },
   "commands": {
     "timeline": "Управление ветками мировой хронологии (list/fork/switch)",
@@ -3562,7 +3775,12 @@
     "mergeFailedInitiate": "Не удалось начать слияние",
     "mergeFailedPreview": "Не удалось загрузить предпросмотр",
     "mergeFailedConfirm": "Не удалось подтвердить слияние",
-    "mergeFailedContinue": "Не удалось продолжить после слияния"
+    "mergeFailedContinue": "Не удалось продолжить после слияния",
+    "mergedName": "Слияние {count}",
+    "invalidResponse": "Недопустимое тело ответа",
+    "noMergeId": "Идентификатор слияния не возвращён",
+    "branch": "Ветка",
+    "variant": "Вариант"
   },
   "wardrobe": {
     "baseOutfit": "Base outfit",
@@ -3623,7 +3841,8 @@
     "name": "Name",
     "new": "New Template",
     "payload": "Payload (JSON)",
-    "preset": "Preset"
+    "preset": "Preset",
+    "confirmDelete": "Удалить этот шаблон?"
   },
   "planning": {
     "board": "Planning Board"
@@ -3729,7 +3948,54 @@
       "specializeNameRequired": "Enter a specialization name.",
       "expand": "Expand professions"
     },
-    "specializationNamePlaceholder": "Specialization name"
+    "specializationNamePlaceholder": "Specialization name",
+    "statAllocation": {
+      "title": "Распределение характеристик",
+      "worldId": "ID мира",
+      "enterWorldId": "Введите выше ID мира, чтобы загрузить его лимиты покупки очков.",
+      "pointBuy": "Покупка очков в рамках мира ({budget} очк., {min}–{max}) для миров requires_stats.",
+      "notRequired": "Этот мир не требует характеристик — распределение для него отключено.",
+      "budgetRemaining": "Остаток бюджета:",
+      "mod": "мод",
+      "gameplayTraits": "Игровые черты",
+      "saveAllocation": "Сохранить распределение"
+    },
+    "professionsPanel": {
+      "title": "Профессии",
+      "noProfessions": "Профессий пока нет.",
+      "summary": "{count} дисциплин · макс. {level}",
+      "levelShort": "Ур. {level}",
+      "successPct": "+{value}% успеха",
+      "qualityPct": "+{value}% качества",
+      "speedPct": "+{value}% скорости",
+      "materialsPct": "+{value}% материалов",
+      "nextTitle": "· следующий титул на {level}",
+      "levelUp": "Новый уровень!",
+      "nowTitle": "— теперь {title}",
+      "requiresLevel": "(требуется уровень {level})",
+      "noSpecializations": "Специализаций пока нет.",
+      "specialize": "Специализировать",
+      "pickDiscipline": "Выберите дисциплину…",
+      "assign": "Назначить",
+      "bonusQuality": "качество",
+      "bonusSpeed": "скорость",
+      "bonusSuccess": "успех",
+      "bonusMaterials": "экономия материалов",
+      "bonusXp": "опыт",
+      "specBonus": "+{value}% {type}"
+    },
+    "skillsPanel": {
+      "title": "Навыки",
+      "noSkills": "Навыков пока нет.",
+      "summary": "Навыков: {count} · макс. уровень {level} · специализировано: {specialized}",
+      "lock": "[ЗАКРЫТ] ",
+      "levelUp": "Новый уровень!",
+      "newProficiency": " Новая ступень владения: {value}",
+      "xp": "Опыт",
+      "prerequisites": "Требования:",
+      "locked": "закрыт",
+      "specialization": "Специализация:"
+    }
   },
   "partySplit": {
     "title": "Party Split",
@@ -3758,7 +4024,10 @@
     "failedReunite": "Failed to reunite the party."
   },
   "banners": {
-    "offline": "Вы офлайн — отправленные сообщения будут поставлены в очередь до восстановления соединения."
+    "offline": "Вы офлайн — отправленные сообщения будут поставлены в очередь до восстановления соединения.",
+    "setupIncomplete": "Первоначальная настройка не завершена.",
+    "openProviderWizard": "Открыть мастер провайдеров",
+    "orRun": "или выполните"
   },
   "search": {
     "title": "Search",
@@ -4060,7 +4329,15 @@
     "saved": "Saved",
     "loading": "Loading configuration...",
     "groups": "Группы конфигурации",
-    "sections": "Разделы конфигурации"
+    "sections": "Разделы конфигурации",
+    "requiresRestart": "Требуется перезапуск сервера",
+    "secretValue": "Секретное значение",
+    "perChatOverride": "Можно переопределить для чата",
+    "readOnly": "Только чтение в этом каталоге",
+    "badgeRestart": "перезапуск",
+    "badgeSecret": "секрет",
+    "badgePerChat": "на чат",
+    "badgeReadOnly": "только чтение"
   },
   "ivss": {
     "title": "IVSS Authoring",
@@ -4122,9 +4399,29 @@
     "tickInterval": "Tick interval (ms)",
     "perUserCap": "Per-user cap (per minute)",
     "perAgentCap": "Per-agent cap (per minute)",
-    "inheritPlaceholder": "Inherit"
+    "inheritPlaceholder": "Inherit",
+    "title": "Автономность",
+    "help": "Как быстро персонажи действуют самостоятельно. Пустые поля наследуют значение снизу.",
+    "perCharacterOverride": "Переопределение для персонажа",
+    "perCharacterHelp": "Применяется только к этому персонажу. Пустое поле наследует всё снизу.",
+    "character": "Персонаж",
+    "noneSelected": "Ничего не выбрано",
+    "preset": "Пресет",
+    "thisChat": "Этот чат",
+    "thisWorld": "Этот мир",
+    "saveCharacterOverride": "Сохранить переопределение персонажа",
+    "loading": "Загрузка автономности…",
+    "simulation": "Симуляция",
+    "paused": "Пауза",
+    "running": "Работает",
+    "ticks": "{count} тиков",
+    "pause": "Пауза",
+    "resume": "Продолжить",
+    "stepOnce": "Один шаг",
+    "budgetLeft": "Бюджет: осталось {remaining} из {cap}",
+    "unlimited": "без ограничений",
+    "inherited": "унаследовано: {value}"
   },
-
   "effects": {
     "conditions": {
       "combat": "Бой",
@@ -4137,5 +4434,31 @@
       "music": "Музыка"
     },
     "location": "Локация: {location}"
+  },
+
+  "generation": {
+    "imageOptions": "Параметры изображения",
+    "sizePreset": "Пресет размера",
+    "default": "По умолчанию",
+    "width": "Ширина",
+    "height": "Высота",
+    "seed": "Seed",
+    "random": "Случайно",
+    "backendDefault": "По умолчанию бэкенда",
+    "negativePrompt": "Негативный промпт",
+    "imagesCount": "Изображений (1–4)",
+    "outputFormat": "Формат вывода",
+    "portrait": "портрет",
+    "landscape": "альбом",
+    "mediaOptions": "Параметры медиа",
+    "videoLength": "Длительность видео (секунды)",
+    "videoWidth": "Ширина видео",
+    "videoHeight": "Высота видео",
+    "samplingSteps": "Шаги сэмплирования",
+    "cfgScale": "Масштаб CFG",
+    "musicLength": "Длительность музыки (секунды)",
+    "workflowDefault": "По умолчанию процесса",
+    "voiceNote": "Голосовое повествование следует настроенному TTS-провайдеру; отдельных настроек для чата пока нет.",
+    "delayUntilLater": "Отложить на позже"
   }
 }

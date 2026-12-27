@@ -9,9 +9,9 @@
 >
   <span style="font-size: 18px">⚠️</span>
   <span style="flex: 1">
-    <strong>Server restart pending.</strong>
-    Some saved system-config values require a restart before they take effect:
+    <strong x-text="t('settings.restartBanner')"></strong>
+    <span x-text="t('settings.restartBannerHint')"></span>
     <code x-text="pendingRestartKeys.join(', ')"></code>.
   </span>
-  <button class="btn btn-secondary btn-xs" @click="dismissRestartBanner()">Dismiss</button>
+  <button class="btn btn-secondary btn-xs" @click="dismissRestartBanner()" x-text="t('common.dismiss')"></button>
 </div>

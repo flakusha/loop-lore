@@ -60,7 +60,9 @@
     "closeTerminal": "Close terminal",
     "providerListAdminOnly": "The provider list is only available to administrators.",
     "providerListUnavailable": "The provider list could not be loaded.",
-    "refresh": "Refresh"
+    "refresh": "Refresh",
+    "dismiss": "닫기",
+    "revert": "되돌리기"
   },
   "auth": {
     "login": "Log In",
@@ -382,7 +384,21 @@
     "moveAllMessagesHere": "Move all messages here (bulk)",
     "sectionLabelPlaceholder": "Section label (e.g. The Dark Forest)",
     "sectionDescriptionPlaceholder": "Description (optional)",
-    "jumpToSection": "Jump to section"
+    "jumpToSection": "Jump to section",
+    "header": {
+      "panels": "패널",
+      "tools": "도구"
+    },
+    "musicPanel": {
+      "title": "음악",
+      "empty": "음악 링크가 아직 없습니다. 아래에 Spotify, YouTube Music, SoundCloud, Apple Music 또는 Bandcamp URL을 붙여넣으세요.",
+      "addLink": "음악 링크 추가",
+      "remove": "제거",
+      "removeTitle": "음악 링크 제거",
+      "removeConfirm": "이 링크를 제거할까요?",
+      "add": "추가",
+      "adding": "추가 중…"
+    }
   },
   "actor": {
     "pin": {
@@ -534,7 +550,20 @@
     "nsfwMaxRatingHint": "This is your own ceiling. Each character content rating still caps what can be shown, so raising it here never unlocks content that character does not allow.",
     "tablesAsCards": "Tables as cards",
     "tabs": "설정 탭",
-    "providerApiKeys": "Provider API keys"
+    "providerApiKeys": "Provider API keys",
+    "restartBanner": "서버 재시작 대기 중.",
+    "restartBannerHint": "저장된 일부 시스템 설정 값은 재시작 후 적용됩니다:",
+    "confirmRestoreBackup": "이 백업을 복원할까요? 현재 버전이 덮어쓰여집니다.",
+    "confirmFactoryReset": "모든 데이터가 영구 삭제됩니다. 계속할까요?",
+    "comfy": {
+      "checkpoint": "체크포인트",
+      "clipVision": "CLIP 비전",
+      "textEncoder": "텍스트 인코더",
+      "diffusion": "디퓨전 모델",
+      "vae": "VAE",
+      "noVaeModel": "VAE 모델 없음",
+      "firstDiscovered": "먼저 발견된 모델"
+    }
   },
   "admin": {
     "configurationTitle": "설정",
@@ -1191,6 +1220,35 @@
       "saveFailed": "Failed to change the generation pause state.",
       "forbidden": "You do not have permission to control generation.",
       "unauthorized": "Your session is not authorized to control generation."
+    },
+    "dashboardTitle": "관리자 대시보드",
+    "tabs": {
+      "overview": "개요",
+      "users": "사용자",
+      "worlds": "월드",
+      "chats": "채팅",
+      "audit": "감사",
+      "worldEvents": "월드 이벤트",
+      "review": "검토",
+      "models": "모델",
+      "templates": "템플릿",
+      "workflows": "워크플로",
+      "builder": "빌더",
+      "plugins": "플러그인",
+      "system": "시스템",
+      "analytics": "분석",
+      "health": "상태",
+      "agentActions": "에이전트 작업"
+    },
+    "nsfwAudit": {
+      "userIdPlaceholder": "사용자 ID(본인이면 비움)",
+      "load": "불러오기",
+      "consentState": "동의 상태",
+      "auditLog": "모더레이션 감사 로그",
+      "time": "시간",
+      "action": "작업",
+      "performedBy": "수행자",
+      "reason": "사유"
     }
   },
   "errors": {
@@ -1296,6 +1354,107 @@
       "avatar": "아바타",
       "unlinkFromCharacter": "캐릭터 연결 해제",
       "unlink": "연결 해제"
+    },
+    "confirmDelete": "이 캐릭터를 삭제할까요?",
+    "systems": {
+      "export": "내보내기",
+      "import": "가져오기",
+      "sections": "섹션",
+      "worldOptional": "월드(선택)",
+      "downloadJson": "JSON 다운로드",
+      "fromUrl": "URL에서",
+      "url": "URL",
+      "importFromUrl": "URL에서 가져오기",
+      "fromJsonPayload": "JSON 데이터에서",
+      "importPayload": "데이터 가져오기",
+      "resetImportForm": "가져오기 양식 초기화"
+    },
+    "traits": {
+      "title": "특성",
+      "search": "검색",
+      "searchPlaceholder": "이름 / 값",
+      "category": "카테고리",
+      "all": "전체",
+      "editTrait": "특성 편집",
+      "newTrait": "새 특성",
+      "name": "이름",
+      "namePlaceholder": "예: 용감함",
+      "value": "값",
+      "valuePlaceholder": "예: true",
+      "update": "업데이트",
+      "create": "생성",
+      "actions": "작업"
+    },
+    "wardrobe": {
+      "title": "옷장",
+      "editOutfit": "의상 편집",
+      "newOutfit": "새 의상",
+      "name": "이름",
+      "namePlaceholder": "예: 궁정 드레스",
+      "descriptor": "설명자",
+      "descriptorPlaceholder": "프롬프트 조각, 예: 은 자수 실크 드레스",
+      "tags": "태그(쉼표 구분)",
+      "tagsPlaceholder": "격식, 여름",
+      "variantGrid": "변형 격자",
+      "variantHint": "아바타 변형을 의상별, 그다음 감정 태그별로 그룹화합니다.",
+      "noVariants": "아직 아바타 변형이 없습니다."
+    },
+    "licensing": {
+      "title": "라이선스",
+      "help": "다른 사람이 이 캐릭터를 사용할 수 있는 방식입니다.",
+      "loading": "라이선스 불러오는 중…",
+      "licenseType": "라이선스 유형",
+      "attribution": "저작자 표시",
+      "derivatives": "2차 창작:",
+      "commercial": "상업적:",
+      "shareAlike": "동일조건 공유:",
+      "allowed": "허용",
+      "notAllowed": "불허",
+      "required": "필수",
+      "notRequired": "불필요",
+      "customLicenseText": "사용자 지정 라이선스 문구",
+      "attributionPlaceholder": "예: Aria 원작",
+      "allowDerivatives": "2차 창작 허용",
+      "allowCommercial": "상업적 사용 허용",
+      "requireShareAlike": "동일조건 공유 요구",
+      "history": "기록",
+      "empty": "이 캐릭터에 아직 라이선스가 설정되지 않았습니다.",
+      "add": "라이선스 추가"
+    },
+    "entities": {
+      "help": "이 캐릭터의 {name}을 만들고, 편집하고, 삭제합니다.",
+      "untitled": "(제목 없음)",
+      "noEntries": "항목이 없습니다.",
+      "create": "생성"
+    },
+    "extensions": {
+      "title": "확장 필드",
+      "help": "캐논컬 캐릭터의 확장 필드를 JSON 문서로 편집합니다. 저장 시 번들 요구 사항이 적용됩니다.",
+      "bundle": "플러그인 번들",
+      "bundleHint": "번들을 변경하면 새 번들의 필수 필드에 대한 검증이 다시 실행됩니다.",
+      "payload": "확장 데이터(JSON)",
+      "payloadHint": "편집할 때마다 JSON이 초안으로 다시 파싱됩니다. 잘못된 JSON이면 초안은 변경되지 않습니다.",
+      "saveExtensions": "확장 저장"
+    },
+    "emotionAvatars": {
+      "title": "감정 아바타 생성",
+      "baseAvatarId": "기본 아바타 ID",
+      "emotions": "감정",
+      "promptPrefix": "프롬프트 접두사(선택)",
+      "negativePrompt": "부정 프롬프트(선택)",
+      "baseSeed": "기본 시드(선택)",
+      "reuseSeed": "이 액터에 기록된 시드 재사용",
+      "startBatch": "일괄 생성 시작",
+      "regenerateAll": "모두 재생성",
+      "regenerateSelected": "선택 항목 재생성",
+      "current": "현재 감정 아바타",
+      "refreshVariants": "변형 새로고침",
+      "noVariants": "아직 감정 아바타가 없습니다.",
+      "jobs": "작업",
+      "job": "작업",
+      "status": "상태",
+      "progress": "진행률",
+      "emotionsCol": "감정"
     }
   },
   "characterSources": {
@@ -1710,7 +1869,11 @@
     "findSimilarEmpty": "No similar assets found",
     "findSimilarFailed": "Could not load similar assets",
     "findSimilarDistance": "Distance {distance}",
-    "searchAssetsLabel": "Search assets"
+    "searchAssetsLabel": "Search assets",
+    "loadMore": "더 불러오기",
+    "switchToList": "목록 보기로 전환",
+    "switchToGrid": "격자 보기로 전환",
+    "confirmDeleteAsset": "이 에셋을 삭제할까요?"
   },
   "blog": {
     "title": "블로그",
@@ -1813,7 +1976,9 @@
     "typeGmAction": "GM 액션",
     "typeSystem": "시스템",
     "typeBlogPost": "블로그 게시물",
-    "typeBlogComment": "블로그 댓글"
+    "typeBlogComment": "블로그 댓글",
+    "markAllRead": "모두 읽음으로 표시",
+    "empty": "알림 없음"
   },
   "placeholders": {
     "chatName": "채팅 이름",
@@ -1933,7 +2098,36 @@
     "assistantRole": "어시스턴트 역할",
     "storyMode": "스토리 모드",
     "groupChat": "그룹 채팅",
-    "自由記述": "Freeform"
+    "自由記述": "Freeform",
+    "playAs": "캐릭터로 연기",
+    "stopPlayAs": "캐릭터 연기 중지",
+    "assistantOverrideHint": "일반 어시스턴트 응답의 채팅별 재정의입니다. 비우면 서버 기본값을 사용합니다.",
+    "assistantMaxTokens": "어시스턴트 최대 토큰",
+    "serverDefaultPlaceholder": "서버 기본값",
+    "actorModelsTitle": "액터별 모델(멀티 LLM)",
+    "actorModelsHint": "스토리 참여자마다 다른 모델을 지정합니다. 빈칸이면 위의 GM 모델을 사용합니다.",
+    "assistantTemperature": "어시스턴트 온도",
+    "promptTemplateTitle": "프롬프트 템플릿",
+    "promptPurpose": "용도:",
+    "promptFromCharacter": "({name}에서)",
+    "promptDefaultSource": "(기본값)",
+    "promptEditHint": "캐릭터별로 사용자 지정하려면 캐릭터 설정에서 편집하세요. 설정 재정의는 configs/templates/llm.yaml을 통해.",
+    "perChatOverride": "채팅별 재정의",
+    "overridePlaceholder": "비우면 위의 기본값을 사용합니다(캐릭터 / 월드 / 레지스트리)",
+    "improve": "개선",
+    "improving": "개선 중…",
+    "saveOverride": "재정의 저장",
+    "overrideHint": "이 채팅의 캐릭터 / 월드 설정 / 레지스트리 시스템 프롬프트를 재정의합니다.",
+    "chatPromptTemplate": "채팅 프롬프트 템플릿",
+    "useDefaultResolution": "기본 해결 사용",
+    "saveTemplate": "템플릿 저장",
+    "templateHint": "이 채팅의 전체 LLM 프롬프트를 저장된 템플릿으로 대체합니다.",
+    "quickRepliesTitle": "빠른 응답 버튼",
+    "quickRepliesHint": "입력창 위에 표시되는 버튼입니다. 각 버튼은 슬래시 명령을 실행합니다. startup 트리거는 채팅을 열 때마다 한 번 실행됩니다.",
+    "qrLabelPlaceholder": "레이블",
+    "qrAddButton": "버튼 추가",
+    "qrSaveButtons": "버튼 저장",
+    "authorNoteNone": "(없음)"
   },
   "mood": {
     "adjustHappiness": "행복도 조절",
@@ -2453,7 +2647,16 @@
     "clearInitImage": "초기 이미지 지우기",
     "statusActive": "활성",
     "statusArchived": "보관됨",
-    "humanPlayed": "Human-played"
+    "humanPlayed": "Human-played",
+    "exportMarkdown": "마크다운",
+    "variants": "변형",
+    "noVariants": "변형이 없습니다.",
+    "use": "사용",
+    "archiveMessage": "메시지 보관",
+    "confirmDeleteChat": "이 채팅과 모든 메시지를 삭제할까요?",
+    "confirmPurgeArchive": "보관 기간이 지난 아카이브 메시지를 영구 삭제할까요?",
+    "greeting": "인사말",
+    "defaultGreeting": "기본 인사말"
   },
   "personas": {
     "title": "Personas",
@@ -2482,7 +2685,8 @@
     "maxTokensOverride": "Max Tokens Override",
     "maxTokensPlaceholder": "Leave blank to inherit",
     "temperatureOverride": "Temperature Override",
-    "tuningOverrides": "Tuning Overrides"
+    "tuningOverrides": "Tuning Overrides",
+    "confirmDelete": "이 페르소나를 삭제할까요?"
   },
   "messages": {
     "invalidVariantIndex": "Invalid variant index",
@@ -2956,7 +3160,15 @@
     "galleryBulkTagged": "Tagged {count} asset(s) with \"{tag}\"",
     "galleryBulkUntagged": "Removed \"{tag}\" from {count} asset(s)",
     "galleryBulkTagPartial": "Tag \"{tag}\": {succeeded} succeeded, {failed} failed",
-    "galleryBulkTagTooMany": "Select at most {limit} assets for a bulk tag change"
+    "galleryBulkTagTooMany": "Select at most {limit} assets for a bulk tag change",
+    "gameCanvas": {
+      "choiceRejected": "선택이 거부되었습니다",
+      "noChat": "캔버스 선택에 활성 채팅이 없습니다",
+      "noLocation": "이동할 월드 위치가 없습니다",
+      "mapLookupFailed": "맵 조회 실패",
+      "travelRejected": "이동이 거부되었습니다",
+      "noDestination": "이 타일에 목적지가 없습니다"
+    }
   },
   "status": {
     "characterResponding": "캐릭터가 응답 중...",
@@ -3035,7 +3247,8 @@
     "generatingProgress": "생성 중{elapsed}{chars}",
     "generationElapsed": " ({seconds}초)",
     "generationChars": " · {count}자",
-    "emotionAvatarsRegenerateEmotions": "Regenerate emotions"
+    "emotionAvatarsRegenerateEmotions": "Regenerate emotions",
+    "storyPointsTitle": "스토리 포인트 — Benny / FATE 포인트 / 영감"
   },
   "commands": {
     "timeline": "월드 타임라인 브랜치 관리 (list/fork/switch)",
@@ -3562,7 +3775,12 @@
     "mergeFailedInitiate": "병합 시작 실패",
     "mergeFailedPreview": "미리보기 로드 실패",
     "mergeFailedConfirm": "병합 확인 실패",
-    "mergeFailedContinue": "병합에서 계속 실패"
+    "mergeFailedContinue": "병합에서 계속 실패",
+    "mergedName": "병합 {count}",
+    "invalidResponse": "잘못된 응답 본문",
+    "noMergeId": "병합 ID가 반환되지 않았습니다",
+    "branch": "브랜치",
+    "variant": "변형"
   },
   "wardrobe": {
     "baseOutfit": "Base outfit",
@@ -3623,7 +3841,8 @@
     "name": "Name",
     "new": "New Template",
     "payload": "Payload (JSON)",
-    "preset": "Preset"
+    "preset": "Preset",
+    "confirmDelete": "이 템플릿을 삭제할까요?"
   },
   "planning": {
     "board": "Planning Board"
@@ -3729,7 +3948,54 @@
       "specializeNameRequired": "Enter a specialization name.",
       "expand": "Expand professions"
     },
-    "specializationNamePlaceholder": "Specialization name"
+    "specializationNamePlaceholder": "Specialization name",
+    "statAllocation": {
+      "title": "능력치 배분",
+      "worldId": "월드 ID",
+      "enterWorldId": "위에 월드 ID를 입력하면 포인트 제한을 불러옵니다.",
+      "pointBuy": "월드 단위 포인트 구매({budget}점, {min}–{max}), requires_stats 월드용.",
+      "notRequired": "이 월드는 능력치를 요구하지 않아 배분이 비활성화됩니다.",
+      "budgetRemaining": "남은 예산:",
+      "mod": "수정치",
+      "gameplayTraits": "게임플레이 특성",
+      "saveAllocation": "배분 저장"
+    },
+    "professionsPanel": {
+      "title": "전문직업",
+      "noProfessions": "아직 전문직업이 없습니다.",
+      "summary": "{count}개 분야 · 최고 {level}",
+      "levelShort": "Lv {level}",
+      "successPct": "성공 +{value}%",
+      "qualityPct": "품질 +{value}%",
+      "speedPct": "속도 +{value}%",
+      "materialsPct": "재료 +{value}%",
+      "nextTitle": "· 다음 칭호는 {level}",
+      "levelUp": "레벨 업!",
+      "nowTitle": "— 이제 {title}",
+      "requiresLevel": "(레벨 {level} 필요)",
+      "noSpecializations": "아직 전문화가 없습니다.",
+      "specialize": "전문화",
+      "pickDiscipline": "분야 선택…",
+      "assign": "할당",
+      "bonusQuality": "품질",
+      "bonusSpeed": "속도",
+      "bonusSuccess": "성공",
+      "bonusMaterials": "재료 절약",
+      "bonusXp": "XP",
+      "specBonus": "+{value}% {type}"
+    },
+    "skillsPanel": {
+      "title": "스킬",
+      "noSkills": "아직 스킬이 없습니다.",
+      "summary": "스킬 {count}개 · 최고 레벨 {level} · 전문화 {specialized}",
+      "lock": "[잠김] ",
+      "levelUp": "레벨 업!",
+      "newProficiency": " 새 숙련도: {value}",
+      "xp": "XP",
+      "prerequisites": "선행 조건:",
+      "locked": "잠김",
+      "specialization": "전문화:"
+    }
   },
   "partySplit": {
     "title": "Party Split",
@@ -3758,7 +4024,10 @@
     "failedReunite": "Failed to reunite the party."
   },
   "banners": {
-    "offline": "오프라인 상태입니다 — 보낸 메시지는 연결이 복구될 때까지 대기열에 저장됩니다."
+    "offline": "오프라인 상태입니다 — 보낸 메시지는 연결이 복구될 때까지 대기열에 저장됩니다.",
+    "setupIncomplete": "초기 설정이 완료되지 않았습니다.",
+    "openProviderWizard": "공급자 마법사 열기",
+    "orRun": "또는 실행"
   },
   "search": {
     "title": "Search",
@@ -4060,7 +4329,15 @@
     "saved": "Saved",
     "loading": "Loading configuration...",
     "groups": "설정 그룹",
-    "sections": "설정 섹션"
+    "sections": "설정 섹션",
+    "requiresRestart": "서버 재시작 필요",
+    "secretValue": "비밀 값",
+    "perChatOverride": "채팅별로 재정의 가능",
+    "readOnly": "이 카탈로그에서 읽기 전용",
+    "badgeRestart": "재시작",
+    "badgeSecret": "비밀",
+    "badgePerChat": "채팅별",
+    "badgeReadOnly": "읽기 전용"
   },
   "ivss": {
     "title": "IVSS Authoring",
@@ -4122,9 +4399,29 @@
     "tickInterval": "Tick interval (ms)",
     "perUserCap": "Per-user cap (per minute)",
     "perAgentCap": "Per-agent cap (per minute)",
-    "inheritPlaceholder": "Inherit"
+    "inheritPlaceholder": "Inherit",
+    "title": "자율성",
+    "help": "캐릭터가 스스로 행동하는 속도입니다. 빈 필드는 아래에서 상속됩니다.",
+    "perCharacterOverride": "캐릭터별 재정의",
+    "perCharacterHelp": "이 캐릭터에만 적용됩니다. 비우면 아래의 모든 설정을 상속합니다.",
+    "character": "캐릭터",
+    "noneSelected": "선택 없음",
+    "preset": "프리셋",
+    "thisChat": "이 채팅",
+    "thisWorld": "이 월드",
+    "saveCharacterOverride": "캐릭터 재정의 저장",
+    "loading": "자율성 불러오는 중…",
+    "simulation": "시뮬레이션",
+    "paused": "일시정지",
+    "running": "실행 중",
+    "ticks": "{count}틱",
+    "pause": "일시정지",
+    "resume": "재개",
+    "stepOnce": "한 단계 진행",
+    "budgetLeft": "예산: {cap} 중 {remaining} 남음",
+    "unlimited": "무제한",
+    "inherited": "상속: {value}"
   },
-
   "effects": {
     "conditions": {
       "combat": "전투",
@@ -4137,5 +4434,31 @@
       "music": "음악"
     },
     "location": "위치: {location}"
+  },
+
+  "generation": {
+    "imageOptions": "이미지 옵션",
+    "sizePreset": "크기 프리셋",
+    "default": "기본값",
+    "width": "너비",
+    "height": "높이",
+    "seed": "시드",
+    "random": "무작위",
+    "backendDefault": "백엔드 기본값",
+    "negativePrompt": "부정 프롬프트",
+    "imagesCount": "이미지 수(1–4)",
+    "outputFormat": "출력 형식",
+    "portrait": "세로",
+    "landscape": "가로",
+    "mediaOptions": "미디어 옵션",
+    "videoLength": "영상 길이(초)",
+    "videoWidth": "영상 너비",
+    "videoHeight": "영상 높이",
+    "samplingSteps": "샘플링 스텝",
+    "cfgScale": "CFG 스케일",
+    "musicLength": "음악 길이(초)",
+    "workflowDefault": "워크플로 기본값",
+    "voiceNote": "음성 해설은 구성된 TTS 공급자를 따릅니다. 아직 채팅별 옵션은 없습니다.",
+    "delayUntilLater": "나중으로 지연"
   }
 }

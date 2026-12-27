@@ -85,7 +85,7 @@
     },
 
     get defaultBranchName() {
-      return 'Merged ' + this.sources.length;
+      return t('branches.mergedName', { count: this.sources.length });
     },
 
     async initiateMerge() {
@@ -106,12 +106,12 @@
         }
         const body = await window.safeResponseJson(res);
         if (!body) {
-          this.error = 'Invalid response body';
+          this.error = t('branches.invalidResponse');
           return;
         }
         this.mergeId = body.data?.mergeId;
         if (!this.mergeId) {
-          this.error = 'No mergeId returned';
+          this.error = t('branches.noMergeId');
           return;
         }
         this.step = 'preview';
@@ -140,7 +140,7 @@
         }
         const body = await window.safeResponseJson(res);
         if (!body) {
-          this.error = 'Invalid response body';
+          this.error = t('branches.invalidResponse');
           return;
         }
         this.preview = body.data;
@@ -252,7 +252,7 @@
             <div class="merge-source-row" data-testid="merge-source-row">
               <span class="merge-ordinal" x-text="idx + 1"></span>
               <div class="merge-source-info">
-                <span x-text="source.branchId ? 'Branch' : 'Variant'"></span>
+                <span x-text="source.branchId ? t('branches.branch') : t('branches.variant')"></span>
                 <span x-text="source.tipMessageId.slice(0, 8)"></span>
               </div>
               <div class="merge-source-actions">

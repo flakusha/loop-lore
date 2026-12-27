@@ -14,34 +14,34 @@
     The mount tag (and its x-init) is stripped when the panel is inlined
     into the character page, so the load trigger lives on this heading.
   -->
-  <h3 x-init="load()">Wardrobe</h3>
+  <h3 x-init="load()" x-text="t('characters.wardrobe.title')"></h3>
 
-  <button type="button" :disabled="loading" @click="load()">Refresh</button>
-  <p x-show="loading">Loading…</p>
+  <button type="button" :disabled="loading" @click="load()" x-text="t('common.refresh')"></button>
+  <p x-show="loading" x-text="t('common.loading')"></p>
   <p x-show="loadError" x-text="loadError" class="wardrobe-error"></p>
 
-  <h4 x-text="draft.editingId ? 'Edit outfit' : 'New outfit'"></h4>
+  <h4 x-text="draft.editingId ? t('characters.wardrobe.editOutfit') : t('characters.wardrobe.newOutfit')"></h4>
   <form @submit.prevent="save()">
     <label>
-      Name
-      <input type="text" x-model="draft.name" placeholder="e.g. Court Dress" />
+      <span x-text="t('characters.wardrobe.name')"></span>
+      <input type="text" x-model="draft.name" :placeholder="t('characters.wardrobe.namePlaceholder')" />
     </label>
     <label>
-      Descriptor
+      <span x-text="t('characters.wardrobe.descriptor')"></span>
       <input
         type="text"
         x-model="draft.descriptor"
-        placeholder="prompt fragment, e.g. silk gown with silver embroidery"
+        :placeholder="t('characters.wardrobe.descriptorPlaceholder')"
       />
     </label>
     <label>
-      Tags (comma-separated)
-      <input type="text" x-model="draft.tagsInput" placeholder="formal, summer" />
+      <span x-text="t('characters.wardrobe.tags')"></span>
+      <input type="text" x-model="draft.tagsInput" :placeholder="t('characters.wardrobe.tagsPlaceholder')" />
     </label>
     <button type="submit" :disabled="busy || !draft.name.trim()">
-      <span x-text="draft.editingId ? 'Update' : 'Create'"></span>
+      <span x-text="draft.editingId ? t('characters.traits.update') : t('characters.traits.create')"></span>
     </button>
-    <button type="button" x-show="draft.editingId" @click="cancelEdit()">Cancel</button>
+    <button type="button" x-show="draft.editingId" @click="cancelEdit()" x-text="t('common.cancel')"></button>
   </form>
 
   <p x-show="message" x-text="message" class="wardrobe-message"></p>
@@ -50,10 +50,10 @@
   <table class="admin-table" data-testid="wardrobe-items-table">
     <thead>
       <tr>
-        <th>Name</th>
-        <th>Descriptor</th>
-        <th>Tags</th>
-        <th>Actions</th>
+        <th x-text="t('characters.wardrobe.name')"></th>
+        <th x-text="t('characters.wardrobe.descriptor')"></th>
+        <th x-text="t('characters.wardrobe.tags')"></th>
+        <th x-text="t('characters.traits.actions')"></th>
       </tr>
     </thead>
     <tbody>
@@ -63,16 +63,16 @@
           <td x-text="outfit.descriptor"></td>
           <td x-text="(outfit.tags || []).join(', ')"></td>
           <td>
-            <button type="button" @click="startEdit(outfit)">Edit</button>
-            <button type="button" @click="remove(outfit.id)" :disabled="busy">Delete</button>
+            <button type="button" @click="startEdit(outfit)" x-text="t('common.edit')"></button>
+            <button type="button" @click="remove(outfit.id)" :disabled="busy" x-text="t('common.delete')"></button>
           </td>
         </tr>
       </template>
     </tbody>
   </table>
 
-  <h4>Variant grid</h4>
-  <p class="form-hint">Avatar variants grouped by outfit, then emotion tag.</p>
+  <h4 x-text="t('characters.wardrobe.variantGrid')"></h4>
+  <p class="form-hint" x-text="t('characters.wardrobe.variantHint')"></p>
   <div data-testid="wardrobe-variant-grid">
     <template x-for="group in variantGrid()" :key="group.outfitName">
       <section class="wardrobe-variant-group" style="margin-bottom: var(--space-4)">
@@ -92,6 +92,6 @@
         </ul>
       </section>
     </template>
-    <p x-show="variantGrid().length === 0" class="form-hint">No avatar variants yet.</p>
+    <p x-show="variantGrid().length === 0" class="form-hint" x-text="t('characters.wardrobe.noVariants')"></p>
   </div>
 </div>

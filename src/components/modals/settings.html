@@ -141,7 +141,11 @@
 
               <template x-if="comfyModels.checkpointRole">
                 <div class="form-group">
-                  <label class="form-label" for="settings-comfy-checkpoint">Checkpoint</label>
+                  <label
+                    class="form-label"
+                    for="settings-comfy-checkpoint"
+                    x-text="t('settings.comfy.checkpoint')"
+                  ></label>
                   <select
                     id="settings-comfy-checkpoint"
                     class="form-select"
@@ -149,7 +153,7 @@
                     @change="saveComfyModels()"
                     data-testid="comfy-model-checkpoint"
                   >
-                    <option value="">First discovered model</option>
+                    <option value="" x-text="t('settings.comfy.firstDiscovered')"></option>
                     <template x-for="name in comfyModels.checkpointRole.candidates" :key="name">
                       <option :value="name" x-text="name"></option>
                     </template>
@@ -158,7 +162,11 @@
               </template>
               <template x-if="comfyModels.clipVisionRole">
                 <div class="form-group">
-                  <label class="form-label" for="settings-comfy-clip-vision">CLIP vision</label>
+                  <label
+                    class="form-label"
+                    for="settings-comfy-clip-vision"
+                    x-text="t('settings.comfy.clipVision')"
+                  ></label>
                   <select
                     id="settings-comfy-clip-vision"
                     class="form-select"
@@ -166,7 +174,7 @@
                     @change="saveComfyModels()"
                     data-testid="comfy-model-clip-vision"
                   >
-                    <option value="">First discovered model</option>
+                    <option value="" x-text="t('settings.comfy.firstDiscovered')"></option>
                     <template x-for="name in comfyModels.clipVisionRole.candidates" :key="name">
                       <option :value="name" x-text="name"></option>
                     </template>
@@ -174,7 +182,7 @@
                 </div>
               </template>
               <div class="form-group">
-                <label class="form-label" for="settings-comfy-clip">Text encoder</label>
+                <label class="form-label" for="settings-comfy-clip" x-text="t('settings.comfy.textEncoder')"></label>
                 <select
                   id="settings-comfy-clip"
                   class="form-select"
@@ -182,14 +190,14 @@
                   @change="saveComfyModels()"
                   data-testid="comfy-model-clip"
                 >
-                  <option value="">First discovered model</option>
+                  <option value="" x-text="t('settings.comfy.firstDiscovered')"></option>
                   <template x-for="name in comfyModels.clipRole.candidates" :key="name">
                     <option :value="name" x-text="name"></option>
                   </template>
                 </select>
               </div>
               <div class="form-group">
-                <label class="form-label" for="settings-comfy-diffusion">Diffusion model</label>
+                <label class="form-label" for="settings-comfy-diffusion" x-text="t('settings.comfy.diffusion')"></label>
                 <select
                   id="settings-comfy-diffusion"
                   class="form-select"
@@ -197,14 +205,14 @@
                   @change="saveComfyModels()"
                   data-testid="comfy-model-diffusion"
                 >
-                  <option value="">First discovered model</option>
+                  <option value="" x-text="t('settings.comfy.firstDiscovered')"></option>
                   <template x-for="name in comfyModels.diffusionRole.candidates" :key="name">
                     <option :value="name" x-text="name"></option>
                   </template>
                 </select>
               </div>
               <div class="form-group" x-show="!comfyModels.noVae">
-                <label class="form-label" for="settings-comfy-vae">VAE</label>
+                <label class="form-label" for="settings-comfy-vae" x-text="t('settings.comfy.vae')"></label>
                 <select
                   id="settings-comfy-vae"
                   class="form-select"
@@ -212,14 +220,14 @@
                   @change="saveComfyModels()"
                   data-testid="comfy-model-vae"
                 >
-                  <option value="">First discovered model</option>
+                  <option value="" x-text="t('settings.comfy.firstDiscovered')"></option>
                   <template x-for="name in comfyModels.vaeRole.candidates" :key="name">
                     <option :value="name" x-text="name"></option>
                   </template>
                 </select>
               </div>
               <div class="form-group" style="display: flex; justify-content: space-between; align-items: center">
-                <span>No VAE model</span>
+                <span x-text="t('settings.comfy.noVaeModel')"></span>
                 <label class="toggle"><input
                     type="checkbox"
                     x-model="comfyModels.noVae"

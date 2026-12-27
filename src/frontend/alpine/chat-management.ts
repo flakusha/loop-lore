@@ -20,7 +20,7 @@ export const chatManagement: Partial<ChatState> & ThisType<ChatState> = {
 
   async deleteChat(chatId: string, event: Event,) {
     log.info("deleteChat", { chatId, },);
-    if (!confirm("Delete this chat and all its messages?",)) { return; }
+    if (!confirm(t("chats.confirmDeleteChat",),)) { return; }
     event.stopImmediatePropagation();
     const button = event.currentTarget as HTMLElement | null;
     try {

@@ -3,6 +3,7 @@
 
 import { safeResponseJson, } from "../../utils";
 import { autoResize as autoResizeImpl, } from "./auto-resize";
+import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
 import { fetchProviderList, } from "./provider-list";
@@ -220,7 +221,7 @@ globalThis.personasPage = function() {
      * @returns {Promise<void>}
      */
     async deletePersona(id: string,) {
-      if (!confirm("Delete this persona?",)) { return; }
+      if (!confirm(t("personas.confirmDelete",),)) { return; }
       try {
         const res = await apiFetch(`/api/v1/personas/${id}`, { method: "DELETE", },);
         if (res.ok) {

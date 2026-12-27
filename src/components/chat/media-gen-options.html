@@ -15,7 +15,7 @@
     :aria-expanded="String(_mediaGenOptionsOpen)"
     data-testid="media-gen-options-toggle"
   >
-    🎬 Media options
+    🎬 <span x-text="t('generation.mediaOptions')"></span>
   </button>
 
   <div
@@ -25,67 +25,67 @@
     @change="persistMediaGenOptions()"
     data-testid="media-gen-options-sheet"
   >
-    <label class="form-label" for="media-gen-video-seconds">Video length (seconds)</label>
+    <label class="form-label" for="media-gen-video-seconds" x-text="t('generation.videoLength')"></label>
     <input
       id="media-gen-video-seconds"
       class="form-input"
       type="number"
       min="1"
       step="1"
-      placeholder="Workflow default"
+      :placeholder="t('generation.workflowDefault')"
       x-model.number="_mediaGenOptions.videoSeconds"
       data-testid="media-gen-video-seconds"
     />
 
-    <label class="form-label" for="media-gen-video-width">Video width</label>
+    <label class="form-label" for="media-gen-video-width" x-text="t('generation.videoWidth')"></label>
     <input
       id="media-gen-video-width"
       class="form-input"
       type="number"
       min="64"
       step="8"
-      placeholder="Workflow default"
+      :placeholder="t('generation.workflowDefault')"
       x-model.number="_mediaGenOptions.videoWidth"
       data-testid="media-gen-video-width"
     />
 
-    <label class="form-label" for="media-gen-video-height">Video height</label>
+    <label class="form-label" for="media-gen-video-height" x-text="t('generation.videoHeight')"></label>
     <input
       id="media-gen-video-height"
       class="form-input"
       type="number"
       min="64"
       step="8"
-      placeholder="Workflow default"
+      :placeholder="t('generation.workflowDefault')"
       x-model.number="_mediaGenOptions.videoHeight"
       data-testid="media-gen-video-height"
     />
 
-    <label class="form-label" for="media-gen-video-steps">Sampling steps</label>
+    <label class="form-label" for="media-gen-video-steps" x-text="t('generation.samplingSteps')"></label>
     <input
       id="media-gen-video-steps"
       class="form-input"
       type="number"
       min="1"
       step="1"
-      placeholder="Workflow default"
+      :placeholder="t('generation.workflowDefault')"
       x-model.number="_mediaGenOptions.videoSteps"
       data-testid="media-gen-video-steps"
     />
 
-    <label class="form-label" for="media-gen-video-cfg">CFG scale</label>
+    <label class="form-label" for="media-gen-video-cfg" x-text="t('generation.cfgScale')"></label>
     <input
       id="media-gen-video-cfg"
       class="form-input"
       type="number"
       min="0"
       step="0.5"
-      placeholder="Workflow default"
+      :placeholder="t('generation.workflowDefault')"
       x-model.number="_mediaGenOptions.videoCfgScale"
       data-testid="media-gen-video-cfg"
     />
 
-    <label class="form-label" for="media-gen-video-seed">Seed</label>
+    <label class="form-label" for="media-gen-video-seed" x-text="t('generation.seed')"></label>
     <input
       id="media-gen-video-seed"
       class="form-input"
@@ -97,7 +97,7 @@
       data-testid="media-gen-video-seed"
     />
 
-    <label class="form-label" for="media-gen-music-seconds">Music length (seconds)</label>
+    <label class="form-label" for="media-gen-music-seconds" x-text="t('generation.musicLength')"></label>
     <input
       id="media-gen-music-seconds"
       class="form-input"
@@ -109,9 +109,7 @@
       data-testid="media-gen-music-seconds"
     />
 
-    <p class="form-hint" data-testid="media-gen-voice-note">
-      Voice narration follows the configured TTS provider; it has no per-chat options yet.
-    </p>
+    <p class="form-hint" data-testid="media-gen-voice-note" x-text="t('generation.voiceNote')"></p>
 
     <button
       type="button"
@@ -119,7 +117,7 @@
       @click="resetMediaGenOptions()"
       data-testid="media-gen-options-reset"
     >
-      Reset
+      x-text="t('common.reset')">
     </button>
   </div>
 </section>

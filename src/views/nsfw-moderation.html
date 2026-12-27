@@ -29,15 +29,17 @@
             type="text"
             name="userId"
             value="{{targetUserId}}"
-            placeholder="User ID (leave blank for yourself)"
-            aria-label="User ID (leave blank for yourself)"
+            :placeholder="t('admin.nsfwAudit.userIdPlaceholder')"
+            :aria-label="t('admin.nsfwAudit.userIdPlaceholder')"
             style="flex: 1; min-width: 240px"
           />
-          <button class="btn btn-primary btn-sm" type="submit">Load</button>
+          <button class="btn btn-primary btn-sm" type="submit" x-text="t('admin.nsfwAudit.load')"></button>
         </form>
 
         <!-- Consent state -->
-        <h2 style="font-size: 16px; font-weight: 600; margin-bottom: var(--space-3)">Consent State</h2>
+        <h2 style="font-size: 16px; font-weight: 600; margin-bottom: var(--space-3)">
+          {{{t("admin.nsfwAudit.consentState")}}}
+        </h2>
         <table class="admin-table" style="margin-bottom: var(--space-6)">
           <tbody>
             {{consentHtml}}
@@ -45,14 +47,16 @@
         </table>
 
         <!-- Audit log -->
-        <h2 style="font-size: 16px; font-weight: 600; margin: var(--space-5) 0 var(--space-3)">Moderation Audit Log</h2>
+        <h2 style="font-size: 16px; font-weight: 600; margin: var(--space-5) 0 var(--space-3)">
+          {{{t("admin.nsfwAudit.auditLog")}}}
+        </h2>
         <table class="admin-table">
           <thead>
             <tr>
-              <th>Time</th>
-              <th>Action</th>
-              <th>Performed By</th>
-              <th>Reason</th>
+              <th x-text="t('admin.nsfwAudit.time')"></th>
+              <th x-text="t('admin.nsfwAudit.action')"></th>
+              <th x-text="t('admin.nsfwAudit.performedBy')"></th>
+              <th x-text="t('admin.nsfwAudit.reason')"></th>
             </tr>
           </thead>
           <tbody>

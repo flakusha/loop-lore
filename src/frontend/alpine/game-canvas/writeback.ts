@@ -9,6 +9,7 @@ import { cellToWorld, type GridTransform, } from "../../../game-state/grid-trans
 import { safeResponseJson, } from "../../../utils";
 import { getSceneIndex, } from "../../vn/choice-cards-state";
 import { apiFetch, } from "../htmx";
+import { t, } from "../i18n";
 import { jsonBody, } from "../json";
 import { toast, } from "../story-state/derived";
 import type { GameCanvasEntity, } from "./draw";
@@ -87,7 +88,7 @@ async function selectMatchingChoice(
     },
   );
 
-  if (!res.ok) { toast("Choice selection was rejected", "error",); }
+  if (!res.ok) { toast(t("toasts.gameCanvas.choiceRejected",), "error",); }
   return true;
 }
 
@@ -109,7 +110,7 @@ export async function writeCanvasSelection(
 ): Promise<void> {
   try {
     if (!chatId) {
-      toast("No active chat for canvas selection", "error",);
+      toast(t("toasts.gameCanvas.noChat",), "error",);
       return;
     }
 
@@ -125,7 +126,7 @@ export async function writeCanvasSelection(
 
     const { worldId, locationId: fromId, } = readChatWorld();
     if (!worldId || !fromId) {
-      toast("No world location to travel from", "error",);
+      toast(t("toasts.gameCanvas.noLocation",), "error",);
       return;
     }
 
@@ -139,7 +140,7 @@ export async function writeCanvasSelection(
 
       if (isDestroyed()) { return; }
       if (!mapsRes.ok) {
-        toast("Map lookup failed", "error",);
+        toast(t("toasts.gameCanvas.mapLookupFailed",), "error",);
         return;
       }
 
@@ -171,11 +172,11 @@ export async function writeCanvasSelection(
         },
       );
 
-      if (!travelRes.ok) { toast("Travel was rejected", "error",); }
+      if (!travelRes.ok) { toast(t("toasts.gameCanvas.travelRejected",), "error",); }
       return;
     }
 
-    toast("No destination at this tile", "error",);
+    toast(t("toasts.gameCanvas.noDestination",), "error",);
   } catch (error) {
     toast(error instanceof Error ? error.message : String(error,), "error",);
   }

@@ -1,9 +1,8 @@
 <!-- Quick-Reply Buttons -->
 <div class="form-group" style="margin-top: var(--space-3)">
-  <span class="form-label" style="display: block">Quick-Reply Buttons</span>
+  <span class="form-label" style="display: block" x-text="t('chatSettings.quickRepliesTitle')"></span>
   <small style="color: var(--text-secondary); display: block; margin-bottom: var(--space-2)">
-    Buttons rendered above the input. Each runs a slash command (e.g. <code>/roll 1d20</code>). Trigger <code
-    >startup</code> runs once per chat open.
+    x-text="t('chatSettings.quickRepliesHint')">
   </small>
   <template x-for="(qr, idx) in _quickReplies" :key="idx">
     <div style="display: flex; gap: var(--space-2); margin-bottom: var(--space-2); align-items: center">
@@ -11,7 +10,7 @@
         class="form-input"
         style="flex: 1; font-size: var(--fs-sm)"
         x-model="qr.label"
-        placeholder="Label"
+        :placeholder="t('chatSettings.qrLabelPlaceholder')"
         data-testid="quick-reply-label"
       />
       <input
@@ -38,7 +37,7 @@
       @click="_quickReplies.push({ label: '', command: '', trigger: undefined }); _quickRepliesDirty = true"
       data-testid="quick-reply-add"
     >
-      + Add Button
+      + {{{t("chatSettings.qrAddButton")}}}
     </button>
     <button
       class="btn btn-primary btn-sm"
@@ -46,7 +45,7 @@
       :disabled="!_quickRepliesDirty"
       data-testid="quick-reply-save"
     >
-      Save Buttons
+      {{{t("chatSettings.qrSaveButtons")}}}
     </button>
   </div>
 </div>

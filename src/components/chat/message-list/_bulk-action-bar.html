@@ -22,7 +22,14 @@
     x-text="t('chats.bulkMove')"
   >
   </button>
-  <button type="button" class="btn" @click="exportSelectedMessages('md')" :disabled="_bulkActionBusy">Markdown</button>
+  <button
+    type="button"
+    class="btn"
+    @click="exportSelectedMessages('md')"
+    :disabled="_bulkActionBusy"
+    x-text="t('chats.exportMarkdown')"
+  >
+  </button>
   <button type="button" class="btn" @click="exportSelectedMessages('json')" :disabled="_bulkActionBusy">JSON</button>
   <button
     type="button"

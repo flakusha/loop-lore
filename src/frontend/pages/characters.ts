@@ -211,7 +211,7 @@ export function editCharacter(btn: HTMLElement,) {
 
 export async function deleteCharacter(btn: HTMLElement,) {
   const id = btn.dataset.id;
-  if (!id || !confirm("Delete this character?",)) { return; }
+  if (!id || !confirm(t("characters.confirmDelete",),)) { return; }
   try {
     const res = await feFetch(`/api/v1/actors/${id}`, {
       method: "DELETE",

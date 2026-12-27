@@ -128,26 +128,26 @@
                         <label :for="'cf-' + f.key" style="font-weight: 500; font-size: 13px" x-text="f.label"></label>
                         <span
                           x-show="f.restart"
-                          title="Requires server restart"
+                          :title="t('config.requiresRestart')"
                           data-testid="badge-restart"
                           style="display: inline-block; margin-left: 6px; padding: 1px 6px; font-size: 10px; font-weight: 600; color: #6b5400; background: #fff3cd; border: 1px solid #ffc107; border-radius: 999px; vertical-align: middle"
-                        >restart</span>
+                        >{{{t("config.badgeRestart")}}}</span>
                         <span
                           x-show="f.secret"
-                          title="Secret value"
+                          :title="t('config.secretValue')"
                           data-testid="badge-secret"
                           style="display: inline-block; margin-left: 4px; padding: 1px 6px; font-size: 10px; font-weight: 600; color: #6b0a0a; background: #ffd8d8; border: 1px solid #e6a0a0; border-radius: 999px; vertical-align: middle"
-                        >secret</span>
+                        >{{{t("config.badgeSecret")}}}</span>
                         <span
                           x-show="f.perChat"
-                          title="Can be overridden per chat"
+                          :title="t('config.perChatOverride')"
                           style="display: inline-block; margin-left: 4px; padding: 1px 6px; font-size: 10px; font-weight: 600; color: #0a4b6b; background: #d8ecff; border: 1px solid #a0c8e6; border-radius: 999px; vertical-align: middle"
-                        >per-chat</span>
+                        >{{{t("config.badgePerChat")}}}</span>
                         <span
                           x-show="!f.editable"
-                          title="Read-only in this catalog"
+                          :title="t('config.readOnly')"
                           style="display: inline-block; margin-left: 4px; padding: 1px 6px; font-size: 10px; font-weight: 600; color: var(--text-secondary); background: var(--bg-tertiary); border: 1px solid var(--border-default); border-radius: 999px; vertical-align: middle"
-                        >read-only</span>
+                        >{{{t("config.badgeReadOnly")}}}</span>
                         <div
                           x-text="f.description"
                           style="font-size: 11px; color: var(--text-secondary); margin-top: 2px"
@@ -170,7 +170,7 @@
                             />
                             <span
                               style="font-size: 12px; color: var(--text-secondary)"
-                              x-text="values[f.key] ? 'Enabled' : 'Disabled'"
+                              x-text="values[f.key] ? t('common.enabled') : t('common.disabled')"
                             ></span>
                           </div>
                         </template>

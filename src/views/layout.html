@@ -616,8 +616,8 @@
       </button>
       <div class="notification-bell__panel" x-show="open" x-cloak @click.outside="open = false" @keydown.escape.window="open = false">
         <div class="notification-bell__header">
-          <span>Notifications</span>
-          <button type="button" class="notification-bell__markall" @click="markAllRead()" x-show="unreadCount > 0">Mark all read</button>
+          <span x-text="t('notifications.title')"></span>
+          <button type="button" class="notification-bell__markall" @click="markAllRead()" x-show="unreadCount > 0" x-text="t('notifications.markAllRead')"></button>
         </div>
         <ul class="notification-bell__list">
           <template x-for="n in items" :key="n.id">
@@ -627,7 +627,7 @@
               <button type="button" class="notification-bell__dismiss" @click.stop="dismiss(n.id)" aria-label='{{{t("tooltips.dismiss")}}}'>×</button>
             </li>
           </template>
-          <li class="notification-bell__empty" x-show="items.length === 0">No notifications</li>
+          <li class="notification-bell__empty" x-show="items.length === 0" x-text="t('notifications.empty')"></li>
         </ul>
       </div>
     </div>

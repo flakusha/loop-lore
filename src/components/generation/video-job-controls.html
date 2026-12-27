@@ -31,7 +31,7 @@
     :disabled="busy"
     data-testid="video-job-delay"
   >
-    Delay until later
+    x-text="t('generation.delayUntilLater')">
   </button>
   <button
     type="button"
@@ -41,7 +41,7 @@
     :disabled="busy"
     data-testid="video-job-retry"
   >
-    Retry
+    x-text="t('common.retry')">
   </button>
   <span class="video-job-error" x-show="error" x-text="error"></span>
 </div>

@@ -60,7 +60,9 @@
     "closeTerminal": "Close terminal",
     "providerListAdminOnly": "The provider list is only available to administrators.",
     "providerListUnavailable": "The provider list could not be loaded.",
-    "refresh": "Refresh"
+    "refresh": "Refresh",
+    "dismiss": "Fermer",
+    "revert": "Annuler les modifications"
   },
   "auth": {
     "login": "Log In",
@@ -382,7 +384,21 @@
     "moveAllMessagesHere": "Move all messages here (bulk)",
     "sectionLabelPlaceholder": "Section label (e.g. The Dark Forest)",
     "sectionDescriptionPlaceholder": "Description (optional)",
-    "jumpToSection": "Jump to section"
+    "jumpToSection": "Jump to section",
+    "header": {
+      "panels": "Panneaux",
+      "tools": "Outils"
+    },
+    "musicPanel": {
+      "title": "Musique",
+      "empty": "Aucun lien musical pour l'instant. Collez une URL Spotify, YouTube Music, SoundCloud, Apple Music ou Bandcamp ci-dessous.",
+      "addLink": "Ajouter un lien musical",
+      "remove": "Retirer",
+      "removeTitle": "Retirer le lien musical",
+      "removeConfirm": "Retirer ce lien ?",
+      "add": "Ajouter",
+      "adding": "Ajout…"
+    }
   },
   "actor": {
     "pin": {
@@ -534,7 +550,20 @@
     "nsfwMaxRatingHint": "This is your own ceiling. Each character content rating still caps what can be shown, so raising it here never unlocks content that character does not allow.",
     "tablesAsCards": "Tables as cards",
     "tabs": "Onglets des paramètres",
-    "providerApiKeys": "Provider API keys"
+    "providerApiKeys": "Provider API keys",
+    "restartBanner": "Redémarrage du serveur en attente.",
+    "restartBannerHint": "Certaines valeurs enregistrées de la configuration système nécessitent un redémarrage pour prendre effet :",
+    "confirmRestoreBackup": "Restaurer cette sauvegarde ? La version actuelle sera écrasée.",
+    "confirmFactoryReset": "Ceci supprimera définitivement TOUTES vos données. Continuer ?",
+    "comfy": {
+      "checkpoint": "Checkpoint",
+      "clipVision": "CLIP vision",
+      "textEncoder": "Encodeur de texte",
+      "diffusion": "Modèle de diffusion",
+      "vae": "VAE",
+      "noVaeModel": "Pas de modèle VAE",
+      "firstDiscovered": "Premier modèle découvert"
+    }
   },
   "admin": {
     "configurationTitle": "Configuration",
@@ -1191,6 +1220,35 @@
       "saveFailed": "Failed to change the generation pause state.",
       "forbidden": "You do not have permission to control generation.",
       "unauthorized": "Your session is not authorized to control generation."
+    },
+    "dashboardTitle": "Tableau de bord admin",
+    "tabs": {
+      "overview": "Aperçu",
+      "users": "Utilisateurs",
+      "worlds": "Mondes",
+      "chats": "Chats",
+      "audit": "Audit",
+      "worldEvents": "Événements du monde",
+      "review": "Examen",
+      "models": "Modèles",
+      "templates": "Modèles",
+      "workflows": "Workflows",
+      "builder": "Builder",
+      "plugins": "Plugins",
+      "system": "Système",
+      "analytics": "Analyses",
+      "health": "Santé",
+      "agentActions": "Actions d'agent"
+    },
+    "nsfwAudit": {
+      "userIdPlaceholder": "ID utilisateur (laisser vide pour vous-même)",
+      "load": "Charger",
+      "consentState": "État du consentement",
+      "auditLog": "Journal d'audit de modération",
+      "time": "Heure",
+      "action": "Action",
+      "performedBy": "Effectué par",
+      "reason": "Motif"
     }
   },
   "errors": {
@@ -1296,6 +1354,107 @@
       "avatar": "Avatar",
       "unlinkFromCharacter": "Dissocier du personnage",
       "unlink": "Dissocier"
+    },
+    "confirmDelete": "Supprimer ce personnage ?",
+    "systems": {
+      "export": "Exporter",
+      "import": "Importer",
+      "sections": "Sections",
+      "worldOptional": "Monde (facultatif)",
+      "downloadJson": "Télécharger le JSON",
+      "fromUrl": "Depuis une URL",
+      "url": "URL",
+      "importFromUrl": "Importer depuis une URL",
+      "fromJsonPayload": "Depuis une charge JSON",
+      "importPayload": "Importer la charge",
+      "resetImportForm": "Réinitialiser le formulaire d'import"
+    },
+    "traits": {
+      "title": "Traits",
+      "search": "Rechercher",
+      "searchPlaceholder": "nom / valeur",
+      "category": "Catégorie",
+      "all": "Toutes",
+      "editTrait": "Modifier le trait",
+      "newTrait": "Nouveau trait",
+      "name": "Nom",
+      "namePlaceholder": "p. ex. courageux",
+      "value": "Valeur",
+      "valuePlaceholder": "p. ex. true",
+      "update": "Mettre à jour",
+      "create": "Créer",
+      "actions": "Actions"
+    },
+    "wardrobe": {
+      "title": "Garde-robe",
+      "editOutfit": "Modifier la tenue",
+      "newOutfit": "Nouvelle tenue",
+      "name": "Nom",
+      "descriptor": "Descripteur",
+      "descriptorPlaceholder": "fragment de prompt, p. ex. robe de soie à broderie argentée",
+      "tags": "Balises (séparées par des virgules)",
+      "tagsPlaceholder": "formel, été",
+      "variantGrid": "Grille de variantes",
+      "variantHint": "Variantes d'avatar groupées par tenue, puis par balise d'émotion.",
+      "noVariants": "Aucune variante d'avatar pour l'instant.",
+      "namePlaceholder": "p. ex. robe de cour"
+    },
+    "licensing": {
+      "title": "Licences",
+      "help": "Comment d'autres peuvent utiliser ce personnage.",
+      "loading": "Chargement de la licence…",
+      "licenseType": "Type de licence",
+      "attribution": "Attribution",
+      "derivatives": "Dérivés :",
+      "commercial": "Commercial :",
+      "shareAlike": "Partage à l'identique :",
+      "allowed": "Autorisé",
+      "notAllowed": "Non autorisé",
+      "required": "Requis",
+      "notRequired": "Non requis",
+      "customLicenseText": "Texte de licence personnalisé",
+      "attributionPlaceholder": "p. ex. Original par Aria",
+      "allowDerivatives": "Autoriser les dérivés",
+      "allowCommercial": "Autoriser l'usage commercial",
+      "requireShareAlike": "Exiger le partage à l'identique",
+      "history": "Historique",
+      "empty": "Aucune licence définie pour ce personnage.",
+      "add": "Ajouter une licence"
+    },
+    "entities": {
+      "help": "Créez, modifiez et supprimez des {name} pour ce personnage.",
+      "untitled": "(sans titre)",
+      "noEntries": "Aucune entrée.",
+      "create": "Créer"
+    },
+    "extensions": {
+      "title": "Champs d'extension riches",
+      "help": "Modifiez les champs d'extension riches du personnage canonique en tant que document JSON. Les exigences du bundle sont appliquées à l'enregistrement.",
+      "bundle": "Bundle de plugin",
+      "bundleHint": "Changer de bundle relance la validation des champs requis du nouveau bundle.",
+      "payload": "Charge d'extension (JSON)",
+      "payloadHint": "À chaque modification, le JSON est de nouveau analysé dans le brouillon. Un JSON invalide laisse le brouillon inchangé.",
+      "saveExtensions": "Enregistrer les extensions"
+    },
+    "emotionAvatars": {
+      "title": "Générer des avatars d'émotion",
+      "baseAvatarId": "ID de l'avatar de base",
+      "emotions": "Émotions",
+      "promptPrefix": "Préfixe du prompt (facultatif)",
+      "negativePrompt": "Prompt négatif (facultatif)",
+      "baseSeed": "Seed de base (facultatif)",
+      "reuseSeed": "Réutiliser le seed enregistré pour cet acteur",
+      "startBatch": "Lancer la génération par lot",
+      "regenerateAll": "Régénérer tout",
+      "regenerateSelected": "Régénérer la sélection",
+      "current": "Avatars d'émotion actuels",
+      "refreshVariants": "Actualiser les variantes",
+      "noVariants": "Aucun avatar d'émotion pour l'instant.",
+      "jobs": "Tâches",
+      "job": "Tâche",
+      "status": "Statut",
+      "progress": "Progression",
+      "emotionsCol": "Émotions"
     }
   },
   "characterSources": {
@@ -1710,7 +1869,11 @@
     "findSimilarEmpty": "No similar assets found",
     "findSimilarFailed": "Could not load similar assets",
     "findSimilarDistance": "Distance {distance}",
-    "searchAssetsLabel": "Search assets"
+    "searchAssetsLabel": "Search assets",
+    "loadMore": "Charger plus",
+    "switchToList": "Passer en vue liste",
+    "switchToGrid": "Passer en vue grille",
+    "confirmDeleteAsset": "Supprimer ce média ?"
   },
   "blog": {
     "title": "Blog",
@@ -1813,7 +1976,9 @@
     "typeGmAction": "Action de MJ",
     "typeSystem": "Système",
     "typeBlogPost": "Article de blog",
-    "typeBlogComment": "Commentaire de blog"
+    "typeBlogComment": "Commentaire de blog",
+    "markAllRead": "Tout marquer comme lu",
+    "empty": "Aucune notification"
   },
   "placeholders": {
     "chatName": "Nom du chat",
@@ -1933,7 +2098,36 @@
     "assistantRole": "Rôle de l'assistant",
     "storyMode": "Mode histoire",
     "groupChat": "Chat de groupe",
-    "自由記述": "Freeform"
+    "自由記述": "Freeform",
+    "playAs": "Jouer ce personnage",
+    "stopPlayAs": "Arrêter de jouer ce personnage",
+    "assistantOverrideHint": "Remplacement par chat pour les réponses normales de l'assistant. Vide pour utiliser la valeur par défaut du serveur.",
+    "assistantMaxTokens": "Tokens max de l'assistant",
+    "serverDefaultPlaceholder": "Valeur par défaut du serveur",
+    "actorModelsTitle": "Modèles par acteur (multi-LLM)",
+    "actorModelsHint": "Attribuez un modèle différent à chaque participant de l'histoire. Vide = utilise le modèle du MJ ci-dessus.",
+    "assistantTemperature": "Température de l'assistant",
+    "promptTemplateTitle": "Modèle de prompt",
+    "promptPurpose": "Objectif :",
+    "promptFromCharacter": "(de {name})",
+    "promptDefaultSource": "(par défaut)",
+    "promptEditHint": "Modifiez dans les paramètres du personnage pour personnaliser par personnage. Remplacements de config via configs/templates/llm.yaml.",
+    "perChatOverride": "Remplacement par chat",
+    "overridePlaceholder": "Laisser vide pour utiliser la valeur par défaut ci-dessus (personnage / monde / registre)",
+    "improve": "Améliorer",
+    "improving": "Amélioration…",
+    "saveOverride": "Enregistrer le remplacement",
+    "overrideHint": "Remplace le prompt système du personnage / monde / registre pour ce chat.",
+    "chatPromptTemplate": "Modèle de prompt du chat",
+    "useDefaultResolution": "Utiliser la résolution par défaut",
+    "saveTemplate": "Enregistrer le modèle",
+    "templateHint": "Remplace tout le prompt du LLM de ce chat par un modèle enregistré.",
+    "quickRepliesTitle": "Boutons de réponse rapide",
+    "quickRepliesHint": "Boutons affichés au-dessus de la saisie. Chacun exécute une commande slash. Le déclencheur startup s'exécute à chaque ouverture du chat.",
+    "qrLabelPlaceholder": "Libellé",
+    "qrAddButton": "Ajouter un bouton",
+    "qrSaveButtons": "Enregistrer les boutons",
+    "authorNoteNone": "(aucune)"
   },
   "mood": {
     "adjustHappiness": "Ajuster le bonheur",
@@ -2453,7 +2647,16 @@
     "clearInitImage": "Retirer l'image d'origine",
     "statusActive": "Actif",
     "statusArchived": "Archivés",
-    "humanPlayed": "Human-played"
+    "humanPlayed": "Human-played",
+    "exportMarkdown": "Markdown",
+    "variants": "Variantes",
+    "noVariants": "Aucune variante.",
+    "use": "Utiliser",
+    "archiveMessage": "Archiver le message",
+    "confirmDeleteChat": "Supprimer ce chat et tous ses messages ?",
+    "confirmPurgeArchive": "Supprimer définitivement les messages archivés au-delà de la période de rétention ?",
+    "greeting": "Message d'accueil",
+    "defaultGreeting": "Accueil par défaut"
   },
   "personas": {
     "title": "Personas",
@@ -2482,7 +2685,8 @@
     "maxTokensOverride": "Max Tokens Override",
     "maxTokensPlaceholder": "Leave blank to inherit",
     "temperatureOverride": "Temperature Override",
-    "tuningOverrides": "Tuning Overrides"
+    "tuningOverrides": "Tuning Overrides",
+    "confirmDelete": "Supprimer ce persona ?"
   },
   "messages": {
     "invalidVariantIndex": "Invalid variant index",
@@ -2956,7 +3160,15 @@
     "galleryBulkTagged": "Tagged {count} asset(s) with \"{tag}\"",
     "galleryBulkUntagged": "Removed \"{tag}\" from {count} asset(s)",
     "galleryBulkTagPartial": "Tag \"{tag}\": {succeeded} succeeded, {failed} failed",
-    "galleryBulkTagTooMany": "Select at most {limit} assets for a bulk tag change"
+    "galleryBulkTagTooMany": "Select at most {limit} assets for a bulk tag change",
+    "gameCanvas": {
+      "choiceRejected": "La sélection de choix a été rejetée",
+      "noChat": "Aucun chat actif pour la sélection du canvas",
+      "noLocation": "Aucun lieu du monde comme point de départ",
+      "mapLookupFailed": "Échec de la recherche de carte",
+      "travelRejected": "Le déplacement a été rejeté",
+      "noDestination": "Aucune destination sur cette case"
+    }
   },
   "status": {
     "characterResponding": "Le personnage répond...",
@@ -3035,7 +3247,8 @@
     "generatingProgress": "Génération{elapsed}{chars}",
     "generationElapsed": " ({seconds}s)",
     "generationChars": " · {count} caractères",
-    "emotionAvatarsRegenerateEmotions": "Regenerate emotions"
+    "emotionAvatarsRegenerateEmotions": "Regenerate emotions",
+    "storyPointsTitle": "Points d'histoire — vos Bennies / points FATE / Inspiration"
   },
   "commands": {
     "timeline": "Gère les branches de chronologie du monde (list/fork/switch)",
@@ -3562,7 +3775,12 @@
     "mergeFailedInitiate": "Échec du lancement de la fusion",
     "mergeFailedPreview": "Échec du chargement de l'aperçu",
     "mergeFailedConfirm": "Échec de la confirmation de la fusion",
-    "mergeFailedContinue": "Échec de la continuation depuis la fusion"
+    "mergeFailedContinue": "Échec de la continuation depuis la fusion",
+    "mergedName": "Fusionné {count}",
+    "invalidResponse": "Corps de réponse invalide",
+    "noMergeId": "Aucun identifiant de fusion renvoyé",
+    "branch": "Branche",
+    "variant": "Variante"
   },
   "wardrobe": {
     "baseOutfit": "Base outfit",
@@ -3623,7 +3841,8 @@
     "name": "Name",
     "new": "New Template",
     "payload": "Payload (JSON)",
-    "preset": "Preset"
+    "preset": "Preset",
+    "confirmDelete": "Supprimer ce modèle ?"
   },
   "planning": {
     "board": "Planning Board"
@@ -3729,7 +3948,54 @@
       "specializeNameRequired": "Enter a specialization name.",
       "expand": "Expand professions"
     },
-    "specializationNamePlaceholder": "Specialization name"
+    "specializationNamePlaceholder": "Specialization name",
+    "statAllocation": {
+      "title": "Répartition des statistiques",
+      "worldId": "ID du monde",
+      "enterWorldId": "Saisissez l'ID du monde ci-dessus pour charger ses limites d'achat de points.",
+      "pointBuy": "Achat de points du monde ({budget} pts, {min}–{max}) pour les mondes requires_stats.",
+      "notRequired": "Ce monde n'exige pas de statistiques — la répartition y est désactivée.",
+      "budgetRemaining": "Budget restant :",
+      "mod": "mod",
+      "gameplayTraits": "Traits de gameplay",
+      "saveAllocation": "Enregistrer la répartition"
+    },
+    "professionsPanel": {
+      "title": "Professions",
+      "noProfessions": "Aucune profession pour l'instant.",
+      "summary": "{count} disciplines · niveau max {level}",
+      "levelShort": "Nv {level}",
+      "successPct": "+{value}% de réussite",
+      "qualityPct": "+{value}% de qualité",
+      "speedPct": "+{value}% de vitesse",
+      "materialsPct": "+{value}% de matériaux",
+      "nextTitle": "· prochain titre au niveau {level}",
+      "levelUp": "Niveau supérieur !",
+      "nowTitle": "— maintenant {title}",
+      "requiresLevel": "(nécessite le niveau {level})",
+      "noSpecializations": "Aucune spécialisation pour l'instant.",
+      "specialize": "Spécialiser",
+      "pickDiscipline": "Choisir une discipline…",
+      "assign": "Attribuer",
+      "bonusQuality": "qualité",
+      "bonusSpeed": "vitesse",
+      "bonusSuccess": "réussite",
+      "bonusMaterials": "économie de matériaux",
+      "bonusXp": "xp",
+      "specBonus": "+{value}% {type}"
+    },
+    "skillsPanel": {
+      "title": "Compétences",
+      "noSkills": "Aucune compétence pour l'instant.",
+      "summary": "{count} compétences · niveau max {level} · {specialized} spécialisées",
+      "lock": "[VERROUILLÉE] ",
+      "levelUp": "Niveau supérieur !",
+      "newProficiency": " Nouvelle maîtrise : {value}",
+      "xp": "XP",
+      "prerequisites": "Prérequis :",
+      "locked": "verrouillée",
+      "specialization": "Spécialisation :"
+    }
   },
   "partySplit": {
     "title": "Party Split",
@@ -3758,7 +4024,10 @@
     "failedReunite": "Failed to reunite the party."
   },
   "banners": {
-    "offline": "Vous êtes hors ligne — les messages envoyés seront mis en file d'attente jusqu'au retour de la connexion."
+    "offline": "Vous êtes hors ligne — les messages envoyés seront mis en file d'attente jusqu'au retour de la connexion.",
+    "setupIncomplete": "Configuration initiale incomplète.",
+    "openProviderWizard": "Ouvrir l'assistant de fournisseurs",
+    "orRun": "ou exécutez"
   },
   "search": {
     "title": "Search",
@@ -4060,7 +4329,15 @@
     "saved": "Saved",
     "loading": "Loading configuration...",
     "groups": "Groupes de configuration",
-    "sections": "Sections de configuration"
+    "sections": "Sections de configuration",
+    "requiresRestart": "Nécessite un redémarrage du serveur",
+    "secretValue": "Valeur secrète",
+    "perChatOverride": "Peut être remplacé par chat",
+    "readOnly": "Lecture seule dans ce catalogue",
+    "badgeRestart": "redémarrage",
+    "badgeSecret": "secret",
+    "badgePerChat": "par chat",
+    "badgeReadOnly": "lecture seule"
   },
   "ivss": {
     "title": "IVSS Authoring",
@@ -4122,9 +4399,29 @@
     "tickInterval": "Tick interval (ms)",
     "perUserCap": "Per-user cap (per minute)",
     "perAgentCap": "Per-agent cap (per minute)",
-    "inheritPlaceholder": "Inherit"
+    "inheritPlaceholder": "Inherit",
+    "title": "Autonomie",
+    "help": "La vitesse à laquelle les personnages agissent d'eux-mêmes. Les champs vides héritent du dessous.",
+    "perCharacterOverride": "Remplacement par personnage",
+    "perCharacterHelp": "Ne s'applique qu'à ce personnage. Vide, tout est hérité du dessous.",
+    "character": "Personnage",
+    "noneSelected": "Aucun sélectionné",
+    "preset": "Préréglage",
+    "thisChat": "Ce chat",
+    "thisWorld": "Ce monde",
+    "saveCharacterOverride": "Enregistrer le remplacement du personnage",
+    "loading": "Chargement de l'autonomie…",
+    "simulation": "Simulation",
+    "paused": "En pause",
+    "running": "En cours",
+    "ticks": "{count} ticks",
+    "pause": "Pause",
+    "resume": "Reprendre",
+    "stepOnce": "Avancer d'un pas",
+    "budgetLeft": "Budget : {remaining} restants sur {cap}",
+    "unlimited": "illimité",
+    "inherited": "hérité : {value}"
   },
-
   "effects": {
     "conditions": {
       "combat": "Combat",
@@ -4137,5 +4434,31 @@
       "music": "Musique"
     },
     "location": "Lieu : {location}"
+  },
+
+  "generation": {
+    "imageOptions": "Options d'image",
+    "sizePreset": "Préréglage de taille",
+    "default": "Par défaut",
+    "width": "Largeur",
+    "height": "Hauteur",
+    "seed": "Seed",
+    "random": "Aléatoire",
+    "backendDefault": "Valeur par défaut du backend",
+    "negativePrompt": "Prompt négatif",
+    "imagesCount": "Images (1–4)",
+    "outputFormat": "Format de sortie",
+    "portrait": "portrait",
+    "landscape": "paysage",
+    "mediaOptions": "Options média",
+    "videoLength": "Durée de la vidéo (secondes)",
+    "videoWidth": "Largeur de la vidéo",
+    "videoHeight": "Hauteur de la vidéo",
+    "samplingSteps": "Étapes d'échantillonnage",
+    "cfgScale": "Échelle CFG",
+    "musicLength": "Durée de la musique (secondes)",
+    "workflowDefault": "Valeur par défaut du workflow",
+    "voiceNote": "La narration vocale suit le fournisseur TTS configuré ; elle n'a pas encore d'options par chat.",
+    "delayUntilLater": "Reporter à plus tard"
   }
 }

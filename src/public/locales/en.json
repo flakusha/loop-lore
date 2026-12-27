@@ -60,7 +60,9 @@
     "generate": "Generate",
     "removeFilter": "Remove filter",
     "user": "User",
-    "actions": "Actions"
+    "actions": "Actions",
+    "dismiss": "Dismiss",
+    "revert": "Revert"
   },
   "frontend": {
     "keynav": {
@@ -465,7 +467,21 @@
     "moveAllMessagesHere": "Move all messages here (bulk)",
     "sectionLabelPlaceholder": "Section label (e.g. The Dark Forest)",
     "sectionDescriptionPlaceholder": "Description (optional)",
-    "jumpToSection": "Jump to section"
+    "jumpToSection": "Jump to section",
+    "header": {
+      "panels": "Panels",
+      "tools": "Tools"
+    },
+    "musicPanel": {
+      "title": "Music",
+      "empty": "No music links yet. Paste a Spotify, YouTube Music, SoundCloud, Apple Music, or Bandcamp URL below.",
+      "addLink": "Add music link",
+      "remove": "Remove",
+      "removeTitle": "Remove music link",
+      "removeConfirm": "Remove this link?",
+      "add": "Add",
+      "adding": "Adding…"
+    }
   },
   "actor": {
     "pin": {
@@ -617,7 +633,20 @@
     "backupRecoverFailed": "Recovery failed: integrity check did not pass.",
     "backupConfirmRequired": "Recovery requires explicit confirmation.",
     "tabs": "Settings tabs",
-    "providerApiKeys": "Provider API keys"
+    "providerApiKeys": "Provider API keys",
+    "restartBanner": "Server restart pending.",
+    "restartBannerHint": "Some saved system-config values require a restart before they take effect:",
+    "confirmRestoreBackup": "Restore this backup? The current version will be overwritten.",
+    "confirmFactoryReset": "This will permanently delete ALL your data. Continue?",
+    "comfy": {
+      "checkpoint": "Checkpoint",
+      "clipVision": "CLIP vision",
+      "textEncoder": "Text encoder",
+      "diffusion": "Diffusion model",
+      "vae": "VAE",
+      "noVaeModel": "No VAE model",
+      "firstDiscovered": "First discovered model"
+    }
   },
   "admin": {
     "configurationTitle": "Configuration",
@@ -1274,6 +1303,35 @@
       "saveFailed": "Failed to save plugin configuration.",
       "saved": "Plugin configuration saved.",
       "redactedMarker": "A redacted placeholder in \"{key}\" cannot be saved. Re-enter the value or remove the key."
+    },
+    "dashboardTitle": "Admin Dashboard",
+    "tabs": {
+      "overview": "Overview",
+      "users": "Users",
+      "worlds": "Worlds",
+      "chats": "Chats",
+      "audit": "Audit",
+      "worldEvents": "World Events",
+      "review": "Review",
+      "models": "Models",
+      "templates": "Templates",
+      "workflows": "Workflows",
+      "builder": "Builder",
+      "plugins": "Plugins",
+      "system": "System",
+      "analytics": "Analytics",
+      "health": "Health",
+      "agentActions": "Agent actions"
+    },
+    "nsfwAudit": {
+      "userIdPlaceholder": "User ID (leave blank for yourself)",
+      "load": "Load",
+      "consentState": "Consent State",
+      "auditLog": "Moderation Audit Log",
+      "time": "Time",
+      "action": "Action",
+      "performedBy": "Performed By",
+      "reason": "Reason"
     }
   },
   "errors": {
@@ -1392,6 +1450,107 @@
       "avatar": "avatar",
       "unlinkFromCharacter": "Unlink from character",
       "unlink": "Unlink"
+    },
+    "confirmDelete": "Delete this character?",
+    "systems": {
+      "export": "Export",
+      "import": "Import",
+      "sections": "Sections",
+      "worldOptional": "World (optional)",
+      "downloadJson": "Download JSON",
+      "fromUrl": "From URL",
+      "url": "URL",
+      "importFromUrl": "Import from URL",
+      "fromJsonPayload": "From JSON payload",
+      "importPayload": "Import payload",
+      "resetImportForm": "Reset import form"
+    },
+    "traits": {
+      "title": "Traits",
+      "search": "Search",
+      "searchPlaceholder": "name / value",
+      "category": "Category",
+      "all": "All",
+      "editTrait": "Edit trait",
+      "newTrait": "New trait",
+      "name": "Name",
+      "namePlaceholder": "e.g. brave",
+      "value": "Value",
+      "valuePlaceholder": "e.g. true",
+      "update": "Update",
+      "create": "Create",
+      "actions": "Actions"
+    },
+    "wardrobe": {
+      "title": "Wardrobe",
+      "editOutfit": "Edit outfit",
+      "newOutfit": "New outfit",
+      "name": "Name",
+      "namePlaceholder": "e.g. Court Dress",
+      "descriptor": "Descriptor",
+      "descriptorPlaceholder": "prompt fragment, e.g. silk gown with silver embroidery",
+      "tags": "Tags (comma-separated)",
+      "tagsPlaceholder": "formal, summer",
+      "variantGrid": "Variant grid",
+      "variantHint": "Avatar variants grouped by outfit, then emotion tag.",
+      "noVariants": "No avatar variants yet."
+    },
+    "licensing": {
+      "title": "Licensing",
+      "help": "How others may use this character.",
+      "loading": "Loading licensing…",
+      "licenseType": "License Type",
+      "attribution": "Attribution",
+      "derivatives": "Derivatives:",
+      "commercial": "Commercial:",
+      "shareAlike": "Share-alike:",
+      "allowed": "Allowed",
+      "notAllowed": "Not allowed",
+      "required": "Required",
+      "notRequired": "Not required",
+      "customLicenseText": "Custom License Text",
+      "attributionPlaceholder": "e.g. Original by Aria",
+      "allowDerivatives": "Allow derivatives",
+      "allowCommercial": "Allow commercial use",
+      "requireShareAlike": "Require share-alike",
+      "history": "History",
+      "empty": "No licensing set for this character yet.",
+      "add": "Add licensing"
+    },
+    "entities": {
+      "help": "Create, edit, and remove {name} for this character.",
+      "untitled": "(untitled)",
+      "noEntries": "No entries.",
+      "create": "Create"
+    },
+    "extensions": {
+      "title": "Rich Extension Fields",
+      "help": "Edit the canonical character's rich extension fields as a JSON document. Bundle requirements are enforced on save.",
+      "bundle": "Plugin Bundle",
+      "bundleHint": "Switching bundles re-runs validation against the new bundle's required fields.",
+      "payload": "Extension Payload (JSON)",
+      "payloadHint": "On every edit, JSON is parsed back into the draft. Invalid JSON leaves the draft unchanged.",
+      "saveExtensions": "Save Extensions"
+    },
+    "emotionAvatars": {
+      "title": "Generate emotion avatars",
+      "baseAvatarId": "Base avatar id",
+      "emotions": "Emotions",
+      "promptPrefix": "Prompt prefix (optional)",
+      "negativePrompt": "Negative prompt (optional)",
+      "baseSeed": "Base seed (optional)",
+      "reuseSeed": "Reuse the seed recorded for this actor",
+      "startBatch": "Start batch generation",
+      "regenerateAll": "Regenerate all",
+      "regenerateSelected": "Regenerate selected",
+      "current": "Current emotion avatars",
+      "refreshVariants": "Refresh variants",
+      "noVariants": "No emotion avatars yet.",
+      "jobs": "Jobs",
+      "job": "Job",
+      "status": "Status",
+      "progress": "Progress",
+      "emotionsCol": "Emotions"
     }
   },
   "characterSources": {
@@ -1806,7 +1965,11 @@
     "chatSettings": "Chat Settings",
     "toggleGallery": "Toggle Gallery",
     "userPreferences": "User Preferences",
-    "searchAssetsLabel": "Search assets"
+    "searchAssetsLabel": "Search assets",
+    "loadMore": "Load more",
+    "switchToList": "Switch to list view",
+    "switchToGrid": "Switch to grid view",
+    "confirmDeleteAsset": "Delete this asset?"
   },
   "blog": {
     "title": "Blog",
@@ -1909,7 +2072,9 @@
     "typeGmAction": "GM action",
     "typeSystem": "System",
     "typeBlogPost": "Blog post",
-    "typeBlogComment": "Blog comment"
+    "typeBlogComment": "Blog comment",
+    "markAllRead": "Mark all read",
+    "empty": "No notifications"
   },
   "placeholders": {
     "chatName": "Chat name",
@@ -2029,7 +2194,36 @@
     "assistantRole": "Assistant Role",
     "storyMode": "Story Mode",
     "groupChat": "Group Chat",
-    "自由記述": "Freeform"
+    "自由記述": "Freeform",
+    "playAs": "Play as character",
+    "stopPlayAs": "Stop playing as character",
+    "assistantOverrideHint": "Per-chat override for regular assistant replies. Clear to use the server default.",
+    "assistantMaxTokens": "Assistant Max Tokens",
+    "serverDefaultPlaceholder": "Server default",
+    "actorModelsTitle": "Per-Actor Models (multi-LLM)",
+    "actorModelsHint": "Assign a different model to each story participant. Blank = use the GM model above.",
+    "assistantTemperature": "Assistant Temperature",
+    "promptTemplateTitle": "Prompt Template",
+    "promptPurpose": "Purpose:",
+    "promptFromCharacter": "(from {name})",
+    "promptDefaultSource": "(default)",
+    "promptEditHint": "Edit in character settings to customize per-character. Config overrides via configs/templates/llm.yaml.",
+    "perChatOverride": "Per-Chat Override",
+    "overridePlaceholder": "Leave empty to use the default above (character / world / registry)",
+    "improve": "Improve",
+    "improving": "Improving…",
+    "saveOverride": "Save Override",
+    "overrideHint": "Overrides the character / world-setup / registry system prompt for this chat.",
+    "chatPromptTemplate": "Chat Prompt Template",
+    "useDefaultResolution": "Use default resolution",
+    "saveTemplate": "Save Template",
+    "templateHint": "Replaces the whole LLM prompt for this chat with a saved template.",
+    "quickRepliesTitle": "Quick-Reply Buttons",
+    "quickRepliesHint": "Buttons rendered above the input. Each runs a slash command. The startup trigger runs once per chat open.",
+    "qrLabelPlaceholder": "Label",
+    "qrAddButton": "Add Button",
+    "qrSaveButtons": "Save Buttons",
+    "authorNoteNone": "(none)"
   },
   "quests": {
     "title": "Quests",
@@ -2085,7 +2279,54 @@
       "specializeNameRequired": "Enter a specialization name.",
       "expand": "Expand professions"
     },
-    "specializationNamePlaceholder": "Specialization name"
+    "specializationNamePlaceholder": "Specialization name",
+    "statAllocation": {
+      "title": "Stat Allocation",
+      "worldId": "World ID",
+      "enterWorldId": "Enter the world ID above to load its point-buy bounds.",
+      "pointBuy": "World-scoped point-buy ({budget} pts, {min}–{max}) for requires_stats worlds.",
+      "notRequired": "This world does not require stats — stat allocation is disabled for it.",
+      "budgetRemaining": "Budget remaining:",
+      "mod": "mod",
+      "gameplayTraits": "Gameplay Traits",
+      "saveAllocation": "Save allocation"
+    },
+    "professionsPanel": {
+      "title": "Professions",
+      "noProfessions": "No professions yet.",
+      "summary": "{count} disciplines · top {level}",
+      "levelShort": "Lv {level}",
+      "successPct": "+{value}% success",
+      "qualityPct": "+{value}% quality",
+      "speedPct": "+{value}% speed",
+      "materialsPct": "+{value}% materials",
+      "nextTitle": "· next title at {level}",
+      "levelUp": "Level up!",
+      "nowTitle": "— now {title}",
+      "requiresLevel": "(requires level {level})",
+      "noSpecializations": "No specializations yet.",
+      "specialize": "Specialize",
+      "pickDiscipline": "Pick a discipline…",
+      "assign": "Assign",
+      "bonusQuality": "quality",
+      "bonusSpeed": "speed",
+      "bonusSuccess": "success",
+      "bonusMaterials": "material saving",
+      "bonusXp": "xp",
+      "specBonus": "+{value}% {type}"
+    },
+    "skillsPanel": {
+      "title": "Skills",
+      "noSkills": "No skills yet.",
+      "summary": "{count} skills · top level {level} · {specialized} specialized",
+      "lock": "[LOCK] ",
+      "levelUp": "Level up!",
+      "newProficiency": " New proficiency: {value}",
+      "xp": "XP",
+      "prerequisites": "Prerequisites:",
+      "locked": "locked",
+      "specialization": "Specialization:"
+    }
   },
   "chats": {
     "filterPlaceholder": "Filter…",
@@ -2448,7 +2689,16 @@
     "clearInitImage": "Clear init image",
     "statusActive": "Active",
     "statusArchived": "Archived",
-    "humanPlayed": "Human-played"
+    "humanPlayed": "Human-played",
+    "exportMarkdown": "Markdown",
+    "variants": "Variants",
+    "noVariants": "No variants.",
+    "use": "Use",
+    "archiveMessage": "Archive Message",
+    "confirmDeleteChat": "Delete this chat and all its messages?",
+    "confirmPurgeArchive": "Permanently delete archived messages older than the retention window?",
+    "greeting": "Greeting",
+    "defaultGreeting": "Default greeting"
   },
   "participants": {
     "title": "Participants",
@@ -2504,7 +2754,8 @@
     "maxTokensOverride": "Max Tokens Override",
     "maxTokensPlaceholder": "Leave blank to inherit",
     "temperatureOverride": "Temperature Override",
-    "tuningOverrides": "Tuning Overrides"
+    "tuningOverrides": "Tuning Overrides",
+    "confirmDelete": "Delete this persona?"
   },
   "messages": {
     "invalidVariantIndex": "Invalid variant index",
@@ -3137,7 +3388,15 @@
     "chooseDestinationFirst": "Choose a destination first",
     "timelineCreated": "Timeline created",
     "failedCreateTimeline": "Failed to create timeline",
-    "failedCreateChat": "Failed to create chat"
+    "failedCreateChat": "Failed to create chat",
+    "gameCanvas": {
+      "choiceRejected": "Choice selection was rejected",
+      "noChat": "No active chat for canvas selection",
+      "noLocation": "No world location to travel from",
+      "mapLookupFailed": "Map lookup failed",
+      "travelRejected": "Travel was rejected",
+      "noDestination": "No destination at this tile"
+    }
   },
   "wizard": {
     "previewTitle": "Create {type} — Preview",
@@ -3230,7 +3489,8 @@
     "allocationStatsNotRequired": "This world does not require stats, so stat allocation is not available",
     "availabilityLoadFailed": "Failed to load availability",
     "availabilitySaveFailed": "Failed to save availability",
-    "availabilityDeleteFailed": "Failed to delete availability"
+    "availabilityDeleteFailed": "Failed to delete availability",
+    "storyPointsTitle": "Story points — your Bennies / FATE points / Inspiration"
   },
   "analyze": {
     "ready": "Prompt analyzed",
@@ -3528,7 +3788,12 @@
     "mergeFailedInitiate": "Failed to initiate merge",
     "mergeFailedPreview": "Failed to load preview",
     "mergeFailedConfirm": "Failed to confirm merge",
-    "mergeFailedContinue": "Failed to continue from merge"
+    "mergeFailedContinue": "Failed to continue from merge",
+    "mergedName": "Merged {count}",
+    "invalidResponse": "Invalid response body",
+    "noMergeId": "No merge id returned",
+    "branch": "Branch",
+    "variant": "Variant"
   },
   "wardrobe": {
     "baseOutfit": "Base outfit",
@@ -3912,7 +4177,8 @@
     "name": "Name",
     "new": "New Template",
     "payload": "Payload (JSON)",
-    "preset": "Preset"
+    "preset": "Preset",
+    "confirmDelete": "Delete this template?"
   },
   "partySplit": {
     "title": "Party Split",
@@ -3941,7 +4207,10 @@
     "failedReunite": "Failed to reunite the party."
   },
   "banners": {
-    "offline": "You're offline — messages you send will queue until the connection returns."
+    "offline": "You're offline — messages you send will queue until the connection returns.",
+    "setupIncomplete": "First-run setup incomplete.",
+    "openProviderWizard": "Open provider wizard",
+    "orRun": "or run"
   },
   "npc": {
     "relationshipsTab": "Relationships",
@@ -4060,7 +4329,15 @@
     "saved": "Saved",
     "loading": "Loading configuration...",
     "groups": "Config groups",
-    "sections": "Config sections"
+    "sections": "Config sections",
+    "requiresRestart": "Requires server restart",
+    "secretValue": "Secret value",
+    "perChatOverride": "Can be overridden per chat",
+    "readOnly": "Read-only in this catalog",
+    "badgeRestart": "restart",
+    "badgeSecret": "secret",
+    "badgePerChat": "per-chat",
+    "badgeReadOnly": "read-only"
   },
   "ivss": {
     "title": "IVSS Authoring",
@@ -4122,9 +4399,29 @@
     "tickInterval": "Tick interval (ms)",
     "perUserCap": "Per-user cap (per minute)",
     "perAgentCap": "Per-agent cap (per minute)",
-    "inheritPlaceholder": "Inherit"
+    "inheritPlaceholder": "Inherit",
+    "title": "Autonomy",
+    "help": "How fast characters act on their own. Empty fields inherit from below.",
+    "perCharacterOverride": "Per-character override",
+    "perCharacterHelp": "Applies to this character only. Empty inherits everything below.",
+    "character": "Character",
+    "noneSelected": "None selected",
+    "preset": "Preset",
+    "thisChat": "This chat",
+    "thisWorld": "This world",
+    "saveCharacterOverride": "Save character override",
+    "loading": "Loading autonomy…",
+    "simulation": "Simulation",
+    "paused": "Paused",
+    "running": "Running",
+    "ticks": "{count} ticks",
+    "pause": "Pause",
+    "resume": "Resume",
+    "stepOnce": "Step once",
+    "budgetLeft": "Budget: {remaining} of {cap} left",
+    "unlimited": "unlimited",
+    "inherited": "inherited: {value}"
   },
-
   "effects": {
     "conditions": {
       "combat": "Combat",
@@ -4137,5 +4434,31 @@
       "music": "Music"
     },
     "location": "Location: {location}"
+  },
+
+  "generation": {
+    "imageOptions": "Image options",
+    "sizePreset": "Size preset",
+    "default": "Default",
+    "width": "Width",
+    "height": "Height",
+    "seed": "Seed",
+    "random": "Random",
+    "backendDefault": "Backend default",
+    "negativePrompt": "Negative prompt",
+    "imagesCount": "Images (1–4)",
+    "outputFormat": "Output format",
+    "portrait": "portrait",
+    "landscape": "landscape",
+    "mediaOptions": "Media options",
+    "videoLength": "Video length (seconds)",
+    "videoWidth": "Video width",
+    "videoHeight": "Video height",
+    "samplingSteps": "Sampling steps",
+    "cfgScale": "CFG scale",
+    "musicLength": "Music length (seconds)",
+    "workflowDefault": "Workflow default",
+    "voiceNote": "Voice narration follows the configured TTS provider; it has no per-chat options yet.",
+    "delayUntilLater": "Delay until later"
   }
 }

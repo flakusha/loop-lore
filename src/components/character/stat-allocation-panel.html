@@ -10,8 +10,8 @@
   class="stat-allocation-panel"
 >
   <!-- Load trigger on this heading: x-init here runs post-proxy (mount-tag x-init is stripped when inlined). -->
-  <h3 x-init="load()">Stat Allocation</h3>
-  <label>World ID <input
+  <h3 x-init="load()" x-text="t('rpg.statAllocation.title')"></h3>
+  <label><span x-text="t('rpg.statAllocation.worldId')"></span> <input
       type="text"
       x-model="saWorldId"
       @change="setBinding(actorId, saWorldId); load()"
@@ -19,22 +19,22 @@
     /></label>
 
   <template x-if="!configLoaded">
-    <p class="form-hint">Enter the world ID above to load its point-buy bounds.</p>
+    <p class="form-hint" x-text="t('rpg.statAllocation.enterWorldId')"></p>
   </template>
 
   <template x-if="configLoaded">
     <div>
-      <p class="form-hint">
-        World-scoped point-buy (<span x-text="budget"></span> pts,
-        <span x-text="statMin"></span>–<span x-text="statMax"></span>) for
-        <code>requires_stats</code> worlds.
+      <p class="form-hint" x-text="t('rpg.statAllocation.pointBuy', { budget: budget, min: statMin, max: statMax })">
       </p>
 
       <template x-if="!canAllocate()">
-        <p class="form-hint">This world does not require stats — stat allocation is disabled for it.</p>
+        <p class="form-hint" x-text="t('rpg.statAllocation.notRequired')"></p>
       </template>
 
-      <p>Budget remaining: <strong x-text="budgetRemaining()"></strong> / <span x-text="budget"></span></p>
+      <p>
+        <span x-text="t('rpg.statAllocation.budgetRemaining')"></span> <strong x-text="budgetRemaining()"></strong> /
+        <span x-text="budget"></span>
+      </p>
 
       <template x-for="ability in ['str', 'dex', 'con', 'int', 'wis', 'cha']" :key="ability">
         <div class="stat-row">
@@ -43,12 +43,14 @@
             <button type="button" @click="nudge(ability, -1)">−</button>
             <input type="number" :min="statMin" :max="statMax" x-model.number="stats[ability]" />
             <button type="button" @click="nudge(ability, 1)">+</button>
-            <span>mod <span x-text="modifier(ability) >= 0 ? '+' + modifier(ability) : modifier(ability)"></span></span>
+            <span
+              x-text="t('rpg.statAllocation.mod') + ' ' + (modifier(ability) >= 0 ? '+' + modifier(ability) : modifier(ability))"
+            ></span>
           </label>
         </div>
       </template>
 
-      <h4>Gameplay Traits</h4>
+      <h4 x-text="t('rpg.statAllocation.gameplayTraits')"></h4>
       <template x-for="trait in catalog" :key="trait.id">
         <label>
           <input type="checkbox" :checked="selectedTraits.includes(trait.id)" @change="toggleTrait(trait.id)" />
@@ -57,11 +59,17 @@
         </label>
       </template>
 
-      <button type="button" :disabled="saving || !canAllocate()" @click="save()">Save allocation</button>
+      <button
+        type="button"
+        :disabled="saving || !canAllocate()"
+        @click="save()"
+        x-text="t('rpg.statAllocation.saveAllocation')"
+      >
+      </button>
     </div>
   </template>
 
-  <p x-show="loading">Loading…</p>
+  <p x-show="loading" x-text="t('common.loading')"></p>
   <p x-show="error" x-text="error" class="stat-allocation-error"></p>
   <p x-show="message" x-text="message" class="stat-allocation-message"></p>
 </div>

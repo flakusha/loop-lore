@@ -15,7 +15,7 @@
     :aria-expanded="String(_imageGenOptionsOpen)"
     data-testid="image-gen-options-toggle"
   >
-    🎛 Image options
+    🎛 <span x-text="t('generation.imageOptions')"></span>
   </button>
 
   <div
@@ -25,36 +25,36 @@
     @change="persistImageGenOptions()"
     data-testid="image-gen-options-sheet"
   >
-    <label class="form-label" for="image-gen-size">Size preset</label>
+    <label class="form-label" for="image-gen-size" x-text="t('generation.sizePreset')"></label>
     <select id="image-gen-size" class="form-input" x-model="_imageGenOptions.size" data-testid="image-gen-size">
-      <option value="">Default</option>
+      <option value="" x-text="t('generation.default')"></option>
       <option value="512x512">512 × 512</option>
       <option value="768x768">768 × 768</option>
       <option value="1024x1024">1024 × 1024</option>
-      <option value="832x1216">832 × 1216 (portrait)</option>
-      <option value="1216x832">1216 × 832 (landscape)</option>
+      <option value="832x1216" x-text="`832 × 1216 (${t('generation.portrait')})`"></option>
+      <option value="1216x832" x-text="`1216 × 832 (${t('generation.landscape')})`"></option>
     </select>
 
-    <label class="form-label" for="image-gen-width">Width</label>
+    <label class="form-label" for="image-gen-width" x-text="t('generation.width')"></label>
     <input
       id="image-gen-width"
       class="form-input"
       type="number"
       min="32"
       step="32"
-      placeholder="Default"
+      :placeholder="t('generation.default')"
       x-model.number="_imageGenOptions.width"
       data-testid="image-gen-width"
     />
 
-    <label class="form-label" for="image-gen-height">Height</label>
+    <label class="form-label" for="image-gen-height" x-text="t('generation.height')"></label>
     <input
       id="image-gen-height"
       class="form-input"
       type="number"
       min="32"
       step="32"
-      placeholder="Default"
+      :placeholder="t('generation.default')"
       x-model.number="_imageGenOptions.height"
       data-testid="image-gen-height"
     />
@@ -66,7 +66,7 @@
       type="number"
       min="1"
       step="1"
-      placeholder="Default"
+      :placeholder="t('generation.default')"
       x-model.number="_imageGenOptions.steps"
       data-testid="image-gen-steps"
     />
@@ -78,18 +78,18 @@
       type="number"
       min="0"
       step="0.5"
-      placeholder="Default"
+      :placeholder="t('generation.default')"
       x-model.number="_imageGenOptions.cfgScale"
       data-testid="image-gen-cfg"
     />
 
-    <label class="form-label" for="image-gen-seed">Seed</label>
+    <label class="form-label" for="image-gen-seed" x-text="t('generation.seed')"></label>
     <input
       id="image-gen-seed"
       class="form-input"
       type="number"
       step="1"
-      placeholder="Random"
+      :placeholder="t('generation.random')"
       x-model.number="_imageGenOptions.seed"
       data-testid="image-gen-seed"
     />
@@ -99,7 +99,7 @@
       id="image-gen-sampler"
       class="form-input"
       type="text"
-      placeholder="Backend default"
+      :placeholder="t('generation.backendDefault')"
       x-model="_imageGenOptions.sampler_name"
       data-testid="image-gen-sampler"
     />
@@ -109,12 +109,12 @@
       id="image-gen-scheduler"
       class="form-input"
       type="text"
-      placeholder="Backend default"
+      :placeholder="t('generation.backendDefault')"
       x-model="_imageGenOptions.scheduler"
       data-testid="image-gen-scheduler"
     />
 
-    <label class="form-label" for="image-gen-negative">Negative prompt</label>
+    <label class="form-label" for="image-gen-negative" x-text="t('generation.negativePrompt')"></label>
     <textarea
       id="image-gen-negative"
       class="form-input image-gen-options-wide"
@@ -123,7 +123,7 @@
       data-testid="image-gen-negative"
     ></textarea>
 
-    <label class="form-label" for="image-gen-n">Images (1–4)</label>
+    <label class="form-label" for="image-gen-n" x-text="t('generation.imagesCount')"></label>
     <input
       id="image-gen-n"
       class="form-input"
@@ -135,14 +135,14 @@
       data-testid="image-gen-n"
     />
 
-    <label class="form-label" for="image-gen-format">Output format</label>
+    <label class="form-label" for="image-gen-format" x-text="t('generation.outputFormat')"></label>
     <select
       id="image-gen-format"
       class="form-input"
       x-model="_imageGenOptions.output_format"
       data-testid="image-gen-format"
     >
-      <option value="">Default</option>
+      <option value="" x-text="t('generation.default')"></option>
       <option value="png">png</option>
       <option value="jpeg">jpeg</option>
       <option value="webp">webp</option>

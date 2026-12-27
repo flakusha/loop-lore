@@ -60,7 +60,9 @@
     "closeTerminal": "Close terminal",
     "providerListAdminOnly": "The provider list is only available to administrators.",
     "providerListUnavailable": "The provider list could not be loaded.",
-    "refresh": "Refresh"
+    "refresh": "Refresh",
+    "dismiss": "إغلاق",
+    "revert": "التراجع"
   },
   "auth": {
     "login": "Log In",
@@ -382,7 +384,21 @@
     "moveAllMessagesHere": "Move all messages here (bulk)",
     "sectionLabelPlaceholder": "Section label (e.g. The Dark Forest)",
     "sectionDescriptionPlaceholder": "Description (optional)",
-    "jumpToSection": "Jump to section"
+    "jumpToSection": "Jump to section",
+    "header": {
+      "panels": "اللوحات",
+      "tools": "الأدوات"
+    },
+    "musicPanel": {
+      "title": "الموسيقى",
+      "empty": "لا توجد روابط موسيقى بعد. الصق رابط Spotify أو YouTube Music أو SoundCloud أو Apple Music أو Bandcamp أدناه.",
+      "addLink": "إضافة رابط موسيقى",
+      "remove": "إزالة",
+      "removeTitle": "إزالة رابط الموسيقى",
+      "removeConfirm": "إزالة هذا الرابط؟",
+      "add": "إضافة",
+      "adding": "جارٍ الإضافة…"
+    }
   },
   "actor": {
     "pin": {
@@ -534,7 +550,20 @@
     "nsfwMaxRatingHint": "This is your own ceiling. Each character content rating still caps what can be shown, so raising it here never unlocks content that character does not allow.",
     "tablesAsCards": "Tables as cards",
     "tabs": "علامات تبويب الإعدادات",
-    "providerApiKeys": "Provider API keys"
+    "providerApiKeys": "Provider API keys",
+    "restartBanner": "إعادة تشغيل الخادم معلّقة.",
+    "restartBannerHint": "بعض قيم إعدادات النظام المحفوظة تتطلب إعادة تشغيل لتصبح سارية:",
+    "confirmRestoreBackup": "استعادة هذه النسخة الاحتياطية؟ سيتم استبدال الإصدار الحالي.",
+    "confirmFactoryReset": "سيتم حذف جميع بياناتك نهائيًا. المتابعة؟",
+    "comfy": {
+      "checkpoint": "نقطة الفحص",
+      "clipVision": "رؤية CLIP",
+      "textEncoder": "مُشفِّر النص",
+      "diffusion": "نموذج الانتشار",
+      "vae": "VAE",
+      "noVaeModel": "بدون نموذج VAE",
+      "firstDiscovered": "أول نموذج مكتشف"
+    }
   },
   "admin": {
     "configurationTitle": "التكوين",
@@ -1191,6 +1220,35 @@
       "saveFailed": "Failed to change the generation pause state.",
       "forbidden": "You do not have permission to control generation.",
       "unauthorized": "Your session is not authorized to control generation."
+    },
+    "dashboardTitle": "لوحة الإدارة",
+    "tabs": {
+      "overview": "نظرة عامة",
+      "users": "المستخدمون",
+      "worlds": "العوالم",
+      "chats": "المحادثات",
+      "audit": "التدقيق",
+      "worldEvents": "أحداث العالم",
+      "review": "المراجعة",
+      "models": "النماذج",
+      "templates": "القوالب",
+      "workflows": "سير العمل",
+      "builder": "المنشئ",
+      "plugins": "الإضافات",
+      "system": "النظام",
+      "analytics": "التحليلات",
+      "health": "الحالة",
+      "agentActions": "إجراءات الوكيل"
+    },
+    "nsfwAudit": {
+      "userIdPlaceholder": "معرف المستخدم (اتركه فارغًا لنفسك)",
+      "load": "تحميل",
+      "consentState": "حالة الموافقة",
+      "auditLog": "سجل تدقيق الإشراف",
+      "time": "الوقت",
+      "action": "الإجراء",
+      "performedBy": "نفّذه",
+      "reason": "السبب"
     }
   },
   "errors": {
@@ -1296,6 +1354,107 @@
       "avatar": "صورة رمزية",
       "unlinkFromCharacter": "إلغاء الربط من الشخصية",
       "unlink": "إلغاء الربط"
+    },
+    "confirmDelete": "حذف هذه الشخصية؟",
+    "systems": {
+      "export": "تصدير",
+      "import": "استيراد",
+      "sections": "الأقسام",
+      "worldOptional": "العالم (اختياري)",
+      "downloadJson": "تنزيل JSON",
+      "fromUrl": "من رابط",
+      "url": "الرابط",
+      "importFromUrl": "استيراد من رابط",
+      "fromJsonPayload": "من حمولة JSON",
+      "importPayload": "استيراد الحمولة",
+      "resetImportForm": "إعادة تعيين نموذج الاستيراد"
+    },
+    "traits": {
+      "title": "السمات",
+      "search": "بحث",
+      "searchPlaceholder": "الاسم / القيمة",
+      "category": "الفئة",
+      "all": "الكل",
+      "editTrait": "تعديل السمة",
+      "newTrait": "سمة جديدة",
+      "name": "الاسم",
+      "namePlaceholder": "مثال: شجاع",
+      "value": "القيمة",
+      "valuePlaceholder": "مثال: true",
+      "update": "تحديث",
+      "create": "إنشاء",
+      "actions": "الإجراءات"
+    },
+    "wardrobe": {
+      "title": "خزانة الملابس",
+      "editOutfit": "تعديل الزي",
+      "newOutfit": "زي جديد",
+      "name": "الاسم",
+      "namePlaceholder": "مثال: فستان البلاط",
+      "descriptor": "الوصف",
+      "descriptorPlaceholder": "جزء من الموجه، مثال: فستان حرير بتطريز فضي",
+      "tags": "الوسوم (مفصولة بفواصل)",
+      "tagsPlaceholder": "رسمي، صيفي",
+      "variantGrid": "شبكة البدائل",
+      "variantHint": "بدائل الصورة الرمزية مجمعة حسب الزي ثم وسم المشاعر.",
+      "noVariants": "لا توجد بدائل للصورة الرمزية بعد."
+    },
+    "licensing": {
+      "title": "الترخيص",
+      "help": "كيف يمكن للآخرين استخدام هذه الشخصية.",
+      "loading": "جارٍ تحميل الترخيص…",
+      "licenseType": "نوع الترخيص",
+      "attribution": "نسب العمل",
+      "derivatives": "المشتقات:",
+      "commercial": "تجاري:",
+      "shareAlike": "المشاركة بالمثل:",
+      "allowed": "مسموح",
+      "notAllowed": "غير مسموح",
+      "required": "مطلوب",
+      "notRequired": "غير مطلوب",
+      "customLicenseText": "نص ترخيص مخصص",
+      "attributionPlaceholder": "مثال: الأصل بواسطة Aria",
+      "allowDerivatives": "السماح بالمشتقات",
+      "allowCommercial": "السماح بالاستخدام التجاري",
+      "requireShareAlike": "اشترط المشاركة بالمثل",
+      "history": "السجل",
+      "empty": "لم يُضبط ترخيص لهذه الشخصية بعد.",
+      "add": "إضافة ترخيص"
+    },
+    "entities": {
+      "help": "أنشئ وعدّل واحذف {name} لهذه الشخصية.",
+      "untitled": "(بدون عنوان)",
+      "noEntries": "لا توجد إدخالات.",
+      "create": "إنشاء"
+    },
+    "extensions": {
+      "title": "حقول الامتدادات الغنية",
+      "help": "حرّر حقول الامتداد الغنية للشخصية الأساسية كمستند JSON. تُفرض متطلبات الحزمة عند الحفظ.",
+      "bundle": "حزمة الإضافة",
+      "bundleHint": "تغيير الحزمة يعيد التحقق من حقول الحزمة الجديدة الإلزامية.",
+      "payload": "حمولة الامتداد (JSON)",
+      "payloadHint": "عند كل تعديل يُعاد تحليل JSON إلى المسودة. JSON غير صالح يترك المسودة دون تغيير.",
+      "saveExtensions": "حفظ الامتدادات"
+    },
+    "emotionAvatars": {
+      "title": "توليد صور رمزية للمشاعر",
+      "baseAvatarId": "معرف الصورة الرمزية الأساسية",
+      "emotions": "المشاعر",
+      "promptPrefix": "بادئة الموجه (اختياري)",
+      "negativePrompt": "الموجه السلبي (اختياري)",
+      "baseSeed": "بذرة أساسية (اختياري)",
+      "reuseSeed": "أعد استخدام البذرة المسجلة لهذا الممثل",
+      "startBatch": "بدء التوليد الدفعي",
+      "regenerateAll": "إعادة توليد الكل",
+      "regenerateSelected": "إعادة توليد المحدد",
+      "current": "الصور الرمزية الحالية للمشاعر",
+      "refreshVariants": "تحديث البدائل",
+      "noVariants": "لا توجد صور رمزية للمشاعر بعد.",
+      "jobs": "المهام",
+      "job": "المهمة",
+      "status": "الحالة",
+      "progress": "التقدم",
+      "emotionsCol": "المشاعر"
     }
   },
   "characterSources": {
@@ -1710,7 +1869,11 @@
     "findSimilarEmpty": "No similar assets found",
     "findSimilarFailed": "Could not load similar assets",
     "findSimilarDistance": "Distance {distance}",
-    "searchAssetsLabel": "Search assets"
+    "searchAssetsLabel": "Search assets",
+    "loadMore": "تحميل المزيد",
+    "switchToList": "التبديل إلى عرض القائمة",
+    "switchToGrid": "التبديل إلى عرض الشبكة",
+    "confirmDeleteAsset": "حذف هذا الأصل؟"
   },
   "blog": {
     "title": "مدونة",
@@ -1813,7 +1976,9 @@
     "typeGmAction": "إجراء مدير اللعبة",
     "typeSystem": "النظام",
     "typeBlogPost": "منشور مدونة",
-    "typeBlogComment": "تعليق مدونة"
+    "typeBlogComment": "تعليق مدونة",
+    "markAllRead": "تحديد الكل كمقروء",
+    "empty": "لا إشعارات"
   },
   "placeholders": {
     "chatName": "اسم المحادثة",
@@ -1933,7 +2098,36 @@
     "assistantRole": "دور المساعد",
     "storyMode": "وضع القصة",
     "groupChat": "محادثة جماعية",
-    "自由記述": "Freeform"
+    "自由記述": "Freeform",
+    "playAs": "العب كشخصية",
+    "stopPlayAs": "توقف عن التمثيل كشخصية",
+    "assistantOverrideHint": "تجاوز لكل محادثة للردود العادية للمساعد. اتركه فارغًا لاستخدام الافتراضي للخادم.",
+    "assistantMaxTokens": "الحد الأقصى لرموز المساعد",
+    "serverDefaultPlaceholder": "الافتراضي للخادم",
+    "actorModelsTitle": "النماذج لكل ممثل (متعدد LLM)",
+    "actorModelsHint": "عيّن نموذجًا مختلفًا لكل مشارك في القصة. فارغ = استخدم نموذج المدير أعلاه.",
+    "assistantTemperature": "درجة حرارة المساعد",
+    "promptTemplateTitle": "قالب الموجه",
+    "promptPurpose": "الغرض:",
+    "promptFromCharacter": "(من {name})",
+    "promptDefaultSource": "(افتراضي)",
+    "promptEditHint": "عدّل في إعدادات الشخصية للتخصيص لكل شخصية. تجاوزات الإعداد عبر configs/templates/llm.yaml.",
+    "perChatOverride": "تجاوز لكل محادثة",
+    "overridePlaceholder": "اتركه فارغًا لاستخدام الافتراضي أعلاه (شخصية / عالم / السجل)",
+    "improve": "تحسين",
+    "improving": "جارٍ التحسين…",
+    "saveOverride": "حفظ التجاوز",
+    "overrideHint": "تجاوز موجه النظام للشخصية / إعداد العالم / السجل لهذه المحادثة.",
+    "chatPromptTemplate": "قالب موجه المحادثة",
+    "useDefaultResolution": "استخدم الحل الافتراضي",
+    "saveTemplate": "حفظ القالب",
+    "templateHint": "يستبدل موجه LLM الكامل لهذه المحادثة بقالب محفوظ.",
+    "quickRepliesTitle": "أزرار الرد السريع",
+    "quickRepliesHint": "أزرار تظهر فوق حقل الإدخال. كل زر ينفذ أمرًا يبدأ بشرطة مائلة. مشغّل startup يعمل مرة واحدة عند كل فتح للمحادثة.",
+    "qrLabelPlaceholder": "التسمية",
+    "qrAddButton": "إضافة زر",
+    "qrSaveButtons": "حفظ الأزرار",
+    "authorNoteNone": "(لا شيء)"
   },
   "mood": {
     "adjustHappiness": "ضبط مستوى السعادة",
@@ -2453,7 +2647,16 @@
     "clearInitImage": "مسح الصورة الأولية",
     "statusActive": "نشطة",
     "statusArchived": "مؤرشفة",
-    "humanPlayed": "Human-played"
+    "humanPlayed": "Human-played",
+    "exportMarkdown": "ماركداون",
+    "variants": "البدائل",
+    "noVariants": "لا توجد بدائل.",
+    "use": "استخدام",
+    "archiveMessage": "أرشفة الرسالة",
+    "confirmDeleteChat": "حذف هذه المحادثة وجميع رسائلها؟",
+    "confirmPurgeArchive": "حذف الرسائل المؤرشفة الأقدم من مدة الاحتفاظ نهائيًا؟",
+    "greeting": "الترحيب",
+    "defaultGreeting": "الترحيب الافتراضي"
   },
   "personas": {
     "title": "Personas",
@@ -2482,7 +2685,8 @@
     "maxTokensOverride": "Max Tokens Override",
     "maxTokensPlaceholder": "Leave blank to inherit",
     "temperatureOverride": "Temperature Override",
-    "tuningOverrides": "Tuning Overrides"
+    "tuningOverrides": "Tuning Overrides",
+    "confirmDelete": "حذف هذه الشخصية؟"
   },
   "messages": {
     "invalidVariantIndex": "Invalid variant index",
@@ -2956,7 +3160,15 @@
     "galleryBulkTagged": "Tagged {count} asset(s) with \"{tag}\"",
     "galleryBulkUntagged": "Removed \"{tag}\" from {count} asset(s)",
     "galleryBulkTagPartial": "Tag \"{tag}\": {succeeded} succeeded, {failed} failed",
-    "galleryBulkTagTooMany": "Select at most {limit} assets for a bulk tag change"
+    "galleryBulkTagTooMany": "Select at most {limit} assets for a bulk tag change",
+    "gameCanvas": {
+      "choiceRejected": "تم رفض اختيار الخيار",
+      "noChat": "لا توجد محادثة نشطة لاختيار اللوحة",
+      "noLocation": "لا يوجد موقع في العالم للانطلاق منه",
+      "mapLookupFailed": "فشل البحث في الخريطة",
+      "travelRejected": "تم رفض السفر",
+      "noDestination": "لا توجد وجهة في هذه الخانة"
+    }
   },
   "status": {
     "characterResponding": "الشخصية ترد...",
@@ -3035,7 +3247,8 @@
     "generatingProgress": "جارٍ التوليد{elapsed}{chars}",
     "generationElapsed": " ({seconds} ثانية)",
     "generationChars": " · {count} حرف",
-    "emotionAvatarsRegenerateEmotions": "Regenerate emotions"
+    "emotionAvatarsRegenerateEmotions": "Regenerate emotions",
+    "storyPointsTitle": "نقاط القصة — Bennies / نقاط FATE / الإلهام"
   },
   "commands": {
     "timeline": "إدارة فروع الخط الزمني للعالم (list/fork/switch)",
@@ -3562,7 +3775,12 @@
     "mergeFailedInitiate": "فشل بدء الدمج",
     "mergeFailedPreview": "فشل تحميل المعاينة",
     "mergeFailedConfirm": "فشل تأكيد الدمج",
-    "mergeFailedContinue": "فشل المتابعة من الدمج"
+    "mergeFailedContinue": "فشل المتابعة من الدمج",
+    "mergedName": "دمج {count}",
+    "invalidResponse": "هيكل استجابة غير صالح",
+    "noMergeId": "لم يُرجع معرّف دمج",
+    "branch": "فرع",
+    "variant": "بديل"
   },
   "wardrobe": {
     "baseOutfit": "Base outfit",
@@ -3623,7 +3841,8 @@
     "name": "Name",
     "new": "New Template",
     "payload": "Payload (JSON)",
-    "preset": "Preset"
+    "preset": "Preset",
+    "confirmDelete": "حذف هذا القالب؟"
   },
   "planning": {
     "board": "Planning Board"
@@ -3729,7 +3948,54 @@
       "specializeNameRequired": "Enter a specialization name.",
       "expand": "Expand professions"
     },
-    "specializationNamePlaceholder": "Specialization name"
+    "specializationNamePlaceholder": "Specialization name",
+    "statAllocation": {
+      "title": "توزيع الإحصائيات",
+      "worldId": "معرف العالم",
+      "enterWorldId": "أدخل معرف العالم أعلاه لتحميل حدود شراء النقاط.",
+      "pointBuy": "شراء نقاط على مستوى العالم ({budget} نقطة، {min}–{max}) للعوالم requires_stats.",
+      "notRequired": "هذا العالم لا يتطلب إحصائيات — توزيع الإحصائيات معطل.",
+      "budgetRemaining": "الميزانية المتبقية:",
+      "mod": "تعديل",
+      "gameplayTraits": "سمات اللعب",
+      "saveAllocation": "حفظ التوزيع"
+    },
+    "professionsPanel": {
+      "title": "المهن",
+      "noProfessions": "لا توجد مهن بعد.",
+      "summary": "{count} تخصصات · الأعلى {level}",
+      "levelShort": "مستوى {level}",
+      "successPct": "+{value}% نجاح",
+      "qualityPct": "+{value}% جودة",
+      "speedPct": "+{value}% سرعة",
+      "materialsPct": "+{value}% مواد",
+      "nextTitle": "· اللقب التالي عند {level}",
+      "levelUp": "ترقية مستوى!",
+      "nowTitle": "— الآن {title}",
+      "requiresLevel": "(يتطلب مستوى {level})",
+      "noSpecializations": "لا توجد تخصصات بعد.",
+      "specialize": "تخصص",
+      "pickDiscipline": "اختر تخصصًا…",
+      "assign": "تعيين",
+      "bonusQuality": "جودة",
+      "bonusSpeed": "سرعة",
+      "bonusSuccess": "نجاح",
+      "bonusMaterials": "توفير المواد",
+      "bonusXp": "خبرة",
+      "specBonus": "+{value}% {type}"
+    },
+    "skillsPanel": {
+      "title": "المهارات",
+      "noSkills": "لا توجد مهارات بعد.",
+      "summary": "{count} مهارة · أعلى مستوى {level} · {specialized} متخصصة",
+      "lock": "[مقفلة] ",
+      "levelUp": "ترقية مستوى!",
+      "newProficiency": " كفاءة جديدة: {value}",
+      "xp": "الخبرة",
+      "prerequisites": "المتطلبات السابقة:",
+      "locked": "مقفلة",
+      "specialization": "التخصص:"
+    }
   },
   "partySplit": {
     "title": "Party Split",
@@ -3758,7 +4024,10 @@
     "failedReunite": "Failed to reunite the party."
   },
   "banners": {
-    "offline": "أنت غير متصل — سيتم وضع الرسائل التي ترسلها في قائمة الانتظار حتى عودة الاتصال."
+    "offline": "أنت غير متصل — سيتم وضع الرسائل التي ترسلها في قائمة الانتظار حتى عودة الاتصال.",
+    "setupIncomplete": "إعداد التشغيل الأول غير مكتمل.",
+    "openProviderWizard": "افتح معالج المزودين",
+    "orRun": "أو شغّل"
   },
   "search": {
     "title": "Search",
@@ -4060,7 +4329,15 @@
     "saved": "Saved",
     "loading": "Loading configuration...",
     "groups": "مجموعات الإعدادات",
-    "sections": "أقسام الإعدادات"
+    "sections": "أقسام الإعدادات",
+    "requiresRestart": "يتطلب إعادة تشغيل الخادم",
+    "secretValue": "قيمة سرية",
+    "perChatOverride": "يمكن تجاوزه لكل محادثة",
+    "readOnly": "للقراءة فقط في هذا الكتالوج",
+    "badgeRestart": "إعادة تشغيل",
+    "badgeSecret": "سرّي",
+    "badgePerChat": "لكل محادثة",
+    "badgeReadOnly": "للقراءة فقط"
   },
   "ivss": {
     "title": "IVSS Authoring",
@@ -4122,9 +4399,29 @@
     "tickInterval": "Tick interval (ms)",
     "perUserCap": "Per-user cap (per minute)",
     "perAgentCap": "Per-agent cap (per minute)",
-    "inheritPlaceholder": "Inherit"
+    "inheritPlaceholder": "Inherit",
+    "title": "الاستقلالية",
+    "help": "مدى سرعة تصرف الشخصيات من تلقاء نفسها. الحقول الفارغة ترث من الأسفل.",
+    "perCharacterOverride": "تجاوز لكل شخصية",
+    "perCharacterHelp": "ينطبق على هذه الشخصية فقط. الحقل الفارغ يرث كل شيء من الأسفل.",
+    "character": "الشخصية",
+    "noneSelected": "لا شيء محدد",
+    "preset": "إعداد مسبق",
+    "thisChat": "هذه المحادثة",
+    "thisWorld": "هذا العالم",
+    "saveCharacterOverride": "حفظ تجاوز الشخصية",
+    "loading": "جارٍ تحميل الاستقلالية…",
+    "simulation": "المحاكاة",
+    "paused": "متوقف مؤقتًا",
+    "running": "قيد التشغيل",
+    "ticks": "{count} دبّة",
+    "pause": "إيقاف مؤقت",
+    "resume": "استئناف",
+    "stepOnce": "خطوة واحدة",
+    "budgetLeft": "الميزانية: بقي {remaining} من {cap}",
+    "unlimited": "غير محدود",
+    "inherited": "موروث: {value}"
   },
-
   "effects": {
     "conditions": {
       "combat": "قتال",
@@ -4137,5 +4434,31 @@
       "music": "موسيقى"
     },
     "location": "الموقع: {location}"
+  },
+
+  "generation": {
+    "imageOptions": "خيارات الصورة",
+    "sizePreset": "إعداد الحجم المسبق",
+    "default": "افتراضي",
+    "width": "العرض",
+    "height": "الارتفاع",
+    "seed": "البذرة",
+    "random": "عشوائي",
+    "backendDefault": "الافتراضي للخلفية",
+    "negativePrompt": "الموجه السلبي",
+    "imagesCount": "عدد الصور (1–4)",
+    "outputFormat": "صيغة الإخراج",
+    "portrait": "عمودي",
+    "landscape": "أفقي",
+    "mediaOptions": "خيارات الوسائط",
+    "videoLength": "طول الفيديو (بالثواني)",
+    "videoWidth": "عرض الفيديو",
+    "videoHeight": "ارتفاع الفيديو",
+    "samplingSteps": "خطوات المعاينة",
+    "cfgScale": "مقياس CFG",
+    "musicLength": "طول الموسيقى (بالثواني)",
+    "workflowDefault": "الافتراضي لسير العمل",
+    "voiceNote": "السرد الصوتي يتبع مزود TTS المُعد؛ لا توجد خيارات لكل محادثة بعد.",
+    "delayUntilLater": "تأجيل إلى لاحقًا"
   }
 }

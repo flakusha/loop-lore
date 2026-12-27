@@ -6,9 +6,9 @@
   `actorSystemsFactory` Alpine plugin.
 -->
 <div x-data="actorSystemsFactory(actorId,)" x-init="setActorId(actorId,)" class="systems-panel">
-  <h3>Export</h3>
+  <h3 x-text="t('characters.systems.export')"></h3>
   <fieldset>
-    <legend>Sections</legend>
+    <legend x-text="t('characters.systems.sections')"></legend>
     <template x-for="key in EXPORT_SECTIONS" :key="key">
       <label class="systems-section">
         <input type="checkbox" :checked="sections[key]" @change="sections[key] = $event.target.checked" />
@@ -18,29 +18,29 @@
   </fieldset>
 
   <label>
-    World (optional)
+    <span x-text="t('characters.systems.worldOptional')"></span>
     <input type="text" x-model="worldId" placeholder="world id" />
   </label>
 
   <button type="button" :disabled="busy || !_sysActorId" @click="triggerDownload()">
-    Download JSON
+    x-text="t('characters.systems.downloadJson')">
   </button>
 
-  <h3>Import</h3>
+  <h3 x-text="t('characters.systems.import')"></h3>
 
   <details>
-    <summary>From URL</summary>
+    <summary x-text="t('characters.systems.fromUrl')"></summary>
     <label>
-      URL
+      <span x-text="t('characters.systems.url')"></span>
       <input type="url" x-model="importUrl" placeholder="https://example.com/systems.json" />
     </label>
     <button type="button" :disabled="busy || !_sysActorId" @click="importFromUrl()">
-      Import from URL
+      x-text="t('characters.systems.importFromUrl')">
     </button>
   </details>
 
   <details>
-    <summary>From JSON payload</summary>
+    <summary x-text="t('characters.systems.fromJsonPayload')"></summary>
     <textarea
       x-model="importPreview"
       rows="8"
@@ -49,11 +49,11 @@
       @input="autoResize($el)"
     ></textarea>
     <button type="button" :disabled="busy || !_sysActorId" @click="importFromPayload()">
-      Import payload
+      x-text="t('characters.systems.importPayload')">
     </button>
   </details>
 
-  <button type="button" @click="resetImport()">Reset import form</button>
+  <button type="button" @click="resetImport()" x-text="t('characters.systems.resetImportForm')"></button>
 
   <p x-show="message" x-text="message" class="systems-message"></p>
   <p x-show="error" x-text="error" class="systems-error"></p>

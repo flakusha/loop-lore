@@ -11,7 +11,7 @@
   >
     ☰
   </button>
-  <h1 class="title">Admin Dashboard</h1>
+  <h1 class="title" x-text="t('admin.dashboardTitle')"></h1>
 </header>
 
 <div class="app-layout" x-data="adminPage()" x-init="init()">
@@ -26,41 +26,41 @@
           :class="{ active: activeTab === 'overview' }"
           @click="showTab('overview')"
         >
-          Overview
+          {{{t("admin.tabs.overview")}}}
         </button>
         <button class="world-edit-tab" :class="{ active: activeTab === 'users' }" @click="showTab('users')">
-          Users
+          {{{t("admin.tabs.users")}}}
         </button>
         <button class="world-edit-tab" :class="{ active: activeTab === 'worlds' }" @click="showTab('worlds')">
-          Worlds
+          {{{t("admin.tabs.worlds")}}}
         </button>
         <button class="world-edit-tab" :class="{ active: activeTab === 'chats' }" @click="showTab('chats')">
-          Chats
+          {{{t("admin.tabs.chats")}}}
         </button>
         <button class="world-edit-tab" :class="{ active: activeTab === 'audit' }" @click="showTab('audit')">
-          Audit
+          {{{t("admin.tabs.audit")}}}
         </button>
         <button
           class="world-edit-tab"
           :class="{ active: activeTab === 'worldEvents' }"
           @click="showTab('worldEvents')"
         >
-          World Events
+          {{{t("admin.tabs.worldEvents")}}}
         </button>
         <button class="world-edit-tab" :class="{ active: activeTab === 'review' }" @click="showTab('review')">
-          Review
+          {{{t("admin.tabs.review")}}}
         </button>
         <button class="world-edit-tab" :class="{ active: activeTab === 'models' }" @click="showTab('models')">
-          Models
+          {{{t("admin.tabs.models")}}}
         </button>
         <button class="world-edit-tab" :class="{ active: activeTab === 'templates' }" @click="showTab('templates')">
-          Templates
+          {{{t("admin.tabs.templates")}}}
         </button>
         <button class="world-edit-tab" :class="{ active: activeTab === 'workflows' }" @click="showTab('workflows')">
-          Workflows
+          {{{t("admin.tabs.workflows")}}}
         </button>
         <button class="world-edit-tab" :class="{ active: activeTab === 'builder' }" @click="showTab('builder')">
-          Builder
+          {{{t("admin.tabs.builder")}}}
         </button>
         <button
           class="world-edit-tab"
@@ -71,16 +71,16 @@
           {{{t("admin.lora.tab")}}}
         </button>
         <button class="world-edit-tab" :class="{ active: activeTab === 'plugins' }" @click="showTab('plugins')">
-          Plugins
+          {{{t("admin.tabs.plugins")}}}
         </button>
         <button class="world-edit-tab" :class="{ active: activeTab === 'system' }" @click="showTab('system')">
-          System
+          {{{t("admin.tabs.system")}}}
         </button>
         <button class="world-edit-tab" :class="{ active: activeTab === 'analytics' }" @click="showTab('analytics')">
-          Analytics
+          {{{t("admin.tabs.analytics")}}}
         </button>
         <button class="world-edit-tab" :class="{ active: activeTab === 'health' }" @click="showTab('health')">
-          Health
+          {{{t("admin.tabs.health")}}}
         </button>
         <button
           class="world-edit-tab"
@@ -96,7 +96,7 @@
           @click="showTab('agentActions')"
           data-testid="admin-tab-agent-actions"
         >
-          Agent actions
+          {{{t("admin.tabs.agentActions")}}}
         </button>
         <button
           class="world-edit-tab"

@@ -40,7 +40,7 @@
       <button
         class="btn btn-secondary btn-sm"
         x-on:click="view = view === 'grid' ? 'list' : 'grid'; localStorage.setItem('gallery-view', view); document.getElementById('asset-grid').className = view === 'grid' ? 'asset-grid' : 'asset-grid list-view'"
-        :title="view === 'grid' ? 'Switch to list view' : 'Switch to grid view'"
+        :title="view === 'grid' ? t('gallery.switchToList') : t('gallery.switchToGrid')"
         data-testid="view-toggle"
       >
         <span x-show="view === 'grid'">☰</span>

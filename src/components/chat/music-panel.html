@@ -25,13 +25,15 @@
     &times;
   </button>
   <div class="panel-content">
-    <div class="nav-section-title">Music</div>
+    <div class="nav-section-title" x-text="t('chat.musicPanel.title')"></div>
 
-    <div x-show="_musicLinksLoading" style="color: var(--text-secondary); font-size: 12px">
-      Loading…
+    <div x-show="_musicLinksLoading" style="color: var(--text-secondary); font-size: 12px" x-text="t('common.loading')">
     </div>
-    <div x-show="!_musicLinksLoading && _musicLinks.length === 0" style="color: var(--text-secondary); font-size: 12px">
-      No music links yet. Paste a Spotify, YouTube Music, SoundCloud, Apple Music, or Bandcamp URL below.
+    <div
+      x-show="!_musicLinksLoading && _musicLinks.length === 0"
+      style="color: var(--text-secondary); font-size: 12px"
+      x-text="t('chat.musicPanel.empty')"
+    >
     </div>
 
     <template x-for="link in _musicLinks" :key="link.id">
@@ -68,8 +70,8 @@
           <button
             class="btn-icon btn-xs"
             @click.stop="confirmDeleteMusicLink(link.id)"
-            title="Remove"
-            aria-label="Remove music link"
+            :title="t('chat.musicPanel.remove')"
+            :aria-label="t('chat.musicPanel.removeTitle')"
           >
             &times;
           </button>
@@ -79,7 +81,7 @@
 
     <!-- Add music link form -->
     <div style="margin-top: var(--space-3); border-top: 1px solid var(--border-default, #e9ecef); padding-top: var(--space-3)">
-      <div class="form-label">Add music link</div>
+      <div class="form-label" x-text="t('chat.musicPanel.addLink')"></div>
       <form @submit.prevent="addMusicLink()">
         <input
           class="form-input"
@@ -102,8 +104,8 @@
           :disabled="!_musicLinkUrl || _musicLinkSaving"
           data-testid="music-link-add"
         >
-          <span x-show="!_musicLinkSaving">Add</span>
-          <span x-show="_musicLinkSaving">Adding…</span>
+          <span x-show="!_musicLinkSaving" x-text="t('chat.musicPanel.add')"></span>
+          <span x-show="_musicLinkSaving" x-text="t('chat.musicPanel.adding')"></span>
         </button>
       </form>
     </div>
@@ -114,21 +116,21 @@
       style="margin-top: var(--space-3); background: var(--bg-secondary, #f8f9fa); border-radius: 6px; padding: var(--space-3)"
       data-testid="music-link-confirm"
     >
-      <div style="font-size: 13px; margin-bottom: var(--space-2)">Remove this link?</div>
+      <div style="font-size: 13px; margin-bottom: var(--space-2)" x-text="t('chat.musicPanel.removeConfirm')"></div>
       <div style="display: flex; gap: var(--space-2)">
         <button
           class="btn btn-danger btn-xs"
           @click="deleteMusicLink(_musicLinksConfirmDelete)"
           data-testid="music-link-confirm-yes"
         >
-          Remove
+          x-text="t('chat.musicPanel.remove')">
         </button>
         <button
           class="btn btn-secondary btn-xs"
           @click="_musicLinksConfirmDelete = null"
           data-testid="music-link-confirm-no"
         >
-          Cancel
+          x-text="t('common.cancel')">
         </button>
       </div>
     </div>
