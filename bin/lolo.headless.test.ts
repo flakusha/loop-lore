@@ -814,4 +814,132 @@ describe("bin/lolo.ts admin/harness dispatch", () => {
       stub.stop();
     }
   });
+
+  test(
+    "human harness output uses semantic glyphs while JSON and pipes stay PUA-free",
+    { timeout: 30_000, },
+    async () => {
+      const runsBody = {
+        items: [
+          {
+            runId: "run-1",
+            result: "ok",
+            taskType: "codex",
+            model: "gpt-5",
+            durationMs: 1200,
+            tokensIn: 10,
+            tokensOut: 5,
+            task: "Fix it",
+          },
+          {
+            runId: "run-2",
+            result: "error",
+            taskType: "chat",
+            model: "mini",
+            durationMs: 300,
+            tokensIn: 1,
+            tokensOut: 2,
+            task: "Break it",
+          },
+        ],
+      };
+
+      const stub = operatorStub((request,) => {
+        const path = new URL(request.url,).pathname;
+        if (path === "/api/v1/harness/runs") { return Response.json(runsBody,); }
+        if (path === "/api/v1/harness/queue") {
+          return Response.json({
+            items: [{ id: "t1", profile: "p", status: "failed", priority: 2, chatId: "c1", prompt: "secret", },],
+          },);
+        }
+
+        if (path === "/api/v1/harness/escalations") {
+          return Response.json({
+            items: [{ id: "e1", kind: "repo-access", subjectId: "s", targetPath: "/tmp/x", rationale: "need", },],
+          },);
+        }
+
+        if (path === "/api/v1/harness/reports") {
+          return Response.json({
+            items: [{
+              id: "r1",
+              source: "harness",
+              category: "timeout",
+              tool: "codex",
+              count: 2,
+              detail: "timed out",
+            },],
+            total: 1,
+          },);
+        }
+
+        return Response.json({ error: "not found", }, { status: 404, },);
+      },);
+
+      const baseEnv: Record<string, string> = {};
+      for (const [key, value,] of Object.entries(stub.env,)) {
+        if (value === undefined) { continue; }
+        if (["LC_ALL", "LC_CTYPE", "LANG", "LOOP_LORE_SYMBOLS", "NO_COLOR",].includes(key,)) { continue; }
+        baseEnv[key] = value;
+      }
+
+      const env = (overrides: Record<string, string> = {},) => ({
+        ...baseEnv,
+        // runAsync merges process.env first, so blank these to clear inherited locale pins.
+        LC_ALL: "",
+        LC_CTYPE: "",
+        LOOP_LORE_SYMBOLS: "",
+        LANG: "en_US.UTF-8",
+        ...overrides,
+      });
+
+      try {
+        const utf = await runAsync(["harness", "runs", "--token", "tok",], { env: env(), },);
+        expect(utf.exitCode,).toBe(0,);
+        expect(utf.stdout,).toContain("✔ run-1",);
+        expect(utf.stdout,).toContain("✘ run-2",);
+        expect(utf.stdout,).not.toMatch(/[\uE000-\uF8FF]/,);
+
+        const queue = await runAsync(["harness", "queue", "--token", "tok",], { env: env(), },);
+        expect(queue.exitCode,).toBe(0,);
+        expect(queue.stdout,).toContain("⚠ t1",);
+        expect(queue.stdout,).not.toContain("secret",);
+
+        const escalations = await runAsync(["harness", "escalations", "--token", "tok",], { env: env(), },);
+        expect(escalations.exitCode,).toBe(0,);
+        expect(escalations.stdout,).toContain("⚠ e1",);
+
+        const reports = await runAsync(["harness", "reports", "list", "--token", "tok",], { env: env(), },);
+        expect(reports.exitCode,).toBe(0,);
+        expect(reports.stdout,).toContain("• r1",);
+
+        const ascii = await runAsync(["harness", "runs", "--token", "tok",], { env: env({ LANG: "C", },), },);
+        expect(ascii.exitCode,).toBe(0,);
+        expect(ascii.stdout,).toContain("+ run-1",);
+        expect(ascii.stdout,).toContain("x run-2",);
+        expect(ascii.stdout,).toMatch(/^[\x00-\x7F]*$/,);
+
+        const nerd = await runAsync(
+          ["harness", "runs", "--token", "tok",],
+          { env: env({ LOOP_LORE_SYMBOLS: "nerd", },), },
+        );
+
+        expect(nerd.exitCode,).toBe(0,);
+        expect(nerd.stdout,).toContain("\uf00c run-1",);
+        expect(nerd.stdout,).toContain("\uf00d run-2",);
+
+        const json = await runAsync(
+          ["harness", "runs", "--json", "--token", "tok",],
+          { env: env({ LOOP_LORE_SYMBOLS: "nerd", },), },
+        );
+
+        expect(json.exitCode,).toBe(0,);
+        const parsed = safeJsonParse<{ data?: { items?: { runId?: string }[] } }>(json.stdout,);
+        expect(parsed.ok && parsed.value.data?.items?.[0]?.runId,).toBe("run-1",);
+        expect(json.stdout,).not.toMatch(/[\uE000-\uF8FF]/,);
+      } finally {
+        stub.stop();
+      }
+    },
+  );
 });

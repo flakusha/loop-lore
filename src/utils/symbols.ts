@@ -10,8 +10,10 @@
  * - `ascii`: plain ASCII for terminals without UTF-8
  *
  * Resolution precedence: env `LOOP_LORE_SYMBOLS` > config `tui.symbols` > `auto`.
- * `auto` selects Nerd Font glyphs only when stdout is a TTY and `NO_COLOR` is
- * unset; non-TTY output (pipes, headless, JSON) never leaves the `utf` tier.
+ * Explicit env tier pins (`nerd`/`utf`/`ascii`) always win, even when stdout is
+ * not a TTY. Otherwise `auto` selects Nerd Font glyphs only on a TTY with
+ * `NO_COLOR` unset; non-TTY output stays on `utf` for UTF-8 locales and falls
+ * back to `ascii` for `C`/`POSIX`/unset locales.
  */
 
 /** Environment override for the symbol mode or tier. */
@@ -158,10 +160,15 @@ function parseMode(raw: string | undefined,): SymbolMode | undefined {
 
 function parseTier(raw: string | undefined,): SymbolTier | undefined {
   const value = raw?.trim().toLowerCase();
-  if (value === "nerd" || value === "always") { return "nerd"; }
-  if (value === "utf" || value === "utf8" || value === "never") { return "utf"; }
+  if (value === "nerd") { return "nerd"; }
+  if (value === "utf" || value === "utf8") { return "utf"; }
   if (value === "ascii" || value === "plain") { return "ascii"; }
   return undefined;
+}
+
+function localeSupportsUtf8(env: Record<string, string | undefined>,): boolean {
+  const locale = env.LC_ALL || env.LC_CTYPE || env.LANG || "";
+  return /utf-?8/i.test(locale,);
 }
 
 function isRenderable(value: unknown,): value is string {
@@ -193,18 +200,19 @@ export function resolveSymbolMode(options: SymbolModeOptions = {},): SymbolMode 
 }
 
 /**
- * Resolve the glyph tier for this process. Non-TTY output is pinned to `utf`
- * so pipes, headless runs and JSON never receive PUA glyphs. `auto` selects
- * `nerd` only on a TTY with `NO_COLOR` unset.
+ * Resolve the glyph tier for this process. Explicit env tier pins always win,
+ * even on non-TTY streams. Auto output never picks `nerd` off a TTY: UTF-8
+ * locales get `utf` and `C`/`POSIX`/unset locales fall back to `ascii`. On a
+ * TTY `auto` selects `nerd` unless `NO_COLOR` is set.
  * @param options - optional env/config/TTY injection for deterministic tests
  * @returns the active glyph tier
  */
 export function resolveSymbolTier(options: SymbolModeOptions = {},): SymbolTier {
   const env = options.env ?? process.env;
-  const isTTY = options.isTTY ?? process.stdout.isTTY === true;
-  if (!isTTY) { return "utf"; }
   const explicitTier = parseTier(env[SYMBOL_MODE_ENV],);
   if (explicitTier !== undefined) { return explicitTier; }
+  const isTTY = options.isTTY ?? process.stdout.isTTY === true;
+  if (!isTTY) { return localeSupportsUtf8(env,) ? "utf" : "ascii"; }
   const mode = resolveSymbolMode(options,);
   if (mode === "always") { return "nerd"; }
   if (mode === "never") { return "utf"; }

@@ -70,11 +70,37 @@ describe("symbol mode resolution", () => {
 });
 
 describe("symbol tier resolution", () => {
-  it("keeps non-TTY output on the utf tier regardless of override", () => {
-    expect(resolveSymbolTier({ env: {}, isTTY: false, },),).toBe("utf",);
-    expect(resolveSymbolTier({ env: { [SYMBOL_MODE_ENV]: "always", }, isTTY: false, },),).toBe("utf",);
-    expect(resolveSymbolTier({ env: { [SYMBOL_MODE_ENV]: "nerd", }, isTTY: false, },),).toBe("utf",);
-    expect(resolveSymbolTier({ env: { [SYMBOL_MODE_ENV]: "ascii", }, isTTY: false, },),).toBe("utf",);
+  it("pins non-TTY output to utf for UTF-8 locales unless an explicit tier wins", () => {
+    const utfEnv = { LANG: "en_US.UTF-8", };
+    expect(resolveSymbolTier({ env: utfEnv, isTTY: false, },),).toBe("utf",);
+    expect(resolveSymbolTier({ env: { ...utfEnv, [SYMBOL_MODE_ENV]: "always", }, isTTY: false, },),).toBe("utf",);
+    expect(resolveSymbolTier({ env: { ...utfEnv, [SYMBOL_MODE_ENV]: "nerd", }, isTTY: false, },),).toBe("nerd",);
+    expect(resolveSymbolTier({ env: { ...utfEnv, [SYMBOL_MODE_ENV]: "utf", }, isTTY: false, },),).toBe("utf",);
+    expect(resolveSymbolTier({ env: { ...utfEnv, [SYMBOL_MODE_ENV]: "ascii", }, isTTY: false, },),).toBe("ascii",);
+  });
+
+  it("falls back to ascii for non-TTY output without a UTF-8 locale", () => {
+    for (const env of [{}, { LANG: "C", }, { LANG: "POSIX", }, { LANG: "en_US.ISO-8859-1", },]) {
+      expect(resolveSymbolTier({ env, isTTY: false, },),).toBe("ascii",);
+    }
+  });
+
+  it("honors locale precedence and case-insensitive UTF-8 markers", () => {
+    expect(resolveSymbolTier({ env: { LANG: "en_US.UTF-8", }, isTTY: false, },),).toBe("utf",);
+    expect(resolveSymbolTier({ env: { LANG: "en_US.utf8", }, isTTY: false, },),).toBe("utf",);
+    expect(resolveSymbolTier({ env: { LC_CTYPE: "en_US.UTF-8", }, isTTY: false, },),).toBe("utf",);
+    expect(resolveSymbolTier({ env: { LC_ALL: "C.UTF-8", }, isTTY: false, },),).toBe("utf",);
+    expect(resolveSymbolTier({ env: { LC_ALL: "C", LANG: "en_US.UTF-8", }, isTTY: false, },),).toBe("ascii",);
+    expect(resolveSymbolTier({ env: { LC_CTYPE: "POSIX", LANG: "en_US.UTF-8", }, isTTY: false, },),).toBe("ascii",);
+    expect(resolveSymbolTier({ env: { LC_ALL: "en_US.UTF-8", LC_CTYPE: "C", }, isTTY: false, },),).toBe("utf",);
+    expect(resolveSymbolTier({ env: { LANG: "C", [SYMBOL_MODE_ENV]: "nerd", }, isTTY: false, },),).toBe("nerd",);
+  });
+
+  it("keeps non-TTY auto output locale-gated even with config always/never", () => {
+    expect(resolveSymbolTier({ env: { LANG: "C", }, configMode: "always", isTTY: false, },),).toBe("ascii",);
+    expect(resolveSymbolTier({ env: {}, configMode: "never", isTTY: false, },),).toBe("ascii",);
+    expect(resolveSymbolTier({ env: { LANG: "en_US.UTF-8", }, configMode: "always", isTTY: false, },),).toBe("utf",);
+    expect(resolveSymbolTier({ env: { LANG: "en_US.UTF-8", }, configMode: "never", isTTY: false, },),).toBe("utf",);
   });
 
   it("auto picks nerd only on a TTY with NO_COLOR unset", () => {
