@@ -1,21 +1,21 @@
 <div class="form-group">
-  <label class="form-label" for="settings-thinking-visibility">Thinking Visibility</label>
+  <label class="form-label" for="settings-thinking-visibility" x-text="t('chatSettings.thinkingVisibility')"></label>
   <select
     class="form-input"
     id="settings-thinking-visibility"
     x-model="_chatSettingsThinkingVisibility"
     data-testid="settings-thinking-visibility"
   >
-    <option value="hidden">Hidden (no spoilers)</option>
-    <option value="collapsed">Collapsed (click to expand)</option>
-    <option value="visible">Visible (always shown)</option>
+    <option value="hidden" x-text="t('chatSettings.thinkingHidden')"></option>
+    <option value="collapsed" x-text="t('chatSettings.thinkingCollapsed')"></option>
+    <option value="visible" x-text="t('chatSettings.thinkingVisible')"></option>
   </select>
   <small style="color: var(--text-secondary); display: block; margin-top: var(--space-1)">
-    Controls how LLM reasoning/thinking blocks are displayed. Hidden prevents context spoilers.
+    x-text="t('chatSettings.thinkingHint')">
   </small>
 </div>
 <div class="form-group">
-  <label class="form-label" for="settings-streaming">Stream responses</label>
+  <label class="form-label" for="settings-streaming" x-text="t('chatSettings.streamResponses')"></label>
   <input
     type="checkbox"
     id="settings-streaming"
@@ -23,12 +23,12 @@
     data-testid="settings-streaming"
   />
   <small style="color: var(--text-secondary); display: block; margin-top: var(--space-1)">
-    Stream this chat's replies token by token. Off waits for the complete response.
+    x-text="t('chatSettings.streamHint')">
   </small>
 </div>
 <div class="form-group">
   <label class="form-label" for="settings-avatar-bubble-gap">
-    Avatar–Bubble Spacing (<span x-text="_avatarBubbleGap"></span>px)
+    x-text="t('chatSettings.avatarBubbleSpacing', { value: _avatarBubbleGap })">
   </label>
   <input
     type="range"
@@ -40,26 +40,25 @@
     data-testid="settings-avatar-bubble-gap"
   />
   <small style="color: var(--text-secondary); display: block; margin-top: var(--space-1)">
-    Space between a message avatar and its bubble. 0 stacks them flush.
+    x-text="t('chatSettings.avatarGapHint')">
   </small>
 </div>
 <div class="form-group">
-  <label class="form-label" for="settings-content-language">Content language</label>
+  <label class="form-label" for="settings-content-language" x-text="t('chatSettings.contentLanguage')"></label>
   <input
     class="form-input"
     type="text"
     id="settings-content-language"
     x-model="_chatContentLanguage"
-    placeholder="e.g. es (blank = off)"
+    :placeholder="t('chatSettings.contentLanguagePlaceholder')"
     data-testid="settings-content-language"
   />
   <small style="color: var(--text-secondary); display: block; margin-top: var(--space-1)">
-    Language the LLM is directed to respond in AND the translation anchor for this chat (en es fr de ja ko zh pt ru ar).
-    Clear to turn it off.
+    x-text="t('chatSettings.contentLanguageHint')">
   </small>
 </div>
 <div class="form-group">
-  <label class="form-label" for="settings-custom-instructions">Custom Instructions (this story)</label>
+  <label class="form-label" for="settings-custom-instructions" x-text="t('chatSettings.customInstructions')"></label>
   <textarea
     class="form-input form-textarea"
     id="settings-custom-instructions"
@@ -68,54 +67,54 @@
     x-model="_customInstructions"
     x-init="autoResize($el)"
     @input="autoResize($el)"
-    placeholder="Free-text steering for this story. Applied after your account-wide instructions; on conflict these win."
+    :placeholder="t('chatSettings.customInstructionsPlaceholder')"
     data-testid="settings-custom-instructions"
   ></textarea>
   <small style="color: var(--text-secondary); display: block; margin-top: var(--space-1)">
-    Stacks on top of your account-wide custom instructions. Travels with the story export.
+    x-text="t('chatSettings.customInstructionsHint')">
   </small>
 </div>
 <div class="form-group" x-show="currentChat?.mode === 'story' && !_chatOnline">
-  <label class="form-label" for="settings-assistant-role">Assistant Role</label>
+  <label class="form-label" for="settings-assistant-role" x-text="t('chatSettings.assistantRole')"></label>
   <select
     class="form-input"
     id="settings-assistant-role"
     x-model="_assistantRole"
     data-testid="settings-assistant-role"
   >
-    <option value="off">Off</option>
-    <option value="helper">Helper (text/image)</option>
-    <option value="gm">Game Master</option>
-    <option value="moderator">Moderator</option>
+    <option value="off" x-text="t('chatSettings.roleOff')"></option>
+    <option value="helper" x-text="t('chatSettings.roleHelper')"></option>
+    <option value="gm" x-text="t('chatSettings.roleGm')"></option>
+    <option value="moderator" x-text="t('chatSettings.roleModerator')"></option>
   </select>
 </div>
 
 <div class="form-group" x-show="currentChat?.mode === 'story' && !_chatOnline">
-  <label class="form-label" for="settings-gm-type">GM Execution</label>
+  <label class="form-label" for="settings-gm-type" x-text="t('chatSettings.gmExecution')"></label>
   <select
     class="form-input"
     id="settings-gm-type"
     x-model="_gmType"
     data-testid="settings-gm-type"
   >
-    <option value="llm">LLM (AI Game Master)</option>
-    <option value="human">Human GM</option>
-    <option value="hybrid">Hybrid (Human + LLM escalation)</option>
+    <option value="llm" x-text="t('chatSettings.gmTypeLlm')"></option>
+    <option value="human" x-text="t('chatSettings.gmTypeHuman')"></option>
+    <option value="hybrid" x-text="t('chatSettings.gmTypeHybrid')"></option>
   </select>
   <small style="color: var(--text-secondary); display: block; margin-top: var(--space-1)">
-    Choose who runs the story. Human/Hybrid require selecting the GM actor below.
+    x-text="t('chatSettings.gmExecutionHint')">
   </small>
 </div>
 
 <div class="form-group" x-show="(currentChat?.mode === 'story' && !_chatOnline) && _gmType !== 'llm'">
-  <label class="form-label" for="settings-gm-actor">Human GM Actor</label>
+  <label class="form-label" for="settings-gm-actor" x-text="t('chatSettings.humanGmActor')"></label>
   <select
     class="form-input"
     id="settings-gm-actor"
     x-model="_gmHumanActorId"
     data-testid="settings-gm-actor"
   >
-    <option value="">— Select actor —</option>
+    <option value="" x-text="t('chatSettings.selectActor')"></option>
     <template x-for="p in _chatParticipants" :key="p.actor_id">
       <option :value="p.actor_id" x-text="p.display_name || p.name"></option>
     </template>
@@ -124,7 +123,7 @@
 
 <div class="form-group" x-show="(currentChat?.mode === 'story' && !_chatOnline) && _gmType === 'hybrid'">
   <label class="form-label" for="settings-gm-escalation">
-    Escalation Threshold (<span x-text="_gmEscalationThreshold"></span>)
+    x-text="t('chatSettings.escalationThreshold', { value: _gmEscalationThreshold })">
   </label>
   <input
     type="range"
@@ -136,33 +135,33 @@
     data-testid="settings-gm-escalation"
   />
   <small style="color: var(--text-secondary); display: block; margin-top: var(--space-1)">
-    Hybrid: LLM takes over when GM inactivity exceeds this threshold.
+    x-text="t('chatSettings.escalationHint')">
   </small>
 </div>
 
 <div class="form-group" x-show="currentChat?.mode === 'story' && !_chatOnline">
-  <label class="form-label" for="settings-gm-model">GM Model</label>
+  <label class="form-label" for="settings-gm-model" x-text="t('chatSettings.gmModel')"></label>
   <input
     class="form-input"
     type="text"
     id="settings-gm-model"
     x-model="_gmModel"
-    placeholder="e.g. claude-3.5-sonnet"
+    :placeholder="t('chatSettings.gmModelPlaceholder')"
     data-testid="settings-gm-model"
   />
   <small style="color: var(--text-secondary); display: block; margin-top: var(--space-1)">
-    Model that powers the LLM Game Master. Leave blank to use the chat's default model.
+    x-text="t('chatSettings.gmModelHint')">
   </small>
 </div>
 
 <div class="form-group" x-show="currentChat?.mode === 'story' && !_chatOnline">
-  <label class="form-label" for="settings-gm-provider">GM Provider</label>
+  <label class="form-label" for="settings-gm-provider" x-text="t('chatSettings.gmProvider')"></label>
   <input
     class="form-input"
     type="text"
     id="settings-gm-provider"
     x-model="_gmProvider"
-    placeholder="e.g. anthropic"
+    :placeholder="t('chatSettings.gmProviderPlaceholder')"
     data-testid="settings-gm-provider"
   />
 </div>
@@ -175,7 +174,7 @@
     id="settings-chat-pin-provider"
     x-model="_chatPinProvider"
     @input="onChatPinProviderInput()"
-    placeholder="Auto"
+    :placeholder="t('chatSettings.autoPlaceholder')"
     data-testid="settings-chat-pin-provider"
   />
 </div>
@@ -187,7 +186,7 @@
     type="text"
     id="settings-chat-pin-model"
     x-model="_chatPinModel"
-    placeholder="Auto"
+    :placeholder="t('chatSettings.autoPlaceholder')"
     data-testid="settings-chat-pin-model"
   />
   <small style="color: var(--text-secondary); display: block; margin-top: var(--space-1)" x-text="t('chat.pin.hint')">
@@ -204,7 +203,7 @@
     <template x-for="row in chatPinTosUses()" :key="row.use">
       <li>
         <span x-text="row.use"></span>: <span
-          x-text="row.verdict === 'unknown' ? (row.acknowledged ? 'unknown (acknowledged)' : 'unknown (unacknowledged)') : row.verdict"
+          x-text="row.verdict === 'unknown' ? (row.acknowledged ? t('chatSettings.tosUnknownAck') : t('chatSettings.tosUnknownUnack')) : row.verdict"
         ></span>
       </li>
     </template>
@@ -228,7 +227,7 @@
 
 <div class="form-group" x-show="currentChat?.mode === 'story' && !_chatOnline">
   <label class="form-label" for="settings-gm-temperature">
-    GM Temperature (<span x-text="_gmTemperature"></span>)
+    x-text="t('chatSettings.gmTemperature', { value: _gmTemperature })">
   </label>
   <input
     type="range"
@@ -242,7 +241,7 @@
 </div>
 
 <div class="form-group" x-show="currentChat?.mode === 'story' && !_chatOnline">
-  <label class="form-label" for="settings-gm-maxtokens">GM Max Tokens</label>
+  <label class="form-label" for="settings-gm-maxtokens" x-text="t('chatSettings.gmMaxTokens')"></label>
   <input
     class="form-input"
     type="number"

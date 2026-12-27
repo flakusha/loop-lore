@@ -25,22 +25,22 @@
     &times;
   </button>
   <div class="panel-content">
-    <div class="nav-section-title">Background</div>
+    <div class="nav-section-title" x-text="t('chat.background')"></div>
 
     <!-- Current background -->
     <div style="margin-bottom: var(--space-3)">
-      <div class="form-label">Current</div>
+      <div class="form-label" x-text="t('chat.backgroundPanel.current')"></div>
       <div x-show="_background" style="display: flex; align-items: center; gap: var(--space-2)">
         <span style="font-weight: 600" x-text="_background?.name ?? ''"></span>
         <span
           style="font-size: 11px; color: var(--text-secondary)"
           x-show="_background?.location_id"
-          x-text="'(location-scoped)'"
+          x-text="t('chat.backgroundPanel.locationScoped')"
         >
         </span>
       </div>
       <div x-show="!_background" style="font-size: 12px; color: var(--text-secondary)">
-        No background assigned (auto-syncs to the chat's location).
+        x-text="t('chat.backgroundPanel.noneAssigned')">
       </div>
       <button
         x-show="_background"
@@ -48,12 +48,12 @@
         style="margin-top: var(--space-2)"
         @click="removeBackground()"
       >
-        Remove background
+        x-text="t('chat.backgroundPanel.remove')">
       </button>
     </div>
 
     <!-- Choose from catalog -->
-    <div class="form-label">Available backgrounds</div>
+    <div class="form-label" x-text="t('chat.backgroundPanel.available')"></div>
     <div style="display: grid; gap: var(--space-2); max-height: 320px; overflow: auto; margin-bottom: var(--space-3)">
       <template x-for="b in _backgrounds" :key="b.id">
         <div
@@ -82,22 +82,22 @@
             @click="setBackground(b.id)"
             :disabled="_background && _background.id === b.id"
           >
-            Use
+            x-text="t('chat.backgroundPanel.use')">
           </button>
         </div>
       </template>
       <div x-show="_backgrounds.length === 0" style="font-size: 12px; color: var(--text-secondary)">
-        No backgrounds in the catalog yet.
+        x-text="t('chat.backgroundPanel.emptyCatalog')">
       </div>
     </div>
     <!-- Generate a backdrop with the configured image engine -->
-    <div class="form-label">Generate backdrop (ComfyUI/image engine)</div>
+    <div class="form-label" x-text="t('chat.backgroundPanel.generateTitle')"></div>
     <div style="display: grid; gap: var(--space-2); margin-bottom: var(--space-3)">
       <textarea
         class="form-input form-textarea"
         rows="2"
         x-model="_backgroundPrompt"
-        placeholder="Describe the background..."
+        :placeholder="t('chat.backgroundPanel.promptPlaceholder')"
       ></textarea>
       <button
         type="button"
@@ -105,12 +105,13 @@
         :disabled="_backgroundGenerating"
         @click="generateBackgroundFromPrompt()"
       >
-        Generate
+        x-text="t('common.generate')">
       </button>
       <div x-show="_backgroundGenerating" style="font-size: 12px; color: var(--text-secondary)">
-        Generating...
+        x-text="t('chat.backgroundPanel.generating')">
       </div>
     </div>
-    <button type="button" class="btn btn-secondary btn-xs" @click="loadBackgrounds()">Refresh</button>
+    <button type="button" class="btn btn-secondary btn-xs" @click="loadBackgrounds()" x-text="t('common.refresh')">
+    </button>
   </div>
 </aside>

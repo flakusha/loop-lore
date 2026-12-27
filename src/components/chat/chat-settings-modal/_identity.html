@@ -1,62 +1,61 @@
 <div class="form-group">
-  <label class="form-label" for="settings-chat-name">Chat Name</label>
+  <label class="form-label" for="settings-chat-name" x-text="t('chatSettings.chatName')"></label>
   <input
     class="form-input"
     type="text"
     id="settings-chat-name"
     x-model="_chatSettingsName"
-    placeholder="Chat name"
+    :placeholder="t('chatSettings.chatNamePlaceholder')"
     data-testid="settings-chat-name"
   />
 </div>
 <div class="form-group" x-show="!_chatOnline">
-  <label class="form-label" for="settings-chat-mode">Mode</label>
+  <label class="form-label" for="settings-chat-mode" x-text="t('chatSettings.mode')"></label>
   <select
     class="form-input"
     id="settings-chat-mode"
     x-model="_chatSettingsMode"
     data-testid="settings-chat-mode"
   >
-    <option value="direct">Direct</option>
-    <option value="group">Group</option>
-    <option value="story">Story (roleplay)</option>
+    <option value="direct" x-text="t('chats.direct')"></option>
+    <option value="group" x-text="t('chats.group')"></option>
+    <option value="story" x-text="t('chatSettings.storyRoleplay')"></option>
   </select>
 </div>
 <div class="form-group" x-show="!_chatOnline">
-  <label class="form-label" for="settings-turn-strategy">Turn Strategy</label>
+  <label class="form-label" for="settings-turn-strategy" x-text="t('chatSettings.turnStrategy')"></label>
   <select
     class="form-input"
     id="settings-turn-strategy"
     x-model="_chatSettingsTurnStrategy"
     data-testid="settings-turn-strategy"
   >
-    <option value="round_robin">Round Robin</option>
-    <option value="scene_based">Scene Based</option>
-    <option value="initiative">Initiative (Weighted)</option>
-    <option value="quest_driven">Quest Driven</option>
-    <option value="hybrid">Hybrid</option>
+    <option value="round_robin" x-text="t('chatSettings.turnRoundRobin')"></option>
+    <option value="scene_based" x-text="t('chatSettings.turnSceneBased')"></option>
+    <option value="initiative" x-text="t('chatSettings.turnInitiative')"></option>
+    <option value="quest_driven" x-text="t('chatSettings.turnQuestDriven')"></option>
+    <option value="hybrid" x-text="t('chatSettings.turnHybrid')"></option>
   </select>
 </div>
 <div class="form-group" x-show="_chatOnline" style="color: var(--text-secondary); font-size: 13px">
-  <span>Key mechanics (mode, turn strategy, GM config) are locked once a chat is online. To change them, migrate to a
-    new chat.</span>
+  <span x-text="t('chatSettings.mechanicsLocked')"></span>
 </div>
 <div class="form-group" x-show="currentChat?.type === 'group'">
   <label style="display: flex; align-items: center; gap: var(--space-2)">
     <input type="checkbox" x-model="_groupPaused" />
-    Pause AI Generation
+    <span x-text="t('chatSettings.pauseAiGeneration')"></span>
   </label>
-  <small style="color: var(--text-secondary)">When paused, only user messages are allowed</small>
+  <small style="color: var(--text-secondary)" x-text="t('chatSettings.pausedHint')"></small>
 </div>
 <div class="form-group">
-  <label class="form-label" for="settings-persona">Persona</label>
+  <label class="form-label" for="settings-persona" x-text="t('chatSettings.persona')"></label>
   <select
     class="form-input"
     id="settings-persona"
     x-model="_selectedPersonaId"
     data-testid="settings-persona"
   >
-    <option value="">Default</option>
+    <option value="" x-text="t('chatSettings.defaultPersona')"></option>
     <template x-for="p in _personas" :key="p.id">
       <option :value="p.id" x-text="p.name"></option>
     </template>
@@ -65,7 +64,7 @@
 <div class="form-group" x-show="currentCharacter">
   <label style="display: flex; align-items: center; gap: var(--space-2)">
     <input type="checkbox" x-model="impersonationActive" />
-    Impersonate
-    <span x-text="currentCharacter?.display_name || currentCharacter?.name || 'character'"></span>
+    <span x-text="t('chatSettings.impersonate')"></span>
+    <span x-text="currentCharacter?.display_name || currentCharacter?.name || ''"></span>
   </label>
 </div>

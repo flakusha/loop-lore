@@ -10,11 +10,10 @@
       x-model="_vnEnabled"
       data-testid="vn-enabled-toggle"
     />
-    <span class="form-label" style="margin: 0">Visual Novel Mode</span>
+    <span class="form-label" style="margin: 0" x-text="t('vn.settings.mode')"></span>
   </label>
   <small style="color: var(--text-secondary); display: block; margin-top: var(--space-1)">
-    Renders the chat as cinematic scenes with background, portrait, transitions, and typewriter text instead of message
-    bubbles.
+    x-text="t('vn.settings.modeHint')">
   </small>
 
   <div
@@ -22,32 +21,32 @@
     style="margin-top: var(--space-2); display: flex; flex-direction: column; gap: var(--space-2)"
   >
     <div>
-      <label class="form-label" for="settings-vn-layout">Layout</label>
+      <label class="form-label" for="settings-vn-layout" x-text="t('vn.settings.layout')"></label>
       <select
         class="form-input"
         id="settings-vn-layout"
         x-model="_vnLayout"
         data-testid="vn-layout-select"
       >
-        <option value="overlay">Overlay (text over background)</option>
-        <option value="below">Below (image top, text bottom)</option>
-        <option value="split">Split (portrait left, text right)</option>
+        <option value="overlay" x-text="t('vn.settings.layoutOverlay')"></option>
+        <option value="below" x-text="t('vn.settings.layoutBelow')"></option>
+        <option value="split" x-text="t('vn.settings.layoutSplit')"></option>
       </select>
     </div>
 
     <div>
-      <label class="form-label" for="settings-vn-transition">Scene Transition</label>
+      <label class="form-label" for="settings-vn-transition" x-text="t('vn.settings.transition')"></label>
       <select
         class="form-input"
         id="settings-vn-transition"
         x-model="_vnTransition"
         data-testid="vn-transition-select"
       >
-        <option value="fade">Fade</option>
-        <option value="cut">Cut (instant)</option>
-        <option value="dissolve">Dissolve</option>
-        <option value="slide">Slide</option>
-        <option value="wipe">Wipe</option>
+        <option value="fade" x-text="t('vn.settings.transitionFade')"></option>
+        <option value="cut" x-text="t('vn.settings.transitionCut')"></option>
+        <option value="dissolve" x-text="t('vn.settings.transitionDissolve')"></option>
+        <option value="slide" x-text="t('vn.settings.transitionSlide')"></option>
+        <option value="wipe" x-text="t('vn.settings.transitionWipe')"></option>
       </select>
     </div>
 
@@ -58,13 +57,13 @@
           x-model="_vnTypewriter"
           data-testid="vn-typewriter-toggle"
         />
-        Typewriter Effect
+        <span x-text="t('vn.settings.typewriter')"></span>
       </label>
     </div>
 
     <div x-show="_vnTypewriter">
       <label class="form-label" for="settings-vn-typewriter-speed">
-        Typewriter Speed (<span x-text="_vnTypewriterSpeed"></span> ms/char)
+        x-text="t('vn.settings.typewriterSpeed', { value: _vnTypewriterSpeed })">
       </label>
       <input
         type="range"
@@ -84,16 +83,16 @@
           x-model="_vnAutoAdvance"
           data-testid="vn-auto-advance-toggle"
         />
-        Auto-advance Scenes
+        <span x-text="t('vn.settings.autoAdvance')"></span>
       </label>
       <small style="color: var(--text-secondary); display: block; margin-top: var(--space-1)">
-        Advance to the next scene automatically after each message.
+        x-text="t('vn.settings.autoAdvanceHint')">
       </small>
     </div>
 
     <div x-show="_vnAutoAdvance">
       <label class="form-label" for="settings-vn-auto-advance-delay">
-        Auto-advance Delay (<span x-text="_autoAdvanceDelay"></span>s)
+        x-text="t('vn.settings.autoAdvanceDelay', { value: _autoAdvanceDelay })">
       </label>
       <input
         type="range"
@@ -107,23 +106,23 @@
     </div>
 
     <div>
-      <label class="form-label" for="settings-vn-image-scaling">Image Scaling</label>
+      <label class="form-label" for="settings-vn-image-scaling" x-text="t('vn.settings.imageScaling')"></label>
       <select
         class="form-input"
         id="settings-vn-image-scaling"
         x-model="_imageScaling"
         data-testid="vn-image-scaling"
       >
-        <option value="auto">Auto (background cover / portrait contain)</option>
-        <option value="contain">Contain</option>
-        <option value="cover">Cover</option>
-        <option value="fill">Fill</option>
+        <option value="auto" x-text="t('vn.settings.scalingAuto')"></option>
+        <option value="contain" x-text="t('vn.settings.scalingContain')"></option>
+        <option value="cover" x-text="t('vn.settings.scalingCover')"></option>
+        <option value="fill" x-text="t('vn.settings.scalingFill')"></option>
       </select>
     </div>
 
     <div>
       <label class="form-label" for="settings-vn-portrait-size">
-        Portrait Size (<span x-text="_portraitSize"></span>%)
+        x-text="t('vn.settings.portraitSize', { value: _portraitSize })">
       </label>
       <input
         type="range"
@@ -138,7 +137,7 @@
 
     <div x-show="_vnLayout === 'overlay'">
       <label class="form-label" for="settings-vn-dialogue-box-opacity">
-        Dialogue Box Opacity (<span x-text="_dialogueBoxOpacity"></span>)
+        x-text="t('vn.settings.dialogueOpacity', { value: _dialogueBoxOpacity })">
       </label>
       <input
         type="range"
@@ -153,7 +152,7 @@
 
     <div x-show="_vnLayout === 'split'">
       <label class="form-label" for="settings-vn-split-ratio">
-        Split Ratio (<span x-text="_splitRatio"></span>%)
+        x-text="t('vn.settings.splitRatio', { value: _splitRatio })">
       </label>
       <input
         type="range"
@@ -168,7 +167,7 @@
 
     <!-- QA check over the currently rendered scenes (TASK-vn-qa-mode) -->
     <div style="border-top: 1px solid var(--border); padding-top: var(--space-2)">
-      <label class="form-label" style="margin: 0">QA Check</label>
+      <label class="form-label" style="margin: 0" x-text="t('vn.settings.qaCheck')"></label>
       <div style="display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-1)">
         <button
           type="button"
@@ -176,7 +175,7 @@
           @click="runVnQaCheck()"
           data-testid="vn-qa-run"
         >
-          Run QA Check
+          x-text="t('vn.settings.runQa')">
         </button>
         <span
           x-show="_vnQaError"

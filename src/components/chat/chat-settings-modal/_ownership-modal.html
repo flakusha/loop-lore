@@ -10,7 +10,7 @@
 >
   <div class="modal" style="max-width: 380px">
     <div class="modal-header">
-      <span class="title">Transfer Chat Ownership</span>
+      <span class="title" x-text="t('chatSettings.transferTitle')"></span>
       <button
         class="btn-icon"
         @click="closeOwnershipTransferModal()"
@@ -22,24 +22,24 @@
     </div>
     <div class="modal-body">
       <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: var(--space-3)">
-        Choose a participant to take ownership. The previous owner will be notified and demoted to member.
+        x-text="t('chatSettings.transferIntro')">
       </p>
       <div class="form-group">
-        <label class="form-label" for="ownership-new-owner">New Owner</label>
+        <label class="form-label" for="ownership-new-owner" x-text="t('chatSettings.newOwner')"></label>
         <select
           class="form-input"
           id="ownership-new-owner"
           x-model="_ownershipNewOwnerId"
           data-testid="ownership-new-owner"
         >
-          <option value="">— Select participant —</option>
+          <option value="" x-text="t('chatSettings.selectParticipant')"></option>
           <template x-for="p in _chatParticipants" :key="p.actor_id">
             <option :value="p.actor_id" x-text="p.display_name || p.name"></option>
           </template>
         </select>
       </div>
       <div class="form-group">
-        <label class="form-label" for="ownership-reason">Reason (optional)</label>
+        <label class="form-label" for="ownership-reason" x-text="t('chatSettings.transferReason')"></label>
         <textarea
           class="form-input form-textarea"
           id="ownership-reason"
@@ -48,7 +48,7 @@
           x-model="_ownershipReason"
           x-init="autoResize($el)"
           @input="autoResize($el)"
-          placeholder="Why are you transferring ownership?"
+          :placeholder="t('chatSettings.transferReasonPlaceholder')"
           data-testid="ownership-reason"
         ></textarea>
       </div>
@@ -67,7 +67,7 @@
         @click="closeOwnershipTransferModal()"
         data-testid="ownership-transfer-cancel"
       >
-        Cancel
+        x-text="t('common.cancel')">
       </button>
       <button
         class="btn btn-warning"
@@ -75,8 +75,8 @@
         :disabled="_ownershipSubmitting || !_ownershipNewOwnerId"
         data-testid="ownership-transfer-submit"
       >
-        <span x-show="!_ownershipSubmitting">Transfer</span>
-        <span x-show="_ownershipSubmitting">Transferring…</span>
+        <span x-show="!_ownershipSubmitting" x-text="t('chatSettings.transferButton')"></span>
+        <span x-show="_ownershipSubmitting" x-text="t('chatSettings.transferring')"></span>
       </button>
     </div>
   </div>

@@ -25,32 +25,37 @@
     &times;
   </button>
   <div class="panel-content">
-    <div class="nav-section-title">Location</div>
+    <div class="nav-section-title" x-text="t('chat.location')"></div>
 
     <!-- Current location -->
     <div style="margin-bottom: var(--space-3)">
-      <div class="form-label">Current location</div>
-      <div x-show="_chatCurrentLocationId" style="font-weight: 600" x-text="currentLocationName || '(current)'"></div>
+      <div class="form-label" x-text="t('chat.locationPanel.currentLocation')"></div>
+      <div
+        x-show="_chatCurrentLocationId"
+        style="font-weight: 600"
+        x-text="currentLocationName || t('chat.locationPanel.currentTag')"
+      >
+      </div>
       <div x-show="_chatRecentLocationChanged" x-cloak style="font-size: 11px; color: var(--text-secondary)">
-        Location updated — reloading…
+        x-text="t('chat.locationPanel.updated')">
       </div>
       <div x-show="!_chatCurrentLocationId" style="font-size: 12px; color: var(--text-secondary)">
-        No location set — pick one below.
+        x-text="t('chat.locationPanel.noneSet')">
       </div>
     </div>
 
     <!-- Location picker + actions -->
     <div style="display: grid; gap: var(--space-2); margin-bottom: var(--space-3)">
-      <div class="form-label">Choose a location</div>
+      <div class="form-label" x-text="t('chat.locationPanel.choose')"></div>
       <select class="form-input" x-model="_selectedLocationId" @change="loadLocationJoinable()">
-        <option value="">Select location…</option>
+        <option value="" x-text="t('chat.locationPanel.selectPlaceholder')"></option>
         {{> location-options.html }}
       </select>
       <div x-show="_locationsLoading && _locations.length === 0" style="font-size: 12px; color: var(--text-secondary)">
-        Loading locations…
+        x-text="t('common.loading')">
       </div>
       <div x-show="!_locationsLoading && _locations.length === 0" style="font-size: 12px; color: var(--text-secondary)">
-        No locations in this world.
+        x-text="t('chat.locationPanel.noneInWorld')">
       </div>
 
       <div style="display: flex; gap: var(--space-2)">
@@ -60,7 +65,7 @@
           :disabled="!_selectedLocationId || _locationBusy"
           data-testid="location-change-btn"
         >
-          Set location
+          x-text="t('chat.locationPanel.set')">
         </button>
         <button
           class="btn btn-secondary btn-xs"
@@ -68,16 +73,16 @@
           :disabled="!_selectedLocationId || _locationBusy"
           data-testid="location-transfer-btn"
         >
-          Transfer
+          x-text="t('chat.locationPanel.transfer')">
         </button>
       </div>
       <div style="font-size: 11px; color: var(--text-secondary)">
-        "Set location" updates this chat's current location; "Transfer" relocates the chat to the chosen location.
+        x-text="t('chat.locationPanel.hint')">
       </div>
     </div>
 
     <!-- Joinable chats at the selected location (read-only discovery) -->
-    <div class="nav-section-title" style="margin-top: var(--space-4)">Chats here</div>
+    <div class="nav-section-title" style="margin-top: var(--space-4)" x-text="t('chat.locationPanel.chatsHere')"></div>
     <div style="display: grid; gap: var(--space-2); max-height: 240px; overflow: auto">
       <template x-for="room in _locationJoinableChats" :key="room.chatId">
         <div
@@ -87,15 +92,19 @@
           <div style="display: grid; gap: 1px; overflow: hidden">
             <span style="font-weight: 600; font-size: 13px" x-text="room.chatName"></span>
             <span style="font-size: 11px; color: var(--text-secondary)">
-              <span x-text="room.participantCount"></span>
-              <span x-text="room.participantCount === 1 ? ' participant' : ' participants'"></span>
+              <span x-text="t('chat.locationPanel.participants', { count: room.participantCount })"></span>
             </span>
           </div>
-          <button class="btn btn-xs btn-primary" @click="joinLocationChat(room.chatId)">Join</button>
+          <button
+            class="btn btn-xs btn-primary"
+            @click="joinLocationChat(room.chatId)"
+            x-text="t('chat.locationPanel.join')"
+          >
+          </button>
         </div>
       </template>
       <div x-show="_locationJoinableChats.length === 0" style="font-size: 12px; color: var(--text-secondary)">
-        No joinable chats at the selected location.
+        x-text="t('chat.locationPanel.noJoinable')">
       </div>
     </div>
   </div>

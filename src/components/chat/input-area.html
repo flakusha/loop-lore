@@ -19,7 +19,7 @@
       </span>
       <span
         class="generation-label"
-        x-text="isContinuing ? '↳ Continuing message...' : generationLabel"
+        x-text="isContinuing ? t('chat.input.continuing') : generationLabel"
       ></span>
       <template x-if="generationDetail">
         <span class="generation-detail">
@@ -121,6 +121,7 @@
         class="turn-skip-hint-action"
         @click.prevent="suggestTurnSkip()"
         data-testid="turn-skip-hint-action"
+      x-text="t('chat.input.skipYourTurn')"
       >Skip your turn instead →</button>
     </div>
     <div class="input-row" style="position: relative">
@@ -313,7 +314,7 @@
       <textarea
         name="content"
         x-ref="messageInput"
-        :placeholder="impersonationActive ? 'Respond as ' + (currentCharacter?.display_name || currentCharacter?.name || 'character') + '...' : 'Type a message...'"
+        :placeholder="impersonationActive ? t('chat.input.respondAs', { name: currentCharacter?.display_name || currentCharacter?.name || '' }) : t('chat.input.composerPlaceholder')"
         rows="1"
         @keydown.enter.shift=""
         @keydown.enter.prevent="handleSlashEnter() || handleComposerEnter()"
@@ -343,7 +344,7 @@
             $el.focus();
           }
         "
-        title="Restore last draft (Ctrl+Z)"
+        :title="t('chat.input.restoreDraft')"
         data-testid="draft-restore-button"
       >↩</button>
       <!-- Prompt improve: unified "improve my prompt" (epic-prompt-improvement) -->
@@ -351,7 +352,7 @@
         <button
           type="button"
           class="btn btn-ghost"
-          title="Improve prompt (chat style)"
+          :title="t('chat.input.improvePrompt')"
           :disabled="!activeChat || _improving"
           @click.prevent="improvePrompt()"
           data-testid="prompt-improve-button"
@@ -359,28 +360,28 @@
         <button
           type="button"
           class="btn btn-ghost btn-sm prompt-improve-toggle"
-          title="Improve levels"
+          :title="t('chat.input.improveLevels')"
           :disabled="!activeChat || _improving"
           @click.prevent.stop="open = !open"
           data-testid="prompt-improve-menu"
         >▾</button>
         <template x-if="open">
           <div class="prompt-improve-levels" @click.outside="open = false">
-            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('spellcheck')" data-testid="prompt-improve-spellcheck">Correct spelling</button>
-            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('wording')" data-testid="prompt-improve-wording">Improve wording</button>
-            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('expand')" data-testid="prompt-improve-expand">Expand</button>
-            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('strict')" data-testid="prompt-improve-strict">Strict rewrite</button>
-            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('creative')" data-testid="prompt-improve-creative">Creative rewrite</button>
-            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('style-chat')" data-testid="prompt-improve-style-chat">Chat style</button>
-            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('style-group')" data-testid="prompt-improve-style-group">Group style</button>
-            <button type="button" class="prompt-improve-level" @click.prevent="open = false; analyzePrompt()" data-testid="prompt-improve-analyze">Analyze draft</button>
+            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('spellcheck')" data-testid="prompt-improve-spellcheck" x-text="t('chat.input.spellcheck')"></button>
+            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('wording')" data-testid="prompt-improve-wording" x-text="t('chat.input.wording')"></button>
+            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('expand')" data-testid="prompt-improve-expand" x-text="t('chat.input.expand')"></button>
+            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('strict')" data-testid="prompt-improve-strict" x-text="t('chat.input.strict')"></button>
+            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('creative')" data-testid="prompt-improve-creative" x-text="t('chat.input.creative')"></button>
+            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('style-chat')" data-testid="prompt-improve-style-chat" x-text="t('chat.input.styleChat')"></button>
+            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('style-group')" data-testid="prompt-improve-style-group" x-text="t('chat.input.styleGroup')"></button>
+            <button type="button" class="prompt-improve-level" @click.prevent="open = false; analyzePrompt()" data-testid="prompt-improve-analyze" x-text="t('chat.input.analyze')"></button>
             <button
               type="button"
               class="prompt-improve-level"
               x-show="_promptImproveHistory.length"
               @click.prevent="open = false; restorePromptDraft()"
               data-testid="prompt-improve-undo"
-            ><span x-text="'Undo — restore draft (' + _promptImproveHistory.length + ' step' + (_promptImproveHistory.length === 1 ? '' : 's') + ' back)'"></span></button>
+            ><span x-text="t('chat.input.undoDraft', { steps: _promptImproveHistory.length })"></span></button>
           </div>
         </template>
       </div>
@@ -388,7 +389,7 @@
       <button
         type="button"
         class="btn btn-ghost"
-        :title="_voiceRecording ? 'Stop and send voice note' : 'Record voice note'"
+        :title="_voiceRecording ? t('chat.input.stopSendVoice') : t('chat.input.recordVoice')"
         :disabled="!activeChat"
         @click.prevent="_voiceRecording ? stopVoiceRecordingAndSend() : startVoiceRecording()"
         :class="{ 'voice-recording': _voiceRecording }"
@@ -412,7 +413,7 @@
       <button
         type="button"
         class="btn btn-ghost"
-        title="Insert GIF"
+        :title="t('chat.input.insertGif')"
         :disabled="!activeChat"
         @click.prevent.stop="toggleGifPicker()"
         data-testid="gif-picker-button"
@@ -422,7 +423,7 @@
           <input
             type="text"
             x-model="_gifQuery"
-            placeholder="Search GIFs"
+            :placeholder="t('chat.input.searchGifs')"
             @keydown.enter.prevent="searchGifs()"
             @keydown.escape="$event.stopPropagation(); closeGifPicker()"
             @keydown.arrow-down.prevent="moveGifSelection(1)"
@@ -446,7 +447,7 @@
       <button
         type="button"
         class="btn btn-ghost"
-        title="Schedule send"
+        :title="t('chat.input.scheduleSend')"
         :disabled="!activeChat || _scheduling"
         @click.prevent.stop="toggleSchedulePicker()"
         data-testid="schedule-button"
@@ -466,6 +467,7 @@
             class="turn-skip-option"
             @click.prevent="scheduleDraft()"
             data-testid="schedule-confirm"
+          x-text="t('chat.input.sendThen')"
           >Send then</button>
         </div>
       </template>
@@ -473,7 +475,7 @@
       <button
         type="button"
         class="btn btn-ghost"
-        title="Skip turn"
+        :title="t('chat.input.skipTurn')"
         :disabled="!activeChat || _skipping"
         @click.prevent="toggleTurnSkip()"
         data-testid="turn-skip-button"
@@ -485,19 +487,21 @@
             class="turn-skip-option"
             @click.prevent="skipTurn('hold')"
             data-testid="turn-skip-hold"
+          x-text="t('chat.input.holdBeat')"
           >Hold — pass this beat</button>
           <button
             type="button"
             class="turn-skip-option"
             @click.prevent="skipTurn('advance')"
             data-testid="turn-skip-advance"
+          x-text="t('chat.input.advanceBeat')"
           >Advance — skip and cue the next beat</button>
         </div>
       </template>
       <button
         type="submit"
         class="btn btn-primary"
-        :title="sendGateHint || 'Send'"
+        :title="sendGateHint || t('chat.input.send')"
         :disabled="!activeChat || sendBlockedReason !== null || !canWriteToChat"
         data-testid="send-button"
       >
@@ -525,7 +529,7 @@
       <button
         class="btn btn-ghost btn-sm command-button-toggle"
         @click="toggleLabels()"
-        title="Toggle labels"
+        :title="t('chat.input.toggleLabels')"
         data-testid="cmd-btn-toggle-labels"
       >
         <span x-text="showLabels ? '🏷️' : '🔤'"></span>
@@ -553,7 +557,7 @@
         class="btn btn-sm btn-ghost"
         @click.prevent="toggleComposerPreview()"
         :class="_showComposerPreview ? 'toggle-active' : ''"
-        title="Toggle markdown preview (Ctrl+Shift+P)"
+        :title="t('chat.input.toggleMarkdown')"
         data-testid="composer-preview-toggle"
       >👁</button>
       <button
@@ -561,7 +565,7 @@
         class="btn btn-sm btn-ghost"
         @click.prevent="toggleStreamResponses()"
         :class="_streamResponses ? 'toggle-active' : ''"
-        title="Toggle streaming responses"
+        :title="t('chat.input.toggleStreaming')"
         data-testid="stream-toggle"
       ><span x-text="_streamResponses ? '🌊' : '📨'"></span></button>
       <template x-if="pendingAssets.length > 0">

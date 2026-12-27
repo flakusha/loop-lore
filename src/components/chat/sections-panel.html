@@ -25,25 +25,25 @@
     &times;
   </button>
   <div class="panel-content">
-    <div class="nav-section-title">Sections</div>
+    <div class="nav-section-title" x-text="t('chat.sections')"></div>
 
     <!-- Story map: section timeline with message counts + actor presence (Phases 2/6) -->
     <div x-show="_sections.length > 0" style="margin-bottom: var(--space-3)" data-testid="story-map">
       <div class="form-label" style="display: flex; justify-content: space-between; align-items: center">
-        <span>Story map</span>
+        <span x-text="t('chat.sectionsPanel.storyMap')"></span>
         <span
           x-show="partySplit"
           class="party-split-badge"
           :title="t('chat.partySplitBadgeTitle')"
           data-testid="party-split-badge"
         >
-          ⚔️ Split party
+          ⚔️ <span x-text="t('chat.sectionsPanel.splitParty')"></span>
         </span>
       </div>
       <div class="story-map-list">
         <!-- Transfer options (Phase 4): transition type + optional narrative -->
         <div class="transfer-options" style="margin-bottom: var(--space-2)">
-          <div class="form-label">Transfer transition</div>
+          <div class="form-label" x-text="t('chat.sectionsPanel.transferTransition')"></div>
           <div class="transition-picker" data-testid="transition-picker">
             <button
               class="btn btn-xs"
@@ -51,7 +51,7 @@
               @click="setTransitionType('walk')"
               :title="t('worlds.travelMethodWalk')"
             >
-              🚶 Walk
+              🚶 <span x-text="t('chat.sectionsPanel.walk')"></span>
             </button>
             <button
               class="btn btn-xs"
@@ -59,7 +59,7 @@
               @click="setTransitionType('teleport')"
               :title="t('worlds.travelMethodTeleport')"
             >
-              ⚡ Teleport
+              ⚡ <span x-text="t('chat.sectionsPanel.teleport')"></span>
             </button>
             <button
               class="btn btn-xs"
@@ -67,7 +67,7 @@
               @click="setTransitionType('narrative')"
               :title="t('chat.narrative')"
             >
-              📖 Narrative
+              📖 <span x-text="t('chat.sectionsPanel.narrative')"></span>
             </button>
           </div>
           <input
@@ -93,7 +93,10 @@
             <span class="story-map-marker" :class="s.id === _currentSectionId ? 'is-current' : ''">●</span>
             <div class="story-map-info">
               <span class="story-map-label" x-text="s.label"></span>
-              <span class="story-map-meta" x-text="(sectionMessageCounts().get(s.id) ?? 0) + ' msgs'"></span>
+              <span
+                class="story-map-meta"
+                x-text="t('chat.sectionsPanel.msgCount', { count: sectionMessageCounts().get(s.id) ?? 0 })"
+              ></span>
             </div>
             <span
               class="story-map-actors"
@@ -110,7 +113,7 @@
             </button>
             <button
               class="btn-icon btn-xs"
-              @click.stop="confirm('Move all messages to this section?') && bulkAssignToSection(s.id)"
+              @click.stop="confirm(t('chat.gm.confirmMoveAll')) && bulkAssignToSection(s.id)"
               :title="t('chat.moveAllMessagesHere')"
               data-testid="story-map-bulk"
             >
@@ -123,7 +126,7 @@
 
     <!-- Active section selector -->
     <div style="margin-bottom: var(--space-3)">
-      <div class="form-label">Active section</div>
+      <div class="form-label" x-text="t('chat.sectionsPanel.activeSection')"></div>
       <template x-if="_sections.length > 0">
         <select class="form-input" x-model="_activeSectionId" @change="() => {}">
           <template x-for="s in _sections" :key="s.id">
@@ -132,7 +135,7 @@
         </select>
       </template>
       <div x-show="_sections.length === 0" style="font-size: 12px; color: var(--text-secondary)">
-        No sections yet — create one below.
+        x-text="t('chat.sectionsPanel.noneYet')">
       </div>
     </div>
 
@@ -151,12 +154,13 @@
         :placeholder="t('chat.sectionDescriptionPlaceholder')"
       />
       <button class="btn btn-primary btn-xs" @click="createSection()" :disabled="!_newSectionLabel.trim()">
-        Add section
+        x-text="t('chat.sectionsPanel.add')">
       </button>
     </div>
 
     <!-- Section list -->
-    <div x-show="_sectionsLoading" style="font-size: 12px; color: var(--text-secondary)">Loading…</div>
+    <div x-show="_sectionsLoading" style="font-size: 12px; color: var(--text-secondary)" x-text="t('common.loading')">
+    </div>
     <div style="display: grid; gap: var(--space-2)">
       <template x-for="(s, i) in _sections" :key="s.id">
         <div
@@ -200,7 +204,8 @@
     </div>
 
     <!-- Message assignment -->
-    <div class="nav-section-title" style="margin-top: var(--space-4)">Assign messages</div>
+    <div class="nav-section-title" style="margin-top: var(--space-4)" x-text="t('chat.sectionsPanel.assignMessages')">
+    </div>
     <div style="display: grid; gap: var(--space-2); max-height: 240px; overflow: auto">
       <template x-for="m in messages" :key="m.id">
         <div
@@ -218,15 +223,24 @@
               @click="assignMessageToSection(m.id, _activeSectionId)"
               :disabled="!_activeSectionId"
             >
-              Assign
+              x-text="t('chat.sectionsPanel.assign')">
             </button>
-            <button class="btn btn-danger btn-xs" @click="assignMessageToSection(m.id, null)" x-show="m.section_id">
-              Clear
+            <button
+              class="btn btn-danger btn-xs"
+              @click="assignMessageToSection(m.id, null)"
+              x-show="m.section_id"
+              x-text="t('common.clear')"
+            >
             </button>
           </div>
         </div>
       </template>
-      <div x-show="messages.length === 0" style="font-size: 12px; color: var(--text-secondary)">No messages.</div>
+      <div
+        x-show="messages.length === 0"
+        style="font-size: 12px; color: var(--text-secondary)"
+        x-text="t('chat.sectionsPanel.noMessages')"
+      >
+      </div>
     </div>
   </div>
 </aside>

@@ -17,12 +17,12 @@
   data-testid="chat-list-panel"
 >
   <div class="chat-list-header">
-    <span class="nav-section-title">Chats</span>
+    <span class="nav-section-title" x-text="t('chats.title')"></span>
     <div class="nav-section-actions">
       <input
         class="form-input chat-list-search"
         type="search"
-        placeholder="Filter…"
+        :placeholder="t('chats.filterPlaceholder')"
         aria-label='{{{t("tooltips.filterChats")}}}'
         x-model="_chatFilter"
         @input="searchChats(_chatFilter)"
@@ -112,7 +112,7 @@
       style="font-size: 12px; height: 26px; flex: 1; min-width: 0"
       x-model="_chatWorld"
       @change="applyChatFilters()"
-      aria-label="Filter by world"
+      :aria-label="t('chats.filterByWorld')"
     >
       <option value="" x-text="t('chats.allWorlds')"></option>
       <template x-for="w in _worlds" :key="w.id">
@@ -124,7 +124,7 @@
       style="font-size: 12px; height: 26px; flex: 1; min-width: 0"
       type="number"
       min="0"
-      placeholder="Min msgs"
+      :placeholder="t('chats.minMsgs')"
       x-model="_chatMinMessages"
       @change="applyChatFilters()"
       :aria-label="t('chats.minMessages')"
@@ -134,7 +134,7 @@
       style="font-size: 12px; height: 26px; flex: 1; min-width: 0"
       type="number"
       min="0"
-      placeholder="Max msgs"
+      :placeholder="t('chats.maxMsgs')"
       x-model="_chatMaxMessages"
       @change="applyChatFilters()"
       :aria-label="t('chats.maxMessages')"
@@ -159,7 +159,7 @@
       <button
         class="btn-xs chat-filter-chip"
         @click="clearChatFilter(chip.key)"
-        :aria-label="'Remove filter ' + chip.label"
+        :aria-label="t('chats.removeFilter', { label: chip.label })"
         :data-testid="'chat-filter-chip-' + chip.key"
         style="display: inline-flex; align-items: center; gap: 4px"
       >
@@ -172,12 +172,12 @@
       data-testid="chat-filters-clear-all"
       style="color: var(--text-secondary)"
     >
-      Clear all
+      x-text="t('common.clearAll')">
     </button>
   </div>
   <div id="chat-list">
     <template x-if="chats.length === 0 && _searchResults.length === 0">
-      <div class="nav-item" style="color: var(--text-tertiary); font-size: 13px">No chats yet</div>
+      <div class="nav-item" style="color: var(--text-tertiary); font-size: 13px" x-text="t('chats.noChatsYet')"></div>
     </template>
     <!-- Server-side search results -->
     <template x-if="_searchResults.length > 0">
@@ -186,7 +186,7 @@
           class="nav-item"
           style="color: var(--text-secondary); font-size: 11px; padding: var(--space-2) var(--space-3)"
         >
-          Search results (<span x-text="_searchResults.length"></span>)
+          x-text="t('chats.searchResults', { count: _searchResults.length })">
         </div>
         <template x-for="result in _searchResults" :key="result.chatId">
           <div class="nav-item-row">
@@ -223,7 +223,12 @@
         class="chat-world-tree"
         style="border-bottom: 1px solid var(--border-default); padding-bottom: var(--space-2)"
       >
-        <div class="nav-section-title" style="padding: var(--space-2) var(--space-3) 0">World channels</div>
+        <div
+          class="nav-section-title"
+          style="padding: var(--space-2) var(--space-3) 0"
+          x-text="t('chats.worldChannels')"
+        >
+        </div>
         <template x-for="world in _worlds" :key="world.id">
           <div class="world-node">
             <a
@@ -259,7 +264,12 @@
                   </div>
                 </template>
                 <template x-if="worldChatGroups(world.id).length === 0">
-                  <div class="nav-item" style="color: var(--text-tertiary); font-size: 13px">No channels yet</div>
+                  <div
+                    class="nav-item"
+                    style="color: var(--text-tertiary); font-size: 13px"
+                    x-text="t('chats.noChannelsYet')"
+                  >
+                  </div>
                 </template>
               </div>
             </template>
@@ -273,13 +283,17 @@
         type="text"
         class="form-input"
         x-model="worldJoinCode"
-        placeholder="World invite code"
+        :placeholder="t('chats.worldInviteCode')"
         style="font-size: 12px; padding: var(--space-1) var(--space-2); flex: 1; min-width: 0"
         @keydown.enter="joinWorldByCode()"
         data-testid="world-join-code"
       />
-      <button class="btn btn-ghost" @click="joinWorldByCode()" style="font-size: 12px; white-space: nowrap">
-        Join
+      <button
+        class="btn btn-ghost"
+        @click="joinWorldByCode()"
+        style="font-size: 12px; white-space: nowrap"
+        x-text="t('chats.join')"
+      >
       </button>
     </div>
     <!-- Join a chat via invite code -->
@@ -288,13 +302,17 @@
         type="text"
         class="form-input"
         x-model="_chatJoinCode"
-        placeholder="Chat invite code"
+        :placeholder="t('chats.chatInviteCode')"
         style="font-size: 12px; padding: var(--space-1) var(--space-2); flex: 1; min-width: 0"
         @keydown.enter="joinChatByCode()"
         data-testid="chat-join-code"
       />
-      <button class="btn btn-ghost" @click="joinChatByCode()" style="font-size: 12px; white-space: nowrap">
-        Join
+      <button
+        class="btn btn-ghost"
+        @click="joinChatByCode()"
+        style="font-size: 12px; white-space: nowrap"
+        x-text="t('chats.join')"
+      >
       </button>
     </div>
     <!-- Client-side filtered list -->
@@ -369,7 +387,7 @@
       hx-swap="innerHTML"
       hx-push-url="true"
     >
-      + New Chat
+      {{{t("chats.newChat")}}}
     </a>
     <template x-if="_joinableChats.length > 0">
       <div style="margin-top: var(--space-3)">
@@ -377,7 +395,7 @@
           class="nav-item"
           style="color: var(--text-secondary); font-size: 11px; padding: var(--space-1) var(--space-2)"
         >
-          Discover
+          x-text="t('chats.discover')">
         </div>
         <template x-for="room in _joinableChats" :key="room.chatId">
           <div class="nav-item-row" style="padding: var(--space-1) 0">
@@ -391,7 +409,7 @@
               <span
                 class="badge"
                 style="font-size: 10px; color: var(--text-tertiary)"
-                x-text="room.participantCount + ' participants'"
+                x-text="t('chats.participantCount', { count: room.participantCount })"
               ></span>
             </a>
             <button
@@ -399,7 +417,7 @@
               @click.prevent="joinChat(room.chatId)"
               style="margin-left: var(--space-2); flex-shrink: 0"
             >
-              Join
+              x-text="t('chats.join')">
             </button>
           </div>
         </template>
