@@ -14,9 +14,11 @@ import { Elysia, t, } from "elysia";
 import { callAux, } from "../../aux-pipeline/runner";
 import { ErrorResponse, MessageAiActionBody, } from "../../validation/schemas";
 import { Id, } from "../../validation/schemas/primitives";
+import { checkChatMembership, } from "../chat-membership-guard";
 import { jsonResponse, requireUserId, } from "../http-utils";
 import type { HttpStatusCode, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
+import { serviceErrorToResponse, } from "./helpers";
 import { loadSourcePlaintext, } from "./source-message";
 import type { HandlerOpts, } from "./types";
 
@@ -86,6 +88,12 @@ export function aiActionRoutes(opts: HandlerOpts, prefix = "/api",) {
         },);
 
         if (!loaded.ok) { return loaded.response; }
+
+        // AI actions spend auxiliary-model budget scoped to the chat: apply
+        // the shared write membership gate (readers of a public chat pay
+        // nothing).
+        const membership = await checkChatMembership(database, chatId, actorId, reqAuth.userRole,);
+        if (!membership.ok) { return serviceErrorToResponse(membership.error,); }
 
         if (body.action === "translate" && !body.language) {
           return jsonResponse(

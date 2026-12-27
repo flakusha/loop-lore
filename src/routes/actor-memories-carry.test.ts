@@ -12,7 +12,7 @@ import type { Config, } from "../config/schema";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { insertActors, insertChats, } from "../test-utils/insert-helpers";
+import { insertActors, insertChatParticipants, insertChats, } from "../test-utils/insert-helpers";
 import { uid, } from "../utils";
 import { actorMemoriesRoutes, } from "./actor-memories";
 
@@ -328,5 +328,85 @@ describe("actorMemoriesRoutes — carry endpoints", () => {
       .execute();
 
     expect(copies,).toHaveLength(0,);
+  });
+
+  test("carry endpoints deny a public-chat non-member and write no copies", async () => {
+    // Public chat: checkChatAccess passes for the memory owner, so the
+    // denial below is provably the membership gate.
+    const publicChatId = uid();
+    await insertChats(db, "Public Carry Chat", outsiderId, { id: publicChatId, } as never,);
+    await db
+      .updateTable("chats",)
+      .set({ visibility: "public", },)
+      .where("id", "=", publicChatId,)
+      .execute();
+
+    const requests = [
+      {
+        url: `http://localhost/api/actors/${actorId}/memories/mem-a/carry`,
+        body: { chatId: publicChatId, },
+      },
+      {
+        url: `http://localhost/api/actors/${actorId}/memories/carry-except`,
+        body: { chatId: publicChatId, excludeId: "mem-b", },
+      },
+    ];
+
+    for (const request of requests) {
+      const res = await createApp(db, userId, "user",).handle(
+        new Request(request.url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: JSON.stringify(request.body,),
+        },),
+      );
+
+      expect(res.status,).toBe(404,);
+    }
+
+    const copies = await db
+      .selectFrom("actor_memories",)
+      .select("id",)
+      .where("source_chat_id", "=", publicChatId,)
+      .execute();
+
+    expect(copies,).toHaveLength(0,);
+  });
+
+  test("carry still works for a chat participant (membership passes)", async () => {
+    const memberChatId = uid();
+    await insertChats(db, "Member Carry Chat", outsiderId, { id: memberChatId, } as never,);
+    await db
+      .insertInto("actors",)
+      .values({
+        id: userId,
+        actor_type: "user",
+        display_name: "Carry User",
+        user_id: userId,
+        owner_id: userId,
+        agent_type: "none",
+        settings: "{}",
+        import_spec: "{}",
+      },)
+      .execute();
+
+    await insertChatParticipants(db, memberChatId, userId, {} as never,);
+
+    const res = await createApp(db, userId, "user",).handle(
+      new Request(`http://localhost/api/actors/${actorId}/memories/mem-b/carry`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ chatId: memberChatId, },),
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+    const copies = await db
+      .selectFrom("actor_memories",)
+      .select("id",)
+      .where("source_chat_id", "=", memberChatId,)
+      .execute();
+
+    expect(copies,).toHaveLength(1,);
   });
 });

@@ -25,6 +25,7 @@ import { applyProfanityWritePolicy, } from "../../profanity/write-policy";
 import { uid, } from "../../utils";
 import { ErrorResponse, MessageForwardBody, } from "../../validation/schemas";
 import { Id, } from "../../validation/schemas/primitives";
+import { checkChatMembership, } from "../chat-membership-guard";
 import { badRequestResponse, jsonCreated, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { enforceAgeGate, enforceNsfwConsentGate, verifyAttachmentsOrForbidden, } from "./guards";
@@ -74,6 +75,17 @@ export function forwardRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         const targetAccess = await checkChatAccess(database, targetChatId, actorId, reqAuth.userRole,);
         if (!targetAccess.ok) { return serviceErrorToResponse(targetAccess.error,); }
+
+        // Forwarding writes a message into the target chat: readers of a
+        // public target chat must not insert rows there.
+        const targetMembership = await checkChatMembership(
+          database,
+          targetChatId,
+          actorId,
+          reqAuth.userRole,
+        );
+
+        if (!targetMembership.ok) { return serviceErrorToResponse(targetMembership.error,); }
 
         // Send-time age gate (theme-5 AC6): a forward writes a user-attributed
         // message into the target chat, so it gates like a fresh send.

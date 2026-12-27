@@ -235,6 +235,63 @@ describe("forwardRoutes", () => {
     expect(links.map((l,) => l.asset_id),).toEqual([ownedAsset,],);
   });
 
+  test("a public target chat still hides it from a non-member (membership gate)", async () => {
+    // Public target chat: checkChatAccess passes for a non-member, so the
+    // denial below is provably the membership gate.
+    await db.updateTable("chats",).set({ visibility: "public", },).where("id", "=", outsiderChat,).execute();
+    try {
+      const countTarget = async (): Promise<number> =>
+        Number(
+          (await db.selectFrom("messages",).select(({ fn, },) => fn.count<number>("id",).as("n",)).where(
+            "chat_id",
+            "=",
+            outsiderChat,
+          ).executeTakeFirst())?.n ?? 0,
+        );
+
+      const before = await countTarget();
+      const app = forwardApp(db, participantId, "user",);
+      const res = await appHandle(
+        app,
+        post(`/api/chats/${chatA}/messages/${sourceMsg}/forward`, { targetChatId: outsiderChat, },),
+      );
+
+      expect(res.status,).toBe(404,);
+      expect(await countTarget(),).toBe(before,);
+    } finally {
+      await db.updateTable("chats",).set({ visibility: "private", },).where("id", "=", outsiderChat,).execute();
+    }
+  });
+
+  test("a target-chat participant can receive the forward", async () => {
+    const member = uid();
+    await insertUsers(db, `member-${member}`, "Member", { id: member, } as never,);
+    await insertActors(db, "Member", {
+      id: member,
+      actor_type: "user",
+      user_id: member,
+      owner_id: member,
+      agent_type: "none",
+      settings: "{}",
+      row_version: 0,
+    } as never,);
+
+    await insertChatParticipants(db, outsiderChat, member, {},);
+    // The forwarder also needs source-chat access (membership gate on both
+    // legs is the send/write contract; this test pins the target leg).
+    await insertChatParticipants(db, chatA, member, {},);
+    const app = forwardApp(db, member, "user",);
+    const res = await appHandle(
+      app,
+      post(`/api/chats/${chatA}/messages/${sourceMsg}/forward`, { targetChatId: outsiderChat, },),
+    );
+
+    expect(res.status,).toBe(201,);
+    const body = (await res.json()) as ForwardBody;
+    const row = await db.selectFrom("messages",).select("chat_id",).where("id", "=", body.id,).executeTakeFirst();
+    expect(row?.chat_id,).toBe(outsiderChat,);
+  });
+
   test("denies a minor the forward (403, send-time age gate)", async () => {
     initAgeGate({ enabled: true, minimumAge: 18, mode: AgeGateMode.SelfDeclaration, },);
     try {

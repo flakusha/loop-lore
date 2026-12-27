@@ -6,7 +6,12 @@ import { createConfigSchema, } from "../config/schema-class";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { insertActors, insertChats, insertUsers, } from "../test-utils/insert-helpers";
+import {
+  insertActors,
+  insertChatParticipants,
+  insertChats,
+  insertUsers,
+} from "../test-utils/insert-helpers";
 import { uid, } from "../utils";
 import { type VoiceTranscribeFn, voiceTranscribeRoutes, } from "./voice-transcribe";
 
@@ -57,6 +62,7 @@ describe("voiceTranscribeRoutes", () => {
   let db: Kysely<DB>;
   let sqlite: TestDb["sqlite"];
   let ownerId: string;
+  let participantId: string;
   let config: Config;
 
   beforeAll(async () => {
@@ -75,6 +81,20 @@ describe("voiceTranscribeRoutes", () => {
     } as never,);
 
     await insertChats(db, "Transcribe Chat", ownerId, { id: "chat-1", } as never,);
+    await insertChats(db, "Public Transcribe", ownerId, { id: "chat-pub", visibility: "public", } as never,);
+    participantId = uid();
+    await insertUsers(db, `p-${participantId}`, "Participant", { id: participantId, } as never,);
+    await insertActors(db, participantId, {
+      id: participantId,
+      actor_type: "user",
+      user_id: participantId,
+      owner_id: participantId,
+      agent_type: "none",
+      settings: "{}",
+      row_version: 0,
+    } as never,);
+
+    await insertChatParticipants(db, "chat-pub", participantId, {} as never,);
     config = createConfigSchema().defaults as Config;
   },);
 
@@ -106,6 +126,35 @@ describe("voiceTranscribeRoutes", () => {
     const app = makeApp(db, config, uid(), stub,);
     const res = await app.handle(uploadRequest("chat-1", "audio/wav", 10,),);
     expect(res.status,).toBe(404,);
+  });
+
+  test("denies a public-chat non-member with 404 without calling STT", async () => {
+    // Public chat: checkChatAccess passes for a stranger, so the denial
+    // below is provably the membership gate — the provider is never called.
+    let called = false;
+    const stub: VoiceTranscribeFn = async () => {
+      called = true;
+
+      return { ok: true, text: "x", mimeType: "application/json", };
+    };
+
+    const app = makeApp(db, config, uid(), stub,);
+    const res = await app.handle(uploadRequest("chat-pub", "audio/wav", 10,),);
+    expect(res.status,).toBe(404,);
+    expect(called,).toBe(false,);
+  });
+
+  test("transcribes for a chat participant (membership passes)", async () => {
+    const stub: VoiceTranscribeFn = async () => ({
+      ok: true,
+      text: "member text",
+      mimeType: "application/json",
+    });
+
+    const app = makeApp(db, config, participantId, stub,);
+    const res = await app.handle(uploadRequest("chat-pub", "audio/wav", 10,),);
+    expect(res.status,).toBe(200,);
+    expect(((await res.json()) as { transcript: string }).transcript,).toBe("member text",);
   });
 
   test("transcribes WAV audio and returns the transcript verbatim", async () => {

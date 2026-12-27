@@ -15,6 +15,7 @@ import type { DB as SchemaDB, } from "../db/schema";
 import type { ActorMemories, } from "../db/schema-story";
 import { notFound, } from "../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
+import { checkChatMembership, } from "./chat-membership-guard";
 import { checkOwnership, } from "./entity-routes/context";
 import type { EntityConfig, } from "./entity-routes/types";
 import { forbiddenResponse, jsonResponse, } from "./http-utils";
@@ -106,6 +107,11 @@ export function memoryCarryPlugin(
           return access.error.code === "forbidden" ? forbiddenResponse() : notFound("Chat not found",);
         }
 
+        // Carrying inserts a chat-scoped memory row: apply the shared write
+        // membership gate (readers of a public chat cannot stack rows).
+        const membership = await checkChatMembership(opts.database, body.chatId, userId ?? "", userRole,);
+        if (!membership.ok) { return notFound("Chat not found",); }
+
         const source = await opts.database
           .selectFrom("actor_memories",)
           .selectAll()
@@ -148,6 +154,10 @@ export function memoryCarryPlugin(
         if (!access.ok) {
           return access.error.code === "forbidden" ? forbiddenResponse() : notFound("Chat not found",);
         }
+
+        // Same write membership gate as the single carry.
+        const membership = await checkChatMembership(opts.database, body.chatId, userId ?? "", userRole,);
+        if (!membership.ok) { return notFound("Chat not found",); }
 
         // Chat-scoped copies already carried for this chat (by content —
         // originals keep source_chat_id null, so identity goes via content).

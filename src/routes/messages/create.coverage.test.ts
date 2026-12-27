@@ -16,7 +16,13 @@ import { getProvider, registerProvider, unregisterProvider, } from "../../genera
 import { createLogger, } from "../../logger";
 import { type PrincipalKind, principalKind, } from "../../middleware/principal-kind";
 import { createTestDb, } from "../../test-utils/create-test-db";
-import { insertAssets, insertChats, insertMessages, insertUsers, } from "../../test-utils/insert-helpers";
+import {
+  insertAssets,
+  insertChatParticipants,
+  insertChats,
+  insertMessages,
+  insertUsers,
+} from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
 import { createRoutes, } from "./create";
 
@@ -191,6 +197,36 @@ describe("createRoutes coverage", () => {
     const app = makeApp(db, stranger, "user",);
     const res = await postMessage(app, chatA, { content: "intrude", },);
     expect(res.status,).toBe(404,);
+  });
+
+  test("a public-chat non-member gets 404 and no row is written", async () => {
+    // Public chat: checkChatAccess passes for a stranger, so the denial
+    // below is provably the membership gate, not the access lookup.
+    await db.updateTable("chats",).set({ visibility: "public", },).where("id", "=", chatA,).execute();
+    try {
+      const app = makeApp(db, stranger, "user",);
+      const res = await postMessage(app, chatA, { content: "drive-by send", },);
+      expect(res.status,).toBe(404,);
+      const rows = await db
+        .selectFrom("messages",)
+        .select("id",)
+        .where("chat_id", "=", chatA,)
+        .where("content_plaintext", "=", "drive-by send",)
+        .execute();
+
+      expect(rows,).toHaveLength(0,);
+    } finally {
+      await db.updateTable("chats",).set({ visibility: "private", },).where("id", "=", chatA,).execute();
+    }
+  });
+
+  test("a participant can still send (membership gate passes)", async () => {
+    const member = uid();
+    await seedUser(db, member, "Member",);
+    await insertChatParticipants(db, chatA, member, {} as never,);
+    const app = makeApp(db, member, "user",);
+    const res = await postMessage(app, chatA, { content: "member hello", },);
+    expect(res.status,).toBe(201,);
   });
 
   test("idempotency key collapses retried POSTs to one row", async () => {

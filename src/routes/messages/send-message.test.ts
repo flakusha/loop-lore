@@ -89,6 +89,7 @@ if (ISOLATED) {
   mock.module("../../chat/service", () => {
     return {
       checkChatAccess: async () => ({ ok: true, }),
+      isChatOwner: async () => true,
       updateMessageVisibility: async () => {},
     };
   },);

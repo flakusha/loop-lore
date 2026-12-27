@@ -16,6 +16,7 @@ import { createLogger, } from "../../logger";
 import { createTestDb, resetTestDb, } from "../../test-utils/create-test-db";
 import {
   insertAssets,
+  insertChatParticipants,
   insertChats,
   insertMessages,
   insertUsers,
@@ -167,6 +168,34 @@ describe("POST /messages/:id/attachments", () => {
     const res = await postAttach(app, messageId, { assetId: assetOther, },);
     expect(res.status,).toBe(404,);
     expect(await readAttachments(db, messageId,),).toHaveLength(0,);
+  });
+
+  test("404 for a public-chat non-member, writing nothing", async () => {
+    // Public chat: checkChatAccess passes for a stranger, so the denial
+    // below is provably the membership gate.
+    await db.updateTable("chats",).set({ visibility: "public", },).where("id", "=", chatId,).execute();
+    try {
+      const app = makeApp(db, stranger, "user",);
+      const res = await postAttach(app, messageId, { assetId: assetOther, },);
+      expect(res.status,).toBe(404,);
+      expect(await readAttachments(db, messageId,),).toHaveLength(0,);
+      expect(await countLinks(db, assetOther,),).toBe(0,);
+    } finally {
+      await db.updateTable("chats",).set({ visibility: "private", },).where("id", "=", chatId,).execute();
+    }
+  });
+
+  test("201 for a chat participant with an owned asset", async () => {
+    const member = uid();
+    await seedUser(db, member, "Member",);
+    const memberAsset = uid();
+    await insertAssets(db, member, "m.png", "image/png", "image", 10, "/m.png", { id: memberAsset, },);
+    await insertChatParticipants(db, chatId, member, {} as never,);
+    const app = makeApp(db, member, "user",);
+    const res = await postAttach(app, messageId, { assetId: memberAsset, },);
+    expect(res.status,).toBe(201,);
+    expect(await readAttachments(db, messageId,),).toHaveLength(1,);
+    expect(await countLinks(db, memberAsset,),).toBe(1,);
   });
 
   test("400 for an asset the caller does not own, writing nothing", async () => {

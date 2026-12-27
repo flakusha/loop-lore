@@ -31,6 +31,7 @@ import {
   notFoundResponse as notFound,
   requireUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
 
 const ANNOTATION_KINDS: readonly AnnotationKind[] = ["note", "shadow", "quest",];
@@ -58,23 +59,15 @@ export function annotationRoutes(opts: HandlerOpts, prefix = "/api",) {
           ttlMs?: unknown;
         };
 
-        const access = await checkChatAccess(
-          database,
-          chatId,
-          userId,
-          (ctx as { userRole?: string | null }).userRole as string | null,
-        );
+        const { userRole, } = requestAuth(ctx,);
+
+        const access = await checkChatAccess(database, chatId, userId, userRole,);
 
         if (!access.ok) { return notFound("Chat not found",); }
 
         // Creating an annotation is a chat write: apply the shared
         // membership gate (admin.chat / owner / participant).
-        const membership = await checkChatMembership(
-          database,
-          chatId,
-          userId,
-          (ctx as { userRole?: string | null }).userRole as string | null,
-        );
+        const membership = await checkChatMembership(database, chatId, userId, userRole,);
 
         if (!membership.ok) { return notFound("Chat not found",); }
 
@@ -85,7 +78,6 @@ export function annotationRoutes(opts: HandlerOpts, prefix = "/api",) {
         }
 
         if (body.kind === "shadow") {
-          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const gmAccess = await checkChatSettingsAccess(database, chatId, userId, userRole,);
           if (!gmAccess.ok) {
             return forbiddenResponse("Only the chat creator, an owner, or a GM can create shadow notes",);

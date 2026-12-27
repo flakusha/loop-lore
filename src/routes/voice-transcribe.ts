@@ -25,6 +25,7 @@ import {
 } from "../generation/audio/providers/honkbox-stt";
 import { getAudioProvider, } from "../generation/audio/types";
 import { getLogger, } from "../logger";
+import { checkChatMembership, } from "./chat-membership-guard";
 import { HttpStatus, type HttpStatusCode, jsonError, requireUserId, } from "./http-utils";
 import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
 
@@ -97,6 +98,23 @@ export function voiceTranscribeRoutes(
       );
 
       if (!access.ok) {
+        return jsonError({
+          message: "Chat not found",
+          status: HttpStatus.NotFound,
+        },);
+      }
+
+      // Transcription spends the STT provider budget scoped to the chat:
+      // apply the shared write membership gate (readers of a public chat
+      // trigger no provider call). Denial keeps the 404 shape above.
+      const membership = await checkChatMembership(
+        database,
+        chatId,
+        userId,
+        (ctx as { userRole?: string | null }).userRole ?? null,
+      );
+
+      if (!membership.ok) {
         return jsonError({
           message: "Chat not found",
           status: HttpStatus.NotFound,

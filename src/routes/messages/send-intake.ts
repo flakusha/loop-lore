@@ -25,6 +25,7 @@ import type { DB, } from "../../db/schema";
 import { parseAssetMentions, parseInitiativeFlag, stripAssetMentions, } from "../../group-chat/mention-parser";
 import { applyProfanityWritePolicy, } from "../../profanity/write-policy";
 import type { MessageCreateBody, } from "../../validation/schemas";
+import { checkChatMembership, } from "../chat-membership-guard";
 import { badRequestResponse, jsonCreated, } from "../http-utils";
 import { dispatchCommand, type DispatchCommandOptions, } from "./command";
 import {
@@ -100,6 +101,13 @@ export async function prepareUserMessage(params: SendIntakeParams,): Promise<Sen
   // non-participants, and muted senders stop here too (Moderation AC3).
   const access = await checkChatAccess(database, chatId, actorId, userRole,);
   if (!access.ok) { return { ok: false, response: serviceErrorToResponse(access.error,), }; }
+
+  // Sending is a chat write: apply the shared membership gate so a reader
+  // of a public chat cannot insert rows or trigger provider spend. The
+  // turn gate below deliberately permits non-participants, so this is the
+  // only membership boundary on the send path.
+  const membership = await checkChatMembership(database, chatId, actorId, userRole,);
+  if (!membership.ok) { return { ok: false, response: serviceErrorToResponse(membership.error,), }; }
 
   const muteRejection = await enforceMuteGate(database, chatId, actorId,);
   if (muteRejection) { return { ok: false, response: muteRejection, }; }

@@ -12,6 +12,7 @@ import { linkAsset, } from "../../assets/service";
 import { checkChatAccess, } from "../../chat/service";
 import { jsonParseOr, safeJsonStringify, } from "../../utils";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { checkChatMembership, } from "../chat-membership-guard";
 import {
   badRequestResponse,
   extractAuth,
@@ -66,6 +67,11 @@ export function attachRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         const access = await checkChatAccess(database, message.chat_id, userId, userRole,);
         if (!access.ok) { return notFoundResponse("Message not found",); }
+
+        // Attaching is a chat write (message row + asset link): readers of a
+        // public chat must not mutate it. Denial keeps the 404 no-leak shape.
+        const membership = await checkChatMembership(database, message.chat_id, userId, userRole,);
+        if (!membership.ok) { return notFoundResponse("Message not found",); }
 
         try {
           await verifyAttachmentsOwned(database, [{ assetId, },], userId,);
