@@ -1,52 +1,53 @@
 <div x-show="activeTab === 'analytics'">
   <div x-show="loadingAnalytics" class="empty-state" style="padding: var(--space-12)">
     <div class="icon">⏳</div>
-    <div class="title">Loading analytics...</div>
+    <div class="title" x-text="t('admin.analyticsPanel.loading')"></div>
   </div>
   <template x-if="!loadingAnalytics">
     <div style="padding: var(--space-6)">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4)">
-        <h3 style="font-size: 16px; font-weight: 600">Telemetry Summary</h3>
+        <h3 style="font-size: 16px; font-weight: 600" x-text="t('admin.analyticsPanel.summary')"></h3>
         <div style="display: flex; gap: var(--space-2)">
-          <button class="btn btn-secondary btn-xs" @click="loadAnalytics()">Refresh</button>
-          <button class="btn btn-danger btn-xs" @click="purgeAnalytics()">Purge Old</button>
+          <button class="btn btn-secondary btn-xs" @click="loadAnalytics()" x-text="t('common.refresh')"></button>
+          <button class="btn btn-danger btn-xs" @click="purgeAnalytics()" x-text="t('admin.analyticsPanel.purgeOld')">
+          </button>
         </div>
       </div>
       <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--space-4); margin-bottom: var(--space-6)">
         <div class="admin-stat-card">
           <div class="admin-stat-value" x-text="analyticsSummary.total">0</div>
-          <div class="admin-stat-label">Total Events</div>
+          <div class="admin-stat-label" x-text="t('admin.analyticsPanel.totalEvents')"></div>
         </div>
         <div class="admin-stat-card">
           <div class="admin-stat-value" x-text="analyticsSummary.distinct_sessions">0</div>
-          <div class="admin-stat-label">Sessions</div>
+          <div class="admin-stat-label" x-text="t('admin.analyticsPanel.sessions')"></div>
         </div>
         <div class="admin-stat-card">
           <div class="admin-stat-value" x-text="analyticsSummary.distinct_users">0</div>
-          <div class="admin-stat-label">Active Users</div>
+          <div class="admin-stat-label" x-text="t('admin.analyticsPanel.activeUsers')"></div>
         </div>
       </div>
       <h3 style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)">
-        Your Conversation Analytics (your own chats)
+        {{{t("admin.analyticsPanel.ownAnalytics")}}}
       </h3>
       <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--space-4); margin-bottom: var(--space-6)">
         <div class="admin-stat-card">
           <div class="admin-stat-value" x-text="conversationOverview.totalMessages">0</div>
-          <div class="admin-stat-label">Messages</div>
+          <div class="admin-stat-label" x-text="t('admin.messages')"></div>
         </div>
         <div class="admin-stat-card">
           <div class="admin-stat-value" x-text="conversationOverview.totalTokens">0</div>
-          <div class="admin-stat-label">Tokens</div>
+          <div class="admin-stat-label" x-text="t('admin.tokens')"></div>
         </div>
         <div class="admin-stat-card">
           <div class="admin-stat-value" x-text="(conversationOverview.averageSessionLength ?? 0).toFixed(1)">
             0
           </div>
-          <div class="admin-stat-label">Avg Session Messages</div>
+          <div class="admin-stat-label" x-text="t('admin.analyticsPanel.avgSessionMessages')"></div>
         </div>
         <div class="admin-stat-card">
           <div class="admin-stat-value" x-text="(conversationOverview.avgLatencyMs ?? 0).toFixed(0)">0</div>
-          <div class="admin-stat-label">Avg Latency (ms)</div>
+          <div class="admin-stat-label" x-text="t('admin.analyticsPanel.avgLatencyMs')"></div>
         </div>
       </div>
       <h3
@@ -370,14 +371,14 @@
       </table>
       <template x-if="conversationOverview.topChats.length > 0"><div style="margin-bottom: var(--space-6)">
           <h3 style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)">
-            Your Top Conversations by Tokens
+            {{{t("admin.analyticsPanel.topChats")}}}
           </h3>
           <table class="admin-table">
             <thead>
               <tr>
-                <th>Chat</th>
-                <th>Messages</th>
-                <th>Tokens</th>
+                <th x-text="t('admin.analyticsPanel.thChat')"></th>
+                <th x-text="t('admin.messages')"></th>
+                <th x-text="t('admin.tokens')"></th>
               </tr>
             </thead>
             <tbody>
@@ -389,20 +390,24 @@
             </tbody>
           </table>
         </div></template>
-      <h3 style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)">Daily Events</h3>
+      <h3
+        style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)"
+        x-text="t('admin.analyticsPanel.dailyEvents')"
+      >
+      </h3>
       <div
         x-show="dailyStats.length === 0"
         class="empty-state"
         style="padding: var(--space-4); font-size: 13px"
       >
-        No daily data available
+        {{{t("admin.noDailyData")}}}
       </div>
       <table x-show="dailyStats.length > 0" class="admin-table" style="margin-bottom: var(--space-6)">
         <thead>
           <tr>
-            <th>Date</th>
-            <th>Events</th>
-            <th>Active Users</th>
+            <th x-text="t('admin.analyticsPanel.thDate')"></th>
+            <th x-text="t('admin.analyticsPanel.thEvents')"></th>
+            <th x-text="t('admin.analyticsPanel.activeUsers')"></th>
           </tr>
         </thead>
         <tbody aria-busy="true">
@@ -415,13 +420,17 @@
           </template>
         </tbody>
       </table>
-      <h3 style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)">Generation Events</h3>
+      <h3
+        style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)"
+        x-text="t('admin.analyticsPanel.genEvents')"
+      >
+      </h3>
       <div
         x-show="analyticsModelEvents.length === 0"
         class="empty-state"
         style="padding: var(--space-4); font-size: 13px"
       >
-        No generation events recorded
+        {{{t("admin.analyticsPanel.noGenEvents")}}}
       </div>
       <table
         x-show="analyticsModelEvents.length > 0"
@@ -431,8 +440,8 @@
       >
         <thead>
           <tr>
-            <th>Event</th>
-            <th>Count</th>
+            <th x-text="t('admin.analyticsPanel.thEvent')"></th>
+            <th x-text="t('admin.analyticsPanel.thCount')"></th>
           </tr>
         </thead>
         <tbody aria-busy="true">
@@ -477,19 +486,23 @@
         x-html="kgGraphSvg"
       >
       </svg>
-      <h3 style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)">LLM Usage by Model × Provider</h3>
+      <h3
+        style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)"
+        x-text="t('admin.analyticsPanel.llmUsage')"
+      >
+      </h3>
       <div
         x-show="analyticsLlmUsage.length === 0"
         class="empty-state"
         style="padding: var(--space-4); font-size: 13px"
       >
-        No LLM usage recorded
+        {{{t("admin.analyticsPanel.noLlmUsage")}}}
       </div>
       <p
         x-show="analyticsLlmUsageTruncated"
         style="font-size: 12px; color: var(--text-muted, #6b7280); margin-bottom: var(--space-2)"
       >
-        (partial: scan cap reached)
+        {{{t("admin.analyticsPanel.partialCap")}}}
       </p>
       <table
         x-show="analyticsLlmUsage.length > 0"
@@ -499,15 +512,15 @@
       >
         <thead>
           <tr>
-            <th>Model</th>
-            <th>Provider</th>
-            <th>Calls</th>
-            <th>OK</th>
-            <th>Failed</th>
-            <th>Prompt tok</th>
-            <th>Completion tok</th>
-            <th>Avg ms</th>
-            <th>Cost</th>
+            <th x-text="t('admin.model')"></th>
+            <th x-text="t('admin.provider')"></th>
+            <th x-text="t('admin.analyticsPanel.thCalls')"></th>
+            <th x-text="t('admin.analyticsPanel.thOk')"></th>
+            <th x-text="t('admin.analyticsPanel.thFailed')"></th>
+            <th x-text="t('admin.analyticsPanel.thPromptTok')"></th>
+            <th x-text="t('admin.analyticsPanel.thCompletionTok')"></th>
+            <th x-text="t('admin.analyticsPanel.thAvgMs')"></th>
+            <th x-text="t('admin.analyticsPanel.thCost')"></th>
           </tr>
         </thead>
         <tbody aria-busy="true">
@@ -526,19 +539,23 @@
           </template>
         </tbody>
       </table>
-      <h3 style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)">Recent Errors</h3>
+      <h3
+        style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)"
+        x-text="t('admin.analyticsPanel.recentErrors')"
+      >
+      </h3>
       <div
         x-show="errorEvents.length === 0"
         class="empty-state"
         style="padding: var(--space-4); font-size: 13px"
       >
-        No errors recorded
+        {{{t("admin.analyticsPanel.noErrors")}}}
       </div>
       <table x-show="errorEvents.length > 0" class="admin-table">
         <thead>
           <tr>
-            <th>Time</th>
-            <th>Type</th>
+            <th x-text="t('admin.analyticsPanel.thTime')"></th>
+            <th x-text="t('admin.analyticsPanel.thType')"></th>
           </tr>
         </thead>
         <tbody aria-busy="true">

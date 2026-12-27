@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { asError, safeResponseJson, } from "../../utils";
+import { t, } from "./i18n";
 import { jsonBody, jsonParseOr, safeJsonStringify, } from "./json";
 
 /** One row of the import preview table. */
@@ -78,7 +79,7 @@ export function adminImportWizard(this: ImportWizardHost,) {
       const file = input.files?.[0];
       if (!file) { return; }
       if (file.size > 1024 * 1024) {
-        this.importWizard.error = "File exceeds 1MB limit";
+        this.importWizard.error = t("admin.systemPanel.fileTooLarge",);
         return;
       }
 
@@ -87,7 +88,7 @@ export function adminImportWizard(this: ImportWizardHost,) {
       if (lower.endsWith(".toml",)) { this.importWizard.format = "toml"; }
       else if (lower.endsWith(".yaml",) || lower.endsWith(".yml",)) { this.importWizard.format = "yaml"; }
       else {
-        this.importWizard.error = "Unknown format — use .yaml, .yml, or .toml";
+        this.importWizard.error = t("admin.systemPanel.unknownFormat",);
         return;
       }
 

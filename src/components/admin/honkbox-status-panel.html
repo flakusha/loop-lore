@@ -1,14 +1,14 @@
 <!-- Read-only honkbox capability/queue status (observability only). -->
 <section x-data="adminHonkbox()" data-testid="admin-honkbox-status">
   <div style="display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3)">
-    <h4 style="font-size: 13px; font-weight: 600; margin: 0">Honkbox capability status</h4>
+    <h4 style="font-size: 13px; font-weight: 600; margin: 0" x-text="t('admin.honkbox.capabilityTitle')"></h4>
     <button
       class="btn btn-secondary btn-xs"
       @click="loadStatus()"
       :disabled="loading"
       data-testid="honkbox-refresh"
     >
-      Refresh
+      {{{t("common.refresh")}}}
     </button>
   </div>
   <div
@@ -18,76 +18,90 @@
     data-testid="honkbox-error"
   >
   </div>
-  <div x-show="loading" style="font-size: 12px; color: var(--text-secondary)">Loading…</div>
+  <div x-show="loading" style="font-size: 12px; color: var(--text-secondary)" x-text="t('common.loading')"></div>
   <div style="display: grid; gap: 4px; font-size: 12px; padding: var(--space-3); background: var(--bg-secondary, #f8f9fa); border: 1px solid var(--border-default, #e9ecef); border-radius: 6px">
-    <div>Configured: <span x-text="status.configured ? 'yes' : 'no'" data-testid="honkbox-configured"></span></div>
-    <div>Availability: <span x-text="status.state" data-testid="honkbox-availability"></span></div>
-    <div x-show="status.reason !== null">Reason: <span x-text="status.reason" data-testid="honkbox-reason"></span></div>
     <div>
-      GPU slots: <span
+      {{{t("admin.honkbox.configured")}}} <span
+        x-text="status.configured ? t('common.yes') : t('common.no')"
+        data-testid="honkbox-configured"
+      ></span>
+    </div>
+    <div>
+      {{{t("admin.honkbox.availability")}}} <span x-text="status.state" data-testid="honkbox-availability"></span>
+    </div>
+    <div x-show="status.reason !== null">
+      {{{t("admin.honkbox.reason")}}} <span x-text="status.reason" data-testid="honkbox-reason"></span>
+    </div>
+    <div>
+      {{{t("admin.honkbox.gpuSlots")}}} <span
         x-text="status.gpuSlots === null ? '—' : status.gpuSlots"
         data-testid="honkbox-gpu-slots"
       ></span>
     </div>
     <div>
-      Queue wait (s): <span
+      {{{t("admin.honkbox.queueWait")}}} <span
         x-text="status.queueWaitSecs === null ? '—' : status.queueWaitSecs"
         data-testid="honkbox-queue-wait"
       ></span>
     </div>
     <div>
-      Retry after (s): <span
+      {{{t("admin.honkbox.retryAfter")}}} <span
         x-text="status.retryAfterSecs === null ? '—' : status.retryAfterSecs"
         data-testid="honkbox-retry-after"
       ></span>
     </div>
     <div>
-      Jobs / events / tools: <span
+      {{{t("admin.honkbox.jobsEventsTools")}}} <span
         x-text="(status.jobsEnabled ? 'yes' : 'no') + ' / ' + (status.eventsEnabled ? 'yes' : 'no') + ' / ' + (status.toolsEnabled ? 'yes' : 'no')"
         data-testid="honkbox-features"
       ></span>
     </div>
-    <div>Cached probe: <span x-text="status.cached ? 'yes' : 'no'" data-testid="honkbox-cached"></span></div>
+    <div>
+      {{{t("admin.honkbox.cachedProbe")}}} <span
+        x-text="status.cached ? t('common.yes') : t('common.no')"
+        data-testid="honkbox-cached"
+      ></span>
+    </div>
   </div>
   <div style="font-size: 12px; margin-top: var(--space-2)">
-    <strong>External tools</strong>
-    <div x-show="status.externalTools.length === 0">None reported</div>
+    <strong x-text="t('admin.honkbox.externalTools')"></strong>
+    <div x-show="status.externalTools.length === 0" x-text="t('admin.honkbox.noneReported')"></div>
     <template x-for="tool in status.externalTools" :key="tool.id">
       <div>
         <span x-text="tool.id"></span>:
-        <span x-text="tool.available ? 'available' : 'unavailable'"></span>
+        <span x-text="tool.available ? t('admin.honkbox.available') : t('admin.honkbox.unavailable')"></span>
       </div>
     </template>
   </div>
   <div style="font-size: 12px; margin-top: var(--space-2)" data-testid="honkbox-capabilities">
-    <strong>Advertised capabilities</strong>
-    <div x-show="Object.keys(status.capabilities.features).length === 0">No capability reported</div>
+    <strong x-text="t('admin.honkbox.advertisedCaps')"></strong>
+    <div x-show="Object.keys(status.capabilities.features).length === 0" x-text="t('admin.honkbox.noCapability')"></div>
     <template x-for="(enabled, name) in status.capabilities.features" :key="name">
       <div>
         <span x-text="name"></span>:
-        <span x-text="enabled ? 'yes' : 'no'"></span>
+        <span x-text="enabled ? t('common.yes') : t('common.no')"></span>
       </div>
     </template>
     <div x-show="status.capabilities.writeFormats.length > 0" data-testid="honkbox-write-formats">
-      Write formats:
+      {{{t("admin.honkbox.writeFormats")}}}
       <span
-        x-text="status.capabilities.writeFormats.map((f) => f.format + (f.compression ? ' (compressed)' : '')).join(', ')"
+        x-text="status.capabilities.writeFormats.map((f) => f.format + (f.compression ? ' ' + t('admin.honkbox.compressed') : '')).join(', ')"
       ></span>
     </div>
     <div data-testid="honkbox-output-compression">
-      Output compression:
+      {{{t("admin.honkbox.outputCompression")}}}
       <span
         x-text="status.capabilities.outputCompression.min + '–' + status.capabilities.outputCompression.max + (status.capabilities.outputCompression.appliesTo ? ' (' + status.capabilities.outputCompression.appliesTo + ')' : '')"
       ></span>
     </div>
     <div x-show="status.capabilities.queueKinds.length > 0" data-testid="honkbox-queue-kinds">
-      Queue kinds:
+      {{{t("admin.honkbox.queueKinds")}}}
       <span
         x-text="status.capabilities.queueKinds.map((q) => q.kind + ' (cap ' + q.queueCap + ', ttl ' + q.ttlSecs + 's)').join(', ')"
       ></span>
     </div>
     <div x-show="status.capabilities.recognition !== null" data-testid="honkbox-recognition">
-      Recognition:
+      {{{t("admin.honkbox.recognition")}}}
       <span
         x-text="status.capabilities.recognition === null ? '' : (status.capabilities.recognition.barcode ? 'barcode' : '') + (status.capabilities.recognition.ocr ? ' ocr' : '')"
       ></span>
@@ -95,14 +109,14 @@
   </div>
   <div style="font-size: 12px; margin-top: var(--space-3)" data-testid="honkbox-models">
     <div style="display: flex; justify-content: space-between; align-items: center; gap: var(--space-3)">
-      <strong>Honkbox models (read-only)</strong>
+      <strong x-text="t('admin.honkbox.modelsTitle')"></strong>
       <button
         class="btn btn-secondary btn-xs"
         @click="loadModels()"
         :disabled="modelsLoading"
         data-testid="honkbox-models-load"
       >
-        Load models
+        {{{t("admin.honkbox.loadModels")}}}
       </button>
       <button
         class="btn btn-secondary btn-xs"
@@ -114,13 +128,13 @@
         {{{t("admin.honkbox.modelsRefresh")}}}
       </button>
     </div>
-    <div x-show="modelsLoading" style="color: var(--text-secondary)">Loading…</div>
+    <div x-show="modelsLoading" style="color: var(--text-secondary)" x-text="t('common.loading')"></div>
     <div
       x-show="modelState === 'unavailable'"
       style="color: var(--text-secondary)"
       data-testid="honkbox-models-unavailable"
     >
-      Model lifecycle unavailable on this honkbox.
+      {{{t("admin.honkbox.lifecycleUnavailable")}}}
     </div>
     <div
       x-show="modelsError !== ''"
@@ -160,18 +174,23 @@
       </div>
     </template>
     <div x-show="fitRows.length > 0" data-testid="honkbox-fit" style="margin-top: var(--space-2)">
-      <strong>Fit by model (honkbox host)</strong>
+      <strong x-text="t('admin.honkbox.fitByModel')"></strong>
       <template x-for="fit in fitRows" :key="fit.slug">
         <div>
           <span x-text="fit.slug"></span>: <span x-text="fit.fitLevel ?? 'unknown'"></span>
           (<span x-text="fit.runMode ?? 'unknown'"></span>)
-          <span x-text="fit.requiredBytes === null ? 'size unknown' : ('needs ' + fit.requiredBytes + ' B')"></span>
-          <span x-show="fit.availableBytes !== null" x-text="' / ' + fit.availableBytes + ' B avail'"></span>
+          <span
+            x-text="fit.requiredBytes === null ? t('admin.honkbox.sizeUnknown') : t('admin.honkbox.needsBytes', { bytes: fit.requiredBytes })"
+          ></span>
+          <span
+            x-show="fit.availableBytes !== null"
+            x-text="t('admin.honkbox.availBytes', { bytes: fit.availableBytes })"
+          ></span>
         </div>
       </template>
     </div>
     <div x-show="downloads.length > 0" data-testid="honkbox-downloads" style="margin-top: var(--space-2)">
-      <strong>Downloads</strong>
+      <strong x-text="t('admin.honkbox.downloads')"></strong>
       <template x-for="dl in downloads" :key="dl.id + ':' + dl.state">
         <div>
           <span x-text="dl.id"></span> (<span x-text="dl.kind"></span>) — <span x-text="dl.state"></span>
@@ -196,18 +215,17 @@
     </div>
   </div>
   <div style="font-size: 12px; margin-top: var(--space-3)" data-testid="honkbox-live">
-    <strong>Live queue</strong>
-    <div x-show="!status.live.queue.live" x-text="status.live.queue.reason ?? 'unavailable'"></div>
+    <strong x-text="t('admin.honkbox.liveQueue')"></strong>
+    <div x-show="!status.live.queue.live" x-text="status.live.queue.reason ?? t('admin.honkbox.unavailable')"></div>
     <div x-show="status.live.queue.live">
-      Queued: <span x-text="status.live.queue.queued ?? 'unknown'"></span> · GPU slots:
-      <span x-text="status.live.queue.gpuSlots ?? 'unknown'"></span> · Wait:
-      <span x-text="status.live.queue.queueWaitSecs ?? 'unknown'"></span>s
+      {{{t("admin.honkbox.queued")}}} <span x-text="status.live.queue.queued ?? t('admin.honkbox.unknown')"></span> ·
+      {{{t("admin.honkbox.gpuSlots")}}}
+      <span x-text="status.live.queue.gpuSlots ?? t('admin.honkbox.unknown')"></span> · {{{t("admin.honkbox.wait")}}}
+      <span x-text="status.live.queue.queueWaitSecs ?? t('admin.honkbox.unknown')"></span>s
     </div>
     <template x-for="row in status.live.queue.perKind" :key="row.kind">
       <div>
-        <span x-text="row.kind"></span>: <span x-text="row.running"></span> running, <span
-          x-text="row.queueDepth"
-        ></span> queued
+        <span x-text="t('admin.honkbox.perKind', { running: row.running, depth: row.queueDepth })"></span>
       </div>
     </template>
     <template x-for="job in status.live.queue.jobs" :key="job.position">
@@ -216,23 +234,25 @@
         <span x-text="job.state"></span>
       </div>
     </template>
-    <div style="margin-top: var(--space-2)"><strong>Startup warnings</strong></div>
-    <div x-show="status.live.warnings.warnings.length === 0">None</div>
+    <div style="margin-top: var(--space-2)"><strong x-text="t('admin.honkbox.startupWarnings')"></strong></div>
+    <div x-show="status.live.warnings.warnings.length === 0" x-text="t('admin.honkbox.none')"></div>
     <template x-for="(warning, i) in status.live.warnings.warnings" :key="i">
       <div><span x-text="warning.code"></span>: <span x-text="warning.message"></span></div>
     </template>
-    <div style="margin-top: var(--space-2)"><strong>Memory</strong></div>
-    <div x-show="!status.live.memory.live" x-text="status.live.memory.reason ?? 'unavailable'"></div>
+    <div style="margin-top: var(--space-2)"><strong x-text="t('admin.honkbox.memory')"></strong></div>
+    <div x-show="!status.live.memory.live" x-text="status.live.memory.reason ?? t('admin.honkbox.unavailable')"></div>
     <div x-show="status.live.memory.live">
-      Resident: <span x-text="status.live.memory.residentSlugs.join(', ') || 'none'"></span> · GPU busy:
+      {{{t("admin.honkbox.resident")}}} <span
+        x-text="status.live.memory.residentSlugs.join(', ') || t('admin.honkbox.none')"
+      ></span> · {{{t("admin.honkbox.gpuBusy")}}}
       <span
-        x-text="status.live.memory.gpuSlotBusy === null ? 'unknown' : (status.live.memory.gpuSlotBusy ? 'yes' : 'no')"
+        x-text="status.live.memory.gpuSlotBusy === null ? t('admin.honkbox.unknown') : (status.live.memory.gpuSlotBusy ? t('common.yes') : t('common.no'))"
       ></span> · Prefixes:
       <span x-text="status.live.memory.prefixCount"></span>
     </div>
   </div>
   <div style="font-size: 12px; margin-top: var(--space-3)" data-testid="honkbox-catalog">
-    <strong>Remote catalog</strong>
+    <strong x-text="t('admin.honkbox.remoteCatalog')"></strong>
     <button
       class="btn btn-secondary btn-xs"
       x-show="capabilityOn('provenanceRefresh')"
@@ -243,15 +263,25 @@
       {{{t("admin.honkbox.provenanceRefresh")}}}
     </button>
     <div style="display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-1)">
-      <input type="text" x-model="catalogQuery" placeholder="Search models" data-testid="honkbox-catalog-query" />
-      <input type="text" x-model="catalogSource" placeholder="Source (e.g. hf)" data-testid="honkbox-catalog-source" />
+      <input
+        type="text"
+        x-model="catalogQuery"
+        :placeholder="t('admin.honkbox.searchModels')"
+        data-testid="honkbox-catalog-query"
+      />
+      <input
+        type="text"
+        x-model="catalogSource"
+        :placeholder="t('admin.honkbox.sourcePh')"
+        data-testid="honkbox-catalog-source"
+      />
       <button
         class="btn btn-secondary btn-xs"
         @click="searchCatalog()"
         :disabled="catalogLoading"
         data-testid="honkbox-catalog-search"
       >
-        Search
+        {{{t("admin.honkbox.search")}}}
       </button>
     </div>
     <div
@@ -263,14 +293,15 @@
     </div>
     <template x-for="hit in catalogResults" :key="hit.source + ':' + hit.modelId">
       <div>
-        <span x-text="hit.modelId"></span> (<span x-text="hit.source"></span>, <span x-text="hit.fileCount"></span>
-        files)
+        <span x-text="hit.modelId"></span> (<span x-text="hit.source"></span>, <span
+          x-text="t('admin.honkbox.filesCount', { count: hit.fileCount })"
+        ></span>)
         <button
           class="btn btn-secondary btn-xs"
           @click="loadCatalogDetail(hit.source, hit.modelId)"
           data-testid="honkbox-catalog-detail-btn"
         >
-          Detail
+          {{{t("admin.honkbox.detail")}}}
         </button>
       </div>
     </template>
@@ -282,7 +313,7 @@
           data-testid="honkbox-catalog-license"
         ></span>
         · {{{t("admin.honkbox.gated")}}}: <span
-          x-text="catalogDetail?.gated ? 'yes' : 'no'"
+          x-text="catalogDetail?.gated ? t('common.yes') : t('common.no')"
           data-testid="honkbox-catalog-gated"
         ></span>
       </div>
@@ -296,39 +327,49 @@
     </div>
   </div>
   <div style="font-size: 12px; margin-top: var(--space-3)" data-testid="honkbox-plan">
-    <strong>Dry-run download plan</strong>
+    <strong x-text="t('admin.honkbox.dryRunPlan')"></strong>
     <div style="display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-1)">
-      <input type="text" x-model="planKind" data-testid="honkbox-plan-kind" aria-label="Kind" />
-      <input type="text" x-model="planRepo" placeholder="owner/model" data-testid="honkbox-plan-repo" />
-      <input type="text" x-model="planFile" placeholder="file" data-testid="honkbox-plan-file" />
+      <input type="text" x-model="planKind" data-testid="honkbox-plan-kind" :aria-label="t('admin.honkbox.kind')" />
+      <input
+        type="text"
+        x-model="planRepo"
+        :placeholder="t('admin.honkbox.planOwner')"
+        data-testid="honkbox-plan-repo"
+      />
+      <input
+        type="text"
+        x-model="planFile"
+        :placeholder="t('admin.honkbox.planFile')"
+        data-testid="honkbox-plan-file"
+      />
       <input
         type="text"
         x-model="planProvider"
-        placeholder="provider (optional)"
+        :placeholder="t('admin.honkbox.planProvider')"
         data-testid="honkbox-plan-provider"
       />
       <input
         type="text"
         x-model="planAllowPatterns"
-        placeholder="allow patterns (comma-separated)"
+        :placeholder="t('admin.honkbox.planAllow')"
         data-testid="honkbox-plan-allow-patterns"
       />
       <input
         type="text"
         x-model="planIgnorePatterns"
-        placeholder="ignore patterns (comma-separated)"
+        :placeholder="t('admin.honkbox.planIgnore')"
         data-testid="honkbox-plan-ignore-patterns"
       />
       <input
         type="text"
         x-model="planDestinationRoot"
-        placeholder="destination subdirectory"
+        :placeholder="t('admin.honkbox.planDest')"
         data-testid="honkbox-plan-destination-root"
       />
       <input
         type="text"
         x-model="planTokenEnv"
-        placeholder="tokenEnv NAME"
+        :placeholder="t('admin.honkbox.planTokenEnv')"
         data-testid="honkbox-plan-token-env"
       />
       <button
@@ -337,7 +378,7 @@
         :disabled="planLoading"
         data-testid="honkbox-plan-submit"
       >
-        Plan
+        {{{t("admin.honkbox.planBtn")}}}
       </button>
       <button
         class="btn btn-primary btn-xs"
@@ -386,17 +427,22 @@
     </div>
   </div>
   <div style="font-size: 12px; margin-top: var(--space-3)" data-testid="honkbox-verify">
-    <strong>Verify download</strong>
+    <strong x-text="t('admin.honkbox.verifyDownload')"></strong>
     <div style="display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-1)">
-      <input type="text" x-model="verifyKind" data-testid="honkbox-verify-kind" aria-label="Kind" />
-      <input type="text" x-model="verifyPath" placeholder="managed/path.gguf" data-testid="honkbox-verify-path" />
+      <input type="text" x-model="verifyKind" data-testid="honkbox-verify-kind" :aria-label="t('admin.honkbox.kind')" />
+      <input
+        type="text"
+        x-model="verifyPath"
+        :placeholder="t('admin.honkbox.verifyPath')"
+        data-testid="honkbox-verify-path"
+      />
       <button
         class="btn btn-secondary btn-xs"
         @click="verifyDownload()"
         :disabled="verifyLoading"
         data-testid="honkbox-verify-submit"
       >
-        Verify
+        {{{t("admin.honkbox.verify")}}}
       </button>
     </div>
     <div
@@ -407,7 +453,7 @@
     >
     </div>
     <div x-show="verifyResult !== null" data-testid="honkbox-verify-result">
-      State: <span x-text="verifyResult?.state"></span> · sha256: <span
+      {{{t("admin.honkbox.stateLabel")}}} <span x-text="verifyResult?.state"></span> · sha256: <span
         x-text="verifyResult?.sha256 ?? 'unknown'"
       ></span> · bytes: <span x-text="verifyResult?.bytes ?? 'unknown'"></span>
     </div>

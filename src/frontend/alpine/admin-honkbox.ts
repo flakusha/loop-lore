@@ -723,7 +723,7 @@ export function createAdminHonkbox(): AdminHonkboxState {
         if (parsed2 === null) { throw new Error("Malformed JSON response",); }
         this.status = normalizeStatus(parsed2,);
       } catch (error) {
-        this.error = error instanceof Error ? error.message : "Could not load honkbox status";
+        this.error = error instanceof Error ? error.message : t("admin.honkbox.statusLoadFailed",);
       } finally {
         this.loading = false;
       }
@@ -759,7 +759,7 @@ export function createAdminHonkbox(): AdminHonkboxState {
         }
       } catch (error) {
         this.modelState = "error";
-        this.modelsError = error instanceof Error ? error.message : "Could not load honkbox models";
+        this.modelsError = error instanceof Error ? error.message : t("admin.honkbox.modelsLoadFailed",);
       } finally {
         this.modelsLoading = false;
       }
@@ -782,7 +782,7 @@ export function createAdminHonkbox(): AdminHonkboxState {
           this.catalogError = `Catalog search ${read.state}`;
         }
       } catch (error) {
-        this.catalogError = error instanceof Error ? error.message : "Could not search the honkbox catalog";
+        this.catalogError = error instanceof Error ? error.message : t("admin.honkbox.catalogSearchFailed",);
       } finally {
         this.catalogLoading = false;
       }
@@ -798,7 +798,7 @@ export function createAdminHonkbox(): AdminHonkboxState {
         if (read.state !== "ok") { this.catalogError = `Catalog detail ${read.state}`; }
       } catch (error) {
         this.catalogDetail = null;
-        this.catalogError = error instanceof Error ? error.message : "Could not load catalog detail";
+        this.catalogError = error instanceof Error ? error.message : t("admin.honkbox.catalogDetailFailed",);
       }
     },
 
@@ -819,7 +819,7 @@ export function createAdminHonkbox(): AdminHonkboxState {
         if (read.state !== "ok") { this.planError = `Download plan ${read.state}`; }
       } catch (error) {
         this.plan = null;
-        this.planError = error instanceof Error ? error.message : "Could not plan the honkbox download";
+        this.planError = error instanceof Error ? error.message : t("admin.honkbox.planFailed",);
       } finally {
         this.planLoading = false;
       }
@@ -841,7 +841,7 @@ export function createAdminHonkbox(): AdminHonkboxState {
         if (read.state !== "ok") { this.verifyError = `Download verify ${read.state}`; }
       } catch (error) {
         this.verifyResult = null;
-        this.verifyError = error instanceof Error ? error.message : "Could not verify the honkbox download";
+        this.verifyError = error instanceof Error ? error.message : t("admin.honkbox.verifyFailed",);
       } finally {
         this.verifyLoading = false;
       }

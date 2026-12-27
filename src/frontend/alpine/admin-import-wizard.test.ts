@@ -3,6 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { adminImportWizard, } from "./admin-import-wizard";
+import { t, } from "./i18n";
 
 type ApiFetchMock = (url: string, opts?: RequestInit,) => Promise<Response>;
 
@@ -72,7 +73,7 @@ describe("handleFileSelect", () => {
     Object.defineProperty(file, "size", { value: 2 * 1024 * 1024, },);
     const input = { files: [file,], } as unknown as HTMLInputElement;
     await h.handleFileSelect({ target: input, } as unknown as Event,);
-    expect(h.importWizard.error,).toBe("File exceeds 1MB limit",);
+    expect(h.importWizard.error,).toBe(t("admin.systemPanel.fileTooLarge",),);
     expect(h.importWizard.step,).toBe(1,);
   });
 
@@ -82,7 +83,7 @@ describe("handleFileSelect", () => {
     const file = new File(["x",], "a.json",);
     const input = { files: [file,], } as unknown as HTMLInputElement;
     await h.handleFileSelect({ target: input, } as unknown as Event,);
-    expect(h.importWizard.error,).toBe("Unknown format — use .yaml, .yml, or .toml",);
+    expect(h.importWizard.error,).toBe(t("admin.systemPanel.unknownFormat",),);
   });
 
   test("yaml file advances to step 2 with preview", async () => {

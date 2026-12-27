@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { safeJsonParse, safeJsonStringify, safeResponseJson, } from "../../../utils";
+import { t, } from "../i18n";
 import { log, } from "./shared";
 import type { ModelsState, RankingOverridesDocument, } from "./types";
 
@@ -19,7 +20,7 @@ export const rankingState: Partial<ModelsState> & ThisType<ModelsState> = {
     try {
       const res = await apiFetch(OVERRIDES_URL, { headers: { Accept: "application/json", }, },);
       if (!res.ok) {
-        this.rankingOverridesError = `Load failed (${res.status})`;
+        this.rankingOverridesError = t("admin.modelsPanel.loadFailedStatus", { status: res.status, },);
         return;
       }
 
@@ -31,7 +32,7 @@ export const rankingState: Partial<ModelsState> & ThisType<ModelsState> = {
       this.rankingSources = data.sources ?? [];
       this.rankingOverridesError = "";
     } catch (error) {
-      this.rankingOverridesError = error instanceof Error ? error.message : "Load failed";
+      this.rankingOverridesError = error instanceof Error ? error.message : t("admin.modelsPanel.loadFailed",);
       log.warn("Failed to load ranking overrides",);
     }
   },
