@@ -31,7 +31,7 @@ const tool = (name: string,): ToolDefinition => ({
   name,
   description: name,
   parameters: {},
-  handler: () => ({ ok: true, }),
+  handler: () => ({ content: "ok", }),
 });
 
 const agentRole = (id: string,): AgentRoleDefinition => ({

@@ -34,6 +34,7 @@ describe("env-snapshot", () => {
       expect(process.env[PROBE],).toBe("inside",);
       expect(process.env.LL_TEST_ENV_SNAPSHOT_UNSET,).toBe("x",);
     },);
+
     expect(process.env[PROBE],).toBe("original",);
     expect(process.env.LL_TEST_ENV_SNAPSHOT_UNSET,).toBeUndefined();
   });
@@ -43,6 +44,7 @@ describe("env-snapshot", () => {
     await withEnv({ [PROBE]: "inside", }, async () => {
       throw new Error("boom",);
     },).catch(() => {},);
+
     expect(process.env[PROBE],).toBe("original",);
   });
 });
