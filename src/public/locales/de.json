@@ -1097,7 +1097,14 @@
     "sourceUpdateApplyButton": "Ausgewählte Felder übernehmen",
     "sourceUpdateApplying": "Wird übernommen...",
     "sourceUpdateFailed": "Quellen-Update fehlgeschlagen",
-    "systemsPastePlaceholder": "Paste exported systems JSON"
+    "systemsPastePlaceholder": "Paste exported systems JSON",
+    "gallery": {
+      "noLinkedAssets": "No linked assets.",
+      "failedLoadGallery": "Failed to load gallery.",
+      "avatar": "avatar",
+      "unlinkFromCharacter": "Unlink from character",
+      "unlink": "Unlink"
+    }
   },
   "characterSources": {
     "charactersKind": "Charaktere",
@@ -3779,5 +3786,19 @@
     "perUserCap": "Per-user cap (per minute)",
     "perAgentCap": "Per-agent cap (per minute)",
     "inheritPlaceholder": "Inherit"
+  },
+
+  "effects": {
+    "conditions": {
+      "combat": "Combat",
+      "danger": "Danger",
+      "magic": "Magic",
+      "night": "Night",
+      "fire": "Fire",
+      "romance": "Romance",
+      "warning": "Warning",
+      "music": "Music"
+    },
+    "location": "Location: {{location}}"
   }
 }
