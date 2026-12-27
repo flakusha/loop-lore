@@ -25,7 +25,8 @@ import {
 import { loadGalleryGridViewModel, serveGalleryGrid, } from "./gallery";
 import { jsonViewModelResponse, negotiateFragment, } from "./negotiate";
 import { loadGallerySearchViewModel, serveCharactersSearch, serveGallerySearch, serveWorldsSearch, } from "./search";
-import { serveWorldDetailContent, serveWorldsListDb, } from "./worlds";
+import { serveWorldsListDb, } from "./worlds";
+import { serveWorldDetailContent, } from "./worlds-detail";
 
 /**
  * The viewer behind `/dynamic/chats/*`, or the 401 the auth middleware

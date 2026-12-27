@@ -20,7 +20,8 @@ import {
 } from "../../test-utils/insert-helpers";
 import { worldLicenseRoutes, } from "../worlds/world-license-routes";
 import { serveWorldDetail, } from "./view-serving";
-import { serveWorldDetailContent, serveWorldsListDb, } from "./worlds";
+import { serveWorldsListDb, } from "./worlds";
+import { serveWorldDetailContent, } from "./worlds-detail";
 
 describe("views/worlds", () => {
   let db: Kysely<DB>;

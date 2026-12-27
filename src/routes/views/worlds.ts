@@ -5,10 +5,7 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { visibleWorldsTo, } from "./access";
 import { htmlResponse, } from "./layout";
-import { loadWorldDetailViewModel, serveWorldDetailContent, } from "./worlds-detail";
 import { defaultTranslator, loadWorldListCards, renderWorldCard, type WorldListRow, } from "./worlds-list";
-
-export { loadWorldDetailViewModel, serveWorldDetailContent, };
 
 /**
  * @param database
