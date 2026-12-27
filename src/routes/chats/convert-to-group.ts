@@ -34,7 +34,6 @@ export function convertToGroupRoutes(opts: HandlerOpts, prefix = "/api",) {
             database,
             id,
             userId,
-// hint: Logic changed on both sides. Requires understanding intent of each change.
             requestAuth(ctx,).userRole,
           );
 
