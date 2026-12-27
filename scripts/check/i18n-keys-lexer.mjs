@@ -16,7 +16,7 @@ function isWordChar(code,) {
 }
 
 /** Word-boundary-guarded t( detection (mirrors the old /\bt\(/ regex). */
-export function isCallStart(text, i,) {
+function isCallStart(text, i,) {
   return text.startsWith("t(", i,) && (i === 0 || !isWordChar(text.charCodeAt(i - 1,),));
 }
 
@@ -26,7 +26,7 @@ export function isCallStart(text, i,) {
  * tpl is a stack of interpolation brace depths (0 = inside template text).
  * @returns the next index to read.
  */
-export function step(text, i, state,) {
+function step(text, i, state,) {
   const ch = text[i];
   if (state.inStr) {
     if (ch === "\\") { return i + 2; }
@@ -80,7 +80,7 @@ export function step(text, i, state,) {
  * mis-lexed call cannot swallow the rest of the file).
  * @returns { end, closed } — end is exclusive.
  */
-export function findCallEnd(text, open, limit, ignoreStrings = false,) {
+function findCallEnd(text, open, limit, ignoreStrings = false,) {
   const state = { inStr: false, strCh: "", tpl: [], };
   let depth = 1;
   let i = open + 1;
