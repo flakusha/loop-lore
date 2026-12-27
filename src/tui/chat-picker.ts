@@ -125,19 +125,13 @@ export function setCreateChat(fn: typeof createChat,): void {
 }
 
 /**
- * Swap the chat-join caller. Tests use this instead of `mock.module`.
- * @param fn
+ * Swap the chat-join caller, or with no argument restore the real joiner
+ * (tests use this in `afterEach` so a stubbed joiner never leaks across
+ * files in a shared bun process).
+ * @param fn - replacement for the real chat-join caller
  */
-export function setJoinChat(fn: typeof _joinChat,): void {
+export function setJoinChat(fn: typeof defaultJoinChat = defaultJoinChat,): void {
   _joinChat = fn;
-}
-
-/**
- * Restore the real chat-join caller. Tests use this in `afterEach` so a
- * stubbed joiner never leaks across files in a shared bun process.
- */
-export function resetJoinChat(): void {
-  _joinChat = defaultJoinChat;
 }
 
 /** Keys the shell owns even while an overlay is focused. */
