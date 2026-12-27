@@ -1005,4 +1005,27 @@ describeReal("executeToolCalls advertised-set gate", () => {
 
     expect(results[0]?.content,).toBe("allowed output",);
   });
+
+  test("advertising more than eight names still gates via the Set path", async () => {
+    let invoked = false;
+    registry.addTools("test-plugin", [{
+      name: "set_path_tool",
+      description: "external tool",
+      parameters: {},
+      handler: async () => {
+        invoked = true;
+        return { content: "set-path output", };
+      },
+    },],);
+
+    const advertised = ["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "set_path_tool",];
+    const results = await executeToolCalls([
+      { id: "call-set-path", function: { name: "set_path_tool", arguments: "{}", }, },
+      { id: "call-hidden", function: { name: "hidden_tool", arguments: "{}", }, },
+    ], { ...ctx, allowedToolNames: advertised, },);
+
+    expect(invoked,).toBe(true,);
+    expect(results[0]?.content,).toBe("set-path output",);
+    expect(results[1]?.content,).toContain("Tool not found",);
+  });
 },);

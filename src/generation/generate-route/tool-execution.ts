@@ -182,9 +182,18 @@ export async function executeToolCalls(
   ctx?: ToolCallExecutionContext,
 ): Promise<GenerationMessage[]> {
   const allowed = ctx?.allowedToolNames;
+  /**
+   * Above this size, hashing `allowed` into a Set once beats the per-def
+   * linear scan; below it the scan avoids the Set allocation entirely.
+   */
+  const LINEAR_ALLOWED_SCAN_MAX = 8;
+  const allowedSet = allowed !== undefined && allowed.length > LINEAR_ALLOWED_SCAN_MAX
+    ? new Set(allowed,)
+    : undefined;
+
   const toolDefs = allowed === undefined
     ? registry.getAllTools()
-    : registry.getAllTools().filter((d,) => allowed.includes(d.name,));
+    : registry.getAllTools().filter((d,) => allowedSet ? allowedSet.has(d.name,) : allowed!.includes(d.name,));
 
   // One lookup per tool call; first registered definition wins for duplicate names.
   const defsByName = new Map<string, ToolDefinition>();
