@@ -70,20 +70,21 @@ export async function handleGenerateItems(
       count: typeof body?.count === "number" ? body.count : undefined,
     },);
 
-    const items = [];
-
-    for (const { id, definition, } of generated) {
-      const row = await database.selectFrom("items",).selectAll().where("id", "=", id,).executeTakeFirst();
-      items.push({
-        id,
-        world_id: row?.world_id ?? worldId,
-        name: row?.name ?? definition.name,
-        category: row?.category ?? definition.category,
-        rarity: row?.rarity ?? definition.rarity,
-        value: row?.value ?? definition.value,
-        weight: row?.weight ?? definition.weight,
-      },);
-    }
+    // The persisted rows are fully determined by the definitions passed to
+    // createDefinition (id, world_id, name, category, rarity, value, weight
+    // are all inserted verbatim; no DB-generated defaults or triggers touch
+    // these columns), so the per-id re-SELECT added nothing but latency.
+    // Idempotent same-seed reruns also reuse the definition that produced the
+    // row, so the fields match there too.
+    const items = generated.map(({ id, definition, },) => ({
+      id,
+      world_id: definition.worldId,
+      name: definition.name,
+      category: definition.category,
+      rarity: definition.rarity,
+      value: definition.value,
+      weight: definition.weight,
+    }));
 
     return jsonCreated({ items, },);
   } catch (error) {
