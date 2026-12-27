@@ -8,10 +8,13 @@
  * into the migrated chat and re-points carried messages' `section_id` to the
  * new section ids, so travel history survives a template migration.
  */
-import type { Kysely, } from "kysely";
+import { type Kysely, sql, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
 import { recordCarriage, } from "./carriage";
+
+/** Rows per multi-row insert; matches the repo's 500-row batch policy. */
+const CARRY_INSERT_CHUNK = 500;
 
 // ── Carry location context ────────────────────────────────────
 
@@ -36,32 +39,40 @@ export async function carryLocation(
     .execute();
 
   const sectionIdRemap = new Map<string, string>();
-  for (const section of sections) {
+  const sectionRows = sections.map((section,) => {
     const newId = crypto.randomUUID();
+    sectionIdRemap.set(section.id, newId,);
+
+    return {
+      id: newId,
+      chat_id: newChatId,
+      label: section.label,
+      description: section.description,
+      location_id: section.location_id,
+      sort_index: section.sort_index,
+      created_at: section.created_at,
+      updated_at: section.updated_at,
+    };
+  },);
+
+  for (let i = 0; i < sectionRows.length; i += CARRY_INSERT_CHUNK) {
     await database
       .insertInto("chat_sections",)
-      .values({
-        id: newId,
-        chat_id: newChatId,
-        label: section.label,
-        description: section.description,
-        location_id: section.location_id,
-        sort_index: section.sort_index,
-        created_at: section.created_at,
-        updated_at: section.updated_at,
-      },)
+      .values(sectionRows.slice(i, i + CARRY_INSERT_CHUNK,),)
       .execute();
-
-    sectionIdRemap.set(section.id, newId,);
   }
 
   // Re-point carried messages' section links to the copied sections.
-  for (const [oldSectionId, newSectionId,] of sectionIdRemap) {
+  if (sectionIdRemap.size > 0) {
+    const cases = sql.join(
+      [...sectionIdRemap,].map(([oldSectionId, newSectionId,],) => sql`when ${oldSectionId} then ${newSectionId}`),
+    );
+
     await database
       .updateTable("messages",)
-      .set({ section_id: newSectionId, },)
+      .set({ section_id: sql`case section_id ${cases} end`, },)
       .where("chat_id", "=", newChatId,)
-      .where("section_id", "=", oldSectionId,)
+      .where("section_id", "in", [...sectionIdRemap.keys(),],)
       .execute();
   }
 
