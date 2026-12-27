@@ -410,6 +410,21 @@ describe("rankBySimilarity", () => {
     expect(matches,).toHaveLength(2,);
     expect(matches[0]?.memoryId,).toBe("full",);
   });
+
+  test("ties keep candidate order (stable sort)", () => {
+    const matches = rankBySimilarity(
+      [
+        { memoryId: "first", vector: unitA, },
+        { memoryId: "second", vector: unitA, },
+        { memoryId: "third", vector: unitA, },
+      ],
+      unitA,
+      10,
+      0,
+    );
+
+    expect(matches.map((m,) => m.memoryId),).toEqual(["first", "second", "third",],);
+  });
 });
 
 // ── Group ACL before ranking ────────────────────────────────────────────────

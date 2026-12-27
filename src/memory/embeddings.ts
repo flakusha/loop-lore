@@ -339,12 +339,14 @@ export async function semanticRecall(
   ],);
   /* eslint-enable no-restricted-syntax */
 
-  const candidates = Array.from(vectorMap.entries(),).map(([memoryId, vector,],) => ({
-    memoryId,
-    vector,
-  }));
-
-  const ranked = rankBySimilarity(candidates, queryVec, cappedTopK, minScore,);
+  // Rank straight off the id→vector map: only the scored `{memoryId, score}`
+  // matches are materialised, never the full candidate array with its vector
+  // references. Ordering, ties and the cap match rankBySimilarity; the
+  // truncation log above already carries the same numbers for this path.
+  const ranked = Array.from(vectorMap, ([memoryId, vector,],) => {
+    const score = dot(queryVec, vector,);
+    return { memoryId, score, cosineScore: score, };
+  },).filter((m,) => m.score >= minScore).sort((a, b,) => b.score - a.score).slice(0, cappedTopK,);
 
   if (ranked.length === 0) { return ranked; }
   const config = loadConfig();
