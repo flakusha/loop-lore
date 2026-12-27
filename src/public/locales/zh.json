@@ -443,6 +443,25 @@
     "noChatsFound": "No chats found",
     "untitled": "Untitled",
     "confirmDelete": "Confirm Delete",
+    "details": "详情",
+    "description": "描述",
+    "owner": "所有者",
+    "updated": "更新时间",
+    "locations": "地点",
+    "runPowerAudit": "运行物品强度审计",
+    "pagination": {
+      "pageOf": "第 {page} 页，共 {pages} 页"
+    },
+    "powerAudit": {
+      "item": "物品",
+      "category": "类别",
+      "rarity": "稀有度",
+      "statDelta": "属性 Δ",
+      "drift": "漂移",
+      "maxDurability": "最大耐久度",
+      "score": "评分",
+      "empty": "此世界中没有已排名的物品。"
+    },
     "searchAudit": "Search audit messages...",
     "allEventTypes": "All event types",
     "noAuditEntries": "No audit entries found",

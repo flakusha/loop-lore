@@ -443,6 +443,25 @@
     "noChatsFound": "No chats found",
     "untitled": "Untitled",
     "confirmDelete": "Confirm Delete",
+    "details": "상세",
+    "description": "설명",
+    "owner": "소유자",
+    "updated": "업데이트됨",
+    "locations": "위치",
+    "runPowerAudit": "아이템 파워 감사 실행",
+    "pagination": {
+      "pageOf": "{pages}페이지 중 {page}페이지"
+    },
+    "powerAudit": {
+      "item": "아이템",
+      "category": "카테고리",
+      "rarity": "희귀도",
+      "statDelta": "스탯 Δ",
+      "drift": "드리프트",
+      "maxDurability": "최대 내구도",
+      "score": "점수",
+      "empty": "이 월드에 랭크된 아이템이 없습니다."
+    },
     "searchAudit": "Search audit messages...",
     "allEventTypes": "All event types",
     "noAuditEntries": "No audit entries found",

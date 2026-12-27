@@ -556,6 +556,25 @@
     "noChatsFound": "No chats found",
     "untitled": "Untitled",
     "confirmDelete": "Confirm Delete",
+    "details": "Details",
+    "description": "Description",
+    "owner": "Owner",
+    "updated": "Updated",
+    "locations": "Locations",
+    "runPowerAudit": "Run Item Power Audit",
+    "pagination": {
+      "pageOf": "Page {page} of {pages}"
+    },
+    "powerAudit": {
+      "item": "Item",
+      "category": "Category",
+      "rarity": "Rarity",
+      "statDelta": "Stat Δ",
+      "drift": "Drift",
+      "maxDurability": "Max Durability",
+      "score": "Score",
+      "empty": "No items ranked in this world."
+    },
     "searchAudit": "Search audit messages...",
     "allEventTypes": "All event types",
     "allEntities": "All entities",

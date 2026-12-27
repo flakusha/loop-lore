@@ -443,6 +443,25 @@
     "noChatsFound": "No chats found",
     "untitled": "Untitled",
     "confirmDelete": "Confirm Delete",
+    "details": "التفاصيل",
+    "description": "الوصف",
+    "owner": "المالك",
+    "updated": "مُحدَّث",
+    "locations": "المواقع",
+    "runPowerAudit": "تشغيل تدقيق قوة العناصر",
+    "pagination": {
+      "pageOf": "صفحة {page} من {pages}"
+    },
+    "powerAudit": {
+      "item": "عنصر",
+      "category": "الفئة",
+      "rarity": "الندرة",
+      "statDelta": "Δ الخاصية",
+      "drift": "الانحراف",
+      "maxDurability": "أقصى متانة",
+      "score": "الدرجة",
+      "empty": "لا توجد عناصر مصنفة في هذا العالم."
+    },
     "searchAudit": "Search audit messages...",
     "allEventTypes": "All event types",
     "noAuditEntries": "No audit entries found",

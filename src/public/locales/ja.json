@@ -443,6 +443,25 @@
     "noChatsFound": "No chats found",
     "untitled": "Untitled",
     "confirmDelete": "Confirm Delete",
+    "details": "詳細",
+    "description": "説明",
+    "owner": "所有者",
+    "updated": "更新日時",
+    "locations": "ロケーション",
+    "runPowerAudit": "アイテムパワー監査を実行",
+    "pagination": {
+      "pageOf": "{pages} ページ中 {page} ページ目"
+    },
+    "powerAudit": {
+      "item": "アイテム",
+      "category": "カテゴリ",
+      "rarity": "レアリティ",
+      "statDelta": "ステータス Δ",
+      "drift": "ドリフト",
+      "maxDurability": "最大耐久度",
+      "score": "スコア",
+      "empty": "このワールドにはランク付けされたアイテムがありません。"
+    },
     "searchAudit": "Search audit messages...",
     "allEventTypes": "All event types",
     "noAuditEntries": "No audit entries found",

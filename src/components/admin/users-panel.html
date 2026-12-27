@@ -5,7 +5,7 @@
 <div x-show="activeTab === 'users'">
   <div x-show="loadingUsers" class="empty-state" style="padding: var(--space-12)">
     <div class="icon">⏳</div>
-    <div class="title">Loading users...</div>
+    <div class="title" x-text="t('admin.loadingUsers')"></div>
   </div>
   <template x-if="!loadingUsers">
     <div style="padding: var(--space-6)">
@@ -13,16 +13,16 @@
         <input
           class="form-input"
           type="search"
-          placeholder="Search users..."
+          :placeholder="t('admin.searchUsers')"
           x-model="userSearch"
           @input.debounce.300ms="searchUsers()"
           style="flex: 1; min-width: 200px"
         />
         <select class="form-input" style="width: auto" x-model="userRoleFilter" @change="searchUsers()">
-          <option value="">All roles</option>
-          <option value="admin">Admin</option>
-          <option value="user">User</option>
-          <option value="viewer">Viewer</option>
+          <option value="" x-text="t('admin.allRoles')"></option>
+          <option value="admin" x-text="t('admin.admin')"></option>
+          <option value="user" x-text="t('admin.user')"></option>
+          <option value="viewer" x-text="t('admin.viewer')"></option>
         </select>
         <select
           class="form-input"
@@ -30,34 +30,34 @@
           x-model="userStatusFilter"
           @change="searchUsers()"
         >
-          <option value="">All statuses</option>
-          <option value="active">Active</option>
-          <option value="disabled">Disabled</option>
+          <option value="" x-text="t('admin.allStatuses')"></option>
+          <option value="active" x-text="t('admin.active')"></option>
+          <option value="disabled" x-text="t('admin.disabled')"></option>
         </select>
         <button
           class="btn btn-secondary btn-xs"
           x-show="userSearch || userRoleFilter || userStatusFilter"
           @click="clearUserFilters()"
         >
-          Clear
+          {{{t("common.clear")}}}
         </button>
       </div>
       <table class="admin-table">
         <thead>
           <tr>
-            <th>Username</th>
-            <th>Display Name</th>
-            <th>Role</th>
-            <th>Status</th>
-            <th>Joined</th>
-            <th>Last Seen</th>
-            <th>Actions</th>
+            <th x-text="t('admin.username')"></th>
+            <th x-text="t('admin.displayName')"></th>
+            <th x-text="t('admin.role')"></th>
+            <th x-text="t('admin.status')"></th>
+            <th x-text="t('admin.joined')"></th>
+            <th x-text="t('admin.lastSeen')"></th>
+            <th x-text="t('admin.actions')"></th>
           </tr>
         </thead>
         <tbody aria-busy="true">
           <template x-if="users.length === 0">
             <tr>
-              <td colspan="7" class="empty-state" style="padding: var(--space-8)">No users found</td>
+              <td colspan="7" class="empty-state" style="padding: var(--space-8)">{{{t("admin.noUsersFound")}}}</td>
             </tr>
           </template>
           <template x-for="u in users" :key="u.id">
@@ -71,9 +71,9 @@
                     class="form-input"
                     style="width: 100px; padding: 2px 6px; font-size: 13px"
                   >
-                    <option value="admin">Admin</option>
-                    <option value="user">User</option>
-                    <option value="viewer">Viewer</option>
+                    <option value="admin" x-text="t('admin.admin')"></option>
+                    <option value="user" x-text="t('admin.user')"></option>
+                    <option value="viewer" x-text="t('admin.viewer')"></option>
                   </select>
                 </template>
                 <template x-if="editRoleUserId !== u.id">
@@ -86,23 +86,26 @@
               <td>
                 <template x-if="editRoleUserId === u.id">
                   <div style="display: flex; gap: 4px">
-                    <button class="btn btn-primary btn-xs" @click="saveRole()">Save</button>
-                    <button class="btn btn-secondary btn-xs" @click="cancelEditRole()">Cancel</button>
+                    <button class="btn btn-primary btn-xs" @click="saveRole()" x-text="t('common.save')"></button>
+                    <button class="btn btn-secondary btn-xs" @click="cancelEditRole()" x-text="t('common.cancel')">
+                    </button>
                   </div>
                 </template>
                 <template x-if="editRoleUserId !== u.id">
                   <div style="display: flex; gap: 4px">
-                    <button class="btn btn-secondary btn-xs" @click="startEditRole(u)">Role</button>
+                    <button class="btn btn-secondary btn-xs" @click="startEditRole(u)" x-text="t('admin.role')">
+                    </button>
                     <template x-if="confirmDeleteUser !== u.id">
                       <button class="btn btn-danger btn-xs" @click="confirmDeleteUser = u.id">
-                        Delete
+                        {{{t("common.delete")}}}
                       </button>
                     </template>
                     <template x-if="confirmDeleteUser === u.id">
                       <div style="display: flex; gap: 4px">
-                        <button class="btn btn-danger btn-xs" @click="deleteUser(u.id)">Confirm</button>
+                        <button class="btn btn-danger btn-xs" @click="deleteUser(u.id)" x-text="t('common.confirm')">
+                        </button>
                         <button class="btn btn-secondary btn-xs" @click="confirmDeleteUser = ''">
-                          Cancel
+                          {{{t("common.cancel")}}}
                         </button>
                       </div>
                     </template>
@@ -122,18 +125,18 @@
           :disabled="userPage === 1"
           @click="goUsersPage(userPage - 1)"
         >
-          Prev
+          {{{t("common.prev")}}}
         </button>
         <span
           style="display: flex; align-items: center; font-size: 13px"
-          x-text="'Page ' + userPage + ' of ' + userPages"
+          x-text="t('admin.pagination.pageOf', { page: userPage, pages: userPages })"
         ></span>
         <button
           class="btn btn-secondary btn-xs"
           :disabled="userPage >= userPages"
           @click="goUsersPage(userPage + 1)"
         >
-          Next
+          {{{t("common.next")}}}
         </button>
       </div>
     </div>

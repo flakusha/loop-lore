@@ -2,7 +2,7 @@
 <div x-show="activeTab === 'worlds'">
   <div x-show="loadingWorlds" class="empty-state" style="padding: var(--space-12)">
     <div class="icon">⏳</div>
-    <div class="title">Loading worlds...</div>
+    <div class="title" x-text="t('admin.loadingWorlds')"></div>
   </div>
   <template x-if="!loadingWorlds">
     <div style="padding: var(--space-6)">
@@ -10,28 +10,28 @@
         <input
           class="form-input"
           type="search"
-          placeholder="Search worlds..."
+          :placeholder="t('admin.searchWorlds')"
           x-model="worldSearch"
           @input.debounce.300ms="searchWorlds()"
           style="flex: 1; min-width: 200px"
         />
         <button class="btn btn-secondary btn-xs" x-show="worldSearch" @click="clearWorldFilters()">
-          Clear
+          {{{t("common.clear")}}}
         </button>
       </div>
       <table class="admin-table">
         <thead>
           <tr>
-            <th>Name</th>
-            <th>ID</th>
-            <th>Created</th>
-            <th>Actions</th>
+            <th x-text="t('admin.nameLabel')"></th>
+            <th x-text="t('admin.id')"></th>
+            <th x-text="t('admin.created')"></th>
+            <th x-text="t('admin.actions')"></th>
           </tr>
         </thead>
         <tbody aria-busy="true">
           <template x-if="worlds.length === 0">
             <tr>
-              <td colspan="4" class="empty-state" style="padding: var(--space-8)">No worlds found</td>
+              <td colspan="4" class="empty-state" style="padding: var(--space-8)">{{{t("admin.noWorldsFound")}}}</td>
             </tr>
           </template>
           <template x-for="w in worlds" :key="w.id">
@@ -41,17 +41,19 @@
               <td x-text="formatDate(w.created_at)"></td>
               <td>
                 <div style="display: flex; gap: 4px; align-items: center">
-                  <button class="btn btn-secondary btn-xs" @click="viewWorld(w.id)">Details</button>
+                  <button class="btn btn-secondary btn-xs" @click="viewWorld(w.id)" x-text="t('admin.details')">
+                  </button>
                   <template x-if="confirmDeleteWorld !== w.id">
                     <button class="btn btn-danger btn-xs" @click="confirmDeleteWorld = w.id">
-                      Delete
+                      {{{t("common.delete")}}}
                     </button>
                   </template>
                   <template x-if="confirmDeleteWorld === w.id">
                     <div style="display: flex; gap: 4px">
-                      <button class="btn btn-danger btn-xs" @click="deleteWorld(w.id)">Confirm</button>
+                      <button class="btn btn-danger btn-xs" @click="deleteWorld(w.id)" x-text="t('common.confirm')">
+                      </button>
                       <button class="btn btn-secondary btn-xs" @click="confirmDeleteWorld = ''">
-                        Cancel
+                        {{{t("common.cancel")}}}
                       </button>
                     </div>
                   </template>
@@ -70,18 +72,18 @@
           :disabled="worldPage === 1"
           @click="goWorldsPage(worldPage - 1)"
         >
-          Prev
+          {{{t("common.prev")}}}
         </button>
         <span
           style="display: flex; align-items: center; font-size: 13px"
-          x-text="'Page ' + worldPage + ' of ' + worldPages"
+          x-text="t('admin.pagination.pageOf', { page: worldPage, pages: worldPages })"
         ></span>
         <button
           class="btn btn-secondary btn-xs"
           :disabled="worldPage >= worldPages"
           @click="goWorldsPage(worldPage + 1)"
         >
-          Next
+          {{{t("common.next")}}}
         </button>
       </div>
       <!-- World detail (GET /api/v1/admin/worlds/:id) + item power audit -->
@@ -92,20 +94,20 @@
         >
           <div style="display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3)">
             <h4 style="font-size: 15px; font-weight: 600; margin: 0" x-text="worldDetail.name"></h4>
-            <button class="btn btn-secondary btn-xs" @click="closeWorldDetail()">Close</button>
+            <button class="btn btn-secondary btn-xs" @click="closeWorldDetail()" x-text="t('common.close')"></button>
           </div>
           <div style="display: grid; grid-template-columns: 160px 1fr; gap: var(--space-2); font-size: 13px">
-            <div style="color: var(--text-secondary)">ID</div>
+            <div style="color: var(--text-secondary)" x-text="t('admin.id')"></div>
             <div><code style="font-size: 12px" x-text="worldDetail.id"></code></div>
-            <div style="color: var(--text-secondary)">Description</div>
+            <div style="color: var(--text-secondary)" x-text="t('admin.description')"></div>
             <div x-text="worldDetail.description || '-'" style="white-space: pre-wrap"></div>
-            <div style="color: var(--text-secondary)">Owner</div>
+            <div style="color: var(--text-secondary)" x-text="t('admin.owner')"></div>
             <div><code style="font-size: 12px" x-text="worldDetail.owner_id || '-'"></code></div>
-            <div style="color: var(--text-secondary)">Created</div>
+            <div style="color: var(--text-secondary)" x-text="t('admin.created')"></div>
             <div x-text="formatDate(worldDetail.created_at)"></div>
-            <div style="color: var(--text-secondary)">Updated</div>
+            <div style="color: var(--text-secondary)" x-text="t('admin.updated')"></div>
             <div x-text="formatDate(worldDetail.updated_at)"></div>
-            <div style="color: var(--text-secondary)">Locations</div>
+            <div style="color: var(--text-secondary)" x-text="t('admin.locations')"></div>
             <div x-text="worldDetail.locationCount ?? 0"></div>
           </div>
           <div
@@ -121,7 +123,7 @@
               :disabled="loadingPowerAudit || powerAuditWorldId === worldDetail.id"
               @click="loadPowerAudit(worldDetail.id)"
             >
-              <span x-show="!loadingPowerAudit">Run Item Power Audit</span>
+              <span x-show="!loadingPowerAudit" x-text="t('admin.runPowerAudit')"></span>
               <span x-show="loadingPowerAudit">…</span>
             </button>
           </div>
@@ -130,13 +132,13 @@
               <table class="admin-table" x-show="powerAudit.length > 0" data-testid="power-audit-table">
                 <thead>
                   <tr>
-                    <th>Item</th>
-                    <th>Category</th>
-                    <th>Rarity</th>
-                    <th>Stat Δ</th>
-                    <th>Drift</th>
-                    <th>Max Durability</th>
-                    <th>Score</th>
+                    <th x-text="t('admin.powerAudit.item')"></th>
+                    <th x-text="t('admin.powerAudit.category')"></th>
+                    <th x-text="t('admin.powerAudit.rarity')"></th>
+                    <th x-text="t('admin.powerAudit.statDelta')"></th>
+                    <th x-text="t('admin.powerAudit.drift')"></th>
+                    <th x-text="t('admin.powerAudit.maxDurability')"></th>
+                    <th x-text="t('admin.powerAudit.score')"></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -154,7 +156,7 @@
                 </tbody>
               </table>
               <div x-show="powerAudit.length === 0" style="font-size: 12px; color: var(--text-secondary)">
-                No items ranked in this world.
+                {{{t("admin.powerAudit.empty")}}}
               </div>
             </div>
           </template>

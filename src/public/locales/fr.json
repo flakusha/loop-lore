@@ -443,6 +443,25 @@
     "noChatsFound": "No chats found",
     "untitled": "Untitled",
     "confirmDelete": "Confirm Delete",
+    "details": "Détails",
+    "description": "Description",
+    "owner": "Propriétaire",
+    "updated": "Mis à jour",
+    "locations": "Lieux",
+    "runPowerAudit": "Lancer l'audit de puissance des objets",
+    "pagination": {
+      "pageOf": "Page {page} sur {pages}"
+    },
+    "powerAudit": {
+      "item": "Objet",
+      "category": "Catégorie",
+      "rarity": "Rareté",
+      "statDelta": "Δ statistique",
+      "drift": "Dérive",
+      "maxDurability": "Durabilité max.",
+      "score": "Score",
+      "empty": "Aucun objet classé dans ce monde."
+    },
     "searchAudit": "Search audit messages...",
     "allEventTypes": "All event types",
     "noAuditEntries": "No audit entries found",

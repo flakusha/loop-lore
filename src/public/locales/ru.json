@@ -443,6 +443,25 @@
     "noChatsFound": "No chats found",
     "untitled": "Untitled",
     "confirmDelete": "Confirm Delete",
+    "details": "Подробнее",
+    "description": "Описание",
+    "owner": "Владелец",
+    "updated": "Обновлено",
+    "locations": "Локации",
+    "runPowerAudit": "Запустить аудит силы предметов",
+    "pagination": {
+      "pageOf": "Страница {page} из {pages}"
+    },
+    "powerAudit": {
+      "item": "Предмет",
+      "category": "Категория",
+      "rarity": "Редкость",
+      "statDelta": "Δ характеристик",
+      "drift": "Дрейф",
+      "maxDurability": "Макс. прочность",
+      "score": "Оценка",
+      "empty": "В этом мире нет ранжированных предметов."
+    },
     "searchAudit": "Search audit messages...",
     "allEventTypes": "All event types",
     "noAuditEntries": "No audit entries found",
