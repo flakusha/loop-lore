@@ -4,34 +4,34 @@
       <input
         class="form-input"
         type="search"
-        placeholder="Search audit messages..."
+        :placeholder="t('admin.searchAudit')"
         x-model="auditSearch"
         @input.debounce.300ms="searchAudit()"
         style="flex: 1; min-width: 200px"
       />
       <select class="form-input" style="width: auto" x-model="auditEventType" @change="searchAudit()">
-        <option value="">All event types</option>
-        <option value="auth">Auth</option>
-        <option value="user">User</option>
-        <option value="chat">Chat</option>
-        <option value="world">World</option>
-        <option value="asset">Asset</option>
-        <option value="system">System</option>
-        <option value="plugin">Plugin</option>
+        <option value="" x-text="t('admin.allEventTypes')"></option>
+        <option value="auth" x-text="t('admin.auth')"></option>
+        <option value="user" x-text="t('admin.user')">User</option>
+        <option value="chat" x-text="t('admin.chat')">Chat</option>
+        <option value="world" x-text="t('admin.world')">World</option>
+        <option value="asset" x-text="t('admin.asset')">Asset</option>
+        <option value="system" x-text="t('admin.system')"></option>
+        <option value="plugin" x-text="t('admin.plugin')"></option>
       </select>
       <select class="form-input" style="width: auto" x-model="auditEntityType" @change="searchAudit()">
-        <option value="">All entities</option>
-        <option value="user">User</option>
-        <option value="chat">Chat</option>
-        <option value="world">World</option>
-        <option value="asset">Asset</option>
+        <option value="" x-text="t('admin.allEntities')"></option>
+        <option value="user" x-text="t('admin.user')">User</option>
+        <option value="chat" x-text="t('admin.chat')">Chat</option>
+        <option value="world" x-text="t('admin.world')">World</option>
+        <option value="asset" x-text="t('admin.asset')">Asset</option>
       </select>
       <button
         class="btn btn-secondary btn-xs"
         x-show="auditSearch || auditEventType || auditEntityType"
         @click="clearAuditFilters()"
       >
-        Clear
+        {{{t("common.clear")}}}
       </button>
     </div>
     <div x-show="loadingAudit" class="empty-state" style="padding: var(--space-8)">
@@ -42,17 +42,17 @@
         <table class="admin-table">
           <thead>
             <tr>
-              <th>Time</th>
-              <th>Module</th>
-              <th>Event</th>
-              <th>Message</th>
+              <th x-text="t('admin.time')"></th>
+              <th x-text="t('admin.module')"></th>
+              <th x-text="t('admin.event')"></th>
+              <th x-text="t('admin.message')"></th>
             </tr>
           </thead>
           <tbody aria-busy="true">
             <template x-if="auditEntries.length === 0">
               <tr>
                 <td colspan="4" class="empty-state" style="padding: var(--space-8)">
-                  No audit entries
+                  {{{t("admin.noAuditEntries")}}}
                 </td>
               </tr>
             </template>
@@ -79,18 +79,18 @@
             :disabled="auditPage === 1"
             @click="goAuditPage(auditPage - 1)"
           >
-            Prev
+            {{{t("common.prev")}}}
           </button>
           <span
             style="display: flex; align-items: center; font-size: 13px"
-            x-text="'Page ' + auditPage + ' of ' + auditPages"
+            x-text="t('admin.pagination.pageOf', { page: auditPage, pages: auditPages })"
           ></span>
           <button
             class="btn btn-secondary btn-xs"
             :disabled="auditPage >= auditPages"
             @click="goAuditPage(auditPage + 1)"
           >
-            Next
+            {{{t("common.next")}}}
           </button>
         </div>
       </div>
