@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 270
 
 import { Elysia, t, } from "elysia";
-import { withTransaction, } from "../../db/transaction";
 import { ErrorResponse, } from "../../validation/schemas";
 import { extractAuth, jsonResponse, routeSpec, } from "../http-utils";
 import { requireWorldOwner, } from "./access";
@@ -14,6 +12,7 @@ import {
   handleListLocations,
   handleUpdateLocation,
 } from "./locations";
+import { handleBulkDeleteLocations, } from "./locations-bulk-delete";
 import { handleDeleteLocation, } from "./locations-delete";
 import { handleMoveLocation, } from "./locations-move";
 import type { HandleOpts, } from "./types";
@@ -181,37 +180,7 @@ export function locationRoutes(opts: HandleOpts, prefix = "/api",) {
         const worldErr = await requireWorldOwner(database, ctx.params.worldId as string, userId, userRole,);
         if (worldErr) { return worldErr; }
         const ids = (ctx.body as { ids: string[] }).ids;
-        const succeeded: string[] = [];
-        const failed: { id: string; reason: string }[] = [];
-        for (const id of ids) {
-          try {
-            await withTransaction(database, async (trx,) => {
-              await trx.updateTable("chats",).set({ current_location_id: null, },).where(
-                "current_location_id",
-                "=",
-                id,
-              ).execute();
-
-              await trx.deleteFrom("location_states",).where("location_id", "=", id,).execute();
-
-              const locResult = await trx.deleteFrom("locations",).where("id", "=", id,).where(
-                "world_id",
-                "=",
-                ctx.params.worldId as string,
-              ).executeTakeFirst();
-
-              if (locResult.numDeletedRows === 0n) {
-                throw new Error("not found",);
-              }
-            },);
-
-            succeeded.push(id,);
-          } catch (e) {
-            failed.push({ id, reason: (e as Error).message, },);
-          }
-        }
-
-        return jsonResponse({ ok: failed.length === 0, succeeded, failed, },);
+        return handleBulkDeleteLocations(database, ctx.params.worldId as string, ids,);
       },
       {
         body: t.Object({ ids: t.Array(t.String(), { minItems: 1, maxItems: 200, },), },),
