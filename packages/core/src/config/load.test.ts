@@ -2,7 +2,6 @@ import { beforeAll, describe, expect, test, } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
-import { restoreEnv, saveEnv, withEnv, } from "../../../../src/test-utils/env-snapshot";
 import { createLogger, getLogger, type Logger, setGlobalLogger, } from "../logger";
 import {
   coerceValue,
@@ -393,7 +392,7 @@ configPath = "/tmp/llama-swap.yaml"
         'server:\n  port: 7002\nfederation:\n  peers:\n    - origin: "http://127.0.0.1:7001"\n  seeds:\n    - "http://127.0.0.1:7001"\n',
       "inst-b/configs/config.server.yaml": 'server:\n  host: "127.0.0.1"\n',
     },);
-    const saved = saveEnv(["LOOP_LORE_CONFIG",],);
+    const prev = process.env.LOOP_LORE_CONFIG;
     try {
       const shared = loadConfig(tmpDir, { skipFirstBootPromotion: true, },);
       expect(shared.server.port,).toBe(7001,);
@@ -405,21 +404,23 @@ configPath = "/tmp/llama-swap.yaml"
       expect(instanceB.federation.peers.map((peer,) => peer.origin),).toEqual(["http://127.0.0.1:7001",],);
       expect(instanceB.federation.seeds,).toEqual(["http://127.0.0.1:7001",],);
     } finally {
-      restoreEnv(saved,);
+      if (prev === undefined) { delete process.env.LOOP_LORE_CONFIG; }
+      else { process.env.LOOP_LORE_CONFIG = prev; }
       cleanup();
     }
   });
 
   test("LOOP_LORE_CONFIG pointing at a missing file fails loud", () => {
     setupConfigFiles({ "config.yaml": "server:\n  port: 7001\n", },);
-    const saved = saveEnv(["LOOP_LORE_CONFIG",],);
+    const prev = process.env.LOOP_LORE_CONFIG;
     try {
       process.env.LOOP_LORE_CONFIG = join(tmpDir, "missing.yaml",);
       expect(() => loadConfig(tmpDir, { skipFirstBootPromotion: true, },)).toThrow(
         /Explicit config file does not exist/,
       );
     } finally {
-      restoreEnv(saved,);
+      if (prev === undefined) { delete process.env.LOOP_LORE_CONFIG; }
+      else { process.env.LOOP_LORE_CONFIG = prev; }
       cleanup();
     }
   });
@@ -712,7 +713,7 @@ observability:
   test("loadConfig normalizeConfig applies to env.yaml only, not main config files", () => {
     // An empty host is a wildcard bind, which solo-mode safety now refuses;
     // this test is about normalization scope, so opt out of that guard.
-    const saved = saveEnv(["UNSAFE_SOLO_REMOTE_BIND",],);
+    const original = process.env.UNSAFE_SOLO_REMOTE_BIND;
     process.env.UNSAFE_SOLO_REMOTE_BIND = "true";
     try {
       // Empty host in main config file is NOT normalized (config normalization
@@ -730,7 +731,8 @@ db:
       // host stays empty (normalization is env-layer only)
       expect(config.server.host,).toBe("",);
     } finally {
-      restoreEnv(saved,);
+      if (original === undefined) { delete process.env.UNSAFE_SOLO_REMOTE_BIND; }
+      else { process.env.UNSAFE_SOLO_REMOTE_BIND = original; }
       cleanup();
     }
   });
@@ -851,19 +853,20 @@ type = "postgres"
   });
 
   test("empty env + empty dir boots: promotes secrets instead of throwing", () => {
-    const saved = saveEnv([
-      "NODE_ENV",
-      "NSFW_PII_SECRET",
-      "NSFW_FLAG_REPORTER_HASH_SECRET",
-      "NSFW_MODERATION_HMAC_SECRET",
-      "TELEMETRY_PII_SECRET",
-      "LOOP_LORE_STATE_DIR",
-    ],);
-    delete process.env.NODE_ENV;
-    delete process.env.NSFW_PII_SECRET;
-    delete process.env.NSFW_FLAG_REPORTER_HASH_SECRET;
-    delete process.env.NSFW_MODERATION_HMAC_SECRET;
-    delete process.env.TELEMETRY_PII_SECRET;
+    const saved = new Map<string, string | undefined>();
+    for (
+      const key of [
+        "NODE_ENV",
+        "NSFW_PII_SECRET",
+        "NSFW_FLAG_REPORTER_HASH_SECRET",
+        "NSFW_MODERATION_HMAC_SECRET",
+        "TELEMETRY_PII_SECRET",
+      ]
+    ) {
+      saved.set(key, process.env[key],);
+      delete process.env[key];
+    }
+    const previousStateDir = process.env["LOOP_LORE_STATE_DIR"];
     process.env["LOOP_LORE_STATE_DIR"] = join(tmpDir, "state",);
     setupConfigFiles({},);
     try {
@@ -871,104 +874,134 @@ type = "postgres"
       expect(config.nsfw.piiSecret!.length,).toBeGreaterThanOrEqual(32,);
       expect(existsSync(join(tmpDir, "state", "port-3000", "config.local.yaml",),),).toBe(true,);
     } finally {
+      if (previousStateDir === undefined) { delete process.env["LOOP_LORE_STATE_DIR"]; }
+      else { process.env["LOOP_LORE_STATE_DIR"] = previousStateDir; }
+      for (const [key, value,] of saved) {
+        if (value === undefined) { delete process.env[key]; }
+        else { process.env[key] = value; }
+      }
+      cleanup();
+    }
+  });
+
+  test("seeds the env file and slug marker under the effective PORT slug", () => {
+    const saved = withEnv({
+      AUTH_ADMIN_PASSWORD: undefined,
+      AUTH_ADMIN_USERNAME: undefined,
+      AUTH_CSRF_SECRET: undefined,
+      AUTH_JWT_SECRET: undefined,
+      AUTH_REQUIRED: "true",
+      HOST: undefined,
+      LOOP_LORE_INSTANCE: undefined,
+      LOOP_LORE_STATE_DIR: join(tmpDir, "state",),
+      PORT: "8080",
+    },);
+    setupConfigFiles({},);
+    try {
+      // These integration tests exercise the seeding side effect itself, so
+      // they opt back into it despite the test-runner default skip.
+      const config = loadConfig(tmpDir, { skipInstanceEnv: false, },);
+      expect(config.server.port,).toBe(8080,);
+      expect(existsSync(join(tmpDir, "state", "port-8080", "env",),),).toBe(true,);
+      expect(existsSync(join(tmpDir, "state", "port-3000", "env",),),).toBe(false,);
+      expect(readFileSync(join(tmpDir, "state", ".last-slug",), "utf8",).trim(),).toBe("port-8080",);
+    } finally {
       restoreEnv(saved,);
       cleanup();
     }
   });
 
-  test("seeds the env file and slug marker under the effective PORT slug", async () => {
+  test("writes exactly one slug marker", () => {
+    const saved = withEnv({
+      HOST: undefined,
+      LOOP_LORE_INSTANCE: undefined,
+      LOOP_LORE_STATE_DIR: join(tmpDir, "state",),
+      PORT: undefined,
+    },);
+    setupConfigFiles({},);
     try {
-      await withEnv({
-        AUTH_ADMIN_PASSWORD: undefined,
-        AUTH_ADMIN_USERNAME: undefined,
-        AUTH_CSRF_SECRET: undefined,
-        AUTH_JWT_SECRET: undefined,
-        AUTH_REQUIRED: "true",
-        HOST: undefined,
-        LOOP_LORE_INSTANCE: undefined,
-        LOOP_LORE_STATE_DIR: join(tmpDir, "state",),
-        PORT: "8080",
-      }, async () => {
-        setupConfigFiles({},);
-        // These integration tests exercise the seeding side effect itself, so
-        // they opt back into it despite the test-runner default skip.
-        const config = loadConfig(tmpDir, { skipInstanceEnv: false, },);
-        expect(config.server.port,).toBe(8080,);
-        expect(existsSync(join(tmpDir, "state", "port-8080", "env",),),).toBe(true,);
-        expect(existsSync(join(tmpDir, "state", "port-3000", "env",),),).toBe(false,);
-        expect(readFileSync(join(tmpDir, "state", ".last-slug",), "utf8",).trim(),).toBe("port-8080",);
-      },);
+      loadConfig(tmpDir, { skipInstanceEnv: false, },);
+      const slugs = readdirSync(join(tmpDir, "state",),).filter((name,) => name.includes("slug",)).sort();
+      expect(slugs,).toEqual([".last-slug",],);
     } finally {
+      restoreEnv(saved,);
       cleanup();
     }
   });
 
-  test("writes exactly one slug marker", async () => {
-    try {
-      await withEnv({
-        HOST: undefined,
-        LOOP_LORE_INSTANCE: undefined,
-        LOOP_LORE_STATE_DIR: join(tmpDir, "state",),
-        PORT: undefined,
-      }, async () => {
-        setupConfigFiles({},);
-        loadConfig(tmpDir, { skipInstanceEnv: false, },);
-        const slugs = readdirSync(join(tmpDir, "state",),).filter((name,) => name.includes("slug",)).sort();
-        expect(slugs,).toEqual([".last-slug",],);
-      },);
-    } finally {
-      cleanup();
-    }
-  });
-
-  test("keeps a configured encryption key out of the seeded env file", async () => {
+  test("keeps a configured encryption key out of the seeded env file", () => {
     const smk = "ab".repeat(32,);
+    const saved = withEnv({
+      AUTH_ADMIN_PASSWORD: undefined,
+      AUTH_ADMIN_USERNAME: undefined,
+      AUTH_CSRF_SECRET: undefined,
+      AUTH_JWT_SECRET: undefined,
+      AUTH_REQUIRED: "true",
+      ENCRYPTION_ENABLED: undefined,
+      ENCRYPTION_REQUIRED: undefined,
+      HOST: undefined,
+      LOOP_LORE_INSTANCE: undefined,
+      LOOP_LORE_STATE_DIR: join(tmpDir, "state",),
+      PORT: undefined,
+      SERVER_ENCRYPTION_KEY: undefined,
+    },);
+    setupConfigFiles({
+      "config.yaml": `encryption:\n  required: true\n  serverEncryptionKey: "${smk}"\n`,
+    },);
     try {
-      await withEnv({
-        AUTH_ADMIN_PASSWORD: undefined,
-        AUTH_ADMIN_USERNAME: undefined,
-        AUTH_CSRF_SECRET: undefined,
-        AUTH_JWT_SECRET: undefined,
-        AUTH_REQUIRED: "true",
-        ENCRYPTION_ENABLED: undefined,
-        ENCRYPTION_REQUIRED: undefined,
-        HOST: undefined,
-        LOOP_LORE_INSTANCE: undefined,
-        LOOP_LORE_STATE_DIR: join(tmpDir, "state",),
-        PORT: undefined,
-        SERVER_ENCRYPTION_KEY: undefined,
-      }, async () => {
-        setupConfigFiles({
-          "config.yaml": `encryption:\n  required: true\n  serverEncryptionKey: "${smk}"\n`,
-        },);
-        const config = loadConfig(tmpDir, { skipInstanceEnv: false, },);
-        expect(config.encryption.serverEncryptionKey,).toBe(smk,);
-        const envFile = readFileSync(join(tmpDir, "state", "port-3000", "env",), "utf8",);
-        expect(envFile,).toContain("AUTH_JWT_SECRET=",);
-        expect(envFile,).not.toContain("SERVER_ENCRYPTION_KEY",);
-      },);
+      const config = loadConfig(tmpDir, { skipInstanceEnv: false, },);
+      expect(config.encryption.serverEncryptionKey,).toBe(smk,);
+      const envFile = readFileSync(join(tmpDir, "state", "port-3000", "env",), "utf8",);
+      expect(envFile,).toContain("AUTH_JWT_SECRET=",);
+      expect(envFile,).not.toContain("SERVER_ENCRYPTION_KEY",);
     } finally {
+      restoreEnv(saved,);
       cleanup();
     }
   });
 
-  test("rejects an invalid PORT before writing state", async () => {
+  test("rejects an invalid PORT before writing state", () => {
+    const saved = withEnv({
+      HOST: undefined,
+      LOOP_LORE_INSTANCE: undefined,
+      LOOP_LORE_STATE_DIR: join(tmpDir, "state",),
+      PORT: "abc",
+    },);
+    setupConfigFiles({},);
     try {
-      await withEnv({
-        HOST: undefined,
-        LOOP_LORE_INSTANCE: undefined,
-        LOOP_LORE_STATE_DIR: join(tmpDir, "state",),
-        PORT: "abc",
-      }, async () => {
-        setupConfigFiles({},);
-        expect(() => loadConfig(tmpDir,)).toThrow(/PORT must be a non-negative finite number/,);
-        expect(existsSync(join(tmpDir, "state",),),).toBe(false,);
-      },);
+      expect(() => loadConfig(tmpDir,)).toThrow(/PORT must be a non-negative finite number/,);
+      expect(existsSync(join(tmpDir, "state",),),).toBe(false,);
     } finally {
+      restoreEnv(saved,);
       cleanup();
     }
   });
 },);
+
+/**
+ * Apply env entries (`undefined` deletes) and return the previous values.
+ * @param entries - keys to set or delete for the duration of a test
+ * @returns previous values, for {@link restoreEnv}
+ */
+function withEnv(entries: Record<string, string | undefined>,): Map<string, string | undefined> {
+  const saved = new Map<string, string | undefined>();
+  for (const [key, value,] of Object.entries(entries,)) {
+    saved.set(key, process.env[key],);
+    if (value === undefined) { delete process.env[key]; }
+    else { process.env[key] = value; }
+  }
+  return saved;
+}
+
+/**
+ * @param saved - values returned by {@link withEnv}
+ */
+function restoreEnv(saved: Map<string, string | undefined>,): void {
+  for (const [key, value,] of saved) {
+    if (value === undefined) { delete process.env[key]; }
+    else { process.env[key] = value; }
+  }
+}
 
 /**
  * @param run - the code whose log warnings are captured
@@ -1016,43 +1049,46 @@ describe("validateDatabaseSafety", () => {
   }
 
   test("allows sqlite with instance_count=1", () => {
-    const saved = saveEnv(["INSTANCE_COUNT",],);
+    const original = process.env.INSTANCE_COUNT;
     try {
       process.env.INSTANCE_COUNT = "1";
       expect(() => {
         validateDatabaseSafety(sqliteConfig(),);
       },).not.toThrow();
     } finally {
-      restoreEnv(saved,);
+      if (original === undefined) { delete process.env.INSTANCE_COUNT; }
+      else { process.env.INSTANCE_COUNT = original; }
     }
   });
 
   test("rejects sqlite with instance_count > 1", () => {
-    const saved = saveEnv(["INSTANCE_COUNT",],);
+    const original = process.env.INSTANCE_COUNT;
     try {
       process.env.INSTANCE_COUNT = "3";
       expect(() => {
         validateDatabaseSafety(sqliteConfig(),);
       },).toThrow(/not safe with 3 instances/,);
     } finally {
-      restoreEnv(saved,);
+      if (original === undefined) { delete process.env.INSTANCE_COUNT; }
+      else { process.env.INSTANCE_COUNT = original; }
     }
   });
 
   test("rejects sqlite when UNSAFE_SQLITE_MULTIINSTANCE is set", () => {
-    const saved = saveEnv(["UNSAFE_SQLITE_MULTIINSTANCE",],);
+    const original = process.env.UNSAFE_SQLITE_MULTIINSTANCE;
     try {
       process.env.UNSAFE_SQLITE_MULTIINSTANCE = "true";
       expect(() => {
         validateDatabaseSafety(sqliteConfig(),);
       },).toThrow(/UNSAFE_SQLITE_MULTIINSTANCE=true is set/,);
     } finally {
-      restoreEnv(saved,);
+      if (original === undefined) { delete process.env.UNSAFE_SQLITE_MULTIINSTANCE; }
+      else { process.env.UNSAFE_SQLITE_MULTIINSTANCE = original; }
     }
   });
 
   test("allows postgres with any instance count", () => {
-    const saved = saveEnv(["INSTANCE_COUNT",],);
+    const original = process.env.INSTANCE_COUNT;
     try {
       process.env.INSTANCE_COUNT = "10";
       const config = sqliteConfig({ type: "postgres", url: "postgresql://localhost/db", },);
@@ -1060,24 +1096,26 @@ describe("validateDatabaseSafety", () => {
         validateDatabaseSafety(config,);
       },).not.toThrow();
     } finally {
-      restoreEnv(saved,);
+      if (original === undefined) { delete process.env.INSTANCE_COUNT; }
+      else { process.env.INSTANCE_COUNT = original; }
     }
   });
 
   test("allows sqlite when INSTANCE_COUNT is unset (defaults to 1)", () => {
-    const saved = saveEnv(["INSTANCE_COUNT",],);
+    const original = process.env.INSTANCE_COUNT;
     try {
       delete process.env.INSTANCE_COUNT;
       expect(() => {
         validateDatabaseSafety(sqliteConfig(),);
       },).not.toThrow();
     } finally {
-      restoreEnv(saved,);
+      if (original === undefined) { delete process.env.INSTANCE_COUNT; }
+      else { process.env.INSTANCE_COUNT = original; }
     }
   });
 
   test("keeps booting on SQLite when db.type=postgres is configured", () => {
-    const saved = saveEnv(["INSTANCE_COUNT",],);
+    const original = process.env.INSTANCE_COUNT;
     try {
       delete process.env.INSTANCE_COUNT;
       const config = sqliteConfig({ type: "postgres", url: "postgresql://localhost/db", },);
@@ -1085,7 +1123,8 @@ describe("validateDatabaseSafety", () => {
         validateDatabaseSafety(config,);
       },).not.toThrow();
     } finally {
-      restoreEnv(saved,);
+      if (original === undefined) { delete process.env.INSTANCE_COUNT; }
+      else { process.env.INSTANCE_COUNT = original; }
     }
   });
 
@@ -1102,7 +1141,7 @@ describe("validateDatabaseSafety", () => {
   });
 
   test("the multi-instance message no longer recommends Postgres", () => {
-    const saved = saveEnv(["INSTANCE_COUNT",],);
+    const original = process.env.INSTANCE_COUNT;
     try {
       process.env.INSTANCE_COUNT = "3";
       let message = "";
@@ -1115,7 +1154,8 @@ describe("validateDatabaseSafety", () => {
       expect(message,).toContain("one instance per database file",);
       expect(message,).not.toContain("Postgres",);
     } finally {
-      restoreEnv(saved,);
+      if (original === undefined) { delete process.env.INSTANCE_COUNT; }
+      else { process.env.INSTANCE_COUNT = original; }
     }
   });
 
@@ -1181,14 +1221,15 @@ describe("validateAuthSafety", () => {
   test("allows non-loopback solo bind with UNSAFE_SOLO_REMOTE_BIND=true", () => {
     const config = authConfig({ required: false, },);
     Object.assign(config.server, { host: "0.0.0.0", },);
-    const saved = saveEnv(["UNSAFE_SOLO_REMOTE_BIND",],);
+    const original = process.env.UNSAFE_SOLO_REMOTE_BIND;
     try {
       process.env.UNSAFE_SOLO_REMOTE_BIND = "true";
       expect(() => {
         validateAuthSafety(config,);
       },).not.toThrow();
     } finally {
-      restoreEnv(saved,);
+      if (original === undefined) { delete process.env.UNSAFE_SOLO_REMOTE_BIND; }
+      else { process.env.UNSAFE_SOLO_REMOTE_BIND = original; }
     }
   });
 
@@ -1267,59 +1308,65 @@ describe("solo auth run-mode policy", () => {
     return defaults;
   }
 
+  /** Set env vars; returns a restore fn. The preload leaves dev mode on. */
+  function withEnv(vars: Record<string, string | undefined>,): () => void {
+    const saved = new Map<string, string | undefined>();
+    for (const [key, value,] of Object.entries(vars,)) {
+      saved.set(key, process.env[key],);
+      if (value === undefined) { delete process.env[key]; }
+      else { process.env[key] = value; }
+    }
+    return () => {
+      for (const [key, value,] of saved) {
+        if (value === undefined) { delete process.env[key]; }
+        else { process.env[key] = value; }
+      }
+    };
+  }
+
   test("rejects solo outside dev run mode", () => {
-    const saved = saveEnv(["LOOP_LORE_RUN_MODE", "AUTH_REQUIRED",],);
+    const restore = withEnv({ LOOP_LORE_RUN_MODE: undefined, AUTH_REQUIRED: undefined, },);
     try {
-      delete process.env.LOOP_LORE_RUN_MODE;
-      delete process.env.AUTH_REQUIRED;
       expect(() => validateAuthSafety(authConfig({ required: false, },),)).toThrow(/AUTH POLICY/,);
     } finally {
-      restoreEnv(saved,);
+      restore();
     }
   });
 
   test("rejects solo in dev when AUTH_REQUIRED is explicitly false", () => {
-    const saved = saveEnv(["LOOP_LORE_RUN_MODE", "AUTH_REQUIRED",],);
+    const restore = withEnv({ LOOP_LORE_RUN_MODE: "dev", AUTH_REQUIRED: "false", },);
     try {
-      process.env.LOOP_LORE_RUN_MODE = "dev";
-      process.env.AUTH_REQUIRED = "false";
       expect(() => validateAuthSafety(authConfig({ required: false, },),)).toThrow(/AUTH POLICY/,);
     } finally {
-      restoreEnv(saved,);
+      restore();
     }
   });
 
   test("allows solo in dev with the auth environment unset", () => {
-    const saved = saveEnv(["LOOP_LORE_RUN_MODE", "AUTH_REQUIRED",],);
+    const restore = withEnv({ LOOP_LORE_RUN_MODE: "dev", AUTH_REQUIRED: undefined, },);
     try {
-      process.env.LOOP_LORE_RUN_MODE = "dev";
-      delete process.env.AUTH_REQUIRED;
       expect(() => validateAuthSafety(authConfig({ required: false, },),)).not.toThrow();
     } finally {
-      restoreEnv(saved,);
+      restore();
     }
   });
 
   test("rejects solo when AUTH_REQUIRED came from env-file provenance", () => {
-    const saved = saveEnv(["LOOP_LORE_RUN_MODE", "AUTH_REQUIRED",],);
+    const restore = withEnv({ LOOP_LORE_RUN_MODE: "dev", AUTH_REQUIRED: undefined, },);
     try {
-      process.env.LOOP_LORE_RUN_MODE = "dev";
-      delete process.env.AUTH_REQUIRED;
       expect(() => validateAuthSafety(authConfig({ required: false, },), { authModeEnvExplicit: true, },))
         .toThrow(/AUTH POLICY/,);
     } finally {
-      restoreEnv(saved,);
+      restore();
     }
   });
 
   test("allows required auth outside dev run mode", () => {
-    const saved = saveEnv(["LOOP_LORE_RUN_MODE", "AUTH_REQUIRED",],);
+    const restore = withEnv({ LOOP_LORE_RUN_MODE: undefined, AUTH_REQUIRED: undefined, },);
     try {
-      delete process.env.LOOP_LORE_RUN_MODE;
-      delete process.env.AUTH_REQUIRED;
       expect(() => validateAuthSafety(authConfig({ required: true, jwtSecret: "a".repeat(48,), },),)).not.toThrow();
     } finally {
-      restoreEnv(saved,);
+      restore();
     }
   });
 

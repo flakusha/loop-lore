@@ -8,7 +8,6 @@ import { beforeAll, describe, expect, test, } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
-import { restoreEnv, saveEnv, } from "../../../../../src/test-utils/env-snapshot";
 import { createLogger, } from "../../logger";
 import { loadConfig, } from "../load";
 import { INTEGRATIONS_DEFAULTS, integrationsMeta, } from "./integrations";
@@ -86,7 +85,7 @@ describe("integrations config loading", () => {
 
   test("TELEGRAM_BOT_TOKEN env var overrides the file value", () => {
     const dir = mkdtempSync(join(tmpdir(), "integrations-env-",),);
-    const saved = saveEnv(["TELEGRAM_BOT_TOKEN",],);
+    const original = process.env.TELEGRAM_BOT_TOKEN;
     try {
       writeFileSync(
         join(dir, "config.toml",),
@@ -98,7 +97,8 @@ describe("integrations config loading", () => {
       expect(config.integrations.telegram.botToken,).toBe("from-env",);
       expect(config.integrations.telegram.enabled,).toBe(true,);
     } finally {
-      restoreEnv(saved,);
+      if (original === undefined) { delete process.env.TELEGRAM_BOT_TOKEN; }
+      else { process.env.TELEGRAM_BOT_TOKEN = original; }
 
       rmSync(dir, { recursive: true, force: true, },);
     }
