@@ -12,6 +12,8 @@ const log = rootLog.child({ module: "admin-users", },);
 
 type UserRow = AdminUserRow;
 
+let usersSeq = 0;
+
 const EMPTY_ADMIN_USERS = { data: [], total: 0, page: 1, pageSize: 50, };
 
 export const adminUsers = {
@@ -30,6 +32,7 @@ export const adminUsers = {
    * @returns {Promise<void>}
    */
   async loadUsers() {
+    const seq = ++usersSeq;
     this.loadingUsers = true;
     try {
       const self = this as any;
@@ -38,15 +41,18 @@ export const adminUsers = {
       if (self.userRoleFilter) { url += `&role=${self.userRoleFilter}`; }
       if (self.userStatusFilter) { url += `&status=${self.userStatusFilter}`; }
       const res = await apiFetch(url, { headers: { Accept: "application/json", }, },);
+      if (seq !== usersSeq) { return; }
       if (res.ok) {
         const data = parseOr(AdminPaginatedEnvelope(AdminUserRow,), await safeResponseJson(res,), EMPTY_ADMIN_USERS,);
+        if (seq !== usersSeq) { return; }
         this.users = data.data;
         this.userTotal = data.total;
       }
     } catch {
+      if (seq !== usersSeq) { return; }
       log.warn("Network error loading users",);
     } finally {
-      this.loadingUsers = false;
+      if (seq === usersSeq) { this.loadingUsers = false; }
     }
   },
   get userPages(): number {

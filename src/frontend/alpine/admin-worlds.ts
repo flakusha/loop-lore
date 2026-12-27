@@ -25,6 +25,8 @@ interface ItemPowerScoreRow {
   score: number;
 }
 
+let worldsSeq = 0;
+
 const EMPTY_ADMIN_WORLDS = { data: [], total: 0, page: 1, pageSize: 50, };
 
 export const adminWorlds = {
@@ -66,20 +68,24 @@ export const adminWorlds = {
    * @returns {Promise<void>}
    */
   async loadWorlds() {
+    const seq = ++worldsSeq;
     this.loadingWorlds = true;
     try {
       let url = `/api/v1/admin/worlds?page=${this.worldPage}&pageSize=${(this as any).pageSize}`;
       if (this.worldSearch) { url += `&q=${encodeURIComponent(this.worldSearch,)}`; }
       const res = await apiFetch(url, { headers: { Accept: "application/json", }, },);
+      if (seq !== worldsSeq) { return; }
       if (res.ok) {
         const data = parseOr(AdminPaginatedEnvelope(AdminWorldRow,), await safeResponseJson(res,), EMPTY_ADMIN_WORLDS,);
+        if (seq !== worldsSeq) { return; }
         this.worlds = data.data;
         this.worldTotal = data.total;
       }
     } catch {
+      if (seq !== worldsSeq) { return; }
       log.warn("Network error loading worlds",);
     } finally {
-      this.loadingWorlds = false;
+      if (seq === worldsSeq) { this.loadingWorlds = false; }
     }
   },
   get worldPages(): number {

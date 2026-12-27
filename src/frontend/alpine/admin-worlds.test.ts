@@ -252,6 +252,34 @@ test("loadWorlds stores the page and encodes the search query", async () => {
   expect(host.loadingWorlds,).toBe(false,);
 });
 
+test("loadWorlds drops a stale response that resolves after a newer search", async () => {
+  const gates: ((res: Response,) => void)[] = [];
+  handler = () => {
+    const { promise, resolve, } = Promise.withResolvers<Response>();
+    gates.push(resolve,);
+    return promise;
+  };
+
+  const { host, } = freshWorldsHost();
+
+  const first = host.loadWorlds();
+  host.worldSearch = "newer";
+  const second = host.loadWorlds();
+
+  gates[1]?.(Response.json({ data: [{ ...WORLD, id: "w-2", },], total: 2, page: 1, pageSize: 50, },),);
+  await second;
+  expect(host.worlds[0]?.id,).toBe("w-2",);
+  expect(host.worldTotal,).toBe(2,);
+
+  // The older request resolves last — its rows must be dropped.
+  gates[0]?.(Response.json(LIST_BODY,),);
+  await first;
+
+  expect(host.worlds[0]?.id,).toBe("w-2",);
+  expect(host.worldTotal,).toBe(2,);
+  expect(host.loadingWorlds,).toBe(false,);
+});
+
 test("loadWorlds swallows a network failure and clears loading", async () => {
   handler = async () => {
     throw new Error("offline",);

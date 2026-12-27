@@ -11,6 +11,8 @@ const log = rootLog.child({ module: "admin-chats", },);
 
 type ChatRow = AdminChatRow;
 
+let chatsSeq = 0;
+
 const EMPTY_ADMIN_CHATS = { data: [], total: 0, page: 1, pageSize: 50, };
 
 export const adminChats = {
@@ -26,12 +28,14 @@ export const adminChats = {
    * @returns {Promise<void>}
    */
   async loadChats() {
+    const seq = ++chatsSeq;
     this.loadingChats = true;
     try {
       let url = `/api/v1/admin/chats?page=${this.chatPage}&pageSize=${(this as any).pageSize}`;
       if (this.chatSearch) { url += `&q=${encodeURIComponent(this.chatSearch,)}`; }
       if (this.chatTypeFilter) { url += `&type=${this.chatTypeFilter}`; }
       const res = await apiFetch(url, { headers: { Accept: "application/json", }, },);
+      if (seq !== chatsSeq) { return; }
       if (res.ok) {
         const data = parseOr(
           AdminPaginatedEnvelope(AdminChatRow,),
@@ -39,13 +43,16 @@ export const adminChats = {
           EMPTY_ADMIN_CHATS,
         );
 
+        if (seq !== chatsSeq) { return; }
+
         this.adminChats = data.data;
         this.chatTotal = data.total;
       }
     } catch {
+      if (seq !== chatsSeq) { return; }
       log.warn("Network error loading chats",);
     } finally {
-      this.loadingChats = false;
+      if (seq === chatsSeq) { this.loadingChats = false; }
     }
   },
   get chatPages(): number {
