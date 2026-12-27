@@ -33,22 +33,63 @@ describe("truncateWithEllipsis", () => {
   });
 
   test("truncates on whole code points, never splitting a surrogate pair", () => {
-    expect(truncateWithEllipsis("🌍🌍", 2,),).toBe("🌍…",);
-    expect(truncateWithEllipsis("🌍🌍🌍", 3,),).toBe("🌍🌍…",);
+    // The cap counts UTF-16 units: a 2-unit budget cannot fit the 2-unit
+    // emoji, so only the ellipsis remains.
+    expect(truncateWithEllipsis("🌍🌍", 2,),).toBe("…",);
+    expect(truncateWithEllipsis("🌍🌍🌍", 3,),).toBe("🌍…",);
   });
 
-  test("a short astral string is never grown by truncation", () => {
-    // 2 code points but 4 UTF-16 units: the unit fast path misses it, yet
-    // the code-point count fits maxLen, so the string stays unchanged
-    // instead of gaining an ellipsis.
-    expect(truncateWithEllipsis("🌍🌍", 3,),).toBe("🌍🌍",);
-    // Unit-triggered truncation still applies when the unit length alone
-    // exceeds maxLen (equal units in and out, maxLen characters).
-    expect(truncateWithEllipsis("🌍a", 2,),).toBe("🌍…",);
+  test("the unit cap wins over the code-point count", () => {
+    // 2 code points but 4 UTF-16 units: maxLen 3 admits one whole emoji
+    // plus the ellipsis, not the whole string.
+    expect(truncateWithEllipsis("🌍🌍", 3,),).toBe("🌍…",);
+    // maxLen 2 admits no whole emoji at all.
+    expect(truncateWithEllipsis("🌍a", 2,),).toBe("…",);
   });
 
   test("astral string exactly at the limit stays unchanged", () => {
     expect(truncateWithEllipsis("🌍🌍", 4,),).toBe("🌍🌍",);
+  });
+
+  test("astral results stay within maxLen, whole-code-point, ellipsis-terminated", () => {
+    for (
+      const [input, maxLen,] of [
+        ["🌍🌍🌍", 1,],
+        ["🌍🌍🌍", 2,],
+        ["🌍🌍🌍", 3,],
+        ["🌍🌍🌍", 4,],
+        ["🌍🌍🌍", 5,],
+        ["🌍🌍🌍", 6,],
+        ["🌍🌍🌍", 7,],
+        ["a🌍b🌍c", 3,],
+        ["a🌍b🌍c", 4,],
+        ["a🌍b🌍c", 5,],
+        ["🌍abc", 2,],
+        ["🌍abc", 3,],
+        ["abc🌍", 4,],
+      ] as Array<[string, number,]>
+    ) {
+      const out = truncateWithEllipsis(input, maxLen,);
+      expect(out.length,).toBeLessThanOrEqual(maxLen,);
+      // No lone surrogate anywhere in the result.
+      for (let i = 0; i < out.length; i++) {
+        const unit = out.charCodeAt(i,);
+        const high = unit >= 0xD800 && unit <= 0xDBFF;
+        const low = unit >= 0xDC00 && unit <= 0xDFFF;
+        if (high) { expect(out.charCodeAt(i + 1,) ?? 0,).toBeGreaterThanOrEqual(0xDC00,); }
+        if (low) { expect(i,).toBeGreaterThan(0,); }
+      }
+
+      if (input.length > maxLen) {
+        expect(out.endsWith("…",),).toBe(true,);
+      }
+    }
+  });
+
+  test("short input is returned unchanged (identity)", () => {
+    expect(truncateWithEllipsis("🌍🌍", 4,),).toBe("🌍🌍",);
+    expect(truncateWithEllipsis("世界 🌍!", 6,),).toBe("世界 🌍!",);
+    expect(truncateWithEllipsis("abc", 100,),).toBe("abc",);
   });
 
   test("result never ends with a lone high surrogate before the ellipsis", () => {
