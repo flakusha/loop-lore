@@ -172,6 +172,17 @@
       }
     },
     "src/components/harness/admin-harness-panel.html": {
+      "nodeRules": [
+        {
+          "selector": "a[x-show]",
+          "rules": {
+            "no-disallowed-attr": {
+              "severity": "off",
+              "reason": "The href is Alpine-bound (:href) and toggled with x-show, invisible to the static parser — the linter sees an <a> without href, where target/rel are disallowed. At runtime the anchor only renders when row.dataUse.sourceUrl is truthy and carries that external href."
+            }
+          }
+        }
+      ],
       "rules": {
         "require-owned-elements": {
           "severity": "off",
