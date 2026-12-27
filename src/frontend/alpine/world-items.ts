@@ -12,11 +12,20 @@ import type { WorldEditState, } from "./world-types";
 
 const log = rootLog.child({ module: "world-items", },);
 
+/** Loader sequence tokens so a stale response can never clobber newer state. */
+type WorldItemsLoadTokens = {
+  _itemsLoadToken: number;
+  _instancesLoadToken: number;
+};
+
 export const worldItems:
   & Partial<WorldEditState>
   & WorldItemsGenerateState
-  & ThisType<WorldEditState & WorldItemsGenerateState> = {
+  & WorldItemsLoadTokens
+  & ThisType<WorldEditState & WorldItemsGenerateState & WorldItemsLoadTokens> = {
     ...worldItemsGenerate,
+    _itemsLoadToken: 0,
+    _instancesLoadToken: 0,
     items: [],
     itemsLoaded: false,
     loadingItems: false,
@@ -47,15 +56,21 @@ export const worldItems:
     },
 
     async loadItems() {
+      const worldId = this.worldId;
+      const token = ++this._itemsLoadToken;
+      // A newer load (or a world switch) supersedes this request's results.
+      const stale = () => token !== this._itemsLoadToken || this.worldId !== worldId;
       this.loadingItems = true;
       this.itemsLoaded = false;
       try {
-        const res = await apiFetch(`/api/v1/worlds/${this.worldId}/items`, {
+        const res = await apiFetch(`/api/v1/worlds/${worldId}/items`, {
           headers: { Accept: "application/json", },
         },);
 
+        if (stale()) { return; }
         if (res.ok) {
           const data = await safeResponseJson(res,) as any;
+          if (stale()) { return; }
           if (data === null) { throw new Error("Malformed JSON response",); }
           this.items = Array.from(data.data || [], (it: Record<string, unknown>,) => ({
             id: it.id as string,
@@ -73,9 +88,11 @@ export const worldItems:
           this.itemsLoaded = true;
         }
       } catch (error) {
+        if (stale()) { return; }
         log.warn("loadItems failed", { error: String(error,), },);
       }
 
+      if (stale()) { return; }
       this.loadingItems = false;
     },
 
@@ -178,6 +195,9 @@ export const worldItems:
     },
 
     async loadInstances(itemId: string,) {
+      const token = ++this._instancesLoadToken;
+      // A newer instances load supersedes this request's results.
+      const stale = () => token !== this._instancesLoadToken;
       this.loadingInstances = true;
       this.instancesLoaded = false;
       try {
@@ -185,6 +205,7 @@ export const worldItems:
           headers: { Accept: "application/json", },
         },);
 
+        if (stale()) { return; }
         if (res.ok) {
           const raw: unknown = await safeResponseJson(res,) as any;
           if (raw === null) { throw new Error("Malformed JSON response",); }
@@ -212,9 +233,11 @@ export const worldItems:
           this.instancesLoaded = true;
         }
       } catch (error) {
+        if (stale()) { return; }
         log.warn("loadInstances failed", { error: String(error,), },);
       }
 
+      if (stale()) { return; }
       this.loadingInstances = false;
     },
 

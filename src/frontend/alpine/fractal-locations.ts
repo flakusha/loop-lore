@@ -48,6 +48,8 @@ export interface FractalState {
   selectedRouteId: string;
   routeDetail: RouteDetail | null;
   filterKind: string;
+  /** Loader sequence token so a stale detail response can never clobber the selection. */
+  _routeDetailToken: number;
   routeMeta: Record<string, BadgeMeta>;
   readonly flatLocations: Array<{ id: string; label: string; depth: number }>;
   init(): void;
@@ -82,6 +84,7 @@ export function buildFractalState(worldId: string,): FractalState {
     selectedRouteId: "",
     routeDetail: null,
     filterKind: "",
+    _routeDetailToken: 0,
     routeMeta: {},
 
     get flatLocations(): Array<{ id: string; label: string; depth: number }> {
@@ -177,16 +180,22 @@ export function buildFractalState(worldId: string,): FractalState {
     async selectRoute(routeId: string,) {
       this.selectedRouteId = routeId;
       this.routeDetail = null;
+      const token = ++this._routeDetailToken;
+      // A newer selection supersedes this response.
+      const stale = () => token !== this._routeDetailToken || this.selectedRouteId !== routeId;
       try {
         const res = await apiFetch(`/api/v1/worlds/${this.worldId}/travel-routes/${routeId}`, {
           headers: { Accept: "application/json", },
         },);
 
+        if (stale()) { return; }
         if (!res.ok) { return; }
         const body = await safeResponseJson(res,) as any;
+        if (stale()) { return; }
         if (body === null) { throw new Error("Malformed JSON response",); }
         this.routeDetail = body?.data as RouteDetail;
       } catch (e) {
+        if (stale()) { return; }
         log.warn("route detail load failed", { error: String(e,), },);
       }
     },

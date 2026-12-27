@@ -26,7 +26,11 @@ const log = rootLog.child({ module: "skill-tree", },);
 /** XP granted per "Add XP" click (GM/testing affordance, per the ticket). */
 const SKILL_XP_STEP = 100;
 
-export const skillTree: Partial<ChatState> & ThisType<ChatState> = {
+/** Loader sequence token so a stale response can never clobber newer state. */
+type SkillTreeLoadToken = { _skillsLoadToken: number };
+
+export const skillTree: Partial<ChatState> & SkillTreeLoadToken & ThisType<ChatState & SkillTreeLoadToken> = {
+  _skillsLoadToken: 0,
   skills: [] as SkillView[],
   skillsLoading: false,
   skillsError: null as string | null,
@@ -37,17 +41,22 @@ export const skillTree: Partial<ChatState> & ThisType<ChatState> = {
   openCategories: {} as Record<string, boolean>,
 
   async loadSkills() {
-    if (this.skillsLoading) { return; }
+    const chatId = this.activeChat;
+    const token = ++this._skillsLoadToken;
+    // A newer load (or a chat switch) supersedes this request's results.
+    const stale = () => token !== this._skillsLoadToken || this.activeChat !== chatId;
     this.skillsLoading = true;
     this.skillsError = null;
     try {
-      const actorId = await resolveChatActorId(this.activeChat,);
+      const actorId = await resolveChatActorId(chatId,);
+      if (stale()) { return; }
       if (!actorId) {
         this.skills = [];
         return;
       }
 
       const res = await apiFetch(`/api/rpg/skills/actors/${encodeURIComponent(actorId,)}`,);
+      if (stale()) { return; }
       // 404 renders the empty state — never an error, never a retry probe.
       if (res.status === 404) {
         this.skills = [];
@@ -68,14 +77,16 @@ export const skillTree: Partial<ChatState> & ThisType<ChatState> = {
       }
 
       const data = await safeResponseJson(res,) as { skills?: SkillView[] };
+      if (stale()) { return; }
       if (data === null) { throw new Error("Malformed JSON response",); }
       this.skills = Array.isArray(data.skills,) ? data.skills : [];
     } catch (error) {
+      if (stale()) { return; }
       log.error("Failed to load skills", error instanceof Error ? error : undefined,);
       this.skills = [];
       this.skillsError = t("rpg.skills.loadFailed",);
     } finally {
-      this.skillsLoading = false;
+      if (!stale()) { this.skillsLoading = false; }
     }
   },
 

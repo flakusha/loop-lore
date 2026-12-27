@@ -85,6 +85,9 @@ export interface StoryTurnOrderComponent {
   readonly strategy: string | null;
   /** True when the strategy's next pick is deterministic (not `initiative`). */
   readonly nextIsExact: boolean;
+  /** Loader sequence tokens so a stale response can never clobber newer state. */
+  _snapshotToken: number;
+  _initiativeToken: number;
   /** Step the story engine with the given actor (`story/step` + forceActorId). */
   stepWith(actorId: string,): Promise<void>;
   /** Persist an initiative change for the given actor. */
@@ -102,6 +105,8 @@ export interface StoryTurnOrderComponent {
     snapshot: null,
     initiativeRows: [] as InitiativeRow[],
     busy: false,
+    _snapshotToken: 0,
+    _initiativeToken: 0,
 
     async init(): Promise<void> {
       await this.load();
@@ -177,18 +182,25 @@ export interface StoryTurnOrderComponent {
     },
 
     async _loadSnapshot(chatId: string,): Promise<void> {
+      const token = ++this._snapshotToken;
       const res = await apiFetch(`/api/v1/chats/${chatId}/turn-order`,);
+      // A newer load (or a chat switch) supersedes this response.
+      if (token !== this._snapshotToken || activeChatId() !== chatId) { return; }
       if (!res.ok) { return; }
       const parsed2 = await safeResponseJson(res,) as any;
+      if (token !== this._snapshotToken || activeChatId() !== chatId) { return; }
       if (parsed2 === null) { throw new Error("Malformed JSON response",); }
       const body = parsed2 as { turnOrder: GroupTurnOrder | null };
       this.snapshot = body.turnOrder ?? null;
     },
 
     async _loadInitiative(chatId: string,): Promise<void> {
+      const token = ++this._initiativeToken;
       const res = await apiFetch(`/api/v1/chats/${chatId}/participants`,);
+      if (token !== this._initiativeToken || activeChatId() !== chatId) { return; }
       if (!res.ok) { return; }
       const parsed = await safeResponseJson(res,) as any;
+      if (token !== this._initiativeToken || activeChatId() !== chatId) { return; }
       if (parsed === null) { throw new Error("Malformed JSON response",); }
       const rows = parsed as { actor_id: string; initiative: number | null }[];
       this.initiativeRows = rows.map((r,) => ({ actor_id: r.actor_id, initiative: r.initiative, }));

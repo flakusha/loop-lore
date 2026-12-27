@@ -36,6 +36,44 @@ afterEach(() => {
   (globalThis as { fetch?: unknown }).fetch = originalBareFetch;
 },);
 
+describe("selectRoute staleness", () => {
+  test("older selectRoute resolving first does not clobber the newer detail", async () => {
+    const s = buildFractalState("w1",);
+    const gates: Array<() => void> = [];
+    const gated = (name: string,) =>
+      new Promise<Response>((resolve,) => {
+        gates.push(() =>
+          resolve(
+            Response.json({
+              data: { id: "r1", name, kind: "sea", loop: false, seconds_per_unit: 60, stops: [], },
+            },),
+          ),);
+      });
+    let detailCalls = 0;
+    handler = async (url,) => {
+      if (url.includes("/travel-routes/r1",)) {
+        detailCalls++;
+        // First request resolves late (stale); second carries the newer detail.
+        if (detailCalls <= 2) { return gated(detailCalls === 1 ? "Old" : "New",); }
+        return Response.json({ data: null, },);
+      }
+
+      return Response.json({ data: [], },);
+    };
+
+    const first = s.selectRoute("r1",);
+    const second = s.selectRoute("r1",);
+    // Release only the stale response while the newer one is pending.
+    gates[0]!();
+    await first;
+    expect(s.routeDetail,).toBeNull();
+
+    gates[1]?.();
+    await second;
+    expect(s.routeDetail?.name,).toBe("New",);
+  });
+});
+
 describe("buildFractalState factory", () => {
   test("initializes fields from worldId", () => {
     const s = buildFractalState("w1",);

@@ -22,14 +22,14 @@ import { skillTree, } from "./skill-tree";
 import type { ChatState, } from "./types";
 
 let fetchCalls: { url: string; opts: RequestInit }[] = [];
-let fetchHandler: ((url: string, opts: RequestInit,) => Response) | null = null;
+let fetchHandler: ((url: string, opts: RequestInit,) => Response | Promise<Response>) | null = null;
 
 if (ISOLATED) {
   mock.module("./htmx", () => ({
     apiFetch: async (url: string, opts?: RequestInit,) => {
       fetchCalls.push({ url, opts: opts ?? {}, },);
       if (!fetchHandler) { return new Response("{}", { status: 200, },); }
-      return fetchHandler(url, opts ?? {},);
+      return await fetchHandler(url, opts ?? {},);
     },
   }),);
 }
@@ -139,13 +139,29 @@ describeOrSkip("skillTree.loadSkills", () => {
     expect(fetchCalls.some((c,) => c.url.startsWith("/api/rpg/",)),).toBe(false,);
   });
 
-  test("ignores a reload while one is already in flight", async () => {
-    const ctx = buildCtx({ skillsLoading: true, skills: [SKILL_A,], },);
-    mockChats("actor-1",);
-    await ctx.loadSkills();
+  test("a newer load supersedes an in-flight one (stale response discarded)", async () => {
+    let releaseFirst: () => void = () => {};
+    const gate = new Promise<void>((resolve,) => {
+      releaseFirst = resolve;
+    });
+    let listCalls = 0;
+    fetchHandler = (url,) => {
+      if (url === "/api/v1/chats/chat-1") { return Response.json({ character_id: "actor-1", },); }
+      listCalls++;
+      if (listCalls === 1) { return gate.then(() => Response.json({ skills: [SKILL_A,], },),); }
+      return Response.json({ skills: [SKILL_B,], },);
+    };
 
-    expect(fetchCalls.length,).toBe(0,);
-    expect(ctx.skills,).toEqual([SKILL_A,],);
+    const ctx = buildCtx();
+    const first = ctx.loadSkills();
+    const second = ctx.loadSkills();
+    releaseFirst();
+    await Promise.all([first, second],);
+
+    // The stale (first) response must not overwrite the newer payload.
+    expect(ctx.skills,).toEqual([SKILL_B,],);
+    expect(ctx.skillsError,).toBeNull();
+    expect(ctx.skillsLoading,).toBe(false,);
   });
 
   test("renders the forbidden error on 403 and clears the list", async () => {

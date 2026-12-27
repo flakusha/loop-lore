@@ -7,7 +7,7 @@ import type { WorldEditState, } from "./world-types";
 // htmx.ts wires at runtime via `globalThis.apiFetch` — so stub that global directly
 // (mock.module only intercepts module imports; world-items.ts has no import).
 const fetchCalls: { url: string; opts?: RequestInit }[] = [];
-let fetchHandler: ((url: string, opts?: RequestInit,) => Response) | null = null;
+let fetchHandler: ((url: string, opts?: RequestInit,) => Response | Promise<Response>) | null = null;
 
 const originalApiFetch = (globalThis as Record<string, unknown>).apiFetch;
 const originalShowToast = (globalThis as Record<string, unknown>).showToast;
@@ -61,7 +61,7 @@ beforeEach(() => {
   (globalThis as Record<string, unknown>).apiFetch = async (url: string | URL, opts?: RequestInit,) => {
     fetchCalls.push({ url: String(url,), opts, },);
     if (!fetchHandler) { return new Response("{}", { status: 500, },); }
-    return fetchHandler(String(url,), opts ?? {},);
+    return await fetchHandler(String(url,), opts ?? {},);
   };
 
   (globalThis as Record<string, unknown>).showToast = () => {
@@ -120,6 +120,42 @@ describe("worldItems.loadItems", () => {
     await c.loadItems();
     expect(c.items,).toHaveLength(0,);
     expect(c.itemsLoaded,).toBe(false,);
+  });
+});
+
+describe("worldItems stale loads", () => {
+  test("older loadItems resolving first does not clobber the newer load's state", async () => {
+    const gates: Array<() => void> = [];
+    const gated = () =>
+      new Promise<Response>((resolve,) => {
+        gates.push(() => resolve(Response.json({ data: [sampleItems.data[0]], },),),);
+      });
+    let calls = 0;
+    fetchHandler = () => {
+      calls++;
+      // Both requests resolve late; the first one is released while the
+      // second (newer) is still in flight.
+      if (calls <= 2) { return gated(); }
+      return Response.json({ data: [], },);
+    };
+
+    const c = ctx();
+    const first = c.loadItems();
+    const second = c.loadItems();
+    // Release only the stale request while the newer one is still in flight.
+    gates[0]!();
+    await first;
+
+    // The stale request must not clear the newer load's loading flag…
+    expect(c.loadingItems,).toBe(true,);
+    // …and its payload must not overwrite state while the newer one runs.
+    expect(c.items,).toEqual([],);
+
+    gates[1]?.();
+    await second;
+    expect(c.items,).toEqual([],);
+    expect(c.itemsLoaded,).toBe(true,);
+    expect(c.loadingItems,).toBe(false,);
   });
 });
 
