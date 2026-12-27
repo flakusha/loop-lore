@@ -35,6 +35,7 @@ import type { StylePickerState, } from "./style-picker-state";
 import type { ChatTouchGestureState, } from "./touch-gesture-state";
 import type { TurnSkipState, } from "./turn-skip-state";
 import type { ChatWizardState, } from "./wizard-state";
+import type { ChatCoreWritabilityState, } from "./writability-state";
 
 /** Aggregate ChatState: composed from domain slices. */
 export interface ChatState
@@ -77,5 +78,6 @@ export interface ChatState
     StylePickerState,
     ChatTouchGestureState,
     ChatKeynavState,
-    LinkPreviewState
+    LinkPreviewState,
+    ChatCoreWritabilityState
 {}

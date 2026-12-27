@@ -113,7 +113,11 @@ export const chatSendMethods: Partial<ChatState> & ThisType<ChatState> = {
     const text = input.value.trim() ?? "";
     const pendingAssets = this.pendingAssets ?? [];
     if (!text && pendingAssets.length === 0) { return; }
-    if (!requireActiveChat(this,)) { return; }
+    // The writability check mirrors the write-route membership gate: a
+    // non-member viewer on a public chat must not reach the API (it 404s).
+    // The composer button is disabled, but the form can still be submitted
+    // (Enter key, mobile forward) — silent hard guard, like the others.
+    if (!requireActiveChat(this,) || !this.canWriteToChat) { return; }
 
     // Frontend-only slash interception (chat + group share this send path).
     // (TASK-slash-commands-chat-group-assistant; see interceptSlashSend.)

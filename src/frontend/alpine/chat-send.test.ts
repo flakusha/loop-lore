@@ -70,6 +70,8 @@ interface SendCtx {
   clearComposerDraft: () => void;
   flushComposerDraft: () => void;
   toasts: Toast[];
+  /** Composer-writability getter (membership mirror) — writable in these tests. */
+  canWriteToChat: boolean;
   dispatched: { event: string; detail: unknown }[];
   $dispatch: (event: string, detail?: unknown,) => void;
   $nextTick: (fn: () => void,) => void;
@@ -109,6 +111,7 @@ function buildCtx(overrides?: Partial<SendCtx>,): SendCtx {
       ctx.flushedDrafts += 1;
     },
     toasts: [],
+    canWriteToChat: true,
     dispatched: [],
     $dispatch: (event, detail,) => {
       ctx.dispatched.push({ event, detail, },);

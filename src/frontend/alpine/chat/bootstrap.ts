@@ -39,6 +39,7 @@ import { chatSideChannels, } from "../chat-side-channels";
 import { chatTouchGestures, } from "../chat-touch-gestures";
 import { chatUtils, } from "../chat-utils";
 import { chatVariants, } from "../chat-variants";
+import { chatWritability, } from "../chat-writability";
 import { attachValidateDraft, createComposerPreSend, } from "../composer-pre-send";
 import { creationWizard, } from "../creation-wizard";
 import { emojiAutocomplete, } from "../emoji-autocomplete";
@@ -150,6 +151,8 @@ export function chatState() {
   // actorModelActions declares the _actorModelRows getter — a plain spread
   // (as in chatSettings) would freeze it to a static empty array.
   mergeReactiveSource(state, actorModelActions,);
+  // chatWritability declares the canWriteToChat getter — merge descriptor-preserving.
+  mergeReactiveSource(state, chatWritability,);
 
   // Object-valued slice fields spread by reference; claim per-instance copies
   // so two chat components cannot share image-variant state.

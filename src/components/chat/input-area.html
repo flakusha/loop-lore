@@ -96,6 +96,23 @@
       x-cloak
       data-testid="battle-panel"
     ></div>
+    <!-- Composer writability: non-members of a chat cannot write to it
+         (backend membership gate) — disable the composer and point at the
+         join flow (invite code in the chat list panel) instead. -->
+    <div
+      class="composer-write-note"
+      x-show="activeChat && !canWriteToChat"
+      data-testid="composer-write-note"
+    >
+      <span x-text="t(chats.composerReadOnly)"></span>
+      <button
+        type="button"
+        class="btn btn-ghost btn-sm"
+        @click="$store.ui.showChatList = true"
+        x-text="t(chats.composerJoinPrompt)"
+        data-testid="composer-join-button"
+      ></button>
+    </div>
     <!-- Gate escape hatch: a hard send gate points at the skip control (epic-actor-turn-skip) -->
     <div class="turn-skip-hint" x-show="sendBlockedReason !== null && turnSkipSuggested && !_turnSkipOpen" data-testid="turn-skip-hint">
       <span x-text="sendGateHint"></span>
@@ -304,7 +321,7 @@
         @keydown="handleComposerKeydown($event); handleSlashKeydown($event)"
         @input="autoResize($el); handleMentionInput($event); handleSlashInput($event); handleCommandInput($event); saveComposerDraft()"
         required
-        :disabled="!activeChat || (isStoryMode && running)"
+        :disabled="!activeChat || (isStoryMode && running) || !canWriteToChat"
         data-testid="message-input"
       ></textarea>
       <!-- Character counter -->
@@ -481,7 +498,7 @@
         type="submit"
         class="btn btn-primary"
         :title="sendGateHint || 'Send'"
-        :disabled="!activeChat || sendBlockedReason !== null"
+        :disabled="!activeChat || sendBlockedReason !== null || !canWriteToChat"
         data-testid="send-button"
       >
         ➤

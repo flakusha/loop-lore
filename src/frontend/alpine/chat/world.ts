@@ -193,6 +193,13 @@ export const chatWorld: Partial<ChatState> & ThisType<ChatState> = {
     this._chatCurrentLocationId = null;
     this._chatRecentLocationChanged = false;
     this._locationJoinableChats = [];
+    // Composer writability is per-chat: drop the outgoing chat's membership
+    // signals here so `canWriteToChat` reads false (composer disabled) while
+    // the fresh participants/owners fetches below are in flight, and a slow
+    // or denied fetch never leaves the previous chat's members writable.
+    this._participants = [];
+    this._chatParticipants = [];
+    this._owners = [];
     // The NSFW panel is per-chat too: clear the outgoing chat's values here so
     // they are never shown under the newly selected chat (the panel load below
     // runs last and may never run if an earlier load rejects).
@@ -221,6 +228,9 @@ export const chatWorld: Partial<ChatState> & ThisType<ChatState> = {
       this.loadImpersonationState(),
       this._loadCommandList?.() ?? Promise.resolve(),
       this.loadPendingMessage?.(chatId,),
+      // Refresh the owners set for `canWriteToChat` (membership mirror);
+      // optional-chained like the other post-loads (unit-test stubs).
+      this.loadChatOwners?.() ?? Promise.resolve(),
     ],);
 
     if (postLoad.some((r,) => r.status === "rejected")) { throw new Error("select chat post-load failed",); }
