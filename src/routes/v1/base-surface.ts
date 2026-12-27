@@ -21,6 +21,7 @@ import {
 import { actorPlanRoutes, } from "../actor-plan";
 import { apiKeysRoutes, } from "../api-keys";
 import { authProtectedRoutes, authPublicRoutes, } from "../auth";
+import { capabilitiesRoutes, } from "../capabilities";
 import { comfyUIModelRoutes, } from "../comfyui-models";
 import { emojiRoutes, } from "../emoji";
 import { frontendLogsRoutes, } from "../frontend-logs";
@@ -160,7 +161,8 @@ export function baseSurface(opts: RegisterPluginsOpts & { bridge?: MessageBridge
     .use(sessionsRoutes(handleOpts, prefix,),)
     .use(switchSessionRoutes(handleOpts, prefix,),)
     .use(apiKeysRoutes(handleOpts, prefix,),)
-    .use(settingsRoutes(handleOpts, prefix,),);
+    .use(settingsRoutes(handleOpts, prefix,),)
+    .use(capabilitiesRoutes(handleOpts, prefix,),);
 
   if (features.generation) {
     app

@@ -23,7 +23,8 @@ import {
 const MAX_MESSAGE_CONTENT = 1024 * 1024;
 // Attachments persist as one JSON blob on the message row; 100 descriptors
 // keeps that blob small (same order as AssetBatchBody.ids maxItems 200).
-const MAX_MESSAGE_ATTACHMENTS = 100;
+// Served to the composer via GET /api/v1/capabilities (src/routes/capabilities.ts).
+export const MAX_MESSAGE_ATTACHMENTS = 100;
 // Opaque client retry token stored in a text column: 255 matches the Name
 // envelope shared across the schemas.
 const MAX_IDEMPOTENCY_KEY = 255;
