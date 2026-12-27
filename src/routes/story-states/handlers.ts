@@ -241,12 +241,12 @@ export async function handleWorldStates(
     return jsonPaginated({ data: snapshots, total, page, pageSize, },);
   }
 
-  const id = await state.snapshot(
+  const id = await state.snapshot({
     worldId,
-    (body?.turnId as string) ?? undefined,
-    (body?.messageId as string) ?? undefined,
-    (body?.description as string) ?? undefined,
-  );
+    turnId: (body?.turnId as string) ?? undefined,
+    messageId: (body?.messageId as string) ?? undefined,
+    description: (body?.description as string) ?? undefined,
+  },);
 
   return jsonCreated({ id, },);
 }

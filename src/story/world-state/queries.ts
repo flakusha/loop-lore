@@ -12,19 +12,22 @@ import type { WorldState, } from "./types";
 /**
  * Take a state snapshot for rollback/history
  * @param state
- * @param worldId
- * @param turnId
- * @param messageId
- * @param description
+ * @param opts.worldId
+ * @param opts.turnId
+ * @param opts.messageId
+ * @param opts.description
  * @returns {Promise<string>}
  */
 export async function snapshot(
   state: WorldState,
-  worldId: string,
-  turnId?: string,
-  messageId?: string,
-  description?: string,
+  opts: {
+    worldId: string;
+    turnId?: string;
+    messageId?: string;
+    description?: string;
+  },
 ): Promise<string> {
+  const { worldId, turnId, messageId, description, } = opts;
   const id = uid();
   await state.db
     .insertInto("world_states",)
@@ -44,11 +47,11 @@ export async function snapshot(
 /**
  * Get NPC state for a given actor in a world
  * @param state
- * @param actorId
- * @param worldId
- * @returns {Promise<{ id: string; actor_id: string; created_at: string; updated_at: string; world_id: string; relationships: string; health: number; location_id: string | null; mental_state: string; knowledge: string; inventory: string; schedule: string; } | undefined>}
+ * @param opts.actorId
+ * @param opts.worldId
  */
-export async function getNpcState(state: WorldState, actorId: string, worldId: string,) {
+export async function getNpcState(state: WorldState, opts: { actorId: string; worldId: string },) {
+  const { actorId, worldId, } = opts;
   return state.db
     .selectFrom("npc_states",)
     .selectAll()

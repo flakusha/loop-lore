@@ -114,12 +114,10 @@ export async function applyProgress(
   }
 
   if (milestoneText && state.worldState) {
-    await state.worldState.snapshot(
-      quest.world_id,
-      undefined,
-      undefined,
-      `Quest milestone: ${quest.name} - ${milestoneText}`,
-    );
+    await state.worldState.snapshot({
+      worldId: quest.world_id,
+      description: `Quest milestone: ${quest.name} - ${milestoneText}`,
+    },);
   }
 
   return {

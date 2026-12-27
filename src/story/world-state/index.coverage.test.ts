@@ -284,7 +284,7 @@ describe("WorldStateService.buildContext", () => {
 
 describe("WorldStateService.snapshot", () => {
   test("creates snapshot row with defaults", async () => {
-    const id = await new WorldStateService(db,).snapshot(worldId,);
+    const id = await new WorldStateService(db,).snapshot({ worldId, },);
     expect(id,).toBeTruthy();
     const row = await db.selectFrom("world_states",).selectAll().where("id", "=", id,).executeTakeFirstOrThrow();
     expect(row.snapshot,).toBe("{}",);
@@ -298,7 +298,14 @@ describe("WorldStateService.snapshot", () => {
     const actorId = await seedMember("NPC", "npc",);
     const turnId = await insertStoryTurns(db, chatId, 1, actorId, "character_action", "p", { status: "accepted", },);
     const msgId = await insertMessages(db, chatId, actorId, "assistant", "hello",);
-    const id = await new WorldStateService(db,).snapshot(worldId, turnId, msgId, "Manual",);
+
+    const id = await new WorldStateService(db,).snapshot({
+      worldId,
+      turnId,
+      messageId: msgId,
+      description: "Manual",
+    },);
+
     const row = await db.selectFrom("world_states",).selectAll().where("id", "=", id,).executeTakeFirstOrThrow();
     expect(row.trigger_turn_id,).toBe(turnId,);
     expect(row.trigger_message_id,).toBe(msgId,);

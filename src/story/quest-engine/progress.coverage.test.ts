@@ -231,8 +231,8 @@ describe("advanceProgress", () => {
   test("milestone hooks fire and snapshot the world state", async () => {
     const snapshots: string[] = [];
     const worldState = {
-      snapshot: async (_w: string, _t?: string, _m?: string, desc?: string,): Promise<string> => {
-        snapshots.push(desc ?? "",);
+      snapshot: async (_o: { worldId: string; description?: string },): Promise<string> => {
+        snapshots.push(_o.description ?? "",);
         return "snap-1";
       },
     } as unknown as WorldStateService;

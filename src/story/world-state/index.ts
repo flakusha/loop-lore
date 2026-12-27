@@ -98,19 +98,21 @@ export class WorldStateService {
 
   /**
    * Take a state snapshot for rollback/history
-   * @param worldId
-   * @param turnId
-   * @param messageId
-   * @param description
+   * @param opts.worldId
+   * @param opts.turnId
+   * @param opts.messageId
+   * @param opts.description
    * @returns the snapshot id
    */
   async snapshot(
-    worldId: string,
-    turnId?: string,
-    messageId?: string,
-    description?: string,
+    opts: {
+      worldId: string;
+      turnId?: string;
+      messageId?: string;
+      description?: string;
+    },
   ): Promise<string> {
-    return snapshotDispatch(this.state, worldId, turnId, messageId, description,);
+    return snapshotDispatch(this.state, opts,);
   }
 
   /**
@@ -120,7 +122,7 @@ export class WorldStateService {
    * @returns the NPC's dynamic state row, or null if not initialized
    */
   async getNpcState(actorId: string, worldId: string,) {
-    return getNpcStateDispatch(this.state, actorId, worldId,);
+    return getNpcStateDispatch(this.state, { actorId, worldId, },);
   }
 
   /**
