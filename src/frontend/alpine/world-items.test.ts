@@ -128,8 +128,9 @@ describe("worldItems stale loads", () => {
     const gates: Array<() => void> = [];
     const gated = () =>
       new Promise<Response>((resolve,) => {
-        gates.push(() => resolve(Response.json({ data: [sampleItems.data[0]], },),),);
-      });
+        gates.push(() => resolve(Response.json({ data: [sampleItems.data[0],], },),));
+      },);
+
     let calls = 0;
     fetchHandler = () => {
       calls++;
@@ -153,7 +154,11 @@ describe("worldItems stale loads", () => {
 
     gates[1]?.();
     await second;
-    expect(c.items,).toEqual([],);
+    // The newer load wins: its payload lands once it resolves.
+    expect(c.items,).toEqual([
+      expect.objectContaining({ id: "item-1", name: "Iron Sword", },),
+    ],);
+
     expect(c.itemsLoaded,).toBe(true,);
     expect(c.loadingItems,).toBe(false,);
   });

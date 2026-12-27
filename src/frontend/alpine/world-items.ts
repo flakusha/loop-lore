@@ -8,6 +8,7 @@ import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
 import { worldItemsGenerate, type WorldItemsGenerateState, } from "./world-items-generate";
+import { worldItemsInstances, type WorldItemsInstancesState, } from "./world-items-instances";
 import type { WorldEditState, } from "./world-types";
 
 const log = rootLog.child({ module: "world-items", },);
@@ -21,11 +22,12 @@ type WorldItemsLoadTokens = {
 export const worldItems:
   & Partial<WorldEditState>
   & WorldItemsGenerateState
+  & WorldItemsInstancesState
   & WorldItemsLoadTokens
-  & ThisType<WorldEditState & WorldItemsGenerateState & WorldItemsLoadTokens> = {
+  & ThisType<WorldEditState & WorldItemsGenerateState & WorldItemsInstancesState & WorldItemsLoadTokens> = {
     ...worldItemsGenerate,
+    ...worldItemsInstances,
     _itemsLoadToken: 0,
-    _instancesLoadToken: 0,
     items: [],
     itemsLoaded: false,
     loadingItems: false,
@@ -43,11 +45,6 @@ export const worldItems:
     editItemRarity: "common",
     editItemValue: "0",
     editItemWeight: "0",
-    instances: [],
-    instancesLoaded: false,
-    loadingInstances: false,
-    placeLocationId: "",
-    placeQuantity: "1",
 
     locName(locId: string | null,): string {
       if (!locId) { return "—"; }
@@ -191,98 +188,6 @@ export const worldItems:
         }
       } catch {
         showToast("error", t("toasts.failedDeleteItem",),);
-      }
-    },
-
-    async loadInstances(itemId: string,) {
-      const token = ++this._instancesLoadToken;
-      // A newer instances load supersedes this request's results.
-      const stale = () => token !== this._instancesLoadToken;
-      this.loadingInstances = true;
-      this.instancesLoaded = false;
-      try {
-        const res = await apiFetch(`/api/v1/worlds/${this.worldId}/items/${itemId}/instances`, {
-          headers: { Accept: "application/json", },
-        },);
-
-        if (stale()) { return; }
-        if (res.ok) {
-          const raw: unknown = await safeResponseJson(res,) as any;
-          if (raw === null) { throw new Error("Malformed JSON response",); }
-          let rows: unknown[] = [];
-          if (Array.isArray(raw,)) {
-            rows = raw;
-          } else if (raw && typeof raw === "object" && "data" in raw) {
-            const data = (raw as Record<string, unknown>).data;
-            rows = Array.isArray(data,) ? data : [];
-          }
-
-          this.instances = Array.from(rows, (inst: unknown,) => {
-            const rec = (inst && typeof inst === "object" ? inst : {}) as Record<string, unknown>;
-            return {
-              id: rec.id as string,
-              item_id: (rec.item_id as string) ?? itemId,
-              location_id: (rec.location_id as string | null) ?? null,
-              owner_actor_id: (rec.owner_actor_id as string | null) ?? null,
-              quantity: Number(rec.quantity,) || 1,
-              visibility: (rec.visibility as string) ?? "visible",
-              created_at: (rec.created_at as string) ?? "",
-            };
-          },);
-
-          this.instancesLoaded = true;
-        }
-      } catch (error) {
-        if (stale()) { return; }
-        log.warn("loadInstances failed", { error: String(error,), },);
-      }
-
-      if (stale()) { return; }
-      this.loadingInstances = false;
-    },
-
-    async placeInstance(itemId: string,) {
-      const body: Record<string, unknown> = {
-        itemId,
-        quantity: Number(this.placeQuantity,) || 1,
-      };
-
-      if (this.placeLocationId) { body.locationId = this.placeLocationId; }
-      try {
-        const res = await apiFetch(`/api/v1/worlds/${this.worldId}/item-instances`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", },
-          body: jsonBody(body,),
-        },);
-
-        if (res.ok) {
-          this.placeQuantity = "1";
-          this.placeLocationId = "";
-          showToast("success", t("toasts.itemPlaced",),);
-          await this.loadInstances(itemId,);
-        } else {
-          const err = await safeResponseJson(res,) as any;
-          if (err === null) { throw new Error("Malformed JSON response",); }
-          showToast("error", err.error || err.message || t("toasts.failedPlaceItem",),);
-        }
-      } catch {
-        showToast("error", t("toasts.networkError",),);
-      }
-    },
-
-    async destroyInstance(instanceId: string,) {
-      if (!confirm(t("worlds.destroyInstanceConfirm",),)) { return; }
-      try {
-        const res = await apiFetch(`/api/v1/worlds/${this.worldId}/item-instances/${instanceId}`, {
-          method: "DELETE",
-        },);
-
-        if (res.ok) { await this.loadInstances(this.expandedItem,); }
-        else {
-          showToast("error", t("toasts.failedDestroyInstance",),);
-        }
-      } catch {
-        showToast("error", t("toasts.failedDestroyInstance",),);
       }
     },
   };
