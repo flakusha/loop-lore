@@ -160,6 +160,21 @@ describeOrSkip("chat-harness-status", () => {
     expect(state._harnessAdmin,).toBeNull();
   });
 
+  test("a malformed queue body degrades to empty while other bodies populate", async () => {
+    handler = async (url,) => {
+      if (url.includes("queue",)) { return new Response("not json", { status: 200, },); }
+      if (url.includes("escalations",)) { return jsonResponse(200, { items: [{ id: "e1", }, { id: "e2", },], },); }
+      return jsonResponse(200, {},);
+    };
+
+    const state = makeState();
+    await state.loadHarnessAssistantStatus();
+    expect(state._harnessStatus,).toBe("admin",);
+    expect(state._harnessAdmin?.queueActive,).toBe(0,);
+    expect(state._harnessAdmin?.escalations,).toBe(2,);
+    expect(state._harnessAdmin?.permissions,).toBe(0,);
+  });
+
   test("does not start a second load while one is in flight", async () => {
     let calls = 0;
     handler = async () => {

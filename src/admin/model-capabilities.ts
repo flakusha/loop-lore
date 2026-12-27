@@ -41,13 +41,20 @@ export async function upsertModelCapabilities(
   models: ModelInfo[],
 ): Promise<void> {
   const now = new Date().toISOString();
-  for (const model of models) {
-    const existing = await db
+  const ids = models.map((m,) => m.id);
+  const existingRows = ids.length > 0
+    ? await db
       .selectFrom("model_capabilities",)
       .where("provider_id", "=", providerId,)
-      .where("model_id", "=", model.id,)
+      .where("model_id", "in", ids,)
       .selectAll()
-      .executeTakeFirst();
+      .execute()
+    : [];
+
+  const existingById = new Map(existingRows.map((row,) => [row.model_id, row,]),);
+
+  for (const model of models) {
+    const existing = existingById.get(model.id,);
 
     if (existing) {
       if (existing.user_override) {

@@ -99,6 +99,35 @@ describe("model-capabilities", () => {
       const all = await listModelCapabilities(db, "openai",);
       expect(all.length,).toBe(2,);
     });
+
+    test("mixed batch updates existing rows, preserves overrides and inserts new ones", async () => {
+      await upsertModelCapabilities(db, "openai", [
+        makeModel(),
+        makeModel({ id: "gpt-4o-mini", },),
+      ],);
+
+      await setModelOverride(db, "openai", "gpt-4o", { contextWindow: 999_999, },);
+
+      await upsertModelCapabilities(db, "openai", [
+        makeModel({ contextWindow: 256_000, },),
+        makeModel({ id: "gpt-4o-mini", contextWindow: 512_000, },),
+        makeModel({ id: "gpt-4o-new", contextWindow: 64_000, },),
+      ],);
+
+      const overridden = await resolveModelCapabilities(db, "openai", "gpt-4o",);
+      expect(overridden!.contextWindow,).toBe(999_999,);
+      expect(overridden!.userOverride,).toBe(true,);
+
+      const mini = await resolveModelCapabilities(db, "openai", "gpt-4o-mini",);
+      expect(mini!.contextWindow,).toBe(512_000,);
+      expect(mini!.userOverride,).toBe(false,);
+
+      const fresh = await resolveModelCapabilities(db, "openai", "gpt-4o-new",);
+      expect(fresh!.contextWindow,).toBe(64_000,);
+      expect(fresh!.userOverride,).toBe(false,);
+      const allRows = await listModelCapabilities(db, "openai",);
+      expect(allRows.length,).toBe(3,);
+    });
   });
 
   describe("resolveModelCapabilities", () => {

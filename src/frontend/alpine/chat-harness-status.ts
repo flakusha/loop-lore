@@ -170,10 +170,20 @@ export const chatHarnessStatus: HarnessStatusSlice & ThisType<HarnessStatusSlice
         return;
       }
 
-      const queueJson = await queueRes.json().catch(() => null);
-      const permsJson = await permsRes.json().catch(() => null);
-      const escJson = await escRes.json().catch(() => null);
-      const runsJson = await runsRes.json().catch(() => null);
+      const bodyResults = await Promise.allSettled([
+        queueRes.json(),
+        permsRes.json(),
+        escRes.json(),
+        runsRes.json(),
+      ],);
+
+      // A rejected body read (malformed JSON) degrades to null, exactly like
+      // the previous per-body `.catch(() => null)`.
+      const bodyOrNull = (r: PromiseSettledResult<unknown>,): unknown => r.status === "fulfilled" ? r.value : null;
+
+      const [queueJson, permsJson, escJson, runsJson,] = bodyResults.map(
+        bodyOrNull,
+      ) as [unknown, unknown, unknown, unknown,];
 
       const queue = parseOr(HarnessQueueResponse, queueJson, undefined,) ?? EMPTY_QUEUE;
       const perms = parseOr(HarnessPermissionsResponse, permsJson, undefined,) ?? EMPTY_ITEMS;
