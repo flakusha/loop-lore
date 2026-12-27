@@ -84,8 +84,10 @@ export async function loadCharacterGallery(modal: HTMLElement, id: string,): Pro
 
     if (!current()) { return; }
     if (!Array.isArray(avatars,) || avatars.length === 0) {
-      // eslint-disable-next-line no-restricted-syntax -- static literal, no data interpolation
-      container.innerHTML = "<div data-field='gallery-empty'>No linked assets.</div>";
+      // eslint-disable-next-line no-restricted-syntax -- static markup, only the localized literal is interpolated
+      container.innerHTML = `<div data-field='gallery-empty'>${
+        escapeHtml(t("characters.gallery.noLinkedAssets",),)
+      }</div>`;
 
       return;
     }
@@ -98,7 +100,7 @@ export async function loadCharacterGallery(modal: HTMLElement, id: string,): Pro
         `<div class="avatar-gallery-item" style="display:flex;flex-direction:column;align-items:center;gap:var(--space-1)">
       <div style="width:56px;height:56px;border-radius:var(--radius-sm);overflow:hidden;background:var(--bg-tertiary);border:1px solid var(--border-default)">
         <img src="/api/v1/assets/${escapeHtml(encodeURIComponent(av.assetId,),)}/thumb" alt="${
-          escapeHtml(av.label || "avatar",)
+          escapeHtml(av.label || t("characters.gallery.avatar",),)
         }" style="width:100%;height:100%;object-fit:cover" />
       </div>
       <span style="font-size:var(--fs-base-xs);color:var(--text-secondary);max-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${
@@ -106,7 +108,9 @@ export async function loadCharacterGallery(modal: HTMLElement, id: string,): Pro
         }</span>
       <button class="btn btn-ghost btn-sm" data-action="unlink-asset" data-asset-id="${
           escapeHtml(av.assetId,)
-        }" data-actor-id="${escapeHtml(id,)}" title="Unlink from character">\u2715 Unlink</button>
+        }" data-actor-id="${escapeHtml(id,)}" title="${
+          escapeHtml(t("characters.gallery.unlinkFromCharacter",),)
+        }">\u2715 ${escapeHtml(t("characters.gallery.unlink",),)}</button>
     </div>`,
     ).join("",);
 
@@ -115,7 +119,9 @@ export async function loadCharacterGallery(modal: HTMLElement, id: string,): Pro
     if (globalThis.Alpine) { globalThis.Alpine.initTree(container,); }
   } catch {
     if (!current()) { return; }
-    // eslint-disable-next-line no-restricted-syntax -- static literal, no data interpolation
-    container.innerHTML = "<div data-field='gallery-empty'>Failed to load gallery.</div>";
+    // eslint-disable-next-line no-restricted-syntax -- static markup, only the localized literal is interpolated
+    container.innerHTML = `<div data-field='gallery-empty'>${
+      escapeHtml(t("characters.gallery.failedLoadGallery",),)
+    }</div>`;
   }
 }

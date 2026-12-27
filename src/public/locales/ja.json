@@ -1518,8 +1518,7 @@
     "findSimilarEmpty": "No similar assets found",
     "findSimilarFailed": "Could not load similar assets",
     "findSimilarDistance": "Distance {distance}",
-    "searchAssetsLabel": "Search assets",
-    "bulkTagAdd": "Add tag…"
+    "searchAssetsLabel": "Search assets"
   },
   "blog": {
     "title": "ブログ",
@@ -2109,7 +2108,7 @@
     "processingCount": "{count} processing",
     "noViewers": "No viewers",
     "galleryBulkTagPlaceholder": "Tag for selection…",
-    "galleryBulkTagAdd": "Add tag",
+    "galleryBulkTagAdd": "タグを追加",
     "galleryBulkTagRemove": "Remove tag",
     "searchMessages": "メッセージを検索",
     "exportRenpy": "選択をRen'Pyにエクスポート",
@@ -3800,7 +3799,6 @@
       "warning": "警告",
       "music": "音楽"
     },
-    "location": "場所: {{location}}"
-  },
-  "galleryBulkTagAdd": "タグを追加…"
+    "location": "場所: {location}"
+  }
 }

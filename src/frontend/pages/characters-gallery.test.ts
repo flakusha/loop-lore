@@ -14,6 +14,19 @@ import { loadCharacterGallery, } from "./characters-gallery";
 
 const realFetch = globalThis.fetch;
 const realDoc = globalThis.document;
+const localeHost = globalThis as unknown as { __localeStrings?: unknown };
+const originalLocale = localeHost.__localeStrings;
+const EN = {
+  characters: {
+    gallery: {
+      noLinkedAssets: "No linked assets.",
+      failedLoadGallery: "Failed to load gallery.",
+      avatar: "avatar",
+      unlinkFromCharacter: "Unlink from character",
+      unlink: "Unlink",
+    },
+  },
+};
 
 let calls: string[] = [];
 
@@ -51,6 +64,7 @@ function modalWithGallery(slot: GallerySlot | null,): HTMLElement {
 
 beforeEach(() => {
   calls = [];
+  localeHost.__localeStrings = EN;
 
   Object.assign(globalThis, {
     document: {
@@ -77,6 +91,7 @@ beforeEach(() => {
 },);
 
 afterEach(() => {
+  localeHost.__localeStrings = originalLocale;
   Object.assign(globalThis, { document: realDoc, fetch: realFetch, },);
 },);
 

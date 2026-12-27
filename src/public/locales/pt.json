@@ -1518,8 +1518,7 @@
     "findSimilarEmpty": "No similar assets found",
     "findSimilarFailed": "Could not load similar assets",
     "findSimilarDistance": "Distance {distance}",
-    "searchAssetsLabel": "Search assets",
-    "bulkTagAdd": "Add tag…"
+    "searchAssetsLabel": "Search assets"
   },
   "blog": {
     "title": "Blog",
@@ -2109,7 +2108,7 @@
     "processingCount": "{count} processing",
     "noViewers": "No viewers",
     "galleryBulkTagPlaceholder": "Tag for selection…",
-    "galleryBulkTagAdd": "Add tag",
+    "galleryBulkTagAdd": "Adicionar tag",
     "galleryBulkTagRemove": "Remove tag",
     "searchMessages": "Pesquisar mensagens",
     "exportRenpy": "Exportar a seleção para Ren'Py",
@@ -3800,7 +3799,6 @@
       "warning": "Aviso",
       "music": "Música"
     },
-    "location": "Local: {{location}}"
-  },
-  "galleryBulkTagAdd": "Adicionar tag…"
+    "location": "Local: {location}"
+  }
 }

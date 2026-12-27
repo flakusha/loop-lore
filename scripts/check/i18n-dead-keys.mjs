@@ -38,6 +38,7 @@ export const DYNAMIC_PREFIXES = [
   "harness.projects.", // t('harness.projects.*') literals in admin-harness-panel.html templates (gate literal scan covers .ts sources)
   "characterSources.health.", // t(`characterSources.health.${health}`) (character-sources.ts)
   "worlds.license.useFlags.", // t(`worlds.license.useFlags.${flag}`) (world-license.ts)
+  "effects.conditions.", // t(`effects.conditions.${key}`) (effects/overlays.ts)
   "worlds.wizardStep", // t(`worlds.wizardStep${Cap(id)}`) (world-create-wizard.ts), no trailing dot
 ];
 

@@ -1614,8 +1614,7 @@
     "chatSettings": "Chat Settings",
     "toggleGallery": "Toggle Gallery",
     "userPreferences": "User Preferences",
-    "searchAssetsLabel": "Search assets",
-    "bulkTagAdd": "Add tag…"
+    "searchAssetsLabel": "Search assets"
   },
   "blog": {
     "title": "Blog",
@@ -3800,7 +3799,6 @@
       "warning": "Warning",
       "music": "Music"
     },
-    "location": "Location: {{location}}"
-  },
-  "galleryBulkTagAdd": "Add tag…"
+    "location": "Location: {location}"
+  }
 }

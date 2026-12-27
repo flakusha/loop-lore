@@ -1518,8 +1518,7 @@
     "findSimilarEmpty": "No similar assets found",
     "findSimilarFailed": "Could not load similar assets",
     "findSimilarDistance": "Distance {distance}",
-    "searchAssetsLabel": "Search assets",
-    "bulkTagAdd": "Add tag…"
+    "searchAssetsLabel": "Search assets"
   },
   "blog": {
     "title": "블로그",
@@ -2109,7 +2108,7 @@
     "processingCount": "{count} processing",
     "noViewers": "No viewers",
     "galleryBulkTagPlaceholder": "Tag for selection…",
-    "galleryBulkTagAdd": "Add tag",
+    "galleryBulkTagAdd": "태그 추가",
     "galleryBulkTagRemove": "Remove tag",
     "searchMessages": "메시지 검색",
     "exportRenpy": "선택 항목을 Ren'Py로 내보내기",
@@ -3800,7 +3799,6 @@
       "warning": "경고",
       "music": "음악"
     },
-    "location": "위치: {{location}}"
-  },
-  "galleryBulkTagAdd": "태그 추가…"
+    "location": "위치: {location}"
+  }
 }

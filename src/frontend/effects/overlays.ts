@@ -20,6 +20,7 @@
  */
 
 import { escapeHtml, } from "../html-escape";
+import { t, } from "../ui";
 import { applyFx, type FxName, } from "./text-fx";
 
 /**
@@ -73,15 +74,15 @@ export function applyEmotionFx(el: HTMLElement, emotion?: string | null,): () =>
 }
 
 /** Keyword to condition icon (spec icon table). Order = display priority. */
-const CONDITION_ICONS: { icon: string; label: string; keywords: string[] }[] = [
-  { icon: "\uD83D\uDDE1️", label: "Combat", keywords: ["combat", "battle", "fight", "attack", "sword",], },
-  { icon: "\uD83D\uDC80", label: "Danger", keywords: ["danger", "death", "dying", "kill", "dead",], },
-  { icon: "✨", label: "Magic", keywords: ["magic", "spell", "enchant", "arcane", "supernatural",], },
-  { icon: "\uD83C\uDF19", label: "Night", keywords: ["night", "dark", "moonlit", "midnight",], },
-  { icon: "\uD83D\uDD25", label: "Fire", keywords: ["fire", "burn", "flame", "inferno",], },
-  { icon: "\uD83D\uDC95", label: "Romance", keywords: ["love", "kiss", "romance", "affection",], },
-  { icon: "⚠️", label: "Warning", keywords: ["warning", "careful", "beware", "tension",], },
-  { icon: "\uD83C\uDFB5", label: "Music", keywords: ["music", "song", "melody", "singing",], },
+const CONDITION_ICONS: { icon: string; key: string; keywords: string[] }[] = [
+  { icon: "\uD83D\uDDE1️", key: "combat", keywords: ["combat", "battle", "fight", "attack", "sword",], },
+  { icon: "\uD83D\uDC80", key: "danger", keywords: ["danger", "death", "dying", "kill", "dead",], },
+  { icon: "✨", key: "magic", keywords: ["magic", "spell", "enchant", "arcane", "supernatural",], },
+  { icon: "\uD83C\uDF19", key: "night", keywords: ["night", "dark", "moonlit", "midnight",], },
+  { icon: "\uD83D\uDD25", key: "fire", keywords: ["fire", "burn", "flame", "inferno",], },
+  { icon: "\uD83D\uDC95", key: "romance", keywords: ["love", "kiss", "romance", "affection",], },
+  { icon: "⚠️", key: "warning", keywords: ["warning", "careful", "beware", "tension",], },
+  { icon: "\uD83C\uDFB5", key: "music", keywords: ["music", "song", "melody", "singing",], },
 ];
 
 /** Max condition icons per message (spec cap). */
@@ -99,7 +100,7 @@ export function detectConditionIcons(content: string,): { icon: string; label: s
   for (const entry of CONDITION_ICONS) {
     if (out.length >= MAX_CONDITION_ICONS) { break; }
     if (entry.keywords.some((k,) => lower.includes(k,))) {
-      out.push({ icon: entry.icon, label: entry.label, },);
+      out.push({ icon: entry.icon, label: t(`effects.conditions.${entry.key}`,), },);
     }
   }
 
@@ -168,7 +169,9 @@ export function statusBarHtml(stats: OverlayStats | null | undefined, conditions
 export function locationBadgeHtml(label: string | null | undefined,): string {
   if (!label) { return ""; }
   const text = escapeHtml(label,);
-  return `<span class="fx-location-badge" title="${text}" aria-label="Location: ${text}">📍 ${text}</span>`;
+  return `<span class="fx-location-badge" title="${text}" aria-label="${
+    escapeHtml(t("effects.location", { location: label, },),)
+  }">📍 ${text}</span>`;
 }
 
 /**
