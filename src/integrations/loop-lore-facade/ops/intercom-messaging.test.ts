@@ -34,8 +34,11 @@ import {
 } from "./intercom-messaging";
 import { INTERCOM_OPS, INTERCOM_SAFE_NAME, } from "./intercom-types";
 
-const ALICE = "intercom-alice";
-const BOB = "intercom-bob";
+// Distinct from intercom-lanes.test.ts principals: runFacadeOp keys the
+// process-wide governance rate limiter on this userId (registry.ts), so a
+// shared id would couple the two files' budgets under --isolate off.
+const ALICE = "intercom-msg-alice";
+const BOB = "intercom-msg-bob";
 const PEER_ORIGIN = "https://peer.example";
 const LOCAL_ORIGIN = "http://localhost:3000";
 const CAPS: IntercomMessagingCaps = { maxInFlight: 1, maxEnvelopes: 8, };
