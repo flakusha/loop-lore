@@ -5,7 +5,7 @@
  * Bounded TUI autostart: injected ensure, spawn-once, timeout and late stop.
  * No real spawn, no network, no global fetch stub.
  */
-import { afterEach, describe, expect, it, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import { createLogger, } from "../logger";
 import { API_BASE, setApiBase, } from "./chat/api";
 import {
@@ -33,6 +33,13 @@ function handleAt(apiBase: string,): { handle: LocalServerHandle; calls: { stops
     },
   };
 }
+
+beforeEach(() => {
+  // A sibling file in a shared-registry run (plain `bun test`, no --isolate)
+  // can leave a bare boot cached in the module singleton; dropping it here
+  // keeps the first test from joining a foreign boot and settling skipped.
+  resetLocalServer();
+},);
 
 afterEach(() => {
   resetLocalServer();

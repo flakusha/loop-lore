@@ -6,7 +6,7 @@
  * the error mapping in `buildResult` (403 -> ADMIN_ONLY, HTTP n, network
  * error). The overlay tests cover the rendering; these pin the wire contract.
  */
-import { afterEach, describe, expect, it, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../utils";
 import type { FetchResult, SafeFetchOptions, } from "../utils/safe-fetch/types";
 import {
@@ -52,6 +52,15 @@ function stub<T,>(result: () => Promise<FetchResult<T>>,): void {
     },
   );
 }
+
+beforeEach(() => {
+  // A sibling file in a shared-registry run (plain `bun test`, no --isolate)
+  // can leave a bare boot fetching through this module; a stale gate would
+  // also join the cached local-server boot. Start each test clean.
+  setFetch(realFetch,);
+  setServerReadyGate();
+  calls.length = 0;
+},);
 
 afterEach(() => {
   setFetch(realFetch,);
