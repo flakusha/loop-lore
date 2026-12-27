@@ -49,8 +49,11 @@ const FolderBody = t.Object({ dir: t.Union([t.String(), t.Null(),],), },);
  * @param dirs - Effective scan directories, best first
  * @returns {Promise<PendingWorkflow[]>}
  */
-async function pendingWorkflows(database: Kysely<DB>, dirs: string[],): Promise<PendingWorkflow[]> {
-  const pending: PendingWorkflow[] = [];
+export async function pendingWorkflows(
+  database: Kysely<DB>,
+  dirs: string[],
+): Promise<PendingWorkflow[]> {
+  const candidates: { id: string; file: string; dir: string }[] = [];
   for (const dir of dirs) {
     let entries: string[];
     try {
@@ -61,21 +64,34 @@ async function pendingWorkflows(database: Kysely<DB>, dirs: string[],): Promise<
 
     for (const entry of entries.toSorted()) {
       if (extname(entry,) !== ".json" || entry === BINDINGS_FILE) { continue; }
-      const id = entry.replace(/\.json$/, "",);
-      const existing = await database.selectFrom("prompt_templates",).select("id",)
-        .where("id", "=", id,).executeTakeFirst();
-
-      if (existing) { continue; }
-      let format: PendingWorkflow["format"] = "invalid";
-      try {
-        const parsed = jsonParseOr<unknown>(await fsPromises.readFile(join(dir, entry,), "utf8",), undefined,);
-        format = sniffWorkflowFormat(parsed,);
-      } catch {
-        format = "invalid";
-      }
-
-      pending.push({ id, file: entry, dir, format, },);
+      candidates.push({ id: entry.replace(/\.json$/, "",), file: entry, dir, },);
     }
+  }
+
+  // One lookup for every candidate id instead of one query per file per dir.
+  const existingIds = new Set<string>(
+    candidates.length === 0
+      ? []
+      : (await database.selectFrom("prompt_templates",).select("id",)
+        .where("id", "in", candidates.map((candidate,) => candidate.id),).execute()).map((row,) => row.id),
+  );
+
+  const pending: PendingWorkflow[] = [];
+  for (const candidate of candidates) {
+    if (existingIds.has(candidate.id,)) { continue; }
+    let format: PendingWorkflow["format"] = "invalid";
+    try {
+      const parsed = jsonParseOr<unknown>(
+        await fsPromises.readFile(join(candidate.dir, candidate.file,), "utf8",),
+        undefined,
+      );
+
+      format = sniffWorkflowFormat(parsed,);
+    } catch {
+      format = "invalid";
+    }
+
+    pending.push({ id: candidate.id, file: candidate.file, dir: candidate.dir, format, },);
   }
 
   return pending;

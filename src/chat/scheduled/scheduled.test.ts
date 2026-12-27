@@ -541,6 +541,66 @@ describe("dispatchDue — age-gate send-time enforcement", () => {
   });
 });
 
+describe("dispatchDue — age-gate memoization", () => {
+  let db: Kysely<DB>;
+  let minorId: string;
+  let chatId: string;
+
+  beforeAll(async () => {
+    createLogger({ level: "error", },);
+    ({ db, } = await createTestDb());
+
+    minorId = await insertUsers(db, "memo-minor", "Memo Minor",);
+    await insertActors(db, "Memo Minor Actor", { id: minorId as never, actor_type: "user" as never, },);
+    chatId = uid();
+    await insertChats(db, "Memo Chat", minorId, { id: chatId, } as never,);
+    // NSFW-consent disabled on the chat so it never reaches users; the only
+    // users selects in the pass are the age gate's.
+    await db.updateTable("chats",).set({ nsfw_override: "disabled", },)
+      .where("id", "=", chatId,).execute();
+
+    initAgeGate({ enabled: true, minimumAge: 18, mode: AgeGateMode.SelfDeclaration, },);
+  },);
+
+  afterAll(() => {
+    initAgeGate({ enabled: false, minimumAge: 18, mode: AgeGateMode.None, },);
+  },);
+
+  test("two rows by the same author cost one users lookup per pass", async () => {
+    const bodies = ["memo batch one", "memo batch two",];
+    for (const body of bodies) {
+      const result = await scheduleMessage(db, {
+        chatId,
+        authorId: minorId,
+        body,
+        sendAt: new Date(Date.now() - 60_000,).toISOString(),
+      },);
+
+      if (!("ok" in result)) { throw new Error(`park failed: ${result.message}`,); }
+    }
+
+    // Count the users SELECTs the dispatcher's age gate issues. Restored so
+    // nothing after this test uses the instrumented handle.
+    const original = db.selectFrom.bind(db,);
+    let usersSelects = 0;
+    db.selectFrom = ((table: never,) => {
+      if (table === "users") { usersSelects += 1; }
+      return original(table,);
+    }) as typeof db.selectFrom;
+
+    let summary;
+    try {
+      summary = await dispatchDue(db, testConfig,);
+    } finally {
+      db.selectFrom = original;
+    }
+
+    expect(summary.held,).toBe(2,);
+    expect(summary.sent,).toBe(0,);
+    expect(usersSelects,).toBe(1,);
+  });
+});
+
 describe("dispatchDue — NSFW consent send-time enforcement", () => {
   let db: Kysely<DB>;
   let userId: string;

@@ -151,6 +151,33 @@ describe("shadow grading persistence", () => {
       await destroyTestDb(fixture,);
     }
   });
+
+  test("a row set larger than one insert chunk writes every row", async () => {
+    const fixture = await createTestDb();
+    try {
+      // 250 one-row groups: more than the 200-row insert chunk.
+      const observations = Array.from(
+        { length: 250, },
+        (_, index,) => observation({ provider: "provider", model: `model-${index}`, },),
+      );
+
+      const run = await runGradingShadow(fixture.db, {
+        ...gradeOptions,
+        idempotencyKey: "shadow:test:chunks",
+        observations,
+      },);
+
+      const rows = fixture.sqlite.query(
+        "SELECT id FROM model_characteristics ORDER BY id",
+      ).all() as { id: string }[];
+
+      expect(rows.length,).toBe(250,);
+      expect(new Set(rows.map((row,) => row.id),).size,).toBe(250,);
+      expect(run.stats.characteristics,).toBe(250,);
+    } finally {
+      await destroyTestDb(fixture,);
+    }
+  });
 });
 
 describe("shadow grading from stored attempts", () => {

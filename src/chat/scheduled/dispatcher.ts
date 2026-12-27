@@ -102,12 +102,24 @@ export async function dispatchDue(
     return verdict;
   };
 
+  // Age gate is per-author; cache the verdict so N rows by one author cost
+  // one users query rather than N. The NSFW-consent gate below is NOT
+  // cached — its verdict is timing-sensitive by design.
+  const ageGateVerdict = new Map<string, Promise<Response | null>>();
+  const ageGate = (authorId: string,): Promise<Response | null> => {
+    const cached = ageGateVerdict.get(authorId,);
+    if (cached) { return cached; }
+    const verdict = enforceAgeGate(database, authorId,);
+    ageGateVerdict.set(authorId, verdict,);
+    return verdict;
+  };
+
   for (const row of await selectDueScheduledMessages(database, now,)) {
     // Theme-5 send-time enforcement: a parked body lands as a user message,
     // so the age gate must pass at delivery time too. An unpassed author is
     // HELD like quiet hours — the row stays pending with its original
     // send_at and retries once the gate is passed.
-    if (await enforceAgeGate(database, row.author_id,)) {
+    if (await ageGate(row.author_id,)) {
       summary.held += 1;
       continue;
     }

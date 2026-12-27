@@ -390,8 +390,13 @@ export async function runGradingShadow(db: Kysely<DB>, options: RunGradingOption
         created_by: options.createdBy ?? null,
       },).execute();
 
-      for (const row of graded.rows) {
-        await trx.insertInto("model_characteristics",).values({ id: crypto.randomUUID(), ...row, },).execute();
+      // Chunked multi-row insert: hundreds of graded rows would otherwise
+      // cost hundreds of sequential statements inside this transaction.
+      const CHUNK = 200;
+      for (let start = 0; start < graded.rows.length; start += CHUNK) {
+        await trx.insertInto("model_characteristics",).values(
+          graded.rows.slice(start, start + CHUNK,).map((row,) => ({ id: crypto.randomUUID(), ...row, })),
+        ).execute();
       }
     },);
   } catch (error: unknown) {
