@@ -16,8 +16,8 @@ import { handoffToEntityCreationChat, } from "../../assistant/entity-spec/handof
 import { checkChatAccess, } from "../../chat/service";
 import { ErrorResponse, } from "../../validation/schemas";
 import { jsonCreated, jsonResponse, requireUserId, } from "../http-utils";
-import { serviceErrorToResponse, } from "../messages/helpers";
 import { requestAuth, } from "../http-utils/handler-context";
+import { serviceErrorToResponse, } from "../messages/helpers";
 import type { HandlerOpts, } from "./types";
 
 /**
