@@ -219,9 +219,10 @@ describe("importChat", () => {
 
     const result = await importChat({ database: counting, config: testConfig, userId: "u1", imported, },);
 
-    // One multi-row asset_links insert for both messages, one JSON update each.
+    // One multi-row asset_links insert for both messages, one batched
+    // CASE update writing both messages\u0027 attachment JSON.
     expect(counts.linkInserts,).toBe(1,);
-    expect(counts.attachmentUpdates,).toBe(2,);
+    expect(counts.attachmentUpdates,).toBe(1,);
 
     const links = await db.selectFrom("asset_links",).select("asset_id",).execute();
     const messages = await db.selectFrom("messages",).select("attachments",)
