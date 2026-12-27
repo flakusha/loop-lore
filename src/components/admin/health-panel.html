@@ -2,13 +2,13 @@
 <div x-show="activeTab === 'health'">
   <div x-show="loadingHealth" class="empty-state" style="padding: var(--space-12)">
     <div class="icon">⏳</div>
-    <div class="title">Loading health status...</div>
+    <div class="title" x-text="t('admin.healthPanel.loading')"></div>
   </div>
   <template x-if="!loadingHealth">
     <div style="padding: var(--space-6)">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4)">
         <div style="display: flex; align-items: center; gap: var(--space-3)">
-          <h3 style="font-size: 16px; font-weight: 600">Server Health</h3>
+          <h3 style="font-size: 16px; font-weight: 600" x-text="t('admin.healthPanel.title')"></h3>
           <span
             style="font-size: 12px; padding: 2px 8px; border-radius: 4px"
             :style="{background: healthStatus === 'ok' ? '#28a74522' : '#dc354522', color: healthStatus === 'ok' ? '#28a745' : '#dc3545'}"
@@ -16,24 +16,24 @@
           ></span>
         </div>
         <button class="btn btn-primary btn-xs" @click="refreshHealthWithRescan()" :disabled="loadingHealth">
-          Rescan & Refresh
+          {{{t("admin.healthPanel.rescan")}}}
         </button>
         <button
           class="btn btn-secondary btn-xs"
           @click="toggleHealthAutoRefresh()"
           :class="healthAutoRefresh ? 'btn-primary' : ''"
-          x-text="healthAutoRefresh ? 'Auto: ON' : 'Auto: OFF'"
+          x-text="healthAutoRefresh ? t('admin.healthPanel.autoOn') : t('admin.healthPanel.autoOff')"
         >
         </button>
       </div>
       <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--space-4); margin-bottom: var(--space-6)">
         <div class="admin-stat-card">
           <div class="admin-stat-value" x-text="healthUptime"></div>
-          <div class="admin-stat-label">Uptime (s)</div>
+          <div class="admin-stat-label" x-text="t('admin.healthPanel.uptime')"></div>
         </div>
         <div class="admin-stat-card">
           <div class="admin-stat-value" x-text="healthProviders.length"></div>
-          <div class="admin-stat-label">Providers</div>
+          <div class="admin-stat-label" x-text="t('admin.providers')"></div>
         </div>
         <div class="admin-stat-card">
           <div
@@ -41,7 +41,7 @@
             x-text="healthProviders.filter(p => p.status === 'healthy').length"
           >
           </div>
-          <div class="admin-stat-label">Healthy</div>
+          <div class="admin-stat-label" x-text="t('admin.healthPanel.healthy')"></div>
         </div>
         <div class="admin-stat-card">
           <div
@@ -49,18 +49,18 @@
             x-text="healthProviders.filter(p => p.status !== 'healthy').length"
           >
           </div>
-          <div class="admin-stat-label">Degraded</div>
+          <div class="admin-stat-label" x-text="t('admin.healthPanel.degraded')"></div>
         </div>
       </div>
       <div
         x-show="healthTimestamp"
         style="font-size: 12px; color: var(--text-secondary); margin-bottom: var(--space-4)"
       >
-        Last checked: <span x-text="healthTimestamp"></span>
+        {{{t("admin.healthPanel.lastChecked")}}} <span x-text="healthTimestamp"></span>
       </div>
-      <h3 style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)">Providers</h3>
+      <h3 style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)" x-text="t('admin.providers')"></h3>
       <div style="font-size: 11px; color: var(--text-secondary, #6c757d); margin-bottom: var(--space-2)">
-        Note: Image generation and Bedrock providers are not yet in the provider registry.
+        {{{t("admin.healthPanel.note")}}}
       </div>
       <div style="display: grid; gap: var(--space-3)">
         <template x-for="p in healthProviders" :key="p.name">
@@ -103,13 +103,13 @@
               style="margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border-default, #e9ecef)"
             >
               <div style="font-size: 12px; color: var(--text-secondary, #6c757d); margin-bottom: var(--space-2)">
-                Available Models:
+                {{{t("admin.healthPanel.availableModels")}}}
               </div>
               <div
                 x-show="!p.models || p.models.length === 0"
                 style="font-size: 12px; color: var(--text-secondary)"
               >
-                No models discovered
+                {{{t("admin.healthPanel.noModels")}}}
               </div>
               <div style="display: flex; flex-wrap: wrap; gap: 6px">
                 <template x-for="m in p.models" :key="m">
@@ -126,36 +126,40 @@
       <!-- AUX Generation Telemetry -->
       <div style="margin-top: var(--space-8)">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-3)">
-          <h3 style="font-size: 14px; font-weight: 600">Generation Telemetry (AUX)</h3>
+          <h3 style="font-size: 14px; font-weight: 600" x-text="t('admin.healthPanel.auxTitle')"></h3>
           <button
             class="btn btn-secondary btn-xs"
             @click="loadAuxTelemetry()"
             :disabled="loadingAuxTelemetry"
+            x-text="t('common.refresh')"
           >
-            Refresh
           </button>
         </div>
         <div x-show="loadingAuxTelemetry" style="font-size: 12px; color: var(--text-secondary)">
-          Loading telemetry…
+          {{{t("admin.healthPanel.loadingTelemetry")}}}
         </div>
         <div
           x-show="!loadingAuxTelemetry && auxEvents.length === 0"
           style="font-size: 12px; color: var(--text-secondary); padding: var(--space-4)"
         >
-          No AUX generation calls recorded yet.
+          {{{t("admin.healthPanel.noAux")}}}
         </div>
         <template x-if="!loadingAuxTelemetry && auxAggregates.length > 0">
           <div style="margin-bottom: var(--space-4)">
-            <div style="font-size: 12px; font-weight: 600; margin-bottom: var(--space-2)">By task</div>
+            <div
+              style="font-size: 12px; font-weight: 600; margin-bottom: var(--space-2)"
+              x-text="t('admin.healthPanel.byTask')"
+            >
+            </div>
             <table style="width: 100%; border-collapse: collapse; font-size: 12px">
               <thead>
                 <tr style="text-align: left; color: var(--text-secondary, #6c757d)">
-                  <th style="padding: 4px 6px">Task</th>
-                  <th style="padding: 4px 6px">Calls</th>
-                  <th style="padding: 4px 6px">Success</th>
-                  <th style="padding: 4px 6px">Fail</th>
-                  <th style="padding: 4px 6px">Avg Latency</th>
-                  <th style="padding: 4px 6px">Tokens (in/out)</th>
+                  <th style="padding: 4px 6px" x-text="t('admin.healthPanel.thTask')"></th>
+                  <th style="padding: 4px 6px" x-text="t('admin.healthPanel.thCalls')"></th>
+                  <th style="padding: 4px 6px" x-text="t('admin.healthPanel.thSuccess')"></th>
+                  <th style="padding: 4px 6px" x-text="t('admin.healthPanel.thFail')"></th>
+                  <th style="padding: 4px 6px" x-text="t('admin.healthPanel.thAvgLatency')"></th>
+                  <th style="padding: 4px 6px" x-text="t('admin.healthPanel.thTokensInOut')"></th>
                 </tr>
               </thead>
               <tbody aria-busy="true">
@@ -176,9 +180,9 @@
         <template x-if="!loadingAuxTelemetry && auxEvents.length > 0">
           <div>
             <div style="font-size: 12px; font-weight: 600; margin-bottom: var(--space-2)">
-              Recent calls <span
+              {{{t("admin.healthPanel.recentCalls")}}} <span
                 style="color: var(--text-secondary, #6c757d); font-weight: 400"
-                x-text="'(' + auxEvents.length + ' of ' + auxTotal + ')'"
+                x-text="t('admin.healthPanel.ofTotal', { count: auxEvents.length, total: auxTotal })"
               ></span>
             </div>
             <div style="display: grid; gap: var(--space-2)">

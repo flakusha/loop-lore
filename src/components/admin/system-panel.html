@@ -5,7 +5,7 @@
 <div x-show="activeTab === 'system'">
   <div x-show="loadingSystemConfig" class="empty-state" style="padding: var(--space-12)">
     <div class="icon">⏳</div>
-    <div class="title">Loading configuration...</div>
+    <div class="title" x-text="t('admin.systemPanel.loadingConfig')"></div>
   </div>
   <template x-if="!loadingSystemConfig">
     <div style="padding: var(--space-6)">
@@ -87,10 +87,9 @@
       >
         <span style="font-size: 18px">⚠️</span>
         <span style="flex: 1">
-          One or more saved values require a server restart to take effect. The new values are stored, but handlers
-          continue using the previous values until the process restarts.
+          {{{t("admin.systemPanel.restartBanner")}}}
         </span>
-        <button class="btn btn-secondary btn-xs" @click="dismissRestartBanner()">Dismiss</button>
+        <button class="btn btn-secondary btn-xs" @click="dismissRestartBanner()" x-text="t('common.dismiss')"></button>
       </div>
       <!-- Integrity / safe-mode recovery (W01; state in frontend/alpine/admin-integrity.ts) -->
       <div
@@ -346,14 +345,16 @@
               <span x-text="displayKey(c.key)" style="font-weight: 500; font-size: 13px"></span>
               <span
                 x-show="c.requires_restart"
-                title="Requires server restart to take effect"
+                :title="t('admin.systemPanel.restartBadgeTitle')"
                 style="display: inline-block; margin-left: 6px; padding: 1px 6px; font-size: 10px; font-weight: 600; color: #6b5400; background: #fff3cd; border: 1px solid #ffc107; border-radius: 999px; vertical-align: middle"
-              >restart</span>
+                x-text="t('admin.systemPanel.restartBadge')"
+              ></span>
               <span
                 x-show="c.per_chat_overridable"
                 title="This key has a per-chat counterpart in the chat settings modal (stored in the chat's gm_config, not as a system_config override)"
                 style="display: inline-block; margin-left: 4px; padding: 1px 6px; font-size: 10px; font-weight: 600; color: #0a4d8c; background: #d8ecff; border: 1px solid #6aa9e6; border-radius: 999px; vertical-align: middle"
-              >per-chat</span>
+                x-text="t('admin.systemPanel.perChatBadge')"
+              ></span>
               <div
                 x-text="c.description"
                 style="font-size: 11px; color: var(--text-secondary)"
@@ -367,16 +368,14 @@
               :value="c.value"
               @input="sysConfigDirty[c.key] = $event.target.value"
             />
-            <button class="btn btn-primary btn-xs" @click="saveSystemConfig(c.key)">Save</button>
+            <button class="btn btn-primary btn-xs" @click="saveSystemConfig(c.key)" x-text="t('common.save')"></button>
             <div style="display: flex; gap: 4px">
               <template x-if="confirmDeleteConfig !== c.key">
-                <button class="btn btn-danger btn-xs" @click="confirmDeleteConfig = c.key">
-                  Delete
+                <button class="btn btn-danger btn-xs" @click="confirmDeleteConfig = c.key" x-text="t('common.delete')">
                 </button>
               </template>
               <template x-if="confirmDeleteConfig === c.key">
-                <button class="btn btn-danger btn-xs" @click="deleteSystemConfig(c.key)">
-                  Confirm
+                <button class="btn btn-danger btn-xs" @click="deleteSystemConfig(c.key)" x-text="t('common.confirm')">
                 </button>
               </template>
             </div>
@@ -385,14 +384,33 @@
       </div>
       <!-- Export Section -->
       <div style="margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--border-default, #e9ecef)">
-        <h3 style="font-size: 16px; font-weight: 600; margin-bottom: var(--space-3)">Export Configuration</h3>
+        <h3
+          style="font-size: 16px; font-weight: 600; margin-bottom: var(--space-3)"
+          x-text="t('admin.systemPanel.exportTitle')"
+        >
+        </h3>
         <div style="font-size: 12px; color: var(--text-secondary, #6c757d); margin-bottom: var(--space-2)">
-          Download saved keys as YAML or TOML. Secret values are redacted. File saves to your browser download folder.
+          {{{t("admin.systemPanel.exportDesc")}}}
         </div>
         <div style="display: flex; gap: var(--space-2)">
-          <button class="btn btn-secondary btn-xs" @click="exportSystemConfig('yaml')">Export YAML</button>
-          <button class="btn btn-secondary btn-xs" @click="exportSystemConfig('toml')">Export TOML</button>
-          <button class="btn btn-secondary btn-xs" @click="exportEffectiveConfig()">Export Effective (JSON)</button>
+          <button
+            class="btn btn-secondary btn-xs"
+            @click="exportSystemConfig('yaml')"
+            x-text="t('admin.systemPanel.exportYaml')"
+          >
+          </button>
+          <button
+            class="btn btn-secondary btn-xs"
+            @click="exportSystemConfig('toml')"
+            x-text="t('admin.systemPanel.exportToml')"
+          >
+          </button>
+          <button
+            class="btn btn-secondary btn-xs"
+            @click="exportEffectiveConfig()"
+            x-text="t('admin.systemPanel.exportEffective')"
+          >
+          </button>
         </div>
         <div style="font-size: 12px; color: var(--text-secondary, #6c757d); margin-top: var(--space-2)">
           Effective export merges the live file config with stored <code>system_config</code> rows (stored wins on
@@ -401,12 +419,15 @@
       </div>
       <!-- Scheduled Jobs Section (GET /api/v1/admin/cron/jobs) -->
       <div style="margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--border-default, #e9ecef)">
-        <h3 style="font-size: 16px; font-weight: 600; margin-bottom: var(--space-3)">Scheduled Jobs</h3>
+        <h3
+          style="font-size: 16px; font-weight: 600; margin-bottom: var(--space-3)"
+          x-text="t('admin.systemPanel.jobsTitle')"
+        >
+        </h3>
         <div x-show="cronSchedulerUnavailable" class="empty-state" style="padding: var(--space-6)">
-          <div class="title">Scheduler not running</div>
+          <div class="title" x-text="t('admin.systemPanel.schedulerDown')"></div>
           <div style="font-size: 12px; color: var(--text-secondary, #6c757d); margin-top: var(--space-1)">
-            The cron scheduler service is not active on this server, so job statuses are unavailable. Jobs will appear
-            here once the scheduler starts.
+            {{{t("admin.systemPanel.schedulerDownDesc")}}}
           </div>
         </div>
         <template x-if="!cronSchedulerUnavailable">
@@ -420,12 +441,12 @@
             <table class="admin-table" x-show="cronJobs.length > 0">
               <thead>
                 <tr>
-                  <th>Job</th>
-                  <th>Schedule</th>
-                  <th>Enabled</th>
-                  <th>Last Run</th>
-                  <th>Next Run</th>
-                  <th>Actions</th>
+                  <th x-text="t('admin.systemPanel.thJob')"></th>
+                  <th x-text="t('admin.systemPanel.thSchedule')"></th>
+                  <th x-text="t('common.enabled')"></th>
+                  <th x-text="t('admin.systemPanel.thLastRun')"></th>
+                  <th x-text="t('admin.systemPanel.thNextRun')"></th>
+                  <th x-text="t('admin.systemPanel.thActions')"></th>
                 </tr>
               </thead>
               <tbody>
@@ -433,7 +454,7 @@
                   <tr>
                     <td x-text="j.name"></td>
                     <td><code style="font-size: 12px" x-text="j.schedule"></code></td>
-                    <td x-text="j.enabled ? 'Yes' : 'No'"></td>
+                    <td x-text="j.enabled ? t('common.yes') : t('common.no')"></td>
                     <td x-text="formatDate(j.lastRunAt)"></td>
                     <td x-text="formatDate(j.nextRunAt)"></td>
                     <td>
@@ -442,7 +463,7 @@
                         :disabled="runningCronJob === j.name"
                         @click="runCronJob(j.name)"
                       >
-                        <span x-show="runningCronJob !== j.name">Run</span>
+                        <span x-show="runningCronJob !== j.name" x-text="t('admin.systemPanel.run')"></span>
                         <span x-show="runningCronJob === j.name">…</span>
                       </button>
                     </td>
@@ -455,35 +476,45 @@
               class="empty-state"
               style="padding: var(--space-4)"
             >
-              <div class="title">No scheduled jobs</div>
+              <div class="title" x-text="t('admin.systemPanel.noJobs')"></div>
             </div>
           </div>
         </template>
       </div>
       <!-- Import Section (TASK-frontend-setup-wizard) -->
       <div style="margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--border-default, #e9ecef)">
-        <h3 style="font-size: 16px; font-weight: 600; margin-bottom: var(--space-3)">Import Configuration</h3>
+        <h3
+          style="font-size: 16px; font-weight: 600; margin-bottom: var(--space-3)"
+          x-text="t('admin.systemPanel.importTitle')"
+        >
+        </h3>
         <div style="font-size: 12px; color: var(--text-secondary, #6c757d); margin-bottom: var(--space-2)">
           Restore or seed <code>system_config</code> from a YAML/TOML file produced by Export. Secrets are skipped; rows
           are previewed before they are written.
         </div>
-        <button class="btn btn-secondary btn-xs" @click="openImportWizard()">Import Config…</button>
+        <button class="btn btn-secondary btn-xs" @click="openImportWizard()" x-text="t('admin.systemPanel.importBtn')">
+        </button>
       </div>
       <!-- NSFW Configuration Section -->
       <div style="margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--border-default, #e9ecef)">
-        <h3 style="font-size: 16px; font-weight: 600; margin-bottom: var(--space-3)">NSFW Content Policy</h3>
+        <h3
+          style="font-size: 16px; font-weight: 600; margin-bottom: var(--space-3)"
+          x-text="t('admin.systemPanel.nsfwTitle')"
+        >
+        </h3>
         <div style="padding: var(--space-4); background: var(--bg-secondary, #f8f9fa); border-radius: 6px; border: 1px solid var(--border-default, #e9ecef)">
           <div style="display: grid; grid-template-columns: 200px 1fr; gap: var(--space-3); align-items: center; margin-bottom: var(--space-3)">
-            <div style="font-size: 13px; font-weight: 500">Allow NSFW Content</div>
+            <div style="font-size: 13px; font-weight: 500" x-text="t('admin.systemPanel.allowNsfw')"></div>
             <div style="display: flex; align-items: center; gap: var(--space-2)">
               <input type="checkbox" x-model="nsfwConfig.allowNsfw" style="width: 16px; height: 16px" />
               <span
                 style="font-size: 12px; color: var(--text-secondary)"
-                x-text="nsfwConfig.allowNsfw ? 'Enabled' : 'Disabled'"
+                x-text="nsfwConfig.allowNsfw ? t('common.enabled') : t('common.disabled')"
               ></span>
             </div>
           </div>
-          <button class="btn btn-primary btn-xs" @click="saveNsfwConfig()">Save NSFW Policy</button>
+          <button class="btn btn-primary btn-xs" @click="saveNsfwConfig()" x-text="t('admin.systemPanel.saveNsfw')">
+          </button>
         </div>
       </div>
       <!-- Classifier Tag Vocabulary (FEAT-classifier-tag-vocabulary-admin-ui) -->
@@ -574,12 +605,12 @@
       <!-- Danger Zone Section -->
       <div style="margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--border-default, #e9ecef)">
         <h3 style="font-size: 16px; font-weight: 600; margin-bottom: var(--space-3); color: var(--color-danger, #dc3545)">
-          Danger Zone
+          {{{t("admin.systemPanel.dangerZone")}}}
         </h3>
         <div style="display: grid; gap: var(--space-4)">
           <!-- Purge audit log -->
           <div style="padding: var(--space-4); background: var(--bg-secondary, #f8f9fa); border-radius: 6px; border: 1px solid var(--border-default, #e9ecef)">
-            <div style="font-size: 13px; font-weight: 500">Purge Audit Log</div>
+            <div style="font-size: 13px; font-weight: 500" x-text="t('admin.systemPanel.purgeTitle')"></div>
             <div style="font-size: 12px; color: var(--text-secondary, #6c757d); margin: 2px 0 var(--space-2)">
               Permanently delete all audit log entries. Type <code>PURGE</code> to confirm.
             </div>
@@ -595,13 +626,15 @@
                 :disabled="dangerConfirm.purge !== 'PURGE' || dangerBusy.purge"
                 @click="runDangerAction('purge')"
               >
-                <span x-show="!dangerBusy.purge">Purge</span><span x-show="dangerBusy.purge">…</span>
+                <span x-show="!dangerBusy.purge" x-text="t('admin.systemPanel.purgeBtn')"></span><span
+                  x-show="dangerBusy.purge"
+                >…</span>
               </button>
             </div>
           </div>
           <!-- Reset settings -->
           <div style="padding: var(--space-4); background: var(--bg-secondary, #f8f9fa); border-radius: 6px; border: 1px solid var(--border-default, #e9ecef)">
-            <div style="font-size: 13px; font-weight: 500">Reset System Settings</div>
+            <div style="font-size: 13px; font-weight: 500" x-text="t('admin.systemPanel.resetTitle')"></div>
             <div style="font-size: 12px; color: var(--text-secondary, #6c757d); margin: 2px 0 var(--space-2)">
               Restore all system config keys to defaults. Type <code>RESET</code> to confirm.
             </div>
@@ -617,14 +650,16 @@
                 :disabled="dangerConfirm.reset !== 'RESET' || dangerBusy.reset"
                 @click="runDangerAction('reset')"
               >
-                <span x-show="!dangerBusy.reset">Reset</span><span x-show="dangerBusy.reset">…</span>
+                <span x-show="!dangerBusy.reset" x-text="t('admin.systemPanel.resetBtn')"></span><span
+                  x-show="dangerBusy.reset"
+                >…</span>
               </button>
             </div>
           </div>
           <!-- Factory reset -->
           <div style="padding: var(--space-4); background: var(--bg-secondary, #f8f9fa); border-radius: 6px; border: 1px solid var(--color-danger, #dc3545)">
             <div style="font-size: 13px; font-weight: 500; color: var(--color-danger, #dc3545)">
-              Factory Reset
+              {{{t("admin.systemPanel.factoryReset")}}}
             </div>
             <div style="font-size: 12px; color: var(--text-secondary, #6c757d); margin: 2px 0 var(--space-2)">
               Wipe ALL data (chats, messages, worlds, assets, users) and re-seed a minimal admin. Type <code>DELETE
@@ -642,7 +677,9 @@
                 :disabled="dangerConfirm.factory !== 'DELETE ALL' || dangerBusy.factory"
                 @click="runDangerAction('factory')"
               >
-                <span x-show="!dangerBusy.factory">Factory Reset</span><span x-show="dangerBusy.factory">…</span>
+                <span x-show="!dangerBusy.factory" x-text="t('admin.systemPanel.factoryReset')"></span><span
+                  x-show="dangerBusy.factory"
+                >…</span>
               </button>
             </div>
           </div>
@@ -661,17 +698,16 @@
     <div style="background: var(--bg-primary, #fff); color: inherit; border-radius: 8px; padding: 20px; width: min(720px, 90vw); max-height: 85vh; overflow: auto; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25)">
       <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px">
         <h3 style="font-size: 16px; font-weight: 600; margin: 0">
-          <span x-show="importWizard.step === 1">Import Configuration — Choose File</span>
-          <span x-show="importWizard.step === 2">Import Configuration — Preview</span>
+          <span x-show="importWizard.step === 1" x-text="t('admin.systemPanel.importChoose')"></span>
+          <span x-show="importWizard.step === 2" x-text="t('admin.systemPanel.importPreview')"></span>
         </h3>
-        <button class="btn btn-secondary btn-xs" @click="cancelImport()">Cancel</button>
+        <button class="btn btn-secondary btn-xs" @click="cancelImport()" x-text="t('common.cancel')"></button>
       </div>
 
       <!-- Step 1: file picker -->
       <div x-show="importWizard.step === 1">
         <p style="font-size: 13px; color: var(--text-secondary, #6c757d); margin-bottom: 12px">
-          Select a YAML or TOML file produced by Export Configuration. The next step previews the keys that will be
-          written and flags anything that looks like a secret.
+          {{{t("admin.systemPanel.importStep1Desc")}}}
         </p>
         <input type="file" accept=".yaml, .yml, .toml" @change="handleFileSelect($event)" class="form-input" />
         <div
@@ -685,22 +721,21 @@
       <!-- Step 2: preview -->
       <div x-show="importWizard.step === 2">
         <div style="font-size: 12px; color: var(--text-secondary, #6c757d); margin-bottom: 8px">
-          File: <code x-text="importWizard.fileName"></code> · Format: <code
-            x-text="importWizard.format.toUpperCase()"
-          ></code> ·
-          <span x-text="importWizard.preview.length + ' keys'"></span>
+          {{{t("admin.systemPanel.fileLabel")}}} <code x-text="importWizard.fileName"></code> ·
+          {{{t("admin.systemPanel.formatLabel")}}} <code x-text="importWizard.format.toUpperCase()"></code> ·
+          <span x-text="t('admin.systemPanel.keysCount', { count: importWizard.preview.length })"></span>
         </div>
         <table style="width: 100%; border-collapse: collapse; font-size: 12px">
           <thead>
             <tr style="background: var(--bg-secondary, #f8f9fa)">
               <th style="text-align: left; padding: 6px; border-bottom: 1px solid var(--border-default, #e9ecef)">
-                Key
+                {{{t("admin.systemPanel.thKey")}}}
               </th>
               <th style="text-align: left; padding: 6px; border-bottom: 1px solid var(--border-default, #e9ecef)">
-                Action
+                {{{t("admin.systemPanel.thAction")}}}
               </th>
               <th style="text-align: left; padding: 6px; border-bottom: 1px solid var(--border-default, #e9ecef)">
-                Notes
+                {{{t("admin.systemPanel.thNotes")}}}
               </th>
             </tr>
           </thead>
@@ -711,12 +746,19 @@
                   <code x-text="row.key"></code>
                 </td>
                 <td style="padding: 6px; border-bottom: 1px solid var(--border-default, #e9ecef)">
-                  <span x-show="row.willOverwrite" style="color: #6b5400">overwrite</span>
-                  <span x-show="!row.willOverwrite" style="color: #0a7">create</span>
+                  <span
+                    x-show="row.willOverwrite"
+                    style="color: #6b5400"
+                    x-text="t('admin.systemPanel.overwrite')"
+                  ></span>
+                  <span x-show="!row.willOverwrite" style="color: #0a7" x-text="t('admin.systemPanel.create')"></span>
                 </td>
                 <td style="padding: 6px; border-bottom: 1px solid var(--border-default, #e9ecef)">
-                  <span x-show="row.isSecret" style="color: #c00; font-size: 11px"
-                  >⚠ secret-pattern — will be skipped on import</span>
+                  <span
+                    x-show="row.isSecret"
+                    style="color: #c00; font-size: 11px"
+                    x-text="t('admin.systemPanel.secretWarning')"
+                  ></span>
                 </td>
               </tr>
             </template>
@@ -729,8 +771,10 @@
         >
         </div>
         <div style="display: flex; gap: 8px; margin-top: 16px; justify-content: flex-end">
-          <button class="btn btn-secondary btn-xs" @click="importWizard.step = 1">Back</button>
-          <button class="btn btn-primary btn-xs" @click="confirmImport()">Apply Import</button>
+          <button class="btn btn-secondary btn-xs" @click="importWizard.step = 1" x-text="t('admin.systemPanel.back')">
+          </button>
+          <button class="btn btn-primary btn-xs" @click="confirmImport()" x-text="t('admin.systemPanel.applyImport')">
+          </button>
         </div>
       </div>
     </div>
