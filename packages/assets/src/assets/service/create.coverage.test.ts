@@ -17,6 +17,7 @@ import { AssetType, } from "../../../../../src/db/enums";
 import { createTestDb, } from "../../../../../src/test-utils/create-test-db";
 import { insertAssets, insertUsers, } from "../../../../../src/test-utils/insert-helpers";
 import { describePristine, } from "../../../../../src/test-utils/pristine";
+import { appTmpRoot, } from "../../../../../src/test-utils/tmp-root";
 import { makeMinimalPng, } from "../test-helpers";
 import { createAsset, hashBuffer, } from "./create";
 
@@ -243,7 +244,7 @@ describeReal("createAsset coverage", () => {
       // A foreign row holds the same dedupe key but its bytes live outside this
       // instance's upload dir, so createAsset takes the foreign-winner fallback
       // branch (insert under a derived content hash).
-      const conflictingPath = join(tmpdir(), "foreign-outside", "raw", "aa", "bb", "foreign.png",);
+      const conflictingPath = join(appTmpRoot("foreign-outside",), "raw", "aa", "bb", "foreign.png",);
       await insertAssets(
         db,
         ownerId,
