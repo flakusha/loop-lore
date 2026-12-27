@@ -112,5 +112,5 @@ export function harnessQueueErrorMessage(error: unknown, fallbackKey: string,): 
     return t("harnessQueue.unauthorized",);
   }
 
-  return getThrownErrorMessage(error, t(fallbackKey,),);
+  return getThrownErrorMessage(error, t(fallbackKey,),); // i18n-dynamic-key
 }

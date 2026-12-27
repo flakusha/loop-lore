@@ -16,5 +16,5 @@ import { jsonParseOr, } from "./json";
  */
 export async function errorFromResponse(res: Response, fallbackKey: string,): Promise<string> {
   const body = jsonParseOr<{ message?: string; error?: string }>(await res.text(), {},);
-  return body.message ?? body.error ?? t(fallbackKey,);
+  return body.message ?? body.error ?? t(fallbackKey,); // i18n-dynamic-key
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 269
+// size-allow: 302
 
 /**
  * i18n static-key gate — extracts all t("...") call sites from src/ and
@@ -181,9 +181,21 @@ function maskComments(text, isHtml,) {
  */
 function extractKeys(text, file,) {
   const results = [];
+  // Unquoted identifier/member-expression first arguments (e.g. t(chats.foo))
+  // are only a bug in UI surfaces where t() is the translator; elsewhere
+  // t() may be an unrelated local function taking variables.
+  const relPath = relative(SRC_DIR, file,);
+  const flagUnquoted = relPath.startsWith("components/",) ||
+    relPath.startsWith("views/",) ||
+    relPath.startsWith("frontend/",);
   // Comment bodies are blanked first: a t() call inside a doc comment is
   // not a call site, and its placeholder literal must not be reported.
   const lines = maskComments(text, file.endsWith(".html",),).split("\n",);
+  // Raw lines back the i18n-dynamic-key allow-list marker: comment bodies are
+  // masked above, so the marker is read from the unmasked source. It may sit
+  // on the call line or on the line directly above it (HTML attributes
+  // cannot carry trailing comments).
+  const rawLines = text.split("\n",);
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     // Find all t( occurrences
@@ -214,6 +226,22 @@ function extractKeys(text, file,) {
       // The whole first argument, verbatim: a single literal here is a bare
       // token that is not a dot-namespaced catalog key.
       const firstArgText = argSpan.slice(0, firstArgLimit,).trim();
+      // Unquoted identifier or member expression (t(chats.foo) / t(key)): in
+      // UI surfaces this renders the raw identifier, never a translated
+      // string. Template literals and call expressions stay out: they are
+      // deliberate dynamic-key sites.
+      const dynamicKeyAllowed = rawLines[i]?.includes("i18n-dynamic-key",) ||
+        rawLines[i - 1]?.includes("i18n-dynamic-key",);
+      if (
+        flagUnquoted &&
+        !dynamicKeyAllowed &&
+        firstArgText.length > 0 &&
+        !/^["`\x27]/.test(firstArgText,) &&
+        /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/.test(firstArgText,)
+      ) {
+        results.push({ unquoted: firstArgText, file: relPath, line: i + 1, },);
+        continue;
+      }
       // Extract all string literals from the first argument span
       const litRe = /(['"])((?:\\.|(?!\1).)*)\1/g;
       let lm;
@@ -257,6 +285,7 @@ async function main() {
 
   const missing = [];
   const literals = [];
+  const unquoted = [];
   const seen = new Set();
   for (const entry of allKeys) {
     if (entry.literal) {
@@ -264,6 +293,13 @@ async function main() {
       if (seen.has(id,)) { continue; }
       seen.add(id,);
       literals.push(entry,);
+      continue;
+    }
+    if (entry.unquoted) {
+      const id = `unquoted:${entry.unquoted}@${entry.file}:${entry.line}`;
+      if (seen.has(id,)) { continue; }
+      seen.add(id,);
+      unquoted.push(entry,);
       continue;
     }
     const { key, file, line, } = entry;
@@ -293,9 +329,9 @@ async function main() {
     // No registry in this tree — static check only.
   }
 
-  if (missing.length === 0 && unkeyed.length === 0 && literals.length === 0) {
+  if (missing.length === 0 && unkeyed.length === 0 && literals.length === 0 && unquoted.length === 0) {
     console.log(
-      `i18n - keys: all ${seen.size} static t() keys resolve in en.json; no bare or human-readable t() literals; all runtime commands keyed`,
+      `i18n - keys: all ${seen.size} static t() keys resolve in en.json; no bare or human-readable t() literals; no unquoted t() keys; all runtime commands keyed`,
     );
     return;
   }
@@ -310,6 +346,14 @@ async function main() {
     console.log(`i18n - keys: ${literals.length} literal(s) passed to t() instead of a catalog key:`,);
     for (const { literal, file, line, } of literals.sort((a, b,) => a.literal.localeCompare(b.literal,))) {
       console.log(`  "${literal}"  (${file}:${line})`,);
+    }
+  }
+  if (unquoted.length > 0) {
+    console.log(
+      `i18n - keys: ${unquoted.length} unquoted identifier(s) passed to t() instead of a quoted catalog key:`,
+    );
+    for (const { unquoted: ident, file, line, } of unquoted.sort((a, b,) => a.unquoted.localeCompare(b.unquoted,))) {
+      console.log(`  ${ident}  (${file}:${line})`,);
     }
   }
   if (unkeyed.length > 0) {

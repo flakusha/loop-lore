@@ -235,7 +235,7 @@ export const actorAvailability: ActorAvailabilityState = {
 
   describeStatus(code: string,) {
     const key = STATUS_KEYS[code];
-    return key ? t(key,) : code;
+    return key ? t(key,) : code; // i18n-dynamic-key
   },
 
   storedRestrictions(): string[] {

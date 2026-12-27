@@ -67,7 +67,7 @@ async function refusalText(res: Response, fallbackKey: string,): Promise<string>
     | null;
 
   const text = body?.message ?? body?.error;
-  if (!text) { return t(fallbackKey,); }
+  if (!text) { return t(fallbackKey,); } // i18n-dynamic-key
   return body?.code ? `${body.code}: ${text}` : text;
 }
 

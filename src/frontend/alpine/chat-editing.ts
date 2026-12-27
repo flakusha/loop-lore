@@ -74,7 +74,7 @@ async function uploadComposerFiles(target: UploadComposerTarget, files: FileList
       const key = status ? "toasts.failedUpload" : "toasts.networkErrorUploading";
       target.$dispatch?.("show-toast", {
         type: "error",
-        message: t(key, { filename: file.name, },),
+        message: t(key, { filename: file.name, },), // i18n-dynamic-key
       },);
     }
   }

@@ -118,7 +118,7 @@ export const commandPalette: Partial<ChatState> & ThisType<ChatState> = {
       this._commandList = entries.map((entry,) => ({
         name: entry.name,
         descriptionKey: entry.descriptionKey,
-        description: t(entry.descriptionKey,),
+        description: t(entry.descriptionKey,), // i18n-dynamic-key
         ...(entry.requiredRole ? { requiredRole: entry.requiredRole, } : {}),
       }));
 

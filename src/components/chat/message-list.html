@@ -92,12 +92,14 @@
     <p class="style-picker-heading">{{{t("chats.regenStyleHeading")}}}</p>
     <template x-for="opt in regenStyleOptions" :key="'regen-' + opt.id">
       <button role="menuitem" :data-style="opt.id" @click="regenerateWithStyle(_stylePicker.messageId, opt.id)">
+        <!-- i18n-dynamic-key -->
         <span x-text="t(opt.labelKey)"></span>
       </button>
     </template>
     <p class="style-picker-heading">{{{t("chats.rewriteStyleHeading")}}}</p>
     <template x-for="opt in rewriteStyleOptions" :key="'rewrite-' + opt.id">
       <button role="menuitem" :data-style="opt.id" @click="stageRewriteStyle(opt.id)">
+        <!-- i18n-dynamic-key -->
         <span x-text="t(opt.labelKey)"></span>
       </button>
     </template>

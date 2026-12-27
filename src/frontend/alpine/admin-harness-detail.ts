@@ -43,7 +43,7 @@ export const log = rootLog.child({ module: "admin-harness", },);
  */
 export async function harnessFailure(res: Response, key: string,): Promise<string | null> {
   if (res.status === 403) { return t("harness.errorForbidden",); }
-  if (!res.ok) { return await getErrorMessage(res, t(key,),); }
+  if (!res.ok) { return await getErrorMessage(res, t(key,),); } // i18n-dynamic-key
   return null;
 }
 
@@ -73,7 +73,7 @@ export function harnessThrownMessage(error: unknown, key: string,): string {
   // No status (or a zero one) means the request never got an answer — the
   // server is down.
   if (!status) { return t("harness.errorNetwork",); }
-  return t(key,);
+  return t(key,); // i18n-dynamic-key
 }
 
 /**

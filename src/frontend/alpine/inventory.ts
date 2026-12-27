@@ -328,7 +328,7 @@ async function runItemOp(state: InventoryState, failureKey: string, url: string,
   state.message = "";
   const result = await mutate(url, init,);
   if (!result.ok) {
-    state.error = result.message ?? t(failureKey,);
+    state.error = result.message ?? t(failureKey,); // i18n-dynamic-key
     state.busy = false;
     return;
   }

@@ -222,7 +222,7 @@ export const chatVoiceNoteMethods: Partial<ChatState> & ThisType<ChatState> = {
             ? "chats.voiceMicDenied"
             : "chats.dictateFailed";
 
-          globalThis.showToast?.(t(key,), "error",);
+          globalThis.showToast?.(t(key,), "error",); // i18n-dynamic-key
         },
         onEnd: () => {
           this._dictationSession = null;

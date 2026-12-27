@@ -110,7 +110,7 @@ export function infoBubble(opts: InfoBubbleOptions = {},): InfoBubbleState {
 
     /** Help text via the client-side t(); missing key renders the key itself. */
     text() {
-      return this.helpKey ? t(this.helpKey,) : "";
+      return this.helpKey ? t(this.helpKey,) : ""; // i18n-dynamic-key
     },
 
     /** Accessible name for the (?) trigger. */

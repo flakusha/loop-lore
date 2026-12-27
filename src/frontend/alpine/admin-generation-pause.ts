@@ -57,7 +57,7 @@ export function generationPauseErrorMessage(error: unknown, fallbackKey: string,
     return t("admin.generationPause.unauthorized",);
   }
 
-  return getThrownErrorMessage(error, t(fallbackKey,),);
+  return getThrownErrorMessage(error, t(fallbackKey,),); // i18n-dynamic-key
 }
 
 /** System-tab slice: status, loading/error state, and the pause/resume toggle. */

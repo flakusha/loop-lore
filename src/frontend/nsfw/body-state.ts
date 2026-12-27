@@ -74,7 +74,7 @@ export function arousalTierLabel(level: number,): string {
     ? "nsfw.bodyState.arousalMild"
     : "nsfw.bodyState.arousalCalm";
 
-  return t(key,);
+  return t(key,); // i18n-dynamic-key
 }
 
 /**

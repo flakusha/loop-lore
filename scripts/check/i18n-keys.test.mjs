@@ -70,6 +70,48 @@ test("missing key — exit 1 with key listed", () => {
   expect(out,).toContain("errors.serverError",);
 });
 
+test("unquoted member-expression key in UI surface — exit 1 with identifier listed", () => {
+  const { code, out, } = runFixture({
+    "src/public/locales/en.json": EN_JSON,
+    "src/components/widget.html": `<span x-text="t(chats.foo)"></span>\n`,
+  },);
+  expect(code,).toBe(1,);
+  expect(out,).toContain("chats.foo",);
+});
+
+test("unquoted identifier key in TS UI surface — exit 1", () => {
+  const { code, out, } = runFixture({
+    "src/public/locales/en.json": EN_JSON,
+    "src/frontend/alpine/widget.ts": "t(someVar)\n",
+  },);
+  expect(code,).toBe(1,);
+  expect(out,).toContain("someVar",);
+});
+
+test("unquoted key outside UI surfaces is not flagged", () => {
+  const { code, } = runFixture({
+    "src/public/locales/en.json": EN_JSON,
+    "src/backend/render.ts": "t(someVar)\n",
+  },);
+  expect(code,).toBe(0,);
+});
+
+test("i18n-dynamic-key marker on the call line allows a dynamic key", () => {
+  const { code, } = runFixture({
+    "src/public/locales/en.json": EN_JSON,
+    "src/frontend/alpine/widget.ts": "t(someVar) // i18n-dynamic-key\n",
+  },);
+  expect(code,).toBe(0,);
+});
+
+test("i18n-dynamic-key marker on the line above allows a dynamic HTML key", () => {
+  const { code, } = runFixture({
+    "src/public/locales/en.json": EN_JSON,
+    "src/components/widget.html": `<!-- i18n-dynamic-key -->\n<span x-text="t(opt.labelKey)"></span>\n`,
+  },);
+  expect(code,).toBe(0,);
+});
+
 test("concatenated keys are skipped (not static)", () => {
   const { code, } = runFixture({
     "src/public/locales/en.json": EN_JSON,

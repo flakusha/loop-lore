@@ -173,7 +173,7 @@ export const actorSourceUpdate: ActorSourceUpdateState = {
 
   describeStatus(code: string,) {
     const key = STATUS_KEYS[code];
-    return key ? t(key,) : code;
+    return key ? t(key,) : code; // i18n-dynamic-key
   },
 };
 

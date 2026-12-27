@@ -329,7 +329,7 @@ export function createWorldLicense(worldId: string, canEdit = true,): WorldLicen
       const built = buildLicensePayload(this.draft,);
       if (!built.ok) {
         this.saveError = true;
-        this.saveMessage = t(built.errorKey,);
+        this.saveMessage = t(built.errorKey,); // i18n-dynamic-key
         return;
       }
 
@@ -423,7 +423,7 @@ export function createWorldLicense(worldId: string, canEdit = true,): WorldLicen
 
     flagLabel(flag: string,): string {
       const key = `worlds.license.useFlags.${flag}`;
-      const label = t(key,);
+      const label = t(key,); // i18n-dynamic-key
       return label === key ? flag : label;
     },
   };

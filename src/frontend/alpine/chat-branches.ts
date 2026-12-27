@@ -65,7 +65,7 @@ async function mutateBranch(
   try {
     await call();
   } catch {
-    state.$dispatch?.("show-toast", { type: "error", message: t(toasts.failed,), },);
+    state.$dispatch?.("show-toast", { type: "error", message: t(toasts.failed,), },); // i18n-dynamic-key
     return;
   }
 
@@ -75,7 +75,7 @@ async function mutateBranch(
   // so the message list must be reloaded too (the branch list refresh above
   // only updates the dropdown).
   await reload?.();
-  state.$dispatch?.("show-toast", { type: "success", message: t(toasts.done,), },);
+  state.$dispatch?.("show-toast", { type: "success", message: t(toasts.done,), },); // i18n-dynamic-key
 }
 
 export const chatBranches: Partial<ChatBranchesState> & ThisType<ChatState> = {

@@ -218,7 +218,7 @@ export function keynavHelp(): KeynavHelpState {
      */
     label(key: string,): string {
       const i18nKey = `frontend.keynav.actions.${key}`;
-      const translated = t(i18nKey,);
+      const translated = t(i18nKey,); // i18n-dynamic-key
       return translated === i18nKey ? key : translated;
     },
   };
