@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 265
+// size-allow: 305
 // Cohesive persistence: speaker resolution, chat creation and ordered message storage are one import transaction shape.
 
 /**
@@ -92,6 +92,12 @@ type AttachmentMeta = NonNullable<ImportedMessage["attachments"]>[number];
 const ASSET_LINK_INSERT_CHUNK = 500;
 
 /**
+ * Messages per batched `attachments` CASE update. Two bound values per
+ * message keeps even a full chunk far under SQLite's bind-variable limit.
+ */
+const ATTACHMENT_UPDATE_CHUNK = 100;
+
+/**
  * Link every restorable attachment of the import in one pass.
  *
  * Per message, duplicate asset ids collapse to their first metadata entry and
@@ -147,8 +153,21 @@ async function restoreAttachments(
     await database.insertInto("asset_links",).values(links.slice(i, i + ASSET_LINK_INSERT_CHUNK,),).execute();
   }
 
-  for (const { messageId, json, } of attachmentJson) {
-    await database.updateTable("messages",).set({ attachments: json, },).where("id", "=", messageId,).execute();
+  for (let i = 0; i < attachmentJson.length; i += ATTACHMENT_UPDATE_CHUNK) {
+    const chunk = attachmentJson.slice(i, i + ATTACHMENT_UPDATE_CHUNK,);
+    const cases = sql.join(
+      chunk.map(({ messageId, json, },) => sql`when ${messageId} then ${json}`),
+    );
+
+    await database
+      .updateTable("messages",)
+      .set({ attachments: sql`case id ${cases} end`, },)
+      .where(
+        "id",
+        "in",
+        chunk.map(({ messageId, },) => messageId),
+      )
+      .execute();
   }
 
   return unrestored;
