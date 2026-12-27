@@ -21,6 +21,7 @@ import {
   loadChats,
   NO_CHATS_MESSAGE,
   OPEN_BY_ID_STATUS,
+  resetJoinChat,
   setCreateChat,
   setFetch,
   setJoinChat,
@@ -63,7 +64,7 @@ function stubChatsAndTemplates(chats: ChatSummary[], templates: ChatPickerTempla
 afterEach(() => {
   setFetch(safeFetch,);
   setCreateChat(createChat,);
-  setJoinChat(async () => ({ ok: true, }));
+  resetJoinChat();
 },);
 
 function build(onSelect: (chatId: string,) => void = () => {},): ChatPicker {

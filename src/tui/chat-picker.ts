@@ -100,11 +100,12 @@ export interface ChatPickerTemplate {
 
 let _fetch = safeFetch;
 let _createChat = createChat;
-let _joinChat: (
+const defaultJoinChat = (
   chatId: string,
   sessionToken: string | undefined,
-) => Promise<{ ok: true } | { ok: false; error: string }> = (chatId, sessionToken,) =>
-  joinChatRequest(chatId, sessionToken,);
+): Promise<{ ok: true } | { ok: false; error: string }> => joinChatRequest(chatId, sessionToken,);
+
+let _joinChat: typeof defaultJoinChat = defaultJoinChat;
 
 /**
  * Swap the chat-list fetcher. Tests use this instead of `mock.module`.
@@ -129,6 +130,14 @@ export function setCreateChat(fn: typeof createChat,): void {
  */
 export function setJoinChat(fn: typeof _joinChat,): void {
   _joinChat = fn;
+}
+
+/**
+ * Restore the real chat-join caller. Tests use this in `afterEach` so a
+ * stubbed joiner never leaks across files in a shared bun process.
+ */
+export function resetJoinChat(): void {
+  _joinChat = defaultJoinChat;
 }
 
 /** Keys the shell owns even while an overlay is focused. */

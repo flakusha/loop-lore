@@ -46,7 +46,7 @@ import { setFetch as setModelsFetch, setServerReadyGate, } from "./models-api";
 import { ModelsOverlay, } from "./models-overlay";
 import { initThemeSync, onTerminalAppearanceChange, ProcessTerminal, theme, TUI, visibleWidth, } from "./pi";
 import { SettingsOverlay, } from "./settings-overlay";
-import { stripRows, until, } from "./test-support";
+import { stripRows, tick, until, } from "./test-support";
 import { UserKeysOverlay, } from "./user-keys-overlay";
 
 import { API_BASE, setApiBase, } from "./chat/api";
@@ -121,24 +121,6 @@ afterEach(() => {
   setApiBase(originalApiBase,);
 },);
 
-afterEach(() => {
-  setAssetFetch(safeFetch,);
-  setModelsFetch(safeFetch,);
-  setApiBase(originalApiBase,);
-},);
-
-afterEach(() => {
-  setAssetFetch(safeFetch,);
-  setModelsFetch(safeFetch,);
-  setApiBase(originalApiBase,);
-},);
-
-afterEach(() => {
-  setAssetFetch(safeFetch,);
-  setModelsFetch(safeFetch,);
-  setApiBase(originalApiBase,);
-},);
-
 /**
  * Resource contract: every TUIApp constructed here is tracked and stopped in
  * `afterEach` (TUI.stop is idempotent, so the smoke test's own stop is
@@ -157,7 +139,7 @@ beforeEach(() => {
   }
 },);
 
-afterEach(() => {
+afterEach(async () => {
   for (const app of createdApps) {
     app.tui.stop();
   }
@@ -166,17 +148,11 @@ afterEach(() => {
   if (savedLogger !== null) {
     setGlobalLogger(savedLogger,);
   }
-},);
 
-afterEach(() => {
-  for (const app of createdApps) {
-    app.tui.stop();
-  }
-
-  createdApps.length = 0;
-  if (savedLogger !== null) {
-    setGlobalLogger(savedLogger,);
-  }
+  // Let in-flight overlay loads settle while this file still owns the seams,
+  // so a late fetch cannot bleed into the next file's globalThis.fetch stub
+  // in the shared bun test process.
+  await tick(6,);
 },);
 
 function trackApp(app: TUIApp,): TUIApp {

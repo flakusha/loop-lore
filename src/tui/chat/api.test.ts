@@ -342,7 +342,10 @@ describe("handleSend", () => {
 
     await pending;
 
-    expect(getCaptured().url,).toContain("/chats/chat-1/messages",);
+    // Assert on the send's own request, not the most recent capture: sibling
+    // files can leak a late admin health probe into the shared fetch stub.
+    const send = allCaptured().find((c,) => c.url.includes("/chats/chat-1/messages",));
+    expect(send,).toBeDefined();
     expect(host.addedMessages,).toEqual([],);
     expect(host.rendered,).toEqual([],);
     expect(host.showErrorMessages,).toEqual([],);

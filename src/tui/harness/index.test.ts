@@ -6,7 +6,7 @@
  * stats and the failure path — driven through the harness api setFetch seam.
  * Pure component.
  */
-import { afterEach, describe, expect, it, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import { clampHarnessRunsLimit, TUI_DEFAULTS, TuiSection, } from "../../config/sections/tui";
 import { safeFetch, } from "../../utils";
 import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
@@ -29,6 +29,16 @@ import type { HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types
 const realFetch = safeFetch;
 const originalFetch = globalThis.fetch;
 setTailFetch(async () => new Response("", { status: 200, },));
+
+/**
+ * Re-pin the tail seam before every test: the import-time install above only
+ * covers the file's first test (each `afterEach` restores the real seam), and
+ * the real seam dials `globalThis.fetch` — which hangs for good when a foreign
+ * listener holds the port, wedging `refresh()` on the tail load.
+ */
+beforeEach(() => {
+  setTailFetch(async () => new Response("", { status: 200, },));
+},);
 
 const RUN_BASE = {
   ts: "2026-01-01T00:00:00.000Z",
@@ -246,7 +256,7 @@ function route(
 
 afterEach(() => {
   setFetch(realFetch,);
-  setTailFetch(async () => new Response("", { status: 200, },));
+  setTailFetch((url, init,) => globalThis.fetch(url, init,));
   globalThis.fetch = originalFetch;
 },);
 
@@ -410,6 +420,11 @@ describe("HarnessView", () => {
   it("a stale refresh cannot paint an old run list over fresh detail", async () => {
     const firstUsage = gate<FetchResult<unknown>>();
     const firstRuns = gate<FetchResult<unknown>>();
+    // Hold the show()-triggered refresh at the readiness door so it is the
+    // deterministic consumer of the parked usage gate below; without this a
+    // sibling file's in-flight harness fetches (shared bun test process) can
+    // race the load counter and park the wrong refresh forever.
+    const boot = gate<unknown>();
     let usageLoads = 0;
     setFetch(
       <T,>(url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
@@ -437,8 +452,14 @@ describe("HarnessView", () => {
       },
     );
 
-    const view = build();
+    const view = createHarnessView({
+      sessionToken: "tok",
+      getViewportRows: () => 30,
+      whenServerReady: () => boot.promise,
+    },);
+
     view.show();
+    boot.resolve(await ok({},),);
     const first = view.refresh();
     await tick(); // first refresh is parked on usage
     const second = view.refresh();
@@ -1039,6 +1060,10 @@ describe("HarnessView", () => {
       return new Response(JSON.stringify({ ...SETTINGS, enabled: false, },), { status: 200, },);
     }) as unknown as typeof fetch;
 
+    // Only this view's settings traffic counts: sibling files can leak stray
+    // fetches into the shared-process stub while this test is parked.
+    const settingPuts = (): typeof puts => puts.filter((p,) => p.url.includes("/api/v1/harness/settings",));
+
     const view = build();
     view.show();
     await view.refresh();
@@ -1050,26 +1075,26 @@ describe("HarnessView", () => {
     view.handleInput(" ",);
     view.handleInput("s",);
     await tick(2,);
-    expect(puts,).toHaveLength(0,);
+    expect(settingPuts(),).toHaveLength(0,);
     expect(stripRows(view.render(80,),).join("\n",),).toContain("y: confirm",);
 
     view.handleInput("n",);
     await tick(2,);
-    expect(puts,).toHaveLength(0,);
+    expect(settingPuts(),).toHaveLength(0,);
 
     view.handleInput("s",);
     view.handleInput("y",);
     await tick(2,);
 
-    expect(puts,).toHaveLength(1,);
-    expect(puts[0]?.method,).toBe("PUT",);
-    expect(puts[0]?.url,).toContain("/api/v1/harness/settings",);
-    expect(puts[0]?.body,).toEqual({
+    expect(settingPuts(),).toHaveLength(1,);
+    expect(settingPuts()[0]?.method,).toBe("PUT",);
+    expect(settingPuts()[0]?.url,).toContain("/api/v1/harness/settings",);
+    expect(settingPuts()[0]?.body,).toEqual({
       enabled: false,
       acknowledgements: { "omp-main": false, },
     },);
 
-    expect(Object.keys((puts[0]?.body ?? {}) as Record<string, unknown>,),).toEqual([
+    expect(Object.keys((settingPuts()[0]?.body ?? {}) as Record<string, unknown>,),).toEqual([
       "enabled",
       "acknowledgements",
     ],);
