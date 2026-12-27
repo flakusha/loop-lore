@@ -52,6 +52,7 @@ export function musicLinksRoutes(opts: MusicLinkHandlerOpts, prefix = "/api",) {
           if (typeof userId !== "string") { return userId; }
 
           const chatId = ctx.params.id as string;
+// hint: Logic changed on both sides. Requires understanding intent of each change.
           const userRole = requestAuth(ctx,).userRole;
           const access = await checkChatAccess(db, chatId, userId, userRole,);
           if (!access.ok) { return notFoundResponse("Chat not found",); }

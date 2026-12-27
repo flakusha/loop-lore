@@ -12,6 +12,7 @@ import {
   notFoundResponse,
   requireUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
 
 /**
@@ -37,7 +38,7 @@ export function ownershipRoutes(opts: HandlerOpts, prefix = "/api",) {
     async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const userRole = ((ctx as { userRole?: string | null }).userRole as string | null) ?? null;
+      const userRole = (requestAuth(ctx,).userRole as string | null) ?? null;
 
       const chatId = (ctx.params as { id: string }).id;
       const body = ctx.body as { newOwnerId?: string; confirm?: boolean; reason?: string };

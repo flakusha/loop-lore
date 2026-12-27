@@ -37,7 +37,7 @@ import { serveWorldDetailContent, serveWorldsListDb, } from "./worlds";
 function chatListViewer(ctx: unknown,): ChatListViewer | Response {
   const userId = requireUserId(ctx,);
   if (typeof userId !== "string") { return userId; }
-  const userRole = (ctx as { userRole?: string | null }).userRole;
+  const userRole = requestAuth(ctx,).userRole;
   return { userId, isAdmin: can(userRole ?? null, "admin.chat",), };
 }
 
@@ -52,7 +52,7 @@ function chatListViewer(ctx: unknown,): ChatListViewer | Response {
 function characterViewer(ctx: unknown,): ViewsViewer | Response {
   const userId = requireUserId(ctx,);
   if (typeof userId !== "string") { return userId; }
-  return { userId, userRole: (ctx as { userRole?: string | null }).userRole ?? null, };
+  return { userId, userRole: requestAuth(ctx,).userRole ?? null, };
 }
 
 const ok200 = { response: { 200: SuccessResponse, }, };

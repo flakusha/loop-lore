@@ -25,6 +25,7 @@ import {
   notFoundResponse as notFound,
   requireUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
 
 /**
@@ -84,7 +85,7 @@ export function templatesRoutes(opts: HandlerOpts, prefix = "/api",) {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          if (!can((ctx as { userRole?: string | null }).userRole, "admin.settings",)) {
+          if (!can(requestAuth(ctx,).userRole, "admin.settings",)) {
             return forbidden(
               (ctx as { t?: (key: string, params?: Record<string, unknown>,) => string }).t?.("errors.forbidden",) ??
                 "Forbidden",
@@ -143,7 +144,7 @@ export function templatesRoutes(opts: HandlerOpts, prefix = "/api",) {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          if (!can((ctx as { userRole?: string | null }).userRole, "admin.settings",)) {
+          if (!can(requestAuth(ctx,).userRole, "admin.settings",)) {
             return forbidden(
               (ctx as { t?: (key: string, params?: Record<string, unknown>,) => string }).t?.("errors.forbidden",) ??
                 "Forbidden",
@@ -199,7 +200,7 @@ export function templatesRoutes(opts: HandlerOpts, prefix = "/api",) {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          if (!can((ctx as { userRole?: string | null }).userRole, "admin.settings",)) {
+          if (!can(requestAuth(ctx,).userRole, "admin.settings",)) {
             return forbidden(
               (ctx as { t?: (key: string, params?: Record<string, unknown>,) => string }).t?.("errors.forbidden",) ??
                 "Forbidden",

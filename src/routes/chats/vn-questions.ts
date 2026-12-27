@@ -58,6 +58,7 @@ export async function guardVnChat(
   if (typeof userId !== "string") { return { ok: false, response: userId, }; }
 
   const chatId = (ctx.params as { id: string }).id;
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   const userRole = requestAuth(ctx,).userRole;
   const access = await checkChatAccess(database, chatId, userId, userRole,);
   if (!access.ok) {

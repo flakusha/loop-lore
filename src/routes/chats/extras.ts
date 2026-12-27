@@ -182,6 +182,7 @@ export function extrasRoutes(opts: HandlerOpts, prefix = "/api",) {
           return await writeChatLocation(database, {
             chatId: (ctx.params as { id: string }).id,
             userId,
+// hint: Logic changed on both sides. Requires understanding intent of each change.
             userRole: (requestAuth(ctx,).userRole) ?? null,
             locationId: (ctx.body as typeof ChatLocationUpdateBody.static).locationId,
           },);

@@ -37,6 +37,7 @@ import { forbidden, } from "../../validation/middleware";
 import { ErrorResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
 import { log, } from "./log";
+import { requestAuth, } from "../http-utils/handler-context";
 
 /**
  * Read the app-level auth derive's role.
@@ -48,7 +49,7 @@ import { log, } from "./log";
  * @returns The resolved role, or null when absent/not a string.
  */
 function roleOf(ctx: unknown,): string | null {
-  const role = (ctx as { userRole?: unknown }).userRole;
+  const role = requestAuth(ctx,).userRole;
   return typeof role === "string" ? role : null;
 }
 

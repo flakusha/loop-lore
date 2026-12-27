@@ -135,6 +135,7 @@ export function annotationRoutes(opts: HandlerOpts, prefix = "/api",) {
           database,
           chatId,
           userId,
+// hint: Logic changed on both sides. Requires understanding intent of each change.
           requestAuth(ctx,).userRole,
         );
 

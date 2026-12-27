@@ -46,6 +46,7 @@ export function autoTranslateRoutes(opts: HandlerOpts, prefix = "/api",) {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
+// hint: Logic changed on both sides. Requires understanding intent of each change.
           const userRole = requestAuth(ctx,).userRole;
           const id = (ctx.params as { id: string }).id;
           const body = ctx.body as typeof ChatAutoTranslateBody.static;

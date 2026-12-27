@@ -19,6 +19,7 @@ import { ErrorResponse, } from "../validation/schemas";
 import { checkChatMembership, } from "./chat-membership-guard";
 import { HttpStatus, jsonError, requireUserId, } from "./http-utils";
 import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
+import { requestAuth, } from "./http-utils/handler-context";
 
 /** MediaRecorder outputs (ogg/webm/mp4) plus common interchange mimes. */
 const VOICE_MIME_ALLOWLIST = new Set([
@@ -51,7 +52,7 @@ export function voiceNoteRoutes(opts: ConfigHandlerOpts, prefix = "/api",) {
       if (typeof userId !== "string") { return userId; }
       const chatId = ctx.params.id;
 
-      const userRole = (ctx as { userRole?: string | null }).userRole ?? null;
+      const userRole = requestAuth(ctx,).userRole ?? null;
       const access = await checkChatAccess(database, chatId, userId, userRole,);
 
       if (!access.ok) { return jsonError({ message: "Chat not found", status: HttpStatus.NotFound, },); }

@@ -37,6 +37,7 @@ import {
   TemplateSummaryResponse,
 } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, withUserAuth, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 
 /** Scene tags accepted per audio apply — matches the ambient route cap. */
 const MAX_AUDIO_TAGS = 8;
@@ -223,7 +224,7 @@ export function modalityTemplateRoutes(
 
           // Auth, IDOR scoping, generation and asset persistence live in the
           // ambient route handler; this seam only renders + routes.
-          const userRole = (ctx as { userRole?: string | null }).userRole ?? undefined;
+          const userRole = requestAuth(ctx,).userRole ?? undefined;
           return handleAmbientGeneration({ tags, chatId: body.chatId, }, database, userId, userRole,);
         }
 
@@ -236,7 +237,7 @@ export function modalityTemplateRoutes(
           .replace(/\{\{(\w+)\}\}/g, (_match, name: string,) => body.context?.[name] ?? "",)
           .trim();
 
-        const userRole = (ctx as { userRole?: string | null }).userRole ?? undefined;
+        const userRole = requestAuth(ctx,).userRole ?? undefined;
         return handleVideoGeneration({ prompt, chatId: body.chatId, }, database, userId, userRole,);
       },), {
       params: IdParams,
