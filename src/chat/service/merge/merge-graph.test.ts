@@ -181,5 +181,46 @@ describe("merge-graph", () => {
         expect(result.message,).toContain("ceiling",);
       }
     });
+
+    test("reports the first failing tip in order (ceiling before a later missing tip)", async () => {
+      const { db, } = tdb;
+      const chainChatId = randomUUID();
+      await insertChats(db, "Order Chain", actorId, { id: chainChatId, type: "direct", mode: "direct", } as never,);
+
+      let parentId: string | null = null;
+      for (let i = 0; i < MAX_MERGE_NODES + 5; i++) {
+        parentId = await insertMessages(
+          db,
+          chainChatId,
+          actorId,
+          MessageRole.User,
+          `order${i}`,
+          { parent_id: parentId, } as never,
+        );
+      }
+
+      // Tip 1 breaches the ceiling first; the later missing tip must never win.
+      const result = await resolveMergeGraph(db, {
+        chatId: chainChatId,
+        tips: [{ tipMessageId: parentId!, }, { tipMessageId: "order-nonexistent", },],
+      },);
+
+      expect("ok" in result,).toBe(false,);
+      if (!("ok" in result)) {
+        expect(result.code,).toBe("bad_request",);
+        expect(result.message,).toContain("ceiling",);
+      }
+
+      // Swapped order: the missing tip is first, so not_found wins.
+      const swapped = await resolveMergeGraph(db, {
+        chatId: chainChatId,
+        tips: [{ tipMessageId: "order-nonexistent", }, { tipMessageId: parentId!, },],
+      },);
+
+      expect("ok" in swapped,).toBe(false,);
+      if (!("ok" in swapped)) {
+        expect(swapped.code,).toBe("not_found",);
+      }
+    });
   });
 });

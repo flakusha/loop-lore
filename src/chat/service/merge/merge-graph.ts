@@ -108,16 +108,23 @@ export async function resolveMergeGraph(
 ): Promise<ResolveMergeGraphResult> {
   const { chatId, tips, } = params;
 
+  // One batched existence read for all tips; the per-tip checks below keep
+  // the original loop's first-failing-tip short-circuit order.
+  const tipRows = tips.length === 0
+    ? []
+    : await database
+      .selectFrom("messages",)
+      .select(["id", "chat_id",],)
+      .where("id", "in", tips.map((t,) => t.tipMessageId),)
+      .execute();
+
+  const chatIdByTip = new Map(tipRows.map((row,) => [row.id, row.chat_id,]),);
+
   const paths: string[][] = [];
   let nodeCount = 0;
   for (const tip of tips) {
-    const exists = await database
-      .selectFrom("messages",)
-      .select(["id", "chat_id",],)
-      .where("id", "=", tip.tipMessageId,)
-      .executeTakeFirst();
-
-    if (!exists || exists.chat_id !== chatId) {
+    const tipChatId = chatIdByTip.get(tip.tipMessageId,);
+    if (tipChatId === undefined || tipChatId !== chatId) {
       return { code: "not_found", message: "Source tip not found in chat", };
     }
 
