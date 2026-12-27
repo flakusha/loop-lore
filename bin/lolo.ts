@@ -8,6 +8,7 @@ import { randomUUID, } from "node:crypto";
 import { readFileSync, } from "node:fs";
 import { readSessionToken, } from "../src/auth/session-token";
 import { addByokKey, deleteByokKey, listByokKeys, } from "../src/cli/byok";
+import { formatHarnessHuman, type HarnessHumanKind, } from "../src/cli/harness-format";
 import {
   headlessAssetLink,
   headlessAssetUpload,
@@ -29,6 +30,7 @@ import { setEffectiveServerBind, } from "../src/config/state-dir";
 import { createLogger, setGlobalLogger, } from "../src/logger";
 import { createTUIApp, } from "../src/tui/app";
 import { jsonStringifyOr, safeJsonParse, } from "../src/utils";
+import { configureSymbols, } from "../src/utils/symbols";
 
 import "../src/config/feature-flag";
 
@@ -712,7 +714,11 @@ function providerHint(error: string,): string {
     : error;
 }
 
-function emit(json: boolean, result: HeadlessResult<unknown>,): void {
+function emit(
+  json: boolean,
+  result: HeadlessResult<unknown>,
+  harnessKind?: HarnessHumanKind,
+): void {
   const code = result.ok ? 0 : 1;
   if (json) {
     process.stdout.write(
@@ -729,7 +735,8 @@ function emit(json: boolean, result: HeadlessResult<unknown>,): void {
     return;
   }
 
-  process.stdout.write(`${formatHuman(result.data,)}\n`,);
+  const harness = harnessKind === undefined ? undefined : formatHarnessHuman(harnessKind, result.data,);
+  process.stdout.write(`${harness ?? formatHuman(result.data,)}\n`,);
   process.exitCode = 0;
 }
 
@@ -1120,9 +1127,10 @@ async function runHarness(
           result: sub.result,
           turnId: sub.turnId,
         },),
+        "runs",
       );
     case "run":
-      return emit(json, await harnessRun({ token, runId: sub.runId, },),);
+      return emit(json, await harnessRun({ token, runId: sub.runId, },), "run",);
     case "stats":
       return emit(json, await harnessStats({ token, },),);
     case "usage":
@@ -1133,7 +1141,11 @@ async function runHarness(
       return emit(json, await harnessModels({ token, },),);
     case "queue": {
       if (sub.sub === undefined) {
-        return emit(json, await harnessQueue({ token, batchId: sub.batchId, limit: sub.limit, },),);
+        return emit(
+          json,
+          await harnessQueue({ token, batchId: sub.batchId, limit: sub.limit, },),
+          "queue",
+        );
       }
 
       if (!sub.sub.yes) {
@@ -1247,6 +1259,7 @@ async function runHarness(
             tool: sub.sub.tool,
             dedupeKey: sub.sub.dedupeKey,
           },),
+          "reports",
         );
       }
 
@@ -1262,7 +1275,9 @@ async function runHarness(
     }
 
     case "escalations": {
-      if (sub.sub === undefined) { return emit(json, await harnessEscalations({ token, },),); }
+      if (sub.sub === undefined) {
+        return emit(json, await harnessEscalations({ token, },), "escalations",);
+      }
 
       if (!sub.sub.yes) {
         process.stderr.write(`error: harness escalations ${sub.sub.action} needs --yes to confirm\n`,);
@@ -1370,11 +1385,14 @@ export async function main(argv: string[] = process.argv.slice(2,),): Promise<vo
 
   // Pin the effective bind before any token or instance-dir resolution.
   setGlobalLogger(createLogger({ level: "error", },),);
+  configureSymbols("auto",);
   try {
     // `state` is local: never let first-boot promotion or slug-change backups
     // write into the target instance dir before restore/backup dispatch.
     const readOnly = commandWords(filtered,)[0] === "state";
-    setEffectiveServerBind(loadConfig(undefined, readOnly ? { skipFirstBootPromotion: true, } : {},).server,);
+    const config = loadConfig(undefined, readOnly ? { skipFirstBootPromotion: true, } : {},);
+    setEffectiveServerBind(config.server,);
+    configureSymbols(config.tui.symbols,);
   } catch {
     // A broken config must not kill headless dispatch: path resolvers fall
     // back to env/PORT-derived instance dirs.
