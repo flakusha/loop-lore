@@ -915,4 +915,25 @@ describe("chatSendMethods.sendMessage — composer drafts", () => {
     expect(ctx.clearedDrafts,).toBe(0,);
     expect(ctx.flushedDrafts,).toBe(1,);
   });
+
+  test("a 2xx with a malformed body keeps the queued attachments and the draft", async () => {
+    const ctx = buildCtx({ pendingAssets: [{ assetId: "a1", filename: "pic.png", },], },);
+    ctx.$refs.messageInput.value = "hello";
+    handler = async () => new Response("not-json{{", { status: 200, },);
+    await chatSendMethods.sendMessage!.call(ctx as never,);
+    expect(ctx.pendingAssets,).toEqual([{ assetId: "a1", filename: "pic.png", },],);
+    // A status-less error reads as offline-class, so the send is queued for
+    // replay rather than flushed-rolled-back — nothing is destroyed either way.
+    expect(ctx.clearedDrafts,).toBe(0,);
+    expect(ctx.flushedDrafts,).toBe(0,);
+  });
+
+  test("a 2xx with a valid body still clears the queued attachments", async () => {
+    const ctx = buildCtx({ pendingAssets: [{ assetId: "a1", filename: "pic.png", },], },);
+    ctx.$refs.messageInput.value = "hello";
+    handler = async () => Response.json({ id: "m1", },);
+    await chatSendMethods.sendMessage!.call(ctx as never,);
+    expect(ctx.pendingAssets,).toEqual([],);
+    expect(ctx.clearedDrafts,).toBe(1,);
+  });
 });

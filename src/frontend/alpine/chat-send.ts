@@ -265,10 +265,10 @@ export const chatSendMethods: Partial<ChatState> & ThisType<ChatState> = {
       }
 
       if (res.ok) {
+        const data = await safeResponseJson(res,) as any; // parsed first: malformed 2xx keeps assets
+        if (data === null) { throw new Error("Malformed JSON response",); }
         this.pendingAssets = [];
         this.clearComposerDraft();
-        const data = await safeResponseJson(res,) as any;
-        if (data === null) { throw new Error("Malformed JSON response",); }
         // A command response (`command` present) never starts a generation:
         // the server answers with the command's system message and, when the
         // command has one, an action — and creates no generation buffer for
