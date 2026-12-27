@@ -18,6 +18,7 @@
  * snapshot changes nothing.
  */
 import type { Config, } from "../../config/schema";
+import { getChildLogger, } from "../../logger";
 import { fetchProviderUsage, } from "./usage-fetchers";
 import { asNum, headerGet, type HeaderSource, parseResetAt, } from "./usage-parsers";
 
@@ -206,7 +207,12 @@ export class UsageDiscoveryCache {
     opts: { cfg?: Config; deps?: UsageDiscoveryDeps } = {},
   ): void {
     if (this.peekFresh(provider,) !== null) { return; }
-    void this.refresh(provider, opts,).catch(() => null);
+    void this.refresh(provider, opts,).catch((error: unknown,) => {
+      getChildLogger("usage-discovery",)?.debug("Background usage refresh failed", {
+        provider,
+        error: String(error,),
+      },);
+    },);
   }
 
   private async fetchAndCache(
