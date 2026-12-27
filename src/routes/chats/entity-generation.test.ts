@@ -32,7 +32,7 @@ const OUTSIDER_ID = randomUUID();
 const CHAT_ID = randomUUID();
 
 /** Build chatsRoutes with an entity-character workflow template injected. */
-function makeApp(db: Kysely<DB>, userId: string | undefined,) {
+function makeApp(db: Kysely<DB>, userId: string | undefined, userRole = "member",) {
   const config = createConfigSchema().defaults as Config;
   const templates = config.templates as unknown as {
     workflows?: { workflows?: Record<string, unknown> };
@@ -42,7 +42,7 @@ function makeApp(db: Kysely<DB>, userId: string | undefined,) {
   templates.workflows.workflows ??= {};
   templates.workflows.workflows["entity-character"] = { id: "entity-character", steps: [], };
   return new Elysia()
-    .derive(() => ({ userId, userRole: "member", }))
+    .derive(() => ({ userId, userRole, }))
     .use(chatsRoutes({ database: db, config, }, "/api/v1",),);
 }
 
@@ -201,6 +201,24 @@ describe("generate-entity route", () => {
     );
 
     expect(res.status,).toBe(404,);
+
+    await db.destroy();
+  });
+
+  test("outsider with admin.chat role is allowed (role read via requestAuth)", async () => {
+    const { db, } = await createTestDb();
+    await seed(db,);
+
+    const app = makeApp(db, OUTSIDER_ID, "admin",);
+    const res = await app.handle(
+      new Request(`http://localhost/api/v1/chats/${CHAT_ID}/generate-entity`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ kind: "character", seed: "Mira, a weathered scout.", },),
+      },),
+    );
+
+    expect(res.status,).toBe(201,);
 
     await db.destroy();
   });

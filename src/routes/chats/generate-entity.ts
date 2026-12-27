@@ -17,6 +17,7 @@ import { checkChatAccess, } from "../../chat/service";
 import { ErrorResponse, } from "../../validation/schemas";
 import { jsonCreated, jsonResponse, requireUserId, } from "../http-utils";
 import { serviceErrorToResponse, } from "../messages/helpers";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
 
 /**
@@ -34,7 +35,8 @@ export function generateEntityRoutes(opts: HandlerOpts, prefix = "/api",) {
       if (typeof userId !== "string") { return userId; }
       const { id: sourceChatId, } = ctx.params;
 
-      const access = await checkChatAccess(database, sourceChatId, userId, null,);
+      const { userRole, } = requestAuth(ctx,);
+      const access = await checkChatAccess(database, sourceChatId, userId, userRole,);
       if (!access.ok) { return serviceErrorToResponse(access.error,); }
 
       const body = ctx.body as {
