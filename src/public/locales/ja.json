@@ -1099,11 +1099,11 @@
     "sourceUpdateFailed": "ソースの更新に失敗しました",
     "systemsPastePlaceholder": "Paste exported systems JSON",
     "gallery": {
-      "noLinkedAssets": "No linked assets.",
-      "failedLoadGallery": "Failed to load gallery.",
-      "avatar": "avatar",
-      "unlinkFromCharacter": "Unlink from character",
-      "unlink": "Unlink"
+      "noLinkedAssets": "リンクされたアセットはありません。",
+      "failedLoadGallery": "ギャラリーの読み込みに失敗しました。",
+      "avatar": "アバター",
+      "unlinkFromCharacter": "キャラクターからリンク解除",
+      "unlink": "リンク解除"
     }
   },
   "characterSources": {
@@ -3791,16 +3791,16 @@
 
   "effects": {
     "conditions": {
-      "combat": "Combat",
-      "danger": "Danger",
-      "magic": "Magic",
-      "night": "Night",
-      "fire": "Fire",
-      "romance": "Romance",
-      "warning": "Warning",
-      "music": "Music"
+      "combat": "戦闘",
+      "danger": "危険",
+      "magic": "魔法",
+      "night": "夜",
+      "fire": "火",
+      "romance": "ロマンス",
+      "warning": "警告",
+      "music": "音楽"
     },
-    "location": "Location: {{location}}"
+    "location": "場所: {{location}}"
   },
-  "galleryBulkTagAdd": "Add tag…"
+  "galleryBulkTagAdd": "タグを追加…"
 }

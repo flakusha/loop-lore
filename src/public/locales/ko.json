@@ -1099,11 +1099,11 @@
     "sourceUpdateFailed": "소스 업데이트에 실패했습니다",
     "systemsPastePlaceholder": "Paste exported systems JSON",
     "gallery": {
-      "noLinkedAssets": "No linked assets.",
-      "failedLoadGallery": "Failed to load gallery.",
-      "avatar": "avatar",
-      "unlinkFromCharacter": "Unlink from character",
-      "unlink": "Unlink"
+      "noLinkedAssets": "연결된 자산이 없습니다.",
+      "failedLoadGallery": "갤러리를 불러오지 못했습니다.",
+      "avatar": "아바타",
+      "unlinkFromCharacter": "캐릭터 연결 해제",
+      "unlink": "연결 해제"
     }
   },
   "characterSources": {
@@ -3791,16 +3791,16 @@
 
   "effects": {
     "conditions": {
-      "combat": "Combat",
-      "danger": "Danger",
-      "magic": "Magic",
-      "night": "Night",
-      "fire": "Fire",
-      "romance": "Romance",
-      "warning": "Warning",
-      "music": "Music"
+      "combat": "전투",
+      "danger": "위험",
+      "magic": "마법",
+      "night": "밤",
+      "fire": "불",
+      "romance": "로맨스",
+      "warning": "경고",
+      "music": "음악"
     },
-    "location": "Location: {{location}}"
+    "location": "위치: {{location}}"
   },
-  "galleryBulkTagAdd": "Add tag…"
+  "galleryBulkTagAdd": "태그 추가…"
 }

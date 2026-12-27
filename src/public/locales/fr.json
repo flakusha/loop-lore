@@ -1099,11 +1099,11 @@
     "sourceUpdateFailed": "Échec de la mise à jour source",
     "systemsPastePlaceholder": "Paste exported systems JSON",
     "gallery": {
-      "noLinkedAssets": "No linked assets.",
-      "failedLoadGallery": "Failed to load gallery.",
-      "avatar": "avatar",
-      "unlinkFromCharacter": "Unlink from character",
-      "unlink": "Unlink"
+      "noLinkedAssets": "Aucun actif lié.",
+      "failedLoadGallery": "Échec du chargement de la galerie.",
+      "avatar": "Avatar",
+      "unlinkFromCharacter": "Dissocier du personnage",
+      "unlink": "Dissocier"
     }
   },
   "characterSources": {
@@ -3793,14 +3793,14 @@
     "conditions": {
       "combat": "Combat",
       "danger": "Danger",
-      "magic": "Magic",
-      "night": "Night",
-      "fire": "Fire",
+      "magic": "Magie",
+      "night": "Nuit",
+      "fire": "Feu",
       "romance": "Romance",
-      "warning": "Warning",
-      "music": "Music"
+      "warning": "Avertissement",
+      "music": "Musique"
     },
-    "location": "Location: {{location}}"
+    "location": "Lieu : {{location}}"
   },
-  "galleryBulkTagAdd": "Add tag…"
+  "galleryBulkTagAdd": "Ajouter un tag…"
 }
