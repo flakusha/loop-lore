@@ -3,6 +3,7 @@
 
 import { safeResponseJson, } from "../../utils";
 import { filterActorsByKind, } from "../actor-kind";
+import { memoFor, } from "./chat-participants-memo";
 import type {
   AvailableActor,
   ChatParticipant,
@@ -13,43 +14,6 @@ import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import type { ChatState, } from "./types";
-
-/** Memo entry for the participants-panel filtered getters, keyed on state identity. */
-interface FilteredMemo {
-  participants: ChatParticipant[];
-  availableActors: AvailableActor[];
-  query: string;
-  kind: string;
-  memberKind: string;
-  availableRows: AvailableActor[] | null;
-  participantRows: ChatParticipant[] | null;
-}
-const filteredMemo = new WeakMap<object, FilteredMemo>();
-
-/**
- * Read or create this state object's memo entry.
- *
- * @param state Chat state owning the filtered getters.
- * @returns The entry for `state`.
- */
-function memoFor(state: object,): FilteredMemo {
-  let memo = filteredMemo.get(state,);
-  if (!memo) {
-    memo = {
-      participants: [],
-      availableActors: [],
-      query: "",
-      kind: "",
-      memberKind: "",
-      availableRows: null,
-      participantRows: null,
-    };
-
-    filteredMemo.set(state, memo,);
-  }
-
-  return memo;
-}
 
 /**
  * Group-Chat Participant Panel (C1 — chat-type matrix UI remainder).
