@@ -4,6 +4,7 @@
 import "../i18n.test-helper";
 import { afterEach, beforeEach, expect, mock, test as bunTest, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../../test-utils/isolate-only";
+import { __resetChatCapabilitiesForTests, } from "../chat-capabilities";
 import { gifPicker, type GifResult, } from "./gif-picker";
 
 import type { ApiFetchMock, Toast, } from "../../tests/test-types";
@@ -97,6 +98,7 @@ let fetchHandler: (url: string, init?: RequestInit,) => Promise<Response> = asyn
 let lastFetchInit: RequestInit | undefined;
 
 beforeEach(() => {
+  __resetChatCapabilitiesForTests();
   lastFetchInit = undefined;
   globalThis.fetch = ((url: unknown, init?: RequestInit,) => {
     lastFetchInit = init;
@@ -204,7 +206,8 @@ describeOrSkip("gifPicker.insertGif", () => {
     fetchHandler = async () => new Response("", { status: 404, },);
     await gifPicker.insertGif!.call(ctx as never, gif("a",),);
     expect(ctx.toasts,).toEqual([{ type: "error", message: "Could not download that GIF.", },],);
-    expect(calls,).toEqual([],);
+    // Only the capabilities lookup ran; the attach upload never fired.
+    expect(calls.map((c,) => c.url),).toEqual(["/api/v1/capabilities",],);
     expect(ctx._gifOpen,).toBe(true,);
   });
 
@@ -226,6 +229,41 @@ describeOrSkip("gifPicker.insertGif", () => {
 
     await gifPicker.insertGif!.call(ctx as never, gif("a",),);
     expect(ctx.toasts,).toEqual([{ type: "error", message: "Could not attach a.gif.", },],);
+  });
+
+  test("a GIF over the served upload cap is rejected with the file-too-large toast", async () => {
+    const ctx = buildCtx({ _gifOpen: true, },);
+    handler = async (url: string,) => {
+      if (url === "/api/v1/capabilities") {
+        return Response.json({ maxUploadBytes: 1024 * 1024, maxAttachmentsPerMessage: 100, },);
+      }
+
+      return Response.json({},);
+    };
+
+    // 2 MB body — over the served 1 MB cap, under the old hardcoded 8 MB one.
+    fetchHandler = async () => new Response(new Uint8Array(2 * 1024 * 1024,),);
+
+    await gifPicker.insertGif!.call(ctx as never, gif("a",),);
+    expect(ctx.toasts,).toEqual([{ type: "error", message: "File too large (max 1)", },],);
+    expect(ctx.pendingAssets,).toEqual([],);
+  });
+
+  test("a GIF between the old 8 MB constant and the served cap attaches", async () => {
+    const ctx = buildCtx({ _gifOpen: true, },);
+    handler = async (url: string,) => {
+      if (url === "/api/v1/capabilities") {
+        return Response.json({ maxUploadBytes: 16 * 1024 * 1024, maxAttachmentsPerMessage: 100, },);
+      }
+
+      return Response.json({ id: "asset-gif", },);
+    };
+
+    // 9 MB body — the old MAX_GIF_BYTES cap would have rejected it.
+    fetchHandler = async () => new Response(new Uint8Array(9 * 1024 * 1024,),);
+
+    await gifPicker.insertGif!.call(ctx as never, gif("a",),);
+    expect(ctx.pendingAssets,).toEqual([{ assetId: "asset-gif", filename: "a.gif", },],);
   });
 },);
 

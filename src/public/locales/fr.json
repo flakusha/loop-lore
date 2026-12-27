@@ -2511,6 +2511,8 @@
     "galleryBatchNetworkError": "Erreur réseau pendant l'opération groupée",
     "readyToAttach": "Prêt à joindre : {filename}",
     "failedUpload": "Échec du téléversement de {filename}",
+    "fileTooLarge": "Fichier trop volumineux (max {max})",
+    "attachmentLimitReached": "Limite de pièces jointes atteinte ({limit})",
     "networkErrorUploading": "Erreur réseau lors du téléversement de {filename}",
     "aiPaused": "Génération IA en pause",
     "aiResumed": "Génération IA reprise",

@@ -15,6 +15,7 @@
  * composer button + `gifPicker.*` locale keys (see ticket).
  */
 import { safeResponseJson, } from "../../../utils";
+import { formatMaxUploadMb, getChatCapabilities, } from "../chat-capabilities";
 import type { GifPickerState, GifResult, } from "../chat-types/gif-picker-state";
 import type { ScheduledState, } from "../chat-types/scheduled-state";
 import { apiFetch, } from "../htmx";
@@ -28,8 +29,6 @@ const log = rootLog.child({ module: "gif-picker", },);
 
 /** Results requested per search — bounds provider quota and the DOM list. */
 const GIF_SEARCH_LIMIT = 12;
-/** Hard cap on downloaded GIF bytes before re-upload. */
-const MAX_GIF_BYTES = 8 * 1024 * 1024;
 
 type GifCtx = ChatState & GifPickerState & ScheduledState;
 
@@ -167,6 +166,11 @@ export const gifPicker: Partial<GifPickerState> & ThisType<GifCtx> = {
       return;
     }
 
+    // Same served limit the composer pre-checks against; when capabilities
+    // are unavailable the size pre-check is skipped (server 413 backstop).
+    const caps = await getChatCapabilities();
+    const maxBytes = caps?.maxUploadBytes;
+
     try {
       // safeFetch is text/JSON-only; the GIF binary re-upload needs Response.blob().
       // eslint-disable-next-line no-restricted-syntax
@@ -178,14 +182,22 @@ export const gifPicker: Partial<GifPickerState> & ThisType<GifCtx> = {
 
       const contentLength = downloaded.headers.get("content-length",);
       const bytes = contentLength === null ? NaN : Number(contentLength,);
-      if (Number.isFinite(bytes,) && bytes > MAX_GIF_BYTES) {
-        this.$dispatch?.("show-toast", { type: "error", message: t("gifPicker.downloadFailed",), },);
+      if (maxBytes !== undefined && Number.isFinite(bytes,) && bytes > maxBytes) {
+        this.$dispatch?.("show-toast", {
+          type: "error",
+          message: t("toasts.fileTooLarge", { max: formatMaxUploadMb(maxBytes,), },),
+        },);
+
         return;
       }
 
       const blob = await downloaded.blob();
-      if (blob.size > MAX_GIF_BYTES) {
-        this.$dispatch?.("show-toast", { type: "error", message: t("gifPicker.downloadFailed",), },);
+      if (maxBytes !== undefined && blob.size > maxBytes) {
+        this.$dispatch?.("show-toast", {
+          type: "error",
+          message: t("toasts.fileTooLarge", { max: formatMaxUploadMb(maxBytes,), },),
+        },);
+
         return;
       }
 

@@ -6,7 +6,8 @@
  *
  * POST /api/v1/chats/:id/voice-notes — multipart audio-only upload for chat
  * voice notes. Delegates storage to the asset pipeline (`handleUpload`),
- * gated to an audio-mime allowlist and a 5MB cap (422 on violation). The
+ * gated to an audio-mime allowlist and the shared upload cap (422 on
+ * violation). The
  * returned asset id is attached client-side via the message create/attach
  * flow with `label: "voice-note"`; inline `<audio>` playback already exists
  * in the message bubble (`media-voice`).
@@ -34,8 +35,6 @@ const VOICE_MIME_ALLOWLIST = new Set([
   "audio/x-wav",
 ],);
 
-const MAX_VOICE_NOTE_BYTES = 5 * 1024 * 1024;
-
 const tChatIdParams = t.Object({ id: t.String(), },);
 
 /**
@@ -44,6 +43,10 @@ const tChatIdParams = t.Object({ id: t.String(), },);
  */
 export function voiceNoteRoutes(opts: ConfigHandlerOpts, prefix = "/api",) {
   const { database, config, } = opts;
+
+  // Shared upload cap: the same effective value the composer pre-checks
+  // against (GET /api/v1/capabilities) and handleUpload enforces.
+  const maxVoiceNoteBytes = config.assets.maxFileSize;
 
   return new Elysia({ name: "voice-notes", },).post(
     `${prefix}/chats/:id/voice-notes`,
@@ -96,9 +99,9 @@ export function voiceNoteRoutes(opts: ConfigHandlerOpts, prefix = "/api",) {
         },);
       }
 
-      if (file.size > MAX_VOICE_NOTE_BYTES) {
+      if (file.size > maxVoiceNoteBytes) {
         return jsonError({
-          message: `Voice note too large (max ${MAX_VOICE_NOTE_BYTES} bytes)`,
+          message: `Voice note too large (max ${maxVoiceNoteBytes} bytes)`,
           status: HttpStatus.UnprocessableEntity,
         },);
       }
@@ -118,7 +121,7 @@ export function voiceNoteRoutes(opts: ConfigHandlerOpts, prefix = "/api",) {
         userId,
         database,
         uploadDir: config.assets.uploadDir,
-        maxFileSize: MAX_VOICE_NOTE_BYTES,
+        maxFileSize: maxVoiceNoteBytes,
         chatId,
         config,
       },);
@@ -138,7 +141,7 @@ export function voiceNoteRoutes(opts: ConfigHandlerOpts, prefix = "/api",) {
       detail: {
         summary: "Upload a chat voice note",
         description:
-          "Audio-only multipart upload (allowlisted audio mimes, 5MB cap; violations → 422). Returns the stored asset id for the message attach flow.",
+          "Audio-only multipart upload (allowlisted audio mimes, shared upload cap; violations → 422). Returns the stored asset id for the message attach flow.",
         tags: ["Chats", "Voice notes",],
       },
     },

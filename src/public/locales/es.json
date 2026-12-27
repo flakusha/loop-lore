@@ -2511,6 +2511,8 @@
     "galleryBatchNetworkError": "Error de red durante la operación por lotes",
     "readyToAttach": "Listo para adjuntar: {filename}",
     "failedUpload": "No se pudo subir {filename}",
+    "fileTooLarge": "Archivo demasiado grande (máx. {max})",
+    "attachmentLimitReached": "Límite de adjuntos alcanzado ({limit})",
     "networkErrorUploading": "Error de red al subir {filename}",
     "aiPaused": "Generación de IA pausada",
     "aiResumed": "Generación de IA reanudada",

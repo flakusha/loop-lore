@@ -60,7 +60,7 @@ export function chatsSurface(opts: RegisterPluginsOpts,) {
       .use(worldInvitesRoutes(handleOpts, prefix,),)
       .use(vnGenerateRoutes({ database, config, }, prefix,),)
       .use(voiceNoteRoutes(handleOpts, prefix,),)
-      .use(voiceTranscribeRoutes(handleOpts, prefix,),),
+      .use(voiceTranscribeRoutes({ opts: handleOpts, prefix, },),),
   );
 
   return app;

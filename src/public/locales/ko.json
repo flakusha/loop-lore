@@ -2511,6 +2511,8 @@
     "galleryBatchNetworkError": "일괄 작업 중 네트워크 오류가 발생했습니다",
     "readyToAttach": "첨부 준비 완료: {filename}",
     "failedUpload": "{filename} 업로드에 실패했습니다",
+    "fileTooLarge": "파일이 너무 큽니다 (최대 {max})",
+    "attachmentLimitReached": "첨부 한도에 도달했습니다 ({limit})",
     "networkErrorUploading": "{filename} 업로드 중 네트워크 오류",
     "aiPaused": "AI 생성이 일시중지되었습니다",
     "aiResumed": "AI 생성이 재개되었습니다",

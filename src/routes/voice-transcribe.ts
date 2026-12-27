@@ -32,7 +32,8 @@ import { type ConfigHandlerOpts, requestAuth, } from "./http-utils/handler-conte
 /** WAV mimes the honkbox STT provider accepts (it posts raw WAV bytes). */
 const TRANSCRIBE_MIME_ALLOWLIST = new Set(["audio/wav", "audio/x-wav",],);
 
-/** Mirrors the voice-note upload cap in `voice-notes.ts`. */
+// Own STT-provider byte guard, independent of the shared upload cap in
+// voice-notes.ts (a long voice note may now exceed this and still upload).
 const MAX_TRANSCRIBE_BYTES = 5 * 1024 * 1024;
 
 const tChatIdParams = t.Object({ id: t.String(), },);
@@ -71,14 +72,16 @@ function registryTranscribe(): VoiceTranscribeFn {
 }
 
 /**
- * @param opts
- * @param prefix
- * @param deps
+ * @param __namedParameters.opts
+ * @param __namedParameters.prefix
+ * @param __namedParameters.deps
  */
 export function voiceTranscribeRoutes(
-  opts: ConfigHandlerOpts,
-  prefix = "/api",
-  deps: VoiceTranscribeDeps = {},
+  { opts, prefix = "/api", deps = {}, }: {
+    opts: ConfigHandlerOpts;
+    prefix?: string;
+    deps?: VoiceTranscribeDeps;
+  },
 ) {
   const { database, } = opts;
   const transcribe = deps.transcribe ?? registryTranscribe();

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { __resetChatCapabilitiesForTests, } from "./chat-capabilities";
 import { chatEditing, } from "./chat-editing";
 // chat-editing.ts calls the global apiFetch, which htmx.ts installs on
 // globalThis at import time — import it so the real request chain runs.
@@ -417,6 +418,10 @@ describe("chatEditing API flows", () => {
   });
 
   describe("handleAttach", () => {
+    beforeEach(() => {
+      __resetChatCapabilitiesForTests();
+    },);
+
     test("uploads each file and appends to pendingAssets", async () => {
       fetchImpl = (url: string,) => {
         expect(url,).toBe("/api/v1/assets",);
@@ -444,7 +449,8 @@ describe("chatEditing API flows", () => {
         (globalThis as Record<string, unknown>).__localeStrings = realLocaleStrings;
       }
 
-      expect(fetchCalls.length,).toBe(2,);
+      expect(fetchCalls.length,).toBe(3,); // capabilities + 2 uploads
+      expect(fetchCalls[0]?.url,).toBe("/api/v1/capabilities",);
       expect(state.pendingAssets,).toEqual([
         { assetId: "asset-9", filename: "one.png", thumbUrl: "/api/v1/assets/asset-9/thumb", },
         { assetId: "asset-9", filename: "two.png", thumbUrl: "/api/v1/assets/asset-9/thumb", },
@@ -582,6 +588,7 @@ describe("initComposerUploads", () => {
     Promise.resolve(new Response("{}", { status: 200, },),);
 
   beforeEach(() => {
+    __resetChatCapabilitiesForTests();
     fetchCalls = [];
     fetchImpl = () => Promise.resolve(new Response("{}", { status: 200, },),);
     (globalThis as Record<string, unknown>).__localeStrings = {
@@ -647,9 +654,9 @@ describe("initComposerUploads", () => {
     await flushUploads();
 
     expect(drop.prevented,).toBe(true,);
-    expect(fetchCalls.length,).toBe(1,);
-    expect(fetchCalls[0]?.url,).toBe("/api/v1/assets",);
-    expect(fetchCalls[0]?.init?.method,).toBe("POST",);
+    expect(fetchCalls.length,).toBe(2,); // capabilities + upload
+    expect(fetchCalls[1]?.url,).toBe("/api/v1/assets",);
+    expect(fetchCalls[1]?.init?.method,).toBe("POST",);
     expect(state.pendingAssets,).toEqual([
       { assetId: "asset-drop", filename: "dropped.png", thumbUrl: "/api/v1/assets/asset-drop/thumb", },
     ],);
@@ -672,8 +679,8 @@ describe("initComposerUploads", () => {
     await flushUploads();
 
     expect(paste.prevented,).toBe(true,);
-    expect(fetchCalls.length,).toBe(1,);
-    expect(fetchCalls[0]?.url,).toBe("/api/v1/assets",);
+    expect(fetchCalls.length,).toBe(2,); // capabilities + upload
+    expect(fetchCalls[1]?.url,).toBe("/api/v1/assets",);
     expect(state.pendingAssets,).toEqual([
       { assetId: "asset-paste", filename: "pasted.png", thumbUrl: "/api/v1/assets/asset-paste/thumb", },
     ],);
@@ -745,5 +752,77 @@ describe("initComposerUploads", () => {
     await flushUploads();
 
     expect(state.pendingAssets,).toEqual([{ assetId: "asset-bin", filename: "note.txt", },],);
+  });
+
+  test("an oversized file is rejected before any upload when caps serve a smaller limit", async () => {
+    fetchImpl = (url: string,) => {
+      if (url === "/api/v1/capabilities") {
+        return Promise.resolve(
+          new Response(JSON.stringify({ maxUploadBytes: 1024, maxAttachmentsPerMessage: 100, },), { status: 200, },),
+        );
+      }
+
+      return Promise.resolve(new Response(JSON.stringify({ id: "asset-x", },), { status: 200, },),);
+    };
+
+    const el = makeComposerEl();
+    const toasts: { type: string; message: string }[] = [];
+    const state = makeUploadState();
+    state.$dispatch = (_name: string, detail: { type: string; message: string },) => {
+      toasts.push(detail,);
+    };
+
+    (globalThis as Record<string, unknown>).__localeStrings = {
+      toasts: { fileTooLarge: "File too large (max {max})", },
+    };
+
+    chatEditing.initComposerUploads!.call(state, el,);
+    el.listeners.get("drop",)!(dragEvent(["Files",], [new File([new Uint8Array(2048,),], "big.png",),],),);
+    await flushUploads();
+
+    const uploads = fetchCalls.filter((c,) => c.url === "/api/v1/assets");
+    expect(uploads.length,).toBe(0,);
+    expect(state.pendingAssets.length,).toBe(0,);
+    expect(toasts,).toEqual([{ type: "error", message: "File too large (max 0)", },],);
+  });
+
+  test("the attachment past the served per-message limit is refused without an upload", async () => {
+    fetchImpl = (url: string,) => {
+      if (url === "/api/v1/capabilities") {
+        return Promise.resolve(
+          new Response(JSON.stringify({ maxUploadBytes: 10_485_760, maxAttachmentsPerMessage: 2, },), {
+            status: 200,
+          },),
+        );
+      }
+
+      return Promise.resolve(new Response(JSON.stringify({ id: "asset-x", },), { status: 200, },),);
+    };
+
+    const el = makeComposerEl();
+    const toasts: { type: string; message: string }[] = [];
+    const state = makeUploadState({
+      pendingAssets: [
+        { assetId: "a-1", filename: "one.png", },
+        { assetId: "a-2", filename: "two.png", },
+      ],
+    },);
+
+    state.$dispatch = (_name: string, detail: { type: string; message: string },) => {
+      toasts.push(detail,);
+    };
+
+    (globalThis as Record<string, unknown>).__localeStrings = {
+      toasts: { attachmentLimitReached: "Attachment limit reached ({limit})", },
+    };
+
+    chatEditing.initComposerUploads!.call(state, el,);
+    el.listeners.get("drop",)!(dragEvent(["Files",], [new File(["a",], "third.png",),],),);
+    await flushUploads();
+
+    const uploads = fetchCalls.filter((c,) => c.url === "/api/v1/assets");
+    expect(uploads.length,).toBe(0,);
+    expect(state.pendingAssets.length,).toBe(2,);
+    expect(toasts,).toEqual([{ type: "error", message: "Attachment limit reached (2)", },],);
   });
 });

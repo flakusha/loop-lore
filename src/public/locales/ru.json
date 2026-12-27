@@ -2511,6 +2511,8 @@
     "galleryBatchNetworkError": "Сетевая ошибка при пакетной операции",
     "readyToAttach": "Готово к прикреплению: {filename}",
     "failedUpload": "Не удалось загрузить {filename}",
+    "fileTooLarge": "Файл слишком большой (макс. {max})",
+    "attachmentLimitReached": "Достигнут лимит вложений ({limit})",
     "networkErrorUploading": "Ошибка сети при загрузке {filename}",
     "aiPaused": "Генерация ИИ приостановлена",
     "aiResumed": "Генерация ИИ возобновлена",

@@ -4,6 +4,7 @@
 // size-allow: 300
 
 import { safeResponseJson, } from "../../utils";
+import { formatMaxUploadMb, getChatCapabilities, } from "./chat-capabilities";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
@@ -43,7 +44,32 @@ async function uploadComposerFiles(target: UploadComposerTarget, files: FileList
     return;
   }
 
-  for (const file of Array.from(files,)) {
+  const fileList = Array.from(files,);
+  if (fileList.length === 0) { return; }
+
+  // Prewarmed at chat init; a failed/malformed capabilities response leaves
+  // the checks below inert (server-side 413/422 stays the backstop).
+  const caps = await getChatCapabilities();
+
+  for (const file of fileList) {
+    if (caps && file.size > caps.maxUploadBytes) {
+      target.$dispatch?.("show-toast", {
+        type: "error",
+        message: t("toasts.fileTooLarge", { max: formatMaxUploadMb(caps.maxUploadBytes,), },),
+      },);
+
+      continue;
+    }
+
+    if (caps && target.pendingAssets.length >= caps.maxAttachmentsPerMessage) {
+      target.$dispatch?.("show-toast", {
+        type: "error",
+        message: t("toasts.attachmentLimitReached", { limit: caps.maxAttachmentsPerMessage, },),
+      },);
+
+      continue;
+    }
+
     const formData = new FormData();
     formData.append("file", file,);
     formData.append("alt_text", file.name,);

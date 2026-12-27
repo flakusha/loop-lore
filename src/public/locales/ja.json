@@ -2511,6 +2511,8 @@
     "galleryBatchNetworkError": "一括操作中にネットワークエラーが発生しました",
     "readyToAttach": "添付準備完了: {filename}",
     "failedUpload": "{filename} のアップロードに失敗しました",
+    "fileTooLarge": "ファイルが大きすぎます（最大 {max}）",
+    "attachmentLimitReached": "添付数の上限に達しました（{limit}）",
     "networkErrorUploading": "{filename} のアップロード中にネットワークエラーが発生しました",
     "aiPaused": "AI生成を一時停止しました",
     "aiResumed": "AI生成を再開しました",

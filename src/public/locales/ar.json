@@ -2511,6 +2511,8 @@
     "galleryBatchNetworkError": "خطأ في الشبكة أثناء العملية المجمّعة",
     "readyToAttach": "جاهز للإرفاق: {filename}",
     "failedUpload": "فشل رفع {filename}",
+    "fileTooLarge": "الملف كبير جدًا (الحد الأقصى {max})",
+    "attachmentLimitReached": "تم الوصول إلى حد المرفقات ({limit})",
     "networkErrorUploading": "خطأ في الشبكة أثناء رفع {filename}",
     "aiPaused": "تم إيقاف توليد الذكاء الاصطناعي مؤقتًا",
     "aiResumed": "تم استئناف توليد الذكاء الاصطناعي",

@@ -2511,6 +2511,8 @@
     "galleryBatchNetworkError": "批量操作时发生网络错误",
     "readyToAttach": "准备附加：{filename}",
     "failedUpload": "上传{filename}失败",
+    "fileTooLarge": "文件过大（最大 {max}）",
+    "attachmentLimitReached": "已达到附件数量上限（{limit}）",
     "networkErrorUploading": "上传{filename}时出现网络错误",
     "aiPaused": "AI生成已暂停",
     "aiResumed": "AI生成已恢复",

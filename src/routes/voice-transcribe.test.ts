@@ -36,8 +36,10 @@ function makeApp(
   return new Elysia({ name: "test-voice-transcribe", },)
     .derive(() => ({ userId, userRole: "user", }))
     .use(
-      voiceTranscribeRoutes({ database: db, config, }, "/api", {
-        transcribe: stub,
+      voiceTranscribeRoutes({
+        opts: { database: db, config, },
+        prefix: "/api",
+        deps: { transcribe: stub, },
       },),
     ) as unknown as Elysia;
 }
@@ -266,7 +268,7 @@ describe("voiceTranscribeRoutes", () => {
     const app = new Elysia({ name: "test-voice-transcribe-default", },).derive(() => ({
       userId: ownerId,
       userRole: "user",
-    })).use(voiceTranscribeRoutes({ database: db, config, }, "/api",),) as unknown as Elysia;
+    })).use(voiceTranscribeRoutes({ opts: { database: db, config, }, prefix: "/api", },),) as unknown as Elysia;
 
     const res = await app.handle(uploadRequest("chat-1", "audio/wav", 10,),);
     expect(res.status,).toBe(503,);

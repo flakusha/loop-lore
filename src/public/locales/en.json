@@ -2718,6 +2718,8 @@
     "galleryBulkTagTooMany": "Select at most {limit} assets for a bulk tag change",
     "readyToAttach": "Ready to attach: {filename}",
     "failedUpload": "Failed to upload {filename}",
+    "fileTooLarge": "File too large (max {max})",
+    "attachmentLimitReached": "Attachment limit reached ({limit})",
     "networkErrorUploading": "Network error uploading {filename}",
     "aiPaused": "AI generation paused",
     "aiResumed": "AI generation resumed",

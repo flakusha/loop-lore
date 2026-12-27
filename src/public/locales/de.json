@@ -2511,6 +2511,8 @@
     "galleryBatchNetworkError": "Netzwerkfehler bei der Stapelverarbeitung",
     "readyToAttach": "Bereit zum Anhängen: {filename}",
     "failedUpload": "Hochladen von {filename} fehlgeschlagen",
+    "fileTooLarge": "Datei zu groß (max. {max})",
+    "attachmentLimitReached": "Anhangslimit erreicht ({limit})",
     "networkErrorUploading": "Netzwerkfehler beim Hochladen von {filename}",
     "aiPaused": "KI-Generierung pausiert",
     "aiResumed": "KI-Generierung fortgesetzt",

@@ -140,10 +140,17 @@ describe("voiceNoteRoutes", () => {
     expect(res.status,).toBe(422,);
   });
 
-  test("rejects oversize audio with 422", async () => {
+  test("rejects oversize audio with 422 (shared upload cap, not a voice-note constant)", async () => {
     const app = makeApp(db, config, ownerId,);
-    const res = await app.handle(uploadRequest("chat-1", "audio/ogg", 5 * 1024 * 1024 + 1,),);
+    const res = await app.handle(uploadRequest("chat-1", "audio/ogg", config.assets.maxFileSize + 1,),);
     expect(res.status,).toBe(422,);
+  });
+
+  test("accepts audio between the old 5 MB voice-note cap and the shared cap", async () => {
+    const app = makeApp(db, config, ownerId,);
+    expect(config.assets.maxFileSize,).toBeGreaterThan(6 * 1024 * 1024,);
+    const res = await app.handle(uploadRequest("chat-1", "audio/ogg", 6 * 1024 * 1024,),);
+    expect(res.status,).toBe(201,);
   });
 
   test("accepts an audio/ogg upload and stores an asset", async () => {

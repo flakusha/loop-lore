@@ -5,6 +5,7 @@ import { safeResponseJson, } from "../../../utils";
 import { ChatListResponse, } from "../../../validation/schemas/responses";
 import { readLocal, } from "../../storage";
 import { destroyVnRenderer, } from "../../vn";
+import { getChatCapabilities, } from "../chat-capabilities";
 import { DEFAULT_QUICK_EMOJIS, } from "../chat-utils/emoji";
 import { isNsfwBlurPrefOn, } from "../chat-utils/nsfw-blur";
 import { destroyGameCanvasRoots, } from "../game-canvas";
@@ -138,6 +139,9 @@ export const chatLifecycle: Partial<ChatState> & ThisType<ChatState> = {
     this.loadWorldChannels().catch((e: Error,) => log.error("loadWorldChannels failed", e,));
     this.loadJoinableChats().catch((e: Error,) => log.error("loadJoinableChats failed", e,));
     this.loadUserInfo().catch((e: Error,) => log.error("loadUserInfo failed", e,));
+    // Prewarm the served attachment limits (composer/GIF-picker pre-checks);
+    // getChatCapabilities never rejects and falls back to null.
+    void getChatCapabilities();
   },
 
   /**
