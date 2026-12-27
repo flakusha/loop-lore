@@ -3,43 +3,49 @@
 <div x-show="activeTab === 'review'">
   <div style="padding: var(--space-6)">
     <div style="display: flex; gap: var(--space-3); margin-bottom: var(--space-4); flex-wrap: wrap; align-items: center">
-      <h3 style="font-size: 16px; font-weight: 600; margin-right: auto">Content Review</h3>
+      <h3 style="font-size: 16px; font-weight: 600; margin-right: auto">{{{t("admin.review.title")}}}</h3>
       <select
         class="form-input"
         style="font-size: 12px; max-width: 160px"
         x-model="reviewStatus"
         @change="loadReview()"
       >
-        <option value="pending">Pending</option>
-        <option value="under_review">Under review</option>
-        <option value="resolved">Resolved</option>
-        <option value="dismissed">Dismissed</option>
-        <option value="confirmed">Upheld</option>
+        <option value="pending">{{{t("admin.review.pending")}}}</option>
+        <option value="under_review">{{{t("admin.review.underReview")}}}</option>
+        <option value="resolved">{{{t("admin.review.resolved")}}}</option>
+        <option value="dismissed">{{{t("admin.review.dismissed")}}}</option>
+        <option value="confirmed">{{{t("admin.review.upheld")}}}</option>
       </select>
-      <button class="btn btn-primary btn-xs" @click="loadReview()" :disabled="loadingReview">Refresh</button>
+      <button
+        class="btn btn-primary btn-xs"
+        @click="loadReview()"
+        :disabled="loadingReview"
+        x-text="t('common.refresh')"
+      >
+      </button>
     </div>
     <!-- Stats cards -->
     <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--space-3); margin-bottom: var(--space-4)">
       <div class="admin-stat-card">
         <div class="admin-stat-value" x-text="reviewStats.pending">0</div>
-        <div class="admin-stat-label">Pending</div>
+        <div class="admin-stat-label">{{{t("admin.review.pending")}}}</div>
       </div>
       <div class="admin-stat-card">
         <div class="admin-stat-value" x-text="reviewStats.total">0</div>
-        <div class="admin-stat-label">Total flags</div>
+        <div class="admin-stat-label">{{{t("admin.review.totalFlags")}}}</div>
       </div>
       <div class="admin-stat-card">
         <div class="admin-stat-value" x-text="reviewStats.falsePositiveRate + '%'">0</div>
-        <div class="admin-stat-label">False positive</div>
+        <div class="admin-stat-label">{{{t("admin.review.falsePositive")}}}</div>
       </div>
       <div class="admin-stat-card">
         <div class="admin-stat-value" x-text="reviewStats.dismissed">0</div>
-        <div class="admin-stat-label">Dismissed</div>
+        <div class="admin-stat-label">{{{t("admin.review.dismissed")}}}</div>
       </div>
     </div>
     <div x-show="loadingReview" class="empty-state" style="padding: var(--space-8)">
       <div class="icon">⏳</div>
-      <div class="title">Loading review queue…</div>
+      <div class="title">{{{t("common.loading")}}}</div>
     </div>
     <template x-if="!loadingReview">
       <div>
@@ -47,7 +53,7 @@
           x-show="reviewFlags.length === 0"
           style="font-size: 13px; color: var(--text-secondary, #6c757d); padding: var(--space-4)"
         >
-          No flags in this queue.
+          {{{t("admin.review.noFlags")}}}
         </div>
         <template x-for="f in reviewFlags" :key="f.id">
           <div style="padding: var(--space-3); border-bottom: 1px solid var(--border-default, #e9ecef); font-size: 13px">
@@ -69,12 +75,27 @@
               <input
                 class="form-input"
                 style="font-size: 12px; flex: 1; max-width: 280px"
-                placeholder="Resolution note…"
+                :placeholder="t('admin.review.resolutionNotePlaceholder')"
                 x-model="reviewResolution[f.id]"
               />
-              <button class="btn btn-success btn-xs" @click="resolveFlag(f.id, 'resolved')">Keep</button>
-              <button class="btn btn-warning btn-xs" @click="resolveFlag(f.id, 'confirmed')">Upheld</button>
-              <button class="btn btn-danger btn-xs" @click="resolveFlag(f.id, 'dismissed')">Dismiss</button>
+              <button
+                class="btn btn-success btn-xs"
+                @click="resolveFlag(f.id, 'resolved')"
+                x-text="t('admin.review.keep')"
+              >
+              </button>
+              <button
+                class="btn btn-warning btn-xs"
+                @click="resolveFlag(f.id, 'confirmed')"
+                x-text="t('admin.review.upheld')"
+              >
+              </button>
+              <button
+                class="btn btn-danger btn-xs"
+                @click="resolveFlag(f.id, 'dismissed')"
+                x-text="t('common.dismiss')"
+              >
+              </button>
             </div>
           </div>
         </template>

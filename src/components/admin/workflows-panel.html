@@ -5,17 +5,17 @@
 <div x-show="activeTab === 'workflows'">
   <div x-show="loadingWorkflows" class="empty-state" style="padding: var(--space-12)">
     <div class="icon">⏳</div>
-    <div class="title">Loading workflows...</div>
+    <div class="title">{{{t("common.loading")}}}</div>
   </div>
   <template x-if="!loadingWorkflows">
     <div style="padding: var(--space-6)">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4); gap: var(--space-3); flex-wrap: wrap">
         <div>
-          <h3 style="font-size: 16px; font-weight: 600; margin: 0">ComfyUI Workflows</h3>
+          <h3 style="font-size: 16px; font-weight: 600; margin: 0">{{{t("admin.workflowsPanel.title")}}}</h3>
           <div style="font-size: 12px; color: var(--text-secondary); margin-top: 2px">
-            <span x-text="workflowTotal + ' workflows'"></span>
+            <span x-text="t('admin.workflowsPanel.count', { count: workflowTotal })"></span>
             <span x-show="!comfyuiReachable" style="color: var(--color-warning, #856404)">
-              · ComfyUI unreachable — required nodes are not verified
+              · {{{t("admin.workflowsPanel.unreachable")}}}
             </span>
           </div>
         </div>
@@ -26,41 +26,52 @@
             x-model="workflowFilter"
             @change="loadWorkflows()"
           >
-            <option value="">All</option>
-            <option value="enabled">Enabled</option>
-            <option value="disabled">Disabled</option>
+            <option value="">{{{t("admin.workflowsPanel.all")}}}</option>
+            <option value="enabled">{{{t("common.enabled")}}}</option>
+            <option value="disabled">{{{t("common.disabled")}}}</option>
           </select>
-          <button class="btn btn-secondary btn-xs" @click="loadWorkflows(); loadWorkflowFolder()">Refresh</button>
-          <button class="btn btn-primary btn-xs" @click="openWorkflowCreate()">New Workflow</button>
+          <button
+            class="btn btn-secondary btn-xs"
+            @click="loadWorkflows(); loadWorkflowFolder()"
+            x-text="t('common.refresh')"
+          >
+          </button>
+          <button
+            class="btn btn-primary btn-xs"
+            @click="openWorkflowCreate()"
+            x-text="t('admin.workflowsPanel.newWorkflow')"
+          >
+          </button>
         </div>
       </div>
 
       <!-- Operator workflows folder -->
       <div style="padding: var(--space-4); background: var(--bg-secondary, #f8f9fa); border-radius: 6px; border: 1px solid var(--border-default, #e9ecef); margin-bottom: var(--space-4)">
-        <div style="font-size: 13px; font-weight: 600">Workflows folder</div>
+        <div style="font-size: 13px; font-weight: 600">{{{t("admin.workflowsPanel.folderTitle")}}}</div>
         <div style="font-size: 11px; color: var(--text-secondary); margin-top: 2px">
           <span x-show="workflowFolder && workflowFolder.dir">
-            Pointing at <code x-text="workflowFolder.dir"></code>
+            {{{t("admin.workflowsPanel.pointingAt")}}} <code x-text="workflowFolder.dir"></code>
             (<span x-text="workflowFolder.source"></span>)
           </span>
-          <span x-show="!workflowFolder || !workflowFolder.dir"
-          >No operator folder set — scanning the shipped corpus only.</span>
+          <span x-show="!workflowFolder || !workflowFolder.dir">{{{t("admin.workflowsPanel.noFolder")}}}</span>
           <span x-show="workflowFolder">
-            Scans: <span x-text="(workflowFolder.effective_dirs || []).join(' → ')"></span></span>
+            {{{t("admin.workflowsPanel.scans")}}} <span
+              x-text="(workflowFolder.effective_dirs || []).join(' → ')"
+            ></span></span>
         </div>
         <div style="display: flex; gap: var(--space-2); align-items: center; margin-top: var(--space-3); flex-wrap: wrap">
           <input
             class="form-input"
             style="font-size: 13px; flex: 1; min-width: 240px"
-            aria-label="Operator ComfyUI workflows folder path"
+            :aria-label="t('admin.workflowsPanel.folderAria')"
             x-model="workflowFolderDir"
-            placeholder="Absolute path to your ComfyUI export folder, e.g. /home/me/comfyui/workflows"
+            :placeholder="t('admin.workflowsPanel.folderPlaceholder')"
           />
           <button
             class="btn btn-primary btn-xs"
             @click="saveWorkflowFolder()"
             :disabled="savingWorkflowFolder"
-            x-text="savingWorkflowFolder ? 'Saving...' : 'Save &amp; Seed'"
+            x-text="savingWorkflowFolder ? t('common.saving') : t('admin.workflowsPanel.saveSeed')"
           >
           </button>
           <button
@@ -68,13 +79,13 @@
             @click="workflowFolderDir = ''; saveWorkflowFolder()"
             x-show="workflowFolder && workflowFolder.dir"
           >
-            Clear
+            {{{t("common.clear")}}}
           </button>
           <button
             class="btn btn-secondary btn-xs"
             @click="seedWorkflowsNow()"
             :disabled="seedingWorkflows"
-            x-text="seedingWorkflows ? 'Seeding...' : 'Seed Now'"
+            x-text="seedingWorkflows ? t('admin.workflowsPanel.seeding') : t('admin.workflowsPanel.seedNow')"
           >
           </button>
         </div>
@@ -92,11 +103,11 @@
           x-show="workflowSeedError"
           style="margin-top: var(--space-3); font-size: 12px; color: var(--color-danger, #dc3545)"
         >
-          Seed failed: <span x-text="workflowSeedError"></span>
+          {{{t("admin.workflowsPanel.seedFailed")}}} <span x-text="workflowSeedError"></span>
         </div>
         <div x-show="seedSkippedWorkflows.length > 0" style="margin-top: var(--space-3)">
           <div style="font-size: 12px; font-weight: 600">
-            <span x-text="seedSkippedWorkflows.length"></span> workflow(s) skipped by the last seed
+            <span x-text="seedSkippedWorkflows.length"></span> {{{t("admin.workflowsPanel.seedSkipped")}}}
           </div>
           <ul style="margin: var(--space-2) 0 0; padding-left: var(--space-5); font-size: 12px; color: var(--text-secondary)">
             <template x-for="skipped in seedSkippedWorkflows" :key="skipped.id">
@@ -105,9 +116,9 @@
           </ul>
         </div>
         <div x-show="pendingWorkflows.length > 0" style="margin-top: var(--space-3)">
-          <div style="font-size: 12px; font-weight: 600">In the folder, not yet in the library</div>
+          <div style="font-size: 12px; font-weight: 600">{{{t("admin.workflowsPanel.pendingTitle")}}}</div>
           <div style="font-size: 11px; color: var(--text-secondary)">
-            Seed Now (or restart) imports these; UI-format files convert at seed time.
+            {{{t("admin.workflowsPanel.pendingHint")}}}
           </div>
           <ul style="margin: var(--space-2) 0 0; padding-left: var(--space-5); font-size: 12px">
             <template x-for="pending in pendingWorkflows" :key="pending.dir + '/' + pending.file">
@@ -125,7 +136,7 @@
       <div style="display: grid; gap: var(--space-3)">
         <template x-if="workflows.length === 0">
           <div class="empty-state" style="padding: var(--space-8)">
-            <div class="title">No workflows in the library</div>
+            <div class="title">{{{t("admin.workflowsPanel.noWorkflows")}}}</div>
           </div>
         </template>
         <template x-for="w in workflows" :key="w.id">
@@ -140,46 +151,70 @@
                 <span
                   x-show="w.enabled === 'enabled'"
                   style="font-size: 10px; padding: 1px 6px; background: #28a74522; border: 1px solid #28a74544; border-radius: 10px; color: #28a745; margin-left: var(--space-2)"
-                >enabled</span>
+                  x-text="t('common.enabled')"
+                ></span>
                 <span
                   x-show="w.enabled === 'disabled'"
                   style="font-size: 10px; padding: 1px 6px; background: #dc354522; border: 1px solid #dc354544; border-radius: 10px; color: #dc3545; margin-left: var(--space-2)"
-                >disabled</span>
+                  x-text="t('common.disabled')"
+                ></span>
                 <span
                   x-show="w.is_default === 'default'"
                   style="font-size: 10px; padding: 1px 6px; background: var(--bg-tertiary, #fff); border: 1px solid var(--border-default, #e9ecef); border-radius: 10px; color: var(--color-primary); margin-left: var(--space-2)"
-                >default</span>
+                  x-text="t('admin.workflowsPanel.defaultBadge')"
+                ></span>
               </div>
               <div style="display: flex; align-items: center; gap: var(--space-2)">
-                <button class="btn btn-secondary btn-xs" @click="openWorkflowEdit(w.id)">Edit</button>
+                <button class="btn btn-secondary btn-xs" @click="openWorkflowEdit(w.id)" x-text="t('common.edit')">
+                </button>
                 <button
                   class="btn btn-secondary btn-xs"
                   @click="toggleWorkflowEnabled(w.id)"
-                  x-text="w.enabled === 'enabled' ? 'Disable' : 'Enable'"
+                  x-text="w.enabled === 'enabled' ? t('common.disable') : t('common.enable')"
                 >
                 </button>
                 <template x-if="w.is_default !== 'default'">
-                  <button class="btn btn-secondary btn-xs" @click="setWorkflowDefault(w.id)">Set Default</button>
+                  <button
+                    class="btn btn-secondary btn-xs"
+                    @click="setWorkflowDefault(w.id)"
+                    x-text="t('admin.workflowsPanel.setDefault')"
+                  >
+                  </button>
                 </template>
                 <template x-if="confirmDeleteWorkflow !== w.id">
-                  <button class="btn btn-danger btn-xs" @click="confirmDeleteWorkflow = w.id">Delete</button>
+                  <button
+                    class="btn btn-danger btn-xs"
+                    @click="confirmDeleteWorkflow = w.id"
+                    x-text="t('common.delete')"
+                  >
+                  </button>
                 </template>
                 <template x-if="confirmDeleteWorkflow === w.id">
                   <div style="display: flex; gap: 4px">
-                    <button class="btn btn-danger btn-xs" @click="deleteWorkflow(w.id)">Confirm</button>
-                    <button class="btn btn-secondary btn-xs" @click="confirmDeleteWorkflow = ''">Cancel</button>
+                    <button class="btn btn-danger btn-xs" @click="deleteWorkflow(w.id)" x-text="t('common.confirm')">
+                    </button>
+                    <button
+                      class="btn btn-secondary btn-xs"
+                      @click="confirmDeleteWorkflow = ''"
+                      x-text="t('common.cancel')"
+                    >
+                    </button>
                   </div>
                 </template>
               </div>
             </div>
             <div style="font-size: 11px; color: var(--text-secondary); margin-top: var(--space-2)">
-              Family: <span x-text="w.model_family || '—'"></span>
-              · Min VRAM: <span x-text="w.min_vram === null ? '—' : w.min_vram + ' GB'"></span>
-              · <span x-text="w.node_count + ' nodes'"></span>
+              {{{t("admin.workflowsPanel.family")}}}: <span x-text="w.model_family || '—'"></span>
+              · {{{t("admin.workflowsPanel.minVram")}}}: <span
+                x-text="w.min_vram === null ? '—' : w.min_vram + ' GB'"
+              ></span>
+              · <span x-text="t('admin.workflowsPanel.nodesCount', { count: w.node_count })"></span>
               · <span x-text="w.category || '—'"></span>
-              · Probe: <span x-text="w.probe_status || 'unprobed'"></span>
-              · License: <span x-text="w.license || '—'"></span>
-              · Params reviewed: <span x-text="w.params_reviewed ? 'yes' : 'no'"></span>
+              · {{{t("admin.workflowsPanel.probe")}}}: <span x-text="w.probe_status || 'unprobed'"></span>
+              · {{{t("admin.workflowsPanel.license")}}}: <span x-text="w.license || '—'"></span>
+              · {{{t("admin.workflowsPanel.paramsReviewed")}}}: <span
+                x-text="w.params_reviewed ? t('admin.workflowsPanel.yes') : t('admin.workflowsPanel.no')"
+              ></span>
               · ID <span x-text="w.id"></span>
             </div>
             <div
@@ -192,10 +227,10 @@
               x-show="w.missing_nodes && w.missing_nodes.length > 0"
               style="font-size: 11px; color: var(--color-danger, #dc3545); margin-top: 2px"
             >
-              Missing nodes: <span x-text="(w.missing_nodes || []).join(', ')"></span>
+              {{{t("admin.workflowsPanel.missingNodes")}}}: <span x-text="(w.missing_nodes || []).join(', ')"></span>
             </div>
             <div x-show="w.lora_slots" style="font-size: 11px; color: var(--text-secondary); margin-top: 2px">
-              LoRA slots:
+              {{{t("admin.workflowsPanel.loraSlots")}}}:
               <span
                 style="font-family: monospace; white-space: pre-wrap"
                 x-text="formatWorkflowJson(w.lora_slots)"
@@ -214,53 +249,56 @@
           <div style="background: var(--bg-primary, #fff); border-radius: 8px; padding: var(--space-6); width: 100%; max-width: 720px; max-height: 90vh; overflow-y: auto; display: grid; gap: var(--space-4)">
             <h3
               style="font-size: 16px; font-weight: 600; margin: 0"
-              x-text="workflowForm.id ? 'Edit Workflow' : 'New ComfyUI Workflow'"
+              x-text="workflowForm.id ? t('admin.workflowsPanel.editWorkflow') : t('admin.workflowsPanel.newWorkflow')"
             >
             </h3>
 
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3)">
               <div>
-                <label style="display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px">Name</label>
+                <label style="display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px"
+                >{{{t("worlds.name")}}}</label>
                 <input
                   class="form-input"
                   style="font-size: 13px"
                   x-model="workflowForm.name"
-                  placeholder="e.g. SDXL portrait"
+                  :placeholder="t('admin.workflowsPanel.namePlaceholder')"
                 />
               </div>
               <div>
                 <label style="display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px"
-                >Model family</label>
+                >{{{t("admin.workflowsPanel.modelFamily")}}}</label>
                 <input
                   class="form-input"
                   style="font-size: 13px"
                   x-model="workflowForm.model_family"
-                  placeholder="e.g. sdxl"
+                  :placeholder="t('admin.workflowsPanel.familyPlaceholder')"
                 />
               </div>
             </div>
             <div>
-              <label style="display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px">Description</label>
+              <label style="display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px"
+              >{{{t("admin.builder.description")}}}</label>
               <input
                 class="form-input"
                 style="font-size: 13px"
                 x-model="workflowForm.description"
-                placeholder="What this workflow is for"
+                :placeholder="t('admin.workflowsPanel.descriptionPlaceholder')"
               />
             </div>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3)">
               <div>
                 <label style="display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px"
-                >Min VRAM (GB)</label>
+                >{{{t("admin.workflowsPanel.minVramGb")}}}</label>
                 <input
                   class="form-input"
                   style="font-size: 13px"
                   x-model="workflowForm.min_vram"
-                  placeholder="e.g. 12"
+                  :placeholder="t('admin.workflowsPanel.vramPlaceholder')"
                 />
               </div>
               <div>
-                <label style="display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px">Category</label>
+                <label style="display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px"
+                >{{{t("admin.workflowsPanel.category")}}}</label>
                 <select class="form-input" style="font-size: 13px" x-model="workflowForm.category">
                   <option value="txt2img">txt2img</option>
                   <option value="img2img">img2img</option>
@@ -272,12 +310,13 @@
             </div>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3)">
               <div>
-                <label style="display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px">license</label>
+                <label style="display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px"
+                >{{{t("admin.workflowsPanel.license")}}}</label>
                 <input
                   class="form-input"
                   style="font-size: 13px"
                   x-model="workflowForm.license"
-                  placeholder="e.g. MIT, Apache-2.0"
+                  :placeholder="t('admin.workflowsPanel.licensePlaceholder')"
                 />
               </div>
               <div>
@@ -285,23 +324,23 @@
                   style="display: flex; align-items: center; gap: var(--space-2); font-size: 12px; font-weight: 500"
                 >
                   <input type="checkbox" x-model="workflowForm.params_reviewed" />
-                  params reviewed
+                  {{{t("admin.workflowsPanel.paramsReviewed")}}}
                 </label>
               </div>
             </div>
             <div>
               <label style="display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px"
-              >Required nodes (comma-separated)</label>
+              >{{{t("admin.workflowsPanel.requiredNodes")}}}</label>
               <input
                 class="form-input"
                 style="font-size: 13px"
                 x-model="workflowForm.requiredNodes"
-                placeholder="e.g. KSampler, CheckpointLoaderSimple, SaveImage"
+                :placeholder="t('admin.workflowsPanel.nodesPlaceholder')"
               />
             </div>
             <div>
               <label style="display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px"
-              >Load workflow file (UI or API format JSON)</label>
+              >{{{t("admin.workflowsPanel.loadFile")}}}</label>
               <input
                 type="file"
                 accept="application/json, .json"
@@ -311,7 +350,7 @@
             </div>
             <div>
               <label style="display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px"
-              >ComfyUI graph (UI or API format JSON)</label>
+              >{{{t("admin.workflowsPanel.graph")}}}</label>
               <textarea
                 class="form-input"
                 style="font-size: 12px; min-height: 200px; font-family: monospace"
@@ -322,7 +361,7 @@
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3)">
               <div>
                 <label style="display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px"
-                >Parameters (JSON array)</label>
+                >{{{t("admin.workflowsPanel.parametersJson")}}}</label>
                 <textarea
                   class="form-input"
                   style="font-size: 11px; min-height: 90px; font-family: monospace"
@@ -332,7 +371,7 @@
               </div>
               <div>
                 <label style="display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px"
-                >LoRA slots (JSON array)</label>
+                >{{{t("admin.workflowsPanel.loraSlotsJson")}}}</label>
                 <textarea
                   class="form-input"
                   style="font-size: 11px; min-height: 90px; font-family: monospace"
@@ -343,7 +382,7 @@
             </div>
             <div>
               <label style="display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px"
-              >Bindings (JSON object — parameter → node.input rules)</label>
+              >{{{t("admin.workflowsPanel.bindingsJson")}}}</label>
               <textarea
                 class="form-input"
                 style="font-size: 11px; min-height: 90px; font-family: monospace"
@@ -352,15 +391,17 @@
               ></textarea>
             </div>
             <div x-show="workflowExposure.length > 0">
-              <div style="font-size: 12px; font-weight: 600; margin-bottom: var(--space-2)">Exposed parameters</div>
+              <div style="font-size: 12px; font-weight: 600; margin-bottom: var(--space-2)">
+                {{{t("admin.workflowsPanel.exposedParams")}}}
+              </div>
               <table style="width: 100%; font-size: 12px; border-collapse: collapse">
                 <thead>
                   <tr>
-                    <th style="text-align: left; padding: 4px 6px">Parameter</th>
-                    <th style="text-align: left; padding: 4px 6px">Type</th>
-                    <th style="text-align: left; padding: 4px 6px">Default</th>
-                    <th style="text-align: left; padding: 4px 6px">Binding</th>
-                    <th style="text-align: left; padding: 4px 6px">Options</th>
+                    <th style="text-align: left; padding: 4px 6px">{{{t("admin.workflowsPanel.parameter")}}}</th>
+                    <th style="text-align: left; padding: 4px 6px">{{{t("admin.workflowsPanel.type")}}}</th>
+                    <th style="text-align: left; padding: 4px 6px">{{{t("admin.workflowsPanel.default")}}}</th>
+                    <th style="text-align: left; padding: 4px 6px">{{{t("admin.workflowsPanel.binding")}}}</th>
+                    <th style="text-align: left; padding: 4px 6px">{{{t("admin.workflowsPanel.options")}}}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -381,13 +422,11 @@
                 </tbody>
               </table>
               <div style="font-size: 11px; color: var(--text-secondary)">
-                Read from the stored parameters/bindings. Edit bindings above (or parameters as JSON) and save to change
-                what is exposed.
+                {{{t("admin.workflowsPanel.exposureHint")}}}
               </div>
             </div>
             <div style="font-size: 11px; color: var(--text-secondary)">
-              Leave the JSON fields blank to keep whatever is stored. Every declared parameter must appear as a
-              <code>&#123;&#123;name&#125;&#125;</code> in the graph, and every required node must exist in it.
+              {{{t("admin.workflowsPanel.jsonHint")}}}
             </div>
             <!-- Server-side ingest errors, next to the action that produced them -->
             <div
@@ -395,7 +434,7 @@
               style="padding: var(--space-3); background: #dc354522; border: 1px solid #dc354544; border-radius: 4px"
             >
               <div style="font-size: 12px; font-weight: 600; color: var(--color-danger, #dc3545)">
-                Workflow rejected — fix and resubmit
+                {{{t("admin.workflowsPanel.rejected")}}}
               </div>
               <ul style="margin: var(--space-2) 0 0; padding-left: var(--space-5); font-size: 12px; color: var(--color-danger, #dc3545)">
                 <template x-for="(message, index) in workflowFormErrors" :key="index">
@@ -404,12 +443,13 @@
               </ul>
             </div>
             <div style="display: flex; justify-content: flex-end; gap: var(--space-2)">
-              <button class="btn btn-secondary btn-xs" @click="closeWorkflowForm()">Cancel</button>
+              <button class="btn btn-secondary btn-xs" @click="closeWorkflowForm()" x-text="t('common.cancel')">
+              </button>
               <button
                 class="btn btn-primary btn-xs"
                 @click="saveWorkflow()"
                 :disabled="savingWorkflow"
-                x-text="savingWorkflow ? 'Saving...' : (workflowForm.id ? 'Save Changes' : 'Create')"
+                x-text="savingWorkflow ? t('common.saving') : (workflowForm.id ? t('admin.workflowsPanel.saveChanges') : t('common.create'))"
               >
               </button>
             </div>

@@ -3,9 +3,9 @@
   <div x-data="comfyuiBuilder()" x-init="init()" style="padding: var(--space-6)">
     <div style="display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4)">
       <div>
-        <div style="font-size: 16px; font-weight: 600">ComfyUI builder</div>
+        <div style="font-size: 16px; font-weight: 600">{{{t("admin.builder.title")}}}</div>
         <div style="font-size: 12px; color: var(--text-secondary)">
-          Preset chains: template → params → order → run
+          {{{t("admin.builder.subtitle")}}}
         </div>
       </div>
       <div style="display: flex; gap: var(--space-2)">
@@ -13,10 +13,10 @@
           class="btn btn-secondary btn-xs"
           @click="loadPalette()"
           :disabled="loadingPalette"
-          x-text="loadingPalette ? 'Loading…' : 'Node palette'"
+          x-text="loadingPalette ? t('common.loading') : t('admin.builder.nodePalette')"
         >
         </button>
-        <button class="btn btn-primary btn-xs" @click="openCreate()">New chain</button>
+        <button class="btn btn-primary btn-xs" @click="openCreate()" x-text="t('admin.builder.newChain')"></button>
       </div>
     </div>
 
@@ -26,8 +26,10 @@
       style="margin-bottom: var(--space-4); padding: var(--space-3); background: var(--bg-secondary, #f8f9fa); border: 1px solid var(--border-default, #e9ecef); border-radius: 6px; font-size: 12px"
     >
       <div style="display: flex; gap: var(--space-3); align-items: center">
-        <span style="font-weight: 600" x-text="'Run: ' + runState.status"></span>
-        <span x-text="runState.completedSteps + ' / ' + runState.totalSteps + ' steps'"></span>
+        <span style="font-weight: 600" x-text="t('admin.builder.runLabel') + ' ' + runState.status"></span>
+        <span
+          x-text="t('admin.builder.stepsProgress', { done: runState.completedSteps, total: runState.totalSteps })"
+        ></span>
       </div>
       <div
         x-show="runState.error"
@@ -44,50 +46,52 @@
     >
       <div
         style="font-weight: 600; margin-bottom: var(--space-3)"
-        x-text="editingId ? 'Edit chain' : 'New chain'"
+        x-text="editingId ? t('admin.builder.editChain') : t('admin.builder.newChain')"
       >
       </div>
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin-bottom: var(--space-3)">
         <div>
-          <label style="display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px">Name</label>
+          <label style="display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px"
+          >{{{t("admin.builder.name")}}}</label>
           <input
             class="form-input"
             style="font-size: 13px"
             x-model="editName"
-            placeholder="e.g. SDXL portrait chain"
+            :placeholder="t('admin.builder.namePlaceholder')"
           />
         </div>
         <div>
-          <label style="display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px">Description</label>
+          <label style="display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px"
+          >{{{t("admin.builder.description")}}}</label>
           <input
             class="form-input"
             style="font-size: 13px"
             x-model="editDescription"
-            placeholder="What this chain does"
+            :placeholder="t('admin.builder.descriptionPlaceholder')"
           />
         </div>
       </div>
       <div style="display: flex; gap: var(--space-2); margin-bottom: var(--space-3)">
         <select class="form-input" style="font-size: 13px; flex: 1" x-model="pickedTemplateId">
-          <option value="">Pick a template…</option>
+          <option value="">{{{t("admin.builder.pickTemplate")}}}</option>
           <template x-for="t in templates" :key="t.id">
             <option :value="t.id" x-text="t.name"></option>
           </template>
         </select>
         <button class="btn btn-secondary btn-xs" @click="addStep()" :disabled="!pickedTemplateId">
-          Add step
+          {{{t("admin.builder.addStep")}}}
         </button>
       </div>
       <template x-if="steps.length === 0">
         <div style="font-size: 12px; color: var(--text-secondary); margin-bottom: var(--space-3)">
-          No steps yet — pick a template and add one.
+          {{{t("admin.builder.noSteps")}}}
         </div>
       </template>
       <template x-for="(step, index) in steps" :key="step.id">
         <div style="padding: var(--space-3); border: 1px solid var(--border-default, #e9ecef); border-radius: 6px; margin-bottom: var(--space-2)">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-2)">
             <div style="font-size: 12px; font-weight: 600">
-              <span x-text="'Step ' + (index + 1) + ': '"></span>
+              <span x-text="t('admin.builder.stepLabel', { n: index + 1 })"></span>
               <span x-text="(templates.find(t => t.id === step.templateId) || {}).name || step.templateId"></span>
             </div>
             <div style="display: flex; gap: 4px">
@@ -95,7 +99,7 @@
                 class="btn btn-secondary btn-xs"
                 @click="moveStep(index, -1)"
                 :disabled="index === 0"
-                aria-label="Move step up"
+                :aria-label="t('admin.builder.moveUp')"
               >
                 ↑
               </button>
@@ -103,11 +107,11 @@
                 class="btn btn-secondary btn-xs"
                 @click="moveStep(index, 1)"
                 :disabled="index === steps.length - 1"
-                aria-label="Move step down"
+                :aria-label="t('admin.builder.moveDown')"
               >
                 ↓
               </button>
-              <button class="btn btn-secondary btn-xs" @click="removeStep(index)">Remove</button>
+              <button class="btn btn-secondary btn-xs" @click="removeStep(index)" x-text="t('common.remove')"></button>
             </div>
           </div>
           <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-2)">
@@ -141,12 +145,12 @@
       >
       </div>
       <div style="display: flex; justify-content: flex-end; gap: var(--space-2)">
-        <button class="btn btn-secondary btn-xs" @click="closeEditor()">Cancel</button>
+        <button class="btn btn-secondary btn-xs" @click="closeEditor()" x-text="t('common.cancel')"></button>
         <button
           class="btn btn-primary btn-xs"
           @click="saveChain()"
           :disabled="savingChain"
-          x-text="savingChain ? 'Saving…' : 'Save chain'"
+          x-text="savingChain ? t('common.saving') : t('admin.builder.saveChain')"
         >
         </button>
       </div>
@@ -155,13 +159,13 @@
     <!-- Chains -->
     <div x-show="loadingChains" class="empty-state" style="padding: var(--space-8)">
       <div class="icon">⏳</div>
-      <div class="title">Loading chains…</div>
+      <div class="title">{{{t("common.loading")}}}</div>
     </div>
     <template x-if="!loadingChains">
       <div style="display: grid; gap: var(--space-3)">
         <template x-if="chains.length === 0">
           <div class="empty-state" style="padding: var(--space-8)">
-            <div class="title">No chains yet</div>
+            <div class="title">{{{t("admin.builder.noChains")}}}</div>
           </div>
         </template>
         <template x-for="chain in chains" :key="chain.id">
@@ -170,7 +174,7 @@
               <div>
                 <div style="font-weight: 600" x-text="chain.name"></div>
                 <div style="font-size: 12px; color: var(--text-secondary)">
-                  <span x-text="chain.steps.length + ' steps'"></span>
+                  <span x-text="t('admin.builder.stepsCount', { count: chain.steps.length })"></span>
                   <span x-show="chain.description" x-text="' · ' + (chain.description ?? '')"></span>
                 </div>
               </div>
@@ -179,24 +183,24 @@
                   class="btn btn-primary btn-xs"
                   @click="startRun(chain.id)"
                   :disabled="runState.status === 'starting' || runState.status === 'running'"
-                  x-text="runState.status === 'starting' || runState.status === 'running' ? 'Running…' : 'Run'"
+                  x-text="runState.status === 'starting' || runState.status === 'running' ? t('admin.builder.running') : t('admin.builder.run')"
                 >
                 </button>
-                <button class="btn btn-secondary btn-xs" @click="openEdit(chain.id)">Edit</button>
+                <button class="btn btn-secondary btn-xs" @click="openEdit(chain.id)" x-text="t('common.edit')"></button>
                 <button
                   x-show="confirmDeleteChain !== chain.id"
                   class="btn btn-secondary btn-xs"
                   @click="confirmDeleteChain = chain.id"
+                  x-text="t('common.delete')"
                 >
-                  Delete
                 </button>
                 <button
                   x-show="confirmDeleteChain === chain.id"
                   class="btn btn-secondary btn-xs"
                   style="color: var(--color-danger, #dc3545)"
                   @click="deleteChain(chain.id)"
+                  x-text="t('admin.builder.confirmDelete')"
                 >
-                  Confirm delete
                 </button>
               </div>
             </div>
@@ -225,7 +229,7 @@
       <template x-if="Object.keys(palette).length > 0">
         <div>
           <div style="font-size: 12px; font-weight: 600; margin-bottom: 4px">
-            <span x-text="'Node palette (' + Object.keys(palette).length + ')' "></span>
+            <span x-text="t('admin.builder.paletteCount', { count: Object.keys(palette).length }) "></span>
           </div>
           <div style="max-height: 220px; overflow: auto; font-size: 11px; font-family: monospace; display: flex; flex-wrap: wrap; gap: 4px">
             <template x-for="(info, name) in palette" :key="name">
