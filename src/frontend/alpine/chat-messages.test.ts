@@ -280,7 +280,7 @@ describe("loadMessages stale-response guard", () => {
 
     // Stale response must not clobber the new chat's (empty) message list.
     expect(state.messages,).toEqual([],);
-    expect(state.totalPages,).toBe(0,);
+    expect(state.totalPages,).toBe(1,);
     expect(state.loadingMessages,).toBe(false,);
   });
 
@@ -313,6 +313,42 @@ describe("loadMessages stale-response guard", () => {
 
     expect(sawErrorAtFetch,).toBeNull();
     expect(state.loadingError,).toBeNull();
+    expect(state.loadingMessages,).toBe(false,);
+  });
+
+  test("clears previous messages at load start for chat switch", async () => {
+    const state = {
+      activeChat: "chat-b" as string | null,
+      messages: [mockMessage("old",),] as Message[],
+      totalPages: 5,
+      currentPage: 3,
+      hasMoreMessages: true,
+      loadingMessages: false,
+      loadingError: null as string | null,
+      stopSeenPolling: () => {},
+      startSeenPolling: () => {},
+    } as ChatState;
+
+    let sawMessagesAtFetch: Message[] | undefined;
+    let sawTotalPagesAtFetch: number | undefined;
+    fetchCalls = [];
+    fetchHandler = (_url, _opts,) => {
+      sawMessagesAtFetch = [...state.messages,];
+      sawTotalPagesAtFetch = state.totalPages;
+      // Force stale-response early return to avoid post-load side effects.
+      state.activeChat = "chat-c";
+      return Response.json({
+        data: [],
+        pagination: { total: 0, page: 1, pageSize: 50, totalPages: 0, },
+      },);
+    };
+
+    await chatMessages.loadMessages!.call(state,);
+
+    expect(sawMessagesAtFetch,).toEqual([],);
+    expect(sawTotalPagesAtFetch,).toBe(1,);
+    expect(state.messages,).toEqual([],);
+    expect(state.totalPages,).toBe(1,);
     expect(state.loadingMessages,).toBe(false,);
   });
 });

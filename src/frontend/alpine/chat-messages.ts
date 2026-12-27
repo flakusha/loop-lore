@@ -56,6 +56,8 @@ export const chatMessages: Partial<ChatState> & ThisType<ChatState> = {
     this.loadingError = null;
     this.currentPage = 1;
     this.hasMoreMessages = true;
+    this.messages = [];
+    this.totalPages = 1;
     try {
       const res = await apiFetch(`/api/v1/chats/${chatId}/messages?page=1&pageSize=50`,);
       const page = parseOr(MessageListResponse, await safeResponseJson(res,), EMPTY_MESSAGE_PAGE,);
