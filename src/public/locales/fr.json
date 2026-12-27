@@ -5083,3 +5083,23 @@
     "download": "Télécharger l'export (.zip)"
   }
 }
+
+  "assistant": {
+    "dispatch": {
+      "commandFailed": "**Échec de la commande :** {error}",
+      "macroExpansionBroken": "**Échec de la commande :** l'expansion des macros de `{input}` ne correspond plus à une commande.",
+      "noResult": "`/{command}` n'a produit aucun résultat.",
+      "permissionDenied": "**Permission refusée :** {reason}",
+      "permissionDeniedRole": "**Permission refusée :** `/{command}` requiert le rôle « {role} »."
+    },
+    "pipe": {
+      "emptyStage": "**Échec du pipeline :** l'étape {stage} est vide.",
+      "notACommand": "**Échec du pipeline :** l'étape {stage} `{input}` n'est pas une commande.",
+      "tooManyStages": "**Échec du pipeline :** une chaîne peut contenir au plus {max} étapes ({count} reçues)."
+    },
+    "valves": {
+      "invalidValues": "**Arguments non valides pour /{command} :** {problems}. Attendu : {expected}",
+      "unknownArgument": "**Arguments non valides pour /{command} :** argument inconnu {listed}. Attendu : {expected}",
+      "unknownArguments": "**Arguments non valides pour /{command} :** arguments inconnus {listed}. Attendu : {expected}"
+    }
+  },

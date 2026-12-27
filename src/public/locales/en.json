@@ -5083,3 +5083,23 @@
     "download": "Download export (.zip)"
   }
 }
+
+  "assistant": {
+    "dispatch": {
+      "commandFailed": "**Command failed:** {error}",
+      "macroExpansionBroken": "**Command failed:** macro expansion of `{input}` no longer resolves to a command.",
+      "noResult": "`/{command}` produced no result.",
+      "permissionDenied": "**Permission denied:** {reason}",
+      "permissionDeniedRole": "**Permission denied:** `/{command}` requires the \"{role}\" role."
+    },
+    "pipe": {
+      "emptyStage": "**Pipe failed:** stage {stage} is empty.",
+      "notACommand": "**Pipe failed:** stage {stage} `{input}` is not a command.",
+      "tooManyStages": "**Pipe failed:** a chain may hold at most {max} stages (got {count})."
+    },
+    "valves": {
+      "invalidValues": "**Invalid arguments for /{command}:** {problems}. Expected: {expected}",
+      "unknownArgument": "**Invalid arguments for /{command}:** unknown argument {listed}. Expected: {expected}",
+      "unknownArguments": "**Invalid arguments for /{command}:** unknown arguments {listed}. Expected: {expected}"
+    }
+  },

@@ -11,6 +11,7 @@
 import type { Kysely, } from "kysely";
 import { parseCommand, } from "../../assistant/command-parser";
 import "../../assistant/commands/index";
+import { sys, } from "../../assistant/commands/i18n/system-message";
 import { splitPipeChain, } from "../../assistant/commands/pipe";
 import type { CommandResult, } from "../../assistant/commands/registry";
 import { getCommand, } from "../../assistant/commands/registry";
@@ -28,18 +29,27 @@ import type { Config, } from "../../config/schema";
 import type { AssistantWorkflowConfig, } from "../../config/sections/templates";
 import type { DB, } from "../../db/schema";
 import { stripLeadingMention, } from "../../group-chat/mention-parser";
+import type { TranslatorFn, } from "../../i18n/types";
 import type { RepoAccessPrincipal, } from "../../integrations/harness/repo-access/principal-scope";
 import { CHARACTER_PICTURE_INTENT, } from "../../regex/intent";
 import { auditCommandInvocation, } from "./command-audit";
 import { fetchDispatchContext, insertCommandSystemMessage, } from "./command-context";
 import { dispatchPipeChain, } from "./command-pipe";
 import { runCommandStage, } from "./command-run";
-import { battleMessageMetadata, buildCommandContext, commandResponse, type DispatchOutcome, } from "./command-shared";
+import {
+  battleMessageMetadata,
+  buildCommandContext,
+  commandResponse,
+  type DispatchOutcome,
+  localizedSystemMessage,
+} from "./command-shared";
 import { log, } from "./helpers";
 
 /** Server-issued scope threaded from the request boundary into command contexts. */
 export interface DispatchCommandOptions {
   readonly principal?: RepoAccessPrincipal;
+  /** The requester's translator; system messages are persisted and returned in its locale. */
+  readonly t?: TranslatorFn;
 }
 
 /**
@@ -97,7 +107,7 @@ async function runWorkflowFallback(
  * @param actorId - Calling actor id
  * @param chatId - Target chat
  * @param content - Raw message content
- * @param options - Server-issued principal for worktree-scoped tools
+ * @param options - Server-issued principal for worktree-scoped tools and the requester's translator
  * @returns handled with the HTTP response, or handled:false when the content is not a command
  * @throws {Error} When the chat-context lookups fail
  */
@@ -134,19 +144,20 @@ export async function dispatchCommand(
     if (workflowResult === null) { return { handled: false, }; }
 
     auditCommandInvocation({ args: [], command: "workflow", result: workflowResult, userId: actorId, },);
-    if (workflowResult.systemMessage) {
+    const workflowText = localizedSystemMessage(workflowResult, options.t,);
+    if (workflowText !== undefined) {
       await insertCommandSystemMessage(
         database,
         config,
         chatId,
         actorId,
-        workflowResult.systemMessage,
+        workflowText,
         workflowResult.untrusted === true,
       );
     }
 
     log().info("Command dispatched", { command: "workflow", handled: true, },);
-    return commandResponse("workflow", workflowResult,);
+    return commandResponse("workflow", workflowResult, options.t,);
   }
 
   const dispatch = await fetchDispatchContext(database, chatId, actorId,);
@@ -157,6 +168,7 @@ export async function dispatchCommand(
     dispatch,
     userId: actorId,
     principal: options.principal,
+    t: options.t,
   },);
 
   const expanded = expandMacros(dispatchContent, commandMacroRegistry({ ctx, },),);
@@ -168,10 +180,7 @@ export async function dispatchCommand(
       status: "aborted" as const,
       reason: "invalid" as const,
       commandName: rawParsed.command,
-      result: {
-        handled: true,
-        systemMessage: `**Command failed:** macro expansion of \`${dispatchContent}\` no longer resolves to a command.`,
-      },
+      result: sys("assistant.dispatch.macroExpansionBroken", { input: dispatchContent, },),
     };
 
   // A command that declines to handle keeps the legacy contract: the message
@@ -179,7 +188,8 @@ export async function dispatchCommand(
   if (outcome.status === "aborted" && outcome.reason === "unhandled") { return { handled: false, }; }
   const result: CommandResult = outcome.result;
 
-  if (result.systemMessage) {
+  const text = localizedSystemMessage(result, options.t,);
+  if (text !== undefined) {
     // The handler already ran its side effects; a failed system-message insert
     // must not surface as an unhandled 500 that hides the completed command.
     try {
@@ -188,7 +198,7 @@ export async function dispatchCommand(
         config,
         chatId,
         actorId,
-        result.systemMessage,
+        text,
         result.untrusted === true,
         battleMessageMetadata(result.actionPayload,),
       );
@@ -201,5 +211,5 @@ export async function dispatchCommand(
   }
 
   log().info("Command dispatched", { command: commandName, handled: true, },);
-  return commandResponse(commandName, result,);
+  return commandResponse(commandName, result, options.t,);
 }

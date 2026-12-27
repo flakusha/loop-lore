@@ -12,6 +12,7 @@ import type { Config, } from "../../config/schema";
 import type { ChatParticipantRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import type { ExternalToolScope, } from "../../harness/tool-scope";
+import type { TranslatorFn, } from "../../i18n/types";
 import type { RepoAccessPrincipal, } from "../../integrations/harness/repo-access/principal-scope";
 import type { CapabilityTag, ToolLimits, } from "../capabilities";
 import { DEFAULT_LIMITS, } from "../capabilities";
@@ -64,12 +65,48 @@ export interface CommandContext {
   scope?: ExternalToolScope;
   /** Server-issued repo scope from the request boundary; never from body/args. */
   readonly principal?: RepoAccessPrincipal;
+  /**
+   * The requester's translator, for the rare handler that persists its own
+   * system message outside the dispatch seam (a background insert). Results
+   * themselves stay English; absent on the GM path and in tests.
+   */
+  readonly t?: TranslatorFn;
+}
+
+/** A value interpolated into a system-message template. */
+export type SystemMessageParam =
+  | string
+  | number
+  | SystemMessageDescriptor
+  | readonly (string | number | SystemMessageDescriptor)[];
+
+/**
+ * Catalog descriptor for one translatable system message: a quoted
+ * `assistant.<command>.<case>` key plus its interpolation params. A nested
+ * descriptor (or a list of them, newline-joined) renders recursively, so a
+ * multi-line output translates per line.
+ */
+export interface SystemMessageDescriptor {
+  readonly key: string;
+  readonly params?: Readonly<Record<string, SystemMessageParam>>;
 }
 
 /** Result returned by a command handler */
 export interface CommandResult {
-  /** Message to display as system message in chat */
+  /**
+   * Message to display as system message in chat. Always an English string:
+   * the contract handlers, tests, the pipe hand-off (`{{pipe}}`) and the audit
+   * hash key on. Build it with `sys()` (`./i18n/system-message`) so the result
+   * also carries `systemMessageKey`; a plain string (a plugin or third-party
+   * handler) passes through untranslated.
+   */
   systemMessage?: string;
+  /**
+   * The catalog descriptor behind `systemMessage`. The dispatch seam
+   * re-renders it in the requester's locale before the row is persisted and
+   * the response envelope is built; absent for plain-string messages.
+   */
+  systemMessageKey?: SystemMessageDescriptor;
   /** Action to trigger on the frontend */
   action?: string;
   actionPayload?: Record<string, unknown>;

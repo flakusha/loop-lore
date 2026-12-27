@@ -5083,3 +5083,23 @@
     "download": "エクスポートをダウンロード（.zip）"
   }
 }
+
+  "assistant": {
+    "dispatch": {
+      "commandFailed": "**コマンド失敗:** {error}",
+      "macroExpansionBroken": "**コマンド失敗:** `{input}` のマクロ展開はコマンドとして解決されなくなりました。",
+      "noResult": "`/{command}` は結果を返しませんでした。",
+      "permissionDenied": "**権限がありません:** {reason}",
+      "permissionDeniedRole": "**権限がありません:** `/{command}` には「{role}」ロールが必要です。"
+    },
+    "pipe": {
+      "emptyStage": "**パイプ失敗:** ステージ {stage} が空です。",
+      "notACommand": "**パイプ失敗:** ステージ {stage} の `{input}` はコマンドではありません。",
+      "tooManyStages": "**パイプ失敗:** チェーンには最大 {max} ステージまで含められます（{count} 個指定されました）。"
+    },
+    "valves": {
+      "invalidValues": "**/{command} の引数が無効です:** {problems}。指定可能: {expected}",
+      "unknownArgument": "**/{command} の引数が無効です:** 不明な引数 {listed}。指定可能: {expected}",
+      "unknownArguments": "**/{command} の引数が無効です:** 不明な引数 {listed}。指定可能: {expected}"
+    }
+  },

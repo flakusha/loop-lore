@@ -5083,3 +5083,23 @@
     "download": "Export herunterladen (.zip)"
   }
 }
+
+  "assistant": {
+    "dispatch": {
+      "commandFailed": "**Befehl fehlgeschlagen:** {error}",
+      "macroExpansionBroken": "**Befehl fehlgeschlagen:** die Makro-Erweiterung von `{input}` ergibt keinen Befehl mehr.",
+      "noResult": "`/{command}` hat kein Ergebnis geliefert.",
+      "permissionDenied": "**Zugriff verweigert:** {reason}",
+      "permissionDeniedRole": "**Zugriff verweigert:** `/{command}` erfordert die Rolle „{role}“."
+    },
+    "pipe": {
+      "emptyStage": "**Pipe fehlgeschlagen:** Stufe {stage} ist leer.",
+      "notACommand": "**Pipe fehlgeschlagen:** Stufe {stage} `{input}` ist kein Befehl.",
+      "tooManyStages": "**Pipe fehlgeschlagen:** eine Kette darf höchstens {max} Stufen haben (empfangen: {count})."
+    },
+    "valves": {
+      "invalidValues": "**Ungültige Argumente für /{command}:** {problems}. Erwartet: {expected}",
+      "unknownArgument": "**Ungültige Argumente für /{command}:** unbekanntes Argument {listed}. Erwartet: {expected}",
+      "unknownArguments": "**Ungültige Argumente für /{command}:** unbekannte Argumente {listed}. Erwartet: {expected}"
+    }
+  },

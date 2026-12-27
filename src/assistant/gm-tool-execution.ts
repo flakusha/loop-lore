@@ -17,11 +17,14 @@
  */
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
+import type { TranslatorFn, } from "../i18n/types";
 import { getLogger, } from "../logger";
 import { recordRegexCall, } from "../regex/telemetry";
 import { HttpStatus, jsonResponse, } from "../routes/http-utils";
 import { commandActiveChat, fetchChatAndRole, insertCommandSystemMessage, } from "../routes/messages/command-context";
+import { localizedSystemMessage, } from "../routes/messages/command-shared";
 import { jsonParseOr, toErrorMessage, } from "../utils";
+import { sys, } from "./commands/i18n/system-message";
 import type { CommandContext, CommandResult, } from "./commands/registry";
 import { getCommand, getCommandRequirement, satisfiesRole, } from "./commands/registry";
 import {
@@ -71,6 +74,8 @@ export interface GmToolRequestOptions {
   actorId: string;
   chatId: string;
   content: string;
+  /** The requester's translator; the system message persists and answers in its locale. */
+  t?: TranslatorFn;
   /** Detector seam (DI/test); defaults to the AUX-LLM detector. */
   detect?: (content: string,) => Promise<GmToolDetection | null>;
   /** Test seam: replaces the per-session budget layer (default: process-wide). */
@@ -121,9 +126,14 @@ export function isGmModeChat(gmConfigJson: string | null,): boolean {
  * Turn a hard session-budget stop into the caller-visible response.
  * @param command - the command the guard stopped
  * @param outcome - the guard outcome carrying the budget verdict
+ * @param t - the requester's translator
  * @returns the handled response, or null when the stop was not a hard budget stop
  */
-function budgetStopOutcome(command: string, outcome: GuardOutcome,): GmToolOutcome | null {
+function budgetStopOutcome(
+  command: string,
+  outcome: GuardOutcome,
+  t: TranslatorFn | undefined,
+): GmToolOutcome | null {
   const verdict = outcome.budgetExceeded;
   if (verdict?.hard !== true) { return null; }
   return {
@@ -132,7 +142,7 @@ function budgetStopOutcome(command: string, outcome: GuardOutcome,): GmToolOutco
       command,
       error: "budget_exceeded",
       budgetExceeded: verdict,
-      systemMessage: outcome.result?.systemMessage ?? outcome.reason,
+      systemMessage: (outcome.result && localizedSystemMessage(outcome.result, t,)) ?? outcome.reason,
     }, HttpStatus.TooManyRequests,),
   };
 }
@@ -149,7 +159,7 @@ function traceGm(detection: GmToolDetection, opts: Parameters<typeof buildGmTool
  * @returns `{ handled: true, response }` when a command executed, else `{ handled: false }`
  */
 export async function executeGmToolRequest(opts: GmToolRequestOptions,): Promise<GmToolOutcome> {
-  const { database, config, actorId, chatId, content, } = opts;
+  const { database, config, actorId, chatId, content, t, } = opts;
   const logger = getLogger().child({ module: "gm-tool-execution", },);
   const noop: GmToolOutcome = { handled: false, };
 
@@ -243,6 +253,7 @@ export async function executeGmToolRequest(opts: GmToolRequestOptions,): Promise
     config,
     userId: actorId,
     userRole,
+    t,
   };
 
   const args = [...(mapping.prefixArgs ?? []), ...paramsToArgs(detection.params, mapping.paramOrder,),];
@@ -274,10 +285,10 @@ export async function executeGmToolRequest(opts: GmToolRequestOptions,): Promise
       // A hard session-budget stop is the parent turn's verdict, not a
       // silent no-op: hand the structured budget_exceeded back so the
       // caller surfaces it (the slash-command path already does).
-      return budgetStopOutcome(mapping.command, outcome,) ?? noop;
+      return budgetStopOutcome(mapping.command, outcome, t,) ?? noop;
     }
 
-    result = outcome.result ?? { handled: true, systemMessage: `\`/${mapping.command}\` produced no result.`, };
+    result = outcome.result ?? sys("assistant.dispatch.noResult", { command: mapping.command, },);
   } catch (error) {
     logger.debug("GM tool command handler threw", {
       command: mapping.command,
@@ -295,14 +306,15 @@ export async function executeGmToolRequest(opts: GmToolRequestOptions,): Promise
     return noop;
   }
 
-  await insertCommandSystemMessage(database, config, chatId, actorId, result.systemMessage,);
+  const text = localizedSystemMessage(result, t,) ?? "";
+  await insertCommandSystemMessage(database, config, chatId, actorId, text,);
   traceGm(detection, { command: mapping.command, confirmation: "guard-approved", outcome: "executed", },);
   logger.info("GM tool request executed", { tool: toolName, command: mapping.command, },);
   return {
     handled: true,
     response: jsonResponse({
       command: mapping.command,
-      systemMessage: result.systemMessage,
+      systemMessage: text,
       action: result.action ?? null,
       actionPayload: result.actionPayload ?? null,
     },),

@@ -18,6 +18,7 @@ import { updateMessageVisibility, } from "../../chat/service";
 import type { Config, } from "../../config/schema";
 import type { ContentEncoding, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import type { TranslatorFn, } from "../../i18n/types";
 import type { RepoAccessPrincipal, } from "../../integrations/harness/repo-access/principal-scope";
 import { uid, } from "../../utils";
 import type { MessageCreateBody, } from "../../validation/schemas";
@@ -45,6 +46,8 @@ export interface SendMessageParams {
   body: typeof MessageCreateBody.static;
   /** Server-issued principal for worktree-scoped tools; absent = no tools. */
   principal?: RepoAccessPrincipal;
+  /** The requester's translator; command system messages persist and answer in its locale. */
+  t?: TranslatorFn;
   /**
    * The caller's request — `maybeAutoReply` uses its method for async
    * tracking. The facade supplies a synthetic POST; route callers pass theirs.
@@ -75,11 +78,22 @@ export async function sendUserMessage(params: SendMessageParams,): Promise<Respo
     chatId,
     body,
     principal,
+    t,
     request,
     requestId,
   } = params;
 
-  const intake = await prepareUserMessage({ database, config, userId: actorId, userRole, chatId, body, principal, },);
+  const intake = await prepareUserMessage({
+    database,
+    config,
+    userId: actorId,
+    userRole,
+    chatId,
+    body,
+    principal,
+    t,
+  },);
+
   if (!intake.ok) { return intake.response; }
   const {
     effectiveBody,

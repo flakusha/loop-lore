@@ -5083,3 +5083,23 @@
     "download": "تنزيل التصدير (.zip)"
   }
 }
+
+  "assistant": {
+    "dispatch": {
+      "commandFailed": "**فشل الأمر:** {error}",
+      "macroExpansionBroken": "**فشل الأمر:** لم يعد توسيع الماكرو لـ `{input}` يُحلّ إلى أمر.",
+      "noResult": "لم يُنتج `/{command}` أي نتيجة.",
+      "permissionDenied": "**تم رفض الإذن:** {reason}",
+      "permissionDeniedRole": "**تم رفض الإذن:** يتطلب `/{command}` دور \"{role}\"."
+    },
+    "pipe": {
+      "emptyStage": "**فشل الأنبوب:** المرحلة {stage} فارغة.",
+      "notACommand": "**فشل الأنبوب:** المرحلة {stage} `{input}` ليست أمرًا.",
+      "tooManyStages": "**فشل الأنبوب:** يمكن أن تحتوي السلسلة على {max} مراحل كحد أقصى (تم استلام {count})."
+    },
+    "valves": {
+      "invalidValues": "**وسائط غير صالحة لـ /{command}:** {problems}. المتوقع: {expected}",
+      "unknownArgument": "**وسائط غير صالحة لـ /{command}:** وسيطة غير معروفة {listed}. المتوقع: {expected}",
+      "unknownArguments": "**وسائط غير صالحة لـ /{command}:** وسائط غير معروفة {listed}. المتوقع: {expected}"
+    }
+  },

@@ -23,6 +23,7 @@ import { checkChatAccess, } from "../../chat/service";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { parseAssetMentions, parseInitiativeFlag, stripAssetMentions, } from "../../group-chat/mention-parser";
+import type { TranslatorFn, } from "../../i18n/types";
 import { applyProfanityWritePolicy, } from "../../profanity/write-policy";
 import type { MessageCreateBody, } from "../../validation/schemas";
 import { checkChatMembership, } from "../chat-membership-guard";
@@ -52,6 +53,8 @@ export interface SendIntakeParams {
   body: typeof MessageCreateBody.static;
   /** Server-issued principal for worktree-scoped commands; never from the body. */
   principal?: DispatchCommandOptions["principal"];
+  /** The requester's translator; command system messages persist and answer in its locale. */
+  t?: TranslatorFn;
 }
 
 /** The prepared message facts the storage phase consumes. */
@@ -83,7 +86,7 @@ export type SendIntakeOutcome =
  * @returns `{ ok: false, response }` to return verbatim, or the prepared facts
  */
 export async function prepareUserMessage(params: SendIntakeParams,): Promise<SendIntakeOutcome> {
-  const { database, config, userId: actorId, userRole, chatId, body, principal, } = params;
+  const { database, config, userId: actorId, userRole, chatId, body, principal, t, } = params;
 
   // BUG-message-whitespace-only-accepted: trim content and reject
   // whitespace-only payloads before any side effect (access check,
@@ -205,7 +208,7 @@ export async function prepareUserMessage(params: SendIntakeParams,): Promise<Sen
   // anti-spam backoff with no message row.
 
   // ── Slash command dispatch ────────────────────────────────
-  const commandOutcome = await dispatchCommand(database, config, actorId, chatId, effectiveContent, { principal, },);
+  const commandOutcome = await dispatchCommand(database, config, actorId, chatId, effectiveContent, { principal, t, },);
   if (commandOutcome.handled) { return { ok: false, response: commandOutcome.response, }; }
 
   // ── GM natural-language tool execution (slash commands win) ──
@@ -220,6 +223,7 @@ export async function prepareUserMessage(params: SendIntakeParams,): Promise<Sen
     actorId,
     chatId,
     content: effectiveContent,
+    t,
   },);
 
   if (gmOutcome.handled) { return { ok: false, response: gmOutcome.response, }; }

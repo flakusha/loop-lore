@@ -5083,3 +5083,23 @@
     "download": "下载导出（.zip）"
   }
 }
+
+  "assistant": {
+    "dispatch": {
+      "commandFailed": "**命令失败：**{error}",
+      "macroExpansionBroken": "**命令失败：**`{input}` 的宏展开已不再解析为命令。",
+      "noResult": "`/{command}` 未产生任何结果。",
+      "permissionDenied": "**权限不足：**{reason}",
+      "permissionDeniedRole": "**权限不足：**`/{command}` 需要“{role}”角色。"
+    },
+    "pipe": {
+      "emptyStage": "**管道失败：**第 {stage} 阶段为空。",
+      "notACommand": "**管道失败：**第 {stage} 阶段 `{input}` 不是命令。",
+      "tooManyStages": "**管道失败：**一条链最多包含 {max} 个阶段（实际为 {count} 个）。"
+    },
+    "valves": {
+      "invalidValues": "**/{command} 的参数无效：**{problems}。应为：{expected}",
+      "unknownArgument": "**/{command} 的参数无效：**未知参数 {listed}。应为：{expected}",
+      "unknownArguments": "**/{command} 的参数无效：**未知参数 {listed}。应为：{expected}"
+    }
+  },

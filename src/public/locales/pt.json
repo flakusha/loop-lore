@@ -5083,3 +5083,23 @@
     "download": "Baixar exportação (.zip)"
   }
 }
+
+  "assistant": {
+    "dispatch": {
+      "commandFailed": "**Comando falhou:** {error}",
+      "macroExpansionBroken": "**Comando falhou:** a expansão de macros de `{input}` não corresponde mais a um comando.",
+      "noResult": "`/{command}` não produziu nenhum resultado.",
+      "permissionDenied": "**Permissão negada:** {reason}",
+      "permissionDeniedRole": "**Permissão negada:** `/{command}` exige a função \"{role}\"."
+    },
+    "pipe": {
+      "emptyStage": "**Falha no pipe:** a etapa {stage} está vazia.",
+      "notACommand": "**Falha no pipe:** a etapa {stage} `{input}` não é um comando.",
+      "tooManyStages": "**Falha no pipe:** uma cadeia pode ter no máximo {max} etapas (recebeu {count})."
+    },
+    "valves": {
+      "invalidValues": "**Argumentos inválidos para /{command}:** {problems}. Esperado: {expected}",
+      "unknownArgument": "**Argumentos inválidos para /{command}:** argumento desconhecido {listed}. Esperado: {expected}",
+      "unknownArguments": "**Argumentos inválidos para /{command}:** argumentos desconhecidos {listed}. Esperado: {expected}"
+    }
+  },

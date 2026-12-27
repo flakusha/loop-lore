@@ -36,9 +36,9 @@ describe("resolveCommandValves", () => {
     const out = resolveCommandValves({ command: "summarize", schema: FORMAT, named: { colour: "red", }, },);
     expect(out.ok,).toBe(false,);
     if (!out.ok) {
-      expect(out.message,).toContain("unknown argument --colour",);
-      expect(out.message,).toContain("--format",);
-      expect(out.message,).toContain("--count",);
+      expect(out.result.systemMessage,).toContain("unknown argument --colour",);
+      expect(out.result.systemMessage,).toContain("--format",);
+      expect(out.result.systemMessage,).toContain("--count",);
     }
   });
 
@@ -46,7 +46,7 @@ describe("resolveCommandValves", () => {
     const out = resolveCommandValves({ command: "summarize", schema: FORMAT, named: { count: "abc", }, },);
     expect(out.ok,).toBe(false,);
     if (!out.ok) {
-      expect(out.message,).toContain("Expected: --format",);
+      expect(out.result.systemMessage,).toContain("Expected: --format",);
     }
   });
 

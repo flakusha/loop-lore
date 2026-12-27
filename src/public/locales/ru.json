@@ -5083,3 +5083,23 @@
     "download": "Скачать экспорт (.zip)"
   }
 }
+
+  "assistant": {
+    "dispatch": {
+      "commandFailed": "**Ошибка команды:** {error}",
+      "macroExpansionBroken": "**Ошибка команды:** раскрытие макросов `{input}` больше не даёт команду.",
+      "noResult": "`/{command}` не вернул результат.",
+      "permissionDenied": "**Доступ запрещён:** {reason}",
+      "permissionDeniedRole": "**Доступ запрещён:** `/{command}` требует роль «{role}»."
+    },
+    "pipe": {
+      "emptyStage": "**Ошибка конвейера:** этап {stage} пуст.",
+      "notACommand": "**Ошибка конвейера:** этап {stage} `{input}` — не команда.",
+      "tooManyStages": "**Ошибка конвейера:** цепочка может содержать не более {max} этапов (получено {count})."
+    },
+    "valves": {
+      "invalidValues": "**Недопустимые аргументы для /{command}:** {problems}. Ожидается: {expected}",
+      "unknownArgument": "**Недопустимые аргументы для /{command}:** неизвестный аргумент {listed}. Ожидается: {expected}",
+      "unknownArguments": "**Недопустимые аргументы для /{command}:** неизвестные аргументы {listed}. Ожидается: {expected}"
+    }
+  },

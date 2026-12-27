@@ -62,6 +62,7 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
           chatId,
           body,
           principal,
+          t: auth.t,
           request: ctx.request as Request,
           requestId,
         },);
