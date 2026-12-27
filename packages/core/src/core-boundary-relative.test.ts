@@ -33,7 +33,11 @@ src/config/hot-apply.test.ts -> ../../../../src/assistant/quota/storage
 src/config/hot-apply.test.ts -> ../../../../src/nsfw/runtime-config
 src/config/hot-apply.ts -> ../../../../src/admin/config-keys
 src/config/hot-reload.test.ts -> ../../../../src/test-utils/isolate-only
+src/config/load.test.ts -> ../../../../src/test-utils/env-snapshot
 src/config/load/db-warnings.test.ts -> ../../../../../src/db/enums
+src/config/load/fs.test.ts -> ../../../../../src/test-utils/env-snapshot
+src/config/load/safety.test.ts -> ../../../../../src/test-utils/env-snapshot
+src/config/sections/integrations.test.ts -> ../../../../../src/test-utils/env-snapshot
 src/config/load/db-warnings.ts -> ../../../../../src/db/enums
 src/config/load/env.ts -> ../../../../i18n/src/bcp47
 src/config/load/safety.ts -> ../../../../../src/db/enums
