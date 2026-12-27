@@ -32,7 +32,7 @@ function fresh(): SwitcherState {
 
 // ── Mock apiFetch (chat-outfit-switcher imports htmx) ──
 let fetchCalls: { url: string; opts: RequestInit }[] = [];
-let fetchHandler: ((url: string, opts: RequestInit,) => Response) | null = null;
+let fetchHandler: ((url: string, opts: RequestInit,) => Response | Promise<Response>) | null = null;
 
 if (ISOLATED) {
   mock.module("./htmx", () => ({
