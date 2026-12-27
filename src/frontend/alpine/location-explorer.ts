@@ -89,6 +89,16 @@ globalThis.locationExplorerState = function(worldId: string,) {
     _hoverTimer: 0 as number,
     _hoveredLocId: "" as string | null,
     _detailCache: {} as Record<string, ExplorerDetail>,
+    // Memoization: filteredLocations/filteredIds are read several times per
+    // Alpine render; recompute only when the inputs change (identity of the
+    // source arrays + filter values).
+    _filteredCache: null as {
+      inputs: string;
+      locations: ExplorerLocation[];
+      states: ExplorerLocationState[];
+      rows: ExplorerLocation[];
+    } | null,
+    _filteredIdsCache: null as { rows: ExplorerLocation[]; ids: Set<string> } | null,
 
     /**
      * @returns {void}
@@ -132,7 +142,12 @@ globalThis.locationExplorerState = function(worldId: string,) {
 
     /** IDs surviving the current filters — shared by flat and hierarchical views. */
     get filteredIds(): Set<string> {
-      return new Set(this.filteredLocations.map((l,) => l.id),);
+      const rows = this.filteredLocations;
+      const cached = this._filteredIdsCache;
+      if (cached && cached.rows === rows) { return cached.ids; }
+      const ids = new Set(rows.map((l,) => l.id),);
+      this._filteredIdsCache = { rows, ids, };
+      return ids;
     },
 
     /** Filtered top-level rows; roots are always visible in the tree. */
@@ -174,6 +189,25 @@ globalThis.locationExplorerState = function(worldId: string,) {
     },
 
     get filteredLocations(): ExplorerLocation[] {
+      const inputs = [
+        this.search,
+        this.filterStatus,
+        this.filterKind,
+        this.filterHasState,
+        this.filterAtmosphere,
+        this.filterWeather,
+        this.filterTimeOfDay,
+        this.filterTopLevelOnly,
+      ].join("\u0000",);
+
+      const memo = this._filteredCache;
+      if (
+        memo && memo.inputs === inputs && memo.locations === this.locations &&
+        memo.states === this.states
+      ) {
+        return memo.rows;
+      }
+
       const q = this.search.trim().toLowerCase();
       const status = this.filterStatus;
       const hasState = this.filterHasState;
@@ -209,6 +243,7 @@ globalThis.locationExplorerState = function(worldId: string,) {
         out.push(l,);
       }
 
+      this._filteredCache = { inputs, locations: this.locations, states: this.states, rows: out, };
       return out;
     },
 
