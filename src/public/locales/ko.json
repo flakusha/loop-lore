@@ -62,7 +62,8 @@
     "providerListUnavailable": "The provider list could not be loaded.",
     "refresh": "Refresh",
     "dismiss": "닫기",
-    "revert": "되돌리기"
+    "revert": "되돌리기",
+    "loadMore": "더 불러오기"
   },
   "auth": {
     "login": "Log In",
@@ -563,7 +564,17 @@
       "vae": "VAE",
       "noVaeModel": "VAE 모델 없음",
       "firstDiscovered": "먼저 발견된 모델"
-    }
+    },
+    "nsfwLevels": {
+      "sfw": "SFW",
+      "mild": "NSFW 심각도 낮음",
+      "moderate": "NSFW 보통",
+      "intense": "NSFW 높음",
+      "extreme": "NSFW 매우 높음"
+    },
+    "webgpuUnavailable": "WebGPU 사용 불가",
+    "indexdbUnavailable": "IndexedDB 사용 불가",
+    "noProviderKeys": "저장된 공급자 키가 없습니다."
   },
   "admin": {
     "configurationTitle": "설정",
@@ -1249,6 +1260,25 @@
       "action": "작업",
       "performedBy": "수행자",
       "reason": "사유"
+    },
+    "harness": {
+      "ledger": {
+        "title": "사용 원장",
+        "profile": "프로필",
+        "dispatchesWindow": "디스패치 / 60초",
+        "tokensDay": "토큰 / 24시간",
+        "quotaReset": "할당량 초기화",
+        "budgetTitle": "사용 예산 및 차단기 상태",
+        "breaker": "차단기",
+        "trips": "트립 횟수",
+        "cooldownMs": "쿨다운(ms)",
+        "tokensLeftCap": "남은 토큰 / 한도",
+        "rpmLeftCap": "남은 RPM / 한도",
+        "open": "열림",
+        "closed": "닫힘",
+        "unlimited": "무제한",
+        "metricsSignal": "관리자 메트릭 신호"
+      }
     }
   },
   "errors": {
@@ -1834,7 +1864,153 @@
     "itemValuePlaceholder": "Value",
     "itemWeightPlaceholder": "Weight",
     "searchLocationsPlaceholder": "Search locations…",
-    "routeNamePlaceholder": "Route name"
+    "routeNamePlaceholder": "Route name",
+    "kindChatChannels": "채팅 채널",
+    "noWorldsFound": "월드를 찾을 수 없습니다",
+    "createFirstWorld": "첫 번째 월드를 만들어 보세요.",
+    "notFound": "월드를 찾을 수 없습니다",
+    "initStates": "상태 초기화",
+    "descriptionOptional": "설명(선택)",
+    "chatTemplate": "채팅 템플릿",
+    "templateFeatures": "템플릿 기능",
+    "noLocationsDefined": "정의된 위치가 없습니다",
+    "boundNonDefaultTemplate": "기본이 아닌 채팅 템플릿에 연결됨",
+    "templateTag": "템플릿: ",
+    "viewQuests": "퀘스트 보기",
+    "edges": {
+      "title": "연결선",
+      "loadFailed": "위치 그래프를 불러오지 못했습니다.",
+      "connectTitle": "두 위치 연결",
+      "from": "시작",
+      "to": "도착",
+      "mode": "모드",
+      "gameHours": "게임 시간",
+      "requiresDiscovery": "발견 필요",
+      "costJson": "비용 JSON(선택)",
+      "connect": "연결",
+      "empty": "아직 연결선이 없습니다 — 위에서 두 위치를 연결하세요.",
+      "gameHoursShort": "게임 시간",
+      "discoveryGated": "발견 시 해금"
+    },
+    "explore": {
+      "statusAny": "상태: 전체",
+      "stateAny": "동적 상태: 전체",
+      "hasState": "상태 있음",
+      "noState": "상태 없음",
+      "atmosphereAny": "분위기: 전체",
+      "weatherAny": "날씨: 전체",
+      "timeAny": "시간: 전체",
+      "topLevelOnly": "최상위만",
+      "clearFilters": "필터 지우기",
+      "tree": "트리",
+      "grid": "그리드",
+      "loadFailed": "위치를 불러오지 못했습니다.",
+      "noMatches": "일치하는 위치가 없습니다.",
+      "selectLocation": "위치 선택",
+      "open": "열기",
+      "noDescription": "(설명 없음)",
+      "parent": "상위:",
+      "connections": "연결:",
+      "state": "동적 상태",
+      "atmosphere": "분위기:",
+      "override": "재정의:",
+      "weather": "날씨:",
+      "time": "시간:"
+    },
+    "tree": {
+      "locationTree": "위치 트리",
+      "loadFailed": "트리 로드 실패",
+      "noLocations": "아직 위치가 없습니다",
+      "travelRoutes": "이동 경로",
+      "noRoutes": "아직 경로가 없습니다",
+      "loop": "순환",
+      "pickRoute": "— 경로 선택 —",
+      "pickTransport": "— 이동 수단 선택 —",
+      "attachTitle": "경로에 이동 수단 연결",
+      "attach": "연결",
+      "stops": "경유지",
+      "stop": "경유지 #"
+    },
+    "items": {
+      "title": "아이템",
+      "addItem": "아이템 추가",
+      "exampleName": "예: 철 검",
+      "category": "범주",
+      "rarity": "희귀도",
+      "value": "가치",
+      "weight": "무게",
+      "count": "개수",
+      "seed": "시드",
+      "randomSeedHint": "비워 두면 무작위 시드",
+      "any": "전체",
+      "hideGenerator": "생성기 숨기기",
+      "showGenerator": "미리보기로 생성",
+      "preview": "미리보기",
+      "previewing": "미리보기 중…",
+      "confirmGenerate": "생성 확정",
+      "generating": "생성 중…",
+      "previewNotSaved": "미리보기(아직 저장되지 않음)",
+      "nameConflict": "· 이름 충돌(저장 시 이름 변경)",
+      "loading": "아이템 불러오는 중...",
+      "instances": "인스턴스",
+      "placeAtLocation": "위치에 배치…",
+      "place": "배치",
+      "noLocationsForPlacement": "이 세계에 아직 위치가 없습니다 — 위치 탭에서 추가한 뒤 아이템을 배치하세요.",
+      "loadingInstances": "인스턴스 불러오는 중…",
+      "destroy": "파괴",
+      "noPlacedInstances": "아직 배치된 인스턴스가 없습니다.",
+      "noItems": "아직 아이템이 없습니다",
+      "createHint": "이 세계의 아이템 정의를 만들어 보세요.",
+      "catWeapon": "무기",
+      "catArmor": "방어구",
+      "catConsumable": "소모품",
+      "catKeyItem": "핵심 아이템",
+      "catQuestItem": "퀘스트 아이템",
+      "catMaterial": "재료",
+      "catTool": "도구",
+      "catContainer": "그릇",
+      "catTreasure": "보물",
+      "catBook": "책",
+      "catOther": "기타",
+      "rarCommon": "일반",
+      "rarUncommon": "고급",
+      "rarRare": "희귀",
+      "rarEpic": "영웅",
+      "rarLegendary": "전설",
+      "rarUnique": "고유"
+    },
+    "npcs": {
+      "npcs": "NPC",
+      "factions": "파벌",
+      "karma": "카르마",
+      "dispositionAll": "전체",
+      "hostile": "적대적",
+      "unfriendly": "불친절",
+      "neutral": "중립",
+      "friendly": "우호적",
+      "honored": "존경받는",
+      "revered": "숭배받는",
+      "exalted": "절제된",
+      "loading": "NPC 불러오는 중...",
+      "noNpcs": "NPC를 찾을 수 없습니다",
+      "role": "역할:",
+      "location": "위치:",
+      "description": "설명:",
+      "stats": "능력치",
+      "inventory": "소지품",
+      "schedule": "일정",
+      "selectNpc": "세부 정보를 보려면 NPC를 선택하세요",
+      "loadingFactions": "파벌 불러오는 중...",
+      "benefits": "혜택",
+      "quests": "퀘스트",
+      "members": "구성원",
+      "selectFaction": "세부 정보를 보려면 파벌을 선택하세요",
+      "loadingKarma": "카르마 불러오는 중...",
+      "overallKarma": "전체 카르마",
+      "categories": "범주",
+      "titles": "칭호",
+      "standingTiers": "평판 단계"
+    }
   },
   "gallery": {
     "title": "갤러리",
@@ -1873,7 +2049,11 @@
     "loadMore": "더 불러오기",
     "switchToList": "목록 보기로 전환",
     "switchToGrid": "격자 보기로 전환",
-    "confirmDeleteAsset": "이 에셋을 삭제할까요?"
+    "confirmDeleteAsset": "이 에셋을 삭제할까요?",
+    "emptySearchTitle": "검색과 일치하는 애셋이 없습니다",
+    "emptySearchHint": "다른 검색어로 시도해 보세요.",
+    "emptyGridTitle": "애셋을 찾을 수 없습니다",
+    "emptyGridHint": "이미지, 오디오 또는 동영상을 업로드하여 시작하세요."
   },
   "blog": {
     "title": "블로그",
@@ -2210,7 +2390,15 @@
       "suitable": "This venue is private enough ({privacy}).",
       "unsuitable": "Not private enough for intimacy ({privacy}).",
       "kindFmt": "Venue: {kind}"
-    }
+    },
+    "contentHidden": "노골적인 콘텐츠 숨김",
+    "body": "신체",
+    "stamina": "체력",
+    "flexibility": "유연성",
+    "sensitivity": "민감도",
+    "endurance": "지구력",
+    "sizeLabel": "크기",
+    "buildLabel": "체구"
   },
   "help": {
     "settings": {
@@ -2656,7 +2844,10 @@
     "confirmDeleteChat": "이 채팅과 모든 메시지를 삭제할까요?",
     "confirmPurgeArchive": "보관 기간이 지난 아카이브 메시지를 영구 삭제할까요?",
     "greeting": "인사말",
-    "defaultGreeting": "기본 인사말"
+    "defaultGreeting": "기본 인사말",
+    "memoryTypeEpisodic": "에피소드(사건)",
+    "memoryTypeSemantic": "의미(사실)",
+    "memoryTypeProcedural": "절차(기술)"
   },
   "personas": {
     "title": "Personas",
@@ -3826,7 +4017,9 @@
     "revokeTitle": "Revoke Key",
     "revokeWarning": "Warning: This action is irreversible. Messages encrypted with this key will become permanently inaccessible.",
     "rotate": "Rotate Primary Key",
-    "title": "Encryption Keys"
+    "title": "Encryption Keys",
+    "createdLabel": "생성: ",
+    "expiresLabel": "만료: "
   },
   "templates": {
     "allModalities": "All Modalities",
@@ -3842,7 +4035,13 @@
     "new": "New Template",
     "payload": "Payload (JSON)",
     "preset": "Preset",
-    "confirmDelete": "이 템플릿을 삭제할까요?"
+    "confirmDelete": "이 템플릿을 삭제할까요?",
+    "modalityOptions": {
+      "llm": "LLM",
+      "image": "이미지",
+      "video": "동영상",
+      "audio": "오디오"
+    }
   },
   "planning": {
     "board": "Planning Board"
@@ -4246,7 +4445,13 @@
     },
     "customAction": "Custom action",
     "selectChoiceFailed": "Failed to select choice",
-    "untitledChoice": "Untitled choice"
+    "untitledChoice": "Untitled choice",
+    "templates": {
+      "title": "장면 템플릿(이 세계)",
+      "empty": "아직 사용자 지정 템플릿이 없습니다 — 아래에 템플릿 JSON을 붙여넣고 저장을 누르세요.",
+      "saveImport": "저장 / 가져오기",
+      "storageHint": "사용자 지정 템플릿은 이 브라우저에 세계별로 저장됩니다. 장면 메타데이터에서 템플릿 ID로 참조하세요. 복합 템플릿(카테고리 \"composite\")은 조건과 지연을 선택적으로 적용하며 단계를 순서대로 실행합니다."
+    }
   },
   "tui": {
     "ready": "F1 채팅 | F2 에셋 | F3 하네스 | F6 모델 | F7 설정 | F8 관리 | ? 도움말",
@@ -4459,6 +4664,13 @@
     "musicLength": "음악 길이(초)",
     "workflowDefault": "워크플로 기본값",
     "voiceNote": "음성 해설은 구성된 TTS 공급자를 따릅니다. 아직 채팅별 옵션은 없습니다.",
-    "delayUntilLater": "나중으로 지연"
+    "delayUntilLater": "나중으로 지연",
+    "seedRandom": "무작위"
+  },
+
+  "exportProgress": {
+    "start": "내보내기 시작",
+    "step": "단계",
+    "download": "내보내기 다운로드 (.zip)"
   }
 }

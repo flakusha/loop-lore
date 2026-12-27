@@ -19,7 +19,7 @@
   x-data="{}"
 >
   <div class="icon" x-text="$el.closest('[data-empty-icon]')?.dataset.emptyIcon || '📁'"></div>
-  <div class="title" x-text="$el.closest('[data-empty-title]')?.dataset.emptyTitle || 'No results'"></div>
+  <div class="title" x-text="$el.closest('[data-empty-title]')?.dataset.emptyTitle || t('common.noResults')"></div>
   <div
     class="description"
     x-text="$el.closest('[data-empty-description]')?.dataset.emptyDescription || ''"

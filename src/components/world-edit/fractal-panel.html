@@ -7,11 +7,11 @@
   <div style="display: flex; gap: var(--space-4); flex-wrap: wrap">
     <!-- Tree column -->
     <div style="flex: 1 1 40%; min-width: 280px">
-      <h3 style="margin-top: 0">Location tree</h3>
-      <div x-show="loadingTree" class="empty-state">Loading…</div>
-      <div x-show="error" class="empty-state"><div class="title">Tree load failed</div></div>
+      <h3 style="margin-top: 0">{{{t("worlds.tree.locationTree")}}}</h3>
+      <div x-show="loadingTree" class="empty-state">{{{t("common.loading")}}}</div>
+      <div x-show="error" class="empty-state"><div class="title">{{{t("worlds.tree.loadFailed")}}}</div></div>
       <div x-show="loadedTree && tree.length === 0" class="empty-state">
-        <div class="title">No locations yet</div>
+        <div class="title">{{{t("worlds.tree.noLocations")}}}</div>
       </div>
       <div style="display: flex; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-2)">
         <template x-for="kind in fractalKindOptions" :key="kind">
@@ -31,7 +31,7 @@
 
     <!-- Routes column -->
     <div style="flex: 1 1 55%; min-width: 320px">
-      <h3 style="margin-top: 0">Travel routes</h3>
+      <h3 style="margin-top: 0">{{{t("worlds.tree.travelRoutes")}}}</h3>
 
       <!-- New route form -->
       <div style="padding: var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-md); margin-bottom: var(--space-4)">
@@ -51,7 +51,8 @@
             <option value="rail">rail</option>
             <option value="custom">custom</option>
           </select>
-          <label style="font-size: 12px"><input type="checkbox" x-model="newRoute.loop" /> loop</label>
+          <label style="font-size: 12px"><input type="checkbox" x-model="newRoute.loop" />
+            {{{t("worlds.tree.loop")}}}</label>
           <input
             class="form-input"
             type="number"
@@ -67,15 +68,15 @@
             @click="createRoute()"
             data-testid="fractal-route-create"
           >
-            Create
+            {{{t("common.create")}}}
           </button>
         </div>
       </div>
 
       <!-- Routes list -->
-      <div x-show="loadingRoutes">Loading…</div>
+      <div x-show="loadingRoutes">{{{t("common.loading")}}}</div>
       <div x-show="loadedRoutes && routes.length === 0" class="empty-state">
-        <div class="title">No routes yet</div>
+        <div class="title">{{{t("worlds.tree.noRoutes")}}}</div>
       </div>
       <ul style="list-style: none; padding-left: 0">
         <template x-for="r in routes" :key="r.id">
@@ -87,18 +88,18 @@
             <div style="display: flex; gap: var(--space-2); align-items: center">
               <strong x-text="r.name"></strong>
               <span class="badge" x-text="r.kind"></span>
-              <span x-show="r.loop === 1" class="badge">loop</span>
+              <span x-show="r.loop === 1" class="badge">{{{t("worlds.tree.loop")}}}</span>
             </div>
             <div
               x-show="selectedRouteId === r.id && routeDetail"
               style="margin-top: var(--space-2); font-size: 13px"
             >
               <div>seconds_per_unit: <span x-text="r.seconds_per_unit"></span></div>
-              <div>stops (<span x-text="routeDetail.stops.length"></span>):</div>
+              <div>{{{t("worlds.tree.stops")}}} (<span x-text="routeDetail.stops.length"></span>):</div>
               <ol>
                 <template x-for="s in routeDetail.stops" :key="s.id">
                   <li>
-                    stop #<span x-text="s.stop_order"></span> — location <span
+                    {{{t("worlds.tree.stop")}}}<span x-text="s.stop_order"></span> — location <span
                       x-text="s.location_id.slice(0, 8)"
                     ></span>
                   </li>
@@ -111,16 +112,16 @@
 
       <!-- Attach transport -->
       <div style="padding: var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-md); margin-top: var(--space-3)">
-        <h4 style="margin-top: 0">Attach transport to route</h4>
+        <h4 style="margin-top: 0">{{{t("worlds.tree.attachTitle")}}}</h4>
         <div style="display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center">
           <select class="form-input" x-model="attachRouteId" data-testid="fractal-attach-route">
-            <option value="">— pick route —</option>
+            <option value="">{{{t("worlds.tree.pickRoute")}}}</option>
             <template x-for="r in routes" :key="r.id">
               <option :value="r.id" x-text="r.name"></option>
             </template>
           </select>
           <select class="form-input" x-model="attachLocationId" data-testid="fractal-attach-location">
-            <option value="">— pick transport —</option>
+            <option value="">{{{t("worlds.tree.pickTransport")}}}</option>
             <template x-for="loc in flatLocations" :key="loc.id">
               <option :value="loc.id" x-text="loc.label"></option>
             </template>
@@ -131,7 +132,7 @@
             @click="attachTransport()"
             data-testid="fractal-attach-btn"
           >
-            Attach
+            {{{t("worlds.tree.attach")}}}
           </button>
         </div>
       </div>

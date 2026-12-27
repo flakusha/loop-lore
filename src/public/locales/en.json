@@ -62,7 +62,8 @@
     "user": "User",
     "actions": "Actions",
     "dismiss": "Dismiss",
-    "revert": "Revert"
+    "revert": "Revert",
+    "loadMore": "Load more"
   },
   "frontend": {
     "keynav": {
@@ -646,7 +647,17 @@
       "vae": "VAE",
       "noVaeModel": "No VAE model",
       "firstDiscovered": "First discovered model"
-    }
+    },
+    "nsfwLevels": {
+      "sfw": "SFW",
+      "mild": "NSFW mild",
+      "moderate": "NSFW moderate",
+      "intense": "NSFW intense",
+      "extreme": "NSFW extreme"
+    },
+    "webgpuUnavailable": "WebGPU unavailable",
+    "indexdbUnavailable": "IndexedDB unavailable",
+    "noProviderKeys": "No provider keys stored."
   },
   "admin": {
     "configurationTitle": "Configuration",
@@ -1332,6 +1343,25 @@
       "action": "Action",
       "performedBy": "Performed By",
       "reason": "Reason"
+    },
+    "harness": {
+      "ledger": {
+        "title": "Usage ledger",
+        "profile": "Profile",
+        "dispatchesWindow": "Dispatches / 60s",
+        "tokensDay": "Tokens / 24h",
+        "quotaReset": "Quota reset",
+        "budgetTitle": "Usage budget & breaker state",
+        "breaker": "Breaker",
+        "trips": "Trips",
+        "cooldownMs": "Cooldown (ms)",
+        "tokensLeftCap": "Tokens left / cap",
+        "rpmLeftCap": "RPM left / cap",
+        "open": "open",
+        "closed": "closed",
+        "unlimited": "unlimited",
+        "metricsSignal": "Admin metrics signal"
+      }
     }
   },
   "errors": {
@@ -1930,7 +1960,153 @@
     "itemValuePlaceholder": "Value",
     "itemWeightPlaceholder": "Weight",
     "searchLocationsPlaceholder": "Search locations…",
-    "routeNamePlaceholder": "Route name"
+    "routeNamePlaceholder": "Route name",
+    "kindChatChannels": "Chat channels",
+    "noWorldsFound": "No worlds found",
+    "createFirstWorld": "Create your first world.",
+    "notFound": "World not found",
+    "initStates": "Init States",
+    "descriptionOptional": "Description (optional)",
+    "chatTemplate": "Chat template",
+    "templateFeatures": "Template features",
+    "noLocationsDefined": "No locations defined",
+    "boundNonDefaultTemplate": "Bound to a non-default chat template",
+    "templateTag": "template: ",
+    "viewQuests": "View Quests",
+    "edges": {
+      "title": "Edges",
+      "loadFailed": "Failed to load the location graph.",
+      "connectTitle": "Connect two locations",
+      "from": "From",
+      "to": "To",
+      "mode": "Mode",
+      "gameHours": "Game hours",
+      "requiresDiscovery": "Requires discovery",
+      "costJson": "Cost JSON (optional)",
+      "connect": "Connect",
+      "empty": "No edges yet — connect two locations above.",
+      "gameHoursShort": "game h",
+      "discoveryGated": "discovery-gated"
+    },
+    "explore": {
+      "statusAny": "Status: any",
+      "stateAny": "State: any",
+      "hasState": "Has state",
+      "noState": "No state",
+      "atmosphereAny": "Atmosphere: any",
+      "weatherAny": "Weather: any",
+      "timeAny": "Time: any",
+      "topLevelOnly": "Top-level only",
+      "clearFilters": "Clear filters",
+      "tree": "Tree",
+      "grid": "Grid",
+      "loadFailed": "Failed to load locations.",
+      "noMatches": "No matching locations.",
+      "selectLocation": "Select a location",
+      "open": "Open",
+      "noDescription": "(no description)",
+      "parent": "Parent:",
+      "connections": "Connections:",
+      "state": "State",
+      "atmosphere": "Atmosphere:",
+      "override": "Override:",
+      "weather": "Weather:",
+      "time": "Time:"
+    },
+    "tree": {
+      "locationTree": "Location tree",
+      "loadFailed": "Tree load failed",
+      "noLocations": "No locations yet",
+      "travelRoutes": "Travel routes",
+      "noRoutes": "No routes yet",
+      "loop": "loop",
+      "pickRoute": "— pick route —",
+      "pickTransport": "— pick transport —",
+      "attachTitle": "Attach transport to route",
+      "attach": "Attach",
+      "stops": "stops",
+      "stop": "stop #"
+    },
+    "items": {
+      "title": "Items",
+      "addItem": "Add Item",
+      "exampleName": "e.g., Iron Sword",
+      "category": "Category",
+      "rarity": "Rarity",
+      "value": "Value",
+      "weight": "Weight",
+      "count": "Count",
+      "seed": "Seed",
+      "randomSeedHint": "Leave blank for a random seed",
+      "any": "Any",
+      "hideGenerator": "Hide Generator",
+      "showGenerator": "Generate with Preview",
+      "preview": "Preview",
+      "previewing": "Previewing…",
+      "confirmGenerate": "Confirm Generate",
+      "generating": "Generating…",
+      "previewNotSaved": "Preview (not saved yet)",
+      "nameConflict": "· name conflict (renamed on persist)",
+      "loading": "Loading items...",
+      "instances": "Instances",
+      "placeAtLocation": "Place at location…",
+      "place": "Place",
+      "noLocationsForPlacement": "No locations in this world yet — add one in the Locations tab to place items.",
+      "loadingInstances": "Loading instances…",
+      "destroy": "Destroy",
+      "noPlacedInstances": "No placed instances yet.",
+      "noItems": "No items yet",
+      "createHint": "Create an item definition for this world.",
+      "catWeapon": "Weapon",
+      "catArmor": "Armor",
+      "catConsumable": "Consumable",
+      "catKeyItem": "Key Item",
+      "catQuestItem": "Quest Item",
+      "catMaterial": "Material",
+      "catTool": "Tool",
+      "catContainer": "Container",
+      "catTreasure": "Treasure",
+      "catBook": "Book",
+      "catOther": "Other",
+      "rarCommon": "Common",
+      "rarUncommon": "Uncommon",
+      "rarRare": "Rare",
+      "rarEpic": "Epic",
+      "rarLegendary": "Legendary",
+      "rarUnique": "Unique"
+    },
+    "npcs": {
+      "npcs": "NPCs",
+      "factions": "Factions",
+      "karma": "Karma",
+      "dispositionAll": "All",
+      "hostile": "Hostile",
+      "unfriendly": "Unfriendly",
+      "neutral": "Neutral",
+      "friendly": "Friendly",
+      "honored": "Honored",
+      "revered": "Revered",
+      "exalted": "Exalted",
+      "loading": "Loading NPCs...",
+      "noNpcs": "No NPCs found",
+      "role": "Role:",
+      "location": "Location:",
+      "description": "Description:",
+      "stats": "Stats",
+      "inventory": "Inventory",
+      "schedule": "Schedule",
+      "selectNpc": "Select an NPC to view details",
+      "loadingFactions": "Loading factions...",
+      "benefits": "Benefits",
+      "quests": "Quests",
+      "members": "Members",
+      "selectFaction": "Select a faction to view details",
+      "loadingKarma": "Loading karma...",
+      "overallKarma": "Overall Karma",
+      "categories": "Categories",
+      "titles": "Titles",
+      "standingTiers": "Standing Tiers"
+    }
   },
   "gallery": {
     "title": "Gallery",
@@ -1969,7 +2145,11 @@
     "loadMore": "Load more",
     "switchToList": "Switch to list view",
     "switchToGrid": "Switch to grid view",
-    "confirmDeleteAsset": "Delete this asset?"
+    "confirmDeleteAsset": "Delete this asset?",
+    "emptySearchTitle": "No assets match your search",
+    "emptySearchHint": "Try different search terms.",
+    "emptyGridTitle": "No assets found",
+    "emptyGridHint": "Upload images, audio, or video to get started."
   },
   "blog": {
     "title": "Blog",
@@ -2698,7 +2878,10 @@
     "confirmDeleteChat": "Delete this chat and all its messages?",
     "confirmPurgeArchive": "Permanently delete archived messages older than the retention window?",
     "greeting": "Greeting",
-    "defaultGreeting": "Default greeting"
+    "defaultGreeting": "Default greeting",
+    "memoryTypeEpisodic": "Episodic (events)",
+    "memoryTypeSemantic": "Semantic (facts)",
+    "memoryTypeProcedural": "Procedural (skills)"
   },
   "participants": {
     "title": "Participants",
@@ -2960,7 +3143,13 @@
     },
     "customAction": "Custom action",
     "selectChoiceFailed": "Failed to select choice",
-    "untitledChoice": "Untitled choice"
+    "untitledChoice": "Untitled choice",
+    "templates": {
+      "title": "Scene Templates (this world)",
+      "empty": "No custom templates yet — paste template JSON below and press Save.",
+      "saveImport": "Save / Import",
+      "storageHint": "Custom templates are stored per world in this browser. Reference them from scene metadata via their template id; composite templates (category \"composite\") run their steps in order with optional conditions and delays."
+    }
   },
   "nsfw": {
     "blurReveal": "Reveal",
@@ -3037,7 +3226,15 @@
       "suitable": "This venue is private enough ({privacy}).",
       "unsuitable": "Not private enough for intimacy ({privacy}).",
       "kindFmt": "Venue: {kind}"
-    }
+    },
+    "contentHidden": "Explicit content hidden",
+    "body": "Body",
+    "stamina": "Stamina",
+    "flexibility": "Flexibility",
+    "sensitivity": "Sensitivity",
+    "endurance": "Endurance",
+    "sizeLabel": "Size",
+    "buildLabel": "Build"
   },
   "help": {
     "settings": {
@@ -4159,7 +4356,9 @@
     "revokeTitle": "Revoke Key",
     "revokeWarning": "Warning: This action is irreversible. Messages encrypted with this key will become permanently inaccessible.",
     "rotate": "Rotate Primary Key",
-    "title": "Encryption Keys"
+    "title": "Encryption Keys",
+    "createdLabel": "Created: ",
+    "expiresLabel": "Expires: "
   },
   "planning": {
     "board": "Planning Board"
@@ -4178,7 +4377,13 @@
     "new": "New Template",
     "payload": "Payload (JSON)",
     "preset": "Preset",
-    "confirmDelete": "Delete this template?"
+    "confirmDelete": "Delete this template?",
+    "modalityOptions": {
+      "llm": "LLM",
+      "image": "Image",
+      "video": "Video",
+      "audio": "Audio"
+    }
   },
   "partySplit": {
     "title": "Party Split",
@@ -4459,6 +4664,13 @@
     "musicLength": "Music length (seconds)",
     "workflowDefault": "Workflow default",
     "voiceNote": "Voice narration follows the configured TTS provider; it has no per-chat options yet.",
-    "delayUntilLater": "Delay until later"
+    "delayUntilLater": "Delay until later",
+    "seedRandom": "Random"
+  },
+
+  "exportProgress": {
+    "start": "Start export",
+    "step": "Step",
+    "download": "Download export (.zip)"
   }
 }

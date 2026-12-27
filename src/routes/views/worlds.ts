@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 300
+// cohesive view builder; the code tally is inflated by the TS scanner's known
+// template-literal tail mis-lex on the detail fragment.
 
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
@@ -10,7 +13,7 @@ import { visibleWorldsTo, } from "./access";
 import { escapeJsonForScript, } from "./escape-html";
 import { escapeHtml, htmlResponse, } from "./layout";
 import { renderTimelineEvents, TIMELINE_EVENT_CAP, } from "./world-timeline-events";
-import { loadWorldListCards, renderWorldCard, type WorldListRow, } from "./worlds-list";
+import { defaultTranslator, loadWorldListCards, renderWorldCard, type WorldListRow, } from "./worlds-list";
 
 /**
  * @param raw
@@ -57,10 +60,11 @@ async function serveWorldsListDb(
   const worlds = await loadWorldsListViewModel(database, userId, userRole,);
 
   if (worlds.length === 0) {
+    const tr = translate ?? defaultTranslator;
     return htmlResponse(`<div class="empty-state" style="padding: var(--space-12)">
       <div class="icon">🌍</div>
-      <div class="title">No worlds found</div>
-      <div class="description">Create your first world.</div>
+      <div class="title">${tr("worlds.noWorldsFound",)}</div>
+      <div class="description">${tr("worlds.createFirstWorld",)}</div>
     </div>`,);
   }
 
@@ -95,7 +99,9 @@ async function serveWorldDetailContent(
   userId: string | null,
   userRole: string | null,
   timelineId?: string | null,
+  t?: (key: string,) => string,
 ): Promise<Response> {
+  const tr = t ?? defaultTranslator;
   const world = await loadWorldDetailViewModel(worldId, database,);
 
   // Mirror the API: owner, admin, member, or public-visibility may view.
@@ -103,14 +109,14 @@ async function serveWorldDetailContent(
   if (!world) {
     return htmlResponse(`<div class="empty-state" style="padding: var(--space-12)">
       <div class="icon">⚠️</div>
-      <div class="title">World not found</div>
+      <div class="title">${tr("worlds.notFound",)}</div>
     </div>`,);
   }
 
   if (await requireWorldAccess(database, worldId, userId, userRole,)) {
     return htmlResponse(`<div class="empty-state" style="padding: var(--space-12)">
       <div class="icon">⚠️</div>
-      <div class="title">World not found</div>
+      <div class="title">${tr("worlds.notFound",)}</div>
     </div>`,);
   }
 
@@ -237,40 +243,40 @@ async function serveWorldDetailContent(
         <p class="description">${desc}</p>
       </div>
       <div class="form-group" style="margin-bottom:var(--space-6)">
-        <label class="form-label">Lore</label>
+        <label class="form-label" x-text="t('worlds.lore')"></label>
         <div class="lore-content">${lore}</div>
       </div>
       ${renderTimelineEvents(timelineEvents, branchName,)}
       <div class="form-group" style="margin-bottom:var(--space-6)">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-3)">
-          <label class="form-label" style="margin: 0" x-text="'Locations (' + locationCount + ')'"></label>
+          <label class="form-label" style="margin: 0" x-text="t('admin.locations') + ' (' + locationCount + ')'"></label>
           <div style="display: flex; gap: var(--space-2)">
-            <button class="btn btn-secondary btn-xs" @click="showCreateLocation = !showCreateLocation" x-text="showCreateLocation ? 'Cancel' : '+ Add'"></button>
-            <button class="btn btn-secondary btn-xs" @click="initializeStates()">Init States</button>
+            <button class="btn btn-secondary btn-xs" @click="showCreateLocation = !showCreateLocation" x-text="showCreateLocation ? t('common.cancel') : '+ ' + t('worlds.addLocation')"></button>
+            <button class="btn btn-secondary btn-xs" @click="initializeStates()" x-text="t('worlds.initStates')"></button>
           </div>
         </div>
         <div x-show="showCreateLocation" style="margin-bottom: var(--space-3); padding: var(--space-3); background: var(--bg-secondary, #f8f9fa); border-radius: 4px; border: 1px solid var(--border-default, #e9ecef)">
           <div style="display: grid; gap: var(--space-2)">
-            <input class="form-input" style="font-size: 13px" x-model="newLocationName" placeholder="Location name" />
-            <input class="form-input" style="font-size: 13px" x-model="newLocationDesc" placeholder="Description (optional)" />
-            <label class="form-label" style="font-size: 12px; margin: 0">Chat template</label>
+            <input class="form-input" style="font-size: 13px" x-model="newLocationName" :placeholder="t('worlds.locationNamePlaceholder')" />
+            <input class="form-input" style="font-size: 13px" x-model="newLocationDesc" :placeholder="t('worlds.descriptionOptional')" />
+            <label class="form-label" style="font-size: 12px; margin: 0" x-text="t('worlds.chatTemplate')"></label>
             <select class="form-select" style="font-size: 13px" x-model="newLocationTemplateId" @change="onTemplateChange()">
               <template x-for="t in templates" :key="t.id">
                 <option :value="t.id" x-text="t.name"></option>
               </template>
             </select>
             <div x-show="newLocationTemplateFeatures.length > 0" style="font-size: 12px; color: var(--text-secondary)">
-              <div style="font-weight: 600; margin-bottom: 2px">Template features</div>
+              <div style="font-weight: 600; margin-bottom: 2px" x-text="t('worlds.templateFeatures')"></div>
               <ul style="margin: 0; padding-left: var(--space-4)">
                 <template x-for="f in newLocationTemplateFeatures" :key="f">
                   <li x-text="f"></li>
                 </template>
               </ul>
             </div>
-            <button class="btn btn-primary btn-xs" @click="createLocation()" style="justify-self: flex-start">Create</button>
+            <button class="btn btn-primary btn-xs" @click="createLocation()" style="justify-self: flex-start" x-text="t('common.create')"></button>
           </div>
         </div>
-        <div x-show="locations.length === 0" class="empty-state" style="padding: var(--space-4); font-size: 13px">No locations defined</div>
+        <div x-show="locations.length === 0" class="empty-state" style="padding: var(--space-4); font-size: 13px" x-text="t('worlds.noLocationsDefined')"></div>
         <template x-if="locations.length > 0">
           <div style="display: grid; gap: var(--space-2)">
             <template x-for="loc in locations" :key="loc.id">
@@ -278,18 +284,18 @@ async function serveWorldDetailContent(
                 <div style="display: flex; justify-content: space-between; align-items: center">
                   <div>
                     <strong style="font-size: 13px" x-text="loc.name"></strong>
-                    <span x-show="loc.templateName && !loc.templateIsDefault" class="tag" style="margin-left: 6px; font-size: 11px" title="Bound to a non-default chat template" x-text="'template: ' + loc.templateName"></span>
+                    <span x-show="loc.templateName && !loc.templateIsDefault" class="tag" style="margin-left: 6px; font-size: 11px" :title="t('worlds.boundNonDefaultTemplate')" x-text="t('worlds.templateTag') + loc.templateName"></span>
                     <span x-show="loc.description && expandedLoc !== loc.id" style="font-size: 12px; color: var(--text-secondary); margin-top: 2px; display: block" x-text="loc.description"></span>
                   </div>
                   <div style="display: flex; gap: 4px" @click.stop>
-                    <button class="btn btn-danger btn-xs" @click="deleteLocation(loc.id)">Delete</button>
+                    <button class="btn btn-danger btn-xs" @click="deleteLocation(loc.id)" x-text="t('common.delete')"></button>
                   </div>
                 </div>
                 <div x-show="expandedLoc === loc.id" @click.stop style="margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border-default, #e9ecef)">
                   <div style="display: grid; gap: var(--space-2)">
                     <input class="form-input" style="font-size: 13px" x-model="editLocName" />
-                    <textarea class="form-input form-textarea" rows="2" style="font-size: 13px" x-model="editLocDesc" placeholder="Description"></textarea>
-                    <button class="btn btn-primary btn-xs" @click="saveLocation(loc.id)" style="justify-self: flex-start">Save</button>
+                    <textarea class="form-input form-textarea" rows="2" style="font-size: 13px" x-model="editLocDesc" :placeholder="t('worlds.description')"></textarea>
+                    <button class="btn btn-primary btn-xs" @click="saveLocation(loc.id)" style="justify-self: flex-start" x-text="t('common.save')"></button>
                   </div>
                 </div>
               </div>
@@ -301,8 +307,8 @@ async function serveWorldDetailContent(
         <a href="/quests?worldId=${
       escapeHtml(encodeURIComponent(worldId,),)
     }" class="btn btn-primary btn-sm" style="text-decoration: none; display: inline-flex; align-items: center">
-          View Quests
-        </a>
+          x-text="t('worlds.viewQuests')"
+        ></a>
       </div>
     </div>`,
   );

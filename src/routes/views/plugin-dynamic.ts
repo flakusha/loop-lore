@@ -231,6 +231,7 @@ export function dynamicRoutes(database: Kysely<DB>,) {
           const query = ctx.query as { timeline?: unknown };
           return typeof query.timeline === "string" ? query.timeline : null;
         })(),
+        requestAuth(ctx,).t,
       );
     }, {
       query: t.Object({ timeline: t.Optional(t.String({ maxLength: 64, },),), },),

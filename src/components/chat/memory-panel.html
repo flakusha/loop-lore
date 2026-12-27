@@ -120,9 +120,9 @@
           x-model="memoryPanel.newMemoryType"
           :aria-label="t('chats.memoryType')"
         >
-          <option value="episodic">Episodic (events)</option>
-          <option value="semantic">Semantic (facts)</option>
-          <option value="procedural">Procedural (skills)</option>
+          <option value="episodic">{{{t("chats.memoryTypeEpisodic")}}}</option>
+          <option value="semantic">{{{t("chats.memoryTypeSemantic")}}}</option>
+          <option value="procedural">{{{t("chats.memoryTypeProcedural")}}}</option>
         </select>
         <div style="display: flex; gap: var(--space-2)">
           <button class="btn btn-secondary btn-xs" @click="memoryPanel.showCreateForm = false">

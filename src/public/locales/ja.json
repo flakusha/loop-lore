@@ -62,7 +62,8 @@
     "providerListUnavailable": "The provider list could not be loaded.",
     "refresh": "Refresh",
     "dismiss": "閉じる",
-    "revert": "元に戻す"
+    "revert": "元に戻す",
+    "loadMore": "さらに読み込む"
   },
   "auth": {
     "login": "Log In",
@@ -563,7 +564,17 @@
       "vae": "VAE",
       "noVaeModel": "VAE モデルなし",
       "firstDiscovered": "最初に検出されたモデル"
-    }
+    },
+    "nsfwLevels": {
+      "sfw": "SFW",
+      "mild": "NSFW（軽度）",
+      "moderate": "NSFW（中度）",
+      "intense": "NSFW（重度）",
+      "extreme": "NSFW（極度）"
+    },
+    "webgpuUnavailable": "WebGPU を利用できません",
+    "indexdbUnavailable": "IndexedDB を利用できません",
+    "noProviderKeys": "プロバイダーキーが保存されていません。"
   },
   "admin": {
     "configurationTitle": "設定",
@@ -1249,6 +1260,25 @@
       "action": "操作",
       "performedBy": "実行者",
       "reason": "理由"
+    },
+    "harness": {
+      "ledger": {
+        "title": "使用状況レジャー",
+        "profile": "プロファイル",
+        "dispatchesWindow": "ディスパッチ / 60秒",
+        "tokensDay": "トークン / 24時間",
+        "quotaReset": "クォータリセット",
+        "budgetTitle": "使用予算とブレーカー状態",
+        "breaker": "ブレーカー",
+        "trips": "トリップ回数",
+        "cooldownMs": "クールダウン（ミリ秒）",
+        "tokensLeftCap": "残りトークン / 上限",
+        "rpmLeftCap": "残りRPM / 上限",
+        "open": "オープン",
+        "closed": "クローズ",
+        "unlimited": "無制限",
+        "metricsSignal": "管理者メトリクスシグナル"
+      }
     }
   },
   "errors": {
@@ -1834,7 +1864,153 @@
     "itemValuePlaceholder": "Value",
     "itemWeightPlaceholder": "Weight",
     "searchLocationsPlaceholder": "Search locations…",
-    "routeNamePlaceholder": "Route name"
+    "routeNamePlaceholder": "Route name",
+    "kindChatChannels": "チャットチャンネル",
+    "noWorldsFound": "ワールドが見つかりません",
+    "createFirstWorld": "最初のワールドを作成しましょう。",
+    "notFound": "ワールドが見つかりません",
+    "initStates": "状態を初期化",
+    "descriptionOptional": "説明（任意）",
+    "chatTemplate": "チャットテンプレート",
+    "templateFeatures": "テンプレート機能",
+    "noLocationsDefined": "ロケーションが定義されていません",
+    "boundNonDefaultTemplate": "デフォルト以外のチャットテンプレートにバインド",
+    "templateTag": "テンプレート: ",
+    "viewQuests": "クエストを見る",
+    "edges": {
+      "title": "エッジ",
+      "loadFailed": "ロケーショングラフの読み込みに失敗しました。",
+      "connectTitle": "2つのロケーションを接続",
+      "from": "from",
+      "to": "to",
+      "mode": "モード",
+      "gameHours": "ゲーム内時間",
+      "requiresDiscovery": "発見が必要",
+      "costJson": "コストJSON（任意）",
+      "connect": "接続",
+      "empty": "エッジはまだありません — 上で2つのロケーションを接続してください。",
+      "gameHoursShort": "ゲーム時間",
+      "discoveryGated": "発見で解放"
+    },
+    "explore": {
+      "statusAny": "ステータス: すべて",
+      "stateAny": "状態: すべて",
+      "hasState": "状態あり",
+      "noState": "状態なし",
+      "atmosphereAny": "雰囲気: すべて",
+      "weatherAny": "天気: すべて",
+      "timeAny": "時刻: すべて",
+      "topLevelOnly": "トップレベルのみ",
+      "clearFilters": "フィルターをクリア",
+      "tree": "ツリー",
+      "grid": "グリッド",
+      "loadFailed": "ロケーションの読み込みに失敗しました。",
+      "noMatches": "一致するロケーションがありません。",
+      "selectLocation": "ロケーションを選択",
+      "open": "開く",
+      "noDescription": "（説明なし）",
+      "parent": "親:",
+      "connections": "接続:",
+      "state": "状態",
+      "atmosphere": "雰囲気:",
+      "override": "上書き:",
+      "weather": "天気:",
+      "time": "時刻:"
+    },
+    "tree": {
+      "locationTree": "ロケーションツリー",
+      "loadFailed": "ツリーの読み込みに失敗",
+      "noLocations": "ロケーションはまだありません",
+      "travelRoutes": "移動ルート",
+      "noRoutes": "ルートはまだありません",
+      "loop": "ループ",
+      "pickRoute": "— ルートを選択 —",
+      "pickTransport": "— 移動手段を選択 —",
+      "attachTitle": "ルートに移動手段を割り当て",
+      "attach": "割り当て",
+      "stops": "停車地",
+      "stop": "停車地 #"
+    },
+    "items": {
+      "title": "アイテム",
+      "addItem": "アイテムを追加",
+      "exampleName": "例：鉄の剣",
+      "category": "カテゴリ",
+      "rarity": "レアリティ",
+      "value": "価値",
+      "weight": "重量",
+      "count": "個数",
+      "seed": "シード",
+      "randomSeedHint": "空欄でランダムシード",
+      "any": "すべて",
+      "hideGenerator": "ジェネレーターを隠す",
+      "showGenerator": "プレビュー付きで生成",
+      "preview": "プレビュー",
+      "previewing": "プレビュー中…",
+      "confirmGenerate": "生成を確定",
+      "generating": "生成中…",
+      "previewNotSaved": "プレビュー（未保存）",
+      "nameConflict": "· 名前の重複（保存時にリネーム）",
+      "loading": "アイテムを読み込み中...",
+      "instances": "配置インスタンス",
+      "placeAtLocation": "ロケーションに配置…",
+      "place": "配置",
+      "noLocationsForPlacement": "このワールドにはまだロケーションがありません — 「ロケーション」タブで追加してアイテムを配置してください。",
+      "loadingInstances": "インスタンスを読み込み中…",
+      "destroy": "破棄",
+      "noPlacedInstances": "配置済みインスタンスはまだありません。",
+      "noItems": "アイテムはまだありません",
+      "createHint": "このワールドのアイテム定義を作成しましょう。",
+      "catWeapon": "武器",
+      "catArmor": "防具",
+      "catConsumable": "消耗品",
+      "catKeyItem": "重要アイテム",
+      "catQuestItem": "クエストアイテム",
+      "catMaterial": "素材",
+      "catTool": "道具",
+      "catContainer": "コンテナ",
+      "catTreasure": "宝物",
+      "catBook": "書籍",
+      "catOther": "その他",
+      "rarCommon": "コモン",
+      "rarUncommon": "アンコモン",
+      "rarRare": "レア",
+      "rarEpic": "エピック",
+      "rarLegendary": "レジェンド",
+      "rarUnique": "ユニーク"
+    },
+    "npcs": {
+      "npcs": "NPC",
+      "factions": "勢力",
+      "karma": "カルマ",
+      "dispositionAll": "すべて",
+      "hostile": "敵対的",
+      "unfriendly": "不友好",
+      "neutral": "中立",
+      "friendly": "友好",
+      "honored": "尊敬",
+      "revered": "崇拝",
+      "exalted": "最上",
+      "loading": "NPCを読み込み中...",
+      "noNpcs": "NPCが見つかりません",
+      "role": "役割:",
+      "location": "ロケーション:",
+      "description": "説明:",
+      "stats": "ステータス",
+      "inventory": "所持品",
+      "schedule": "スケジュール",
+      "selectNpc": "詳細を見るにはNPCを選択",
+      "loadingFactions": "勢力を読み込み中...",
+      "benefits": "特典",
+      "quests": "クエスト",
+      "members": "メンバー",
+      "selectFaction": "詳細を見るには勢力を選択",
+      "loadingKarma": "カルマを読み込み中...",
+      "overallKarma": "総合カルマ",
+      "categories": "カテゴリ",
+      "titles": "称号",
+      "standingTiers": "評判段階"
+    }
   },
   "gallery": {
     "title": "ギャラリー",
@@ -1873,7 +2049,11 @@
     "loadMore": "さらに読み込む",
     "switchToList": "リスト表示に切り替え",
     "switchToGrid": "グリッド表示に切り替え",
-    "confirmDeleteAsset": "このアセットを削除しますか？"
+    "confirmDeleteAsset": "このアセットを削除しますか？",
+    "emptySearchTitle": "検索に一致するアセットがありません",
+    "emptySearchHint": "別の検索語をお試しください。",
+    "emptyGridTitle": "アセットが見つかりません",
+    "emptyGridHint": "画像・音声・動画をアップロードして始めましょう。"
   },
   "blog": {
     "title": "ブログ",
@@ -2210,7 +2390,15 @@
       "suitable": "This venue is private enough ({privacy}).",
       "unsuitable": "Not private enough for intimacy ({privacy}).",
       "kindFmt": "Venue: {kind}"
-    }
+    },
+    "contentHidden": "露骨なコンテンツを非表示にしました",
+    "body": "身体",
+    "stamina": "体力",
+    "flexibility": "柔軟性",
+    "sensitivity": "感受性",
+    "endurance": "持久力",
+    "sizeLabel": "サイズ",
+    "buildLabel": "体格"
   },
   "help": {
     "settings": {
@@ -2656,7 +2844,10 @@
     "confirmDeleteChat": "このチャットとすべてのメッセージを削除しますか？",
     "confirmPurgeArchive": "保持期間を過ぎたアーカイブ済みメッセージを完全に削除しますか？",
     "greeting": "挨拶",
-    "defaultGreeting": "デフォルトの挨拶"
+    "defaultGreeting": "デフォルトの挨拶",
+    "memoryTypeEpisodic": "エピソード（出来事）",
+    "memoryTypeSemantic": "セマンティック（事実）",
+    "memoryTypeProcedural": "プロシージャル（スキル）"
   },
   "personas": {
     "title": "Personas",
@@ -3826,7 +4017,9 @@
     "revokeTitle": "Revoke Key",
     "revokeWarning": "Warning: This action is irreversible. Messages encrypted with this key will become permanently inaccessible.",
     "rotate": "Rotate Primary Key",
-    "title": "Encryption Keys"
+    "title": "Encryption Keys",
+    "createdLabel": "作成日時: ",
+    "expiresLabel": "有効期限: "
   },
   "templates": {
     "allModalities": "All Modalities",
@@ -3842,7 +4035,13 @@
     "new": "New Template",
     "payload": "Payload (JSON)",
     "preset": "Preset",
-    "confirmDelete": "このテンプレートを削除しますか？"
+    "confirmDelete": "このテンプレートを削除しますか？",
+    "modalityOptions": {
+      "llm": "LLM",
+      "image": "画像",
+      "video": "動画",
+      "audio": "音声"
+    }
   },
   "planning": {
     "board": "Planning Board"
@@ -4246,7 +4445,13 @@
     },
     "customAction": "Custom action",
     "selectChoiceFailed": "Failed to select choice",
-    "untitledChoice": "Untitled choice"
+    "untitledChoice": "Untitled choice",
+    "templates": {
+      "title": "シーンテンプレート（この世界）",
+      "empty": "カスタムテンプレートはまだありません — 下にテンプレートJSONを貼り付けて保存を押してください。",
+      "saveImport": "保存 / インポート",
+      "storageHint": "カスタムテンプレートはワールドごとにこのブラウザへ保存されます。シーンメタデータからテンプレートIDで参照します。複合テンプレート（カテゴリ \"composite\"）は条件や遅延を伴いながら手順を順に実行します。"
+    }
   },
   "tui": {
     "ready": "F1 チャット | F2 アセット | F3 ハーネス | F6 モデル | F7 設定 | F8 管理 | ? ヘルプ",
@@ -4459,6 +4664,13 @@
     "musicLength": "音楽の長さ（秒）",
     "workflowDefault": "ワークフローのデフォルト",
     "voiceNote": "音声ナレーションは設定された TTS プロバイダーに従います。チャットごとのオプションはまだありません。",
-    "delayUntilLater": "後で延期"
+    "delayUntilLater": "後で延期",
+    "seedRandom": "ランダム"
+  },
+
+  "exportProgress": {
+    "start": "エクスポート開始",
+    "step": "ステップ",
+    "download": "エクスポートをダウンロード（.zip）"
   }
 }

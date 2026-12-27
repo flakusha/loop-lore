@@ -1069,14 +1069,16 @@
   </div>
 
   <!-- Per-profile usage ledger + admin-only metrics signal (already-served endpoints) -->
-  <h3 style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)">Usage ledger</h3>
+  <h3 style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)">
+    {{{t("admin.harness.ledger.title")}}}
+  </h3>
   <table x-show="harnessLedgerRows.length > 0" class="admin-table" data-testid="harness-ledger-table">
     <thead>
       <tr>
-        <th>Profile</th>
-        <th>Dispatches / 60s</th>
-        <th>Tokens / 24h</th>
-        <th>Quota reset</th>
+        <th>{{{t("admin.harness.ledger.profile")}}}</th>
+        <th>{{{t("admin.harness.ledger.dispatchesWindow")}}}</th>
+        <th>{{{t("admin.harness.ledger.tokensDay")}}}</th>
+        <th>{{{t("admin.harness.ledger.quotaReset")}}}</th>
       </tr>
     </thead>
     <tbody>
@@ -1091,28 +1093,30 @@
     </tbody>
   </table>
 
-  <h3 style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)">Usage budget &amp; breaker state</h3>
+  <h3 style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)">
+    {{{t("admin.harness.ledger.budgetTitle")}}}
+  </h3>
   <table x-show="harnessUsageRows.length > 0" class="admin-table" data-testid="harness-usage-table">
     <thead>
       <tr>
-        <th>Profile</th>
-        <th>Breaker</th>
-        <th>Trips</th>
-        <th>Cooldown (ms)</th>
-        <th>Tokens left / cap</th>
-        <th>RPM left / cap</th>
+        <th>{{{t("admin.harness.ledger.profile")}}}</th>
+        <th>{{{t("admin.harness.ledger.breaker")}}}</th>
+        <th>{{{t("admin.harness.ledger.trips")}}}</th>
+        <th>{{{t("admin.harness.ledger.cooldownMs")}}}</th>
+        <th>{{{t("admin.harness.ledger.tokensLeftCap")}}}</th>
+        <th>{{{t("admin.harness.ledger.rpmLeftCap")}}}</th>
       </tr>
     </thead>
     <tbody>
       <template x-for="row in harnessUsageRows" :key="row.profile">
         <tr data-testid="harness-usage-row">
           <td x-text="row.profile"></td>
-          <td x-text="row.breakerOpen ? 'open' : 'closed'"></td>
+          <td x-text="row.breakerOpen ? t('admin.harness.ledger.open') : t('admin.harness.ledger.closed')"></td>
           <td x-text="row.breakerTrips"></td>
           <td x-text="row.breakerCooldownRemainingMs"></td>
-          <td x-text="row.remainingTokensInDay == null ? 'unlimited' : row.remainingTokensInDay + ' / ' + (row.tokensPerDayCap ?? '—')">
+          <td x-text="row.remainingTokensInDay == null ? t('admin.harness.ledger.unlimited') : row.remainingTokensInDay + ' / ' + (row.tokensPerDayCap ?? '—')">
           </td>
-          <td x-text="row.remainingDispatches == null ? 'unlimited' : row.remainingDispatches + ' / ' + (row.rpmCap ?? '—')">
+          <td x-text="row.remainingDispatches == null ? t('admin.harness.ledger.unlimited') : row.remainingDispatches + ' / ' + (row.rpmCap ?? '—')">
           </td>
         </tr>
       </template>
@@ -1120,7 +1124,9 @@
   </table>
 
   <div x-show="harnessAdminSignals.length > 0" data-testid="harness-admin-signals">
-    <h3 style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)">Admin metrics signal</h3>
+    <h3 style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)">
+      {{{t("admin.harness.ledger.metricsSignal")}}}
+    </h3>
     <template x-for="signal in harnessAdminSignals" :key="signal">
       <div x-text="signal"></div>
     </template>

@@ -104,15 +104,15 @@ export function renderGalleryEmptyState(variant: "grid" | "search",): string {
   if (variant === "search") {
     return `<div class="empty-state" style="grid-column:1/-1" data-testid="gallery-empty">
       <div class="icon">📁</div>
-      <div class="title">No assets match your search</div>
-      <div class="description">Try different search terms.</div>
+      <div class="title" x-text="t('gallery.emptySearchTitle')"></div>
+      <div class="description" x-text="t('gallery.emptySearchHint')"></div>
     </div>`;
   }
 
   return `<div class="empty-state" style="grid-column:1/-1" data-testid="gallery-empty">
       <div class="icon">📁</div>
-      <div class="title">No assets found</div>
-      <div class="description">Upload images, audio, or video to get started.</div>
+      <div class="title" x-text="t('gallery.emptyGridTitle')"></div>
+      <div class="description" x-text="t('gallery.emptyGridHint')"></div>
     </div>`;
 }
 
@@ -166,7 +166,7 @@ export function renderGalleryLoadMore(
   const oob = options.append ? ` hx-swap-oob="outerHTML:.load-more"` : "";
   return `<div class="load-more" data-testid="load-more" data-load-more-url="${url}" data-load-more-target="#asset-grid" data-load-more-label="Load more" data-has-more="true" x-data="{ loading: false }"${oob}>
   <button type="button" class="btn btn-secondary" style="width: 100%; justify-content: center; margin: var(--space-4) 0" x-on:click="loading = true; $nextTick(() => { const url = $el.closest(\'[data-load-more-url]\')?.dataset.loadMoreUrl; if (url) htmx.ajax(\'GET\', url, { target: $el.closest(\'[data-load-more-target]\')?.dataset.loadMoreTarget || \'#asset-grid\', swap: \'beforeend\' }); })" :disabled="loading" hx-indicator="closest .load-more .htmx-indicator">
-    <span x-show="!loading" x-text="$el.closest(\'[data-load-more-label]\')?.dataset.loadMoreLabel || \'Load more\'"></span>
+    <span x-show="!loading" x-text="t('common.loadMore')"></span>
     <span x-show="loading" class="spinner"></span>
   </button>
   <div class="htmx-indicator" style="display: none; text-align: center; padding: var(--space-4)">

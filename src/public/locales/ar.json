@@ -62,7 +62,8 @@
     "providerListUnavailable": "The provider list could not be loaded.",
     "refresh": "Refresh",
     "dismiss": "إغلاق",
-    "revert": "التراجع"
+    "revert": "التراجع",
+    "loadMore": "تحميل المزيد"
   },
   "auth": {
     "login": "Log In",
@@ -563,7 +564,17 @@
       "vae": "VAE",
       "noVaeModel": "بدون نموذج VAE",
       "firstDiscovered": "أول نموذج مكتشف"
-    }
+    },
+    "nsfwLevels": {
+      "sfw": "SFW",
+      "mild": "محتوى حساس خفيف",
+      "moderate": "محتوى حساس متوسط",
+      "intense": "محتوى حساس مرتفع",
+      "extreme": "محتوى حساس أقصى"
+    },
+    "webgpuUnavailable": "WebGPU غير متوفر",
+    "indexdbUnavailable": "IndexedDB غير متوفر",
+    "noProviderKeys": "لا توجد مفاتيح مزود مخزنة."
   },
   "admin": {
     "configurationTitle": "التكوين",
@@ -1249,6 +1260,25 @@
       "action": "الإجراء",
       "performedBy": "نفّذه",
       "reason": "السبب"
+    },
+    "harness": {
+      "ledger": {
+        "title": "سجل الاستخدام",
+        "profile": "الملف",
+        "dispatchesWindow": "الإرساليات / 60 ث",
+        "tokensDay": "الرموز / 24 س",
+        "quotaReset": "إعادة تعيين الحصة",
+        "budgetTitle": "ميزانية الاستخدام وحالة القاطع",
+        "breaker": "القاطع",
+        "trips": "مرات الفصل",
+        "cooldownMs": "فترة التهدئة (مللي ثانية)",
+        "tokensLeftCap": "الرموز المتبقية / الحد",
+        "rpmLeftCap": "الطلبات المتبقية / الحد",
+        "open": "مفتوح",
+        "closed": "مغلق",
+        "unlimited": "غير محدود",
+        "metricsSignal": "إشارة مقاييس المسؤول"
+      }
     }
   },
   "errors": {
@@ -1834,7 +1864,153 @@
     "itemValuePlaceholder": "Value",
     "itemWeightPlaceholder": "Weight",
     "searchLocationsPlaceholder": "Search locations…",
-    "routeNamePlaceholder": "Route name"
+    "routeNamePlaceholder": "Route name",
+    "kindChatChannels": "قنوات الدردشة",
+    "noWorldsFound": "لم يتم العثور على عوالم",
+    "createFirstWorld": "أنشئ عالمك الأول.",
+    "notFound": "العالم غير موجود",
+    "initStates": "تهيئة الحالات",
+    "descriptionOptional": "الوصف (اختياري)",
+    "chatTemplate": "قالب الدردشة",
+    "templateFeatures": "ميزات القالب",
+    "noLocationsDefined": "لا مواقع معرفة",
+    "boundNonDefaultTemplate": "مرتبط بقالب دردشة غير افتراضي",
+    "templateTag": "القالب: ",
+    "viewQuests": "عرض المهام",
+    "edges": {
+      "title": "الوصلات",
+      "loadFailed": "فشل تحميل مخطط المواقع.",
+      "connectTitle": "اربط موقعين",
+      "from": "من",
+      "to": "إلى",
+      "mode": "الوضع",
+      "gameHours": "ساعات اللعبة",
+      "requiresDiscovery": "يتطلب الاكتشاف",
+      "costJson": "JSON التكلفة (اختياري)",
+      "connect": "ربط",
+      "empty": "لا وصلات بعد — اربط موقعين أعلاه.",
+      "gameHoursShort": "ساعة لعبة",
+      "discoveryGated": "مقفل حتى الاكتشاف"
+    },
+    "explore": {
+      "statusAny": "الحالة: أي",
+      "stateAny": "الحالة الديناميكية: أي",
+      "hasState": "لها حالة",
+      "noState": "بلا حالة",
+      "atmosphereAny": "الأجواء: أي",
+      "weatherAny": "الطقس: أي",
+      "timeAny": "الوقت: أي",
+      "topLevelOnly": "المستوى الأعلى فقط",
+      "clearFilters": "مسح عوامل التصفية",
+      "tree": "شجرة",
+      "grid": "شبكة",
+      "loadFailed": "فشل تحميل المواقع.",
+      "noMatches": "لا مواقع مطابقة.",
+      "selectLocation": "اختر موقعاً",
+      "open": "فتح",
+      "noDescription": "(بدون وصف)",
+      "parent": "الأصل:",
+      "connections": "الوصلات:",
+      "state": "الحالة الديناميكية",
+      "atmosphere": "الأجواء:",
+      "override": "تجاوز:",
+      "weather": "الطقس:",
+      "time": "الوقت:"
+    },
+    "tree": {
+      "locationTree": "شجرة المواقع",
+      "loadFailed": "فشل تحميل الشجرة",
+      "noLocations": "لا مواقع بعد",
+      "travelRoutes": "مسارات السفر",
+      "noRoutes": "لا مسارات بعد",
+      "loop": "حلقة",
+      "pickRoute": "— اختر مساراً —",
+      "pickTransport": "— اختر وسيلة نقل —",
+      "attachTitle": "أرفق وسيلة نقل بالمسار",
+      "attach": "إرفاق",
+      "stops": "التوقفات",
+      "stop": "توقف #"
+    },
+    "items": {
+      "title": "العناصر",
+      "addItem": "إضافة عنصر",
+      "exampleName": "مثال: سيف حديدي",
+      "category": "الفئة",
+      "rarity": "الندرة",
+      "value": "القيمة",
+      "weight": "الوزن",
+      "count": "العدد",
+      "seed": "البذرة",
+      "randomSeedHint": "اتركه فارغاً لبذرة عشوائية",
+      "any": "أي",
+      "hideGenerator": "إخفاء المولد",
+      "showGenerator": "توليد مع معاينة",
+      "preview": "معاينة",
+      "previewing": "جارٍ إنشاء المعاينة…",
+      "confirmGenerate": "تأكيد التوليد",
+      "generating": "جارٍ التوليد…",
+      "previewNotSaved": "معاينة (لم تُحفظ بعد)",
+      "nameConflict": "· تعارض اسم (سيُعاد التسمية عند الحفظ)",
+      "loading": "جارٍ تحميل العناصر...",
+      "instances": "النسخ الموضوعة",
+      "placeAtLocation": "وضع في موقع…",
+      "place": "وضع",
+      "noLocationsForPlacement": "لا مواقع في هذا العالم بعد — أضف واحداً من تبويب المواقع لوضع العناصر.",
+      "loadingInstances": "جارٍ تحميل النسخ…",
+      "destroy": "إتلاف",
+      "noPlacedInstances": "لا نسخ موضوعة بعد.",
+      "noItems": "لا عناصر بعد",
+      "createHint": "أنشئ تعريف عنصر لهذا العالم.",
+      "catWeapon": "سلاح",
+      "catArmor": "درع",
+      "catConsumable": "مستهلك",
+      "catKeyItem": "عنصر رئيسي",
+      "catQuestItem": "عنصر مهمة",
+      "catMaterial": "مادة",
+      "catTool": "أداة",
+      "catContainer": "حاوية",
+      "catTreasure": "كنز",
+      "catBook": "كتاب",
+      "catOther": "أخرى",
+      "rarCommon": "شائع",
+      "rarUncommon": "غير شائع",
+      "rarRare": "نادر",
+      "rarEpic": "أسطوري",
+      "rarLegendary": "خرافي",
+      "rarUnique": "فريد"
+    },
+    "npcs": {
+      "npcs": "الشخصيات",
+      "factions": "الفصائل",
+      "karma": "الكارما",
+      "dispositionAll": "الكل",
+      "hostile": "عدائي",
+      "unfriendly": "غير ودود",
+      "neutral": "محايد",
+      "friendly": "ودود",
+      "honored": "مُكرَّم",
+      "revered": "مُبجَّل",
+      "exalted": "مُعظَّم",
+      "loading": "جارٍ تحميل الشخصيات...",
+      "noNpcs": "لم يتم العثور على شخصيات",
+      "role": "الدور:",
+      "location": "الموقع:",
+      "description": "الوصف:",
+      "stats": "الإحصائيات",
+      "inventory": "المخزون",
+      "schedule": "الجدول",
+      "selectNpc": "اختر شخصية لعرض التفاصيل",
+      "loadingFactions": "جارٍ تحميل الفصائل...",
+      "benefits": "المزايا",
+      "quests": "المهام",
+      "members": "الأعضاء",
+      "selectFaction": "اختر فصيلاً لعرض التفاصيل",
+      "loadingKarma": "جارٍ تحميل الكارما...",
+      "overallKarma": "الكارما الإجمالية",
+      "categories": "الفئات",
+      "titles": "الألقاب",
+      "standingTiers": "مستويات المكانة"
+    }
   },
   "gallery": {
     "title": "المعرض",
@@ -1873,7 +2049,11 @@
     "loadMore": "تحميل المزيد",
     "switchToList": "التبديل إلى عرض القائمة",
     "switchToGrid": "التبديل إلى عرض الشبكة",
-    "confirmDeleteAsset": "حذف هذا الأصل؟"
+    "confirmDeleteAsset": "حذف هذا الأصل؟",
+    "emptySearchTitle": "لا أصول تطابق بحثك",
+    "emptySearchHint": "جرّب كلمات بحث أخرى.",
+    "emptyGridTitle": "لم يتم العثور على أصول",
+    "emptyGridHint": "ارفع صوراً أو صوتاً أو فيديو للبدء."
   },
   "blog": {
     "title": "مدونة",
@@ -2210,7 +2390,15 @@
       "suitable": "This venue is private enough ({privacy}).",
       "unsuitable": "Not private enough for intimacy ({privacy}).",
       "kindFmt": "Venue: {kind}"
-    }
+    },
+    "contentHidden": "تم إخفاء المحتوى الصريح",
+    "body": "الجسد",
+    "stamina": "التحمل",
+    "flexibility": "المرونة",
+    "sensitivity": "الحساسية",
+    "endurance": "القدرة على التحمل",
+    "sizeLabel": "الحجم",
+    "buildLabel": "البنية"
   },
   "help": {
     "settings": {
@@ -2656,7 +2844,10 @@
     "confirmDeleteChat": "حذف هذه المحادثة وجميع رسائلها؟",
     "confirmPurgeArchive": "حذف الرسائل المؤرشفة الأقدم من مدة الاحتفاظ نهائيًا؟",
     "greeting": "الترحيب",
-    "defaultGreeting": "الترحيب الافتراضي"
+    "defaultGreeting": "الترحيب الافتراضي",
+    "memoryTypeEpisodic": "اجتيازي (أحداث)",
+    "memoryTypeSemantic": "دلالي (حقائق)",
+    "memoryTypeProcedural": "إجرائي (مهارات)"
   },
   "personas": {
     "title": "Personas",
@@ -3826,7 +4017,9 @@
     "revokeTitle": "Revoke Key",
     "revokeWarning": "Warning: This action is irreversible. Messages encrypted with this key will become permanently inaccessible.",
     "rotate": "Rotate Primary Key",
-    "title": "Encryption Keys"
+    "title": "Encryption Keys",
+    "createdLabel": "أُنشئ: ",
+    "expiresLabel": "ينتهي: "
   },
   "templates": {
     "allModalities": "All Modalities",
@@ -3842,7 +4035,13 @@
     "new": "New Template",
     "payload": "Payload (JSON)",
     "preset": "Preset",
-    "confirmDelete": "حذف هذا القالب؟"
+    "confirmDelete": "حذف هذا القالب؟",
+    "modalityOptions": {
+      "llm": "نموذج لغوي",
+      "image": "صورة",
+      "video": "فيديو",
+      "audio": "صوت"
+    }
   },
   "planning": {
     "board": "Planning Board"
@@ -4246,7 +4445,13 @@
     },
     "customAction": "Custom action",
     "selectChoiceFailed": "Failed to select choice",
-    "untitledChoice": "Untitled choice"
+    "untitledChoice": "Untitled choice",
+    "templates": {
+      "title": "قوالب المشاهد (هذا العالم)",
+      "empty": "لا توجد قوالب مخصصة بعد — الصق JSON القالب أدناه واضغط حفظ.",
+      "saveImport": "حفظ / استيراد",
+      "storageHint": "تُخزَّن القوالب المخصصة لكل عالم في هذا المتصفح. أشر إليها من بيانات المشهد عبر معرف القالب؛ القوالب المركبة (فئة \"composite\") تنفذ خطواتها بالترتيب مع شروط وتأخيرات اختيارية."
+    }
   },
   "tui": {
     "ready": "F1 المحادثات | F2 الأصول | F3 الهارنس | F6 النماذج | F7 الإعدادات | F8 الإدارة | ? المساعدة",
@@ -4459,6 +4664,13 @@
     "musicLength": "طول الموسيقى (بالثواني)",
     "workflowDefault": "الافتراضي لسير العمل",
     "voiceNote": "السرد الصوتي يتبع مزود TTS المُعد؛ لا توجد خيارات لكل محادثة بعد.",
-    "delayUntilLater": "تأجيل إلى لاحقًا"
+    "delayUntilLater": "تأجيل إلى لاحقًا",
+    "seedRandom": "عشوائي"
+  },
+
+  "exportProgress": {
+    "start": "بدء التصدير",
+    "step": "الخطوة",
+    "download": "تنزيل التصدير (.zip)"
   }
 }

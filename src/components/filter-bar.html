@@ -22,8 +22,8 @@
   <input
     class="form-input list-search"
     type="search"
-    :placeholder="$el.closest('[data-search-placeholder]')?.dataset.searchPlaceholder || 'Search…'"
-    :aria-label="$el.closest('[data-search-label]')?.dataset.searchLabel || 'Search'"
+    :placeholder="$el.closest('[data-search-placeholder]')?.dataset.searchPlaceholder || t('common.search')"
+    :aria-label="$el.closest('[data-search-label]')?.dataset.searchLabel || t('common.search')"
     x-model="query"
     @input.debounce.300ms="triggerSearch()"
   />

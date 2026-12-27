@@ -7,7 +7,7 @@
       :class="{ active: npcActivePanel === 'viewer' }"
       @click="npcActivePanel = 'viewer'"
     >
-      NPCs
+      {{{t("worlds.npcs.npcs")}}}
     </button>
     <button
       class="world-edit-tab"
@@ -21,14 +21,14 @@
       :class="{ active: npcActivePanel === 'factions' }"
       @click="npcActivePanel = 'factions'"
     >
-      Factions
+      {{{t("worlds.npcs.factions")}}}
     </button>
     <button
       class="world-edit-tab"
       :class="{ active: npcActivePanel === 'karma' }"
       @click="npcActivePanel = 'karma'"
     >
-      Karma
+      {{{t("worlds.npcs.karma")}}}
     </button>
   </div>
 
@@ -43,20 +43,20 @@
         style="flex: 1"
       />
       <select class="form-input" x-model="npcFilter" style="width: auto">
-        <option value="all">All</option>
-        <option value="hostile">Hostile</option>
-        <option value="unfriendly">Unfriendly</option>
-        <option value="neutral">Neutral</option>
-        <option value="friendly">Friendly</option>
-        <option value="honored">Honored</option>
-        <option value="revered">Revered</option>
-        <option value="exalted">Exalted</option>
+        <option value="all">{{{t("worlds.npcs.dispositionAll")}}}</option>
+        <option value="hostile">{{{t("worlds.npcs.hostile")}}}</option>
+        <option value="unfriendly">{{{t("worlds.npcs.unfriendly")}}}</option>
+        <option value="neutral">{{{t("worlds.npcs.neutral")}}}</option>
+        <option value="friendly">{{{t("worlds.npcs.friendly")}}}</option>
+        <option value="honored">{{{t("worlds.npcs.honored")}}}</option>
+        <option value="revered">{{{t("worlds.npcs.revered")}}}</option>
+        <option value="exalted">{{{t("worlds.npcs.exalted")}}}</option>
       </select>
     </div>
 
     <div x-show="loadingNpcs" class="empty-state" style="padding: var(--space-8)">
       <div class="icon">⏳</div>
-      <div class="title">Loading NPCs...</div>
+      <div class="title">{{{t("worlds.npcs.loading")}}}</div>
     </div>
 
     <div x-show="!loadingNpcs" style="display: grid; grid-template-columns: 240px 1fr; gap: var(--space-4)">
@@ -83,7 +83,7 @@
           x-show="filteredNpcs.length === 0"
           style="padding: var(--space-4); text-align: center; color: var(--text-muted)"
         >
-          No NPCs found
+          {{{t("worlds.npcs.noNpcs")}}}
         </div>
       </div>
 
@@ -103,21 +103,21 @@
 
         <div style="display: grid; gap: var(--space-3)">
           <div>
-            <span style="font-weight: 600">Role:</span>
+            <span style="font-weight: 600">{{{t("worlds.npcs.role")}}}</span>
             <span x-text="selectedNpc?.role"></span>
           </div>
           <div>
-            <span style="font-weight: 600">Location:</span>
+            <span style="font-weight: 600">{{{t("worlds.npcs.location")}}}</span>
             <span x-text="selectedNpc?.location"></span>
           </div>
           <div x-show="selectedNpc?.description">
-            <span style="font-weight: 600">Description:</span>
+            <span style="font-weight: 600">{{{t("worlds.npcs.description")}}}</span>
             <span x-text="selectedNpc?.description"></span>
           </div>
 
           <!-- Stats -->
           <div x-show="selectedNpc?.stats && selectedNpc.stats.length > 0">
-            <div style="font-weight: 600; margin-bottom: var(--space-2)">Stats</div>
+            <div style="font-weight: 600; margin-bottom: var(--space-2)">{{{t("worlds.npcs.stats")}}}</div>
             <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--space-2)">
               <template x-for="stat in selectedNpc?.stats ?? []" :key="stat.name">
                 <div style="padding: var(--space-2); background: var(--bg-elevated); border-radius: var(--radius-sm); text-align: center">
@@ -130,7 +130,7 @@
 
           <!-- Inventory -->
           <div x-show="selectedNpc?.inventory && selectedNpc.inventory.length > 0">
-            <div style="font-weight: 600; margin-bottom: var(--space-2)">Inventory</div>
+            <div style="font-weight: 600; margin-bottom: var(--space-2)">{{{t("worlds.npcs.inventory")}}}</div>
             <div style="display: flex; flex-wrap: wrap; gap: var(--space-2)">
               <template x-for="item in selectedNpc?.inventory ?? []" :key="item.id">
                 <span
@@ -149,7 +149,7 @@
 
           <!-- Schedule -->
           <div x-show="selectedNpc?.schedule && selectedNpc.schedule.length > 0">
-            <div style="font-weight: 600; margin-bottom: var(--space-2)">Schedule</div>
+            <div style="font-weight: 600; margin-bottom: var(--space-2)">{{{t("worlds.npcs.schedule")}}}</div>
             <div style="display: grid; gap: var(--space-1)">
               <template
                 x-for="entry in selectedNpc?.schedule ?? []"
@@ -173,7 +173,7 @@
         x-show="!selectedNpc && !loadingNpcs"
         style="grid-column: 2; text-align: center; padding: var(--space-8); color: var(--text-muted)"
       >
-        Select an NPC to view details
+        {{{t("worlds.npcs.selectNpc")}}}
       </div>
     </div>
   </div>
@@ -253,7 +253,7 @@
   <div x-show="npcActivePanel === 'factions'">
     <div x-show="loadingFactions" class="empty-state" style="padding: var(--space-8)">
       <div class="icon">⏳</div>
-      <div class="title">Loading factions...</div>
+      <div class="title">{{{t("worlds.npcs.loadingFactions")}}}</div>
     </div>
 
     <div
@@ -302,13 +302,13 @@
 
         <div style="display: grid; gap: var(--space-3)">
           <div x-show="selectedFaction?.description">
-            <span style="font-weight: 600">Description:</span>
+            <span style="font-weight: 600">{{{t("worlds.npcs.description")}}}</span>
             <span x-text="selectedFaction?.description"></span>
           </div>
 
           <!-- Benefits -->
           <div x-show="selectedFaction?.benefits && selectedFaction.benefits.length > 0">
-            <div style="font-weight: 600; margin-bottom: var(--space-2)">Benefits</div>
+            <div style="font-weight: 600; margin-bottom: var(--space-2)">{{{t("worlds.npcs.benefits")}}}</div>
             <div style="margin: 0; padding-left: var(--space-5)">
               <template x-for="benefit in selectedFaction?.benefits ?? []" :key="benefit">
                 <div x-text="benefit"></div>
@@ -318,7 +318,7 @@
 
           <!-- Quests -->
           <div x-show="selectedFaction?.quests && selectedFaction.quests.length > 0">
-            <div style="font-weight: 600; margin-bottom: var(--space-2)">Quests</div>
+            <div style="font-weight: 600; margin-bottom: var(--space-2)">{{{t("worlds.npcs.quests")}}}</div>
             <div style="display: grid; gap: var(--space-2)">
               <template x-for="quest in selectedFaction?.quests ?? []" :key="quest.id">
                 <div style="display: flex; align-items: center; gap: var(--space-2)">
@@ -334,7 +334,7 @@
 
           <!-- Members -->
           <div x-show="selectedFaction?.members && selectedFaction.members.length > 0">
-            <div style="font-weight: 600; margin-bottom: var(--space-2)">Members</div>
+            <div style="font-weight: 600; margin-bottom: var(--space-2)">{{{t("worlds.npcs.members")}}}</div>
             <div style="display: grid; gap: var(--space-2)">
               <template x-for="member in selectedFaction?.members ?? []" :key="member.id">
                 <div style="display: flex; gap: var(--space-2)">
@@ -351,7 +351,7 @@
         x-show="!selectedFaction && !loadingFactions"
         style="grid-column: 2; text-align: center; padding: var(--space-8); color: var(--text-muted)"
       >
-        Select a faction to view details
+        {{{t("worlds.npcs.selectFaction")}}}
       </div>
     </div>
   </div>
@@ -360,14 +360,14 @@
   <div x-show="npcActivePanel === 'karma'">
     <div x-show="loadingKarma" class="empty-state" style="padding: var(--space-8)">
       <div class="icon">⏳</div>
-      <div class="title">Loading karma...</div>
+      <div class="title">{{{t("worlds.npcs.loadingKarma")}}}</div>
     </div>
 
     <div x-show="!loadingKarma && karma" style="max-width: 600px">
       <!-- Overall Karma -->
       <div style="margin-bottom: var(--space-6)">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-2)">
-          <h4 style="margin: 0">Overall Karma</h4>
+          <h4 style="margin: 0">{{{t("worlds.npcs.overallKarma")}}}</h4>
           <span
             :style="{ color: getKarmaColor(karma?.overall ?? 0) }"
             x-text="getKarmaLabel(karma?.overall ?? 0) + ' (' + ((karma?.overall ?? 0) > 0 ? '+' : '') + (karma?.overall ?? 0) + ')'"
@@ -384,7 +384,7 @@
 
       <!-- Categories -->
       <div style="margin-bottom: var(--space-6)">
-        <h4 style="margin: 0 0 var(--space-3)">Categories</h4>
+        <h4 style="margin: 0 0 var(--space-3)">{{{t("worlds.npcs.categories")}}}</h4>
         <div style="display: grid; gap: var(--space-3)">
           <template x-for="cat in karma?.categories ?? []" :key="cat.name">
             <div>
@@ -410,7 +410,7 @@
 
       <!-- Titles -->
       <div x-show="karma?.titles && karma.titles.length > 0">
-        <h4 style="margin: 0 0 var(--space-3)">Titles</h4>
+        <h4 style="margin: 0 0 var(--space-3)">{{{t("worlds.npcs.titles")}}}</h4>
         <div style="display: flex; flex-wrap: wrap; gap: var(--space-2)">
           <template x-for="title in karma?.titles ?? []" :key="title">
             <span
@@ -424,7 +424,7 @@
 
       <!-- Standing Tiers Legend -->
       <div style="margin-top: var(--space-6)">
-        <h4 style="margin: 0 0 var(--space-3)">Standing Tiers</h4>
+        <h4 style="margin: 0 0 var(--space-3)">{{{t("worlds.npcs.standingTiers")}}}</h4>
         <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-2)">
           <template x-for="tier in standingTiers" :key="tier.name">
             <div style="display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-sm)">

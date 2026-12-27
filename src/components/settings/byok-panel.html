@@ -89,7 +89,7 @@
       <div class="text-center py-4 text-gray-500" x-text="t('common.loading')"></div>
     </template>
     <template x-if="!byokLoading && byokKeys.length === 0">
-      <p class="text-gray-500 text-sm">No provider keys stored.</p>
+      <p class="text-gray-500 text-sm" x-text="t('settings.noProviderKeys')"></p>
     </template>
     <template x-for="key in byokKeys" :key="key.provider_name">
       <div class="form-row" data-testid="byok-row">

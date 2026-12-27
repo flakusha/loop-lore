@@ -25,13 +25,13 @@
         <span>WebGPU</span>
       </template>
       <template x-if="!webgpu">
-        <span>WebGPU unavailable</span>
+        <span x-text="t('settings.webgpuUnavailable')"></span>
       </template>
       <template x-if="indexedDB">
         <span>IndexedDB</span>
       </template>
       <template x-if="!indexedDB">
-        <span>IndexedDB unavailable</span>
+        <span x-text="t('settings.indexdbUnavailable')"></span>
       </template>
     </div>
 

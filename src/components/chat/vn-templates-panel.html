@@ -8,12 +8,10 @@
   matching the surrounding VN section (no i18n keys there).
 -->
 <div style="display: flex; flex-direction: column; gap: var(--space-2)" data-testid="vn-templates-panel">
-  <label class="form-label" style="margin: 0">Scene Templates (this world)</label>
+  <label class="form-label" style="margin: 0" x-text="t('vn.templates.title')"></label>
 
   <template x-if="templates.length === 0">
-    <small style="color: var(--text-secondary)">
-      No custom templates yet — paste template JSON below and press Save.
-    </small>
+    <small style="color: var(--text-secondary)" x-text="t('vn.templates.empty')"></small>
   </template>
 
   <template x-for="tpl in templates" :key="tpl.id">
@@ -31,16 +29,16 @@
           class="btn btn-secondary btn-xs"
           @click="exportTpl(tpl.id)"
           :data-testid="'vn-template-export-' + tpl.id"
+          x-text="t('common.export')"
         >
-          Export
         </button>
         <button
           type="button"
           class="btn btn-warning btn-xs"
           @click="remove(tpl.id)"
           :data-testid="'vn-template-delete-' + tpl.id"
+          x-text="t('common.delete')"
         >
-          Delete
         </button>
       </span>
     </div>
@@ -60,16 +58,16 @@
       class="btn btn-secondary btn-xs"
       @click="saveDraft()"
       data-testid="vn-template-save"
+      x-text="t('vn.templates.saveImport')"
     >
-      Save / Import
     </button>
     <button
       type="button"
       class="btn btn-secondary btn-xs"
       @click="refresh()"
       data-testid="vn-template-refresh"
+      x-text="t('common.refresh')"
     >
-      Refresh
     </button>
     <span
       x-show="message"
@@ -85,8 +83,5 @@
     ></span>
   </div>
 
-  <small style="color: var(--text-secondary)">
-    Custom templates are stored per world in this browser. Reference them from scene metadata via their template id;
-    composite templates (category "composite") run their steps in order with optional conditions and delays.
-  </small>
+  <small style="color: var(--text-secondary)" x-text="t('vn.templates.storageHint')"></small>
 </div>

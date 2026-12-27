@@ -17,7 +17,7 @@ import { jsonParseOr, } from "../../utils";
 import { toDate, } from "../../utils/date";
 import { escapeHtml, } from "./layout";
 
-const defaultTranslator = createI18nContext("en",).t;
+export const defaultTranslator = createI18nContext("en",).t;
 
 /** License terms shown in the world list card summary. */
 export interface WorldListLicense {

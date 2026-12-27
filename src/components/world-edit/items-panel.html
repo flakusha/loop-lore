@@ -1,28 +1,28 @@
 <!-- Items Tab (item creation + item settings) -->
 <div x-show="activeTab === 'items'">
   <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4)">
-    <h3 style="margin: 0">Items</h3>
+    <h3 style="margin: 0">{{{t("worlds.items.title")}}}</h3>
     <button
       class="btn btn-primary"
       @click="showAddForm = !showAddForm"
-      x-text="showAddForm ? t('common.cancel') : 'Add Item'"
+      x-text="showAddForm ? t('common.cancel') : t('worlds.items.addItem')"
     >
     </button>
   </div>
 
   <div class="add-location-form" x-show="showAddForm" x-cloak>
     <div class="form-group">
-      <label class="form-label" for="item-name">Name</label>
+      <label class="form-label" for="item-name">{{{t("worlds.name")}}}</label>
       <input
         class="form-input"
         type="text"
         id="item-name"
         x-model="newItemName"
-        placeholder="e.g., Iron Sword"
+        :placeholder="t('worlds.items.exampleName')"
       />
     </div>
     <div class="form-group">
-      <label class="form-label" for="item-desc">Description</label>
+      <label class="form-label" for="item-desc">{{{t("worlds.description")}}}</label>
       <div style="display: flex; gap: var(--space-1); align-items: flex-start">
         <textarea
           class="form-input form-textarea"
@@ -42,38 +42,38 @@
       <div class="form-group">
         <label class="form-label" for="item-category">Category</label>
         <select class="form-input" id="item-category" x-model="newItemCategory">
-          <option value="weapon">Weapon</option>
-          <option value="armor">Armor</option>
-          <option value="consumable">Consumable</option>
-          <option value="key_item">Key Item</option>
-          <option value="quest_item">Quest Item</option>
-          <option value="material">Material</option>
-          <option value="tool">Tool</option>
-          <option value="container">Container</option>
-          <option value="treasure">Treasure</option>
-          <option value="book">Book</option>
-          <option value="other">Other</option>
+          <option value="weapon">{{{t("worlds.items.catWeapon")}}}</option>
+          <option value="armor">{{{t("worlds.items.catArmor")}}}</option>
+          <option value="consumable">{{{t("worlds.items.catConsumable")}}}</option>
+          <option value="key_item">{{{t("worlds.items.catKeyItem")}}}</option>
+          <option value="quest_item">{{{t("worlds.items.catQuestItem")}}}</option>
+          <option value="material">{{{t("worlds.items.catMaterial")}}}</option>
+          <option value="tool">{{{t("worlds.items.catTool")}}}</option>
+          <option value="container">{{{t("worlds.items.catContainer")}}}</option>
+          <option value="treasure">{{{t("worlds.items.catTreasure")}}}</option>
+          <option value="book">{{{t("worlds.items.catBook")}}}</option>
+          <option value="other">{{{t("worlds.items.catOther")}}}</option>
         </select>
       </div>
       <div class="form-group">
         <label class="form-label" for="item-rarity">Rarity</label>
         <select class="form-input" id="item-rarity" x-model="newItemRarity">
-          <option value="common">Common</option>
-          <option value="uncommon">Uncommon</option>
-          <option value="rare">Rare</option>
-          <option value="epic">Epic</option>
-          <option value="legendary">Legendary</option>
-          <option value="unique">Unique</option>
+          <option value="common">{{{t("worlds.items.rarCommon")}}}</option>
+          <option value="uncommon">{{{t("worlds.items.rarUncommon")}}}</option>
+          <option value="rare">{{{t("worlds.items.rarRare")}}}</option>
+          <option value="epic">{{{t("worlds.items.rarEpic")}}}</option>
+          <option value="legendary">{{{t("worlds.items.rarLegendary")}}}</option>
+          <option value="unique">{{{t("worlds.items.rarUnique")}}}</option>
         </select>
       </div>
     </div>
     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3)">
       <div class="form-group">
-        <label class="form-label" for="item-value">Value</label>
+        <label class="form-label" for="item-value">{{{t("worlds.items.value")}}}</label>
         <input class="form-input" type="number" id="item-value" x-model.number="newItemValue" min="0" />
       </div>
       <div class="form-group">
-        <label class="form-label" for="item-weight">Weight</label>
+        <label class="form-label" for="item-weight">{{{t("worlds.items.weight")}}}</label>
         <input class="form-input" type="number" id="item-weight" x-model.number="newItemWeight" min="0" />
       </div>
     </div>
@@ -84,70 +84,70 @@
 
   <div style="margin-bottom: var(--space-3)">
     <button class="btn btn-secondary" @click="showGenerateForm = !showGenerateForm">
-      <span x-text="showGenerateForm ? 'Hide Generator' : 'Generate with Preview'"></span>
+      <span x-text="showGenerateForm ? t('worlds.items.hideGenerator') : t('worlds.items.showGenerator')"></span>
     </button>
   </div>
 
   <div class="add-location-form" x-show="showGenerateForm" x-cloak>
     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3)">
       <div class="form-group">
-        <label class="form-label" for="gen-item-category">Category</label>
+        <label class="form-label" for="gen-item-category">{{{t("worlds.items.category")}}}</label>
         <select class="form-input" id="gen-item-category" x-model="genCategory">
-          <option value="">Any</option>
-          <option value="weapon">Weapon</option>
-          <option value="armor">Armor</option>
-          <option value="consumable">Consumable</option>
-          <option value="key_item">Key Item</option>
-          <option value="quest_item">Quest Item</option>
-          <option value="material">Material</option>
-          <option value="tool">Tool</option>
-          <option value="container">Container</option>
-          <option value="treasure">Treasure</option>
-          <option value="book">Book</option>
-          <option value="other">Other</option>
+          <option value="">{{{t("worlds.items.any")}}}</option>
+          <option value="weapon">{{{t("worlds.items.catWeapon")}}}</option>
+          <option value="armor">{{{t("worlds.items.catArmor")}}}</option>
+          <option value="consumable">{{{t("worlds.items.catConsumable")}}}</option>
+          <option value="key_item">{{{t("worlds.items.catKeyItem")}}}</option>
+          <option value="quest_item">{{{t("worlds.items.catQuestItem")}}}</option>
+          <option value="material">{{{t("worlds.items.catMaterial")}}}</option>
+          <option value="tool">{{{t("worlds.items.catTool")}}}</option>
+          <option value="container">{{{t("worlds.items.catContainer")}}}</option>
+          <option value="treasure">{{{t("worlds.items.catTreasure")}}}</option>
+          <option value="book">{{{t("worlds.items.catBook")}}}</option>
+          <option value="other">{{{t("worlds.items.catOther")}}}</option>
         </select>
       </div>
       <div class="form-group">
-        <label class="form-label" for="gen-item-rarity">Rarity</label>
+        <label class="form-label" for="gen-item-rarity">{{{t("worlds.items.rarity")}}}</label>
         <select class="form-input" id="gen-item-rarity" x-model="genRarity">
-          <option value="">Any</option>
-          <option value="common">Common</option>
-          <option value="uncommon">Uncommon</option>
-          <option value="rare">Rare</option>
-          <option value="epic">Epic</option>
-          <option value="legendary">Legendary</option>
-          <option value="unique">Unique</option>
+          <option value="">{{{t("worlds.items.any")}}}</option>
+          <option value="common">{{{t("worlds.items.rarCommon")}}}</option>
+          <option value="uncommon">{{{t("worlds.items.rarUncommon")}}}</option>
+          <option value="rare">{{{t("worlds.items.rarRare")}}}</option>
+          <option value="epic">{{{t("worlds.items.rarEpic")}}}</option>
+          <option value="legendary">{{{t("worlds.items.rarLegendary")}}}</option>
+          <option value="unique">{{{t("worlds.items.rarUnique")}}}</option>
         </select>
       </div>
     </div>
     <div style="display: grid; grid-template-columns: 1fr 2fr; gap: var(--space-3)">
       <div class="form-group">
-        <label class="form-label" for="gen-item-count">Count</label>
+        <label class="form-label" for="gen-item-count">{{{t("worlds.items.count")}}}</label>
         <input class="form-input" type="number" id="gen-item-count" x-model.number="genCount" min="1" max="20" />
       </div>
       <div class="form-group">
-        <label class="form-label" for="gen-item-seed">Seed</label>
+        <label class="form-label" for="gen-item-seed">{{{t("worlds.items.seed")}}}</label>
         <input
           class="form-input"
           type="text"
           id="gen-item-seed"
           x-model="genSeed"
-          placeholder="Leave blank for a random seed"
+          :placeholder="t('worlds.items.randomSeedHint')"
         />
       </div>
     </div>
     <button class="btn btn-primary" @click="previewGenerate()" :disabled="previewingItems">
-      <span x-text="previewingItems ? 'Previewing…' : 'Preview'"></span>
+      <span x-text="previewingItems ? t('worlds.items.previewing') : t('worlds.items.preview')"></span>
     </button>
 
     <div x-show="previewItems.length > 0" style="margin-top: var(--space-3)">
-      <div class="form-label" style="margin-bottom: var(--space-2)">Preview (not saved yet)</div>
+      <div class="form-label" style="margin-bottom: var(--space-2)">{{{t("worlds.items.previewNotSaved")}}}</div>
       <template x-for="(p, idx) in previewItems" :key="idx">
         <div style="display: flex; justify-content: space-between; padding: var(--space-2) 0; border-bottom: 1px solid var(--border-default)">
           <span x-text="p.name"></span>
           <span
             style="font-size: var(--fs-base-sm)"
-            x-text="p.category + ' · ' + p.rarity + ' · ' + p.value + (p.name_conflict ? ' · name conflict (renamed on persist)' : '')"
+            x-text="p.category + ' · ' + p.rarity + ' · ' + p.value + (p.name_conflict ? ' ' + t('worlds.items.nameConflict') : '')"
           ></span>
         </div>
       </template>
@@ -157,14 +157,14 @@
         @click="confirmGenerateItems()"
         :disabled="confirmingItems"
       >
-        <span x-text="confirmingItems ? 'Generating…' : 'Confirm Generate'"></span>
+        <span x-text="confirmingItems ? t('worlds.items.generating') : t('worlds.items.confirmGenerate')"></span>
       </button>
     </div>
   </div>
 
   <div x-show="loadingItems" class="empty-state" style="padding: var(--space-8)">
     <div class="icon">⏳</div>
-    <div class="title">Loading items...</div>
+    <div class="title">{{{t("worlds.items.loading")}}}</div>
   </div>
 
   <div x-show="!loadingItems && items.length > 0">
@@ -206,25 +206,25 @@
             ></textarea>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2)">
               <select class="form-input" style="font-size: var(--fs-base-sm)" x-model="editItemCategory">
-                <option value="weapon">Weapon</option>
-                <option value="armor">Armor</option>
-                <option value="consumable">Consumable</option>
-                <option value="key_item">Key Item</option>
-                <option value="quest_item">Quest Item</option>
-                <option value="material">Material</option>
-                <option value="tool">Tool</option>
-                <option value="container">Container</option>
-                <option value="treasure">Treasure</option>
-                <option value="book">Book</option>
-                <option value="other">Other</option>
+                <option value="weapon">{{{t("worlds.items.catWeapon")}}}</option>
+                <option value="armor">{{{t("worlds.items.catArmor")}}}</option>
+                <option value="consumable">{{{t("worlds.items.catConsumable")}}}</option>
+                <option value="key_item">{{{t("worlds.items.catKeyItem")}}}</option>
+                <option value="quest_item">{{{t("worlds.items.catQuestItem")}}}</option>
+                <option value="material">{{{t("worlds.items.catMaterial")}}}</option>
+                <option value="tool">{{{t("worlds.items.catTool")}}}</option>
+                <option value="container">{{{t("worlds.items.catContainer")}}}</option>
+                <option value="treasure">{{{t("worlds.items.catTreasure")}}}</option>
+                <option value="book">{{{t("worlds.items.catBook")}}}</option>
+                <option value="other">{{{t("worlds.items.catOther")}}}</option>
               </select>
               <select class="form-input" style="font-size: var(--fs-base-sm)" x-model="editItemRarity">
-                <option value="common">Common</option>
-                <option value="uncommon">Uncommon</option>
-                <option value="rare">Rare</option>
-                <option value="epic">Epic</option>
-                <option value="legendary">Legendary</option>
-                <option value="unique">Unique</option>
+                <option value="common">{{{t("worlds.items.rarCommon")}}}</option>
+                <option value="uncommon">{{{t("worlds.items.rarUncommon")}}}</option>
+                <option value="rare">{{{t("worlds.items.rarRare")}}}</option>
+                <option value="epic">{{{t("worlds.items.rarEpic")}}}</option>
+                <option value="legendary">{{{t("worlds.items.rarLegendary")}}}</option>
+                <option value="unique">{{{t("worlds.items.rarUnique")}}}</option>
               </select>
             </div>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2)">
@@ -257,7 +257,7 @@
           <!-- Placed instances -->
           <div style="margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--border-default)">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-2)">
-              <strong style="font-size: var(--fs-base-sm)">Instances</strong>
+              <strong style="font-size: var(--fs-base-sm)">{{{t("worlds.items.instances")}}}</strong>
             </div>
 
             <div
@@ -270,7 +270,7 @@
                 x-model="placeLocationId"
                 :disabled="locations.length === 0"
               >
-                <option value="">Place at location…</option>
+                <option value="">{{{t("worlds.items.placeAtLocation")}}}</option>
                 <template x-for="lc in locations" :key="lc.id">
                   <option :value="lc.id" x-text="lc.name"></option>
                 </template>
@@ -288,14 +288,14 @@
                 @click="placeInstance(item.id)"
                 :disabled="!placeLocationId || !Number(placeQuantity)"
               >
-                Place
+                {{{t("worlds.items.place")}}}
               </button>
             </div>
             <div x-show="locations.length === 0" class="form-label" style="margin-bottom: var(--space-2)">
-              No locations in this world yet — add one in the Locations tab to place items.
+              {{{t("worlds.items.noLocationsForPlacement")}}}
             </div>
 
-            <div x-show="loadingInstances" class="form-label">Loading instances…</div>
+            <div x-show="loadingInstances" class="form-label">{{{t("worlds.items.loadingInstances")}}}</div>
 
             <div x-show="!loadingInstances && instances.length > 0">
               <template x-for="inst in instances" :key="inst.id">
@@ -309,7 +309,7 @@
                     style="font-size: var(--fs-sm); padding: var(--space-1) var(--space-2)"
                     @click="destroyInstance(inst.id)"
                   >
-                    Destroy
+                    {{{t("worlds.items.destroy")}}}
                   </button>
                 </div>
               </template>
@@ -318,7 +318,7 @@
               x-show="!loadingInstances && instancesLoaded && instances.length === 0"
               class="form-label"
             >
-              No placed instances yet.
+              {{{t("worlds.items.noPlacedInstances")}}}
             </div>
           </div>
         </div>
@@ -332,7 +332,7 @@
     style="padding: var(--space-12)"
   >
     <div class="icon">📦</div>
-    <div class="title">No items yet</div>
-    <div class="description">Create an item definition for this world.</div>
+    <div class="title">{{{t("worlds.items.noItems")}}}</div>
+    <div class="description">{{{t("worlds.items.createHint")}}}</div>
   </div>
 </div>

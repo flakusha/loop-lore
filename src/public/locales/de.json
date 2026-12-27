@@ -62,7 +62,8 @@
     "providerListUnavailable": "The provider list could not be loaded.",
     "refresh": "Refresh",
     "dismiss": "Ausblenden",
-    "revert": "Zurücksetzen"
+    "revert": "Zurücksetzen",
+    "loadMore": "Mehr laden"
   },
   "auth": {
     "login": "Log In",
@@ -563,7 +564,17 @@
       "vae": "VAE",
       "noVaeModel": "Kein VAE-Modell",
       "firstDiscovered": "Zuerst gefundenes Modell"
-    }
+    },
+    "nsfwLevels": {
+      "sfw": "SFW",
+      "mild": "NSFW mild",
+      "moderate": "NSFW mittel",
+      "intense": "NSFW intensiv",
+      "extreme": "NSFW extrem"
+    },
+    "webgpuUnavailable": "WebGPU nicht verfügbar",
+    "indexdbUnavailable": "IndexedDB nicht verfügbar",
+    "noProviderKeys": "Keine Anbieter-Schlüssel gespeichert."
   },
   "admin": {
     "configurationTitle": "Konfiguration",
@@ -1249,6 +1260,25 @@
       "action": "Aktion",
       "performedBy": "Ausgeführt von",
       "reason": "Grund"
+    },
+    "harness": {
+      "ledger": {
+        "title": "Nutzungsjournal",
+        "profile": "Profil",
+        "dispatchesWindow": "Dispatches / 60s",
+        "tokensDay": "Tokens / 24h",
+        "quotaReset": "Kontingent-Reset",
+        "budgetTitle": "Nutzungsbudget & Unterbrecherstatus",
+        "breaker": "Unterbrecher",
+        "trips": "Auslösungen",
+        "cooldownMs": "Abklingzeit (ms)",
+        "tokensLeftCap": "Tokens übrig / Limit",
+        "rpmLeftCap": "RPM übrig / Limit",
+        "open": "offen",
+        "closed": "geschlossen",
+        "unlimited": "unbegrenzt",
+        "metricsSignal": "Admin-Metriksignal"
+      }
     }
   },
   "errors": {
@@ -1834,7 +1864,153 @@
     "itemValuePlaceholder": "Value",
     "itemWeightPlaceholder": "Weight",
     "searchLocationsPlaceholder": "Search locations…",
-    "routeNamePlaceholder": "Route name"
+    "routeNamePlaceholder": "Route name",
+    "kindChatChannels": "Chat-Kanäle",
+    "noWorldsFound": "Keine Welten gefunden",
+    "createFirstWorld": "Erstelle deine erste Welt.",
+    "notFound": "Welt nicht gefunden",
+    "initStates": "Zustände initialisieren",
+    "descriptionOptional": "Beschreibung (optional)",
+    "chatTemplate": "Chat-Vorlage",
+    "templateFeatures": "Vorlagen-Features",
+    "noLocationsDefined": "Keine Orte definiert",
+    "boundNonDefaultTemplate": "An eine nicht-standardmäßige Chat-Vorlage gebunden",
+    "templateTag": "Vorlage: ",
+    "viewQuests": "Quests ansehen",
+    "edges": {
+      "title": "Kanten",
+      "loadFailed": "Ortsgraph konnte nicht geladen werden.",
+      "connectTitle": "Zwei Orte verbinden",
+      "from": "Von",
+      "to": "Nach",
+      "mode": "Modus",
+      "gameHours": "Spielstunden",
+      "requiresDiscovery": "Erfordert Entdeckung",
+      "costJson": "Kosten-JSON (optional)",
+      "connect": "Verbinden",
+      "empty": "Noch keine Kanten — verbinde oben zwei Orte.",
+      "gameHoursShort": "Spiel-Std.",
+      "discoveryGated": "entdeckungsgesperrt"
+    },
+    "explore": {
+      "statusAny": "Status: beliebig",
+      "stateAny": "Zustand: beliebig",
+      "hasState": "Mit Zustand",
+      "noState": "Ohne Zustand",
+      "atmosphereAny": "Atmosphäre: beliebig",
+      "weatherAny": "Wetter: beliebig",
+      "timeAny": "Zeit: beliebig",
+      "topLevelOnly": "Nur oberste Ebene",
+      "clearFilters": "Filter löschen",
+      "tree": "Baum",
+      "grid": "Raster",
+      "loadFailed": "Orte konnten nicht geladen werden.",
+      "noMatches": "Keine passenden Orte.",
+      "selectLocation": "Ort auswählen",
+      "open": "Öffnen",
+      "noDescription": "(keine Beschreibung)",
+      "parent": "Übergeordnet:",
+      "connections": "Verbindungen:",
+      "state": "Zustand",
+      "atmosphere": "Atmosphäre:",
+      "override": "Überschreibung:",
+      "weather": "Wetter:",
+      "time": "Zeit:"
+    },
+    "tree": {
+      "locationTree": "Ortsbaum",
+      "loadFailed": "Baum-Laden fehlgeschlagen",
+      "noLocations": "Noch keine Orte",
+      "travelRoutes": "Reiserouten",
+      "noRoutes": "Noch keine Routen",
+      "loop": "Schleife",
+      "pickRoute": "— Route wählen —",
+      "pickTransport": "— Transportmittel wählen —",
+      "attachTitle": "Transportmittel an Route anhängen",
+      "attach": "Anhängen",
+      "stops": "Stopps",
+      "stop": "Stopp #"
+    },
+    "items": {
+      "title": "Gegenstände",
+      "addItem": "Gegenstand hinzufügen",
+      "exampleName": "z. B. Eisenschwert",
+      "category": "Kategorie",
+      "rarity": "Seltenheit",
+      "value": "Wert",
+      "weight": "Gewicht",
+      "count": "Anzahl",
+      "seed": "Seed",
+      "randomSeedHint": "Leer lassen für einen zufälligen Seed",
+      "any": "Beliebig",
+      "hideGenerator": "Generator ausblenden",
+      "showGenerator": "Mit Vorschau generieren",
+      "preview": "Vorschau",
+      "previewing": "Vorschau läuft…",
+      "confirmGenerate": "Generierung bestätigen",
+      "generating": "Generiere…",
+      "previewNotSaved": "Vorschau (noch nicht gespeichert)",
+      "nameConflict": "· Namenskonflikt (beim Speichern umbenannt)",
+      "loading": "Gegenstände werden geladen...",
+      "instances": "Instanzen",
+      "placeAtLocation": "Am Ort platzieren…",
+      "place": "Platzieren",
+      "noLocationsForPlacement": "Noch keine Orte in dieser Welt — füge im Tab „Orte\" einen hinzu, um Gegenstände zu platzieren.",
+      "loadingInstances": "Instanzen werden geladen…",
+      "destroy": "Vernichten",
+      "noPlacedInstances": "Noch keine platzierten Instanzen.",
+      "noItems": "Noch keine Gegenstände",
+      "createHint": "Erstelle eine Gegenstandsdefinition für diese Welt.",
+      "catWeapon": "Waffe",
+      "catArmor": "Rüstung",
+      "catConsumable": "Verbrauchsgegenstand",
+      "catKeyItem": "Schlüsselgegenstand",
+      "catQuestItem": "Quest-Gegenstand",
+      "catMaterial": "Material",
+      "catTool": "Werkzeug",
+      "catContainer": "Behälter",
+      "catTreasure": "Schatz",
+      "catBook": "Buch",
+      "catOther": "Sonstiges",
+      "rarCommon": "Gewöhnlich",
+      "rarUncommon": "Ungewöhnlich",
+      "rarRare": "Selten",
+      "rarEpic": "Episch",
+      "rarLegendary": "Legendär",
+      "rarUnique": "Einzigartig"
+    },
+    "npcs": {
+      "npcs": "NSCs",
+      "factions": "Fraktionen",
+      "karma": "Karma",
+      "dispositionAll": "Alle",
+      "hostile": "Feindselig",
+      "unfriendly": "Unfreundlich",
+      "neutral": "Neutral",
+      "friendly": "Freundlich",
+      "honored": "Verehrt",
+      "revered": "Erhoben",
+      "exalted": "Erhaben",
+      "loading": "NSCs werden geladen...",
+      "noNpcs": "Keine NSCs gefunden",
+      "role": "Rolle:",
+      "location": "Ort:",
+      "description": "Beschreibung:",
+      "stats": "Werte",
+      "inventory": "Inventar",
+      "schedule": "Zeitplan",
+      "selectNpc": "NSC auswählen, um Details zu sehen",
+      "loadingFactions": "Fraktionen werden geladen...",
+      "benefits": "Vorteile",
+      "quests": "Quests",
+      "members": "Mitglieder",
+      "selectFaction": "Fraktion auswählen, um Details zu sehen",
+      "loadingKarma": "Karma wird geladen...",
+      "overallKarma": "Gesamtkarma",
+      "categories": "Kategorien",
+      "titles": "Titel",
+      "standingTiers": "Ansehen-Stufen"
+    }
   },
   "gallery": {
     "title": "Galerie",
@@ -1873,7 +2049,11 @@
     "loadMore": "Mehr laden",
     "switchToList": "Zur Listenansicht wechseln",
     "switchToGrid": "Zur Rasteransicht wechseln",
-    "confirmDeleteAsset": "Dieses Asset löschen?"
+    "confirmDeleteAsset": "Dieses Asset löschen?",
+    "emptySearchTitle": "Keine Assets entsprechen deiner Suche",
+    "emptySearchHint": "Versuche andere Suchbegriffe.",
+    "emptyGridTitle": "Keine Assets gefunden",
+    "emptyGridHint": "Lade Bilder, Audio oder Video hoch, um loszulegen."
   },
   "blog": {
     "title": "Blog",
@@ -2210,7 +2390,15 @@
       "suitable": "This venue is private enough ({privacy}).",
       "unsuitable": "Not private enough for intimacy ({privacy}).",
       "kindFmt": "Venue: {kind}"
-    }
+    },
+    "contentHidden": "Expliziter Inhalt ausgeblendet",
+    "body": "Körper",
+    "stamina": "Ausdauer",
+    "flexibility": "Flexibilität",
+    "sensitivity": "Empfindlichkeit",
+    "endurance": "Belastbarkeit",
+    "sizeLabel": "Größe",
+    "buildLabel": "Statur"
   },
   "help": {
     "settings": {
@@ -2656,7 +2844,10 @@
     "confirmDeleteChat": "Diesen Chat und alle seine Nachrichten löschen?",
     "confirmPurgeArchive": "Archivierte Nachrichten außerhalb des Aufbewahrungszeitraums endgültig löschen?",
     "greeting": "Begrüßung",
-    "defaultGreeting": "Standardbegrüßung"
+    "defaultGreeting": "Standardbegrüßung",
+    "memoryTypeEpisodic": "Episodisch (Ereignisse)",
+    "memoryTypeSemantic": "Semantisch (Fakten)",
+    "memoryTypeProcedural": "Prozedural (Fähigkeiten)"
   },
   "personas": {
     "title": "Personas",
@@ -3826,7 +4017,9 @@
     "revokeTitle": "Revoke Key",
     "revokeWarning": "Warning: This action is irreversible. Messages encrypted with this key will become permanently inaccessible.",
     "rotate": "Rotate Primary Key",
-    "title": "Encryption Keys"
+    "title": "Encryption Keys",
+    "createdLabel": "Erstellt: ",
+    "expiresLabel": "Läuft ab: "
   },
   "templates": {
     "allModalities": "All Modalities",
@@ -3842,7 +4035,13 @@
     "new": "New Template",
     "payload": "Payload (JSON)",
     "preset": "Preset",
-    "confirmDelete": "Diese Vorlage löschen?"
+    "confirmDelete": "Diese Vorlage löschen?",
+    "modalityOptions": {
+      "llm": "LLM",
+      "image": "Bild",
+      "video": "Video",
+      "audio": "Audio"
+    }
   },
   "planning": {
     "board": "Planning Board"
@@ -4246,7 +4445,13 @@
     },
     "customAction": "Custom action",
     "selectChoiceFailed": "Failed to select choice",
-    "untitledChoice": "Untitled choice"
+    "untitledChoice": "Untitled choice",
+    "templates": {
+      "title": "Szenenvorlagen (diese Welt)",
+      "empty": "Noch keine eigenen Vorlagen — JSON unten einfügen und auf Speichern klicken.",
+      "saveImport": "Speichern / Importieren",
+      "storageHint": "Eigene Vorlagen werden pro Welt in diesem Browser gespeichert. Verweise darauf über die Vorlagen-ID in den Szenenmetadaten; zusammengesetzte Vorlagen (Kategorie \"composite\") führen ihre Schritte der Reihe nach mit optionalen Bedingungen und Verzögerungen aus."
+    }
   },
   "tui": {
     "ready": "F1 Chats | F2 Assets | F3 Harness | F6 Modelle | F7 Einstellungen | F8 Verwaltung | ? Hilfe",
@@ -4459,6 +4664,13 @@
     "musicLength": "Musiklänge (Sekunden)",
     "workflowDefault": "Workflow-Standard",
     "voiceNote": "Sprachnarration folgt dem konfigurierten TTS-Provider; sie hat noch keine Chat-Optionen.",
-    "delayUntilLater": "Auf später verschieben"
+    "delayUntilLater": "Auf später verschieben",
+    "seedRandom": "Zufällig"
+  },
+
+  "exportProgress": {
+    "start": "Export starten",
+    "step": "Schritt",
+    "download": "Export herunterladen (.zip)"
   }
 }

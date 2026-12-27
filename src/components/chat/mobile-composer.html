@@ -20,7 +20,7 @@
       name="content"
       id="mobile-composer-input"
       x-ref="mobileInput"
-      placeholder="Message..."
+      :placeholder="t('chat.input.composerPlaceholder')"
       autocomplete="off"
       @input="saveMobileDraft()"
       @keydown.enter.prevent="submitMobile()"

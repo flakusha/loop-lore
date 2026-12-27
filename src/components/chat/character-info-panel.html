@@ -179,9 +179,8 @@
                     :disabled="rpgAsiBusy"
                     @click="resolveLevelUpAuto()"
                     data-testid="rpg-asi-auto"
-                  >
                     x-text="t('chat.stats.auto')"
-                  >Auto</button>
+                  ></button>
                 </div>
                 <div class="rpg-asi-grid">
                   <template x-for="a in ['str', 'dex', 'con', 'int', 'wis', 'cha']" :key="a">

@@ -25,7 +25,7 @@
       data-testid="loc-explorer-status"
       style="flex: 0 1 140px"
     >
-      <option value="">Status: any</option>
+      <option value="">{{{t("worlds.explore.statusAny")}}}</option>
       <template x-for="s in statusOptions()" :key="s">
         <option :value="s" x-text="s"></option>
       </template>
@@ -36,9 +36,9 @@
       :aria-label="t('worlds.exploreFilterStateLabel')"
       style="flex: 0 1 130px"
     >
-      <option value="">State: any</option>
-      <option value="yes">Has state</option>
-      <option value="no">No state</option>
+      <option value="">{{{t("worlds.explore.stateAny")}}}</option>
+      <option value="yes">{{{t("worlds.explore.hasState")}}}</option>
+      <option value="no">{{{t("worlds.explore.noState")}}}</option>
     </select>
     <select
       class="form-input"
@@ -47,7 +47,7 @@
       style="flex: 0 1 140px"
       :disabled="atmosphereOptions.length === 0"
     >
-      <option value="">Atmosphere: any</option>
+      <option value="">{{{t("worlds.explore.atmosphereAny")}}}</option>
       <template x-for="a in atmosphereOptions" :key="a">
         <option :value="a" x-text="a"></option>
       </template>
@@ -59,7 +59,7 @@
       style="flex: 0 1 130px"
       :disabled="weatherOptions.length === 0"
     >
-      <option value="">Weather: any</option>
+      <option value="">{{{t("worlds.explore.weatherAny")}}}</option>
       <template x-for="w in weatherOptions" :key="w">
         <option :value="w" x-text="w"></option>
       </template>
@@ -71,7 +71,7 @@
       style="flex: 0 1 130px"
       :disabled="timeOfDayOptions.length === 0"
     >
-      <option value="">Time: any</option>
+      <option value="">{{{t("worlds.explore.timeAny")}}}</option>
       <template x-for="t in timeOfDayOptions" :key="t">
         <option :value="t" x-text="t"></option>
       </template>
@@ -80,7 +80,7 @@
       style="display: flex; gap: var(--space-1); align-items: center; font-size: 12px; color: var(--text-secondary)"
     >
       <input type="checkbox" x-model="filterTopLevelOnly" />
-      Top-level only
+      {{{t("worlds.explore.topLevelOnly")}}}
     </label>
     <button
       class="btn btn-ghost"
@@ -89,7 +89,7 @@
       data-testid="loc-explorer-clear"
       style="font-size: 12px"
     >
-      Clear filters
+      {{{t("worlds.explore.clearFilters")}}}
     </button>
     <div role="group" :aria-label="t('worlds.exploreViewLabel')" style="display: flex; gap: var(--space-1)">
       <button
@@ -100,7 +100,7 @@
         :aria-pressed="viewMode === 'tree' ? 'true' : 'false'"
         data-testid="loc-explorer-view-tree"
       >
-        Tree
+        {{{t("worlds.explore.tree")}}}
       </button>
       <button
         type="button"
@@ -110,7 +110,7 @@
         :aria-pressed="viewMode === 'grid' ? 'true' : 'false'"
         data-testid="loc-explorer-view-grid"
       >
-        Grid
+        {{{t("worlds.explore.grid")}}}
       </button>
     </div>
   </div>
@@ -120,10 +120,10 @@
     <div class="loc-explorer-tree" x-show="viewMode === 'tree'" style="flex: 1 1 40%; min-width: 0">
       <div x-show="loading" class="empty-state" style="padding: var(--space-6)">
         <div class="icon">⏳</div>
-        <div class="title">Loading…</div>
+        <div class="title">{{{t("common.loading")}}}</div>
       </div>
       <div x-show="!loading && error" class="empty-state" style="padding: var(--space-6)">
-        <div class="title">Failed to load locations.</div>
+        <div class="title">{{{t("worlds.explore.loadFailed")}}}</div>
       </div>
       <div style="display: grid; gap: var(--space-1)">
         <template x-for="loc in filteredLocations" :key="loc.id">
@@ -151,7 +151,7 @@
           x-show="!loading && loaded && filteredLocations.length === 0"
           style="font-size: 12px; color: var(--text-secondary)"
         >
-          No matching locations.
+          {{{t("worlds.explore.noMatches")}}}
         </div>
       </div>
     </div>
@@ -191,7 +191,7 @@
         x-show="!loading && loaded && filteredLocations.length === 0"
         style="font-size: 12px; color: var(--text-secondary)"
       >
-        No matching locations.
+        {{{t("worlds.explore.noMatches")}}}
       </div>
     </div>
 
@@ -201,7 +201,7 @@
       style="flex: 1 1 60%; min-width: 0; border-left: 1px solid var(--border-default); padding-left: var(--space-4)"
     >
       <div x-show="!detail" class="empty-state" style="padding: var(--space-8)">
-        <div class="title">Select a location</div>
+        <div class="title">{{{t("worlds.explore.selectLocation")}}}</div>
       </div>
       <template x-if="detail">
         <div>
@@ -213,35 +213,39 @@
               data-testid="loc-explorer-navigate"
               style="font-size: 12px"
             >
-              Open
+              {{{t("worlds.explore.open")}}}
             </button>
           </div>
           <p x-show="detail.description" x-text="detail.description" style="color: var(--text-secondary)"></p>
-          <p x-show="!detail.description" style="color: var(--text-secondary)">(no description)</p>
+          <p x-show="!detail.description" style="color: var(--text-secondary)">
+            {{{t("worlds.explore.noDescription")}}}
+          </p>
           <div style="display: grid; gap: var(--space-1); margin-top: var(--space-3); font-size: 14px">
             <template x-if="detail.parent">
-              <div><strong>Parent:</strong> <span x-text="detail.parent.name"></span></div>
+              <div><strong>{{{t("worlds.explore.parent")}}}</strong> <span x-text="detail.parent.name"></span></div>
             </template>
             <template x-if="detail.connections && detail.connections.length > 0">
               <div>
-                <strong>Connections:</strong>
+                <strong>{{{t("worlds.explore.connections")}}}</strong>
                 <span x-text="detail.connections.map(c => c.name).join(', ')"></span>
               </div>
             </template>
             <template x-if="detail.state">
               <div style="margin-top: var(--space-2); border-top: 1px solid var(--border-default); padding-top: var(--space-2)">
-                <div class="nav-section-title">State</div>
+                <div class="nav-section-title">{{{t("worlds.explore.state")}}}</div>
                 <div x-show="detail.state.atmosphere">
-                  <strong>Atmosphere:</strong> <span x-text="detail.state.atmosphere"></span>
+                  <strong>{{{t("worlds.explore.atmosphere")}}}</strong> <span x-text="detail.state.atmosphere"></span>
                 </div>
                 <div x-show="detail.state.description_override">
-                  <strong>Override:</strong> <span x-text="detail.state.description_override"></span>
+                  <strong>{{{t("worlds.explore.override")}}}</strong> <span
+                    x-text="detail.state.description_override"
+                  ></span>
                 </div>
                 <div x-show="detail.state.weather">
-                  <strong>Weather:</strong> <span x-text="detail.state.weather"></span>
+                  <strong>{{{t("worlds.explore.weather")}}}</strong> <span x-text="detail.state.weather"></span>
                 </div>
                 <div x-show="detail.state.time_of_day">
-                  <strong>Time:</strong> <span x-text="detail.state.time_of_day"></span>
+                  <strong>{{{t("worlds.explore.time")}}}</strong> <span x-text="detail.state.time_of_day"></span>
                 </div>
               </div>
             </template>

@@ -285,10 +285,10 @@
                   data-testid="templates-modality-filter"
                 >
                   <option value="" x-text="t('templates.allModalities') || 'All modalities'"></option>
-                  <option value="llm">LLM</option>
-                  <option value="image">Image</option>
-                  <option value="video">Video</option>
-                  <option value="audio">Audio</option>
+                  <option value="llm">{{{t("templates.modalityOptions.llm")}}}</option>
+                  <option value="image">{{{t("templates.modalityOptions.image")}}}</option>
+                  <option value="video">{{{t("templates.modalityOptions.video")}}}</option>
+                  <option value="audio">{{{t("templates.modalityOptions.audio")}}}</option>
                 </select>
                 <button class="btn btn-secondary btn-sm" @click="startCreate()" data-testid="templates-create">
                   <span x-text="t('templates.new') || 'New'"></span>
@@ -372,10 +372,10 @@
                   x-model="draft.modality"
                   data-testid="template-modality"
                 >
-                  <option value="llm">LLM</option>
-                  <option value="image">Image</option>
-                  <option value="video">Video</option>
-                  <option value="audio">Audio</option>
+                  <option value="llm">{{{t("templates.modalityOptions.llm")}}}</option>
+                  <option value="image">{{{t("templates.modalityOptions.image")}}}</option>
+                  <option value="video">{{{t("templates.modalityOptions.video")}}}</option>
+                  <option value="audio">{{{t("templates.modalityOptions.audio")}}}</option>
                 </select>
               </div>
               <div class="form-group">

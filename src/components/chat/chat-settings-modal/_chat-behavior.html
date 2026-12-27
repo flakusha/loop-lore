@@ -226,9 +226,11 @@
 </div>
 
 <div class="form-group" x-show="currentChat?.mode === 'story' && !_chatOnline">
-  <label class="form-label" for="settings-gm-temperature">
-    x-text="t('chatSettings.gmTemperature', { value: _gmTemperature })">
-  </label>
+  <label
+    class="form-label"
+    for="settings-gm-temperature"
+    x-text="t('chatSettings.gmTemperature', { value: _gmTemperature })"
+  ></label>
   <input
     type="range"
     id="settings-gm-temperature"

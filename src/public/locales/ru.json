@@ -62,7 +62,8 @@
     "providerListUnavailable": "The provider list could not be loaded.",
     "refresh": "Refresh",
     "dismiss": "Скрыть",
-    "revert": "Отменить изменения"
+    "revert": "Отменить изменения",
+    "loadMore": "Загрузить ещё"
   },
   "auth": {
     "login": "Log In",
@@ -563,7 +564,17 @@
       "vae": "VAE",
       "noVaeModel": "Без VAE-модели",
       "firstDiscovered": "Первая обнаруженная модель"
-    }
+    },
+    "nsfwLevels": {
+      "sfw": "SFW",
+      "mild": "NSFW (лёгкий)",
+      "moderate": "NSFW (умеренный)",
+      "intense": "NSFW (высокий)",
+      "extreme": "NSFW (экстремальный)"
+    },
+    "webgpuUnavailable": "WebGPU недоступен",
+    "indexdbUnavailable": "IndexedDB недоступна",
+    "noProviderKeys": "Ключи провайдеров не сохранены."
   },
   "admin": {
     "configurationTitle": "Конфигурация",
@@ -1249,6 +1260,25 @@
       "action": "Действие",
       "performedBy": "Выполнил",
       "reason": "Причина"
+    },
+    "harness": {
+      "ledger": {
+        "title": "Журнал использования",
+        "profile": "Профиль",
+        "dispatchesWindow": "Отправок / 60 с",
+        "tokensDay": "Токены / 24 ч",
+        "quotaReset": "Сброс квоты",
+        "budgetTitle": "Бюджет использования и состояние прерывателя",
+        "breaker": "Прерыватель",
+        "trips": "Срабатывания",
+        "cooldownMs": "Остывание (мс)",
+        "tokensLeftCap": "Осталось токенов / лимит",
+        "rpmLeftCap": "Осталось RPM / лимит",
+        "open": "разомкнут",
+        "closed": "замкнут",
+        "unlimited": "безлимитно",
+        "metricsSignal": "Сигнал метрик администратора"
+      }
     }
   },
   "errors": {
@@ -1834,7 +1864,153 @@
     "itemValuePlaceholder": "Value",
     "itemWeightPlaceholder": "Weight",
     "searchLocationsPlaceholder": "Search locations…",
-    "routeNamePlaceholder": "Route name"
+    "routeNamePlaceholder": "Route name",
+    "kindChatChannels": "Чат-каналы",
+    "noWorldsFound": "Миры не найдены",
+    "createFirstWorld": "Создайте свой первый мир.",
+    "notFound": "Мир не найден",
+    "initStates": "Инициализировать состояния",
+    "descriptionOptional": "Описание (необязательно)",
+    "chatTemplate": "Шаблон чата",
+    "templateFeatures": "Возможности шаблона",
+    "noLocationsDefined": "Локации не заданы",
+    "boundNonDefaultTemplate": "Привязан к нестандартному шаблону чата",
+    "templateTag": "шаблон: ",
+    "viewQuests": "Открыть квесты",
+    "edges": {
+      "title": "Рёбра",
+      "loadFailed": "Не удалось загрузить граф локаций.",
+      "connectTitle": "Соединить две локации",
+      "from": "Откуда",
+      "to": "Куда",
+      "mode": "Режим",
+      "gameHours": "Игровые часы",
+      "requiresDiscovery": "Требует открытия",
+      "costJson": "JSON стоимости (необязательно)",
+      "connect": "Соединить",
+      "empty": "Рёбер пока нет — соедините две локации выше.",
+      "gameHoursShort": "игр. ч",
+      "discoveryGated": "открывается после обнаружения"
+    },
+    "explore": {
+      "statusAny": "Статус: любой",
+      "stateAny": "Состояние: любое",
+      "hasState": "С состоянием",
+      "noState": "Без состояния",
+      "atmosphereAny": "Атмосфера: любая",
+      "weatherAny": "Погода: любая",
+      "timeAny": "Время: любое",
+      "topLevelOnly": "Только верхний уровень",
+      "clearFilters": "Сбросить фильтры",
+      "tree": "Дерево",
+      "grid": "Сетка",
+      "loadFailed": "Не удалось загрузить локации.",
+      "noMatches": "Нет подходящих локаций.",
+      "selectLocation": "Выберите локацию",
+      "open": "Открыть",
+      "noDescription": "(без описания)",
+      "parent": "Родитель:",
+      "connections": "Связи:",
+      "state": "Состояние",
+      "atmosphere": "Атмосфера:",
+      "override": "Переопределение:",
+      "weather": "Погода:",
+      "time": "Время:"
+    },
+    "tree": {
+      "locationTree": "Дерево локаций",
+      "loadFailed": "Ошибка загрузки дерева",
+      "noLocations": "Локаций пока нет",
+      "travelRoutes": "Маршруты путешествий",
+      "noRoutes": "Маршрутов пока нет",
+      "loop": "цикл",
+      "pickRoute": "— выберите маршрут —",
+      "pickTransport": "— выберите транспорт —",
+      "attachTitle": "Прикрепить транспорт к маршруту",
+      "attach": "Прикрепить",
+      "stops": "остановки",
+      "stop": "остановка №"
+    },
+    "items": {
+      "title": "Предметы",
+      "addItem": "Добавить предмет",
+      "exampleName": "напр., железный меч",
+      "category": "Категория",
+      "rarity": "Редкость",
+      "value": "Ценность",
+      "weight": "Вес",
+      "count": "Количество",
+      "seed": "Seed",
+      "randomSeedHint": "Оставьте пустым для случайного seed",
+      "any": "Любой",
+      "hideGenerator": "Скрыть генератор",
+      "showGenerator": "Генерировать с предпросмотром",
+      "preview": "Предпросмотр",
+      "previewing": "Предпросмотр…",
+      "confirmGenerate": "Подтвердить генерацию",
+      "generating": "Генерация…",
+      "previewNotSaved": "Предпросмотр (ещё не сохранено)",
+      "nameConflict": "· конфликт имени (переименуется при сохранении)",
+      "loading": "Загрузка предметов...",
+      "instances": "Экземпляры",
+      "placeAtLocation": "Разместить в локации…",
+      "place": "Разместить",
+      "noLocationsForPlacement": "В этом мире пока нет локаций — добавьте одну на вкладке «Локации», чтобы разместить предметы.",
+      "loadingInstances": "Загрузка экземпляров…",
+      "destroy": "Уничтожить",
+      "noPlacedInstances": "Размещённых экземпляров пока нет.",
+      "noItems": "Предметов пока нет",
+      "createHint": "Создайте определение предмета для этого мира.",
+      "catWeapon": "Оружие",
+      "catArmor": "Броня",
+      "catConsumable": "Расходник",
+      "catKeyItem": "Ключевой предмет",
+      "catQuestItem": "Квестовый предмет",
+      "catMaterial": "Материал",
+      "catTool": "Инструмент",
+      "catContainer": "Контейнер",
+      "catTreasure": "Сокровище",
+      "catBook": "Книга",
+      "catOther": "Другое",
+      "rarCommon": "Обычный",
+      "rarUncommon": "Необычный",
+      "rarRare": "Редкий",
+      "rarEpic": "Эпический",
+      "rarLegendary": "Легендарный",
+      "rarUnique": "Уникальный"
+    },
+    "npcs": {
+      "npcs": "NPC",
+      "factions": "Фракции",
+      "karma": "Карма",
+      "dispositionAll": "Все",
+      "hostile": "Враждебно",
+      "unfriendly": "Неприветливо",
+      "neutral": "Нейтрально",
+      "friendly": "Дружелюбно",
+      "honored": "Уважаемо",
+      "revered": "Почитаемо",
+      "exalted": "Возвышенно",
+      "loading": "Загрузка NPC...",
+      "noNpcs": "NPC не найдены",
+      "role": "Роль:",
+      "location": "Локация:",
+      "description": "Описание:",
+      "stats": "Характеристики",
+      "inventory": "Инвентарь",
+      "schedule": "Расписание",
+      "selectNpc": "Выберите NPC для просмотра деталей",
+      "loadingFactions": "Загрузка фракций...",
+      "benefits": "Преимущества",
+      "quests": "Квесты",
+      "members": "Участники",
+      "selectFaction": "Выберите фракцию для просмотра деталей",
+      "loadingKarma": "Загрузка кармы...",
+      "overallKarma": "Общая карма",
+      "categories": "Категории",
+      "titles": "Титулы",
+      "standingTiers": "Уровни репутации"
+    }
   },
   "gallery": {
     "title": "Галерея",
@@ -1873,7 +2049,11 @@
     "loadMore": "Загрузить ещё",
     "switchToList": "Переключить на список",
     "switchToGrid": "Переключить на сетку",
-    "confirmDeleteAsset": "Удалить этот ресурс?"
+    "confirmDeleteAsset": "Удалить этот ресурс?",
+    "emptySearchTitle": "Нет ресурсов по вашему запросу",
+    "emptySearchHint": "Попробуйте другие поисковые термины.",
+    "emptyGridTitle": "Ресурсы не найдены",
+    "emptyGridHint": "Загрузите изображения, аудио или видео, чтобы начать."
   },
   "blog": {
     "title": "Блог",
@@ -2210,7 +2390,15 @@
       "suitable": "This venue is private enough ({privacy}).",
       "unsuitable": "Not private enough for intimacy ({privacy}).",
       "kindFmt": "Venue: {kind}"
-    }
+    },
+    "contentHidden": "Откровенный контент скрыт",
+    "body": "Тело",
+    "stamina": "Выносливость",
+    "flexibility": "Гибкость",
+    "sensitivity": "Чувствительность",
+    "endurance": "Стойкость",
+    "sizeLabel": "Размер",
+    "buildLabel": "Телосложение"
   },
   "help": {
     "settings": {
@@ -2656,7 +2844,10 @@
     "confirmDeleteChat": "Удалить этот чат и все его сообщения?",
     "confirmPurgeArchive": "Окончательно удалить архивные сообщения старше срока хранения?",
     "greeting": "Приветствие",
-    "defaultGreeting": "Приветствие по умолчанию"
+    "defaultGreeting": "Приветствие по умолчанию",
+    "memoryTypeEpisodic": "Эпизодическая (события)",
+    "memoryTypeSemantic": "Семантическая (факты)",
+    "memoryTypeProcedural": "Процедурная (навыки)"
   },
   "personas": {
     "title": "Personas",
@@ -3826,7 +4017,9 @@
     "revokeTitle": "Revoke Key",
     "revokeWarning": "Warning: This action is irreversible. Messages encrypted with this key will become permanently inaccessible.",
     "rotate": "Rotate Primary Key",
-    "title": "Encryption Keys"
+    "title": "Encryption Keys",
+    "createdLabel": "Создан: ",
+    "expiresLabel": "Истекает: "
   },
   "templates": {
     "allModalities": "All Modalities",
@@ -3842,7 +4035,13 @@
     "new": "New Template",
     "payload": "Payload (JSON)",
     "preset": "Preset",
-    "confirmDelete": "Удалить этот шаблон?"
+    "confirmDelete": "Удалить этот шаблон?",
+    "modalityOptions": {
+      "llm": "LLM",
+      "image": "Изображение",
+      "video": "Видео",
+      "audio": "Аудио"
+    }
   },
   "planning": {
     "board": "Planning Board"
@@ -4246,7 +4445,13 @@
     },
     "customAction": "Custom action",
     "selectChoiceFailed": "Failed to select choice",
-    "untitledChoice": "Untitled choice"
+    "untitledChoice": "Untitled choice",
+    "templates": {
+      "title": "Шаблоны сцен (этот мир)",
+      "empty": "Пользовательских шаблонов пока нет — вставьте JSON шаблона ниже и нажмите «Сохранить».",
+      "saveImport": "Сохранить / Импортировать",
+      "storageHint": "Пользовательские шаблоны хранятся по мирам в этом браузере. Ссылайтесь на них из метаданных сцены по идентификатору шаблона; составные шаблоны (категория \"composite\") выполняют шаги по порядку с необязательными условиями и задержками."
+    }
   },
   "tui": {
     "ready": "F1 чаты | F2 ресурсы | F3 харнесс | F6 модели | F7 настройки | F8 админ | ? справка",
@@ -4459,6 +4664,13 @@
     "musicLength": "Длительность музыки (секунды)",
     "workflowDefault": "По умолчанию процесса",
     "voiceNote": "Голосовое повествование следует настроенному TTS-провайдеру; отдельных настроек для чата пока нет.",
-    "delayUntilLater": "Отложить на позже"
+    "delayUntilLater": "Отложить на позже",
+    "seedRandom": "Случайно"
+  },
+
+  "exportProgress": {
+    "start": "Начать экспорт",
+    "step": "Шаг",
+    "download": "Скачать экспорт (.zip)"
   }
 }

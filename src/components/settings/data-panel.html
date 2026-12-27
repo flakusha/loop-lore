@@ -50,11 +50,11 @@
             @change="onNsfwMaxRatingChange()"
             data-testid="nsfw-max-rating"
           >
-            <option value="sfw">SFW</option>
-            <option value="nsfw_mild">NSFW mild</option>
-            <option value="nsfw_moderate">NSFW moderate</option>
-            <option value="nsfw_intense">NSFW intense</option>
-            <option value="nsfw_extreme">NSFW extreme</option>
+            <option value="sfw">{{{t("settings.nsfwLevels.sfw")}}}</option>
+            <option value="nsfw_mild">{{{t("settings.nsfwLevels.mild")}}}</option>
+            <option value="nsfw_moderate">{{{t("settings.nsfwLevels.moderate")}}}</option>
+            <option value="nsfw_intense">{{{t("settings.nsfwLevels.intense")}}}</option>
+            <option value="nsfw_extreme">{{{t("settings.nsfwLevels.extreme")}}}</option>
           </select>
           <p class="zone-description">{{{t("settings.nsfwMaxRatingHint")}}}</p>
           <div style="font-size: 13px; font-weight: 500">{{{t("settings.nsfwRestrictions")}}}</div>
