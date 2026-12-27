@@ -9,9 +9,11 @@ import {
   configureSymbols,
   resolveSymbolMode,
   resolveSymbolTier,
+  symbol,
   SYMBOL_MODE_ENV,
   SYMBOL_NAMES,
   symbolFor,
+  type SymbolName,
   symbolTable,
 } from "./symbols";
 
@@ -180,5 +182,55 @@ describe("symbol tables and fallback", () => {
         expect(LONE_SURROGATE.test(value,),).toBe(false,);
       }
     }
+  });
+});
+
+describe("symbol", () => {
+  const originalTier = process.env[SYMBOL_MODE_ENV];
+
+  function withEnvTier(tier: string, run: () => void,): void {
+    process.env[SYMBOL_MODE_ENV] = tier;
+    try {
+      run();
+    } finally {
+      if (originalTier === undefined) { delete process.env[SYMBOL_MODE_ENV]; }
+      else {
+        process.env[SYMBOL_MODE_ENV] = originalTier;
+      }
+    }
+  }
+
+  it("resolves the nerd tier glyph from the runtime env pin", () => {
+    withEnvTier("nerd", () => {
+      expect(symbol("runOk",),).toBe("\uf00c",);
+      expect(symbol("runFail",),).toBe("\uf00d",);
+    },);
+  });
+
+  it("falls back per glyph to the utf table when nerd lacks the glyph", () => {
+    withEnvTier("nerd", () => {
+      expect(symbol("boxHorizontal",),).toBe("─",);
+      expect(symbol("separator",),).toBe("·",);
+    },);
+  });
+
+  it("resolves utf glyphs for the utf tier", () => {
+    withEnvTier("utf", () => {
+      expect(symbol("runOk",),).toBe("✔",);
+      expect(symbol("ellipsis",),).toBe("…",);
+    },);
+  });
+
+  it("resolves plain ascii glyphs for the ascii tier", () => {
+    withEnvTier("ascii", () => {
+      expect(symbol("runOk",),).toBe("+",);
+      expect(symbol("arrowLeft",),).toBe("<-",);
+    },);
+  });
+
+  it("returns an empty string for an unknown symbol name", () => {
+    withEnvTier("ascii", () => {
+      expect(symbol("nope" as SymbolName,),).toBe("",);
+    },);
   });
 });
