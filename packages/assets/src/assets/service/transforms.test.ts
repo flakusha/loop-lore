@@ -7,7 +7,7 @@
  * Covers: seed-on-create for images (no seed for non-images), upsert
  * idempotency, context→default fallback resolution, and range validation.
  */
-import { afterAll, describe, expect, test, } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { mkdtempSync, rmSync, } from "node:fs";
 import { tmpdir, } from "node:os";
@@ -25,11 +25,11 @@ import {
   upsertAssetTransform,
 } from "./transforms";
 
-// One mkdtempSync, and keep its return value. The previous form built the
-// path twice: a `Date.now()` prefix that mkdtempSync then suffixed again, so the
-// tests wrote into `transforms-<ms>` while `transforms-<ms>XXXXXX` was created
-// and abandoned beside it — one unnameable OS temp dir leaked per run.
-const uploadDir = mkdtempSync(join(tmpdir(), "ll-transforms-",),);
+let uploadDir: string;
+
+beforeAll(() => {
+  uploadDir = mkdtempSync(join(tmpdir(), "ll-transforms-",),);
+},);
 
 afterAll(() => {
   rmSync(uploadDir, { recursive: true, force: true, },);

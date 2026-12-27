@@ -23,16 +23,21 @@ import {
 
 // ── Test Helpers ────────────────────────────────────────────
 
-const TEST_DIR = mkdtempSync(path.join(tmpdir(), "templates-loader-test-",),);
+let TEST_DIR: string;
 
 /** */
 function setupTestDir() {
+  if (TEST_DIR !== undefined && existsSync(TEST_DIR,)) {
+    rmSync(TEST_DIR, { recursive: true, },);
+  }
+
+  TEST_DIR = mkdtempSync(path.join(tmpdir(), "templates-loader-test-",),);
   mkdirSync(path.join(TEST_DIR, "configs", "templates",), { recursive: true, },);
 }
 
 /** */
 function teardownTestDir() {
-  if (existsSync(TEST_DIR,)) {
+  if (TEST_DIR !== undefined && existsSync(TEST_DIR,)) {
     rmSync(TEST_DIR, { recursive: true, },);
   }
 }

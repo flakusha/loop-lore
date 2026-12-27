@@ -9,7 +9,7 @@
  * duplicate content+owner is detected by hash; non-public tier without key
  * material is refused; a failed row insert leaves no stored bytes.
  */
-import { afterAll, expect, test, } from "bun:test";
+import { afterAll, beforeAll, expect, test, } from "bun:test";
 import { mkdtempSync, readdirSync, rmSync, statSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
@@ -25,7 +25,11 @@ import { createAsset, hashBuffer, } from "./create";
 const describeReal = describePristine(createAsset, "createAsset",);
 
 describeReal("createAsset coverage", () => {
-  const uploadDir = mkdtempSync(join(tmpdir(), "loop-lore-create-asset-",),);
+  let uploadDir: string;
+
+  beforeAll(() => {
+    uploadDir = mkdtempSync(join(tmpdir(), "loop-lore-create-asset-",),);
+  },);
 
   /** @param db */
   async function ownerIdFor(db: Parameters<typeof insertUsers>[0], username: string,): Promise<string> {

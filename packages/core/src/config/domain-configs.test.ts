@@ -1,6 +1,6 @@
 // src/config/domain-configs.test.ts — Tests for domain-specific config file loading
 
-import { beforeAll, describe, expect, test, } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import path from "node:path";
@@ -9,7 +9,7 @@ import { loadConfig, } from "./load";
 import { loadDomainConfigs, } from "./load/domain";
 import { createConfigSchema, } from "./schema-class";
 
-const TEST_DIR = mkdtempSync(path.join(tmpdir(), "domain-configs-test-",),);
+let TEST_DIR: string;
 
 describe("Domain Config Loading", () => {
   beforeAll(() => {
@@ -17,6 +17,11 @@ describe("Domain Config Loading", () => {
     // root logger exists. Other tests initialize it as a module side effect;
     // --isolate processes skip that, so init here explicitly.
     createLogger({ level: "error", },);
+    TEST_DIR = mkdtempSync(path.join(tmpdir(), "domain-configs-test-",),);
+  },);
+
+  afterAll(() => {
+    rmSync(TEST_DIR, { recursive: true, force: true, },);
   },);
 
   test("loads domain-specific config files from configs/", () => {

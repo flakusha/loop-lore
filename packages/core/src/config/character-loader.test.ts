@@ -6,17 +6,17 @@ import { tmpdir, } from "node:os";
 import path from "node:path";
 import { loadCharacterFiles, } from "./character-loader";
 
-const TEST_DIR = mkdtempSync(path.join(tmpdir(), "character-loader-test-",),);
+let TEST_DIR: string;
 
 // ── Helpers ─────────────────────────────────────────────────
 
 /** */
 function setupTestDir(): void {
-  if (existsSync(TEST_DIR,)) {
+  if (TEST_DIR !== undefined && existsSync(TEST_DIR,)) {
     rmSync(TEST_DIR, { recursive: true, },);
   }
 
-  mkdirSync(TEST_DIR, { recursive: true, },);
+  TEST_DIR = mkdtempSync(path.join(tmpdir(), "character-loader-test-",),);
   mkdirSync(path.join(TEST_DIR, "configs", "characters",), { recursive: true, },);
 }
 

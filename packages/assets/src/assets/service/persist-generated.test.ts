@@ -5,7 +5,7 @@
  * Tests for assets/service/persist-generated.ts — the shared
  * generation→asset persistence contract.
  */
-import { afterAll, expect, test, } from "bun:test";
+import { afterAll, beforeAll, expect, test, } from "bun:test";
 import { mkdtempSync, rmSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
@@ -25,7 +25,12 @@ import { encodeDHash, } from "./phash";
 const describeReal = describePristine(createAsset, "createAsset",);
 
 describeReal("persistGeneratedImages", () => {
-  const uploadDir = mkdtempSync(join(tmpdir(), "loop-lore-persist-gen-",),);
+  let uploadDir: string;
+
+  beforeAll(() => {
+    uploadDir = mkdtempSync(join(tmpdir(), "loop-lore-persist-gen-",),);
+  },);
+
   afterAll(() => {
     rmSync(uploadDir, { recursive: true, force: true, },);
   },);

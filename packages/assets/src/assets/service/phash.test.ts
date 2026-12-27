@@ -7,7 +7,7 @@
  * the caller opts in for an unencrypted image, and every failure path leaves
  * the upload intact with a NULL value. It is never a dedup key.
  */
-import { afterAll, expect, test, } from "bun:test";
+import { afterAll, beforeAll, expect, test, } from "bun:test";
 import { mkdtempSync, rmSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
@@ -74,7 +74,11 @@ test("computePerceptualHash is best-effort", async () => {
 const describeReal = describePristine(createAsset, "createAsset",);
 
 describeReal("createAsset perceptual hash", () => {
-  const uploadDir = mkdtempSync(join(tmpdir(), "loop-lore-phash-",),);
+  let uploadDir: string;
+
+  beforeAll(() => {
+    uploadDir = mkdtempSync(join(tmpdir(), "loop-lore-phash-",),);
+  },);
 
   afterAll(() => {
     rmSync(uploadDir, { recursive: true, force: true, },);
