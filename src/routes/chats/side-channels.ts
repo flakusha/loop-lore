@@ -19,6 +19,7 @@ import { checkChatAccess, createChat, } from "../../chat/service";
 import { withTransaction, } from "../../db/transaction";
 import { ErrorResponse, Name, SuccessResponse, } from "../../validation/schemas/primitives";
 import { jsonCreated, jsonResponse, notFoundResponse as notFound, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { requireChatManager, } from "./chat-manager-guard";
 import type { HandlerOpts, } from "./types";
 
@@ -49,7 +50,7 @@ export function sideChannelRoutes(opts: HandlerOpts, prefix = "/api",) {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
+          const userRole = requestAuth(ctx,).userRole;
           const id = (ctx.params as { id: string }).id;
 
           const access = await checkChatAccess(database, id, userId, userRole,);
@@ -99,7 +100,7 @@ export function sideChannelRoutes(opts: HandlerOpts, prefix = "/api",) {
             .executeTakeFirst();
 
           if (!parent) { return notFound("Chat not found",); }
-          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
+          const userRole = requestAuth(ctx,).userRole;
           const denied = await requireChatManager(database, id, userId, userRole,);
           if (denied) { return denied; }
 

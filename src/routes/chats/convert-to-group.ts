@@ -11,6 +11,7 @@ import {
   jsonResponse,
   requireUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
 
 /**
@@ -33,7 +34,7 @@ export function convertToGroupRoutes(opts: HandlerOpts, prefix = "/api",) {
             database,
             id,
             userId,
-            (ctx as { userRole?: string | null }).userRole as string | null,
+            requestAuth(ctx,).userRole,
           );
 
           if ("code" in result) {

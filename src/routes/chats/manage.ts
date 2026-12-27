@@ -33,6 +33,7 @@ import {
   notFoundResponse as notFound,
   requireUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { archiveRoutes, } from "./archive-routes";
 import { convertToGroupRoutes, } from "./convert-to-group";
 import { gmGuidanceRoutes, } from "./gm-guidance";
@@ -56,7 +57,7 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
+          const userRole = requestAuth(ctx,).userRole;
           const id = (ctx.params as { id: string }).id;
           const body = ctx.body as typeof ChatMigrateBody.static;
 
@@ -117,7 +118,7 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
+          const userRole = requestAuth(ctx,).userRole;
           const id = (ctx.params as { id: string }).id;
           const body = ctx.body as typeof ChatUpdateBody.static;
 
@@ -212,7 +213,7 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
+          const userRole = requestAuth(ctx,).userRole;
           const id = (ctx.params as { id: string }).id;
           const body = ctx.body as typeof ChatRenameBody.static;
 
@@ -281,7 +282,7 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
+          const userRole = requestAuth(ctx,).userRole;
           const id = (ctx.params as { id: string }).id;
 
           // hardDeleteChat enforces the settings-access guard and cascades to

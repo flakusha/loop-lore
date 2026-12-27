@@ -135,7 +135,7 @@ export function annotationRoutes(opts: HandlerOpts, prefix = "/api",) {
           database,
           chatId,
           userId,
-          (ctx as { userRole?: string | null }).userRole as string | null,
+          requestAuth(ctx,).userRole,
         );
 
         if (!access.ok) { return notFound("Chat not found",); }
@@ -146,7 +146,7 @@ export function annotationRoutes(opts: HandlerOpts, prefix = "/api",) {
           database,
           chatId,
           userId,
-          (ctx as { userRole?: string | null }).userRole as string | null,
+          requestAuth(ctx,).userRole,
         );
 
         const shadowRows = gmAccess.ok

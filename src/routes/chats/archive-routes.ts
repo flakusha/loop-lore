@@ -11,6 +11,7 @@ import {
   jsonResponse,
   requireUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
 
 /**
@@ -33,7 +34,7 @@ export function archiveRoutes(opts: HandlerOpts, prefix = "/api",) {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
+          const userRole = requestAuth(ctx,).userRole;
           const id = (ctx.params as { id: string }).id;
 
           const result = await archiveChat(database, id, userId, userRole,);
@@ -57,7 +58,7 @@ export function archiveRoutes(opts: HandlerOpts, prefix = "/api",) {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
+          const userRole = requestAuth(ctx,).userRole;
           const id = (ctx.params as { id: string }).id;
 
           const result = await unarchiveChat(database, id, userId, userRole,);
@@ -81,7 +82,7 @@ export function archiveRoutes(opts: HandlerOpts, prefix = "/api",) {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
+          const userRole = requestAuth(ctx,).userRole;
           const id = (ctx.params as { id: string }).id;
 
           const result = await hardDeleteChat(database, id, userId, userRole,);

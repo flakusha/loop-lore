@@ -194,7 +194,7 @@ export function inviteRoutes(
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
 
-          if (!can((ctx as { userRole?: string | null }).userRole, cfg.joinPermission,)) {
+          if (!can(requestAuth(ctx,).userRole, cfg.joinPermission,)) {
             return jsonError({
               message: (ctx as { t?: (k: string,) => string }).t?.("errors.forbidden",) ?? "Forbidden",
               status: HttpStatus.Forbidden,

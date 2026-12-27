@@ -18,6 +18,7 @@ import type { DB, } from "../../db/schema";
 import { ErrorResponse, } from "../../validation/schemas";
 import { checkChatMembership, } from "../chat-membership-guard";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { serviceErrorToResponse, } from "../messages/helpers";
 import { statusFor, } from "./branch-shared";
 import type { HandlerOpts, } from "./types";
@@ -57,7 +58,7 @@ export async function guardVnChat(
   if (typeof userId !== "string") { return { ok: false, response: userId, }; }
 
   const chatId = (ctx.params as { id: string }).id;
-  const userRole = (ctx as { userRole?: string | null }).userRole ?? null;
+  const userRole = requestAuth(ctx,).userRole;
   const access = await checkChatAccess(database, chatId, userId, userRole,);
   if (!access.ok) {
     return { ok: false, response: serviceErrorToResponse(access.error,), };

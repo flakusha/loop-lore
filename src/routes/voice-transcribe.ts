@@ -27,7 +27,7 @@ import { getAudioProvider, } from "../generation/audio/types";
 import { getLogger, } from "../logger";
 import { checkChatMembership, } from "./chat-membership-guard";
 import { HttpStatus, type HttpStatusCode, jsonError, requireUserId, } from "./http-utils";
-import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
+import { type ConfigHandlerOpts, requestAuth, } from "./http-utils/handler-context";
 
 /** WAV mimes the honkbox STT provider accepts (it posts raw WAV bytes). */
 const TRANSCRIBE_MIME_ALLOWLIST = new Set(["audio/wav", "audio/x-wav",],);
@@ -94,7 +94,7 @@ export function voiceTranscribeRoutes(
         database,
         chatId,
         userId,
-        (ctx as { userRole?: string | null }).userRole ?? null,
+        requestAuth(ctx,).userRole,
       );
 
       if (!access.ok) {
@@ -111,7 +111,7 @@ export function voiceTranscribeRoutes(
         database,
         chatId,
         userId,
-        (ctx as { userRole?: string | null }).userRole ?? null,
+        requestAuth(ctx,).userRole,
       );
 
       if (!membership.ok) {

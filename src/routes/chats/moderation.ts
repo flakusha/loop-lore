@@ -33,6 +33,7 @@ import {
   requireUserId,
   unauthorizedResponse,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
 
 /**
@@ -90,7 +91,7 @@ export function moderationRoutes(opts: HandlerOpts, prefix = "/api",) {
       async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
-        const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
+        const userRole = requestAuth(ctx,).userRole;
         const chatId = (ctx.params as { id: string }).id;
         const body = ctx.body as typeof ChatModerateBody.static;
 

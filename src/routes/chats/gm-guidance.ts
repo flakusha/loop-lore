@@ -10,6 +10,7 @@ import {
   notFoundResponse as notFound,
   requireUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
 
 /**
@@ -31,7 +32,7 @@ export function gmGuidanceRoutes(opts: HandlerOpts, prefix = "/api",) {
       async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
-        const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
+        const userRole = requestAuth(ctx,).userRole;
         const id = (ctx.params as { id: string }).id;
         const body = ctx.body as typeof GmGuidanceUpdateBody.static;
 

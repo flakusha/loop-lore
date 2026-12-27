@@ -32,6 +32,7 @@ import {
   notFoundResponse as notFound,
   requireUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { requireChatManager, } from "./chat-manager-guard";
 import { extrasMarkReadRoutes, } from "./extras-mark-read";
 import type { HandlerOpts, } from "./types";
@@ -181,7 +182,7 @@ export function extrasRoutes(opts: HandlerOpts, prefix = "/api",) {
           return await writeChatLocation(database, {
             chatId: (ctx.params as { id: string }).id,
             userId,
-            userRole: ((ctx as { userRole?: string | null }).userRole as string | null) ?? null,
+            userRole: (requestAuth(ctx,).userRole) ?? null,
             locationId: (ctx.body as typeof ChatLocationUpdateBody.static).locationId,
           },);
         },
@@ -233,7 +234,7 @@ export function extrasRoutes(opts: HandlerOpts, prefix = "/api",) {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
+          const userRole = requestAuth(ctx,).userRole;
           const id = (ctx.params as { id: string }).id;
           const body = ctx.body as typeof ChatImpersonateBody.static;
 

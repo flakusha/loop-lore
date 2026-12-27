@@ -23,6 +23,7 @@ import {
   notFoundResponse,
   requireUserId,
 } from "./http-utils";
+import { requestAuth, } from "./http-utils/handler-context";
 
 /** */
 export interface MusicLinkHandlerOpts {
@@ -51,7 +52,7 @@ export function musicLinksRoutes(opts: MusicLinkHandlerOpts, prefix = "/api",) {
           if (typeof userId !== "string") { return userId; }
 
           const chatId = ctx.params.id as string;
-          const userRole = (ctx as { userRole?: string | null }).userRole ?? null;
+          const userRole = requestAuth(ctx,).userRole;
           const access = await checkChatAccess(db, chatId, userId, userRole,);
           if (!access.ok) { return notFoundResponse("Chat not found",); }
 
@@ -103,7 +104,7 @@ export function musicLinksRoutes(opts: MusicLinkHandlerOpts, prefix = "/api",) {
           if (typeof userId !== "string") { return userId; }
 
           const chatId = ctx.params.id as string;
-          const userRole = (ctx as { userRole?: string | null }).userRole ?? null;
+          const userRole = requestAuth(ctx,).userRole;
           const access = await checkChatAccess(db, chatId, userId, userRole,);
           if (!access.ok) { return notFoundResponse("Chat not found",); }
 
@@ -132,7 +133,7 @@ export function musicLinksRoutes(opts: MusicLinkHandlerOpts, prefix = "/api",) {
           if (typeof userId !== "string") { return userId; }
 
           const id = ctx.params.id as string;
-          const userRole = (ctx as { userRole?: string | null }).userRole ?? null;
+          const userRole = requestAuth(ctx,).userRole;
           const deleted = await service.destroy(id, userId, userRole,);
           if (!deleted) { return notFoundResponse("Music link not found",); }
 

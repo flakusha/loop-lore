@@ -25,6 +25,7 @@ import {
   notFoundResponse,
   requireUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
 
 /** Failed half of the owners-set outcome envelope (service error channel). */
@@ -71,7 +72,7 @@ export function chatOwnerRoutes(opts: HandlerOpts, prefix = "/api",) {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
+          const userRole = requestAuth(ctx,).userRole;
           const chatId = (ctx.params as { id: string }).id;
 
           const access = await checkChatAccess(database, chatId, userId, userRole,);
@@ -92,7 +93,7 @@ export function chatOwnerRoutes(opts: HandlerOpts, prefix = "/api",) {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ((ctx as { userRole?: string | null }).userRole as string | null) ?? null;
+          const userRole = (requestAuth(ctx,).userRole) ?? null;
 
           const chatId = (ctx.params as { id: string }).id;
           const body = ctx.body as { actorId?: string; reason?: string };
@@ -143,7 +144,7 @@ export function chatOwnerRoutes(opts: HandlerOpts, prefix = "/api",) {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ((ctx as { userRole?: string | null }).userRole as string | null) ?? null;
+          const userRole = (requestAuth(ctx,).userRole) ?? null;
 
           const { id: chatId, userId: targetUserId, } = ctx.params as { id: string; userId: string };
 

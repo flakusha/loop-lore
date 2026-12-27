@@ -16,6 +16,7 @@ import {
   notFoundResponse as notFound,
   requireUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
 
 const AutoTranslateResponse = t.Object({
@@ -45,7 +46,7 @@ export function autoTranslateRoutes(opts: HandlerOpts, prefix = "/api",) {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
+          const userRole = requestAuth(ctx,).userRole;
           const id = (ctx.params as { id: string }).id;
           const body = ctx.body as typeof ChatAutoTranslateBody.static;
 
@@ -105,7 +106,7 @@ export function autoTranslateRoutes(opts: HandlerOpts, prefix = "/api",) {
       .delete(`${prefix}/chats/:id/auto-translate`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
-        const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
+        const userRole = requestAuth(ctx,).userRole;
         const id = (ctx.params as { id: string }).id;
 
         const access = await checkChatSettingsAccess(database, id, userId, userRole,);
