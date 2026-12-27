@@ -500,3 +500,36 @@ test("runtime registry: gate source performs the runtime check", () => {
   const gateSrc = readFileSync(GATE, "utf-8",);
   expect(gateSrc,).toContain("listCommands",);
 });
+
+test("multi-line t() key is extracted — exit 0", () => {
+  const { code, out, } = runFixture({
+    "src/public/locales/en.json": EN_JSON,
+    "src/frontend/app.ts": `t(
+  cond ? "greetings.hello" : "errors.notFound",
+)`,
+  },);
+  if (code !== 0) { console.error("FAIL multiline-resolve:", { code, out, },); }
+  expect(code,).toBe(0,);
+});
+
+test("multi-line t() key missing from catalog — exit 1 with key listed", () => {
+  const { code, out, } = runFixture({
+    "src/public/locales/en.json": EN_JSON,
+    "src/frontend/app.ts": `this.error = t(
+  ok ? "greetings.hello" : "errors.missingKey",
+);`,
+  },);
+  expect(code,).toBe(1,);
+  expect(out,).toContain("errors.missingKey",);
+});
+
+test("multi-line t() params object is not mistaken for a key", () => {
+  const { code, } = runFixture({
+    "src/public/locales/en.json": EN_JSON,
+    "src/frontend/app.ts": `t(
+  "greetings.hello",
+  { name: "Bob", other: "x" },
+)`,
+  },);
+  expect(code,).toBe(0,);
+});

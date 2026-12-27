@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 321
+// size-allow: 333
 
 /**
  * i18n static-key gate — extracts all t("...") call sites from src/ and
@@ -198,113 +198,125 @@ function extractKeys(text, file,) {
     relPath.startsWith("frontend/",);
   // Comment bodies are blanked first: a t() call inside a doc comment is
   // not a call site, and its placeholder literal must not be reported.
-  const lines = maskComments(text, file.endsWith(".html",),).split("\n",);
+  const masked = maskComments(text, file.endsWith(".html",),);
   // Raw lines back the i18n-dynamic-key allow-list marker: comment bodies are
   // masked above, so the marker is read from the unmasked source. It may sit
   // on the call line or on the line directly above it (HTML attributes
   // cannot carry trailing comments).
   const rawLines = text.split("\n",);
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    // Find all t( occurrences
-    const callRe = /\bt\(/g;
-    let cm;
-    while ((cm = callRe.exec(line,)) !== null) {
-      // Find the matching close paren, tracking string state
-      let depth = 1;
-      let j = cm.index + 2;
-      let inStr = false;
-      let strCh = "";
-      for (; j < line.length && depth > 0; j++) {
-        const ch = line[j];
-        if (inStr) {
-          if (ch === "\\") {
-            j++;
-            continue;
-          }
-          if (ch === strCh) { inStr = false; }
-        } else if (ch === '"' || ch === "'") {
-          inStr = true;
-          strCh = ch;
-        } else if (ch === "(") { depth++; }
-        else if (ch === ")") { depth--; }
-      }
-      const argSpan = line.slice(cm.index + 2, j - 1,);
-      const firstArgLimit = firstArgEnd(argSpan,);
-      // The whole first argument, verbatim: a single literal here is a bare
-      // token that is not a dot-namespaced catalog key.
-      const firstArgText = argSpan.slice(0, firstArgLimit,).trim();
-      // Unquoted identifier or member expression (t(chats.foo) / t(key)): in
-      // UI surfaces this renders the raw identifier, never a translated
-      // string. Template literals and call expressions stay out: they are
-      // deliberate dynamic-key sites.
-      const dynamicKeyAllowed = rawLines[i]?.includes("i18n-dynamic-key",) ||
-        rawLines[i - 1]?.includes("i18n-dynamic-key",) ||
-        // In HTML a well-formed marker cannot sit inside a start tag, so the
-        // marker counts anywhere between the call and the nearest line that
-        // closes a tag — inside the enclosing start tag's attribute list or in
-        // the comment block immediately before the element — but never across
-        // an element boundary. TS keeps the two-line rule above.
-        (file.endsWith(".html",) && markerAbove(rawLines, i,));
-      // Whole-template-literal first argument: the scanner cannot know the
-      // runtime values, so the argument is resolved against the dynamic
-      // family table (scripts/check/i18n-dynamic-families.mjs). A family
-      // match is verified via its enumerated keys in main(); a marker also
-      // exempts the site. Anything else — no matching family, zero or
-      // multiple interpolations — is an unresolvable dynamic key: reported,
-      // never silently skipped.
-      if (firstArgText.startsWith("`",) && firstArgText.endsWith("`",)) {
-        const parsed = parseTemplateArg(firstArgText,);
-        const family = parsed === null ? null : matchFamily(parsed, DYNAMIC_FAMILIES,);
-        if (family !== null) {
-          results.push({ family: family.prefix, file: relPath, line: i + 1, },);
-        } else if (dynamicKeyAllowed) {
-          if (!markerHasReason(rawLines, i, file.endsWith(".html",),)) {
-            results.push({ reasonless: true, file: relPath, line: i + 1, },);
-          }
-        } else {
-          results.push({ dynamic: firstArgText, file: relPath, line: i + 1, },);
+  // Newline offsets of the masked text, so a match position maps to a line
+  // number (maskComments preserves newlines).
+  const lineStarts = [0,];
+  for (let s = masked.indexOf("\n",); s !== -1; s = masked.indexOf("\n", s + 1,)) {
+    lineStarts.push(s + 1,);
+  }
+  const lineIndexAt = (pos,) => {
+    let lo = 0;
+    let hi = lineStarts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (lineStarts[mid] <= pos) { lo = mid; }
+      else { hi = mid - 1; }
+    }
+    return lo;
+  };
+  // Scan the whole masked text so a t() call whose argument closes on a
+  // later line is still extracted (multi-line call sites).
+  const callRe = /\bt\(/g;
+  let cm;
+  while ((cm = callRe.exec(masked,)) !== null) {
+    // Find the matching close paren, tracking string state
+    let depth = 1;
+    let j = cm.index + 2;
+    let inStr = false;
+    let strCh = "";
+    for (; j < masked.length && depth > 0; j++) {
+      const ch = masked[j];
+      if (inStr) {
+        if (ch === "\\") {
+          j++;
+          continue;
         }
-        continue;
-      }
-      if (
-        flagUnquoted &&
-        firstArgText.length > 0 &&
-        !/^["`\x27]/.test(firstArgText,) &&
-        /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/.test(firstArgText,)
-      ) {
-        if (dynamicKeyAllowed) {
-          // The marker exempts the site; a bare marker is still recorded so
-          // the reasonless-marker policy can warn about it.
-          if (!markerHasReason(rawLines, i, file.endsWith(".html",),)) {
-            results.push({ reasonless: true, file: relPath, line: i + 1, },);
-          }
-        } else {
-          results.push({ unquoted: firstArgText, file: relPath, line: i + 1, },);
+        if (ch === strCh) { inStr = false; }
+      } else if (ch === '"' || ch === "'") {
+        inStr = true;
+        strCh = ch;
+      } else if (ch === "(") { depth++; }
+      else if (ch === ")") { depth--; }
+    }
+    const argSpan = masked.slice(cm.index + 2, j - 1,);
+    const firstArgLimit = firstArgEnd(argSpan,);
+    // The whole first argument, verbatim: a single literal here is a bare
+    // token that is not a dot-namespaced catalog key.
+    const firstArgText = argSpan.slice(0, firstArgLimit,).trim();
+    const i = lineIndexAt(cm.index,);
+    // Unquoted identifier or member expression (t(chats.foo) / t(key)): in
+    // UI surfaces this renders the raw identifier, never a translated
+    // string. Template literals and call expressions stay out: they are
+    // deliberate dynamic-key sites.
+    const dynamicKeyAllowed = rawLines[i]?.includes("i18n-dynamic-key",) ||
+      rawLines[i - 1]?.includes("i18n-dynamic-key",) ||
+      // In HTML a well-formed marker cannot sit inside a start tag, so the
+      // marker counts anywhere between the call and the nearest line that
+      // closes a tag — inside the enclosing start tag's attribute list or in
+      // the comment block immediately before the element — but never across
+      // an element boundary. TS keeps the two-line rule above.
+      (file.endsWith(".html",) && markerAbove(rawLines, i,));
+    // Whole-template-literal first argument: resolved against the dynamic
+    // family table (scripts/check/i18n-dynamic-families.mjs); a marker also
+    // exempts the site. Anything else is an unresolvable dynamic key:
+    // reported, never silently skipped.
+    if (firstArgText.startsWith("`",) && firstArgText.endsWith("`",)) {
+      const parsed = parseTemplateArg(firstArgText,);
+      const family = parsed === null ? null : matchFamily(parsed, DYNAMIC_FAMILIES,);
+      if (family !== null) {
+        results.push({ family: family.prefix, file: relPath, line: i + 1, },);
+      } else if (dynamicKeyAllowed) {
+        if (!markerHasReason(rawLines, i, file.endsWith(".html",),)) {
+          results.push({ reasonless: true, file: relPath, line: i + 1, },);
         }
-        continue;
+      } else {
+        results.push({ dynamic: firstArgText, file: relPath, line: i + 1, },);
       }
-      // Extract all string literals from the first argument span
-      const litRe = /(['"])((?:\\.|(?!\1).)*)\1/g;
-      let lm;
-      while ((lm = litRe.exec(argSpan,)) !== null) {
-        if (lm.index >= firstArgLimit) { break; }
-        const key = lm[2];
-        if (key.includes("${",)) { continue; }
-        // Check for + concatenation adjacent to this literal
-        const before = argSpan.slice(0, lm.index,).trimEnd();
-        const after = argSpan.slice(lm.index + lm[0].length,).trimStart();
-        if (before.endsWith("+",) || after.startsWith("+",)) { continue; }
-        const found = { file: relative(SRC_DIR, file,), line: i + 1, };
-        if (/^[a-zA-Z][\w]*(\.[\w]+)+$/.test(key,)) {
-          results.push({ key, ...found, },);
-        } else if (isHumanReadable(key,)) {
-          results.push({ literal: key, ...found, },);
-        } else if (firstArgText === lm[0]) {
-          // The entire first argument is one literal that is not a
-          // dot-namespaced catalog key, so t() renders it raw.
-          results.push({ literal: key, ...found, },);
+      continue;
+    }
+    if (
+      flagUnquoted &&
+      firstArgText.length > 0 &&
+      !/^["`\x27]/.test(firstArgText,) &&
+      /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/.test(firstArgText,)
+    ) {
+      if (dynamicKeyAllowed) {
+        // The marker exempts the site; a bare marker is still recorded so
+        // the reasonless-marker policy can warn about it.
+        if (!markerHasReason(rawLines, i, file.endsWith(".html",),)) {
+          results.push({ reasonless: true, file: relPath, line: i + 1, },);
         }
+      } else {
+        results.push({ unquoted: firstArgText, file: relPath, line: i + 1, },);
+      }
+      continue;
+    }
+    // Extract all string literals from the first argument span
+    const litRe = /(['"])((?:\\.|(?!\1).)*)\1/g;
+    let lm;
+    while ((lm = litRe.exec(argSpan,)) !== null) {
+      if (lm.index >= firstArgLimit) { break; }
+      const key = lm[2];
+      if (key.includes("${",)) { continue; }
+      // Check for + concatenation adjacent to this literal
+      const before = argSpan.slice(0, lm.index,).trimEnd();
+      const after = argSpan.slice(lm.index + lm[0].length,).trimStart();
+      if (before.endsWith("+",) || after.startsWith("+",)) { continue; }
+      const found = { file: relative(SRC_DIR, file,), line: i + 1, };
+      if (/^[a-zA-Z][\w]*(\.[\w]+)+$/.test(key,)) {
+        results.push({ key, ...found, },);
+      } else if (isHumanReadable(key,)) {
+        results.push({ literal: key, ...found, },);
+      } else if (firstArgText === lm[0]) {
+        // The entire first argument is one literal that is not a
+        // dot-namespaced catalog key, so t() renders it raw.
+        results.push({ literal: key, ...found, },);
       }
     }
   }
