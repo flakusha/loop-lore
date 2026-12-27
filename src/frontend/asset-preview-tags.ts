@@ -107,7 +107,9 @@ export async function renderTagsPanel(assetId: string, isCurrent?: () => boolean
       : ""
   }
     <form data-tag-form style="display:flex;gap:var(--space-2)">
-      <input type="text" name="tag" data-tag-input placeholder="Add tag\u2026" autocomplete="off" style="flex:1" />
+      <input type="text" name="tag" data-tag-input placeholder="${
+    t("galleryBulkTagAdd",)
+  }\u2026" autocomplete="off" style="flex:1" />
       <label style="display:flex;align-items:center;gap:var(--space-1);font-size:12px"><input type="checkbox" name="global" data-tag-global /> global</label>
       <button type="submit" class="btn btn-ghost">Add</button>
     </form>
