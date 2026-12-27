@@ -22,6 +22,7 @@ import {
 } from "../../chat/proactive/annotations";
 import { checkChatAccess, checkChatSettingsAccess, } from "../../chat/service";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { checkChatMembership, } from "../chat-membership-guard";
 import {
   badRequestResponse as badRequest,
   forbiddenResponse,
@@ -65,6 +66,17 @@ export function annotationRoutes(opts: HandlerOpts, prefix = "/api",) {
         );
 
         if (!access.ok) { return notFound("Chat not found",); }
+
+        // Creating an annotation is a chat write: apply the shared
+        // membership gate (admin.chat / owner / participant).
+        const membership = await checkChatMembership(
+          database,
+          chatId,
+          userId,
+          (ctx as { userRole?: string | null }).userRole as string | null,
+        );
+
+        if (!membership.ok) { return notFound("Chat not found",); }
 
         if (!isAnnotationKind(body.kind,)) {
           return badRequest(

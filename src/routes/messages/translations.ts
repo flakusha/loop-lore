@@ -23,6 +23,7 @@ import {
   MessageTranslationBody,
   MessageTranslationLocaleParams,
 } from "../../validation/schemas";
+import { checkChatMembership, } from "../chat-membership-guard";
 import {
   badRequestResponse,
   ErrorCode,
@@ -179,6 +180,17 @@ export function translationRoutes(opts: HandlerOpts, prefix = "/api",) {
         const msgResult = await getMessageWithAccess(database, id, userId, reqAuth.userRole,);
         if (isServiceError(msgResult,)) { return serviceErrorToResponse(msgResult,); }
         const message = msgResult;
+
+        // Writing a variant row is a chat write: readers of a public chat
+        // stay read-level, members (admin.chat / owner / participant) pass.
+        const membership = await checkChatMembership(
+          database,
+          message.chat_id as string,
+          userId,
+          reqAuth.userRole,
+        );
+
+        if (!membership.ok) { return serviceErrorToResponse(membership.error,); }
 
         let plaintext: string;
         try {

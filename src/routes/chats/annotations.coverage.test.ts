@@ -53,9 +53,9 @@ interface ListBody {
 }
 
 /** Build chatsRoutes with a fixed session identity injected. */
-function makeApp(db: Kysely<DB>, userId: string | null,): Elysia {
+function makeApp(db: Kysely<DB>, userId: string | null, role = "member",): Elysia {
   return new Elysia()
-    .derive({ as: "scoped", }, () => ({ userId, userRole: "member", }),)
+    .derive({ as: "scoped", }, () => ({ userId, userRole: role, }),)
     .use(
       chatsRoutes({ database: db, config: createConfigSchema().defaults as Config, }, "/api",),
     ) as unknown as Elysia;
@@ -317,6 +317,54 @@ describe("chats/annotations - POST", () => {
 
     expect(res.status,).toBe(201,);
     expect(body.data.ttlUntil,).toBeNull();
+    await db.destroy();
+  });
+
+  // -- write membership (checkChatMembership) ---------------------
+
+  test("a public-chat reader who is not a member gets a 404 and no row is written", async () => {
+    const { db, } = await createTestDb();
+    await seed(db,);
+    // Public chat: checkChatAccess passes for a stranger, so the denial
+    // below is provably the membership gate, not the access lookup.
+    await db.updateTable("chats",).set({ visibility: "public", },).where("id", "=", CHAT_ID,).execute();
+
+    const res = await postAnnotation(makeApp(db, OUTSIDER_ID,), CHAT_ID, {
+      kind: "note",
+      body: "drive-by annotation",
+    },);
+
+    expect(res.status,).toBe(404,);
+    expect(await db.selectFrom("shadow_notes",).select("id",).execute(),).toHaveLength(0,);
+    await db.destroy();
+  });
+
+  test("a participant can still create a note annotation", async () => {
+    const { db, } = await createTestDb();
+    await seed(db,);
+
+    const res = await postAnnotation(makeApp(db, PARTICIPANT_ID,), CHAT_ID, {
+      kind: "note",
+      body: "Participant note",
+    },);
+
+    expect(res.status,).toBe(201,);
+    const body = await res.json() as CreateBody;
+    expect(body.data.actorId,).toBe(PARTICIPANT_ID,);
+    await db.destroy();
+  });
+
+  test("admin.chat passes the membership gate", async () => {
+    const { db, } = await createTestDb();
+    await seed(db,);
+    await db.updateTable("chats",).set({ visibility: "public", },).where("id", "=", CHAT_ID,).execute();
+
+    const res = await postAnnotation(makeApp(db, OUTSIDER_ID, "admin",), CHAT_ID, {
+      kind: "note",
+      body: "Admin note",
+    },);
+
+    expect(res.status,).toBe(201,);
     await db.destroy();
   });
 });
