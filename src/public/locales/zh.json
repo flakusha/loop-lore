@@ -1518,7 +1518,8 @@
     "findSimilarEmpty": "No similar assets found",
     "findSimilarFailed": "Could not load similar assets",
     "findSimilarDistance": "Distance {distance}",
-    "searchAssetsLabel": "Search assets"
+    "searchAssetsLabel": "Search assets",
+    "bulkTagAdd": "Add tag…"
   },
   "blog": {
     "title": "博客",
@@ -3800,5 +3801,6 @@
       "music": "Music"
     },
     "location": "Location: {{location}}"
-  }
+  },
+  "galleryBulkTagAdd": "Add tag…"
 }
