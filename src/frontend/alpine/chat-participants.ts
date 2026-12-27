@@ -14,6 +14,43 @@ import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import type { ChatState, } from "./types";
 
+/** Memo entry for the participants-panel filtered getters, keyed on state identity. */
+interface FilteredMemo {
+  participants: ChatParticipant[];
+  availableActors: AvailableActor[];
+  query: string;
+  kind: string;
+  memberKind: string;
+  availableRows: AvailableActor[] | null;
+  participantRows: ChatParticipant[] | null;
+}
+const filteredMemo = new WeakMap<object, FilteredMemo>();
+
+/**
+ * Read or create this state object's memo entry.
+ *
+ * @param state Chat state owning the filtered getters.
+ * @returns The entry for `state`.
+ */
+function memoFor(state: object,): FilteredMemo {
+  let memo = filteredMemo.get(state,);
+  if (!memo) {
+    memo = {
+      participants: [],
+      availableActors: [],
+      query: "",
+      kind: "",
+      memberKind: "",
+      availableRows: null,
+      participantRows: null,
+    };
+
+    filteredMemo.set(state, memo,);
+  }
+
+  return memo;
+}
+
 /**
  * Group-Chat Participant Panel (C1 — chat-type matrix UI remainder).
  *
@@ -37,7 +74,17 @@ export const chatParticipants: Partial<ChatParticipantsState> & ThisType<ChatSta
     return this.currentChat?.type === "group";
   },
 
+  /** @returns {AvailableActor[]} */
   get filteredAvailableActors(): AvailableActor[] {
+    const memo = memoFor(this,);
+    if (
+      memo.availableRows && memo.availableActors === this._availableActors &&
+      memo.participants === this._participants &&
+      memo.query === this._participantQuery && memo.kind === this._participantKind
+    ) {
+      return memo.availableRows;
+    }
+
     const memberIds = new Set<string>();
     for (const p of this._participants) { memberIds.add(p.actor_id,); }
     const q = (this._participantQuery || "").toLowerCase();
@@ -48,11 +95,32 @@ export const chatParticipants: Partial<ChatParticipantsState> & ThisType<ChatSta
       out.push(a,);
     }
 
-    return filterActorsByKind(out, this._participantKind,);
+    const availableRows = filterActorsByKind(out, this._participantKind,);
+    memo.participants = this._participants;
+    memo.availableActors = this._availableActors;
+    memo.query = this._participantQuery;
+    memo.kind = this._participantKind;
+    memo.availableRows = availableRows;
+
+    return availableRows;
   },
 
+  /** @returns {ChatParticipant[]} */
   get filteredParticipants(): ChatParticipant[] {
-    return filterActorsByKind(this._participants, this._memberKind,);
+    const memo = memoFor(this,);
+    if (
+      memo.participantRows && memo.participants === this._participants &&
+      memo.memberKind === this._memberKind
+    ) {
+      return memo.participantRows;
+    }
+
+    const participantRows = filterActorsByKind(this._participants, this._memberKind,);
+    memo.participants = this._participants;
+    memo.memberKind = this._memberKind;
+    memo.participantRows = participantRows;
+
+    return participantRows;
   },
 
   /**

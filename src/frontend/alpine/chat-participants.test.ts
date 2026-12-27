@@ -399,6 +399,61 @@ describeOrSkip("chatParticipants", () => {
       state._participantKind = "plain";
       expect(state.filteredAvailableActors.map((a,) => a.id),).toEqual(["a2",],);
     });
+
+    test("repeated reads with unchanged inputs return the cached array; changed inputs recompute", () => {
+      const state = buildCtx();
+      state._participants = [
+        {
+          chat_id: "chat-1",
+          actor_id: "a1",
+          role_in_chat: "member",
+          talkativity: 5,
+          initiative: 0,
+          joined_at: "",
+          last_read_message_id: null,
+          impersonate_actor_id: null,
+          persona_id: null,
+          display_name: "Alice",
+          actor_type: "character",
+        },
+      ] as unknown as ChatState["_participants"];
+
+      state._availableActors = [
+        { id: "a1", display_name: "Alice", actor_type: "character", },
+        { id: "a2", display_name: "Bob", actor_type: "character", },
+      ];
+
+      const first = state.filteredAvailableActors;
+      expect(state.filteredAvailableActors,).toBe(first,);
+      expect(state.filteredAvailableActors.map((a,) => a.id),).toEqual(["a2",],);
+
+      state._participantQuery = "bob";
+      const second = state.filteredAvailableActors;
+      expect(second,).not.toBe(first,);
+      expect(second.map((a,) => a.id),).toEqual(["a2",],);
+      expect(state.filteredAvailableActors,).toBe(second,);
+
+      // A participants replacement invalidates the cache for both getters.
+      const third = state.filteredAvailableActors;
+      state._participants = [
+        {
+          chat_id: "chat-1",
+          actor_id: "a2",
+          role_in_chat: "member",
+          talkativity: 5,
+          initiative: 0,
+          joined_at: "",
+          last_read_message_id: null,
+          impersonate_actor_id: null,
+          persona_id: null,
+          display_name: "Bob",
+          actor_type: "character",
+        },
+      ] as unknown as ChatState["_participants"];
+
+      expect(state.filteredAvailableActors,).not.toBe(third,);
+      expect(state.filteredAvailableActors.map((a,) => a.id),).toEqual([],);
+    });
   },);
 
   describeOrSkip("filteredParticipants", () => {
