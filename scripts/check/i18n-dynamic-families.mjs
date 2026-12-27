@@ -35,7 +35,7 @@ import { join, } from "node:path";
  * gate's blocking failures; "off" skips the loop. Flip this single constant
  * to change the failure mode.
  */
-export const LOCALE_FAMILY_CHECK = "warn";
+const LOCALE_FAMILY_CHECK = "warn";
 
 /**
  * The closed dynamic key families. Provenance for each entry is in the
@@ -224,7 +224,7 @@ export async function familyCheckReport(
  * @param readFileSyncFn {(path: string, enc: string) => string} file reader
  * @returns {{ missingEn: string[], missingLocale: { locale: string, keys: string[] }[] }}
  */
-export function checkFamilyKeys(keys, catalog, localesDir, flattenFn, listDir, readFileSyncFn,) {
+function checkFamilyKeys(keys, catalog, localesDir, flattenFn, listDir, readFileSyncFn,) {
   const missingEn = keys.filter((k,) => !catalog.has(k,));
   const missingLocale = [];
   if (LOCALE_FAMILY_CHECK === "off") { return { missingEn, missingLocale, }; }
@@ -246,7 +246,7 @@ export function checkFamilyKeys(keys, catalog, localesDir, flattenFn, listDir, r
  * template-literal sites get).
  * @returns {{ lines: string[], blocking: boolean }}
  */
-export function familyReportLines(report,) {
+function familyReportLines(report,) {
   const lines = [];
   let blocking = false;
   if (report.missingEn.length > 0) {
