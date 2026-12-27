@@ -1099,11 +1099,11 @@
     "sourceUpdateFailed": "فشل تحديث المصدر",
     "systemsPastePlaceholder": "Paste exported systems JSON",
     "gallery": {
-      "noLinkedAssets": "No linked assets.",
-      "failedLoadGallery": "Failed to load gallery.",
-      "avatar": "avatar",
-      "unlinkFromCharacter": "Unlink from character",
-      "unlink": "Unlink"
+      "noLinkedAssets": "لا توجد أصول مرتبطة.",
+      "failedLoadGallery": "فشل تحميل المعرض.",
+      "avatar": "صورة رمزية",
+      "unlinkFromCharacter": "إلغاء الربط من الشخصية",
+      "unlink": "إلغاء الربط"
     }
   },
   "characterSources": {
@@ -2109,7 +2109,7 @@
     "processingCount": "{count} processing",
     "noViewers": "No viewers",
     "galleryBulkTagPlaceholder": "Tag for selection…",
-    "galleryBulkTagAdd": "Add tag",
+    "galleryBulkTagAdd": "إضافة وسم",
     "galleryBulkTagRemove": "Remove tag",
     "searchMessages": "البحث في الرسائل",
     "exportRenpy": "تصدير المحدد إلى Ren'Py",
@@ -3791,16 +3791,16 @@
 
   "effects": {
     "conditions": {
-      "combat": "Combat",
-      "danger": "Danger",
-      "magic": "Magic",
-      "night": "Night",
-      "fire": "Fire",
-      "romance": "Romance",
-      "warning": "Warning",
-      "music": "Music"
+      "combat": "قتال",
+      "danger": "خطر",
+      "magic": "سحر",
+      "night": "ليل",
+      "fire": "نار",
+      "romance": "رومانسية",
+      "warning": "تحذير",
+      "music": "موسيقى"
     },
-    "location": "Location: {{location}}"
+    "location": "الموقع: {{location}}"
   },
-  "galleryBulkTagAdd": "Add tag…"
+  "galleryBulkTagAdd": "إضافة وسم…"
 }

@@ -1099,11 +1099,11 @@
     "sourceUpdateFailed": "Error al actualizar desde la fuente",
     "systemsPastePlaceholder": "Paste exported systems JSON",
     "gallery": {
-      "noLinkedAssets": "No linked assets.",
-      "failedLoadGallery": "Failed to load gallery.",
+      "noLinkedAssets": "Sin activos vinculados.",
+      "failedLoadGallery": "No se pudo cargar la galería.",
       "avatar": "avatar",
-      "unlinkFromCharacter": "Unlink from character",
-      "unlink": "Unlink"
+      "unlinkFromCharacter": "Desvincular del personaje",
+      "unlink": "Desvincular"
     }
   },
   "characterSources": {
@@ -2109,7 +2109,7 @@
     "processingCount": "{count} processing",
     "noViewers": "No viewers",
     "galleryBulkTagPlaceholder": "Tag for selection…",
-    "galleryBulkTagAdd": "Add tag",
+    "galleryBulkTagAdd": "Añadir etiqueta",
     "galleryBulkTagRemove": "Remove tag",
     "searchMessages": "Buscar mensajes",
     "exportRenpy": "Exportar la selección a Ren'Py",
@@ -3791,16 +3791,16 @@
 
   "effects": {
     "conditions": {
-      "combat": "Combat",
-      "danger": "Danger",
-      "magic": "Magic",
-      "night": "Night",
-      "fire": "Fire",
+      "combat": "Combate",
+      "danger": "Peligro",
+      "magic": "Magia",
+      "night": "Noche",
+      "fire": "Fuego",
       "romance": "Romance",
-      "warning": "Warning",
-      "music": "Music"
+      "warning": "Advertencia",
+      "music": "Música"
     },
-    "location": "Location: {{location}}"
+    "location": "Ubicación: {{location}}"
   },
-  "galleryBulkTagAdd": "Add tag…"
+  "galleryBulkTagAdd": "Añadir etiqueta…"
 }
