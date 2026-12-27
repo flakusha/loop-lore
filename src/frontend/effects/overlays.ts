@@ -74,7 +74,7 @@ export function applyEmotionFx(el: HTMLElement, emotion?: string | null,): () =>
 }
 
 /** Keyword to condition icon (spec icon table). Order = display priority. */
-const CONDITION_ICONS: { icon: string; key: string; keywords: string[] }[] = [
+export const CONDITION_ICONS: { icon: string; key: string; keywords: string[] }[] = [
   { icon: "\uD83D\uDDE1️", key: "combat", keywords: ["combat", "battle", "fight", "attack", "sword",], },
   { icon: "\uD83D\uDC80", key: "danger", keywords: ["danger", "death", "dying", "kill", "dead",], },
   { icon: "✨", key: "magic", keywords: ["magic", "spell", "enchant", "arcane", "supernatural",], },
