@@ -66,6 +66,7 @@ export async function carryLocation(
   if (sectionIdRemap.size > 0) {
     const cases = sql.join(
       [...sectionIdRemap,].map(([oldSectionId, newSectionId,],) => sql`when ${oldSectionId} then ${newSectionId}`),
+      sql` `,
     );
 
     await database
