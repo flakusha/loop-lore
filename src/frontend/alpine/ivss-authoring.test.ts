@@ -15,7 +15,11 @@ import {
   SceneStatus,
 } from "../../db/enums-generation";
 import { ivssAuthoring, } from "./ivss-authoring";
-import type { IvssScenarioDetail, IvssScene, } from "./ivss-authoring-types";
+import type {
+  IvssScenarioDetail,
+  IvssScenarioSummary,
+  IvssScene,
+} from "./ivss-authoring-types";
 
 const host = globalThis as unknown as {
   fetch: typeof fetch;
@@ -311,5 +315,117 @@ describe("ivssAuthoring", () => {
     await page.move("fragment", "nope", 1,);
 
     expect(calls,).toEqual([],);
+  });
+
+  test("a stale tree response cannot overwrite the newly selected scenario tree", async () => {
+    type Gate = { promise: Promise<Response>; resolve: (r: Response,) => void };
+    const makeGate = (): Gate => {
+      const { promise, resolve, } = Promise.withResolvers<Response>();
+      return { promise, resolve, };
+    };
+
+    const gates: Record<string, Gate> = {
+      "/api/v1/ivss/scenarios/a": makeGate(),
+      "/api/v1/ivss/scenarios/b": makeGate(),
+    };
+
+    host.fetch = (async (input: string | URL | Request,) => {
+      const gate = gates[String(input,)];
+      if (gate) { return gate.promise; }
+      return new Response("{}", { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    host.document = { querySelector: () => null, cookie: "", };
+    const page = ivssAuthoring();
+
+    page.scenarioId = "a";
+    const slow = page.loadTree();
+    page.scenarioId = "b";
+    const fast = page.loadTree();
+
+    gates["/api/v1/ivss/scenarios/b"]?.resolve(
+      new Response(JSON.stringify({ id: "b", } as unknown as IvssScenarioDetail,), { status: 200, },),
+    );
+
+    await fast;
+    // The first request resolves last, so its payload is stale.
+    gates["/api/v1/ivss/scenarios/a"]?.resolve(
+      new Response(JSON.stringify({ id: "a", },), { status: 200, },),
+    );
+
+    await slow;
+
+    expect(page.tree,).toEqual({ id: "b", } as unknown as IvssScenarioDetail,);
+  });
+
+  test("a stale scenario list response cannot overwrite the newer list", async () => {
+    type Gate = { promise: Promise<Response>; resolve: (r: Response,) => void };
+    const makeGate = (): Gate => {
+      const { promise, resolve, } = Promise.withResolvers<Response>();
+      return { promise, resolve, };
+    };
+
+    const first = makeGate();
+    const second = makeGate();
+    let listCalls = 0;
+    host.fetch = (async () => {
+      listCalls += 1;
+      return listCalls === 1 ? first.promise : second.promise;
+    }) as unknown as typeof fetch;
+
+    host.document = { querySelector: () => null, cookie: "", };
+    const page = ivssAuthoring();
+
+    const slow = page.loadScenarios();
+    const fast = page.loadScenarios();
+
+    // Newest request resolves first, then the stale one.
+    second.resolve(
+      new Response(JSON.stringify([{ id: "new", },] as unknown as IvssScenarioSummary[],), { status: 200, },),
+    );
+
+    await fast;
+    first.resolve(new Response(JSON.stringify([{ id: "old", },],), { status: 200, },),);
+    await slow;
+
+    expect(page.scenarios,).toEqual([{ id: "new", },] as unknown as IvssScenarioSummary[],);
+  });
+
+  test("a failing stale tree request does not surface its error on the new selection", async () => {
+    type Gate = { promise: Promise<Response>; resolve: (r: Response,) => void };
+    const makeGate = (): Gate => {
+      const { promise, resolve, } = Promise.withResolvers<Response>();
+      return { promise, resolve, };
+    };
+
+    const gates: Record<string, Gate> = {
+      "/api/v1/ivss/scenarios/a": makeGate(),
+      "/api/v1/ivss/scenarios/b": makeGate(),
+    };
+
+    host.fetch = (async (input: string | URL | Request,) => {
+      const gate = gates[String(input,)];
+      if (gate) { return gate.promise; }
+      return new Response("{}", { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    host.document = { querySelector: () => null, cookie: "", };
+    const page = ivssAuthoring();
+
+    page.scenarioId = "a";
+    const slow = page.loadTree();
+    page.scenarioId = "b";
+    const fast = page.loadTree();
+
+    gates["/api/v1/ivss/scenarios/b"]?.resolve(
+      new Response(JSON.stringify({ id: "b", } as unknown as IvssScenarioDetail,), { status: 200, },),
+    );
+
+    await fast;
+    gates["/api/v1/ivss/scenarios/a"]?.resolve(new Response("boom", { status: 500, },),);
+    await slow;
+
+    expect(page.error,).toBe("",);
+    expect(page.tree,).toEqual({ id: "b", } as unknown as IvssScenarioDetail,);
   });
 });

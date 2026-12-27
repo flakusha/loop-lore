@@ -74,6 +74,8 @@ function orderedIds(
 
 /** @returns the Alpine component object for `x-data` */
 export function ivssAuthoring(): IvssAuthoringState {
+  /** Bumped per list load; a stale response is dropped before it writes state. */
+  let scenariosLoads = 0;
   return {
     scenarios: [],
     scenarioId: "",
@@ -120,10 +122,18 @@ export function ivssAuthoring(): IvssAuthoringState {
     },
 
     loadScenarios(): Promise<void> {
+      const load = ++scenariosLoads;
       return withBusy(this, async () => {
-        this.scenarios = await readJson<IvssScenarioSummary[]>(
-          await apiFetch(`${PREFIX}/scenarios`,),
-        );
+        try {
+          const list = await readJson<IvssScenarioSummary[]>(
+            await apiFetch(`${PREFIX}/scenarios`,),
+          );
+
+          if (load === scenariosLoads) { this.scenarios = list; }
+        } catch (err) {
+          if (load !== scenariosLoads) { return; }
+          throw err;
+        }
       },);
     },
 
@@ -131,9 +141,17 @@ export function ivssAuthoring(): IvssAuthoringState {
       if (!this.scenarioId) { return Promise.resolve(); }
       const id = this.scenarioId;
       return withBusy(this, async () => {
-        this.tree = await readJson<IvssScenarioDetail>(
-          await apiFetch(`${PREFIX}/scenarios/${encodeURIComponent(id,)}`,),
-        );
+        try {
+          const tree = await readJson<IvssScenarioDetail>(
+            await apiFetch(`${PREFIX}/scenarios/${encodeURIComponent(id,)}`,),
+          );
+
+          if (this.scenarioId !== id) { return; }
+          this.tree = tree;
+        } catch (err) {
+          if (this.scenarioId !== id) { return; }
+          throw err;
+        }
       },);
     },
 
