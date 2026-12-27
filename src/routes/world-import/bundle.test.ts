@@ -222,6 +222,47 @@ describe("importWorldBundle — enum vocabulary", () => {
   });
 });
 
+describe("importWorldBundle — chunked inserts", () => {
+  test("imports more rows than one INSERT chunk holds, ids distinct and counted", async () => {
+    const actorId = randomUUID();
+    await insertUsers(testDb.db, `chunk-${actorId}`, "Bundle Chunk Owner", { id: actorId, },);
+    await insertActors(testDb.db, "Bundle Chunk Owner", { id: actorId, },);
+
+    const COUNT = 450; // INSERT_CHUNK is 200, so this spans three chunks.
+    const states = Array.from({ length: COUNT, }, (_, index,) => ({
+      snapshot: JSON.stringify({ turn: index, },),
+      description: `state ${index}`,
+    }),);
+
+    const bundle = {
+      world: { name: "BundleChunked", },
+      locations: [],
+      world_lore_entries: [],
+      quests: [],
+      world_states: states,
+      location_states: [],
+    } as unknown as WorldBundle;
+
+    const { worldId, counts, } = await importWorldBundle(testDb.db, actorId, bundle,);
+    expect(counts.world_states,).toBe(COUNT,);
+
+    const rows = await testDb.db
+      .selectFrom("world_states",)
+      .select(["id", "description",],)
+      .where("world_id", "=", worldId,)
+      .execute();
+
+    expect(rows.length,).toBe(COUNT,);
+    // Per-row payloads survive chunking; every row inserted exactly once.
+    const descriptions = rows
+      .map((row,) => Number((row.description ?? "state -1").slice("state ".length,),))
+      .sort((a, b,) => a - b);
+
+    expect(descriptions,).toEqual(Array.from({ length: COUNT, }, (_, index,) => index,),);
+    expect(new Set(rows.map((row,) => row.id),).size,).toBe(COUNT,);
+  });
+});
+
 describe("importWorldBundle — id remapping", () => {
   test("remaps location lore scope and quest unlock rewards to fresh ids", async () => {
     const actorId = randomUUID();

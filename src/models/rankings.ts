@@ -145,28 +145,36 @@ export async function latestRankings(db: Kysely<DB>, query: LatestRankingsQuery 
  */
 export async function pruneRankings(db: Kysely<DB>,): Promise<number> {
   const cutoff = toDate(Date.now() - 180 * 86_400_000,).toISOString();
+
+  // Two queries total (was 2N — a freshness probe and a delete per row):
+  // one pass finds stale measured rows superseded by a newer reading in the
+  // same (scope, scope_key, subject_key, metric) slot, the second deletes
+  // exactly those ids. The surviving rows are identical to the per-row loop
+  // this replaces.
   const stale = await db
-    .selectFrom("model_rankings",)
-    .where("basis", "=", "measured",)
-    .where("observed_at", "<", cutoff,)
-    .select(["id", "scope", "scope_key", "subject_key", "metric", "observed_at",],)
+    .selectFrom("model_rankings as r",)
+    .where("r.basis", "=", "measured",)
+    .where("r.observed_at", "<", cutoff,)
+    .where((eb,) =>
+      eb.exists(
+        eb.selectFrom("model_rankings as n",)
+          .select("n.id",)
+          .whereRef("n.scope", "=", "r.scope",)
+          .whereRef("n.scope_key", "=", "r.scope_key",)
+          .whereRef("n.subject_key", "=", "r.subject_key",)
+          .whereRef("n.metric", "=", "r.metric",)
+          .whereRef("n.observed_at", ">", "r.observed_at",),
+      )
+    )
+    .select("r.id",)
     .execute();
 
-  let deleted = 0;
-  for (const row of stale) {
-    const newer = await db
-      .selectFrom("model_rankings",)
-      .where("scope", "=", row.scope,)
-      .where("scope_key", "=", row.scope_key,)
-      .where("subject_key", "=", row.subject_key,)
-      .where("metric", "=", row.metric,)
-      .where("observed_at", ">", row.observed_at,)
-      .select("id",)
-      .executeTakeFirst();
-
-    if (!newer) { continue; }
-    await db.deleteFrom("model_rankings",).where("id", "=", row.id,).execute();
-    deleted++;
+  const deleted = stale.length;
+  if (deleted > 0) {
+    await db
+      .deleteFrom("model_rankings",)
+      .where("id", "in", stale.map((row,) => row.id),)
+      .execute();
   }
 
   getLogger().child({ module: "model-rankings", },).info("Ranking prune complete", { deleted, cutoff, },);

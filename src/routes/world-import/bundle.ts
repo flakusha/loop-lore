@@ -20,10 +20,10 @@ import {
   WorldVisibility,
 } from "../../db/enums-story";
 import type { DB, Locations, LocationStates, Quests, WorldLoreEntries, Worlds, WorldStates, } from "../../db/schema";
-import { getLogger, type Logger, } from "../../logger";
 import { indexWorldLoreSearchTokens, } from "../../search";
 import { jsonStringifyOr, safeJsonParse, uid, } from "../../utils";
 import type { WorldBundle, } from "../export-shared";
+import { enumOr, remapAudienceScope, remapQuestRewards, } from "./bundle-coerce";
 import { num, rowOf, rowsOf, str, strOrNull, } from "./rows";
 import type { ImportCounts, } from "./types";
 
@@ -39,87 +39,8 @@ export class ImportCycleError extends Error {
   }
 }
 
-const importLog = (): Logger => getLogger().child({ module: "world-import", },);
-
-/**
- * Coerce a bundle enum field to its vocabulary. An out-of-vocabulary value
- * falls back to the default (logged) instead of the unchecked `as` cast that
- * persisted arbitrary strings or tripped a CHECK constraint as a raw 500.
- * @param value - the raw bundle value
- * @param allowed - the enum value map
- * @param field - the bundle field name, for the coercion log line
- * @param fallback - the default used when the value is absent or invalid
- */
-function enumOr<T extends string,>(
-  value: unknown,
-  allowed: Record<string, T>,
-  field: string,
-  fallback: T,
-): T {
-  const match = Object.entries(allowed,).find((entry,) => entry[1] === value);
-  if (match) { return match[1]; }
-  if (value !== undefined && value !== null) {
-    importLog().warn("world bundle enum coerced to default", {
-      field,
-      value: String(value,),
-      fallback,
-    },);
-  }
-
-  return fallback;
-}
-
-/**
- * Remap a stored lore `audience_scope` location subject through the imported
- * location id map. An unmapped location subject clears the scope instead of
- * keeping a foreign id; malformed JSON is preserved untouched so odd stored
- * data cannot abort the import.
- * @param raw - the bundle row's audience_scope JSON string
- * @param locationIdMap - old location id -> new location id
- * @returns the remapped JSON string, null when cleared, or raw when untouched
- */
-function remapAudienceScope(raw: string | null, locationIdMap: Map<string, string>,): string | null {
-  if (!raw) { return raw; }
-  const parsed = safeJsonParse<unknown>(raw,);
-  if (!parsed.ok || !parsed.value || typeof parsed.value !== "object" || Array.isArray(parsed.value,)) {
-    return raw;
-  }
-
-  const scope = parsed.value as Record<string, unknown>;
-  const subject = scope.subject;
-  if (!subject || typeof subject !== "object" || Array.isArray(subject,)) { return raw; }
-  const subjectRecord = subject as Record<string, unknown>;
-  if (subjectRecord.kind !== "location") { return raw; }
-  const oldId = typeof subjectRecord.locationId === "string" ? subjectRecord.locationId : null;
-  const newId = oldId ? locationIdMap.get(oldId,) : undefined;
-  if (!newId) { return null; }
-  subjectRecord.locationId = newId;
-  return jsonStringifyOr(scope, raw,);
-}
-
-/**
- * Remap quest reward `unlockQuests` ids through the pre-assigned quest map.
- * Unmapped ids are dropped and all other reward fields are preserved; malformed
- * JSON is kept verbatim.
- * @param raw - the bundle row's rewards JSON string
- * @param questIdMap - old quest id -> new quest id
- * @returns the remapped rewards JSON string
- */
-function remapQuestRewards(raw: string, questIdMap: Map<string, string>,): string {
-  const parsed = safeJsonParse<unknown>(raw,);
-  if (!parsed.ok || !parsed.value || typeof parsed.value !== "object" || Array.isArray(parsed.value,)) {
-    return raw;
-  }
-
-  const rewards = parsed.value as Record<string, unknown>;
-  if (!Array.isArray(rewards.unlockQuests,)) { return raw; }
-  rewards.unlockQuests = rewards.unlockQuests.flatMap((oldId,) => {
-    const mapped = typeof oldId === "string" ? questIdMap.get(oldId,) : undefined;
-    return mapped ? [mapped,] : [];
-  },);
-
-  return jsonStringifyOr(rewards, raw,);
-}
+/** Max rows per multi-row INSERT statement during bundle import. */
+const INSERT_CHUNK = 200;
 
 /**
  * Validate the location parent graph before any write and return the old ids
@@ -327,51 +248,61 @@ export async function importWorldBundle(
     }
 
     // ── world_lore_entries ─────────────────────────────────────
-    for (const row of rowsOf(bundle.world_lore_entries,)) {
+    // Chunked multi-row inserts (grading-shadow precedent): large bundles
+    // would otherwise cost one sequential statement per row inside this
+    // transaction. Ids and row order are identical to the per-row loops
+    // this replaces.
+    const loreValues = rowsOf(bundle.world_lore_entries,).map((row,) => {
       const entryId = uid();
-      await trx.insertInto("world_lore_entries",).values(
-        {
-          id: entryId,
-          world_id: worldId,
-          name: strOrNull(row, "name",),
-          content: str(row, "content",) ?? "",
-          keys: str(row, "keys",) ?? "[]",
-          secondary_keys: strOrNull(row, "secondary_keys",),
-          selective: num(row, "selective",) ?? 0,
-          case_sensitive: num(row, "case_sensitive",) ?? 0,
-          enabled: enumOr(row.enabled, LoreEntryStatus, "lore.enabled", LoreEntryStatus.Enabled,),
-          constant: num(row, "constant",) ?? 0,
-          position: enumOr(row.position, LorePosition, "lore.position", LorePosition.InChar,),
-          insertion_order: num(row, "insertion_order",) ?? 0,
-          priority: num(row, "priority",) ?? 0,
-          comment: strOrNull(row, "comment",),
-          sort_order: num(row, "sort_order",) ?? 0,
-          cooldown_seconds: num(row, "cooldown_seconds",) ?? 0,
-          last_activated: strOrNull(row, "last_activated",),
-          audience_scope: remapAudienceScope(strOrNull(row, "audience_scope",), locationIdMap,),
-        } satisfies Insertable<WorldLoreEntries>,
-      ).execute();
+      return {
+        id: entryId,
+        world_id: worldId,
+        name: strOrNull(row, "name",),
+        content: str(row, "content",) ?? "",
+        keys: str(row, "keys",) ?? "[]",
+        secondary_keys: strOrNull(row, "secondary_keys",),
+        selective: num(row, "selective",) ?? 0,
+        case_sensitive: num(row, "case_sensitive",) ?? 0,
+        enabled: enumOr(row.enabled, LoreEntryStatus, "lore.enabled", LoreEntryStatus.Enabled,),
+        constant: num(row, "constant",) ?? 0,
+        position: enumOr(row.position, LorePosition, "lore.position", LorePosition.InChar,),
+        insertion_order: num(row, "insertion_order",) ?? 0,
+        priority: num(row, "priority",) ?? 0,
+        comment: strOrNull(row, "comment",),
+        sort_order: num(row, "sort_order",) ?? 0,
+        cooldown_seconds: num(row, "cooldown_seconds",) ?? 0,
+        last_activated: strOrNull(row, "last_activated",),
+        audience_scope: remapAudienceScope(strOrNull(row, "audience_scope",), locationIdMap,),
+      } satisfies Insertable<WorldLoreEntries>;
+    },);
 
+    for (let start = 0; start < loreValues.length; start += INSERT_CHUNK) {
+      await trx.insertInto("world_lore_entries",).values(loreValues.slice(start, start + INSERT_CHUNK,),).execute();
+    }
+
+    for (const { id: entryId, } of loreValues) {
       // Blind token tier (no-op unless ENABLE_TOKEN_INDEXING=1; fail-open;
       // rows roll back with the import transaction on failure).
       await indexWorldLoreSearchTokens(trx, { entryId, },);
-
-      counts.world_lore_entries++;
     }
 
+    counts.world_lore_entries = loreValues.length;
+
     // ── quests + quest_progress ────────────────────────────────
-    const questRows = rowsOf(bundle.quests,);
     // Pre-assign every quest id so rewards can reference quests that appear
     // later in the bundle before any quest row is inserted.
+    const questRows = rowsOf(bundle.quests,);
     const questIdMap = new Map<string, string>();
-    const mappedQuests = questRows.map((row,) => {
+    const newQuestIds = questRows.map((row,) => {
       const id = uid();
       const oldId = str(row, "id",);
       if (oldId) { questIdMap.set(oldId, id,); }
-      return { row, id, };
+      return id;
     },);
 
-    for (const { row, id: newId, } of mappedQuests) {
+    const questValues = questRows.map((row, index,) => {
+      const id = newQuestIds[index] ?? uid();
+
       // Remap through the location id map; null when the referenced location
       // is not part of the bundle — OLD ids cannot exist in the fresh world,
       // so a raw copy would violate the quests FK and abort the whole import
@@ -381,53 +312,55 @@ export async function importWorldBundle(
         ? locationIdMap.get(oldTimeLocationId,) ?? null
         : null;
 
-      await trx.insertInto("quests",).values(
-        {
-          id: newId,
-          world_id: worldId,
-          creator_id: userId,
-          name: str(row, "name",) ?? "Quest",
-          description: strOrNull(row, "description",),
-          type: enumOr(row.type, QuestType, "quest.type", QuestType.Discovery,),
-          status: enumOr(row.status, QuestStatus, "quest.status", QuestStatus.Active,),
-          priority: num(row, "priority",) ?? 0,
-          config: str(row, "config",) ?? "{}",
-          progress: num(row, "progress",) ?? 0,
-          target: num(row, "target",) ?? 1,
-          start_time: strOrNull(row, "start_time",),
-          deadline: strOrNull(row, "deadline",),
-          time_location_id: timeLocationId,
-          rewards: remapQuestRewards(str(row, "rewards",) ?? "[]", questIdMap,),
-          narrative_hooks: str(row, "narrative_hooks",) ?? "[]",
-          completed_at: strOrNull(row, "completed_at",),
-        } satisfies Insertable<Quests>,
-      ).execute();
+      return {
+        id,
+        world_id: worldId,
+        creator_id: userId,
+        name: str(row, "name",) ?? "Quest",
+        description: strOrNull(row, "description",),
+        type: enumOr(row.type, QuestType, "quest.type", QuestType.Discovery,),
+        status: enumOr(row.status, QuestStatus, "quest.status", QuestStatus.Active,),
+        priority: num(row, "priority",) ?? 0,
+        config: str(row, "config",) ?? "{}",
+        progress: num(row, "progress",) ?? 0,
+        target: num(row, "target",) ?? 1,
+        start_time: strOrNull(row, "start_time",),
+        deadline: strOrNull(row, "deadline",),
+        time_location_id: timeLocationId,
+        rewards: remapQuestRewards(str(row, "rewards",) ?? "[]", questIdMap,),
+        narrative_hooks: str(row, "narrative_hooks",) ?? "[]",
+        completed_at: strOrNull(row, "completed_at",),
+      } satisfies Insertable<Quests>;
+    },);
 
-      counts.quests++;
+    for (let start = 0; start < questValues.length; start += INSERT_CHUNK) {
+      await trx.insertInto("quests",).values(questValues.slice(start, start + INSERT_CHUNK,),).execute();
     }
+
+    counts.quests = questValues.length;
 
     // ── world_states ───────────────────────────────────────────
-    for (const row of rowsOf(bundle.world_states,)) {
-      await trx.insertInto("world_states",).values(
-        {
-          id: uid(),
-          world_id: worldId,
-          snapshot: str(row, "snapshot",) ?? "{}",
-          trigger_message_id: null,
-          trigger_turn_id: null,
-          description: strOrNull(row, "description",),
-        } satisfies Insertable<WorldStates>,
-      ).execute();
+    const worldStateValues = rowsOf(bundle.world_states,).map((row,) => ({
+      id: uid(),
+      world_id: worldId,
+      snapshot: str(row, "snapshot",) ?? "{}",
+      trigger_message_id: null,
+      trigger_turn_id: null,
+      description: strOrNull(row, "description",),
+    } satisfies Insertable<WorldStates>));
 
-      counts.world_states++;
+    for (let start = 0; start < worldStateValues.length; start += INSERT_CHUNK) {
+      await trx.insertInto("world_states",).values(worldStateValues.slice(start, start + INSERT_CHUNK,),).execute();
     }
 
+    counts.world_states = worldStateValues.length;
+
     // ── location_states ────────────────────────────────────────
-    for (const row of rowsOf(bundle.location_states,)) {
+    const locationStateValues = rowsOf(bundle.location_states,).flatMap((row,) => {
       const locOld = str(row, "location_id",);
       const locNew = locOld ? locationIdMap.get(locOld,) : undefined;
-      if (!locNew) { continue; } // orphaned state without a location
-      await trx.insertInto("location_states",).values(
+      if (!locNew) { return []; } // orphaned state without a location
+      return [
         {
           id: uid(),
           location_id: locNew,
@@ -440,10 +373,15 @@ export async function importWorldBundle(
           weather: strOrNull(row, "weather",),
           hazards: str(row, "hazards",) ?? "[]",
         } satisfies Insertable<LocationStates>,
-      ).execute();
+      ];
+    },);
 
-      counts.location_states++;
+    for (let start = 0; start < locationStateValues.length; start += INSERT_CHUNK) {
+      await trx.insertInto("location_states",).values(locationStateValues.slice(start, start + INSERT_CHUNK,),)
+        .execute();
     }
+
+    counts.location_states = locationStateValues.length;
 
     return { worldId, counts, };
   },);
