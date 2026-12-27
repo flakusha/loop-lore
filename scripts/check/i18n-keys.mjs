@@ -30,45 +30,34 @@
  */
 import { existsSync, readdirSync, readFileSync, } from "node:fs";
 import { join, relative, } from "node:path";
+// Shared helpers live in the sibling gates: flatten is exported by the
+// dead-key gate, and the dynamic-family table/parsers by the families module
+// (the scanner resolves template-literal first arguments against it).
+import { flatten, } from "./i18n-dead-keys.mjs";
+import { DYNAMIC_FAMILIES, familyCheckReport, } from "./i18n-dynamic-families.mjs";
+import {
+  gateFindingLines,
+  markerAbove,
+  markerHasReason,
+  reasonlessReport,
+  unkeyedCommandLines,
+} from "./i18n-dynamic-markers.mjs";
+import { matchFamily, parseTemplateArg, } from "./i18n-template-args.mjs";
 
 // TODO(env): bun-only — import.meta.dir is bun-specific. Add node shim when node target lands.
 const PROJECT_ROOT = import.meta.dir.replace(/\/scripts\/check$/, "",);
 const SRC_DIR = join(PROJECT_ROOT, "src",);
 const PACKAGES_DIR = join(PROJECT_ROOT, "packages",);
 const EN_JSON = join(PROJECT_ROOT, "src", "public", "locales", "en.json",);
+// Bare i18n-dynamic-key markers (no reason) are tolerated for ONE CYCLE;
+// flip this to "error" to make them blocking failures.
+const REASONLESS_MARKER_MODE = "warn"; // "warn" | "error"
 
-/** Flatten nested object to dot-notation keys. */
-function flatten(obj, prefix = "",) {
-  const result = new Set();
-  for (const [k, v,] of Object.entries(obj,)) {
-    const key = prefix ? `${prefix}.${k}` : k;
-    if (v && typeof v === "object" && !Array.isArray(v,)) {
-      for (const sub of flatten(v, key,)) { result.add(sub,); }
-    } else {
-      result.add(key,);
-    }
-  }
-  return result;
-}
+// flatten() is shared with the dead-key gate (imported above); the gate
+// wraps its string[] result in a Set at the use site.
 
-/**
- * Whether an i18n-dynamic-key marker appears between the call line and the
- * nearest tag-closing line: inside the enclosing start tag's attribute
- * region, or in the comment block immediately preceding the element (a
- * `-->` terminator does not count as a tag close). Stops at element
- * boundaries, so a marker before element N never exempts a call in N+1.
- * @param rawLines unmasked source lines
- * @param callLine index of the line holding the t() call
- * @returns true when a marker is in scope
- */
-function markerAbove(rawLines, callLine,) {
-  for (let k = callLine - 1; k >= 0; k--) {
-    const line = rawLines[k];
-    if (line.includes("i18n-dynamic-key",)) { return true; }
-    if (line.includes(">",) && !line.trimEnd().endsWith("-->",)) { return false; }
-  }
-  return false;
-}
+// markerAbove / markerHasReason / the bare-marker report live in the
+// sibling i18n-dynamic-markers.mjs (imported above).
 
 /** Recursively collect source files. */
 function collectFiles(dir,) {
@@ -257,14 +246,42 @@ function extractKeys(text, file,) {
         // the comment block immediately before the element — but never across
         // an element boundary. TS keeps the two-line rule above.
         (file.endsWith(".html",) && markerAbove(rawLines, i,));
+      // Whole-template-literal first argument: the scanner cannot know the
+      // runtime values, so the argument is resolved against the dynamic
+      // family table (scripts/check/i18n-dynamic-families.mjs). A family
+      // match is verified via its enumerated keys in main(); a marker also
+      // exempts the site. Anything else — no matching family, zero or
+      // multiple interpolations — is an unresolvable dynamic key: reported,
+      // never silently skipped.
+      if (firstArgText.startsWith("`",) && firstArgText.endsWith("`",)) {
+        const parsed = parseTemplateArg(firstArgText,);
+        const family = parsed === null ? null : matchFamily(parsed, DYNAMIC_FAMILIES,);
+        if (family !== null) {
+          results.push({ family: family.prefix, file: relPath, line: i + 1, },);
+        } else if (dynamicKeyAllowed) {
+          if (!markerHasReason(rawLines, i, file.endsWith(".html",),)) {
+            results.push({ reasonless: true, file: relPath, line: i + 1, },);
+          }
+        } else {
+          results.push({ dynamic: firstArgText, file: relPath, line: i + 1, },);
+        }
+        continue;
+      }
       if (
         flagUnquoted &&
-        !dynamicKeyAllowed &&
         firstArgText.length > 0 &&
         !/^["`\x27]/.test(firstArgText,) &&
         /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/.test(firstArgText,)
       ) {
-        results.push({ unquoted: firstArgText, file: relPath, line: i + 1, },);
+        if (dynamicKeyAllowed) {
+          // The marker exempts the site; a bare marker is still recorded so
+          // the reasonless-marker policy can warn about it.
+          if (!markerHasReason(rawLines, i, file.endsWith(".html",),)) {
+            results.push({ reasonless: true, file: relPath, line: i + 1, },);
+          }
+        } else {
+          results.push({ unquoted: firstArgText, file: relPath, line: i + 1, },);
+        }
         continue;
       }
       // Extract all string literals from the first argument span
@@ -296,7 +313,7 @@ function extractKeys(text, file,) {
 
 async function main() {
   const en = JSON.parse(readFileSync(EN_JSON, "utf-8",),);
-  const catalog = flatten(en,);
+  const catalog = new Set(flatten(en,),);
 
   const files = [
     ...collectFiles(SRC_DIR,),
@@ -311,6 +328,9 @@ async function main() {
   const missing = [];
   const literals = [];
   const unquoted = [];
+  const dynamics = [];
+  const reasonless = [];
+  const familySites = new Set();
   const seen = new Set();
   for (const entry of allKeys) {
     if (entry.literal) {
@@ -325,6 +345,25 @@ async function main() {
       if (seen.has(id,)) { continue; }
       seen.add(id,);
       unquoted.push(entry,);
+      continue;
+    }
+    if (entry.family) {
+      familySites.add(entry.family,);
+      continue;
+    }
+    if (entry.reasonless) {
+      const id = `reasonless@${entry.file}:${entry.line}`;
+      if (seen.has(id,)) { continue; }
+      seen.add(id,);
+      reasonless.push(entry,);
+      continue;
+    }
+
+    if (entry.dynamic) {
+      const id = `dynamic:${entry.dynamic}@${entry.file}:${entry.line}`;
+      if (seen.has(id,)) { continue; }
+      seen.add(id,);
+      dynamics.push(entry,);
       continue;
     }
     const { key, file, line, } = entry;
@@ -354,38 +393,38 @@ async function main() {
     // No registry in this tree — static check only.
   }
 
-  if (missing.length === 0 && unkeyed.length === 0 && literals.length === 0 && unquoted.length === 0) {
+  // Dynamic family check: when the scan found template-literal call sites
+  // that resolved to a family, every concrete key those families can
+  // produce must exist in en.json and (per LOCALE_FAMILY_CHECK) in every
+  // other locale catalog.
+  const { lines: familyLines, blocking: familyBlocking, } = await familyCheckReport(
+    familySites,
+    catalog,
+    join(PROJECT_ROOT, "src", "public", "locales",),
+    flatten,
+    readdirSync,
+    readFileSync,
+  );
+
+  const reasonlessBlocking = REASONLESS_MARKER_MODE === "error" && reasonless.length > 0;
+  const clean = missing.length === 0 && unkeyed.length === 0 && literals.length === 0 &&
+    unquoted.length === 0 && dynamics.length === 0 && !familyBlocking && !reasonlessBlocking;
+
+  for (const line of gateFindingLines({ missing, literals, unquoted, dynamics, },)) {
+    console.log(line,);
+  }
+  for (const line of unkeyedCommandLines(unkeyed,)) {
+    console.log(line,);
+  }
+  for (const line of familyLines) { console.log(line,); }
+  for (const line of reasonlessReport(reasonless, REASONLESS_MARKER_MODE,).lines) {
+    console.log(line,);
+  }
+  if (clean) {
     console.log(
-      `i18n - keys: all ${seen.size} static t() keys resolve in en.json; no bare or human-readable t() literals; no unquoted t() keys; all runtime commands keyed`,
+      `i18n - keys: all ${seen.size} static t() keys and all dynamic family keys resolve in en.json; no bare or human-readable t() literals; no unquoted t() keys; all runtime commands keyed`,
     );
     return;
-  }
-
-  if (missing.length > 0) {
-    console.log(`i18n - keys: ${missing.length} key(s) missing from en.json:`,);
-    for (const { key, file, line, } of missing.sort((a, b,) => a.key.localeCompare(b.key,))) {
-      console.log(`  ${key}  (${file}:${line})`,);
-    }
-  }
-  if (literals.length > 0) {
-    console.log(`i18n - keys: ${literals.length} literal(s) passed to t() instead of a catalog key:`,);
-    for (const { literal, file, line, } of literals.sort((a, b,) => a.literal.localeCompare(b.literal,))) {
-      console.log(`  "${literal}"  (${file}:${line})`,);
-    }
-  }
-  if (unquoted.length > 0) {
-    console.log(
-      `i18n - keys: ${unquoted.length} unquoted identifier(s) passed to t() instead of a quoted catalog key:`,
-    );
-    for (const { unquoted: ident, file, line, } of unquoted.sort((a, b,) => a.unquoted.localeCompare(b.unquoted,))) {
-      console.log(`  ${ident}  (${file}:${line})`,);
-    }
-  }
-  if (unkeyed.length > 0) {
-    console.log(`i18n - keys: ${unkeyed.length} runtime command(s) without a commands.<name> key in en.json:`,);
-    for (const name of unkeyed.sort()) {
-      console.log(`  commands.${name}`,);
-    }
   }
   console.log(
     "Add missing keys to en.json, replace literals with catalog keys, then run `bun run i18n:fix` to propagate.",
