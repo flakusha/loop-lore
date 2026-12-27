@@ -78,8 +78,9 @@
         <div class="bg-white dark:bg-gray-800 rounded-lg p-6 w-full max-w-md space-y-4">
           <h3 class="text-lg font-semibold">{{{t("settings.generateNewKey")}}}</h3>
           <div>
-            <label class="block text-sm font-medium mb-1">{{{t("settings.keyName")}}}</label>
+            <label for="generate-key-name" class="block text-sm font-medium mb-1">{{{t("settings.keyName")}}}</label>
             <input
+              id="generate-key-name"
               type="text"
               x-model="newKeyName"
               @keydown.enter="generateKey()"

@@ -283,6 +283,38 @@ describe("loadMessages stale-response guard", () => {
     expect(state.totalPages,).toBe(0,);
     expect(state.loadingMessages,).toBe(false,);
   });
+
+  test("clears stale loadingError at load start", async () => {
+    const state = {
+      activeChat: "chat-a" as string | null,
+      messages: [] as Message[],
+      totalPages: 0,
+      currentPage: 1,
+      hasMoreMessages: true,
+      loadingMessages: false,
+      loadingError: "stale" as string | null,
+      stopSeenPolling: () => {},
+      startSeenPolling: () => {},
+    } as ChatState;
+
+    let sawErrorAtFetch: string | null | undefined;
+    fetchCalls = [];
+    fetchHandler = (_url, _opts,) => {
+      sawErrorAtFetch = state.loadingError;
+      // Force early return after fetch resolves to avoid post-load side effects.
+      state.activeChat = "chat-b";
+      return Response.json({
+        data: [],
+        pagination: { total: 0, page: 1, pageSize: 50, totalPages: 0, },
+      },);
+    };
+
+    await chatMessages.loadMessages!.call(state,);
+
+    expect(sawErrorAtFetch,).toBeNull();
+    expect(state.loadingError,).toBeNull();
+    expect(state.loadingMessages,).toBe(false,);
+  });
 });
 
 describe("chatMessages coverage", () => {

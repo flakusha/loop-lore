@@ -53,6 +53,7 @@ export const chatMessages: Partial<ChatState> & ThisType<ChatState> = {
     // timer at any time.
     this.stopSeenPolling();
     this.loadingMessages = true;
+    this.loadingError = null;
     this.currentPage = 1;
     this.hasMoreMessages = true;
     try {
@@ -64,6 +65,7 @@ export const chatMessages: Partial<ChatState> & ThisType<ChatState> = {
       // The validation guarantees shape, so this narrows null→undefined equivalence.
       this.messages = page.data as unknown as Message[];
       this.totalPages = page.pagination.totalPages;
+      this.hasMoreMessages = page.pagination.page < page.pagination.totalPages;
     } catch {
       if (this.activeChat !== chatId) { return; }
       this.loadingError = t("toasts.failedLoadMessages",);
