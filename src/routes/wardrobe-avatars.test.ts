@@ -65,6 +65,31 @@ async function messageOf(res: Response,): Promise<string> {
   return (await res.json() as { error: string }).error;
 }
 
+/**
+ * Wrap a live database so the avatar lookup fails like a driver error while
+ * ownership and wardrobe lookups still succeed.
+ * @param db
+ * @returns the wrapped handle
+ */
+function dbFailingOnCharacterAvatars(db: Kysely<DB>,): Kysely<DB> {
+  return new Proxy(db, {
+    get(target, prop, receiver,) {
+      if (prop === "selectFrom") {
+        return (table: string,) => {
+          if (table === "character_avatars") {
+            throw new Error("SQLITE_ERROR: no such table: character_avatars",);
+          }
+
+          return target.selectFrom(table as never,);
+        };
+      }
+
+      const value = Reflect.get(target, prop, receiver,);
+      return typeof value === "function" ? value.bind(target,) : value;
+    },
+  },);
+}
+
 describe("Wardrobe avatar routes — generation", () => {
   let db: Kysely<DB>;
   let sqlite: Database;
@@ -141,6 +166,21 @@ describe("Wardrobe avatar routes — generation", () => {
     );
 
     expect(res.status,).toBe(400,);
+  });
+
+  test("batch generation maps an unexpected failure to a static 500 without driver text", async () => {
+    const res = await makeApp(dbFailingOnCharacterAvatars(db,), OWNER_USER,).handle(
+      post(`/api/actors/${OWNER}/wardrobe/${OUTFIT}/emotion-avatars`, {
+        base_avatar_id: "avatar-1",
+        emotions: ["happy",],
+      },),
+    );
+
+    expect(res.status,).toBe(500,);
+    const text = await res.text();
+    expect(text,).toContain("Internal server error",);
+    expect(text,).not.toContain("SQLITE",);
+    expect(text,).not.toContain("character_avatars",);
   });
 
   test("a non-integer seed is rejected by the body schema", async () => {

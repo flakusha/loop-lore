@@ -10,6 +10,7 @@ import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import { EmotionType, } from "../db/enums";
 import type { DB, } from "../db/schema";
+import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
 import { insertActors, insertUsers, } from "../test-utils/insert-helpers";
 import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
@@ -20,6 +21,8 @@ import { characterEmotionAvatarsRoutes, } from "./character-emotion-avatars";
 if (ISOLATED) {
   mock.module("../characters/services/emotion-avatar-service", () => {
     const jobs = new Map<string, unknown>();
+    /** */
+    class EmotionAvatarInputError extends Error {}
     /** */
     class EmotionAvatarService {
       /**
@@ -47,7 +50,15 @@ if (ISOLATED) {
        * @param opts
        * @param opts.actorId
        */
-      async startBatchGeneration(opts: { actorId: string; emotions?: string[] },) {
+      async startBatchGeneration(opts: { actorId: string; baseAvatarId?: string; emotions?: string[] },) {
+        if (opts.baseAvatarId === "unexpected-failure") {
+          throw new Error("SQLITE_ERROR: no such table: character_avatars",);
+        }
+
+        if (opts.baseAvatarId === "typed-failure") {
+          throw new EmotionAvatarInputError(`Base avatar ${opts.baseAvatarId} not found`,);
+        }
+
         const jobId = `job-${jobs.size + 1}`;
         jobs.set(jobId, {
           id: jobId,
@@ -65,7 +76,7 @@ if (ISOLATED) {
         return `[${emotion} mood]`;
       }
     }
-    return { EmotionAvatarService, };
+    return { EmotionAvatarInputError, EmotionAvatarService, };
   },);
 }
 
@@ -103,6 +114,7 @@ describeOrSkip("character-emotion-avatars routes", () => {
   let sqlite: Database;
 
   beforeAll(async () => {
+    createLogger({ level: "error", },);
     ({ db, sqlite, } = await createTestDb());
     await insertUsers(db, "owner", "Owner", { id: "owner" as never, },);
     await insertUsers(db, "other", "Other", { id: "other" as never, },);
@@ -220,6 +232,35 @@ describeOrSkip("character-emotion-avatars routes", () => {
 
     expect(res.status,).toBe(400,);
     expect((await res.json() as { error?: string }).error,).toContain("seed",);
+  });
+
+  test("POST start batch maps a typed input rejection to 400 with its message", async () => {
+    const res = await makeApp(db, "owner", "user",).handle(
+      new Request(`http://localhost/api/actors/${ACTOR}/emotion-avatars`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ baseAvatarId: "typed-failure", emotions: ["happy",], },),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+    expect((await res.json() as { error?: string }).error,).toBe("Base avatar typed-failure not found",);
+  });
+
+  test("POST start batch maps an unexpected failure to a static 500 without driver text", async () => {
+    const res = await makeApp(db, "owner", "user",).handle(
+      new Request(`http://localhost/api/actors/${ACTOR}/emotion-avatars`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ baseAvatarId: "unexpected-failure", emotions: ["happy",], },),
+      },),
+    );
+
+    expect(res.status,).toBe(500,);
+    const text = await res.text();
+    expect(text,).toContain("Internal server error",);
+    expect(text,).not.toContain("SQLITE",);
+    expect(text,).not.toContain("character_avatars",);
   });
 
   test("POST start batch creates a job", async () => {

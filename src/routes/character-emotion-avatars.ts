@@ -11,10 +11,11 @@
  */
 import { Elysia, t, } from "elysia";
 import { AvatarService, } from "../characters/services/avatar-service";
-import { EmotionAvatarService, } from "../characters/services/emotion-avatar-service";
+import { EmotionAvatarInputError, EmotionAvatarService, } from "../characters/services/emotion-avatar-service";
 import { resolveEmotionCatalog, } from "../characters/services/emotion-avatar-service/emotions";
 import { INVALID_SEED_MESSAGE, isValidSeed, } from "../characters/services/emotion-avatar-service/seed";
 import { EmotionType, } from "../db/enums";
+import { getLogger, } from "../logger";
 import {
   EmotionAvatarActorParams,
   ErrorResponse,
@@ -24,6 +25,7 @@ import { type ActorAccessContext, requireOwnedActor, } from "./actor-auth";
 import {
   emotionJobNotFoundResponse,
   HttpStatus,
+  internalError,
   jsonCreated,
   jsonError,
   jsonResponse,
@@ -34,6 +36,9 @@ import { requestAuth, } from "./http-utils/handler-context";
 import { handleJobStream, } from "./character-emotion-avatars-stream";
 import { validateEmotionsParam, } from "./character-emotions/emotion-request";
 import type { HandlerOpts, } from "./http-utils/handler-context";
+
+/** Module-scoped child logger for unexpected route failures. */
+const log = () => getLogger().child({ module: "character-emotion-avatars", },);
 
 /**
  * Character Emotion Avatars Routes
@@ -199,8 +204,11 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
 
         return jsonCreated({ jobId, },);
       } catch (error) {
-        const message = error instanceof Error ? error.message : "Failed to start generation";
-        return jsonError({ message, status: HttpStatus.BadRequest, },);
+        if (error instanceof EmotionAvatarInputError) {
+          return jsonError({ message: error.message, status: HttpStatus.BadRequest, },);
+        }
+
+        return internalError(log(), "Failed to start emotion avatar generation", error,);
       }
     }, {
       response: {
@@ -208,6 +216,7 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
         400: ErrorResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        500: ErrorResponse,
       },
     },)
     // ── Start actor-level regeneration (base/outfitless slots) ────
@@ -260,8 +269,11 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
 
         return jsonCreated({ jobId, },);
       } catch (error) {
-        const message = error instanceof Error ? error.message : "Failed to start regeneration";
-        return jsonError({ message, status: HttpStatus.BadRequest, },);
+        if (error instanceof EmotionAvatarInputError) {
+          return jsonError({ message: error.message, status: HttpStatus.BadRequest, },);
+        }
+
+        return internalError(log(), "Failed to start emotion avatar regeneration", error,);
       }
     }, {
       params: EmotionAvatarActorParams,
@@ -272,6 +284,7 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
         401: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,
+        500: ErrorResponse,
       },
       detail: {
         summary: "Regenerate emotion avatars",

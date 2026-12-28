@@ -55,6 +55,18 @@ export type {
 } from "./types";
 
 /**
+ * Expected domain rejection from `startBatchGeneration`: the caller named a
+ * base avatar that does not exist or is owned by another actor. Routes map
+ * only this type to a curated 400; every other throw is a server failure.
+ */
+export class EmotionAvatarInputError extends Error {
+  constructor(message: string,) {
+    super(message,);
+    this.name = "EmotionAvatarInputError";
+  }
+}
+
+/**
  * Emotion Avatar Batch Generation Service
  *
  * Generates emotion-specific avatar variants for characters.
@@ -79,7 +91,7 @@ export class EmotionAvatarService {
    * after avatar addition.
    * @param opts - Generation options
    * @returns Batch job ID for tracking
-   * @throws {Error} the base avatar is missing, or belongs to a different actor than `opts.actorId`
+   * @throws {EmotionAvatarInputError} the base avatar is missing, or belongs to a different actor than `opts.actorId`
    */
   async startBatchGeneration(opts: GenerateEmotionAvatarsOpts,): Promise<BatchJobId> {
     const jobId = randomUUID() as BatchJobId;
@@ -91,11 +103,11 @@ export class EmotionAvatarService {
     // Verify base avatar exists
     const baseAvatar = await this.avatarService.getAvatar(opts.baseAvatarId,);
     if (!baseAvatar) {
-      throw new Error(`Base avatar ${opts.baseAvatarId} not found`,);
+      throw new EmotionAvatarInputError(`Base avatar ${opts.baseAvatarId} not found`,);
     }
 
     if (baseAvatar.actorId !== opts.actorId) {
-      throw new Error(`Base avatar does not belong to actor ${opts.actorId}`,);
+      throw new EmotionAvatarInputError(`Base avatar does not belong to actor ${opts.actorId}`,);
     }
 
     // Initialize job
