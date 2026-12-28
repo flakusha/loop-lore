@@ -34,6 +34,8 @@ export interface SpriteRosterEntry {
   name: string;
   /** Base sprite asset id or URL. */
   avatarAssetId?: string;
+  /** Matted cut-out derivative id (from `/api/v1/assets/:id`); preferred over the portrait. */
+  mattedAssetId?: string | null;
   /** Expression recorded by a `swap` directive; used when the scene has none. */
   emotion?: string;
   /** Per-emotion sprite overrides; missing emotion falls back to base. */
@@ -125,12 +127,17 @@ export function setSpriteVisibility(
 }
 
 /**
- * Resolve the sprite URL for an entry, preferring the emotion variant.
+ * Resolve the sprite URL for an entry, preferring the matted cut-out, then
+ * the emotion variant, then the base portrait.
  * @param entry - Roster entry.
  * @param emotion - Optional emotion key (e.g. "happy").
- * @returns Thumb route/URL, or undefined when no sprite is registered.
+ * @returns Thumb/matted route or URL, or undefined when no sprite is registered.
  */
 export function resolveSpriteUrl(entry: SpriteRosterEntry, emotion?: string,): string | undefined {
+  if (entry.mattedAssetId) {
+    return getPortraitUrl(`/api/v1/assets/${entry.mattedAssetId}/matted`,);
+  }
+
   const variants = entry.emotionVariants;
   const activeEmotion = emotion ?? entry.emotion;
   // Variant keys come from the emotion-avatar pipeline while scene emotions

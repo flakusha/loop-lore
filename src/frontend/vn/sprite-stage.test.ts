@@ -78,6 +78,23 @@ describe("resolveSpriteUrl", () => {
     expect(resolveSpriteUrl({ characterId: "x", name: "X", },),).toBeUndefined();
   });
 
+  test("prefers the matted cut-out and falls back to the portrait", () => {
+    const entry = {
+      characterId: "rin",
+      name: "Rin",
+      avatarAssetId: "base-1",
+      mattedAssetId: "cut-9",
+      emotionVariants: { happy: "happy-9", },
+    };
+
+    expect(resolveSpriteUrl(entry, "happy",),).toBe("/api/v1/assets/cut-9/matted",);
+    expect(resolveSpriteUrl({ ...entry, mattedAssetId: null, }, "happy",),).toBe(
+      "/api/v1/assets/happy-9/thumb",
+    );
+
+    expect(resolveSpriteUrl({ ...entry, mattedAssetId: "", },),).toBe("/api/v1/assets/base-1/thumb",);
+  });
+
   test("matches variant keys case-insensitively", () => {
     const entry = {
       characterId: "rin",
