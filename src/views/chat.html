@@ -157,7 +157,7 @@
               @click="bulkDeleteItems()"
               :disabled="bulkDeleting"
               data-testid="chat-inventory-bulk-delete"
-              x-text="t('chats.bulkDelete')"
+              x-text="confirmBulkDelete ? t('common.confirm') : t('chats.bulkDelete')"
             >
             </button>
           </div>

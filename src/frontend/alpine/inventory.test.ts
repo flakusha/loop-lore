@@ -253,7 +253,26 @@ describeOrSkip("inventory state", () => {
     expect(state.selectedIds,).toEqual(["potion",],);
   });
 
-  test("bulkDeleteItems posts selected ids, clears selection and reloads", async () => {
+  test("bulkDeleteItems arms on first click and disarms on selection change or clear", async () => {
+    const state = stateFromActor("actor-1",);
+    state.items = [sword(), potion(),];
+    state.selectedIds = ["sword", "potion",];
+
+    await state.bulkDeleteItems();
+    expect(state.confirmBulkDelete,).toBe(true,);
+    expect(calls,).toEqual([],);
+
+    state.toggleItemSelection("potion",);
+    expect(state.confirmBulkDelete,).toBe(false,);
+
+    await state.bulkDeleteItems();
+    expect(state.confirmBulkDelete,).toBe(true,);
+    state.clearItemSelection();
+    expect(state.confirmBulkDelete,).toBe(false,);
+    expect(calls,).toEqual([],);
+  });
+
+  test("bulkDeleteItems deletes on the second click, clears selection and reloads", async () => {
     const seen: { url: string; opts: RequestInit }[] = [];
     handler = async (url: string, opts?: RequestInit,) => {
       seen.push({ url, opts: opts ?? {}, },);
@@ -267,11 +286,15 @@ describeOrSkip("inventory state", () => {
     const state = stateFromActor("actor-1",);
     state.selectedIds = ["sword", "potion",];
     await state.bulkDeleteItems();
+    expect(state.confirmBulkDelete,).toBe(true,);
+    expect(seen,).toEqual([],);
+    await state.bulkDeleteItems();
     await flush();
     const post = seen.find((c,) => c.url.endsWith("/batch/delete",));
     expect(post?.opts.method,).toBe("POST",);
     expect(JSON.parse(String(post?.opts.body,),),).toEqual({ ids: ["sword", "potion",], },);
     expect(state.selectedIds,).toEqual([],);
+    expect(state.confirmBulkDelete,).toBe(false,);
     expect(state.error,).toBe("",);
     expect(seen.map((c,) => c.url),).toContain("/api/v1/actors/actor-1/items",);
     expect(seen.map((c,) => c.url),).toContain("/api/v1/actors/actor-1/items/equipped",);
@@ -293,8 +316,10 @@ describeOrSkip("inventory state", () => {
     const state = stateFromActor("actor-1",);
     state.selectedIds = ["sword", "potion",];
     await state.bulkDeleteItems();
+    await state.bulkDeleteItems();
     await flush();
     expect(state.selectedIds,).toEqual(["potion",],);
+    expect(state.confirmBulkDelete,).toBe(false,);
     expect(state.error,).toBe("toasts.failed",);
   });
 
@@ -303,17 +328,22 @@ describeOrSkip("inventory state", () => {
     const state = stateFromActor("actor-1",);
     state.selectedIds = ["sword",];
     await state.bulkDeleteItems();
+    expect(calls,).toEqual([],);
+    await state.bulkDeleteItems();
     expect(state.accessDenied,).toBe(true,);
     expect(state.error,).toBe("status.inventoryDropFailed",);
     expect(state.selectedIds,).toEqual(["sword",],);
+    expect(state.confirmBulkDelete,).toBe(false,);
 
     handler = async () => {
       throw new Error("offline",);
     };
 
     await state.bulkDeleteItems();
+    await state.bulkDeleteItems();
     expect(state.error,).toBe("toasts.networkError",);
     expect(state.bulkDeleting,).toBe(false,);
+    expect(state.confirmBulkDelete,).toBe(false,);
   });
 },);
 

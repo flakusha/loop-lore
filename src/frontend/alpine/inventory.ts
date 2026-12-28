@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 390
+// size-allow: 405
 
 // ── Inventory panel state (Phase 1: display; Phase 2: equipment loadout; trading arrives in Phase 3).
 // Drives:
@@ -51,6 +51,8 @@ export interface InventoryState {
   selectedIds: string[];
   _itemSelectionAnchorId: string | null;
   bulkDeleting: boolean;
+  /** True after the first bulk-delete click; the next click executes. */
+  confirmBulkDelete: boolean;
   busy: boolean;
   message: string;
   error: string;
@@ -162,6 +164,7 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
   selectedIds: [],
   _itemSelectionAnchorId: null,
   bulkDeleting: false,
+  confirmBulkDelete: false,
   busy: false,
   message: "",
   error: "",
@@ -176,6 +179,7 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
     this.selectedId = null;
     this.selectedIds = [];
     this._itemSelectionAnchorId = null;
+    this.confirmBulkDelete = false;
     this.loadError = "";
     this.accessDenied = false;
     this.message = "";
@@ -255,7 +259,9 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
 
       if (this.selectedIds.length > 0) {
         const present = new Set(this.items.map((item,) => item.id),);
-        this.selectedIds = this.selectedIds.filter((id,) => present.has(id,));
+        const kept = this.selectedIds.filter((id,) => present.has(id,));
+        if (kept.length !== this.selectedIds.length) { this.confirmBulkDelete = false; }
+        this.selectedIds = kept;
       }
     } catch (error) {
       if (this._invActorId !== actorId) { return; }
@@ -288,6 +294,7 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
   },
 
   toggleItemSelection(itemId: string, shiftKey = false,) {
+    this.confirmBulkDelete = false;
     const visibleIds = this.visibleItems().map((item,) => item.id);
     const result = reduceSelection(
       this.selectedIds,
@@ -302,10 +309,12 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
   },
 
   selectAllVisibleItems() {
+    this.confirmBulkDelete = false;
     this.selectedIds = selectAllVisible(this.visibleItems().map((item,) => item.id),);
   },
 
   clearItemSelection() {
+    this.confirmBulkDelete = false;
     this.selectedIds = clearSelection();
     this._itemSelectionAnchorId = null;
   },
@@ -314,6 +323,12 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
     const actorId = this._invActorId;
     const ids = [...this.selectedIds,];
     if (!actorId || ids.length === 0 || this.bulkDeleting) { return; }
+    if (!this.confirmBulkDelete) {
+      this.confirmBulkDelete = true;
+      return;
+    }
+
+    this.confirmBulkDelete = false;
     this.bulkDeleting = true;
     this.error = "";
     this.message = "";
@@ -347,6 +362,7 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
       } else {
         this.selectedIds = result.failed.map((failure,) => failure.id);
         this._itemSelectionAnchorId = null;
+        this.confirmBulkDelete = false;
         this.error = t("toasts.failed",);
       }
 
@@ -358,6 +374,7 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
       this.error = t("toasts.networkError",);
     } finally {
       this.bulkDeleting = false;
+      this.confirmBulkDelete = false;
     }
   },
 
