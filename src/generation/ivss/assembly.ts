@@ -23,7 +23,12 @@ import { toDate, } from "../../utils/date";
 import { pickVideoSink, } from "../providers/comfyui-poll";
 import { VIDEO_QUEUE_WAIT_MS, } from "../video-dispatch-gate";
 import { getWorkflowLoader, } from "../workflow-loader";
-import type { IvssComfyClient, IvssRunDispatch, IvssWorkflowLoader, } from "./run-pipeline";
+import {
+  type IvssComfyClient,
+  type IvssRunDispatch,
+  IvssStatusError,
+  type IvssWorkflowLoader,
+} from "./run-pipeline";
 
 /** Options for {@link assembleScenario}. */
 export interface AssembleScenarioOptions {
@@ -103,10 +108,8 @@ export async function getAssembly(
 }
 
 /** Error carrying the status the assembly row and result report. */
-function assemblyError(message: string, status: number,): Error & { status: number } {
-  const error = new Error(message,) as Error & { status: number };
-  error.status = status;
-  return error;
+function assemblyError(message: string, status: number,): IvssStatusError {
+  return new IvssStatusError(message, status,);
 }
 
 const MAX_ASSEMBLY_VERSION_ATTEMPTS = 8;

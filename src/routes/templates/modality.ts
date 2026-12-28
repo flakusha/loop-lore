@@ -24,10 +24,12 @@ import {
   getOwnedTemplate,
   listTemplates,
   serializeTemplateInput,
+  TemplateValidationError,
   updateTemplate,
 } from "../../generation/template-service";
 import { parseTemplatePayload, } from "../../generation/template-types";
 import { handleVideoGeneration, } from "../../generation/video-gen-route";
+import { createLogger, } from "../../logger";
 import { notFound, } from "../../validation/middleware";
 import {
   ErrorResponse,
@@ -36,10 +38,12 @@ import {
   TemplateDetailLevelSchema,
   TemplateSummaryResponse,
 } from "../../validation/schemas";
-import { HttpStatus, jsonError, jsonResponse, withUserAuth, } from "../http-utils";
+import { HttpStatus, internalError, jsonError, jsonResponse, withUserAuth, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 
 /** Scene tags accepted per audio apply — matches the ambient route cap. */
+const log = createLogger().child({ module: "modality-template-routes", },);
+
 const MAX_AUDIO_TAGS = 8;
 
 /**
@@ -184,15 +188,25 @@ export function modalityTemplateRoutes(
             template: { ...row, payload: parseTemplatePayload(row.payload, row.modality,), },
           },);
         } catch (error) {
-          return jsonError({
-            message: error instanceof Error ? error.message : "Invalid template update",
-            status: HttpStatus.BadRequest,
-          },);
+          if (error instanceof TemplateValidationError) {
+            return jsonError({
+              message: error.message,
+              status: HttpStatus.BadRequest,
+            },);
+          }
+
+          return internalError(log, "Failed to update template", error,);
         }
       },), {
       params: IdParams,
       body: ModalityUpdateBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        500: ErrorResponse,
+      },
       detail: { summary: `Update a ${modality} template`, tags: ["Templates",], },
     },)
     .delete(`${base}/:id`, (ctx,) =>

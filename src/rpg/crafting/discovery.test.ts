@@ -474,4 +474,41 @@ describe("discovery primitives", () => {
       await s.db.destroy();
     }
   });
+
+  test("listDiscovered ignores recipes joined from another world", async () => {
+    const s = await seed();
+    try {
+      const foreignWorldId = uid();
+      await insertWorlds(s.db, s.userId, "Foreign Discovery World", { id: foreignWorldId, } as never,);
+      const now = new Date().toISOString();
+      const foreignItemId = uid();
+      await insertItems(s.db, foreignWorldId, "Foreign Ingot", "material", {
+        id: foreignItemId,
+        approved_at: now,
+      } as never,);
+
+      const foreignRecipeId = await insertCraftingRecipes(
+        s.db,
+        foreignWorldId,
+        "Foreign Recipe",
+        "smithing",
+        foreignItemId,
+        now,
+        now,
+        { discovered_by_default: 1, },
+      );
+
+      await insertDiscovery(s.db, {
+        actorId: s.actorId,
+        worldId: s.worldId,
+        recipeId: foreignRecipeId,
+        method: DiscoveryMethod.QuestReward,
+      },);
+
+      const rows = await new DiscoveryService(s.db,).listDiscovered(s.actorId, s.worldId,);
+      expect(rows,).toEqual([],);
+    } finally {
+      await s.db.destroy();
+    }
+  });
 });

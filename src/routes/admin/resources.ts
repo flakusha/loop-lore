@@ -3,6 +3,8 @@
 // size-allow: 304
 // Single admin route table for the provisioned-resources feature.
 import { Elysia, t, } from "elysia";
+import { createLogger, } from "../../logger";
+import { ResourceRequestError, } from "../../resource/errors";
 import {
   addInferenceResource,
   listInferenceResources,
@@ -32,12 +34,15 @@ import {
 import {
   ErrorCode,
   HttpStatus,
+  internalError,
   jsonError,
   jsonResponse,
   type PermissionGuardCtx,
   requirePermissionUserId,
 } from "../http-utils";
 import type { AdminRouteOpts, } from "./types";
+
+const log = createLogger().child({ module: "admin-resources-routes", },);
 
 const Kind = t.Union([t.Literal("llm",), t.Literal("sd",), t.Literal("comfyui",),],);
 const StorageKind = t.Union([t.Literal("s3",), t.Literal("webdav",),],);
@@ -119,11 +124,15 @@ export function resourcesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
           return jsonResponse({ resource, }, HttpStatus.Created,);
         } catch (error) {
-          return jsonError({
-            message: asError(error,).message,
-            status: HttpStatus.BadRequest,
-            code: ErrorCode.BadRequest,
-          },);
+          if (error instanceof ResourceRequestError) {
+            return jsonError({
+              message: error.message,
+              status: HttpStatus.BadRequest,
+              code: ErrorCode.BadRequest,
+            },);
+          }
+
+          return internalError(log, "Failed to add inference resource", error,);
         }
       }, {
         body: t.Object({
@@ -139,6 +148,7 @@ export function resourcesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           401: ErrorResponse,
           403: ErrorResponse,
           422: ErrorResponse,
+          500: ErrorResponse,
         },
       },)
       // ── Inference: revoke ────────────────────────────────
@@ -148,12 +158,16 @@ export function resourcesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         try {
           await revokeInferenceResource(db, ctx.params.id,);
           return jsonResponse({ revoked: ctx.params.id, },);
-        } catch {
-          return jsonError({
-            message: `Resource "${ctx.params.id}" not found`,
-            status: HttpStatus.NotFound,
-            code: ErrorCode.NotFound,
-          },);
+        } catch (error) {
+          if (error instanceof ResourceRequestError && error.status === HttpStatus.NotFound) {
+            return jsonError({
+              message: `Resource "${ctx.params.id}" not found`,
+              status: HttpStatus.NotFound,
+              code: ErrorCode.NotFound,
+            },);
+          }
+
+          return internalError(log, "Failed to revoke inference resource", error,);
         }
       }, {
         response: {
@@ -161,6 +175,7 @@ export function resourcesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
+          500: ErrorResponse,
         },
       },)
       // ── Inference: test (dry-run, never calls out) ──────
@@ -209,11 +224,15 @@ export function resourcesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
           return jsonResponse({ resource, }, HttpStatus.Created,);
         } catch (error) {
-          return jsonError({
-            message: asError(error,).message,
-            status: HttpStatus.BadRequest,
-            code: ErrorCode.BadRequest,
-          },);
+          if (error instanceof ResourceRequestError) {
+            return jsonError({
+              message: error.message,
+              status: HttpStatus.BadRequest,
+              code: ErrorCode.BadRequest,
+            },);
+          }
+
+          return internalError(log, "Failed to add storage resource", error,);
         }
       }, {
         body: t.Object({
@@ -228,6 +247,7 @@ export function resourcesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           401: ErrorResponse,
           403: ErrorResponse,
           422: ErrorResponse,
+          500: ErrorResponse,
         },
       },)
       // ── Storage: revoke ──────────────────────────────────
@@ -237,12 +257,16 @@ export function resourcesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         try {
           await revokeStorageResource(db, ctx.params.id,);
           return jsonResponse({ revoked: ctx.params.id, },);
-        } catch {
-          return jsonError({
-            message: `Resource "${ctx.params.id}" not found`,
-            status: HttpStatus.NotFound,
-            code: ErrorCode.NotFound,
-          },);
+        } catch (error) {
+          if (error instanceof ResourceRequestError && error.status === HttpStatus.NotFound) {
+            return jsonError({
+              message: `Resource "${ctx.params.id}" not found`,
+              status: HttpStatus.NotFound,
+              code: ErrorCode.NotFound,
+            },);
+          }
+
+          return internalError(log, "Failed to revoke storage resource", error,);
         }
       }, {
         response: {
@@ -250,6 +274,7 @@ export function resourcesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
+          500: ErrorResponse,
         },
       },)
       // ── Storage: test (dry-run, never calls out) ─────────

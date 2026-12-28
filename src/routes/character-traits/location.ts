@@ -53,8 +53,14 @@ export function locationTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
         return jsonError({ message: "Location not found", status: HttpStatus.NotFound, },);
       }
 
+      // character_location_traits has no trait_category column; the POST handler
+      // defaults category to "custom", so GET reports the same default.
       const traits = await traitsService.getLocationTraits(actorId, locationId,);
-      return jsonResponse(traits,);
+      return jsonResponse(traits.map((row,) => ({
+        ...row,
+        trait_category: "custom",
+        value: row.trait_value,
+      })),);
     }, {
       params: ActorIdLocationParams,
       response: { 200: t.Array(TraitResponse,), 401: ErrorResponse, 404: ErrorResponse, },
@@ -73,12 +79,10 @@ export function locationTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
         return jsonError({ message: "Location not found", status: HttpStatus.NotFound, },);
       }
 
-      const body = (ctx.body ?? {}) as Record<string, unknown>;
-
-      const { trait_category, trait_name, value, bonus, penalty, effects, } = body;
-      if (!trait_name) {
-        return jsonError({ message: "trait_name is required", status: HttpStatus.BadRequest, },);
-      }
+      const { trait_category, trait_name, value, bonus, penalty, effects, } = (ctx.body ?? {}) as Record<
+        string,
+        unknown
+      >;
 
       const id = await traitsService.createLocationTrait({
         actorId,
@@ -95,7 +99,7 @@ export function locationTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
     }, {
       params: ActorIdLocationParams,
       body: LocationTraitCreateBody,
-      response: { 201: t.Object({ id: t.String(), },), 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 201: t.Object({ id: t.String(), },), 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
       detail: {
         summary: "Create location trait",
         description: "Create a location-scoped trait for an actor.",

@@ -24,10 +24,12 @@ import {
   listTemplates,
   resolveTemplateDef,
   serializeTemplateInput,
+  TemplateValidationError,
   updateTemplate,
 } from "../../generation/template-service";
 import { parseTemplatePayload, } from "../../generation/template-types";
 import type { TranslatorFn, } from "../../i18n/types";
+import { createLogger, } from "../../logger";
 import { notFound, } from "../../validation/middleware";
 import {
   ErrorResponse,
@@ -36,7 +38,17 @@ import {
   TemplateSummaryResponse,
   TemplateUpdateBody,
 } from "../../validation/schemas";
-import { extractAuth, HttpStatus, jsonError, jsonResponse, requireUserId, unauthorizedResponse, } from "../http-utils";
+import {
+  extractAuth,
+  HttpStatus,
+  internalError,
+  jsonError,
+  jsonResponse,
+  requireUserId,
+  unauthorizedResponse,
+} from "../http-utils";
+
+const log = createLogger().child({ module: "template-crud-routes", },);
 
 const MODALITIES = TEMPLATE_MODALITIES;
 
@@ -148,15 +160,25 @@ export function templateCrudRoutes(
           template: { ...row, payload: parseTemplatePayload(row.payload, row.modality,), },
         },);
       } catch (error) {
-        return jsonError({
-          message: error instanceof Error ? error.message : "Invalid template update",
-          status: HttpStatus.BadRequest,
-        },);
+        if (error instanceof TemplateValidationError) {
+          return jsonError({
+            message: error.message,
+            status: HttpStatus.BadRequest,
+          },);
+        }
+
+        return internalError(log, "Failed to update template", error,);
       }
     }, {
       params: IdParams,
       body: TemplateUpdateBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        500: ErrorResponse,
+      },
       detail: { summary: "Update a prompt template", tags: ["Templates",], },
     },)
     .delete(`${prefix}/templates/:id`, async (ctx,) => {

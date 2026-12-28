@@ -15,6 +15,15 @@ import {
   type TemplateSummary,
 } from "../template-types";
 import { validateWorkflowPayload, } from "../workflow-library/validate";
+/** Client-correctable template input failure raised after merging with the stored row. */
+export class TemplateValidationError extends Error {
+  /** @param message - static validation reason from {@link serializeTemplateInput} */
+  constructor(message: string,) {
+    super(message,);
+    this.name = "TemplateValidationError";
+  }
+}
+
 const MODALITIES = new Set(TEMPLATE_MODALITIES,);
 const DETAIL_LEVELS: readonly TemplateDetailLevel[] = ["instant", "balanced", "detailed",];
 
@@ -219,7 +228,7 @@ export async function createTemplate(
  * @param userId - Requesting user (ownership enforced)
  * @param patch - Partial update; payload must re-match the modality shape
  * @returns the updated row, or null when not found/owned
- * @throws {Error}
+ * @throws {TemplateValidationError} when the merged input fails serialization
  */
 export async function updateTemplate(
   db: Kysely<DB>,
@@ -243,7 +252,7 @@ export async function updateTemplate(
   };
 
   const serialized = serializeTemplateInput(merged,);
-  if (!serialized.ok) { throw new Error(serialized.error,); }
+  if (!serialized.ok) { throw new TemplateValidationError(serialized.error,); }
 
   // execute, then re-select (repo-wide convention — this path also owns the
   // not-found case via getOwnedTemplate's 404).

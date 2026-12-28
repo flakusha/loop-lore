@@ -109,7 +109,8 @@ export function locationExplorerRoutes(opts: HandlerOpts, prefix = "/api/v1",) {
               .selectFrom("locations",)
               .select(["id", "name",],)
               .where("id", "=", location.parent_location_id,)
-              .executeTakeFirst()
+              .where("world_id", "=", worldId,)
+              .executeTakeFirst() ?? null
             : null;
 
           return jsonResponse({ data: { ...location, state, connections: connected, parent, }, },);

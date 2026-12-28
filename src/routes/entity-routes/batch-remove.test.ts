@@ -175,4 +175,34 @@ describe("POST /api/actors/:actorId/items/batch/delete", () => {
     expect(allowedRow,).toBeUndefined();
     expect(lockedRow,).toBeDefined();
   });
+
+  test("DB failure reports a static reason without echoing SQL", async () => {
+    const itemId = await insertActorItems(db, ownerActor, "Throwing", "misc" as never,);
+    const throwingDb = new Proxy(db, {
+      get(target, prop,) {
+        if (prop === "deleteFrom") {
+          return () => {
+            throw new Error("SQLITE_BUSY: database is locked",);
+          };
+        }
+
+        const value = Reflect.get(target, prop,);
+        return typeof value === "function" ? value.bind(target,) : value;
+      },
+    },) as unknown as Kysely<DB>;
+
+    const app = new Elysia({ name: "test-entity-batch-remove-throwing", },)
+      .derive(() => ({ userId: ownerId, userRole: "user", }))
+      .use(
+        batchRemoveRoutes(ITEM_CONFIG, { database: throwingDb, config: {} as Config, }, "/api",),
+      ) as unknown as Elysia;
+
+    const res = await post(app, ownerActor, { ids: [itemId,], },);
+    expect(res.status,).toBe(200,);
+    expect(await res.json(),).toMatchObject({
+      ok: false,
+      succeeded: [],
+      failed: [{ id: itemId, reason: "delete failed", },],
+    },);
+  });
 });

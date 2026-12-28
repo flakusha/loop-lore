@@ -54,7 +54,7 @@ export function worldTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
       }
 
       const traits = await traitsService.getWorldTraits(actorId, worldId,);
-      return jsonResponse(traits,);
+      return jsonResponse(traits.map((row,) => ({ ...row, value: row.trait_value, })),);
     }, {
       params: ActorIdWorldParams,
       response: { 200: t.Array(TraitResponse,), 401: ErrorResponse, 404: ErrorResponse, },
@@ -73,17 +73,12 @@ export function worldTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
         return jsonError({ message: "World not found", status: HttpStatus.NotFound, },);
       }
 
-      const { trait_category, trait_name, value, } = (ctx.body ?? {}) as Record<string, unknown>;
-
-      if (!trait_name || !trait_category) {
-        return jsonError({ message: "trait_category and trait_name are required", status: HttpStatus.BadRequest, },);
-      }
-
+      const { trait_category, trait_name, value, } = ctx.body;
       const id = await traitsService.createWorldTrait({
         actorId,
         worldId,
-        category: trait_category as string,
-        name: trait_name as string,
+        category: trait_category,
+        name: trait_name,
         value: (value as string) ?? "",
       },);
 
@@ -91,7 +86,7 @@ export function worldTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
     }, {
       params: ActorIdWorldParams,
       body: WorldTraitCreateBody,
-      response: { 201: t.Object({ id: t.String(), },), 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 201: t.Object({ id: t.String(), },), 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
       detail: {
         summary: "Create world trait",
         description: "Create a world-scoped trait for an actor.",

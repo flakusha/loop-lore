@@ -19,6 +19,7 @@ import type { DB, } from "../db/schema";
 import { QuotaExceededError, } from "../generation/quota-engine";
 import { jsonStringifyOr, safeJsonParse, } from "../utils";
 import { storeCredential, } from "./credential-store";
+import { ResourceRequestError, } from "./errors";
 import { ResourceUnavailableError, type ResourceUnavailableReason, } from "./external-inference";
 
 /** Supported external storage endpoint kinds. */
@@ -161,11 +162,11 @@ function toBackup(row: BackupRow,): BackupRecord {
 
 /**
  * Register a storage endpoint; only the credential ref lands in `resource_records`.
- * @throws {Error} if the kind is unknown or ownerId/endpoint are missing
+ * @throws {ResourceRequestError} if the kind is unknown or ownerId/endpoint are missing
  */
 export async function addStorageResource(db: Kysely<DB>, opts: AddStorageOpts,): Promise<StorageResource> {
-  if (!KINDS.includes(opts.kind,)) { throw new Error(`Unknown storage kind "${opts.kind}"`,); }
-  if (!opts.ownerId || !opts.endpoint) { throw new Error("ownerId and endpoint are required",); }
+  if (!KINDS.includes(opts.kind,)) { throw new ResourceRequestError(`Unknown storage kind "${opts.kind}"`, 400,); }
+  if (!opts.ownerId || !opts.endpoint) { throw new ResourceRequestError("ownerId and endpoint are required", 400,); }
   const persistedSecretRef = await storeCredential(opts.secret, opts.wrapSecret,);
   const storageQuotaBytes = Math.max(0, opts.storageQuotaBytes ?? 0,);
   const id = opts.id ?? randomUUID();
@@ -203,7 +204,7 @@ export async function listStorageResources(db: Kysely<DB>, ownerId?: string,): P
 
 /**
  * Revoke an endpoint: status tombstone, so the guard blocks resolution.
- * @throws {Error} if the resource id is unknown
+ * @throws {ResourceRequestError} if the resource id is unknown
  */
 export async function revokeStorageResource(db: Kysely<DB>, resourceId: string,): Promise<void> {
   const updated = await db
@@ -213,7 +214,7 @@ export async function revokeStorageResource(db: Kysely<DB>, resourceId: string,)
     .where("type", "like", `${TYPE_PREFIX}%`,)
     .executeTakeFirst();
 
-  if (updated.numUpdatedRows === 0n) { throw new Error(`Unknown resource "${resourceId}"`,); }
+  if (updated.numUpdatedRows === 0n) { throw new ResourceRequestError(`Unknown resource "${resourceId}"`, 404,); }
 }
 
 /**

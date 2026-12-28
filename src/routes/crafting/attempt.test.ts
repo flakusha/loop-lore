@@ -274,4 +274,107 @@ describe("crafting attempt lifecycle", () => {
 
     expect(res.status,).toBe(404,);
   });
+
+  test("missing recipe answers 404 with a static domain message, not 500", async () => {
+    const app = authedApp();
+    const res = await app.handle(
+      new Request(`http://localhost/api/worlds/${worldId}/craft`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ actorId, recipeId: uid(), },),
+      },),
+    );
+
+    expect(res.status,).toBe(404,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toContain("Recipe not found",);
+    expect(body.error,).not.toContain("SELECT",);
+    expect(body.error,).not.toContain("crafting_recipes",);
+  });
+
+  test("insufficient materials answers 400 with a domain message, not 500", async () => {
+    const now = new Date().toISOString();
+    const expensiveRecipeId = uid();
+    await db.insertInto("crafting_recipes",).values({
+      id: expensiveRecipeId,
+      world_id: worldId,
+      name: "Expensive Ingot",
+      description: null,
+      discipline: "smithing",
+      tier: 1,
+      level_required: 1,
+      output_item_id: outputItemId,
+      output_quantity: 1,
+      crafting_time_seconds: 1,
+      base_success_chance: 1,
+      base_quality_min: 1,
+      base_quality_max: 10,
+      perfect_threshold: 100,
+      station_type_required: null,
+      discovered_by_default: 1,
+      tags: "[]",
+      created_at: now,
+      updated_at: now,
+    },).execute();
+
+    await db.insertInto("crafting_recipe_materials",).values({
+      id: uid(),
+      recipe_id: expensiveRecipeId,
+      item_id: materialItemId,
+      quantity: 999,
+      slot_type: "required",
+      quality_requirement: null,
+      bonus_effect: null,
+      sort_order: 1,
+      created_at: now,
+    },).execute();
+
+    const app = authedApp();
+    const res = await app.handle(
+      new Request(`http://localhost/api/worlds/${worldId}/craft`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ actorId, recipeId: expensiveRecipeId, },),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toContain("Insufficient Ore",);
+  });
+
+  test("unexpected DB failures answer 500 with a static message", async () => {
+    const throwingDb = new Proxy(db, {
+      get(target, prop,) {
+        if (prop === "selectFrom") {
+          return (table: string,) => {
+            if (table === "crafting_recipes") {
+              throw new Error("database is locked: SELECT from crafting_recipes",);
+            }
+
+            return (target as any)[prop](table,);
+          };
+        }
+
+        return Reflect.get(target, prop,);
+      },
+    },) as unknown as Kysely<DB>;
+
+    const app = new Elysia({ name: "test-attempt-db-failure", },)
+      .derive({ as: "scoped", }, () => ({ userId, userRole: "user", }),)
+      .use(craftingAttemptRoutes({ database: throwingDb, },),) as unknown as Elysia;
+
+    const res = await app.handle(
+      new Request(`http://localhost/api/worlds/${worldId}/craft`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ actorId, recipeId, },),
+      },),
+    );
+
+    expect(res.status,).toBe(500,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toBe("Internal server error",);
+    expect(body.error,).not.toContain("database is locked",);
+  });
 });

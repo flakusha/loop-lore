@@ -15,11 +15,14 @@
  */
 import { Elysia, t, } from "elysia";
 import type { Db, } from "../../db";
-import { CraftingProcessService, } from "../../rpg/crafting";
+import { getLogger, } from "../../logger";
+import { CraftingProcessService, CraftValidationError, } from "../../rpg/crafting";
 import { ErrorResponse, Id, } from "../../validation/schemas";
 import { resolveActorAccess, } from "../actor-access";
-import { jsonResponse, notFoundResponse, } from "../http-utils";
+import { internalError, jsonError, jsonResponse, notFoundResponse, } from "../http-utils";
 import { requireUserId, } from "../http-utils/responses";
+
+const log = getLogger().child({ module: "crafting-attempt-routes", },);
 
 const materialRecordSchema = t.Object({
   itemId: Id,
@@ -100,15 +103,26 @@ export function craftingAttemptRoutes({ database, }: { database: Db }, prefix = 
 
       const denied = await resolveActorAccess(database, body.actorId, userId,);
       if (denied) { return denied; }
-      const result = await svc().attemptCraft({
-        actorId: body.actorId,
-        worldId: ctx.params.worldId,
-        recipeId: body.recipeId,
-        stationInstanceId: body.stationInstanceId,
-        experiment: body.experiment,
-      },);
+      try {
+        const result = await svc().attemptCraft({
+          actorId: body.actorId,
+          worldId: ctx.params.worldId,
+          recipeId: body.recipeId,
+          stationInstanceId: body.stationInstanceId,
+          experiment: body.experiment,
+        },);
 
-      return jsonResponse(result,);
+        return jsonResponse(result,);
+      } catch (error) {
+        if (error instanceof CraftValidationError) {
+          return jsonError({
+            message: error.message,
+            status: error.status,
+          },);
+        }
+
+        return internalError(log, "Craft attempt failed", error,);
+      }
     }, {
       params: t.Object({ worldId: Id, },),
       body: t.Object({
@@ -124,6 +138,7 @@ export function craftingAttemptRoutes({ database, }: { database: Db }, prefix = 
         403: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,
+        500: ErrorResponse,
       },
       detail: {
         summary: "Attempt a craft",

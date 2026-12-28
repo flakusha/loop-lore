@@ -243,6 +243,28 @@ describe("per-modality template routes", () => {
     expect(res.status,).toBe(500,);
   });
 
+  test("patch DB write failure surfaces as 500, not 400", async () => {
+    const app = makeApp(db, userId,);
+    const id = await createVideoId(app,);
+    const throwingDb = new Proxy(db, {
+      get(target, prop,) {
+        if (prop === "updateTable") {
+          return () => {
+            throw new Error("database is locked: UPDATE prompt_templates",);
+          };
+        }
+
+        const value = Reflect.get(target, prop,);
+        return typeof value === "function" ? value.bind(target,) : value;
+      },
+    },) as unknown as Kysely<DB>;
+
+    const res = await patch(makeApp(throwingDb, userId,), `/api/templates/video/${id}`, { name: "X", },);
+    expect(res.status,).toBe(500,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toBe("Internal server error",);
+  });
+
   test("patch missing row still 404s (BUG-modality-template-patch-classifies-db-read-failures-as-400-w)", async () => {
     const app = makeApp(db, userId,);
     const res = await patch(app, "/api/templates/video/does-not-exist", { name: "X", },);

@@ -16,14 +16,14 @@ import { resourcesRoutes, } from "./resources";
 let db: Kysely<DB>;
 let sqlite: Database;
 
-function makeApp(userRole: string | null,) {
+function makeApp(userRole: string | null, database: Kysely<DB> = db,) {
   const app = new Elysia({ name: "test-admin-resources", },);
   app.derive((): { userId: string | null; userRole: string | null } => ({
     userId: userRole ? `test-user-${userRole}` : null,
     userRole,
   }));
 
-  return app.use(resourcesRoutes({ database: db, config: {} as Config, }, "/api",),);
+  return app.use(resourcesRoutes({ database, config: {} as Config, }, "/api",),);
 }
 
 async function postJson(app: Elysia, url: string, body: unknown,) {
@@ -175,6 +175,33 @@ describe("resourcesRoutes", () => {
     },);
 
     expect(bigBackup.status,).toBe(507,);
+  });
+
+  test("forced DB failure on add answers 500 with a static message", async () => {
+    const throwingDb = new Proxy(db, {
+      get(target, prop,) {
+        if (prop === "insertInto") {
+          return () => {
+            throw new Error("SQLITE_BUSY: insert into resource_records failed",);
+          };
+        }
+
+        const value = Reflect.get(target, prop,);
+        return typeof value === "function" ? value.bind(target,) : value;
+      },
+    },) as unknown as Kysely<DB>;
+
+    const res = await postJson(makeApp("admin", throwingDb,), "http://localhost/api/admin/resources/inference", {
+      kind: "llm",
+      provider: "openai",
+      endpoint: "https://api.example.com/v1",
+      secret: "sk-live",
+    },);
+
+    expect(res.status,).toBe(500,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toBe("Internal server error",);
+    expect(body.error,).not.toContain("SQLITE_BUSY",);
   });
 });
 

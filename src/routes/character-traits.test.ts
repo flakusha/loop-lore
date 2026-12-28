@@ -418,3 +418,90 @@ describe("Location traits", () => {
     expect(del.status,).toBe(404,);
   });
 });
+
+describe("Non-empty trait list responses match TraitResponse", () => {
+  const TRAIT_ACTOR = "00000000-0000-4000-8000-000000000301";
+  const TRAIT_USER = "00000000-0000-4000-8000-000000000311";
+  const TRAIT_WORLD = "00000000-0000-4000-8000-000000000321";
+  const TRAIT_LOCATION = "00000000-0000-4000-8000-000000000331";
+  let db: Kysely<DB>;
+  let sqlite: Database;
+
+  beforeAll(async () => {
+    ({ db, sqlite, } = await createTestDb());
+    await insertUsers(db, "trait-owner", "Trait Owner", { id: TRAIT_USER as never, },);
+    await insertActors(db, "Trait Actor", {
+      id: TRAIT_ACTOR as never,
+      owner_id: TRAIT_USER,
+      user_id: TRAIT_USER,
+    },);
+
+    await insertWorlds(db, TRAIT_USER, "Trait World", { id: TRAIT_WORLD as never, },);
+    await insertLocations(db, TRAIT_WORLD, "Trait Location", { id: TRAIT_LOCATION as never, },);
+  },);
+
+  afterAll(async () => {
+    await db.destroy();
+    sqlite.close();
+  },);
+
+  /** POST a trait and GET the list back, asserting the declared response shape. */
+  async function postThenGet(postUrl: string, getUrl: string, body: unknown,) {
+    const app = makeApp(db, TRAIT_USER, "user",);
+    const post = await app.handle(
+      new Request(`http://localhost${postUrl}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify(body,),
+      },),
+    );
+
+    expect(post.status,).toBe(201,);
+
+    const get = await app.handle(new Request(`http://localhost${getUrl}`,),);
+    expect(get.status,).toBe(200,);
+    return (await get.json()) as { value: unknown; trait_category: string; trait_name: string }[];
+  }
+
+  test("permanent traits carry value and trait_category", async () => {
+    const rows = await postThenGet(
+      `/api/actors/${TRAIT_ACTOR}/traits`,
+      `/api/actors/${TRAIT_ACTOR}/traits`,
+      { trait_category: "personality", trait_name: "brave", value: "true", },
+    );
+
+    expect(rows,).toEqual([expect.objectContaining({
+      trait_category: "personality",
+      trait_name: "brave",
+      value: "true",
+    },),],);
+  });
+
+  test("world traits carry value and trait_category", async () => {
+    const rows = await postThenGet(
+      `/api/actors/${TRAIT_ACTOR}/traits/world/${TRAIT_WORLD}`,
+      `/api/actors/${TRAIT_ACTOR}/traits/world/${TRAIT_WORLD}`,
+      { trait_category: "reputation", trait_name: "hero", value: "loved", },
+    );
+
+    expect(rows,).toEqual([expect.objectContaining({
+      trait_category: "reputation",
+      trait_name: "hero",
+      value: "loved",
+    },),],);
+  });
+
+  test("location traits carry value and default trait_category", async () => {
+    const rows = await postThenGet(
+      `/api/actors/${TRAIT_ACTOR}/traits/location/${TRAIT_LOCATION}`,
+      `/api/actors/${TRAIT_ACTOR}/traits/location/${TRAIT_LOCATION}`,
+      { trait_category: "comfort", trait_name: "warmth", value: "high", },
+    );
+
+    expect(rows,).toEqual([expect.objectContaining({
+      trait_category: "custom",
+      trait_name: "warmth",
+      value: "high",
+    },),],);
+  });
+});

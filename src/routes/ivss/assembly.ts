@@ -11,9 +11,27 @@ import type { Config, VideoProviderConfig, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { assembleScenario, getAssembly, listAssemblies, } from "../../generation/ivss/assembly";
 import type { IvssComfyClient, IvssWorkflowLoader, } from "../../generation/ivss/run-pipeline";
+import { IvssStatusError, } from "../../generation/ivss/run-pipeline";
 import { ComfyUIClient, } from "../../generation/providers/comfyui";
+import { createLogger, } from "../../logger";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { HttpStatus, type HttpStatusCode, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import {
+  HttpStatus,
+  type HttpStatusCode,
+  internalError,
+  jsonError,
+  jsonResponse,
+  requireUserId,
+} from "../http-utils";
+
+const log = createLogger().child({ module: "ivss-assembly-routes", },);
+
+/** Declared statuses the assembly service may safely surface verbatim (static domain messages). */
+const ALLOWED_ASSEMBLY_STATUSES: Set<number> = new Set([
+  HttpStatus.Forbidden,
+  HttpStatus.NotFound,
+  HttpStatus.Conflict,
+],);
 
 /**
  * Resolve a scenario and reject callers that do not own it.
@@ -89,15 +107,15 @@ export function ivssAssemblyRoutes(opts: {
         return jsonError("No ComfyUI video provider configured", HttpStatus.ServiceUnavailable,);
       }
 
-      const client = opts.createClient
-        ? opts.createClient(video,)
-        : new ComfyUIClient({
-          baseUrl: video.baseUrl,
-          timeout: video.timeout,
-          ...(video.apiKey ? { apiKey: video.apiKey, } : {}),
-        },);
-
       try {
+        const client = opts.createClient
+          ? opts.createClient(video,)
+          : new ComfyUIClient({
+            baseUrl: video.baseUrl,
+            timeout: video.timeout,
+            ...(video.apiKey ? { apiKey: video.apiKey, } : {}),
+          },);
+
         const handle = await assembleScenario({
           database: opts.database,
           uploadDir: opts.uploadDir,
@@ -115,11 +133,11 @@ export function ivssAssemblyRoutes(opts: {
         handle.done.then(() => undefined, () => undefined,);
         return jsonResponse({ assemblyId: handle.assemblyId, status: "pending", }, HttpStatus.Accepted,);
       } catch (error) {
-        const status = (error as { status?: number }).status ?? HttpStatus.InternalServerError;
-        return jsonError(
-          error instanceof Error ? error.message : String(error,),
-          status as HttpStatusCode,
-        );
+        if (error instanceof IvssStatusError && ALLOWED_ASSEMBLY_STATUSES.has(error.status,)) {
+          return jsonError(error.message, error.status as HttpStatusCode,);
+        }
+
+        return internalError(log, "IVSS assembly failed", error,);
       }
     }, {
       body: t.Object({

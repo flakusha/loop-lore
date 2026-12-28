@@ -237,4 +237,20 @@ describe("IVSS assembly routes", () => {
     expect(res.status,).toBe(202,);
     expect(await timeoutSeen,).toBe(45_000,);
   });
+
+  test("POST ignores unchecked .status on unexpected errors and returns static 500", async () => {
+    const app = makeApp(ownerId, () => {
+      throw Object.assign(new Error("SQLITE_BUSY: database is locked",), { status: 400, },);
+    },);
+
+    const res = await app.handle(postRequest(ownedScenarioId, {
+      workflowId: "wf",
+      workflowHash: "sha256:seed",
+    },),);
+
+    expect(res.status,).toBe(500,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toBe("Internal server error",);
+    expect(body.error,).not.toContain("SQLITE_BUSY",);
+  });
 });

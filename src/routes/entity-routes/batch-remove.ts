@@ -2,12 +2,15 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
+import { createLogger, } from "../../logger";
 import { notFound, } from "../../validation/middleware";
 import { ErrorResponse, } from "../../validation/schemas";
 import { jsonError, jsonResponse, } from "../http-utils";
 import type { ConfigHandlerOpts, } from "../http-utils/handler-context";
 import { checkOwnership, entityDb, entityPaths, readEntityAuth, readEntityParams, } from "./context";
 import type { EntityConfig, } from "./types";
+
+const log = createLogger().child({ module: "entity-batch-remove", },);
 
 const MAX_BATCH = 200;
 
@@ -67,7 +70,8 @@ export function batchRemoveRoutes(config: EntityConfig, opts: ConfigHandlerOpts,
             failed.push({ id: entityId, reason: "not found", },);
           } else { succeeded.push(entityId,); }
         } catch (err) {
-          failed.push({ id: entityId, reason: err instanceof Error ? err.message : "error", },);
+          log.error("Batch entity delete failed", err instanceof Error ? err : undefined, { entityId, },);
+          failed.push({ id: entityId, reason: "delete failed", },);
         }
       }
 

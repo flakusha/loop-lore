@@ -87,22 +87,18 @@ export function generationRoutes(
 ): Elysia {
   const app = new Elysia({ name: "generation", },);
 
-  app.post(`${prefix}/generation/generate`, async (ctx,) => {
-    const auth = requestAuth(ctx,);
+  app.post(`${prefix}/generation/generate`, async ({ request, server, ...rest },) => {
+    const auth = requestAuth(rest,);
     // Peer address for the per-IP request-rate fallback (per-user key wins
     // downstream) — sourced from the server, never from headers alone.
-    const net = ctx as unknown as {
-      server?: { requestIP?: (request: Request,) => { address?: string } | null };
-    };
-
-    const peerIp = net.server?.requestIP?.(ctx.request,)?.address ?? null;
+    const peerIp = server?.requestIP(request,)?.address ?? null;
     return handleGenerate({
-      body: readBody(ctx,),
+      body: readBody(rest,),
       database,
       config,
       userId: auth.userId ?? undefined,
       userRole: auth.userRole,
-      clientIp: getClientIp(ctx.request, config, peerIp,),
+      clientIp: getClientIp(request, config, peerIp,),
     },);
   },);
 

@@ -18,17 +18,29 @@ import type {
 } from "../../generation/ivss/run-pipeline";
 import {
   HonkboxVideoOffloadError,
+  IvssStatusError,
   startIvssFragmentRun,
 } from "../../generation/ivss/run-pipeline";
 import { createComfyUIClient, } from "../../generation/providers/comfyui-client-factory";
+import { createLogger, } from "../../logger";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import {
   HttpStatus,
   type HttpStatusCode,
+  internalError,
   jsonError,
   jsonResponse,
   requireUserId,
 } from "../http-utils";
+const log = createLogger().child({ module: "ivss-run-routes", },);
+
+/** Declared statuses the run pipeline may safely surface verbatim (static domain messages). */
+const ALLOWED_RUN_STATUSES: Set<number> = new Set([
+  HttpStatus.Forbidden,
+  HttpStatus.NotFound,
+  HttpStatus.UnprocessableEntity,
+],);
+
 /**
  * Reject fragments outside the caller's scenarios.
  * @param opts - database, fragment id and caller id
@@ -129,11 +141,11 @@ export function ivssRunRoutes(opts: {
         };
       }
 
-      const client = video
-        ? (opts.createClient ? opts.createClient(video,) : createComfyUIClient(video,))
-        : undefined;
-
       try {
+        const client = video
+          ? (opts.createClient ? opts.createClient(video,) : createComfyUIClient(video,))
+          : undefined;
+
         const handle = await startIvssFragmentRun({
           database: opts.database,
           uploadDir: opts.uploadDir,
@@ -168,11 +180,11 @@ export function ivssRunRoutes(opts: {
           },);
         }
 
-        const status = (error as { status?: number }).status ?? HttpStatus.InternalServerError;
-        return jsonError(
-          error instanceof Error ? error.message : String(error,),
-          status as HttpStatusCode,
-        );
+        if (error instanceof IvssStatusError && ALLOWED_RUN_STATUSES.has(error.status,)) {
+          return jsonError(error.message, error.status as HttpStatusCode,);
+        }
+
+        return internalError(log, "IVSS fragment run failed", error,);
       }
     }, {
       body: t.Object({

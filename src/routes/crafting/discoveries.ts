@@ -100,7 +100,10 @@ export function craftingDiscoveryRoutes({ database, }: { database: Db }, prefix 
       if (denied) { return denied; }
 
       const recipe = await database.selectFrom("crafting_recipes",)
-        .select("id",).where("id", "=", body.recipeId,).executeTakeFirst();
+        .select("id",)
+        .where("id", "=", body.recipeId,)
+        .where("world_id", "=", ctx.params.worldId,)
+        .executeTakeFirst();
 
       if (!recipe) { return notFoundResponse("Recipe",); }
 

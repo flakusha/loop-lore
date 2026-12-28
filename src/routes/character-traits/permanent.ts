@@ -38,7 +38,7 @@ export function permanentTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
 
       const { actorId, } = ctx.params as { actorId: string };
       const traits = await traitsService.getPermanentTraits(actorId,);
-      return jsonResponse(traits,);
+      return jsonResponse(traits.map((row,) => ({ ...row, value: row.trait_value, })),);
     }, {
       params: ActorIdParams,
       response: { 200: t.Array(TraitResponse,), 401: ErrorResponse, 404: ErrorResponse, },
@@ -53,16 +53,11 @@ export function permanentTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
       if (userId instanceof Response) { return userId; }
 
       const { actorId, } = ctx.params as { actorId: string };
-      const { trait_category, trait_name, value, } = (ctx.body ?? {}) as Record<string, unknown>;
-
-      if (!trait_name || !trait_category) {
-        return jsonError({ message: "trait_category and trait_name are required", status: HttpStatus.BadRequest, },);
-      }
-
+      const { trait_category, trait_name, value, } = ctx.body;
       const id = await traitsService.createPermanentTrait({
         actorId,
-        category: trait_category as string,
-        name: trait_name as string,
+        category: trait_category,
+        name: trait_name,
         value: (value as string) ?? "",
       },);
 
@@ -70,7 +65,7 @@ export function permanentTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
     }, {
       params: ActorIdParams,
       body: TraitCreateBody,
-      response: { 201: t.Object({ id: t.String(), },), 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 201: t.Object({ id: t.String(), },), 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
       detail: {
         summary: "Create trait",
         description: "Create a permanent trait for an actor.",

@@ -15,6 +15,7 @@ import { withTransaction, } from "../../db/transaction";
 import { stackHeadroom, } from "../../story/items/placement";
 import { jsonParseOr, jsonStringifyOr, uid, } from "../../utils";
 import { emitRecipeDiscovered, hasDiscovery, insertDiscovery, } from "./discovery";
+import { CraftValidationError, } from "./errors";
 import { craftXpForAttempt, LEVEL_XP, MAX_LEVEL, progressionBonuses, titleForLevel, } from "./professions";
 import type { ProfessionBonuses, ProfessionXpResult, } from "./professions";
 import type {
@@ -165,7 +166,7 @@ function toCraftAttempt(r: {
  * @param actorId whose inventory the materials are drawn from
  * @param matRows the recipe's material lines to satisfy
  * @param defMap item id to inventory name lookup
- * @throws {Error} when an item definition or the stocked quantity is missing
+ * @throws {CraftValidationError} when an item definition or the stocked quantity is missing
  * @returns what was taken, one record per material line
  */
 async function consumeRecipeMaterials(
@@ -177,14 +178,14 @@ async function consumeRecipeMaterials(
   const consumed: MaterialRecord[] = [];
   for (const mat of matRows) {
     const def = defMap.get(mat.item_id,);
-    if (!def) { throw new Error(`Item not found: ${mat.item_id}`,); }
+    if (!def) { throw new CraftValidationError(`Item not found: ${mat.item_id}`, 404,); }
     const ai = await trx.selectFrom("actor_items",)
       .select(["id", "quantity",],)
       .where("actor_id", "=", actorId,).where("name", "=", def.name,)
       .executeTakeFirst();
 
     if (!ai || ai.quantity < mat.quantity) {
-      throw new Error(`Insufficient ${def.name}: need ${mat.quantity}`,);
+      throw new CraftValidationError(`Insufficient ${def.name}: need ${mat.quantity}`, 400,);
     }
 
     const rem = ai.quantity - mat.quantity;
@@ -209,7 +210,7 @@ async function consumeRecipeMaterials(
  * @param opts the attempt being gated
  * @param recipe row whose `discovered_by_default` flag decides the gate
  * @returns true when this attempt experiments on an undiscovered recipe
- * @throws {Error} when the recipe is undiscovered and not an experiment
+ * @throws {CraftValidationError} when the recipe is undiscovered and not an experiment
  */
 async function requireDiscovery(
   db: Kysely<DB>,
@@ -219,7 +220,7 @@ async function requireDiscovery(
   if (recipe.discovered_by_default === 1) { return false; }
   const known = await hasDiscovery(db, opts.actorId, opts.recipeId,);
   if (known || opts.experiment === true) { return !known; }
-  throw new Error(`Recipe discovery required: ${opts.recipeId}`,);
+  throw new CraftValidationError(`Recipe discovery required: ${opts.recipeId}`, 400,);
 }
 
 /**
@@ -255,14 +256,15 @@ export class CraftingProcessService {
   }
   /**
    * @param opts
-   * @throws {Error} When the recipe, materials, or station are missing/invalid.
+   * @throws {CraftValidationError} When the recipe, materials, or station are missing/invalid.
    * @returns the recorded attempt, its quality and output, plus any recipe discovered by experimenting
    */
   async attemptCraft(opts: CraftAttemptOpts,): Promise<CraftResult> {
     const recipe = await this.db.selectFrom("crafting_recipes",).selectAll()
-      .where("id", "=", opts.recipeId,).executeTakeFirst();
+      .where("id", "=", opts.recipeId,).where("world_id", "=", opts.worldId,)
+      .executeTakeFirst();
 
-    if (!recipe) { throw new Error(`Recipe not found: ${opts.recipeId}`,); }
+    if (!recipe) { throw new CraftValidationError(`Recipe not found: ${opts.recipeId}`, 404,); }
 
     // EPIC-036 discovery gate (see requireDiscovery).
     const experimentingUndiscovered = await requireDiscovery(this.db, opts, recipe,);
@@ -274,6 +276,7 @@ export class CraftingProcessService {
     const defs = itemIds.length > 0
       ? await this.db.selectFrom("items",).selectAll()
         .where("id", "in", itemIds,)
+        .where("world_id", "=", opts.worldId,)
         // Pending definitions cannot be consumed as crafting materials.
         .where("approved_at", "is not", null,)
         .execute()
@@ -298,7 +301,7 @@ export class CraftingProcessService {
     let station: StationBonuses | null = null;
     if (recipe.station_type_required) {
       if (!opts.stationInstanceId) {
-        throw new Error("Station required but none provided",);
+        throw new CraftValidationError("Station required but none provided", 400,);
       }
 
       const si = await this.db.selectFrom("crafting_station_instances",)
@@ -310,12 +313,13 @@ export class CraftingProcessService {
           "crafting_station_defs.station_type",
           "crafting_station_instances.is_active",
         ],).where("crafting_station_instances.id", "=", opts.stationInstanceId,)
+        .where("crafting_station_instances.world_id", "=", opts.worldId,)
         .executeTakeFirst();
 
-      if (!si) { throw new Error(`Station not found: ${opts.stationInstanceId}`,); }
-      if (si.is_active !== 1) { throw new Error("Station is not active",); }
+      if (!si) { throw new CraftValidationError(`Station not found: ${opts.stationInstanceId}`, 404,); }
+      if (si.is_active !== 1) { throw new CraftValidationError("Station is not active", 400,); }
       if (si.station_type !== recipe.station_type_required) {
-        throw new Error(`Station type mismatch: need ${recipe.station_type_required}`,);
+        throw new CraftValidationError(`Station type mismatch: need ${recipe.station_type_required}`, 400,);
       }
 
       station = {
@@ -369,7 +373,8 @@ export class CraftingProcessService {
           : CraftingAttemptStatus.Success;
 
         const outDef = await trx.selectFrom("items",).selectAll()
-          .where("id", "=", recipe.output_item_id,).executeTakeFirst();
+          .where("id", "=", recipe.output_item_id,).where("world_id", "=", opts.worldId,)
+          .executeTakeFirst();
 
         if (outDef) {
           outputItemId = outDef.id;

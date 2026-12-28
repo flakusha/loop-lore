@@ -382,4 +382,23 @@ describe("IVSS fragment run route", () => {
     expect(row.prompt_snapshot,).toBeNull();
     expect(row.owner_slug,).toBeNull();
   });
+
+  test("unexpected provider errors ignore .status and return static 500", async () => {
+    const app = new Elysia({ name: "test-ivss-run-throwing", },)
+      .derive(() => ({ userId: ownerId, userRole: "user", }))
+      .use(ivssRunRoutes({
+        database: fixture.db,
+        config: makeConfig(),
+        uploadDir,
+        createClient: () => {
+          throw Object.assign(new Error("provider internal: /models/xyz missing",), { status: 422, },);
+        },
+      },),);
+
+    const res = await app.handle(postRequest(fragmentId, {},),);
+    expect(res.status,).toBe(500,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toBe("Internal server error",);
+    expect(body.error,).not.toContain("/models/xyz",);
+  });
 });

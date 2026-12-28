@@ -1,6 +1,7 @@
 /**
  * Tests for location-explorer routes — explorer tree data + enriched detail.
  */
+import type { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
@@ -64,6 +65,7 @@ async function insertUser(db: Kysely<DB>, userId: string,): Promise<void> {
 
 describe("locationExplorerRoutes", () => {
   let db: Kysely<DB>;
+  let sqlite: Database;
   let userId: string;
   let worldId: string;
   let locTavern: string;
@@ -71,7 +73,7 @@ describe("locationExplorerRoutes", () => {
 
   beforeAll(async () => {
     createLogger({ level: "error", },);
-    ({ db, } = await createTestDb());
+    ({ db, sqlite, } = await createTestDb());
     userId = uid();
 
     await insertUser(db, userId,);
@@ -134,5 +136,38 @@ describe("locationExplorerRoutes", () => {
     const app = createApp(db, null,);
     const res = await app.handle(new Request(`http://localhost/api/v1/worlds/${worldId}/location-explorer`,),);
     expect(res.status,).toBe(401,);
+  });
+
+  test("foreign-world parent resolves to null", async () => {
+    const foreignWorldId = uid();
+    await insertWorlds(db, userId, "Foreign World", { id: foreignWorldId, } as never,);
+    const foreignParent = uid();
+    await insertLocations(db, foreignWorldId, "Foreign Parent", { id: foreignParent, },);
+
+    // The DB trigger rejects cross-world parent updates on new writes; lift it
+    // briefly to simulate a legacy row and verify the route's own predicate.
+    sqlite.exec("DROP TRIGGER trg_locations_cross_world_parent_on_update",);
+    try {
+      await db.updateTable("locations",).set({ parent_location_id: foreignParent, },)
+        .where("id", "=", locCave,).execute();
+
+      const res = await createApp(db, userId,).handle(
+        new Request(`http://localhost/api/v1/worlds/${worldId}/locations/${locCave}/details`,),
+      );
+
+      expect(res.status,).toBe(200,);
+      expect((await res.json()).data.parent,).toBeNull();
+    } finally {
+      await db.updateTable("locations",).set({ parent_location_id: locTavern, },)
+        .where("id", "=", locCave,).execute();
+
+      sqlite.exec(
+        "CREATE TRIGGER trg_locations_cross_world_parent_on_update BEFORE UPDATE OF parent_location_id ON locations " +
+          "FOR EACH ROW WHEN NEW.parent_location_id IS NOT NULL AND " +
+          "(SELECT world_id FROM locations WHERE id = NEW.parent_location_id) IS NOT NULL AND " +
+          "(SELECT world_id FROM locations WHERE id = NEW.parent_location_id) <> NEW.world_id " +
+          "BEGIN SELECT RAISE(ABORT, 'cross-world parent rejected'); END",
+      );
+    }
   });
 });

@@ -12,6 +12,7 @@ import type { DB, } from "../db/schema";
 import { parseQuota, QuotaEngine, QuotaExceededError, type ResourceQuota, } from "../generation/quota-engine";
 import { jsonStringifyOr, } from "../utils";
 import { storeCredential, } from "./credential-store";
+import { ResourceRequestError, } from "./errors";
 
 /** Supported external inference endpoint kinds. */
 export type InferenceKind = "llm" | "sd" | "comfyui";
@@ -100,12 +101,12 @@ function toPublic(row: InferenceRow, quota: ResourceQuota,): InferenceResource {
 
 /**
  * Provision an inference endpoint; only the credential ref lands in `resource_records`.
- * @throws {Error} if the kind is unknown or ownerId/provider/endpoint are missing
+ * @throws {ResourceRequestError} if the kind is unknown or ownerId/provider/endpoint are missing
  */
 export async function addInferenceResource(db: Kysely<DB>, opts: AddInferenceOpts,): Promise<InferenceResource> {
-  if (!KINDS.includes(opts.kind,)) { throw new Error(`Unknown inference kind "${opts.kind}"`,); }
+  if (!KINDS.includes(opts.kind,)) { throw new ResourceRequestError(`Unknown inference kind "${opts.kind}"`, 400,); }
   if (!opts.ownerId || !opts.provider || !opts.endpoint) {
-    throw new Error("ownerId, provider, and endpoint are required",);
+    throw new ResourceRequestError("ownerId, provider, and endpoint are required", 400,);
   }
 
   const persistedRef = await storeCredential(opts.secret, opts.wrapSecret,);
@@ -146,7 +147,7 @@ export async function listInferenceResources(db: Kysely<DB>, ownerId?: string,):
 
 /**
  * Revoke an endpoint: status tombstone, so the guard blocks resolution.
- * @throws {Error} if the resource id is unknown
+ * @throws {ResourceRequestError} if the resource id is unknown
  */
 export async function revokeInferenceResource(db: Kysely<DB>, resourceId: string,): Promise<void> {
   const updated = await db
@@ -156,7 +157,7 @@ export async function revokeInferenceResource(db: Kysely<DB>, resourceId: string
     .where("type", "like", `${KIND_PREFIX}%`,)
     .executeTakeFirst();
 
-  if (updated.numUpdatedRows === 0n) { throw new Error(`Unknown resource "${resourceId}"`,); }
+  if (updated.numUpdatedRows === 0n) { throw new ResourceRequestError(`Unknown resource "${resourceId}"`, 404,); }
 }
 
 /**

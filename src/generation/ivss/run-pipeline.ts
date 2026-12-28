@@ -78,6 +78,17 @@ export type IvssHonkboxOffload = (
   request: IvssHonkboxOffloadRequest,
 ) => Promise<IvssHonkboxOffloadDecision>;
 
+/** Client-correctable IVSS failure carrying a declared HTTP status. */
+export class IvssStatusError extends Error {
+  /** @param message - static domain message safe for the client
+   * @param status - declared route response status
+   */
+  constructor(message: string, readonly status: number,) {
+    super(message,);
+    this.name = "IvssStatusError";
+  }
+}
+
 /** Raised when honkbox offload is selected but no video job route is available. */
 export class HonkboxVideoOffloadError extends Error {
   /** HTTP status for route error mapping. */
@@ -162,24 +173,20 @@ export interface IvssRunHandle {
  * exact fix instead of surfacing a late loader error.
  * @param workflowId - pinned workflow name
  * @param detail - loader error, when the graph never resolved
- * @returns an Error carrying an actionable 422 status
+ * @returns an IvssStatusError carrying an actionable 422 status
  */
-function fragmentWorkflowError(workflowId: string, detail?: string,): Error & { status: number } {
-  const error = new Error(
+function fragmentWorkflowError(workflowId: string, detail?: string,): IvssStatusError {
+  return new IvssStatusError(
     `Fragment workflow "${workflowId}" has no terminal sink (${detail ?? "loaded graph has no output node"}). ` +
       "The shipped MiniMax H3 fragment JSONs are Note-only placeholders: replace configs/workflows/" +
       `${workflowId}.json with a real ComfyUI API-format graph ending in a video sink ` +
       "(SaveVideo / VHS_VideoCombine / DaSiWa_EnhancedVideoCombine) plus a latent package sink, then retry.",
-  ) as Error & { status: number };
-
-  error.status = 422;
-  return error;
+    422,
+  );
 }
 
-function cancellation(): Error & { status: number } {
-  const error = new Error("IVSS run cancelled",) as Error & { status: number };
-  error.status = 499;
-  return error;
+function cancellation(): IvssStatusError {
+  return new IvssStatusError("IVSS run cancelled", 499,);
 }
 
 /**
@@ -194,10 +201,8 @@ function nodeVersionsStamp(info: Record<string, ComfyUINodeInfo>,): string | nul
 }
 
 /** Deadline failure for a run whose absolute wall-clock budget expired. */
-function deadlineExceeded(): Error & { status: number } {
-  const error = new Error("IVSS fragment run deadline exceeded",) as Error & { status: number };
-  error.status = 504;
-  return error;
+function deadlineExceeded(): IvssStatusError {
+  return new IvssStatusError("IVSS fragment run deadline exceeded", 504,);
 }
 
 /**

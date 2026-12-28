@@ -10,6 +10,7 @@
 
 import { createHash, timingSafeEqual, } from "node:crypto";
 import { decryptValue, encryptVersioned, } from "../crypto/byok";
+import { ResourceRequestError, } from "./errors";
 
 /** Prefix for raw SHA-256 hex refs (no wrapping secret configured). */
 const PLAIN_PREFIX = "sha256:";
@@ -21,11 +22,14 @@ const WRAPPED_PREFIX = "wrapped:";
  * Hash a raw secret into a storable one-way reference. `wrapSecret` selects
  * the wrapped-envelope path (server-key wrapping via byok.ts); omit it for
  * the plain SHA-256 path.
- * @throws {Error} if secret or wrapSecret is empty
+ * @throws {ResourceRequestError} if secret or wrapSecret is empty
  */
 export async function storeCredential(secret: string, wrapSecret?: string,): Promise<string> {
-  if (!secret) { throw new Error("secret must be non-empty",); }
-  if (wrapSecret !== undefined && wrapSecret === "") { throw new Error("wrapSecret must be non-empty",); }
+  if (!secret) { throw new ResourceRequestError("secret must be non-empty", 400,); }
+  if (wrapSecret !== undefined && wrapSecret === "") {
+    throw new ResourceRequestError("wrapSecret must be non-empty", 400,);
+  }
+
   if (wrapSecret === undefined) {
     return `${PLAIN_PREFIX}${createHash("sha256",).update(secret, "utf8",).digest("hex",)}`;
   }

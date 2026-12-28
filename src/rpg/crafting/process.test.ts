@@ -1006,3 +1006,164 @@ describe("craft output grant (definition-keyed)", () => {
     }
   });
 });
+
+describe("attemptCraft world scoping", () => {
+  /** Insert a recipe row owned by `worldId` pointing at `outputItemId`. */
+  async function insertRecipe(
+    db: Kysely<DB>,
+    worldId: string,
+    outputItemId: string,
+    overrides: { stationTypeRequired?: CraftingStationType | null; materialItemId?: string } = {},
+  ): Promise<string> {
+    const recipeId = uid();
+    const now = new Date().toISOString();
+    await db.insertInto("crafting_recipes",).values({
+      id: recipeId,
+      world_id: worldId,
+      name: "Foreign Recipe",
+      description: null,
+      discipline: "smithing",
+      tier: 1,
+      level_required: 1,
+      output_item_id: outputItemId,
+      output_quantity: 1,
+      crafting_time_seconds: 1,
+      base_success_chance: 1,
+      base_quality_min: 1,
+      base_quality_max: 10,
+      perfect_threshold: 100,
+      station_type_required: overrides.stationTypeRequired ?? null,
+      discovered_by_default: 1,
+      tags: "[]",
+      created_at: now,
+      updated_at: now,
+    },).execute();
+
+    if (overrides.materialItemId) {
+      await db.insertInto("crafting_recipe_materials",).values({
+        id: uid(),
+        recipe_id: recipeId,
+        item_id: overrides.materialItemId,
+        quantity: 2,
+        slot_type: "required",
+        quality_requirement: null,
+        bonus_effect: null,
+        sort_order: 1,
+        created_at: now,
+      },).execute();
+    }
+
+    return recipeId;
+  }
+
+  test("rejects a recipe id belonging to another world", async () => {
+    const s = await seed();
+    try {
+      const foreignWorldId = uid();
+      await insertWorlds(s.db, s.userId, "Foreign World", { id: foreignWorldId, } as never,);
+      const foreignRecipeId = await insertRecipe(s.db, foreignWorldId, s.outputItemId,);
+      const svc = new CraftingProcessService(s.db,);
+
+      await expect(
+        svc.attemptCraft({ actorId: s.actorId, worldId: s.worldId, recipeId: foreignRecipeId, },),
+      ).rejects.toThrow(/Recipe not found/,);
+
+      await expect(
+        svc.attemptCraft({ actorId: s.actorId, worldId: foreignWorldId, recipeId: s.recipeId, },),
+      ).rejects.toThrow(/Recipe not found/,);
+    } finally {
+      await s.db.destroy();
+    }
+  });
+
+  test("rejects a station instance belonging to another world", async () => {
+    const s = await seed({ stationTypeRequired: CraftingStationType.Anvil, },);
+    try {
+      const foreignWorldId = uid();
+      await insertWorlds(s.db, s.userId, "Foreign World", { id: foreignWorldId, } as never,);
+      const now = new Date().toISOString();
+      const defId = uid();
+      await insertCraftingStationDefs(s.db, foreignWorldId, "Foreign Anvil", CraftingStationType.Anvil, now, now, {
+        id: defId,
+      } as never,);
+
+      const foreignStationId = uid();
+      await insertCraftingStationInstances(s.db, defId, foreignWorldId, 100, now, now, {
+        id: foreignStationId,
+        is_active: 1,
+      } as never,);
+
+      const svc = new CraftingProcessService(s.db,);
+      await expect(
+        svc.attemptCraft({
+          actorId: s.actorId,
+          worldId: s.worldId,
+          recipeId: s.recipeId,
+          stationInstanceId: foreignStationId,
+        },),
+      ).rejects.toThrow(/Station not found/,);
+    } finally {
+      await s.db.destroy();
+    }
+  });
+
+  test("rejects a material item definition belonging to another world", async () => {
+    const s = await seed();
+    try {
+      const foreignWorldId = uid();
+      await insertWorlds(s.db, s.userId, "Foreign World", { id: foreignWorldId, } as never,);
+      const foreignItemId = uid();
+      await insertItems(s.db, foreignWorldId, "Foreign Ore", "consumable", {
+        id: foreignItemId,
+        approved_at: new Date().toISOString(),
+      } as never,);
+
+      const foreignMatRecipeId = await insertRecipe(s.db, s.worldId, s.outputItemId, {
+        materialItemId: foreignItemId,
+      },);
+
+      const svc = new CraftingProcessService(s.db,);
+      await expect(
+        withRandom(0, () =>
+          svc.attemptCraft({
+            actorId: s.actorId,
+            worldId: s.worldId,
+            recipeId: foreignMatRecipeId,
+          },),),
+      ).rejects.toThrow(/Item not found/,);
+    } finally {
+      await s.db.destroy();
+    }
+  });
+
+  test("does not grant an output item definition belonging to another world", async () => {
+    const s = await seed();
+    try {
+      const foreignWorldId = uid();
+      await insertWorlds(s.db, s.userId, "Foreign World", { id: foreignWorldId, } as never,);
+      const foreignOutputId = uid();
+      await insertItems(s.db, foreignWorldId, "Ingot", "material", {
+        id: foreignOutputId,
+        stackable: StackableState.Stackable,
+        approved_at: new Date().toISOString(),
+      } as never,);
+
+      const foreignOutputRecipeId = await insertRecipe(s.db, s.worldId, foreignOutputId, {
+        materialItemId: s.materialItemId,
+      },);
+
+      const svc = new CraftingProcessService(s.db,);
+      const result = await withRandom(0, () =>
+        svc.attemptCraft({
+          actorId: s.actorId,
+          worldId: s.worldId,
+          recipeId: foreignOutputRecipeId,
+        },),);
+
+      expect(result.outputItemId,).toBeNull();
+      expect(await stockOf(s.db, s.actorId, "Ingot",),).toBe(0,);
+    } finally {
+      await s.db.destroy();
+    }
+  });
+});
