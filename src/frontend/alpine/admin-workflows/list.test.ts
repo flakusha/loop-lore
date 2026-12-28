@@ -3,9 +3,10 @@
 
 import "../i18n.test-helper";
 import { afterEach, beforeEach, expect, test, } from "bun:test";
+import type { ApiFetchMock, } from "../../tests/test-types";
 import { t, } from "../i18n";
-import type { ApiFetchMock, } from "../tests/test-types";
 import { workflowListState, } from "./list";
+import type { AdminWorkflows, } from "./types";
 
 const g = globalThis as unknown as { apiFetch?: ApiFetchMock; showToast?: (...args: unknown[]) => void };
 const originalFetch = g.apiFetch;
@@ -19,7 +20,7 @@ const LIST_BODY = { workflows: [], total: 0, comfyui_reachable: true, };
 function host() {
   const h = {
     ...workflowListState,
-  };
+  } as AdminWorkflows;
 
   return h;
 }
