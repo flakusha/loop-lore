@@ -15,6 +15,7 @@
  */
 
 import { loadConfig, } from "../../config/load";
+import { sys, } from "./i18n/system-message";
 import { type CommandResult, registerCommand, } from "./registry";
 
 /** True when at least one image provider is configured (shared with /avatar). */
@@ -30,11 +31,7 @@ const imageCommandHandler = (args: string[],): Promise<CommandResult> | CommandR
   const prompt = args.join(" ",).trim();
 
   if (!prompt) {
-    return {
-      systemMessage:
-        "Usage: /image <prompt> — generate an image from text.\nExample: /image A medieval castle at sunset",
-      handled: true,
-    };
+    return sys("assistant.image.usage",);
   }
 
   // Delegate to frontend action dispatch — avoids synchronous double execution

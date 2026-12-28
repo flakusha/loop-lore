@@ -5113,6 +5113,27 @@
       "unavailable": "**分析は利用できません** — LLM に接続できません。テキストは変更されていません。",
       "usage": "使い方: /analyze <テキスト> — 意図、明確さ、提案を分析します。\n参考のみで、テキストは変更されません。"
     },
+    "assets": {
+      "altLine": "**代替テキスト:** {alt}",
+      "assetLine": "**アセット:** {filename}",
+      "deniedList": "**アクセス拒否:** このワールドのアセットを一覧表示できません。",
+      "deniedPreview": "**アクセス拒否:** このアセットをプレビューできません。",
+      "deniedSearch": "**アクセス拒否:** このワールドのアセットを検索できません。",
+      "invalidKind": "無効な種類です。有効な値: {kinds}",
+      "linksLine": "**リンク:** {links}",
+      "list": "**アセット ({count}/{total}):**\n\n{lines}",
+      "noDatabase": "**アセットは利用できません:** コマンドコンテキストにデータベースがありません。",
+      "noResults": "「{query}」に一致するアセットは見つかりません。",
+      "none": "アセットが見つかりません。",
+      "notFound": "アセットが見つかりません: {assetId}",
+      "preview": "{lines}",
+      "previewUsage": "使い方: /asset-preview <アセットid>",
+      "results": "**アセット検索結果 ({count}):**\n\n{lines}",
+      "row": "- **{filename}** ({type}) [{id}]",
+      "searchUsage": "使い方: /asset-search <クエリ>",
+      "sizeLine": "**サイズ:** {size} バイト",
+      "typeLine": "**種類:** {type} ({mime})"
+    },
     "attack": {
       "alreadyDefeated": "**攻撃:** {name} はすでに倒されています。",
       "failed": "**攻撃に失敗しました:** {error}",
@@ -5123,6 +5144,9 @@
       "result": "{narration}\n\n{panel}{summary}",
       "targetNotFound": "**攻撃:** 対象「{target}」が見つかりません。参加者: {roster}",
       "usage": "使い方: `/attack <target> [damageDice] [damageSides] [str|dex]`"
+    },
+    "avatar": {
+      "usage": "使い方: /avatar <プロンプト> — 現在のキャラクターのアバター画像を生成します。\nキャラクターのいるチャットで実行してください。\n例: /avatar Elara portrait, moonlit library, soft rim light"
     },
     "battle": {
       "alignTargetNotFound": "**戦闘:** 対象「{target}」は戦闘参加者の中に見つかりません。チャットに参加しているキャラクターを指定してください。",
@@ -5163,6 +5187,17 @@
         "usage": "使い方: `/battle use <item> [target]` — 使用可能: {items}"
       },
       "used": "**{actor}** は {target} に **{item}** を使用しました — **{healed} HP** を回復。\n\n{panel}"
+    },
+    "caption": {
+      "captionLine": "\n\n**{id}:** {caption}",
+      "failed": "**キャプション生成失敗:** {reason}",
+      "list": "**画像のキャプション:**{lines}",
+      "noAssets": "メッセージ {messageId} に画像アセットが見つかりません。",
+      "noCaptions": "キャプションが返されませんでした。",
+      "noDatabase": "**キャプションは利用できません:** コマンドコンテキストにデータベースがありません。",
+      "noImage": "キャプションを付ける画像が見つかりません。先に画像を送信してから /caption を使用してください。",
+      "none": "この画像のキャプションを生成できませんでした。",
+      "unknownError": "不明なエラー"
     },
     "debug": {
       "toggling": "プロンプトデバッグ表示を切り替えています…"
@@ -5279,6 +5314,18 @@
       "targetNotFound": "**回復:** 対象「{target}」が見つかりません。参加者: {roster}",
       "usage": "使い方: `/heal <target> [amount]`"
     },
+    "image": {
+      "usage": "使い方: /image <プロンプト> — テキストから画像を生成します。\n例: /image A medieval castle at sunset"
+    },
+    "imgedit": {
+      "honkboxDoneMany": "「{name}」による画像編集が honkbox で完了しました（{count} 枚）。",
+      "honkboxDoneOne": "「{name}」による画像編集が honkbox で完了しました（1 枚）。",
+      "noDatabase": "**画像編集は利用できません:** コマンドコンテキストにデータベースがありません。",
+      "noInputImage": "入力画像が見つかりません。このチャットで画像を送信または添付してから、/imgedit を再実行してください。",
+      "starting": "テンプレート「{name}」で画像編集を開始しています。",
+      "unknownTemplate": "不明な画像編集テンプレート「{name}」。画像編集テンプレート一覧の id を使用してください。",
+      "usage": "使い方: /imgedit <テンプレート> [プロンプト] — 画像編集テンプレートでチャットの最新画像を編集します。\n例: /imgedit img2img make the sky dramatic"
+    },
     "impersonate": {
       "charUsage": "使い方: /char <character_name> — /impersonate のエイリアス。/char off — 終了します。",
       "noPrincipal": "**なりきりを拒否しました:** アシスタントになりきるにはターンを駆動するプリンシパルが必要ですが、解決されませんでした。",
@@ -5366,6 +5413,42 @@
       "statusProgress": "\n進捗: {progress}/{target}（{percent}%）",
       "statusUsage": "使い方: /quest status <quest name>",
       "usage": "使い方: /quest [list|create|status|complete] [args...]\n\n- /quest list — 進行中のクエストを一覧表示\n- /quest create <desc> — 新しいクエストを作成\n- /quest status <name> — クエストの進捗を表示\n- /quest complete <name> — クエストを完了にする"
+    },
+    "rag": {
+      "answer": "{content}\n\n**出典:** {sources}",
+      "denied": "**アクセス拒否:** このワールドのドキュメントを検索できません。",
+      "noAnswerService": "**RAG は利用できません:** 回答サービスが設定されていません。",
+      "noConfig": "**RAG は利用できません:** コマンドコンテキストに設定がありません。",
+      "noDatabase": "**RAG は利用できません:** コマンドコンテキストにデータベースがありません。",
+      "noResults": "「{query}」に一致する結果はありません。",
+      "queryPlaceholder": "クエリ",
+      "questionPlaceholder": "質問",
+      "resultRow": "- **{label}** ({kind}、チャンク {index}): {excerpt}",
+      "results": "**RAG 検索結果 ({count}):**\n\n{lines}",
+      "retrievalFailed": "**RAG は利用できません:** 検索に失敗しました。",
+      "usage": "使い方: /{command} <{placeholder}>"
+    },
+    "ragDecompose": {
+      "auxModel": "補助モデル {model}",
+      "header": "**{name} の分解** ({via}):",
+      "humanLine": "**humanRepr** — {content}",
+      "keywordFallback": "キーワードフォールバック",
+      "noDatabase": "**RAG 分解は利用できません:** コマンドコンテキストにデータベースがありません。",
+      "notAccessible": "ドキュメント {docId} が見つからないか、アクセスできません。",
+      "notFound": "ドキュメント {docId} が見つかりません。",
+      "report": "{lines}",
+      "structLine": "**structRepr**\n```json\n{json}\n```",
+      "usage": "使い方: /rag-decompose <ドキュメントid>"
+    },
+    "ragPreview": {
+      "header": "**ドキュメントプレビュー** — **{name}** [{id}]",
+      "keysLine": "キー: {keys}",
+      "noDatabase": "**RAG プレビューは利用できません:** コマンドコンテキストにデータベースがありません。",
+      "notAccessible": "ドキュメント {docId} が見つからないか、アクセスできません。",
+      "notFound": "ドキュメント {docId} が見つかりません。",
+      "preview": "{lines}",
+      "sourceLine": "出典: {source} ロア · ワールド `{world}` · {enabled} · 優先度 {priority}",
+      "usage": "使い方: /rag-preview <ドキュメントid>"
     },
     "regen": {
       "customNeedsInstruction": "使い方: /regen <try-again|add-details|more-concise> | /regen custom <指示> — 最後のアシスタントメッセージを再生成します。\n'custom' の後に指示を入力してください。",
@@ -5524,6 +5607,13 @@
       "invalidValues": "**/{command} の引数が無効です:** {problems}。指定可能: {expected}",
       "unknownArgument": "**/{command} の引数が無効です:** 不明な引数 {listed}。指定可能: {expected}",
       "unknownArguments": "**/{command} の引数が無効です:** 不明な引数 {listed}。指定可能: {expected}"
+    },
+    "video": {
+      "usage": "使い方: /video <プロンプト> — テキストから動画を生成します。\n例: /video A dragon flying over mountains"
+    },
+    "voice": {
+      "tooLong": "テキストは {length} 文字です。/voice は最大 {max} 文字までです。",
+      "usage": "使い方: /voice [テキスト] — テキストを読み上げます（既定: 最後のアシスタントメッセージ）。"
     },
     "whatif": {
       "beat": "▸ {description}",

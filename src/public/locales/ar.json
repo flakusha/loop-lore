@@ -5113,6 +5113,27 @@
       "unavailable": "**التحليل غير متاح** — تعذر الوصول إلى مسار النموذج. نصك لم يتغير.",
       "usage": "الاستخدام: /analyze <نص> — يحلل القصد والوضوح والاقتراحات.\nإرشادي فقط؛ لا يُعدّل نصك أبدًا."
     },
+    "assets": {
+      "altLine": "**البديل:** {alt}",
+      "assetLine": "**المورد:** {filename}",
+      "deniedList": "**تم رفض الوصول:** لا يمكن سرد الموارد في هذا العالم.",
+      "deniedPreview": "**تم رفض الوصول:** لا يمكن معاينة هذا المورد.",
+      "deniedSearch": "**تم رفض الوصول:** لا يمكن البحث في موارد هذا العالم.",
+      "invalidKind": "نوع غير صالح. الصالح: {kinds}",
+      "linksLine": "**الروابط:** {links}",
+      "list": "**الموارد ({count}/{total}):**\n\n{lines}",
+      "noDatabase": "**الموارد غير متاحة:** سياق الأمر لا يحتوي على قاعدة بيانات.",
+      "noResults": "لم يتم العثور على موارد لـ \"{query}\".",
+      "none": "لم يتم العثور على موارد.",
+      "notFound": "المورد غير موجود: {assetId}",
+      "preview": "{lines}",
+      "previewUsage": "الاستخدام: /asset-preview <معرّف-المورد>",
+      "results": "**نتائج الموارد ({count}):**\n\n{lines}",
+      "row": "- **{filename}** ({type}) [{id}]",
+      "searchUsage": "الاستخدام: /asset-search <استعلام>",
+      "sizeLine": "**الحجم:** {size} بايت",
+      "typeLine": "**النوع:** {type} ({mime})"
+    },
     "attack": {
       "alreadyDefeated": "**الهجوم:** {name} مهزوم بالفعل.",
       "failed": "**فشل الهجوم:** {error}",
@@ -5123,6 +5144,9 @@
       "result": "{narration}\n\n{panel}{summary}",
       "targetNotFound": "**الهجوم:** لم يتم العثور على الهدف \"{target}\". القائمة: {roster}",
       "usage": "الاستخدام: `/attack <target> [damageDice] [damageSides] [str|dex]`"
+    },
+    "avatar": {
+      "usage": "الاستخدام: /avatar <موجه> — يولّد فن صورة رمزية للشخصية الحالية.\nشغّله في محادثة بها شخصية.\nمثال: /avatar Elara portrait, moonlit library, soft rim light"
     },
     "battle": {
       "alignTargetNotFound": "**المعركة:** لم يتم العثور على الهدف \"{target}\" بين المقاتلين. حدّد شخصية انضمت إلى المحادثة.",
@@ -5163,6 +5187,17 @@
         "usage": "الاستخدام: `/battle use <item> [target]` — المتاح: {items}"
       },
       "used": "**{actor}** يستخدم **{item}** على {target} — يستعيد **{healed} HP**.\n\n{panel}"
+    },
+    "caption": {
+      "captionLine": "\n\n**{id}:** {caption}",
+      "failed": "**فشل توليد الوصف:** {reason}",
+      "list": "**أوصاف الصورة:**{lines}",
+      "noAssets": "لم يتم العثور على موارد صور للرسالة {messageId}.",
+      "noCaptions": "لم تُعرض أي أوصاف.",
+      "noDatabase": "**الوصف غير متاح:** سياق الأمر لا يحتوي على قاعدة بيانات.",
+      "noImage": "لم يتم العثور على صورة لوصفها. أرسل صورة أولًا ثم استخدم /caption.",
+      "none": "تعذر توليد أوصاف للصورة.",
+      "unknownError": "خطأ غير معروف"
     },
     "debug": {
       "toggling": "جارٍ تبديل عرض تصحيح الموجّه..."
@@ -5279,6 +5314,18 @@
       "targetNotFound": "**العلاج:** لم يتم العثور على الهدف \"{target}\". القائمة: {roster}",
       "usage": "الاستخدام: `/heal <target> [amount]`"
     },
+    "image": {
+      "usage": "الاستخدام: /image <موجه> — يولّد صورة من نص.\nمثال: /image A medieval castle at sunset"
+    },
+    "imgedit": {
+      "honkboxDoneMany": "اكتمل تحرير الصورة بـ \"{name}\" عبر honkbox ({count} صور).",
+      "honkboxDoneOne": "اكتمل تحرير الصورة بـ \"{name}\" عبر honkbox (صورة واحدة).",
+      "noDatabase": "**تحرير الصورة غير متاح:** سياق الأمر لا يحتوي على قاعدة بيانات.",
+      "noInputImage": "لم يتم العثور على صورة إدخال. أرسل أو أرفق صورة في هذه المحادثة ثم أعد تشغيل /imgedit.",
+      "starting": "بدء تحرير الصورة بالقالب \"{name}\".",
+      "unknownTemplate": "قالب تحرير صور غير معروف \"{name}\". استخدم معرّف قالب من قائمة قوالب التحرير.",
+      "usage": "الاستخدام: /imgedit <قالب> [موجه] — يحرر أحدث صورة في المحادثة باستخدام قالب تحرير صور.\nمثال: /imgedit img2img make the sky dramatic"
+    },
     "impersonate": {
       "charUsage": "الاستخدام: /char <character_name> — اسم بديل لـ /impersonate. /char off — إيقاف.",
       "noPrincipal": "**رُفض التقمص:** يتطلب تقمص المساعد الرئيس الذي يقود الدور، ولم يُحدَّد أي منهما.",
@@ -5366,6 +5413,42 @@
       "statusProgress": "\nالتقدم: {progress}/{target} ({percent}%)",
       "statusUsage": "الاستخدام: /quest status <quest name>",
       "usage": "الاستخدام: /quest [list|create|status|complete] [args...]\n\n- /quest list — سرد المهام النشطة\n- /quest create <desc> — إنشاء مهمة جديدة\n- /quest status <name> — عرض تقدم المهمة\n- /quest complete <name> — وضع علامة اكتمال على المهمة"
+    },
+    "rag": {
+      "answer": "{content}\n\n**المصادر:** {sources}",
+      "denied": "**تم رفض الوصول:** لا يمكن البحث في مستندات هذا العالم.",
+      "noAnswerService": "**RAG غير متاح:** لا توجد خدمة إجابات مهيأة.",
+      "noConfig": "**RAG غير متاح:** سياق الأمر يفتقر إلى الإعدادات.",
+      "noDatabase": "**RAG غير متاح:** سياق الأمر لا يحتوي على قاعدة بيانات.",
+      "noResults": "لا توجد نتائج لـ \"{query}\".",
+      "queryPlaceholder": "استعلام",
+      "questionPlaceholder": "سؤال",
+      "resultRow": "- **{label}** ({kind}، المقطع {index}): {excerpt}",
+      "results": "**نتائج RAG ({count}):**\n\n{lines}",
+      "retrievalFailed": "**RAG غير متاح:** فشل الاسترجاع.",
+      "usage": "الاستخدام: /{command} <{placeholder}>"
+    },
+    "ragDecompose": {
+      "auxModel": "النموذج المساعد {model}",
+      "header": "**تفكيك {name}** ({via}):",
+      "humanLine": "**humanRepr** — {content}",
+      "keywordFallback": "بديل بالكلمات المفتاحية",
+      "noDatabase": "**تفكيك RAG غير متاح:** سياق الأمر لا يحتوي على قاعدة بيانات.",
+      "notAccessible": "المستند {docId} غير موجود أو لا يمكنك الوصول إليه.",
+      "notFound": "المستند {docId} غير موجود.",
+      "report": "{lines}",
+      "structLine": "**structRepr**\n```json\n{json}\n```",
+      "usage": "الاستخدام: /rag-decompose <معرّف-المستند>"
+    },
+    "ragPreview": {
+      "header": "**معاينة المستند** — **{name}** [{id}]",
+      "keysLine": "المفاتيح: {keys}",
+      "noDatabase": "**معاينة RAG غير متاحة:** سياق الأمر لا يحتوي على قاعدة بيانات.",
+      "notAccessible": "المستند {docId} غير موجود أو لا يمكنك الوصول إليه.",
+      "notFound": "المستند {docId} غير موجود.",
+      "preview": "{lines}",
+      "sourceLine": "المصدر: ميثولوجيا {source} · العالم `{world}` · {enabled} · الأولوية {priority}",
+      "usage": "الاستخدام: /rag-preview <معرّف-المستند>"
     },
     "regen": {
       "customNeedsInstruction": "الاستخدام: /regen <try-again|add-details|more-concise> | /regen custom <تعليمات> — إعادة توليد آخر رسالة من المساعد.\nأدخل تعليمات بعد 'custom'.",
@@ -5524,6 +5607,13 @@
       "invalidValues": "**وسائط غير صالحة لـ /{command}:** {problems}. المتوقع: {expected}",
       "unknownArgument": "**وسائط غير صالحة لـ /{command}:** وسيطة غير معروفة {listed}. المتوقع: {expected}",
       "unknownArguments": "**وسائط غير صالحة لـ /{command}:** وسائط غير معروفة {listed}. المتوقع: {expected}"
+    },
+    "video": {
+      "usage": "الاستخدام: /video <موجه> — يولّد فيديو من نص.\nمثال: /video A dragon flying over mountains"
+    },
+    "voice": {
+      "tooLong": "طول النص {length} حرفًا؛ يقبل /voice {max} كحد أقصى.",
+      "usage": "الاستخدام: /voice [نص] — يقرأ نصًا صوتيًا (الافتراضي: آخر رسالة من المساعد)."
     },
     "whatif": {
       "beat": "▸ {description}",

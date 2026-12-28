@@ -16,6 +16,7 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { requireWorldAccess, } from "../../routes/worlds/access";
 import { quotaGate, } from "../quota/gate";
+import { msg, sys, } from "./i18n/system-message";
 import { type CommandResult, registerCommand, } from "./registry";
 
 /** A lore row resolved from either lore table. */
@@ -82,31 +83,36 @@ registerCommand("rag-preview", async (args, ctx,): Promise<CommandResult> => {
 
   const docId = args[0] || "";
   if (!docId) {
-    return { systemMessage: "Usage: /rag-preview <doc-id>", handled: true, };
+    return sys("assistant.ragPreview.usage",);
   }
 
   const db = ctx.db;
   if (!db) {
-    return { systemMessage: "**RAG preview unavailable:** command context missing database.", handled: true, };
+    return sys("assistant.ragPreview.noDatabase",);
   }
 
   const doc = await loadLoreDocument(db, docId,);
   if (!doc) {
-    return { systemMessage: `Document ${docId} not found.`, handled: true, };
+    return sys("assistant.ragPreview.notFound", { docId, },);
   }
 
   const denied = await requireWorldAccess(db, doc.worldId, ctx.userId ?? null, ctx.userRole ?? null,);
   if (denied) {
-    return { systemMessage: `Document ${docId} not found or not accessible to you.`, handled: true, };
+    return sys("assistant.ragPreview.notAccessible", { docId, },);
   }
 
-  const lines = [
-    `**Document preview** — **${doc.name}** [${doc.id}]`,
-    `Source: ${doc.source} lore · world \`${doc.worldId}\` · ${doc.enabled} · priority ${doc.priority}`,
-    doc.keys ? `Keys: ${doc.keys}` : "",
-    "",
-    doc.content,
-  ].filter((l,) => l !== "");
-
-  return { systemMessage: lines.join("\n",), handled: true, };
+  return sys("assistant.ragPreview.preview", {
+    lines: [
+      msg("assistant.ragPreview.header", { name: doc.name, id: doc.id, },),
+      msg("assistant.ragPreview.sourceLine", {
+        source: doc.source,
+        world: doc.worldId,
+        enabled: doc.enabled,
+        priority: doc.priority,
+      },),
+      ...(doc.keys ? [msg("assistant.ragPreview.keysLine", { keys: doc.keys, },),] : []),
+      "",
+      doc.content,
+    ],
+  },);
 }, { requiredRole: "member", capabilities: ["read-lore", "cross-user",], },);

@@ -5113,6 +5113,27 @@
       "unavailable": "**Analyse indisponible** — chemin LLM injoignable. Votre texte est inchangé.",
       "usage": "Utilisation : /analyze <texte> — analyse l'intention, la clarté et des suggestions.\nÀ titre consultatif seulement ; votre texte n'est jamais modifié."
     },
+    "assets": {
+      "altLine": "**Alt :** {alt}",
+      "assetLine": "**Ressource :** {filename}",
+      "deniedList": "**Accès refusé :** impossible de lister les ressources de ce monde.",
+      "deniedPreview": "**Accès refusé :** impossible de prévisualiser cette ressource.",
+      "deniedSearch": "**Accès refusé :** impossible de rechercher des ressources dans ce monde.",
+      "invalidKind": "Type invalide. Valides : {kinds}",
+      "linksLine": "**Liens :** {links}",
+      "list": "**Ressources ({count}/{total}) :**\n\n{lines}",
+      "noDatabase": "**Ressources indisponibles :** le contexte de commande n'a pas de base de données.",
+      "noResults": "Aucune ressource trouvée pour « {query} ».",
+      "none": "Aucune ressource trouvée.",
+      "notFound": "Ressource introuvable : {assetId}",
+      "preview": "{lines}",
+      "previewUsage": "Utilisation : /asset-preview <id-ressource>",
+      "results": "**Résultats de ressources ({count}) :**\n\n{lines}",
+      "row": "- **{filename}** ({type}) [{id}]",
+      "searchUsage": "Utilisation : /asset-search <requête>",
+      "sizeLine": "**Taille :** {size} octets",
+      "typeLine": "**Type :** {type} ({mime})"
+    },
     "attack": {
       "alreadyDefeated": "**Attaque :** {name} est déjà vaincu.",
       "failed": "**Échec de l'attaque :** {error}",
@@ -5123,6 +5144,9 @@
       "result": "{narration}\n\n{panel}{summary}",
       "targetNotFound": "**Attaque :** cible « {target} » introuvable. Registre : {roster}",
       "usage": "Utilisation : `/attack <target> [damageDice] [damageSides] [str|dex]`"
+    },
+    "avatar": {
+      "usage": "Utilisation : /avatar <prompt> — génère un portrait pour le personnage actuel.\nÀ lancer dans un chat avec un personnage.\nExemple : /avatar Elara portrait, moonlit library, soft rim light"
     },
     "battle": {
       "alignTargetNotFound": "**Bataille :** cible « {target} » introuvable parmi les combattants. Aligne un personnage qui a rejoint le chat.",
@@ -5163,6 +5187,17 @@
         "usage": "Utilisation : `/battle use <item> [target]` — utilisables : {items}"
       },
       "used": "**{actor}** utilise **{item}** sur {target} — restaure **{healed} PV**.\n\n{panel}"
+    },
+    "caption": {
+      "captionLine": "\n\n**{id} :** {caption}",
+      "failed": "**Échec de la génération de la légende :** {reason}",
+      "list": "**Légendes de l'image :**{lines}",
+      "noAssets": "Aucune ressource image trouvée pour le message {messageId}.",
+      "noCaptions": "Aucune légende renvoyée.",
+      "noDatabase": "**Légende indisponible :** le contexte de commande n'a pas de base de données.",
+      "noImage": "Aucune image à légender. Envoyez d'abord une image, puis utilisez /caption.",
+      "none": "Aucune légende n'a pu être générée pour l'image.",
+      "unknownError": "Erreur inconnue"
     },
     "debug": {
       "toggling": "Bascule de la vue de débogage du prompt..."
@@ -5279,6 +5314,18 @@
       "targetNotFound": "**Soin :** cible « {target} » introuvable. Registre : {roster}",
       "usage": "Utilisation : `/heal <target> [amount]`"
     },
+    "image": {
+      "usage": "Utilisation : /image <prompt> — génère une image à partir d'un texte.\nExemple : /image A medieval castle at sunset"
+    },
+    "imgedit": {
+      "honkboxDoneMany": "La retouche avec « {name} » est terminée via honkbox ({count} images).",
+      "honkboxDoneOne": "La retouche avec « {name} » est terminée via honkbox (1 image).",
+      "noDatabase": "**Retouche d'image indisponible :** le contexte de commande n'a pas de base de données.",
+      "noInputImage": "Aucune image d'entrée trouvée. Envoyez ou joignez une image dans ce chat, puis relancez /imgedit.",
+      "starting": "Démarrage de la retouche avec le modèle « {name} ».",
+      "unknownTemplate": "Modèle de retouche inconnu « {name} ». Utilisez un id de modèle de la liste des modèles de retouche.",
+      "usage": "Utilisation : /imgedit <modèle> [prompt] — retouche la dernière image du chat avec un modèle de retouche.\nExemple : /imgedit img2img make the sky dramatic"
+    },
     "impersonate": {
       "charUsage": "Utilisation : /char <character_name> — alias de /impersonate. /char off — arrêter.",
       "noPrincipal": "**Interprétation refusée :** une interprétation d'assistant exige le principal qui pilote le tour, et aucun n'a été résolu.",
@@ -5366,6 +5413,42 @@
       "statusProgress": "\nProgression : {progress}/{target} ({percent} %)",
       "statusUsage": "Utilisation : /quest status <quest name>",
       "usage": "Utilisation : /quest [list|create|status|complete] [args...]\n\n- /quest list — Lister les quêtes actives\n- /quest create <desc> — Créer une nouvelle quête\n- /quest status <name> — Afficher la progression de la quête\n- /quest complete <name> — Marquer la quête comme terminée"
+    },
+    "rag": {
+      "answer": "{content}\n\n**Sources :** {sources}",
+      "denied": "**Accès refusé :** impossible de rechercher des documents dans ce monde.",
+      "noAnswerService": "**RAG indisponible :** aucun service de réponse configuré.",
+      "noConfig": "**RAG indisponible :** le contexte de commande n'a pas de configuration.",
+      "noDatabase": "**RAG indisponible :** le contexte de commande n'a pas de base de données.",
+      "noResults": "Aucun résultat pour « {query} ».",
+      "queryPlaceholder": "requête",
+      "questionPlaceholder": "question",
+      "resultRow": "- **{label}** ({kind}, extrait {index}) : {excerpt}",
+      "results": "**Résultats RAG ({count}) :**\n\n{lines}",
+      "retrievalFailed": "**RAG indisponible :** échec de la récupération.",
+      "usage": "Utilisation : /{command} <{placeholder}>"
+    },
+    "ragDecompose": {
+      "auxModel": "modèle auxiliaire {model}",
+      "header": "**Décomposition de {name}** ({via}) :",
+      "humanLine": "**humanRepr** — {content}",
+      "keywordFallback": "repli par mots-clés",
+      "noDatabase": "**Décomposition RAG indisponible :** le contexte de commande n'a pas de base de données.",
+      "notAccessible": "Document {docId} introuvable ou inaccessible pour vous.",
+      "notFound": "Document {docId} introuvable.",
+      "report": "{lines}",
+      "structLine": "**structRepr**\n```json\n{json}\n```",
+      "usage": "Utilisation : /rag-decompose <id-doc>"
+    },
+    "ragPreview": {
+      "header": "**Aperçu du document** — **{name}** [{id}]",
+      "keysLine": "Clés : {keys}",
+      "noDatabase": "**Aperçu RAG indisponible :** le contexte de commande n'a pas de base de données.",
+      "notAccessible": "Document {docId} introuvable ou inaccessible pour vous.",
+      "notFound": "Document {docId} introuvable.",
+      "preview": "{lines}",
+      "sourceLine": "Source : lore {source} · monde `{world}` · {enabled} · priorité {priority}",
+      "usage": "Utilisation : /rag-preview <id-doc>"
     },
     "regen": {
       "customNeedsInstruction": "Utilisation : /regen <try-again|add-details|more-concise> | /regen custom <instruction> — régénère le dernier message de l'assistant.\nIndiquez une instruction après 'custom'.",
@@ -5524,6 +5607,13 @@
       "invalidValues": "**Arguments non valides pour /{command} :** {problems}. Attendu : {expected}",
       "unknownArgument": "**Arguments non valides pour /{command} :** argument inconnu {listed}. Attendu : {expected}",
       "unknownArguments": "**Arguments non valides pour /{command} :** arguments inconnus {listed}. Attendu : {expected}"
+    },
+    "video": {
+      "usage": "Utilisation : /video <prompt> — génère une vidéo à partir d'un texte.\nExemple : /video A dragon flying over mountains"
+    },
+    "voice": {
+      "tooLong": "Le texte fait {length} caractères ; /voice accepte au plus {max}.",
+      "usage": "Utilisation : /voice [texte] — narre un texte (par défaut : le dernier message de l'assistant)."
     },
     "whatif": {
       "beat": "▸ {description}",

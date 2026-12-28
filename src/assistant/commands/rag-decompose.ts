@@ -18,7 +18,8 @@ import { callAux, } from "../../aux-pipeline";
 import { requireWorldAccess, } from "../../routes/worlds/access";
 import { jsonStringifyOr, safeJsonParse, } from "../../utils";
 import { quotaGate, } from "../quota/gate";
-import { type CommandResult, registerCommand, } from "./registry";
+import { msg, sys, } from "./i18n/system-message";
+import { type CommandResult, registerCommand, type SystemMessageParam, } from "./registry";
 
 /** The structured half of a decomposition. */
 export interface LoreDecomposition {
@@ -120,12 +121,12 @@ registerCommand("rag-decompose", async (args, ctx,): Promise<CommandResult> => {
 
   const docId = args[0] || "";
   if (!docId) {
-    return { systemMessage: "Usage: /rag-decompose <doc-id>", handled: true, };
+    return sys("assistant.ragDecompose.usage",);
   }
 
   const { db, config, } = ctx;
   if (!db) {
-    return { systemMessage: "**RAG decompose unavailable:** command context missing database.", handled: true, };
+    return sys("assistant.ragDecompose.noDatabase",);
   }
 
   const doc = await db
@@ -135,16 +136,16 @@ registerCommand("rag-decompose", async (args, ctx,): Promise<CommandResult> => {
     .executeTakeFirst();
 
   if (!doc) {
-    return { systemMessage: `Document ${docId} not found.`, handled: true, };
+    return sys("assistant.ragDecompose.notFound", { docId, },);
   }
 
   const denied = await requireWorldAccess(db, doc.world_id, ctx.userId ?? null, ctx.userRole ?? null,);
   if (denied) {
-    return { systemMessage: `Document ${docId} not found or not accessible to you.`, handled: true, };
+    return sys("assistant.ragDecompose.notAccessible", { docId, },);
   }
 
   let decomposition: LoreDecomposition | null = null;
-  let via = "keyword fallback";
+  let via: SystemMessageParam = msg("assistant.ragDecompose.keywordFallback",);
   if (config) {
     const aux = await callAux(
       "rag-ask",
@@ -166,7 +167,7 @@ registerCommand("rag-decompose", async (args, ctx,): Promise<CommandResult> => {
 
     if (aux) {
       decomposition = parseDecomposition(aux.content,);
-      if (decomposition) { via = `aux model ${aux.model}`; }
+      if (decomposition) { via = msg("assistant.ragDecompose.auxModel", { model: aux.model, },); }
     }
   }
 
@@ -175,15 +176,13 @@ registerCommand("rag-decompose", async (args, ctx,): Promise<CommandResult> => {
   }
 
   const structRepr = jsonStringifyOr(decomposition, "{}",);
-  return {
-    systemMessage: [
-      `**Decomposition of ${doc.name ?? docId}** (${via}):`,
+  return sys("assistant.ragDecompose.report", {
+    lines: [
+      msg("assistant.ragDecompose.header", { name: doc.name ?? docId, via, },),
       "",
-      `**humanRepr** — ${doc.content}`,
+      msg("assistant.ragDecompose.humanLine", { content: doc.content, },),
       "",
-      `**structRepr**
-\`\`\`json\n${structRepr}\n\`\`\``,
-    ].join("\n",),
-    handled: true,
-  };
+      msg("assistant.ragDecompose.structLine", { json: structRepr, },),
+    ],
+  },);
 }, { requiredRole: "member", capabilities: ["read-lore", "network", "cross-user",], },);

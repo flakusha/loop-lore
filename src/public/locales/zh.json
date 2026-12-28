@@ -5113,6 +5113,27 @@
       "unavailable": "**分析不可用** — 无法访问 LLM 路径。您的文本未更改。",
       "usage": "用法：/analyze <文本> — 分析意图、清晰度和建议。\n仅供参考；您的文本不会被修改。"
     },
+    "assets": {
+      "altLine": "**替代文本：**{alt}",
+      "assetLine": "**资产：**{filename}",
+      "deniedList": "**访问被拒绝：**无法列出此世界中的资产。",
+      "deniedPreview": "**访问被拒绝：**无法预览此资产。",
+      "deniedSearch": "**访问被拒绝：**无法搜索此世界中的资产。",
+      "invalidKind": "无效的类型。有效值：{kinds}",
+      "linksLine": "**链接：**{links}",
+      "list": "**资产 ({count}/{total})：**\n\n{lines}",
+      "noDatabase": "**资产不可用：**命令上下文缺少数据库。",
+      "noResults": "未找到与“{query}”匹配的资产。",
+      "none": "未找到资产。",
+      "notFound": "未找到资产：{assetId}",
+      "preview": "{lines}",
+      "previewUsage": "用法：/asset-preview <资产 id>",
+      "results": "**资产结果 ({count})：**\n\n{lines}",
+      "row": "- **{filename}** ({type}) [{id}]",
+      "searchUsage": "用法：/asset-search <查询>",
+      "sizeLine": "**大小：**{size} 字节",
+      "typeLine": "**类型：**{type} ({mime})"
+    },
     "attack": {
       "alreadyDefeated": "**攻击：**{name} 已被击败。",
       "failed": "**攻击失败：**{error}",
@@ -5123,6 +5144,9 @@
       "result": "{narration}\n\n{panel}{summary}",
       "targetNotFound": "**攻击：**未找到目标“{target}”。名单：{roster}",
       "usage": "用法：`/attack <target> [damageDice] [damageSides] [str|dex]`"
+    },
+    "avatar": {
+      "usage": "用法：/avatar <提示词> — 为当前角色生成头像图。\n请在有角色的聊天中运行。\n示例：/avatar Elara portrait, moonlit library, soft rim light"
     },
     "battle": {
       "alignTargetNotFound": "**战斗：**未在战斗者中找到目标“{target}”。请为已加入聊天的角色设置阵营。",
@@ -5163,6 +5187,17 @@
         "usage": "用法：`/battle use <item> [target]` — 可用：{items}"
       },
       "used": "**{actor}** 对 {target} 使用了 **{item}** — 恢复 **{healed} HP**。\n\n{panel}"
+    },
+    "caption": {
+      "captionLine": "\n\n**{id}：**{caption}",
+      "failed": "**描述生成失败：**{reason}",
+      "list": "**图像描述：**{lines}",
+      "noAssets": "未找到消息 {messageId} 的图像资产。",
+      "noCaptions": "未返回描述。",
+      "noDatabase": "**描述不可用：**命令上下文缺少数据库。",
+      "noImage": "未找到可添加描述的图像。请先发送图像，然后使用 /caption。",
+      "none": "无法为该图像生成描述。",
+      "unknownError": "未知错误"
     },
     "debug": {
       "toggling": "正在切换提示词调试视图…"
@@ -5279,6 +5314,18 @@
       "targetNotFound": "**治疗：**未找到目标“{target}”。名单：{roster}",
       "usage": "用法：`/heal <target> [amount]`"
     },
+    "image": {
+      "usage": "用法：/image <提示词> — 从文本生成图像。\n示例：/image A medieval castle at sunset"
+    },
+    "imgedit": {
+      "honkboxDoneMany": "“{name}”的图像编辑已通过 honkbox 完成（{count} 张图像）。",
+      "honkboxDoneOne": "“{name}”的图像编辑已通过 honkbox 完成（1 张图像）。",
+      "noDatabase": "**图像编辑不可用：**命令上下文缺少数据库。",
+      "noInputImage": "未找到输入图像。请在此聊天中发送或附加图像，然后重新运行 /imgedit。",
+      "starting": "正在使用模板“{name}”开始图像编辑。",
+      "unknownTemplate": "未知的图像编辑模板“{name}”。请使用图像编辑模板列表中的模板 id。",
+      "usage": "用法：/imgedit <模板> [提示词] — 用图像编辑模板编辑聊天中的最新图像。\n示例：/imgedit img2img make the sky dramatic"
+    },
     "impersonate": {
       "charUsage": "用法：/char <character_name> — /impersonate 的别名。/char off — 停止。",
       "noPrincipal": "**扮演被拒绝：**助手扮演需要驱动本轮的主体，但未解析到任何主体。",
@@ -5366,6 +5413,42 @@
       "statusProgress": "\n进度：{progress}/{target}（{percent}%）",
       "statusUsage": "用法：/quest status <quest name>",
       "usage": "用法：/quest [list|create|status|complete] [args...]\n\n- /quest list — 列出进行中的任务\n- /quest create <desc> — 创建新任务\n- /quest status <name> — 显示任务进度\n- /quest complete <name> — 将任务标记为已完成"
+    },
+    "rag": {
+      "answer": "{content}\n\n**来源：**{sources}",
+      "denied": "**访问被拒绝：**无法搜索此世界中的文档。",
+      "noAnswerService": "**RAG 不可用：**未配置回答服务。",
+      "noConfig": "**RAG 不可用：**命令上下文缺少配置。",
+      "noDatabase": "**RAG 不可用：**命令上下文缺少数据库。",
+      "noResults": "“{query}”没有结果。",
+      "queryPlaceholder": "查询",
+      "questionPlaceholder": "问题",
+      "resultRow": "- **{label}** ({kind}，块 {index})：{excerpt}",
+      "results": "**RAG 结果 ({count})：**\n\n{lines}",
+      "retrievalFailed": "**RAG 不可用：**检索失败。",
+      "usage": "用法：/{command} <{placeholder}>"
+    },
+    "ragDecompose": {
+      "auxModel": "辅助模型 {model}",
+      "header": "**{name} 的分解** ({via})：",
+      "humanLine": "**humanRepr** — {content}",
+      "keywordFallback": "关键词回退",
+      "noDatabase": "**RAG 分解不可用：**命令上下文缺少数据库。",
+      "notAccessible": "未找到文档 {docId}，或您无权访问。",
+      "notFound": "未找到文档 {docId}。",
+      "report": "{lines}",
+      "structLine": "**structRepr**\n```json\n{json}\n```",
+      "usage": "用法：/rag-decompose <文档 id>"
+    },
+    "ragPreview": {
+      "header": "**文档预览** — **{name}** [{id}]",
+      "keysLine": "键：{keys}",
+      "noDatabase": "**RAG 预览不可用：**命令上下文缺少数据库。",
+      "notAccessible": "未找到文档 {docId}，或您无权访问。",
+      "notFound": "未找到文档 {docId}。",
+      "preview": "{lines}",
+      "sourceLine": "来源：{source} 背景设定 · 世界 `{world}` · {enabled} · 优先级 {priority}",
+      "usage": "用法：/rag-preview <文档 id>"
     },
     "regen": {
       "customNeedsInstruction": "用法：/regen <try-again|add-details|more-concise> | /regen custom <指令> — 重新生成上一条助手消息。\n请在 'custom' 后提供指令。",
@@ -5524,6 +5607,13 @@
       "invalidValues": "**/{command} 的参数无效：**{problems}。应为：{expected}",
       "unknownArgument": "**/{command} 的参数无效：**未知参数 {listed}。应为：{expected}",
       "unknownArguments": "**/{command} 的参数无效：**未知参数 {listed}。应为：{expected}"
+    },
+    "video": {
+      "usage": "用法：/video <提示词> — 从文本生成视频。\n示例：/video A dragon flying over mountains"
+    },
+    "voice": {
+      "tooLong": "文本长度为 {length} 个字符；/voice 最多接受 {max} 个。",
+      "usage": "用法：/voice [文本] — 朗读文本（默认为上一条助手消息）。"
     },
     "whatif": {
       "beat": "▸ {description}",

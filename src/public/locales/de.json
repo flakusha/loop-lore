@@ -5113,6 +5113,27 @@
       "unavailable": "**Analyse nicht verfügbar** — LLM-Pfad nicht erreichbar. Dein Text bleibt unverändert.",
       "usage": "Verwendung: /analyze <text> — analysiert Absicht, Klarheit und Vorschläge.\nNur beratend; dein Text wird nie verändert."
     },
+    "assets": {
+      "altLine": "**Alt:** {alt}",
+      "assetLine": "**Asset:** {filename}",
+      "deniedList": "**Zugriff verweigert:** Assets in dieser Welt können nicht aufgelistet werden.",
+      "deniedPreview": "**Zugriff verweigert:** dieses Asset kann nicht angezeigt werden.",
+      "deniedSearch": "**Zugriff verweigert:** Assets in dieser Welt können nicht durchsucht werden.",
+      "invalidKind": "Ungültige Art. Gültig: {kinds}",
+      "linksLine": "**Verknüpfungen:** {links}",
+      "list": "**Assets ({count}/{total}):**\n\n{lines}",
+      "noDatabase": "**Assets nicht verfügbar:** dem Befehlskontext fehlt die Datenbank.",
+      "noResults": "Keine Assets für „{query}“ gefunden.",
+      "none": "Keine Assets gefunden.",
+      "notFound": "Asset nicht gefunden: {assetId}",
+      "preview": "{lines}",
+      "previewUsage": "Verwendung: /asset-preview <asset-id>",
+      "results": "**Asset-Ergebnisse ({count}):**\n\n{lines}",
+      "row": "- **{filename}** ({type}) [{id}]",
+      "searchUsage": "Verwendung: /asset-search <suche>",
+      "sizeLine": "**Größe:** {size} Bytes",
+      "typeLine": "**Typ:** {type} ({mime})"
+    },
     "attack": {
       "alreadyDefeated": "**Angriff:** {name} ist bereits besiegt.",
       "failed": "**Angriff fehlgeschlagen:** {error}",
@@ -5123,6 +5144,9 @@
       "result": "{narration}\n\n{panel}{summary}",
       "targetNotFound": "**Angriff:** Ziel „{target}“ nicht gefunden. Aufstellung: {roster}",
       "usage": "Verwendung: `/attack <target> [damageDice] [damageSides] [str|dex]`"
+    },
+    "avatar": {
+      "usage": "Verwendung: /avatar <prompt> — erzeugt Avatar-Art für den aktuellen Charakter.\nIn einem Chat mit einem Charakter ausführen.\nBeispiel: /avatar Elara portrait, moonlit library, soft rim light"
     },
     "battle": {
       "alignTargetNotFound": "**Schlacht:** Ziel „{target}“ nicht unter den Kämpfern. Richte einen Charakter aus, der dem Chat beigetreten ist.",
@@ -5163,6 +5187,17 @@
         "usage": "Verwendung: `/battle use <item> [target]` — einsetzbar: {items}"
       },
       "used": "**{actor}** setzt **{item}** bei {target} ein — stellt **{healed} LP** wieder her.\n\n{panel}"
+    },
+    "caption": {
+      "captionLine": "\n\n**{id}:** {caption}",
+      "failed": "**Beschriftung fehlgeschlagen:** {reason}",
+      "list": "**Bildbeschriftungen:**{lines}",
+      "noAssets": "Für Nachricht {messageId} wurden keine Bild-Assets gefunden.",
+      "noCaptions": "Keine Beschriftungen zurückgegeben.",
+      "noDatabase": "**Beschriftung nicht verfügbar:** dem Befehlskontext fehlt die Datenbank.",
+      "noImage": "Kein Bild zum Beschriften gefunden. Sende zuerst ein Bild und nutze dann /caption.",
+      "none": "Für das Bild konnten keine Beschriftungen erzeugt werden.",
+      "unknownError": "Unbekannter Fehler"
     },
     "debug": {
       "toggling": "Prompt-Debug-Ansicht wird umgeschaltet…"
@@ -5279,6 +5314,18 @@
       "targetNotFound": "**Heilung:** Ziel „{target}“ nicht gefunden. Aufstellung: {roster}",
       "usage": "Verwendung: `/heal <target> [amount]`"
     },
+    "image": {
+      "usage": "Verwendung: /image <prompt> — erzeugt ein Bild aus Text.\nBeispiel: /image A medieval castle at sunset"
+    },
+    "imgedit": {
+      "honkboxDoneMany": "Bildbearbeitung mit „{name}“ über honkbox abgeschlossen ({count} Bilder).",
+      "honkboxDoneOne": "Bildbearbeitung mit „{name}“ über honkbox abgeschlossen (1 Bild).",
+      "noDatabase": "**Bildbearbeitung nicht verfügbar:** dem Befehlskontext fehlt die Datenbank.",
+      "noInputImage": "Kein Eingabebild gefunden. Sende oder hänge ein Bild in diesem Chat an und führe /imgedit erneut aus.",
+      "starting": "Bildbearbeitung mit Vorlage „{name}“ wird gestartet.",
+      "unknownTemplate": "Unbekannte Bildbearbeitungsvorlage „{name}“. Verwende eine Vorlagen-ID aus der Liste der Bearbeitungsvorlagen.",
+      "usage": "Verwendung: /imgedit <vorlage> [prompt] — bearbeitet das neueste Bild im Chat mit einer Bildbearbeitungsvorlage.\nBeispiel: /imgedit img2img make the sky dramatic"
+    },
     "impersonate": {
       "charUsage": "Verwendung: /char <character_name> — Alias für /impersonate. /char off — beenden.",
       "noPrincipal": "**Verkörperung abgelehnt:** eine Assistenten-Verkörperung braucht den Prinzipal, der den Zug treibt, und es wurde keiner ermittelt.",
@@ -5366,6 +5413,42 @@
       "statusProgress": "\nFortschritt: {progress}/{target} ({percent} %)",
       "statusUsage": "Verwendung: /quest status <quest name>",
       "usage": "Verwendung: /quest [list|create|status|complete] [args...]\n\n- /quest list — Aktive Quests auflisten\n- /quest create <desc> — Neue Quest erstellen\n- /quest status <name> — Quest-Fortschritt anzeigen\n- /quest complete <name> — Quest als abgeschlossen markieren"
+    },
+    "rag": {
+      "answer": "{content}\n\n**Quellen:** {sources}",
+      "denied": "**Zugriff verweigert:** Dokumente in dieser Welt können nicht durchsucht werden.",
+      "noAnswerService": "**RAG nicht verfügbar:** kein Antwortdienst konfiguriert.",
+      "noConfig": "**RAG nicht verfügbar:** dem Befehlskontext fehlt die Konfiguration.",
+      "noDatabase": "**RAG nicht verfügbar:** dem Befehlskontext fehlt die Datenbank.",
+      "noResults": "Keine Ergebnisse für „{query}“.",
+      "queryPlaceholder": "suche",
+      "questionPlaceholder": "frage",
+      "resultRow": "- **{label}** ({kind}, Chunk {index}): {excerpt}",
+      "results": "**RAG-Ergebnisse ({count}):**\n\n{lines}",
+      "retrievalFailed": "**RAG nicht verfügbar:** Abruf fehlgeschlagen.",
+      "usage": "Verwendung: /{command} <{placeholder}>"
+    },
+    "ragDecompose": {
+      "auxModel": "Aux-Modell {model}",
+      "header": "**Zerlegung von {name}** ({via}):",
+      "humanLine": "**humanRepr** — {content}",
+      "keywordFallback": "Schlüsselwort-Fallback",
+      "noDatabase": "**RAG-Zerlegung nicht verfügbar:** dem Befehlskontext fehlt die Datenbank.",
+      "notAccessible": "Dokument {docId} nicht gefunden oder für dich nicht zugänglich.",
+      "notFound": "Dokument {docId} nicht gefunden.",
+      "report": "{lines}",
+      "structLine": "**structRepr**\n```json\n{json}\n```",
+      "usage": "Verwendung: /rag-decompose <doc-id>"
+    },
+    "ragPreview": {
+      "header": "**Dokumentvorschau** — **{name}** [{id}]",
+      "keysLine": "Schlüssel: {keys}",
+      "noDatabase": "**RAG-Vorschau nicht verfügbar:** dem Befehlskontext fehlt die Datenbank.",
+      "notAccessible": "Dokument {docId} nicht gefunden oder für dich nicht zugänglich.",
+      "notFound": "Dokument {docId} nicht gefunden.",
+      "preview": "{lines}",
+      "sourceLine": "Quelle: {source}-Lore · Welt `{world}` · {enabled} · Priorität {priority}",
+      "usage": "Verwendung: /rag-preview <doc-id>"
     },
     "regen": {
       "customNeedsInstruction": "Verwendung: /regen <try-again|add-details|more-concise> | /regen custom <Anweisung> — erzeugt die letzte Assistentennachricht neu.\nGib nach 'custom' eine Anweisung an.",
@@ -5524,6 +5607,13 @@
       "invalidValues": "**Ungültige Argumente für /{command}:** {problems}. Erwartet: {expected}",
       "unknownArgument": "**Ungültige Argumente für /{command}:** unbekanntes Argument {listed}. Erwartet: {expected}",
       "unknownArguments": "**Ungültige Argumente für /{command}:** unbekannte Argumente {listed}. Erwartet: {expected}"
+    },
+    "video": {
+      "usage": "Verwendung: /video <prompt> — erzeugt ein Video aus Text.\nBeispiel: /video A dragon flying over mountains"
+    },
+    "voice": {
+      "tooLong": "Der Text hat {length} Zeichen; /voice akzeptiert höchstens {max}.",
+      "usage": "Verwendung: /voice [text] — liest einen Text vor (standardmäßig die letzte Assistentennachricht)."
     },
     "whatif": {
       "beat": "▸ {description}",

@@ -5113,6 +5113,27 @@
       "unavailable": "**Analysis unavailable** — LLM path unreachable. Your text is unchanged.",
       "usage": "Usage: /analyze <text> — analyze intent, clarity, and suggestions.\nAdvisory only; your text is never modified."
     },
+    "assets": {
+      "altLine": "**Alt:** {alt}",
+      "assetLine": "**Asset:** {filename}",
+      "deniedList": "**Access denied:** cannot list assets in this world.",
+      "deniedPreview": "**Access denied:** cannot preview this asset.",
+      "deniedSearch": "**Access denied:** cannot search assets in this world.",
+      "invalidKind": "Invalid kind. Valid: {kinds}",
+      "linksLine": "**Links:** {links}",
+      "list": "**Assets ({count}/{total}):**\n\n{lines}",
+      "noDatabase": "**Assets unavailable:** command context missing database.",
+      "noResults": "No assets found for \"{query}\".",
+      "none": "No assets found.",
+      "notFound": "Asset not found: {assetId}",
+      "preview": "{lines}",
+      "previewUsage": "Usage: /asset-preview <asset-id>",
+      "results": "**Asset Results ({count}):**\n\n{lines}",
+      "row": "- **{filename}** ({type}) [{id}]",
+      "searchUsage": "Usage: /asset-search <query>",
+      "sizeLine": "**Size:** {size} bytes",
+      "typeLine": "**Type:** {type} ({mime})"
+    },
     "attack": {
       "alreadyDefeated": "**Attack:** {name} is already defeated.",
       "failed": "**Attack failed:** {error}",
@@ -5123,6 +5144,9 @@
       "result": "{narration}\n\n{panel}{summary}",
       "targetNotFound": "**Attack:** target \"{target}\" not found. Roster: {roster}",
       "usage": "Usage: `/attack <target> [damageDice] [damageSides] [str|dex]`"
+    },
+    "avatar": {
+      "usage": "Usage: /avatar <prompt> — generate avatar art for the current character.\nRun it in a chat with a character.\nExample: /avatar Elara portrait, moonlit library, soft rim light"
     },
     "battle": {
       "alignTargetNotFound": "**Battle:** target \"{target}\" not found among combatants. Align a character that has joined the chat.",
@@ -5163,6 +5187,17 @@
         "usage": "Usage: `/battle use <item> [target]` — usable: {items}"
       },
       "used": "**{actor}** uses **{item}** on {target} — restores **{healed} HP**.\n\n{panel}"
+    },
+    "caption": {
+      "captionLine": "\n\n**{id}:** {caption}",
+      "failed": "**Caption generation failed:** {reason}",
+      "list": "**Image captions:**{lines}",
+      "noAssets": "No image assets found for message {messageId}.",
+      "noCaptions": "No captions returned.",
+      "noDatabase": "**Caption unavailable:** command context missing database.",
+      "noImage": "No image found to caption. Send an image first, then use /caption.",
+      "none": "No captions could be generated for the image.",
+      "unknownError": "Unknown error"
     },
     "debug": {
       "toggling": "Toggling prompt debug view..."
@@ -5279,6 +5314,18 @@
       "targetNotFound": "**Heal:** target \"{target}\" not found. Roster: {roster}",
       "usage": "Usage: `/heal <target> [amount]`"
     },
+    "image": {
+      "usage": "Usage: /image <prompt> — generate an image from text.\nExample: /image A medieval castle at sunset"
+    },
+    "imgedit": {
+      "honkboxDoneMany": "Image edit with \"{name}\" finished via honkbox ({count} images).",
+      "honkboxDoneOne": "Image edit with \"{name}\" finished via honkbox (1 image).",
+      "noDatabase": "**Image edit unavailable:** command context missing database.",
+      "noInputImage": "No input image found. Send or attach an image in this chat, then run /imgedit again.",
+      "starting": "Starting image edit with template \"{name}\".",
+      "unknownTemplate": "Unknown image-edit template \"{name}\". Use a template id from the image-edit template list.",
+      "usage": "Usage: /imgedit <template> [prompt] — edit the latest image in chat with an image-edit template.\nExample: /imgedit img2img make the sky dramatic"
+    },
     "impersonate": {
       "charUsage": "Usage: /char <character_name> — alias for /impersonate. /char off — stop.",
       "noPrincipal": "**Impersonation refused:** an assistant impersonation needs the principal driving the turn, and none was resolved.",
@@ -5366,6 +5413,42 @@
       "statusProgress": "\nProgress: {progress}/{target} ({percent}%)",
       "statusUsage": "Usage: /quest status <quest name>",
       "usage": "Usage: /quest [list|create|status|complete] [args...]\n\n- /quest list — List active quests\n- /quest create <desc> — Create a new quest\n- /quest status <name> — Show quest progress\n- /quest complete <name> — Mark quest as complete"
+    },
+    "rag": {
+      "answer": "{content}\n\n**Sources:** {sources}",
+      "denied": "**Access denied:** cannot search documents in this world.",
+      "noAnswerService": "**RAG unavailable:** no answer service configured.",
+      "noConfig": "**RAG unavailable:** command context missing config.",
+      "noDatabase": "**RAG unavailable:** command context missing database.",
+      "noResults": "No results for \"{query}\".",
+      "queryPlaceholder": "query",
+      "questionPlaceholder": "question",
+      "resultRow": "- **{label}** ({kind}, chunk {index}): {excerpt}",
+      "results": "**RAG Results ({count}):**\n\n{lines}",
+      "retrievalFailed": "**RAG unavailable:** retrieval failed.",
+      "usage": "Usage: /{command} <{placeholder}>"
+    },
+    "ragDecompose": {
+      "auxModel": "aux model {model}",
+      "header": "**Decomposition of {name}** ({via}):",
+      "humanLine": "**humanRepr** — {content}",
+      "keywordFallback": "keyword fallback",
+      "noDatabase": "**RAG decompose unavailable:** command context missing database.",
+      "notAccessible": "Document {docId} not found or not accessible to you.",
+      "notFound": "Document {docId} not found.",
+      "report": "{lines}",
+      "structLine": "**structRepr**\n```json\n{json}\n```",
+      "usage": "Usage: /rag-decompose <doc-id>"
+    },
+    "ragPreview": {
+      "header": "**Document preview** — **{name}** [{id}]",
+      "keysLine": "Keys: {keys}",
+      "noDatabase": "**RAG preview unavailable:** command context missing database.",
+      "notAccessible": "Document {docId} not found or not accessible to you.",
+      "notFound": "Document {docId} not found.",
+      "preview": "{lines}",
+      "sourceLine": "Source: {source} lore · world `{world}` · {enabled} · priority {priority}",
+      "usage": "Usage: /rag-preview <doc-id>"
     },
     "regen": {
       "customNeedsInstruction": "Usage: /regen <try-again|add-details|more-concise> | /regen custom <instruction> — regenerate the last assistant message.\nProvide an instruction after 'custom'.",
@@ -5524,6 +5607,13 @@
       "invalidValues": "**Invalid arguments for /{command}:** {problems}. Expected: {expected}",
       "unknownArgument": "**Invalid arguments for /{command}:** unknown argument {listed}. Expected: {expected}",
       "unknownArguments": "**Invalid arguments for /{command}:** unknown arguments {listed}. Expected: {expected}"
+    },
+    "video": {
+      "usage": "Usage: /video <prompt> — generate a video from text.\nExample: /video A dragon flying over mountains"
+    },
+    "voice": {
+      "tooLong": "Text is {length} characters; /voice accepts at most {max}.",
+      "usage": "Usage: /voice [text] — narrate text (default: the last assistant message)."
     },
     "whatif": {
       "beat": "▸ {description}",

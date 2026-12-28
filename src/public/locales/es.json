@@ -5113,6 +5113,27 @@
       "unavailable": "**Análisis no disponible** — no se puede alcanzar la ruta del LLM. Tu texto no cambia.",
       "usage": "Uso: /analyze <texto> — analiza intención, claridad y sugerencias.\nSolo orientativo; tu texto nunca se modifica."
     },
+    "assets": {
+      "altLine": "**Alt:** {alt}",
+      "assetLine": "**Recurso:** {filename}",
+      "deniedList": "**Acceso denegado:** no se pueden listar recursos en este mundo.",
+      "deniedPreview": "**Acceso denegado:** no se puede previsualizar este recurso.",
+      "deniedSearch": "**Acceso denegado:** no se pueden buscar recursos en este mundo.",
+      "invalidKind": "Tipo no válido. Válidos: {kinds}",
+      "linksLine": "**Enlaces:** {links}",
+      "list": "**Recursos ({count}/{total}):**\n\n{lines}",
+      "noDatabase": "**Recursos no disponibles:** al contexto del comando le falta la base de datos.",
+      "noResults": "No se encontraron recursos para \"{query}\".",
+      "none": "No se encontraron recursos.",
+      "notFound": "Recurso no encontrado: {assetId}",
+      "preview": "{lines}",
+      "previewUsage": "Uso: /asset-preview <id-recurso>",
+      "results": "**Resultados de recursos ({count}):**\n\n{lines}",
+      "row": "- **{filename}** ({type}) [{id}]",
+      "searchUsage": "Uso: /asset-search <consulta>",
+      "sizeLine": "**Tamaño:** {size} bytes",
+      "typeLine": "**Tipo:** {type} ({mime})"
+    },
     "attack": {
       "alreadyDefeated": "**Ataque:** {name} ya está derrotado.",
       "failed": "**El ataque falló:** {error}",
@@ -5123,6 +5144,9 @@
       "result": "{narration}\n\n{panel}{summary}",
       "targetNotFound": "**Ataque:** no se encontró el objetivo \"{target}\". Registro: {roster}",
       "usage": "Uso: `/attack <target> [damageDice] [damageSides] [str|dex]`"
+    },
+    "avatar": {
+      "usage": "Uso: /avatar <prompt> — genera arte de avatar para el personaje actual.\nEjecútalo en un chat con un personaje.\nEjemplo: /avatar Elara portrait, moonlit library, soft rim light"
     },
     "battle": {
       "alignTargetNotFound": "**Batalla:** no se encontró el objetivo \"{target}\" entre los combatientes. Alinea un personaje que se haya unido al chat.",
@@ -5163,6 +5187,17 @@
         "usage": "Uso: `/battle use <item> [target]` — utilizables: {items}"
       },
       "used": "**{actor}** usa **{item}** en {target} — restaura **{healed} PV**.\n\n{panel}"
+    },
+    "caption": {
+      "captionLine": "\n\n**{id}:** {caption}",
+      "failed": "**Falló la generación del subtítulo:** {reason}",
+      "list": "**Subtítulos de la imagen:**{lines}",
+      "noAssets": "No se encontraron recursos de imagen para el mensaje {messageId}.",
+      "noCaptions": "No se devolvieron subtítulos.",
+      "noDatabase": "**Subtítulo no disponible:** al contexto del comando le falta la base de datos.",
+      "noImage": "No se encontró ninguna imagen para subtitular. Envía primero una imagen y luego usa /caption.",
+      "none": "No se pudo generar ningún subtítulo para la imagen.",
+      "unknownError": "Error desconocido"
     },
     "debug": {
       "toggling": "Alternando la vista de depuración del prompt..."
@@ -5279,6 +5314,18 @@
       "targetNotFound": "**Curación:** no se encontró el objetivo \"{target}\". Registro: {roster}",
       "usage": "Uso: `/heal <target> [amount]`"
     },
+    "image": {
+      "usage": "Uso: /image <prompt> — genera una imagen a partir de texto.\nEjemplo: /image A medieval castle at sunset"
+    },
+    "imgedit": {
+      "honkboxDoneMany": "La edición con \"{name}\" terminó vía honkbox ({count} imágenes).",
+      "honkboxDoneOne": "La edición con \"{name}\" terminó vía honkbox (1 imagen).",
+      "noDatabase": "**Edición de imagen no disponible:** al contexto del comando le falta la base de datos.",
+      "noInputImage": "No se encontró ninguna imagen de entrada. Envía o adjunta una imagen en este chat y vuelve a ejecutar /imgedit.",
+      "starting": "Iniciando la edición de imagen con la plantilla \"{name}\".",
+      "unknownTemplate": "Plantilla de edición de imagen desconocida \"{name}\". Usa un id de plantilla de la lista de plantillas de edición.",
+      "usage": "Uso: /imgedit <plantilla> [prompt] — edita la última imagen del chat con una plantilla de edición de imagen.\nEjemplo: /imgedit img2img make the sky dramatic"
+    },
     "impersonate": {
       "charUsage": "Uso: /char <character_name> — alias de /impersonate. /char off — detener.",
       "noPrincipal": "**Interpretación rechazada:** la interpretación de asistente necesita el principal que impulsa el turno, y no se resolvió ninguno.",
@@ -5366,6 +5413,42 @@
       "statusProgress": "\nProgreso: {progress}/{target} ({percent}%)",
       "statusUsage": "Uso: /quest status <quest name>",
       "usage": "Uso: /quest [list|create|status|complete] [args...]\n\n- /quest list — Listar misiones activas\n- /quest create <desc> — Crear una nueva misión\n- /quest status <name> — Mostrar el progreso de la misión\n- /quest complete <name> — Marcar la misión como completada"
+    },
+    "rag": {
+      "answer": "{content}\n\n**Fuentes:** {sources}",
+      "denied": "**Acceso denegado:** no se pueden buscar documentos en este mundo.",
+      "noAnswerService": "**RAG no disponible:** no hay servicio de respuestas configurado.",
+      "noConfig": "**RAG no disponible:** al contexto del comando le falta la configuración.",
+      "noDatabase": "**RAG no disponible:** al contexto del comando le falta la base de datos.",
+      "noResults": "No hay resultados para \"{query}\".",
+      "queryPlaceholder": "consulta",
+      "questionPlaceholder": "pregunta",
+      "resultRow": "- **{label}** ({kind}, fragmento {index}): {excerpt}",
+      "results": "**Resultados RAG ({count}):**\n\n{lines}",
+      "retrievalFailed": "**RAG no disponible:** falló la recuperación.",
+      "usage": "Uso: /{command} <{placeholder}>"
+    },
+    "ragDecompose": {
+      "auxModel": "modelo auxiliar {model}",
+      "header": "**Descomposición de {name}** ({via}):",
+      "humanLine": "**humanRepr** — {content}",
+      "keywordFallback": "alternativa por palabras clave",
+      "noDatabase": "**Descomposición RAG no disponible:** al contexto del comando le falta la base de datos.",
+      "notAccessible": "Documento {docId} no encontrado o no accesible para ti.",
+      "notFound": "Documento {docId} no encontrado.",
+      "report": "{lines}",
+      "structLine": "**structRepr**\n```json\n{json}\n```",
+      "usage": "Uso: /rag-decompose <id-doc>"
+    },
+    "ragPreview": {
+      "header": "**Vista previa del documento** — **{name}** [{id}]",
+      "keysLine": "Claves: {keys}",
+      "noDatabase": "**Vista previa RAG no disponible:** al contexto del comando le falta la base de datos.",
+      "notAccessible": "Documento {docId} no encontrado o no accesible para ti.",
+      "notFound": "Documento {docId} no encontrado.",
+      "preview": "{lines}",
+      "sourceLine": "Fuente: lore de {source} · mundo `{world}` · {enabled} · prioridad {priority}",
+      "usage": "Uso: /rag-preview <id-doc>"
     },
     "regen": {
       "customNeedsInstruction": "Uso: /regen <try-again|add-details|more-concise> | /regen custom <instrucción> — regenera el último mensaje del asistente.\nIndica una instrucción tras 'custom'.",
@@ -5524,6 +5607,13 @@
       "invalidValues": "**Argumentos no válidos para /{command}:** {problems}. Se esperaba: {expected}",
       "unknownArgument": "**Argumentos no válidos para /{command}:** argumento desconocido {listed}. Se esperaba: {expected}",
       "unknownArguments": "**Argumentos no válidos para /{command}:** argumentos desconocidos {listed}. Se esperaba: {expected}"
+    },
+    "video": {
+      "usage": "Uso: /video <prompt> — genera un vídeo a partir de texto.\nEjemplo: /video A dragon flying over mountains"
+    },
+    "voice": {
+      "tooLong": "El texto tiene {length} caracteres; /voice acepta como máximo {max}.",
+      "usage": "Uso: /voice [texto] — narra un texto (por defecto, el último mensaje del asistente)."
     },
     "whatif": {
       "beat": "▸ {description}",

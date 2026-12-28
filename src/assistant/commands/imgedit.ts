@@ -24,14 +24,14 @@ import {
 import type { ImageEditProvider, WorkflowTemplate, } from "../../image-edit/types";
 import type { HonkboxProbeResult, } from "../../integrations/honkbox";
 import { findLastImageMessage, } from "./find-last-image";
+import { msg, sys, } from "./i18n/system-message";
 import {
   type CommandContext,
   type CommandResult,
   registerCommand,
 } from "./registry";
 
-const USAGE =
-  "Usage: /imgedit <template> [prompt] — edit the latest image in chat with an image-edit template.\nExample: /imgedit img2img make the sky dramatic";
+const USAGE = msg("assistant.imgedit.usage",);
 
 /** Run one honkbox edit when the gate allows it; undefined keeps ComfyUI. */
 async function maybeRunHonkboxEdit(opts: {
@@ -59,12 +59,10 @@ async function maybeRunHonkboxEdit(opts: {
     { ownerId, },
   );
 
-  return {
-    systemMessage: `Image edit with "${template.name}" finished via honkbox (${String(results.length,)} image${
-      results.length === 1 ? "" : "s"
-    }).`,
-    handled: true,
-  };
+  return sys(
+    results.length === 1 ? "assistant.imgedit.honkboxDoneOne" : "assistant.imgedit.honkboxDoneMany",
+    { name: template.name, count: results.length, },
+  );
 }
 
 /** Optional seams for command-layer provider selection tests. */
@@ -82,7 +80,7 @@ export async function imgeditCommandHandler(
 ): Promise<CommandResult> {
   const templateId = (args[0] ?? "").trim();
   const prompt = args.slice(1,).join(" ",).trim();
-  if (!templateId) { return { systemMessage: USAGE, handled: true, }; }
+  if (!templateId) { return sys(USAGE,); }
 
   // Same built-in + operator-config sources the HTTP route hydrates. The
   // DB-backed library is hydrated once by the route mount at startup.
@@ -90,11 +88,7 @@ export async function imgeditCommandHandler(
   await ensureWorkflowFileTemplates();
   const template = templateRegistry.get(templateId,);
   if (!template) {
-    return {
-      systemMessage:
-        `Unknown image-edit template "${templateId}". Use a template id from the image-edit template list.`,
-      handled: true,
-    };
+    return sys("assistant.imgedit.unknownTemplate", { name: templateId, },);
   }
 
   const imageParam = template.parameters.find((p,) => p.type === "image");
@@ -103,7 +97,7 @@ export async function imgeditCommandHandler(
   if (imageParam) {
     const db = ctx.db;
     if (!db) {
-      return { systemMessage: "**Image edit unavailable:** command context missing database.", handled: true, };
+      return sys("assistant.imgedit.noDatabase",);
     }
 
     // The most recent chat message with an attached image, mirroring /caption.
@@ -114,10 +108,7 @@ export async function imgeditCommandHandler(
     }
 
     if (!inputImage) {
-      return {
-        systemMessage: "No input image found. Send or attach an image in this chat, then run /imgedit again.",
-        handled: true,
-      };
+      return sys("assistant.imgedit.noInputImage",);
     }
   }
 
@@ -140,10 +131,9 @@ export async function imgeditCommandHandler(
     if (honkboxResult) { return honkboxResult; }
   }
 
-  return {
-    // Inserted as a chat system message by dispatchCommand, so the run is
-    // visible in both single and group chats; the action starts it in the UI.
-    systemMessage: `Starting image edit with template "${template.name}".`,
+  // Inserted as a chat system message by dispatchCommand, so the run is
+  // visible in both single and group chats; the action starts it in the UI.
+  return sys("assistant.imgedit.starting", { name: template.name, }, {
     action: "imgedit",
     actionPayload: {
       template_id: template.id,
@@ -152,8 +142,7 @@ export async function imgeditCommandHandler(
       chatId: ctx.chatId,
       ...(messageId ? { messageId, } : {}),
     },
-    handled: true,
-  };
+  },);
 }
 
 registerCommand("imgedit", imgeditCommandHandler, {

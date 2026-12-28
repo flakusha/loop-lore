@@ -21,10 +21,11 @@ import { type LoreTokenMatch, matchLoreEntriesByTokens, } from "../../search";
 import { wrapUntrusted, } from "../prompt/sections/system";
 import { quotaGate, } from "../quota/gate";
 import { wrapSection, } from "../xml-utils";
+import { msg, sys, } from "./i18n/system-message";
 import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
 
 const RAG_COMMAND_TOP_K = 10;
-const RETRIEVAL_FAILED = "**RAG unavailable:** retrieval failed.";
+const RETRIEVAL_FAILED = msg("assistant.rag.retrievalFailed",);
 
 function chunkLabel(chunk: RetrievedChunk,): string {
   return chunk.title?.trim() || chunk.sourceId || chunk.documentId;
@@ -145,7 +146,7 @@ async function retrieveHits(
 
     return { hits: loreHitsToChunks(await searchLoreHits(db, query, worldId,),), };
   } catch {
-    return { error: { systemMessage: RETRIEVAL_FAILED, handled: true, }, };
+    return { error: sys(RETRIEVAL_FAILED,), };
   }
 }
 
@@ -196,30 +197,32 @@ async function resolveRagContext(
   const query = args.join(" ",).trim();
   if (!query) {
     return {
-      error: {
-        systemMessage: "Usage: /" + command + " <" + (command === "rag-ask" ? "question" : "query") + ">",
-        handled: true,
-      },
+      error: sys("assistant.rag.usage", {
+        command,
+        placeholder: msg(
+          command === "rag-ask" ? "assistant.rag.questionPlaceholder" : "assistant.rag.queryPlaceholder",
+        ),
+      },),
     };
   }
 
   const db = ctx.db;
   if (!db) {
-    return { error: { systemMessage: "**RAG unavailable:** command context missing database.", handled: true, }, };
+    return { error: sys("assistant.rag.noDatabase",), };
   }
 
   let config: Config | undefined = undefined;
   if (requireConfig) {
     config = ctx.config;
     if (!config) {
-      return { error: { systemMessage: "**RAG unavailable:** command context missing config.", handled: true, }, };
+      return { error: sys("assistant.rag.noConfig",), };
     }
   }
 
   const worldId = ctx.activeChat?.worldId ?? "default";
   const denied = await requireWorldAccess(db, worldId, ctx.userId ?? null, ctx.userRole ?? null,);
   if (denied) {
-    return { error: { systemMessage: "**Access denied:** cannot search documents in this world.", handled: true, }, };
+    return { error: sys("assistant.rag.denied",), };
   }
 
   return { db, ...(config !== undefined ? { config, } : {}), worldId, userId: ctx.userId ?? null, };
@@ -235,20 +238,23 @@ registerCommand("rag-search", async (args, ctx,): Promise<CommandResult> => {
   if (retrieved.error) { return retrieved.error; }
   const hits = retrieved.hits;
   if (hits.length === 0) {
-    return { systemMessage: `No results for "${query}".`, handled: true, };
+    return sys("assistant.rag.noResults", { query, },);
   }
 
   const formatted = hits.map((h,) => {
     const excerpt = h.content.slice(0, 200,);
-    return `- **${chunkLabel(h,)}** (${h.sourceKind}, chunk ${h.chunkIndex}): ${excerpt}`;
-  },).join("\n",);
+    return msg("assistant.rag.resultRow", {
+      label: chunkLabel(h,),
+      kind: h.sourceKind,
+      index: h.chunkIndex,
+      excerpt,
+    },);
+  },);
 
-  return {
-    systemMessage: `**RAG Results (${hits.length}):**\n\n${formatted}`,
+  return sys("assistant.rag.results", { count: hits.length, lines: formatted, }, {
     action: "rag-results",
     actionPayload: { hits, },
-    handled: true,
-  };
+  },);
 }, { requiredRole: "member", capabilities: ["read-lore", "cross-user",], },);
 
 registerCommand("rag-ask", async (args, ctx,): Promise<CommandResult> => {
@@ -261,7 +267,7 @@ registerCommand("rag-ask", async (args, ctx,): Promise<CommandResult> => {
   if (retrieved.error) { return retrieved.error; }
   const hits = retrieved.hits;
   if (hits.length === 0) {
-    return { systemMessage: `No results for "${query}".`, handled: true, };
+    return sys("assistant.rag.noResults", { query, },);
   }
 
   // Chunk text is user-uploaded content: neutralize forged section/sandbox
@@ -290,14 +296,12 @@ registerCommand("rag-ask", async (args, ctx,): Promise<CommandResult> => {
   },);
 
   if (!result) {
-    return { systemMessage: "**RAG unavailable:** no answer service configured.", handled: true, };
+    return sys("assistant.rag.noAnswerService",);
   }
 
   const citations = hits.map((h,) => `${chunkLabel(h,)} (${h.sourceKind}, ${h.chunkId})`).join(", ",);
-  return {
-    systemMessage: `${result.content}\n\n**Sources:** ${citations}`,
+  return sys("assistant.rag.answer", { content: result.content, sources: citations, }, {
     action: "rag-answer",
     actionPayload: { answer: result.content, citations: hits, },
-    handled: true,
-  };
+  },);
 }, { requiredRole: "member", capabilities: ["read-lore", "network", "cross-user",], },);

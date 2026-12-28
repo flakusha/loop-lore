@@ -10,6 +10,7 @@
  * player like any other audio asset.
  */
 
+import { sys, } from "./i18n/system-message";
 import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
 
 /** Longest narration accepted here; the audio route caps prompts at 2000. */
@@ -44,17 +45,11 @@ function handleVoice(args: string[], ctx: CommandContext,): CommandResult {
   const text = (explicit || last?.content || "").trim();
 
   if (!text) {
-    return {
-      systemMessage: "Usage: /voice [text] — narrate text (default: the last assistant message).",
-      handled: true,
-    };
+    return sys("assistant.voice.usage",);
   }
 
   if (text.length > MAX_VOICE_CHARS) {
-    return {
-      systemMessage: `Text is ${text.length} characters; /voice accepts at most ${MAX_VOICE_CHARS}.`,
-      handled: true,
-    };
+    return sys("assistant.voice.tooLong", { length: text.length, max: MAX_VOICE_CHARS, },);
   }
 
   return {

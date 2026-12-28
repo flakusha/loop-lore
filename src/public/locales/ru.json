@@ -5113,6 +5113,27 @@
       "unavailable": "**Анализ недоступен** — путь к LLM недоступен. Ваш текст не изменён.",
       "usage": "Использование: /analyze <текст> — анализ замысла, ясности и предложений.\nТолько рекомендация; ваш текст не изменяется."
     },
+    "assets": {
+      "altLine": "**Alt:** {alt}",
+      "assetLine": "**Ресурс:** {filename}",
+      "deniedList": "**Доступ запрещён:** нельзя перечислить ресурсы в этом мире.",
+      "deniedPreview": "**Доступ запрещён:** нельзя просмотреть этот ресурс.",
+      "deniedSearch": "**Доступ запрещён:** нельзя искать ресурсы в этом мире.",
+      "invalidKind": "Недопустимый тип. Допустимо: {kinds}",
+      "linksLine": "**Связи:** {links}",
+      "list": "**Ресурсы ({count}/{total}):**\n\n{lines}",
+      "noDatabase": "**Ресурсы недоступны:** в контексте команды нет базы данных.",
+      "noResults": "Ресурсы по запросу «{query}» не найдены.",
+      "none": "Ресурсы не найдены.",
+      "notFound": "Ресурс не найден: {assetId}",
+      "preview": "{lines}",
+      "previewUsage": "Использование: /asset-preview <id-ресурса>",
+      "results": "**Результаты ({count}):**\n\n{lines}",
+      "row": "- **{filename}** ({type}) [{id}]",
+      "searchUsage": "Использование: /asset-search <запрос>",
+      "sizeLine": "**Размер:** {size} байт",
+      "typeLine": "**Тип:** {type} ({mime})"
+    },
     "attack": {
       "alreadyDefeated": "**Атака:** {name} уже побеждён.",
       "failed": "**Ошибка атаки:** {error}",
@@ -5123,6 +5144,9 @@
       "result": "{narration}\n\n{panel}{summary}",
       "targetNotFound": "**Атака:** цель «{target}» не найдена. Состав: {roster}",
       "usage": "Использование: `/attack <target> [damageDice] [damageSides] [str|dex]`"
+    },
+    "avatar": {
+      "usage": "Использование: /avatar <промпт> — создаёт арт аватара для текущего персонажа.\nЗапускайте в чате с персонажем.\nПример: /avatar Elara portrait, moonlit library, soft rim light"
     },
     "battle": {
       "alignTargetNotFound": "**Сражение:** цель «{target}» не найдена среди бойцов. Выберите персонажа, который вступил в чат.",
@@ -5163,6 +5187,17 @@
         "usage": "Использование: `/battle use <item> [target]` — доступно: {items}"
       },
       "used": "**{actor}** применяет **{item}** к {target} — восстанавливает **{healed} HP**.\n\n{panel}"
+    },
+    "caption": {
+      "captionLine": "\n\n**{id}:** {caption}",
+      "failed": "**Не удалось создать подпись:** {reason}",
+      "list": "**Подписи к изображению:**{lines}",
+      "noAssets": "Для сообщения {messageId} не найдено ни одного изображения.",
+      "noCaptions": "Подписи не возвращены.",
+      "noDatabase": "**Подпись недоступна:** в контексте команды нет базы данных.",
+      "noImage": "Нет изображения для подписи. Сначала отправьте изображение, затем используйте /caption.",
+      "none": "Не удалось создать подписи к изображению.",
+      "unknownError": "Неизвестная ошибка"
     },
     "debug": {
       "toggling": "Переключение отладочного вида промпта…"
@@ -5279,6 +5314,18 @@
       "targetNotFound": "**Лечение:** цель «{target}» не найдена. Состав: {roster}",
       "usage": "Использование: `/heal <target> [amount]`"
     },
+    "image": {
+      "usage": "Использование: /image <промпт> — создаёт изображение из текста.\nПример: /image A medieval castle at sunset"
+    },
+    "imgedit": {
+      "honkboxDoneMany": "Редактирование изображения с «{name}» завершено через honkbox ({count} изображений).",
+      "honkboxDoneOne": "Редактирование изображения с «{name}» завершено через honkbox (1 изображение).",
+      "noDatabase": "**Редактирование изображения недоступно:** в контексте команды нет базы данных.",
+      "noInputImage": "Входное изображение не найдено. Отправьте или прикрепите изображение в этом чате и снова запустите /imgedit.",
+      "starting": "Запуск редактирования изображения с шаблоном «{name}».",
+      "unknownTemplate": "Неизвестный шаблон редактирования «{name}». Используйте id шаблона из списка шаблонов редактирования.",
+      "usage": "Использование: /imgedit <шаблон> [промпт] — редактирует последнее изображение в чате шаблоном редактирования.\nПример: /imgedit img2img make the sky dramatic"
+    },
     "impersonate": {
       "charUsage": "Использование: /char <character_name> — псевдоним /impersonate. /char off — остановить.",
       "noPrincipal": "**Воплощение отклонено:** для воплощения ассистентом нужен субъект, управляющий ходом, а он не определён.",
@@ -5366,6 +5413,42 @@
       "statusProgress": "\nПрогресс: {progress}/{target} ({percent}%)",
       "statusUsage": "Использование: /quest status <quest name>",
       "usage": "Использование: /quest [list|create|status|complete] [args...]\n\n- /quest list — Список активных заданий\n- /quest create <desc> — Создать новое задание\n- /quest status <name> — Показать прогресс задания\n- /quest complete <name> — Отметить задание как завершённое"
+    },
+    "rag": {
+      "answer": "{content}\n\n**Источники:** {sources}",
+      "denied": "**Доступ запрещён:** нельзя искать документы в этом мире.",
+      "noAnswerService": "**RAG недоступен:** служба ответов не настроена.",
+      "noConfig": "**RAG недоступен:** в контексте команды нет конфигурации.",
+      "noDatabase": "**RAG недоступен:** в контексте команды нет базы данных.",
+      "noResults": "Нет результатов для «{query}».",
+      "queryPlaceholder": "запрос",
+      "questionPlaceholder": "вопрос",
+      "resultRow": "- **{label}** ({kind}, фрагмент {index}): {excerpt}",
+      "results": "**Результаты RAG ({count}):**\n\n{lines}",
+      "retrievalFailed": "**RAG недоступен:** извлечение не удалось.",
+      "usage": "Использование: /{command} <{placeholder}>"
+    },
+    "ragDecompose": {
+      "auxModel": "вспомогательная модель {model}",
+      "header": "**Разложение {name}** ({via}):",
+      "humanLine": "**humanRepr** — {content}",
+      "keywordFallback": "резерв по ключевым словам",
+      "noDatabase": "**Разложение RAG недоступно:** в контексте команды нет базы данных.",
+      "notAccessible": "Документ {docId} не найден или недоступен вам.",
+      "notFound": "Документ {docId} не найден.",
+      "report": "{lines}",
+      "structLine": "**structRepr**\n```json\n{json}\n```",
+      "usage": "Использование: /rag-decompose <id-документа>"
+    },
+    "ragPreview": {
+      "header": "**Предпросмотр документа** — **{name}** [{id}]",
+      "keysLine": "Ключи: {keys}",
+      "noDatabase": "**Предпросмотр RAG недоступен:** в контексте команды нет базы данных.",
+      "notAccessible": "Документ {docId} не найден или недоступен вам.",
+      "notFound": "Документ {docId} не найден.",
+      "preview": "{lines}",
+      "sourceLine": "Источник: лор {source} · мир `{world}` · {enabled} · приоритет {priority}",
+      "usage": "Использование: /rag-preview <id-документа>"
     },
     "regen": {
       "customNeedsInstruction": "Использование: /regen <try-again|add-details|more-concise> | /regen custom <инструкция> — перегенерировать последнее сообщение ассистента.\nУкажите инструкцию после 'custom'.",
@@ -5524,6 +5607,13 @@
       "invalidValues": "**Недопустимые аргументы для /{command}:** {problems}. Ожидается: {expected}",
       "unknownArgument": "**Недопустимые аргументы для /{command}:** неизвестный аргумент {listed}. Ожидается: {expected}",
       "unknownArguments": "**Недопустимые аргументы для /{command}:** неизвестные аргументы {listed}. Ожидается: {expected}"
+    },
+    "video": {
+      "usage": "Использование: /video <промпт> — создаёт видео из текста.\nПример: /video A dragon flying over mountains"
+    },
+    "voice": {
+      "tooLong": "Длина текста — {length} символов; /voice принимает не более {max}.",
+      "usage": "Использование: /voice [текст] — озвучивает текст (по умолчанию — последнее сообщение ассистента)."
     },
     "whatif": {
       "beat": "▸ {description}",

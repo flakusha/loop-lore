@@ -14,6 +14,7 @@
  * Availability gated on a configured image provider (same gate as /image).
  */
 
+import { sys, } from "./i18n/system-message";
 import { resolveImageCommandAvailability, } from "./image";
 import { type CommandResult, registerCommand, } from "./registry";
 
@@ -22,11 +23,7 @@ const avatarCommandHandler = (args: string[], ctx: { currentCharacter?: { id: st
   const actorId = ctx.currentCharacter?.id;
 
   if (!prompt || !actorId) {
-    return {
-      systemMessage:
-        "Usage: /avatar <prompt> — generate avatar art for the current character.\nRun it in a chat with a character.\nExample: /avatar Elara portrait, moonlit library, soft rim light",
-      handled: true,
-    };
+    return sys("assistant.avatar.usage",);
   }
 
   // Same frontend action as /image — the payload only adds the binding target.
