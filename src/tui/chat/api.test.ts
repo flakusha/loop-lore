@@ -166,6 +166,25 @@ function allCaptured(): Captured[] {
   return (globalThis as CaptureGlobal)[CAPTURE_KEY] ?? [];
 }
 
+/** Run `body` with LOOP_LORE_LOCALE set to `locale` (undefined = unset), then restore it. */
+async function withLocale(locale: string | undefined, body: () => Promise<void>,): Promise<void> {
+  const previous = process.env.LOOP_LORE_LOCALE;
+  if (locale === undefined) {
+    delete process.env.LOOP_LORE_LOCALE;
+  } else {
+    process.env.LOOP_LORE_LOCALE = locale;
+  }
+
+  try {
+    await body();
+  } finally {
+    if (previous === undefined) {
+      delete process.env.LOOP_LORE_LOCALE;
+    } else {
+      process.env.LOOP_LORE_LOCALE = previous;
+    }
+  }
+}
 function fetchMustNotBeCalled(): StubFetch {
   return () => {
     throw new Error("fetch must not be called",);
@@ -221,6 +240,24 @@ describe("handleSend", () => {
     const captured = getCaptured();
     expect(captured.headers["authorization"],).toBeUndefined();
     expect(host.addedMessages,).toEqual([{ id: "msg-1", role: "user", content: "hello", },],);
+  });
+
+  it("sends Accept-Language for a concrete LOOP_LORE_LOCALE so command replies localize", async () => {
+    await withLocale("de", async () => {
+      stubFetchJson(200, { id: "msg-1", assistantMessage: { id: "msg-2", content: "**Aelar — Stats**", }, },);
+      const host = makeHost({ sessionToken: undefined, },);
+      await handleSend(host, "/stats",);
+      expect(getCaptured().headers["accept-language"],).toBe("de",);
+    },);
+  });
+
+  it("sends no Accept-Language when LOOP_LORE_LOCALE is unset", async () => {
+    await withLocale(undefined, async () => {
+      stubFetchJson(200, { id: "msg-1", assistantMessage: { id: "msg-2", content: "**Aelar — Stats**", }, },);
+      const host = makeHost({ sessionToken: undefined, },);
+      await handleSend(host, "/stats",);
+      expect(getCaptured().headers["accept-language"],).toBeUndefined();
+    },);
   });
 
   it("adds only the user message when the response has no assistantMessage", async () => {

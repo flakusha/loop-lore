@@ -6,6 +6,7 @@
  * settle the transcript. Split from api.ts (the generic client surface) so
  * each file keeps one concern.
  */
+import { isLocale, } from "../../i18n/locale-registry";
 import { asError, jsonParseOr, safeJsonStringify, } from "../../utils";
 import { resolveApiBase, } from "../../utils/api-base";
 import { API_BASE, failureReason, fetchJson, loadMessages, } from "./api";
@@ -14,6 +15,17 @@ import { parseBattleActionPayload, } from "./battle-types";
 import { type CommandAction, handleCommandResponse, } from "./command-actions";
 import { openSendStream, } from "./stream";
 import type { ChatHost, } from "./types";
+
+/**
+ * The operator TUI locale (LOOP_LORE_LOCALE, resolved as `src/tui/i18n.ts`
+ * does) as an `Accept-Language` value, so the server localizes command
+ * replies in the language the shell renders. Undefined when unset or
+ * invalid: the server already defaults to en, so no header is sent.
+ */
+function acceptLanguage(): string | undefined {
+  const raw = process.env.LOOP_LORE_LOCALE?.trim().toLowerCase();
+  return raw && isLocale(raw,) ? raw : undefined;
+}
 
 /** Envelope fields a failure body can carry (also read by `failureReason`). */
 type FailureEnvelope = Parameters<typeof failureReason>[0];
@@ -101,6 +113,7 @@ export async function handleSend(
       ? { content: text, role: "user", attachments, }
       : { content: text, role: "user", };
 
+    const locale = acceptLanguage();
     const bodyResult = safeJsonStringify(payload,);
     const result = await fetchJson<{
       id?: string;
@@ -112,6 +125,7 @@ export async function handleSend(
     }>(`${resolveApiBase(API_BASE,)}/api/v1/chats/${encodeURIComponent(chatId,)}/messages`, {
       method: "POST",
       auth: host.sessionToken ? { sessionToken: host.sessionToken, } : undefined,
+      ...(locale ? { headers: { "Accept-Language": locale, }, } : {}),
       body: bodyResult.ok ? bodyResult.value : "{}",
       handle401: false,
       // Consent/age 403s carry a stable reason in the body; safeFetch only
