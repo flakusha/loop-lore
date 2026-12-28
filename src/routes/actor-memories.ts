@@ -17,7 +17,7 @@ import { notFound, } from "../validation/middleware";
 import { ErrorResponse, } from "../validation/schemas";
 import { memoryCarryPlugin, } from "./actor-memories-carry";
 import { createEntityRoutes, } from "./entity-routes";
-import { checkOwnership, entityPaths, } from "./entity-routes/context";
+import { checkOwnership, entityPaths, readEntityParams, } from "./entity-routes/context";
 import { jsonResponse, } from "./http-utils";
 import { type ConfigHandlerOpts, requestAuth, } from "./http-utils/handler-context";
 import { memoryAuditRoutes, } from "./memory-audit";
@@ -115,15 +115,16 @@ export function actorMemoriesRoutes(opts: ConfigHandlerOpts, prefix = "/api",): 
 
   const expandRoute = new Elysia({ name: "memories-expand", },)
     .get(`${withIdPath}/expand`, async (ctx,) => {
-      const parentId = (ctx.params as any)[parentParam];
-      const { entityId, } = ctx.params as any;
-      const userId = (ctx as any).userId as string | null;
-      const userRole = (ctx as any).userRole as string | null;
+      const params = readEntityParams(ctx.params,);
+      const parentId = params[parentParam];
+      const entityId = params.entityId;
+      const { userId, userRole, } = requestAuth(ctx,);
+      if (!parentId || !entityId) { return notFound("Memory not found",); }
 
       const ownershipOk = await checkOwnership(opts.database, entityConfig as never, parentId, userId, userRole,);
       if (!ownershipOk) { return notFound("Memory not found",); }
 
-      const row = await (opts.database as any)
+      const row = await opts.database
         .selectFrom("actor_memories",)
         .select("id",)
         .where("id", "=", entityId,)
@@ -132,7 +133,7 @@ export function actorMemoriesRoutes(opts: ConfigHandlerOpts, prefix = "/api",): 
 
       if (!row) { return notFound("Memory not found",); }
 
-      const searchParams = new URL((ctx as any).request.url,).searchParams;
+      const searchParams = new URL(ctx.request.url,).searchParams;
       const requested = searchParams.get("maxTokens",);
       const parsed = requested === null ? undefined : safeParseInt(requested,);
       // An explicit ?maxTokens=N wins; otherwise the budget comes from the

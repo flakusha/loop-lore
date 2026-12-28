@@ -65,7 +65,7 @@ export function meRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const body = (ctx as any).body as typeof UserProfileUpdateBody;
+          const body = ctx.body;
 
           const updates: Record<string, unknown> = {};
           if (body.displayName != null) { updates.display_name = body.displayName; }
@@ -111,7 +111,7 @@ export function meRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
 
-          const body = (ctx as any).body as Record<string, unknown>;
+          const body = ctx.body as Record<string, unknown>;
           // FEAT-language-selection-three-level: the content-locale preference
           // is validated for BCP-47 well-formedness at the boundary — free-form
           // tags (any language, not just the 10 UI-registry codes) are

@@ -7,7 +7,7 @@ import { sql, } from "kysely";
 import { uid, } from "../utils";
 import { ErrorResponse, } from "../validation/schemas";
 import { jsonError, jsonResponse, requireUserId, } from "./http-utils";
-import type { HandlerOpts as HandleOpts, } from "./http-utils/handler-context";
+import { type HandlerOpts as HandleOpts, requestAuth, } from "./http-utils/handler-context";
 
 interface ComparisonBody {
   messageId: unknown;
@@ -36,14 +36,14 @@ export function modelComparisonsAnalyticsRoutes(
       const { messageId, referenceModel, preference, confidence, } = body;
       if (typeof messageId !== "string" || !messageId) {
         return jsonError({
-          message: (ctx as any).t?.("modelComparisons.messageIdRequired",) ?? "messageId is required (string)",
+          message: requestAuth(ctx,).t?.("modelComparisons.messageIdRequired",) ?? "messageId is required (string)",
           status: 400,
         },);
       }
 
       if (typeof referenceModel !== "string" || !referenceModel) {
         return jsonError({
-          message: (ctx as any).t?.("modelComparisons.referenceModelRequired",) ??
+          message: requestAuth(ctx,).t?.("modelComparisons.referenceModelRequired",) ??
             "referenceModel is required (string)",
           status: 400,
         },);
@@ -51,7 +51,7 @@ export function modelComparisonsAnalyticsRoutes(
 
       if (!VALID_PREFERENCES.includes(preference as (typeof VALID_PREFERENCES)[number],)) {
         return jsonError({
-          message: (ctx as any).t?.("modelComparisons.invalidPreference",) ??
+          message: requestAuth(ctx,).t?.("modelComparisons.invalidPreference",) ??
             "preference must be one of: better, worse, same",
           status: 400,
         },);

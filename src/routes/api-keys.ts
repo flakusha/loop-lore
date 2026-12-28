@@ -25,7 +25,7 @@ import { uid, } from "../utils";
 import { forbidden, notFound, } from "../validation/middleware";
 import { ApiKeyCreateBody, ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, withUserAuth, } from "./http-utils";
-import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
+import { type ConfigHandlerOpts, requestAuth, } from "./http-utils/handler-context";
 
 /**
  * The provider instance names the BYO key store accepts — the registry-backed
@@ -108,7 +108,7 @@ export function apiKeysRoutes({ database, config: cfg, }: ConfigHandlerOpts, pre
         const encryptionSecret = config.byoKey.encryptionKey;
         if (!encryptionSecret) {
           return jsonError({
-            message: (ctx as any).t?.("crypto.encryptionKeyMissing",) ??
+            message: requestAuth(ctx,).t?.("crypto.encryptionKeyMissing",) ??
               "Server encryption key not configured — contact administrator",
             status: HttpStatus.InternalServerError,
           },);
@@ -135,7 +135,7 @@ export function apiKeysRoutes({ database, config: cfg, }: ConfigHandlerOpts, pre
           encrypted = await encryptVersioned(apiKey, userKek, kekAad(userId, providerName,),);
         } catch {
           return jsonError({
-            message: (ctx as any).t?.("crypto.keyEncryptFailed",) ?? "Failed to encrypt API key",
+            message: requestAuth(ctx,).t?.("crypto.keyEncryptFailed",) ?? "Failed to encrypt API key",
             status: HttpStatus.InternalServerError,
           },);
         }
@@ -180,8 +180,7 @@ export function apiKeysRoutes({ database, config: cfg, }: ConfigHandlerOpts, pre
     },)
     .delete(`${prefix}/user-api-keys/:provider`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
-        const params = (ctx as any).params as { provider: string };
-        const provider = params.provider;
+        const provider = ctx.params.provider;
 
         const existing = await database
           .selectFrom("user_api_keys",)

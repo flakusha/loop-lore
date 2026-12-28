@@ -21,6 +21,7 @@ import {
 } from "../../validation/schemas";
 import { wouldRemoveLastAdmin, } from "../admin/users";
 import { HttpStatus, jsonError, jsonNoContent, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { prepareUserProfilePatch, } from "./settings-patch";
 import type { UsersRoutesOpts, } from "./types";
 
@@ -37,8 +38,8 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = (ctx as any).userRole as string | null;
-          const targetId = (ctx as any).params.id as string;
+          const { userRole, } = requestAuth(ctx,);
+          const targetId = ctx.params.id;
 
           // Non-admin can only view own profile via /api/users/me
           if (!can(userRole, "admin.users",)) {
@@ -75,9 +76,9 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = (ctx as any).userRole as string | null;
-          const targetId = (ctx as any).params.id as string;
-          const body = (ctx as any).body as typeof UserProfileUpdateBody;
+          const { userRole, } = requestAuth(ctx,);
+          const targetId = ctx.params.id;
+          const body = ctx.body;
 
           // User can update own profile; admin can update any
           if (targetId !== userId && !can(userRole, "admin.users",)) {
@@ -125,9 +126,9 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = (ctx as any).userRole as string | null;
-          const targetId = (ctx as any).params.id as string;
-          const body = (ctx as any).body as Record<string, unknown>;
+          const { userRole, } = requestAuth(ctx,);
+          const targetId = ctx.params.id;
+          const body = ctx.body as Record<string, unknown>;
 
           if (targetId !== userId && !can(userRole, "admin.users",)) {
             return forbidden();
@@ -184,8 +185,8 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
       .delete(
         `${prefix}/users/:id`,
         async (ctx,) => {
-          const userRole = (ctx as any).userRole as string | null;
-          const targetId = (ctx as any).params.id as string;
+          const { userRole, } = requestAuth(ctx,);
+          const targetId = ctx.params.id;
 
           if (!can(userRole, "admin.users",)) {
             return forbidden();

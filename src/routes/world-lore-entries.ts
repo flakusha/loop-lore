@@ -36,8 +36,7 @@ async function worldOwnershipCheck({
   userId: string | null;
   userRole: string | null;
 },): Promise<boolean> {
-  const db = database as any;
-  const world = await db
+  const world = await database
     .selectFrom("worlds",)
     .select("owner_id",)
     .where("id", "=", parentId,)
@@ -47,7 +46,7 @@ async function worldOwnershipCheck({
 
   const entityId = _entityId;
   if (entityId) {
-    const entry = await db
+    const entry = await database
       .selectFrom("world_lore_entries",)
       .select("id",)
       .where("id", "=", entityId,)

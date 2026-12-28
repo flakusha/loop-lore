@@ -31,7 +31,7 @@ export function switchSessionRoutes(opts: ConfigHandlerOpts, prefix = "/api",): 
     async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const targetId = (ctx as any).params.id as string;
+      const targetId = ctx.params.id;
       const row = await database
         .selectFrom("sessions",)
         .select(["id", "expires_at",],)
