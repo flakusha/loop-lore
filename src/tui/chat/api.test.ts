@@ -7,6 +7,7 @@
  */
 import { afterEach, describe, expect, it, } from "bun:test";
 import { TUI_DEFAULTS, } from "../../config/sections/tui";
+import { resetAgeGateCache, } from "./age-consent";
 import { cancelGeneration, fetchJson, loadCommands, loadEarlierMessages, loadMessages, } from "./api";
 import { handleSend, } from "./send";
 import type { ActiveSend, ChatHost, ChatMessage, } from "./types";
@@ -119,9 +120,20 @@ function headersToRecord(init: HeadersInit | undefined,): Record<string, string>
   return { ...init, };
 }
 
+const AGE_GATE_STATUS_URL = "/api/v1/age-gate/status";
+
+/** The pre-send status probe answers a permissive gate without consuming a sequence step. */
+function ageGateStatusResponse(): Response {
+  return new Response(JSON.stringify({ isEnabled: false, hasPassed: true, },), {
+    status: 200,
+    headers: { "Content-Type": "application/json", },
+  },);
+}
+
 function stubFetchJson(status: number, payload: unknown,): void {
   setFetch(async (url: string | URL | Request, init?: RequestInit,) => {
     recordRequest(url, init,);
+    if (String(url,).includes(AGE_GATE_STATUS_URL,)) { return ageGateStatusResponse(); }
     return new Response(JSON.stringify(payload,), {
       status,
       headers: { "Content-Type": "application/json", },
@@ -134,6 +146,7 @@ function stubFetchJsonSequence(status: number, payloads: unknown[],): void {
   let call = 0;
   setFetch(async (url: string | URL | Request, init?: RequestInit,) => {
     recordRequest(url, init,);
+    if (String(url,).includes(AGE_GATE_STATUS_URL,)) { return ageGateStatusResponse(); }
     const payload = payloads[Math.min(call, payloads.length - 1,)];
     call++;
     return new Response(JSON.stringify(payload,), {
@@ -195,6 +208,7 @@ function fetchMustNotBeCalled(): StubFetch {
 afterEach(() => {
   globalThis.fetch = originalFetch;
   delete (globalThis as CaptureGlobal)[CAPTURE_KEY];
+  resetAgeGateCache();
 },);
 
 describe("handleSend", () => {
@@ -356,6 +370,7 @@ describe("handleSend", () => {
     const gate = Promise.withResolvers<Response>();
     setFetch(async (url: string | URL | Request, init?: RequestInit,) => {
       recordRequest(url, init,);
+      if (String(url,).includes(AGE_GATE_STATUS_URL,)) { return ageGateStatusResponse(); }
       return gate.promise;
     },);
 
@@ -394,6 +409,7 @@ describe("handleSend", () => {
     let signal: AbortSignal | undefined;
     setFetch(async (url: string | URL | Request, init?: RequestInit,) => {
       recordRequest(url, init,);
+      if (String(url,).includes(AGE_GATE_STATUS_URL,)) { return ageGateStatusResponse(); }
       signal = init?.signal ?? undefined;
       return gate.promise;
     },);
@@ -482,6 +498,7 @@ describe("handleSend", () => {
     const gate = Promise.withResolvers<Response>();
     setFetch(async (url: string | URL | Request, init?: RequestInit,) => {
       recordRequest(url, init,);
+      if (String(url,).includes(AGE_GATE_STATUS_URL,)) { return ageGateStatusResponse(); }
       return gate.promise;
     },);
 
@@ -521,6 +538,49 @@ describe("handleSend", () => {
 
     expect(remembered,).toEqual([],);
     expect(host.rendered,).toEqual([],);
+  });
+
+  it("shows the age-consent hint and skips the POST when the gate is enabled and unpassed", async () => {
+    setFetch(async (url: string | URL | Request, init?: RequestInit,) => {
+      recordRequest(url, init,);
+      if (String(url,).includes(AGE_GATE_STATUS_URL,)) {
+        return new Response(JSON.stringify({ isEnabled: true, hasPassed: false, },), {
+          status: 200,
+          headers: { "Content-Type": "application/json", },
+        },);
+      }
+      throw new Error("POST must not be sent",);
+    },);
+
+    const host = makeHost({ sessionToken: "tok-gated", },);
+    await handleSend(host, "hello",);
+
+    expect(host.showErrorMessages,).toEqual(["To use this service, you must confirm you are old enough.",],);
+    expect(allCaptured().some((c,) => c.url.includes("/chats/chat-1/messages",)),).toBe(false,);
+    expect(host.isSending,).toBe(false,);
+  });
+
+  it("fails open and POSTs when the age-gate status request throws", async () => {
+    setFetch(async (url: string | URL | Request, init?: RequestInit,) => {
+      recordRequest(url, init,);
+      if (String(url,).includes(AGE_GATE_STATUS_URL,)) {
+        throw new Error("status unavailable",);
+      }
+      return new Response(
+        JSON.stringify({ id: "msg-1", assistantMessage: { id: "msg-2", content: "hi back", }, },),
+        { status: 200, headers: { "Content-Type": "application/json", }, },
+      );
+    },);
+
+    const host = makeHost({ sessionToken: "tok-failopen", },);
+    await handleSend(host, "hello",);
+
+    expect(host.showErrorMessages,).toEqual([],);
+    expect(host.addedMessages,).toEqual([
+      { id: "msg-1", role: "user", content: "hello", },
+      { id: "msg-2", role: "assistant", content: "hi back", },
+    ],);
+    expect(allCaptured().some((c,) => c.url.includes("/chats/chat-1/messages",)),).toBe(true,);
   });
 });
 

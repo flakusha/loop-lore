@@ -567,6 +567,7 @@ interface TuiEndpoint {
 
 const TUI_ENDPOINTS: TuiEndpoint[] = [
   { method: "POST", path: "/api/v1/chats/:id/messages", caller: "chat/api.ts handleSend", },
+  { method: "GET", path: "/api/v1/age-gate/status", caller: "chat/age-consent.ts getAgeGateStatus", },
   { method: "GET", path: "/api/v1/chats/:id/messages", caller: "chat/api.ts loadMessages", },
   { method: "GET", path: "/api/v1/commands", caller: "chat/api.ts loadCommands", },
   { method: "POST", path: "/api/v1/generation/image", caller: "chat/api.ts generateImage", },
@@ -633,7 +634,7 @@ describe("TUI endpoint inventory — real createApp() route registry", () => {
   });
 
   test("the pin list is the full inventory, not a five-endpoint sample", () => {
-    expect(TUI_ENDPOINTS.length,).toBe(50,);
+    expect(TUI_ENDPOINTS.length,).toBe(51,);
   });
 });
 

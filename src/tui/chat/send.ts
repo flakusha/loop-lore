@@ -9,6 +9,7 @@
 import { isLocale, } from "../../i18n/locale-registry";
 import { asError, jsonParseOr, safeJsonStringify, } from "../../utils";
 import { resolveApiBase, } from "../../utils/api-base";
+import { AGE_GATE_CONSENT_LINE, getAgeGateStatus, resetAgeGateCache, } from "./age-consent";
 import { API_BASE, failureReason, fetchJson, loadMessages, } from "./api";
 import type { MessageAttachment, } from "./api";
 import { parseBattleActionPayload, } from "./battle-types";
@@ -91,6 +92,14 @@ export async function handleSend(
   // F1 can switch chats mid-generation; pin every write below to this chat.
   const chatId = host.chatId;
 
+  // Per-user global gate: surface the consent line before opening a stream or
+  // POSTing. The server's enforceAgeGate stays authoritative; failures fail open.
+  const ageGate = await getAgeGateStatus(host.sessionToken,);
+  if (ageGate?.isEnabled && !ageGate.hasPassed) {
+    host.showError(AGE_GATE_CONSENT_LINE,);
+    return;
+  }
+
   host.isSending = true;
   host.showTyping(true,);
 
@@ -146,6 +155,8 @@ export async function handleSend(
     if (cancelled) { return; }
 
     if (!result.ok) {
+      // A consent 403 means the cached status is stale; re-check next send.
+      if (result.status === 403) { resetAgeGateCache(); }
       host.showError(sendFailureMessage(result.error, result.status,),);
       return;
     }
