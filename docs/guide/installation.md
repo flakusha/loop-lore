@@ -8,6 +8,16 @@
 - [Bun](https://bun.sh) v1.0+
 - Git
 - SQLite3 (local dev)
+- Optional system tools: `pdftotext` and `pdftoppm` (poppler) plus `tesseract` for PDF/RAG
+  uploads and scanned-PDF OCR; `ast-grep` for AST/harness features. PDF/OCR uploads fail
+  closed with HTTP 422 when their binaries are missing (the error names the package to install).
+
+| OS | PDF / OCR packages |
+|---|---|
+| Linux (apt) | `sudo apt install poppler-utils tesseract-ocr` |
+| Linux (dnf) | `sudo dnf install poppler-utils tesseract` |
+| macOS (Homebrew) | `brew install poppler tesseract` |
+| Windows | Install Poppler for Windows (`pdftotext.exe`, `pdftoppm.exe`) and Tesseract (`tesseract.exe`), then add their `bin` directories to `PATH`. |
 
 ## Quick Start
 
