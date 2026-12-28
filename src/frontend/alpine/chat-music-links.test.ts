@@ -118,9 +118,7 @@ describeOrSkip("chatMusicLinks — post-await chat switch guard", () => {
     expect(state._musicLinkError,).toBe("blocked",);
     expect(state._musicLinkSaving,).toBe(false,);
 
-    fetchHandler = () => {
-      throw new Error("offline",);
-    };
+    fetchHandler = () => Promise.reject(new Error("offline",),);
     await chatMusicLinks.addMusicLink!.call(state,);
     expect(state._musicLinkError,).toBe("Network error",);
     expect(state._musicLinkSaving,).toBe(false,);
@@ -161,9 +159,7 @@ describeOrSkip("chatMusicLinks — post-await chat switch guard", () => {
     expect(state.loadMusicLinks,).not.toHaveBeenCalled();
 
     state.activeChat = "chat-a";
-    fetchHandler = () => {
-      throw new Error("offline",);
-    };
+    fetchHandler = () => Promise.reject(new Error("offline",),);
     await chatMusicLinks.deleteMusicLink!.call(state, "m2",);
     expect(state._musicLinksConfirmDelete,).toBe("m2",);
   });
