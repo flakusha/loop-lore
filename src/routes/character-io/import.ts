@@ -4,6 +4,7 @@
 import { Elysia, } from "elysia";
 import type { CharacterSystemsExport, } from "../../characters/exporters/character-systems";
 import { importCharacterSystems, } from "../../characters/importers/character-systems";
+import { getChildLogger, } from "../../logger";
 import { safeFetch, } from "../../utils";
 import { requestAuth, } from "../http-utils/handler-context";
 
@@ -171,8 +172,14 @@ export function importRoutes(opts: HandlerOpts, prefix = "/api",) {
             },);
 
             if (!fetched.ok) {
+              getChildLogger("character-io-import",)?.warn("character systems URL fetch failed", {
+                actorId,
+                url,
+                error: fetched.error.message,
+              },);
+
               return jsonError({
-                message: `Failed to fetch URL: ${fetched.error.message}`,
+                message: "Failed to fetch character systems data from URL",
                 status: HttpStatus.BadRequest,
               },);
             }
@@ -200,8 +207,15 @@ export function importRoutes(opts: HandlerOpts, prefix = "/api",) {
               errors: result.errors,
             },);
           } catch (error: unknown) {
-            const msg = error instanceof Error ? error.message : String(error,);
-            return jsonError({ message: `Failed to import from URL: ${msg}`, status: HttpStatus.BadRequest, },);
+            getChildLogger("character-io-import",)?.error(
+              `character systems URL import failed actorId=${actorId} url=${url}`,
+              error instanceof Error ? error : new Error(String(error,),),
+            );
+
+            return jsonError({
+              message: "Failed to import character systems data from URL",
+              status: HttpStatus.InternalServerError,
+            },);
           }
         },), {
         params: ActorIdParams,
