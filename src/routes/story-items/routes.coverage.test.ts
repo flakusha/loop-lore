@@ -642,11 +642,21 @@ describe("story-items route coverage", () => {
   test("transfer of an actor-carried instance requires that actor's owner", async () => {
     const itemId = await createDefinition("Pendant",);
 
-    const placed = await req(
+    const deniedPlace = await req(
       "POST",
       `/api/worlds/${worldId}/item-instances`,
       owner,
       "user",
+      { itemId, quantity: 1, ownerActorId: stranger, },
+    );
+
+    expect(deniedPlace.status,).toBe(403,);
+
+    const placed = await req(
+      "POST",
+      `/api/worlds/${worldId}/item-instances`,
+      stranger,
+      "admin",
       { itemId, quantity: 1, ownerActorId: stranger, },
     );
 
@@ -765,11 +775,21 @@ describe("story-items route coverage", () => {
 
     // admin.character override: the world owner with the admin role may move
     // a foreign actor-carried row, matching the actor-items siblings.
-    const placedForStranger = await req(
+    const deniedForStranger = await req(
       "POST",
       `/api/worlds/${worldId}/item-instances`,
       owner,
       "user",
+      { itemId, quantity: 1, ownerActorId: stranger, },
+    );
+
+    expect(deniedForStranger.status,).toBe(403,);
+
+    const placedForStranger = await req(
+      "POST",
+      `/api/worlds/${worldId}/item-instances`,
+      stranger,
+      "admin",
       { itemId, quantity: 1, ownerActorId: stranger, },
     );
 
@@ -834,5 +854,47 @@ describe("story-items route coverage", () => {
       .execute();
 
     expect(landed.length,).toBe(1,);
+  });
+
+  test("POST/PATCH/DELETE deny the world owner on a foreign actor-carried instance, allow the actor owner", async () => {
+    const itemId = await createDefinition("Carried Relic",);
+    const base = `/api/worlds/${worldId}/item-instances`;
+
+    // Actor X (`stranger`) is owned by user B, while user A (`owner`) owns the
+    // world. B holds admin.world so it can write into A's world.
+    const deniedPost = await req("POST", base, owner, "user", { itemId, quantity: 1, ownerActorId: stranger, },);
+    expect(deniedPost.status,).toBe(403,);
+
+    const allowedPost = await req("POST", base, stranger, "admin", { itemId, quantity: 2, ownerActorId: stranger, },);
+    expect(allowedPost.status,).toBe(201,);
+    const { id: instanceId, } = (await allowedPost.json()) as { id: string };
+
+    const deniedPatch = await req("PATCH", `${base}/${instanceId}`, owner, "user", { visibility: "hidden", },);
+    expect(deniedPatch.status,).toBe(403,);
+    const unchanged = await db.selectFrom("world_items",).select("quantity",).where("id", "=", instanceId,)
+      .executeTakeFirst();
+
+    expect(unchanged?.quantity,).toBe(2,);
+
+    const allowedPatch = await req("PATCH", `${base}/${instanceId}`, stranger, "admin", { visibility: "hidden", },);
+    expect(allowedPatch.status,).toBe(200,);
+
+    const deniedDelete = await req("DELETE", `${base}/${instanceId}`, owner, "user",);
+    expect(deniedDelete.status,).toBe(403,);
+    const stillThere = await db.selectFrom("world_items",).select("id",).where("id", "=", instanceId,)
+      .executeTakeFirst();
+
+    expect(stillThere?.id,).toBe(instanceId,);
+
+    const allowedDelete = await req("DELETE", `${base}/${instanceId}`, stranger, "admin",);
+    expect(allowedDelete.status,).toBe(204,);
+  });
+
+  test("GET /items/pending validates worldId and declares error responses", async () => {
+    const bad = await req("GET", "/api/worlds/not-a-uuid/items/pending", owner, "user",);
+    expect(bad.status,).toBe(422,);
+
+    const ok = await req("GET", `/api/worlds/${worldId}/items/pending`, owner, "user",);
+    expect(ok.status,).toBe(200,);
   });
 });

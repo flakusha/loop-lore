@@ -545,4 +545,27 @@ describe("story-items handlers coverage", () => {
       deep,
     );
   });
+
+  test("actor owner who does not own the world still gets 404 from handleInstance/handleTransfer", async () => {
+    const created = await handleDefinitions(db, "POST", worldId, owner, "user", 1, 20, undefined, {
+      name: "World-Owned Relic",
+    },);
+
+    const { id: itemId, } = await created.json() as { id: string };
+    const instanceId = uid();
+    await insertWorldItems(db, worldId, itemId, { id: instanceId, quantity: 1, owner_actor_id: stranger, } as never,);
+
+    expect((await handleInstance(db, worldId, instanceId, stranger, "user",)).status,).toBe(404,);
+    expect(
+      (await handleTransfer(db, worldId, instanceId, stranger, "user", {
+        quantity: 1,
+        toActorId: stranger,
+      },)).status,
+    ).toBe(404,);
+
+    const stillThere = await db.selectFrom("world_items",).select("id",).where("id", "=", instanceId,)
+      .executeTakeFirst();
+
+    expect(stillThere?.id,).toBe(instanceId,);
+  });
 });

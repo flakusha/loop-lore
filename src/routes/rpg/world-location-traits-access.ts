@@ -9,10 +9,11 @@ import type { DB, } from "../../db/schema";
 import { notFoundResponse, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { requireNsfwActorAccess, } from "../nsfw/shared";
+import { requireWorldOwner, } from "../worlds/access";
 
 /**
- * Resolve the actor owning a by-id trait so PUT/DELETE get the same
- * ownership gate as the list/create routes, which carry an actor id.
+ * Resolve the actor and world owning a by-id trait so PUT/DELETE get the same
+ * actor + world-owner gates as the list/create routes.
  * @param database - database handle used for the trait and actor lookups.
  * @param table
  * @param id
@@ -25,16 +26,24 @@ export async function requireTraitActorAccess(
   id: string,
   ctx: unknown,
 ): Promise<string | Response> {
-  const row = await database
-    .selectFrom(table,)
-    .select("actor_id",)
-    .where("id", "=", id,)
-    .executeTakeFirst();
+  const row = table === "character_world_traits"
+    ? await database
+      .selectFrom("character_world_traits",)
+      .select(["actor_id", "world_id",],)
+      .where("id", "=", id,)
+      .executeTakeFirst()
+    : await database
+      .selectFrom("character_location_traits",)
+      .innerJoin("locations", "locations.id", "character_location_traits.location_id",)
+      .select(["character_location_traits.actor_id", "locations.world_id",],)
+      .where("character_location_traits.id", "=", id,)
+      .executeTakeFirst();
 
   if (!row) { return notFoundResponse("Trait",); }
-  return requireNsfwActorAccess(
-    database,
-    row.actor_id,
-    requestAuth(ctx,),
-  );
+  const auth = requestAuth(ctx,);
+  const userId = await requireNsfwActorAccess(database, row.actor_id, auth,);
+  if (typeof userId !== "string") { return userId; }
+  const denied = await requireWorldOwner(database, row.world_id, userId, auth.userRole,);
+  if (denied) { return denied; }
+  return userId;
 }

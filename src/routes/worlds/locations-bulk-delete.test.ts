@@ -189,4 +189,43 @@ describe("POST /api/worlds/:worldId/locations/batch/delete (bulk)", () => {
     const row = await db.selectFrom("locations",).select("id",).where("id", "=", present,).executeTakeFirst();
     expect(row,).toBeUndefined();
   });
+
+  test("fallback matches batched duplicate semantics with a consumed set", async () => {
+    const present = await insertLocations(db, worldId, "Fallback Duplicate",);
+    const foreign = await insertLocations(db, otherWorldId, "Fallback Foreign",);
+
+    const res = await post(appWithAuth(ownerId, "solo",), { ids: [present, present, foreign, foreign,], },);
+    expect(res.status,).toBe(200,);
+    expect(await res.json(),).toMatchObject({
+      ok: false,
+      succeeded: [present,],
+      failed: [
+        { id: present, reason: "not found", },
+        { id: foreign, reason: "not found", },
+        { id: foreign, reason: "not found", },
+      ],
+    },);
+  });
+
+  test("forced statement failure returns a static reason without leaking raw SQLite text", async () => {
+    const doomed = await insertLocations(db, worldId, "Fallback Trigger",);
+    const trigger = `fail_bulk_delete_${doomed.replaceAll("-", "_",)}`;
+    sqlite.run(
+      `CREATE TRIGGER "${trigger}" BEFORE DELETE ON locations WHEN OLD.id = '${doomed}' BEGIN SELECT RAISE(ABORT, 'secret sql detail'); END`,
+    );
+
+    try {
+      const res = await post(appWithAuth(ownerId, "solo",), { ids: [doomed,], },);
+      expect(res.status,).toBe(200,);
+      const body = await res.text();
+      expect(body,).not.toContain("secret sql detail",);
+      expect(JSON.parse(body,),).toMatchObject({
+        ok: false,
+        succeeded: [],
+        failed: [{ id: doomed, reason: "delete failed", },],
+      },);
+    } finally {
+      sqlite.run(`DROP TRIGGER "${trigger}"`,);
+    }
+  });
 });

@@ -373,6 +373,75 @@ describe("world & location traits (auth-gated)", () => {
     expect(locationRow?.trait_value,).toBe("original",);
     expect(locationRow?.bonus,).toBe(0,);
   });
+
+  test("by-id PUT/DELETE deny an actor owner who is not the world owner", async () => {
+    const actorOwnerId = uid();
+    await insertUsers(
+      db,
+      `user-${actorOwnerId}`,
+      "Actor Owner",
+      { id: actorOwnerId, role: "user", status: "active", settings: "{}", } as never,
+    );
+
+    const foreignActorId = uid();
+    await insertActors(db, "Foreign World Actor", { id: foreignActorId, owner_id: actorOwnerId, } as never,);
+
+    const svc = new WorldLocationTraitsService(db,);
+    const worldTrait = await svc.createWorldTrait({
+      actor_id: foreignActorId,
+      world_id: worldId,
+      trait_category: "magical",
+      trait_name: "Foreign-Owner World Trait",
+      trait_value: "original",
+    },);
+
+    const locationTrait = await svc.createLocationTrait({
+      actor_id: foreignActorId,
+      location_id: locationId,
+      trait_name: "Foreign-Owner Location Trait",
+      trait_value: "original",
+    },);
+
+    const actorOwner = authedApp(actorOwnerId,);
+    const jsonHeaders = { "Content-Type": "application/json", };
+    const denials = await Promise.all([
+      actorOwner.handle(
+        new Request(`http://localhost/api/rpg/world-location-traits/world/${worldTrait.id}`, {
+          method: "PUT",
+          headers: jsonHeaders,
+          body: JSON.stringify({ trait_value: "tampered", },),
+        },),
+      ),
+      actorOwner.handle(
+        new Request(`http://localhost/api/rpg/world-location-traits/world/${worldTrait.id}`, {
+          method: "DELETE",
+        },),
+      ),
+      actorOwner.handle(
+        new Request(`http://localhost/api/rpg/world-location-traits/location/${locationTrait.id}`, {
+          method: "PUT",
+          headers: jsonHeaders,
+          body: JSON.stringify({ bonus: 999, },),
+        },),
+      ),
+      actorOwner.handle(
+        new Request(`http://localhost/api/rpg/world-location-traits/location/${locationTrait.id}`, {
+          method: "DELETE",
+        },),
+      ),
+    ],);
+
+    for (const res of denials) { expect(res.status,).toBe(403,); }
+
+    const worldRow = await db.selectFrom("character_world_traits",).select("trait_value",)
+      .where("id", "=", worldTrait.id,).executeTakeFirst();
+
+    expect(worldRow?.trait_value,).toBe("original",);
+    const locationRow = await db.selectFrom("character_location_traits",).select("bonus",)
+      .where("id", "=", locationTrait.id,).executeTakeFirst();
+
+    expect(locationRow?.bonus,).toBe(0,);
+  });
 });
 
 describe("trait routes — service failure surfaces generic 500", () => {

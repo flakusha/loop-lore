@@ -4,6 +4,7 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { withTransaction, } from "../../db/transaction";
+import { getLogger, } from "../../logger";
 import { jsonResponse, } from "../http-utils";
 
 /**
@@ -35,8 +36,8 @@ function chunkIds(ids: readonly string[], size: number,): string[][] {
  * `reason: "not found"` and nothing is deleted for it (chats/location_states
  * teardown happens inside the same transaction as the location row delete),
  * duplicates consume a single deletion, and any statement failure falls back
- * to the original per-id loop so per-id error messages and per-id
- * transactions are preserved exactly.
+ * to the original per-id loop so per-id transactions are preserved exactly
+ * without leaking raw SQL errors to the client.
  *
  * @param database
  * @param worldId
@@ -68,13 +69,30 @@ export async function handleBulkDeleteLocations(
     }
   } else {
     // Statement failure: replay one id at a time so the per-id transaction
-    // boundary and per-id error message match the historical behaviour.
-    for (const id of unique) {
+    // boundary matches the historical behaviour, keeping duplicate semantics
+    // and a static error reason.
+    const consumed = new Set<string>();
+    for (const id of ids) {
+      if (consumed.has(id,)) {
+        failed.push({ id, reason: "not found", },);
+        continue;
+      }
+
+      consumed.add(id,);
       try {
-        await deleteOneInTransaction(database, worldId, id,);
-        succeeded.push(id,);
+        if (await deleteOneInTransaction(database, worldId, id,)) {
+          succeeded.push(id,);
+        } else {
+          failed.push({ id, reason: "not found", },);
+        }
       } catch (e) {
-        failed.push({ id, reason: (e as Error).message, },);
+        getLogger().error(
+          "Batch delete failed",
+          e instanceof Error ? e : new Error(String(e,),),
+          { worldId, locationId: id, },
+        );
+
+        failed.push({ id, reason: "delete failed", },);
       }
     }
   }
@@ -138,14 +156,14 @@ async function tryBatchedDelete(
  * @param database
  * @param worldId
  * @param id
- * @returns {Promise<void>}
+ * @returns {Promise<boolean>} whether a location row was deleted
  */
 async function deleteOneInTransaction(
   database: Kysely<DB>,
   worldId: string,
   id: string,
-): Promise<void> {
-  await withTransaction(database, async (trx,) => {
+): Promise<boolean> {
+  return await withTransaction(database, async (trx,) => {
     await trx.updateTable("chats",).set({ current_location_id: null, },).where(
       "current_location_id",
       "=",
@@ -160,8 +178,6 @@ async function deleteOneInTransaction(
       worldId,
     ).executeTakeFirst();
 
-    if (locResult.numDeletedRows === 0n) {
-      throw new Error("not found",);
-    }
+    return locResult.numDeletedRows !== 0n;
   },);
 }

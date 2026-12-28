@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 271
+// size-allow: 300
 // Cohesive instance-route module (list / by-item / transfer routes plus the
-// actor-ownership guard); split further only if a new route family lands here.
+// actor-ownership guards); split further only if a new route family lands here.
 
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
@@ -98,6 +98,34 @@ async function denyForeignTransfer(
 }
 
 /**
+ * Guard an existing instance's carried actor on PATCH / DELETE so a world
+ * owner cannot mutate an item carried by an actor they do not own.
+ * @param database
+ * @param worldId
+ * @param instanceId
+ * @param userId
+ * @param userRole
+ * @returns a denial Response, or null when the actor is accessible
+ */
+async function denyForeignInstanceActor(
+  database: Kysely<DB>,
+  worldId: string,
+  instanceId: string,
+  userId: string | null,
+  userRole: string | null,
+): Promise<Response | null> {
+  const row = await database
+    .selectFrom("world_items",)
+    .select("owner_actor_id",)
+    .where("id", "=", instanceId,)
+    .where("world_id", "=", worldId,)
+    .executeTakeFirst();
+
+  if (!row?.owner_actor_id) { return null; }
+  return denyForeignActor(database, row.owner_actor_id, userId, userRole,);
+}
+
+/**
  * @param root0
  * @param root0.database
  * @param prefix
@@ -142,6 +170,11 @@ export function storyItemInstanceRoutes({ database, }: { database: Kysely<DB> },
         }
       }
 
+      if (ownerActorId) {
+        const denied = await denyForeignActor(database, ownerActorId, userId, userRole,);
+        if (denied) { return denied; }
+      }
+
       const id = uid();
       await database
         .insertInto("world_items",)
@@ -164,6 +197,7 @@ export function storyItemInstanceRoutes({ database, }: { database: Kysely<DB> },
       response: {
         201: t.Object({ id: t.String(), },),
         401: ErrorResponse,
+        403: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,
       },
@@ -277,6 +311,9 @@ export function storyItemInstanceRoutes({ database, }: { database: Kysely<DB> },
         return jsonError({ message: "Item instance not found", status: HttpStatus.NotFound, },);
       }
 
+      const actorDenied = await denyForeignInstanceActor(database, worldId, instanceId, userId, userRole,);
+      if (actorDenied) { return actorDenied; }
+
       try {
         const updated = await updateInstance(
           { db: database, },
@@ -304,6 +341,7 @@ export function storyItemInstanceRoutes({ database, }: { database: Kysely<DB> },
         200: StoryItemResponse,
         400: ErrorResponse,
         401: ErrorResponse,
+        403: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,
       },
@@ -318,12 +356,15 @@ export function storyItemInstanceRoutes({ database, }: { database: Kysely<DB> },
       const { userId, } = requestAuth(ctx,);
       const { userRole, } = requestAuth(ctx,);
       const { worldId, instanceId, } = ctx.params;
+      const actorDenied = await denyForeignInstanceActor(database, worldId, instanceId, userId, userRole,);
+      if (actorDenied) { return actorDenied; }
       return handleInstance(database, worldId, instanceId, userId, userRole,);
     }, {
       params: t.Object({ worldId: Id, instanceId: Id, },),
       response: {
         204: t.Void(),
         401: ErrorResponse,
+        403: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,
       },

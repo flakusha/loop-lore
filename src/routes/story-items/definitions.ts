@@ -166,9 +166,13 @@ export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB>
       const { worldId, } = ctx.params;
       return handlePendingDefinitions(database, worldId, userId, userRole,);
     }, {
+      params: t.Object({ worldId: Id, },),
       response: {
         200: t.Object({ data: t.Array(t.Any(),), total: t.Number(), },),
+        401: ErrorResponse,
+        403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: { summary: "List pending item definitions (world owner)", tags: ["Story Items",], },
     },)
