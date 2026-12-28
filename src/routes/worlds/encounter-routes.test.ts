@@ -130,6 +130,19 @@ describe("world encounter routes", () => {
     expect(res.status,).toBe(404,);
   });
 
+  test("non-owner member gets 403 on template creation", async () => {
+    const { worldId, } = await seedWorld("enc-forbidden",);
+    const other = await insertUsers(db, "enc-other", "Other",);
+    const res = await makeApp(other,).handle(
+      new Request(`http://localhost/api/worlds/${worldId}/encounter-templates`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ name: "Nope", type: "combat", },),
+      },),
+    );
+    expect(res.status,).toBe(403,);
+  });
+
   test("templates GET lists the world pool, POST adds a combat template", async () => {
     const { userId, worldId, } = await seedWorld("crud",);
     const app = makeApp(userId,);

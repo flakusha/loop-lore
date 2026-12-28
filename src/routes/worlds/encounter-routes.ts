@@ -109,7 +109,7 @@ export function encounterRoutes(opts: HandleOpts, prefix = "/api",) {
         return jsonResponse({ data: templates, },);
       },
       routeSpec({
-        response: { 200: t.Object({ data: t.Array(t.Any(),), },), },
+        response: { 200: t.Object({ data: t.Array(t.Any(),), },), 403: ErrorResponse, },
         summary: "List encounter templates",
         description: "This world's templates plus the global (world-less) ones it may roll.",
         tags: ["Worlds",],
@@ -187,7 +187,7 @@ export function encounterRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         body: RollBody,
         ...routeSpec({
-          response: { 200: t.Object({ data: t.Any(), },), 400: ErrorResponse, },
+          response: { 200: t.Object({ data: t.Any(), },), 400: ErrorResponse, 403: ErrorResponse, },
           summary: "Roll for a random encounter",
           description: "Seeded, cooldown-aware draw from this world's template pool. Same seed, same pick.",
           tags: ["Worlds",],
@@ -262,7 +262,7 @@ export function encounterRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         body: OutcomeBody,
         ...routeSpec({
-          response: { 200: t.Object({ data: t.Any(), },), 400: ErrorResponse, },
+          response: { 200: t.Object({ data: t.Any(), },), 400: ErrorResponse, 403: ErrorResponse, },
           summary: "Record an encounter outcome",
           description: "Attach the resolved result to a recorded roll.",
           tags: ["Worlds",],
@@ -297,7 +297,7 @@ export function encounterRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         query: ContextQuery,
         ...routeSpec({
-          response: { 200: t.Object({ data: t.Any(), },), },
+          response: { 200: t.Object({ data: t.Any(), },), 403: ErrorResponse, },
           summary: "Build encounter context",
           description: "Story notes, rewards and recent world events for one template, ready for the GM.",
           tags: ["Worlds",],

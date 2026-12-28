@@ -89,6 +89,7 @@ export function anomalyRoutes(opts: HandleOpts, prefix = "/api",) {
           response: {
             200: t.Object({ data: t.Array(t.Any(),), },),
             400: ErrorResponse,
+            403: ErrorResponse,
             404: ErrorResponse,
             422: ErrorResponse,
           },
@@ -193,7 +194,13 @@ export function anomalyRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         body: DiscoverBody,
         ...routeSpec({
-          response: { 200: t.Object({ data: t.Any(), },), 400: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
+          response: {
+            200: t.Object({ data: t.Any(), },),
+            400: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
           summary: "Roll for anomaly discovery",
           description:
             "Seeded roll against the anomaly's discovery chance. The same seed always resolves the same way.",
