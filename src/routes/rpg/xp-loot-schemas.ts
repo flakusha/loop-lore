@@ -94,6 +94,7 @@ export const PersistBody = t.Object({
   actorId: t.Optional(t.String(),),
   locationId: t.Optional(t.String(),),
   defaultCategory: t.Optional(t.String(),),
+  ledgerKey: t.Optional(t.String({ minLength: 1, maxLength: 200, },),),
 },);
 
 export const RollBody = t.Object({

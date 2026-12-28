@@ -99,7 +99,7 @@ describe("XP & loot (auth-gated)", () => {
    */
   function persistBody(
     targetWorldId: string,
-    opts: { actorId?: string; locationId?: string; quantity?: number; name?: string } = {},
+    opts: { actorId?: string; locationId?: string; quantity?: number; name?: string; ledgerKey?: string } = {},
   ) {
     const quantity = opts.quantity ?? 1;
     const totalGoldValue = 10 * quantity;
@@ -122,6 +122,7 @@ describe("XP & loot (auth-gated)", () => {
       worldId: targetWorldId,
       ...(opts.actorId ? { actorId: opts.actorId, } : {}),
       ...(opts.locationId ? { locationId: opts.locationId, } : {}),
+      ...(opts.ledgerKey ? { ledgerKey: opts.ledgerKey, } : {}),
     };
   }
 
@@ -333,6 +334,42 @@ describe("XP & loot (auth-gated)", () => {
     expect(res.status,).toBe(200,);
     const body = await json<{ worldItemIds: string[] }>(res,);
     expect(body.worldItemIds.length,).toBeGreaterThanOrEqual(1,);
+  });
+
+  test("persist dedupes repeated ledgerKey over HTTP and still works without one", async () => {
+    const ledgerKey = `reward-${uid()}`;
+    const body = persistBody(worldId, {
+      actorId: "actor-xp",
+      name: "Ledger Sword",
+      ledgerKey,
+    },);
+
+    const first = await postPersist(body,);
+    expect(first.status,).toBe(200,);
+    const firstIds = (await json<{ worldItemIds: string[] }>(first,)).worldItemIds;
+    expect(firstIds,).toHaveLength(1,);
+
+    const second = await postPersist(body,);
+    expect(second.status,).toBe(200,);
+    const secondIds = (await json<{ worldItemIds: string[] }>(second,)).worldItemIds;
+    expect(secondIds,).toEqual(firstIds,);
+
+    const ledgerRows = await db
+      .selectFrom("quest_reward_ledger",)
+      .select("id",)
+      .where("world_id", "=", worldId,)
+      .where("ledger_key", "=", ledgerKey,)
+      .execute();
+
+    expect(ledgerRows,).toHaveLength(1,);
+
+    const withoutKey = await postPersist(persistBody(worldId, {
+      actorId: "actor-xp",
+      name: "Unkeyed Sword",
+    },),);
+
+    expect(withoutKey.status,).toBe(200,);
+    expect((await json<{ worldItemIds: string[] }>(withoutKey,)).worldItemIds,).toHaveLength(1,);
   });
 
   test("rejects persist into an unauthorized world and writes nothing", async () => {

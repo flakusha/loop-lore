@@ -227,6 +227,7 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
               actorId?: string;
               locationId?: string;
               defaultCategory?: string;
+              ledgerKey?: string;
             };
 
             // Trust boundary: persistLoot performs no authorization, so the
@@ -259,6 +260,7 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
               actorId: body.actorId,
               locationId: body.locationId,
               defaultCategory: body.defaultCategory as any,
+              ledgerKey: body.ledgerKey,
             },);
 
             return jsonResponse(persisted,);
