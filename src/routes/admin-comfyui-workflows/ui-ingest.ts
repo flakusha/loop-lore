@@ -27,7 +27,7 @@ import {
 import { CATEGORIES, } from "../../generation/workflow-library/validate";
 import type { ImageEditCategory, TemplateParameter, } from "../../image-edit/types";
 import type { UiFormatUpload, WorkflowMetaInput, } from "./payload";
-import { cachedNodeInfo, } from "./shared";
+import { cachedNodeInfo, log, } from "./shared";
 
 /** What the UI-format ingest path needs beyond the upload itself. */
 export interface UiIngestDeps {
@@ -88,7 +88,9 @@ export async function liveSnapshot(requiredNodes: readonly string[] = [],): Prom
 
     return { ok: true, snapshot: snapshotOf(info,), };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error,), };
+    const detail = error instanceof Error ? error : new Error(String(error,),);
+    log().error("ui ingest live snapshot failed", detail,);
+    return { ok: false, error: "ComfyUI schema unavailable", };
   }
 }
 

@@ -716,13 +716,14 @@ describe("admin ComfyUI workflow routes — folder pointer", () => {
   it("runFolderSeed reports seed_error instead of throwing when the DB fails", async () => {
     const broken = {
       selectFrom: () => {
-        throw new Error("db gone",);
+        throw new Error("db gone secret",);
       },
     } as unknown as Kysely<DB>;
 
     try {
       const result = await runFolderSeed(broken,);
-      expect("seed_error" in result && result.seed_error,).toContain("db gone",);
+      expect("seed_error" in result && result.seed_error,).toBe("workflows seed failed",);
+      expect("seed_error" in result && result.seed_error,).not.toContain("db gone secret",);
     } finally {
       resetWorkflowLoaderForTests();
     }

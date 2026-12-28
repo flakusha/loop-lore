@@ -117,9 +117,8 @@ export async function runFolderSeed(database: Kysely<DB>,): Promise<FolderSeedRe
   try {
     return { seed: await seedWorkflowLibrary(database,), };
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error,);
     log().error("workflows seed failed after folder write", error instanceof Error ? error : undefined,);
-    return { seed_error: reason, };
+    return { seed_error: "workflows seed failed", };
   }
 }
 
