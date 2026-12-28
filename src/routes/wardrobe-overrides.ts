@@ -17,8 +17,10 @@ import {
 import {
   setChatOutfitOverride,
   setLocationOutfitBindings,
+  WardrobeItemNotVisibleError,
 } from "../characters/services/wardrobe/overrides";
 import { checkChatAccess, } from "../chat/service/access";
+import { getLogger, } from "../logger";
 import {
   ChatOutfitOverrideBody,
   ErrorResponse,
@@ -28,7 +30,7 @@ import {
 } from "../validation/schemas";
 import { checkActorOwnership, } from "./actor-auth";
 import type { HandlerOpts, } from "./actor-auth";
-import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "./http-utils";
+import { HttpStatus, internalError, jsonError, jsonResponse, requireUserId, } from "./http-utils";
 import { requestAuth, } from "./http-utils/handler-context";
 import { requireWorldAccess, } from "./worlds/access";
 
@@ -115,7 +117,6 @@ export function outfitOverrideRoutes(opts: HandlerOpts & { outfitChangeGate?: Ou
 
       return await mutationResponse(
         () => setChatOutfitOverride(database, { chatId, actorId, outfitId, changedBy: userId, },),
-        "Outfit not found",
       );
     }, {
       params: WardrobeChatParams,
@@ -126,6 +127,7 @@ export function outfitOverrideRoutes(opts: HandlerOpts & { outfitChangeGate?: Ou
         403: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,
+        500: ErrorResponse,
       },
       detail: {
         summary: "Set chat outfit override",
@@ -142,7 +144,6 @@ export function outfitOverrideRoutes(opts: HandlerOpts & { outfitChangeGate?: Ou
 
       return await mutationResponse(
         () => setLocationOutfitBindings(database, { worldId, actorId, bindings: ctx.body.bindings, },),
-        "Outfit not visible",
       );
     }, {
       params: WorldActorParams,
@@ -152,6 +153,7 @@ export function outfitOverrideRoutes(opts: HandlerOpts & { outfitChangeGate?: Ou
         401: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,
+        500: ErrorResponse,
       },
       detail: {
         summary: "Set location outfit rules",
@@ -229,12 +231,15 @@ async function requireWorldActorAccess(
  * @param fallbackMessage
  * @returns 200 `{ok:true}`, or 404 carrying the service error message
  */
-async function mutationResponse(run: () => Promise<void>, fallbackMessage: string,): Promise<Response> {
+async function mutationResponse(run: () => Promise<void>,): Promise<Response> {
   try {
     await run();
     return jsonResponse({ ok: true, },);
   } catch (error) {
-    const message = error instanceof Error ? error.message : fallbackMessage;
-    return jsonError({ message, status: HttpStatus.NotFound, },);
+    if (error instanceof WardrobeItemNotVisibleError) {
+      return jsonError({ message: error.message, status: HttpStatus.NotFound, },);
+    }
+
+    return internalError(getLogger().child({ module: "wardrobe-overrides", },), "wardrobe override mutation", error,);
   }
 }

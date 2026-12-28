@@ -266,7 +266,7 @@ describe("wardrobe overrides — chat and location writers", () => {
     const before = await overrideRows();
     await expect(
       setChatOutfitOverride(db, { chatId, actorId: actorA, outfitId: foreign, },),
-    ).rejects.toThrow("Wardrobe item not found",);
+    ).rejects.toThrow(WardrobeItemNotVisibleError,);
 
     // The refusal wrote nothing and mutated nothing.
     const after = await overrideRows();
@@ -278,7 +278,7 @@ describe("wardrobe overrides — chat and location writers", () => {
     const before = await overrideRows();
     await expect(
       setChatOutfitOverride(db, { chatId, actorId: actorA, outfitId: "missing", },),
-    ).rejects.toThrow("Wardrobe item not found",);
+    ).rejects.toThrow(WardrobeItemNotVisibleError,);
 
     expect(await overrideRows(),).toHaveLength(before.length,);
   });
