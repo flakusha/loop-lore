@@ -17,9 +17,7 @@
   <header class="extension-editor-header">
     <!-- Load trigger on this heading: mount tag is stripped when inlined; x-init here runs post-proxy. -->
     <h3 x-init="load()" x-text="t('characters.extensions.title')"></h3>
-    <p class="extension-editor-help">
-      x-text="t('characters.extensions.help')">
-    </p>
+    <p class="extension-editor-help" x-text="t('characters.extensions.help')"></p>
   </header>
 
   <p class="extension-editor-error" x-show="error" x-text="error" data-testid="extension-editor-error"></p>
@@ -35,9 +33,7 @@
       placeholder="fantasy-rpg"
       data-testid="extension-editor-bundle"
     />
-    <p class="form-hint">
-      x-text="t('characters.extensions.bundleHint')">
-    </p>
+    <p class="form-hint" x-text="t('characters.extensions.bundleHint')"></p>
   </div>
 
   <div class="form-group">
@@ -51,9 +47,7 @@
       @input="autoResize($el)"
       data-testid="extension-editor-payload"
     ></textarea>
-    <p class="form-hint">
-      x-text="t('characters.extensions.payloadHint')">
-    </p>
+    <p class="form-hint" x-text="t('characters.extensions.payloadHint')"></p>
   </div>
 
   <ul class="extension-editor-validation" x-show="validation.missing.length" data-testid="extension-editor-validation">
@@ -69,8 +63,8 @@
       @click="reset()"
       :disabled="saving"
       data-testid="extension-editor-reset"
+      x-text="t('common.revert')"
     >
-      x-text="t('common.revert')">
     </button>
     <button
       type="button"

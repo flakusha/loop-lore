@@ -377,7 +377,7 @@ test("a bound state draws zones behind tokens and a bare-ground click resolves t
 
   const zoneCall = apiFetchMock.mock.calls.find(([url,],) => url.includes("/zone-at?",));
   expect(zoneCall?.[0],).toContain("/maps/map-1/zone-at?x=4&y=2&z=0",);
-  expect(toastMock.mock.calls.at(-1,),).toEqual(["Travel was rejected", "error",],);
+  expect(toastMock.mock.calls.at(-1,),).toEqual(["toasts.gameCanvas.travelRejected", "error",],);
   expect(component.selected,).toBeNull();
 });
 
@@ -531,7 +531,7 @@ test("unresolved tiles and server-rejected hops surface a toast", async () => {
 
   clickToken(component, 2,);
   await Bun.sleep(0,);
-  expect(toastMock.mock.calls.at(-1,)?.[0],).toBe("No destination at this tile",);
+  expect(toastMock.mock.calls.at(-1,)?.[0],).toBe("toasts.gameCanvas.noDestination",);
 
   toastMock.mockClear();
   apiFetchMock.mockImplementation(async (url: string,) => {
@@ -544,7 +544,7 @@ test("unresolved tiles and server-rejected hops surface a toast", async () => {
 
   clickToken(component, 2,);
   await Bun.sleep(0,);
-  expect(toastMock.mock.calls.at(-1,),).toEqual(["Travel was rejected", "error",],);
+  expect(toastMock.mock.calls.at(-1,),).toEqual(["toasts.gameCanvas.travelRejected", "error",],);
 });
 
 const SCENE: GameStateBody = {

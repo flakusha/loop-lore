@@ -13,9 +13,7 @@
 >
   <header class="entities-header">
     <h4 class="entities-title" x-init="load()" x-text="$data.config().plural"></h4>
-    <p class="entities-help">
-      x-text="t('characters.entities.help', { name: $data.config().plural.toLowerCase() })">
-    </p>
+    <p class="entities-help" x-text="t('characters.entities.help', { name: $data.config().plural.toLowerCase() })"></p>
   </header>
 
   <!-- Search -->
@@ -102,8 +100,8 @@
         @click="cancelEdit()"
         x-show="editingId"
         :data-testid="`${$data._entKind}-cancel`"
+        x-text="t('common.cancel')"
       >
-        x-text="t('common.cancel')">
       </button>
     </div>
   </form>
@@ -129,16 +127,16 @@
             class="btn btn-secondary btn-xs"
             @click="loadIntoForm(row)"
             :data-testid="`${$data._entKind}-edit-${row.id}`"
+            x-text="t('common.edit')"
           >
-            x-text="t('common.edit')">
           </button>
           <button
             type="button"
             class="btn btn-danger btn-xs"
             @click="remove(row.id)"
             :data-testid="`${$data._entKind}-delete-${row.id}`"
+            x-text="t('common.delete')"
           >
-            x-text="t('common.delete')">
           </button>
         </div>
       </li>
@@ -147,8 +145,8 @@
       class="entities-empty"
       x-show="filteredRows().length === 0 && !rowsLoading"
       :data-testid="`${$data._entKind}-empty`"
+      x-text="t('characters.entities.noEntries')"
     >
-      x-text="t('characters.entities.noEntries')">
     </li>
   </ul>
 </section>

@@ -30,8 +30,8 @@
     @click="defer()"
     :disabled="busy"
     data-testid="video-job-delay"
+    x-text="t('generation.delayUntilLater')"
   >
-    x-text="t('generation.delayUntilLater')">
   </button>
   <button
     type="button"
@@ -40,8 +40,8 @@
     @click="retry()"
     :disabled="busy"
     data-testid="video-job-retry"
+    x-text="t('common.retry')"
   >
-    x-text="t('common.retry')">
   </button>
   <span class="video-job-error" x-show="error" x-text="error"></span>
 </div>

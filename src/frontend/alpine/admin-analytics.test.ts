@@ -440,8 +440,8 @@ describe("conversation analytics scope label", () => {
       "utf8",
     );
 
-    expect(panel,).toContain("Your Conversation Analytics (your own chats)",);
-    expect(panel,).toContain("Your Top Conversations by Tokens",);
+    expect(panel,).toContain(`{{{t("admin.analyticsPanel.ownAnalytics")}}}`,);
+    expect(panel,).toContain(`{{{t("admin.analyticsPanel.topChats")}}}`,);
     expect(panel,).not.toContain(">Conversation Analytics<",);
   });
 });

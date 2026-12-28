@@ -22,8 +22,12 @@
     <input type="text" x-model="worldId" placeholder="world id" />
   </label>
 
-  <button type="button" :disabled="busy || !_sysActorId" @click="triggerDownload()">
-    x-text="t('characters.systems.downloadJson')">
+  <button
+    type="button"
+    :disabled="busy || !_sysActorId"
+    @click="triggerDownload()"
+    x-text="t('characters.systems.downloadJson')"
+  >
   </button>
 
   <h3 x-text="t('characters.systems.import')"></h3>
@@ -34,8 +38,12 @@
       <span x-text="t('characters.systems.url')"></span>
       <input type="url" x-model="importUrl" placeholder="https://example.com/systems.json" />
     </label>
-    <button type="button" :disabled="busy || !_sysActorId" @click="importFromUrl()">
-      x-text="t('characters.systems.importFromUrl')">
+    <button
+      type="button"
+      :disabled="busy || !_sysActorId"
+      @click="importFromUrl()"
+      x-text="t('characters.systems.importFromUrl')"
+    >
     </button>
   </details>
 
@@ -48,8 +56,12 @@
       x-init="autoResize($el)"
       @input="autoResize($el)"
     ></textarea>
-    <button type="button" :disabled="busy || !_sysActorId" @click="importFromPayload()">
-      x-text="t('characters.systems.importPayload')">
+    <button
+      type="button"
+      :disabled="busy || !_sysActorId"
+      @click="importFromPayload()"
+      x-text="t('characters.systems.importPayload')"
+    >
     </button>
   </details>
 

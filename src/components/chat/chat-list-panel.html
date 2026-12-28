@@ -171,8 +171,8 @@
       @click="clearAllChatFilters()"
       data-testid="chat-filters-clear-all"
       style="color: var(--text-secondary)"
+      x-text="t('common.clearAll')"
     >
-      x-text="t('common.clearAll')">
     </button>
   </div>
   <div id="chat-list">
@@ -185,8 +185,8 @@
         <div
           class="nav-item"
           style="color: var(--text-secondary); font-size: 11px; padding: var(--space-2) var(--space-3)"
+          x-text="t('chats.searchResults', { count: _searchResults.length })"
         >
-          x-text="t('chats.searchResults', { count: _searchResults.length })">
         </div>
         <template x-for="result in _searchResults" :key="result.chatId">
           <div class="nav-item-row">
@@ -394,8 +394,8 @@
         <div
           class="nav-item"
           style="color: var(--text-secondary); font-size: 11px; padding: var(--space-1) var(--space-2)"
+          x-text="t('chats.discover')"
         >
-          x-text="t('chats.discover')">
         </div>
         <template x-for="room in _joinableChats" :key="room.chatId">
           <div class="nav-item-row" style="padding: var(--space-1) 0">
@@ -416,8 +416,8 @@
               class="btn btn-xs btn-primary"
               @click.prevent="joinChat(room.chatId)"
               style="margin-left: var(--space-2); flex-shrink: 0"
+              x-text="t('chats.join')"
             >
-              x-text="t('chats.join')">
             </button>
           </div>
         </template>

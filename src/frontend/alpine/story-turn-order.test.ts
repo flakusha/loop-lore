@@ -179,8 +179,9 @@ describe("storyTurnOrder component", () => {
     const gates: Array<() => void> = [];
     const gated = (body: unknown,) =>
       new Promise<Response>((resolve,) => {
-        gates.push(() => resolve(Response.json(body,)),);
-      });
+        gates.push(() => resolve(Response.json(body,),));
+      },);
+
     let toCalls = 0;
     responders["GET /api/v1/chats/chat-1/turn-order"] = () => {
       toCalls++;

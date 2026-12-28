@@ -39,16 +39,19 @@
         >
         </span>
       </div>
-      <div x-show="!_background" style="font-size: 12px; color: var(--text-secondary)">
-        x-text="t('chat.backgroundPanel.noneAssigned')">
+      <div
+        x-show="!_background"
+        style="font-size: 12px; color: var(--text-secondary)"
+        x-text="t('chat.backgroundPanel.noneAssigned')"
+      >
       </div>
       <button
         x-show="_background"
         class="btn btn-danger btn-xs"
         style="margin-top: var(--space-2)"
         @click="removeBackground()"
+        x-text="t('chat.backgroundPanel.remove')"
       >
-        x-text="t('chat.backgroundPanel.remove')">
       </button>
     </div>
 
@@ -81,13 +84,16 @@
             class="btn btn-primary btn-xs"
             @click="setBackground(b.id)"
             :disabled="_background && _background.id === b.id"
+            x-text="t('chat.backgroundPanel.use')"
           >
-            x-text="t('chat.backgroundPanel.use')">
           </button>
         </div>
       </template>
-      <div x-show="_backgrounds.length === 0" style="font-size: 12px; color: var(--text-secondary)">
-        x-text="t('chat.backgroundPanel.emptyCatalog')">
+      <div
+        x-show="_backgrounds.length === 0"
+        style="font-size: 12px; color: var(--text-secondary)"
+        x-text="t('chat.backgroundPanel.emptyCatalog')"
+      >
       </div>
     </div>
     <!-- Generate a backdrop with the configured image engine -->
@@ -104,11 +110,14 @@
         class="btn btn-primary btn-xs"
         :disabled="_backgroundGenerating"
         @click="generateBackgroundFromPrompt()"
+        x-text="t('common.generate')"
       >
-        x-text="t('common.generate')">
       </button>
-      <div x-show="_backgroundGenerating" style="font-size: 12px; color: var(--text-secondary)">
-        x-text="t('chat.backgroundPanel.generating')">
+      <div
+        x-show="_backgroundGenerating"
+        style="font-size: 12px; color: var(--text-secondary)"
+        x-text="t('chat.backgroundPanel.generating')"
+      >
       </div>
     </div>
     <button type="button" class="btn btn-secondary btn-xs" @click="loadBackgrounds()" x-text="t('common.refresh')">

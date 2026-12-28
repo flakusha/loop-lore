@@ -143,20 +143,32 @@ describeOrSkip("skillTree.loadSkills", () => {
     let releaseFirst: () => void = () => {};
     const gate = new Promise<void>((resolve,) => {
       releaseFirst = resolve;
-    });
+    },);
+
     let listCalls = 0;
+    let firstListStarted: () => void = () => {};
+    const firstList = new Promise<void>((resolve,) => {
+      firstListStarted = resolve;
+    },);
+
     fetchHandler = (url,) => {
       if (url === "/api/v1/chats/chat-1") { return Response.json({ character_id: "actor-1", },); }
       listCalls++;
-      if (listCalls === 1) { return gate.then(() => Response.json({ skills: [SKILL_A,], },),); }
+      if (listCalls === 1) {
+        firstListStarted();
+        return gate.then(() => Response.json({ skills: [SKILL_A,], },));
+      }
+
       return Response.json({ skills: [SKILL_B,], },);
     };
 
     const ctx = buildCtx();
     const first = ctx.loadSkills();
+    // The superseding load starts only once the stale one is parked on its list fetch.
+    await firstList;
     const second = ctx.loadSkills();
     releaseFirst();
-    await Promise.all([first, second],);
+    await Promise.all([first, second,],);
 
     // The stale (first) response must not overwrite the newer payload.
     expect(ctx.skills,).toEqual([SKILL_B,],);

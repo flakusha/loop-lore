@@ -140,8 +140,8 @@
                 :disabled="skillsBusyId !== null"
                 @click="selectedSkill() && specializeSkill(selectedSkill().id)"
                 data-testid="rpg-skill-specialize"
+                x-text="t('rpg.professionsPanel.specialize')"
               >
-                x-text="t('rpg.professionsPanel.specialize')">
               </button>
             </div>
           </template>

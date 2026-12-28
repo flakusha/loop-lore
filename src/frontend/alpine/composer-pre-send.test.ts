@@ -714,7 +714,7 @@ describe("stream preference", () => {
       const html = await Bun.file("src/components/chat/input-area.html",).text();
       const button = html.match(/<button[\s\S]*?data-testid="send-button"[\s\S]*?>/,)?.[0] ?? "";
       expect(button,).toContain(':disabled="!activeChat || sendBlockedReason !== null || !canWriteToChat"',);
-      expect(button,).toContain(":title=\"sendGateHint || 'Send'\"",);
+      expect(button,).toContain(":title=\"sendGateHint || t('chat.input.send')\"",);
       expect(html,).toContain('x-text="sendGateHint"',);
     });
   });

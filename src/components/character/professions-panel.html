@@ -155,8 +155,8 @@
               :disabled="professionsBusyId !== null"
               @click="addProfessionSpecialization(selectedProfessionId)"
               data-testid="rpg-profession-specialize"
+              x-text="t('rpg.professionsPanel.specialize')"
             >
-              x-text="t('rpg.professionsPanel.specialize')">
             </button>
           </div>
         </div>
@@ -176,8 +176,8 @@
             :disabled="assignBusy"
             @click="assignProfession()"
             data-testid="rpg-profession-assign"
+            x-text="t('rpg.professionsPanel.assign')"
           >
-            x-text="t('rpg.professionsPanel.assign')">
           </button>
         </div>
       </template>

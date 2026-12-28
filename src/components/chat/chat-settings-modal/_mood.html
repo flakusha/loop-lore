@@ -1,8 +1,11 @@
 <!-- Mood Editing (GM/Admin only) -->
 <template x-if="_moodCanEdit">
   <div class="form-group">
-    <label class="form-label" for="mood-happiness-slider">
-      x-text="t('chatSettings.moodHappiness', { value: _mood?.happiness ?? 50 })">
+    <label
+      class="form-label"
+      for="mood-happiness-slider"
+      x-text="t('chatSettings.moodHappiness', { value: _mood?.happiness ?? 50 })"
+    >
     </label>
     <input
       type="range"
@@ -26,8 +29,10 @@
       <span x-text="_getMoodEmoji(_mood?.currentMood ?? 'neutral')" style="font-size: 20px"></span>
       <span x-text="_mood?.currentMood ?? ''" style="margin-left: var(--space-2)"></span>
     </div>
-    <small style="color: var(--text-secondary); display: block; margin-top: var(--space-2)">
-      x-text="t('chatSettings.moodHint')">
+    <small
+      style="color: var(--text-secondary); display: block; margin-top: var(--space-2)"
+      x-text="t('chatSettings.moodHint')"
+    >
     </small>
   </div>
 </template>

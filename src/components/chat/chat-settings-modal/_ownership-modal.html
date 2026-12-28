@@ -21,8 +21,10 @@
       </button>
     </div>
     <div class="modal-body">
-      <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: var(--space-3)">
-        x-text="t('chatSettings.transferIntro')">
+      <p
+        style="font-size: 13px; color: var(--text-secondary); margin-bottom: var(--space-3)"
+        x-text="t('chatSettings.transferIntro')"
+      >
       </p>
       <div class="form-group">
         <label class="form-label" for="ownership-new-owner" x-text="t('chatSettings.newOwner')"></label>
@@ -66,8 +68,8 @@
         class="btn btn-ghost"
         @click="closeOwnershipTransferModal()"
         data-testid="ownership-transfer-cancel"
+        x-text="t('common.cancel')"
       >
-        x-text="t('common.cancel')">
       </button>
       <button
         class="btn btn-warning"

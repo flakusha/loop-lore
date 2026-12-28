@@ -15,6 +15,7 @@ import { createSqliteDialect, } from "../../db";
 import type { DB, } from "../../db/schema";
 import { createTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertLocations, insertUsers, insertWorlds, } from "../../test-utils/insert-helpers";
+import { handleBulkDeleteLocations, } from "./locations-bulk-delete";
 import { locationRoutes, } from "./locations-routes";
 import type { HandleOpts, } from "./types";
 
@@ -172,5 +173,20 @@ describe("POST /api/worlds/:worldId/locations/batch/delete (bulk)", () => {
 
     const rows = await db.selectFrom("locations",).select("id",).where("id", "in", ids,).execute();
     expect(rows,).toHaveLength(0,);
+  });
+
+  test("the bare handler deletes a mixed list and reports the unknown ids", async () => {
+    const present = await insertLocations(db, worldId, "Direct Present",);
+
+    const res = await handleBulkDeleteLocations(db, worldId, [present, randomUUID(),],);
+    expect(res.status,).toBe(200,);
+
+    const body = await res.json() as { ok: boolean; succeeded: string[]; failed: { id: string }[] };
+    expect(body.ok,).toBe(false,);
+    expect(body.succeeded,).toEqual([present,],);
+    expect(body.failed,).toHaveLength(1,);
+
+    const row = await db.selectFrom("locations",).select("id",).where("id", "=", present,).executeTakeFirst();
+    expect(row,).toBeUndefined();
   });
 });

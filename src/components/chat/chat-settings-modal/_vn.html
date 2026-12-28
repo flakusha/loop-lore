@@ -12,8 +12,10 @@
     />
     <span class="form-label" style="margin: 0" x-text="t('vn.settings.mode')"></span>
   </label>
-  <small style="color: var(--text-secondary); display: block; margin-top: var(--space-1)">
-    x-text="t('vn.settings.modeHint')">
+  <small
+    style="color: var(--text-secondary); display: block; margin-top: var(--space-1)"
+    x-text="t('vn.settings.modeHint')"
+  >
   </small>
 
   <div
@@ -62,8 +64,11 @@
     </div>
 
     <div x-show="_vnTypewriter">
-      <label class="form-label" for="settings-vn-typewriter-speed">
-        x-text="t('vn.settings.typewriterSpeed', { value: _vnTypewriterSpeed })">
+      <label
+        class="form-label"
+        for="settings-vn-typewriter-speed"
+        x-text="t('vn.settings.typewriterSpeed', { value: _vnTypewriterSpeed })"
+      >
       </label>
       <input
         type="range"
@@ -85,14 +90,19 @@
         />
         <span x-text="t('vn.settings.autoAdvance')"></span>
       </label>
-      <small style="color: var(--text-secondary); display: block; margin-top: var(--space-1)">
-        x-text="t('vn.settings.autoAdvanceHint')">
+      <small
+        style="color: var(--text-secondary); display: block; margin-top: var(--space-1)"
+        x-text="t('vn.settings.autoAdvanceHint')"
+      >
       </small>
     </div>
 
     <div x-show="_vnAutoAdvance">
-      <label class="form-label" for="settings-vn-auto-advance-delay">
-        x-text="t('vn.settings.autoAdvanceDelay', { value: _autoAdvanceDelay })">
+      <label
+        class="form-label"
+        for="settings-vn-auto-advance-delay"
+        x-text="t('vn.settings.autoAdvanceDelay', { value: _autoAdvanceDelay })"
+      >
       </label>
       <input
         type="range"
@@ -121,8 +131,11 @@
     </div>
 
     <div>
-      <label class="form-label" for="settings-vn-portrait-size">
-        x-text="t('vn.settings.portraitSize', { value: _portraitSize })">
+      <label
+        class="form-label"
+        for="settings-vn-portrait-size"
+        x-text="t('vn.settings.portraitSize', { value: _portraitSize })"
+      >
       </label>
       <input
         type="range"
@@ -136,8 +149,11 @@
     </div>
 
     <div x-show="_vnLayout === 'overlay'">
-      <label class="form-label" for="settings-vn-dialogue-box-opacity">
-        x-text="t('vn.settings.dialogueOpacity', { value: _dialogueBoxOpacity })">
+      <label
+        class="form-label"
+        for="settings-vn-dialogue-box-opacity"
+        x-text="t('vn.settings.dialogueOpacity', { value: _dialogueBoxOpacity })"
+      >
       </label>
       <input
         type="range"
@@ -151,8 +167,11 @@
     </div>
 
     <div x-show="_vnLayout === 'split'">
-      <label class="form-label" for="settings-vn-split-ratio">
-        x-text="t('vn.settings.splitRatio', { value: _splitRatio })">
+      <label
+        class="form-label"
+        for="settings-vn-split-ratio"
+        x-text="t('vn.settings.splitRatio', { value: _splitRatio })"
+      >
       </label>
       <input
         type="range"
@@ -174,8 +193,8 @@
           class="btn btn-secondary btn-xs"
           @click="runVnQaCheck()"
           data-testid="vn-qa-run"
+          x-text="t('vn.settings.runQa')"
         >
-          x-text="t('vn.settings.runQa')">
         </button>
         <span
           x-show="_vnQaError"

@@ -261,8 +261,9 @@ describeOrSkip("gmGuidance I/O", () => {
       const gates: Array<() => void> = [];
       const gated = (body: unknown,) =>
         new Promise<Response>((resolve,) => {
-          gates.push(() => resolve(Response.json(body,)),);
-        });
+          gates.push(() => resolve(Response.json(body,),));
+        },);
+
       let calls = 0;
       fetchHandler = async () => {
         calls++;

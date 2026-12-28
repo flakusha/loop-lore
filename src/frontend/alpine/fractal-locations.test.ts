@@ -47,8 +47,10 @@ describe("selectRoute staleness", () => {
             Response.json({
               data: { id: "r1", name, kind: "sea", loop: false, seconds_per_unit: 60, stops: [], },
             },),
-          ),);
-      });
+          )
+        );
+      },);
+
     let detailCalls = 0;
     handler = async (url,) => {
       if (url.includes("/travel-routes/r1",)) {

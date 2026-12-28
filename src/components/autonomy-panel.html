@@ -67,8 +67,8 @@
             data-testid="autonomy-actor-save"
             :disabled="autoSaving || !actorDirty()"
             @click="saveActor()"
+            x-text="t('autonomy.saveCharacterOverride')"
           >
-            x-text="t('autonomy.saveCharacterOverride')">
           </button>
         </div>
       </template>
@@ -157,8 +157,8 @@
         data-testid="autonomy-save"
         :disabled="!autoDirty() || autoSaving"
         @click="save()"
+        x-text="t('common.save')"
       >
-        x-text="t('common.save')">
       </button>
       <button type="button" class="btn btn-ghost" :disabled="autoSaving" @click="load()" x-text="t('common.revert')">
       </button>
@@ -182,8 +182,8 @@
           x-show="!autoData?.simulation?.paused"
           @click="control('pause')"
           data-testid="autonomy-pause"
+          x-text="t('autonomy.pause')"
         >
-          x-text="t('autonomy.pause')">
         </button>
         <button
           type="button"
@@ -191,11 +191,16 @@
           x-show="autoData?.simulation?.paused"
           @click="control('resume')"
           data-testid="autonomy-resume"
+          x-text="t('autonomy.resume')"
         >
-          x-text="t('autonomy.resume')">
         </button>
-        <button type="button" class="btn btn-ghost" @click="control('step')" data-testid="autonomy-step">
-          x-text="t('autonomy.stepOnce')">
+        <button
+          type="button"
+          class="btn btn-ghost"
+          @click="control('step')"
+          data-testid="autonomy-step"
+          x-text="t('autonomy.stepOnce')"
+        >
         </button>
       </div>
       <p class="autonomy-status" x-show="autoData?.budget" data-testid="autonomy-budget">

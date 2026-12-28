@@ -144,8 +144,8 @@
         class="btn btn-secondary"
         @click="licenseDirty = false; licenseForm = license ? { license_type: license.license_type, custom_license_text: license.custom_license_text ?? '', attribution: license.attribution ?? '', allow_derivatives: license.allow_derivatives === 1, allow_commercial: license.allow_commercial === 1, share_alike: license.share_alike === 1 } : licenseForm"
         x-show="license"
+        x-text="t('common.cancel')"
       >
-        x-text="t('common.cancel')">
       </button>
     </div>
   </form>
@@ -153,8 +153,13 @@
   <!-- Empty state when no license record exists and no form is open -->
   <div class="licensing-empty" x-show="!licenseLoading && !license && !licenseDirty" data-testid="licensing-empty">
     <p x-text="t('characters.licensing.empty')"></p>
-    <button type="button" class="btn btn-primary btn-sm" @click="licenseDirty = true" data-testid="licensing-add">
-      x-text="t('characters.licensing.add')">
+    <button
+      type="button"
+      class="btn btn-primary btn-sm"
+      @click="licenseDirty = true"
+      data-testid="licensing-add"
+      x-text="t('characters.licensing.add')"
+    >
     </button>
   </div>
 

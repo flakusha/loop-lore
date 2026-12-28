@@ -78,6 +78,18 @@ function jsonResponse(status: number, body: unknown,): Response {
   return new Response(JSON.stringify(body,), { status, headers: { "content-type": "application/json", }, },);
 }
 
+/** A schema-valid recorded escalation row. */
+function escalation(id: string,): Record<string, string> {
+  return {
+    id,
+    subjectId: "subject-1",
+    kind: "root-change",
+    targetPath: "/etc/hosts",
+    rationale: "test",
+    createdAt: "2026-12-27T00:00:00.000Z",
+  };
+}
+
 function routeAll(status: number, body: unknown = {},): void {
   handler = async () => jsonResponse(status, body,);
 }
@@ -163,7 +175,10 @@ describeOrSkip("chat-harness-status", () => {
   test("a malformed queue body degrades to empty while other bodies populate", async () => {
     handler = async (url,) => {
       if (url.includes("queue",)) { return new Response("not json", { status: 200, },); }
-      if (url.includes("escalations",)) { return jsonResponse(200, { items: [{ id: "e1", }, { id: "e2", },], },); }
+      if (url.includes("escalations",)) {
+        return jsonResponse(200, { items: [escalation("e1",), escalation("e2",),], },);
+      }
+
       return jsonResponse(200, {},);
     };
 

@@ -19,8 +19,11 @@
     <option value="western" x-text="t('chatSettings.styleWestern')"></option>
   </select>
   <div x-show="_outputStylePreset !== ''" style="margin-top: var(--space-2)">
-    <label class="form-label" for="settings-output-style-intensity">
-      x-text="t('chatSettings.styleIntensity', { value: _outputStyleIntensity })">
+    <label
+      class="form-label"
+      for="settings-output-style-intensity"
+      x-text="t('chatSettings.styleIntensity', { value: _outputStyleIntensity })"
+    >
     </label>
     <input
       type="range"
@@ -31,8 +34,10 @@
       x-model.number="_outputStyleIntensity"
       data-testid="settings-output-style-intensity"
     />
-    <small style="color: var(--text-secondary); display: block; margin-top: var(--space-1)">
-      x-text="t('chatSettings.styleIntensityHint')">
+    <small
+      style="color: var(--text-secondary); display: block; margin-top: var(--space-1)"
+      x-text="t('chatSettings.styleIntensityHint')"
+    >
     </small>
   </div>
 </div>
@@ -73,8 +78,10 @@
     x-model="_carriageEnabled"
     data-testid="settings-carriage-toggle"
   />
-  <small style="color: var(--text-secondary); display: block; margin-top: var(--space-1)">
-    x-text="t('chatSettings.carriageHint')">
+  <small
+    style="color: var(--text-secondary); display: block; margin-top: var(--space-1)"
+    x-text="t('chatSettings.carriageHint')"
+  >
   </small>
 </div>
 <div class="form-group">

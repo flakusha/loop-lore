@@ -31,16 +31,16 @@
         :class="$store.ui.gmAssistantTab === 'shadow' ? 'btn-primary' : 'btn-ghost'"
         @click="$store.ui.gmAssistantTab = 'shadow'"
         data-testid="gm-tab-shadow"
+        x-text="t('chat.gm.tabShadow')"
       >
-        x-text="t('chat.gm.tabShadow')" >
       </button>
       <button
         class="btn btn-sm"
         :class="$store.ui.gmAssistantTab === 'white' ? 'btn-primary' : 'btn-ghost'"
         @click="$store.ui.gmAssistantTab = 'white'"
         data-testid="gm-tab-white"
+        x-text="t('chat.gm.tabWhitenotes')"
       >
-        x-text="t('chat.gm.tabWhitenotes')" >
       </button>
       <button
         class="btn btn-sm"
@@ -48,8 +48,8 @@
         @click="$store.ui.gmAssistantTab = 'story'"
         x-show="isStoryMode"
         data-testid="gm-tab-story"
+        x-text="t('chat.gm.tabStory')"
       >
-        x-text="t('chat.gm.tabStory')" >
       </button>
       <button
         class="btn btn-sm"
@@ -57,8 +57,8 @@
         @click="$store.ui.gmAssistantTab = 'quests'"
         x-show="isStoryMode"
         data-testid="gm-tab-quests"
+        x-text="t('chat.gm.tabQuests')"
       >
-        x-text="t('chat.gm.tabQuests')" >
       </button>
       <button
         class="btn btn-sm"
@@ -66,16 +66,16 @@
         @click="$store.ui.gmAssistantTab = 'entities'; loadEntitySuggestions()"
         x-show="isStoryMode"
         data-testid="gm-tab-entities"
+        x-text="t('chat.gm.tabEntities')"
       >
-        x-text="t('chat.gm.tabEntities')" >
       </button>
       <button
         class="btn btn-sm"
         :class="$store.ui.gmAssistantTab === 'assistant' ? 'btn-primary' : 'btn-ghost'"
         @click="$store.ui.gmAssistantTab = 'assistant'; window.dispatchEvent(new CustomEvent('assistant-tab-opened'))"
         data-testid="gm-tab-assistant"
+        x-text="t('story.assistant')"
       >
-        x-text="t('story.assistant')" >
       </button>
     </div>
 
@@ -286,8 +286,8 @@
         class="btn btn-primary btn-sm gm-full-width"
         @click="generateEntity()"
         data-testid="gm-entity-generate"
+        x-text="t('chat.gm.startCreationChat')"
       >
-        x-text="t('chat.gm.startCreationChat')" >
       </button>
       <p x-show="entityMessage" class="gm-note-content" x-text="entityMessage"></p>
       <template x-if="entitySuggestions.length > 0">

@@ -51,28 +51,36 @@
     type="button"
     :disabled="busy || !_eaActorId || !baseAvatarId || selectedEmotions.length === 0"
     @click="startGeneration()"
+    x-text="t('characters.emotionAvatars.startBatch')"
   >
-    x-text="t('characters.emotionAvatars.startBatch')">
   </button>
 
-  <button type="button" :disabled="busy || !_eaActorId" @click="regenerate()">
-    x-text="t('characters.emotionAvatars.regenerateAll')">
+  <button
+    type="button"
+    :disabled="busy || !_eaActorId"
+    @click="regenerate()"
+    x-text="t('characters.emotionAvatars.regenerateAll')"
+  >
   </button>
 
   <button
     type="button"
     :disabled="busy || !_eaActorId || selectedEmotions.length === 0"
     @click="regenerate(selectedEmotions)"
+    x-text="t('characters.emotionAvatars.regenerateSelected')"
   >
-    x-text="t('characters.emotionAvatars.regenerateSelected')">
   </button>
 
   <p x-show="message" x-text="message" class="emotion-avatars-message"></p>
   <p x-show="error" x-text="error" class="emotion-avatars-error"></p>
 
   <h3 x-text="t('characters.emotionAvatars.current')"></h3>
-  <button type="button" :disabled="busy" @click="loadVariants()">
-    x-text="t('characters.emotionAvatars.refreshVariants')">
+  <button
+    type="button"
+    :disabled="busy"
+    @click="loadVariants()"
+    x-text="t('characters.emotionAvatars.refreshVariants')"
+  >
   </button>
   <ul class="emotion-avatars-variants">
     <template x-for="variant in variants" :key="variant.id">
@@ -92,15 +100,17 @@
           />
         </button>
         <span x-text="variant.emotion"></span>
-        <button type="button" :disabled="busy" @click="regenerate([variant.emotion])">
-          x-text="t('status.emotionAvatarsRegenerateEmotions')">
+        <button
+          type="button"
+          :disabled="busy"
+          @click="regenerate([variant.emotion])"
+          x-text="t('status.emotionAvatarsRegenerateEmotions')"
+        >
         </button>
       </li>
     </template>
   </ul>
-  <p x-show="variants.length === 0" class="emotion-avatars-hint">
-    x-text="t('characters.emotionAvatars.noVariants')">
-  </p>
+  <p x-show="variants.length === 0" class="emotion-avatars-hint" x-text="t('characters.emotionAvatars.noVariants')"></p>
 
   <h3 x-text="t('characters.emotionAvatars.jobs')"></h3>
   <button type="button" :disabled="jobsLoading" @click="refresh()" x-text="t('common.refresh')"></button>
@@ -137,8 +147,7 @@
           </td>
           <td x-text="(job.emotions || []).join(', ')"></td>
           <td>
-            <button type="button" x-show="isJobActive(job)" @click="cancelJob(job.id)">
-              x-text="t('common.cancel')">
+            <button type="button" x-show="isJobActive(job)" @click="cancelJob(job.id)" x-text="t('common.cancel')">
             </button>
             <button
               type="button"

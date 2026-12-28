@@ -122,15 +122,15 @@
           class="btn btn-danger btn-xs"
           @click="deleteMusicLink(_musicLinksConfirmDelete)"
           data-testid="music-link-confirm-yes"
+          x-text="t('chat.musicPanel.remove')"
         >
-          x-text="t('chat.musicPanel.remove')">
         </button>
         <button
           class="btn btn-secondary btn-xs"
           @click="_musicLinksConfirmDelete = null"
           data-testid="music-link-confirm-no"
+          x-text="t('common.cancel')"
         >
-          x-text="t('common.cancel')">
         </button>
       </div>
     </div>

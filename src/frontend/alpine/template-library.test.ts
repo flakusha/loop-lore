@@ -421,7 +421,7 @@ describe("templateLibrary.remove", () => {
     await state.remove("t1",);
 
     expect(calls.length,).toBe(0,);
-    expect(confirmMessages[0],).toBe("Delete this template?",);
+    expect(confirmMessages[0],).toBe("templates.confirmDelete",);
   });
 
   test("deletes the template and reloads the list", async () => {

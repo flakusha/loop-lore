@@ -22,15 +22,14 @@
           <span
             x-show="_promptTemplate.source === 'character'"
             style="color: var(--text-accent); font-size: var(--fs-xs)"
+            x-text="t('chatSettings.promptFromCharacter', { name: _promptTemplate.characterName || t('autonomy.character') })"
           >
-            x-text="t('chatSettings.promptFromCharacter', { name: _promptTemplate.characterName ||
-            t('autonomy.character') })">
           </span>
           <span
             x-show="_promptTemplate.source === 'registry'"
             style="color: var(--text-secondary); font-size: var(--fs-xs)"
+            x-text="t('chatSettings.promptDefaultSource')"
           >
-            x-text="t('chatSettings.promptDefaultSource')">
           </span>
         </div>
         <textarea
@@ -41,8 +40,10 @@
           style="font-size: var(--fs-xs); font-family: var(--font-mono, monospace); opacity: 0.9; resize: vertical"
           data-testid="prompt-template-preview"
         ></textarea>
-        <small style="color: var(--text-secondary); display: block; margin-top: var(--space-1)">
-          x-text="t('chatSettings.promptEditHint')">
+        <small
+          style="color: var(--text-secondary); display: block; margin-top: var(--space-1)"
+          x-text="t('chatSettings.promptEditHint')"
+        >
         </small>
 
         <!-- Per-chat prompt override -->
@@ -89,8 +90,8 @@
               x-show="_promptTemplate?.override"
               @click="_promptOverrideDraft = ''; savePromptOverride()"
               data-testid="prompt-template-override-clear"
+              x-text="t('common.clear')"
             >
-              x-text="t('common.clear')">
             </button>
           </div>
           <small
@@ -129,8 +130,8 @@
               x-show="_promptTemplate?.promptTemplateId"
               @click="_promptTemplateIdDraft = ''; savePromptTemplateId(true)"
               data-testid="prompt-template-id-clear"
+              x-text="t('common.clear')"
             >
-              x-text="t('common.clear')">
             </button>
           </div>
           <small

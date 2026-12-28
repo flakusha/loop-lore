@@ -15,10 +15,18 @@ import {
 } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
 import {
+  defaultTranslator,
   formatRelativeAge,
   loadWorldListCards,
   renderWorldCard,
 } from "./worlds-list";
+
+describe("defaultTranslator", () => {
+  test("renders the English catalogue for a known key and echoes an unknown one", () => {
+    expect(defaultTranslator("common.save",),).toBe("Save",);
+    expect(defaultTranslator("no.such.key",),).toBe("no.such.key",);
+  });
+});
 
 describe("loadWorldListCards", () => {
   let db: Kysely<DB>;

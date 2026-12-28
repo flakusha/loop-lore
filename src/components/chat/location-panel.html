@@ -36,11 +36,18 @@
         x-text="currentLocationName || t('chat.locationPanel.currentTag')"
       >
       </div>
-      <div x-show="_chatRecentLocationChanged" x-cloak style="font-size: 11px; color: var(--text-secondary)">
-        x-text="t('chat.locationPanel.updated')">
+      <div
+        x-show="_chatRecentLocationChanged"
+        x-cloak
+        style="font-size: 11px; color: var(--text-secondary)"
+        x-text="t('chat.locationPanel.updated')"
+      >
       </div>
-      <div x-show="!_chatCurrentLocationId" style="font-size: 12px; color: var(--text-secondary)">
-        x-text="t('chat.locationPanel.noneSet')">
+      <div
+        x-show="!_chatCurrentLocationId"
+        style="font-size: 12px; color: var(--text-secondary)"
+        x-text="t('chat.locationPanel.noneSet')"
+      >
       </div>
     </div>
 
@@ -51,11 +58,17 @@
         <option value="" x-text="t('chat.locationPanel.selectPlaceholder')"></option>
         {{> location-options.html }}
       </select>
-      <div x-show="_locationsLoading && _locations.length === 0" style="font-size: 12px; color: var(--text-secondary)">
-        x-text="t('common.loading')">
+      <div
+        x-show="_locationsLoading && _locations.length === 0"
+        style="font-size: 12px; color: var(--text-secondary)"
+        x-text="t('common.loading')"
+      >
       </div>
-      <div x-show="!_locationsLoading && _locations.length === 0" style="font-size: 12px; color: var(--text-secondary)">
-        x-text="t('chat.locationPanel.noneInWorld')">
+      <div
+        x-show="!_locationsLoading && _locations.length === 0"
+        style="font-size: 12px; color: var(--text-secondary)"
+        x-text="t('chat.locationPanel.noneInWorld')"
+      >
       </div>
 
       <div style="display: flex; gap: var(--space-2)">
@@ -64,21 +77,19 @@
           @click="changeChatLocation()"
           :disabled="!_selectedLocationId || _locationBusy"
           data-testid="location-change-btn"
+          x-text="t('chat.locationPanel.set')"
         >
-          x-text="t('chat.locationPanel.set')">
         </button>
         <button
           class="btn btn-secondary btn-xs"
           @click="transferChatLocation()"
           :disabled="!_selectedLocationId || _locationBusy"
           data-testid="location-transfer-btn"
+          x-text="t('chat.locationPanel.transfer')"
         >
-          x-text="t('chat.locationPanel.transfer')">
         </button>
       </div>
-      <div style="font-size: 11px; color: var(--text-secondary)">
-        x-text="t('chat.locationPanel.hint')">
-      </div>
+      <div style="font-size: 11px; color: var(--text-secondary)" x-text="t('chat.locationPanel.hint')"></div>
     </div>
 
     <!-- Joinable chats at the selected location (read-only discovery) -->
@@ -103,8 +114,11 @@
           </button>
         </div>
       </template>
-      <div x-show="_locationJoinableChats.length === 0" style="font-size: 12px; color: var(--text-secondary)">
-        x-text="t('chat.locationPanel.noJoinable')">
+      <div
+        x-show="_locationJoinableChats.length === 0"
+        style="font-size: 12px; color: var(--text-secondary)"
+        x-text="t('chat.locationPanel.noJoinable')"
+      >
       </div>
     </div>
   </div>
