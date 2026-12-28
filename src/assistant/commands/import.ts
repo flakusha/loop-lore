@@ -25,12 +25,10 @@ import { quotaGate, } from "../quota/gate";
 import { requireOwnedWorld, } from "./entity-guard";
 import { formatPatch, parseEntityPatch, } from "./entity-patch";
 import { ITEM_ADD_SPEC, LOCATION_ADD_SPEC, } from "./entity-patch-spec";
+import { msg, sys, } from "./i18n/system-message";
 import { type CommandResult, registerCommand, } from "./registry";
 
-const NO_DB = (what: string,): CommandResult => ({
-  systemMessage: `**${what} unavailable:** command context missing database.`,
-  handled: true,
-});
+const NO_DB = (what: string, key: string,): CommandResult => sys(key, { what, },);
 
 const ENTITY_KINDS = ["location", "item",] as const;
 
@@ -69,34 +67,24 @@ registerCommand("import", async (args, ctx,): Promise<CommandResult> => {
 
   const [kindArg, fileRef,] = args;
   if (!kindArg || !fileRef) {
-    return { systemMessage: "Usage: /import character <asset-id|filename>", handled: true, };
+    return sys("assistant.import.usage",);
   }
 
   if (kindArg.toLowerCase() !== "character") {
-    return {
-      systemMessage: `Unknown entity kind "${kindArg}" — /import supports: character.`,
-      handled: true,
-    };
+    return sys("assistant.import.unknownKind", { kind: kindArg, },);
   }
 
   const db = ctx.db;
-  if (!db) { return NO_DB("Character imports",); }
+  if (!db) { return NO_DB("Character imports", "assistant.import.noDatabase",); }
 
   const asset = await resolveImportAsset(db, fileRef, ctx.userId ?? "",);
   if (!asset) {
-    return {
-      systemMessage:
-        `No uploaded file "${fileRef}" found in your assets — upload the character card to the chat first.`,
-      handled: true,
-    };
+    return sys("assistant.import.noFile", { file: fileRef, },);
   }
 
   const uploadDir = ctx.config?.assets?.uploadDir;
   if (!uploadDir) {
-    return {
-      systemMessage: "**Import unavailable:** assets are not configured (no upload directory).",
-      handled: true,
-    };
+    return sys("assistant.import.notConfigured",);
   }
 
   let bytes: Buffer | null;
@@ -105,14 +93,11 @@ registerCommand("import", async (args, ctx,): Promise<CommandResult> => {
   } catch {
     // Encrypted assets need the chat key, which the command context does not
     // carry — say so instead of failing with a decryption error.
-    return {
-      systemMessage: "**Import unavailable:** the file is stored encrypted — decrypt it before importing.",
-      handled: true,
-    };
+    return sys("assistant.import.encrypted",);
   }
 
   if (!bytes) {
-    return { systemMessage: "**Import failed:** the uploaded file could not be read.", handled: true, };
+    return sys("assistant.import.readFailed",);
   }
 
   const filename = asset.filename ?? fileRef;
@@ -120,36 +105,38 @@ registerCommand("import", async (args, ctx,): Promise<CommandResult> => {
   try {
     card = await parseCharacterCard(bytes, filename,);
   } catch (error) {
-    return {
-      systemMessage: `**Import rejected:** ${
-        error instanceof Error ? error.message : "the file is not a readable character card"
-      }.`,
-      handled: true,
-    };
+    return sys("assistant.import.rejectedParse", {
+      error: error instanceof Error ? error.message : msg("assistant.import.notACard",),
+    },);
   }
 
   const errors = validateCharacter(card.character,);
   if (errors.length > 0) {
-    return { systemMessage: `**Import rejected:** ${errors.join(" ",)}`, handled: true, };
+    return sys("assistant.import.rejected", { errors: errors.join(" ",), },);
   }
 
   const warnings = [...card.warnings,];
-  return {
-    systemMessage: [
-      `**Import preview** — **${card.character.name}** from **${filename}** (${card.format}).`,
-      warnings.length > 0 ? `**Warnings:**\n${warnings.map((w,) => `- ${w}`).join("\n",)}` : "",
-      "Confirm in the dialog to import the character.",
-    ].filter(Boolean,).join("\n\n",),
-    action: "import-entity",
-    actionPayload: {
-      assetId: asset.id,
-      filename,
+  return sys(
+    msg("assistant.import.preview", {
       name: card.character.name,
+      filename,
       format: card.format,
-      warnings,
+      warnings: warnings.length > 0
+        ? msg("assistant.import.warnings", { warnings: warnings.map((w,) => `- ${w}`).join("\n",), },)
+        : "",
+      confirm: msg("assistant.import.confirm",),
+    },),
+    {
+      action: "import-entity",
+      actionPayload: {
+        assetId: asset.id,
+        filename,
+        name: card.character.name,
+        format: card.format,
+        warnings,
+      },
     },
-    handled: true,
-  };
+  );
 }, { requiredRole: ChatParticipantRole.Member, capabilities: ["read-asset", "write-character", "cross-user",], },);
 
 // ── /add <kind> <name> [world] [extras] ──────────────────────
@@ -158,17 +145,11 @@ registerCommand("add", async (args, ctx,): Promise<CommandResult> => {
   const kind = (args[0] || "") as (typeof ENTITY_KINDS)[number];
   const name = args[1] || "";
   if (!kind || !name) {
-    return {
-      systemMessage: 'Usage: /add <location|item> <name> [world-id] description="…" …',
-      handled: true,
-    };
+    return sys("assistant.add.usage",);
   }
 
   if (!ENTITY_KINDS.includes(kind,)) {
-    return {
-      systemMessage: `Unknown entity kind "${kind}" — /add supports: ${ENTITY_KINDS.join(", ",)}.`,
-      handled: true,
-    };
+    return sys("assistant.add.unknownKind", { kind, kinds: ENTITY_KINDS.join(", ",), },);
   }
 
   // `args[2]` is the optional world id only when it is not a `key=value`
@@ -177,22 +158,19 @@ registerCommand("add", async (args, ctx,): Promise<CommandResult> => {
   const worldArg = args[2] !== undefined && !args[2].includes("=",) ? args[2] : undefined;
   const worldId = worldArg ?? ctx.activeChat?.worldId;
   if (!worldId) {
-    return {
-      systemMessage: `Usage: /add ${kind} ${name} <world-id> — pass a world-id when the chat has no world.`,
-      handled: true,
-    };
+    return sys("assistant.add.noWorld", { kind, name, },);
   }
 
   const db = ctx.db;
   if (!db) {
-    return NO_DB(kind === "location" ? "Locations" : "Items",);
+    return NO_DB(kind === "location" ? "Locations" : "Items", "assistant.add.noDatabase",);
   }
 
   // Same guards the create routes apply: `handleCreateLocation` uses
   // `requireWorldOwner`, the item-definitions POST route uses
   // `checkWorldOwnership`.
   const owned = await requireOwnedWorld(db, worldId, kind, ctx.userId ?? null, ctx.userRole ?? null,);
-  if (!owned.ok) { return { systemMessage: owned.message, handled: true, }; }
+  if (!owned.ok) { return sys(owned.message,); }
 
   const spec = kind === "location" ? LOCATION_ADD_SPEC : ITEM_ADD_SPEC;
   const extraStart = worldArg !== undefined ? 3 : 2;
@@ -204,7 +182,7 @@ registerCommand("add", async (args, ctx,): Promise<CommandResult> => {
     : parseEntityPatch(rawExtras, spec, kind,);
 
   if (!parsed.ok) {
-    return { systemMessage: `**Add rejected:** ${parsed.error}`, handled: true, };
+    return sys("assistant.add.rejected", { error: parsed.error, },);
   }
 
   // Preview-time duplicate check mirroring the route's dedupe tuple: the POST
@@ -228,22 +206,19 @@ registerCommand("add", async (args, ctx,): Promise<CommandResult> => {
       .executeTakeFirst();
 
     if (dup) {
-      return {
-        systemMessage:
-          `**Add rejected:** an item named "${name}" already exists in world ${worldId} with category "${effectiveCategory}" — /clone it instead, or pick another name/category.`,
-        handled: true,
-      };
+      return sys("assistant.add.duplicate", { name, world: worldId, category: effectiveCategory, },);
     }
   }
 
   const extras = Object.keys(parsed.patch,).length > 0 ? `\n\n${formatPatch(parsed.patch,)}` : "";
-  return {
-    systemMessage: [
-      `**Add preview** — new **${kind}** **${name}** in world ${worldId}.${extras}`,
-      "Confirm in the dialog to create it.",
-    ].join("\n\n",),
-    action: "add-entity",
-    actionPayload: { kind, worldId, name, fields: parsed.patch, },
-    handled: true,
-  };
+  return sys(
+    msg("assistant.add.preview", {
+      kind,
+      name,
+      world: worldId,
+      extras,
+      confirm: msg("assistant.add.confirm",),
+    },),
+    { action: "add-entity", actionPayload: { kind, worldId, name, fields: parsed.patch, }, },
+  );
 }, { requiredRole: "member", capabilities: ["write-world", "cross-user",], },);

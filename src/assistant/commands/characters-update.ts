@@ -9,6 +9,7 @@
 import { ActorType, } from "../../db/enums";
 import { checkActorOwnership, } from "../../routes/actor-auth";
 import { toNumberOr, } from "../../utils/parse-number";
+import { msg, sys, } from "./i18n/system-message";
 import { type CommandResult, registerCommand, } from "./registry";
 
 /**
@@ -71,7 +72,7 @@ export type ParseCharacterUpdatesResult =
  * @returns ok with the allowed-field patch, or an error describing the first bad pair
  */
 export function parseCharacterUpdates(input: string,): ParseCharacterUpdatesResult {
-  const pairRe = /([a-zA-Z]+)\s*=\s*("([^"]*)"|'([^']*)'|(\S+))/g;
+  const pairRe = /([a-zA-Z]+)\s*=\s*([\u0022]([^\u0022]*)[\u0022]|[\u0027]([^\u0027]*)[\u0027]|(\S+))/g;
   const updates: CharacterUpdatePatch = {};
   let matched = false;
 
@@ -123,27 +124,22 @@ export function parseCharacterUpdates(input: string,): ParseCharacterUpdatesResu
 registerCommand("char-update", async (args, ctx,): Promise<CommandResult> => {
   const charId = args[0];
   if (!charId) {
-    return {
-      systemMessage: 'Usage: /char-update <char-id> displayName="Iria the Bold" personality="…"',
-      handled: true,
-    };
+    return sys("assistant.charUpdate.usage",);
   }
 
   const db = ctx.db;
-  if (!db) {
-    return { systemMessage: "**Characters unavailable:** command context missing database.", handled: true, };
-  }
+  if (!db) { return sys("assistant.characters.noDatabase",); }
 
   // Authorization reuses the route guard `checkActorOwnership`
   // (src/routes/actor-auth.ts), which the `PUT /api/v1/actors/:actorId`
   // handler applies. Like `/loc-update`, the row is read before the owner
-  // check because `row_version` (required by the route's optimistic locking)
+  // check because `row_version` (required by the optimistic locking of the route)
   // and `display_name` live on it. Unlike the `/char-get` WHERE-clause
   // narrowing, this command deliberately inherits the route's full
   // `admin.character` branch so an admin assistant confirms the same rows the
   // admin could edit through the UI. "Missing" and "not owned" produce
   // byte-identical messages so the id cannot be used as an existence oracle.
-  const DENIED = `Character ${charId} not found or access denied.`;
+  const DENIED = msg("assistant.characters.denied", { charId, },);
   const actor = await db
     .selectFrom("actors",)
     .select(["id", "display_name", "row_version",],)
@@ -152,36 +148,38 @@ registerCommand("char-update", async (args, ctx,): Promise<CommandResult> => {
     .executeTakeFirst();
 
   if (!actor) {
-    return { systemMessage: DENIED, handled: true, };
+    return sys(DENIED,);
   }
 
   const owned = await checkActorOwnership(db, charId, ctx.userId ?? null, ctx.userRole ?? null,);
   if (!owned) {
-    return { systemMessage: DENIED, handled: true, };
+    return sys(DENIED,);
   }
 
   const parsed = parseCharacterUpdates(args.slice(1,).join(" ",),);
   if (!parsed.ok) {
-    return { systemMessage: `**Character update rejected:** ${parsed.error}`, handled: true, };
+    return sys("assistant.charUpdate.rejected", { error: parsed.error, },);
   }
 
   const changes = Object.entries(parsed.updates,)
     .map(([field, value,],) => `- **${field}** → ${String(value,)}`)
     .join("\n",);
 
-  return {
-    systemMessage: [
-      `**Update preview** — **${actor.display_name}** [${charId}] will change:\n\n${changes}`,
-      `The save is version-checked against content version **${actor.row_version}**; a concurrent edit rejects the write instead of overwriting it.`,
-      "Confirm in the dialog to apply.",
-    ].join("\n\n",),
-    action: "char-update",
-    actionPayload: {
-      charId,
+  return sys(
+    msg("assistant.charUpdate.preview", {
       name: actor.display_name,
-      updates: parsed.updates,
-      contentVersion: actor.row_version,
+      id: charId,
+      changes,
+      version: actor.row_version,
+    },),
+    {
+      action: "char-update",
+      actionPayload: {
+        charId,
+        name: actor.display_name,
+        updates: parsed.updates,
+        contentVersion: actor.row_version,
+      },
     },
-    handled: true,
-  };
+  );
 }, { requiredRole: "member", capabilities: ["write-character", "cross-user",], },);

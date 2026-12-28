@@ -12,29 +12,21 @@
 import { ENTITY_ADAPTERS, } from "../adapter/adapters";
 import { type EntityPatch, formatPatch, parseEntityPatch, } from "./entity-patch";
 import { ITEM_ADD_SPEC, LOCATION_ADD_SPEC, } from "./entity-patch-spec";
+import { msg, sys, } from "./i18n/system-message";
 import { type CommandResult, registerCommand, } from "./registry";
 
-const NO_DB = (what: string,): CommandResult => ({
-  systemMessage: `**${what} unavailable:** command context missing database.`,
-  handled: true,
-});
+const NO_DB = (what: string,): CommandResult => sys("assistant.clone.noDatabase", { what, },);
 
 const ENTITY_KINDS = ["location", "item",] as const;
 
 registerCommand("clone", async (args, ctx,): Promise<CommandResult> => {
   const [kind, sourceId,] = args;
   if (!kind || !sourceId) {
-    return {
-      systemMessage: 'Usage: /clone <location|item> <source-id> [name="Custom Copy"] [overrides …]',
-      handled: true,
-    };
+    return sys("assistant.clone.usage",);
   }
 
   if (!(ENTITY_KINDS as readonly string[]).includes(kind,)) {
-    return {
-      systemMessage: `Unknown entity kind "${kind}" — /clone supports: ${ENTITY_KINDS.join(", ",)}.`,
-      handled: true,
-    };
+    return sys("assistant.clone.unknownKind", { kind, kinds: ENTITY_KINDS.join(", ",), },);
   }
 
   const db = ctx.db;
@@ -54,7 +46,7 @@ registerCommand("clone", async (args, ctx,): Promise<CommandResult> => {
   );
 
   if (!loaded.ok) {
-    return { systemMessage: loaded.message, handled: true, };
+    return sys(loaded.message,);
   }
 
   const { entity, } = loaded;
@@ -76,7 +68,7 @@ registerCommand("clone", async (args, ctx,): Promise<CommandResult> => {
     : parseEntityPatch(rawOverrides, spec, kind,);
 
   if (!parsed.ok) {
-    return { systemMessage: `**Clone rejected:** ${parsed.error}`, handled: true, };
+    return sys("assistant.clone.rejected", { error: parsed.error, },);
   }
 
   const fields = { ...copied, ...parsed.patch, };
@@ -88,17 +80,18 @@ registerCommand("clone", async (args, ctx,): Promise<CommandResult> => {
   fields.name = newName;
 
   const cloneNote = kind === "location"
-    ? "Created without the source's `parentLocationId`."
-    : "Created with route defaults for `stackable` / `maxStack`.";
+    ? msg("assistant.clone.noteLocation",)
+    : msg("assistant.clone.noteItem",);
 
-  return {
-    systemMessage: [
-      `**Clone preview** — copy **${name}** [${sourceId}] as **${newName}**:\n\n${formatPatch(fields,)}`,
-      cloneNote,
-      "Confirm in the dialog to create the copy.",
-    ].join("\n\n",),
-    action: "clone-entity",
-    actionPayload: { kind, sourceId, name: newName, worldId, fields, },
-    handled: true,
-  };
+  return sys(
+    msg("assistant.clone.preview", {
+      name,
+      id: sourceId,
+      newName,
+      fields: formatPatch(fields,),
+      note: cloneNote,
+      confirm: msg("assistant.clone.confirm",),
+    },),
+    { action: "clone-entity", actionPayload: { kind, sourceId, name: newName, worldId, fields, }, },
+  );
 }, { requiredRole: "member", capabilities: ["write-world",], },);

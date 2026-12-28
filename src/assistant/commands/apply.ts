@@ -16,6 +16,7 @@
  * - PUT /api/v1/worlds/:worldId/items/:itemId      (item patch)
  * - PUT /api/v1/actors/:actorId                    (character patch)
  */
+import { createI18nContext, } from "../../middleware/i18n";
 import { requireOwnedCharacter, requireOwnedWorldEntity, } from "./entity-guard";
 import { formatPatch, locationEffects, parseEntityPatch, } from "./entity-patch";
 import {
@@ -24,12 +25,10 @@ import {
   LOCATION_APPLY_SPEC,
   WORLD_APPLY_SPEC,
 } from "./entity-patch-spec";
-import { type CommandResult, registerCommand, } from "./registry";
+import { msg, renderMessage, sys, } from "./i18n/system-message";
+import { type CommandResult, registerCommand, type SystemMessageDescriptor, } from "./registry";
 
-const NO_DB = (what: string,): CommandResult => ({
-  systemMessage: `**${what} unavailable:** command context missing database.`,
-  handled: true,
-});
+const NO_DB = (what: string,): CommandResult => sys("assistant.apply.noDatabase", { what, },);
 
 const APPLY_KINDS = ["world", "location", "item", "character",] as const;
 
@@ -39,18 +38,11 @@ registerCommand("apply", async (args, ctx,): Promise<CommandResult> => {
   const kind = (args[0] || "") as (typeof APPLY_KINDS)[number];
   const entityId = args[1] || "";
   if (!kind || !entityId) {
-    return {
-      systemMessage:
-        'Usage: /apply <world|location|item|character> <id> name="New Name" description="…" (characters patch displayName)',
-      handled: true,
-    };
+    return sys("assistant.apply.usage",);
   }
 
   if (!APPLY_KINDS.includes(kind,)) {
-    return {
-      systemMessage: `Unknown entity kind "${kind}" — /apply supports: ${APPLY_KINDS.join(", ",)}.`,
-      handled: true,
-    };
+    return sys("assistant.apply.unknownKind", { kind, kinds: APPLY_KINDS.join(", ",), },);
   }
 
   const db = ctx.db;
@@ -70,7 +62,7 @@ registerCommand("apply", async (args, ctx,): Promise<CommandResult> => {
 
   const parsed = parseEntityPatch(args.slice(2,).join(" ",), spec, kind,);
   if (!parsed.ok) {
-    return { systemMessage: `**Update patch rejected:** ${parsed.error}`, handled: true, };
+    return sys("assistant.apply.rejected", { error: parsed.error, },);
   }
 
   // The patch is parsed before any row is touched, but the guard runs before
@@ -83,41 +75,49 @@ registerCommand("apply", async (args, ctx,): Promise<CommandResult> => {
   let contentVersion: number | undefined;
   if (kind === "character") {
     const owned = await requireOwnedCharacter(db, entityId, ctx.userId ?? null, ctx.userRole ?? null,);
-    if (!owned.ok) { return { systemMessage: owned.message, handled: true, }; }
+    if (!owned.ok) { return sys(owned.message,); }
     name = owned.character.name;
     worldId = "";
     // The actor PUT route requires the optimistic-locking version.
     contentVersion = owned.character.contentVersion;
   } else {
     const owned = await requireOwnedWorldEntity(db, kind, entityId, ctx.userId ?? null, ctx.userRole ?? null,);
-    if (!owned.ok) { return { systemMessage: owned.message, handled: true, }; }
+    if (!owned.ok) { return sys(owned.message,); }
     name = owned.scope.name;
     worldId = owned.scope.worldId;
   }
 
   const changes = formatPatch(parsed.patch,);
-  const effects = kind === "location" ? locationEffects(parsed.patch,) : [];
+  const effects: (string | SystemMessageDescriptor)[] = kind === "location" ? locationEffects(parsed.patch,) : [];
   // Every PUT route behind these kinds bumps `updated_at` on the row it writes
   // (handleUpdateWorld/handleUpdateLocation, the item-definitions PUT, and the
   // actor PUT via updateWithVersionCheck). Surface it for every kind so the
   // preview names every row the confirm touches.
-  effects.push(kind === "world" ? "Touches `updated_at` on the world row." : "Touches `updated_at` on the row.",);
+  effects.push(kind === "world" ? msg("assistant.apply.effectWorld",) : msg("assistant.apply.effectRow",),);
 
-  return {
-    systemMessage: [
-      `**Update preview** — **${name}** [${entityId}] will change:\n\n${changes}`,
-      effects.length > 0 ? `**Effects:**\n${effects.map((e,) => `- ${e}`).join("\n",)}` : "",
-      "Confirm in the dialog to apply.",
-    ].filter(Boolean,).join("\n\n",),
-    action: "apply-entity",
-    actionPayload: {
-      kind,
-      entityId,
-      worldId,
-      updates: parsed.patch,
+  return sys(
+    msg("assistant.apply.preview", {
       name,
-      ...(contentVersion !== undefined ? { contentVersion, } : {}),
+      id: entityId,
+      changes,
+      effects: effects.length > 0
+        ? msg("assistant.apply.effects", {
+          effects: effects.map((e,) => `- ${typeof e === "string" ? e : renderMessage(e, createI18nContext("en",).t,)}`)
+            .join("\n",),
+        },)
+        : "",
+      confirm: msg("assistant.apply.confirm",),
+    },),
+    {
+      action: "apply-entity",
+      actionPayload: {
+        kind,
+        entityId,
+        worldId,
+        updates: parsed.patch,
+        name,
+        ...(contentVersion !== undefined ? { contentVersion, } : {}),
+      },
     },
-    handled: true,
-  };
+  );
 }, { requiredRole: "member", capabilities: ["write-world", "write-character", "cross-user",], },);

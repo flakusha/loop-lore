@@ -34,6 +34,7 @@ import {
   LOCATION_APPLY_SPEC,
   WORLD_APPLY_SPEC,
 } from "./entity-patch-spec";
+import { msg, sys, } from "./i18n/system-message";
 import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
 
 /** Kinds `/modify` accepts — the four entity families with an update route. */
@@ -96,25 +97,16 @@ export async function runModifyGeneration(
   const request = args.slice(2,).join(" ",).trim();
 
   if (!kind || !entityId || !request) {
-    return {
-      systemMessage: 'Usage: /modify <character|world|location|item> <id> "requested change"',
-      handled: true,
-    };
+    return sys("assistant.modify.usage",);
   }
 
   if (!MODIFY_KINDS.includes(kind,)) {
-    return {
-      systemMessage: `Unknown entity kind "${kind}" — /modify supports: ${MODIFY_KINDS.join(", ",)}.`,
-      handled: true,
-    };
+    return sys("assistant.modify.unknownKind", { kind, kinds: MODIFY_KINDS.join(", ",), },);
   }
 
   const { config, db, } = ctx;
   if (!db) {
-    return {
-      systemMessage: "**Modification unavailable:** command context missing database.",
-      handled: true,
-    };
+    return sys("assistant.modify.noDatabase",);
   }
 
   // Load the entity behind the route's own guard: characters are owned
@@ -125,13 +117,13 @@ export async function runModifyGeneration(
   let contentVersion: number | undefined;
   if (kind === "character") {
     const owned = await requireOwnedCharacter(db, entityId, ctx.userId ?? null, ctx.userRole ?? null,);
-    if (!owned.ok) { return { systemMessage: owned.message, handled: true, }; }
+    if (!owned.ok) { return sys(owned.message,); }
     current = owned.character;
     contentVersion = owned.character.contentVersion;
     worldId = ctx.activeChat?.worldId;
   } else {
     const owned = await requireOwnedWorldEntity(db, kind, entityId, ctx.userId ?? null, ctx.userRole ?? null,);
-    if (!owned.ok) { return { systemMessage: owned.message, handled: true, }; }
+    if (!owned.ok) { return sys(owned.message,); }
     current = { name: owned.scope.name, description: owned.scope.description, };
     worldId = owned.scope.worldId;
   }
@@ -171,11 +163,7 @@ export async function runModifyGeneration(
   } catch {
     // Never echo raw LLM output into the chat: every member can read
     // systemMessage, including those who could not invoke this command.
-    return {
-      systemMessage:
-        `**Failed to parse ${kind} data from the model response.** Nothing was saved — retry with a simpler request.`,
-      handled: true,
-    };
+    return sys("assistant.modify.parseFailed", { kind, },);
   }
 
   const generated = normalizeEntity(raw,);
@@ -202,10 +190,7 @@ export async function runModifyGeneration(
   );
 
   if (!report.schema.ok) {
-    return {
-      systemMessage: `**Modification rejected — invalid ${kind} data:** ${report.schema.message}`,
-      handled: true,
-    };
+    return sys(msg("assistant.modify.rejectedData", { kind, message: report.schema.message ?? "", },),);
   }
 
   const updates: Record<string, unknown> = {};
@@ -243,15 +228,11 @@ export async function runModifyGeneration(
 
   const validated = validateJsonPatch(updates, spec, kind,);
   if (!validated.ok) {
-    return { systemMessage: `**Modification rejected:** ${validated.error}`, handled: true, };
+    return sys("assistant.modify.rejected", { error: validated.error, },);
   }
 
   if (Object.keys(validated.patch,).length === 0) {
-    return {
-      systemMessage:
-        `**No changes proposed** for **${current.name}** [${entityId}] — the model returned the current values.`,
-      handled: true,
-    };
+    return sys("assistant.modify.noChanges", { name: current.name, id: entityId, },);
   }
 
   const warnings: string[] = [];
@@ -265,23 +246,28 @@ export async function runModifyGeneration(
     if (warning) { warnings.push(warning,); }
   }
 
-  return {
-    systemMessage: [
-      `**Modification preview** — **${current.name}** [${entityId}] will change:\n\n${formatPatch(validated.patch,)}`,
-      warnings.length > 0 ? `**Warnings:**\n${warnings.map((w,) => `- ${w}`).join("\n",)}` : "",
-      "Confirm in the dialog to apply.",
-    ].filter(Boolean,).join("\n\n",),
-    action: "modify-entity",
-    actionPayload: {
-      kind,
-      entityId,
-      worldId: worldId ?? null,
+  return sys(
+    msg("assistant.modify.preview", {
       name: current.name,
-      updates: validated.patch,
-      ...(contentVersion !== undefined ? { contentVersion, } : {}),
+      id: entityId,
+      changes: formatPatch(validated.patch,),
+      warnings: warnings.length > 0
+        ? msg("assistant.modify.warnings", { warnings: warnings.map((w,) => `- ${w}`).join("\n",), },)
+        : "",
+      confirm: msg("assistant.modify.confirm",),
+    },),
+    {
+      action: "modify-entity",
+      actionPayload: {
+        kind,
+        entityId,
+        worldId: worldId ?? null,
+        name: current.name,
+        updates: validated.patch,
+        ...(contentVersion !== undefined ? { contentVersion, } : {}),
+      },
     },
-    handled: true,
-  };
+  );
 }
 
 /**
@@ -314,9 +300,6 @@ registerCommand("modify", async (args, ctx,): Promise<CommandResult> => {
     const resolved = await resolveProvider({ config, userId: ctx.userId, db, },);
     return await runModifyGeneration(args, ctx, (req,) => resolved.provider.complete(req,), resolved.resolvedModel,);
   } catch {
-    return {
-      systemMessage: "**Modification failed.** Nothing was saved — the model provider is unavailable.",
-      handled: true,
-    };
+    return sys("assistant.modify.failed",);
   }
 }, { requiredRole: ChatParticipantRole.Owner, capabilities: ["write-world", "write-character", "network",], },);
