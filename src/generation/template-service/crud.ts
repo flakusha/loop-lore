@@ -191,7 +191,7 @@ export async function getOwnedTemplate(
  * @param userId - Owning user
  * @param input - Validated creation input
  * @returns the created row
- * @throws {Error}
+ * @throws {TemplateValidationError}
  */
 export async function createTemplate(
   db: Kysely<DB>,
@@ -199,7 +199,7 @@ export async function createTemplate(
   input: CreateTemplateInput,
 ): Promise<PromptTemplateRow> {
   const serialized = serializeTemplateInput(input,);
-  if (!serialized.ok) { throw new Error(serialized.error,); }
+  if (!serialized.ok) { throw new TemplateValidationError(serialized.error,); }
   const fence = fenceValues(input,);
   const now = new Date().toISOString();
   const row: PromptTemplateRow = {

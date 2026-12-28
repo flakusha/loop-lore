@@ -213,6 +213,27 @@ describe("comfyuiBuilderRoutes", () => {
     expect(body.error,).toContain("duplicate step id s1",);
   });
 
+  test("unexpected DB failure on chain create is 500 without leaking SQL detail", async () => {
+    const failingDb = new Proxy(db, {
+      get(target, prop, receiver,) {
+        if (prop === "insertInto") {
+          return () => {
+            throw new Error("SQLITE_CONSTRAINT: secret_prompt_templates detail",);
+          };
+        }
+
+        return Reflect.get(target, prop, receiver,);
+      },
+    },) as Kysely<DB>;
+
+    const res = await makeApp(failingDb, ownerId,).handle(
+      post("http://localhost/api/comfyui-builder/chains", CHAIN_BODY,),
+    );
+
+    expect(res.status,).toBe(500,);
+    expect(await res.text(),).not.toContain("secret_prompt_templates",);
+  });
+
   test("run: 404 unknown chain, 400 empty chain", async () => {
     const app = makeApp(db, ownerId, async () => Response.json({ data: [], },),);
     const unknown = await app.handle(post("http://localhost/api/comfyui-builder/runs", {

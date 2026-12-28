@@ -21,6 +21,8 @@ import {
   listChains,
   updateChain,
 } from "../../generation/builder";
+import { TemplateValidationError, } from "../../generation/template-service";
+import { getLogger, } from "../../logger";
 import { notFound, } from "../../validation/middleware";
 import {
   ChainCreateBody,
@@ -30,7 +32,14 @@ import {
   ErrorResponse,
   SuccessResponse,
 } from "../../validation/schemas";
-import { HttpStatus, jsonCreated, jsonError, jsonResponse, withUserAuth, } from "../http-utils";
+import {
+  HttpStatus,
+  internalError,
+  jsonCreated,
+  jsonError,
+  jsonResponse,
+  withUserAuth,
+} from "../http-utils";
 
 const IdParams = Type.Object({ id: Type.String(), },);
 
@@ -65,14 +74,22 @@ export function builderChainRoutes(
 
           return jsonCreated({ chain, },);
         } catch (error) {
-          return jsonError({
-            message: error instanceof Error ? error.message : "Invalid chain",
-            status: HttpStatus.BadRequest,
-          },);
+          if (error instanceof TemplateValidationError) {
+            return jsonError({
+              message: error.message,
+              status: HttpStatus.BadRequest,
+            },);
+          }
+
+          return internalError(
+            getLogger().child({ module: "comfyui-builder-chains", },),
+            "create builder chain",
+            error,
+          );
         }
       },), {
       body: ChainCreateBody,
-      response: { 201: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, },
+      response: { 201: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 500: ErrorResponse, },
       detail: { summary: "Create a builder chain", tags: ["ComfyUI Builder",], },
     },)
     .get(`${prefix}/comfyui-builder/chains/:id`, (ctx,) =>
@@ -93,15 +110,29 @@ export function builderChainRoutes(
           if (!chain) { return notFound("Chain not found",); }
           return jsonResponse({ chain, },);
         } catch (error) {
-          return jsonError({
-            message: error instanceof Error ? error.message : "Invalid chain update",
-            status: HttpStatus.BadRequest,
-          },);
+          if (error instanceof TemplateValidationError) {
+            return jsonError({
+              message: error.message,
+              status: HttpStatus.BadRequest,
+            },);
+          }
+
+          return internalError(
+            getLogger().child({ module: "comfyui-builder-chains", },),
+            "update builder chain",
+            error,
+          );
         }
       },), {
       params: IdParams,
       body: ChainUpdateBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        500: ErrorResponse,
+      },
       detail: { summary: "Update a builder chain", tags: ["ComfyUI Builder",], },
     },)
     .delete(`${prefix}/comfyui-builder/chains/:id`, (ctx,) =>
