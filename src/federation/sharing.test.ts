@@ -20,8 +20,11 @@ import {
   advanceReservation,
   createInboundReservation,
   outstandingBytes,
+  PeerCapacityError,
+  PeerRequestError,
   releaseReservation,
   sweepExpiredReservations,
+  UntrustedPeerError,
 } from "./sharing";
 const SECRET = "mesh-test-psk";
 const cipher = pskCipher(SECRET,);
@@ -136,6 +139,121 @@ describe("inbound reservation", () => {
           sizeBytes,
         },),
       ).rejects.toThrow("invalid size",);
+    }
+  });
+});
+
+describe("typed reservation errors", () => {
+  /** Capture a rejection so it can be asserted as a concrete error instance. */
+  async function rejectionOf(promise: Promise<unknown>,): Promise<unknown> {
+    try {
+      await promise;
+    } catch (error) {
+      return error;
+    }
+
+    throw new Error("expected promise to reject",);
+  }
+
+  test("error constructors set name, message, and are Error instances", () => {
+    const untrusted = new UntrustedPeerError("https://x.example",);
+    expect(untrusted,).toBeInstanceOf(Error,);
+    expect(untrusted,).toBeInstanceOf(UntrustedPeerError,);
+    expect(untrusted.name,).toBe("UntrustedPeerError",);
+    expect(untrusted.message,).toBe("untrusted peer: https://x.example",);
+
+    const capacity = new PeerCapacityError("https://y.example",);
+    expect(capacity,).toBeInstanceOf(Error,);
+    expect(capacity,).toBeInstanceOf(PeerCapacityError,);
+    expect(capacity.name,).toBe("PeerCapacityError",);
+    expect(capacity.message,).toBe("peer capacity exhausted: https://y.example",);
+
+    const request = new PeerRequestError("invalid size: -1",);
+    expect(request,).toBeInstanceOf(Error,);
+    expect(request,).toBeInstanceOf(PeerRequestError,);
+    expect(request.name,).toBe("PeerRequestError",);
+    expect(request.message,).toBe("invalid size: -1",);
+  });
+
+  test("unknown or pending peer rejects with UntrustedPeerError", async () => {
+    const { db, } = await createTestDb();
+    await upsertPeer(db, { origin: "https://pending.example", },);
+
+    const unknown = await rejectionOf(
+      createInboundReservation(db, {
+        senderOrigin: "https://unknown.example",
+        contentHash: "abc",
+        sizeBytes: 1,
+      },),
+    );
+
+    expect(unknown,).toBeInstanceOf(UntrustedPeerError,);
+    expect((unknown as UntrustedPeerError).name,).toBe("UntrustedPeerError",);
+    expect((unknown as UntrustedPeerError).message,).toBe(
+      "untrusted peer: https://unknown.example",
+    );
+
+    const pending = await rejectionOf(
+      createInboundReservation(db, {
+        senderOrigin: "https://pending.example",
+        contentHash: "abc",
+        sizeBytes: 1,
+      },),
+    );
+
+    expect(pending,).toBeInstanceOf(UntrustedPeerError,);
+  });
+
+  test("exhausted capacity rejects with PeerCapacityError", async () => {
+    const { db, } = await createTestDb();
+    await upsertPeer(db, {
+      origin: "https://b.example",
+      state: "trusted",
+      capacityBytes: 10,
+    },);
+
+    const error = await rejectionOf(
+      createInboundReservation(db, {
+        senderOrigin: "https://b.example",
+        contentHash: "a",
+        sizeBytes: 11,
+      },),
+    );
+
+    expect(error,).toBeInstanceOf(PeerCapacityError,);
+    expect((error as PeerCapacityError).name,).toBe("PeerCapacityError",);
+    expect((error as PeerCapacityError).message,).toBe(
+      "peer capacity exhausted: https://b.example",
+    );
+  });
+
+  test("invalid origin or non-positive size rejects with PeerRequestError", async () => {
+    const { db, } = await createTestDb();
+    await upsertPeer(db, { origin: "https://b.example", state: "trusted", },);
+
+    const origin = await rejectionOf(
+      createInboundReservation(db, {
+        senderOrigin: "not a url",
+        contentHash: "a",
+        sizeBytes: 1,
+      },),
+    );
+
+    expect(origin,).toBeInstanceOf(PeerRequestError,);
+    expect((origin as PeerRequestError).name,).toBe("PeerRequestError",);
+    expect((origin as PeerRequestError).message,).toBe("invalid sender origin: not a url",);
+
+    for (const sizeBytes of [0, -5, NaN,]) {
+      const size = await rejectionOf(
+        createInboundReservation(db, {
+          senderOrigin: "https://b.example",
+          contentHash: "a",
+          sizeBytes,
+        },),
+      );
+
+      expect(size,).toBeInstanceOf(PeerRequestError,);
+      expect((size as PeerRequestError).name,).toBe("PeerRequestError",);
     }
   });
 });

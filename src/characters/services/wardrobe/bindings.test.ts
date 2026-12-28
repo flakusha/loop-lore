@@ -24,6 +24,7 @@ import {
   bindWardrobeItemInstance,
   listWardrobeBindings,
   unbindWardrobeItemInstance,
+  WardrobeBindingError,
 } from "./bindings";
 
 describe("wardrobe instance bindings", () => {
@@ -95,6 +96,46 @@ describe("wardrobe instance bindings", () => {
     await expect(
       bindWardrobeItemInstance(db, actorA, foreignOutfit, instanceA,),
     ).rejects.toThrow("Wardrobe item not found",);
+  });
+
+  it("WardrobeBindingError carries name and message as an Error", () => {
+    const error = new WardrobeBindingError("Wardrobe item not found",);
+    expect(error,).toBeInstanceOf(Error,);
+    expect(error,).toBeInstanceOf(WardrobeBindingError,);
+    expect(error.name,).toBe("WardrobeBindingError",);
+    expect(error.message,).toBe("Wardrobe item not found",);
+  });
+
+  it("bind rejections are typed WardrobeBindingError instances", async () => {
+    /** Capture a rejection so it can be asserted as a concrete error instance. */
+    async function rejectionOf(promise: Promise<unknown>,): Promise<unknown> {
+      try {
+        await promise;
+      } catch (error) {
+        return error;
+      }
+
+      throw new Error("expected promise to reject",);
+    }
+
+    const foreignOutfit = await insertWardrobeItems(db, "B's typed outfit", { actor_id: actorB, },);
+    const missingOutfit = await rejectionOf(
+      bindWardrobeItemInstance(db, actorA, foreignOutfit, instanceA,),
+    );
+
+    expect(missingOutfit,).toBeInstanceOf(WardrobeBindingError,);
+    expect((missingOutfit as WardrobeBindingError).name,).toBe("WardrobeBindingError",);
+    expect((missingOutfit as WardrobeBindingError).message,).toBe("Wardrobe item not found",);
+
+    const missingInstance = await rejectionOf(
+      bindWardrobeItemInstance(db, actorA, outfitId, "instance-that-does-not-exist",),
+    );
+
+    expect(missingInstance,).toBeInstanceOf(WardrobeBindingError,);
+    expect((missingInstance as WardrobeBindingError).name,).toBe("WardrobeBindingError",);
+    expect((missingInstance as WardrobeBindingError).message,).toBe(
+      "Item instance not found in actor inventory",
+    );
   });
 
   it("lists bindings for one outfit and maps rows to camelCase", async () => {

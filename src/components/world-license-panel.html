@@ -226,7 +226,7 @@
 
       <div class="form-group" data-testid="world-license-prohibited-options">
         <span x-text="t('worlds.license.prohibitedUse')"></span>
-        <p x-show="useFlagsError" class="form-error" role="alert" x-text="t('worlds.license.useFlagsLoadFailed')"></p>
+        <p x-show="useFlagsError" class="form-error" x-text="t('worlds.license.useFlagsLoadFailed')"></p>
         <p x-show="!useFlagsError && useFlags.length === 0" class="muted" x-text="t('worlds.license.none')"></p>
         <template x-for="flag in useFlags" :key="'prohibited-option-' + flag">
           <label class="checkbox-label">
