@@ -806,6 +806,7 @@ export async function insertHarnessQueueTurns(
     worktree_ref?: string | null;
     effort?: string | null;
     persona_id?: string | null;
+    next_attempt_at?: string | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};

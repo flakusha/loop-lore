@@ -291,4 +291,6 @@ export interface HarnessConfig {
    * External transcript/log/session import. Optional: absence means disabled.
    */
   transcripts?: HarnessTranscriptsConfig;
+  /** Local turn queue admission/retry settings. */
+  queue?: HarnessQueueConfig;
 }

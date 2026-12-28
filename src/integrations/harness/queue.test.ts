@@ -113,13 +113,15 @@ function stubDispatch(): {
   waitForCall: () => Promise<void>;
 } {
   const calls: DispatchHarnessTurnOptions[] = [];
-  const gates = new Map<string, (verdict: Promise<DispatchHarnessTurnOutcome>,) => void>();
+  const gates = new Map<string, Array<(verdict: Promise<DispatchHarnessTurnOutcome>,) => void>>();
   const waiters: Array<() => void> = [];
   const dispatch: HarnessQueueDispatch = (options,) => {
     calls.push(options,);
     for (const notify of waiters.splice(0, waiters.length,)) { notify(); }
     return new Promise<DispatchHarnessTurnOutcome>((resolve, reject,) => {
-      gates.set(options.prompt, (verdict,) => verdict.then(resolve, reject,),);
+      const queue = gates.get(options.prompt,) ?? [];
+      queue.push((verdict,) => verdict.then(resolve, reject,));
+      gates.set(options.prompt, queue,);
     },);
   };
 
@@ -127,10 +129,12 @@ function stubDispatch(): {
     dispatch,
     calls,
     settle(prompt, messageId,) {
-      gates.get(prompt,)!(Promise.resolve({ turn: {} as DispatchHarnessTurnOutcome["turn"], messageId, },),);
+      const queue = gates.get(prompt,)!;
+      queue.shift()!(Promise.resolve({ turn: {} as DispatchHarnessTurnOutcome["turn"], messageId, },),);
     },
     fail(prompt, error,) {
-      gates.get(prompt,)!((async () => {
+      const queue = gates.get(prompt,)!;
+      queue.shift()!((async () => {
         throw error;
       })(),);
     },
@@ -139,6 +143,13 @@ function stubDispatch(): {
       await new Promise<void>((resolve,) => {
         waiters.push(resolve,);
       },);
+    },
+    async waitForCalls(n: number,) {
+      while (calls.length < n) {
+        await new Promise<void>((resolve,) => {
+          waiters.push(resolve,);
+        },);
+      }
     },
   };
 }

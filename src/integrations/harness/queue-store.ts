@@ -85,6 +85,8 @@ export interface InsertQueuedTurn {
   priority?: number;
   /** Absolute admission deadline (ISO 8601); null never expires. */
   deadlineAt?: string | null;
+  /** Earliest time this queued turn may be claimed (ISO); null = immediate. */
+  nextAttemptAt?: string | null;
   /** Enqueue timestamp (ISO, ms) — the FIFO tie-break within a priority. */
   createdAt: string;
 }
@@ -117,6 +119,7 @@ export async function insertQueuedTurns(
         persona_id: turn.personaId ?? null,
         priority: turn.priority ?? 0,
         deadline_at: turn.deadlineAt ?? null,
+        next_attempt_at: turn.nextAttemptAt ?? null,
         worktree_ref: turn.worktreeRef ?? null,
         created_at: turn.createdAt,
       })),)
@@ -154,7 +157,7 @@ export interface ClaimNextQueuedTurnOptions {
  * @param database - the queue's database
  * @param options - claim timestamp and claiming instance's slug
  * @returns the claimed row (running, attempts bumped), or null when the DB
- * found nothing claimable (queue drained, profile busy, or a rival won).
+ * found nothing claimable (queue drained, profile busy, deferred, or a rival won).
  */
 export async function claimNextQueuedTurn(
   database: Kysely<DB> | Transaction<DB>,
@@ -173,6 +176,12 @@ export async function claimNextQueuedTurn(
       eb.selectFrom("harness_queue_turns as candidate",)
         .select("candidate.id",)
         .where("candidate.status", "=", HarnessQueueTurnStatus.Queued,)
+        .where((eb,) =>
+          eb.or([
+            eb("candidate.next_attempt_at", "is", null,),
+            eb("candidate.next_attempt_at", "<=", options.now,),
+          ],)
+        )
         .where((eb,) =>
           eb.not(eb.exists(
             eb.selectFrom("harness_queue_turns as active",)
@@ -234,6 +243,39 @@ export async function failQueuedTurn(
       error_code: patch.errorCode,
       error_message: patch.errorMessage,
       finished_at: patch.finishedAt,
+    },)
+    .where("id", "=", id,)
+    .where("status", "=", HarnessQueueTurnStatus.Running,)
+    .execute();
+
+  return Number(result[0]?.numUpdatedRows ?? 0,);
+}
+
+/**
+ * Defer a running turn for a bounded rate-limit retry.
+ * The row becomes queued again, keeps its claim count (attempts), and is not
+ * claimable before nextAttemptAt. CAS on `running` so a terminal verdict wins.
+ * @param database - queue database
+ * @param id - turn id
+ * @param patch - retry schedule and observability message
+ * @returns 1 when the row moved running → queued, else 0.
+ */
+export async function deferQueuedTurn(
+  database: Kysely<DB>,
+  id: string,
+  patch: { nextAttemptAt: string; errorMessage: string },
+): Promise<number> {
+  const result = await database
+    .updateTable("harness_queue_turns",)
+    .set({
+      status: HarnessQueueTurnStatus.Queued,
+      owner_slug: null,
+      started_at: null,
+      finished_at: null,
+      next_attempt_at: patch.nextAttemptAt,
+      result_message_id: null,
+      error_code: null,
+      error_message: patch.errorMessage,
     },)
     .where("id", "=", id,)
     .where("status", "=", HarnessQueueTurnStatus.Running,)
@@ -375,5 +417,6 @@ export {
   listQueuedTurns,
   type ListQueuedTurnsOptions,
   MAX_QUEUE_LIMIT,
+  nextQueuedAttemptAt,
   queueOccupancy,
 } from "./queue-store-reads";

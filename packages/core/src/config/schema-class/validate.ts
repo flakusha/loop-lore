@@ -6,7 +6,7 @@
 // src/config/schema-class/validate.ts — config validation
 import { AUTOROUTE_SCENARIOS, type Config, PROVIDER_AUTH_MODES, type ProviderInstanceConfig, } from "../schema";
 import { FEATURE_PROFILES, } from "../schema/features";
-import { validateAcpProfiles, validateHarnessTranscripts, } from "../sections/harness";
+import { validateAcpProfiles, validateHarnessQueue, validateHarnessTranscripts, } from "../sections/harness";
 import { validateMcpConfig, } from "../sections/mcp";
 import {
   isCompactionModelRole,
@@ -331,6 +331,7 @@ export const validate = (config: Config,): void => {
   // non-`provider/id` models are config rot — reject at load, not at dispatch.
   validateAcpProfiles(config.harness.acp,);
   validateHarnessTranscripts(config.harness.transcripts,);
+  validateHarnessQueue(config.harness.queue,);
   validateComfyUIModels(config,);
   validateComfyUIAutoStart(config,);
 };

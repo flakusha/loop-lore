@@ -71,18 +71,21 @@ import {
   cancelRunningTurn,
   claimNextQueuedTurn,
   completeQueuedTurn,
+  deferQueuedTurn,
   failQueuedTurn,
   getQueuedTurn,
   HarnessQueueError,
   type InsertQueuedTurn,
   insertQueuedTurns,
   listQueuedTurns,
+  nextQueuedAttemptAt,
   type QueuedTurnRow,
   queueOccupancy,
   recoverInterruptedTurns,
   setQueuedTurnPriority,
 } from "./queue-store";
 import { type HarnessQueueTurnView, rowToView, } from "./queue-views";
+import { classifyHarnessRateLimit, } from "./rate-limit";
 import { resolveTurnWorktreeRoot, } from "./repo-access/principal-scope";
 import { type HarnessRuntime, } from "./runtime";
 import { type AdmissionLease, type SharedAdmissionBudget, sharedAdmissionBudget, } from "./shared-admission-budget";
@@ -94,6 +97,66 @@ const log = (): Logger | null => getChildLogger("harness-queue",);
 
 /** Default whole-queue in-flight cap; per profile it is always exactly 1. */
 const DEFAULT_MAX_CONCURRENT = 2;
+
+/** Per-urgency bounded retry policy for rate-limit-class failures. */
+export interface HarnessQueueRetryPolicy {
+  enabled: boolean;
+  maxAttempts: number;
+  baseDelayMs: number;
+  maxDelayMs: number;
+  jitterRatio: number;
+  respectResetAt: boolean;
+  maxTotalWaitMs: number;
+}
+
+/** Urgency-keyed rate-limit retry config (priority>0 urgent, ==0 normal, <0 background). */
+export interface HarnessQueueRateLimitConfig {
+  urgent: HarnessQueueRetryPolicy;
+  normal: HarnessQueueRetryPolicy;
+  background: HarnessQueueRetryPolicy;
+}
+
+/** Disabled retry policy (preserves terminal behavior). */
+const NO_RATE_LIMIT_RETRY: HarnessQueueRetryPolicy = {
+  enabled: false,
+  maxAttempts: 1,
+  baseDelayMs: 0,
+  maxDelayMs: 0,
+  jitterRatio: 0,
+  respectResetAt: false,
+  maxTotalWaitMs: 0,
+};
+
+/** Default rate-limit retry: bounded, rate-limit class only, non-rate-limit unchanged. */
+const DEFAULT_RATE_LIMIT: HarnessQueueRateLimitConfig = {
+  urgent: {
+    enabled: true,
+    maxAttempts: 3,
+    baseDelayMs: 500,
+    maxDelayMs: 5_000,
+    jitterRatio: 0.2,
+    respectResetAt: true,
+    maxTotalWaitMs: 15_000,
+  },
+  normal: {
+    enabled: true,
+    maxAttempts: 3,
+    baseDelayMs: 1_000,
+    maxDelayMs: 30_000,
+    jitterRatio: 0.2,
+    respectResetAt: true,
+    maxTotalWaitMs: 120_000,
+  },
+  background: {
+    enabled: true,
+    maxAttempts: 4,
+    baseDelayMs: 2_000,
+    maxDelayMs: 120_000,
+    jitterRatio: 0.2,
+    respectResetAt: true,
+    maxTotalWaitMs: 600_000,
+  },
+};
 
 /** One turn a caller wants the queue to run. */
 export interface HarnessQueueTurnSpec {
@@ -152,6 +215,8 @@ export interface CreateHarnessTurnQueueOptions {
   dispatch?: HarnessQueueDispatch;
   /** Whole-queue in-flight cap; default {@link DEFAULT_MAX_CONCURRENT}. */
   maxConcurrent?: number;
+  /** Bounded rate-limit retry policy; defaults to rate-limit-only bounded retries. */
+  rateLimit?: HarnessQueueRateLimitConfig;
   /** Instance slug tagged on claims; resolved from the environment by default. */
   instanceSlug?: string;
   /** Shared admission ceiling; defaults to the process-wide budget. */
@@ -233,9 +298,50 @@ export interface HarnessTurnQueue {
 export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,): HarnessTurnQueue {
   const dispatch = options.dispatch ?? dispatchHarnessTurn;
   const maxConcurrent = options.maxConcurrent ?? DEFAULT_MAX_CONCURRENT;
+  const rateLimit = options.rateLimit ?? DEFAULT_RATE_LIMIT;
   const instanceSlug = options.instanceSlug ?? resolveInstanceSlug();
   const budget = options.budget ?? sharedAdmissionBudget();
   const isPaused = options.isPaused ?? (() => isGenerationHeld(options.database,));
+
+  let wakeTimer: ReturnType<typeof setTimeout> | null = null;
+  let wakeAtMs: number | null = null;
+
+  function clearWake(): void {
+    if (wakeTimer) {
+      clearTimeout(wakeTimer,);
+      wakeTimer = null;
+    }
+
+    wakeAtMs = null;
+  }
+
+  function scheduleWakeAt(nextAttemptAtMs: number,): void {
+    if (wakeAtMs !== null && wakeAtMs <= nextAttemptAtMs) { return; }
+    if (wakeTimer) { clearTimeout(wakeTimer,); }
+    wakeAtMs = nextAttemptAtMs;
+    const delayMs = Math.max(0, nextAttemptAtMs - Date.now(),);
+    wakeTimer = setTimeout(() => {
+      wakeTimer = null;
+      wakeAtMs = null;
+      detach(pump(), "pump",);
+    }, delayMs,);
+
+    (wakeTimer as unknown as { unref?: () => void }).unref?.();
+  }
+
+  function retryPolicyFor(priority: number,): HarnessQueueRetryPolicy {
+    if (priority > 0) { return rateLimit.urgent ?? NO_RATE_LIMIT_RETRY; }
+    if (priority < 0) { return rateLimit.background ?? NO_RATE_LIMIT_RETRY; }
+    return rateLimit.normal ?? NO_RATE_LIMIT_RETRY;
+  }
+
+  function computeRetryDelayMs(policy: HarnessQueueRetryPolicy, attempts: number,): number {
+    const exp = Math.max(0, attempts - 1,);
+    const base = Math.min(policy.maxDelayMs, policy.baseDelayMs * (2 ** exp),);
+    const jitter = policy.jitterRatio > 0 ? base * policy.jitterRatio * ((Math.random() * 2) - 1) : 0;
+    return Math.max(0, Math.round(base + jitter,),);
+  }
+
   /** profile → in-flight turn id: this instance's local concurrency count. */
   const inFlight = new Map<string, string>();
   let pumping = false;
@@ -341,6 +447,10 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
 
         if (!claimed) {
           lease.release();
+          // No claimable row now; if a deferred row is waiting, wake at its due time.
+          const nextAt = await nextQueuedAttemptAt(options.database,);
+          const nextMs = nextAt ? parseExpiryMs(nextAt,) : null;
+          if (nextMs !== null) { scheduleWakeAt(nextMs,); }
           break;
         }
 
@@ -487,30 +597,90 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
         : HarnessQueueErrorCode.TurnFailed;
 
       if (!cancelled.has(row.id,)) {
-        // Redacted once: this text is persisted on the queue row and logged.
+        // Bounded adaptive retry: only classified rate-limit failures may be
+        // deferred. No retry for non-rate-limit failures, proven side effects,
+        // cancelled/interrupted/deadline-expired rows, or exhausted budgets.
+        const rateLimitHit = classifyHarnessRateLimit(error,);
+        const policy = retryPolicyFor(row.priority,);
+        const nowMs = Date.now();
+        const deadlineMs = parseExpiryMs(row.deadline_at,);
+        const attempts = row.attempts;
         const message = redactRemoteUrl(asError(error,).message,);
-        const failed = await failQueuedTurn(options.database, row.id, {
-          errorCode: code,
-          errorMessage: message,
-          finishedAt: new Date().toISOString(),
-        },);
 
-        if (failed === 0) {
-          log()?.warn("harness queued turn failure lost to a terminal verdict", {
-            turnId: row.id,
-            batchId: row.batch_id,
-          },);
+        let deferred = false;
+        if (
+          rateLimitHit.retryable &&
+          policy.enabled &&
+          attempts < policy.maxAttempts &&
+          !cancelled.has(row.id,)
+        ) {
+          let delayMs = computeRetryDelayMs(policy, attempts,);
+          if (policy.respectResetAt && rateLimitHit.resetAt) {
+            const resetMs = parseExpiryMs(rateLimitHit.resetAt,);
+            if (resetMs !== null) { delayMs = Math.max(delayMs, resetMs - nowMs,); }
+          }
 
-          return;
+          const maxTotalWaitMs = policy.maxTotalWaitMs > 0 ? policy.maxTotalWaitMs : Number.POSITIVE_INFINITY;
+          const createdMs = parseExpiryMs(row.created_at,);
+          const waitedMs = createdMs !== null ? Math.max(0, nowMs - createdMs,) : 0;
+          const remainingTotalWaitMs = Math.max(0, maxTotalWaitMs - waitedMs,);
+          const deadlineCapMs = deadlineMs !== null ? (deadlineMs - nowMs) : Number.POSITIVE_INFINITY;
+          const capMs = Math.min(remainingTotalWaitMs, deadlineCapMs, policy.maxDelayMs,);
+          if (delayMs <= capMs && delayMs <= deadlineCapMs) {
+            const nextAttemptAtMs = nowMs + delayMs;
+            if (deadlineMs === null || nextAttemptAtMs < deadlineMs) {
+              const nextAttemptAt = toDate(nextAttemptAtMs,).toISOString();
+              const moved = await deferQueuedTurn(options.database, row.id, {
+                nextAttemptAt,
+                errorMessage: `rate-limited (${rateLimitHit.reason}); retry at ${nextAttemptAt}: ${message}`,
+              },);
+
+              if (moved > 0) {
+                deferred = true;
+                log()?.warn("harness queued turn deferred for rate limit", {
+                  turnId: row.id,
+                  batchId: row.batch_id,
+                  profile: row.profile,
+                  reason: rateLimitHit.reason,
+                  attempts,
+                  maxAttempts: policy.maxAttempts,
+                  nextAttemptAt,
+                  delayMs,
+                },);
+
+                scheduleWakeAt(nextAttemptAtMs,);
+              }
+            }
+          }
         }
 
-        log()?.warn("harness queued turn failed", {
-          turnId: row.id,
-          batchId: row.batch_id,
-          profile: row.profile,
-          code,
-          error: message,
-        },);
+        if (!deferred) {
+          // Redacted once: this text is persisted on the queue row and logged.
+          const failed = await failQueuedTurn(options.database, row.id, {
+            errorCode: code,
+            errorMessage: message,
+            finishedAt: new Date().toISOString(),
+          },);
+
+          if (failed === 0) {
+            log()?.warn("harness queued turn failure lost to a terminal verdict", {
+              turnId: row.id,
+              batchId: row.batch_id,
+            },);
+
+            return;
+          }
+
+          log()?.warn("harness queued turn failed", {
+            turnId: row.id,
+            batchId: row.batch_id,
+            profile: row.profile,
+            code,
+            error: message,
+            rateLimit: rateLimitHit.retryable ? rateLimitHit.reason : undefined,
+            attempts,
+          },);
+        }
       }
     } finally {
       active = false;

@@ -23,6 +23,7 @@ import {
   HarnessSection,
   isConcreteModelId,
   validateAcpProfiles,
+  validateHarnessQueue,
   validateHarnessTranscripts,
 } from "./harness";
 
@@ -54,7 +55,61 @@ describe("harness.acp config section", () => {
         redaction: { mode: "strict", redactSecrets: true, redactAbsoluteHomePaths: true, },
         sources: [],
       },
+      queue: {
+        maxConcurrent: 2,
+        rateLimit: {
+          urgent: {
+            enabled: true,
+            maxAttempts: 3,
+            baseDelayMs: 500,
+            maxDelayMs: 5000,
+            jitterRatio: 0.2,
+            respectResetAt: true,
+            maxTotalWaitMs: 15000,
+          },
+          normal: {
+            enabled: true,
+            maxAttempts: 3,
+            baseDelayMs: 1000,
+            maxDelayMs: 30000,
+            jitterRatio: 0.2,
+            respectResetAt: true,
+            maxTotalWaitMs: 120000,
+          },
+          background: {
+            enabled: true,
+            maxAttempts: 4,
+            baseDelayMs: 2000,
+            maxDelayMs: 120000,
+            jitterRatio: 0.2,
+            respectResetAt: true,
+            maxTotalWaitMs: 600000,
+          },
+        },
+      },
     },);
+  });
+
+  it("validates harness.queue maxConcurrent and rate-limit policy", () => {
+    expect(() => validateHarnessQueue(undefined,)).not.toThrow();
+    expect(() => validateHarnessQueue(structuredClone(HARNESS_DEFAULTS.queue,),)).not.toThrow();
+    expect(() => validateHarnessQueue({ ...structuredClone(HARNESS_DEFAULTS.queue,), maxConcurrent: 0, } as never,))
+      .toThrow(/maxConcurrent/,);
+    expect(() => validateHarnessQueue({ ...structuredClone(HARNESS_DEFAULTS.queue,), maxConcurrent: 33, } as never,))
+      .toThrow(/maxConcurrent/,);
+
+    const bad = structuredClone(HARNESS_DEFAULTS.queue,)!;
+    bad.rateLimit.normal.maxAttempts = 0;
+    expect(() => validateHarnessQueue(bad,)).toThrow(/maxAttempts/,);
+
+    const badJitter = structuredClone(HARNESS_DEFAULTS.queue,)!;
+    badJitter.rateLimit.urgent.jitterRatio = 2;
+    expect(() => validateHarnessQueue(badJitter,)).toThrow(/jitterRatio/,);
+
+    const badDelay = structuredClone(HARNESS_DEFAULTS.queue,)!;
+    badDelay.rateLimit.background.baseDelayMs = 10;
+    badDelay.rateLimit.background.maxDelayMs = 1;
+    expect(() => validateHarnessQueue(badDelay,)).toThrow(/baseDelayMs/,);
   });
 
   it("section class applies overrides", () => {

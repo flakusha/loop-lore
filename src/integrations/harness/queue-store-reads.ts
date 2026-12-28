@@ -85,6 +85,27 @@ export async function listInterruptedTurns(
 }
 
 /**
+ * Earliest deferred wake time among queued rows, or null when none are deferred.
+ * Used to schedule the next pump without busy polling.
+ * @param database - queue database
+ * @returns ISO timestamp of the next deferred attempt, or null
+ */
+export async function nextQueuedAttemptAt(
+  database: Kysely<DB>,
+): Promise<string | null> {
+  const row = await database
+    .selectFrom("harness_queue_turns",)
+    .select("next_attempt_at",)
+    .where("status", "=", HarnessQueueTurnStatus.Queued,)
+    .where("next_attempt_at", "is not", null,)
+    .orderBy("next_attempt_at", "asc",)
+    .limit(1,)
+    .executeTakeFirst();
+
+  return row?.next_attempt_at ?? null;
+}
+
+/**
  * Live occupancy: queued and running rows only, grouped by profile. Reads
  * two narrow columns — never prompts, credentials or DB-internal ids.
  * @param database - queue database

@@ -20,6 +20,8 @@ import {
   HARNESS_TRANSPORTS,
   type HarnessConfig,
   HarnessFsRootRequiredError,
+  type HarnessQueueConfig,
+  type HarnessQueueRateLimitPolicy,
   type HarnessTierId,
   type HarnessTranscriptsConfig,
   type HarnessTranscriptSourceConfig,
@@ -27,6 +29,40 @@ import {
 
 /** Hard ceiling for transcript file reads (16 MiB). */
 export const HARNESS_TRANSCRIPT_MAX_BYTES_CEILING = 16 * 1024 * 1024;
+
+/** Hard ceiling for queue maxConcurrent to prevent accidental local overload. */
+export const HARNESS_QUEUE_MAX_CONCURRENT_CEILING = 32;
+
+/** Default bounded retry budget for rate-limit-classified harness queue failures. */
+export const HARNESS_QUEUE_RATE_LIMIT_DEFAULTS = {
+  urgent: {
+    enabled: true,
+    maxAttempts: 3,
+    baseDelayMs: 500,
+    maxDelayMs: 5_000,
+    jitterRatio: 0.2,
+    respectResetAt: true,
+    maxTotalWaitMs: 15_000,
+  },
+  normal: {
+    enabled: true,
+    maxAttempts: 3,
+    baseDelayMs: 1_000,
+    maxDelayMs: 30_000,
+    jitterRatio: 0.2,
+    respectResetAt: true,
+    maxTotalWaitMs: 120_000,
+  },
+  background: {
+    enabled: true,
+    maxAttempts: 4,
+    baseDelayMs: 2_000,
+    maxDelayMs: 120_000,
+    jitterRatio: 0.2,
+    respectResetAt: true,
+    maxTotalWaitMs: 600_000,
+  },
+} as const;
 
 /** Defaults: harness integration is opt-in and empty; the repo-access tier is off. */
 export const HARNESS_DEFAULTS: HarnessConfig = {
@@ -42,6 +78,10 @@ export const HARNESS_DEFAULTS: HarnessConfig = {
     redaction: { mode: "strict", redactSecrets: true, redactAbsoluteHomePaths: true, },
     sources: [],
   },
+  queue: {
+    maxConcurrent: 2,
+    rateLimit: structuredClone(HARNESS_QUEUE_RATE_LIMIT_DEFAULTS,),
+  },
 };
 
 /** Default breaker threshold when a profile omits `health`. */
@@ -55,6 +95,7 @@ export class HarnessSection {
   acp = structuredClone(HARNESS_DEFAULTS.acp,);
   repoAccess = structuredClone(HARNESS_DEFAULTS.repoAccess,);
   transcripts = structuredClone(HARNESS_DEFAULTS.transcripts,);
+  queue = structuredClone(HARNESS_DEFAULTS.queue,);
 
   /**
    * @param overrides
@@ -396,6 +437,71 @@ function validateMcpServers(name: string, servers: AcpProfileConfig["mcpServers"
 }
 
 /**
+ * Validate `harness.queue` after defaults are applied.
+ * Missing queue config means "use defaults" (maxConcurrent 2, rate-limit enabled
+ * for rate-limit-class failures only). Validation is intentionally strict so a
+ * bad retry budget cannot spin the queue.
+ * @param queue - the queue sub-config to check
+ * @throws {Error} If the queue config is malformed.
+ */
+export function validateHarnessQueue(queue: HarnessQueueConfig | undefined,): void {
+  if (queue === undefined) { return; }
+  if (
+    !Number.isInteger(queue.maxConcurrent,) || queue.maxConcurrent < 1 ||
+    queue.maxConcurrent > HARNESS_QUEUE_MAX_CONCURRENT_CEILING
+  ) {
+    throw new Error(
+      `harness.queue.maxConcurrent must be an integer between 1 and ${HARNESS_QUEUE_MAX_CONCURRENT_CEILING}`,
+    );
+  }
+  if (!queue.rateLimit || typeof queue.rateLimit !== "object") {
+    throw new Error("harness.queue.rateLimit must be an object",);
+  }
+  for (const urgency of ["urgent", "normal", "background",] as const) {
+    validateQueueRateLimitPolicy(`harness.queue.rateLimit.${urgency}`, queue.rateLimit[urgency],);
+  }
+}
+
+/**
+ * Validate one urgency-class rate-limit retry policy.
+ * @param path - config path for error messages
+ * @param policy - policy to validate
+ * @throws {Error} If the policy is malformed.
+ */
+function validateQueueRateLimitPolicy(path: string, policy: HarnessQueueRateLimitPolicy | undefined,): void {
+  if (!policy || typeof policy !== "object") {
+    throw new Error(`${path} must be an object`,);
+  }
+  if (typeof policy.enabled !== "boolean") {
+    throw new Error(`${path}.enabled must be a boolean`,);
+  }
+  if (!Number.isInteger(policy.maxAttempts,) || policy.maxAttempts < 1 || policy.maxAttempts > 20) {
+    throw new Error(`${path}.maxAttempts must be an integer between 1 and 20`,);
+  }
+  if (!Number.isInteger(policy.baseDelayMs,) || policy.baseDelayMs < 0) {
+    throw new Error(`${path}.baseDelayMs must be a non-negative integer`,);
+  }
+  if (!Number.isInteger(policy.maxDelayMs,) || policy.maxDelayMs < 0) {
+    throw new Error(`${path}.maxDelayMs must be a non-negative integer`,);
+  }
+  if (policy.baseDelayMs > policy.maxDelayMs) {
+    throw new Error(`${path}.baseDelayMs must be <= ${path}.maxDelayMs`,);
+  }
+  if (
+    typeof policy.jitterRatio !== "number" || !Number.isFinite(policy.jitterRatio,) || policy.jitterRatio < 0 ||
+    policy.jitterRatio > 1
+  ) {
+    throw new Error(`${path}.jitterRatio must be a finite number between 0 and 1`,);
+  }
+  if (typeof policy.respectResetAt !== "boolean") {
+    throw new Error(`${path}.respectResetAt must be a boolean`,);
+  }
+  if (!Number.isInteger(policy.maxTotalWaitMs,) || policy.maxTotalWaitMs < 0) {
+    throw new Error(`${path}.maxTotalWaitMs must be a non-negative integer`,);
+  }
+}
+
+/**
  * Validate one MCP server entry.
  * @param name - profile name (for the error message)
  * @param entry - the server entry
@@ -627,6 +733,28 @@ export const harnessMeta = {
               enabled: { type: "boolean", default: false, },
               roots: { type: "array", items: { type: "string", }, description: "Absolute, realpath-confined roots.", },
             },
+          },
+        },
+      },
+    },
+    queue: {
+      type: "object",
+      description:
+        "Local harness turn queue admission and bounded rate-limit retry. Defaults preserve queue concurrency (2) and only change behavior for classified rate-limit failures.",
+      properties: {
+        maxConcurrent: {
+          type: "integer",
+          default: 2,
+          description: "Max running harness turns this process may claim globally (per-profile remains serialized).",
+        },
+        rateLimit: {
+          type: "object",
+          description:
+            "Bounded adaptive retry for rate-limit-class failures only (priority>0 urgent, ==0 normal, <0 background).",
+          properties: {
+            urgent: { type: "object", description: "Retry budget for priority>0 turns.", },
+            normal: { type: "object", description: "Retry budget for priority==0 turns.", },
+            background: { type: "object", description: "Retry budget for priority<0 turns.", },
           },
         },
       },

@@ -387,6 +387,7 @@ export interface HarnessQueueTurns {
   worktree_ref: string | null;
   effort: string | null;
   persona_id: string | null;
+  next_attempt_at: string | null;
 }
 
 // ── auth_factors ────────────────────────────────────────────

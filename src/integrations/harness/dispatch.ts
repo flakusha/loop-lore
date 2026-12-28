@@ -156,9 +156,10 @@ export class HarnessDispatchError<
    * @param code - why the dispatch was refused
    * @param message - human-readable detail (remote credentials redacted:
    *   this text reaches the exec log, run rows and HTTP responses)
+   * @param options - optional cause preserved for classification (never logged)
    */
-  constructor(code: Code, message: string,) {
-    super(redactRemoteUrl(message,),);
+  constructor(code: Code, message: string, options?: { cause?: unknown },) {
+    super(redactRemoteUrl(message,), options?.cause !== undefined ? { cause: options.cause, } : undefined,);
     this.name = "HarnessDispatchError";
     this.code = code;
   }
@@ -174,8 +175,8 @@ export class HarnessDispatchError<
 export function toHarnessDispatchError(error: unknown,): HarnessDispatchError {
   if (error instanceof HarnessDispatchError) { return error; }
   return error instanceof HarnessAuthRequiredError
-    ? new HarnessDispatchError("auth_required", error.message,)
-    : new HarnessDispatchError("turn_failed", asError(error,).message,);
+    ? new HarnessDispatchError("auth_required", error.message, { cause: error, },)
+    : new HarnessDispatchError("turn_failed", asError(error,).message, { cause: error, },);
 }
 
 /** Options for one dispatch. */

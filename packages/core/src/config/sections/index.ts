@@ -25,6 +25,7 @@ export {
   HarnessSection,
   isConcreteModelId,
   validateAcpProfiles,
+  validateHarnessQueue,
   validateHarnessTranscripts,
 } from "./harness";
 export { CSP_DEFAULTS, HEADERS_DEFAULTS, headersMeta, HeadersSection, } from "./headers";

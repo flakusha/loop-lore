@@ -130,6 +130,7 @@ function queuedRow(id: string, createdAt = T0,): QueuedTurnRow {
     requested_model: null,
     priority: 0,
     deadline_at: null,
+    next_attempt_at: null,
     worktree_ref: null,
     effort: null,
     persona_id: null,

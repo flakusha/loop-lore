@@ -494,7 +494,13 @@ export async function start() {
   // previous process resume here; the dispatch gate re-judges every turn at
   // run time under the enqueueing principal.
   if (harnessAcp.enabled && features.harness) {
-    initHarnessTurnQueue({ database, runtime: getHarnessRuntime, },);
+    initHarnessTurnQueue({
+      database,
+      runtime: getHarnessRuntime,
+      maxConcurrent: config.harness.queue?.maxConcurrent,
+      rateLimit: config.harness.queue?.rateLimit,
+    },);
+
     await refreshHarnessGradingScores(database,);
   }
 
