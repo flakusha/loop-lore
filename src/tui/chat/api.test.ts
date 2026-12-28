@@ -185,6 +185,7 @@ async function withLocale(locale: string | undefined, body: () => Promise<void>,
     }
   }
 }
+
 function fetchMustNotBeCalled(): StubFetch {
   return () => {
     throw new Error("fetch must not be called",);

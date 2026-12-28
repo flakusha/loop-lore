@@ -38,6 +38,7 @@ describe("reviewSections", () => {
       key: "assistant.review.report",
       params: { label: "World", name: "W", ...sections, },
     }, en,);
+
     expect(report,).toContain("**Errors (1):**",);
     expect(report,).toContain("- ❌ name: Name too short",);
     expect(report,).toContain("- ⚠️ legacy: plain text",);
@@ -53,6 +54,7 @@ describe("reviewSections", () => {
       key: "assistant.review.report",
       params: { label: "Welt", name: "W", ...sections, },
     }, de,);
+
     expect(german,).toContain("Fehlende Lore",);
     expect(german,).not.toContain("Missing lore",);
   });
