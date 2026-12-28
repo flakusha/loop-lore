@@ -17,6 +17,7 @@ const originalConfirm = globalThis.confirm;
  * @param overrides
  */
 type PreviewCtx = WorldEditState & {
+  itemsError: string;
   showGenerateForm: boolean;
   genCategory: string;
   genRarity: string;
@@ -121,6 +122,27 @@ describe("worldItems.loadItems", () => {
     expect(c.items,).toHaveLength(0,);
     expect(c.itemsLoaded,).toBe(false,);
   });
+
+  test("sets itemsError on a non-ok response and clears it on a later successful load", async () => {
+    mockFetch(500, {},);
+    const c = ctx();
+    await c.loadItems();
+    expect(c.itemsError,).toBe("errors.loadFailed",);
+    expect(c.loadingItems,).toBe(false,);
+
+    mockFetch(200, sampleItems,);
+    await c.loadItems();
+    expect(c.itemsError,).toBe("",);
+    expect(c.itemsLoaded,).toBe(true,);
+  });
+
+  test("sets itemsError when apiFetch rejects", async () => {
+    fetchHandler = () => Promise.reject(new Error("offline",),);
+    const c = ctx();
+    await c.loadItems();
+    expect(c.itemsError,).toBe("errors.loadFailed",);
+    expect(c.loadingItems,).toBe(false,);
+  });
 });
 
 describe("worldItems stale loads", () => {
@@ -161,6 +183,37 @@ describe("worldItems stale loads", () => {
 
     expect(c.itemsLoaded,).toBe(true,);
     expect(c.loadingItems,).toBe(false,);
+  });
+
+  test("a stale failure does not set itemsError while a newer load is in flight", async () => {
+    const release: Array<() => void> = [];
+    let calls = 0;
+    fetchHandler = () => {
+      calls++;
+      if (calls === 1) {
+        return new Promise<Response>((resolve,) => {
+          release.push(() => resolve(new Response("{}", { status: 500, },),));
+        },);
+      }
+
+      return new Promise<Response>((resolve,) => {
+        release.push(() => resolve(Response.json(sampleItems,),));
+      },);
+    };
+
+    const c = ctx({ itemsError: "errors.loadFailed", },);
+    const first = c.loadItems();
+    const second = c.loadItems();
+    expect(c.itemsError,).toBe("",);
+    release[0]!();
+    await first;
+    expect(c.itemsError,).toBe("",);
+    expect(c.loadingItems,).toBe(true,);
+    release[1]!();
+    await second;
+    expect(c.itemsError,).toBe("",);
+    expect(c.loadingItems,).toBe(false,);
+    expect(c.items,).toHaveLength(1,);
   });
 });
 

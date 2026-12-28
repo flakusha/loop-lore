@@ -343,6 +343,40 @@ describe("locationExplorerState", () => {
       expect(fetchCalls.length,).toBe(callsAfterFirst,);
       expect(state.detail?.id,).toBe("loc-1",);
     });
+
+    test("stale detail response does not overwrite newer selection or cache", async () => {
+      const state = makeState();
+      const gates: Array<(id: string,) => void> = [];
+      fetchHandler = (_url: string,) =>
+        new Promise<Response>((resolve,) => {
+          gates.push((id: string,) =>
+            resolve(Response.json({
+              data: {
+                id,
+                name: id,
+                description: null,
+                parent_location_id: null,
+                state: null,
+                connections: [],
+                parent: null,
+              },
+            },),)
+          );
+        },);
+
+      const first = state.selectLoc("loc-1",);
+      const second = state.selectLoc("loc-2",);
+      expect(gates,).toHaveLength(2,);
+      // Resolve the newer request first, then the stale one.
+      gates[1]!("loc-2",);
+      await second;
+      gates[0]!("loc-1",);
+      await first;
+
+      expect(state.detail?.id,).toBe("loc-2",);
+      expect(state._detailCache["loc-2"]?.id,).toBe("loc-2",);
+      expect(state._detailCache["loc-1"],).toBeUndefined();
+    });
   });
 
   describe("tree shape", () => {

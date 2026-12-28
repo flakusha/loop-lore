@@ -1,0 +1,6 @@
+<div x-show="loadingItems" class="empty-state" style="padding: var(--space-8)">
+  <div class="icon">⏳</div>
+  <div class="title">{{{t("worlds.items.loading")}}}</div>
+</div>
+
+<div x-show="itemsError" class="muted" role="alert" x-text="itemsError"></div>

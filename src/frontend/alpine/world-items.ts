@@ -17,6 +17,7 @@ const log = rootLog.child({ module: "world-items", },);
 type WorldItemsLoadTokens = {
   _itemsLoadToken: number;
   _instancesLoadToken: number;
+  itemsError: string;
 };
 
 export const worldItems:
@@ -28,6 +29,7 @@ export const worldItems:
     ...worldItemsGenerate,
     ...worldItemsInstances,
     _itemsLoadToken: 0,
+    itemsError: "",
     items: [],
     itemsLoaded: false,
     loadingItems: false,
@@ -59,6 +61,7 @@ export const worldItems:
       const stale = () => token !== this._itemsLoadToken || this.worldId !== worldId;
       this.loadingItems = true;
       this.itemsLoaded = false;
+      this.itemsError = "";
       try {
         const res = await apiFetch(`/api/v1/worlds/${worldId}/items`, {
           headers: { Accept: "application/json", },
@@ -83,10 +86,13 @@ export const worldItems:
           }),);
 
           this.itemsLoaded = true;
+        } else {
+          this.itemsError = t("errors.loadFailed",);
         }
       } catch (error) {
         if (stale()) { return; }
         log.warn("loadItems failed", { error: String(error,), },);
+        this.itemsError = t("errors.loadFailed",);
       }
 
       if (stale()) { return; }

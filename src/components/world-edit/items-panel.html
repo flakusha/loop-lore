@@ -162,11 +162,7 @@
     </div>
   </div>
 
-  <div x-show="loadingItems" class="empty-state" style="padding: var(--space-8)">
-    <div class="icon">⏳</div>
-    <div class="title">{{{t("worlds.items.loading")}}}</div>
-  </div>
-
+  {{> world-edit/_items-load-state.html }}
   <div x-show="!loadingItems && items.length > 0">
     <template x-for="item in items" :key="item.id">
       <div

@@ -311,6 +311,7 @@ globalThis.locationExplorerState = function(worldId: string,) {
           `/locations/${locId}/details`,
         );
 
+        if (this.selectedLocId !== locId) { return; }
         if (body?.data) {
           this.detail = body.data;
           this._detailCache[locId] = body.data;
