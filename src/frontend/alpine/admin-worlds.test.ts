@@ -52,6 +52,9 @@ beforeEach(() => {
   adminWorlds.worldDetail = null;
   adminWorlds.powerAudit = [];
   adminWorlds.powerAuditWorldId = "";
+  adminWorlds.selectedWorldIds = [];
+  adminWorlds.bulkDeletingWorlds = false;
+  adminWorlds.confirmBulkDeleteWorlds = false;
 },);
 
 afterEach(() => {
@@ -457,24 +460,46 @@ test("toggleWorldSelection, selectAllWorlds and clearWorldSelection manage selec
   expect(host.selectedWorldIds,).toEqual([],);
 });
 
-test("bulkDeleteWorlds deletes selected ids, toasts and reloads", async () => {
+test("bulkDeleteWorlds arms on first click and deletes on the second", async () => {
   const toasts = captureToasts();
   handler = async (_url, opts,) =>
     opts?.method === "POST"
       ? Response.json({ ok: true, succeeded: ["w-1", "w-2",], failed: [], },)
       : Response.json(LIST_BODY,);
+
   const { host, overviewCalls, } = freshWorldsHost();
   host.selectedWorldIds = ["w-1", "w-2",];
 
   await host.bulkDeleteWorlds();
+  expect(host.confirmBulkDeleteWorlds,).toBe(true,);
+  expect(calls,).toEqual([],);
 
+  await host.bulkDeleteWorlds();
   const post = calls.find((c,) => c.opts?.method === "POST");
   expect(post?.url,).toBe("/api/v1/admin/worlds/batch/delete",);
   expect(JSON.parse(String(post?.opts?.body,),),).toEqual({ ids: ["w-1", "w-2",], },);
   expect(host.selectedWorldIds,).toEqual([],);
+  expect(host.confirmBulkDeleteWorlds,).toBe(false,);
   expect(toasts,).toEqual([["success", "World deleted",],],);
   expect(overviewCalls(),).toBe(1,);
   expect(calls.some((c,) => c.url.startsWith("/api/v1/admin/worlds?page=",)),).toBe(true,);
+});
+
+test("bulkDeleteWorlds disarms on selection change or clear without posting", async () => {
+  const { host, } = freshWorldsHost();
+  host.worlds = [WORLD, { ...WORLD, id: "w-2", },];
+  host.selectedWorldIds = ["w-1",];
+
+  await host.bulkDeleteWorlds();
+  expect(host.confirmBulkDeleteWorlds,).toBe(true,);
+  host.toggleWorldSelection("w-2",);
+  expect(host.confirmBulkDeleteWorlds,).toBe(false,);
+
+  await host.bulkDeleteWorlds();
+  expect(host.confirmBulkDeleteWorlds,).toBe(true,);
+  host.clearWorldSelection();
+  expect(host.confirmBulkDeleteWorlds,).toBe(false,);
+  expect(calls,).toEqual([],);
 });
 
 test("bulkDeleteWorlds keeps only failed ids on partial failure", async () => {
@@ -483,12 +508,15 @@ test("bulkDeleteWorlds keeps only failed ids on partial failure", async () => {
     opts?.method === "POST"
       ? Response.json({ ok: false, succeeded: ["w-1",], failed: [{ id: "w-2", reason: "not found", },], },)
       : Response.json(LIST_BODY,);
+
   const { host, } = freshWorldsHost();
   host.selectedWorldIds = ["w-1", "w-2",];
 
   await host.bulkDeleteWorlds();
+  await host.bulkDeleteWorlds();
 
   expect(host.selectedWorldIds,).toEqual(["w-2",],);
+  expect(host.confirmBulkDeleteWorlds,).toBe(false,);
   expect(toasts,).toEqual([["error", "Failed",],],);
 });
 
@@ -499,9 +527,12 @@ test("bulkDeleteWorlds toasts errors on non-ok and network failure", async () =>
 
   await host.bulkDeleteWorlds();
   expect(calls,).toEqual([],);
+  expect(host.confirmBulkDeleteWorlds,).toBe(false,);
 
   host.selectedWorldIds = ["w-1",];
   handler = async () => Response.json({ error: "forbidden", }, { status: 403, },);
+  await host.bulkDeleteWorlds();
+  expect(calls,).toEqual([],);
   await host.bulkDeleteWorlds();
   expect(toasts,).toEqual([["error", "Failed",],],);
   expect(host.selectedWorldIds,).toEqual(["w-1",],);
@@ -510,7 +541,10 @@ test("bulkDeleteWorlds toasts errors on non-ok and network failure", async () =>
   handler = async () => {
     throw new Error("offline",);
   };
+
+  await host.bulkDeleteWorlds();
   await host.bulkDeleteWorlds();
   expect(toasts.at(-1,),).toEqual(["error", "Network error",],);
   expect(host.bulkDeletingWorlds,).toBe(false,);
+  expect(host.confirmBulkDeleteWorlds,).toBe(false,);
 });

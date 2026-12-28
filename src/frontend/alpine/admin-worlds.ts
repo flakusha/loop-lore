@@ -40,7 +40,9 @@ export const adminWorlds = {
   selectedWorldIds: [] as string[],
   _worldSelectionAnchorId: null as string | null,
   bulkDeletingWorlds: false,
+  confirmBulkDeleteWorlds: false,
   toggleWorldSelection(id: string, shiftKey = false,) {
+    this.confirmBulkDeleteWorlds = false;
     const result = reduceSelection(
       this.selectedWorldIds,
       this._worldSelectionAnchorId,
@@ -48,19 +50,28 @@ export const adminWorlds = {
       shiftKey,
       id,
     );
+
     this.selectedWorldIds = result.ids;
     this._worldSelectionAnchorId = result.anchor;
   },
   selectAllWorlds() {
+    this.confirmBulkDeleteWorlds = false;
     this.selectedWorldIds = selectAllVisible(this.worlds.map((w,) => w.id),);
   },
   clearWorldSelection() {
+    this.confirmBulkDeleteWorlds = false;
     this.selectedWorldIds = clearSelection();
     this._worldSelectionAnchorId = null;
   },
   async bulkDeleteWorlds() {
     const ids = [...this.selectedWorldIds,];
     if (ids.length === 0 || this.bulkDeletingWorlds) { return; }
+    if (!this.confirmBulkDeleteWorlds) {
+      this.confirmBulkDeleteWorlds = true;
+      return;
+    }
+
+    this.confirmBulkDeleteWorlds = false;
     this.bulkDeletingWorlds = true;
     try {
       const res = await apiFetch("/api/v1/admin/worlds/batch/delete", {
@@ -68,11 +79,13 @@ export const adminWorlds = {
         headers: { "Content-Type": "application/json", },
         body: jsonBody({ ids, },),
       },);
+
       const body = res.ok ? await safeResponseJson(res,) as { failed: { id: string }[] } : null;
       if (body === null || !Array.isArray(body.failed,)) {
         showToast("error", t("toasts.failed",),);
         return;
       }
+
       if (body.failed.length === 0) {
         showToast("success", t("toasts.worldDeleted",),);
         this.clearWorldSelection();
@@ -80,13 +93,16 @@ export const adminWorlds = {
         showToast("error", t("toasts.failed",),);
         this.selectedWorldIds = body.failed.map((f,) => f.id);
         this._worldSelectionAnchorId = null;
+        this.confirmBulkDeleteWorlds = false;
       }
+
       await this.loadWorlds();
       await (this as any).loadOverview?.();
     } catch {
       showToast("error", t("toasts.networkError",),);
     } finally {
       this.bulkDeletingWorlds = false;
+      this.confirmBulkDeleteWorlds = false;
     }
   },
   worldSearch: "",
@@ -117,6 +133,7 @@ export const adminWorlds = {
         this.worldsError = t("errors.loadFailed",);
         return;
       }
+
       const data = parseOr(AdminPaginatedEnvelope(AdminWorldRow,), await safeResponseJson(res,), EMPTY_ADMIN_WORLDS,);
       if (seq !== worldsSeq) { return; }
       this.worlds = data.data;

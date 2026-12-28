@@ -29,7 +29,7 @@
           class="btn btn-danger btn-xs"
           @click="bulkDeleteWorlds()"
           :disabled="bulkDeletingWorlds"
-          x-text="t('chats.bulkDelete')"
+          x-text="confirmBulkDeleteWorlds ? t('common.confirm') : t('chats.bulkDelete')"
         >
         </button>
         <button
