@@ -320,6 +320,35 @@ describe("placement request queue", () => {
     expect(await rejectPlacementRequest(state, "world-pq", "missing",),).toBeNull();
   });
 
+  test("concurrent approvals claim the request once and mint one instance", async () => {
+    const itemId = await insertDefinition("Ration",);
+    const requestId = await createPlacementRequest(state, {
+      worldId: "world-pq",
+      itemId,
+      kind: ItemPlacementKind.Location,
+      locationId: "loc-pq",
+      quantity: 1,
+      hidden: false,
+      chatId: "chat-pq",
+      requestedByRole: "user",
+    },);
+
+    const results = await Promise.all([
+      approvePlacementRequest(state, "world-pq", requestId,),
+      approvePlacementRequest(state, "world-pq", requestId,),
+    ],);
+
+    expect(results.map((r,) => r?.outcome).sort(),).toEqual(["approved", "conflict_resolved",],);
+
+    const instances = await db
+      .selectFrom("world_items",)
+      .select("id",)
+      .where("item_id", "=", itemId,)
+      .execute();
+
+    expect(instances,).toHaveLength(1,);
+  });
+
   test("reject marks rejected, creates nothing; re-reject no-ops; approve conflicts", async () => {
     const itemId = await insertDefinition("Gem",);
     const requestId = await createPlacementRequest(state, {

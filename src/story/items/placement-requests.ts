@@ -10,6 +10,7 @@
  * placement services (placeInLocation / giveToNpc) in the same transaction
  * that marks the request approved, so a service failure leaves nothing behind.
  */
+import { sql, } from "kysely";
 import { ItemPlacementKind, ItemPlacementStatus, } from "../../db/enums";
 import { giveToNpc, placeInLocation, } from "./placement";
 import type { ItemState, } from "./types";
@@ -190,16 +191,28 @@ export async function approvePlacementRequest(
       }
     }
 
+    // Claim before any side effect: the first conditional UPDATE wins, so a
+    // concurrent approval matches zero rows and never mints a second instance.
+    const claim = await sql`
+      update ${sql.table("item_placement_requests",)}
+      set resolved_at = ${new Date().toISOString()}
+      where ${sql.ref("id",)} = ${requestId}
+        and ${sql.ref("world_id",)} = ${worldId}
+        and ${sql.ref("status",)} = ${ItemPlacementStatus.Pending}
+        and ${sql.ref("resolved_at",)} is null
+    `.execute(trx,);
+
+    if (Number(claim.numAffectedRows ?? 0,) !== 1) {
+      return { outcome: "conflict_resolved", requestId, };
+    }
+
     const instanceId = row.kind === ItemPlacementKind.Location
       ? await placeInLocation(trxState, row.item_id, row.location_id!, worldId, row.quantity, row.hidden === 1,)
       : await giveToNpc(trxState, row.item_id, row.actor_id!, worldId, row.quantity,);
 
     await trx
       .updateTable("item_placement_requests",)
-      .set({
-        status: ItemPlacementStatus.Approved,
-        resolved_at: new Date().toISOString(),
-      },)
+      .set({ status: ItemPlacementStatus.Approved, },)
       .where("id", "=", requestId,)
       .where("status", "=", ItemPlacementStatus.Pending,)
       .execute();
