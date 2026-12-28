@@ -17,7 +17,8 @@ import type {
   HonkboxModelLifecycleBridge,
   HonkboxModelReadResult,
 } from "../../integrations/honkbox/model-lifecycle";
-import { type HonkboxModelsRouteOpts, honkboxModelsRoutes, } from "./honkbox-models";
+import { type HonkboxModelsRouteOpts, } from "./honkbox-models";
+import { honkboxModelsRoutes, } from "./honkbox-models-catalog";
 
 const SECRET = "super-secret-honkbox-key";
 const BASE = "http://127.0.0.1:9010/v1";

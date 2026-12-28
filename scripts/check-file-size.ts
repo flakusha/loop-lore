@@ -97,16 +97,15 @@ const SPACE = 32;
  * trailing comment costs nothing (`const x = 1; // note` is one CODE line), and
  * 500 lines of JSDoc above 30 lines of code counts as 30.
  *
- * Comment ranges come from `ts.createScanner`, NOT from a `//` string test: the
- * scanner knows when a `//` sits inside a string, template or regex, so URLs
- * and regex literals count as code. Its raw token stream mis-lexes a template
- * literal's tail (it never rescans template tokens), which can only leave a
- * comment UNrecognised there — that over-counts code, the safe direction for a
- * size gate.
+ * Comment ranges come from the TypeScript parser's leading/trailing trivia on
+ * AST nodes (including JSDoc), NOT from a `//` string test or raw scanner
+ * tokens: the raw `ts.createScanner` stream mis-lexes a template literal's
+ * `${...}` tail, where `/*` or `//` becomes a phantom comment token and masks
+ * real code (under-counting, the unsafe direction for a size gate).
  *
- * The scan classifies token KINDS; the tally below classifies CHARACTERS, so a
- * line holding only a closing brace (`}`, `);`, `},`) still counts as code — an
- * AST walk over node start positions misses those, and a `getChildren()` walk
+ * The ranges classify CHARACTERS; the tally below classifies LINES, so a line
+ * holding only a closing brace (`}`, `);`, `},`) still counts as code — an AST
+ * walk over node start positions misses those, and a `getChildren()` walk
  * re-counts JSDoc.
  *
  * @param text - full file contents
@@ -114,20 +113,18 @@ const SPACE = 32;
  */
 export function tallyLines(text: string,): { code: number; comment: number } {
   const isComment = new Uint8Array(text.length,);
-  const scanner = ts.createScanner(
-    ts.ScriptTarget.Latest,
-    false,
-    ts.LanguageVariant.Standard,
-    text,
-    () => {},
-  );
-  for (let kind = scanner.scan(); kind !== ts.SyntaxKind.EndOfFileToken; kind = scanner.scan()) {
-    if (
-      kind === ts.SyntaxKind.SingleLineCommentTrivia || kind === ts.SyntaxKind.MultiLineCommentTrivia
-    ) {
-      isComment.fill(1, scanner.getTokenStart(), scanner.getTokenEnd(),);
-    }
-  }
+  const sourceFile = ts.createSourceFile("size.ts", text, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS,);
+  const mark = (ranges: readonly ts.CommentRange[] | undefined,) => {
+    if (!ranges) { return; }
+    for (const range of ranges) { isComment.fill(1, range.pos, range.end,); }
+  };
+  const visit = (node: ts.Node,) => {
+    mark(ts.getLeadingCommentRanges(text, node.pos,),);
+    mark(ts.getTrailingCommentRanges(text, node.end,),);
+    ts.forEachChild(node, visit,);
+  };
+  visit(sourceFile,);
+  mark(ts.getLeadingCommentRanges(text, text.length,),);
 
   let code = 0;
   let comment = 0;

@@ -13,7 +13,7 @@ import { adminNsfwRoutes, } from "../admin-nsfw";
 import { adminTemplateRoutes, } from "../admin-templates";
 import { agentActionsRoutes, } from "../admin/agent-actions";
 import { agentTokenRoutes, } from "../admin/agent-tokens";
-import { honkboxModelsRoutes, } from "../admin/honkbox-models";
+import { honkboxModelsRoutes, } from "../admin/honkbox-models-catalog";
 import { honkboxStatusRoutes, } from "../admin/honkbox-status";
 import { ownerSweepRoutes, } from "../admin/owner-sweep";
 import { sdTemplatesRoutes, } from "../admin/sd-templates";
