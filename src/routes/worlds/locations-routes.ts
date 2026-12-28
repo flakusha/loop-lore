@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
+import { getLogger, } from "../../logger";
 import { ErrorResponse, } from "../../validation/schemas";
 import { extractAuth, jsonResponse, routeSpec, } from "../http-utils";
 import { requireWorldOwner, } from "./access";
@@ -221,7 +222,13 @@ export function locationRoutes(opts: HandleOpts, prefix = "/api",) {
             if (err) { failed.push({ id, reason: "move failed", },); }
             else { succeeded.push(id,); }
           } catch (e) {
-            failed.push({ id, reason: (e as Error).message, },);
+            getLogger().error(
+              "Batch reparent failed",
+              e instanceof Error ? e : new Error(String(e,),),
+              { worldId: ctx.params.worldId as string, locationId: id, },
+            );
+
+            failed.push({ id, reason: "move failed", },);
           }
         }
 

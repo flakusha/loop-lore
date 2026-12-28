@@ -11,6 +11,7 @@ import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
+import { createLogger, } from "../../logger";
 import { createTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertLocations, insertLocationStates, insertUsers, insertWorlds, } from "../../test-utils/insert-helpers";
 import { locationRoutes, } from "./locations-routes";
@@ -234,5 +235,39 @@ describe("POST /api/worlds/:worldId/locations/batch/reparent", () => {
     expect(body.failed,).toHaveLength(1,);
     expect(body.failed[0]?.id,).toBe(missingId,);
     expect(typeof body.failed[0]?.reason,).toBe("string",);
+  });
+
+  test("unexpected move failure does not echo the raw error message", async () => {
+    createLogger({ level: "error", },);
+    const tdb = await createTestDb();
+    try {
+      await insertUsers(tdb.db, `loc-batch-broken-${ownerId}`, "Owner", { id: ownerId, } as never,);
+      const brokenWorldId = await insertWorlds(
+        tdb.db,
+        ownerId,
+        "Broken World",
+        { id: randomUUID(), } as never,
+      );
+
+      // Break the locations table so the move path throws an unexpected error.
+      tdb.sqlite.run("DROP TABLE locations",);
+      const app = new Elysia({ name: "test-locations-batch-broken", },)
+        .derive(() => ({ userId: ownerId, userRole: "solo", }))
+        .use(locationRoutes({ database: tdb.db, config: {} as Config, } as HandleOpts,),) as unknown as Elysia;
+
+      const res = await app.handle(
+        new Request(`${BASE}/api/worlds/${brokenWorldId}/locations/batch/reparent`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: JSON.stringify({ ids: [randomUUID(),], targetParentId: null, },),
+        },),
+      );
+
+      expect(res.status,).toBe(200,);
+      const body = await res.json() as { failed: { id: string; reason: string }[] };
+      expect(body.failed[0]?.reason,).toBe("move failed",);
+    } finally {
+      tdb.sqlite.close();
+    }
   });
 });
