@@ -19,9 +19,37 @@
           {{{t("common.clear")}}}
         </button>
       </div>
+      <div x-show="worldsError" class="muted" role="alert" x-text="worldsError"></div>
+      <div
+        x-show="selectedWorldIds.length > 0"
+        style="display: flex; gap: var(--space-2); align-items: center; margin-bottom: var(--space-3)"
+      >
+        <span class="muted" x-text="selectedWorldIds.length + ' ' + t('chats.bulkSelected')"></span>
+        <button
+          class="btn btn-danger btn-xs"
+          @click="bulkDeleteWorlds()"
+          :disabled="bulkDeletingWorlds"
+          x-text="t('chats.bulkDelete')"
+        >
+        </button>
+        <button
+          class="btn btn-secondary btn-xs"
+          @click="clearWorldSelection()"
+          x-text="t('chats.bulkClear')"
+        >
+        </button>
+      </div>
       <table class="admin-table">
         <thead>
           <tr>
+            <th style="width: 32px">
+              <input
+                type="checkbox"
+                :checked="worlds.length > 0 && selectedWorldIds.length === worlds.length"
+                @change="selectedWorldIds.length === worlds.length ? clearWorldSelection() : selectAllWorlds()"
+                :aria-label="t('chats.bulkSelectAll')"
+              />
+            </th>
             <th x-text="t('admin.nameLabel')"></th>
             <th x-text="t('admin.id')"></th>
             <th x-text="t('admin.created')"></th>
@@ -31,11 +59,19 @@
         <tbody aria-busy="true">
           <template x-if="worlds.length === 0">
             <tr>
-              <td colspan="4" class="empty-state" style="padding: var(--space-8)">{{{t("admin.noWorldsFound")}}}</td>
+              <td colspan="5" class="empty-state" style="padding: var(--space-8)">{{{t("admin.noWorldsFound")}}}</td>
             </tr>
           </template>
           <template x-for="w in worlds" :key="w.id">
             <tr>
+              <td>
+                <input
+                  type="checkbox"
+                  :checked="selectedWorldIds.includes(w.id)"
+                  @change="toggleWorldSelection(w.id, $event.shiftKey)"
+                  :aria-label="w.name"
+                />
+              </td>
               <td x-text="w.name"></td>
               <td x-text="w.id" style="font-size: 12px; color: var(--text-secondary)"></td>
               <td x-text="formatDate(w.created_at)"></td>

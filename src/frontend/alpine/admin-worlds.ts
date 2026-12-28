@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { safeJsonStringify, safeResponseJson, } from "../../utils";
-import { safeFetch, } from "../../utils/safe-fetch";
+import { safeResponseJson, } from "../../utils";
 import { AdminPaginatedEnvelope, AdminWorldRow, } from "../../validation/schemas/responses";
+import { clearSelection, reduceSelection, selectAllVisible, } from "./chat-utils/selection";
 import { t, } from "./i18n";
+import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
 import { parseOr, } from "./validation";
 
@@ -34,23 +35,59 @@ export const adminWorlds = {
   worldPage: 1,
   worldTotal: 0,
   loadingWorlds: false,
+  worldsError: "",
   confirmDeleteWorld: "",
   selectedWorldIds: [] as string[],
-  toggleWorldSelection(id: string,) {
-    const i = this.selectedWorldIds.indexOf(id,);
-    if (i >= 0) { this.selectedWorldIds.splice(i, 1,); }
-    else { this.selectedWorldIds.push(id,); }
+  _worldSelectionAnchorId: null as string | null,
+  bulkDeletingWorlds: false,
+  toggleWorldSelection(id: string, shiftKey = false,) {
+    const result = reduceSelection(
+      this.selectedWorldIds,
+      this._worldSelectionAnchorId,
+      this.worlds.map((w,) => w.id),
+      shiftKey,
+      id,
+    );
+    this.selectedWorldIds = result.ids;
+    this._worldSelectionAnchorId = result.anchor;
+  },
+  selectAllWorlds() {
+    this.selectedWorldIds = selectAllVisible(this.worlds.map((w,) => w.id),);
+  },
+  clearWorldSelection() {
+    this.selectedWorldIds = clearSelection();
+    this._worldSelectionAnchorId = null;
   },
   async bulkDeleteWorlds() {
-    if (this.selectedWorldIds.length === 0) { return; }
-    await safeFetch("/api/v1/admin/worlds/batch/delete", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", },
-      body: safeJsonStringify({ ids: this.selectedWorldIds, },),
-    },);
-
-    this.selectedWorldIds = [];
-    await this.loadWorlds();
+    const ids = [...this.selectedWorldIds,];
+    if (ids.length === 0 || this.bulkDeletingWorlds) { return; }
+    this.bulkDeletingWorlds = true;
+    try {
+      const res = await apiFetch("/api/v1/admin/worlds/batch/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: jsonBody({ ids, },),
+      },);
+      const body = res.ok ? await safeResponseJson(res,) as { failed: { id: string }[] } : null;
+      if (body === null || !Array.isArray(body.failed,)) {
+        showToast("error", t("toasts.failed",),);
+        return;
+      }
+      if (body.failed.length === 0) {
+        showToast("success", t("toasts.worldDeleted",),);
+        this.clearWorldSelection();
+      } else {
+        showToast("error", t("toasts.failed",),);
+        this.selectedWorldIds = body.failed.map((f,) => f.id);
+        this._worldSelectionAnchorId = null;
+      }
+      await this.loadWorlds();
+      await (this as any).loadOverview?.();
+    } catch {
+      showToast("error", t("toasts.networkError",),);
+    } finally {
+      this.bulkDeletingWorlds = false;
+    }
   },
   worldSearch: "",
 
@@ -70,20 +107,24 @@ export const adminWorlds = {
   async loadWorlds() {
     const seq = ++worldsSeq;
     this.loadingWorlds = true;
+    this.worldsError = "";
     try {
       let url = `/api/v1/admin/worlds?page=${this.worldPage}&pageSize=${(this as any).pageSize}`;
       if (this.worldSearch) { url += `&q=${encodeURIComponent(this.worldSearch,)}`; }
       const res = await apiFetch(url, { headers: { Accept: "application/json", }, },);
       if (seq !== worldsSeq) { return; }
-      if (res.ok) {
-        const data = parseOr(AdminPaginatedEnvelope(AdminWorldRow,), await safeResponseJson(res,), EMPTY_ADMIN_WORLDS,);
-        if (seq !== worldsSeq) { return; }
-        this.worlds = data.data;
-        this.worldTotal = data.total;
+      if (!res.ok) {
+        this.worldsError = t("errors.loadFailed",);
+        return;
       }
+      const data = parseOr(AdminPaginatedEnvelope(AdminWorldRow,), await safeResponseJson(res,), EMPTY_ADMIN_WORLDS,);
+      if (seq !== worldsSeq) { return; }
+      this.worlds = data.data;
+      this.worldTotal = data.total;
     } catch {
       if (seq !== worldsSeq) { return; }
       log.warn("Network error loading worlds",);
+      this.worldsError = t("errors.loadFailed",);
     } finally {
       if (seq === worldsSeq) { this.loadingWorlds = false; }
     }
@@ -97,6 +138,7 @@ export const adminWorlds = {
    */
   async goWorldsPage(p: number,) {
     this.worldPage = p;
+    this.clearWorldSelection();
     await this.loadWorlds();
   },
   /**
@@ -126,6 +168,7 @@ export const adminWorlds = {
    */
   searchWorlds() {
     this.worldPage = 1;
+    this.clearWorldSelection();
     this.loadWorlds();
   },
   /**
@@ -134,6 +177,7 @@ export const adminWorlds = {
   clearWorldFilters() {
     this.worldSearch = "";
     this.worldPage = 1;
+    this.clearWorldSelection();
     this.loadWorlds();
   },
 
