@@ -56,17 +56,21 @@ export const chatSideChannels: Partial<ChatSideChannelsState> & ThisType<ChatSta
    * @returns {Promise<void>}
    */
   async createSideChannel(name: string,) {
-    if (!this.activeChat || !name.trim()) { return; }
+    const chatId = this.activeChat;
+    if (!chatId || !name.trim()) { return; }
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/side`, {
+      const res = await apiFetch(`/api/v1/chats/${chatId}/side`, {
         method: "POST",
         headers: { "Content-Type": "application/json", },
         body: jsonBody({ name: name.trim(), },),
       },);
 
+      if (this.activeChat !== chatId) { return; }
+
       if (res.ok) {
         const created = (await safeResponseJson(res,)) as { id: string };
         if (created === null) { throw new Error("Malformed JSON response",); }
+        if (this.activeChat !== chatId) { return; }
         if (typeof Alpine !== "undefined") {
           try {
             Alpine.store("ui",).newSideChannelName = "";
@@ -76,12 +80,14 @@ export const chatSideChannels: Partial<ChatSideChannelsState> & ThisType<ChatSta
         }
 
         await this.loadSideChannels();
+        if (this.activeChat !== chatId) { return; }
         await this.switchSideChannel(created.id,);
         this.$dispatch?.("show-toast", { type: "success", message: t("sideChannels.created",), },);
       } else {
         this.$dispatch?.("show-toast", { type: "error", message: t("sideChannels.failedCreate",), },);
       }
     } catch {
+      if (this.activeChat !== chatId) { return; }
       this.$dispatch?.("show-toast", { type: "error", message: t("sideChannels.failedCreate",), },);
     }
   },
