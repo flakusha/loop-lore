@@ -13,6 +13,7 @@
   </div>
   <div
     x-show="error !== ''"
+    role="alert"
     style="font-size: 12px; color: var(--color-danger, #dc3545); margin-bottom: var(--space-2)"
     x-text="error"
     data-testid="honkbox-error"
@@ -138,6 +139,7 @@
     </div>
     <div
       x-show="modelsError !== ''"
+      role="alert"
       style="color: var(--color-danger, #dc3545)"
       x-text="modelsError"
       data-testid="honkbox-models-error"
@@ -145,6 +147,7 @@
     </div>
     <div
       x-show="lifecycleError !== ''"
+      role="alert"
       style="color: var(--color-danger, #dc3545)"
       x-text="lifecycleError"
       data-testid="honkbox-lifecycle-error"
@@ -207,6 +210,7 @@
       </template>
       <div
         x-show="cancelError !== ''"
+        role="alert"
         style="color: var(--color-danger, #dc3545)"
         x-text="cancelError"
         data-testid="honkbox-cancel-error"
@@ -286,6 +290,7 @@
     </div>
     <div
       x-show="catalogError !== ''"
+      role="alert"
       style="color: var(--color-danger, #dc3545)"
       x-text="catalogError"
       data-testid="honkbox-catalog-error"

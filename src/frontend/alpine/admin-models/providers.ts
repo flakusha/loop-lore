@@ -27,7 +27,7 @@ export const providerState: Partial<ModelsState> & ThisType<ModelsState> = {
         }
 
         this.providers = data.providers || [];
-        for (const p of this.providers) { await this.loadProviderModels(p.name,); }
+        await Promise.allSettled(this.providers.map((p,) => this.loadProviderModels(p.name,)),);
       }
     } catch {
       log.warn("Network error loading providers",);
@@ -150,10 +150,9 @@ export const providerState: Partial<ModelsState> & ThisType<ModelsState> = {
               error: p.error,
             };
           }
-
-          await this.loadProviderModels(p.name,);
         }
 
+        await Promise.allSettled(providers.map((p,) => this.loadProviderModels(p.name,)),);
         this.providers = merged;
         showToast("success", t("toasts.providersRescanned",),);
       } else { showToast("error", t("toasts.failedRescanProviders",),); }

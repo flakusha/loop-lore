@@ -194,6 +194,7 @@
 
     <div
       x-show="error !== ''"
+      role="alert"
       style="padding: var(--space-3); background: #dc354522; border: 1px solid #dc354544; border-radius: 4px; font-size: 12px; color: var(--color-danger, #dc3545); margin-bottom: var(--space-3)"
       x-text="error"
       data-testid="harness-queue-error"
@@ -201,6 +202,7 @@
     </div>
     <div
       x-show="message !== ''"
+      role="status"
       style="padding: var(--space-3); background: #28a74522; border: 1px solid #28a74544; border-radius: 4px; font-size: 12px; margin-bottom: var(--space-3)"
       x-text="message"
       data-testid="harness-queue-message"

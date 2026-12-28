@@ -140,6 +140,32 @@ describe("providerState fetch", () => {
     expect(ctx.loadingModels,).toBe(false,);
   });
 
+  test("loadModels fetches providers concurrently and isolates a failing provider", async () => {
+    let inFlight = 0;
+    let peak = 0;
+    handler = async (url,) => {
+      if (url === "/api/v1/admin/providers") {
+        return Response.json({ providers: [{ name: "p1", }, { name: "p2", }, { name: "p3", },], },);
+      }
+
+      inFlight++;
+      peak = Math.max(peak, inFlight,);
+      await Bun.sleep(1,);
+      inFlight--;
+      if (url.includes("/p2/",)) { throw new Error("offline",); }
+      return Response.json({ models: [{ id: `${url}-m`, },], },);
+    };
+
+    const ctx = { ...providerState, providers: [], providerModels: {}, loadingModels: false, };
+    await providerState.loadModels!.call(ctx,);
+
+    expect(peak,).toBe(3,);
+    expect((ctx.providerModels as Record<string, { id: string }[]>)["p1"],).toHaveLength(1,);
+    expect((ctx.providerModels as Record<string, unknown>)["p2"],).toBeUndefined();
+    expect((ctx.providerModels as Record<string, { id: string }[]>)["p3"],).toHaveLength(1,);
+    expect(ctx.loadingModels,).toBe(false,);
+  });
+
   test("loadProviderModels keeps stale data on network error", async () => {
     handler = async () => {
       throw new Error("offline",);
@@ -170,6 +196,28 @@ describe("providerState fetch", () => {
     expect(ctx.providers[0],).toMatchObject({ name: "p1", status: "up", modelCount: 3, },);
     expect(ctx.scanning,).toBe(false,);
     expect(toasts[0]?.type,).toBe("success",);
+  });
+
+  test("rescanProviders rescans provider models concurrently", async () => {
+    let inFlight = 0;
+    let peak = 0;
+    handler = async (url,) => {
+      if (url === "/api/v1/admin/providers/rescan") {
+        return Response.json({ providers: [{ name: "p1", status: "up", }, { name: "p2", status: "up", },], },);
+      }
+
+      inFlight++;
+      peak = Math.max(peak, inFlight,);
+      await Bun.sleep(1,);
+      inFlight--;
+      return Response.json({ models: [], },);
+    };
+
+    const ctx = { ...providerState, providers: [], providerModels: {}, scanning: false, };
+    await providerState.rescanProviders!.call(ctx,);
+
+    expect(peak,).toBe(2,);
+    expect(ctx.scanning,).toBe(false,);
   });
 
   test("rescanProviders toasts on failure", async () => {
@@ -531,5 +579,39 @@ describe("sdState fetch", () => {
     await sdState.saveSdConfig!.call(ctx,);
     expect(calls,).toHaveLength(7,);
     expect(JSON.parse(calls[0]!.opts.body as string,),).toMatchObject({ key: "sd_enabled", },);
+  });
+
+  test("saveSdConfig sends PATCHes concurrently and toasts once on failure", async () => {
+    let inFlight = 0;
+    let peak = 0;
+    handler = async (_url, opts,) => {
+      inFlight++;
+      peak = Math.max(peak, inFlight,);
+      await Bun.sleep(1,);
+      inFlight--;
+      const body = JSON.parse(opts?.body as string,) as { key: string };
+      if (body.key === "sd_model_type") { throw new Error("nope",); }
+      return Response.json({},);
+    };
+
+    const ctx = {
+      ...sdState,
+      sdConfig: {
+        enabled: true,
+        port: 9010,
+        modelPath: "/m",
+        modelType: "checkpoint",
+        llmPath: "",
+        preferredBackend: "b",
+      },
+      comfyuiConfig: { url: "http://localhost:8188", enabled: false, },
+    };
+
+    await sdState.saveSdConfig!.call(ctx,);
+
+    expect(peak,).toBe(7,);
+    expect(calls,).toHaveLength(7,);
+    expect(toasts,).toHaveLength(1,);
+    expect(toasts[0]?.type,).toBe("error",);
   });
 });

@@ -189,12 +189,18 @@ export const sdState: Partial<LocalModelsState> & ThisType<LocalModelsState> = {
         { key: "comfyui_url", value: this.comfyuiConfig.url, },
       ];
 
-      for (const entry of entries) {
-        await apiFetch("/api/v1/admin/system-config", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json", },
-          body: jsonBody(entry,),
-        },);
+      const results = await Promise.allSettled(
+        entries.map((entry,) =>
+          apiFetch("/api/v1/admin/system-config", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json", },
+            body: jsonBody(entry,),
+          },)
+        ),
+      );
+
+      if (results.some((result,) => result.status === "rejected")) {
+        throw new Error("SD config save failed",);
       }
 
       showToast("success", t("toasts.sdConfigSaved",),);
