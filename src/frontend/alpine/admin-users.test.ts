@@ -85,6 +85,21 @@ test("loadUsers swallows a network failure and clears loading", async () => {
 
   expect(host.users.length,).toBe(0,);
   expect(host.loadingUsers,).toBe(false,);
+  expect(host.usersError,).toBe("Failed to load",);
+});
+
+test("loadUsers sets usersError on non-ok and clears it on retry", async () => {
+  handler = async () => Response.json({ error: "nope", }, { status: 500, },);
+  const host = freshHost();
+
+  await host.loadUsers();
+  expect(host.usersError,).toBe("Failed to load",);
+  expect(host.loadingUsers,).toBe(false,);
+
+  handler = async () => Response.json(LIST_BODY,);
+  await host.loadUsers();
+  expect(host.usersError,).toBe("",);
+  expect(host.users.length,).toBe(1,);
 });
 
 test("loadUsers drops a stale response that resolves after a newer search", async () => {

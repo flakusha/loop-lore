@@ -20,6 +20,7 @@ export const adminChats = {
   chatPage: 1,
   chatTotal: 0,
   loadingChats: false,
+  chatsError: "",
   confirmDeleteChat: "",
   chatSearch: "",
   chatTypeFilter: "",
@@ -30,27 +31,31 @@ export const adminChats = {
   async loadChats() {
     const seq = ++chatsSeq;
     this.loadingChats = true;
+    this.chatsError = "";
     try {
       let url = `/api/v1/admin/chats?page=${this.chatPage}&pageSize=${(this as any).pageSize}`;
       if (this.chatSearch) { url += `&q=${encodeURIComponent(this.chatSearch,)}`; }
       if (this.chatTypeFilter) { url += `&type=${this.chatTypeFilter}`; }
       const res = await apiFetch(url, { headers: { Accept: "application/json", }, },);
       if (seq !== chatsSeq) { return; }
-      if (res.ok) {
-        const data = parseOr(
-          AdminPaginatedEnvelope(AdminChatRow,),
-          await safeResponseJson(res,),
-          EMPTY_ADMIN_CHATS,
-        );
-
-        if (seq !== chatsSeq) { return; }
-
-        this.adminChats = data.data;
-        this.chatTotal = data.total;
+      if (!res.ok) {
+        this.chatsError = t("errors.loadFailed",);
+        return;
       }
+      const data = parseOr(
+        AdminPaginatedEnvelope(AdminChatRow,),
+        await safeResponseJson(res,),
+        EMPTY_ADMIN_CHATS,
+      );
+
+      if (seq !== chatsSeq) { return; }
+
+      this.adminChats = data.data;
+      this.chatTotal = data.total;
     } catch {
       if (seq !== chatsSeq) { return; }
       log.warn("Network error loading chats",);
+      this.chatsError = t("errors.loadFailed",);
     } finally {
       if (seq === chatsSeq) { this.loadingChats = false; }
     }

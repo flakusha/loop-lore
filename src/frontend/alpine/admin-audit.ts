@@ -3,6 +3,7 @@
 
 import { safeResponseJson, } from "../../utils";
 import { AdminAuditRow, AdminPaginatedEnvelope, } from "../../validation/schemas/responses";
+import { t, } from "./i18n";
 import { log as rootLog, } from "./logger";
 import { parseOr, } from "./validation";
 
@@ -12,11 +13,14 @@ type AuditEntry = AdminAuditRow;
 
 const EMPTY_ADMIN_AUDIT = { data: [], total: 0, page: 1, pageSize: 50, };
 
+let auditSeq = 0;
+
 export const adminAudit = {
   auditEntries: [] as AuditEntry[],
   auditPage: 1,
   auditTotal: 0,
   loadingAudit: false,
+  auditError: "",
   auditEventType: "",
   auditEntityType: "",
   auditSearch: "",
@@ -25,22 +29,30 @@ export const adminAudit = {
    * @returns {Promise<void>}
    */
   async loadAudit() {
+    const seq = ++auditSeq;
     this.loadingAudit = true;
+    this.auditError = "";
     try {
       let url = `/api/v1/admin/audit?page=${this.auditPage}&pageSize=${(this as any).pageSize}`;
       if (this.auditEventType) { url += `&event_type=${this.auditEventType}`; }
       if (this.auditEntityType) { url += `&entity_type=${this.auditEntityType}`; }
       if (this.auditSearch) { url += `&q=${encodeURIComponent(this.auditSearch,)}`; }
       const res = await apiFetch(url, { headers: { Accept: "application/json", }, },);
-      if (res.ok) {
-        const data = parseOr(AdminPaginatedEnvelope(AdminAuditRow,), await safeResponseJson(res,), EMPTY_ADMIN_AUDIT,);
-        this.auditEntries = data.data;
-        this.auditTotal = data.total;
+      if (seq !== auditSeq) { return; }
+      if (!res.ok) {
+        this.auditError = t("errors.loadFailed",);
+        return;
       }
+      const data = parseOr(AdminPaginatedEnvelope(AdminAuditRow,), await safeResponseJson(res,), EMPTY_ADMIN_AUDIT,);
+      if (seq !== auditSeq) { return; }
+      this.auditEntries = data.data;
+      this.auditTotal = data.total;
     } catch {
+      if (seq !== auditSeq) { return; }
       log.warn("Network error loading audit",);
+      this.auditError = t("errors.loadFailed",);
     } finally {
-      this.loadingAudit = false;
+      if (seq === auditSeq) { this.loadingAudit = false; }
     }
   },
   get auditPages(): number {

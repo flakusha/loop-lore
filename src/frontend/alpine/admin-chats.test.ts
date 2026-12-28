@@ -85,6 +85,21 @@ test("loadChats swallows a network failure and clears loading", async () => {
 
   expect(host.adminChats.length,).toBe(0,);
   expect(host.loadingChats,).toBe(false,);
+  expect(host.chatsError,).toBe("Failed to load",);
+});
+
+test("loadChats sets chatsError on non-ok and clears it on retry", async () => {
+  handler = async () => Response.json({ error: "nope", }, { status: 500, },);
+  const host = freshHost();
+
+  await host.loadChats();
+  expect(host.chatsError,).toBe("Failed to load",);
+  expect(host.loadingChats,).toBe(false,);
+
+  handler = async () => Response.json(LIST_BODY,);
+  await host.loadChats();
+  expect(host.chatsError,).toBe("",);
+  expect(host.adminChats.length,).toBe(1,);
 });
 
 test("loadChats drops a stale response that resolves after a newer search", async () => {

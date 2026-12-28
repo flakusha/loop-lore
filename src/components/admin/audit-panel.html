@@ -34,6 +34,7 @@
         {{{t("common.clear")}}}
       </button>
     </div>
+    <div x-show="auditError" class="muted" role="alert" x-text="auditError"></div>
     <div x-show="loadingAudit" class="empty-state" style="padding: var(--space-8)">
       <div class="icon">⏳</div>
     </div>

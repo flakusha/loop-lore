@@ -21,6 +21,7 @@ export const adminUsers = {
   userPage: 1,
   userTotal: 0,
   loadingUsers: false,
+  usersError: "",
   confirmDeleteUser: "",
   editRoleUserId: "",
   editRoleValue: "",
@@ -34,6 +35,7 @@ export const adminUsers = {
   async loadUsers() {
     const seq = ++usersSeq;
     this.loadingUsers = true;
+    this.usersError = "";
     try {
       const self = this as any;
       let url = `/api/v1/admin/users?page=${self.userPage}&pageSize=${self.pageSize}`;
@@ -42,15 +44,18 @@ export const adminUsers = {
       if (self.userStatusFilter) { url += `&status=${self.userStatusFilter}`; }
       const res = await apiFetch(url, { headers: { Accept: "application/json", }, },);
       if (seq !== usersSeq) { return; }
-      if (res.ok) {
-        const data = parseOr(AdminPaginatedEnvelope(AdminUserRow,), await safeResponseJson(res,), EMPTY_ADMIN_USERS,);
-        if (seq !== usersSeq) { return; }
-        this.users = data.data;
-        this.userTotal = data.total;
+      if (!res.ok) {
+        this.usersError = t("errors.loadFailed",);
+        return;
       }
+      const data = parseOr(AdminPaginatedEnvelope(AdminUserRow,), await safeResponseJson(res,), EMPTY_ADMIN_USERS,);
+      if (seq !== usersSeq) { return; }
+      this.users = data.data;
+      this.userTotal = data.total;
     } catch {
       if (seq !== usersSeq) { return; }
       log.warn("Network error loading users",);
+      this.usersError = t("errors.loadFailed",);
     } finally {
       if (seq === usersSeq) { this.loadingUsers = false; }
     }
