@@ -16,6 +16,7 @@ import type { Config, } from "../config/schema";
 import { MessageRole, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
+import { createI18nContext, } from "../middleware/i18n";
 import { dispatchCommand, } from "../routes/messages/command";
 import { createTestDb, } from "../test-utils/create-test-db";
 import { insertActors, insertChatParticipants, insertChats, insertUsers, } from "../test-utils/insert-helpers";
@@ -159,6 +160,34 @@ describe("executeGmToolRequest", () => {
     expect(body.command,).toBe("roll",);
     expect(body.systemMessage,).toBeTruthy();
     expect(await systemMessageCount(db, chatId,),).toBe(1,);
+  });
+
+  it("persists a German row when dispatched with a de translator", async () => {
+    const { db, chatId, userId, } = await setupChat(true,);
+    const outcome = await executeGmToolRequest({
+      database: db,
+      config,
+      actorId: userId,
+      chatId,
+      content: "roll xyz",
+      t: createI18nContext("de",).t,
+      detect: async () => detection("roll_dice", 0.9, { dice: "xyz", },),
+    },);
+
+    expect(outcome.handled,).toBe(true,);
+    if (!outcome.handled) { return; }
+    const body = await outcome.response.json() as { systemMessage?: string };
+    expect(body.systemMessage,).toContain("Ungültige Würfelnotation",);
+
+    const row = await db
+      .selectFrom("messages",)
+      .select("content",)
+      .where("chat_id", "=", chatId,)
+      .where("role", "=", MessageRole.System as never,)
+      .executeTakeFirstOrThrow();
+
+    expect(row.content,).toContain("Ungültige Würfelnotation",);
+    expect(row.content,).not.toContain("Invalid dice notation",);
   });
 
   it("does not execute below the confidence threshold", async () => {
