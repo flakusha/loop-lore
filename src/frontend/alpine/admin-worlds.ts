@@ -30,6 +30,14 @@ let worldsSeq = 0;
 
 const EMPTY_ADMIN_WORLDS = { data: [], total: 0, page: 1, pageSize: 50, };
 
+/** Server reason on a thrown HTTP failure, or the fallback for transport errors. */
+const httpErrorReason = (error: unknown, fallback: string,): string => {
+  const status = (error as { status?: number }).status;
+  return typeof status === "number" && error instanceof Error && error.message
+    ? error.message
+    : fallback;
+};
+
 export const adminWorlds = {
   worlds: [] as WorldRow[],
   worldPage: 1,
@@ -99,13 +107,7 @@ export const adminWorlds = {
       await this.loadWorlds();
       await (this as any).loadOverview?.();
     } catch (error) {
-      const status = (error as { status?: number }).status;
-      showToast(
-        "error",
-        typeof status === "number" && error instanceof Error && error.message
-          ? error.message
-          : t("toasts.networkError",),
-      );
+      showToast("error", httpErrorReason(error, t("toasts.networkError",),),);
     } finally {
       this.bulkDeletingWorlds = false;
       this.confirmBulkDeleteWorlds = false;
@@ -147,11 +149,8 @@ export const adminWorlds = {
       this.worldTotal = data.total;
     } catch (error) {
       if (seq !== worldsSeq) { return; }
-      const status = (error as { status?: number }).status;
       log.warn("Network error loading worlds",);
-      this.worldsError = typeof status === "number" && error instanceof Error && error.message
-        ? error.message
-        : t("errors.loadFailed",);
+      this.worldsError = httpErrorReason(error, t("errors.loadFailed",),);
     } finally {
       if (seq === worldsSeq) { this.loadingWorlds = false; }
     }
@@ -187,13 +186,7 @@ export const adminWorlds = {
         showToast("error", err.error || t("toasts.failed",),);
       }
     } catch (error) {
-      const status = (error as { status?: number }).status;
-      showToast(
-        "error",
-        typeof status === "number" && error instanceof Error && error.message
-          ? error.message
-          : t("toasts.networkError",),
-      );
+      showToast("error", httpErrorReason(error, t("toasts.networkError",),),);
     }
   },
   /**
@@ -247,13 +240,7 @@ export const adminWorlds = {
       }
     } catch (error) {
       if (request === this.worldDetailRequest) {
-        const status = (error as { status?: number }).status;
-        showToast(
-          "error",
-          typeof status === "number" && error instanceof Error && error.message
-            ? error.message
-            : t("toasts.networkError",),
-        );
+        showToast("error", httpErrorReason(error, t("toasts.networkError",),),);
       }
     } finally {
       if (request === this.worldDetailRequest) { this.loadingWorldDetail = false; }
@@ -302,13 +289,7 @@ export const adminWorlds = {
       }
     } catch (error) {
       if (request !== this.powerAuditRequest) { return; }
-      const status = (error as { status?: number }).status;
-      showToast(
-        "error",
-        typeof status === "number" && error instanceof Error && error.message
-          ? error.message
-          : t("toasts.networkError",),
-      );
+      showToast("error", httpErrorReason(error, t("toasts.networkError",),),);
     } finally {
       if (request === this.powerAuditRequest) { this.loadingPowerAudit = false; }
     }
