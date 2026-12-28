@@ -157,7 +157,7 @@ export function craftingAttemptRoutes({ database, }: { database: Db }, prefix = 
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const attempt = await svc().getAttempt(ctx.params.attemptId,);
-      if (!attempt) { return notFoundResponse("Craft attempt",); }
+      if (!attempt || attempt.worldId !== ctx.params.worldId) { return notFoundResponse("Craft attempt",); }
       const denied = await resolveActorAccess(database, attempt.actorId, userId,);
       if (denied) { return denied; }
       return jsonResponse(attempt,);

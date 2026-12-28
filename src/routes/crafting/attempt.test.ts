@@ -257,4 +257,21 @@ describe("crafting attempt lifecycle", () => {
     expect(body.professionXp?.leveledUp,).toBe(false,);
     expect(body.professionBonuses?.success,).toBe(0,);
   });
+
+  test("rejects an attempt fetched under a mismatched world", async () => {
+    const otherWorldId = uid();
+    await insertWorlds(db, userId, "Other Attempt World", { id: otherWorldId, } as never,);
+
+    const app = authedApp();
+    const listRes = await app.handle(
+      new Request(`http://localhost/api/worlds/${worldId}/actors/${actorId}/craft-attempts`,),
+    );
+
+    const attemptId = ((await json(listRes,)) as { attempts: { id: string }[] }).attempts[0]!.id;
+    const res = await app.handle(
+      new Request(`http://localhost/api/worlds/${otherWorldId}/craft-attempts/${attemptId}`,),
+    );
+
+    expect(res.status,).toBe(404,);
+  });
 });
