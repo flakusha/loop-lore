@@ -5,6 +5,7 @@ import "./i18n.test-helper";
 import { afterEach, beforeEach, expect, test, } from "bun:test";
 import type { ApiFetchMock, } from "../tests/test-types";
 import { adminChats, } from "./admin-chats";
+import { t, } from "./i18n";
 
 const g = globalThis as unknown as { apiFetch?: ApiFetchMock; showToast?: (...args: unknown[]) => void };
 const originalFetch = g.apiFetch;
@@ -35,15 +36,20 @@ function freshHost() {
   return host;
 }
 
+let toasts: { type: string; message: string }[] = [];
+
 beforeEach(() => {
   calls = [];
+  toasts = [];
   handler = async () => Response.json({},);
   g.apiFetch = (url, opts,) => {
     calls.push({ url, opts, },);
     return handler(url, opts,);
   };
 
-  g.showToast = () => {};
+  g.showToast = (type, message,) => {
+    toasts.push({ type: String(type,), message: String(message,), },);
+  };
 },);
 
 afterEach(() => {
@@ -121,4 +127,72 @@ test("searchChats and clearChatFilters reset the page and reload", async () => {
   host.clearChatFilters();
   await host.loadChats();
   expect(calls.at(-1,)?.url,).toBe("/api/v1/admin/chats?page=1&pageSize=50",);
+});
+
+test("goChatsPage moves the page and reloads it", async () => {
+  handler = async () => Response.json(LIST_BODY,);
+  const host = freshHost();
+
+  await host.goChatsPage(3,);
+
+  expect(host.chatPage,).toBe(3,);
+  expect(calls.at(-1,)?.url,).toBe("/api/v1/admin/chats?page=3&pageSize=50",);
+});
+
+test("deleteChat does nothing until the deletion is confirmed", async () => {
+  const host = freshHost();
+  host.confirmDeleteChat = "";
+
+  await host.deleteChat("c-1",);
+
+  expect(calls.length,).toBe(0,);
+});
+
+test("deleteChat removes a confirmed chat, reloads the list and the overview", async () => {
+  handler = async (_url, opts,) =>
+    opts?.method === "DELETE" ? new Response(null, { status: 204, },) : Response.json(LIST_BODY,);
+
+  let overviewLoads = 0;
+  const host = freshHost();
+  host.confirmDeleteChat = "c-1";
+  host.loadOverview = async () => {
+    overviewLoads++;
+  };
+
+  await host.deleteChat("c-1",);
+
+  expect(calls[0]?.url,).toBe("/api/v1/admin/chats/c-1",);
+  expect(calls[0]?.opts?.method,).toBe("DELETE",);
+  expect(host.confirmDeleteChat,).toBe("",);
+  expect(overviewLoads,).toBe(1,);
+  expect(calls.at(-1,)?.url,).toBe("/api/v1/admin/chats?page=1&pageSize=50",);
+  expect(toasts,).toEqual([{ type: "success", message: t("toasts.chatDeleted",), },],);
+});
+
+test("deleteChat shows the server's reason, or the generic failure, and keeps the confirmation", async () => {
+  const host = freshHost();
+  host.confirmDeleteChat = "c-1";
+
+  handler = async () => Response.json({ error: "chat is archived", }, { status: 409, },);
+  await host.deleteChat("c-1",);
+  expect(toasts.at(-1,),).toEqual({ type: "error", message: "chat is archived", },);
+
+  handler = async () => Response.json({}, { status: 500, },);
+  await host.deleteChat("c-1",);
+  expect(toasts.at(-1,),).toEqual({ type: "error", message: t("toasts.failed",), },);
+
+  expect(host.confirmDeleteChat,).toBe("c-1",);
+});
+
+test("deleteChat reports a network failure", async () => {
+  handler = async () => {
+    throw new Error("boom",);
+  };
+
+  const host = freshHost();
+  host.confirmDeleteChat = "c-1";
+
+  await host.deleteChat("c-1",);
+
+  expect(toasts.at(-1,),).toEqual({ type: "error", message: t("toasts.networkError",), },);
 });
