@@ -40,7 +40,8 @@ describeOrSkip("chatMusicLinks — post-await chat switch guard", () => {
 
     expect(state._musicLinkUrl,).toBe("https://example.com/song",);
     expect(state._musicLinkError,).toBe("",);
-    expect(state._musicLinkSaving,).toBe(false,);
+    // The stale save leaves the switched-to chat's saving flag alone.
+    expect(state._musicLinkSaving,).toBe(true,);
     expect(state.loadMusicLinks,).not.toHaveBeenCalled();
   });
 },);

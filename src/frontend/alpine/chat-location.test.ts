@@ -496,6 +496,23 @@ describeOrSkip("chatLocation — post-await chat switch guard", () => {
     expect(toasts,).toEqual([],);
     expect(counters.loadedChats,).toBe(0,);
     expect(counters.loadedBackgrounds,).toBe(0,);
-    expect(state._locationBusy,).toBe(false,);
+    // The stale mutation leaves the switched-to chat's busy flag alone.
+    expect(state._locationBusy,).toBe(true,);
+  });
+
+  test("non-ok locations response after switching chats does not wipe the new chat's list", async () => {
+    const gate = Promise.withResolvers<Response>();
+    fetchHandler = () => gate.promise;
+    const { state, } = buildCtx();
+    const before = [...state._locations,];
+
+    const pending = chatLocation.loadLocations!.call(state,);
+    state.activeChat = "chat-2";
+    gate.resolve(Response.json({}, { status: 500, },),);
+    await pending;
+
+    expect(state._locations,).toEqual(before,);
+    expect(state._locationStates,).toEqual([],);
+    expect(state._locationsLoading,).toBe(true,);
   });
 },);

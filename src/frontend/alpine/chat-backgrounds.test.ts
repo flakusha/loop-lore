@@ -527,6 +527,22 @@ describeOrSkip("chatBackgrounds.generateBackgroundFromPrompt", () => {
     expect(toasts[0]!.type,).toBe("info",);
     expect(ctx._backgroundPrompt,).toBe("a misty forest",);
   });
+
+  test("does not emit a stale network-error toast or clear the new chat's busy flag", async () => {
+    const gate = Promise.withResolvers<Response>();
+    handler = () => gate.promise;
+    const ctx = buildCtx("chat-1",);
+    ctx._backgroundPrompt = "a misty forest";
+    const toasts = toastCtx(ctx,);
+
+    const pending = chatBackgrounds.generateBackgroundFromPrompt!.call(ctx,);
+    ctx.activeChat = "chat-2";
+    gate.reject(new Error("network down",),);
+    await pending;
+
+    expect(toasts,).toEqual([],);
+    expect(ctx._backgroundGenerating,).toBe(true,);
+  });
 },);
 
 describeOrSkip("chatBackgrounds.removeBackground", () => {

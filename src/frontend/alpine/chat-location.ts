@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 265
 
 // ── Chat location panel: change/transfer location, join chats at a location.
 // Drives existing endpoints only; no access-check logic modified.
@@ -92,11 +91,11 @@ export const chatLocation: Partial<ChatState> & ThisType<ChatState> = {
           this._selectedLocationId = this._chatCurrentLocationId ?? (this._locations[0]?.id ?? "");
         }
       } else {
+        if (this.activeChat !== chatId) { return; }
         this._locations = [];
         this._locationStates = [];
       }
 
-      if (this.activeChat !== chatId) { return; }
       await this.loadLocationJoinable();
     } catch (error) {
       if (this.activeChat !== chatId) { return; }
@@ -104,7 +103,7 @@ export const chatLocation: Partial<ChatState> & ThisType<ChatState> = {
       this._locations = [];
       this._locationStates = [];
     } finally {
-      this._locationsLoading = false;
+      if (this.activeChat === chatId) { this._locationsLoading = false; }
     }
   },
 
@@ -206,7 +205,7 @@ export const chatLocation: Partial<ChatState> & ThisType<ChatState> = {
       log.warn("changeChatLocation failed", { error: String(error,), },);
       this.$dispatch?.("show-toast", { type: "error", message: t("toasts.failedChangeLocation",), },);
     } finally {
-      this._locationBusy = false;
+      if (this.activeChat === chatId) { this._locationBusy = false; }
     }
   },
 
@@ -243,7 +242,7 @@ export const chatLocation: Partial<ChatState> & ThisType<ChatState> = {
       log.warn("transferChatLocation failed", { error: String(error,), },);
       this.$dispatch?.("show-toast", { type: "error", message: t("toasts.failedTransferChat",), },);
     } finally {
-      this._locationBusy = false;
+      if (this.activeChat === chatId) { this._locationBusy = false; }
     }
   },
 

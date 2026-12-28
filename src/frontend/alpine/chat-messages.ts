@@ -136,7 +136,7 @@ export const chatMessages: Partial<ChatState> & ThisType<ChatState> = {
       if (this.activeChat !== chatId) { return; }
       this.$dispatch?.("show-toast", { type: "error", message: t("toasts.failedLoadOlderMessages",), },);
     } finally {
-      this.loadingOlder = false;
+      if (this.activeChat === chatId) { this.loadingOlder = false; }
     }
 
     // Search-driven loads pass preserveScroll:false — the caller scrolls to the match itself.

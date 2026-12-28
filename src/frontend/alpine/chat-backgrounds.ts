@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 262
 
 // ── Chat backgrounds (location sync) — panel ─────────────────
 //
@@ -297,9 +296,10 @@ export const chatBackgrounds:
           },);
         }
       } catch {
+        if (this.activeChat !== chatId) { return; }
         this.$dispatch?.("show-toast", { type: "error", message: "Network error generating background.", },);
       } finally {
-        this._backgroundGenerating = false;
+        if (this.activeChat === chatId) { this._backgroundGenerating = false; }
       }
     },
   };

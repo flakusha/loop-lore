@@ -95,7 +95,7 @@ export const chatMusicLinks: Partial<ChatState & ChatMusicLinksState> & ThisType
       log.warn("addMusicLink failed", { error: String(error,), },);
       this._musicLinkError = "Network error";
     } finally {
-      this._musicLinkSaving = false;
+      if (this.activeChat === chatId) { this._musicLinkSaving = false; }
     }
   },
 

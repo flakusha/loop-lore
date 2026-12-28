@@ -586,7 +586,8 @@ describe("chatMessages coverage", () => {
       // Stale response must NOT mutate state.
       expect(state.messages.map((m,) => m.id),).toEqual(["keep",],);
       expect(state.currentPage,).toBe(1,);
-      expect(state.loadingOlder,).toBe(false,);
+      // The stale load leaves the switched-to chat's loadingOlder flag alone.
+      expect(state.loadingOlder,).toBe(true,);
     });
 
     test("emits error toast when the fetch throws", async () => {
