@@ -18,53 +18,45 @@ import {
 } from "../../rpg/service/battles";
 import { parseIntOr, } from "../../utils/parse-number";
 import { findCombatant, formatBattle, formatRosterNames, } from "./battle-utils";
+import { sys, } from "./i18n/system-message";
 import { type CommandResult, registerCommand, } from "./registry";
 
 registerCommand("heal", async (args, ctx,): Promise<CommandResult> => {
   const db = ctx.db;
   if (!db) {
-    return { systemMessage: "**Heal unavailable:** command context missing database.", handled: true, };
+    return sys("assistant.heal.noDatabase",);
   }
 
   const userId = ctx.userId;
   if (!userId) {
-    return { systemMessage: "**Heal unavailable:** missing user context.", handled: true, };
+    return sys("assistant.heal.noUser",);
   }
 
   const targetArg = (args[0] ?? "").trim();
   if (!targetArg) {
-    return { systemMessage: "Usage: `/heal <target> [amount]`", handled: true, };
+    return sys("assistant.heal.usage",);
   }
 
   const active = await getActiveBattle({ database: db, }, ctx.chatId,);
   if (!active) {
-    return {
-      systemMessage: "**Heal:** no active battle in this chat. Start one with `/battle start`.",
-      handled: true,
-    };
+    return sys("assistant.heal.noBattle",);
   }
 
   const target = findCombatant(active.combatants, targetArg,);
   if (!target) {
     const names = formatRosterNames(active.combatants,);
-    return {
-      systemMessage: `**Heal:** target "${targetArg}" not found. Roster: ${names}`,
-      handled: true,
-    };
+    return sys("assistant.heal.targetNotFound", { target: targetArg, roster: names, },);
   }
 
   if (target.hp >= target.maxHp) {
-    return { systemMessage: `**Heal:** ${target.name} is already at full HP.`, handled: true, };
+    return sys("assistant.heal.atFullHp", { name: target.name, },);
   }
 
   // Default to a full heal when no amount is given.
   const amountArg = args[1];
   const amount = parseNonNegativeInt(amountArg,) ?? (target.maxHp - target.hp);
   if (amount === 0) {
-    return {
-      systemMessage: `**Heal:** amount must be a positive number of HP.`,
-      handled: true,
-    };
+    return sys("assistant.heal.amountPositive",);
   }
 
   try {
@@ -77,23 +69,19 @@ registerCommand("heal", async (args, ctx,): Promise<CommandResult> => {
     },);
 
     const updatedBattle = { ...active, combatants: result.combatants, };
-    const lines = [
-      `**${result.combatant.name}** healed for **${result.healed} HP** (${result.combatant.hp}/${result.combatant.maxHp}).`,
-      "",
-      formatBattle(updatedBattle,),
-    ];
-
-    return {
-      systemMessage: lines.join("\n",),
-      action: "battle-updated",
-      actionPayload: { battleId: active.id, },
-      handled: true,
-    };
+    return sys(
+      "assistant.heal.result",
+      {
+        name: result.combatant.name,
+        healed: result.healed,
+        hp: result.combatant.hp,
+        maxHp: result.combatant.maxHp,
+        panel: formatBattle(updatedBattle,),
+      },
+      { action: "battle-updated", actionPayload: { battleId: active.id, }, },
+    );
   } catch (error) {
-    return {
-      systemMessage: `**Heal failed:** ${error instanceof Error ? error.message : "Unknown error"}`,
-      handled: true,
-    };
+    return sys("assistant.heal.failed", { error: error instanceof Error ? error.message : "Unknown error", },);
   }
 }, { requiredRole: ChatParticipantRole.Owner, capabilities: ["write-world",], },);
 

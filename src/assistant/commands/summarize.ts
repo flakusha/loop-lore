@@ -10,7 +10,13 @@ import { t, } from "elysia";
 import { resolveProvider, } from "../../generation/providers/registry";
 import type { GenerateRequest, } from "../../generation/providers/types";
 import { parseIntOr, } from "../../utils/parse-number";
-import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
+import { msg, sys, } from "./i18n/system-message";
+import {
+  type CommandContext,
+  type CommandResult,
+  registerCommand,
+  type SystemMessageParam,
+} from "./registry";
 
 /**
  * /summarize valves: output format and transcript window. The dispatcher
@@ -35,7 +41,7 @@ const SUMMARIZE_VALVES = t.Object({
  */
 function buildSummary(args: string[], ctx: { messages?: { role: string; content: string }[] },): CommandResult {
   if (!ctx.messages || ctx.messages.length === 0) {
-    return { systemMessage: "No messages to summarize.", handled: true, };
+    return sys("assistant.summarize.noMessages",);
   }
 
   const count = Math.max(1, Math.min(parseIntOr(args[0] ?? "10", 10,), ctx.messages.length,),);
@@ -47,17 +53,19 @@ function buildSummary(args: string[], ctx: { messages?: { role: string; content:
     else if (m.role === "assistant" || m.role === "character") { aiMsgs.push(m,); }
   }
 
-  const lines = [
-    `**Conversation Summary** (last ${count} messages):`,
+  // A leading "" line slots each excerpt list under its heading.
+  const excerptLines = (msgs: typeof recent,): SystemMessageParam[] => [
     "",
-    `**User messages:** ${userMsgs.length}`,
-    ...Array.from(userMsgs, (m,) => `- ${m.content.slice(0, 100,)}...`,),
-    "",
-    `**AI responses:** ${aiMsgs.length}`,
-    ...Array.from(aiMsgs, (m,) => `- ${m.content.slice(0, 100,)}...`,),
+    ...msgs.map((m,) => msg("assistant.summarize.excerpt", { text: m.content.slice(0, 100,), },)),
   ];
 
-  return { systemMessage: lines.join("\n",), handled: true, };
+  return sys("assistant.summarize.extractive", {
+    count,
+    userCount: userMsgs.length,
+    userLines: [...excerptLines(userMsgs,), "",],
+    aiCount: aiMsgs.length,
+    aiLines: aiMsgs.length === 0 ? "" : excerptLines(aiMsgs,),
+  },);
 }
 
 /** Deps shape for /summarize — matches `runCreateGeneration`'s `complete` signature. */
@@ -105,7 +113,7 @@ export async function runSummarize(
   deps: SummarizeDeps,
 ): Promise<CommandResult> {
   if (!ctx.messages || ctx.messages.length === 0) {
-    return { systemMessage: "No messages to summarize.", handled: true, };
+    return sys("assistant.summarize.noMessages",);
   }
 
   const format = resolveFormat(ctx.namedArgs,);
@@ -138,11 +146,9 @@ export async function runSummarize(
 
       const content = result.content.trim();
       if (content) {
-        return {
-          systemMessage: `**Conversation Summary** (last ${count} messages):\n\n${content}`,
+        return sys("assistant.summarize.result", { count, content, }, {
           actionPayload: { count, summary: content, format, },
-          handled: true,
-        };
+        },);
       }
     } catch {
       // Fall through to extractive fallback

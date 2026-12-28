@@ -18,7 +18,23 @@ import { awardQuestCompletionXp, } from "../../story/quest-engine/xp";
 import { requireQuestTransition, } from "../../story/shared/story-utils";
 import { uid, } from "../../utils";
 import { containsPattern, } from "../lore/query";
-import { type CommandResult, registerCommand, } from "./registry";
+import { msg, sys, } from "./i18n/system-message";
+import { type CommandResult, registerCommand, type SystemMessageParam, } from "./registry";
+
+/** Status labels for the status report, keyed by the persisted quest status. */
+const QUEST_STATUS_KEYS: Readonly<Record<string, string>> = {
+  offered: "assistant.quest.statusOffered",
+  active: "assistant.quest.statusActive",
+  completed: "assistant.quest.statusCompleted",
+  failed: "assistant.quest.statusFailed",
+  abandoned: "assistant.quest.statusAbandoned",
+};
+
+/** The quest status label, or the raw status when it has no catalog entry. */
+function questStatusLabel(status: string,): SystemMessageParam {
+  const key = QUEST_STATUS_KEYS[status];
+  return key === undefined ? status : msg(key,);
+}
 
 // Base `content_version` 0 projection for `quests` (columns added by migration
 // 034). Declared beside the module that creates and completes quests.
@@ -37,7 +53,7 @@ registerCommand("quest", async (args, ctx,): Promise<CommandResult> => {
   const action = (args[0] || "list").toLowerCase();
   const db = ctx.db;
   if (!db) {
-    return { systemMessage: "**Quest unavailable:** command context missing database.", handled: true, };
+    return sys("assistant.quest.noDatabase",);
   }
 
   // Resolve world from the active chat (chat.world_id), not the chat type
@@ -54,34 +70,27 @@ registerCommand("quest", async (args, ctx,): Promise<CommandResult> => {
         .execute();
 
       if (quests.length === 0) {
-        return {
-          systemMessage: "**Active Quests:**\n\nNo active quests in this world.",
-          handled: true,
-        };
+        return sys("assistant.quest.listEmpty",);
       }
 
-      const questList = Array.from(quests, (q,) => {
-        const progress = q.target > 0 ? ` (${q.progress}/${q.target})` : "";
-        const desc = q.description ? `\n  ${q.description.slice(0, 100,)}` : "";
-        return `- **${q.name}**${progress}${desc}`;
-      },).join("\n",);
+      const questList = quests.map((q,) =>
+        msg("assistant.quest.row", {
+          name: q.name,
+          progress: q.target > 0 ? msg("assistant.quest.progress", { progress: q.progress, target: q.target, },) : "",
+          desc: q.description ? msg("assistant.quest.rowDesc", { desc: q.description.slice(0, 100,), },) : "",
+        },)
+      );
 
-      return {
-        systemMessage: `**Active Quests (${quests.length}):**\n\n${questList}`,
+      return sys("assistant.quest.list", { count: quests.length, lines: questList, }, {
         action: "list-quests",
         actionPayload: { quests, },
-        handled: true,
-      };
+      },);
     }
 
     case "create": {
       const description = args.slice(1,).join(" ",).trim();
       if (!description) {
-        return {
-          systemMessage:
-            "Usage: /quest create <description>\nExample: /quest create Find the lost artifact in the crypt",
-          handled: true,
-        };
+        return sys("assistant.quest.createUsage",);
       }
 
       const id = uid();
@@ -104,21 +113,16 @@ registerCommand("quest", async (args, ctx,): Promise<CommandResult> => {
         },)
         .execute();
 
-      return {
-        systemMessage: `**Quest created:** ${description.slice(0, 100,)}\n\nThe quest has been added to your journal.`,
+      return sys("assistant.quest.created", { name: description.slice(0, 100,), }, {
         action: "create-quest",
         actionPayload: { id, description, },
-        handled: true,
-      };
+      },);
     }
 
     case "status": {
       const questName = args.slice(1,).join(" ",).trim();
       if (!questName) {
-        return {
-          systemMessage: "Usage: /quest status <quest name>",
-          handled: true,
-        };
+        return sys("assistant.quest.statusUsage",);
       }
 
       const quest = await db
@@ -129,33 +133,27 @@ registerCommand("quest", async (args, ctx,): Promise<CommandResult> => {
         .executeTakeFirst();
 
       if (!quest) {
-        return {
-          systemMessage: `Quest not found: ${questName}`,
-          handled: true,
-        };
+        return sys("assistant.quest.notFound", { name: questName, },);
       }
 
-      const progress = quest.target > 0
-        ? `\nProgress: ${quest.progress}/${quest.target} (${Math.round(quest.progress / quest.target * 100,)}%)`
-        : "";
-
-      return {
-        systemMessage: `**Quest Status:** ${quest.name}\n\nStatus: ${quest.status}${progress}\n\n${
-          quest.description ?? "No description."
-        }`,
-        action: "quest-status",
-        actionPayload: { quest, },
-        handled: true,
-      };
+      return sys("assistant.quest.status", {
+        name: quest.name,
+        status: questStatusLabel(quest.status,),
+        progress: quest.target > 0
+          ? msg("assistant.quest.statusProgress", {
+            progress: quest.progress,
+            target: quest.target,
+            percent: Math.round(quest.progress / quest.target * 100,),
+          },)
+          : "",
+        description: quest.description ?? msg("assistant.quest.noDescription",),
+      }, { action: "quest-status", actionPayload: { quest, }, },);
     }
 
     case "complete": {
       const questName = args.slice(1,).join(" ",).trim();
       if (!questName) {
-        return {
-          systemMessage: "Usage: /quest complete <quest name>",
-          handled: true,
-        };
+        return sys("assistant.quest.completeUsage",);
       }
 
       const quest = await db
@@ -167,10 +165,7 @@ registerCommand("quest", async (args, ctx,): Promise<CommandResult> => {
         .executeTakeFirst();
 
       if (!quest) {
-        return {
-          systemMessage: `Active quest not found: ${questName}`,
-          handled: true,
-        };
+        return sys("assistant.quest.activeNotFound", { name: questName, },);
       }
 
       await requireQuestTransition(db, quest.id, QuestStatus.Completed,);
@@ -190,23 +185,14 @@ registerCommand("quest", async (args, ctx,): Promise<CommandResult> => {
       // idempotent per quest id, so a replay of this command cannot double-pay.
       await awardQuestCompletionXp(db, quest,);
 
-      return {
-        systemMessage: `**Quest completed:** ${quest.name}`,
+      return sys("assistant.quest.completed", { name: quest.name, }, {
         action: "complete-quest",
         actionPayload: { id: quest.id, name: quest.name, },
-        handled: true,
-      };
+      },);
     }
 
     default: {
-      return {
-        systemMessage: "Usage: /quest [list|create|status|complete] [args...]\n\n" +
-          "- /quest list — List active quests\n" +
-          "- /quest create <desc> — Create a new quest\n" +
-          "- /quest status <name> — Show quest progress\n" +
-          "- /quest complete <name> — Mark quest as complete",
-        handled: true,
-      };
+      return sys("assistant.quest.usage",);
     }
   }
 }, { capabilities: ["write-world", "write-character", "cross-user",], },);

@@ -73,8 +73,8 @@ describe("findCombatant + formatRosterNames (pure)", () => {
     expect(findCombatant([goblin, orc,], "orc",),).toBe(goblin,);
   });
 
-  it("joins roster names and returns none for an empty roster", () => {
-    expect(formatRosterNames([],),).toBe("none",);
+  it("joins roster names and describes the empty-roster case", () => {
+    expect(formatRosterNames([],),).toEqual({ key: "assistant.battle.rosterNone", },);
     expect(formatRosterNames([{ name: "Ada", }, { name: "Brannoc", },],),).toBe("Ada, Brannoc",);
     expect(formatRosterNames([{ name: "Ada & <Foe>", },],),).toBe("Ada & <Foe>",);
   });

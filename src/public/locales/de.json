@@ -5081,25 +5081,273 @@
     "start": "Export starten",
     "step": "Schritt",
     "download": "Export herunterladen (.zip)"
-  }
-}
-
+  },
   "assistant": {
+    "agency": {
+      "capCleared": "**Story-Punkt-Limit entfernt** (unbegrenzt).",
+      "capInvalid": "**Limit:** muss eine positive ganze Zahl oder `clear` sein.",
+      "capOwnerOnly": "**Limit:** nur für den Besitzer.",
+      "capSet": "**Story-Punkt-Limit auf {amount} gesetzt**.",
+      "capUsage": "Verwendung: `/agency cap <amount|clear>` — setzt das Story-Punkt-Limit für diese Welt.",
+      "earnFailed": "**Verdienen fehlgeschlagen:** {error}",
+      "earnInvalidAmount": "**Verdienen:** der Betrag muss eine positive ganze Zahl sein.",
+      "earnOwnerOnly": "**Verdienen:** nur für den Besitzer.",
+      "earnUsage": "Verwendung: `/agency earn <amount> [reason]` — der Betrag muss eine positive ganze Zahl sein.",
+      "earned": "**+{amount}** Story-Punkte → Stand **{balance}** (verdient {earned}).",
+      "noActor": "**Handlungsfreiheit nicht verfügbar:** kein aufrufender Akteur.",
+      "noDatabase": "**Handlungsfreiheit nicht verfügbar:** der Befehlskontext hat keine Datenbank.",
+      "notEnough": "**Nicht genug Story-Punkte.** Du hast {available}, benötigst {requested}.",
+      "spendFailed": "**Ausgeben fehlgeschlagen:** {error}",
+      "spendInvalidAmount": "**Ausgeben:** der Betrag muss eine positive ganze Zahl sein.",
+      "spendUsage": "Verwendung: `/agency spend <amount> [reason]` — der Betrag muss eine positive ganze Zahl sein.",
+      "spent": "**-{amount}** Story-Punkte → Stand **{balance}** (ausgegeben {spent}).",
+      "status": "**{name}** – Story-Punkte: **{balance}** (verdient {earned}, ausgegeben {spent}, Limit {cap})",
+      "usage": "Verwendung: `/agency [status|earn <n> [reason]|spend <n> [reason]|cap <n|clear>]`",
+      "you": "Du"
+    },
+    "attack": {
+      "alreadyDefeated": "**Angriff:** {name} ist bereits besiegt.",
+      "failed": "**Angriff fehlgeschlagen:** {error}",
+      "noBattle": "**Angriff:** keine aktive Schlacht in diesem Chat. Starte eine mit `/battle start`.",
+      "noCombatants": "**Angriff:** diese Schlacht hat keine Kämpfer, die handeln könnten.",
+      "noDatabase": "**Angriff nicht verfügbar:** der Befehlskontext hat keine Datenbank.",
+      "noUser": "**Angriff nicht verfügbar:** Benutzerkontext fehlt.",
+      "result": "{narration}\n\n{panel}{summary}",
+      "targetNotFound": "**Angriff:** Ziel „{target}“ nicht gefunden. Aufstellung: {roster}",
+      "usage": "Verwendung: `/attack <target> [damageDice] [damageSides] [str|dex]`"
+    },
+    "battle": {
+      "alignTargetNotFound": "**Schlacht:** Ziel „{target}“ nicht unter den Kämpfern. Richte einen Charakter aus, der dem Chat beigetreten ist.",
+      "alignUsage": "Verwendung: `/battle align <target> <player|enemy>`",
+      "aligned": "**{name}** ist jetzt ein **{side}**-Kämpfer. Führe `/battle start` aus, um die Aufstellung neu zu bilden.",
+      "failed": "**Schlacht fehlgeschlagen:** {error}",
+      "noCombatants": "**Schlacht:** keine Kämpfer gefunden — Chat-Teilnehmer brauchen `character_stats`, um mitzumachen. Füge Charaktere hinzu, bevor du eine Schlacht startest.",
+      "noDatabase": "**Schlacht nicht verfügbar:** der Befehlskontext hat keine Datenbank.",
+      "noEncounter": "**Schlacht:** keine aktive Begegnung in diesem Chat. Starte eine mit `/battle start`.",
+      "noEncounterToEnd": "**Schlacht:** keine aktive Begegnung zu beenden.",
+      "noUser": "**Schlacht nicht verfügbar:** Benutzerkontext fehlt.",
+      "report": "**Schlacht — Runde {round}** ({status})\n{lines}",
+      "rosterNone": "keine",
+      "row": "{marker}**{name}** — LP {hp}/{maxHp} · RK {ac}{gone}",
+      "sideEnemy": "Gegner",
+      "sidePlayer": "Spieler",
+      "social": {
+        "emptyRoster": "**Sozialmanöver:** die Schlachtaufstellung ist leer.",
+        "failed": "**Sozialmanöver fehlgeschlagen:** {error}",
+        "needsTarget": "**Sozialmanöver:** `/battle social {verb}` braucht ein Ziel.",
+        "noDatabase": "**Sozialmanöver nicht verfügbar:** der Befehlskontext hat keine Datenbank.",
+        "noEncounter": "**Sozialmanöver:** keine aktive Begegnung zum Handeln.",
+        "noTarget": "**Sozialmanöver:** kein Kämpfer entspricht „{target}“.",
+        "selfTarget": "**Sozialmanöver:** wähle einen anderen Kämpfer als Ziel.",
+        "usage": "Verwendung: `/battle social <intimidate|taunt|negotiate|surrender> <target>`"
+      },
+      "socialAction": "**{verb}** — {actor} → {target}\n{outcome}\n\n{panel}",
+      "started": "**Schlacht gestartet!**\n\nKämpfer: {names}\n\n{panel}",
+      "turn": "_{name} ist am Zug._",
+      "usage": "Verwendung: `/battle [start|status|align <target> <player|enemy>|use <item> [target]|social <action> <target>|end]`",
+      "use": {
+        "emptyRoster": "**Gegenstand:** die Schlachtaufstellung ist leer.",
+        "failed": "**Gegenstand fehlgeschlagen:** {error}",
+        "noDatabase": "**Gegenstand nicht verfügbar:** der Befehlskontext hat keine Datenbank.",
+        "noEncounter": "**Gegenstand:** keine aktive Begegnung, um Gegenstände einzusetzen.",
+        "noItems": "**Gegenstand:** {name} hat keine einsetzbaren Gegenstände (Verbrauchsgüter mit Heilungseffekt beim Einsatz).",
+        "noTarget": "**Gegenstand:** kein Kämpfer entspricht „{target}“.",
+        "usage": "Verwendung: `/battle use <item> [target]` — einsetzbar: {items}"
+      },
+      "used": "**{actor}** setzt **{item}** bei {target} ein — stellt **{healed} LP** wieder her.\n\n{panel}"
+    },
     "dispatch": {
       "commandFailed": "**Befehl fehlgeschlagen:** {error}",
+      "fallbackNote": "\n\n[LLM nicht verfügbar — nur lokale Heuristiken angewendet]",
       "macroExpansionBroken": "**Befehl fehlgeschlagen:** die Makro-Erweiterung von `{input}` ergibt keinen Befehl mehr.",
       "noResult": "`/{command}` hat kein Ergebnis geliefert.",
       "permissionDenied": "**Zugriff verweigert:** {reason}",
       "permissionDeniedRole": "**Zugriff verweigert:** `/{command}` erfordert die Rolle „{role}“."
+    },
+    "heal": {
+      "amountPositive": "**Heilung:** der Betrag muss eine positive LP-Zahl sein.",
+      "atFullHp": "**Heilung:** {name} hat bereits volle LP.",
+      "failed": "**Heilung fehlgeschlagen:** {error}",
+      "noBattle": "**Heilung:** keine aktive Schlacht in diesem Chat. Starte eine mit `/battle start`.",
+      "noDatabase": "**Heilung nicht verfügbar:** der Befehlskontext hat keine Datenbank.",
+      "noUser": "**Heilung nicht verfügbar:** Benutzerkontext fehlt.",
+      "result": "**{name}** wurde um **{healed} LP** geheilt ({hp}/{maxHp}).\n\n{panel}",
+      "targetNotFound": "**Heilung:** Ziel „{target}“ nicht gefunden. Aufstellung: {roster}",
+      "usage": "Verwendung: `/heal <target> [amount]`"
+    },
+    "impersonate": {
+      "charUsage": "Verwendung: /char <character_name> — Alias für /impersonate. /char off — beenden.",
+      "noPrincipal": "**Verkörperung abgelehnt:** eine Assistenten-Verkörperung braucht den Prinzipal, der den Zug treibt, und es wurde keiner ermittelt.",
+      "notParticipant": "**Verkörperung abgelehnt:** Charakter „{name}“ ist kein Teilnehmer dieses Chats.",
+      "refused": "**Verkörperung abgelehnt:** {error}",
+      "started": "Verkörpere jetzt „{name}“ ...",
+      "stopped": "Verkörperung beendet.",
+      "usage": "Verwendung: /impersonate <character_name> — einen Charakter verkörpern. /impersonate off — Verkörperung beenden."
+    },
+    "improve": {
+      "result": "**Verbessert:**\n\n{text}{note}",
+      "usage": "Verwendung: /improve <text> — Text in besserer Qualität umschreiben.\nOptionen: --level spelling|wording|expand|strict|creative (Standard wording).\nDu kannst auch auf eine Nachricht mit /improve antworten, um sie zu verbessern."
+    },
+    "interaction": {
+      "noContext": "Interaktionsbefehle erfordern einen authentifizierten Spieler und eine Datenbank.",
+      "targetNotFound": "**/{command}:** Ziel nicht gefunden."
+    },
+    "music": {
+      "usage": "Verwendung: /music <prompt> — Musik erzeugen oder eine externe Quelle verlinken.\nExtern: /music https://youtube.com/watch?v=...\nGeneriert: /music Epic battle theme with orchestral instruments"
+    },
+    "narrate": {
+      "usage": "Verwendung: /narrate <text> — eine Erzählung als Systemnachricht einfügen."
+    },
+    "ooc": {
+      "message": "**(OOC)** {text}",
+      "usage": "Verwendung: /ooc <text> — eine Nachricht außerhalb der Rolle senden."
     },
     "pipe": {
       "emptyStage": "**Pipe fehlgeschlagen:** Stufe {stage} ist leer.",
       "notACommand": "**Pipe fehlgeschlagen:** Stufe {stage} `{input}` ist kein Befehl.",
       "tooManyStages": "**Pipe fehlgeschlagen:** eine Kette darf höchstens {max} Stufen haben (empfangen: {count})."
     },
+    "poll": {
+      "closeFailed": "**Schließen fehlgeschlagen:** {error}",
+      "closed": "**Umfrage geschlossen**\n\n{poll}",
+      "closedNote": "_Umfrage geschlossen._",
+      "createFailed": "**Umfrage fehlgeschlagen:** {error}",
+      "noDatabase": "**Umfrage nicht verfügbar:** der Befehlskontext hat keine Datenbank.",
+      "noUser": "**Umfrage nicht verfügbar:** der Befehlskontext hat keinen Benutzer.",
+      "optionLine": "{index}. {option} — {count}{mine}",
+      "postMessageFailed": "**Umfrage fehlgeschlagen:** die Umfragenachricht konnte nicht veröffentlicht werden ({error})",
+      "summary": "**{question}**\n\n{lines}",
+      "usage": "**Verwendung:**\n- `/poll <question> <option…> [--multi] [--closes <iso>]` — Umfrage erstellen\n- `/poll Question? | option A | option B` — `|` trennt Frage und Optionen\n- `/poll vote <messageId> <optionIndex>` — abstimmen\n- `/poll close <messageId>` — schließen und Ergebnisse veröffentlichen",
+      "voteFailed": "**Stimme fehlgeschlagen:** {error}",
+      "voteRecorded": "**Stimme erfasst**\n\n{poll}"
+    },
+    "quest": {
+      "activeNotFound": "Aktive Quest nicht gefunden: {name}",
+      "completeUsage": "Verwendung: /quest complete <quest name>",
+      "completed": "**Quest abgeschlossen:** {name}",
+      "createUsage": "Verwendung: /quest create <description>\nBeispiel: /quest create Find the lost artifact in the crypt",
+      "created": "**Quest erstellt:** {name}\n\nDie Quest wurde zum Tagebuch hinzugefügt.",
+      "list": "**Aktive Quests ({count}):**\n\n{lines}",
+      "listEmpty": "**Aktive Quests:**\n\nKeine aktiven Quests in dieser Welt.",
+      "noDatabase": "**Quest nicht verfügbar:** der Befehlskontext hat keine Datenbank.",
+      "noDescription": "Keine Beschreibung.",
+      "notFound": "Quest nicht gefunden: {name}",
+      "progress": " ({progress}/{target})",
+      "row": "- **{name}**{progress}{desc}",
+      "rowDesc": "\n  {desc}",
+      "status": "**Quest-Status:** {name}\n\nStatus: {status}{progress}\n\n{description}",
+      "statusAbandoned": "aufgegeben",
+      "statusActive": "aktiv",
+      "statusCompleted": "abgeschlossen",
+      "statusFailed": "fehlgeschlagen",
+      "statusOffered": "angeboten",
+      "statusProgress": "\nFortschritt: {progress}/{target} ({percent} %)",
+      "statusUsage": "Verwendung: /quest status <quest name>",
+      "usage": "Verwendung: /quest [list|create|status|complete] [args...]\n\n- /quest list — Aktive Quests auflisten\n- /quest create <desc> — Neue Quest erstellen\n- /quest status <name> — Quest-Fortschritt anzeigen\n- /quest complete <name> — Quest als abgeschlossen markieren"
+    },
+    "reunite": {
+      "failed": "**Vereinigung fehlgeschlagen:** {error}",
+      "mergedMany": "**Gruppe wieder vereint** — {count} Nachrichten aus `{chat}` in diesen Chat zusammengeführt; der Zweig-Chat ist archiviert.",
+      "mergedOne": "**Gruppe wieder vereint** — {count} Nachricht aus `{chat}` in diesen Chat zusammengeführt; der Zweig-Chat ist archiviert.",
+      "noDatabase": "**Vereinigung nicht verfügbar:** der Befehlskontext hat keine Datenbank.",
+      "noUser": "**Vereinigung nicht verfügbar:** Benutzerkontext fehlt.",
+      "usage": "Verwendung: `/reunite <secondaryChatId>`"
+    },
+    "rewrite": {
+      "applied": "**Umgeschrieben ({label}) und angewendet.**\n\n{text}",
+      "cannotApply": "**Kann nicht angewendet werden.** {reason}",
+      "customLabel": "benutzerdefinierte Anweisung",
+      "customUnavailable": "**Benutzerdefinierte Anweisung konnte nicht angewendet werden.** Generierung war nicht verfügbar — versuche es erneut.",
+      "noBackend": "**Kann nicht angewendet werden.** Das Zurückschreiben braucht einen Backend-Kontext.",
+      "noText": "**Kein Text zum Umschreiben.** Gib Text an oder stelle sicher, dass eine Assistentennachricht existiert.",
+      "nothingToApply": "**Nichts anzuwenden.** `--apply` schreibt die letzte Assistentennachricht um — lass das Textargument weg.",
+      "reasonCrossChat": "Die Zielnachricht gehört zu einem anderen Chat.",
+      "reasonInvalidPayload": "Der umgeschriebene Inhalt konnte nicht gespeichert werden.",
+      "reasonNotAuthor": "Du bist nicht der Autor der Zielnachricht.",
+      "reasonNotFound": "Die Zielnachricht existiert nicht mehr.",
+      "result": "**Umgeschrieben ({label}):**\n\n{text}{note}"
+    },
+    "roll": {
+      "flagAdvantage": " (Vorteil)",
+      "flagDisadvantage": " (Nachteil)",
+      "flagExploded": " (explodiert)",
+      "invalid": "Ungültige Würfelnotation: `{notation}`\nErwartetes Format: `NdS±M [adv|dis|x]` (z. B. `2d6+3`, `d20`)",
+      "otherSet": " — anderer Satz: {total}",
+      "result": "🎲 {diceDesc}{flag}: [{rollValues}]{modifierStr} = **{total}**{discarded}",
+      "usage": "Verwendung: `/roll NdS±M [adv|dis|x]`\nBeispiele: `/roll 2d6+3`, `/roll d20`, `/roll 4d6-2 dis`, `/roll 1d20 x`"
+    },
+    "sfx": {
+      "usage": "Verwendung: /sfx <prompt> — einen Soundeffekt erzeugen.\nBeispiel: /sfx Thunder crashing in the distance"
+    },
+    "split": {
+      "branchMany": "- {location}: `{chat}` ({count} Teilnehmer)",
+      "branchOne": "- {location}: `{chat}` ({count} Teilnehmer)",
+      "done": "**Gruppe aufgeteilt** — {count} Zweige erstellt:\n{branches}",
+      "failed": "**Aufteilung fehlgeschlagen:** {error}",
+      "invalid": "**Aufteilung:** {reason}\nVerwendung: `/split <locationId>:<actorId>[,actorId...] [<locationId>:<actors> ...]` — mindestens zwei Gruppen.",
+      "noDatabase": "**Aufteilung nicht verfügbar:** der Befehlskontext hat keine Datenbank.",
+      "noUser": "**Aufteilung nicht verfügbar:** Benutzerkontext fehlt.",
+      "reasonNoActors": "der Zweig „{location}“ hat keine Akteure.",
+      "reasonNotGroup": "„{arg}“ ist keine Gruppe der Form <locationId>:<actorId>[,actorId...].",
+      "reasonTwoGroups": "mindestens zwei Zweiggruppen sind erforderlich."
+    },
+    "stats": {
+      "noCharacter": "**Statuswerte:** kein Charakter in diesem Chat gefunden. Füge einen Charakter hinzu, um Statuswerte zu sehen.",
+      "noDatabase": "**Statuswerte nicht verfügbar:** der Befehlskontext hat keine Datenbank.",
+      "noStats": "**Statuswerte** von {name}:** noch keine Statuswerte erfasst. Sie werden erstellt, sobald ein Charakter erstmals ins Spiel kommt.",
+      "report": "**{name} — Statuswerte**\n- **Level:** {level}\n- **LP:** {hp}/{maxHp}\n- **MP:** {mp}/{maxMp}\n- **RK:** {ac}\n- **STR** {str} · **GES** {dex} · **KON** {con}\n- **INT** {int} · **WEI** {wis} · **CHA** {cha}\n- **EP:** {xp}/{xpToNext}"
+    },
+    "summarize": {
+      "excerpt": "- {text}…",
+      "extractive": "**Gesprächszusammenfassung** (letzte {count} Nachrichten):\n\n**Benutzernachrichten:** {userCount}{userLines}\n**KI-Antworten:** {aiCount}{aiLines}",
+      "noMessages": "Keine Nachrichten zusammenzufassen.",
+      "result": "**Gesprächszusammenfassung** (letzte {count} Nachrichten):\n\n{content}"
+    },
+    "timeline": {
+      "branch": "{marker} {name} — {id}{prime}",
+      "forked": "**Zeitlinie verzweigt:** „{label}“ erstellt ({id}). Wechsle mit /timeline switch {id}",
+      "list": "**Zeitlinien-Zweige:**\n{lines}",
+      "noAccess": "**Zeitlinie:** du hast keinen Zugriff auf die Welt dieses Chats.",
+      "noBranches": "(keine)",
+      "noDatabase": "**Zeitlinie nicht verfügbar:** der Befehlskontext hat keine Datenbank.",
+      "noWorld": "**Zeitlinie:** dieser Chat ist mit keiner Welt verbunden — Zeitlinien-Zweige gehören zur Welt.",
+      "ownerOnly": "**Zeitlinie:** nur der Weltbesitzer kann Zweige erstellen oder wechseln.",
+      "primeTag": " (Hauptlinie)",
+      "switchUsage": "Verwendung: /timeline switch <timeline-id>",
+      "switched": "**Zeitlinie gewechselt:** dieser Chat generiert jetzt auf „{name}“{prime}.",
+      "unknown": "**Zeitlinie:** unbekannte Zeitlinien-ID `{id}` für diese Welt.",
+      "usage": "Verwendung: /timeline list | /timeline fork [label] | /timeline switch <id>"
+    },
+    "translate": {
+      "langAr": "Arabisch",
+      "langDe": "Deutsch",
+      "langEn": "Englisch",
+      "langEs": "Spanisch",
+      "langFr": "Französisch",
+      "langJa": "Japanisch",
+      "langKo": "Koreanisch",
+      "langPt": "Portugiesisch",
+      "langRu": "Russisch",
+      "langZh": "Chinesisch (vereinfacht)",
+      "noText": "**Kein Text angegeben.** Verwendung: `/translate <text> to <lang>`",
+      "result": "**Übersetzt auf {language}:**\n\n{translated}\n\n> Original: {original}{note}",
+      "unparsable": "**Übersetzungsanfrage konnte nicht gelesen werden.**\n\nVerwendung: `/translate <text> to <lang>`\nUnterstützt: {languages}",
+      "usage": "**Übersetzen** — Verwendung: `/translate <text> to <lang>` oder `/translate <lang> <text>` oder `/translate --lang <code> <text>`\n\nUnterstützte Sprachen: en, es, fr, de, ja, ko, zh, pt, ru, ar"
+    },
     "valves": {
       "invalidValues": "**Ungültige Argumente für /{command}:** {problems}. Erwartet: {expected}",
       "unknownArgument": "**Ungültige Argumente für /{command}:** unbekanntes Argument {listed}. Erwartet: {expected}",
       "unknownArguments": "**Ungültige Argumente für /{command}:** unbekannte Argumente {listed}. Erwartet: {expected}"
+    },
+    "whatif": {
+      "beat": "▸ {description}",
+      "divergence": "**Zweig-Abweichung zur Hauptlinie:** {primeOnly} nur Hauptlinie · {branchOnly} nur Zweig · {shared} gemeinsam",
+      "noAccess": "**Was-wäre-wenn:** du hast keinen Zugriff auf die Welt dieses Chats.",
+      "noBeats": "(keine Szenen simuliert)",
+      "noDatabase": "**Was-wäre-wenn nicht verfügbar:** der Befehlskontext hat keine Datenbank.",
+      "noWorld": "**Was-wäre-wenn:** dieser Chat ist mit keiner Welt verbunden — Zeitsimulationen gehören zur Welt.",
+      "result": "**Was-wäre-wenn:** „{hypothetical}“\n{lines}",
+      "usage": "Verwendung: /whatif <hypothetical> [beats]"
     }
-  },
+  }
+}

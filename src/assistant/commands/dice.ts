@@ -22,7 +22,8 @@ import { getLogger, type Logger, } from "../../logger";
 import { DICE_EXTENDED, } from "../../regex/dice";
 import { checkCommandMechanic, RpgMechanic, } from "../../rpg/service/world-gate";
 import { parseIntOr, } from "../../utils/parse-number";
-import { type CommandResult, registerCommand, } from "./registry";
+import { msg, sys, } from "./i18n/system-message";
+import { type CommandResult, registerCommand, type SystemMessageDescriptor, } from "./registry";
 
 /**
  * Lazy logger — only resolved when first used (avoids crash when logger not initialized in tests).
@@ -192,12 +193,19 @@ export function rollDice(notation: string, opts: RollOptions = {},): DiceResult 
   };
 }
 
+/** Flag labels for the roll line, keyed by the parsed roll flag. */
+const ROLL_FLAG_KEYS: Record<RollFlag, string> = {
+  adv: "assistant.roll.flagAdvantage",
+  dis: "assistant.roll.flagDisadvantage",
+  x: "assistant.roll.flagExploded",
+};
+
 /**
- * Format a dice result as readable text.
+ * Describe a dice result as a readable roll line.
  * @param result - Roll result from rollDice()
- * @returns Formatted string (e.g., "🎲 2d6+3: [4, 5] + 3 = 12")
+ * @returns The line's catalog descriptor (e.g. "🎲 2d6+3: [4, 5] + 3 = **12**")
  */
-export function formatDiceResult(result: DiceResult,): string {
+export function formatDiceResult(result: DiceResult,): SystemMessageDescriptor {
   const rollValues = Array.from(result.rolls, (r,) => r.value,).join(", ",);
   const modifierStr = result.modifier > 0
     ? ` + ${result.modifier}`
@@ -205,32 +213,28 @@ export function formatDiceResult(result: DiceResult,): string {
       ? ` - ${Math.abs(result.modifier,)}`
       : "");
 
-  const diceDesc = `${result.count}d${result.sides}${modifierStr}`;
-  const flagStr = result.flag === "adv"
-    ? " (advantage)"
-    : result.flag === "dis"
-    ? " (disadvantage)"
-    : result.flag === "x"
-    ? " (exploded)"
-    : "";
-
-  const discardedStr = result.discardedTotal !== null
-    ? ` — other set: ${result.discardedTotal}`
-    : "";
-
-  return `🎲 ${diceDesc}${flagStr}: [${rollValues}]${modifierStr} = **${result.total}**${discardedStr}`;
+  return msg("assistant.roll.result", {
+    diceDesc: `${result.count}d${result.sides}${modifierStr}`,
+    flag: result.flag === null ? "" : msg(ROLL_FLAG_KEYS[result.flag],),
+    rollValues,
+    modifierStr,
+    total: result.total,
+    discarded: result.discardedTotal === null
+      ? ""
+      : msg("assistant.roll.otherSet", { total: result.discardedTotal, },),
+  },);
 }
 
 /**
  * Handle the /roll or /dice command.
  * @param args - Command arguments (e.g., ["2d6+3"], ["d20", "adv"], ["2d6", "x"])
  * @param opts - Injectable rng seam (defaults to Math.random)
- * @returns Formatted response text
+ * @returns The reply's catalog descriptor
  */
-export function handleRollCommand(args: string[], opts: RollOptions = {},): string {
+export function handleRollCommand(args: string[], opts: RollOptions = {},): SystemMessageDescriptor {
   const notation = args[0];
   if (!notation) {
-    return "Usage: `/roll NdS±M [adv|dis|x]`\nExamples: `/roll 2d6+3`, `/roll d20`, `/roll 4d6-2 dis`, `/roll 1d20 x`";
+    return msg("assistant.roll.usage",);
   }
 
   const flagArg = args[1];
@@ -240,7 +244,7 @@ export function handleRollCommand(args: string[], opts: RollOptions = {},): stri
 
   const result = rollDice(input, opts,);
   if (!result) {
-    return `Invalid dice notation: \`${notation}\`\nExpected format: \`NdS±M [adv|dis|x]\` (e.g., \`2d6+3\`, \`d20\`)`;
+    return msg("assistant.roll.invalid", { notation, },);
   }
 
   return formatDiceResult(result,);
@@ -249,17 +253,11 @@ export function handleRollCommand(args: string[], opts: RollOptions = {},): stri
 registerCommand("roll", async (args, ctx,): Promise<CommandResult> => {
   const denial = await checkCommandMechanic(ctx.db, ctx.activeChat?.worldId, RpgMechanic.Dice,);
   if (denial) { return { systemMessage: denial, handled: true, }; }
-  return {
-    systemMessage: handleRollCommand(args,),
-    handled: true,
-  };
+  return sys(handleRollCommand(args,),);
 }, { capabilities: ["read-world",], },);
 
 registerCommand("dice", async (args, ctx,): Promise<CommandResult> => {
   const denial = await checkCommandMechanic(ctx.db, ctx.activeChat?.worldId, RpgMechanic.Dice,);
   if (denial) { return { systemMessage: denial, handled: true, }; }
-  return {
-    systemMessage: handleRollCommand(args,),
-    handled: true,
-  };
+  return sys(handleRollCommand(args,),);
 }, { capabilities: ["read-world",], },);

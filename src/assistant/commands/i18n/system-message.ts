@@ -66,7 +66,7 @@ export function renderMessage(message: SystemMessageDescriptor, t: TranslatorFn,
 }
 
 /** `Array.isArray` alone does not narrow a readonly array out of the param union. */
-function isList(value: SystemMessageParam,): value is readonly (string | number | SystemMessageDescriptor)[] {
+function isList(value: SystemMessageParam,): value is readonly SystemMessageParam[] {
   return Array.isArray(value,);
 }
 
@@ -91,11 +91,22 @@ export function sys(
   key: string,
   params?: Readonly<Record<string, SystemMessageParam>>,
   extra?: SystemMessageExtras,
+): CommandResult;
+/** Same, from a descriptor built earlier (a composed or exported message). */
+export function sys(message: SystemMessageDescriptor, extra?: SystemMessageExtras,): CommandResult;
+export function sys(
+  keyOrMessage: string | SystemMessageDescriptor,
+  params?: Readonly<Record<string, SystemMessageParam>> | SystemMessageExtras,
+  extra?: SystemMessageExtras,
 ): CommandResult {
-  const message = msg(key, params,);
+  const message = typeof keyOrMessage === "string"
+    ? msg(keyOrMessage, params as Readonly<Record<string, SystemMessageParam>> | undefined,)
+    : keyOrMessage;
+
+  const extras = (typeof keyOrMessage === "string" ? extra : params) as SystemMessageExtras | undefined;
   return {
     handled: true,
-    ...extra,
+    ...extras,
     systemMessage: renderMessage(message, en(),),
     systemMessageKey: message,
   };

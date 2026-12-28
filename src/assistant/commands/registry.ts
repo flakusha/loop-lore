@@ -78,7 +78,7 @@ export type SystemMessageParam =
   | string
   | number
   | SystemMessageDescriptor
-  | readonly (string | number | SystemMessageDescriptor)[];
+  | readonly SystemMessageParam[];
 
 /**
  * Catalog descriptor for one translatable system message: a quoted

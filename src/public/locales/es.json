@@ -5081,25 +5081,273 @@
     "start": "Iniciar exportación",
     "step": "Paso",
     "download": "Descargar exportación (.zip)"
-  }
-}
-
+  },
   "assistant": {
+    "agency": {
+      "capCleared": "**Límite de puntos de historia eliminado** (sin límite).",
+      "capInvalid": "**Límite de agencia:** debe ser un entero positivo o `clear`.",
+      "capOwnerOnly": "**Límite de agencia:** solo para el propietario.",
+      "capSet": "**Límite de puntos de historia establecido en {amount}**.",
+      "capUsage": "Uso: `/agency cap <amount|clear>` — establece el límite de puntos de historia de este mundo.",
+      "earnFailed": "**Falló el incremento de agencia:** {error}",
+      "earnInvalidAmount": "**Ganar agencia:** la cantidad debe ser un entero positivo.",
+      "earnOwnerOnly": "**Ganar agencia:** solo para el propietario.",
+      "earnUsage": "Uso: `/agency earn <amount> [reason]` — la cantidad debe ser un entero positivo.",
+      "earned": "**+{amount}** puntos de historia → saldo **{balance}** (ganados {earned}).",
+      "noActor": "**Agencia no disponible:** no hay actor que llame.",
+      "noDatabase": "**Agencia no disponible:** el contexto del comando no tiene base de datos.",
+      "notEnough": "**Puntos de historia insuficientes.** Tienes {available}, necesitas {requested}.",
+      "spendFailed": "**Falló el gasto de agencia:** {error}",
+      "spendInvalidAmount": "**Gastar agencia:** la cantidad debe ser un entero positivo.",
+      "spendUsage": "Uso: `/agency spend <amount> [reason]` — la cantidad debe ser un entero positivo.",
+      "spent": "**-{amount}** puntos de historia → saldo **{balance}** (gastados {spent}).",
+      "status": "**{name}** — puntos de historia: **{balance}** (ganados {earned}, gastados {spent}, límite {cap})",
+      "usage": "Uso: `/agency [status|earn <n> [reason]|spend <n> [reason]|cap <n|clear>]`",
+      "you": "Tú"
+    },
+    "attack": {
+      "alreadyDefeated": "**Ataque:** {name} ya está derrotado.",
+      "failed": "**El ataque falló:** {error}",
+      "noBattle": "**Ataque:** no hay ninguna batalla activa en este chat. Inicia una con `/battle start`.",
+      "noCombatants": "**Ataque:** esta batalla no tiene combatientes con los que actuar.",
+      "noDatabase": "**Ataque no disponible:** el contexto del comando no tiene base de datos.",
+      "noUser": "**Ataque no disponible:** falta el contexto de usuario.",
+      "result": "{narration}\n\n{panel}{summary}",
+      "targetNotFound": "**Ataque:** no se encontró el objetivo \"{target}\". Registro: {roster}",
+      "usage": "Uso: `/attack <target> [damageDice] [damageSides] [str|dex]`"
+    },
+    "battle": {
+      "alignTargetNotFound": "**Batalla:** no se encontró el objetivo \"{target}\" entre los combatientes. Alinea un personaje que se haya unido al chat.",
+      "alignUsage": "Uso: `/battle align <target> <player|enemy>`",
+      "aligned": "**{name}** es ahora un combatiente **{side}**. Ejecuta `/battle start` para reconstruir el registro.",
+      "failed": "**La batalla falló:** {error}",
+      "noCombatants": "**Batalla:** no se encontraron combatientes — los participantes del chat necesitan `character_stats` para unirse. Une personajes antes de iniciar una batalla.",
+      "noDatabase": "**Batalla no disponible:** el contexto del comando no tiene base de datos.",
+      "noEncounter": "**Batalla:** no hay ningún encuentro activo en este chat. Usa `/battle start` para comenzar uno.",
+      "noEncounterToEnd": "**Batalla:** no hay ningún encuentro activo que terminar.",
+      "noUser": "**Batalla no disponible:** falta el contexto de usuario.",
+      "report": "**Batalla — Ronda {round}** ({status})\n{lines}",
+      "rosterNone": "ninguno",
+      "row": "{marker}**{name}** — PV {hp}/{maxHp} · CA {ac}{gone}",
+      "sideEnemy": "enemigo",
+      "sidePlayer": "jugador",
+      "social": {
+        "emptyRoster": "**Acción social:** el registro de batalla está vacío.",
+        "failed": "**La acción social falló:** {error}",
+        "needsTarget": "**Acción social:** `/battle social {verb}` necesita un objetivo.",
+        "noDatabase": "**Acción social no disponible:** el contexto del comando no tiene base de datos.",
+        "noEncounter": "**Acción social:** no hay ningún encuentro activo en el que actuar.",
+        "noTarget": "**Acción social:** ningún combatiente coincide con \"{target}\".",
+        "selfTarget": "**Acción social:** elige otro combatiente como objetivo.",
+        "usage": "Uso: `/battle social <intimidate|taunt|negotiate|surrender> <target>`"
+      },
+      "socialAction": "**{verb}** — {actor} → {target}\n{outcome}\n\n{panel}",
+      "started": "**¡Batalla iniciada!**\n\nCombatientes: {names}\n\n{panel}",
+      "turn": "_Turno de {name}._",
+      "usage": "Uso: `/battle [start|status|align <target> <player|enemy>|use <item> [target]|social <action> <target>|end]`",
+      "use": {
+        "emptyRoster": "**Objeto:** el registro de batalla está vacío.",
+        "failed": "**El objeto falló:** {error}",
+        "noDatabase": "**Objeto no disponible:** el contexto del comando no tiene base de datos.",
+        "noEncounter": "**Objeto:** no hay ningún encuentro activo en el que usar objetos.",
+        "noItems": "**Objeto:** {name} no tiene objetos utilizables en batalla (consumibles con efecto de curación al usarlos).",
+        "noTarget": "**Objeto:** ningún combatiente coincide con \"{target}\".",
+        "usage": "Uso: `/battle use <item> [target]` — utilizables: {items}"
+      },
+      "used": "**{actor}** usa **{item}** en {target} — restaura **{healed} PV**.\n\n{panel}"
+    },
     "dispatch": {
       "commandFailed": "**Comando fallido:** {error}",
+      "fallbackNote": "\n\n[LLM no disponible — se aplicaron solo heurísticas locales]",
       "macroExpansionBroken": "**Comando fallido:** la expansión de macros de `{input}` ya no resuelve a un comando.",
       "noResult": "`/{command}` no produjo ningún resultado.",
       "permissionDenied": "**Permiso denegado:** {reason}",
       "permissionDeniedRole": "**Permiso denegado:** `/{command}` requiere el rol «{role}»."
+    },
+    "heal": {
+      "amountPositive": "**Curación:** la cantidad debe ser un número positivo de PV.",
+      "atFullHp": "**Curación:** {name} ya tiene toda la vida.",
+      "failed": "**La curación falló:** {error}",
+      "noBattle": "**Curación:** no hay ninguna batalla activa en este chat. Inicia una con `/battle start`.",
+      "noDatabase": "**Curación no disponible:** el contexto del comando no tiene base de datos.",
+      "noUser": "**Curación no disponible:** falta el contexto de usuario.",
+      "result": "**{name}** se curó **{healed} PV** ({hp}/{maxHp}).\n\n{panel}",
+      "targetNotFound": "**Curación:** no se encontró el objetivo \"{target}\". Registro: {roster}",
+      "usage": "Uso: `/heal <target> [amount]`"
+    },
+    "impersonate": {
+      "charUsage": "Uso: /char <character_name> — alias de /impersonate. /char off — detener.",
+      "noPrincipal": "**Interpretación rechazada:** la interpretación de asistente necesita el principal que impulsa el turno, y no se resolvió ninguno.",
+      "notParticipant": "**Interpretación rechazada:** el personaje \"{name}\" no es participante de este chat.",
+      "refused": "**Interpretación rechazada:** {error}",
+      "started": "Interpretando a \"{name}\"...",
+      "stopped": "Se dejó de interpretar.",
+      "usage": "Uso: /impersonate <character_name> — interpreta a un personaje. /impersonate off — deja de interpretar."
+    },
+    "improve": {
+      "result": "**Mejorado:**\n\n{text}{note}",
+      "usage": "Uso: /improve <text> — reescribe el texto para mejorar su calidad.\nOpciones: --level spelling|wording|expand|strict|creative (por defecto wording).\nTambién puedes responder a un mensaje con /improve para mejorarlo."
+    },
+    "interaction": {
+      "noContext": "Los comandos de interacción requieren un jugador autenticado y una base de datos.",
+      "targetNotFound": "**/{command}:** objetivo no encontrado."
+    },
+    "music": {
+      "usage": "Uso: /music <prompt> — genera música o enlaza una fuente externa.\nExterno: /music https://youtube.com/watch?v=...\nGenerado: /music Epic battle theme with orchestral instruments"
+    },
+    "narrate": {
+      "usage": "Uso: /narrate <text> — inyecta una narración como mensaje del sistema."
+    },
+    "ooc": {
+      "message": "**(OOC)** {text}",
+      "usage": "Uso: /ooc <text> — envía un mensaje fuera de personaje."
     },
     "pipe": {
       "emptyStage": "**Falló la canalización:** la etapa {stage} está vacía.",
       "notACommand": "**Falló la canalización:** la etapa {stage} `{input}` no es un comando.",
       "tooManyStages": "**Falló la canalización:** una cadena puede tener como máximo {max} etapas (se recibieron {count})."
     },
+    "poll": {
+      "closeFailed": "**El cierre falló:** {error}",
+      "closed": "**Encuesta cerrada**\n\n{poll}",
+      "closedNote": "_Encuesta cerrada._",
+      "createFailed": "**La encuesta falló:** {error}",
+      "noDatabase": "**Encuesta no disponible:** el contexto del comando no tiene base de datos.",
+      "noUser": "**Encuesta no disponible:** el contexto del comando no tiene usuario.",
+      "optionLine": "{index}. {option} — {count}{mine}",
+      "postMessageFailed": "**La encuesta falló:** no se pudo publicar el mensaje de la encuesta ({error})",
+      "summary": "**{question}**\n\n{lines}",
+      "usage": "**Uso:**\n- `/poll <question> <option…> [--multi] [--closes <iso>]` — crear una encuesta\n- `/poll Question? | option A | option B` — `|` separa la pregunta y las opciones\n- `/poll vote <messageId> <optionIndex>` — votar\n- `/poll close <messageId>` — cerrar y publicar resultados",
+      "voteFailed": "**El voto falló:** {error}",
+      "voteRecorded": "**Voto registrado**\n\n{poll}"
+    },
+    "quest": {
+      "activeNotFound": "Misión activa no encontrada: {name}",
+      "completeUsage": "Uso: /quest complete <quest name>",
+      "completed": "**Misión completada:** {name}",
+      "createUsage": "Uso: /quest create <description>\nEjemplo: /quest create Find the lost artifact in the crypt",
+      "created": "**Misión creada:** {name}\n\nLa misión se ha añadido a tu diario.",
+      "list": "**Misiones activas ({count}):**\n\n{lines}",
+      "listEmpty": "**Misiones activas:**\n\nNo hay misiones activas en este mundo.",
+      "noDatabase": "**Misión no disponible:** el contexto del comando no tiene base de datos.",
+      "noDescription": "Sin descripción.",
+      "notFound": "Misión no encontrada: {name}",
+      "progress": " ({progress}/{target})",
+      "row": "- **{name}**{progress}{desc}",
+      "rowDesc": "\n  {desc}",
+      "status": "**Estado de la misión:** {name}\n\nEstado: {status}{progress}\n\n{description}",
+      "statusAbandoned": "abandonada",
+      "statusActive": "activa",
+      "statusCompleted": "completada",
+      "statusFailed": "fallida",
+      "statusOffered": "ofrecida",
+      "statusProgress": "\nProgreso: {progress}/{target} ({percent}%)",
+      "statusUsage": "Uso: /quest status <quest name>",
+      "usage": "Uso: /quest [list|create|status|complete] [args...]\n\n- /quest list — Listar misiones activas\n- /quest create <desc> — Crear una nueva misión\n- /quest status <name> — Mostrar el progreso de la misión\n- /quest complete <name> — Marcar la misión como completada"
+    },
+    "reunite": {
+      "failed": "**La reunión falló:** {error}",
+      "mergedMany": "**Grupo reunido** — se fusionaron {count} mensajes de `{chat}` en este chat; el chat de rama quedó archivado.",
+      "mergedOne": "**Grupo reunido** — se fusionó {count} mensaje de `{chat}` en este chat; el chat de rama quedó archivado.",
+      "noDatabase": "**Reunión no disponible:** el contexto del comando no tiene base de datos.",
+      "noUser": "**Reunión no disponible:** falta el contexto de usuario.",
+      "usage": "Uso: `/reunite <secondaryChatId>`"
+    },
+    "rewrite": {
+      "applied": "**Reescrito ({label}) y aplicado.**\n\n{text}",
+      "cannotApply": "**No se puede aplicar.** {reason}",
+      "customLabel": "instrucción personalizada",
+      "customUnavailable": "**No se pudo aplicar la instrucción personalizada.** La generación no estaba disponible — inténtalo de nuevo.",
+      "noBackend": "**No se puede aplicar.** La reescritura necesita un contexto de servidor.",
+      "noText": "**No hay texto para reescribir.** Proporciona texto o asegúrate de que exista un mensaje del asistente.",
+      "nothingToApply": "**Nada a lo que aplicar.** `--apply` reescribe el último mensaje del asistente — omite el argumento de texto.",
+      "reasonCrossChat": "El mensaje de destino pertenece a otro chat.",
+      "reasonInvalidPayload": "No se pudo guardar el contenido reescrito.",
+      "reasonNotAuthor": "No eres el autor del mensaje de destino.",
+      "reasonNotFound": "El mensaje de destino ya no existe.",
+      "result": "**Reescrito ({label}):**\n\n{text}{note}"
+    },
+    "roll": {
+      "flagAdvantage": " (ventaja)",
+      "flagDisadvantage": " (desventaja)",
+      "flagExploded": " (explosión)",
+      "invalid": "Notación de dados no válida: `{notation}`\nFormato esperado: `NdS±M [adv|dis|x]` (p. ej., `2d6+3`, `d20`)",
+      "otherSet": " — otro grupo: {total}",
+      "result": "🎲 {diceDesc}{flag}: [{rollValues}]{modifierStr} = **{total}**{discarded}",
+      "usage": "Uso: `/roll NdS±M [adv|dis|x]`\nEjemplos: `/roll 2d6+3`, `/roll d20`, `/roll 4d6-2 dis`, `/roll 1d20 x`"
+    },
+    "sfx": {
+      "usage": "Uso: /sfx <prompt> — genera un efecto de sonido.\nEjemplo: /sfx Thunder crashing in the distance"
+    },
+    "split": {
+      "branchMany": "- {location}: `{chat}` ({count} participantes)",
+      "branchOne": "- {location}: `{chat}` ({count} participante)",
+      "done": "**Grupo dividido** — se crearon {count} ramas:\n{branches}",
+      "failed": "**La división falló:** {error}",
+      "invalid": "**División:** {reason}\nUso: `/split <locationId>:<actorId>[,actorId...] [<locationId>:<actors> ...]` — se requieren al menos dos grupos.",
+      "noDatabase": "**División no disponible:** el contexto del comando no tiene base de datos.",
+      "noUser": "**División no disponible:** falta el contexto de usuario.",
+      "reasonNoActors": "la rama \"{location}\" no tiene actores.",
+      "reasonNotGroup": "\"{arg}\" no es un grupo <locationId>:<actorId>[,actorId...].",
+      "reasonTwoGroups": "se requieren al menos dos grupos de rama."
+    },
+    "stats": {
+      "noCharacter": "**Estadísticas:** no se encontró ningún personaje en este chat. Une un personaje para ver sus estadísticas.",
+      "noDatabase": "**Estadísticas no disponibles:** el contexto del comando no tiene base de datos.",
+      "noStats": "**Estadísticas** de {name}:** aún no hay estadísticas registradas. Se crean cuando un personaje entra en juego por primera vez.",
+      "report": "**{name} — Estadísticas**\n- **Nivel:** {level}\n- **HP:** {hp}/{maxHp}\n- **PM:** {mp}/{maxMp}\n- **CA:** {ac}\n- **FUE** {str} · **DES** {dex} · **CON** {con}\n- **INT** {int} · **SAB** {wis} · **CAR** {cha}\n- **XP:** {xp}/{xpToNext}"
+    },
+    "summarize": {
+      "excerpt": "- {text}...",
+      "extractive": "**Resumen de la conversación** (últimos {count} mensajes):\n\n**Mensajes del usuario:** {userCount}{userLines}\n**Respuestas de la IA:** {aiCount}{aiLines}",
+      "noMessages": "No hay mensajes que resumir.",
+      "result": "**Resumen de la conversación** (últimos {count} mensajes):\n\n{content}"
+    },
+    "timeline": {
+      "branch": "{marker} {name} — {id}{prime}",
+      "forked": "**Rama temporal creada:** se creó \"{label}\" ({id}). Cambia a ella con /timeline switch {id}",
+      "list": "**Ramas temporales:**\n{lines}",
+      "noAccess": "**Línea temporal:** no tienes acceso al mundo de este chat.",
+      "noBranches": "(ninguna)",
+      "noDatabase": "**Línea temporal no disponible:** el contexto del comando no tiene base de datos.",
+      "noWorld": "**Línea temporal:** este chat no tiene un mundo vinculado — las ramas temporales pertenecen al mundo.",
+      "ownerOnly": "**Línea temporal:** solo el propietario del mundo puede crear o cambiar ramas.",
+      "primeTag": " (principal)",
+      "switchUsage": "Uso: /timeline switch <timeline-id>",
+      "switched": "**Línea temporal cambiada:** este chat ahora genera en \"{name}\"{prime}.",
+      "unknown": "**Línea temporal:** id de línea temporal desconocido `{id}` para este mundo.",
+      "usage": "Uso: /timeline list | /timeline fork [label] | /timeline switch <id>"
+    },
+    "translate": {
+      "langAr": "árabe",
+      "langDe": "alemán",
+      "langEn": "inglés",
+      "langEs": "español",
+      "langFr": "francés",
+      "langJa": "japonés",
+      "langKo": "coreano",
+      "langPt": "portugués",
+      "langRu": "ruso",
+      "langZh": "chino (simplificado)",
+      "noText": "**No se proporcionó texto.** Uso: `/translate <text> to <lang>`",
+      "result": "**Traducido al {language}:**\n\n{translated}\n\n> Original: {original}{note}",
+      "unparsable": "**No se pudo interpretar la solicitud de traducción.**\n\nUso: `/translate <text> to <lang>`\nAdmitidos: {languages}",
+      "usage": "**Traducir** — uso: `/translate <text> to <lang>` o `/translate <lang> <text>` o `/translate --lang <code> <text>`\n\nIdiomas admitidos: en, es, fr, de, ja, ko, zh, pt, ru, ar"
+    },
     "valves": {
       "invalidValues": "**Argumentos no válidos para /{command}:** {problems}. Se esperaba: {expected}",
       "unknownArgument": "**Argumentos no válidos para /{command}:** argumento desconocido {listed}. Se esperaba: {expected}",
       "unknownArguments": "**Argumentos no válidos para /{command}:** argumentos desconocidos {listed}. Se esperaba: {expected}"
+    },
+    "whatif": {
+      "beat": "▸ {description}",
+      "divergence": "**Divergencia de la rama respecto a la principal:** {primeOnly} solo en la principal · {branchOnly} solo en la rama · {shared} compartidos",
+      "noAccess": "**Simulación:** no tienes acceso al mundo de este chat.",
+      "noBeats": "(no se simuló ningún momento)",
+      "noDatabase": "**Simulación no disponible:** el contexto del comando no tiene base de datos.",
+      "noWorld": "**Simulación:** este chat no tiene un mundo vinculado — la simulación de líneas temporales pertenece al mundo.",
+      "result": "**Simulación:** \"{hypothetical}\"\n{lines}",
+      "usage": "Uso: /whatif <hypothetical> [beats]"
     }
-  },
+  }
+}

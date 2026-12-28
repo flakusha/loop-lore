@@ -5081,25 +5081,273 @@
     "start": "开始导出",
     "step": "步骤",
     "download": "下载导出（.zip）"
-  }
-}
-
+  },
   "assistant": {
+    "agency": {
+      "capCleared": "**故事点上限已清除**（无限制）。",
+      "capInvalid": "**能动性上限：**必须是正整数或 `clear`。",
+      "capOwnerOnly": "**能动性上限：**仅限所有者。",
+      "capSet": "**故事点上限已设为 {amount}**。",
+      "capUsage": "用法：`/agency cap <amount|clear>` — 设置此世界的故事点上限。",
+      "earnFailed": "**获得能动性失败：**{error}",
+      "earnInvalidAmount": "**获得能动性：**数量必须是正整数。",
+      "earnOwnerOnly": "**获得能动性：**仅限所有者。",
+      "earnUsage": "用法：`/agency earn <amount> [reason]` — 数量必须是正整数。",
+      "earned": "**+{amount}** 故事点 → 余额 **{balance}**（已获得 {earned}）。",
+      "noActor": "**能动性不可用：**没有调用方角色。",
+      "noDatabase": "**能动性不可用：**命令上下文缺少数据库。",
+      "notEnough": "**故事点不足。**你有 {available}，需要 {requested}。",
+      "spendFailed": "**消耗能动性失败：**{error}",
+      "spendInvalidAmount": "**消耗能动性：**数量必须是正整数。",
+      "spendUsage": "用法：`/agency spend <amount> [reason]` — 数量必须是正整数。",
+      "spent": "**-{amount}** 故事点 → 余额 **{balance}**（已消耗 {spent}）。",
+      "status": "**{name}** 的故事点：**{balance}**（获得 {earned}，消耗 {spent}，上限 {cap}）",
+      "usage": "用法：`/agency [status|earn <n> [reason]|spend <n> [reason]|cap <n|clear>]`",
+      "you": "你"
+    },
+    "attack": {
+      "alreadyDefeated": "**攻击：**{name} 已被击败。",
+      "failed": "**攻击失败：**{error}",
+      "noBattle": "**攻击：**此聊天中没有进行中的战斗。使用 `/battle start` 开始一场。",
+      "noCombatants": "**攻击：**这场战斗没有可行动的战斗者。",
+      "noDatabase": "**攻击不可用：**命令上下文缺少数据库。",
+      "noUser": "**攻击不可用：**缺少用户上下文。",
+      "result": "{narration}\n\n{panel}{summary}",
+      "targetNotFound": "**攻击：**未找到目标“{target}”。名单：{roster}",
+      "usage": "用法：`/attack <target> [damageDice] [damageSides] [str|dex]`"
+    },
+    "battle": {
+      "alignTargetNotFound": "**战斗：**未在战斗者中找到目标“{target}”。请为已加入聊天的角色设置阵营。",
+      "alignUsage": "用法：`/battle align <target> <player|enemy>`",
+      "aligned": "**{name}** 现在是 **{side}** 方战斗者。运行 `/battle start` 以重建名单。",
+      "failed": "**战斗失败：**{error}",
+      "noCombatants": "**战斗：**未找到战斗者 — 聊天参与者需要 `character_stats` 才能加入。开始战斗前请先加入角色。",
+      "noDatabase": "**战斗不可用：**命令上下文缺少数据库。",
+      "noEncounter": "**战斗：**此聊天中没有进行中的遭遇。使用 `/battle start` 开始一场。",
+      "noEncounterToEnd": "**战斗：**没有可结束的进行中遭遇。",
+      "noUser": "**战斗不可用：**缺少用户上下文。",
+      "report": "**战斗 — 第 {round} 轮**（{status}）\n{lines}",
+      "rosterNone": "无",
+      "row": "{marker}**{name}** — 生命值 {hp}/{maxHp} · 护甲等级 {ac}{gone}",
+      "sideEnemy": "敌方",
+      "sidePlayer": "玩家",
+      "social": {
+        "emptyRoster": "**社交：**战斗名单为空。",
+        "failed": "**社交失败：**{error}",
+        "needsTarget": "**社交：**`/battle social {verb}` 需要一个目标。",
+        "noDatabase": "**社交不可用：**命令上下文缺少数据库。",
+        "noEncounter": "**社交：**没有可行动的进行中遭遇。",
+        "noTarget": "**社交：**没有战斗者匹配“{target}”。",
+        "selfTarget": "**社交：**请选择另一位战斗者作为目标。",
+        "usage": "用法：`/battle social <intimidate|taunt|negotiate|surrender> <target>`"
+      },
+      "socialAction": "**{verb}** — {actor} → {target}\n{outcome}\n\n{panel}",
+      "started": "**战斗开始！**\n\n战斗者：{names}\n\n{panel}",
+      "turn": "_轮到 {name} 了。_",
+      "usage": "用法：`/battle [start|status|align <target> <player|enemy>|use <item> [target]|social <action> <target>|end]`",
+      "use": {
+        "emptyRoster": "**物品：**战斗名单为空。",
+        "failed": "**物品使用失败：**{error}",
+        "noDatabase": "**物品不可用：**命令上下文缺少数据库。",
+        "noEncounter": "**物品：**没有可使用物品的进行中遭遇。",
+        "noItems": "**物品：**{name} 没有可在战斗中使用的物品（使用时具有治疗效果的消耗品）。",
+        "noTarget": "**物品：**没有战斗者匹配“{target}”。",
+        "usage": "用法：`/battle use <item> [target]` — 可用：{items}"
+      },
+      "used": "**{actor}** 对 {target} 使用了 **{item}** — 恢复 **{healed} HP**。\n\n{panel}"
+    },
     "dispatch": {
       "commandFailed": "**命令失败：**{error}",
+      "fallbackNote": "\n\n[LLM 不可用 — 仅应用了本地启发式处理]",
       "macroExpansionBroken": "**命令失败：**`{input}` 的宏展开已不再解析为命令。",
       "noResult": "`/{command}` 未产生任何结果。",
       "permissionDenied": "**权限不足：**{reason}",
       "permissionDeniedRole": "**权限不足：**`/{command}` 需要“{role}”角色。"
+    },
+    "heal": {
+      "amountPositive": "**治疗：**数量必须是正数的生命值。",
+      "atFullHp": "**治疗：**{name} 的生命值已满。",
+      "failed": "**治疗失败：**{error}",
+      "noBattle": "**治疗：**此聊天中没有进行中的战斗。使用 `/battle start` 开始一场。",
+      "noDatabase": "**治疗不可用：**命令上下文缺少数据库。",
+      "noUser": "**治疗不可用：**缺少用户上下文。",
+      "result": "**{name}** 恢复了 **{healed} HP**（{hp}/{maxHp}）。\n\n{panel}",
+      "targetNotFound": "**治疗：**未找到目标“{target}”。名单：{roster}",
+      "usage": "用法：`/heal <target> [amount]`"
+    },
+    "impersonate": {
+      "charUsage": "用法：/char <character_name> — /impersonate 的别名。/char off — 停止。",
+      "noPrincipal": "**扮演被拒绝：**助手扮演需要驱动本轮的主体，但未解析到任何主体。",
+      "notParticipant": "**扮演被拒绝：**角色“{name}”不是此聊天的参与者。",
+      "refused": "**扮演被拒绝：**{error}",
+      "started": "正在扮演“{name}”…",
+      "stopped": "已停止扮演。",
+      "usage": "用法：/impersonate <character_name> — 扮演某个角色。/impersonate off — 停止扮演。"
+    },
+    "improve": {
+      "result": "**已改进：**\n\n{text}{note}",
+      "usage": "用法：/improve <text> — 改写文本以提升质量。\n选项：--level spelling|wording|expand|strict|creative（默认 wording）。\n也可以用 /improve 回复某条消息来改进它。"
+    },
+    "interaction": {
+      "noContext": "互动命令需要已认证的玩家和数据库。",
+      "targetNotFound": "**/{command}：**未找到目标。"
+    },
+    "music": {
+      "usage": "用法：/music <prompt> — 生成音乐或链接外部来源。\n外部：/music https://youtube.com/watch?v=...\n生成：/music Epic battle theme with orchestral instruments"
+    },
+    "narrate": {
+      "usage": "用法：/narrate <text> — 以系统消息形式插入一段叙述。"
+    },
+    "ooc": {
+      "message": "**(OOC)** {text}",
+      "usage": "用法：/ooc <text> — 发送一条角色外消息。"
     },
     "pipe": {
       "emptyStage": "**管道失败：**第 {stage} 阶段为空。",
       "notACommand": "**管道失败：**第 {stage} 阶段 `{input}` 不是命令。",
       "tooManyStages": "**管道失败：**一条链最多包含 {max} 个阶段（实际为 {count} 个）。"
     },
+    "poll": {
+      "closeFailed": "**结束失败：**{error}",
+      "closed": "**投票已结束**\n\n{poll}",
+      "closedNote": "_投票已结束。_",
+      "createFailed": "**投票失败：**{error}",
+      "noDatabase": "**投票不可用：**命令上下文缺少数据库。",
+      "noUser": "**投票不可用：**命令上下文缺少用户。",
+      "optionLine": "{index}. {option} — {count}{mine}",
+      "postMessageFailed": "**投票失败：**无法发布投票消息（{error}）",
+      "summary": "**{question}**\n\n{lines}",
+      "usage": "**用法：**\n- `/poll <question> <option…> [--multi] [--closes <iso>]` — 创建投票\n- `/poll Question? | option A | option B` — 用 `|` 分隔问题和选项\n- `/poll vote <messageId> <optionIndex>` — 投票\n- `/poll close <messageId>` — 结束并公布结果",
+      "voteFailed": "**投票失败：**{error}",
+      "voteRecorded": "**投票已记录**\n\n{poll}"
+    },
+    "quest": {
+      "activeNotFound": "未找到进行中的任务：{name}",
+      "completeUsage": "用法：/quest complete <quest name>",
+      "completed": "**任务已完成：**{name}",
+      "createUsage": "用法：/quest create <description>\n示例：/quest create Find the lost artifact in the crypt",
+      "created": "**任务已创建：**{name}\n\n任务已添加到你的日志。",
+      "list": "**进行中的任务（{count}）：**\n\n{lines}",
+      "listEmpty": "**进行中的任务：**\n\n此世界没有进行中的任务。",
+      "noDatabase": "**任务不可用：**命令上下文缺少数据库。",
+      "noDescription": "暂无描述。",
+      "notFound": "未找到任务：{name}",
+      "progress": "（{progress}/{target}）",
+      "row": "- **{name}**{progress}{desc}",
+      "rowDesc": "\n  {desc}",
+      "status": "**任务状态：**{name}\n\n状态：{status}{progress}\n\n{description}",
+      "statusAbandoned": "已放弃",
+      "statusActive": "进行中",
+      "statusCompleted": "已完成",
+      "statusFailed": "已失败",
+      "statusOffered": "已提供",
+      "statusProgress": "\n进度：{progress}/{target}（{percent}%）",
+      "statusUsage": "用法：/quest status <quest name>",
+      "usage": "用法：/quest [list|create|status|complete] [args...]\n\n- /quest list — 列出进行中的任务\n- /quest create <desc> — 创建新任务\n- /quest status <name> — 显示任务进度\n- /quest complete <name> — 将任务标记为已完成"
+    },
+    "reunite": {
+      "failed": "**合并失败：**{error}",
+      "mergedMany": "**队伍已合并** — 已将 {count} 条消息从 `{chat}` 合并到此聊天；分支聊天已归档。",
+      "mergedOne": "**队伍已合并** — 已将 {count} 条消息从 `{chat}` 合并到此聊天；分支聊天已归档。",
+      "noDatabase": "**合并不可用：**命令上下文缺少数据库。",
+      "noUser": "**合并不可用：**缺少用户上下文。",
+      "usage": "用法：`/reunite <secondaryChatId>`"
+    },
+    "rewrite": {
+      "applied": "**已改写（{label}）并应用。**\n\n{text}",
+      "cannotApply": "**无法应用。**{reason}",
+      "customLabel": "自定义指令",
+      "customUnavailable": "**无法应用自定义指令。**生成服务不可用 — 请重试。",
+      "noBackend": "**无法应用。**写回需要后端上下文。",
+      "noText": "**没有可改写的文本。**请提供文本或确保存在助手消息。",
+      "nothingToApply": "**没有可应用的对象。**`--apply` 会改写上一条助手消息 — 请省略文本参数。",
+      "reasonCrossChat": "目标消息属于另一个聊天。",
+      "reasonInvalidPayload": "无法保存改写后的内容。",
+      "reasonNotAuthor": "你不是目标消息的作者。",
+      "reasonNotFound": "目标消息已不存在。",
+      "result": "**已改写（{label}）：**\n\n{text}{note}"
+    },
+    "roll": {
+      "flagAdvantage": "（优势）",
+      "flagDisadvantage": "（劣势）",
+      "flagExploded": "（爆骰）",
+      "invalid": "无效的骰子表达式：`{notation}`\n预期格式：`NdS±M [adv|dis|x]`（例如 `2d6+3`、`d20`）",
+      "otherSet": " — 另一组：{total}",
+      "result": "🎲 {diceDesc}{flag}：[{rollValues}]{modifierStr} = **{total}**{discarded}",
+      "usage": "用法：`/roll NdS±M [adv|dis|x]`\n示例：`/roll 2d6+3`、`/roll d20`、`/roll 4d6-2 dis`、`/roll 1d20 x`"
+    },
+    "sfx": {
+      "usage": "用法：/sfx <prompt> — 生成音效。\n示例：/sfx Thunder crashing in the distance"
+    },
+    "split": {
+      "branchMany": "- {location}：`{chat}`（{count} 名参与者）",
+      "branchOne": "- {location}：`{chat}`（{count} 名参与者）",
+      "done": "**队伍已分队** — 已创建 {count} 个分支：\n{branches}",
+      "failed": "**分队失败：**{error}",
+      "invalid": "**分队：**{reason}\n用法：`/split <locationId>:<actorId>[,actorId...] [<locationId>:<actors> ...]` — 至少需要两个分组。",
+      "noDatabase": "**分队不可用：**命令上下文缺少数据库。",
+      "noUser": "**分队不可用：**缺少用户上下文。",
+      "reasonNoActors": "分支“{location}”没有角色。",
+      "reasonNotGroup": "“{arg}”不是 <locationId>:<actorId>[,actorId...] 形式的分组。",
+      "reasonTwoGroups": "至少需要两个分组。"
+    },
+    "stats": {
+      "noCharacter": "**属性：**此聊天中未找到角色。加入一个角色以查看属性。",
+      "noDatabase": "**属性不可用：**命令上下文缺少数据库。",
+      "noStats": "{name} 的**属性**:** 尚无属性记录。角色首次登场时才会创建。",
+      "report": "**{name} — 属性**\n- **等级：**{level}\n- **生命值：**{hp}/{maxHp}\n- **法力值：**{mp}/{maxMp}\n- **护甲等级：**{ac}\n- **力量** {str} · **敏捷** {dex} · **体质** {con}\n- **智力** {int} · **感知** {wis} · **魅力** {cha}\n- **经验值：**{xp}/{xpToNext}"
+    },
+    "summarize": {
+      "excerpt": "- {text}……",
+      "extractive": "**对话摘要**（最近 {count} 条消息）：\n\n**用户消息：**{userCount}{userLines}\n**AI 回复：**{aiCount}{aiLines}",
+      "noMessages": "没有可总结的消息。",
+      "result": "**对话摘要**（最近 {count} 条消息）：\n\n{content}"
+    },
+    "timeline": {
+      "branch": "{marker} {name} — {id}{prime}",
+      "forked": "**时间线已分叉：**已创建“{label}”（{id}）。使用 /timeline switch {id} 切换到它",
+      "list": "**时间线分支：**\n{lines}",
+      "noAccess": "**时间线：**你无权访问此聊天的世界。",
+      "noBranches": "（无）",
+      "noDatabase": "**时间线不可用：**命令上下文缺少数据库。",
+      "noWorld": "**时间线：**此聊天未绑定世界 — 时间线分支属于世界范围。",
+      "ownerOnly": "**时间线：**只有世界所有者才能创建或切换分支。",
+      "primeTag": "（主线）",
+      "switchUsage": "用法：/timeline switch <timeline-id>",
+      "switched": "**时间线已切换：**此聊天现在在“{name}”上生成内容{prime}。",
+      "unknown": "**时间线：**此世界没有 ID 为 `{id}` 的时间线。",
+      "usage": "用法：/timeline list | /timeline fork [label] | /timeline switch <id>"
+    },
+    "translate": {
+      "langAr": "阿拉伯语",
+      "langDe": "德语",
+      "langEn": "英语",
+      "langEs": "西班牙语",
+      "langFr": "法语",
+      "langJa": "日语",
+      "langKo": "韩语",
+      "langPt": "葡萄牙语",
+      "langRu": "俄语",
+      "langZh": "中文（简体）",
+      "noText": "**未提供文本。**用法：`/translate <text> to <lang>`",
+      "result": "**已翻译为{language}：**\n\n{translated}\n\n> 原文：{original}{note}",
+      "unparsable": "**无法解析翻译请求。**\n\n用法：`/translate <text> to <lang>`\n支持：{languages}",
+      "usage": "**翻译** — 用法：`/translate <text> to <lang>` 或 `/translate <lang> <text>` 或 `/translate --lang <code> <text>`\n\n支持的语言：en, es, fr, de, ja, ko, zh, pt, ru, ar"
+    },
     "valves": {
       "invalidValues": "**/{command} 的参数无效：**{problems}。应为：{expected}",
       "unknownArgument": "**/{command} 的参数无效：**未知参数 {listed}。应为：{expected}",
       "unknownArguments": "**/{command} 的参数无效：**未知参数 {listed}。应为：{expected}"
+    },
+    "whatif": {
+      "beat": "▸ {description}",
+      "divergence": "**分支与主线的差异：**仅主线 {primeOnly} · 仅分支 {branchOnly} · 共有 {shared}",
+      "noAccess": "**假设推演：**你无权访问此聊天的世界。",
+      "noBeats": "（未模拟任何情节）",
+      "noDatabase": "**假设推演不可用：**命令上下文缺少数据库。",
+      "noWorld": "**假设推演：**此聊天未绑定世界 — 时间线模拟属于世界范围。",
+      "result": "**假设推演：**“{hypothetical}”\n{lines}",
+      "usage": "用法：/whatif <hypothetical> [beats]"
     }
-  },
+  }
+}

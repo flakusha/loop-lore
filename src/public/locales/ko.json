@@ -5081,25 +5081,273 @@
     "start": "내보내기 시작",
     "step": "단계",
     "download": "내보내기 다운로드 (.zip)"
-  }
-}
-
+  },
   "assistant": {
+    "agency": {
+      "capCleared": "**스토리 포인트 한도가 해제되었습니다** (무제한).",
+      "capInvalid": "**에이전시 한도:** 양의 정수 또는 `clear`여야 합니다.",
+      "capOwnerOnly": "**에이전시 한도:** 소유자 전용.",
+      "capSet": "**스토리 포인트 한도가 {amount}(으)로 설정되었습니다**.",
+      "capUsage": "사용법: `/agency cap <amount|clear>` — 이 세계의 스토리 포인트 한도를 설정합니다.",
+      "earnFailed": "**에이전시 획득 실패:** {error}",
+      "earnInvalidAmount": "**에이전시 획득:** 수량은 양의 정수여야 합니다.",
+      "earnOwnerOnly": "**에이전시 획득:** 소유자 전용.",
+      "earnUsage": "사용법: `/agency earn <amount> [reason]` — 수량은 양의 정수여야 합니다.",
+      "earned": "**+{amount}** 스토리 포인트 → 잔액 **{balance}** (획득 {earned}).",
+      "noActor": "**에이전시 사용 불가:** 호출한 행위자가 없습니다.",
+      "noDatabase": "**에이전시 사용 불가:** 명령 컨텍스트에 데이터베이스가 없습니다.",
+      "notEnough": "**스토리 포인트가 부족합니다.** {available}개가 있으며 {requested}개가 필요합니다.",
+      "spendFailed": "**에이전시 사용 실패:** {error}",
+      "spendInvalidAmount": "**에이전시 사용:** 수량은 양의 정수여야 합니다.",
+      "spendUsage": "사용법: `/agency spend <amount> [reason]` — 수량은 양의 정수여야 합니다.",
+      "spent": "**-{amount}** 스토리 포인트 → 잔액 **{balance}** (사용 {spent}).",
+      "status": "**{name}** 스토리 포인트: **{balance}** (획득 {earned}, 사용 {spent}, 한도 {cap})",
+      "usage": "사용법: `/agency [status|earn <n> [reason]|spend <n> [reason]|cap <n|clear>]`",
+      "you": "당신"
+    },
+    "attack": {
+      "alreadyDefeated": "**공격:** {name}은(는) 이미 쓰러졌습니다.",
+      "failed": "**공격 실패:** {error}",
+      "noBattle": "**공격:** 이 채팅에 진행 중인 전투가 없습니다. `/battle start`로 시작하세요.",
+      "noCombatants": "**공격:** 이 전투에는 행동할 수 있는 전투원이 없습니다.",
+      "noDatabase": "**공격 사용 불가:** 명령 컨텍스트에 데이터베이스가 없습니다.",
+      "noUser": "**공격 사용 불가:** 사용자 컨텍스트가 없습니다.",
+      "result": "{narration}\n\n{panel}{summary}",
+      "targetNotFound": "**공격:** 대상 \"{target}\"을(를) 찾을 수 없습니다. 명단: {roster}",
+      "usage": "사용법: `/attack <target> [damageDice] [damageSides] [str|dex]`"
+    },
+    "battle": {
+      "alignTargetNotFound": "**전투:** 대상 \"{target}\"이(가) 전투원 중에 없습니다. 채팅에 참여한 캐릭터를 지정하세요.",
+      "alignUsage": "사용법: `/battle align <target> <player|enemy>`",
+      "aligned": "**{name}**은(는) 이제 **{side}** 전투원입니다. `/battle start`를 실행하여 명단을 다시 구성하세요.",
+      "failed": "**전투 실패:** {error}",
+      "noCombatants": "**전투:** 전투원을 찾을 수 없습니다 — 채팅 참가자는 `character_stats`가 있어야 참여할 수 있습니다. 전투를 시작하기 전에 캐릭터를 참여시키세요.",
+      "noDatabase": "**전투 사용 불가:** 명령 컨텍스트에 데이터베이스가 없습니다.",
+      "noEncounter": "**전투:** 이 채팅에 진행 중인 조우가 없습니다. `/battle start`로 시작하세요.",
+      "noEncounterToEnd": "**전투:** 종료할 진행 중인 조우가 없습니다.",
+      "noUser": "**전투 사용 불가:** 사용자 컨텍스트가 없습니다.",
+      "report": "**전투 — 라운드 {round}** ({status})\n{lines}",
+      "rosterNone": "없음",
+      "row": "{marker}**{name}** — HP {hp}/{maxHp} · AC {ac}{gone}",
+      "sideEnemy": "적",
+      "sidePlayer": "플레이어",
+      "social": {
+        "emptyRoster": "**사회 행동:** 전투 명단이 비어 있습니다.",
+        "failed": "**사회 행동 실패:** {error}",
+        "needsTarget": "**사회 행동:** `/battle social {verb}`에는 대상이 필요합니다.",
+        "noDatabase": "**사회 행동 사용 불가:** 명령 컨텍스트에 데이터베이스가 없습니다.",
+        "noEncounter": "**사회 행동:** 행동할 진행 중인 조우가 없습니다.",
+        "noTarget": "**사회 행동:** \"{target}\"과(와) 일치하는 전투원이 없습니다.",
+        "selfTarget": "**사회 행동:** 다른 전투원을 대상으로 선택하세요.",
+        "usage": "사용법: `/battle social <intimidate|taunt|negotiate|surrender> <target>`"
+      },
+      "socialAction": "**{verb}** — {actor} → {target}\n{outcome}\n\n{panel}",
+      "started": "**전투 시작!**\n\n전투원: {names}\n\n{panel}",
+      "turn": "_{name}의 차례입니다._",
+      "usage": "사용법: `/battle [start|status|align <target> <player|enemy>|use <item> [target]|social <action> <target>|end]`",
+      "use": {
+        "emptyRoster": "**아이템:** 전투 명단이 비어 있습니다.",
+        "failed": "**아이템 실패:** {error}",
+        "noDatabase": "**아이템 사용 불가:** 명령 컨텍스트에 데이터베이스가 없습니다.",
+        "noEncounter": "**아이템:** 아이템을 사용할 진행 중인 조우가 없습니다.",
+        "noItems": "**아이템:** {name}은(는) 전투에서 사용할 수 있는 아이템(사용 시 회복 효과가 있는 소모품)이 없습니다.",
+        "noTarget": "**아이템:** \"{target}\"과(와) 일치하는 전투원이 없습니다.",
+        "usage": "사용법: `/battle use <item> [target]` — 사용 가능: {items}"
+      },
+      "used": "**{actor}**이(가) {target}에게 **{item}**을(를) 사용합니다 — **{healed} HP** 회복.\n\n{panel}"
+    },
     "dispatch": {
       "commandFailed": "**명령 실패:** {error}",
+      "fallbackNote": "\n\n[LLM 사용 불가 — 로컬 휴리스틱만 적용됨]",
       "macroExpansionBroken": "**명령 실패:** `{input}`의 매크로 확장이 더 이상 명령으로 해석되지 않습니다.",
       "noResult": "`/{command}`이(가) 결과를 생성하지 않았습니다.",
       "permissionDenied": "**권한 없음:** {reason}",
       "permissionDeniedRole": "**권한 없음:** `/{command}`에는 \"{role}\" 역할이 필요합니다."
+    },
+    "heal": {
+      "amountPositive": "**치유:** 수량은 양의 HP 수치여야 합니다.",
+      "atFullHp": "**치유:** {name}은(는) 이미 체력이 가득합니다.",
+      "failed": "**치유 실패:** {error}",
+      "noBattle": "**치유:** 이 채팅에 진행 중인 전투가 없습니다. `/battle start`로 시작하세요.",
+      "noDatabase": "**치유 사용 불가:** 명령 컨텍스트에 데이터베이스가 없습니다.",
+      "noUser": "**치유 사용 불가:** 사용자 컨텍스트가 없습니다.",
+      "result": "**{name}**이(가) **{healed} HP** 회복되었습니다 ({hp}/{maxHp}).\n\n{panel}",
+      "targetNotFound": "**치유:** 대상 \"{target}\"을(를) 찾을 수 없습니다. 명단: {roster}",
+      "usage": "사용법: `/heal <target> [amount]`"
+    },
+    "impersonate": {
+      "charUsage": "사용법: /char <character_name> — /impersonate의 별칭입니다. /char off — 중단합니다.",
+      "noPrincipal": "**연기 거부:** 어시스턴트 연기에는 턴을 주도하는 주체가 필요하지만 확인되지 않았습니다.",
+      "notParticipant": "**연기 거부:** 캐릭터 \"{name}\"은(는) 이 채팅의 참가자가 아닙니다.",
+      "refused": "**연기 거부:** {error}",
+      "started": "\"{name}\"(으)로 연기 중...",
+      "stopped": "연기를 중단했습니다.",
+      "usage": "사용법: /impersonate <character_name> — 캐릭터를 연기합니다. /impersonate off — 연기를 중단합니다."
+    },
+    "improve": {
+      "result": "**개선됨:**\n\n{text}{note}",
+      "usage": "사용법: /improve <text> — 텍스트를 더 나은 품질로 다시 씁니다.\n옵션: --level spelling|wording|expand|strict|creative (기본값 wording).\n메시지에 /improve로 답장하여 개선할 수도 있습니다."
+    },
+    "interaction": {
+      "noContext": "상호작용 명령에는 인증된 플레이어와 데이터베이스가 필요합니다.",
+      "targetNotFound": "**/{command}:** 대상을 찾을 수 없습니다."
+    },
+    "music": {
+      "usage": "사용법: /music <prompt> — 음악을 생성하거나 외부 소스를 연결합니다.\n외부: /music https://youtube.com/watch?v=...\n생성: /music Epic battle theme with orchestral instruments"
+    },
+    "narrate": {
+      "usage": "사용법: /narrate <text> — 서술을 시스템 메시지로 삽입합니다."
+    },
+    "ooc": {
+      "message": "**(OOC)** {text}",
+      "usage": "사용법: /ooc <text> — 캐릭터 밖 메시지를 보냅니다."
     },
     "pipe": {
       "emptyStage": "**파이프 실패:** {stage}단계가 비어 있습니다.",
       "notACommand": "**파이프 실패:** {stage}단계의 `{input}`은(는) 명령이 아닙니다.",
       "tooManyStages": "**파이프 실패:** 체인은 최대 {max}단계까지 가질 수 있습니다({count}개 입력됨)."
     },
+    "poll": {
+      "closeFailed": "**종료 실패:** {error}",
+      "closed": "**투표가 종료되었습니다**\n\n{poll}",
+      "closedNote": "_투표가 종료되었습니다._",
+      "createFailed": "**투표 실패:** {error}",
+      "noDatabase": "**투표 사용 불가:** 명령 컨텍스트에 데이터베이스가 없습니다.",
+      "noUser": "**투표 사용 불가:** 명령 컨텍스트에 사용자가 없습니다.",
+      "optionLine": "{index}. {option} — {count}{mine}",
+      "postMessageFailed": "**투표 실패:** 투표 메시지를 게시할 수 없습니다({error})",
+      "summary": "**{question}**\n\n{lines}",
+      "usage": "**사용법:**\n- `/poll <question> <option…> [--multi] [--closes <iso>]` — 투표 생성\n- `/poll Question? | option A | option B` — `|`로 질문과 선택지를 구분합니다\n- `/poll vote <messageId> <optionIndex>` — 투표하기\n- `/poll close <messageId>` — 종료하고 결과 게시",
+      "voteFailed": "**투표 실패:** {error}",
+      "voteRecorded": "**투표가 기록되었습니다**\n\n{poll}"
+    },
+    "quest": {
+      "activeNotFound": "진행 중인 퀘스트를 찾을 수 없습니다: {name}",
+      "completeUsage": "사용법: /quest complete <quest name>",
+      "completed": "**퀘스트를 완료했습니다:** {name}",
+      "createUsage": "사용법: /quest create <description>\n예시: /quest create Find the lost artifact in the crypt",
+      "created": "**퀘스트가 생성되었습니다:** {name}\n\n퀘스트가 저널에 추가되었습니다.",
+      "list": "**진행 중인 퀘스트 ({count}개):**\n\n{lines}",
+      "listEmpty": "**진행 중인 퀘스트:**\n\n이 세계에 진행 중인 퀘스트가 없습니다.",
+      "noDatabase": "**퀘스트 사용 불가:** 명령 컨텍스트에 데이터베이스가 없습니다.",
+      "noDescription": "설명이 없습니다.",
+      "notFound": "퀘스트를 찾을 수 없습니다: {name}",
+      "progress": " ({progress}/{target})",
+      "row": "- **{name}**{progress}{desc}",
+      "rowDesc": "\n  {desc}",
+      "status": "**퀘스트 상태:** {name}\n\n상태: {status}{progress}\n\n{description}",
+      "statusAbandoned": "중단",
+      "statusActive": "진행 중",
+      "statusCompleted": "완료",
+      "statusFailed": "실패",
+      "statusOffered": "제안됨",
+      "statusProgress": "\n진행률: {progress}/{target} ({percent}%)",
+      "statusUsage": "사용법: /quest status <quest name>",
+      "usage": "사용법: /quest [list|create|status|complete] [args...]\n\n- /quest list — 진행 중인 퀘스트 목록\n- /quest create <desc> — 새 퀘스트 생성\n- /quest status <name> — 퀘스트 진행률 표시\n- /quest complete <name> — 퀘스트를 완료로 표시"
+    },
+    "reunite": {
+      "failed": "**재결합 실패:** {error}",
+      "mergedMany": "**파티 재결합** — `{chat}`의 메시지 {count}개를 이 채팅으로 병합했습니다. 분기 채팅은 보관되었습니다.",
+      "mergedOne": "**파티 재결합** — `{chat}`의 메시지 {count}개를 이 채팅으로 병합했습니다. 분기 채팅은 보관되었습니다.",
+      "noDatabase": "**재결합 사용 불가:** 명령 컨텍스트에 데이터베이스가 없습니다.",
+      "noUser": "**재결합 사용 불가:** 사용자 컨텍스트가 없습니다.",
+      "usage": "사용법: `/reunite <secondaryChatId>`"
+    },
+    "rewrite": {
+      "applied": "**다시 쓰기({label}) 및 적용 완료.**\n\n{text}",
+      "cannotApply": "**적용할 수 없습니다.** {reason}",
+      "customLabel": "사용자 지정 지시",
+      "customUnavailable": "**사용자 지정 지시를 적용할 수 없습니다.** 생성을 사용할 수 없었습니다 — 다시 시도하세요.",
+      "noBackend": "**적용할 수 없습니다.** 쓰기 저장에는 백엔드 컨텍스트가 필요합니다.",
+      "noText": "**다시 쓸 텍스트가 없습니다.** 텍스트를 제공하거나 어시스턴트 메시지가 있는지 확인하세요.",
+      "nothingToApply": "**적용할 대상이 없습니다.** `--apply`는 마지막 어시스턴트 메시지를 다시 씁니다 — 텍스트 인수를 생략하세요.",
+      "reasonCrossChat": "대상 메시지는 다른 채팅에 속합니다.",
+      "reasonInvalidPayload": "다시 쓴 내용을 저장할 수 없습니다.",
+      "reasonNotAuthor": "대상 메시지의 작성자가 아닙니다.",
+      "reasonNotFound": "대상 메시지가 더 이상 존재하지 않습니다.",
+      "result": "**다시 쓰기({label}):**\n\n{text}{note}"
+    },
+    "roll": {
+      "flagAdvantage": " (유리)",
+      "flagDisadvantage": " (불리)",
+      "flagExploded": " (폭발)",
+      "invalid": "잘못된 주사위 표기입니다: `{notation}`\n예상 형식: `NdS±M [adv|dis|x]` (예: `2d6+3`, `d20`)",
+      "otherSet": " — 다른 세트: {total}",
+      "result": "🎲 {diceDesc}{flag}: [{rollValues}]{modifierStr} = **{total}**{discarded}",
+      "usage": "사용법: `/roll NdS±M [adv|dis|x]`\n예시: `/roll 2d6+3`, `/roll d20`, `/roll 4d6-2 dis`, `/roll 1d20 x`"
+    },
+    "sfx": {
+      "usage": "사용법: /sfx <prompt> — 효과음을 생성합니다.\n예시: /sfx Thunder crashing in the distance"
+    },
+    "split": {
+      "branchMany": "- {location}: `{chat}` (참가자 {count}명)",
+      "branchOne": "- {location}: `{chat}` (참가자 {count}명)",
+      "done": "**파티 분할** — 분기 {count}개가 생성되었습니다:\n{branches}",
+      "failed": "**분할 실패:** {error}",
+      "invalid": "**분할:** {reason}\n사용법: `/split <locationId>:<actorId>[,actorId...] [<locationId>:<actors> ...]` — 최소 두 개의 분기 그룹이 필요합니다.",
+      "noDatabase": "**분할 사용 불가:** 명령 컨텍스트에 데이터베이스가 없습니다.",
+      "noUser": "**분할 사용 불가:** 사용자 컨텍스트가 없습니다.",
+      "reasonNoActors": "분기 \"{location}\"에 행위자가 없습니다.",
+      "reasonNotGroup": "\"{arg}\"은(는) <locationId>:<actorId>[,actorId...] 형식의 그룹이 아닙니다.",
+      "reasonTwoGroups": "최소 두 개의 분기 그룹이 필요합니다."
+    },
+    "stats": {
+      "noCharacter": "**능력치:** 이 채팅에서 캐릭터를 찾을 수 없습니다. 캐릭터를 참여시키면 능력치를 볼 수 있습니다.",
+      "noDatabase": "**능력치 사용 불가:** 명령 컨텍스트에 데이터베이스가 없습니다.",
+      "noStats": "{name}의 **능력치**:** 아직 기록된 능력치가 없습니다. 캐릭터가 처음 등장할 때 생성됩니다.",
+      "report": "**{name} — 능력치**\n- **레벨:** {level}\n- **HP:** {hp}/{maxHp}\n- **MP:** {mp}/{maxMp}\n- **AC:** {ac}\n- **힘** {str} · **민첩** {dex} · **체질** {con}\n- **지능** {int} · **지혜** {wis} · **매력** {cha}\n- **XP:** {xp}/{xpToNext}"
+    },
+    "summarize": {
+      "excerpt": "- {text}...",
+      "extractive": "**대화 요약** (최근 {count}개 메시지):\n\n**사용자 메시지:** {userCount}{userLines}\n**AI 응답:** {aiCount}{aiLines}",
+      "noMessages": "요약할 메시지가 없습니다.",
+      "result": "**대화 요약** (최근 {count}개 메시지):\n\n{content}"
+    },
+    "timeline": {
+      "branch": "{marker} {name} — {id}{prime}",
+      "forked": "**타임라인 분기 생성:** \"{label}\"이(가) 생성되었습니다({id}). /timeline switch {id}로 전환하세요",
+      "list": "**타임라인 분기:**\n{lines}",
+      "noAccess": "**타임라인:** 이 채팅의 세계에 접근할 권한이 없습니다.",
+      "noBranches": "(없음)",
+      "noDatabase": "**타임라인 사용 불가:** 명령 컨텍스트에 데이터베이스가 없습니다.",
+      "noWorld": "**타임라인:** 이 채팅에는 연결된 세계가 없습니다 — 타임라인 분기는 세계 단위입니다.",
+      "ownerOnly": "**타임라인:** 세계 소유자만 분기를 생성하거나 전환할 수 있습니다.",
+      "primeTag": " (프라임)",
+      "switchUsage": "사용법: /timeline switch <timeline-id>",
+      "switched": "**타임라인 전환:** 이 채팅은 이제 \"{name}\"에서 생성됩니다{prime}.",
+      "unknown": "**타임라인:** 이 세계에 타임라인 ID `{id}`이(가) 없습니다.",
+      "usage": "사용법: /timeline list | /timeline fork [label] | /timeline switch <id>"
+    },
+    "translate": {
+      "langAr": "아랍어",
+      "langDe": "독일어",
+      "langEn": "영어",
+      "langEs": "스페인어",
+      "langFr": "프랑스어",
+      "langJa": "일본어",
+      "langKo": "한국어",
+      "langPt": "포르투갈어",
+      "langRu": "러시아어",
+      "langZh": "중국어 (간체)",
+      "noText": "**텍스트가 제공되지 않았습니다.** 사용법: `/translate <text> to <lang>`",
+      "result": "**{language}(으)로 번역:**\n\n{translated}\n\n> 원문: {original}{note}",
+      "unparsable": "**번역 요청을 해석할 수 없습니다.**\n\n사용법: `/translate <text> to <lang>`\n지원: {languages}",
+      "usage": "**번역** — 사용법: `/translate <text> to <lang>` 또는 `/translate <lang> <text>` 또는 `/translate --lang <code> <text>`\n\n지원 언어: en, es, fr, de, ja, ko, zh, pt, ru, ar"
+    },
     "valves": {
       "invalidValues": "**/{command}의 인수가 잘못되었습니다:** {problems}. 필요한 인수: {expected}",
       "unknownArgument": "**/{command}의 인수가 잘못되었습니다:** 알 수 없는 인수 {listed}. 필요한 인수: {expected}",
       "unknownArguments": "**/{command}의 인수가 잘못되었습니다:** 알 수 없는 인수 {listed}. 필요한 인수: {expected}"
+    },
+    "whatif": {
+      "beat": "▸ {description}",
+      "divergence": "**프라임 대비 분기 차이:** 프라임 전용 {primeOnly} · 분기 전용 {branchOnly} · 공유 {shared}",
+      "noAccess": "**가정:** 이 채팅의 세계에 접근할 권한이 없습니다.",
+      "noBeats": "(시뮬레이션된 비트 없음)",
+      "noDatabase": "**가정 시뮬레이션 사용 불가:** 명령 컨텍스트에 데이터베이스가 없습니다.",
+      "noWorld": "**가정:** 이 채팅에는 연결된 세계가 없습니다 — 타임라인 시뮬레이션은 세계 단위입니다.",
+      "result": "**가정:** \"{hypothetical}\"\n{lines}",
+      "usage": "사용법: /whatif <hypothetical> [beats]"
     }
-  },
+  }
+}

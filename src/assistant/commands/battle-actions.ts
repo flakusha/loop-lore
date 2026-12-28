@@ -33,6 +33,7 @@ import {
   loadBattleEnvironment,
   serializeBattle,
 } from "./battle-utils";
+import { sys, } from "./i18n/system-message";
 import type { CommandContext, CommandResult, } from "./registry";
 
 /**
@@ -72,39 +73,33 @@ function dequote(raw: string,): string {
 export async function handleBattleUse(args: string[], ctx: CommandContext,): Promise<CommandResult> {
   const db = ctx.db;
   if (!db) {
-    return { systemMessage: "**Item unavailable:** command context missing database.", handled: true, };
+    return sys("assistant.battle.use.noDatabase",);
   }
 
   const active = await getActiveBattle({ database: db, }, ctx.chatId,);
   if (!active) {
-    return { systemMessage: "**Item:** no active encounter to use items in.", handled: true, };
+    return sys("assistant.battle.use.noEncounter",);
   }
 
   const actor = actingCombatant(active,);
   if (!actor) {
-    return { systemMessage: "**Item:** the battle roster is empty.", handled: true, };
+    return sys("assistant.battle.use.emptyRoster",);
   }
 
   const items = await listUsableBattleItems({ database: db, }, actor.id,);
   if (items.length === 0) {
-    return {
-      systemMessage: `**Item:** ${actor.name} has no battle-usable items (consumables with an on-use heal effect).`,
-      handled: true,
-    };
+    return sys("assistant.battle.use.noItems", { name: actor.name, },);
   }
 
   const split = splitItemArgs(items, args,);
   if (!split) {
-    return {
-      systemMessage: `Usage: \`/battle use <item> [target]\` — usable: ${items.map((i,) => i.name).join(", ",)}`,
-      handled: true,
-    };
+    return sys("assistant.battle.use.usage", { items: items.map((i,) => i.name).join(", ",), },);
   }
 
   const targetArg = dequote(split.targetArgs.join(" ",),);
   const target = targetArg ? findCombatant(active.combatants, targetArg,) : actor;
   if (!target) {
-    return { systemMessage: `**Item:** no combatant matches "${targetArg}".`, handled: true, };
+    return sys("assistant.battle.use.noTarget", { target: targetArg, },);
   }
 
   try {
@@ -119,26 +114,21 @@ export async function handleBattleUse(args: string[], ctx: CommandContext,): Pro
       { ...active, combatants: result.combatants, };
 
     const itemsAfter = await listUsableBattleItems({ database: db, }, actor.id,);
-    const lines = [
-      `**${result.actor.name}** uses **${result.item.name}** on ${result.target.name} — restores **${result.healed} HP**.`,
-      "",
-      formatBattle(battleAfter,),
-    ];
-
-    return {
-      systemMessage: lines.join("\n",),
+    return sys("assistant.battle.used", {
+      actor: result.actor.name,
+      item: result.item.name,
+      target: result.target.name,
+      healed: result.healed,
+      panel: formatBattle(battleAfter,),
+    }, {
       action: "battle-updated",
       actionPayload: {
         battleId: active.id,
         battle: serializeBattle(battleAfter, itemsAfter, await loadBattleEnvironment(db, active.worldId,),),
       },
-      handled: true,
-    };
+    },);
   } catch (error) {
-    return {
-      systemMessage: `**Item failed:** ${error instanceof Error ? error.message : "Unknown error"}`,
-      handled: true,
-    };
+    return sys("assistant.battle.use.failed", { error: error instanceof Error ? error.message : "Unknown error", },);
   }
 }
 
@@ -154,39 +144,36 @@ export async function handleBattleSocial(
 ): Promise<CommandResult> {
   const db = ctx.db;
   if (!db) {
-    return { systemMessage: "**Social unavailable:** command context missing database.", handled: true, };
+    return sys("assistant.battle.social.noDatabase",);
   }
 
   const verb = parseSocialAction(args[0],);
   if (!verb) {
-    return {
-      systemMessage: "Usage: `/battle social <intimidate|taunt|negotiate|surrender> <target>`",
-      handled: true,
-    };
+    return sys("assistant.battle.social.usage",);
   }
 
   const targetArg = dequote(args.slice(1,).join(" ",),);
   if (!targetArg) {
-    return { systemMessage: `**Social:** \`/battle social ${verb}\` needs a target.`, handled: true, };
+    return sys("assistant.battle.social.needsTarget", { verb, },);
   }
 
   const active = await getActiveBattle({ database: db, }, ctx.chatId,);
   if (!active) {
-    return { systemMessage: "**Social:** no active encounter to act in.", handled: true, };
+    return sys("assistant.battle.social.noEncounter",);
   }
 
   const actor = actingCombatant(active,);
   if (!actor) {
-    return { systemMessage: "**Social:** the battle roster is empty.", handled: true, };
+    return sys("assistant.battle.social.emptyRoster",);
   }
 
   const target = findCombatant(active.combatants, targetArg,);
   if (!target) {
-    return { systemMessage: `**Social:** no combatant matches "${targetArg}".`, handled: true, };
+    return sys("assistant.battle.social.noTarget", { target: targetArg, },);
   }
 
   if (target.id === actor.id) {
-    return { systemMessage: "**Social:** pick another combatant as the target.", handled: true, };
+    return sys("assistant.battle.social.selfTarget",);
   }
 
   try {
@@ -202,15 +189,13 @@ export async function handleBattleSocial(
     const battleAfter: BattleWithRoster = await getBattle({ database: db, }, active.id,) ??
       { ...active, combatants: result.combatants, };
 
-    const lines = [
-      `**${verb}** — ${result.actor.name} → ${result.target.name}`,
-      result.outcome,
-      "",
-      formatBattle(battleAfter,),
-    ];
-
-    return {
-      systemMessage: lines.join("\n",),
+    return sys("assistant.battle.socialAction", {
+      verb,
+      actor: result.actor.name,
+      target: result.target.name,
+      outcome: result.outcome,
+      panel: formatBattle(battleAfter,),
+    }, {
       action: "battle-updated",
       actionPayload: {
         battleId: active.id,
@@ -220,12 +205,8 @@ export async function handleBattleSocial(
           await loadBattleEnvironment(db, active.worldId,),
         ),
       },
-      handled: true,
-    };
+    },);
   } catch (error) {
-    return {
-      systemMessage: `**Social failed:** ${error instanceof Error ? error.message : "Unknown error"}`,
-      handled: true,
-    };
+    return sys("assistant.battle.social.failed", { error: error instanceof Error ? error.message : "Unknown error", },);
   }
 }

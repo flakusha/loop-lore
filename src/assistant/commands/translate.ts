@@ -16,7 +16,13 @@ import type { GenerateRequest, } from "../../generation/providers/types";
 import { resolveTranslatorRole, } from "../../generation/translator-role";
 import { isWellFormedBcp47, normalizeBcp47Tag, } from "../../i18n/bcp47";
 import { getLogger, } from "../../logger";
-import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
+import { msg, sys, } from "./i18n/system-message";
+import {
+  type CommandContext,
+  type CommandResult,
+  registerCommand,
+  type SystemMessageParam,
+} from "./registry";
 
 /**
  * /translate valves: explicit target language override. The dispatcher
@@ -40,6 +46,20 @@ const LANGUAGES: Record<string, string> = {
   pt: "Portuguese",
   ru: "Russian",
   ar: "Arabic",
+};
+
+/** Localized language names for the reply, keyed by the catalog code. */
+const LANGUAGE_NAME_KEYS: Record<string, string> = {
+  en: "assistant.translate.langEn",
+  es: "assistant.translate.langEs",
+  fr: "assistant.translate.langFr",
+  de: "assistant.translate.langDe",
+  ja: "assistant.translate.langJa",
+  ko: "assistant.translate.langKo",
+  zh: "assistant.translate.langZh",
+  pt: "assistant.translate.langPt",
+  ru: "assistant.translate.langRu",
+  ar: "assistant.translate.langAr",
 };
 
 /** Display-name lookup (french to fr) for the positional to-form. */
@@ -103,11 +123,7 @@ export async function runTranslate(
 ): Promise<CommandResult> {
   const words = ctx.positionalArgs ?? args;
   if (words.length === 0 && (ctx.namedArgs?.lang === undefined && ctx.namedArgs?.to === undefined)) {
-    return {
-      systemMessage:
-        "**Translate** — usage: `/translate <text> to <lang>` or `/translate <lang> <text>` or `/translate --lang <code> <text>`\n\nSupported languages: en, es, fr, de, ja, ko, zh, pt, ru, ar",
-      handled: true,
-    };
+    return sys("assistant.translate.usage",);
   }
 
   let text: string;
@@ -139,24 +155,19 @@ export async function runTranslate(
       targetLang = normalizeBcp47Tag(last,) ?? last.toLowerCase();
       text = words.slice(0, -1,).join(" ",);
     } else {
-      return {
-        systemMessage:
-          `**Could not parse translation request.**\n\nUsage: \`/translate <text> to <lang>\`\nSupported: ${
-            Object.keys(LANGUAGES,).join(", ",)
-          }`,
-        handled: true,
-      };
+      return sys("assistant.translate.unparsable", { languages: Object.keys(LANGUAGES,).join(", ",), },);
     }
   }
 
   if (!text) {
-    return {
-      systemMessage: "**No text provided.** Usage: `/translate <text> to <lang>`",
-      handled: true,
-    };
+    return sys("assistant.translate.noText",);
   }
 
   const langName = LANGUAGES[targetLang] ?? targetLang;
+  const langKey = LANGUAGE_NAME_KEYS[targetLang];
+  // The system prompt keeps the English name; the reply names the language in
+  // the requester's locale.
+  const language: SystemMessageParam = langKey === undefined ? langName : msg(langKey,);
   const systemPrompt = `Translate the following text into ${langName}. Output ONLY the translated text.`;
 
   if (deps.complete) {
@@ -172,15 +183,13 @@ export async function runTranslate(
 
       const translated = result.content.trim();
       if (translated) {
-        return {
-          systemMessage: `**Translated to ${langName}:**\n\n${translated}\n\n> Original: ${text}`,
+        return sys("assistant.translate.result", { language, translated, original: text, note: "", }, {
           actionPayload: {
             original: text,
             translated,
             targetLang,
           },
-          handled: true,
-        };
+        },);
       }
     } catch {
       // Fall through to local heuristic
@@ -189,17 +198,19 @@ export async function runTranslate(
 
   // Local heuristic fallback: identity with system note.
   const translated = text;
-  return {
-    systemMessage:
-      `**Translated to ${langName}:**\n\n${translated}\n\n> Original: ${text}\n\n[LLM unavailable — applied local heuristics only]`,
+  return sys("assistant.translate.result", {
+    language,
+    translated,
+    original: text,
+    note: msg("assistant.dispatch.fallbackNote",),
+  }, {
     actionPayload: {
       original: text,
       translated,
       targetLang,
       fallback: true,
     },
-    handled: true,
-  };
+  },);
 }
 
 /**

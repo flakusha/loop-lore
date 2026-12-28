@@ -5081,25 +5081,273 @@
     "start": "Начать экспорт",
     "step": "Шаг",
     "download": "Скачать экспорт (.zip)"
-  }
-}
-
+  },
   "assistant": {
+    "agency": {
+      "capCleared": "**Предел очков сюжета снят** (без ограничений).",
+      "capInvalid": "**Предел влияния:** должно быть положительным целым числом или `clear`.",
+      "capOwnerOnly": "**Предел влияния:** только для владельца.",
+      "capSet": "**Предел очков сюжета установлен: {amount}**.",
+      "capUsage": "Использование: `/agency cap <amount|clear>` — устанавливает предел очков сюжета для этого мира.",
+      "earnFailed": "**Ошибка начисления влияния:** {error}",
+      "earnInvalidAmount": "**Начисление влияния:** сумма должна быть положительным целым числом.",
+      "earnOwnerOnly": "**Начисление влияния:** только для владельца.",
+      "earnUsage": "Использование: `/agency earn <amount> [reason]` — сумма должна быть положительным целым числом.",
+      "earned": "**+{amount}** очков сюжета → баланс **{balance}** (получено {earned}).",
+      "noActor": "**Влияние недоступно:** нет вызывающего актёра.",
+      "noDatabase": "**Влияние недоступно:** в контексте команды нет базы данных.",
+      "notEnough": "**Недостаточно очков сюжета.** У вас {available}, требуется {requested}.",
+      "spendFailed": "**Ошибка траты влияния:** {error}",
+      "spendInvalidAmount": "**Трата влияния:** сумма должна быть положительным целым числом.",
+      "spendUsage": "Использование: `/agency spend <amount> [reason]` — сумма должна быть положительным целым числом.",
+      "spent": "**-{amount}** очков сюжета → баланс **{balance}** (потрачено {spent}).",
+      "status": "Очки сюжета **{name}**: **{balance}** (получено {earned}, потрачено {spent}, предел {cap})",
+      "usage": "Использование: `/agency [status|earn <n> [reason]|spend <n> [reason]|cap <n|clear>]`",
+      "you": "Вы"
+    },
+    "attack": {
+      "alreadyDefeated": "**Атака:** {name} уже побеждён.",
+      "failed": "**Ошибка атаки:** {error}",
+      "noBattle": "**Атака:** в этом чате нет активного сражения. Начните его командой `/battle start`.",
+      "noCombatants": "**Атака:** в этом сражении нет бойцов, которые могут действовать.",
+      "noDatabase": "**Атака недоступна:** в контексте команды нет базы данных.",
+      "noUser": "**Атака недоступна:** отсутствует контекст пользователя.",
+      "result": "{narration}\n\n{panel}{summary}",
+      "targetNotFound": "**Атака:** цель «{target}» не найдена. Состав: {roster}",
+      "usage": "Использование: `/attack <target> [damageDice] [damageSides] [str|dex]`"
+    },
+    "battle": {
+      "alignTargetNotFound": "**Сражение:** цель «{target}» не найдена среди бойцов. Выберите персонажа, который вступил в чат.",
+      "alignUsage": "Использование: `/battle align <target> <player|enemy>`",
+      "aligned": "**{name}** теперь боец **{side}**. Выполните `/battle start`, чтобы пересобрать состав.",
+      "failed": "**Ошибка сражения:** {error}",
+      "noCombatants": "**Сражение:** бойцы не найдены — участникам чата нужны `character_stats` для участия. Добавьте персонажей перед началом сражения.",
+      "noDatabase": "**Сражение недоступно:** в контексте команды нет базы данных.",
+      "noEncounter": "**Сражение:** в этом чате нет активной стычки. Начните её командой `/battle start`.",
+      "noEncounterToEnd": "**Сражение:** нет активной стычки для завершения.",
+      "noUser": "**Сражение недоступно:** отсутствует контекст пользователя.",
+      "report": "**Сражение — Раунд {round}** ({status})\n{lines}",
+      "rosterNone": "нет",
+      "row": "{marker}**{name}** — Здоровье {hp}/{maxHp} · КД {ac}{gone}",
+      "sideEnemy": "враг",
+      "sidePlayer": "игрок",
+      "social": {
+        "emptyRoster": "**Социальное действие:** состав сражения пуст.",
+        "failed": "**Ошибка социального действия:** {error}",
+        "needsTarget": "**Социальное действие:** для `/battle social {verb}` нужна цель.",
+        "noDatabase": "**Социальное действие недоступно:** в контексте команды нет базы данных.",
+        "noEncounter": "**Социальное действие:** нет активной стычки для действия.",
+        "noTarget": "**Социальное действие:** нет бойца, соответствующего «{target}».",
+        "selfTarget": "**Социальное действие:** выберите другого бойца целью.",
+        "usage": "Использование: `/battle social <intimidate|taunt|negotiate|surrender> <target>`"
+      },
+      "socialAction": "**{verb}** — {actor} → {target}\n{outcome}\n\n{panel}",
+      "started": "**Сражение началось!**\n\nБойцы: {names}\n\n{panel}",
+      "turn": "_Ход {name}._",
+      "usage": "Использование: `/battle [start|status|align <target> <player|enemy>|use <item> [target]|social <action> <target>|end]`",
+      "use": {
+        "emptyRoster": "**Предмет:** состав сражения пуст.",
+        "failed": "**Ошибка предмета:** {error}",
+        "noDatabase": "**Предмет недоступен:** в контексте команды нет базы данных.",
+        "noEncounter": "**Предмет:** нет активной стычки для использования предметов.",
+        "noItems": "**Предмет:** у {name} нет предметов для боя (расходников с эффектом лечения при применении).",
+        "noTarget": "**Предмет:** нет бойца, соответствующего «{target}».",
+        "usage": "Использование: `/battle use <item> [target]` — доступно: {items}"
+      },
+      "used": "**{actor}** применяет **{item}** к {target} — восстанавливает **{healed} HP**.\n\n{panel}"
+    },
     "dispatch": {
       "commandFailed": "**Ошибка команды:** {error}",
+      "fallbackNote": "\n\n[LLM недоступна — применены только локальные эвристики]",
       "macroExpansionBroken": "**Ошибка команды:** раскрытие макросов `{input}` больше не даёт команду.",
       "noResult": "`/{command}` не вернул результат.",
       "permissionDenied": "**Доступ запрещён:** {reason}",
       "permissionDeniedRole": "**Доступ запрещён:** `/{command}` требует роль «{role}»."
+    },
+    "heal": {
+      "amountPositive": "**Лечение:** сумма должна быть положительным числом здоровья.",
+      "atFullHp": "**Лечение:** {name} уже имеет максимальное здоровье.",
+      "failed": "**Ошибка лечения:** {error}",
+      "noBattle": "**Лечение:** в этом чате нет активного сражения. Начните его командой `/battle start`.",
+      "noDatabase": "**Лечение недоступно:** в контексте команды нет базы данных.",
+      "noUser": "**Лечение недоступно:** отсутствует контекст пользователя.",
+      "result": "**{name}** восстановил **{healed} HP** ({hp}/{maxHp}).\n\n{panel}",
+      "targetNotFound": "**Лечение:** цель «{target}» не найдена. Состав: {roster}",
+      "usage": "Использование: `/heal <target> [amount]`"
+    },
+    "impersonate": {
+      "charUsage": "Использование: /char <character_name> — псевдоним /impersonate. /char off — остановить.",
+      "noPrincipal": "**Воплощение отклонено:** для воплощения ассистентом нужен субъект, управляющий ходом, а он не определён.",
+      "notParticipant": "**Воплощение отклонено:** персонаж «{name}» не является участником этого чата.",
+      "refused": "**Воплощение отклонено:** {error}",
+      "started": "Воплощаю «{name}»…",
+      "stopped": "Воплощение остановлено.",
+      "usage": "Использование: /impersonate <character_name> — играть персонажа. /impersonate off — остановить воплощение."
+    },
+    "improve": {
+      "result": "**Улучшено:**\n\n{text}{note}",
+      "usage": "Использование: /improve <text> — переработать текст для лучшего качества.\nПараметры: --level spelling|wording|expand|strict|creative (по умолчанию wording).\nТакже можно ответить на сообщение командой /improve, чтобы улучшить его."
+    },
+    "interaction": {
+      "noContext": "Команды взаимодействия требуют аутентифицированного игрока и базу данных.",
+      "targetNotFound": "**/{command}:** цель не найдена."
+    },
+    "music": {
+      "usage": "Использование: /music <prompt> — сгенерировать музыку или привязать внешний источник.\nВнешнее: /music https://youtube.com/watch?v=...\nГенерация: /music Epic battle theme with orchestral instruments"
+    },
+    "narrate": {
+      "usage": "Использование: /narrate <text> — вставить повествование как системное сообщение."
+    },
+    "ooc": {
+      "message": "**(OOC)** {text}",
+      "usage": "Использование: /ooc <text> — отправить сообщение вне роли."
     },
     "pipe": {
       "emptyStage": "**Ошибка конвейера:** этап {stage} пуст.",
       "notACommand": "**Ошибка конвейера:** этап {stage} `{input}` — не команда.",
       "tooManyStages": "**Ошибка конвейера:** цепочка может содержать не более {max} этапов (получено {count})."
     },
+    "poll": {
+      "closeFailed": "**Ошибка закрытия:** {error}",
+      "closed": "**Опрос закрыт**\n\n{poll}",
+      "closedNote": "_Опрос закрыт._",
+      "createFailed": "**Ошибка опроса:** {error}",
+      "noDatabase": "**Опрос недоступен:** в контексте команды нет базы данных.",
+      "noUser": "**Опрос недоступен:** в контексте команды нет пользователя.",
+      "optionLine": "{index}. {option} — {count}{mine}",
+      "postMessageFailed": "**Ошибка опроса:** не удалось опубликовать сообщение опроса ({error})",
+      "summary": "**{question}**\n\n{lines}",
+      "usage": "**Использование:**\n- `/poll <question> <option…> [--multi] [--closes <iso>]` — создать опрос\n- `/poll Question? | option A | option B` — `|` разделяет вопрос и варианты\n- `/poll vote <messageId> <optionIndex>` — проголосовать\n- `/poll close <messageId>` — закрыть и опубликовать результаты",
+      "voteFailed": "**Ошибка голосования:** {error}",
+      "voteRecorded": "**Голос записан**\n\n{poll}"
+    },
+    "quest": {
+      "activeNotFound": "Активное задание не найдено: {name}",
+      "completeUsage": "Использование: /quest complete <quest name>",
+      "completed": "**Задание завершено:** {name}",
+      "createUsage": "Использование: /quest create <description>\nПример: /quest create Find the lost artifact in the crypt",
+      "created": "**Задание создано:** {name}\n\nЗадание добавлено в журнал.",
+      "list": "**Активные задания ({count}):**\n\n{lines}",
+      "listEmpty": "**Активные задания:**\n\nВ этом мире нет активных заданий.",
+      "noDatabase": "**Задание недоступно:** в контексте команды нет базы данных.",
+      "noDescription": "Нет описания.",
+      "notFound": "Задание не найдено: {name}",
+      "progress": " ({progress}/{target})",
+      "row": "- **{name}**{progress}{desc}",
+      "rowDesc": "\n  {desc}",
+      "status": "**Статус задания:** {name}\n\nСтатус: {status}{progress}\n\n{description}",
+      "statusAbandoned": "покинуто",
+      "statusActive": "активно",
+      "statusCompleted": "завершено",
+      "statusFailed": "провалено",
+      "statusOffered": "предложено",
+      "statusProgress": "\nПрогресс: {progress}/{target} ({percent}%)",
+      "statusUsage": "Использование: /quest status <quest name>",
+      "usage": "Использование: /quest [list|create|status|complete] [args...]\n\n- /quest list — Список активных заданий\n- /quest create <desc> — Создать новое задание\n- /quest status <name> — Показать прогресс задания\n- /quest complete <name> — Отметить задание как завершённое"
+    },
+    "reunite": {
+      "failed": "**Ошибка воссоединения:** {error}",
+      "mergedMany": "**Группа вновь объединена** — {count} сообщений объединено из `{chat}` в этот чат; чат ветки архивирован.",
+      "mergedOne": "**Группа вновь объединена** — {count} сообщение объединено из `{chat}` в этот чат; чат ветки архивирован.",
+      "noDatabase": "**Воссоединение недоступно:** в контексте команды нет базы данных.",
+      "noUser": "**Воссоединение недоступно:** отсутствует контекст пользователя.",
+      "usage": "Использование: `/reunite <secondaryChatId>`"
+    },
+    "rewrite": {
+      "applied": "**Переработано ({label}) и применено.**\n\n{text}",
+      "cannotApply": "**Невозможно применить.** {reason}",
+      "customLabel": "пользовательская инструкция",
+      "customUnavailable": "**Пользовательскую инструкцию не удалось применить.** Генерация была недоступна — попробуйте ещё раз.",
+      "noBackend": "**Невозможно применить.** Для обратной записи нужен серверный контекст.",
+      "noText": "**Нет текста для переработки.** Укажите текст или убедитесь, что есть сообщение ассистента.",
+      "nothingToApply": "**Нечего применять.** `--apply` перерабатывает последнее сообщение ассистента — опустите текстовый аргумент.",
+      "reasonCrossChat": "Целевое сообщение принадлежит другому чату.",
+      "reasonInvalidPayload": "Не удалось сохранить переработанный текст.",
+      "reasonNotAuthor": "Вы не автор целевого сообщения.",
+      "reasonNotFound": "Целевое сообщение больше не существует.",
+      "result": "**Переработано ({label}):**\n\n{text}{note}"
+    },
+    "roll": {
+      "flagAdvantage": " (преимущество)",
+      "flagDisadvantage": " (помеха)",
+      "flagExploded": " (взрыв)",
+      "invalid": "Недопустимая запись костей: `{notation}`\nОжидаемый формат: `NdS±M [adv|dis|x]` (напр. `2d6+3`, `d20`)",
+      "otherSet": " — другой набор: {total}",
+      "result": "🎲 {diceDesc}{flag}: [{rollValues}]{modifierStr} = **{total}**{discarded}",
+      "usage": "Использование: `/roll NdS±M [adv|dis|x]`\nПримеры: `/roll 2d6+3`, `/roll d20`, `/roll 4d6-2 dis`, `/roll 1d20 x`"
+    },
+    "sfx": {
+      "usage": "Использование: /sfx <prompt> — сгенерировать звуковой эффект.\nПример: /sfx Thunder crashing in the distance"
+    },
+    "split": {
+      "branchMany": "- {location}: `{chat}` ({count} участников)",
+      "branchOne": "- {location}: `{chat}` ({count} участник)",
+      "done": "**Группа разделена** — создано веток: {count}:\n{branches}",
+      "failed": "**Ошибка разделения:** {error}",
+      "invalid": "**Разделение:** {reason}\nИспользование: `/split <locationId>:<actorId>[,actorId...] [<locationId>:<actors> ...]` — не менее двух групп.",
+      "noDatabase": "**Разделение недоступно:** в контексте команды нет базы данных.",
+      "noUser": "**Разделение недоступно:** отсутствует контекст пользователя.",
+      "reasonNoActors": "у ветки «{location}» нет актёров.",
+      "reasonNotGroup": "«{arg}» — не группа вида <locationId>:<actorId>[,actorId...].",
+      "reasonTwoGroups": "требуется не менее двух групп веток."
+    },
+    "stats": {
+      "noCharacter": "**Характеристики:** в этом чате не найден персонаж. Добавьте персонажа, чтобы увидеть характеристики.",
+      "noDatabase": "**Характеристики недоступны:** в контексте команды нет базы данных.",
+      "noStats": "**Характеристики** {name}:** характеристик ещё нет. Они создаются, когда персонаж впервые вступает в игру.",
+      "report": "**{name} — Характеристики**\n- **Уровень:** {level}\n- **Здоровье:** {hp}/{maxHp}\n- **Мана:** {mp}/{maxMp}\n- **КД:** {ac}\n- **СИЛ** {str} · **ЛОВ** {dex} · **ТЕЛ** {con}\n- **ИНТ** {int} · **МДР** {wis} · **ХАР** {cha}\n- **Опыт:** {xp}/{xpToNext}"
+    },
+    "summarize": {
+      "excerpt": "- {text}…",
+      "extractive": "**Сводка беседы** (последние {count} сообщений):\n\n**Сообщения пользователя:** {userCount}{userLines}\n**Ответы ИИ:** {aiCount}{aiLines}",
+      "noMessages": "Нет сообщений, которые можно суммировать.",
+      "result": "**Сводка беседы** (последние {count} сообщений):\n\n{content}"
+    },
+    "timeline": {
+      "branch": "{marker} {name} — {id}{prime}",
+      "forked": "**Ветка хронологии создана:** «{label}» ({id}). Переключитесь командой /timeline switch {id}",
+      "list": "**Ветки хронологии:**\n{lines}",
+      "noAccess": "**Хронология:** у вас нет доступа к миру этого чата.",
+      "noBranches": "(нет)",
+      "noDatabase": "**Хронология недоступна:** в контексте команды нет базы данных.",
+      "noWorld": "**Хронология:** у этого чата нет привязанного мира — ветки хронологии относятся к миру.",
+      "ownerOnly": "**Хронология:** только владелец мира может создавать ветки или переключаться между ними.",
+      "primeTag": " (основная)",
+      "switchUsage": "Использование: /timeline switch <timeline-id>",
+      "switched": "**Хронология переключена:** этот чат теперь генерирует на «{name}»{prime}.",
+      "unknown": "**Хронология:** неизвестный идентификатор хронологии `{id}` для этого мира.",
+      "usage": "Использование: /timeline list | /timeline fork [label] | /timeline switch <id>"
+    },
+    "translate": {
+      "langAr": "арабский",
+      "langDe": "немецкий",
+      "langEn": "английский",
+      "langEs": "испанский",
+      "langFr": "французский",
+      "langJa": "японский",
+      "langKo": "корейский",
+      "langPt": "португальский",
+      "langRu": "русский",
+      "langZh": "китайский (упрощённый)",
+      "noText": "**Текст не указан.** Использование: `/translate <text> to <lang>`",
+      "result": "**Переведено на {language}:**\n\n{translated}\n\n> Оригинал: {original}{note}",
+      "unparsable": "**Не удалось разобрать запрос на перевод.**\n\nИспользование: `/translate <text> to <lang>`\nПоддерживаются: {languages}",
+      "usage": "**Перевести** — использование: `/translate <text> to <lang>` или `/translate <lang> <text>` или `/translate --lang <code> <text>`\n\nПоддерживаемые языки: en, es, fr, de, ja, ko, zh, pt, ru, ar"
+    },
     "valves": {
       "invalidValues": "**Недопустимые аргументы для /{command}:** {problems}. Ожидается: {expected}",
       "unknownArgument": "**Недопустимые аргументы для /{command}:** неизвестный аргумент {listed}. Ожидается: {expected}",
       "unknownArguments": "**Недопустимые аргументы для /{command}:** неизвестные аргументы {listed}. Ожидается: {expected}"
+    },
+    "whatif": {
+      "beat": "▸ {description}",
+      "divergence": "**Расхождение ветки с основной:** только в основной {primeOnly} · только в ветке {branchOnly} · общих {shared}",
+      "noAccess": "**«Что если»:** у вас нет доступа к миру этого чата.",
+      "noBeats": "(сцены не симулировались)",
+      "noDatabase": "**«Что если» недоступно:** в контексте команды нет базы данных.",
+      "noWorld": "**«Что если»:** у этого чата нет привязанного мира — симуляция хронологии относится к миру.",
+      "result": "**«Что если»:** «{hypothetical}»\n{lines}",
+      "usage": "Использование: /whatif <hypothetical> [beats]"
     }
-  },
+  }
+}

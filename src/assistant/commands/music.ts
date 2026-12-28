@@ -14,6 +14,7 @@
 import { t, } from "elysia";
 import { resolveAudioProfile, resolveTemplate, } from "../../generation/audio-prompt-templates";
 import { EXTERNAL_MUSIC_PATTERNS, } from "../../regex/music-urls";
+import { sys, } from "./i18n/system-message";
 import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
 import { resolveAudioCommandAvailability, } from "./sfx";
 
@@ -54,12 +55,7 @@ registerCommand("music", (args, ctx,): CommandResult => {
   const prompt = args.join(" ",).trim();
 
   if (!prompt) {
-    return {
-      systemMessage: "Usage: /music <prompt> — generate music or link external source.\n" +
-        "External: /music https://youtube.com/watch?v=...\n" +
-        "Generated: /music Epic battle theme with orchestral instruments",
-      handled: true,
-    };
+    return sys("assistant.music.usage",);
   }
 
   // Check if the prompt is a URL to an external music service

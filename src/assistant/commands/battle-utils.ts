@@ -35,6 +35,8 @@ import {
 import { log, } from "../../rpg/service/log.js";
 import { abilityModifier, proficiencyBonus, } from "../../rpg/stats.js";
 import { getConditions, } from "../../worlds/conditions.js";
+import { msg, } from "./i18n/system-message.js";
+import type { SystemMessageDescriptor, SystemMessageParam, } from "./registry.js";
 
 /** */
 export interface ResolvedRosterItem {
@@ -130,41 +132,39 @@ export function findCombatant(
 /**
  * Join combatant names into a readable roster hint.
  * @param combatants - The roster
- * @returns A comma-joined name list, or "none" when empty
+ * @returns A comma-joined name list, or the empty-roster message when empty
  */
-export function formatRosterNames(combatants: { name: string }[],): string {
-  if (combatants.length === 0) { return "none"; }
+export function formatRosterNames(combatants: { name: string }[],): SystemMessageParam {
+  if (combatants.length === 0) { return msg("assistant.battle.rosterNone",); }
   return Array.from(combatants, (c,) => c.name,).join(", ",);
 }
 
 /**
- * Render a battle as a readable markdown block.
+ * Describe a battle as a readable markdown block (round, roster HP/AC, turn).
  * @param battle - The battle to format
- * @returns A markdown roster block
+ * @returns The block's catalog descriptor
  */
-export function formatBattle(battle: BattleWithRoster,): string {
+export function formatBattle(battle: BattleWithRoster,): SystemMessageDescriptor {
   const acting = battle.combatants[battle.turnIndex];
-  const lines = [
-    `**Battle — Round ${battle.round}** (${battle.status})`,
-    "",
-  ];
+  const lines: SystemMessageParam[] = battle.combatants.map((c,) =>
+    msg("assistant.battle.row", {
+      marker: c.id === acting?.id ? "➤ " : "  ",
+      name: c.name,
+      hp: Math.max(0, c.hp,),
+      maxHp: c.maxHp,
+      ac: c.ac,
+      gone: c.hp <= 0 ? " 💀" : "",
+    },)
+  );
 
-  for (const c of battle.combatants) {
-    const marker = c.id === acting?.id ? "➤ " : "  ";
-    const gone = c.hp <= 0 ? " 💀" : "";
-    lines.push(`${marker}**${c.name}** — HP ${Math.max(0, c.hp,)}/${c.maxHp} · AC ${c.ac}${gone}`,);
-  }
+  if (acting) { lines.push(msg("assistant.battle.turn", { name: acting.name, },),); }
 
-  if (acting) {
-    lines.push("", `_${acting.name}'s turn._`,);
-  }
-
-  const nonEmpty: string[] = [];
-  for (const line of lines) {
-    if (line) { nonEmpty.push(line,); }
-  }
-
-  return nonEmpty.join("\n",);
+  // The status is shown as its persisted identifier.
+  return msg("assistant.battle.report", {
+    round: battle.round,
+    status: battle.status,
+    lines,
+  },);
 }
 
 /**

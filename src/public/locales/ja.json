@@ -5081,25 +5081,273 @@
     "start": "エクスポート開始",
     "step": "ステップ",
     "download": "エクスポートをダウンロード（.zip）"
-  }
-}
-
+  },
   "assistant": {
+    "agency": {
+      "capCleared": "**ストーリーポイントの上限を解除しました**（無制限）。",
+      "capInvalid": "**エージェンシーの上限:** 正の整数または `clear` を指定してください。",
+      "capOwnerOnly": "**エージェンシーの上限:** オーナー専用。",
+      "capSet": "**ストーリーポイントの上限を {amount} に設定しました**。",
+      "capUsage": "使い方: `/agency cap <amount|clear>` — このワールドのストーリーポイント上限を設定します。",
+      "earnFailed": "**エージェンシーの獲得に失敗しました:** {error}",
+      "earnInvalidAmount": "**エージェンシーの獲得:** 量は正の整数で指定してください。",
+      "earnOwnerOnly": "**エージェンシーの獲得:** オーナー専用。",
+      "earnUsage": "使い方: `/agency earn <amount> [reason]` — 量は正の整数で指定してください。",
+      "earned": "**+{amount}** ストーリーポイント → 残高 **{balance}**（獲得 {earned}）。",
+      "noActor": "**エージェンシーは利用できません:** 呼び出し元のアクターがありません。",
+      "noDatabase": "**エージェンシーは利用できません:** コマンドコンテキストにデータベースがありません。",
+      "notEnough": "**ストーリーポイントが足りません。**{available} 所持、{requested} 必要です。",
+      "spendFailed": "**エージェンシーの消費に失敗しました:** {error}",
+      "spendInvalidAmount": "**エージェンシーの消費:** 量は正の整数で指定してください。",
+      "spendUsage": "使い方: `/agency spend <amount> [reason]` — 量は正の整数で指定してください。",
+      "spent": "**-{amount}** ストーリーポイント → 残高 **{balance}**（消費 {spent}）。",
+      "status": "**{name}** のストーリーポイント: **{balance}**（獲得 {earned}、消費 {spent}、上限 {cap}）",
+      "usage": "使い方: `/agency [status|earn <n> [reason]|spend <n> [reason]|cap <n|clear>]`",
+      "you": "あなた"
+    },
+    "attack": {
+      "alreadyDefeated": "**攻撃:** {name} はすでに倒されています。",
+      "failed": "**攻撃に失敗しました:** {error}",
+      "noBattle": "**攻撃:** このチャットには進行中の戦闘がありません。`/battle start` で開始してください。",
+      "noCombatants": "**攻撃:** この戦闘には行動できる戦闘参加者がいません。",
+      "noDatabase": "**攻撃は利用できません:** コマンドコンテキストにデータベースがありません。",
+      "noUser": "**攻撃は利用できません:** ユーザーコンテキストがありません。",
+      "result": "{narration}\n\n{panel}{summary}",
+      "targetNotFound": "**攻撃:** 対象「{target}」が見つかりません。参加者: {roster}",
+      "usage": "使い方: `/attack <target> [damageDice] [damageSides] [str|dex]`"
+    },
+    "battle": {
+      "alignTargetNotFound": "**戦闘:** 対象「{target}」は戦闘参加者の中に見つかりません。チャットに参加しているキャラクターを指定してください。",
+      "alignUsage": "使い方: `/battle align <target> <player|enemy>`",
+      "aligned": "**{name}** は現在 **{side}** 側の戦闘参加者です。`/battle start` で参加者を再構築してください。",
+      "failed": "**戦闘に失敗しました:** {error}",
+      "noCombatants": "**戦闘:** 戦闘参加者が見つかりません — チャット参加者は `character_stats` が必要です。戦闘を開始する前にキャラクターを参加させてください。",
+      "noDatabase": "**戦闘は利用できません:** コマンドコンテキストにデータベースがありません。",
+      "noEncounter": "**戦闘:** このチャットには進行中のエンカウントがありません。`/battle start` で開始してください。",
+      "noEncounterToEnd": "**戦闘:** 終了できる進行中のエンカウントがありません。",
+      "noUser": "**戦闘は利用できません:** ユーザーコンテキストがありません。",
+      "report": "**戦闘 — ラウンド {round}**（{status}）\n{lines}",
+      "rosterNone": "なし",
+      "row": "{marker}**{name}** — HP {hp}/{maxHp} · AC {ac}{gone}",
+      "sideEnemy": "敵",
+      "sidePlayer": "プレイヤー",
+      "social": {
+        "emptyRoster": "**ソーシャル:** 戦闘参加者は空です。",
+        "failed": "**ソーシャルに失敗しました:** {error}",
+        "needsTarget": "**ソーシャル:** `/battle social {verb}` には対象が必要です。",
+        "noDatabase": "**ソーシャルは利用できません:** コマンドコンテキストにデータベースがありません。",
+        "noEncounter": "**ソーシャル:** 行動できる進行中のエンカウントがありません。",
+        "noTarget": "**ソーシャル:** 「{target}」に一致する戦闘参加者がいません。",
+        "selfTarget": "**ソーシャル:** 別の戦闘参加者を対象にしてください。",
+        "usage": "使い方: `/battle social <intimidate|taunt|negotiate|surrender> <target>`"
+      },
+      "socialAction": "**{verb}** — {actor} → {target}\n{outcome}\n\n{panel}",
+      "started": "**戦闘開始！**\n\n参加者: {names}\n\n{panel}",
+      "turn": "_{name} の番です。_",
+      "usage": "使い方: `/battle [start|status|align <target> <player|enemy>|use <item> [target]|social <action> <target>|end]`",
+      "use": {
+        "emptyRoster": "**アイテム:** 戦闘参加者は空です。",
+        "failed": "**アイテムに失敗しました:** {error}",
+        "noDatabase": "**アイテムは利用できません:** コマンドコンテキストにデータベースがありません。",
+        "noEncounter": "**アイテム:** アイテムを使用できる進行中のエンカウントがありません。",
+        "noItems": "**アイテム:** {name} は戦闘で使用できるアイテム（使用時に回復効果のある消耗品）を持っていません。",
+        "noTarget": "**アイテム:** 「{target}」に一致する戦闘参加者がいません。",
+        "usage": "使い方: `/battle use <item> [target]` — 使用可能: {items}"
+      },
+      "used": "**{actor}** は {target} に **{item}** を使用しました — **{healed} HP** を回復。\n\n{panel}"
+    },
     "dispatch": {
       "commandFailed": "**コマンド失敗:** {error}",
+      "fallbackNote": "\n\n[LLM を利用できません — ローカルのヒューリスティクスのみ適用]",
       "macroExpansionBroken": "**コマンド失敗:** `{input}` のマクロ展開はコマンドとして解決されなくなりました。",
       "noResult": "`/{command}` は結果を返しませんでした。",
       "permissionDenied": "**権限がありません:** {reason}",
       "permissionDeniedRole": "**権限がありません:** `/{command}` には「{role}」ロールが必要です。"
+    },
+    "heal": {
+      "amountPositive": "**回復:** 量は正の数の HP で指定してください。",
+      "atFullHp": "**回復:** {name} はすでに全快しています。",
+      "failed": "**回復に失敗しました:** {error}",
+      "noBattle": "**回復:** このチャットには進行中の戦闘がありません。`/battle start` で開始してください。",
+      "noDatabase": "**回復は利用できません:** コマンドコンテキストにデータベースがありません。",
+      "noUser": "**回復は利用できません:** ユーザーコンテキストがありません。",
+      "result": "**{name}** は **{healed} HP** 回復しました ({hp}/{maxHp})。\n\n{panel}",
+      "targetNotFound": "**回復:** 対象「{target}」が見つかりません。参加者: {roster}",
+      "usage": "使い方: `/heal <target> [amount]`"
+    },
+    "impersonate": {
+      "charUsage": "使い方: /char <character_name> — /impersonate のエイリアス。/char off — 終了します。",
+      "noPrincipal": "**なりきりを拒否しました:** アシスタントになりきるにはターンを駆動するプリンシパルが必要ですが、解決されませんでした。",
+      "notParticipant": "**なりきりを拒否しました:** キャラクター「{name}」はこのチャットの参加者ではありません。",
+      "refused": "**なりきりを拒否しました:** {error}",
+      "started": "「{name}」になりきっています...",
+      "stopped": "なりきりを終了しました。",
+      "usage": "使い方: /impersonate <character_name> — キャラクターになりきります。/impersonate off — なりきりを終了します。"
+    },
+    "improve": {
+      "result": "**改善しました:**\n\n{text}{note}",
+      "usage": "使い方: /improve <text> — テキストをより高品質に書き直します。\nオプション: --level spelling|wording|expand|strict|creative（デフォルトは wording）。\nメッセージに /improve で返信して改善することもできます。"
+    },
+    "interaction": {
+      "noContext": "インタラクションコマンドには認証済みプレイヤーとデータベースが必要です。",
+      "targetNotFound": "**/{command}:** 対象が見つかりません。"
+    },
+    "music": {
+      "usage": "使い方: /music <prompt> — 音楽を生成するか外部ソースにリンクします。\n外部: /music https://youtube.com/watch?v=...\n生成: /music Epic battle theme with orchestral instruments"
+    },
+    "narrate": {
+      "usage": "使い方: /narrate <text> — ナレーションをシステムメッセージとして挿入します。"
+    },
+    "ooc": {
+      "message": "**(OOC)** {text}",
+      "usage": "使い方: /ooc <text> — キャラクター外のメッセージを送信します。"
     },
     "pipe": {
       "emptyStage": "**パイプ失敗:** ステージ {stage} が空です。",
       "notACommand": "**パイプ失敗:** ステージ {stage} の `{input}` はコマンドではありません。",
       "tooManyStages": "**パイプ失敗:** チェーンには最大 {max} ステージまで含められます（{count} 個指定されました）。"
     },
+    "poll": {
+      "closeFailed": "**終了に失敗しました:** {error}",
+      "closed": "**投票を終了しました**\n\n{poll}",
+      "closedNote": "_投票は終了しました。_",
+      "createFailed": "**投票に失敗しました:** {error}",
+      "noDatabase": "**投票は利用できません:** コマンドコンテキストにデータベースがありません。",
+      "noUser": "**投票は利用できません:** コマンドコンテキストにユーザーがいません。",
+      "optionLine": "{index}. {option} — {count}{mine}",
+      "postMessageFailed": "**投票に失敗しました:** 投票メッセージを投稿できませんでした（{error}）",
+      "summary": "**{question}**\n\n{lines}",
+      "usage": "**使い方:**\n- `/poll <question> <option…> [--multi] [--closes <iso>]` — 投票を作成\n- `/poll Question? | option A | option B` — `|` で質問と選択肢を区切ります\n- `/poll vote <messageId> <optionIndex>` — 投票する\n- `/poll close <messageId>` — 終了して結果を表示",
+      "voteFailed": "**投票に失敗しました:** {error}",
+      "voteRecorded": "**投票を記録しました**\n\n{poll}"
+    },
+    "quest": {
+      "activeNotFound": "進行中のクエストが見つかりません: {name}",
+      "completeUsage": "使い方: /quest complete <quest name>",
+      "completed": "**クエストを完了しました:** {name}",
+      "createUsage": "使い方: /quest create <description>\n例: /quest create Find the lost artifact in the crypt",
+      "created": "**クエストを作成しました:** {name}\n\nクエストはジャーナルに追加されました。",
+      "list": "**進行中のクエスト（{count}）:**\n\n{lines}",
+      "listEmpty": "**進行中のクエスト:**\n\nこのワールドには進行中のクエストがありません。",
+      "noDatabase": "**クエストは利用できません:** コマンドコンテキストにデータベースがありません。",
+      "noDescription": "説明はありません。",
+      "notFound": "クエストが見つかりません: {name}",
+      "progress": "（{progress}/{target}）",
+      "row": "- **{name}**{progress}{desc}",
+      "rowDesc": "\n  {desc}",
+      "status": "**クエスト状況:** {name}\n\n状態: {status}{progress}\n\n{description}",
+      "statusAbandoned": "放棄",
+      "statusActive": "進行中",
+      "statusCompleted": "完了",
+      "statusFailed": "失敗",
+      "statusOffered": "提示中",
+      "statusProgress": "\n進捗: {progress}/{target}（{percent}%）",
+      "statusUsage": "使い方: /quest status <quest name>",
+      "usage": "使い方: /quest [list|create|status|complete] [args...]\n\n- /quest list — 進行中のクエストを一覧表示\n- /quest create <desc> — 新しいクエストを作成\n- /quest status <name> — クエストの進捗を表示\n- /quest complete <name> — クエストを完了にする"
+    },
+    "reunite": {
+      "failed": "**再会に失敗しました:** {error}",
+      "mergedMany": "**パーティ再結合** — `{chat}` から {count} 件のメッセージをこのチャットに統合しました。ブランチチャットはアーカイブされました。",
+      "mergedOne": "**パーティ再結合** — `{chat}` から {count} 件のメッセージをこのチャットに統合しました。ブランチチャットはアーカイブされました。",
+      "noDatabase": "**再会は利用できません:** コマンドコンテキストにデータベースがありません。",
+      "noUser": "**再会は利用できません:** ユーザーコンテキストがありません。",
+      "usage": "使い方: `/reunite <secondaryChatId>`"
+    },
+    "rewrite": {
+      "applied": "**書き直しました（{label}）そして適用しました。**\n\n{text}",
+      "cannotApply": "**適用できません。** {reason}",
+      "customLabel": "カスタム指示",
+      "customUnavailable": "**カスタム指示を適用できませんでした。** 生成を利用できませんでした — もう一度お試しください。",
+      "noBackend": "**適用できません。** 書き戻しにはバックエンドコンテキストが必要です。",
+      "noText": "**書き直すテキストがありません。** テキストを指定するか、アシスタントのメッセージが存在することを確認してください。",
+      "nothingToApply": "**適用先がありません。** `--apply` は最後のアシスタントメッセージを書き直します — テキスト引数は省略してください。",
+      "reasonCrossChat": "対象のメッセージは別のチャットに属しています。",
+      "reasonInvalidPayload": "書き直した内容を保存できませんでした。",
+      "reasonNotAuthor": "あなたは対象のメッセージの作成者ではありません。",
+      "reasonNotFound": "対象のメッセージは存在しません。",
+      "result": "**書き直しました（{label}）:**\n\n{text}{note}"
+    },
+    "roll": {
+      "flagAdvantage": "（有利）",
+      "flagDisadvantage": "（不利）",
+      "flagExploded": "（振り足し）",
+      "invalid": "無効なダイス表記です: `{notation}`\n期待する形式: `NdS±M [adv|dis|x]`（例: `2d6+3`、`d20`）",
+      "otherSet": " — もう一方の結果: {total}",
+      "result": "🎲 {diceDesc}{flag}: [{rollValues}]{modifierStr} = **{total}**{discarded}",
+      "usage": "使い方: `/roll NdS±M [adv|dis|x]`\n例: `/roll 2d6+3`, `/roll d20`, `/roll 4d6-2 dis`, `/roll 1d20 x`"
+    },
+    "sfx": {
+      "usage": "使い方: /sfx <prompt> — 効果音を生成します。\n例: /sfx Thunder crashing in the distance"
+    },
+    "split": {
+      "branchMany": "- {location}: `{chat}`（参加者 {count} 人）",
+      "branchOne": "- {location}: `{chat}`（参加者 {count} 人）",
+      "done": "**パーティ分割** — {count} 個の分岐を作成しました:\n{branches}",
+      "failed": "**分割に失敗しました:** {error}",
+      "invalid": "**分割:** {reason}\n使い方: `/split <locationId>:<actorId>[,actorId...] [<locationId>:<actors> ...]` — 2 つ以上のグループが必要です。",
+      "noDatabase": "**分割は利用できません:** コマンドコンテキストにデータベースがありません。",
+      "noUser": "**分割は利用できません:** ユーザーコンテキストがありません。",
+      "reasonNoActors": "分岐「{location}」にアクターがありません。",
+      "reasonNotGroup": "「{arg}」は <locationId>:<actorId>[,actorId...] 形式のグループではありません。",
+      "reasonTwoGroups": "2 つ以上の分岐グループが必要です。"
+    },
+    "stats": {
+      "noCharacter": "**ステータス:** このチャットにキャラクターが見つかりません。キャラクターを参加させるとステータスを表示できます。",
+      "noDatabase": "**ステータスは利用できません:** コマンドコンテキストにデータベースがありません。",
+      "noStats": "{name} の**ステータス**:** まだ記録がありません。キャラクターが初めて登場すると作成されます。",
+      "report": "**{name} — ステータス**\n- **レベル:** {level}\n- **HP:** {hp}/{maxHp}\n- **MP:** {mp}/{maxMp}\n- **AC:** {ac}\n- **筋力** {str} · **敏捷** {dex} · **耐久** {con}\n- **知力** {int} · **判断** {wis} · **魅力** {cha}\n- **XP:** {xp}/{xpToNext}"
+    },
+    "summarize": {
+      "excerpt": "- {text}…",
+      "extractive": "**会話の要約**（直近 {count} 件）:\n\n**ユーザーメッセージ:** {userCount}{userLines}\n**AI の応答:** {aiCount}{aiLines}",
+      "noMessages": "要約するメッセージがありません。",
+      "result": "**会話の要約**（直近 {count} 件）:\n\n{content}"
+    },
+    "timeline": {
+      "branch": "{marker} {name} — {id}{prime}",
+      "forked": "**タイムラインを分岐しました:** 「{label}」を作成しました（{id}）。/timeline switch {id} で切り替えられます",
+      "list": "**タイムラインの分岐:**\n{lines}",
+      "noAccess": "**タイムライン:** このチャットのワールドへのアクセス権がありません。",
+      "noBranches": "（なし）",
+      "noDatabase": "**タイムラインは利用できません:** コマンドコンテキストにデータベースがありません。",
+      "noWorld": "**タイムライン:** このチャットにはワールドが紐づいていません — タイムラインの分岐はワールド単位です。",
+      "ownerOnly": "**タイムライン:** ワールドの所有者のみが分岐の作成・切り替えを行えます。",
+      "primeTag": "（プライム）",
+      "switchUsage": "使い方: /timeline switch <timeline-id>",
+      "switched": "**タイムラインを切り替えました:** このチャットは「{name}」で生成を行います{prime}。",
+      "unknown": "**タイムライン:** このワールドにはタイムライン ID `{id}` が存在しません。",
+      "usage": "使い方: /timeline list | /timeline fork [label] | /timeline switch <id>"
+    },
+    "translate": {
+      "langAr": "アラビア語",
+      "langDe": "ドイツ語",
+      "langEn": "英語",
+      "langEs": "スペイン語",
+      "langFr": "フランス語",
+      "langJa": "日本語",
+      "langKo": "韓国語",
+      "langPt": "ポルトガル語",
+      "langRu": "ロシア語",
+      "langZh": "中国語（簡体字）",
+      "noText": "**テキストが指定されていません。** 使い方: `/translate <text> to <lang>`",
+      "result": "**{language}に翻訳:**\n\n{translated}\n\n> 原文: {original}{note}",
+      "unparsable": "**翻訳リクエストを解析できませんでした。**\n\n使い方: `/translate <text> to <lang>`\n対応: {languages}",
+      "usage": "**翻訳** — 使い方: `/translate <text> to <lang>` または `/translate <lang> <text>` または `/translate --lang <code> <text>`\n\n対応言語: en, es, fr, de, ja, ko, zh, pt, ru, ar"
+    },
     "valves": {
       "invalidValues": "**/{command} の引数が無効です:** {problems}。指定可能: {expected}",
       "unknownArgument": "**/{command} の引数が無効です:** 不明な引数 {listed}。指定可能: {expected}",
       "unknownArguments": "**/{command} の引数が無効です:** 不明な引数 {listed}。指定可能: {expected}"
+    },
+    "whatif": {
+      "beat": "▸ {description}",
+      "divergence": "**プライムとの分岐の違い:** プライムのみ {primeOnly} · 分岐のみ {branchOnly} · 共通 {shared}",
+      "noAccess": "**What-if:** このチャットのワールドへのアクセス権がありません。",
+      "noBeats": "（シミュレートされたビートはありません）",
+      "noDatabase": "**What-if は利用できません:** コマンドコンテキストにデータベースがありません。",
+      "noWorld": "**What-if:** このチャットにはワールドが紐づいていません — タイムラインのシミュレーションはワールド単位です。",
+      "result": "**What-if:** 「{hypothetical}」\n{lines}",
+      "usage": "使い方: /whatif <hypothetical> [beats]"
     }
-  },
+  }
+}

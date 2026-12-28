@@ -5081,25 +5081,273 @@
     "start": "Démarrer l'export",
     "step": "Étape",
     "download": "Télécharger l'export (.zip)"
-  }
-}
-
+  },
   "assistant": {
+    "agency": {
+      "capCleared": "**Plafond de points d'intrigue supprimé** (illimité).",
+      "capInvalid": "**Plafond d'agentivité :** doit être un entier positif ou `clear`.",
+      "capOwnerOnly": "**Plafond d'agentivité :** réservé au propriétaire.",
+      "capSet": "**Plafond de points d'intrigue défini à {amount}**.",
+      "capUsage": "Utilisation : `/agency cap <amount|clear>` — définit le plafond de points d'intrigue de ce monde.",
+      "earnFailed": "**Échec du gain d'agentivité :** {error}",
+      "earnInvalidAmount": "**Gain d'agentivité :** le montant doit être un entier positif.",
+      "earnOwnerOnly": "**Gain d'agentivité :** réservé au propriétaire.",
+      "earnUsage": "Utilisation : `/agency earn <amount> [reason]` — le montant doit être un entier positif.",
+      "earned": "**+{amount}** points d'intrigue → solde **{balance}** (gagnés {earned}).",
+      "noActor": "**Agentivité indisponible :** aucun acteur appelant.",
+      "noDatabase": "**Agentivité indisponible :** le contexte de commande n'a pas de base de données.",
+      "notEnough": "**Points d'intrigue insuffisants.** Vous avez {available}, il en faut {requested}.",
+      "spendFailed": "**Échec de la dépense d'agentivité :** {error}",
+      "spendInvalidAmount": "**Dépense d'agentivité :** le montant doit être un entier positif.",
+      "spendUsage": "Utilisation : `/agency spend <amount> [reason]` — le montant doit être un entier positif.",
+      "spent": "**-{amount}** points d'intrigue → solde **{balance}** (dépensés {spent}).",
+      "status": "Points d'intrigue de **{name}** : **{balance}** (gagnés {earned}, dépensés {spent}, plafond {cap})",
+      "usage": "Utilisation : `/agency [status|earn <n> [reason]|spend <n> [reason]|cap <n|clear>]`",
+      "you": "Vous"
+    },
+    "attack": {
+      "alreadyDefeated": "**Attaque :** {name} est déjà vaincu.",
+      "failed": "**Échec de l'attaque :** {error}",
+      "noBattle": "**Attaque :** aucune bataille active dans ce chat. Démarrez-en une avec `/battle start`.",
+      "noCombatants": "**Attaque :** cette bataille n'a aucun combattant avec lequel agir.",
+      "noDatabase": "**Attaque indisponible :** le contexte de commande n'a pas de base de données.",
+      "noUser": "**Attaque indisponible :** contexte utilisateur manquant.",
+      "result": "{narration}\n\n{panel}{summary}",
+      "targetNotFound": "**Attaque :** cible « {target} » introuvable. Registre : {roster}",
+      "usage": "Utilisation : `/attack <target> [damageDice] [damageSides] [str|dex]`"
+    },
+    "battle": {
+      "alignTargetNotFound": "**Bataille :** cible « {target} » introuvable parmi les combattants. Aligne un personnage qui a rejoint le chat.",
+      "alignUsage": "Utilisation : `/battle align <target> <player|enemy>`",
+      "aligned": "**{name}** est désormais un combattant **{side}**. Lancez `/battle start` pour reconstruire le registre.",
+      "failed": "**Échec de la bataille :** {error}",
+      "noCombatants": "**Bataille :** aucun combattant trouvé — les participants du chat doivent avoir des `character_stats` pour participer. Ajoutez des personnages avant de lancer une bataille.",
+      "noDatabase": "**Bataille indisponible :** le contexte de commande n'a pas de base de données.",
+      "noEncounter": "**Bataille :** aucune rencontre active dans ce chat. Utilisez `/battle start` pour en commencer une.",
+      "noEncounterToEnd": "**Bataille :** aucune rencontre active à terminer.",
+      "noUser": "**Bataille indisponible :** contexte utilisateur manquant.",
+      "report": "**Bataille — Tour {round}** ({status})\n{lines}",
+      "rosterNone": "aucun",
+      "row": "{marker}**{name}** — PV {hp}/{maxHp} · CA {ac}{gone}",
+      "sideEnemy": "ennemi",
+      "sidePlayer": "joueur",
+      "social": {
+        "emptyRoster": "**Action sociale :** le registre de bataille est vide.",
+        "failed": "**Échec de l'action sociale :** {error}",
+        "needsTarget": "**Action sociale :** `/battle social {verb}` nécessite une cible.",
+        "noDatabase": "**Action sociale indisponible :** le contexte de commande n'a pas de base de données.",
+        "noEncounter": "**Action sociale :** aucune rencontre active pour agir.",
+        "noTarget": "**Action sociale :** aucun combattant ne correspond à « {target} ».",
+        "selfTarget": "**Action sociale :** choisissez un autre combattant comme cible.",
+        "usage": "Utilisation : `/battle social <intimidate|taunt|negotiate|surrender> <target>`"
+      },
+      "socialAction": "**{verb}** — {actor} → {target}\n{outcome}\n\n{panel}",
+      "started": "**Bataille commencée !**\n\nCombattants : {names}\n\n{panel}",
+      "turn": "_Tour de {name}._",
+      "usage": "Utilisation : `/battle [start|status|align <target> <player|enemy>|use <item> [target]|social <action> <target>|end]`",
+      "use": {
+        "emptyRoster": "**Objet :** le registre de bataille est vide.",
+        "failed": "**Échec de l'objet :** {error}",
+        "noDatabase": "**Objet indisponible :** le contexte de commande n'a pas de base de données.",
+        "noEncounter": "**Objet :** aucune rencontre active pour utiliser des objets.",
+        "noItems": "**Objet :** {name} n'a aucun objet utilisable en bataille (consommables avec effet de soin à l'usage).",
+        "noTarget": "**Objet :** aucun combattant ne correspond à « {target} ».",
+        "usage": "Utilisation : `/battle use <item> [target]` — utilisables : {items}"
+      },
+      "used": "**{actor}** utilise **{item}** sur {target} — restaure **{healed} PV**.\n\n{panel}"
+    },
     "dispatch": {
       "commandFailed": "**Échec de la commande :** {error}",
+      "fallbackNote": "\n\n[LLM indisponible — seules des heuristiques locales ont été appliquées]",
       "macroExpansionBroken": "**Échec de la commande :** l'expansion des macros de `{input}` ne correspond plus à une commande.",
       "noResult": "`/{command}` n'a produit aucun résultat.",
       "permissionDenied": "**Permission refusée :** {reason}",
       "permissionDeniedRole": "**Permission refusée :** `/{command}` requiert le rôle « {role} »."
+    },
+    "heal": {
+      "amountPositive": "**Soin :** le montant doit être un nombre de PV positif.",
+      "atFullHp": "**Soin :** {name} est déjà au maximum de PV.",
+      "failed": "**Échec du soin :** {error}",
+      "noBattle": "**Soin :** aucune bataille active dans ce chat. Démarrez-en une avec `/battle start`.",
+      "noDatabase": "**Soin indisponible :** le contexte de commande n'a pas de base de données.",
+      "noUser": "**Soin indisponible :** contexte utilisateur manquant.",
+      "result": "**{name}** a récupéré **{healed} PV** ({hp}/{maxHp}).\n\n{panel}",
+      "targetNotFound": "**Soin :** cible « {target} » introuvable. Registre : {roster}",
+      "usage": "Utilisation : `/heal <target> [amount]`"
+    },
+    "impersonate": {
+      "charUsage": "Utilisation : /char <character_name> — alias de /impersonate. /char off — arrêter.",
+      "noPrincipal": "**Interprétation refusée :** une interprétation d'assistant exige le principal qui pilote le tour, et aucun n'a été résolu.",
+      "notParticipant": "**Interprétation refusée :** le personnage « {name} » n'est pas participant de ce chat.",
+      "refused": "**Interprétation refusée :** {error}",
+      "started": "Interprétation de « {name} »...",
+      "stopped": "Interprétation arrêtée.",
+      "usage": "Utilisation : /impersonate <character_name> — jouer un personnage. /impersonate off — arrêter l'interprétation."
+    },
+    "improve": {
+      "result": "**Amélioré :**\n\n{text}{note}",
+      "usage": "Utilisation : /improve <text> — réécrire un texte pour une meilleure qualité.\nOptions : --level spelling|wording|expand|strict|creative (wording par défaut).\nVous pouvez aussi répondre à un message avec /improve pour l'améliorer."
+    },
+    "interaction": {
+      "noContext": "Les commandes d'interaction nécessitent un joueur authentifié et une base de données.",
+      "targetNotFound": "**/{command} :** cible introuvable."
+    },
+    "music": {
+      "usage": "Utilisation : /music <prompt> — générer de la musique ou lier une source externe.\nExterne : /music https://youtube.com/watch?v=...\nGénéré : /music Epic battle theme with orchestral instruments"
+    },
+    "narrate": {
+      "usage": "Utilisation : /narrate <text> — injecter une narration comme message système."
+    },
+    "ooc": {
+      "message": "**(OOC)** {text}",
+      "usage": "Utilisation : /ooc <text> — envoyer un message hors personnage."
     },
     "pipe": {
       "emptyStage": "**Échec du pipeline :** l'étape {stage} est vide.",
       "notACommand": "**Échec du pipeline :** l'étape {stage} `{input}` n'est pas une commande.",
       "tooManyStages": "**Échec du pipeline :** une chaîne peut contenir au plus {max} étapes ({count} reçues)."
     },
+    "poll": {
+      "closeFailed": "**Échec de la fermeture :** {error}",
+      "closed": "**Sondage fermé**\n\n{poll}",
+      "closedNote": "_Sondage fermé._",
+      "createFailed": "**Échec du sondage :** {error}",
+      "noDatabase": "**Sondage indisponible :** le contexte de commande n'a pas de base de données.",
+      "noUser": "**Sondage indisponible :** le contexte de commande n'a pas d'utilisateur.",
+      "optionLine": "{index}. {option} — {count}{mine}",
+      "postMessageFailed": "**Échec du sondage :** impossible de publier le message du sondage ({error})",
+      "summary": "**{question}**\n\n{lines}",
+      "usage": "**Utilisation :**\n- `/poll <question> <option…> [--multi] [--closes <iso>]` — créer un sondage\n- `/poll Question? | option A | option B` — `|` sépare la question et les options\n- `/poll vote <messageId> <optionIndex>` — voter\n- `/poll close <messageId>` — fermer et publier les résultats",
+      "voteFailed": "**Échec du vote :** {error}",
+      "voteRecorded": "**Vote enregistré**\n\n{poll}"
+    },
+    "quest": {
+      "activeNotFound": "Quête active introuvable : {name}",
+      "completeUsage": "Utilisation : /quest complete <quest name>",
+      "completed": "**Quête terminée :** {name}",
+      "createUsage": "Utilisation : /quest create <description>\nExemple : /quest create Find the lost artifact in the crypt",
+      "created": "**Quête créée :** {name}\n\nLa quête a été ajoutée à votre journal.",
+      "list": "**Quêtes actives ({count}) :**\n\n{lines}",
+      "listEmpty": "**Quêtes actives :**\n\nAucune quête active dans ce monde.",
+      "noDatabase": "**Quête indisponible :** le contexte de commande n'a pas de base de données.",
+      "noDescription": "Aucune description.",
+      "notFound": "Quête introuvable : {name}",
+      "progress": " ({progress}/{target})",
+      "row": "- **{name}**{progress}{desc}",
+      "rowDesc": "\n  {desc}",
+      "status": "**Statut de la quête :** {name}\n\nStatut : {status}{progress}\n\n{description}",
+      "statusAbandoned": "abandonnée",
+      "statusActive": "active",
+      "statusCompleted": "terminée",
+      "statusFailed": "échouée",
+      "statusOffered": "proposée",
+      "statusProgress": "\nProgression : {progress}/{target} ({percent} %)",
+      "statusUsage": "Utilisation : /quest status <quest name>",
+      "usage": "Utilisation : /quest [list|create|status|complete] [args...]\n\n- /quest list — Lister les quêtes actives\n- /quest create <desc> — Créer une nouvelle quête\n- /quest status <name> — Afficher la progression de la quête\n- /quest complete <name> — Marquer la quête comme terminée"
+    },
+    "reunite": {
+      "failed": "**Échec de la réunion :** {error}",
+      "mergedMany": "**Groupe réuni** — {count} messages fusionnés depuis `{chat}` dans ce chat ; le chat de branche est archivé.",
+      "mergedOne": "**Groupe réuni** — {count} message fusionné depuis `{chat}` dans ce chat ; le chat de branche est archivé.",
+      "noDatabase": "**Réunion indisponible :** le contexte de commande n'a pas de base de données.",
+      "noUser": "**Réunion indisponible :** contexte utilisateur manquant.",
+      "usage": "Utilisation : `/reunite <secondaryChatId>`"
+    },
+    "rewrite": {
+      "applied": "**Réécrit ({label}) et appliqué.**\n\n{text}",
+      "cannotApply": "**Impossible d'appliquer.** {reason}",
+      "customLabel": "instruction personnalisée",
+      "customUnavailable": "**L'instruction personnalisée n'a pas pu être appliquée.** La génération était indisponible — réessayez.",
+      "noBackend": "**Impossible d'appliquer.** L'écriture nécessite un contexte serveur.",
+      "noText": "**Aucun texte à réécrire.** Fournissez du texte ou assurez-vous qu'un message de l'assistant existe.",
+      "nothingToApply": "**Rien à appliquer.** `--apply` réécrit le dernier message de l'assistant — omettez l'argument texte.",
+      "reasonCrossChat": "Le message cible appartient à un autre chat.",
+      "reasonInvalidPayload": "Le contenu réécrit n'a pas pu être enregistré.",
+      "reasonNotAuthor": "Vous n'êtes pas l'auteur du message cible.",
+      "reasonNotFound": "Le message cible n'existe plus.",
+      "result": "**Réécrit ({label}) :**\n\n{text}{note}"
+    },
+    "roll": {
+      "flagAdvantage": " (avantage)",
+      "flagDisadvantage": " (désavantage)",
+      "flagExploded": " (explosion)",
+      "invalid": "Notation de dés invalide : `{notation}`\nFormat attendu : `NdS±M [adv|dis|x]` (p. ex. `2d6+3`, `d20`)",
+      "otherSet": " — autre série : {total}",
+      "result": "🎲 {diceDesc}{flag} : [{rollValues}]{modifierStr} = **{total}**{discarded}",
+      "usage": "Utilisation : `/roll NdS±M [adv|dis|x]`\nExemples : `/roll 2d6+3`, `/roll d20`, `/roll 4d6-2 dis`, `/roll 1d20 x`"
+    },
+    "sfx": {
+      "usage": "Utilisation : /sfx <prompt> — générer un effet sonore.\nExemple : /sfx Thunder crashing in the distance"
+    },
+    "split": {
+      "branchMany": "- {location} : `{chat}` ({count} participants)",
+      "branchOne": "- {location} : `{chat}` ({count} participant)",
+      "done": "**Groupe scindé** — {count} branches créées :\n{branches}",
+      "failed": "**Échec de la scission :** {error}",
+      "invalid": "**Scission :** {reason}\nUtilisation : `/split <locationId>:<actorId>[,actorId...] [<locationId>:<actors> ...]` — au moins deux groupes.",
+      "noDatabase": "**Scission indisponible :** le contexte de commande n'a pas de base de données.",
+      "noUser": "**Scission indisponible :** contexte utilisateur manquant.",
+      "reasonNoActors": "la branche « {location} » n'a aucun acteur.",
+      "reasonNotGroup": "« {arg} » n'est pas un groupe <locationId>:<actorId>[,actorId...].",
+      "reasonTwoGroups": "au moins deux groupes de branche sont requis."
+    },
+    "stats": {
+      "noCharacter": "**Statistiques :** aucun personnage trouvé dans ce chat. Ajoutez un personnage pour voir ses statistiques.",
+      "noDatabase": "**Statistiques indisponibles :** le contexte de commande n'a pas de base de données.",
+      "noStats": "**Statistiques** de {name} :** aucune statistique enregistrée pour l'instant. Elles sont créées quand un personnage entre en jeu pour la première fois.",
+      "report": "**{name} — Statistiques**\n- **Niveau :** {level}\n- **PV :** {hp}/{maxHp}\n- **PM :** {mp}/{maxMp}\n- **CA :** {ac}\n- **FOR** {str} · **DEX** {dex} · **CON** {con}\n- **INT** {int} · **SAG** {wis} · **CHA** {cha}\n- **XP :** {xp}/{xpToNext}"
+    },
+    "summarize": {
+      "excerpt": "- {text}...",
+      "extractive": "**Résumé de la conversation** ({count} derniers messages) :\n\n**Messages utilisateur :** {userCount}{userLines}\n**Réponses de l'IA :** {aiCount}{aiLines}",
+      "noMessages": "Aucun message à résumer.",
+      "result": "**Résumé de la conversation** ({count} derniers messages) :\n\n{content}"
+    },
+    "timeline": {
+      "branch": "{marker} {name} — {id}{prime}",
+      "forked": "**Branche temporelle créée :** « {label} » créée ({id}). Basculez avec /timeline switch {id}",
+      "list": "**Branches temporelles :**\n{lines}",
+      "noAccess": "**Chronologie :** vous n'avez pas accès au monde de ce chat.",
+      "noBranches": "(aucune)",
+      "noDatabase": "**Chronologie indisponible :** le contexte de commande n'a pas de base de données.",
+      "noWorld": "**Chronologie :** ce chat n'a aucun monde lié — les branches temporelles sont rattachées au monde.",
+      "ownerOnly": "**Chronologie :** seul le propriétaire du monde peut créer ou changer de branche.",
+      "primeTag": " (principale)",
+      "switchUsage": "Utilisation : /timeline switch <timeline-id>",
+      "switched": "**Chronologie changée :** ce chat génère désormais sur « {name} »{prime}.",
+      "unknown": "**Chronologie :** identifiant de chronologie inconnu `{id}` pour ce monde.",
+      "usage": "Utilisation : /timeline list | /timeline fork [label] | /timeline switch <id>"
+    },
+    "translate": {
+      "langAr": "arabe",
+      "langDe": "allemand",
+      "langEn": "anglais",
+      "langEs": "espagnol",
+      "langFr": "français",
+      "langJa": "japonais",
+      "langKo": "coréen",
+      "langPt": "portugais",
+      "langRu": "russe",
+      "langZh": "chinois (simplifié)",
+      "noText": "**Aucun texte fourni.** Utilisation : `/translate <text> to <lang>`",
+      "result": "**Traduit en {language} :**\n\n{translated}\n\n> Original : {original}{note}",
+      "unparsable": "**Impossible d'analyser la demande de traduction.**\n\nUtilisation : `/translate <text> to <lang>`\nPrises en charge : {languages}",
+      "usage": "**Traduire** — utilisation : `/translate <text> to <lang>` ou `/translate <lang> <text>` ou `/translate --lang <code> <text>`\n\nLangues prises en charge : en, es, fr, de, ja, ko, zh, pt, ru, ar"
+    },
     "valves": {
       "invalidValues": "**Arguments non valides pour /{command} :** {problems}. Attendu : {expected}",
       "unknownArgument": "**Arguments non valides pour /{command} :** argument inconnu {listed}. Attendu : {expected}",
       "unknownArguments": "**Arguments non valides pour /{command} :** arguments inconnus {listed}. Attendu : {expected}"
+    },
+    "whatif": {
+      "beat": "▸ {description}",
+      "divergence": "**Divergence de la branche vs principale :** {primeOnly} principales uniquement · {branchOnly} branche uniquement · {shared} partagés",
+      "noAccess": "**Simulation :** vous n'avez pas accès au monde de ce chat.",
+      "noBeats": "(aucune scène simulée)",
+      "noDatabase": "**Simulation indisponible :** le contexte de commande n'a pas de base de données.",
+      "noWorld": "**Simulation :** ce chat n'a aucun monde lié — la simulation temporelle est rattachée au monde.",
+      "result": "**Simulation :** « {hypothetical} »\n{lines}",
+      "usage": "Utilisation : /whatif <hypothetical> [beats]"
     }
-  },
+  }
+}

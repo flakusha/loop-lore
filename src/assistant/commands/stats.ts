@@ -17,38 +17,30 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { getCharacterStats, } from "../../rpg/service";
-import { type CommandResult, registerCommand, } from "./registry";
+import { msg, sys, } from "./i18n/system-message";
+import { type CommandResult, registerCommand, type SystemMessageDescriptor, } from "./registry";
 
 registerCommand("stats", async (_args, ctx,): Promise<CommandResult> => {
   const db = ctx.db;
   if (!db) {
-    return { systemMessage: "**Stats unavailable:** command context missing database.", handled: true, };
+    return sys("assistant.stats.noDatabase",);
   }
 
   const resolved = await resolveStatCharacter(db, ctx.chatId, ctx.userId ?? "",);
 
   if (!resolved.characterId) {
-    return {
-      systemMessage: "**Stats:** no character found in this chat. Join a character to view stats.",
-      handled: true,
-    };
+    return sys("assistant.stats.noCharacter",);
   }
 
   const stats = await getCharacterStats({ database: db, }, resolved.characterId,);
   if (!stats) {
-    return {
-      systemMessage:
-        `**Stats** for ${resolved.characterName}:** no stats recorded yet. Stats are created when a character first enters play.`,
-      handled: true,
-    };
+    return sys("assistant.stats.noStats", { name: resolved.characterName, },);
   }
 
-  return {
-    systemMessage: formatStats(resolved.characterName, stats,),
+  return sys(statsReport(resolved.characterName, stats,), {
     action: "show-stats",
     actionPayload: { characterId: resolved.characterId, stats, },
-    handled: true,
-  };
+  },);
 }, { capabilities: ["read-character",], },);
 
 interface ResolvedStatCharacter {
@@ -121,21 +113,27 @@ interface StatRow {
   xpToNext: number;
 }
 
-/**
- * Format a stats row as a readable markdown block.
- * @param name
- * @param s
- * @returns void
- */
-export function formatStats(name: string, s: StatRow,): string {
-  return [
-    `**${name} — Stats**`,
-    `- **Level:** ${s.level}`,
-    `- **HP:** ${s.hp}/${s.maxHp}`,
-    `- **MP:** ${s.mp}/${s.maxMp}`,
-    `- **AC:** ${s.ac}`,
-    `- **STR** ${s.str} · **DEX** ${s.dex} · **CON** ${s.con}`,
-    `- **INT** ${s.int} · **WIS** ${s.wis} · **CHA** ${s.cha}`,
-    `- **XP:** ${s.xp}/${s.xpToNext}`,
-  ].join("\n",);
+/** The stats report: the catalog template plus the character's name and numbers. */
+export function statsReport(name: string, s: StatRow,): SystemMessageDescriptor {
+  return msg("assistant.stats.report", { name, ...statValues(s,), },);
+}
+
+/** The stats row's numbers, as the report template's interpolation params. */
+function statValues(s: StatRow,): Record<string, number> {
+  return {
+    level: s.level,
+    hp: s.hp,
+    maxHp: s.maxHp,
+    mp: s.mp,
+    maxMp: s.maxMp,
+    ac: s.ac,
+    str: s.str,
+    dex: s.dex,
+    con: s.con,
+    int: s.int,
+    wis: s.wis,
+    cha: s.cha,
+    xp: s.xp,
+    xpToNext: s.xpToNext,
+  };
 }

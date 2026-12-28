@@ -16,7 +16,8 @@
 import { requireWorldAccess, } from "../../routes/worlds/access";
 import { createWhatIfSimulator, } from "../../story/whatif-simulator";
 import { parseIntOr, } from "../../utils/parse-number";
-import { type CommandResult, registerCommand, } from "./registry";
+import { msg, sys, } from "./i18n/system-message";
+import { type CommandResult, registerCommand, type SystemMessageParam, } from "./registry";
 
 const DEFAULT_BEATS = 3;
 const MAX_BEATS = 10;
@@ -40,12 +41,12 @@ function splitHypotheticalArgs(args: string[],): { hypothetical: string; beatCou
 registerCommand("whatif", async (args, ctx,): Promise<CommandResult> => {
   const db = ctx.db;
   if (!db) {
-    return { systemMessage: "**What-if unavailable:** command context missing database.", handled: true, };
+    return sys("assistant.whatif.noDatabase",);
   }
 
   const { hypothetical, beatCount, } = splitHypotheticalArgs(args,);
   if (!hypothetical) {
-    return { systemMessage: "Usage: /whatif <hypothetical> [beats]", handled: true, };
+    return sys("assistant.whatif.usage",);
   }
 
   const chat = await db
@@ -55,24 +56,22 @@ registerCommand("whatif", async (args, ctx,): Promise<CommandResult> => {
     .executeTakeFirst();
 
   if (!chat?.world_id) {
-    return {
-      systemMessage: "**What-if:** this chat has no world bound — timeline simulation is world-scoped.",
-      handled: true,
-    };
+    return sys("assistant.whatif.noWorld",);
   }
 
   const worldId = chat.world_id;
 
   const accessErr = await requireWorldAccess(db, worldId, ctx.userId ?? null, ctx.userRole ?? null,);
   if (accessErr) {
-    return { systemMessage: "**What-if:** you do not have access to this chat's world.", handled: true, };
+    return sys("assistant.whatif.noAccess",);
   }
 
   const timelineId = chat.timeline_id ?? "prime";
   const simulator = createWhatIfSimulator({ db, worldId, timelineId, },);
   const beats = await simulator.simulateForkFor(hypothetical, timelineId, beatCount,);
 
-  const lines = beats.map((b,) => `▸ ${b.description}`);
+  // Beat descriptions are simulator output (English); the frame is keyed.
+  const lines: SystemMessageParam[] = beats.map((b,) => msg("assistant.whatif.beat", { description: b.description, },));
 
   // Divergence summary: only meaningful when the chat sits on a fork of prime.
   let diff: { onlyInA: number; onlyInB: number; shared: number } | undefined;
@@ -86,14 +85,16 @@ registerCommand("whatif", async (args, ctx,): Promise<CommandResult> => {
 
     lines.push(
       "",
-      `**Branch divergence vs prime:** ${diff.onlyInA} prime-only · ${diff.onlyInB} branch-only · ${diff.shared} shared`,
+      msg("assistant.whatif.divergence", {
+        primeOnly: diff.onlyInA,
+        branchOnly: diff.onlyInB,
+        shared: diff.shared,
+      },),
     );
   }
 
-  return {
-    systemMessage: `**What-if:** "${hypothetical}"\n${lines.join("\n",) || "(no beats simulated)"}`,
-    handled: true,
-    action: "whatif",
-    actionPayload: { worldId, timelineId, hypothetical, beats, diff, },
-  };
+  return sys("assistant.whatif.result", {
+    hypothetical,
+    lines: lines.length === 0 ? [msg("assistant.whatif.noBeats",),] : lines,
+  }, { action: "whatif", actionPayload: { worldId, timelineId, hypothetical, beats, diff, }, },);
 }, { requiredRole: "member", capabilities: ["read-world",], },);

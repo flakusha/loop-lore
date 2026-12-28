@@ -5081,25 +5081,273 @@
     "start": "بدء التصدير",
     "step": "الخطوة",
     "download": "تنزيل التصدير (.zip)"
-  }
-}
-
+  },
   "assistant": {
+    "agency": {
+      "capCleared": "**تم إلغاء حد نقاط القصة** (غير محدود).",
+      "capInvalid": "**حد الوكالة:** يجب أن يكون عددًا صحيحًا موجبًا أو `clear`.",
+      "capOwnerOnly": "**حد الوكالة:** للمالك فقط.",
+      "capSet": "**تم تعيين حد نقاط القصة إلى {amount}**.",
+      "capUsage": "الاستخدام: `/agency cap <amount|clear>` — يعيّن حد نقاط القصة لهذا العالم.",
+      "earnFailed": "**فشل كسب الوكالة:** {error}",
+      "earnInvalidAmount": "**كسب الوكالة:** يجب أن تكون الكمية عددًا صحيحًا موجبًا.",
+      "earnOwnerOnly": "**كسب الوكالة:** للمالك فقط.",
+      "earnUsage": "الاستخدام: `/agency earn <amount> [reason]` — يجب أن تكون الكمية عددًا صحيحًا موجبًا.",
+      "earned": "**+{amount}** نقطة قصة → الرصيد **{balance}** (مكتسبة {earned}).",
+      "noActor": "**الوكالة غير متاحة:** لا يوجد ممثل مستدعي.",
+      "noDatabase": "**الوكالة غير متاحة:** سياق الأمر لا يحتوي على قاعدة بيانات.",
+      "notEnough": "**نقاط القصة غير كافية.** لديك {available} وتحتاج {requested}.",
+      "spendFailed": "**فشل إنفاق الوكالة:** {error}",
+      "spendInvalidAmount": "**إنفاق الوكالة:** يجب أن تكون الكمية عددًا صحيحًا موجبًا.",
+      "spendUsage": "الاستخدام: `/agency spend <amount> [reason]` — يجب أن تكون الكمية عددًا صحيحًا موجبًا.",
+      "spent": "**-{amount}** نقطة قصة → الرصيد **{balance}** (منفقة {spent}).",
+      "status": "نقاط القصة لـ **{name}**: **{balance}** (مكتسبة {earned}، منفقة {spent}، الحد {cap})",
+      "usage": "الاستخدام: `/agency [status|earn <n> [reason]|spend <n> [reason]|cap <n|clear>]`",
+      "you": "أنت"
+    },
+    "attack": {
+      "alreadyDefeated": "**الهجوم:** {name} مهزوم بالفعل.",
+      "failed": "**فشل الهجوم:** {error}",
+      "noBattle": "**الهجوم:** لا توجد معركة جارية في هذه المحادثة. ابدأ واحدة باستخدام `/battle start`.",
+      "noCombatants": "**الهجوم:** لا يوجد في هذه المعركة مقاتلون يمكنهم التصرف.",
+      "noDatabase": "**الهجوم غير متاح:** سياق الأمر لا يحتوي على قاعدة بيانات.",
+      "noUser": "**الهجوم غير متاح:** سياق المستخدم مفقود.",
+      "result": "{narration}\n\n{panel}{summary}",
+      "targetNotFound": "**الهجوم:** لم يتم العثور على الهدف \"{target}\". القائمة: {roster}",
+      "usage": "الاستخدام: `/attack <target> [damageDice] [damageSides] [str|dex]`"
+    },
+    "battle": {
+      "alignTargetNotFound": "**المعركة:** لم يتم العثور على الهدف \"{target}\" بين المقاتلين. حدّد شخصية انضمت إلى المحادثة.",
+      "alignUsage": "الاستخدام: `/battle align <target> <player|enemy>`",
+      "aligned": "**{name}** أصبح الآن مقاتلًا **{side}**. شغّل `/battle start` لإعادة بناء القائمة.",
+      "failed": "**فشل المعركة:** {error}",
+      "noCombatants": "**المعركة:** لم يتم العثور على مقاتلين — يحتاج مشاركو المحادثة إلى `character_stats` للانضمام. أضف شخصيات قبل بدء معركة.",
+      "noDatabase": "**المعركة غير متاحة:** سياق الأمر لا يحتوي على قاعدة بيانات.",
+      "noEncounter": "**المعركة:** لا يوجد مواجهة جارية في هذه المحادثة. استخدم `/battle start` لبدء واحدة.",
+      "noEncounterToEnd": "**المعركة:** لا توجد مواجهة جارية لإنهائها.",
+      "noUser": "**المعركة غير متاحة:** سياق المستخدم مفقود.",
+      "report": "**المعركة — الجولة {round}** ({status})\n{lines}",
+      "rosterNone": "لا أحد",
+      "row": "{marker}**{name}** — HP {hp}/{maxHp} · AC {ac}{gone}",
+      "sideEnemy": "عدو",
+      "sidePlayer": "لاعب",
+      "social": {
+        "emptyRoster": "**اجتماعي:** قائمة المعركة فارغة.",
+        "failed": "**فشل الإجراء الاجتماعي:** {error}",
+        "needsTarget": "**اجتماعي:** يتطلب `/battle social {verb}` هدفًا.",
+        "noDatabase": "**الإجراء الاجتماعي غير متاح:** سياق الأمر لا يحتوي على قاعدة بيانات.",
+        "noEncounter": "**اجتماعي:** لا توجد مواجهة جارية للتصرف فيها.",
+        "noTarget": "**اجتماعي:** لا يوجد مقاتل يطابق \"{target}\".",
+        "selfTarget": "**اجتماعي:** اختر مقاتلًا آخر كهدف.",
+        "usage": "الاستخدام: `/battle social <intimidate|taunt|negotiate|surrender> <target>`"
+      },
+      "socialAction": "**{verb}** — {actor} → {target}\n{outcome}\n\n{panel}",
+      "started": "**بدأت المعركة!**\n\nالمقاتلون: {names}\n\n{panel}",
+      "turn": "_دور {name}._",
+      "usage": "الاستخدام: `/battle [start|status|align <target> <player|enemy>|use <item> [target]|social <action> <target>|end]`",
+      "use": {
+        "emptyRoster": "**العنصر:** قائمة المعركة فارغة.",
+        "failed": "**فشل العنصر:** {error}",
+        "noDatabase": "**العنصر غير متاح:** سياق الأمر لا يحتوي على قاعدة بيانات.",
+        "noEncounter": "**العنصر:** لا توجد مواجهة جارية لاستخدام العناصر فيها.",
+        "noItems": "**العنصر:** لا يملك {name} عناصر قابلة للاستخدام في المعركة (مستهلكات ذات تأثير علاج عند الاستخدام).",
+        "noTarget": "**العنصر:** لا يوجد مقاتل يطابق \"{target}\".",
+        "usage": "الاستخدام: `/battle use <item> [target]` — المتاح: {items}"
+      },
+      "used": "**{actor}** يستخدم **{item}** على {target} — يستعيد **{healed} HP**.\n\n{panel}"
+    },
     "dispatch": {
       "commandFailed": "**فشل الأمر:** {error}",
+      "fallbackNote": "\n\n[النموذج غير متاح — طُبقت الاستدلالات المحلية فقط]",
       "macroExpansionBroken": "**فشل الأمر:** لم يعد توسيع الماكرو لـ `{input}` يُحلّ إلى أمر.",
       "noResult": "لم يُنتج `/{command}` أي نتيجة.",
       "permissionDenied": "**تم رفض الإذن:** {reason}",
       "permissionDeniedRole": "**تم رفض الإذن:** يتطلب `/{command}` دور \"{role}\"."
+    },
+    "heal": {
+      "amountPositive": "**العلاج:** يجب أن تكون الكمية عددًا موجبًا من نقاط الحياة.",
+      "atFullHp": "**العلاج:** {name} لديه بالفعل كامل نقاط الحياة.",
+      "failed": "**فشل العلاج:** {error}",
+      "noBattle": "**العلاج:** لا توجد معركة جارية في هذه المحادثة. ابدأ واحدة باستخدام `/battle start`.",
+      "noDatabase": "**العلاج غير متاح:** سياق الأمر لا يحتوي على قاعدة بيانات.",
+      "noUser": "**العلاج غير متاح:** سياق المستخدم مفقود.",
+      "result": "**{name}** استعاد **{healed} HP** ({hp}/{maxHp}).\n\n{panel}",
+      "targetNotFound": "**العلاج:** لم يتم العثور على الهدف \"{target}\". القائمة: {roster}",
+      "usage": "الاستخدام: `/heal <target> [amount]`"
+    },
+    "impersonate": {
+      "charUsage": "الاستخدام: /char <character_name> — اسم بديل لـ /impersonate. /char off — إيقاف.",
+      "noPrincipal": "**رُفض التقمص:** يتطلب تقمص المساعد الرئيس الذي يقود الدور، ولم يُحدَّد أي منهما.",
+      "notParticipant": "**رُفض التقمص:** الشخصية \"{name}\" ليست مشاركًا في هذه المحادثة.",
+      "refused": "**رُفض التقمص:** {error}",
+      "started": "التقمش بدور \"{name}\"...",
+      "stopped": "تم إيقاف التقمص.",
+      "usage": "الاستخدام: /impersonate <character_name> — قم بدور شخصية. /impersonate off — إيقاف التقمص."
+    },
+    "improve": {
+      "result": "**حُسِّن:**\n\n{text}{note}",
+      "usage": "الاستخدام: /improve <text> — أعد كتابة النص بجودة أفضل.\nالخيارات: --level spelling|wording|expand|strict|creative (الافتراضي wording).\nيمكنك أيضًا الرد على رسالة بـ /improve لتحسينها."
+    },
+    "interaction": {
+      "noContext": "تتطلب أوامر التفاعل لاعبًا مصادقًا عليه وقاعدة بيانات.",
+      "targetNotFound": "**/{command}:** لم يتم العثور على الهدف."
+    },
+    "music": {
+      "usage": "الاستخدام: /music <prompt> — أنشئ موسيقى أو اربط مصدرًا خارجيًا.\nخارجي: /music https://youtube.com/watch?v=...\nمولَّد: /music Epic battle theme with orchestral instruments"
+    },
+    "narrate": {
+      "usage": "الاستخدام: /narrate <text> — أدخل سردًا كرسالة نظام."
+    },
+    "ooc": {
+      "message": "**(OOC)** {text}",
+      "usage": "الاستخدام: /ooc <text> — أرسل رسالة خارج الشخصية."
     },
     "pipe": {
       "emptyStage": "**فشل الأنبوب:** المرحلة {stage} فارغة.",
       "notACommand": "**فشل الأنبوب:** المرحلة {stage} `{input}` ليست أمرًا.",
       "tooManyStages": "**فشل الأنبوب:** يمكن أن تحتوي السلسلة على {max} مراحل كحد أقصى (تم استلام {count})."
     },
+    "poll": {
+      "closeFailed": "**فشل الإغلاق:** {error}",
+      "closed": "**تم إغلاق الاستطلاع**\n\n{poll}",
+      "closedNote": "_تم إغلاق الاستطلاع._",
+      "createFailed": "**فشل الاستطلاع:** {error}",
+      "noDatabase": "**الاستطلاع غير متاح:** سياق الأمر لا يحتوي على قاعدة بيانات.",
+      "noUser": "**الاستطلاع غير متاح:** سياق الأمر لا يحتوي على مستخدم.",
+      "optionLine": "{index}. {option} — {count}{mine}",
+      "postMessageFailed": "**فشل الاستطلاع:** تعذر نشر رسالة الاستطلاع ({error})",
+      "summary": "**{question}**\n\n{lines}",
+      "usage": "**الاستخدام:**\n- `/poll <question> <option…> [--multi] [--closes <iso>]` — إنشاء استطلاع\n- `/poll Question? | option A | option B` — يفصل `|` بين السؤال والخيارات\n- `/poll vote <messageId> <optionIndex>` — التصويت\n- `/poll close <messageId>` — الإغلاق ونشر النتائج",
+      "voteFailed": "**فشل التصويت:** {error}",
+      "voteRecorded": "**تم تسجيل التصويت**\n\n{poll}"
+    },
+    "quest": {
+      "activeNotFound": "لم يتم العثور على مهمة نشطة: {name}",
+      "completeUsage": "الاستخدام: /quest complete <quest name>",
+      "completed": "**تم إنجاز المهمة:** {name}",
+      "createUsage": "الاستخدام: /quest create <description>\nمثال: /quest create Find the lost artifact in the crypt",
+      "created": "**تم إنشاء المهمة:** {name}\n\nتمت إضافة المهمة إلى سجلك.",
+      "list": "**المهام النشطة ({count}):**\n\n{lines}",
+      "listEmpty": "**المهام النشطة:**\n\nلا توجد مهام نشطة في هذا العالم.",
+      "noDatabase": "**المهمة غير متاحة:** سياق الأمر لا يحتوي على قاعدة بيانات.",
+      "noDescription": "لا يوجد وصف.",
+      "notFound": "لم يتم العثور على المهمة: {name}",
+      "progress": " ({progress}/{target})",
+      "row": "- **{name}**{progress}{desc}",
+      "rowDesc": "\n  {desc}",
+      "status": "**حالة المهمة:** {name}\n\nالحالة: {status}{progress}\n\n{description}",
+      "statusAbandoned": "متروكة",
+      "statusActive": "نشطة",
+      "statusCompleted": "مكتملة",
+      "statusFailed": "فاشلة",
+      "statusOffered": "معروضة",
+      "statusProgress": "\nالتقدم: {progress}/{target} ({percent}%)",
+      "statusUsage": "الاستخدام: /quest status <quest name>",
+      "usage": "الاستخدام: /quest [list|create|status|complete] [args...]\n\n- /quest list — سرد المهام النشطة\n- /quest create <desc> — إنشاء مهمة جديدة\n- /quest status <name> — عرض تقدم المهمة\n- /quest complete <name> — وضع علامة اكتمال على المهمة"
+    },
+    "reunite": {
+      "failed": "**فشل اللمّ:** {error}",
+      "mergedMany": "**تم لمّ المجموعة** — تم دمج {count} رسالة من `{chat}` في هذه المحادثة؛ تمت أرشفة محادثة الفرع.",
+      "mergedOne": "**تم لمّ المجموعة** — تم دمج {count} رسالة من `{chat}` في هذه المحادثة؛ تمت أرشفة محادثة الفرع.",
+      "noDatabase": "**اللمّ غير متاح:** سياق الأمر لا يحتوي على قاعدة بيانات.",
+      "noUser": "**اللمّ غير متاح:** سياق المستخدم مفقود.",
+      "usage": "الاستخدام: `/reunite <secondaryChatId>`"
+    },
+    "rewrite": {
+      "applied": "**أُعيدت الكتابة ({label}) وطُبِّق.**\n\n{text}",
+      "cannotApply": "**تعذر التطبيق.** {reason}",
+      "customLabel": "تعليمات مخصصة",
+      "customUnavailable": "**تعذر تطبيق التعليمات المخصصة.** كانت التوليد غير متاح — حاول مرة أخرى.",
+      "noBackend": "**تعذر التطبيق.** تحتاج الكتابة إلى سياق خادم.",
+      "noText": "**لا يوجد نص لإعادة كتابته.** قدّم نصًا أو تأكد من وجود رسالة من المساعد.",
+      "nothingToApply": "**لا يوجد ما يُطبَّق عليه.** `--apply` يعيد كتابة آخر رسالة من المساعد — احذف وسيط النص.",
+      "reasonCrossChat": "تنتمي الرسالة الهدف إلى محادثة أخرى.",
+      "reasonInvalidPayload": "تعذر تخزين المحتوى المعاد كتابته.",
+      "reasonNotAuthor": "لست مؤلف الرسالة الهدف.",
+      "reasonNotFound": "لم تعد الرسالة الهدف موجودة.",
+      "result": "**أُعيدت الكتابة ({label}):**\n\n{text}{note}"
+    },
+    "roll": {
+      "flagAdvantage": " (ميزة)",
+      "flagDisadvantage": " (غير مواتٍ)",
+      "flagExploded": " (انفجار)",
+      "invalid": "تدوين نرد غير صالح: `{notation}`\nالصيغة المتوقعة: `NdS±M [adv|dis|x]` (مثلاً `2d6+3`، `d20`)",
+      "otherSet": " — المجموعة الأخرى: {total}",
+      "result": "🎲 {diceDesc}{flag}: [{rollValues}]{modifierStr} = **{total}**{discarded}",
+      "usage": "الاستخدام: `/roll NdS±M [adv|dis|x]`\nأمثلة: `/roll 2d6+3`، `/roll d20`، `/roll 4d6-2 dis`، `/roll 1d20 x`"
+    },
+    "sfx": {
+      "usage": "الاستخدام: /sfx <prompt> — أنشئ مؤثرًا صوتيًا.\nمثال: /sfx Thunder crashing in the distance"
+    },
+    "split": {
+      "branchMany": "- {location}: `{chat}` ({count} مشاركين)",
+      "branchOne": "- {location}: `{chat}` ({count} مشارك)",
+      "done": "**تم تقسيم المجموعة** — تم إنشاء {count} فروع:\n{branches}",
+      "failed": "**فشل الانقسام:** {error}",
+      "invalid": "**الانقسام:** {reason}\nالاستخدام: `/split <locationId>:<actorId>[,actorId...] [<locationId>:<actors> ...]` — مجموعتان على الأقل.",
+      "noDatabase": "**الانقسام غير متاح:** سياق الأمر لا يحتوي على قاعدة بيانات.",
+      "noUser": "**الانقسام غير متاح:** سياق المستخدم مفقود.",
+      "reasonNoActors": "الفرع \"{location}\" لا يحتوي على ممثلين.",
+      "reasonNotGroup": "\"{arg}\" ليست مجموعة بصيغة <locationId>:<actorId>[,actorId...].",
+      "reasonTwoGroups": "مطلوب مجموعتا فرع على الأقل."
+    },
+    "stats": {
+      "noCharacter": "**الإحصائيات:** لم يتم العثور على شخصية في هذه المحادثة. أضف شخصية لعرض الإحصائيات.",
+      "noDatabase": "**الإحصائيات غير متاحة:** سياق الأمر لا يحتوي على قاعدة بيانات.",
+      "noStats": "**الإحصائيات** لـ {name}:** لم تُسجل أي إحصائيات بعد. تُنشأ الإحصائيات عندما تدخل شخصية اللعب لأول مرة.",
+      "report": "**{name} — الإحصائيات**\n- **المستوى:** {level}\n- **HP:** {hp}/{maxHp}\n- **MP:** {mp}/{maxMp}\n- **AC:** {ac}\n- **STR** {str} · **DEX** {dex} · **CON** {con}\n- **INT** {int} · **WIS** {wis} · **CHA** {cha}\n- **XP:** {xp}/{xpToNext}"
+    },
+    "summarize": {
+      "excerpt": "- {text}...",
+      "extractive": "**ملخص المحادثة** (آخر {count} رسالة):\n\n**رسائل المستخدم:** {userCount}{userLines}\n**ردود الذكاء الاصطناعي:** {aiCount}{aiLines}",
+      "noMessages": "لا توجد رسائل لتلخيصها.",
+      "result": "**ملخص المحادثة** (آخر {count} رسالة):\n\n{content}"
+    },
+    "timeline": {
+      "branch": "{marker} {name} — {id}{prime}",
+      "forked": "**تم تفرع الخط الزمني:** تم إنشاء \"{label}\" ({id}). انتقل إليه بـ /timeline switch {id}",
+      "list": "**فروع الخط الزمني:**\n{lines}",
+      "noAccess": "**الخط الزمني:** ليس لديك صلاحية الوصول إلى عالم هذه المحادثة.",
+      "noBranches": "(لا يوجد)",
+      "noDatabase": "**الخط الزمني غير متاح:** سياق الأمر لا يحتوي على قاعدة بيانات.",
+      "noWorld": "**الخط الزمني:** هذه المحادثة غير مرتبطة بعالم — فروع الخط الزمني على مستوى العالم.",
+      "ownerOnly": "**الخط الزمني:** مالك العالم فقط يمكنه إنشاء الفروع أو التبديل بينها.",
+      "primeTag": " (الرئيسية)",
+      "switchUsage": "الاستخدام: /timeline switch <timeline-id>",
+      "switched": "**تم تبديل الخط الزمني:** هذه المحادثة تولّد الآن على \"{name}\"{prime}.",
+      "unknown": "**الخط الزمني:** معرّف خط زمني غير معروف `{id}` لهذا العالم.",
+      "usage": "الاستخدام: /timeline list | /timeline fork [label] | /timeline switch <id>"
+    },
+    "translate": {
+      "langAr": "العربية",
+      "langDe": "الألمانية",
+      "langEn": "الإنجليزية",
+      "langEs": "الإسبانية",
+      "langFr": "الفرنسية",
+      "langJa": "اليابانية",
+      "langKo": "الكورية",
+      "langPt": "البرتغالية",
+      "langRu": "الروسية",
+      "langZh": "الصينية (المبسطة)",
+      "noText": "**لم يُقدَّم نص.** الاستخدام: `/translate <text> to <lang>`",
+      "result": "**تُرجم إلى {language}:**\n\n{translated}\n\n> الأصل: {original}{note}",
+      "unparsable": "**تعذر تحليل طلب الترجمة.**\n\nالاستخدام: `/translate <text> to <lang>`\nالمدعوم: {languages}",
+      "usage": "**ترجم** — الاستخدام: `/translate <text> to <lang>` أو `/translate <lang> <text>` أو `/translate --lang <code> <text>`\n\nاللغات المدعومة: en, es, fr, de, ja, ko, zh, pt, ru, ar"
+    },
     "valves": {
       "invalidValues": "**وسائط غير صالحة لـ /{command}:** {problems}. المتوقع: {expected}",
       "unknownArgument": "**وسائط غير صالحة لـ /{command}:** وسيطة غير معروفة {listed}. المتوقع: {expected}",
       "unknownArguments": "**وسائط غير صالحة لـ /{command}:** وسائط غير معروفة {listed}. المتوقع: {expected}"
+    },
+    "whatif": {
+      "beat": "▸ {description}",
+      "divergence": "**اختلاف الفرع عن الرئيسية:** {primeOnly} في الرئيسية فقط · {branchOnly} في الفرع فقط · {shared} مشتركة",
+      "noAccess": "**الافتراض:** ليس لديك صلاحية الوصول إلى عالم هذه المحادثة.",
+      "noBeats": "(لم تُحاكَ أي مشاهد)",
+      "noDatabase": "**الافتراض غير متاح:** سياق الأمر لا يحتوي على قاعدة بيانات.",
+      "noWorld": "**الافتراض:** هذه المحادثة غير مرتبطة بعالم — محاكاة الخط الزمني على مستوى العالم.",
+      "result": "**الافتراض:** \"{hypothetical}\"\n{lines}",
+      "usage": "الاستخدام: /whatif <hypothetical> [beats]"
     }
-  },
+  }
+}

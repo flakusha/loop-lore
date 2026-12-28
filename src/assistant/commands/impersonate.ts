@@ -20,7 +20,13 @@ import {
 } from "../../chat/service/participants";
 import { ActorType, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
-import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
+import { msg, sys, } from "./i18n/system-message";
+import {
+  type CommandContext,
+  type CommandResult,
+  registerCommand,
+  type SystemMessageDescriptor,
+} from "./registry";
 
 /**
  * The historical result the frontend dispatch acts on (user leg).
@@ -28,32 +34,23 @@ import { type CommandContext, type CommandResult, registerCommand, } from "./reg
  * @param usageMsg
  * @returns string
  */
-function buildImpersonateResult(args: string[], usageMsg: string,): CommandResult {
+function buildImpersonateResult(args: string[], usageMsg: SystemMessageDescriptor,): CommandResult {
   if (args.length === 0) {
-    return {
-      systemMessage: usageMsg,
-      action: "impersonate-toggle",
-      actionPayload: { mode: "toggle", },
-      handled: true,
-    };
+    return sys(usageMsg, { action: "impersonate-toggle", actionPayload: { mode: "toggle", }, },);
   }
 
   const target = args.join(" ",).toLowerCase();
   if (target === "off" || target === "stop") {
-    return {
-      systemMessage: "Stopped impersonating.",
+    return sys("assistant.impersonate.stopped", undefined, {
       action: "impersonate-toggle",
       actionPayload: { mode: "off", },
-      handled: true,
-    };
+    },);
   }
 
-  return {
-    systemMessage: `Impersonating as "${args.join(" ",)}"...`,
+  return sys("assistant.impersonate.started", { name: args.join(" ",), }, {
     action: "impersonate-select",
     actionPayload: { characterName: args.join(" ",), },
-    handled: true,
-  };
+  },);
 }
 
 /** A character participant resolvable by display name. */
@@ -104,39 +101,32 @@ async function runAssistantImpersonation(
   ctx: CommandContext,
   assistantActorId: string,
   args: string[],
-  usageMsg: string,
+  usageMsg: SystemMessageDescriptor,
 ): Promise<CommandResult> {
   const principalUserId = ctx.principal?.userId ?? null;
   if (!principalUserId) {
-    return {
-      systemMessage:
-        "**Impersonation refused:** an assistant impersonation needs the principal driving the turn, and none was resolved.",
-      handled: true,
-    };
+    return sys("assistant.impersonate.noPrincipal",);
   }
 
   if (args.length === 0) {
-    return { systemMessage: usageMsg, handled: true, };
+    return sys(usageMsg,);
   }
 
   const target = args.join(" ",);
   let impersonateActorId: string | null;
-  let successMessage: string;
+  let success: SystemMessageDescriptor;
 
   if (target.toLowerCase() === "off" || target.toLowerCase() === "stop") {
     impersonateActorId = null;
-    successMessage = "Stopped impersonating.";
+    success = msg("assistant.impersonate.stopped",);
   } else {
     const character = await resolveCharacterParticipant(database, ctx.chatId, target,);
     if (!character) {
-      return {
-        systemMessage: `**Impersonation refused:** character "${target}" is not a participant of this chat.`,
-        handled: true,
-      };
+      return sys("assistant.impersonate.notParticipant", { name: target, },);
     }
 
     impersonateActorId = character.actorId;
-    successMessage = `Impersonating as "${character.displayName}"...`;
+    success = msg("assistant.impersonate.started", { name: character.displayName, },);
   }
 
   const error = await updateAssistantImpersonation(database, {
@@ -147,10 +137,10 @@ async function runAssistantImpersonation(
   },);
 
   if (error) {
-    return { systemMessage: `**Impersonation refused:** ${error.message}`, handled: true, };
+    return sys("assistant.impersonate.refused", { error: error.message, },);
   }
 
-  return { systemMessage: successMessage, handled: true, };
+  return sys(success,);
 }
 
 /**
@@ -166,7 +156,7 @@ async function runAssistantImpersonation(
 function runImpersonate(
   args: string[],
   ctx: CommandContext,
-  usageMsg: string,
+  usageMsg: SystemMessageDescriptor,
 ): CommandResult | Promise<CommandResult> {
   const database = ctx.db;
   // The dispatch builds the context with the calling actor's id as `userId`.
@@ -188,10 +178,10 @@ registerCommand("impersonate", (args, ctx,): CommandResult | Promise<CommandResu
   return runImpersonate(
     args,
     ctx,
-    "Usage: /impersonate <character_name> — play as a character. /impersonate off — stop impersonating.",
+    msg("assistant.impersonate.usage",),
   );
 }, { capabilities: ["write-chat", "read-character",], },);
 
 registerCommand("char", (args, ctx,): CommandResult | Promise<CommandResult> => {
-  return runImpersonate(args, ctx, "Usage: /char <character_name> — alias for /impersonate. /char off — stop.",);
+  return runImpersonate(args, ctx, msg("assistant.impersonate.charUsage",),);
 }, { capabilities: ["write-chat", "read-character",], },);

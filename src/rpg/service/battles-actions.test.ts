@@ -15,8 +15,10 @@ import {
   formatBattle,
   serializeBattle,
 } from "../../assistant/commands/battle-utils.js";
+import { renderMessage, } from "../../assistant/commands/i18n/system-message.js";
 import type { DB, } from "../../db/schema.js";
 import { createLogger, } from "../../logger/index.js";
+import { createI18nContext, } from "../../middleware/i18n.js";
 import type { Combatant, } from "../../rpg/combat.js";
 import type { StatBlock, } from "../../rpg/stats.js";
 import { createTestDb, } from "../../test-utils/create-test-db.js";
@@ -219,7 +221,7 @@ describe("battle item helpers (pure)", () => {
       combatants: [makeCombatant("alice", "Alice", false,), makeCombatant("orc", "Orc", true, 0,),],
     } as Parameters<typeof formatBattle>[0];
 
-    const text = formatBattle(battle,);
+    const text = renderMessage(formatBattle(battle,), createI18nContext("en",).t,);
     expect(text,).toContain("Round 2",);
     expect(text,).toContain("HP 30/30",);
     expect(text,).toContain("💀",);

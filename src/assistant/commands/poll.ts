@@ -39,16 +39,14 @@ import {
 import { indexMessageSearchTokens, } from "../../search";
 import { toErrorMessage, uid, } from "../../utils";
 import { parseIntOr, } from "../../utils/parse-number";
-import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
-
-/** Usage text shared by the empty-arg and bad-subcommand paths. */
-const USAGE = [
-  "**Usage:**",
-  "- `/poll <question> <option…> [--multi] [--closes <iso>]` — create a poll",
-  "- `/poll Question? | option A | option B` — `|` separates question and options",
-  "- `/poll vote <messageId> <optionIndex>` — vote",
-  "- `/poll close <messageId>` — close and post results",
-].join("\n",);
+import { msg, sys, } from "./i18n/system-message";
+import {
+  type CommandContext,
+  type CommandResult,
+  registerCommand,
+  type SystemMessageDescriptor,
+  type SystemMessageParam,
+} from "./registry";
 
 /** A parsed creation request. */
 interface PollDraft {
@@ -96,18 +94,17 @@ function parseDraft(args: string[],): PollDraft {
 /**
  * Render a poll with per-option tallies and the viewer's own votes.
  * @param poll - Poll snapshot from the service
- * @returns Markdown summary
+ * @returns The summary's catalog descriptor
  */
-function formatPoll(poll: MessagePoll,): string {
-  const lines = [`**${poll.question}**`, "",];
-  poll.options.forEach((option, idx,) => {
+function formatPoll(poll: MessagePoll,): SystemMessageDescriptor {
+  const lines: SystemMessageParam[] = poll.options.map((option, idx,) => {
     const count = poll.tallies.find((tally,) => tally.optionIdx === idx)?.count ?? 0;
     const mine = poll.viewerOptionIdxs.includes(idx,) ? " ✓" : "";
-    lines.push(`${idx + 1}. ${option} — ${count}${mine}`,);
+    return msg("assistant.poll.optionLine", { index: idx + 1, option, count, mine, },);
   },);
 
-  if (poll.closed) { lines.push("", "_Poll closed._",); }
-  return lines.join("\n",);
+  if (poll.closed) { lines.push("", msg("assistant.poll.closedNote",),); }
+  return msg("assistant.poll.summary", { question: poll.question, lines, },);
 }
 
 /**
@@ -177,11 +174,11 @@ registerCommand("poll", async (args, ctx,): Promise<CommandResult> => {
   const database = ctx.db;
   const userId = ctx.userId;
   if (!database) {
-    return { systemMessage: "**Poll unavailable:** command context missing database.", handled: true, };
+    return sys("assistant.poll.noDatabase",);
   }
 
   if (!userId) {
-    return { systemMessage: "**Poll unavailable:** command context missing user.", handled: true, };
+    return sys("assistant.poll.noUser",);
   }
 
   const serviceParams = { database, userId, userRole: ctx.userRole ?? null, };
@@ -191,44 +188,35 @@ registerCommand("poll", async (args, ctx,): Promise<CommandResult> => {
     const messageId = args[1];
     const optionIdx = parseIntOr(args[2] ?? "", NaN,);
     if (!messageId || Number.isNaN(optionIdx,)) {
-      return { systemMessage: USAGE, handled: true, };
+      return sys("assistant.poll.usage",);
     }
 
     const result = await votePoll({ ...serviceParams, messageId, optionIdx, },);
-    return {
-      systemMessage: result.ok
-        ? `**Vote recorded**\n\n${formatPoll(result.poll,)}`
-        : `**Vote failed:** ${result.error.message}`,
-      handled: true,
-    };
+    return result.ok
+      ? sys("assistant.poll.voteRecorded", { poll: formatPoll(result.poll,), },)
+      : sys("assistant.poll.voteFailed", { error: result.error.message, },);
   }
 
   if (sub === "close") {
     const messageId = args[1];
-    if (!messageId) { return { systemMessage: USAGE, handled: true, }; }
+    if (!messageId) { return sys("assistant.poll.usage",); }
 
     const result = await closePoll({ ...serviceParams, messageId, },);
-    return {
-      systemMessage: result.ok
-        ? `**Poll closed**\n\n${formatPoll(result.poll,)}`
-        : `**Close failed:** ${result.error.message}`,
-      handled: true,
-    };
+    return result.ok
+      ? sys("assistant.poll.closed", { poll: formatPoll(result.poll,), },)
+      : sys("assistant.poll.closeFailed", { error: result.error.message, },);
   }
 
   const draft = parseDraft(args,);
   if (draft.question.length === 0 || draft.options.length === 0) {
-    return { systemMessage: USAGE, handled: true, };
+    return sys("assistant.poll.usage",);
   }
 
   let messageId: string;
   try {
     messageId = await insertPollMessage(ctx, draft.question,);
   } catch (error) {
-    return {
-      systemMessage: `**Poll failed:** could not post the poll message (${toErrorMessage(error,)})`,
-      handled: true,
-    };
+    return sys("assistant.poll.postMessageFailed", { error: toErrorMessage(error,), },);
   }
 
   const result = await createPoll({
@@ -243,7 +231,7 @@ registerCommand("poll", async (args, ctx,): Promise<CommandResult> => {
   if (!result.ok) {
     // Roll back the message we just posted: a poll-less message would be noise.
     await database.deleteFrom("messages",).where("id", "=", messageId,).execute().catch(() => undefined);
-    return { systemMessage: `**Poll failed:** ${result.error.message}`, handled: true, };
+    return sys("assistant.poll.createFailed", { error: result.error.message, },);
   }
 
   // The poll message itself is the reply; the frontend re-lists messages.

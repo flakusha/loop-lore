@@ -1,6 +1,10 @@
 import { beforeAll, describe, expect, test, } from "bun:test";
 import { createLogger, } from "../../logger";
+import { createI18nContext, } from "../../middleware/i18n";
 import { formatDiceResult, handleRollCommand, parseDiceNotation, rollDice, rollDie, } from "./dice";
+import { renderMessage, } from "./i18n/system-message";
+
+const en = createI18nContext("en",).t;
 
 beforeAll(() => {
   createLogger({ level: "error", },);
@@ -91,7 +95,7 @@ describe("dice", () => {
   describe("formatDiceResult", () => {
     test("formats result with modifier", () => {
       const result = rollDice("2d6+3",)!;
-      const formatted = formatDiceResult(result,);
+      const formatted = renderMessage(formatDiceResult(result,), en,);
       expect(formatted,).toContain("🎲",);
       expect(formatted,).toContain("2d6",);
       expect(formatted,).toContain("3",);
@@ -100,14 +104,14 @@ describe("dice", () => {
 
     test("formats result without modifier", () => {
       const result = rollDice("d20",)!;
-      const formatted = formatDiceResult(result,);
+      const formatted = renderMessage(formatDiceResult(result,), en,);
       expect(formatted,).toContain("🎲",);
       expect(formatted,).toContain("1d20",);
     });
 
     test("formats result with negative modifier", () => {
       const result = rollDice("4d6-2",)!;
-      const formatted = formatDiceResult(result,);
+      const formatted = renderMessage(formatDiceResult(result,), en,);
       expect(formatted,).toContain("4d6",);
       expect(formatted,).toContain("- 2",);
     });
@@ -115,18 +119,18 @@ describe("dice", () => {
 
   describe("handleRollCommand", () => {
     test("returns usage when no args", () => {
-      const result = handleRollCommand([],);
+      const result = renderMessage(handleRollCommand([],), en,);
       expect(result,).toContain("Usage",);
       expect(result,).toContain("/roll",);
     });
 
     test("returns error for invalid notation", () => {
-      const result = handleRollCommand(["invalid",],);
+      const result = renderMessage(handleRollCommand(["invalid",],), en,);
       expect(result,).toContain("Invalid dice notation",);
     });
 
     test("returns formatted result for valid notation", () => {
-      const result = handleRollCommand(["2d6+3",],);
+      const result = renderMessage(handleRollCommand(["2d6+3",],), en,);
       expect(result,).toContain("🎲",);
       expect(result,).toContain("**",);
     });
@@ -148,7 +152,7 @@ describe("dice", () => {
     });
 
     test("handleRollCommand threads the rng seam through", () => {
-      const result = handleRollCommand(["d20",], { rng: () => 0.5, },);
+      const result = renderMessage(handleRollCommand(["d20",], { rng: () => 0.5, },), en,);
       expect(result,).toContain("11",); // floor(0.5*20)+1
     });
   });
@@ -178,11 +182,11 @@ describe("dice", () => {
       const result = rollDice("1d6 adv", { rng: lowRng, },)!;
       expect(result.total,).toBe(1,);
       expect(result.discardedTotal,).toBe(1,);
-      expect(formatDiceResult(result,),).toContain("advantage",);
+      expect(renderMessage(formatDiceResult(result,), en,),).toContain("advantage",);
     });
 
     test("handleRollCommand accepts a separate flag arg", () => {
-      const result = handleRollCommand(["1d20", "dis",], { rng: highRng, },);
+      const result = renderMessage(handleRollCommand(["1d20", "dis",], { rng: highRng, },), en,);
       expect(result,).toContain("disadvantage",);
     });
   });

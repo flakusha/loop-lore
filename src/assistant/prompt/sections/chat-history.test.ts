@@ -21,6 +21,7 @@ import type { Kysely, } from "kysely";
 import { encodeContent, } from "../../../content/encode";
 
 import { handleRollCommand, } from "../../../assistant/commands/dice";
+import { renderMessage, } from "../../../assistant/commands/i18n/system-message";
 import {
   MessageContentType,
   MessageRole,
@@ -29,6 +30,7 @@ import {
 } from "../../../db/enums";
 import type { DB, } from "../../../db/schema";
 import { createLogger, } from "../../../logger";
+import { createI18nContext, } from "../../../middleware/i18n";
 import { createTestDb, } from "../../../test-utils/create-test-db";
 import {
   insertActors,
@@ -256,7 +258,10 @@ describe("chatHistorySection — content_encoding pass-through vs gzip decode", 
 
       // Deterministic roll: rng 0.0/0.99 → faces 1 and 6, +3 → total 10.
       let i = 0;
-      const rollText = handleRollCommand(["2d6+3",], { rng: () => ((i++ % 2 === 0) ? 0.0 : 0.99), },);
+      const rollText = renderMessage(
+        handleRollCommand(["2d6+3",], { rng: () => ((i++ % 2 === 0) ? 0.0 : 0.99), },),
+        createI18nContext("en",).t,
+      );
 
       await insertMessages(db, chat.id, actor.id, MessageRole.System, rollText, {
         status: MessageStatus.Confirmed,

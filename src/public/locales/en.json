@@ -5081,25 +5081,273 @@
     "start": "Start export",
     "step": "Step",
     "download": "Download export (.zip)"
-  }
-}
-
+  },
   "assistant": {
+    "agency": {
+      "capCleared": "**Story-point cap cleared** (unlimited).",
+      "capInvalid": "**Agency cap:** must be a positive integer or `clear`.",
+      "capOwnerOnly": "**Agency cap:** owner-only.",
+      "capSet": "**Story-point cap set to {amount}**.",
+      "capUsage": "Usage: `/agency cap <amount|clear>` — set the story-point cap for this world.",
+      "earnFailed": "**Agency earn failed:** {error}",
+      "earnInvalidAmount": "**Agency earn:** amount must be a positive integer.",
+      "earnOwnerOnly": "**Agency earn:** owner-only.",
+      "earnUsage": "Usage: `/agency earn <amount> [reason]` — amount must be a positive integer.",
+      "earned": "**+{amount}** story points → balance **{balance}** (earned {earned}).",
+      "noActor": "**Agency unavailable:** no calling actor.",
+      "noDatabase": "**Agency unavailable:** command context missing database.",
+      "notEnough": "**Not enough story points.** You have {available}, need {requested}.",
+      "spendFailed": "**Agency spend failed:** {error}",
+      "spendInvalidAmount": "**Agency spend:** amount must be a positive integer.",
+      "spendUsage": "Usage: `/agency spend <amount> [reason]` — amount must be a positive integer.",
+      "spent": "**-{amount}** story points → balance **{balance}** (spent {spent}).",
+      "status": "**{name}** story points: **{balance}** (earned {earned}, spent {spent}, cap {cap})",
+      "usage": "Usage: `/agency [status|earn <n> [reason]|spend <n> [reason]|cap <n|clear>]`",
+      "you": "You"
+    },
+    "attack": {
+      "alreadyDefeated": "**Attack:** {name} is already defeated.",
+      "failed": "**Attack failed:** {error}",
+      "noBattle": "**Attack:** no active battle in this chat. Start one with `/battle start`.",
+      "noCombatants": "**Attack:** this battle has no combatants to act with.",
+      "noDatabase": "**Attack unavailable:** command context missing database.",
+      "noUser": "**Attack unavailable:** missing user context.",
+      "result": "{narration}\n\n{panel}{summary}",
+      "targetNotFound": "**Attack:** target \"{target}\" not found. Roster: {roster}",
+      "usage": "Usage: `/attack <target> [damageDice] [damageSides] [str|dex]`"
+    },
+    "battle": {
+      "alignTargetNotFound": "**Battle:** target \"{target}\" not found among combatants. Align a character that has joined the chat.",
+      "alignUsage": "Usage: `/battle align <target> <player|enemy>`",
+      "aligned": "**{name}** is now a **{side}** combatant. Run `/battle start` to rebuild the roster.",
+      "failed": "**Battle failed:** {error}",
+      "noCombatants": "**Battle:** no combatants found — chat participants need `character_stats` to join. Join characters before starting a battle.",
+      "noDatabase": "**Battle unavailable:** command context missing database.",
+      "noEncounter": "**Battle:** no active encounter in this chat. Use `/battle start` to begin one.",
+      "noEncounterToEnd": "**Battle:** no active encounter to end.",
+      "noUser": "**Battle unavailable:** missing user context.",
+      "report": "**Battle — Round {round}** ({status})\n{lines}",
+      "rosterNone": "none",
+      "row": "{marker}**{name}** — HP {hp}/{maxHp} · AC {ac}{gone}",
+      "sideEnemy": "enemy",
+      "sidePlayer": "player",
+      "social": {
+        "emptyRoster": "**Social:** the battle roster is empty.",
+        "failed": "**Social failed:** {error}",
+        "needsTarget": "**Social:** `/battle social {verb}` needs a target.",
+        "noDatabase": "**Social unavailable:** command context missing database.",
+        "noEncounter": "**Social:** no active encounter to act in.",
+        "noTarget": "**Social:** no combatant matches \"{target}\".",
+        "selfTarget": "**Social:** pick another combatant as the target.",
+        "usage": "Usage: `/battle social <intimidate|taunt|negotiate|surrender> <target>`"
+      },
+      "socialAction": "**{verb}** — {actor} → {target}\n{outcome}\n\n{panel}",
+      "started": "**Battle started!**\n\nCombatants: {names}\n\n{panel}",
+      "turn": "_{name}'s turn._",
+      "usage": "Usage: `/battle [start|status|align <target> <player|enemy>|use <item> [target]|social <action> <target>|end]`",
+      "use": {
+        "emptyRoster": "**Item:** the battle roster is empty.",
+        "failed": "**Item failed:** {error}",
+        "noDatabase": "**Item unavailable:** command context missing database.",
+        "noEncounter": "**Item:** no active encounter to use items in.",
+        "noItems": "**Item:** {name} has no battle-usable items (consumables with an on-use heal effect).",
+        "noTarget": "**Item:** no combatant matches \"{target}\".",
+        "usage": "Usage: `/battle use <item> [target]` — usable: {items}"
+      },
+      "used": "**{actor}** uses **{item}** on {target} — restores **{healed} HP**.\n\n{panel}"
+    },
     "dispatch": {
       "commandFailed": "**Command failed:** {error}",
+      "fallbackNote": "\n\n[LLM unavailable — applied local heuristics only]",
       "macroExpansionBroken": "**Command failed:** macro expansion of `{input}` no longer resolves to a command.",
       "noResult": "`/{command}` produced no result.",
       "permissionDenied": "**Permission denied:** {reason}",
       "permissionDeniedRole": "**Permission denied:** `/{command}` requires the \"{role}\" role."
+    },
+    "heal": {
+      "amountPositive": "**Heal:** amount must be a positive number of HP.",
+      "atFullHp": "**Heal:** {name} is already at full HP.",
+      "failed": "**Heal failed:** {error}",
+      "noBattle": "**Heal:** no active battle in this chat. Start one with `/battle start`.",
+      "noDatabase": "**Heal unavailable:** command context missing database.",
+      "noUser": "**Heal unavailable:** missing user context.",
+      "result": "**{name}** healed for **{healed} HP** ({hp}/{maxHp}).\n\n{panel}",
+      "targetNotFound": "**Heal:** target \"{target}\" not found. Roster: {roster}",
+      "usage": "Usage: `/heal <target> [amount]`"
+    },
+    "impersonate": {
+      "charUsage": "Usage: /char <character_name> — alias for /impersonate. /char off — stop.",
+      "noPrincipal": "**Impersonation refused:** an assistant impersonation needs the principal driving the turn, and none was resolved.",
+      "notParticipant": "**Impersonation refused:** character \"{name}\" is not a participant of this chat.",
+      "refused": "**Impersonation refused:** {error}",
+      "started": "Impersonating as \"{name}\"...",
+      "stopped": "Stopped impersonating.",
+      "usage": "Usage: /impersonate <character_name> — play as a character. /impersonate off — stop impersonating."
+    },
+    "improve": {
+      "result": "**Improved:**\n\n{text}{note}",
+      "usage": "Usage: /improve <text> — rewrite text for better quality.\nOptions: --level spelling|wording|expand|strict|creative (default wording).\nYou can also reply to a message with /improve to improve it."
+    },
+    "interaction": {
+      "noContext": "Interaction commands require an authenticated player and database.",
+      "targetNotFound": "**/{command}:** target not found."
+    },
+    "music": {
+      "usage": "Usage: /music <prompt> — generate music or link external source.\nExternal: /music https://youtube.com/watch?v=...\nGenerated: /music Epic battle theme with orchestral instruments"
+    },
+    "narrate": {
+      "usage": "Usage: /narrate <text> — inject a narration as system message."
+    },
+    "ooc": {
+      "message": "**(OOC)** {text}",
+      "usage": "Usage: /ooc <text> — send an out-of-character message."
     },
     "pipe": {
       "emptyStage": "**Pipe failed:** stage {stage} is empty.",
       "notACommand": "**Pipe failed:** stage {stage} `{input}` is not a command.",
       "tooManyStages": "**Pipe failed:** a chain may hold at most {max} stages (got {count})."
     },
+    "poll": {
+      "closeFailed": "**Close failed:** {error}",
+      "closed": "**Poll closed**\n\n{poll}",
+      "closedNote": "_Poll closed._",
+      "createFailed": "**Poll failed:** {error}",
+      "noDatabase": "**Poll unavailable:** command context missing database.",
+      "noUser": "**Poll unavailable:** command context missing user.",
+      "optionLine": "{index}. {option} — {count}{mine}",
+      "postMessageFailed": "**Poll failed:** could not post the poll message ({error})",
+      "summary": "**{question}**\n\n{lines}",
+      "usage": "**Usage:**\n- `/poll <question> <option…> [--multi] [--closes <iso>]` — create a poll\n- `/poll Question? | option A | option B` — `|` separates question and options\n- `/poll vote <messageId> <optionIndex>` — vote\n- `/poll close <messageId>` — close and post results",
+      "voteFailed": "**Vote failed:** {error}",
+      "voteRecorded": "**Vote recorded**\n\n{poll}"
+    },
+    "quest": {
+      "activeNotFound": "Active quest not found: {name}",
+      "completeUsage": "Usage: /quest complete <quest name>",
+      "completed": "**Quest completed:** {name}",
+      "createUsage": "Usage: /quest create <description>\nExample: /quest create Find the lost artifact in the crypt",
+      "created": "**Quest created:** {name}\n\nThe quest has been added to your journal.",
+      "list": "**Active Quests ({count}):**\n\n{lines}",
+      "listEmpty": "**Active Quests:**\n\nNo active quests in this world.",
+      "noDatabase": "**Quest unavailable:** command context missing database.",
+      "noDescription": "No description.",
+      "notFound": "Quest not found: {name}",
+      "progress": " ({progress}/{target})",
+      "row": "- **{name}**{progress}{desc}",
+      "rowDesc": "\n  {desc}",
+      "status": "**Quest Status:** {name}\n\nStatus: {status}{progress}\n\n{description}",
+      "statusAbandoned": "abandoned",
+      "statusActive": "active",
+      "statusCompleted": "completed",
+      "statusFailed": "failed",
+      "statusOffered": "offered",
+      "statusProgress": "\nProgress: {progress}/{target} ({percent}%)",
+      "statusUsage": "Usage: /quest status <quest name>",
+      "usage": "Usage: /quest [list|create|status|complete] [args...]\n\n- /quest list — List active quests\n- /quest create <desc> — Create a new quest\n- /quest status <name> — Show quest progress\n- /quest complete <name> — Mark quest as complete"
+    },
+    "reunite": {
+      "failed": "**Reunite failed:** {error}",
+      "mergedMany": "**Party reunited** — merged {count} messages from `{chat}` into this chat; the branch chat is archived.",
+      "mergedOne": "**Party reunited** — merged {count} message from `{chat}` into this chat; the branch chat is archived.",
+      "noDatabase": "**Reunite unavailable:** command context missing database.",
+      "noUser": "**Reunite unavailable:** missing user context.",
+      "usage": "Usage: `/reunite <secondaryChatId>`"
+    },
+    "rewrite": {
+      "applied": "**Rewritten ({label}) and applied.**\n\n{text}",
+      "cannotApply": "**Cannot apply.** {reason}",
+      "customLabel": "custom instruction",
+      "customUnavailable": "**Custom instruction could not be applied.** Generation was unavailable — try again.",
+      "noBackend": "**Cannot apply.** Write-back needs a backend context.",
+      "noText": "**No text to rewrite.** Provide text or ensure an assistant message exists.",
+      "nothingToApply": "**Nothing to apply to.** `--apply` rewrites the last assistant message — omit the text argument.",
+      "reasonCrossChat": "The target message belongs to another chat.",
+      "reasonInvalidPayload": "The rewritten content could not be stored.",
+      "reasonNotAuthor": "You are not the author of the target message.",
+      "reasonNotFound": "The target message no longer exists.",
+      "result": "**Rewritten ({label}):**\n\n{text}{note}"
+    },
+    "roll": {
+      "flagAdvantage": " (advantage)",
+      "flagDisadvantage": " (disadvantage)",
+      "flagExploded": " (exploded)",
+      "invalid": "Invalid dice notation: `{notation}`\nExpected format: `NdS±M [adv|dis|x]` (e.g., `2d6+3`, `d20`)",
+      "otherSet": " — other set: {total}",
+      "result": "🎲 {diceDesc}{flag}: [{rollValues}]{modifierStr} = **{total}**{discarded}",
+      "usage": "Usage: `/roll NdS±M [adv|dis|x]`\nExamples: `/roll 2d6+3`, `/roll d20`, `/roll 4d6-2 dis`, `/roll 1d20 x`"
+    },
+    "sfx": {
+      "usage": "Usage: /sfx <prompt> — generate a sound effect.\nExample: /sfx Thunder crashing in the distance"
+    },
+    "split": {
+      "branchMany": "- {location}: `{chat}` ({count} participants)",
+      "branchOne": "- {location}: `{chat}` ({count} participant)",
+      "done": "**Party split** — {count} branches created:\n{branches}",
+      "failed": "**Split failed:** {error}",
+      "invalid": "**Split:** {reason}\nUsage: `/split <locationId>:<actorId>[,actorId...] [<locationId>:<actors> ...]` — at least two branch groups.",
+      "noDatabase": "**Split unavailable:** command context missing database.",
+      "noUser": "**Split unavailable:** missing user context.",
+      "reasonNoActors": "branch \"{location}\" has no actors.",
+      "reasonNotGroup": "\"{arg}\" is not a <locationId>:<actorId>[,actorId...] group.",
+      "reasonTwoGroups": "at least two branch groups are required."
+    },
+    "stats": {
+      "noCharacter": "**Stats:** no character found in this chat. Join a character to view stats.",
+      "noDatabase": "**Stats unavailable:** command context missing database.",
+      "noStats": "**Stats** for {name}:** no stats recorded yet. Stats are created when a character first enters play.",
+      "report": "**{name} — Stats**\n- **Level:** {level}\n- **HP:** {hp}/{maxHp}\n- **MP:** {mp}/{maxMp}\n- **AC:** {ac}\n- **STR** {str} · **DEX** {dex} · **CON** {con}\n- **INT** {int} · **WIS** {wis} · **CHA** {cha}\n- **XP:** {xp}/{xpToNext}"
+    },
+    "summarize": {
+      "excerpt": "- {text}...",
+      "extractive": "**Conversation Summary** (last {count} messages):\n\n**User messages:** {userCount}{userLines}\n**AI responses:** {aiCount}{aiLines}",
+      "noMessages": "No messages to summarize.",
+      "result": "**Conversation Summary** (last {count} messages):\n\n{content}"
+    },
+    "timeline": {
+      "branch": "{marker} {name} — {id}{prime}",
+      "forked": "**Timeline forked:** \"{label}\" created ({id}). Switch to it with /timeline switch {id}",
+      "list": "**Timeline branches:**\n{lines}",
+      "noAccess": "**Timeline:** you do not have access to this chat's world.",
+      "noBranches": "(none)",
+      "noDatabase": "**Timeline unavailable:** command context missing database.",
+      "noWorld": "**Timeline:** this chat has no world bound — timeline branches are world-scoped.",
+      "ownerOnly": "**Timeline:** only the world owner can fork or switch branches.",
+      "primeTag": " (prime)",
+      "switchUsage": "Usage: /timeline switch <timeline-id>",
+      "switched": "**Timeline switched:** this chat now generates on \"{name}\"{prime}.",
+      "unknown": "**Timeline:** unknown timeline id `{id}` for this world.",
+      "usage": "Usage: /timeline list | /timeline fork [label] | /timeline switch <id>"
+    },
+    "translate": {
+      "langAr": "Arabic",
+      "langDe": "German",
+      "langEn": "English",
+      "langEs": "Spanish",
+      "langFr": "French",
+      "langJa": "Japanese",
+      "langKo": "Korean",
+      "langPt": "Portuguese",
+      "langRu": "Russian",
+      "langZh": "Chinese (Simplified)",
+      "noText": "**No text provided.** Usage: `/translate <text> to <lang>`",
+      "result": "**Translated to {language}:**\n\n{translated}\n\n> Original: {original}{note}",
+      "unparsable": "**Could not parse translation request.**\n\nUsage: `/translate <text> to <lang>`\nSupported: {languages}",
+      "usage": "**Translate** — usage: `/translate <text> to <lang>` or `/translate <lang> <text>` or `/translate --lang <code> <text>`\n\nSupported languages: en, es, fr, de, ja, ko, zh, pt, ru, ar"
+    },
     "valves": {
       "invalidValues": "**Invalid arguments for /{command}:** {problems}. Expected: {expected}",
       "unknownArgument": "**Invalid arguments for /{command}:** unknown argument {listed}. Expected: {expected}",
       "unknownArguments": "**Invalid arguments for /{command}:** unknown arguments {listed}. Expected: {expected}"
+    },
+    "whatif": {
+      "beat": "▸ {description}",
+      "divergence": "**Branch divergence vs prime:** {primeOnly} prime-only · {branchOnly} branch-only · {shared} shared",
+      "noAccess": "**What-if:** you do not have access to this chat's world.",
+      "noBeats": "(no beats simulated)",
+      "noDatabase": "**What-if unavailable:** command context missing database.",
+      "noWorld": "**What-if:** this chat has no world bound — timeline simulation is world-scoped.",
+      "result": "**What-if:** \"{hypothetical}\"\n{lines}",
+      "usage": "Usage: /whatif <hypothetical> [beats]"
     }
-  },
+  }
+}
