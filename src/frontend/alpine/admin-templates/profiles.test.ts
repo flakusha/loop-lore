@@ -65,6 +65,8 @@ function resetProfileState(): void {
   profiles.loadingTemplates = false;
   profiles.templatesError = "";
   profiles.selectedProfile = null;
+  profiles.selectedProfileId = "";
+  profiles.selectedProfileError = "";
   profiles.showCreateModal = false;
   profiles.newProfile = { id: "", name: "", families: "", promptFormat: "tags", maxTokenHint: 150, };
 }
@@ -112,6 +114,27 @@ describeOrSkip("adminTemplates.profiles.loadTemplates", () => {
     expect(profiles.templatesError,).toBe("",);
     expect(profiles.defaultProfileId,).toBe("flux",);
   });
+
+  test("discards a stale response that resolves after a newer load", async () => {
+    const firstResponse = Promise.withResolvers<Response>();
+    let n = 0;
+    handler = () => {
+      n++;
+      if (n === 1) { return firstResponse.promise; }
+      return Promise.resolve(Response.json(listPayload,),);
+    };
+
+    const first = profiles.loadTemplates();
+    await profiles.loadTemplates();
+    firstResponse.resolve(
+      Response.json({ profiles: [], defaultProfileId: "stale", builtinCount: 9, customCount: 9, },),
+    );
+
+    await first;
+    expect(profiles.defaultProfileId,).toBe("flux",);
+    expect(profiles.builtinCount,).toBe(3,);
+    expect(profiles.loadingTemplates,).toBe(false,);
+  });
 },);
 
 describeOrSkip("adminTemplates.profiles.selectProfile / clearSelection", () => {
@@ -122,23 +145,46 @@ describeOrSkip("adminTemplates.profiles.selectProfile / clearSelection", () => {
     expect(profiles.selectedProfile,).toEqual({ id: "p1", name: "Profile One", templates: {}, } as never,);
   });
 
-  test("keeps the prior selection on non-ok responses and network errors", async () => {
+  test("surfaces the server reason on failure and keeps the prior selection", async () => {
     profiles.selectedProfile = { id: "keep", name: "Keep", templates: {}, } as unknown as ProfileDetail;
-    handler = async () => new Response("", { status: 404, },);
+    handler = async () => Response.json({ error: "profile locked", }, { status: 404, },);
     await profiles.selectProfile("p2",);
     expect(profiles.selectedProfile!.id,).toBe("keep",);
+    expect(profiles.selectedProfileError,).toBe("profile locked",);
     handler = async () => {
       throw new Error("offline",);
     };
 
     await profiles.selectProfile("p2",);
     expect(profiles.selectedProfile!.id,).toBe("keep",);
+    expect(profiles.selectedProfileError,).toBe("Failed to load",);
   });
 
-  test("clearSelection resets the detail and inline edit state", () => {
+  test("ignores a stale profile response that resolves after a newer selection", async () => {
+    const firstResponse = Promise.withResolvers<Response>();
+    let n = 0;
+    handler = () => {
+      n++;
+      if (n === 1) { return firstResponse.promise; }
+      return Promise.resolve(Response.json({ id: "p2", name: "Profile Two", templates: {}, },),);
+    };
+
+    profiles.selectedProfileError = "old error";
+    const first = profiles.selectProfile("p1",);
+    await profiles.selectProfile("p2",);
+    firstResponse.resolve(Response.json({ id: "p1", name: "Profile One", templates: {}, },),);
+    await first;
+    expect(profiles.selectedProfile!.id,).toBe("p2",);
+    expect(profiles.selectedProfileError,).toBe("",);
+  });
+
+  test("clearSelection resets the detail, error and inline edit state", () => {
     profiles.selectedProfile = { id: "p1", name: "P", templates: {}, } as unknown as ProfileDetail;
+    profiles.selectedProfileError = "load failed";
     profiles.clearSelection.call(profiles as never,);
     expect(profiles.selectedProfile,).toBeNull();
+    expect(profiles.selectedProfileError,).toBe("",);
+    expect(profiles.selectedProfileId,).toBe("",);
   });
 },);
 

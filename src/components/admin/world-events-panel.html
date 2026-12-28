@@ -24,12 +24,21 @@
         {{{t("common.clear")}}}
       </button>
     </div>
+    <div
+      x-show="!loadingWorldEvents && worldEventsError"
+      role="alert"
+      style="padding: var(--space-3); background: #dc354522; border: 1px solid #dc354544; border-radius: 4px; font-size: 12px; color: var(--color-danger, #dc3545); margin-bottom: var(--space-4)"
+      data-testid="world-events-load-error"
+    >
+      <span x-text="worldEventsError"></span>
+      <button class="btn btn-secondary btn-xs" @click="loadWorldEvents()" x-text="t('common.retry')"></button>
+    </div>
     <div x-show="loadingWorldEvents" class="empty-state" style="padding: var(--space-8)">
       <div class="icon">⏳</div>
     </div>
     <template x-if="!loadingWorldEvents">
       <div>
-        <table class="admin-table">
+        <table class="admin-table" x-show="!worldEventsError">
           <thead>
             <tr>
               <th x-text="t('admin.time')"></th>

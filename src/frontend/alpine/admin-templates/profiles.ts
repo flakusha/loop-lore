@@ -13,6 +13,9 @@ import type { AdminTemplates, NewProfile, ProfileDetail, ProfileSummary, } from 
 
 const log = rootLog.child({ module: "admin-templates", },);
 
+let templatesSeq = 0;
+let selectedProfileSeq = 0;
+
 export const profiles = {
   // ── List state ──────────────────────────────────────
   templateProfiles: [] as ProfileSummary[],
@@ -24,6 +27,8 @@ export const profiles = {
 
   // ── Detail view state ───────────────────────────────
   selectedProfile: null as ProfileDetail | null,
+  selectedProfileId: "",
+  selectedProfileError: "",
 
   // ── Create modal state ──────────────────────────────
   showCreateModal: false,
@@ -41,12 +46,15 @@ export const profiles = {
    * @returns {Promise<void>}
    */
   async loadTemplates() {
+    const seq = ++templatesSeq;
     this.loadingTemplates = true;
     this.templatesError = "";
     try {
       const res = await apiFetch("/api/v1/admin/templates", {
         headers: { Accept: "application/json", },
       },);
+
+      if (seq !== templatesSeq) { return; }
 
       const data = parseOr(AdminTemplateListResponse, await safeResponseJson(res,), {
         profiles: [],
@@ -55,15 +63,18 @@ export const profiles = {
         customCount: 0,
       },);
 
+      if (seq !== templatesSeq) { return; }
+
       this.templateProfiles = data.profiles;
       this.defaultProfileId = data.defaultProfileId || "sdxl";
       this.builtinCount = data.builtinCount;
       this.customCount = data.customCount;
     } catch (error) {
+      if (seq !== templatesSeq) { return; }
       log.warn("Network error loading templates",);
       this.templatesError = getThrownErrorMessage(error, t("errors.loadFailed",),);
     } finally {
-      this.loadingTemplates = false;
+      if (seq === templatesSeq) { this.loadingTemplates = false; }
     }
   },
 
@@ -74,18 +85,24 @@ export const profiles = {
    * @returns {Promise<void>}
    */
   async selectProfile(id: string,) {
+    const seq = ++selectedProfileSeq;
+    this.selectedProfileId = id;
+    this.selectedProfileError = "";
     try {
       const res = await apiFetch(`/api/v1/admin/templates/${id}`, {
         headers: { Accept: "application/json", },
       },);
 
-      if (res.ok) {
-        const parsedJson: unknown = await safeResponseJson(res,);
-        if (parsedJson === null) { throw new Error("Malformed JSON response",); }
-        this.selectedProfile = parsedJson as any;
-      }
-    } catch {
+      if (seq !== selectedProfileSeq) { return; }
+
+      const parsedJson: unknown = await safeResponseJson(res,);
+      if (seq !== selectedProfileSeq) { return; }
+      if (parsedJson === null) { throw new Error("Malformed JSON response",); }
+      this.selectedProfile = parsedJson as any;
+    } catch (error) {
+      if (seq !== selectedProfileSeq) { return; }
       log.warn(`Failed to load profile ${id}`,);
+      this.selectedProfileError = getThrownErrorMessage(error, t("errors.loadFailed",),);
     }
   },
 
@@ -94,7 +111,10 @@ export const profiles = {
    * @returns {void}
    */
   clearSelection(this: AdminTemplates,) {
+    selectedProfileSeq++;
     this.selectedProfile = null;
+    this.selectedProfileId = "";
+    this.selectedProfileError = "";
     this.editingTemplate = null;
   },
 
