@@ -5707,6 +5707,7 @@
       "connectionsLine": "**الوصلات ({count}):**\n{lines}"
     },
     "locUpdate": {
+      "effectItem": "- {effect}",
       "usage": "الاستخدام: /loc-update <loc-id> name=\"الحانة الريفية\" description=\"…\"",
       "rejected": "**تحديث الموقع مرفوض:** {error}",
       "preview": "**معاينة التحديث** — **{name}** [{id}] سيُعدَّل:\n\n{changes}\n{effects}\n{confirm}",
@@ -5839,6 +5840,7 @@
       "confirm": "أكّد في الحوار لإنشاء الكيان المكيَّف في العالم الهدف."
     },
     "apply": {
+      "effectItem": "- {effect}",
       "usage": "الاستخدام: /apply <world|location|item|character> <id> name=\"اسم جديد\" description=\"…\" (الشخصيات تعدّل displayName)",
       "unknownKind": "نوع كيان غير معروف \"{kind}\" — /apply يدعم: {kinds}.",
       "noDatabase": "**{what} غير متاحة:** سياق الأمر يفتقد قاعدة البيانات.",

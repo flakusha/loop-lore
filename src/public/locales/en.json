@@ -5707,6 +5707,7 @@
       "connectionsLine": "**Connections ({count}):**\n{lines}"
     },
     "locUpdate": {
+      "effectItem": "- {effect}",
       "usage": "Usage: /loc-update <loc-id> name=\"Rustic Tavern\" description=\"…\"",
       "rejected": "**Location update rejected:** {error}",
       "preview": "**Update preview** — **{name}** [{id}] will change:\n\n{changes}\n{effects}\n{confirm}",
@@ -5839,6 +5840,7 @@
       "confirm": "Confirm in the dialog to create the adapted entity in the target world."
     },
     "apply": {
+      "effectItem": "- {effect}",
       "usage": "Usage: /apply <world|location|item|character> <id> name=\"New Name\" description=\"…\" (characters patch displayName)",
       "unknownKind": "Unknown entity kind \"{kind}\" — /apply supports: {kinds}.",
       "noDatabase": "**{what} unavailable:** command context missing database.",

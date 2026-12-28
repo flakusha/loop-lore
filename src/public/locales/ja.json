@@ -5707,6 +5707,7 @@
       "connectionsLine": "**接続（{count}）：**\n{lines}"
     },
     "locUpdate": {
+      "effectItem": "- {effect}",
       "usage": "使い方：/loc-update <loc-id> name=\"素朴な酒場\" description=\"…\"",
       "rejected": "**場所更新を拒否：**{error}",
       "preview": "**更新プレビュー** — **{name}** [{id}] が変更されます：\n\n{changes}\n{effects}\n{confirm}",
@@ -5839,6 +5840,7 @@
       "confirm": "ダイアログで確認して、ターゲットワールドに適用されたエンティティを作成してください。"
     },
     "apply": {
+      "effectItem": "- {effect}",
       "usage": "使い方：/apply <world|location|item|character> <id> name=\"新しい名前\" description=\"…\"（キャラクターは displayName を修正）",
       "unknownKind": "不明なエンティティ種別「{kind}」 — /apply の対応：{kinds}。",
       "noDatabase": "**{what}を利用できません：**コマンドコンテキストにデータベースがありません。",

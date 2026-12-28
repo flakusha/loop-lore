@@ -5707,6 +5707,7 @@
       "connectionsLine": "**Verbindungen ({count}):**\n{lines}"
     },
     "locUpdate": {
+      "effectItem": "- {effect}",
       "usage": "Verwendung: /loc-update <loc-id> name=\"Rustikale Taverne\" description=\"…\"",
       "rejected": "**Ortsaktualisierung abgelehnt:** {error}",
       "preview": "**Aktualisierungsvorschau** — **{name}** [{id}] wird geändert:\n\n{changes}\n{effects}\n{confirm}",
@@ -5839,6 +5840,7 @@
       "confirm": "Bestätige im Dialog, um die angepasste Entität in der Zielwelt zu erstellen."
     },
     "apply": {
+      "effectItem": "- {effect}",
       "usage": "Verwendung: /apply <world|location|item|character> <id> name=\"Neuer Name\" description=\"…\" (Charaktere patchen displayName)",
       "unknownKind": "Unbekannte Entitätsart \"{kind}\" — /apply unterstützt: {kinds}.",
       "noDatabase": "**{what} nicht verfügbar:** Dem Befehlskontext fehlt die Datenbank.",

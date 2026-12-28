@@ -16,16 +16,15 @@
  * - PUT /api/v1/worlds/:worldId/items/:itemId      (item patch)
  * - PUT /api/v1/actors/:actorId                    (character patch)
  */
-import { createI18nContext, } from "../../middleware/i18n";
 import { requireOwnedCharacter, requireOwnedWorldEntity, } from "./entity-guard";
-import { formatPatch, locationEffects, parseEntityPatch, } from "./entity-patch";
+import { formatPatch, parseEntityPatch, } from "./entity-patch";
 import {
   CHARACTER_MODIFY_SPEC,
   ITEM_APPLY_SPEC,
   LOCATION_APPLY_SPEC,
   WORLD_APPLY_SPEC,
 } from "./entity-patch-spec";
-import { msg, renderMessage, sys, } from "./i18n/system-message";
+import { msg, sys, } from "./i18n/system-message";
 import { type CommandResult, registerCommand, type SystemMessageDescriptor, } from "./registry";
 
 const NO_DB = (what: string,): CommandResult => sys("assistant.apply.noDatabase", { what, },);
@@ -88,7 +87,15 @@ registerCommand("apply", async (args, ctx,): Promise<CommandResult> => {
   }
 
   const changes = formatPatch(parsed.patch,);
-  const effects: (string | SystemMessageDescriptor)[] = kind === "location" ? locationEffects(parsed.patch,) : [];
+  const effects: SystemMessageDescriptor[] = kind === "location"
+    ? [
+      ...(typeof parsed.patch.parentLocationId === "string"
+        ? [msg("assistant.locUpdate.effectReparent", { id: parsed.patch.parentLocationId, },),]
+        : []),
+      ...(parsed.patch.connections !== undefined ? [msg("assistant.locUpdate.effectConnections",),] : []),
+    ]
+    : [];
+
   // Every PUT route behind these kinds bumps `updated_at` on the row it writes
   // (handleUpdateWorld/handleUpdateLocation, the item-definitions PUT, and the
   // actor PUT via updateWithVersionCheck). Surface it for every kind so the
@@ -102,8 +109,7 @@ registerCommand("apply", async (args, ctx,): Promise<CommandResult> => {
       changes,
       effects: effects.length > 0
         ? msg("assistant.apply.effects", {
-          effects: effects.map((e,) => `- ${typeof e === "string" ? e : renderMessage(e, createI18nContext("en",).t,)}`)
-            .join("\n",),
+          effects: effects.map((e,) => msg("assistant.apply.effectItem", { effect: e, },)),
         },)
         : "",
       confirm: msg("assistant.apply.confirm",),

@@ -5707,6 +5707,7 @@
       "connectionsLine": "**Связи ({count}):**\n{lines}"
     },
     "locUpdate": {
+      "effectItem": "- {effect}",
       "usage": "Использование: /loc-update <loc-id> name=\"Деревенская таверна\" description=\"…\"",
       "rejected": "**Обновление локации отклонено:** {error}",
       "preview": "**Предпросмотр обновления** — **{name}** [{id}] будет изменена:\n\n{changes}\n{effects}\n{confirm}",
@@ -5839,6 +5840,7 @@
       "confirm": "Подтвердите в диалоге, чтобы создать адаптированную сущность в целевом мире."
     },
     "apply": {
+      "effectItem": "- {effect}",
       "usage": "Использование: /apply <world|location|item|character> <id> name=\"Новое имя\" description=\"…\" (у персонажей меняет displayName)",
       "unknownKind": "Неизвестный тип сущности «{kind}» — /apply поддерживает: {kinds}.",
       "noDatabase": "**{what} недоступны:** в контексте команды отсутствует база данных.",

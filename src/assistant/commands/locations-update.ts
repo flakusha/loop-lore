@@ -13,11 +13,10 @@
  * `parseLocationUpdates` from here.
  */
 
-import { createI18nContext, } from "../../middleware/i18n";
 import { requireWorldOwner, } from "../../routes/worlds/access";
 import { safeJsonParse, safeJsonStringify, } from "../../utils";
 import { toNumberOr, } from "../../utils/parse-number";
-import { msg, renderMessage, sys, } from "./i18n/system-message";
+import { msg, sys, } from "./i18n/system-message";
 import { type CommandResult, registerCommand, type SystemMessageDescriptor, } from "./registry";
 
 /**
@@ -185,8 +184,7 @@ registerCommand("loc-update", async (args, ctx,): Promise<CommandResult> => {
       changes,
       effects: effects.length > 0
         ? msg("assistant.locUpdate.effects", {
-          effects: effects.map((e,) => `- ${typeof e === "string" ? e : renderMessage(e, createI18nContext("en",).t,)}`)
-            .join("\n",),
+          effects: effects.map((e,) => msg("assistant.locUpdate.effectItem", { effect: e, },)),
         },)
         : "",
       confirm: msg("assistant.locUpdate.confirm",),

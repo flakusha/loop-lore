@@ -5707,6 +5707,7 @@
       "connectionsLine": "**Connexions ({count}) :**\n{lines}"
     },
     "locUpdate": {
+      "effectItem": "- {effect}",
       "usage": "Utilisation : /loc-update <loc-id> name=\"Taverne Rustique\" description=\"…\"",
       "rejected": "**Mise à jour du lieu refusée :** {error}",
       "preview": "**Aperçu de la mise à jour** — **{name}** [{id}] va changer :\n\n{changes}\n{effects}\n{confirm}",
@@ -5839,6 +5840,7 @@
       "confirm": "Confirme dans la boîte de dialogue pour créer l'entité adaptée dans le monde cible."
     },
     "apply": {
+      "effectItem": "- {effect}",
       "usage": "Utilisation : /apply <world|location|item|character> <id> name=\"Nouveau nom\" description=\"…\" (les personnages modifient displayName)",
       "unknownKind": "Type d'entité inconnu « {kind} » — /apply prend en charge : {kinds}.",
       "noDatabase": "**{what} indisponibles :** la base de données manque au contexte de commande.",

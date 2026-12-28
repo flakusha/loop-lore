@@ -5707,6 +5707,7 @@
       "connectionsLine": "**连接（{count}）：**\n{lines}"
     },
     "locUpdate": {
+      "effectItem": "- {effect}",
       "usage": "用法：/loc-update <loc-id> name=\"乡村酒馆\" description=\"…\"",
       "rejected": "**地点更新已拒绝：**{error}",
       "preview": "**更新预览** — **{name}** [{id}] 将被修改：\n\n{changes}\n{effects}\n{confirm}",
@@ -5839,6 +5840,7 @@
       "confirm": "在对话框中确认以在目标世界中创建改编后的实体。"
     },
     "apply": {
+      "effectItem": "- {effect}",
       "usage": "用法：/apply <world|location|item|character> <id> name=\"新名称\" description=\"…\"（角色使用 displayName）",
       "unknownKind": "未知实体类型“{kind}” — /apply 支持：{kinds}。",
       "noDatabase": "**{what}不可用：**命令上下文缺少数据库。",

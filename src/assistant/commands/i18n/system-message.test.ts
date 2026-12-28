@@ -56,6 +56,34 @@ describe("renderMessage", () => {
     );
   });
 
+  test("apply preview renders effect params per locale (en byte-identical, de translated)", () => {
+    const preview = (t: ReturnType<typeof createI18nContext>["t"],) =>
+      renderMessage(
+        msg("assistant.apply.preview", {
+          name: "Hall",
+          id: "loc-1",
+          changes: "- **description** → larger",
+          effects: msg("assistant.apply.effects", {
+            effects: [
+              msg("assistant.apply.effectItem", { effect: msg("assistant.apply.effectWorld",), },),
+            ],
+          },),
+          confirm: msg("assistant.apply.confirm",),
+        },),
+        t,
+      );
+
+    expect(preview(createI18nContext("en",).t,),).toBe(
+      "**Update preview** — **Hall** [loc-1] will change:\n\n- **description** → larger\n" +
+        "**Effects:**\n- Touches `updated_at` on the world row.\n" +
+        "Confirm in the dialog to apply.",
+    );
+
+    const de = preview(createI18nContext("de",).t,);
+    expect(de,).toContain("- Berührt `updated_at` der Weltzeile.",);
+    expect(de,).not.toContain("Touches `updated_at` on the world row.",);
+  });
+
   test("sys() renders the English catalog text beside the descriptor", () => {
     const result = sys("assistant.dispatch.permissionDeniedRole", { command: "roll", role: "owner", },);
 

@@ -5707,6 +5707,7 @@
       "connectionsLine": "**Conexiones ({count}):**\n{lines}"
     },
     "locUpdate": {
+      "effectItem": "- {effect}",
       "usage": "Uso: /loc-update <loc-id> name=\"Taberna Rústica\" description=\"…\"",
       "rejected": "**Actualización de ubicación rechazada:** {error}",
       "preview": "**Vista previa de actualización** — **{name}** [{id}] cambiará:\n\n{changes}\n{effects}\n{confirm}",
@@ -5839,6 +5840,7 @@
       "confirm": "Confirma en el diálogo para crear la entidad adaptada en el mundo objetivo."
     },
     "apply": {
+      "effectItem": "- {effect}",
       "usage": "Uso: /apply <world|location|item|character> <id> name=\"Nombre nuevo\" description=\"…\" (los personajes aplican displayName)",
       "unknownKind": "Tipo de entidad desconocido \"{kind}\" — /apply admite: {kinds}.",
       "noDatabase": "**{what} no disponibles:** al contexto del comando le falta la base de datos.",
