@@ -18,9 +18,10 @@
 import { Elysia, t, } from "elysia";
 import { AnomalyTypeSchema, } from "../../validation/db-schemas";
 import { ErrorResponse, } from "../../validation/schemas";
-import { AnomalyError, discoverAnomaly, expireAnomalies, listAnomalies, placeAnomaly, } from "../../worlds/anomalies";
+import { discoverAnomaly, expireAnomalies, listAnomalies, placeAnomaly, } from "../../worlds/anomalies";
 import { extractAuth, HttpStatus, jsonCreated, jsonError, jsonResponse, routeSpec, } from "../http-utils";
 import { requireWorldAccess, requireWorldOwner, } from "./access";
+import { WorldRouteError, worldRouteErrorResponse, } from "./route-errors";
 import type { HandleOpts, } from "./types";
 
 /** Body of the placement POST. */
@@ -41,19 +42,6 @@ const PlaceBody = t.Object({
 
 /** Body of the discovery POST. */
 const DiscoverBody = t.Object({ seed: t.Number(), },);
-
-/**
- * Map an engine error onto the shared JSON error envelope.
- * @param error thrown engine error
- * @returns a 400 response naming the failure
- * @throws never
- */
-function anomalyError(error: unknown,): Response {
-  return jsonError({
-    message: error instanceof Error ? error.message : String(error,),
-    status: HttpStatus.BadRequest,
-  },);
-}
 
 /**
  * Location-anomaly routes (059).
@@ -92,6 +80,7 @@ export function anomalyRoutes(opts: HandleOpts, prefix = "/api",) {
             403: ErrorResponse,
             404: ErrorResponse,
             422: ErrorResponse,
+            500: ErrorResponse,
           },
           summary: "List location anomalies",
           description: "Every anomaly currently attached to one location, newest last.",
@@ -107,6 +96,21 @@ export function anomalyRoutes(opts: HandleOpts, prefix = "/api",) {
         if (worldErr) { return worldErr; }
 
         try {
+          if (ctx.body.name.trim().length === 0) {
+            throw new WorldRouteError("invalid", "Anomaly name must not be blank",);
+          }
+
+          const location = await database
+            .selectFrom("locations",)
+            .select("world_id",)
+            .where("id", "=", ctx.body.locationId,)
+            .executeTakeFirst();
+
+          if (!location) { throw new WorldRouteError("not_found", "Location not found",); }
+          if (location.world_id !== ctx.params.worldId) {
+            throw new WorldRouteError("invalid", "Location does not belong to this world",);
+          }
+
           const anomaly = await placeAnomaly({
             db: database,
             worldId: ctx.params.worldId,
@@ -129,8 +133,7 @@ export function anomalyRoutes(opts: HandleOpts, prefix = "/api",) {
 
           return jsonCreated({ data: anomaly, },);
         } catch (error) {
-          if (error instanceof AnomalyError) { return anomalyError(error,); }
-          throw error;
+          return worldRouteErrorResponse(error, "Failed to place anomaly",);
         }
       },
       {
@@ -142,6 +145,7 @@ export function anomalyRoutes(opts: HandleOpts, prefix = "/api",) {
             403: ErrorResponse,
             404: ErrorResponse,
             422: ErrorResponse,
+            500: ErrorResponse,
           },
           summary: "Place an anomaly",
           description: "Attach a new anomaly to a location. Starts undiscovered.",
@@ -162,7 +166,12 @@ export function anomalyRoutes(opts: HandleOpts, prefix = "/api",) {
       },
       {
         ...routeSpec({
-          response: { 200: t.Object({ removed: t.Number(), },), 403: ErrorResponse, 404: ErrorResponse, },
+          response: {
+            200: t.Object({ removed: t.Number(), },),
+            403: ErrorResponse,
+            404: ErrorResponse,
+            500: ErrorResponse,
+          },
           summary: "Sweep expired anomalies",
           description: "Delete this world's anomalies whose lifetime has run out. Permanent ones are untouched.",
           tags: ["Worlds",],
@@ -177,6 +186,15 @@ export function anomalyRoutes(opts: HandleOpts, prefix = "/api",) {
         if (worldErr) { return worldErr; }
 
         try {
+          const anomaly = await database
+            .selectFrom("location_anomalies",)
+            .select("id",)
+            .where("id", "=", ctx.params.anomalyId,)
+            .where("world_id", "=", ctx.params.worldId,)
+            .executeTakeFirst();
+
+          if (!anomaly) { throw new WorldRouteError("not_found", "Anomaly not found",); }
+
           const result = await discoverAnomaly({
             db: database,
             worldId: ctx.params.worldId,
@@ -187,8 +205,7 @@ export function anomalyRoutes(opts: HandleOpts, prefix = "/api",) {
 
           return jsonResponse({ data: result, },);
         } catch (error) {
-          if (error instanceof AnomalyError) { return anomalyError(error,); }
-          throw error;
+          return worldRouteErrorResponse(error, "Failed to roll anomaly discovery",);
         }
       },
       {
@@ -200,6 +217,7 @@ export function anomalyRoutes(opts: HandleOpts, prefix = "/api",) {
             403: ErrorResponse,
             404: ErrorResponse,
             422: ErrorResponse,
+            500: ErrorResponse,
           },
           summary: "Roll for anomaly discovery",
           description:

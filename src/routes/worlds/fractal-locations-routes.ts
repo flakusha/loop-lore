@@ -8,6 +8,7 @@
  */
 import { Elysia, t, } from "elysia";
 import { ActorPositionService, type LocationTreeNode, LocationTreeService, } from "../../locations";
+import { LocationEdgeError, } from "../../locations/edge-core";
 import { assertReachableHop, } from "../../locations/hop-validation";
 import { can, } from "../../users/permissions";
 import { ErrorResponse, } from "../../validation/schemas";
@@ -22,6 +23,7 @@ import {
   unauthorizedResponse,
 } from "../http-utils";
 import { requireWorldAccess, requireWorldOwner, } from "./access";
+import { WorldRouteError, worldRouteErrorResponse, } from "./route-errors";
 import type { HandleOpts, } from "./types";
 
 /**
@@ -57,6 +59,7 @@ export function fractalLocationsRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         response: {
           200: t.Object({ data: t.Array(t.Any(),), },),
+          500: ErrorResponse,
           ...routeErrors(),
         },
         ...routeDetail({
@@ -91,6 +94,17 @@ export function fractalLocationsRoutes(opts: HandleOpts, prefix = "/api",) {
           // the privilege travel() grants bypassDiscovery: the discovery latch
           // is skipped, adjacency never is. An actor with no position yet is
           // being placed, not moved.
+          const spatial = await database
+            .selectFrom("locations",)
+            .select("world_id",)
+            .where("id", "=", ctx.body.spatialLocationId,)
+            .executeTakeFirst();
+
+          if (!spatial) { throw new WorldRouteError("not_found", "location(s) not found",); }
+          if (spatial.world_id !== physLoc.world_id) {
+            throw new WorldRouteError("invalid", "physical and spatial locations must share a world",);
+          }
+
           const current = await positions.getPosition(ctx.params.actorId,);
           await assertReachableHop(database, {
             worldId: physLoc.world_id,
@@ -102,8 +116,12 @@ export function fractalLocationsRoutes(opts: HandleOpts, prefix = "/api",) {
 
           await positions.setPosition(ctx.params.actorId, ctx.body.physicalLocationId, ctx.body.spatialLocationId,);
           return jsonResponse({ ok: true, },);
-        } catch (e) {
-          return jsonError({ message: e instanceof Error ? e.message : String(e,), status: HttpStatus.BadRequest, },);
+        } catch (error) {
+          if (error instanceof LocationEdgeError) {
+            return jsonError({ message: error.message, status: HttpStatus.BadRequest, },);
+          }
+
+          return worldRouteErrorResponse(error, "Failed to set actor position",);
         }
       },
       {
@@ -111,7 +129,13 @@ export function fractalLocationsRoutes(opts: HandleOpts, prefix = "/api",) {
           physicalLocationId: t.String(),
           spatialLocationId: t.String(),
         },),
-        response: { 200: t.Object({ ok: t.Boolean(), },), 400: ErrorResponse, 422: ErrorResponse, ...routeErrors(), },
+        response: {
+          200: t.Object({ ok: t.Boolean(), },),
+          400: ErrorResponse,
+          422: ErrorResponse,
+          500: ErrorResponse,
+          ...routeErrors(),
+        },
         ...routeDetail({
           summary: "Set actor position",
           description: "Place an actor at (physical, spatial) location pair. Same world enforced server-side.",
@@ -130,7 +154,7 @@ export function fractalLocationsRoutes(opts: HandleOpts, prefix = "/api",) {
         return jsonResponse({ data: pos, },);
       },
       {
-        response: { 200: t.Object({ data: t.Any(), },), ...routeErrors(), },
+        response: { 200: t.Object({ data: t.Any(), },), 500: ErrorResponse, ...routeErrors(), },
         ...routeDetail({
           summary: "Get actor position",
           description: "Returns physical + spatial location ids and the entered_at timestamp.",
@@ -152,6 +176,7 @@ export function fractalLocationsRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         response: {
           200: t.Object({ data: t.Array(t.Any(),), },),
+          500: ErrorResponse,
           ...routeErrors(),
         },
         ...routeDetail({
@@ -175,6 +200,7 @@ export function fractalLocationsRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         response: {
           200: t.Object({ data: t.Array(t.Any(),), },),
+          500: ErrorResponse,
           ...routeErrors(),
         },
         ...routeDetail({
@@ -205,6 +231,7 @@ export function fractalLocationsRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         response: {
           200: t.Object({ data: t.Array(t.Any(),), },),
+          500: ErrorResponse,
           ...routeErrors(),
         },
         ...routeDetail({

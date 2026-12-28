@@ -6,7 +6,7 @@
  * random-encounter endpoints (059), including the B1 combat-outcome →
  * battle conversion on the outcome POST.
  *
- * Edge classes: unauthenticated (401), unknown roll (400 via EncounterError),
+ * Edge classes: unauthenticated (401), unknown roll (404 via EncounterError),
  * unknown context template (404), triggered roll → outcome, and the opt-in
  * chatId conversion (started battle, clean refusal for non-combat templates).
  */
@@ -211,7 +211,7 @@ describe("world encounter routes", () => {
     expect(typeof data.data?.rollId,).toBe("string",);
   });
 
-  test("outcome records without chatId and maps unknown rolls to 400", async () => {
+  test("outcome records without chatId and maps unknown rolls to static 404", async () => {
     const { userId, worldId, } = await seedWorld("outcome",);
     const app = makeApp(userId,);
     await app.handle(
@@ -259,7 +259,10 @@ describe("world encounter routes", () => {
       },),
     );
 
-    expect(missing.status,).toBe(400,);
+    const missingText = await missing.text();
+    expect(missing.status,).toBe(404,);
+    expect(missingText,).not.toContain("no-such-roll",);
+    expect((JSON.parse(missingText,) as { error?: string }).error,).toBe("Encounter not found",);
   });
 
   test("outcome chatId converts a combat roll into a battle", async () => {

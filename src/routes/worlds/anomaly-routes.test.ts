@@ -9,7 +9,7 @@ import type { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import { createTestDb, } from "../../test-utils/create-test-db";
-import { insertUsers, insertWorlds, } from "../../test-utils/insert-helpers";
+import { insertLocations, insertUsers, insertWorlds, } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
 import { anomalyRoutes, } from "./anomaly-routes";
 
@@ -72,18 +72,20 @@ describe("anomalyRoutes", () => {
     expect(res.status,).toBe(403,);
   });
 
-  test("POST place maps an unknown location to the AnomalyError envelope", async () => {
+  test("POST place maps an unknown location to a static 404", async () => {
+    const missingLocationId = uid();
     const res = await makeApp().handle(
       new Request(base(), {
         method: "POST",
         headers: { "content-type": "application/json", },
-        body: JSON.stringify({ locationId: uid(), name: "Spooky", },),
+        body: JSON.stringify({ locationId: missingLocationId, name: "Spooky", },),
       },),
     );
 
-    expect([400, 404,],).toContain(res.status,);
-    const body = await res.json() as { error?: string; message?: string };
-    expect(body.error,).toBeDefined();
+    expect(res.status,).toBe(404,);
+    const text = await res.text();
+    expect(text,).not.toContain(missingLocationId,);
+    expect((JSON.parse(text,) as { error?: string }).error,).toBe("Location not found",);
   });
 
   test("POST sweep by the owner returns a removed count", async () => {
@@ -93,15 +95,55 @@ describe("anomalyRoutes", () => {
     expect(typeof body.removed,).toBe("number",);
   });
 
-  test("POST discover on an unknown anomaly maps AnomalyError to 404", async () => {
+  test("POST discover on an unknown anomaly maps to a static 404", async () => {
+    const missingAnomalyId = uid();
     const res = await makeApp().handle(
-      new Request(`${base()}/${uid()}/discover`, {
+      new Request(`${base()}/${missingAnomalyId}/discover`, {
         method: "POST",
         headers: { "content-type": "application/json", },
         body: JSON.stringify({ seed: 42, },),
       },),
     );
 
-    expect([400, 404,],).toContain(res.status,);
+    expect(res.status,).toBe(404,);
+    const text = await res.text();
+    expect(text,).not.toContain(missingAnomalyId,);
+    expect((JSON.parse(text,) as { error?: string }).error,).toBe("Anomaly not found",);
+  });
+
+  test("B5: invalid input is 400 and unexpected DB faults are static 500", async () => {
+    const app = makeApp();
+    const blankRes = await app.handle(
+      new Request(base(), {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ locationId: "loc-1", name: "   ", },),
+      },),
+    );
+
+    expect(blankRes.status,).toBe(400,);
+    expect((await blankRes.json() as { error?: string }).error,).toBe("Anomaly name must not be blank",);
+
+    const locationId = await insertLocations(db, worldId, "Crash Site",);
+    sqlite.run(
+      "CREATE TRIGGER b5_fail_anomaly_insert BEFORE INSERT ON location_anomalies BEGIN SELECT RAISE(ABORT, 'driver-internal-token'); END",
+    );
+
+    try {
+      const dbRes = await app.handle(
+        new Request(base(), {
+          method: "POST",
+          headers: { "content-type": "application/json", },
+          body: JSON.stringify({ locationId, name: "Boom", },),
+        },),
+      );
+
+      expect(dbRes.status,).toBe(500,);
+      const text = await dbRes.text();
+      expect(text,).not.toContain("driver-internal-token",);
+      expect((JSON.parse(text,) as { error?: string }).error,).toBe("Internal server error",);
+    } finally {
+      sqlite.run("DROP TRIGGER IF EXISTS b5_fail_anomaly_insert",);
+    }
   });
 });

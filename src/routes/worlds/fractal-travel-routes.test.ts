@@ -12,12 +12,14 @@ import { TravelRouteService, } from "../../locations";
 import { createLogger, } from "../../logger";
 import { createTestDb, destroyTestDb, } from "../../test-utils/create-test-db";
 import {
+  insertActors,
   insertLocations,
   insertTravelRoutes,
   insertTravelRouteStops,
   insertWorlds,
 } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
+import { fractalLocationsRoutes, } from "./fractal-locations-routes";
 import { fractalTravelRoutes, } from "./fractal-travel-routes";
 import type { HandleOpts, } from "./types";
 
@@ -237,5 +239,76 @@ describe("fractalTravelRoutes", () => {
     const res = await app.handle(new Request(`http://localhost/api/worlds/${worldId}/travel-routes`,),);
 
     expect([401, 404,],).toContain(res.status,);
+  });
+
+  test("A2: domain lookups map to curated statuses and DB faults to static 500", async () => {
+    const app = appWithAuth(ownerId, "solo",);
+    const missingLocationId = uid();
+
+    const stopRes = await app.handle(
+      new Request(`http://localhost/api/worlds/${worldId}/travel-routes/${routeId}/stops`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ locationId: missingLocationId, stopOrder: 1, },),
+      },),
+    );
+
+    expect(stopRes.status,).toBe(404,);
+    const stopText = await stopRes.text();
+    expect(stopText,).not.toContain(missingLocationId,);
+    expect((JSON.parse(stopText,) as { error?: string }).error,).toBe("Location not found",);
+
+    const attachRes = await app.handle(
+      new Request(`http://localhost/api/worlds/${worldId}/travel-routes/${routeId}/attach/${missingLocationId}`, {
+        method: "POST",
+      },),
+    );
+
+    expect(attachRes.status,).toBe(404,);
+
+    const actorId = await insertActors(db, "Position Actor", { user_id: ownerId, owner_id: ownerId, },);
+    const locationsApp = new Elysia({ name: "test-a2-position-errors", },)
+      .derive(() => ({ userId: ownerId, userRole: "solo", }))
+      .use(fractalLocationsRoutes({ database: db, config: {} as Config, } as HandleOpts,),);
+
+    fixture.sqlite.run(
+      "CREATE TRIGGER a2_fail_travel_route_insert BEFORE INSERT ON travel_routes BEGIN SELECT RAISE(ABORT, 'driver-internal-token'); END",
+    );
+
+    fixture.sqlite.run(
+      "CREATE TRIGGER a2_fail_actor_position BEFORE INSERT ON actor_locations BEGIN SELECT RAISE(ABORT, 'driver-internal-token'); END",
+    );
+
+    try {
+      const routeRes = await app.handle(
+        new Request(`http://localhost/api/worlds/${worldId}/travel-routes`, {
+          method: "POST",
+          headers: { "content-type": "application/json", },
+          body: JSON.stringify({ name: "Broken Route", kind: "road", },),
+        },),
+      );
+
+      expect(routeRes.status,).toBe(500,);
+      const routeText = await routeRes.text();
+      expect(routeText,).not.toContain("driver-internal-token",);
+      expect(routeText,).not.toContain("SQLITE",);
+      expect((JSON.parse(routeText,) as { error?: string }).error,).toBe("Internal server error",);
+
+      const positionRes = await locationsApp.handle(
+        new Request(`http://localhost/api/actors/${actorId}/position`, {
+          method: "POST",
+          headers: { "content-type": "application/json", },
+          body: JSON.stringify({ physicalLocationId: portId, spatialLocationId: portId, },),
+        },),
+      );
+
+      expect(positionRes.status,).toBe(500,);
+      const positionText = await positionRes.text();
+      expect(positionText,).not.toContain("driver-internal-token",);
+      expect((JSON.parse(positionText,) as { error?: string }).error,).toBe("Internal server error",);
+    } finally {
+      fixture.sqlite.run("DROP TRIGGER IF EXISTS a2_fail_travel_route_insert",);
+      fixture.sqlite.run("DROP TRIGGER IF EXISTS a2_fail_actor_position",);
+    }
   });
 });
