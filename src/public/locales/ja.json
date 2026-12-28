@@ -1428,7 +1428,8 @@
       "uninstall": "アンインストール",
       "discover": "探索",
       "noUndiscovered": "未探索のプラグインはありません",
-      "install": "インストール"
+      "install": "インストール",
+      "uninstallConfirm": "Uninstall plugin \"{name}\"? Its approval and config will be deleted."
     },
     "workflowsPanel": {
       "title": "ComfyUI ワークフロー",
@@ -2421,7 +2422,8 @@
       "categories": "カテゴリ",
       "titles": "称号",
       "standingTiers": "評判段階"
-    }
+    },
+    "bulkReparent": "Reparent selected"
   },
   "gallery": {
     "title": "ギャラリー",
@@ -3770,7 +3772,32 @@
       "mapLookupFailed": "マップの取得に失敗しました",
       "travelRejected": "移動が拒否されました",
       "noDestination": "このタイルに移動先がありません"
-    }
+    },
+    "worldCreated": "World created",
+    "locationCreated": "Location created",
+    "locationDeleted": "Location deleted",
+    "failedInitializeStates": "Failed to initialize states",
+    "statesInitialized": "Initialized {locations} locations, {npcs} NPCs",
+    "worldImportSelectFile": "Select a .world.json file to import",
+    "worldImportInvalidJson": "Invalid JSON: not a valid world bundle",
+    "worldImportMissingWorld": "Invalid world bundle: missing `world` object",
+    "worldImported": "Imported world ({count} records)",
+    "worldImportFailed": "Import failed ({status}): {message}",
+    "characterSubmittedForReview": "Character submitted for review",
+    "failedSubmitForReview": "Failed to submit for review",
+    "pluginInstalled": "Plugin installed",
+    "pluginUninstalled": "Plugin uninstalled",
+    "schedulerNotRunning": "Scheduler not running",
+    "cronJobTriggered": "Job \"{name}\" triggered",
+    "healthRefreshed": "Health data refreshed",
+    "backgroundPromptRequired": "Enter a prompt to generate a background.",
+    "backgroundGenerated": "Background generated.",
+    "failedGenerateBackground": "Failed to generate background.",
+    "failedAddMusicLink": "Failed to add music link",
+    "failedDeleteMusicLink": "Failed to delete music link",
+    "locationsDeleted": "Locations deleted",
+    "locationsReparented": "Locations reparented",
+    "bulkLocationPartialFailed": "Some locations could not be updated"
   },
   "status": {
     "characterResponding": "キャラクターが応答中...",
@@ -5051,7 +5078,6 @@
     },
     "location": "場所: {location}"
   },
-
   "generation": {
     "imageOptions": "画像オプション",
     "sizePreset": "サイズプリセット",
@@ -5078,7 +5104,6 @@
     "delayUntilLater": "後で延期",
     "seedRandom": "ランダム"
   },
-
   "exportProgress": {
     "start": "エクスポート開始",
     "step": "ステップ",

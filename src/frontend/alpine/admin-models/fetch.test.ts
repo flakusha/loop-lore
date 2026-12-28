@@ -286,6 +286,48 @@ describe("pluginState fetch", () => {
     expect(toasts[0]?.type,).toBe("error",);
   });
 
+  test("loadPlugins shows a localized load error on non-ok and clears it on success", async () => {
+    mockFetch(500, {},);
+    const ctx = { ...pluginState, pluginsError: "", };
+    await pluginState.loadPlugins!.call(ctx,);
+    expect(ctx.pluginsError,).toBe("Failed to load",);
+
+    mockFetch(200, [],);
+    await pluginState.loadPlugins!.call(ctx,);
+    expect(ctx.pluginsError,).toBe("",);
+  });
+
+  test("loadPlugins shows a localized load error on network failure", async () => {
+    handler = async () => {
+      throw new Error("offline",);
+    };
+
+    const ctx = { ...pluginState, pluginsError: "", };
+    await pluginState.loadPlugins!.call(ctx,);
+    expect(ctx.pluginsError,).toBe("Failed to load",);
+  });
+
+  test("loadDiscover shows a localized load error on non-ok and clears it on success", async () => {
+    mockFetch(500, {},);
+    const ctx = { ...pluginState, discoverError: "", };
+    await pluginState.loadDiscover!.call(ctx,);
+    expect(ctx.discoverError,).toBe("Failed to load",);
+
+    mockFetch(200, [],);
+    await pluginState.loadDiscover!.call(ctx,);
+    expect(ctx.discoverError,).toBe("",);
+  });
+
+  test("loadDiscover shows a localized load error on network failure", async () => {
+    handler = async () => {
+      throw new Error("offline",);
+    };
+
+    const ctx = { ...pluginState, discoverError: "", };
+    await pluginState.loadDiscover!.call(ctx,);
+    expect(ctx.discoverError,).toBe("Failed to load",);
+  });
+
   test("loadDiscover stores the list and clears loading", async () => {
     mockFetch(200, [{ name: "new", origin: "community", version: "1.0.0", description: "d", author: "a", },],);
     const ctx = { ...pluginState, discoverList: [], loadingDiscover: false, };
@@ -314,6 +356,7 @@ describe("pluginState fetch", () => {
     expect(calls[0]!.opts.method,).toBe("POST",);
     expect(calls[0]!.opts.allowNon2xx,).toBe(true,);
     expect(String(calls[0]!.opts.body,),).toBe('{"name":"pl"}',);
+    expect(toasts[0],).toEqual({ type: "success", message: "Plugin installed", },);
     expect(loaded,).toBe(1,);
     expect(discovered,).toBe(1,);
   });
@@ -351,6 +394,7 @@ describe("pluginState fetch", () => {
     await pluginState.uninstallPlugin!.call(ctx, "pl",);
     expect(calls[0]!.url,).toBe("/api/v1/plugins/pl",);
     expect(calls[0]!.opts.method,).toBe("DELETE",);
+    expect(toasts[0],).toEqual({ type: "success", message: "Plugin uninstalled", },);
     expect(loaded,).toBe(1,);
     expect(discovered,).toBe(1,);
   });

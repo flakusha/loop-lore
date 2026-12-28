@@ -1428,7 +1428,8 @@
       "uninstall": "卸载",
       "discover": "发现",
       "noUndiscovered": "没有未发现的插件",
-      "install": "安装"
+      "install": "安装",
+      "uninstallConfirm": "Uninstall plugin \"{name}\"? Its approval and config will be deleted."
     },
     "workflowsPanel": {
       "title": "ComfyUI 工作流",
@@ -2421,7 +2422,8 @@
       "categories": "类别",
       "titles": "称号",
       "standingTiers": "声望等级"
-    }
+    },
+    "bulkReparent": "Reparent selected"
   },
   "gallery": {
     "title": "画廊",
@@ -3770,7 +3772,32 @@
       "mapLookupFailed": "地图查询失败",
       "travelRejected": "移动被拒绝",
       "noDestination": "此格子上没有目的地"
-    }
+    },
+    "worldCreated": "World created",
+    "locationCreated": "Location created",
+    "locationDeleted": "Location deleted",
+    "failedInitializeStates": "Failed to initialize states",
+    "statesInitialized": "Initialized {locations} locations, {npcs} NPCs",
+    "worldImportSelectFile": "Select a .world.json file to import",
+    "worldImportInvalidJson": "Invalid JSON: not a valid world bundle",
+    "worldImportMissingWorld": "Invalid world bundle: missing `world` object",
+    "worldImported": "Imported world ({count} records)",
+    "worldImportFailed": "Import failed ({status}): {message}",
+    "characterSubmittedForReview": "Character submitted for review",
+    "failedSubmitForReview": "Failed to submit for review",
+    "pluginInstalled": "Plugin installed",
+    "pluginUninstalled": "Plugin uninstalled",
+    "schedulerNotRunning": "Scheduler not running",
+    "cronJobTriggered": "Job \"{name}\" triggered",
+    "healthRefreshed": "Health data refreshed",
+    "backgroundPromptRequired": "Enter a prompt to generate a background.",
+    "backgroundGenerated": "Background generated.",
+    "failedGenerateBackground": "Failed to generate background.",
+    "failedAddMusicLink": "Failed to add music link",
+    "failedDeleteMusicLink": "Failed to delete music link",
+    "locationsDeleted": "Locations deleted",
+    "locationsReparented": "Locations reparented",
+    "bulkLocationPartialFailed": "Some locations could not be updated"
   },
   "status": {
     "characterResponding": "角色正在回复……",
@@ -5051,7 +5078,6 @@
     },
     "location": "位置：{location}"
   },
-
   "generation": {
     "imageOptions": "图像选项",
     "sizePreset": "尺寸预设",
@@ -5078,7 +5104,6 @@
     "delayUntilLater": "延后处理",
     "seedRandom": "随机"
   },
-
   "exportProgress": {
     "start": "开始导出",
     "step": "步骤",

@@ -255,7 +255,7 @@ export const chatBackgrounds:
       if (!prompt) {
         this.$dispatch?.("show-toast", {
           type: "warning",
-          message: "Enter a prompt to generate a background.",
+          message: t("toasts.backgroundPromptRequired",),
         },);
 
         return;
@@ -281,7 +281,7 @@ export const chatBackgrounds:
           if (this.activeChat !== chatId) { return; }
           await this.loadBackgrounds();
           if (this.activeChat !== chatId) { return; }
-          this.$dispatch?.("show-toast", { type: "info", message: "Background generated.", },);
+          this.$dispatch?.("show-toast", { type: "info", message: t("toasts.backgroundGenerated",), },);
         } else if (res.status === 501) {
           this.$dispatch?.("show-toast", {
             type: "info",
@@ -290,14 +290,15 @@ export const chatBackgrounds:
         } else {
           const err = await safeResponseJson(res,) as any;
           if (err === null) { throw new Error("Malformed JSON response",); }
+          if (this.activeChat !== chatId) { return; }
           this.$dispatch?.("show-toast", {
             type: "error",
-            message: err.error || "Failed to generate background.",
+            message: err.error || t("toasts.failedGenerateBackground",),
           },);
         }
       } catch {
         if (this.activeChat !== chatId) { return; }
-        this.$dispatch?.("show-toast", { type: "error", message: "Network error generating background.", },);
+        this.$dispatch?.("show-toast", { type: "error", message: t("toasts.networkError",), },);
       } finally {
         if (this.activeChat === chatId) { this._backgroundGenerating = false; }
       }

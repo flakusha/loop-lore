@@ -107,7 +107,7 @@ export function healthPanelMethods() {
         await apiFetch("/api/v1/admin/providers/rescan", { method: "POST", },);
         // Then load fresh health data
         await this.loadHealth();
-        showToast("success", "Health data refreshed",);
+        showToast("success", t("toasts.healthRefreshed",),);
       } catch {
         showToast("error", t("toasts.failedLoadHealth",),);
         this.loadingHealth = false;

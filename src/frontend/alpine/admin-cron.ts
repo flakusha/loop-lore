@@ -84,12 +84,12 @@ export const adminCron = {
 
       if (res.status === 503) {
         this.cronSchedulerUnavailable = true;
-        showToast("error", "Scheduler not running",);
+        showToast("error", t("toasts.schedulerNotRunning",),);
         return;
       }
 
       if (res.ok) {
-        showToast("success", `Job "${name}" triggered`,);
+        showToast("success", t("toasts.cronJobTriggered", { name, },),);
         await this.loadCronJobs();
       } else {
         const err = await safeResponseJson(res,) as any;

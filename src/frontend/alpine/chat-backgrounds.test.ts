@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import "./i18n.test-helper";
 import { afterEach, describe, expect, mock, test as bunTest, vi, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import {
@@ -471,7 +472,10 @@ describeOrSkip("chatBackgrounds.generateBackgroundFromPrompt", () => {
     await chatBackgrounds.generateBackgroundFromPrompt!.call(ctx,);
 
     expect(calls,).toHaveLength(0,);
-    expect(toasts[0]!.type,).toBe("warning",);
+    expect(toasts[0],).toEqual({
+      type: "warning",
+      message: "Enter a prompt to generate a background.",
+    },);
   });
 
   test("posts the prompt with the background flag and reloads", async () => {
@@ -526,6 +530,18 @@ describeOrSkip("chatBackgrounds.generateBackgroundFromPrompt", () => {
 
     expect(toasts[0]!.type,).toBe("info",);
     expect(ctx._backgroundPrompt,).toBe("a misty forest",);
+  });
+
+  test("shows a localized error toast on generation failure", async () => {
+    handler = async () => errRes(500,);
+    const ctx = buildCtx("chat-1",);
+    ctx._backgroundPrompt = "a misty forest";
+    const toasts = toastCtx(ctx,);
+
+    await chatBackgrounds.generateBackgroundFromPrompt!.call(ctx,);
+
+    expect(toasts[0],).toEqual({ type: "error", message: "boom", },);
+    expect(ctx._backgroundGenerating,).toBe(false,);
   });
 
   test("does not emit a stale network-error toast or clear the new chat's busy flag", async () => {

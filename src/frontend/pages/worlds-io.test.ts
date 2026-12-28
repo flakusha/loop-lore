@@ -9,6 +9,7 @@
  * in beforeEach and restored in afterEach; no shared DOM or network.
  * Order-independent.
  */
+import "../alpine/i18n.test-helper";
 import { afterEach, beforeEach, describe, expect, test as bunTest, } from "bun:test";
 
 // Serial: tests share one fake document + toast container — --concurrent interleaving breaks them.
@@ -215,6 +216,20 @@ describe("importWorld", () => {
     const importFn = await importWorld();
     await importFn(importEvent(JSON.stringify({ world: {}, },),),);
     expect(toasts(),).toEqual([{ type: "error", message: "socket hung up", },],);
+  });
+
+  test("localizes HTTP status failures", async () => {
+    fetchImpl = async () =>
+      new Response(JSON.stringify({ error: "duplicate world", },), {
+        status: 409,
+        headers: { "Content-Type": "application/json", },
+      },);
+
+    const importFn = await importWorld();
+    await importFn(importEvent(JSON.stringify({ world: {}, },),),);
+    expect(toasts(),).toEqual([
+      { type: "error", message: "Import failed (409): duplicate world", },
+    ],);
   });
 });
 

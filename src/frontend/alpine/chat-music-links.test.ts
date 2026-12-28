@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import "./i18n.test-helper";
 import { afterEach, expect, mock, test as bunTest, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import { chatMusicLinks, } from "./chat-music-links";
@@ -161,6 +162,14 @@ describeOrSkip("chatMusicLinks — post-await chat switch guard", () => {
     state.activeChat = "chat-a";
     fetchHandler = () => Promise.reject(new Error("offline",),);
     await chatMusicLinks.deleteMusicLink!.call(state, "m2",);
+    expect(state._musicLinksConfirmDelete,).toBe("m2",);
+  });
+
+  test("surfaces a localized error when deleteMusicLink fails", async () => {
+    fetchHandler = () => Response.json({ error: "gone", }, { status: 404, },);
+    const state = makeState({ _musicLinksConfirmDelete: "m2", },);
+    await chatMusicLinks.deleteMusicLink!.call(state, "m2",);
+    expect(state._musicLinkError,).toBe("Failed to delete music link",);
     expect(state._musicLinksConfirmDelete,).toBe("m2",);
   });
 },);

@@ -94,8 +94,10 @@ export interface ModelsState {
   expandProvider: string;
   pluginList: PluginInfo[];
   loadingPlugins: boolean;
+  pluginsError: string;
   discoverList: DiscoverInfo[];
   loadingDiscover: boolean;
+  discoverError: string;
   sdStatus: "running" | "stopped" | "unknown";
   sdPort: number;
   sdLatencyMs: number | null;

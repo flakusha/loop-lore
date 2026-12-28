@@ -222,10 +222,10 @@ export async function deleteCharacter(btn: HTMLElement,) {
       showToast("success", t("toasts.characterDeleted",),);
       refreshHtmx("#character-grid",);
     } else {
-      showToast("error", "Failed to delete character",);
+      showToast("error", t("toasts.failedDeleteCharacter",),);
     }
   } catch {
-    showToast("error", "Failed to delete character",);
+    showToast("error", t("toasts.failedDeleteCharacter",),);
   }
 }
 
@@ -238,14 +238,14 @@ export async function submitSelectedForReview(btn: HTMLElement,) {
     },);
 
     if (res.ok) {
-      showToast("success", "Character submitted for review",);
+      showToast("success", t("toasts.characterSubmittedForReview",),);
       refreshHtmx("#character-grid",);
     } else {
       const err = (await safeResponseJson(res,) ?? ({})) as { message?: string };
-      showToast("error", err.message || "Failed to submit for review",);
+      showToast("error", err.message || t("toasts.failedSubmitForReview",),);
     }
   } catch {
-    showToast("error", "Network error",);
+    showToast("error", t("toasts.networkError",),);
   }
 }
 

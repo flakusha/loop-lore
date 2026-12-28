@@ -5,6 +5,7 @@
 import { safeResponseJson, } from "../../utils";
 import type { ChatMusicLinksState, MusicLinkRow, } from "./chat-types/music-links-state";
 import { apiFetch, } from "./htmx";
+import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
 import type { ChatState, } from "./types";
@@ -86,14 +87,17 @@ export const chatMusicLinks: Partial<ChatState & ChatMusicLinksState> & ThisType
         this._musicLinkUrl = "";
         await this.loadMusicLinks();
       } else {
-        const err = ((await safeResponseJson(res,)) ?? ({ error: "Failed to add music link", })) as { error?: string };
+        const err = ((await safeResponseJson(res,)) ?? ({
+          error: t("toasts.failedAddMusicLink",),
+        })) as { error?: string };
+
         if (this.activeChat !== chatId) { return; }
-        this._musicLinkError = err.error ?? "Failed to add music link";
+        this._musicLinkError = err.error ?? t("toasts.failedAddMusicLink",);
       }
     } catch (error) {
       if (this.activeChat !== chatId) { return; }
       log.warn("addMusicLink failed", { error: String(error,), },);
-      this._musicLinkError = "Network error";
+      this._musicLinkError = t("toasts.networkError",);
     } finally {
       if (this.activeChat === chatId) { this._musicLinkSaving = false; }
     }
@@ -124,6 +128,8 @@ export const chatMusicLinks: Partial<ChatState & ChatMusicLinksState> & ThisType
       if (res.ok) {
         this._musicLinksConfirmDelete = null;
         await this.loadMusicLinks();
+      } else {
+        this._musicLinkError = t("toasts.failedDeleteMusicLink",);
       }
     } catch (error) {
       if (this.activeChat !== chatId) { return; }

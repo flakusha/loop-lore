@@ -1428,7 +1428,8 @@
       "uninstall": "Deinstallieren",
       "discover": "Entdecken",
       "noUndiscovered": "Keine unentdeckten Plugins",
-      "install": "Installieren"
+      "install": "Installieren",
+      "uninstallConfirm": "Uninstall plugin \"{name}\"? Its approval and config will be deleted."
     },
     "workflowsPanel": {
       "title": "ComfyUI-Workflows",
@@ -2421,7 +2422,8 @@
       "categories": "Kategorien",
       "titles": "Titel",
       "standingTiers": "Ansehen-Stufen"
-    }
+    },
+    "bulkReparent": "Reparent selected"
   },
   "gallery": {
     "title": "Galerie",
@@ -3770,7 +3772,32 @@
       "mapLookupFailed": "Kartenabruf fehlgeschlagen",
       "travelRejected": "Reise wurde abgelehnt",
       "noDestination": "Kein Ziel auf dieser Kachel"
-    }
+    },
+    "worldCreated": "World created",
+    "locationCreated": "Location created",
+    "locationDeleted": "Location deleted",
+    "failedInitializeStates": "Failed to initialize states",
+    "statesInitialized": "Initialized {locations} locations, {npcs} NPCs",
+    "worldImportSelectFile": "Select a .world.json file to import",
+    "worldImportInvalidJson": "Invalid JSON: not a valid world bundle",
+    "worldImportMissingWorld": "Invalid world bundle: missing `world` object",
+    "worldImported": "Imported world ({count} records)",
+    "worldImportFailed": "Import failed ({status}): {message}",
+    "characterSubmittedForReview": "Character submitted for review",
+    "failedSubmitForReview": "Failed to submit for review",
+    "pluginInstalled": "Plugin installed",
+    "pluginUninstalled": "Plugin uninstalled",
+    "schedulerNotRunning": "Scheduler not running",
+    "cronJobTriggered": "Job \"{name}\" triggered",
+    "healthRefreshed": "Health data refreshed",
+    "backgroundPromptRequired": "Enter a prompt to generate a background.",
+    "backgroundGenerated": "Background generated.",
+    "failedGenerateBackground": "Failed to generate background.",
+    "failedAddMusicLink": "Failed to add music link",
+    "failedDeleteMusicLink": "Failed to delete music link",
+    "locationsDeleted": "Locations deleted",
+    "locationsReparented": "Locations reparented",
+    "bulkLocationPartialFailed": "Some locations could not be updated"
   },
   "status": {
     "characterResponding": "Charakter antwortet...",
@@ -5051,7 +5078,6 @@
     },
     "location": "Ort: {location}"
   },
-
   "generation": {
     "imageOptions": "Bildoptionen",
     "sizePreset": "Größenvoreinstellung",
@@ -5078,7 +5104,6 @@
     "delayUntilLater": "Auf später verschieben",
     "seedRandom": "Zufällig"
   },
-
   "exportProgress": {
     "start": "Export starten",
     "step": "Schritt",
