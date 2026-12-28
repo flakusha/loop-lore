@@ -193,7 +193,7 @@
             </template>
             <template x-if="replyTo !== null">
               <div style="margin-bottom: var(--space-2)">
-                <button class="btn btn-secondary btn-sm" x-on:click="startReply(null)">✕</button>
+                <button class="btn btn-secondary btn-sm" x-on:click="startReply(null)" :aria-label="t('common.close')">✕</button>
               </div>
             </template>
             <div style="display: flex; gap: var(--space-2)">

@@ -709,7 +709,13 @@
                 type="number"
                 :placeholder="t('admin.modelsPanel.phMaxTokens')"
               />
-              <button class="btn btn-secondary btn-xs" @click="removeComparisonModel(index)">×</button>
+              <button
+                class="btn btn-secondary btn-xs"
+                @click="removeComparisonModel(index)"
+                :aria-label="t('common.remove')"
+              >
+                ×
+              </button>
             </div>
           </template>
           <div style="display: flex; gap: var(--space-2); margin-bottom: var(--space-4)">
