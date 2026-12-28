@@ -285,6 +285,7 @@ describe("crafting order lifecycle", () => {
         body: JSON.stringify({ requesterActorId: requester, recipeId, offeredPayment, },),
       },),
     );
+
     expect(placeRes.status,).toBe(201,);
     const orderId = ((await json(placeRes,)) as { id: string }).id;
     const acceptRes = await orderApp.handle(
@@ -294,6 +295,7 @@ describe("crafting order lifecycle", () => {
         body: JSON.stringify({ crafterActorId: crafter, },),
       },),
     );
+
     expect(acceptRes.status,).toBe(200,);
     return orderId;
   }
@@ -306,18 +308,21 @@ describe("crafting order lifecycle", () => {
       "Stranger",
       { id: strangerUser, role: "solo", status: "active", settings: "{}", } as never,
     );
+
     const orderId = await placeAndAccept(authedApp(),);
     const res = await authedApp(strangerUser,).handle(
       new Request(`http://localhost/api/worlds/${worldId}/crafting-orders/${orderId}/fulfill`, {
         method: "POST",
       },),
     );
+
     expect(res.status,).toBe(403,);
     const list = (await json(
       await authedApp().handle(
         new Request(`http://localhost/api/worlds/${worldId}/crafting-orders`,),
       ),
     )) as { orders: { id: string; status: string }[] };
+
     expect(list.orders.find((o,) => o.id === orderId)?.status,).toBe("accepted",);
   });
 
@@ -330,12 +335,14 @@ describe("crafting order lifecycle", () => {
         method: "POST",
       },),
     );
+
     expect(res.status,).toBe(404,);
     const list = (await json(
       await authedApp().handle(
         new Request(`http://localhost/api/worlds/${worldId}/crafting-orders`,),
       ),
     )) as { orders: { id: string; status: string }[] };
+
     expect(list.orders.find((o,) => o.id === orderId)?.status,).toBe("accepted",);
   });
 });

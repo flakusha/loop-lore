@@ -162,6 +162,7 @@ export function craftingOrderRoutes({ database, }: { database: Db }, prefix = "/
               .where("id", "=", ctx.params.orderId,)
               .where("world_id", "=", ctx.params.worldId,)
               .executeTakeFirst();
+
             if (!order?.crafter_actor_id) { return jsonError("Order not found", 404,); }
             return resolveActorAccess(database, order.crafter_actor_id, userId,);
           },
