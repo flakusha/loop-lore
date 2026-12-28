@@ -138,7 +138,7 @@
           </div>
         </div>
       </template>
-      <div
+      <div role="alert"
         x-show="saveError"
         style="padding: var(--space-3); background: #dc354522; border: 1px solid #dc354544; border-radius: 4px; font-size: 12px; color: var(--color-danger, #dc3545); margin-bottom: var(--space-3)"
         x-text="saveError"
@@ -206,7 +206,7 @@
             </div>
           </div>
         </template>
-        <div
+        <div role="alert"
           x-show="chainsError"
           style="color: var(--color-danger, #dc3545); font-size: 12px"
           x-text="chainsError"
@@ -220,7 +220,7 @@
       x-show="paletteError || Object.keys(palette).length > 0"
       style="margin-top: var(--space-4)"
     >
-      <div
+      <div role="alert"
         x-show="paletteError"
         style="color: var(--color-danger, #dc3545); font-size: 12px; margin-bottom: var(--space-2)"
         x-text="paletteError"

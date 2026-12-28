@@ -143,7 +143,8 @@ async function mutate(url: string, init: RequestInit,): Promise<{ ok: boolean; m
     return { ok: false, message: body.message, };
   } catch (error) {
     log.error("Inventory mutation failed", error instanceof Error ? error : undefined, { url, },);
-    return { ok: false, };
+    const message = error instanceof Error ? error.message : undefined;
+    return { ok: false, message, };
   }
 }
 
@@ -265,8 +266,20 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
       }
     } catch (error) {
       if (this._invActorId !== actorId) { return; }
+      const status = (error as { status?: number }).status;
+      if (typeof status === "number" && isActorDenied(status,)) {
+        this.accessDenied = true;
+        this.items = [];
+        this.selectedId = null;
+        this.selectedIds = [];
+        this._itemSelectionAnchorId = null;
+        this.confirmBulkDelete = false;
+        return;
+      }
       log.error("Failed to load inventory", error instanceof Error ? error : undefined, { actorId, },);
-      this.loadError = t("status.inventoryLoadFailed",);
+      this.loadError = typeof status === "number" && error instanceof Error && error.message
+        ? error.message
+        : t("status.inventoryLoadFailed",);
     } finally {
       if (this._invActorId === actorId) { this.loading = false; }
     }
@@ -370,8 +383,14 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
       await this.loadEquipped();
     } catch (error) {
       if (this._invActorId !== actorId) { return; }
+      const status = (error as { status?: number }).status;
+      if (typeof status === "number" && isActorDenied(status,)) {
+        this.accessDenied = true;
+      }
       log.error("Failed to bulk delete inventory items", error instanceof Error ? error : undefined, { actorId, },);
-      this.error = t("toasts.networkError",);
+      this.error = typeof status === "number" && error instanceof Error && error.message
+        ? error.message
+        : t("toasts.networkError",);
     } finally {
       this.bulkDeleting = false;
       this.confirmBulkDelete = false;
@@ -415,8 +434,16 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
       this.equipped = normalizeEquipped(parsed,);
     } catch (error) {
       if (this._invActorId !== actorId) { return; }
+      const status = (error as { status?: number }).status;
+      if (typeof status === "number" && isActorDenied(status,)) {
+        this.accessDenied = true;
+        this.equipped = [];
+        return;
+      }
       log.error("Failed to load equipped items", error instanceof Error ? error : undefined, { actorId, },);
-      this.equippedError = t("status.inventoryEquippedFailed",);
+      this.equippedError = typeof status === "number" && error instanceof Error && error.message
+        ? error.message
+        : t("status.inventoryEquippedFailed",);
     } finally {
       if (this._invActorId === actorId) { this.equippedLoading = false; }
     }

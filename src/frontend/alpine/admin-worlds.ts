@@ -98,8 +98,14 @@ export const adminWorlds = {
 
       await this.loadWorlds();
       await (this as any).loadOverview?.();
-    } catch {
-      showToast("error", t("toasts.networkError",),);
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      showToast(
+        "error",
+        typeof status === "number" && error instanceof Error && error.message
+          ? error.message
+          : t("toasts.networkError",),
+      );
     } finally {
       this.bulkDeletingWorlds = false;
       this.confirmBulkDeleteWorlds = false;
@@ -116,6 +122,7 @@ export const adminWorlds = {
   powerAudit: [] as ItemPowerScoreRow[],
   powerAuditWorldId: "",
   loadingPowerAudit: false,
+  powerAuditRequest: 0,
 
   /**
    * @returns {Promise<void>}
@@ -138,10 +145,13 @@ export const adminWorlds = {
       if (seq !== worldsSeq) { return; }
       this.worlds = data.data;
       this.worldTotal = data.total;
-    } catch {
+    } catch (error) {
       if (seq !== worldsSeq) { return; }
+      const status = (error as { status?: number }).status;
       log.warn("Network error loading worlds",);
-      this.worldsError = t("errors.loadFailed",);
+      this.worldsError = typeof status === "number" && error instanceof Error && error.message
+        ? error.message
+        : t("errors.loadFailed",);
     } finally {
       if (seq === worldsSeq) { this.loadingWorlds = false; }
     }
@@ -176,8 +186,14 @@ export const adminWorlds = {
         if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.error || t("toasts.failed",),);
       }
-    } catch {
-      showToast("error", t("toasts.networkError",),);
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      showToast(
+        "error",
+        typeof status === "number" && error instanceof Error && error.message
+          ? error.message
+          : t("toasts.networkError",),
+      );
     }
   },
   /**
@@ -229,8 +245,16 @@ export const adminWorlds = {
         if (request !== this.worldDetailRequest) { return; }
         showToast("error", err.error || err.message || t("toasts.failed",),);
       }
-    } catch {
-      if (request === this.worldDetailRequest) { showToast("error", t("toasts.networkError",),); }
+    } catch (error) {
+      if (request === this.worldDetailRequest) {
+        const status = (error as { status?: number }).status;
+        showToast(
+          "error",
+          typeof status === "number" && error instanceof Error && error.message
+            ? error.message
+            : t("toasts.networkError",),
+        );
+      }
     } finally {
       if (request === this.worldDetailRequest) { this.loadingWorldDetail = false; }
     }
@@ -242,6 +266,8 @@ export const adminWorlds = {
     this.worldDetailRequest += 1;
     this.loadingWorldDetail = false;
     this.worldDetail = null;
+    this.powerAuditRequest += 1;
+    this.loadingPowerAudit = false;
     this.powerAudit = [];
     this.powerAuditWorldId = "";
   },
@@ -252,6 +278,7 @@ export const adminWorlds = {
    * @returns {Promise<void>}
    */
   async loadPowerAudit(worldId: string,) {
+    const request = ++this.powerAuditRequest;
     this.loadingPowerAudit = true;
     this.powerAuditWorldId = worldId;
     try {
@@ -260,19 +287,30 @@ export const adminWorlds = {
         { headers: { Accept: "application/json", }, },
       );
 
+      if (request !== this.powerAuditRequest) { return; }
+
       if (res.ok) {
         const data = await safeResponseJson(res,) as any;
+        if (request !== this.powerAuditRequest) { return; }
         if (data === null) { throw new Error("Malformed JSON response",); }
         this.powerAudit = Array.isArray(data?.items,) ? data.items : [];
       } else {
         const err = await safeResponseJson(res,) as any;
         if (err === null) { throw new Error("Malformed JSON response",); }
+        if (request !== this.powerAuditRequest) { return; }
         showToast("error", err.error || err.message || t("toasts.failed",),);
       }
-    } catch {
-      showToast("error", t("toasts.networkError",),);
+    } catch (error) {
+      if (request !== this.powerAuditRequest) { return; }
+      const status = (error as { status?: number }).status;
+      showToast(
+        "error",
+        typeof status === "number" && error instanceof Error && error.message
+          ? error.message
+          : t("toasts.networkError",),
+      );
     } finally {
-      this.loadingPowerAudit = false;
+      if (request === this.powerAuditRequest) { this.loadingPowerAudit = false; }
     }
   },
 };

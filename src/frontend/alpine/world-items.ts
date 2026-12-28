@@ -91,8 +91,11 @@ export const worldItems:
         }
       } catch (error) {
         if (stale()) { return; }
+        const status = (error as { status?: number }).status;
         log.warn("loadItems failed", { error: String(error,), },);
-        this.itemsError = t("errors.loadFailed",);
+        this.itemsError = typeof status === "number" && error instanceof Error && error.message
+          ? error.message
+          : t("errors.loadFailed",);
       }
 
       if (stale()) { return; }
@@ -129,8 +132,14 @@ export const worldItems:
           if (err === null) { throw new Error("Malformed JSON response",); }
           showToast("error", err.error || err.message || t("toasts.failedCreateItem",),);
         }
-      } catch {
-        showToast("error", t("toasts.networkError",),);
+      } catch (error) {
+        const status = (error as { status?: number }).status;
+        showToast(
+          "error",
+          typeof status === "number" && error instanceof Error && error.message
+            ? error.message
+            : t("toasts.networkError",),
+        );
       }
     },
 
@@ -176,8 +185,14 @@ export const worldItems:
           if (err === null) { throw new Error("Malformed JSON response",); }
           showToast("error", err.message || err.error || t("toasts.failedUpdateItem",),);
         }
-      } catch {
-        showToast("error", t("toasts.networkError",),);
+      } catch (error) {
+        const status = (error as { status?: number }).status;
+        showToast(
+          "error",
+          typeof status === "number" && error instanceof Error && error.message
+            ? error.message
+            : t("toasts.networkError",),
+        );
       }
     },
 
@@ -192,8 +207,14 @@ export const worldItems:
         else {
           showToast("error", t("toasts.failedDeleteItem",),);
         }
-      } catch {
-        showToast("error", t("toasts.failedDeleteItem",),);
+      } catch (error) {
+        const status = (error as { status?: number }).status;
+        showToast(
+          "error",
+          typeof status === "number" && error instanceof Error && error.message
+            ? error.message
+            : t("toasts.failedDeleteItem",),
+        );
       }
     },
   };

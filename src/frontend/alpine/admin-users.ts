@@ -53,10 +53,13 @@ export const adminUsers = {
       if (seq !== usersSeq) { return; }
       this.users = data.data;
       this.userTotal = data.total;
-    } catch {
+    } catch (error) {
       if (seq !== usersSeq) { return; }
+      const status = (error as { status?: number }).status;
       log.warn("Network error loading users",);
-      this.usersError = t("errors.loadFailed",);
+      this.usersError = typeof status === "number" && error instanceof Error && error.message
+        ? error.message
+        : t("errors.loadFailed",);
     } finally {
       if (seq === usersSeq) { this.loadingUsers = false; }
     }
@@ -108,8 +111,14 @@ export const adminUsers = {
         if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.error || t("toasts.failed",),);
       }
-    } catch {
-      showToast("error", t("toasts.networkError",),);
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      showToast(
+        "error",
+        typeof status === "number" && error instanceof Error && error.message
+          ? error.message
+          : t("toasts.networkError",),
+      );
     }
   },
   /**
@@ -130,8 +139,14 @@ export const adminUsers = {
         if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.error || t("toasts.failed",),);
       }
-    } catch {
-      showToast("error", t("toasts.networkError",),);
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      showToast(
+        "error",
+        typeof status === "number" && error instanceof Error && error.message
+          ? error.message
+          : t("toasts.networkError",),
+      );
     }
   },
   /**

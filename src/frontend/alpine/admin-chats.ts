@@ -53,10 +53,13 @@ export const adminChats = {
 
       this.adminChats = data.data;
       this.chatTotal = data.total;
-    } catch {
+    } catch (error) {
       if (seq !== chatsSeq) { return; }
+      const status = (error as { status?: number }).status;
       log.warn("Network error loading chats",);
-      this.chatsError = t("errors.loadFailed",);
+      this.chatsError = typeof status === "number" && error instanceof Error && error.message
+        ? error.message
+        : t("errors.loadFailed",);
     } finally {
       if (seq === chatsSeq) { this.loadingChats = false; }
     }
@@ -93,8 +96,14 @@ export const adminChats = {
 
         showToast("error", err.error || t("toasts.failed",),);
       }
-    } catch {
-      showToast("error", t("toasts.networkError",),);
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      showToast(
+        "error",
+        typeof status === "number" && error instanceof Error && error.message
+          ? error.message
+          : t("toasts.networkError",),
+      );
     }
   },
   /**

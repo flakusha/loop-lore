@@ -82,8 +82,14 @@ export const chatGroup: Partial<ChatState> & ThisType<ChatState> = {
 
         this.$dispatch?.("show-toast", { type: "error", message: err.error || t("toasts.failedTogglePause",), },);
       }
-    } catch {
-      this.$dispatch?.("show-toast", { type: "error", message: t("toasts.networkErrorTogglingPause",), },);
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      this.$dispatch?.("show-toast", {
+        type: "error",
+        message: typeof status === "number" && error instanceof Error && error.message
+          ? error.message
+          : t("toasts.networkErrorTogglingPause",),
+      },);
     }
   },
 

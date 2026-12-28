@@ -432,7 +432,7 @@
         </div>
         <template x-if="!cronSchedulerUnavailable">
           <div>
-            <div
+            <div role="alert"
               x-show="cronError"
               style="font-size: 12px; color: #c00; margin-bottom: var(--space-2)"
               x-text="cronError"
@@ -593,7 +593,7 @@
               {{{t("admin.classifierVocab.add")}}}
             </button>
           </div>
-          <div
+          <div role="alert"
             x-show="classifierVocabError"
             x-text="classifierVocabError"
             style="color: var(--color-danger, #dc3545); font-size: 12px; margin-top: var(--space-2)"
