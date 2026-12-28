@@ -35,6 +35,7 @@ describe("/voice", () => {
         ],
       },),
     );
+
     expect(result.action,).toBe("generate-voice",);
     expect(result.actionPayload,).toEqual({ text: "Hello there", subtype: "tts", },);
     expect(result.handled,).toBe(true,);
@@ -51,6 +52,7 @@ describe("/voice", () => {
         ],
       },),
     );
+
     expect(result.actionPayload,).toEqual({
       text: "Latest line",
       subtype: "tts",
@@ -65,6 +67,7 @@ describe("/voice", () => {
       key: "assistant.voice.tooLong",
       params: { length: 2001, max: 2000, },
     },);
+
     expect(result.systemMessage,).toContain("2001",);
   });
 });
