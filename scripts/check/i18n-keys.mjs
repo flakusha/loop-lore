@@ -42,8 +42,8 @@ import {
   reasonlessReport,
   unkeyedCommandLines,
 } from "./i18n-dynamic-markers.mjs";
-import { matchFamily, parseTemplateArg, } from "./i18n-template-args.mjs";
 import { findCallSites, firstArgEnd, } from "./i18n-keys-lexer.mjs";
+import { matchFamily, parseTemplateArg, } from "./i18n-template-args.mjs";
 
 // TODO(env): bun-only — import.meta.dir is bun-specific. Add node shim when node target lands.
 const PROJECT_ROOT = import.meta.dir.replace(/\/scripts\/check$/, "",);
