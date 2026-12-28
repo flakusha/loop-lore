@@ -1078,7 +1078,7 @@
     "src/routes/views/view-serving.ts#loadViewViewModel",
     "src/routes/views/view-serving.ts#serveWorldEdit",
     "src/routes/views/view-serving.ts#serveWorldsList",
-    "src/routes/views/worlds.ts#loadWorldDetailViewModel",
+    "src/routes/views/worlds-detail.ts#loadWorldDetailViewModel",
     "src/routes/views/worlds.ts#loadWorldsListViewModel",
     "src/routes/vn-generate/guards.ts#guardVnGenerateChat",
     "src/routes/vn-generate/shared.ts#handleVnGenerateRequest",
