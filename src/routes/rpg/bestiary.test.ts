@@ -82,6 +82,49 @@ function post(app: Elysia, path: string, body: unknown,): Promise<Response> {
   },);
 }
 
+function adminApp(): Elysia {
+  return new Elysia({ name: "test-bestiary-admin", },)
+    .derive({ as: "scoped", }, () => ({ userId: uid(), userRole: "admin", }),)
+    .use(bestiaryRoutes({ database: db, config: {} as never, },),) as unknown as Elysia;
+}
+
+/**
+ * @param app
+ * @param path
+ * @param body
+ */
+function put(app: Elysia, path: string, body: unknown,): Promise<Response> {
+  return call(app, path, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", },
+    body: JSON.stringify(body,),
+  },);
+}
+
+/**
+ * @param app
+ * @param path
+ */
+function del(app: Elysia, path: string,): Promise<Response> {
+  return call(app, path, { method: "DELETE", },);
+}
+
+/**
+ * @param app
+ * @param name
+ * @param world
+ */
+async function registerTemplate(app: Elysia, name: string, world: string = worldId,): Promise<string> {
+  const res = await post(app, `/api/rpg/bestiary/worlds/${world}/monsters`, {
+    name,
+    category: "beast",
+  },);
+
+  expect(res.status,).toBe(200,);
+  const body = await res.json() as { id: string };
+  return body.id;
+}
+
 describe("bestiary routes", () => {
   test("list requires auth", async () => {
     const res = await call(anonApp(), `/api/rpg/bestiary/worlds/${worldId}/monsters`,);
@@ -285,5 +328,240 @@ describe("bestiary routes", () => {
       .execute();
 
     expect(foreignRemaining.length,).toBe(1,);
+  });
+});
+
+describe("bestiary CRUD + admin force spawn/cull", () => {
+  const crudPath = (templateId: string,) => `/api/rpg/bestiary/worlds/${worldId}/monsters/${templateId}`;
+
+  test("PUT/DELETE and force ops require auth", async () => {
+    const templateId = await registerTemplate(authedApp(), "Auth Template",);
+    expect((await put(anonApp(), crudPath(templateId,), { name: "Renamed", },)).status,).toBe(401,);
+    expect((await del(anonApp(), crudPath(templateId,),)).status,).toBe(401,);
+    expect(
+      (await post(anonApp(), `/api/admin/bestiary/${templateId}/force-spawn`, {
+        locationId,
+        targetCount: 1,
+        reason: "test",
+      },)).status,
+    ).toBe(401,);
+
+    expect(
+      (await post(anonApp(), `/api/admin/bestiary/${templateId}/force-cull`, {
+        locationId,
+        targetCount: 0,
+        reason: "test",
+      },)).status,
+    ).toBe(401,);
+  });
+
+  test("PUT/DELETE reject non-owners and force ops reject non-admins", async () => {
+    const templateId = await registerTemplate(authedApp(), "Authz Template",);
+    const stranger = authedApp("stranger",);
+    expect((await put(stranger, crudPath(templateId,), { name: "Hijack", },)).status,).toBe(403,);
+    expect((await del(stranger, crudPath(templateId,),)).status,).toBe(403,);
+    expect(
+      (await post(stranger, `/api/admin/bestiary/${templateId}/force-spawn`, {
+        locationId,
+        targetCount: 1,
+        reason: "test",
+      },)).status,
+    ).toBe(403,);
+
+    expect(
+      (await post(stranger, `/api/admin/bestiary/${templateId}/force-cull`, {
+        locationId,
+        targetCount: 0,
+        reason: "test",
+      },)).status,
+    ).toBe(403,);
+  });
+
+  test("PUT updates stats and updated_at, rejects worldId retarget and blank name", async () => {
+    const app = authedApp();
+    const templateId = await registerTemplate(app, "Updatable",);
+    const before = await db.selectFrom("monster_templates",).select("updated_at",)
+      .where("id", "=", templateId,).executeTakeFirstOrThrow();
+
+    expect((await put(app, crudPath(templateId,), { worldId: otherWorldId, },)).status,).toBe(422,);
+    expect((await put(app, crudPath(templateId,), { name: "  ", },)).status,).toBe(400,);
+
+    const res = await put(app, crudPath(templateId,), {
+      name: "Upgraded",
+      stats: { hp: 40, },
+    },);
+
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { name: string; stats: string; updated_at: string };
+    expect(body.name,).toBe("Upgraded",);
+    expect(JSON.parse(body.stats,),).toEqual({ hp: 40, },);
+    expect(body.updated_at >= before.updated_at,).toBe(true,);
+
+    const row = await db.selectFrom("monster_templates",).select(["world_id", "updated_at",],)
+      .where("id", "=", templateId,).executeTakeFirstOrThrow();
+
+    expect(row.world_id,).toBe(worldId,);
+  });
+
+  test("PUT/DELETE return 404 for unknown, foreign-world and global templates", async () => {
+    const app = authedApp();
+    const foreignId = await registerTemplate(app, "Foreign CRUD", otherWorldId,);
+    const globalId = uid();
+    await db.insertInto("monster_templates",).values({
+      id: globalId,
+      world_id: null,
+      name: "Global CRUD",
+      category: "beast",
+    },).execute();
+
+    for (const id of [uid(), foreignId, globalId,]) {
+      expect((await put(app, crudPath(id,), { name: "Nope", },)).status,).toBe(404,);
+      expect((await del(app, crudPath(id,),)).status,).toBe(404,);
+    }
+  });
+
+  test("DELETE cascades spawns of the world-owned template", async () => {
+    const app = authedApp();
+    const templateId = await registerTemplate(app, "Doomed",);
+    await post(app, `/api/admin/bestiary/${templateId}/force-spawn`, {
+      locationId,
+      targetCount: 2,
+      reason: "setup",
+    },);
+
+    expect((await del(app, crudPath(templateId,),)).status,).toBe(200,);
+    const spawns = await db.selectFrom("monster_spawns",).select("id",)
+      .where("template_id", "=", templateId,).execute();
+
+    expect(spawns,).toHaveLength(0,);
+  });
+
+  test("force-spawn converges idempotently, respects cap and writes an audit row", async () => {
+    const app = adminApp();
+    const templateId = await registerTemplate(authedApp(), "Force Spawn",);
+    const url = `/api/admin/bestiary/${templateId}/force-spawn`;
+
+    expect(
+      (await post(app, url, {
+        locationId,
+        targetCount: -1,
+        reason: "bad",
+      },)).status,
+    ).toBe(422,);
+
+    expect(
+      (await post(app, url, {
+        locationId,
+        targetCount: 101,
+        reason: "bad",
+      },)).status,
+    ).toBe(422,);
+
+    expect(
+      (await post(app, url, {
+        locationId,
+        targetCount: 1,
+        reason: "   ",
+      },)).status,
+    ).toBe(422,);
+
+    expect(
+      (await post(app, url, {
+        locationId: uid(),
+        targetCount: 1,
+        reason: "bad location",
+      },)).status,
+    ).toBe(404,);
+
+    expect(
+      (await post(app, `/api/admin/bestiary/${uid()}/force-spawn`, {
+        locationId,
+        targetCount: 1,
+        reason: "bad template",
+      },)).status,
+    ).toBe(404,);
+
+    const first = await post(app, url, {
+      locationId,
+      targetCount: 3,
+      reason: "invasion",
+    },);
+
+    expect(first.status,).toBe(200,);
+    const firstBody = await first.json() as { before: number; after: number; inserted: number; deleted: number };
+    expect([firstBody.before, firstBody.after, firstBody.inserted, firstBody.deleted,],).toEqual([0, 3, 3, 0,],);
+
+    const repeat = await post(app, url, {
+      locationId,
+      targetCount: 3,
+      reason: "invasion repeat",
+    },);
+
+    expect(repeat.status,).toBe(200,);
+    const repeatBody = await repeat.json() as { before: number; after: number; inserted: number; deleted: number };
+    expect([repeatBody.before, repeatBody.after, repeatBody.inserted, repeatBody.deleted,],).toEqual([3, 3, 0, 0,],);
+
+    const spawns = await db.selectFrom("monster_spawns",).select("id",)
+      .where("world_id", "=", worldId,)
+      .where("location_id", "=", locationId,)
+      .where("template_id", "=", templateId,).execute();
+
+    expect(spawns,).toHaveLength(3,);
+
+    const audit = await db.selectFrom("log_entries",).select(["action", "user_id", "meta",],)
+      .where("action", "=", "bestiary.force_spawn",)
+      .where("entity_id", "=", templateId,).execute();
+
+    expect(audit,).toHaveLength(2,);
+    expect(audit[0]?.user_id,).toBeTruthy();
+    const meta = JSON.parse(audit[0]?.meta ?? "{}",) as { reason: string; targetCount: number };
+    expect(meta.reason,).toBe("invasion",);
+    expect(meta.targetCount,).toBe(3,);
+  });
+
+  test("force-cull floors at 0 and removes newest spawns", async () => {
+    const app = adminApp();
+    const templateId = await registerTemplate(authedApp(), "Culled",);
+    const url = `/api/admin/bestiary/${templateId}/force-cull`;
+    const spawn = await post(app, `/api/admin/bestiary/${templateId}/force-spawn`, {
+      locationId,
+      targetCount: 3,
+      reason: "setup",
+    },);
+
+    expect(spawn.status,).toBe(200,);
+
+    const cull = await post(app, url, {
+      locationId,
+      targetCount: 1,
+      reason: "thinning",
+    },);
+
+    expect(cull.status,).toBe(200,);
+    const cullBody = await cull.json() as { before: number; after: number; inserted: number; deleted: number };
+    expect([cullBody.before, cullBody.after, cullBody.inserted, cullBody.deleted,],).toEqual([3, 1, 0, 2,],);
+
+    const zero = await post(app, url, {
+      locationId,
+      targetCount: 0,
+      reason: "clear",
+    },);
+
+    expect(zero.status,).toBe(200,);
+    const zeroBody = await zero.json() as { before: number; after: number };
+    expect([zeroBody.before, zeroBody.after,],).toEqual([1, 0,],);
+
+    const spawns = await db.selectFrom("monster_spawns",).select("id",)
+      .where("template_id", "=", templateId,).execute();
+
+    expect(spawns,).toHaveLength(0,);
+
+    const audit = await db.selectFrom("log_entries",).select("meta",)
+      .where("action", "=", "bestiary.force_cull",)
+      .where("entity_id", "=", templateId,).execute();
+
+    expect(audit,).toHaveLength(2,);
+    const meta = JSON.parse(audit[0]?.meta ?? "{}",) as { reason: string };
+    expect(meta.reason,).toBe("thinning",);
   });
 });

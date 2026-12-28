@@ -14,7 +14,6 @@
  * All routes are world-scoped and gated via `requireWorldOwner`.
  */
 import { Elysia, t, } from "elysia";
-import { MonsterAlignment, MonsterCategory, MonsterDifficulty, MonsterSize, } from "../../db/enums-story";
 import {
   despawnExpired,
   listMonstersAtLocation,
@@ -28,39 +27,10 @@ import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { internalError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { requireWorldOwner, } from "../worlds/access";
+import { bestiaryAdminRoutes, } from "./bestiary-admin";
+import { spawnBody, templateBody, worldParams, } from "./bestiary-schemas";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
-
-const lootEntrySchema = t.Object({
-  itemId: t.String(),
-  chance: t.Number({ minimum: 0, maximum: 1, },),
-  quantity: t.Optional(t.Integer({ minimum: 1, },),),
-},);
-
-const templateBody = t.Object({
-  name: t.String({ minLength: 1, },),
-  category: t.Enum(MonsterCategory,),
-  subcategory: t.Optional(t.Union([t.String(), t.Null(),],),),
-  size: t.Optional(t.Enum(MonsterSize,),),
-  alignment: t.Optional(t.Enum(MonsterAlignment,),),
-  difficulty: t.Optional(t.Enum(MonsterDifficulty,),),
-  stats: t.Optional(t.Record(t.String(), t.Number(),),),
-  lootTable: t.Optional(t.Array(lootEntrySchema,),),
-  territorial: t.Optional(t.Boolean(),),
-  nocturnal: t.Optional(t.Boolean(),),
-  packSize: t.Optional(t.Integer({ minimum: 1, },),),
-  behavior: t.Optional(t.Record(t.String(), t.Number(),),),
-},);
-
-const spawnBody = t.Object({
-  locationId: t.String(),
-  templateId: t.String(),
-  territory: t.Object({ centerX: t.Number(), centerY: t.Number(), radius: t.Number({ minimum: 0, },), },),
-  despawnAt: t.Optional(t.Union([t.String(), t.Null(),],),),
-  rngSeed: t.Optional(t.Integer(),),
-},);
-
-const worldParams = t.Object({ worldId: t.String(), },);
 
 /**
  * @param root0
@@ -68,7 +38,7 @@ const worldParams = t.Object({ worldId: t.String(), },);
  * @param prefix
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
  */
-export function bestiaryRoutes({ database, }: HandlerOpts, prefix = "/api",): Elysia {
+export function bestiaryRoutes({ database, config, }: HandlerOpts, prefix = "/api",): Elysia {
   const R = `${prefix}/rpg/bestiary`;
 
   return new Elysia({ name: "rpg-bestiary", },)
@@ -258,5 +228,6 @@ export function bestiaryRoutes({ database, }: HandlerOpts, prefix = "/api",): El
         description: "Remove every spawn whose despawn time has passed.",
         tags: ["RPG", "Bestiary",],
       },
-    },);
+    },)
+    .use(bestiaryAdminRoutes({ database, config, }, prefix,),);
 }

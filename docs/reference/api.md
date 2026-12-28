@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-462 of 1224 operations have no `summary`/`description` in the spec; those rows render as `—`.
+462 of 1228 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -194,6 +194,8 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/admin/audit/{id} | — |
 | GET | /api/v1/admin/audit/export | — |
 | POST | /api/v1/admin/audit/purge | — |
+| POST | /api/v1/admin/bestiary/{speciesId}/force-cull | Force-cull monster spawns to target count |
+| POST | /api/v1/admin/bestiary/{speciesId}/force-spawn | Force monster spawns to target count |
 | GET | /api/v1/admin/blender-status | Blender backend and local binary status |
 | GET | /api/v1/admin/character-overrides | List all character overrides |
 | DELETE | /api/v1/admin/character-overrides/{overrideId} | Delete a character override |
@@ -935,6 +937,8 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/rpg/bestiary/worlds/{worldId}/locations/{locationId}/monsters | List monsters at a location |
 | GET | /api/v1/rpg/bestiary/worlds/{worldId}/monsters | List monster templates |
 | POST | /api/v1/rpg/bestiary/worlds/{worldId}/monsters | Register a monster template |
+| DELETE | /api/v1/rpg/bestiary/worlds/{worldId}/monsters/{templateId} | Delete a monster template |
+| PUT | /api/v1/rpg/bestiary/worlds/{worldId}/monsters/{templateId} | Update a monster template |
 | POST | /api/v1/rpg/bestiary/worlds/{worldId}/spawns | Spawn a monster |
 | POST | /api/v1/rpg/combat/action | Check/consume an action |
 | POST | /api/v1/rpg/combat/attack | Resolve an attack roll |
