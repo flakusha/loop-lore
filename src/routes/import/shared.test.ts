@@ -103,12 +103,20 @@ describe("sourceErrorResponse", () => {
     expect(body.error,).toBe("bad id",);
   });
 
-  test("generic error is 502 with its message", async () => {
+  test("generic error is 502 without leaking upstream detail", async () => {
     const { sourceErrorResponse, } = await import("./shared");
-    const res = sourceErrorResponse(new Error("upstream exploded",),);
+    const res = sourceErrorResponse(new Error("upstream exploded at https://secret.example",),);
     expect(res.status,).toBe(502,);
     const body = await res.json() as { error?: string };
-    expect(body.error,).toBe("upstream exploded",);
+    expect(body.error,).toBe("Failed to fetch from character source",);
+  });
+
+  test("status-carrying upstream failure is 502 without leaking raw error", async () => {
+    const { sourceErrorResponse, } = await import("./shared");
+    const res = sourceErrorResponse(Object.assign(new Error("SQLITE_CONSTRAINT: secret table",), { status: 503, },),);
+    expect(res.status,).toBe(502,);
+    const body = await res.json() as { error?: string };
+    expect(body.error,).toBe("Failed to fetch from character source",);
   });
 
   test("non-Error unknown is 502 with the default message", async () => {
@@ -116,7 +124,7 @@ describe("sourceErrorResponse", () => {
     const res = sourceErrorResponse("not an error",);
     expect(res.status,).toBe(502,);
     const body = await res.json() as { error?: string };
-    expect(body.error,).toBe("source request failed",);
+    expect(body.error,).toBe("Failed to fetch from character source",);
   });
 });
 

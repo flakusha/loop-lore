@@ -10,6 +10,7 @@ import type { Kysely, } from "kysely";
 import { SourceBlockedError, SourceRateLimitedError, } from "../../characters/sources/rate-limiter";
 import type { AuthConfig, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
+import { getChildLogger, } from "../../logger";
 import { authenticate, } from "../../middleware/auth";
 import { HttpStatus, jsonError, } from "../http-utils";
 
@@ -61,8 +62,14 @@ export function sourceErrorResponse(error: unknown,): Response {
     },);
   }
 
+  // Upstream transport failures and internal/DB faults carry provider URLs,
+  // SQL text or stack detail — log server-side and return a stable message.
+  getChildLogger("remote-character-source",)?.warn("remote character source request failed", {
+    error: error instanceof Error ? error.message : String(error,),
+  },);
+
   return jsonError({
-    message: error instanceof Error ? error.message : "source request failed",
+    message: "Failed to fetch from character source",
     status: HttpStatus.BadGateway,
   },);
 }
