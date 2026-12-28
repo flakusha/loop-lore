@@ -276,6 +276,7 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
         this.confirmBulkDelete = false;
         return;
       }
+
       log.error("Failed to load inventory", error instanceof Error ? error : undefined, { actorId, },);
       this.loadError = typeof status === "number" && error instanceof Error && error.message
         ? error.message
@@ -387,6 +388,7 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
       if (typeof status === "number" && isActorDenied(status,)) {
         this.accessDenied = true;
       }
+
       log.error("Failed to bulk delete inventory items", error instanceof Error ? error : undefined, { actorId, },);
       this.error = typeof status === "number" && error instanceof Error && error.message
         ? error.message
@@ -440,6 +442,7 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
         this.equipped = [];
         return;
       }
+
       log.error("Failed to load equipped items", error instanceof Error ? error : undefined, { actorId, },);
       this.equippedError = typeof status === "number" && error instanceof Error && error.message
         ? error.message
