@@ -9,7 +9,7 @@
 >
   <div class="seen-popover-header">
     <span class="seen-popover-title">{{{t("chats.seenBy")}}}</span>
-    <button class="btn-icon btn-xs" @click="_seenPopoverOpen = false">✕</button>
+    <button class="btn-icon btn-xs" @click="_seenPopoverOpen = false" :aria-label="t('common.close')">✕</button>
   </div>
   <div class="seen-popover-list">
     <template x-for="v in _seenPopoverViewers" :key="v.actorId">
