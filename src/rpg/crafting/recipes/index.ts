@@ -63,10 +63,11 @@ export class RecipesService {
   /**
    * Get a recipe with all its materials.
    * @param recipeId
+   * @param worldId - When given, the recipe must belong to that world.
    * @returns the recipe and its material lines, or null when no such recipe exists
    */
-  async getRecipe(recipeId: string,): Promise<RecipeWithMaterials | null> {
-    return getRecipeDispatch(this.db, recipeId,);
+  async getRecipe(recipeId: string, worldId?: string,): Promise<RecipeWithMaterials | null> {
+    return getRecipeDispatch(this.db, recipeId, worldId,);
   }
 
   /**
@@ -90,28 +91,36 @@ export class RecipesService {
    * Update a recipe's base properties.
    * @param recipeId
    * @param opts
+   * @param worldId - When given, the recipe must belong to that world.
    * @returns true when the recipe row was written
    */
-  async updateRecipe(recipeId: string, opts: UpdateRecipeOpts,): Promise<boolean> {
-    return updateRecipeDispatch(this.db, recipeId, opts,);
+  async updateRecipe(recipeId: string, opts: UpdateRecipeOpts, worldId?: string,): Promise<boolean> {
+    return updateRecipeDispatch(this.db, recipeId, opts, worldId,);
   }
 
   /**
    * Delete a recipe and its materials (cascade handles materials).
    * @param recipeId
+   * @param worldId - When given, the recipe must belong to that world.
    * @returns true when the recipe was deleted
    */
-  async deleteRecipe(recipeId: string,): Promise<boolean> {
-    return deleteRecipeDispatch(this.db, recipeId,);
+  async deleteRecipe(recipeId: string, worldId?: string,): Promise<boolean> {
+    return deleteRecipeDispatch(this.db, recipeId, worldId,);
   }
 
   /**
    * Replace all materials for a recipe.
    * @param recipeId
    * @param materials
-   * @returns nothing; the recipe's material set is swapped wholesale
+   * @param worldId - When given, the recipe must belong to that world.
+   * @returns true when the materials were replaced, false when the recipe is not
+   *   in the given world
    */
-  async replaceMaterials(recipeId: string, materials: CreateRecipeMaterialOpts[],): Promise<void> {
-    return replaceMaterialsDispatch(this.db, recipeId, materials,);
+  async replaceMaterials(
+    recipeId: string,
+    materials: CreateRecipeMaterialOpts[],
+    worldId?: string,
+  ): Promise<boolean> {
+    return replaceMaterialsDispatch(this.db, recipeId, materials, worldId,);
   }
 }

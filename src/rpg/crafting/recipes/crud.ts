@@ -83,12 +83,21 @@ export async function createRecipe(db: Kysely<DB>, opts: CreateRecipeOpts,): Pro
  * Get a recipe with all its materials.
  * @param db
  * @param recipeId
+ * @param worldId - When given, the recipe must belong to that world.
  * @returns {Promise<RecipeWithMaterials | null>}
  */
-export async function getRecipe(db: Kysely<DB>, recipeId: string,): Promise<RecipeWithMaterials | null> {
-  const recipe = await db
+export async function getRecipe(
+  db: Kysely<DB>,
+  recipeId: string,
+  worldId?: string,
+): Promise<RecipeWithMaterials | null> {
+  let query = db
     .selectFrom("crafting_recipes",)
-    .where("id", "=", recipeId,)
+    .where("id", "=", recipeId,);
+
+  if (worldId !== undefined) { query = query.where("world_id", "=", worldId,); }
+
+  const recipe = await query
     .selectAll()
     .executeTakeFirst();
 
@@ -156,13 +165,17 @@ export async function listRecipes(
  * Delete a recipe and its materials (cascade handles materials).
  * @param db
  * @param recipeId
+ * @param worldId - When given, the recipe must belong to that world.
  * @returns {Promise<boolean>}
  */
-export async function deleteRecipe(db: Kysely<DB>, recipeId: string,): Promise<boolean> {
-  const result = await db
+export async function deleteRecipe(db: Kysely<DB>, recipeId: string, worldId?: string,): Promise<boolean> {
+  let query = db
     .deleteFrom("crafting_recipes",)
-    .where("id", "=", recipeId,)
-    .executeTakeFirst();
+    .where("id", "=", recipeId,);
+
+  if (worldId !== undefined) { query = query.where("world_id", "=", worldId,); }
+
+  const result = await query.executeTakeFirst();
 
   return (result.numDeletedRows ?? 0n) > 0n;
 }

@@ -11,7 +11,12 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { insertItems, insertUsers, insertWorlds, } from "../test-utils/insert-helpers";
+import {
+  insertCraftingRecipes,
+  insertItems,
+  insertUsers,
+  insertWorlds,
+} from "../test-utils/insert-helpers";
 import { uid, } from "../utils";
 import { craftingRecipeRoutes, } from "./crafting";
 
@@ -263,5 +268,65 @@ describe("crafting recipe CRUD (auth-gated)", () => {
     );
 
     expect(res.status,).toBe(403,);
+  });
+
+  test("by-id handlers 404 for a recipe owned by another world", async () => {
+    const otherUserId = uid();
+    await insertUsers(
+      db,
+      `user-${otherUserId}`,
+      "Other Crafter",
+      { id: otherUserId, role: "solo", status: "active", settings: "{}", } as never,
+    );
+
+    const otherWorldId = uid();
+    await insertWorlds(db, otherUserId, "Other World", { id: otherWorldId, } as never,);
+    const otherItemId = uid();
+    await insertItems(db, otherWorldId, "Other Sword", "weapon", { id: otherItemId, } as never,);
+
+    const now = new Date().toISOString();
+    const foreignId = await insertCraftingRecipes(
+      db,
+      otherWorldId,
+      "Foreign Recipe",
+      "smithing",
+      otherItemId,
+      now,
+      now,
+    );
+
+    const app = authedApp();
+    const url = `http://localhost/api/worlds/${worldId}/recipes/${foreignId}`;
+
+    const getRes = await app.handle(new Request(url,),);
+    expect(getRes.status,).toBe(404,);
+
+    const putRes = await app.handle(
+      new Request(url, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ tier: 9, },),
+      },),
+    );
+
+    expect(putRes.status,).toBe(404,);
+
+    const matRes = await app.handle(
+      new Request(`${url}/materials`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ materials: [{ itemId: materialItemId, quantity: 1, },], },),
+      },),
+    );
+
+    expect(matRes.status,).toBe(404,);
+
+    const delRes = await app.handle(new Request(url, { method: "DELETE", },),);
+    expect(delRes.status,).toBe(404,);
+
+    const still = await db.selectFrom("crafting_recipes",).select("id",)
+      .where("id", "=", foreignId,).executeTakeFirst();
+
+    expect(still?.id,).toBe(foreignId,);
   });
 });

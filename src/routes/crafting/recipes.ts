@@ -119,7 +119,7 @@ export function craftingRecipeRoutes({ database, }: { database: Db }, prefix = "
       withUserAuth(ctx, async (userId,) => {
         const denied = await resolveWorldOwner(database, ctx.params.worldId, userId,);
         if (denied) { return denied; }
-        const recipe = await svc().getRecipe(ctx.params.recipeId,);
+        const recipe = await svc().getRecipe(ctx.params.recipeId, ctx.params.worldId,);
         if (!recipe) { return notFoundResponse("Recipe",); }
         return jsonResponse(recipe,);
       },), {
@@ -142,7 +142,7 @@ export function craftingRecipeRoutes({ database, }: { database: Db }, prefix = "
         const denied = await resolveWorldOwner(database, ctx.params.worldId, userId,);
         if (denied) { return denied; }
         const body = ctx.body as Record<string, unknown>;
-        const ok = await svc().updateRecipe(ctx.params.recipeId, body,);
+        const ok = await svc().updateRecipe(ctx.params.recipeId, body, ctx.params.worldId,);
         if (!ok) { return notFoundResponse("Recipe",); }
         return jsonResponse({ ok: true, },);
       },), {
@@ -166,7 +166,7 @@ export function craftingRecipeRoutes({ database, }: { database: Db }, prefix = "
       withUserAuth(ctx, async (userId,) => {
         const denied = await resolveWorldOwner(database, ctx.params.worldId, userId,);
         if (denied) { return denied; }
-        const ok = await svc().deleteRecipe(ctx.params.recipeId,);
+        const ok = await svc().deleteRecipe(ctx.params.recipeId, ctx.params.worldId,);
         if (!ok) { return notFoundResponse("Recipe",); }
         return jsonResponse({ ok: true, },);
       },), {
@@ -190,7 +190,8 @@ export function craftingRecipeRoutes({ database, }: { database: Db }, prefix = "
         if (denied) { return denied; }
         const body = ctx.body as { materials: never[] };
         if (!Array.isArray(body.materials,)) { return badRequestResponse("materials must be an array",); }
-        await svc().replaceMaterials(ctx.params.recipeId, body.materials,);
+        const ok = await svc().replaceMaterials(ctx.params.recipeId, body.materials, ctx.params.worldId,);
+        if (!ok) { return notFoundResponse("Recipe",); }
         return jsonResponse({ ok: true, },);
       },), {
       params: t.Object({ worldId: Id, recipeId: Id, },),

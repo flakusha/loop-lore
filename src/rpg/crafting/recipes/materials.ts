@@ -11,16 +11,31 @@ import type { CreateRecipeMaterialOpts, } from "./types";
  * @param db
  * @param recipeId
  * @param materials
- * @returns {Promise<void>}
+ * @param worldId - When given, the recipe must belong to that world; nothing is
+ *   deleted or inserted otherwise.
+ * @returns true when the materials were replaced, false when the recipe is not
+ *   in the given world
  */
 export async function replaceMaterials(
   db: Kysely<DB>,
   recipeId: string,
   materials: CreateRecipeMaterialOpts[],
-): Promise<void> {
+  worldId?: string,
+): Promise<boolean> {
   const now = new Date().toISOString();
 
-  await db.transaction().execute(async (trx,) => {
+  return db.transaction().execute(async (trx,) => {
+    if (worldId !== undefined) {
+      const owned = await trx
+        .selectFrom("crafting_recipes",)
+        .select("id",)
+        .where("id", "=", recipeId,)
+        .where("world_id", "=", worldId,)
+        .executeTakeFirst();
+
+      if (!owned) { return false; }
+    }
+
     await trx
       .deleteFrom("crafting_recipe_materials",)
       .where("recipe_id", "=", recipeId,)
@@ -32,5 +47,7 @@ export async function replaceMaterials(
         .values(recipeMaterialInsertRows(recipeId, materials, now,),)
         .execute();
     }
+
+    return true;
   },);
 }
