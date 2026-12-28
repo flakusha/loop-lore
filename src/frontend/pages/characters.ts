@@ -37,7 +37,7 @@ export function filterCharacters() {
     descSelector: ".description",
     query,
     emptyIcon: "👤",
-    emptyTitle: "No characters match your search",
+    emptyTitle: t("characters.noCharactersMatchSearch",),
   },);
 }
 

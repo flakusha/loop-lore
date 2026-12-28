@@ -1711,6 +1711,7 @@
     "federationQuotaExceeded": "A cota de desempenho do peer de federação foi excedida"
   },
   "characters": {
+    "noCharactersMatchSearch": "Nenhum personagem corresponde à sua busca",
     "title": "Characters",
     "create": "Create Character",
     "edit": "Edit Character",
@@ -2272,6 +2273,7 @@
     "itemShortDescriptionPlaceholder": "Short description",
     "itemValuePlaceholder": "Value",
     "itemWeightPlaceholder": "Weight",
+    "noLocationsMatchSearch": "Nenhum local corresponde à sua busca",
     "searchLocationsPlaceholder": "Search locations…",
     "routeNamePlaceholder": "Route name",
     "kindChatChannels": "Canais de chat",

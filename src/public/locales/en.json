@@ -1807,6 +1807,7 @@
     "sort": "Sort"
   },
   "characters": {
+    "noCharactersMatchSearch": "No characters match your search",
     "title": "Characters",
     "editCharacter": "Edit Character",
     "create": "Create Character",
@@ -2368,6 +2369,7 @@
     "itemShortDescriptionPlaceholder": "Short description",
     "itemValuePlaceholder": "Value",
     "itemWeightPlaceholder": "Weight",
+    "noLocationsMatchSearch": "No locations match your search",
     "searchLocationsPlaceholder": "Search locations…",
     "routeNamePlaceholder": "Route name",
     "kindChatChannels": "Chat channels",

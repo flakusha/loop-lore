@@ -1711,6 +1711,7 @@
     "federationQuotaExceeded": "已超出联邦对等节点的性能配额"
   },
   "characters": {
+    "noCharactersMatchSearch": "没有符合搜索条件的角色",
     "title": "Characters",
     "create": "Create Character",
     "edit": "Edit Character",
@@ -2272,6 +2273,7 @@
     "itemShortDescriptionPlaceholder": "Short description",
     "itemValuePlaceholder": "Value",
     "itemWeightPlaceholder": "Weight",
+    "noLocationsMatchSearch": "没有符合搜索条件的地点",
     "searchLocationsPlaceholder": "Search locations…",
     "routeNamePlaceholder": "Route name",
     "kindChatChannels": "聊天频道",

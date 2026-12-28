@@ -40,7 +40,7 @@
     </div>
     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3)">
       <div class="form-group">
-        <label class="form-label" for="item-category">Category</label>
+        <label class="form-label" for="item-category">{{{t("worlds.items.category")}}}</label>
         <select class="form-input" id="item-category" x-model="newItemCategory">
           <option value="weapon">{{{t("worlds.items.catWeapon")}}}</option>
           <option value="armor">{{{t("worlds.items.catArmor")}}}</option>
@@ -56,7 +56,7 @@
         </select>
       </div>
       <div class="form-group">
-        <label class="form-label" for="item-rarity">Rarity</label>
+        <label class="form-label" for="item-rarity">{{{t("worlds.items.rarity")}}}</label>
         <select class="form-input" id="item-rarity" x-model="newItemRarity">
           <option value="common">{{{t("worlds.items.rarCommon")}}}</option>
           <option value="uncommon">{{{t("worlds.items.rarUncommon")}}}</option>

@@ -83,7 +83,7 @@ export const worldLocations: Partial<WorldEditState> & ThisType<WorldEditState> 
       descSelector: ".location-desc",
       query,
       emptyIcon: "🗺️",
-      emptyTitle: "No locations match your search",
+      emptyTitle: t("worlds.noLocationsMatchSearch",),
     },);
   },
 
@@ -134,7 +134,13 @@ export const worldLocations: Partial<WorldEditState> & ThisType<WorldEditState> 
     if (!confirm(t("worlds.deleteLocationConfirm",),)) { return; }
     try {
       const res = await apiFetch(`/api/v1/worlds/${this.worldId}/locations/${locId}`, { method: "DELETE", },);
-      if (res.ok) { await this.loadLocations(); }
+      if (res.ok) {
+        await this.loadLocations();
+      } else {
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
+        showToast("error", err.error || t("toasts.failedDeleteLocation",),);
+      }
     } catch {
       showToast("error", t("toasts.failedDeleteLocation",),);
     }
