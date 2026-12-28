@@ -14,6 +14,7 @@ import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
+import { CraftingProcessService, CraftValidationError, } from "../../rpg/crafting";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import {
   insertActorItems,
@@ -376,5 +377,24 @@ describe("crafting attempt lifecycle", () => {
     const body = await res.json() as { error: string };
     expect(body.error,).toBe("Internal server error",);
     expect(body.error,).not.toContain("database is locked",);
+  });
+
+  test("missing recipe throws CraftValidationError carrying a 404 status", async () => {
+    const missingRecipeId = uid();
+    let caught: unknown;
+    try {
+      await new CraftingProcessService(db,).attemptCraft({
+        worldId,
+        actorId,
+        recipeId: missingRecipeId,
+      },);
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught,).toBeInstanceOf(CraftValidationError,);
+    expect((caught as CraftValidationError).status,).toBe(404,);
+    expect((caught as CraftValidationError).name,).toBe(CraftValidationError.name,);
+    expect((caught as CraftValidationError).message,).toContain(missingRecipeId,);
   });
 });

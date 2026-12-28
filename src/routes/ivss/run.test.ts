@@ -22,7 +22,7 @@ import type {
   IvssComfyClient,
   IvssHonkboxOffload,
 } from "../../generation/ivss/run-pipeline";
-import { HonkboxVideoOffloadError, } from "../../generation/ivss/run-pipeline";
+import { HonkboxVideoOffloadError, IvssStatusError, } from "../../generation/ivss/run-pipeline";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import {
   insertAssets,
@@ -400,5 +400,35 @@ describe("IVSS fragment run route", () => {
     const body = await res.json() as { error: string };
     expect(body.error,).toBe("Internal server error",);
     expect(body.error,).not.toContain("/models/xyz",);
+  });
+
+  test("IvssStatusError allowlisted statuses map verbatim; others become static 500", async () => {
+    const makeStatusApp = (status: number,) =>
+      new Elysia({ name: `test-ivss-run-status-${status}`, },)
+        .derive(() => ({ userId: ownerId, userRole: "user", }))
+        .use(ivssRunRoutes({
+          database: fixture.db,
+          config: makeConfig(),
+          uploadDir,
+          createClient: () => {
+            throw new IvssStatusError("static workflow failure", status,);
+          },
+        },),);
+
+    const allowed = new IvssStatusError("static workflow failure", 422,);
+    expect(allowed.name,).toBe(IvssStatusError.name,);
+    expect(allowed.status,).toBe(422,);
+    expect(allowed.message,).toBe("static workflow failure",);
+
+    const allowRes = await makeStatusApp(allowed.status,).handle(postRequest(fragmentId, {},),);
+    expect(allowRes.status,).toBe(422,);
+    expect((await allowRes.json() as { error: string }).error,).toBe("static workflow failure",);
+
+    const other = new IvssStatusError("deadline exceeded", 504,);
+    const blockedRes = await makeStatusApp(other.status,).handle(postRequest(fragmentId, {},),);
+    expect(blockedRes.status,).toBe(500,);
+    const blockedBody = await blockedRes.json() as { error: string };
+    expect(blockedBody.error,).toBe("Internal server error",);
+    expect(blockedBody.error,).not.toContain("deadline exceeded",);
   });
 });

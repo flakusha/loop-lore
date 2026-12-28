@@ -10,8 +10,13 @@ import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
+import { ResourceRequestError, } from "../../resource/errors";
+import { revokeInferenceResource, } from "../../resource/external-inference";
 import { createTestDb, destroyTestDb, } from "../../test-utils/create-test-db";
+import { uid, } from "../../utils";
 import { resourcesRoutes, } from "./resources";
+import { authorize, } from "./resources-helpers";
+import { storageResourcesRoutes, } from "./resources-storage";
 
 let db: Kysely<DB>;
 let sqlite: Database;
@@ -202,6 +207,45 @@ describe("resourcesRoutes", () => {
     const body = await res.json() as { error: string };
     expect(body.error,).toBe("Internal server error",);
     expect(body.error,).not.toContain("SQLITE_BUSY",);
+  });
+
+  test("revoking an unknown resource answers 404 from ResourceRequestError", async () => {
+    const missing = uid();
+    const res = await makeApp("admin",).handle(
+      new Request(`http://localhost/api/admin/resources/inference/${missing}`, { method: "DELETE", },),
+    );
+
+    expect(res.status,).toBe(404,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toContain(missing,);
+
+    let caught: unknown;
+    try {
+      await revokeInferenceResource(db, missing,);
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught,).toBeInstanceOf(ResourceRequestError,);
+    expect((caught as ResourceRequestError).status,).toBe(404,);
+    expect((caught as ResourceRequestError).name,).toBe(ResourceRequestError.name,);
+  });
+
+  test("storage sub-router enforces admin.system authorization through authorize", async () => {
+    expect(authorize({ userId: "test-user-admin", userRole: "admin", },),).toBe("test-user-admin",);
+
+    const anon = new Elysia({ name: "test-admin-resources-storage-anon", },)
+      .derive(() => ({ userId: null, userRole: "user", }))
+      .use(storageResourcesRoutes({ database: db, config: {} as Config, }, "/api",),);
+
+    const denied = await anon.handle(new Request("http://localhost/api/admin/resources/storage",),);
+    expect([401, 403,],).toContain(denied.status,);
+
+    const allowed = await makeApp("admin",).handle(
+      new Request("http://localhost/api/admin/resources/storage",),
+    );
+
+    expect(allowed.status,).toBe(200,);
   });
 });
 
