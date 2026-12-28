@@ -21,11 +21,13 @@ import type { Kysely, } from "kysely";
 import { checkChatAccess, } from "../chat/service";
 import { PlanItemKind, PlanItemState, PlanLinkRelation, RecurrenceUnit, } from "../db/enums-story/plans";
 import type { DB, } from "../db/schema";
+import { TransitionError, } from "../db/state";
 import { createPlanningService, type PlanningService, } from "../planning/service";
 import { asError, } from "../utils";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { extractAuth, jsonError, jsonResponse, requireUserId, } from "./http-utils";
 
+const errorResponses = { 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, };
 const PlanItemResponseSchema = t.Object({
   id: t.String(),
   owner_id: t.String(),
@@ -151,7 +153,7 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
         return jsonResponse(item,);
       },
       {
-        response: { 200: PlanItemResponseSchema, },
+        response: { 200: PlanItemResponseSchema, ...errorResponses, },
       },
     )
     .patch(
@@ -194,6 +196,7 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
           recurrence_interval: t.Optional(t.Union([t.Number(), t.Null(),],),),
           quest_id: t.Optional(t.Union([t.String(), t.Null(),],),),
         },),
+        response: { 200: PlanItemResponseSchema, ...errorResponses, },
       },
     )
     .delete(
@@ -207,6 +210,7 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
         await service.delete(ctx.params.id,);
         return new Response(null, { status: 204, },);
       },
+      { response: { 204: t.Void(), 401: ErrorResponse, 404: ErrorResponse, }, },
     )
     .post(
       `${prefix}/plans/:id/advance`,
@@ -216,8 +220,7 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
         const existing = await ownedPlan(ctx, userId,);
         if (existing instanceof Response) { return existing; }
 
-        const body = ctx.body as Record<string, unknown>;
-        const target = body.state as PlanItemState;
+        const target = (ctx.body as { state: PlanItemState }).state;
         if (!Object.values(PlanItemState,).includes(target,)) {
           return jsonError("Invalid state", 400,);
         }
@@ -227,10 +230,14 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
           if (!item) { return jsonError("Not found", 404,); }
           return jsonResponse(item,);
         } catch (err) {
-          return jsonError(asError(err,).message, 409,);
+          const conflict = err instanceof TransitionError;
+          return jsonError(conflict ? asError(err,).message : "Internal server error", conflict ? 409 : 500,);
         }
       },
-      { body: t.Object({ state: t.String(), },), },
+      {
+        body: t.Object({ state: t.String(), },),
+        response: { 200: PlanItemResponseSchema, ...errorResponses, 409: ErrorResponse, 500: ErrorResponse, },
+      },
     )
     .post(
       `${prefix}/plans/:id/links`,

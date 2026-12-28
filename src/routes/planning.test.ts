@@ -186,6 +186,49 @@ describe("planningRoutes ownership guards", () => {
     expect(res.status,).toBe(404,);
   });
 
+  test("POST /plans/:id/advance returns 409 for state conflicts and 500 without leaking internal errors", async () => {
+    const conflictId = await insertPlanItems(db, "user1", "Conflict Step",);
+    await db.updateTable("plan_items",).set({ state: "done", },).where("id", "=", conflictId,).execute();
+
+    const conflictRes = await makeApp(db, "user1",).handle(
+      new Request(`http://localhost/api/plans/${conflictId}/advance`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ state: "doing", },),
+      },),
+    );
+
+    expect(conflictRes.status,).toBe(409,);
+    expect((await conflictRes.json() as { error: string }).error,).toContain("Invalid state transition",);
+
+    await db.updateTable("plan_items",).set({ state: "todo", },).where("id", "=", ownItem,).execute();
+    const failingDb = new Proxy(db, {
+      get(target, prop,) {
+        if (prop === "transaction") {
+          return () => ({
+            execute: async () => {
+              throw new Error("SQLITE_CORRUPT: internal detail",);
+            },
+          });
+        }
+
+        const value = Reflect.get(target, prop, target,);
+        return typeof value === "function" ? value.bind(target,) : value;
+      },
+    },) as Kysely<DB>;
+
+    const errRes = await makeApp(failingDb, "user1",).handle(
+      new Request(`http://localhost/api/plans/${ownItem}/advance`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ state: "doing", },),
+      },),
+    );
+
+    expect(errRes.status,).toBe(500,);
+    expect((await errRes.json() as { error: string }).error,).not.toContain("SQLITE_CORRUPT",);
+  });
+
   test("POST /plans/:id/advance returns 404 for a foreign plan item", async () => {
     const res = await makeApp(db, "user1",).handle(
       new Request(`http://localhost/api/plans/${foreignItem}/advance`, {
