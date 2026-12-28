@@ -15,6 +15,7 @@ import { createTestDb, } from "../test-utils/create-test-db";
 import {
   clearModelRoleOverride,
   getModelRoleOverrides,
+  ModelRoleOverrideError,
   resolveAllModelRoles,
   resolveModelRole,
   setModelRoleOverride,
@@ -393,6 +394,44 @@ describeReal("model-roles", () => {
 
     test("clear throws on invalid role", async () => {
       await expect(clearModelRoleOverride(ModelRole.Moderation, db,),).rejects.toThrow();
+    });
+
+    test("rejects an invalid role with ModelRoleOverrideError", async () => {
+      let caught: unknown;
+      try {
+        await setModelRoleOverride(ModelRole.Moderation, TEST_PROVIDER, "m", db,);
+      } catch (error) {
+        caught = error;
+      }
+
+      expect(caught,).toBeInstanceOf(ModelRoleOverrideError,);
+      const err = caught as ModelRoleOverrideError;
+      expect(err.name,).toBe("ModelRoleOverrideError",);
+      expect(err.message,).toBe('Invalid model role: "moderation"',);
+    });
+
+    test("rejects an unknown provider with ModelRoleOverrideError", async () => {
+      let caught: unknown;
+      try {
+        await setModelRoleOverride(ModelRole.Main, "no-such-provider", "m", db,);
+      } catch (error) {
+        caught = error;
+      }
+
+      expect(caught,).toBeInstanceOf(ModelRoleOverrideError,);
+      const err = caught as ModelRoleOverrideError;
+      expect(err.name,).toBe("ModelRoleOverrideError",);
+      expect(err.message,).toBe('Provider "no-such-provider" not found',);
+    });
+  });
+
+  describe("ModelRoleOverrideError", () => {
+    test("constructor sets name, message, and is an Error", () => {
+      const err = new ModelRoleOverrideError("bad role",);
+      expect(err,).toBeInstanceOf(Error,);
+      expect(err,).toBeInstanceOf(ModelRoleOverrideError,);
+      expect(err.name,).toBe("ModelRoleOverrideError",);
+      expect(err.message,).toBe("bad role",);
     });
   });
 },);
