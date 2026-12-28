@@ -19,6 +19,7 @@
     style="margin-bottom: var(--space-3)"
   />
 
+  {{> world-edit/_locations-bulk-bar.html }}
   <div class="add-location-form" x-show="showAddForm" x-cloak>
     <div class="form-group">
       <label class="form-label" for="loc-name">{{{t("worlds.locationNameRequired")}}}</label>
@@ -83,13 +84,22 @@
         @click="expandLoc(loc.id)"
       >
         <div style="display: flex; justify-content: space-between; align-items: center">
-          <div class="location-info">
-            <div class="location-name" x-text="loc.name"></div>
-            <div
-              class="location-desc"
-              x-show="loc.description && expandedLoc !== loc.id"
-              x-text="loc.description"
-            >
+          <div class="location-info" style="display: flex; align-items: center; gap: var(--space-2)">
+            <input
+              type="checkbox"
+              :checked="selectedLocationIds.includes(loc.id)"
+              @click.stop
+              @change="toggleLocationSelection(loc.id, $event.shiftKey)"
+              :aria-label="loc.name"
+            />
+            <div>
+              <div class="location-name" x-text="loc.name"></div>
+              <div
+                class="location-desc"
+                x-show="loc.description && expandedLoc !== loc.id"
+                x-text="loc.description"
+              >
+              </div>
             </div>
           </div>
           <div class="location-actions" @click.stop>

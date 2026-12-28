@@ -1,0 +1,53 @@
+<div x-show="locationsError" class="muted" role="alert" x-text="locationsError"></div>
+
+<div
+  x-show="selectedLocationIds.length > 0"
+  style="display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; margin-bottom: var(--space-3)"
+>
+  <span class="muted" x-text="selectedLocationIds.length + ' ' + t('chats.bulkSelected')"></span>
+  <button
+    class="btn btn-danger btn-xs"
+    @click="bulkDeleteLocations()"
+    :disabled="bulkDeleting"
+    x-text="confirmBulkDeleteLocations ? t('common.confirm') : t('chats.bulkDelete')"
+  >
+  </button>
+  <select
+    class="form-input"
+    style="max-width: 220px"
+    x-model="reparentTargetId"
+    :disabled="bulkReparenting"
+    :aria-label="t('worlds.parentLocation')"
+  >
+    <option value="">{{{t("worlds.none")}}}</option>
+    <template x-for="loc in locations" :key="loc.id">
+      <option :value="loc.id" x-text="loc.name"></option>
+    </template>
+  </select>
+  <button
+    class="btn btn-secondary btn-xs"
+    @click="bulkReparentLocations()"
+    :disabled="bulkReparenting"
+    x-text="t('worlds.bulkReparent')"
+  >
+  </button>
+  <button
+    class="btn btn-secondary btn-xs"
+    @click="clearLocationSelection()"
+    x-text="t('chats.bulkClear')"
+  >
+  </button>
+</div>
+
+<div
+  x-show="!loadingLocations && locations.length > 0"
+  style="display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2)"
+>
+  <input
+    type="checkbox"
+    :checked="selectedLocationIds.length === locations.length"
+    @change="selectedLocationIds.length === locations.length ? clearLocationSelection() : selectAllLocations()"
+    :aria-label="t('chats.bulkSelectAll')"
+  />
+  <span class="muted" x-text="t('chats.bulkSelectAll')"></span>
+</div>

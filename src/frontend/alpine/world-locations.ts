@@ -3,6 +3,7 @@
 
 import { safeResponseJson, } from "../../utils";
 import { filterCards, } from "../pages/shared";
+import { clearSelection, reduceSelection, selectAllVisible, } from "./chat-utils/selection";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import { locationEditActions, } from "./location-edit-actions";
@@ -31,6 +32,13 @@ export const worldLocations: Partial<WorldEditState> & ThisType<WorldEditState> 
   editLocName: "",
   editLocDesc: "",
   locationSearch: "",
+  locationsError: "",
+  selectedLocationIds: [] as string[],
+  selectionAnchor: null as string | null,
+  confirmBulkDeleteLocations: false,
+  bulkDeleting: false,
+  bulkReparenting: false,
+  reparentTargetId: "",
 
   /**
    * @returns {Promise<void>}
@@ -38,6 +46,7 @@ export const worldLocations: Partial<WorldEditState> & ThisType<WorldEditState> 
   async loadLocations() {
     this.loadingLocations = true;
     this.locationsLoaded = false;
+    this.locationsError = "";
     try {
       const data = await fetchWorldJson<{
         data?: Array<{
@@ -62,9 +71,12 @@ export const worldLocations: Partial<WorldEditState> & ThisType<WorldEditState> 
         const nextTick = (this as unknown as { $nextTick?: (callback: () => void,) => void }).$nextTick;
         if (nextTick) { nextTick(() => this.filterLocations()); }
         else { this.filterLocations(); }
+      } else {
+        this.locationsError = t("errors.loadFailed",);
       }
     } catch {
       log.warn("loadLocations failed",);
+      this.locationsError = t("errors.loadFailed",);
     }
 
     this.loadingLocations = false;
@@ -143,6 +155,87 @@ export const worldLocations: Partial<WorldEditState> & ThisType<WorldEditState> 
       }
     } catch {
       showToast("error", t("toasts.failedDeleteLocation",),);
+    }
+  },
+
+  toggleLocationSelection(locId: string, shiftKey = false,) {
+    this.confirmBulkDeleteLocations = false;
+    const result = reduceSelection(
+      this.selectedLocationIds,
+      this.selectionAnchor,
+      this.locations.map((l,) => l.id),
+      shiftKey,
+      locId,
+    );
+
+    this.selectedLocationIds = result.ids;
+    this.selectionAnchor = result.anchor;
+  },
+  selectAllLocations() {
+    this.confirmBulkDeleteLocations = false;
+    this.selectedLocationIds = selectAllVisible(this.locations.map((l,) => l.id),);
+  },
+  clearLocationSelection() {
+    this.confirmBulkDeleteLocations = false;
+    this.selectedLocationIds = clearSelection();
+    this.selectionAnchor = null;
+  },
+  async bulkLocationAction(path: string, payload: Record<string, unknown>, successMessage: string,) {
+    const ids = [...this.selectedLocationIds,];
+    if (ids.length === 0) { return; }
+    try {
+      const res = await apiFetch(`/api/v1/worlds/${this.worldId}/locations/${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: jsonBody({ ids, ...payload, },),
+      },);
+
+      const body = res.ok ? await safeResponseJson(res,) as { failed?: { id: string }[] } : null;
+      if (body === null || !Array.isArray(body.failed,)) {
+        showToast("error", t("toasts.failed",),);
+        return;
+      }
+
+      if (body.failed.length === 0) {
+        showToast("success", successMessage,);
+        this.clearLocationSelection();
+      } else {
+        showToast("error", t("toasts.bulkLocationPartialFailed",),);
+        this.selectedLocationIds = body.failed.map((f,) => f.id);
+        this.selectionAnchor = null;
+      }
+
+      await this.loadLocations();
+    } catch {
+      showToast("error", t("toasts.networkError",),);
+    }
+  },
+  async bulkDeleteLocations() {
+    if (this.selectedLocationIds.length === 0 || this.bulkDeleting) { return; }
+    if (!this.confirmBulkDeleteLocations) {
+      this.confirmBulkDeleteLocations = true;
+      return;
+    }
+
+    this.bulkDeleting = true;
+    try {
+      await this.bulkLocationAction("batch/delete", {}, t("toasts.locationsDeleted",),);
+    } finally {
+      this.bulkDeleting = false;
+      this.confirmBulkDeleteLocations = false;
+    }
+  },
+  async bulkReparentLocations() {
+    if (this.selectedLocationIds.length === 0 || this.bulkReparenting) { return; }
+    this.bulkReparenting = true;
+    try {
+      await this.bulkLocationAction(
+        "batch/reparent",
+        { targetParentId: this.reparentTargetId || null, },
+        t("toasts.locationsReparented",),
+      );
+    } finally {
+      this.bulkReparenting = false;
     }
   },
 };

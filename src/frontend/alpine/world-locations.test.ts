@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import "./i18n.test-helper";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { worldLocations, } from "./world-locations";
 import type { WorldEditState, } from "./world-types";
@@ -18,6 +19,7 @@ const originalConfirm = globalThis.confirm;
 
 let fetchCalls: { url: string; opts?: RequestInit }[] = [];
 let fetchHandler: ((url: string, opts?: RequestInit,) => Response) | null = null;
+let toasts: { type: string; message: string }[] = [];
 
 function ctx(overrides?: Partial<WorldEditState>,): WorldEditState {
   return {
@@ -34,13 +36,17 @@ function mockFetch(status: number, body: unknown = {},): void {
 beforeEach(() => {
   fetchCalls = [];
   fetchHandler = null;
+  toasts = [];
   g.apiFetch = async (url: string | URL, opts?: RequestInit,) => {
     fetchCalls.push({ url: String(url,), opts, },);
     if (!fetchHandler) { return new Response("{}", { status: 500, },); }
     return fetchHandler(String(url,), opts ?? {},);
   };
 
-  g.showToast = () => {};
+  g.showToast = (...args: unknown[]) => {
+    toasts.push({ type: String(args[0],), message: String(args[1],), },);
+  };
+
   globalThis.confirm = () => true;
 },);
 
@@ -74,13 +80,14 @@ describe("worldLocations.loadLocations", () => {
     expect((c.locations[0] as unknown as { connections: unknown[] }).connections,).toEqual([],);
   });
 
-  test("keeps stale rows on failure", async () => {
+  test("keeps stale rows and sets locationsError on failure", async () => {
     mockFetch(500, {},);
-    const c = ctx();
+    const c = ctx({ locationsError: "stale", },);
     await c.loadLocations();
     expect(c.locations,).toHaveLength(0,);
     expect(c.locationsLoaded,).toBe(false,);
     expect(c.loadingLocations,).toBe(false,);
+    expect(c.locationsError,).toBe("Failed to load",);
   });
 
   test("tolerates malformed payloads", async () => {
@@ -88,6 +95,14 @@ describe("worldLocations.loadLocations", () => {
     const c = ctx();
     await c.loadLocations();
     expect(c.locations,).toEqual([],);
+    expect(c.locationsError,).toBe("",);
+  });
+
+  test("clears locationsError on a successful load", async () => {
+    mockFetch(200, { data: [], },);
+    const c = ctx({ locationsError: "Failed to load", },);
+    await c.loadLocations();
+    expect(c.locationsError,).toBe("",);
   });
 });
 
@@ -325,5 +340,129 @@ describe("worldLocations.filterLocations", () => {
     await c.loadLocations();
     expect(ticked,).toBe(true,);
     expect(c.locationsLoaded,).toBe(true,);
+  });
+});
+
+describe("worldLocations selection", () => {
+  const rows = [
+    { id: "l1", name: "A", description: null, parent_location_id: null, connections: [], },
+    { id: "l2", name: "B", description: null, parent_location_id: null, connections: [], },
+    { id: "l3", name: "C", description: null, parent_location_id: null, connections: [], },
+  ];
+
+  test("toggleLocationSelection supports plain and shift-range selection", () => {
+    const c = ctx({ locations: rows as WorldEditState["locations"], },);
+    c.toggleLocationSelection("l1",);
+    expect(c.selectedLocationIds,).toEqual(["l1",],);
+    expect(c.selectionAnchor,).toBe("l1",);
+    c.toggleLocationSelection("l3", true,);
+    expect(c.selectedLocationIds,).toEqual(["l1", "l2", "l3",],);
+    c.toggleLocationSelection("l2",);
+    expect(c.selectedLocationIds,).toEqual(["l1", "l3",],);
+  });
+
+  test("selectAllLocations and clearLocationSelection reset the anchor", () => {
+    const c = ctx({ locations: rows as WorldEditState["locations"], },);
+    c.selectAllLocations();
+    expect(c.selectedLocationIds,).toEqual(["l1", "l2", "l3",],);
+    c.clearLocationSelection();
+    expect(c.selectedLocationIds,).toEqual([],);
+    expect(c.selectionAnchor,).toBeNull();
+  });
+});
+
+describe("worldLocations bulk actions", () => {
+  const rows = [
+    { id: "l1", name: "A", description: null, parent_location_id: null, connections: [], },
+    { id: "l2", name: "B", description: null, parent_location_id: null, connections: [], },
+  ];
+
+  test("bulkDeleteLocations requires a second confirm before POSTing", async () => {
+    const c = ctx({ locations: rows as WorldEditState["locations"], selectedLocationIds: ["l1", "l2",], },);
+    await c.bulkDeleteLocations();
+    expect(c.confirmBulkDeleteLocations,).toBe(true,);
+    expect(fetchCalls,).toHaveLength(0,);
+
+    mockFetch(200, { ok: true, succeeded: ["l1", "l2",], failed: [], data: [], },);
+    await c.bulkDeleteLocations();
+    expect(fetchCalls[0]!.url,).toBe("/api/v1/worlds/w1/locations/batch/delete",);
+    expect(JSON.parse(String(fetchCalls[0]!.opts?.body,),),).toEqual({ ids: ["l1", "l2",], },);
+    expect(toasts,).toEqual([{ type: "success", message: "Locations deleted", },],);
+    expect(c.selectedLocationIds,).toEqual([],);
+    expect(c.confirmBulkDeleteLocations,).toBe(false,);
+    expect(c.bulkDeleting,).toBe(false,);
+  });
+
+  test("bulkDeleteLocations keeps failed ids selected on partial failure", async () => {
+    mockFetch(200, { ok: false, succeeded: ["l1",], failed: [{ id: "l2", reason: "not found", },], data: [], },);
+    const c = ctx({ locations: rows as WorldEditState["locations"], selectedLocationIds: ["l1", "l2",], },);
+    await c.bulkDeleteLocations();
+    await c.bulkDeleteLocations();
+    expect(toasts,).toEqual([
+      { type: "error", message: "Some locations could not be updated", },
+    ],);
+
+    expect(c.selectedLocationIds,).toEqual(["l2",],);
+    expect(fetchCalls.at(-1,)!.url,).toBe("/api/v1/worlds/w1/locations",);
+  });
+
+  test("bulkDeleteLocations toasts on a non-ok response or network failure", async () => {
+    mockFetch(403, { error: "Forbidden", },);
+    const c = ctx({ selectedLocationIds: ["l1",], },);
+    await c.bulkDeleteLocations();
+    await c.bulkDeleteLocations();
+    expect(toasts,).toEqual([{ type: "error", message: "Failed", },],);
+
+    toasts.length = 0;
+    fetchHandler = () => {
+      throw new Error("offline",);
+    };
+
+    await c.bulkDeleteLocations();
+    await c.bulkDeleteLocations();
+    expect(toasts,).toEqual([{ type: "error", message: "Network error", },],);
+  });
+
+  test("bulkReparentLocations POSTs targetParentId and clears selection on success", async () => {
+    mockFetch(200, { ok: true, succeeded: ["l1", "l2",], failed: [], data: [], },);
+    const c = ctx({
+      locations: rows as WorldEditState["locations"],
+      selectedLocationIds: ["l1", "l2",],
+      reparentTargetId: "l3",
+    },);
+
+    await c.bulkReparentLocations();
+    expect(fetchCalls[0]!.url,).toBe("/api/v1/worlds/w1/locations/batch/reparent",);
+    expect(JSON.parse(String(fetchCalls[0]!.opts?.body,),),).toEqual({
+      ids: ["l1", "l2",],
+      targetParentId: "l3",
+    },);
+
+    expect(toasts,).toEqual([{ type: "success", message: "Locations reparented", },],);
+    expect(c.selectedLocationIds,).toEqual([],);
+    expect(c.bulkReparenting,).toBe(false,);
+  });
+
+  test("bulkReparentLocations passes null for root and keeps failed ids selected", async () => {
+    mockFetch(200, { ok: false, succeeded: ["l1",], failed: [{ id: "l2", reason: "move failed", },], data: [], },);
+    const c = ctx({ selectedLocationIds: ["l1", "l2",], reparentTargetId: "", },);
+    await c.bulkReparentLocations();
+    expect(JSON.parse(String(fetchCalls[0]!.opts?.body,),),).toEqual({
+      ids: ["l1", "l2",],
+      targetParentId: null,
+    },);
+
+    expect(toasts,).toEqual([
+      { type: "error", message: "Some locations could not be updated", },
+    ],);
+
+    expect(c.selectedLocationIds,).toEqual(["l2",],);
+  });
+
+  test("bulk actions no-op with an empty selection", async () => {
+    const c = ctx();
+    await c.bulkDeleteLocations();
+    await c.bulkReparentLocations();
+    expect(fetchCalls,).toHaveLength(0,);
   });
 });
