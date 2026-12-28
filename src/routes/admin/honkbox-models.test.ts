@@ -17,8 +17,39 @@ import type {
   HonkboxModelLifecycleBridge,
   HonkboxModelReadResult,
 } from "../../integrations/honkbox/model-lifecycle";
-import { type HonkboxModelsRouteOpts, } from "./honkbox-models";
+import {
+  AdminHonkboxDownloadVerifyBody,
+  handleCatalogDetail,
+  handleCatalogSearch,
+  handleDownloadCancel,
+  handleDownloadCreate,
+  handleDownloadVerify,
+  handleRead,
+  HonkboxModelReadResponse,
+  type HonkboxModelsRouteOpts,
+} from "./honkbox-models";
 import { honkboxModelsRoutes, } from "./honkbox-models-catalog";
+
+test("exported handler core enforces admin.system and exposes the expected schemas", async () => {
+  const ctx = {} as Parameters<typeof handleRead>[0];
+  const opts = {} as HonkboxModelsRouteOpts;
+  const neverRun = async () => {
+    throw new Error("unauthorized handler must not reach the bridge",);
+  };
+
+  const responses = await Promise.all([
+    handleRead(ctx, opts, "models", neverRun,),
+    handleCatalogSearch(ctx, opts,),
+    handleCatalogDetail(ctx, opts,),
+    handleDownloadCreate(ctx, opts,),
+    handleDownloadVerify(ctx, opts,),
+    handleDownloadCancel(ctx, opts,),
+  ],);
+
+  for (const res of responses) { expect(res.status,).toBe(401,); }
+  expect(Object.keys(HonkboxModelReadResponse.properties,),).toContain("operation",);
+  expect(Object.keys(AdminHonkboxDownloadVerifyBody.properties,),).toEqual(["kind", "path",],);
+});
 
 const SECRET = "super-secret-honkbox-key";
 const BASE = "http://127.0.0.1:9010/v1";
