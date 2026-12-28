@@ -206,6 +206,19 @@ describe("worldLocations.deleteLocation", () => {
     await c.deleteLocation("l1",);
     expect(fetchCalls,).toHaveLength(0,);
   });
+
+  test("toasts the server error on a non-2xx DELETE", async () => {
+    mockFetch(403, { error: "Forbidden world", },);
+    const toasts: { type: string; message: string }[] = [];
+    g.showToast = (...args: unknown[]) => {
+      toasts.push({ type: String(args[0],), message: String(args[1],), },);
+    };
+
+    const c = ctx();
+    await c.deleteLocation("l1",);
+
+    expect(toasts,).toEqual([{ type: "error", message: "Forbidden world", },],);
+  });
 });
 
 describe("worldLocations.filterLocations", () => {
