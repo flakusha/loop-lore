@@ -5105,6 +5105,14 @@
       "usage": "Utilisation : `/agency [status|earn <n> [reason]|spend <n> [reason]|cap <n|clear>]`",
       "you": "Vous"
     },
+    "analyze": {
+      "header": "**Analyse :** intention `{intent}`, clarté {clarity} %",
+      "issue": "- ⚠ {issue}",
+      "report": "{lines}",
+      "suggestion": "- → {suggestion}",
+      "unavailable": "**Analyse indisponible** — chemin LLM injoignable. Votre texte est inchangé.",
+      "usage": "Utilisation : /analyze <texte> — analyse l'intention, la clarté et des suggestions.\nÀ titre consultatif seulement ; votre texte n'est jamais modifié."
+    },
     "attack": {
       "alreadyDefeated": "**Attaque :** {name} est déjà vaincu.",
       "failed": "**Échec de l'attaque :** {error}",
@@ -5156,6 +5164,12 @@
       },
       "used": "**{actor}** utilise **{item}** sur {target} — restaure **{healed} PV**.\n\n{panel}"
     },
+    "debug": {
+      "toggling": "Bascule de la vue de débogage du prompt..."
+    },
+    "detail": {
+      "usage": "Utilisation : /detail <immersion|basic|detailed> — définit le niveau de détail des messages."
+    },
     "dispatch": {
       "commandFailed": "**Échec de la commande :** {error}",
       "fallbackNote": "\n\n[LLM indisponible — seules des heuristiques locales ont été appliquées]",
@@ -5163,6 +5177,44 @@
       "noResult": "`/{command}` n'a produit aucun résultat.",
       "permissionDenied": "**Permission refusée :** {reason}",
       "permissionDeniedRole": "**Permission refusée :** `/{command}` requiert le rôle « {role} »."
+    },
+    "doctor": {
+      "nextEnvPii": "Définissez les variables d'environnement secrètes PII à au moins {min} caractères (openssl rand -base64 48).",
+      "nextFallback": "Voir GET /api/v1/setup/state pour les détails, puis relancez /doctor.",
+      "nextModelRoles": "Orientez le rôle de modèle principal vers un fournisseur et un modèle configurés.",
+      "nextNative": "Module natif indisponible — le repli en JS pur est actif ; aucune action requise.",
+      "nextProviderHealth": "Connectez au moins un fournisseur dans les réglages admin des fournisseurs, ou compilez et démarrez un fournisseur local (llama.cpp ou honkbox) — voir docs/guide/installation.md#build-scenarios — puis relancez /doctor.",
+      "nextSmk": "Définissez SERVER_ENCRYPTION_KEY et redémarrez pour activer le chiffrement des messages.",
+      "nextTls": "Définissez les chemins de clé/certificat TLS dans la configuration du serveur pour activer TLS.",
+      "noConfig": "**Doctor indisponible :** aucune configuration d'application dans le contexte de commande.",
+      "offLine": "- ❌ `{id}` — désactivé — {step}",
+      "okLine": "- ✅ `{id}` — ok",
+      "report": "{lines}",
+      "summary": "**Doctor :** {passed} sur {total} vérifications de configuration réussies."
+    },
+    "externalTools": {
+      "ctxInvalidJson": "Arguments JSON invalides pour /ctx.",
+      "ctxNotObject": "Les arguments de /ctx doivent être un objet JSON.",
+      "ctxUsage": "Utilisation : /ctx <outil> <args-json> — p. ex. /ctx ctx_tree {\"path\":\".\"}",
+      "disabled": "`/{name}` est indisponible. Définissez LOOP_LORE_EXTERNAL_TOOLS=1 pour l'activer.",
+      "mcpInvalidJson": "Arguments JSON invalides pour /mcp.",
+      "mcpNotObject": "Les arguments de /mcp doivent être un objet JSON.",
+      "mcpUsage": "Utilisation : /mcp <espace__outil> <args-json>",
+      "noTools": "Aucun outil disponible pour votre rôle.",
+      "noneRegistered": "aucun",
+      "patchPermissionDenied": "ctx_patch demande l'autorisation admin.worktree",
+      "patchRoleDenied": "ctx_patch demande au moins le rôle de membre du chat",
+      "refNotString": "la référence du worktree doit être une chaîne",
+      "result": "**{label}**\n{body}",
+      "resultFailed": "**Échec de {label}**\n{body}",
+      "rtkUsage": "Utilisation : /rtk <sous-commande> [args…] — commandes rtk en lecture seule uniquement.",
+      "toolsList": "**Outils**\n{lines}",
+      "toolsUnavailable": "outils de worktree indisponibles",
+      "truncated": "{content}\n… tronqué après {limit} caractères",
+      "unknownMcpTool": "Outil MCP inconnu {name}. Enregistrés : {known}.",
+      "unknownTool": "Outil inconnu {name}. Enregistrés : {known}.",
+      "worktreeDenied": "aucune affectation de worktree émise par le serveur pour cette commande",
+      "worktreeRefused": "**Worktree refusé :** {code} : {message}"
     },
     "gmGuidance": {
       "addedConstraint": "**Guidage MJ :** contrainte ajoutée — {rule}",
@@ -5243,6 +5295,18 @@
     "interaction": {
       "noContext": "Les commandes d'interaction nécessitent un joueur authentifié et une base de données.",
       "targetNotFound": "**/{command} :** cible introuvable."
+    },
+    "link": {
+      "assetNotFound": "**Link :** ressource « {assetId} » introuvable.",
+      "chatTarget": "ce chat",
+      "differentChat": "**Link :** ce message est dans un autre chat.",
+      "messageNotFound": "**Link :** message « {messageId} » introuvable.",
+      "messageTarget": "le message `{id}`",
+      "noDatabase": "**Lien indisponible :** le contexte de commande n'a pas de base de données.",
+      "noUser": "**Lien indisponible :** contexte utilisateur manquant.",
+      "notOwner": "**Link :** vous ne possédez pas cette ressource.",
+      "preview": "**Aperçu du lien** — attacher **{filename}** à {target} ? Confirmez dans la boîte de dialogue pour attacher (pas de nouvel envoi).",
+      "usage": "Utilisation : `/link <assetId> [messageId]` — attache une ressource de la galerie à ce chat (ou à un de ses messages)."
     },
     "music": {
       "usage": "Utilisation : /music <prompt> — générer de la musique ou lier une source externe.\nExterne : /music https://youtube.com/watch?v=...\nGénéré : /music Epic battle theme with orchestral instruments"
@@ -5393,6 +5457,10 @@
       "otherSet": " — autre série : {total}",
       "result": "🎲 {diceDesc}{flag} : [{rollValues}]{modifierStr} = **{total}**{discarded}",
       "usage": "Utilisation : `/roll NdS±M [adv|dis|x]`\nExemples : `/roll 2d6+3`, `/roll d20`, `/roll 4d6-2 dis`, `/roll 1d20 x`"
+    },
+    "search": {
+      "link": "**Recherche :** [ouvrir les résultats]({url})",
+      "usage": "Utilisation : /search [in:everywhere|chats|messages|assets|characters] <requête>"
     },
     "sfx": {
       "usage": "Utilisation : /sfx <prompt> — générer un effet sonore.\nExemple : /sfx Thunder crashing in the distance"

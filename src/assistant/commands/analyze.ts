@@ -7,10 +7,10 @@
 // prompt-analysis service. Advisory only: never touches the draft.
 
 import { analyzePrompt, type PromptAnalysis, } from "../../prompt-improve/service";
+import { msg, sys, } from "./i18n/system-message";
 import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
 
-const USAGE = "Usage: /analyze <text> — analyze intent, clarity, and suggestions.\n" +
-  "Advisory only; your text is never modified.";
+const USAGE = msg("assistant.analyze.usage",);
 
 /** Deps shape for /analyze — injectable so tests can stub the AUX path. */
 export interface AnalyzeDeps {
@@ -32,7 +32,7 @@ export async function runAnalyze(
 ): Promise<CommandResult> {
   const text = args.join(" ",).trim();
   if (!text) {
-    return { systemMessage: USAGE, handled: true, };
+    return sys(USAGE,);
   }
 
   const analyze = deps.analyze ?? (async (t: string,) => {
@@ -42,24 +42,17 @@ export async function runAnalyze(
 
   const profile = await analyze(text,);
   if (!profile) {
-    return {
-      systemMessage: "**Analysis unavailable** — LLM path unreachable. Your text is unchanged.",
-      handled: true,
-    };
+    return sys("assistant.analyze.unavailable",);
   }
 
-  const lines = [
-    `**Analysis:** intent \`${profile.intent}\`, clarity ${Math.round(profile.clarity * 100,)}%`,
-    "",
-    ...profile.issues.map((issue,) => `- ⚠ ${issue}`),
-    ...profile.suggestions.map((suggestion,) => `- → ${suggestion}`),
-  ];
-
-  return {
-    systemMessage: lines.join("\n",),
-    actionPayload: { original: text, ...profile, },
-    handled: true,
-  };
+  return sys("assistant.analyze.report", {
+    lines: [
+      msg("assistant.analyze.header", { intent: profile.intent, clarity: Math.round(profile.clarity * 100,), },),
+      "",
+      ...profile.issues.map((issue,) => msg("assistant.analyze.issue", { issue, },)),
+      ...profile.suggestions.map((suggestion,) => msg("assistant.analyze.suggestion", { suggestion, },)),
+    ],
+  }, { actionPayload: { original: text, ...profile, }, },);
 }
 
 registerCommand("analyze", async (args, ctx,): Promise<CommandResult> => runAnalyze(args, ctx,), {

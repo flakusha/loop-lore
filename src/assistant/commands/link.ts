@@ -13,7 +13,8 @@
 import type { Kysely, } from "kysely";
 import { AssetLinkEntity, ChatParticipantRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
-import { type CommandResult, registerCommand, } from "./registry";
+import { msg, sys, } from "./i18n/system-message";
+import { type CommandResult, registerCommand, type SystemMessageDescriptor, } from "./registry";
 
 /** Link target resolved for the frontend confirm action. */
 export interface LinkPreview {
@@ -25,7 +26,7 @@ export interface LinkPreview {
 
 export type ResolveLinkResult =
   | { ok: true; preview: LinkPreview }
-  | { ok: false; error: string };
+  | { ok: false; error: SystemMessageDescriptor };
 
 /**
  * Validate the asset and link target. Extracted for tests; the command
@@ -50,8 +51,8 @@ export async function resolveLinkPreview(
     .where("id", "=", assetId,)
     .executeTakeFirst();
 
-  if (!asset) { return { ok: false, error: `**Link:** asset "${assetId}" not found.`, }; }
-  if (asset.owner_id !== userId) { return { ok: false, error: "**Link:** you don't own that asset.", }; }
+  if (!asset) { return { ok: false, error: msg("assistant.link.assetNotFound", { assetId, },), }; }
+  if (asset.owner_id !== userId) { return { ok: false, error: msg("assistant.link.notOwner",), }; }
   if (messageId !== undefined) {
     const message = await db
       .selectFrom("messages",)
@@ -59,9 +60,9 @@ export async function resolveLinkPreview(
       .where("id", "=", messageId,)
       .executeTakeFirst();
 
-    if (!message) { return { ok: false, error: `**Link:** message "${messageId}" not found.`, }; }
+    if (!message) { return { ok: false, error: msg("assistant.link.messageNotFound", { messageId, },), }; }
     if (message.chat_id !== chatId) {
-      return { ok: false, error: "**Link:** that message is in a different chat.", };
+      return { ok: false, error: msg("assistant.link.differentChat",), };
     }
 
     return {
@@ -79,34 +80,28 @@ export async function resolveLinkPreview(
 registerCommand("link", async (args, ctx,): Promise<CommandResult> => {
   const db = ctx.db;
   if (!db) {
-    return { systemMessage: "**Link unavailable:** command context missing database.", handled: true, };
+    return sys("assistant.link.noDatabase",);
   }
 
   const userId = ctx.userId;
   if (!userId) {
-    return { systemMessage: "**Link unavailable:** missing user context.", handled: true, };
+    return sys("assistant.link.noUser",);
   }
 
   const assetId = (args[0] ?? "").trim();
   if (!assetId) {
-    return {
-      systemMessage: "Usage: `/link <assetId> [messageId]` — attach a gallery asset to this chat (or a message in it).",
-      handled: true,
-    };
+    return sys("assistant.link.usage",);
   }
 
   const messageId = (args[1] ?? "").trim() || undefined;
   const resolved = await resolveLinkPreview(db, userId, ctx.chatId, assetId, messageId,);
-  if (!resolved.ok) { return { systemMessage: resolved.error, handled: true, }; }
+  if (!resolved.ok) { return sys(resolved.error,); }
   const target = resolved.preview.entityType === AssetLinkEntity.Message
-    ? `message \`${resolved.preview.entityId}\``
-    : "this chat";
+    ? msg("assistant.link.messageTarget", { id: resolved.preview.entityId, },)
+    : msg("assistant.link.chatTarget",);
 
-  return {
-    systemMessage:
-      `**Link preview** — attach **${resolved.preview.filename}** to ${target}? Confirm in the dialog to attach (no re-upload).`,
+  return sys("assistant.link.preview", { filename: resolved.preview.filename, target, }, {
     action: "link-asset",
     actionPayload: { ...resolved.preview, },
-    handled: true,
-  };
+  },);
 }, { requiredRole: ChatParticipantRole.Member, capabilities: ["read-chat", "write-asset",], },);

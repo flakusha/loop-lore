@@ -5105,6 +5105,14 @@
       "usage": "Usage: `/agency [status|earn <n> [reason]|spend <n> [reason]|cap <n|clear>]`",
       "you": "You"
     },
+    "analyze": {
+      "header": "**Analysis:** intent `{intent}`, clarity {clarity}%",
+      "issue": "- ⚠ {issue}",
+      "report": "{lines}",
+      "suggestion": "- → {suggestion}",
+      "unavailable": "**Analysis unavailable** — LLM path unreachable. Your text is unchanged.",
+      "usage": "Usage: /analyze <text> — analyze intent, clarity, and suggestions.\nAdvisory only; your text is never modified."
+    },
     "attack": {
       "alreadyDefeated": "**Attack:** {name} is already defeated.",
       "failed": "**Attack failed:** {error}",
@@ -5156,6 +5164,12 @@
       },
       "used": "**{actor}** uses **{item}** on {target} — restores **{healed} HP**.\n\n{panel}"
     },
+    "debug": {
+      "toggling": "Toggling prompt debug view..."
+    },
+    "detail": {
+      "usage": "Usage: /detail <immersion|basic|detailed> — set message detail level."
+    },
     "dispatch": {
       "commandFailed": "**Command failed:** {error}",
       "fallbackNote": "\n\n[LLM unavailable — applied local heuristics only]",
@@ -5163,6 +5177,44 @@
       "noResult": "`/{command}` produced no result.",
       "permissionDenied": "**Permission denied:** {reason}",
       "permissionDeniedRole": "**Permission denied:** `/{command}` requires the \"{role}\" role."
+    },
+    "doctor": {
+      "nextEnvPii": "Set the PII secret env vars to at least {min} characters (openssl rand -base64 48).",
+      "nextFallback": "See GET /api/v1/setup/state for details, then re-run /doctor.",
+      "nextModelRoles": "Point the main model role at a configured provider and model.",
+      "nextNative": "Native module unavailable — the pure-JS fallback is active; no action required.",
+      "nextProviderHealth": "Connect at least one provider in the admin provider settings, or build and start a local provider (llama.cpp or honkbox) — see docs/guide/installation.md#build-scenarios — then re-run /doctor.",
+      "nextSmk": "Set SERVER_ENCRYPTION_KEY and restart so message encryption activates.",
+      "nextTls": "Set the TLS key/certificate paths in server config to enable TLS.",
+      "noConfig": "**Doctor unavailable:** no app config in command context.",
+      "offLine": "- ❌ `{id}` — off — {step}",
+      "okLine": "- ✅ `{id}` — ok",
+      "report": "{lines}",
+      "summary": "**Doctor:** {passed} of {total} setup checks passing."
+    },
+    "externalTools": {
+      "ctxInvalidJson": "Invalid JSON args for /ctx.",
+      "ctxNotObject": "/ctx args must be a JSON object.",
+      "ctxUsage": "Usage: /ctx <tool> <json-args> — e.g. /ctx ctx_tree {\"path\":\".\"}",
+      "disabled": "`/{name}` is unavailable. Set LOOP_LORE_EXTERNAL_TOOLS=1 to enable it.",
+      "mcpInvalidJson": "Invalid JSON args for /mcp.",
+      "mcpNotObject": "/mcp args must be a JSON object.",
+      "mcpUsage": "Usage: /mcp <namespace__tool> <json-args>",
+      "noTools": "No tools available for your role.",
+      "noneRegistered": "none",
+      "patchPermissionDenied": "ctx_patch requires the admin.worktree grant",
+      "patchRoleDenied": "ctx_patch requires at least chat member role",
+      "refNotString": "worktree ref must be a string",
+      "result": "**{label}**\n{body}",
+      "resultFailed": "**{label} failed**\n{body}",
+      "rtkUsage": "Usage: /rtk <subcommand> [args…] — read-only rtk commands only.",
+      "toolsList": "**Tools**\n{lines}",
+      "toolsUnavailable": "worktree tools unavailable",
+      "truncated": "{content}\n… truncated after {limit} characters",
+      "unknownMcpTool": "Unknown MCP tool {name}. Registered: {known}.",
+      "unknownTool": "Unknown tool {name}. Registered: {known}.",
+      "worktreeDenied": "no server-issued worktree assignment for this command",
+      "worktreeRefused": "**Worktree refused:** {code}: {message}"
     },
     "gmGuidance": {
       "addedConstraint": "**GM guidance:** added constraint — {rule}",
@@ -5243,6 +5295,18 @@
     "interaction": {
       "noContext": "Interaction commands require an authenticated player and database.",
       "targetNotFound": "**/{command}:** target not found."
+    },
+    "link": {
+      "assetNotFound": "**Link:** asset \"{assetId}\" not found.",
+      "chatTarget": "this chat",
+      "differentChat": "**Link:** that message is in a different chat.",
+      "messageNotFound": "**Link:** message \"{messageId}\" not found.",
+      "messageTarget": "message `{id}`",
+      "noDatabase": "**Link unavailable:** command context missing database.",
+      "noUser": "**Link unavailable:** missing user context.",
+      "notOwner": "**Link:** you don't own that asset.",
+      "preview": "**Link preview** — attach **{filename}** to {target}? Confirm in the dialog to attach (no re-upload).",
+      "usage": "Usage: `/link <assetId> [messageId]` — attach a gallery asset to this chat (or a message in it)."
     },
     "music": {
       "usage": "Usage: /music <prompt> — generate music or link external source.\nExternal: /music https://youtube.com/watch?v=...\nGenerated: /music Epic battle theme with orchestral instruments"
@@ -5393,6 +5457,10 @@
       "otherSet": " — other set: {total}",
       "result": "🎲 {diceDesc}{flag}: [{rollValues}]{modifierStr} = **{total}**{discarded}",
       "usage": "Usage: `/roll NdS±M [adv|dis|x]`\nExamples: `/roll 2d6+3`, `/roll d20`, `/roll 4d6-2 dis`, `/roll 1d20 x`"
+    },
+    "search": {
+      "link": "**Search:** [open results]({url})",
+      "usage": "Usage: /search [in:everywhere|chats|messages|assets|characters] <query>"
     },
     "sfx": {
       "usage": "Usage: /sfx <prompt> — generate a sound effect.\nExample: /sfx Thunder crashing in the distance"

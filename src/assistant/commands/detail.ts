@@ -5,16 +5,14 @@
 //
 // /detail — set message detail level (immersion, basic, detailed).
 
+import { sys, } from "./i18n/system-message";
 import { type CommandResult, registerCommand, } from "./registry";
 
 registerCommand("detail", (args,): CommandResult => {
   const level = (args[0] || "").toLowerCase();
   const validLevels = ["immersion", "basic", "detailed",];
   if (!validLevels.includes(level,)) {
-    return {
-      systemMessage: "Usage: /detail <immersion|basic|detailed> — set message detail level.",
-      handled: true,
-    };
+    return sys("assistant.detail.usage",);
   }
 
   return {

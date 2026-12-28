@@ -5105,6 +5105,14 @@
       "usage": "使い方: `/agency [status|earn <n> [reason]|spend <n> [reason]|cap <n|clear>]`",
       "you": "あなた"
     },
+    "analyze": {
+      "header": "**分析:** 意図 `{intent}`、明確さ {clarity}%",
+      "issue": "- ⚠ {issue}",
+      "report": "{lines}",
+      "suggestion": "- → {suggestion}",
+      "unavailable": "**分析は利用できません** — LLM に接続できません。テキストは変更されていません。",
+      "usage": "使い方: /analyze <テキスト> — 意図、明確さ、提案を分析します。\n参考のみで、テキストは変更されません。"
+    },
     "attack": {
       "alreadyDefeated": "**攻撃:** {name} はすでに倒されています。",
       "failed": "**攻撃に失敗しました:** {error}",
@@ -5156,6 +5164,12 @@
       },
       "used": "**{actor}** は {target} に **{item}** を使用しました — **{healed} HP** を回復。\n\n{panel}"
     },
+    "debug": {
+      "toggling": "プロンプトデバッグ表示を切り替えています…"
+    },
+    "detail": {
+      "usage": "使い方: /detail <immersion|basic|detailed> — メッセージの詳細度を設定します。"
+    },
     "dispatch": {
       "commandFailed": "**コマンド失敗:** {error}",
       "fallbackNote": "\n\n[LLM を利用できません — ローカルのヒューリスティクスのみ適用]",
@@ -5163,6 +5177,44 @@
       "noResult": "`/{command}` は結果を返しませんでした。",
       "permissionDenied": "**権限がありません:** {reason}",
       "permissionDeniedRole": "**権限がありません:** `/{command}` には「{role}」ロールが必要です。"
+    },
+    "doctor": {
+      "nextEnvPii": "PII シークレットの環境変数を {min} 文字以上に設定してください (openssl rand -base64 48)。",
+      "nextFallback": "詳細は GET /api/v1/setup/state を確認し、その後 /doctor を再実行してください。",
+      "nextModelRoles": "メインモデルロールに設定済みのプロバイダーとモデルを指定してください。",
+      "nextNative": "ネイティブモジュールは利用できません — 純 JS のフォールバックが有効です。対応は不要です。",
+      "nextProviderHealth": "管理画面のプロバイダー設定で少なくとも 1 つのプロバイダーを接続するか、ローカルプロバイダー（llama.cpp または honkbox）をビルドして起動してください — docs/guide/installation.md#build-scenarios を参照 — その後 /doctor を再実行します。",
+      "nextSmk": "SERVER_ENCRYPTION_KEY を設定して再起動すると、メッセージの暗号化が有効になります。",
+      "nextTls": "TLS を有効にするには、サーバー設定で TLS 鍵/証明書のパスを設定してください。",
+      "noConfig": "**Doctor は利用できません:** コマンドコンテキストにアプリ設定がありません。",
+      "offLine": "- ❌ `{id}` — 無効 — {step}",
+      "okLine": "- ✅ `{id}` — ok",
+      "report": "{lines}",
+      "summary": "**Doctor:** セットアップ確認 {total} 件中 {passed} 件が成功しました。"
+    },
+    "externalTools": {
+      "ctxInvalidJson": "/ctx の JSON 引数が無効です。",
+      "ctxNotObject": "/ctx の引数は JSON オブジェクトである必要があります。",
+      "ctxUsage": "使い方: /ctx <ツール> <json引数> — 例: /ctx ctx_tree {\"path\":\".\"}",
+      "disabled": "`/{name}` は利用できません。有効にするには LOOP_LORE_EXTERNAL_TOOLS=1 を設定してください。",
+      "mcpInvalidJson": "/mcp の JSON 引数が無効です。",
+      "mcpNotObject": "/mcp の引数は JSON オブジェクトである必要があります。",
+      "mcpUsage": "使い方: /mcp <名前空間__ツール> <json引数>",
+      "noTools": "あなたの役割で利用できるツールはありません。",
+      "noneRegistered": "なし",
+      "patchPermissionDenied": "ctx_patch には admin.worktree 権限が必要です",
+      "patchRoleDenied": "ctx_patch には少なくともチャットのメンバー役割が必要です",
+      "refNotString": "ワークツリー参照は文字列である必要があります",
+      "result": "**{label}**\n{body}",
+      "resultFailed": "**{label} 失敗**\n{body}",
+      "rtkUsage": "使い方: /rtk <サブコマンド> [引数…] — 読み取り専用の rtk コマンドのみ。",
+      "toolsList": "**ツール**\n{lines}",
+      "toolsUnavailable": "ワークツリーツールは利用できません",
+      "truncated": "{content}\n… {limit} 文字で切り詰められました",
+      "unknownMcpTool": "不明な MCP ツール {name}。登録済み: {known}。",
+      "unknownTool": "不明なツール {name}。登録済み: {known}。",
+      "worktreeDenied": "このコマンドに対するサーバー発行のワークツリー割り当てがありません",
+      "worktreeRefused": "**ワークツリー拒否:** {code}: {message}"
     },
     "gmGuidance": {
       "addedConstraint": "**GMガイド:** 制約を追加 — {rule}",
@@ -5243,6 +5295,18 @@
     "interaction": {
       "noContext": "インタラクションコマンドには認証済みプレイヤーとデータベースが必要です。",
       "targetNotFound": "**/{command}:** 対象が見つかりません。"
+    },
+    "link": {
+      "assetNotFound": "**リンク:** アセット「{assetId}」が見つかりません。",
+      "chatTarget": "このチャット",
+      "differentChat": "**リンク:** そのメッセージは別のチャットにあります。",
+      "messageNotFound": "**リンク:** メッセージ「{messageId}」が見つかりません。",
+      "messageTarget": "メッセージ `{id}`",
+      "noDatabase": "**リンクは利用できません:** コマンドコンテキストにデータベースがありません。",
+      "noUser": "**リンクは利用できません:** ユーザーコンテキストがありません。",
+      "notOwner": "**リンク:** そのアセットの所有者ではありません。",
+      "preview": "**リンクプレビュー** — **{filename}** を {target} に添付しますか？ダイアログで確認して添付してください（再アップロードは不要）。",
+      "usage": "使い方: `/link <assetId> [messageId]` — ギャラリーのアセットをこのチャット（またはそのメッセージ）に添付します。"
     },
     "music": {
       "usage": "使い方: /music <prompt> — 音楽を生成するか外部ソースにリンクします。\n外部: /music https://youtube.com/watch?v=...\n生成: /music Epic battle theme with orchestral instruments"
@@ -5393,6 +5457,10 @@
       "otherSet": " — もう一方の結果: {total}",
       "result": "🎲 {diceDesc}{flag}: [{rollValues}]{modifierStr} = **{total}**{discarded}",
       "usage": "使い方: `/roll NdS±M [adv|dis|x]`\n例: `/roll 2d6+3`, `/roll d20`, `/roll 4d6-2 dis`, `/roll 1d20 x`"
+    },
+    "search": {
+      "link": "**検索:** [結果を開く]({url})",
+      "usage": "使い方: /search [in:everywhere|chats|messages|assets|characters] <クエリ>"
     },
     "sfx": {
       "usage": "使い方: /sfx <prompt> — 効果音を生成します。\n例: /sfx Thunder crashing in the distance"

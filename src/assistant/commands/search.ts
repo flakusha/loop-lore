@@ -10,6 +10,7 @@
 // consumes, so palette/TUI clients hydrating from `GET /api/v1/commands` get
 // the same entry the web chat-slash interception navigates to.
 
+import { msg, sys, } from "./i18n/system-message";
 import { type CommandResult, registerCommand, } from "./registry";
 
 /**
@@ -22,7 +23,7 @@ const SURFACES: readonly string[] = ["everywhere", "chats", "messages", "assets"
 const DEFAULT_SURFACE = "everywhere";
 
 /** Shown when `/search` carries no query. */
-const USAGE = "Usage: /search [in:everywhere|chats|messages|assets|characters] <query>";
+const USAGE = msg("assistant.search.usage",);
 
 /** A parsed `/search` invocation: target surface plus the remaining query. */
 interface ParsedSearch {
@@ -61,11 +62,11 @@ function parseSearch(args: string[],): ParsedSearch {
 
 registerCommand("search", (args, ctx,): CommandResult => {
   const { surface, query, } = parseSearch(args,);
-  if (query === "") { return { systemMessage: USAGE, handled: true, }; }
+  if (query === "") { return sys(USAGE,); }
 
   const url = `/views/search?q=${encodeURIComponent(query,)}&in=${surface}` +
     (ctx.chatId ? `&chatId=${encodeURIComponent(ctx.chatId,)}` : "");
 
   // Fixed link label: untrusted query text never lands in markdown.
-  return { systemMessage: `**Search:** [open results](${url})`, handled: true, };
+  return sys("assistant.search.link", { url, },);
 }, { capabilities: ["read-chat",], },);

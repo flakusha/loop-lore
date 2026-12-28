@@ -5105,6 +5105,14 @@
       "usage": "用法：`/agency [status|earn <n> [reason]|spend <n> [reason]|cap <n|clear>]`",
       "you": "你"
     },
+    "analyze": {
+      "header": "**分析：**意图 `{intent}`，清晰度 {clarity}%",
+      "issue": "- ⚠ {issue}",
+      "report": "{lines}",
+      "suggestion": "- → {suggestion}",
+      "unavailable": "**分析不可用** — 无法访问 LLM 路径。您的文本未更改。",
+      "usage": "用法：/analyze <文本> — 分析意图、清晰度和建议。\n仅供参考；您的文本不会被修改。"
+    },
     "attack": {
       "alreadyDefeated": "**攻击：**{name} 已被击败。",
       "failed": "**攻击失败：**{error}",
@@ -5156,6 +5164,12 @@
       },
       "used": "**{actor}** 对 {target} 使用了 **{item}** — 恢复 **{healed} HP**。\n\n{panel}"
     },
+    "debug": {
+      "toggling": "正在切换提示词调试视图…"
+    },
+    "detail": {
+      "usage": "用法：/detail <immersion|basic|detailed> — 设置消息详细程度。"
+    },
     "dispatch": {
       "commandFailed": "**命令失败：**{error}",
       "fallbackNote": "\n\n[LLM 不可用 — 仅应用了本地启发式处理]",
@@ -5163,6 +5177,44 @@
       "noResult": "`/{command}` 未产生任何结果。",
       "permissionDenied": "**权限不足：**{reason}",
       "permissionDeniedRole": "**权限不足：**`/{command}` 需要“{role}”角色。"
+    },
+    "doctor": {
+      "nextEnvPii": "将 PII 密钥环境变量设置为至少 {min} 个字符 (openssl rand -base64 48)。",
+      "nextFallback": "详情请查看 GET /api/v1/setup/state，然后重新运行 /doctor。",
+      "nextModelRoles": "将主模型角色指向已配置的提供者和模型。",
+      "nextNative": "原生模块不可用 — 纯 JS 回退已启用；无需操作。",
+      "nextProviderHealth": "在管理员提供者设置中连接至少一个提供者，或构建并启动本地提供者（llama.cpp 或 honkbox）— 参见 docs/guide/installation.md#build-scenarios — 然后重新运行 /doctor。",
+      "nextSmk": "设置 SERVER_ENCRYPTION_KEY 并重启以启用消息加密。",
+      "nextTls": "在服务器配置中设置 TLS 密钥/证书路径以启用 TLS。",
+      "noConfig": "**Doctor 不可用：**命令上下文中没有应用配置。",
+      "offLine": "- ❌ `{id}` — 关闭 — {step}",
+      "okLine": "- ✅ `{id}` — 正常",
+      "report": "{lines}",
+      "summary": "**Doctor：**{total} 项设置检查中 {passed} 项通过。"
+    },
+    "externalTools": {
+      "ctxInvalidJson": "/ctx 的 JSON 参数无效。",
+      "ctxNotObject": "/ctx 参数必须是 JSON 对象。",
+      "ctxUsage": "用法：/ctx <工具> <json 参数> — 例如 /ctx ctx_tree {\"path\":\".\"}",
+      "disabled": "`/{name}` 不可用。设置 LOOP_LORE_EXTERNAL_TOOLS=1 以启用。",
+      "mcpInvalidJson": "/mcp 的 JSON 参数无效。",
+      "mcpNotObject": "/mcp 参数必须是 JSON 对象。",
+      "mcpUsage": "用法：/mcp <命名空间__工具> <json 参数>",
+      "noTools": "您的角色没有可用工具。",
+      "noneRegistered": "无",
+      "patchPermissionDenied": "ctx_patch 需要 admin.worktree 授权",
+      "patchRoleDenied": "ctx_patch 至少需要聊天成员角色",
+      "refNotString": "工作树引用必须是字符串",
+      "result": "**{label}**\n{body}",
+      "resultFailed": "**{label} 失败**\n{body}",
+      "rtkUsage": "用法：/rtk <子命令> [参数…] — 仅限只读 rtk 命令。",
+      "toolsList": "**工具**\n{lines}",
+      "toolsUnavailable": "工作树工具不可用",
+      "truncated": "{content}\n… 已在 {limit} 个字符处截断",
+      "unknownMcpTool": "未知 MCP 工具 {name}。已注册：{known}。",
+      "unknownTool": "未知工具 {name}。已注册：{known}。",
+      "worktreeDenied": "此命令没有服务器签发的工作树分配",
+      "worktreeRefused": "**工作树被拒绝：**{code}：{message}"
     },
     "gmGuidance": {
       "addedConstraint": "**GM 指引：**已添加约束 — {rule}",
@@ -5243,6 +5295,18 @@
     "interaction": {
       "noContext": "互动命令需要已认证的玩家和数据库。",
       "targetNotFound": "**/{command}：**未找到目标。"
+    },
+    "link": {
+      "assetNotFound": "**链接：**未找到资产“{assetId}”。",
+      "chatTarget": "此聊天",
+      "differentChat": "**链接：**该消息在另一个聊天中。",
+      "messageNotFound": "**链接：**未找到消息“{messageId}”。",
+      "messageTarget": "消息 `{id}`",
+      "noDatabase": "**链接不可用：**命令上下文缺少数据库。",
+      "noUser": "**链接不可用：**缺少用户上下文。",
+      "notOwner": "**链接：**您不拥有该资产。",
+      "preview": "**链接预览** — 将 **{filename}** 附加到{target}？请在对话框中确认以附加（无需重新上传）。",
+      "usage": "用法：`/link <assetId> [messageId]` — 将图库资产附加到此聊天（或其中一条消息）。"
     },
     "music": {
       "usage": "用法：/music <prompt> — 生成音乐或链接外部来源。\n外部：/music https://youtube.com/watch?v=...\n生成：/music Epic battle theme with orchestral instruments"
@@ -5393,6 +5457,10 @@
       "otherSet": " — 另一组：{total}",
       "result": "🎲 {diceDesc}{flag}：[{rollValues}]{modifierStr} = **{total}**{discarded}",
       "usage": "用法：`/roll NdS±M [adv|dis|x]`\n示例：`/roll 2d6+3`、`/roll d20`、`/roll 4d6-2 dis`、`/roll 1d20 x`"
+    },
+    "search": {
+      "link": "**搜索：**[打开结果]({url})",
+      "usage": "用法：/search [in:everywhere|chats|messages|assets|characters] <查询>"
     },
     "sfx": {
       "usage": "用法：/sfx <prompt> — 生成音效。\n示例：/sfx Thunder crashing in the distance"

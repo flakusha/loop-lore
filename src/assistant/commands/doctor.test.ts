@@ -8,10 +8,14 @@
 // thrown messages can carry paths) or any secret value ever reaches output.
 import { describe, expect, test, } from "bun:test";
 import type { Config, } from "../../config/schema";
+import { createI18nContext, } from "../../middleware/i18n";
 import type { SetupCheck, } from "../../routes/setup/checks";
 import { evaluateCapabilities, } from "../guard/matrix";
 import { renderDoctorReport, } from "./doctor";
+import { renderMessage, } from "./i18n/system-message";
 import { getCommand, getCommandCapabilities, } from "./registry";
+
+const en = createI18nContext("en",).t;
 
 /** The six stable setup check ids, in contract order. */
 const STABLE_IDS = ["env.pii", "provider.health", "smk", "model.roles", "native", "tls",];
@@ -44,7 +48,7 @@ describe("/doctor", () => {
 
   test("marks off checks with next-step guidance", () => {
     const checks: SetupCheck[] = STABLE_IDS.map((id,) => ({ id, ok: false, hint: "suppressed", }));
-    const message = renderDoctorReport(checks,);
+    const message = renderMessage(renderDoctorReport(checks,), en,);
     expect(message,).toContain("**Doctor:** 0 of 6 setup checks passing.",);
     for (const id of STABLE_IDS) {
       expect(message,).toContain(`\`${id}\` — off — `,);
@@ -69,7 +73,7 @@ describe("/doctor", () => {
       { id: "tls", ok: false, hint: `key missing: ${secretPath}`, },
     ];
 
-    const message = renderDoctorReport(checks,);
+    const message = renderMessage(renderDoctorReport(checks,), en,);
     expect(message,).not.toContain(sentinel,);
     expect(message,).not.toContain(secretPath,);
     expect(message,).not.toContain("suppressed",);

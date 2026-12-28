@@ -5105,6 +5105,14 @@
       "usage": "الاستخدام: `/agency [status|earn <n> [reason]|spend <n> [reason]|cap <n|clear>]`",
       "you": "أنت"
     },
+    "analyze": {
+      "header": "**التحليل:** القصد `{intent}`، الوضوح {clarity}%",
+      "issue": "- ⚠ {issue}",
+      "report": "{lines}",
+      "suggestion": "- → {suggestion}",
+      "unavailable": "**التحليل غير متاح** — تعذر الوصول إلى مسار النموذج. نصك لم يتغير.",
+      "usage": "الاستخدام: /analyze <نص> — يحلل القصد والوضوح والاقتراحات.\nإرشادي فقط؛ لا يُعدّل نصك أبدًا."
+    },
     "attack": {
       "alreadyDefeated": "**الهجوم:** {name} مهزوم بالفعل.",
       "failed": "**فشل الهجوم:** {error}",
@@ -5156,6 +5164,12 @@
       },
       "used": "**{actor}** يستخدم **{item}** على {target} — يستعيد **{healed} HP**.\n\n{panel}"
     },
+    "debug": {
+      "toggling": "جارٍ تبديل عرض تصحيح الموجّه..."
+    },
+    "detail": {
+      "usage": "الاستخدام: /detail <immersion|basic|detailed> — يحدد مستوى تفصيل الرسائل."
+    },
     "dispatch": {
       "commandFailed": "**فشل الأمر:** {error}",
       "fallbackNote": "\n\n[النموذج غير متاح — طُبقت الاستدلالات المحلية فقط]",
@@ -5163,6 +5177,44 @@
       "noResult": "لم يُنتج `/{command}` أي نتيجة.",
       "permissionDenied": "**تم رفض الإذن:** {reason}",
       "permissionDeniedRole": "**تم رفض الإذن:** يتطلب `/{command}` دور \"{role}\"."
+    },
+    "doctor": {
+      "nextEnvPii": "عيّن متغيرات بيئة أسرار PII بطول {min} حرفًا على الأقل (openssl rand -base64 48).",
+      "nextFallback": "راجع GET /api/v1/setup/state للتفاصيل، ثم أعد تشغيل /doctor.",
+      "nextModelRoles": "وجّه دور النموذج الرئيسي إلى مزوّد ونموذج مهيأين.",
+      "nextNative": "الوحدة الأصلية غير متاحة — البديل JS النقي نشط؛ لا حاجة لأي إجراء.",
+      "nextProviderHealth": "اتصل بمزوّد واحد على الأقل في إعدادات مزودي المدير، أو ابنِ وشغّل مزوّدًا محليًا (llama.cpp أو honkbox) — راجع docs/guide/installation.md#build-scenarios — ثم أعد تشغيل /doctor.",
+      "nextSmk": "عيّن SERVER_ENCRYPTION_KEY وأعد التشغيل لتفعيل تشفير الرسائل.",
+      "nextTls": "عيّن مسارات مفتاح/شهادة TLS في إعدادات الخادم لتفعيل TLS.",
+      "noConfig": "**Doctor غير متاح:** لا توجد إعدادات تطبيق في سياق الأمر.",
+      "offLine": "- ❌ `{id}` — معطّل — {step}",
+      "okLine": "- ✅ `{id}` — سليم",
+      "report": "{lines}",
+      "summary": "**Doctor:** نجح {passed} من {total} من فحوص الإعداد."
+    },
+    "externalTools": {
+      "ctxInvalidJson": "وسائط JSON غير صالحة لـ /ctx.",
+      "ctxNotObject": "يجب أن تكون وسائط /ctx كائن JSON.",
+      "ctxUsage": "الاستخدام: /ctx <أداة> <وسائط-json> — مثلاً /ctx ctx_tree {\"path\":\".\"}",
+      "disabled": "`/{name}` غير متاح. عيّن LOOP_LORE_EXTERNAL_TOOLS=1 لتمكينه.",
+      "mcpInvalidJson": "وسائط JSON غير صالحة لـ /mcp.",
+      "mcpNotObject": "يجب أن تكون وسائط /mcp كائن JSON.",
+      "mcpUsage": "الاستخدام: /mcp <النطاق__الأداة> <وسائط-json>",
+      "noTools": "لا توجد أدوات متاحة لدورك.",
+      "noneRegistered": "لا شيء",
+      "patchPermissionDenied": "يتطلب ctx_patch منح admin.worktree",
+      "patchRoleDenied": "يتطلب ctx_patch دور عضو في المحادثة على الأقل",
+      "refNotString": "يجب أن يكون مرجع شجرة العمل نصًا",
+      "result": "**{label}**\n{body}",
+      "resultFailed": "**فشل {label}**\n{body}",
+      "rtkUsage": "الاستخدام: /rtk <أمر فرعي> [وسائط…] — أوامر rtk للقراءة فقط.",
+      "toolsList": "**الأدوات**\n{lines}",
+      "toolsUnavailable": "أدوات شجرة العمل غير متاحة",
+      "truncated": "{content}\n… قُطع بعد {limit} حرفًا",
+      "unknownMcpTool": "أداة MCP غير معروفة {name}. المسجّلة: {known}.",
+      "unknownTool": "أداة غير معروفة {name}. المسجّلة: {known}.",
+      "worktreeDenied": "لا يوجد تعيين شجرة عمل صادر عن الخادم لهذا الأمر",
+      "worktreeRefused": "**رُفضت شجرة العمل:** {code}: {message}"
     },
     "gmGuidance": {
       "addedConstraint": "**إرشاد المدير:** أُضيف قيد — {rule}",
@@ -5243,6 +5295,18 @@
     "interaction": {
       "noContext": "تتطلب أوامر التفاعل لاعبًا مصادقًا عليه وقاعدة بيانات.",
       "targetNotFound": "**/{command}:** لم يتم العثور على الهدف."
+    },
+    "link": {
+      "assetNotFound": "**الربط:** المورد \"{assetId}\" غير موجود.",
+      "chatTarget": "هذه المحادثة",
+      "differentChat": "**الربط:** تلك الرسالة في محادثة أخرى.",
+      "messageNotFound": "**الربط:** الرسالة \"{messageId}\" غير موجودة.",
+      "messageTarget": "الرسالة `{id}`",
+      "noDatabase": "**الربط غير متاح:** سياق الأمر لا يحتوي على قاعدة بيانات.",
+      "noUser": "**الربط غير متاح:** سياق المستخدم مفقود.",
+      "notOwner": "**الربط:** لا تملك هذا المورد.",
+      "preview": "**معاينة الربط** — رفق **{filename}** بـ {target}؟ أكّد في مربع الحوار للرفق (دون إعادة رفع).",
+      "usage": "الاستخدام: `/link <assetId> [messageId]` — يرفق مورد معرض بهذه المحادثة (أو برسالة فيها)."
     },
     "music": {
       "usage": "الاستخدام: /music <prompt> — أنشئ موسيقى أو اربط مصدرًا خارجيًا.\nخارجي: /music https://youtube.com/watch?v=...\nمولَّد: /music Epic battle theme with orchestral instruments"
@@ -5393,6 +5457,10 @@
       "otherSet": " — المجموعة الأخرى: {total}",
       "result": "🎲 {diceDesc}{flag}: [{rollValues}]{modifierStr} = **{total}**{discarded}",
       "usage": "الاستخدام: `/roll NdS±M [adv|dis|x]`\nأمثلة: `/roll 2d6+3`، `/roll d20`، `/roll 4d6-2 dis`، `/roll 1d20 x`"
+    },
+    "search": {
+      "link": "**البحث:** [فتح النتائج]({url})",
+      "usage": "الاستخدام: /search [in:everywhere|chats|messages|assets|characters] <استعلام>"
     },
     "sfx": {
       "usage": "الاستخدام: /sfx <prompt> — أنشئ مؤثرًا صوتيًا.\nمثال: /sfx Thunder crashing in the distance"

@@ -5105,6 +5105,14 @@
       "usage": "Использование: `/agency [status|earn <n> [reason]|spend <n> [reason]|cap <n|clear>]`",
       "you": "Вы"
     },
+    "analyze": {
+      "header": "**Анализ:** замысел `{intent}`, ясность {clarity}%",
+      "issue": "- ⚠ {issue}",
+      "report": "{lines}",
+      "suggestion": "- → {suggestion}",
+      "unavailable": "**Анализ недоступен** — путь к LLM недоступен. Ваш текст не изменён.",
+      "usage": "Использование: /analyze <текст> — анализ замысла, ясности и предложений.\nТолько рекомендация; ваш текст не изменяется."
+    },
     "attack": {
       "alreadyDefeated": "**Атака:** {name} уже побеждён.",
       "failed": "**Ошибка атаки:** {error}",
@@ -5156,6 +5164,12 @@
       },
       "used": "**{actor}** применяет **{item}** к {target} — восстанавливает **{healed} HP**.\n\n{panel}"
     },
+    "debug": {
+      "toggling": "Переключение отладочного вида промпта…"
+    },
+    "detail": {
+      "usage": "Использование: /detail <immersion|basic|detailed> — задаёт уровень детализации сообщений."
+    },
     "dispatch": {
       "commandFailed": "**Ошибка команды:** {error}",
       "fallbackNote": "\n\n[LLM недоступна — применены только локальные эвристики]",
@@ -5163,6 +5177,44 @@
       "noResult": "`/{command}` не вернул результат.",
       "permissionDenied": "**Доступ запрещён:** {reason}",
       "permissionDeniedRole": "**Доступ запрещён:** `/{command}` требует роль «{role}»."
+    },
+    "doctor": {
+      "nextEnvPii": "Задайте секретные переменные окружения PII длиной не менее {min} символов (openssl rand -base64 48).",
+      "nextFallback": "Подробности см. GET /api/v1/setup/state, затем снова запустите /doctor.",
+      "nextModelRoles": "Направьте основную роль модели на настроенный провайдер и модель.",
+      "nextNative": "Нативный модуль недоступен — работает чистый JS-фолбэк; ничего делать не нужно.",
+      "nextProviderHealth": "Подключите хотя бы одного провайдера в настройках провайдеров администратора или соберите и запустите локального провайдера (llama.cpp или honkbox) — см. docs/guide/installation.md#build-scenarios — затем снова запустите /doctor.",
+      "nextSmk": "Задайте SERVER_ENCRYPTION_KEY и перезапустите, чтобы включилось шифрование сообщений.",
+      "nextTls": "Укажите пути к ключу/сертификату TLS в конфигурации сервера, чтобы включить TLS.",
+      "noConfig": "**Doctor недоступен:** в контексте команды нет конфигурации приложения.",
+      "offLine": "- ❌ `{id}` — выкл. — {step}",
+      "okLine": "- ✅ `{id}` — ок",
+      "report": "{lines}",
+      "summary": "**Doctor:** пройдено {passed} из {total} проверок настройки."
+    },
+    "externalTools": {
+      "ctxInvalidJson": "Некорректные JSON-аргументы для /ctx.",
+      "ctxNotObject": "Аргументы /ctx должны быть JSON-объектом.",
+      "ctxUsage": "Использование: /ctx <инструмент> <json-аргументы> — напр. /ctx ctx_tree {\"path\":\".\"}",
+      "disabled": "`/{name}` недоступен. Установите LOOP_LORE_EXTERNAL_TOOLS=1, чтобы включить.",
+      "mcpInvalidJson": "Некорректные JSON-аргументы для /mcp.",
+      "mcpNotObject": "Аргументы /mcp должны быть JSON-объектом.",
+      "mcpUsage": "Использование: /mcp <пространство__инструмент> <json-аргументы>",
+      "noTools": "Для вашей роли нет доступных инструментов.",
+      "noneRegistered": "нет",
+      "patchPermissionDenied": "ctx_patch требует разрешение admin.worktree",
+      "patchRoleDenied": "ctx_patch требует роль участника чата или выше",
+      "refNotString": "ссылка на worktree должна быть строкой",
+      "result": "**{label}**\n{body}",
+      "resultFailed": "**{label}: сбой**\n{body}",
+      "rtkUsage": "Использование: /rtk <подкоманда> [аргументы…] — только команды rtk для чтения.",
+      "toolsList": "**Инструменты**\n{lines}",
+      "toolsUnavailable": "инструменты worktree недоступны",
+      "truncated": "{content}\n… обрезано после {limit} символов",
+      "unknownMcpTool": "Неизвестный MCP-инструмент {name}. Зарегистрированы: {known}.",
+      "unknownTool": "Неизвестный инструмент {name}. Зарегистрированы: {known}.",
+      "worktreeDenied": "нет выданного сервером назначения worktree для этой команды",
+      "worktreeRefused": "**Worktree отклонён:** {code}: {message}"
     },
     "gmGuidance": {
       "addedConstraint": "**Указание GM:** добавлено ограничение — {rule}",
@@ -5243,6 +5295,18 @@
     "interaction": {
       "noContext": "Команды взаимодействия требуют аутентифицированного игрока и базу данных.",
       "targetNotFound": "**/{command}:** цель не найдена."
+    },
+    "link": {
+      "assetNotFound": "**Ссылка:** ресурс «{assetId}» не найден.",
+      "chatTarget": "этот чат",
+      "differentChat": "**Ссылка:** это сообщение в другом чате.",
+      "messageNotFound": "**Ссылка:** сообщение «{messageId}» не найдено.",
+      "messageTarget": "сообщение `{id}`",
+      "noDatabase": "**Ссылка недоступна:** в контексте команды нет базы данных.",
+      "noUser": "**Ссылка недоступна:** нет контекста пользователя.",
+      "notOwner": "**Ссылка:** этот ресурс вам не принадлежит.",
+      "preview": "**Предпросмотр ссылки** — прикрепить **{filename}** к {target}? Подтвердите в диалоге (без повторной загрузки).",
+      "usage": "Использование: `/link <assetId> [messageId]` — прикрепляет ресурс галереи к этому чату (или сообщению в нём)."
     },
     "music": {
       "usage": "Использование: /music <prompt> — сгенерировать музыку или привязать внешний источник.\nВнешнее: /music https://youtube.com/watch?v=...\nГенерация: /music Epic battle theme with orchestral instruments"
@@ -5393,6 +5457,10 @@
       "otherSet": " — другой набор: {total}",
       "result": "🎲 {diceDesc}{flag}: [{rollValues}]{modifierStr} = **{total}**{discarded}",
       "usage": "Использование: `/roll NdS±M [adv|dis|x]`\nПримеры: `/roll 2d6+3`, `/roll d20`, `/roll 4d6-2 dis`, `/roll 1d20 x`"
+    },
+    "search": {
+      "link": "**Поиск:** [открыть результаты]({url})",
+      "usage": "Использование: /search [in:everywhere|chats|messages|assets|characters] <запрос>"
     },
     "sfx": {
       "usage": "Использование: /sfx <prompt> — сгенерировать звуковой эффект.\nПример: /sfx Thunder crashing in the distance"

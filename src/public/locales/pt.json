@@ -5105,6 +5105,14 @@
       "usage": "Uso: `/agency [status|earn <n> [reason]|spend <n> [reason]|cap <n|clear>]`",
       "you": "Você"
     },
+    "analyze": {
+      "header": "**Análise:** intenção `{intent}`, clareza {clarity}%",
+      "issue": "- ⚠ {issue}",
+      "report": "{lines}",
+      "suggestion": "- → {suggestion}",
+      "unavailable": "**Análise indisponível** — caminho do LLM inacessível. Seu texto está inalterado.",
+      "usage": "Uso: /analyze <texto> — analisa intenção, clareza e sugestões.\nApenas consultivo; seu texto nunca é modificado."
+    },
     "attack": {
       "alreadyDefeated": "**Ataque:** {name} já está derrotado.",
       "failed": "**O ataque falhou:** {error}",
@@ -5156,6 +5164,12 @@
       },
       "used": "**{actor}** usa **{item}** em {target} — restaura **{healed} PV**.\n\n{panel}"
     },
+    "debug": {
+      "toggling": "Alternando a visão de depuração do prompt..."
+    },
+    "detail": {
+      "usage": "Uso: /detail <immersion|basic|detailed> — define o nível de detalhe das mensagens."
+    },
     "dispatch": {
       "commandFailed": "**Comando falhou:** {error}",
       "fallbackNote": "\n\n[LLM indisponível — apenas heurísticas locais aplicadas]",
@@ -5163,6 +5177,44 @@
       "noResult": "`/{command}` não produziu nenhum resultado.",
       "permissionDenied": "**Permissão negada:** {reason}",
       "permissionDeniedRole": "**Permissão negada:** `/{command}` exige a função \"{role}\"."
+    },
+    "doctor": {
+      "nextEnvPii": "Defina as variáveis de ambiente secretas de PII com pelo menos {min} caracteres (openssl rand -base64 48).",
+      "nextFallback": "Consulte GET /api/v1/setup/state para detalhes, depois execute /doctor novamente.",
+      "nextModelRoles": "Aponte a função de modelo principal para um provedor e modelo configurados.",
+      "nextNative": "Módulo nativo indisponível — o fallback em JS puro está ativo; nenhuma ação necessária.",
+      "nextProviderHealth": "Conecte pelo menos um provedor nas configurações de provedores do administrador, ou compile e inicie um provedor local (llama.cpp ou honkbox) — veja docs/guide/installation.md#build-scenarios — e execute /doctor novamente.",
+      "nextSmk": "Defina SERVER_ENCRYPTION_KEY e reinicie para ativar a criptografia de mensagens.",
+      "nextTls": "Defina os caminhos de chave/certificado TLS na configuração do servidor para ativar o TLS.",
+      "noConfig": "**Doctor indisponível:** sem configuração do app no contexto do comando.",
+      "offLine": "- ❌ `{id}` — desativado — {step}",
+      "okLine": "- ✅ `{id}` — ok",
+      "report": "{lines}",
+      "summary": "**Doctor:** {passed} de {total} verificações de configuração aprovadas."
+    },
+    "externalTools": {
+      "ctxInvalidJson": "Argumentos JSON inválidos para /ctx.",
+      "ctxNotObject": "Os argumentos de /ctx devem ser um objeto JSON.",
+      "ctxUsage": "Uso: /ctx <ferramenta> <args-json> — p. ex. /ctx ctx_tree {\"path\":\".\"}",
+      "disabled": "`/{name}` indisponível. Defina LOOP_LORE_EXTERNAL_TOOLS=1 para ativá-lo.",
+      "mcpInvalidJson": "Argumentos JSON inválidos para /mcp.",
+      "mcpNotObject": "Os argumentos de /mcp devem ser um objeto JSON.",
+      "mcpUsage": "Uso: /mcp <namespace__ferramenta> <args-json>",
+      "noTools": "Nenhuma ferramenta disponível para o seu papel.",
+      "noneRegistered": "nenhum",
+      "patchPermissionDenied": "ctx_patch exige a permissão admin.worktree",
+      "patchRoleDenied": "ctx_patch exige pelo menos o papel de membro do chat",
+      "refNotString": "a referência do worktree deve ser uma string",
+      "result": "**{label}**\n{body}",
+      "resultFailed": "**{label} falhou**\n{body}",
+      "rtkUsage": "Uso: /rtk <subcomando> [args…] — apenas comandos rtk somente leitura.",
+      "toolsList": "**Ferramentas**\n{lines}",
+      "toolsUnavailable": "ferramentas de worktree indisponíveis",
+      "truncated": "{content}\n… truncado após {limit} caracteres",
+      "unknownMcpTool": "Ferramenta MCP desconhecida {name}. Registradas: {known}.",
+      "unknownTool": "Ferramenta desconhecida {name}. Registradas: {known}.",
+      "worktreeDenied": "nenhuma atribuição de worktree emitida pelo servidor para este comando",
+      "worktreeRefused": "**Worktree recusado:** {code}: {message}"
     },
     "gmGuidance": {
       "addedConstraint": "**Orientação do GM:** restrição adicionada — {rule}",
@@ -5243,6 +5295,18 @@
     "interaction": {
       "noContext": "Os comandos de interação exigem um jogador autenticado e um banco de dados.",
       "targetNotFound": "**/{command}:** alvo não encontrado."
+    },
+    "link": {
+      "assetNotFound": "**Link:** recurso \"{assetId}\" não encontrado.",
+      "chatTarget": "este chat",
+      "differentChat": "**Link:** essa mensagem está em outro chat.",
+      "messageNotFound": "**Link:** mensagem \"{messageId}\" não encontrada.",
+      "messageTarget": "a mensagem `{id}`",
+      "noDatabase": "**Link indisponível:** o contexto do comando não tem banco de dados.",
+      "noUser": "**Link indisponível:** contexto de usuário ausente.",
+      "notOwner": "**Link:** você não é dono desse recurso.",
+      "preview": "**Prévia do link** — anexar **{filename}** a {target}? Confirme no diálogo para anexar (sem novo upload).",
+      "usage": "Uso: `/link <assetId> [messageId]` — anexa um recurso da galeria a este chat (ou a uma mensagem dele)."
     },
     "music": {
       "usage": "Uso: /music <prompt> — gere música ou vincule uma fonte externa.\nExterno: /music https://youtube.com/watch?v=...\nGerado: /music Epic battle theme with orchestral instruments"
@@ -5393,6 +5457,10 @@
       "otherSet": " — outro conjunto: {total}",
       "result": "🎲 {diceDesc}{flag}: [{rollValues}]{modifierStr} = **{total}**{discarded}",
       "usage": "Uso: `/roll NdS±M [adv|dis|x]`\nExemplos: `/roll 2d6+3`, `/roll d20`, `/roll 4d6-2 dis`, `/roll 1d20 x`"
+    },
+    "search": {
+      "link": "**Busca:** [abrir resultados]({url})",
+      "usage": "Uso: /search [in:everywhere|chats|messages|assets|characters] <consulta>"
     },
     "sfx": {
       "usage": "Uso: /sfx <prompt> — gere um efeito sonoro.\nExemplo: /sfx Thunder crashing in the distance"

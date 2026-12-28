@@ -25,8 +25,15 @@ import {
 } from "../../harness/tool-registry";
 import type { ExternalToolScope, } from "../../harness/tool-scope";
 import { executePluginTool, } from "../../plugins/tool-executor";
-import type { ToolDefinition, ToolExecutionContext, ToolResult, } from "../../plugins/types";
+import type { ToolDefinition, ToolExecutionContext, } from "../../plugins/types";
 import { jsonStringifyOr, safeJsonParse, } from "../../utils";
+import {
+  disabledResult,
+  formatResult,
+  WORKTREE_DENIED,
+  worktreeRefusal,
+} from "./external-tools-messages";
+import { msg, sys, } from "./i18n/system-message";
 import {
   type CommandContext,
   type CommandHandler,
@@ -53,12 +60,6 @@ import { resolveUserWorktreeGrant, } from "../../integrations/harness/repo-acces
 
 import { ChatParticipantRole, } from "../../db/enums";
 import { can, } from "../../users/permissions";
-
-/** Chat rows stay readable; the tool result itself is already capped at 64 KiB. */
-const CHAT_OUTPUT_LIMIT = 8000;
-
-/** Shared refusal text for every user-worktree denial. */
-const WORKTREE_DENIED = "no server-issued worktree assignment for this command";
 
 /** The one lean-ctx tool that mutates files (HR-7); everything else stays read-only. */
 const CTX_PATCH = "ctx_patch";
@@ -119,24 +120,6 @@ function toolContext(ctx: CommandContext, scope?: ExternalToolScope,): ToolExecu
   };
 }
 
-function formatResult(label: string, result: ToolResult,): CommandResult {
-  const raw = result.content;
-  const body = raw.length > CHAT_OUTPUT_LIMIT
-    ? `${raw.slice(0, CHAT_OUTPUT_LIMIT,)}\n… truncated after ${CHAT_OUTPUT_LIMIT} characters`
-    : raw;
-
-  const prefix = result.isError === true ? `**${label} failed**` : `**${label}**`;
-  return { systemMessage: `${prefix}\n${body}`, handled: true, untrusted: true, };
-}
-
-function disabledResult(name: string,): CommandResult {
-  return { systemMessage: `\`/${name}\` is unavailable. Set LOOP_LORE_EXTERNAL_TOOLS=1 to enable it.`, handled: true, };
-}
-
-function worktreeRefusal(code: string, message: string,): CommandResult {
-  return { systemMessage: `**Worktree refused:** ${code}: ${message}`, handled: true, };
-}
-
 /** Upgrade an unassigned user principal from a live grant, or deny the turn. */
 async function grantedPrincipal(
   ctx: CommandContext,
@@ -188,7 +171,10 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},) {
     }
 
     if (typeof ref !== "string") {
-      return { ok: false, result: worktreeRefusal("worktree_ref_invalid", "worktree ref must be a string",), };
+      return {
+        ok: false,
+        result: worktreeRefusal("worktree_ref_invalid", msg("assistant.externalTools.refNotString",),),
+      };
     }
 
     const granted = await grantedPrincipal(ctx, deps, ref,);
@@ -217,7 +203,10 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},) {
     const rootedRtk = rooted.find((tool,) => tool.name === RTK_RUN);
     const rootedCtx = rooted.find((tool,) => tool.name === CTX_CALL);
     if (!rootedRtk || !rootedCtx) {
-      return { ok: false, result: worktreeRefusal("worktree_denied", "worktree tools unavailable",), };
+      return {
+        ok: false,
+        result: worktreeRefusal("worktree_denied", msg("assistant.externalTools.toolsUnavailable",),),
+      };
     }
 
     return {
@@ -236,7 +225,7 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},) {
     if (!invocation.ok) { return invocation.result; }
     const effective = invocation.args;
     if (effective.length === 0) {
-      return { systemMessage: "Usage: /rtk <subcommand> [args…] — read-only rtk commands only.", handled: true, };
+      return sys("assistant.externalTools.rtkUsage",);
     }
 
     return formatResult(
@@ -257,7 +246,7 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},) {
 
     const [tool, ...rest] = invocation.args;
     if (!tool || rest.length === 0) {
-      return { systemMessage: 'Usage: /ctx <tool> <json-args> — e.g. /ctx ctx_tree {"path":"."}', handled: true, };
+      return sys("assistant.externalTools.ctxUsage",);
     }
 
     // ctx_patch mutates worktree files: Member-or-above in the chat AND the
@@ -265,22 +254,22 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},) {
     // denied tools — never a throw.
     if (tool === CTX_PATCH) {
       if (!satisfiesRole(ctx.roleInChat, ChatParticipantRole.Member,)) {
-        return worktreeRefusal("role_denied", "ctx_patch requires at least chat member role",);
+        return worktreeRefusal("role_denied", msg("assistant.externalTools.patchRoleDenied",),);
       }
 
       if (!can(ctx.userRole, CTX_PATCH_PERMISSION,)) {
-        return worktreeRefusal("permission_denied", "ctx_patch requires the admin.worktree grant",);
+        return worktreeRefusal("permission_denied", msg("assistant.externalTools.patchPermissionDenied",),);
       }
     }
 
     const parsedResult = safeJsonParse<unknown>(rest.join(" ",),);
     if (!parsedResult.ok) {
-      return { systemMessage: "Invalid JSON args for /ctx.", handled: true, };
+      return sys("assistant.externalTools.ctxInvalidJson",);
     }
 
     const parsed = parsedResult.value;
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed,)) {
-      return { systemMessage: "/ctx args must be a JSON object.", handled: true, };
+      return sys("assistant.externalTools.ctxNotObject",);
     }
 
     return formatResult(
@@ -311,18 +300,17 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},) {
       // caller's rank is simply unknown to them.
       const schema = schemaFor(selector, filterRegistry({ role, allowWrite: true, }, registry,), mcpDefinitions,);
       if (!schema) {
-        const known = filterRegistry({ role, allowWrite: true, }, registry,).map((e,) => e.name).join(", ",) || "none";
-        return { systemMessage: `Unknown tool ${selector}. Registered: ${known}.`, handled: true, };
+        const known = filterRegistry({ role, allowWrite: true, }, registry,).map((e,) => e.name).join(", ",) ||
+          msg("assistant.externalTools.noneRegistered",);
+
+        return sys("assistant.externalTools.unknownTool", { name: selector, known, },);
       }
 
       return formatResult(`tool ${selector}`, { content: jsonStringifyOr(schema, "{}",), isError: false, },);
     }
 
     const lines = catalogLines(filterRegistry({ role, allowWrite: true, }, registry,),);
-    return {
-      systemMessage: lines.length > 0 ? `**Tools**\n${lines.join("\n",)}` : "No tools available for your role.",
-      handled: true,
-    };
+    return sys(lines.length > 0 ? "assistant.externalTools.toolsList" : "assistant.externalTools.noTools", { lines, },);
   };
 
   // /mcp calls a bridge-registered tool through the same executor as /rtk
@@ -331,21 +319,21 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},) {
     if (!enabled()) { return disabledResult("mcp",); }
     const [name, ...rest] = args;
     if (!name || rest.length === 0) {
-      return { systemMessage: "Usage: /mcp <namespace__tool> <json-args>", handled: true, };
+      return sys("assistant.externalTools.mcpUsage",);
     }
 
     const parsedResult = safeJsonParse<unknown>(rest.join(" ",),);
-    if (!parsedResult.ok) { return { systemMessage: "Invalid JSON args for /mcp.", handled: true, }; }
+    if (!parsedResult.ok) { return sys("assistant.externalTools.mcpInvalidJson",); }
     const parsed = parsedResult.value;
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed,)) {
-      return { systemMessage: "/mcp args must be a JSON object.", handled: true, };
+      return sys("assistant.externalTools.mcpNotObject",);
     }
 
     const defs = mcpToolDefinitions(mcpOptions,);
     const tool = defs.find((def,) => def.name === name);
     if (!tool) {
-      const known = defs.map((def,) => def.name).join(", ",) || "none";
-      return { systemMessage: `Unknown MCP tool ${name}. Registered: ${known}.`, handled: true, };
+      const known = defs.map((def,) => def.name).join(", ",) || msg("assistant.externalTools.noneRegistered",);
+      return sys("assistant.externalTools.unknownMcpTool", { name, known, },);
     }
 
     return formatResult(name, await execute(tool, parsed as Record<string, unknown>, toolContext(ctx,),),);

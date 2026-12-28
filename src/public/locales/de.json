@@ -5105,6 +5105,14 @@
       "usage": "Verwendung: `/agency [status|earn <n> [reason]|spend <n> [reason]|cap <n|clear>]`",
       "you": "Du"
     },
+    "analyze": {
+      "header": "**Analyse:** Absicht `{intent}`, Klarheit {clarity} %",
+      "issue": "- ⚠ {issue}",
+      "report": "{lines}",
+      "suggestion": "- → {suggestion}",
+      "unavailable": "**Analyse nicht verfügbar** — LLM-Pfad nicht erreichbar. Dein Text bleibt unverändert.",
+      "usage": "Verwendung: /analyze <text> — analysiert Absicht, Klarheit und Vorschläge.\nNur beratend; dein Text wird nie verändert."
+    },
     "attack": {
       "alreadyDefeated": "**Angriff:** {name} ist bereits besiegt.",
       "failed": "**Angriff fehlgeschlagen:** {error}",
@@ -5156,6 +5164,12 @@
       },
       "used": "**{actor}** setzt **{item}** bei {target} ein — stellt **{healed} LP** wieder her.\n\n{panel}"
     },
+    "debug": {
+      "toggling": "Prompt-Debug-Ansicht wird umgeschaltet…"
+    },
+    "detail": {
+      "usage": "Verwendung: /detail <immersion|basic|detailed> — legt den Detailgrad der Nachrichten fest."
+    },
     "dispatch": {
       "commandFailed": "**Befehl fehlgeschlagen:** {error}",
       "fallbackNote": "\n\n[LLM nicht verfügbar — nur lokale Heuristiken angewendet]",
@@ -5163,6 +5177,44 @@
       "noResult": "`/{command}` hat kein Ergebnis geliefert.",
       "permissionDenied": "**Zugriff verweigert:** {reason}",
       "permissionDeniedRole": "**Zugriff verweigert:** `/{command}` erfordert die Rolle „{role}“."
+    },
+    "doctor": {
+      "nextEnvPii": "Setze die PII-Geheimnis-Umgebungsvariablen auf mindestens {min} Zeichen (openssl rand -base64 48).",
+      "nextFallback": "Siehe GET /api/v1/setup/state für Details und führe /doctor erneut aus.",
+      "nextModelRoles": "Zeige mit der Hauptmodellrolle auf einen konfigurierten Anbieter und ein Modell.",
+      "nextNative": "Natives Modul nicht verfügbar — der Pure-JS-Fallback ist aktiv; keine Aktion nötig.",
+      "nextProviderHealth": "Verbinde mindestens einen Anbieter in den Admin-Anbieter­einstellungen oder baue und starte einen lokalen Anbieter (llama.cpp oder honkbox) — siehe docs/guide/installation.md#build-scenarios — und führe /doctor erneut aus.",
+      "nextSmk": "Setze SERVER_ENCRYPTION_KEY und starte neu, damit die Nachrichtenverschlüsselung aktiv wird.",
+      "nextTls": "Setze die TLS-Schlüssel-/Zertifikatpfade in der Serverkonfiguration, um TLS zu aktivieren.",
+      "noConfig": "**Doctor nicht verfügbar:** keine App-Konfiguration im Befehlskontext.",
+      "offLine": "- ❌ `{id}` — aus — {step}",
+      "okLine": "- ✅ `{id}` — ok",
+      "report": "{lines}",
+      "summary": "**Doctor:** {passed} von {total} Setup-Prüfungen bestanden."
+    },
+    "externalTools": {
+      "ctxInvalidJson": "Ungültige JSON-Argumente für /ctx.",
+      "ctxNotObject": "/ctx-Argumente müssen ein JSON-Objekt sein.",
+      "ctxUsage": "Verwendung: /ctx <werkzeug> <json-args> — z. B. /ctx ctx_tree {\"path\":\".\"}",
+      "disabled": "`/{name}` ist nicht verfügbar. Setze LOOP_LORE_EXTERNAL_TOOLS=1, um es zu aktivieren.",
+      "mcpInvalidJson": "Ungültige JSON-Argumente für /mcp.",
+      "mcpNotObject": "/mcp-Argumente müssen ein JSON-Objekt sein.",
+      "mcpUsage": "Verwendung: /mcp <namespace__werkzeug> <json-args>",
+      "noTools": "Für deine Rolle sind keine Werkzeuge verfügbar.",
+      "noneRegistered": "keine",
+      "patchPermissionDenied": "ctx_patch erfordert die Berechtigung admin.worktree",
+      "patchRoleDenied": "ctx_patch erfordert mindestens die Chat-Rolle Mitglied",
+      "refNotString": "die Worktree-Referenz muss eine Zeichenkette sein",
+      "result": "**{label}**\n{body}",
+      "resultFailed": "**{label} fehlgeschlagen**\n{body}",
+      "rtkUsage": "Verwendung: /rtk <unterbefehl> [args…] — nur schreibgeschützte rtk-Befehle.",
+      "toolsList": "**Werkzeuge**\n{lines}",
+      "toolsUnavailable": "Worktree-Werkzeuge nicht verfügbar",
+      "truncated": "{content}\n… nach {limit} Zeichen abgeschnitten",
+      "unknownMcpTool": "Unbekanntes MCP-Werkzeug {name}. Registriert: {known}.",
+      "unknownTool": "Unbekanntes Werkzeug {name}. Registriert: {known}.",
+      "worktreeDenied": "keine vom Server erteilte Worktree-Zuweisung für diesen Befehl",
+      "worktreeRefused": "**Worktree verweigert:** {code}: {message}"
     },
     "gmGuidance": {
       "addedConstraint": "**GM-Leitung:** Einschränkung hinzugefügt — {rule}",
@@ -5243,6 +5295,18 @@
     "interaction": {
       "noContext": "Interaktionsbefehle erfordern einen authentifizierten Spieler und eine Datenbank.",
       "targetNotFound": "**/{command}:** Ziel nicht gefunden."
+    },
+    "link": {
+      "assetNotFound": "**Link:** Asset „{assetId}“ nicht gefunden.",
+      "chatTarget": "diesen Chat",
+      "differentChat": "**Link:** diese Nachricht liegt in einem anderen Chat.",
+      "messageNotFound": "**Link:** Nachricht „{messageId}“ nicht gefunden.",
+      "messageTarget": "Nachricht `{id}`",
+      "noDatabase": "**Link nicht verfügbar:** dem Befehlskontext fehlt die Datenbank.",
+      "noUser": "**Link nicht verfügbar:** Benutzerkontext fehlt.",
+      "notOwner": "**Link:** dieses Asset gehört dir nicht.",
+      "preview": "**Link-Vorschau** — **{filename}** an {target} anhängen? Im Dialog bestätigen (kein erneutes Hochladen).",
+      "usage": "Verwendung: `/link <assetId> [messageId]` — hängt ein Galerie-Asset an diesen Chat (oder eine seiner Nachrichten) an."
     },
     "music": {
       "usage": "Verwendung: /music <prompt> — Musik erzeugen oder eine externe Quelle verlinken.\nExtern: /music https://youtube.com/watch?v=...\nGeneriert: /music Epic battle theme with orchestral instruments"
@@ -5393,6 +5457,10 @@
       "otherSet": " — anderer Satz: {total}",
       "result": "🎲 {diceDesc}{flag}: [{rollValues}]{modifierStr} = **{total}**{discarded}",
       "usage": "Verwendung: `/roll NdS±M [adv|dis|x]`\nBeispiele: `/roll 2d6+3`, `/roll d20`, `/roll 4d6-2 dis`, `/roll 1d20 x`"
+    },
+    "search": {
+      "link": "**Suche:** [Ergebnisse öffnen]({url})",
+      "usage": "Verwendung: /search [in:everywhere|chats|messages|assets|characters] <suche>"
     },
     "sfx": {
       "usage": "Verwendung: /sfx <prompt> — einen Soundeffekt erzeugen.\nBeispiel: /sfx Thunder crashing in the distance"

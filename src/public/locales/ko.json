@@ -5105,6 +5105,14 @@
       "usage": "사용법: `/agency [status|earn <n> [reason]|spend <n> [reason]|cap <n|clear>]`",
       "you": "당신"
     },
+    "analyze": {
+      "header": "**분석:** 의도 `{intent}`, 명확성 {clarity}%",
+      "issue": "- ⚠ {issue}",
+      "report": "{lines}",
+      "suggestion": "- → {suggestion}",
+      "unavailable": "**분석 사용 불가** — LLM 경로에 연결할 수 없습니다. 텍스트는 변경되지 않았습니다.",
+      "usage": "사용법: /analyze <텍스트> — 의도, 명확성, 제안을 분석합니다.\n참고용이며 텍스트는 수정되지 않습니다."
+    },
     "attack": {
       "alreadyDefeated": "**공격:** {name}은(는) 이미 쓰러졌습니다.",
       "failed": "**공격 실패:** {error}",
@@ -5156,6 +5164,12 @@
       },
       "used": "**{actor}**이(가) {target}에게 **{item}**을(를) 사용합니다 — **{healed} HP** 회복.\n\n{panel}"
     },
+    "debug": {
+      "toggling": "프롬프트 디버그 보기를 전환하는 중..."
+    },
+    "detail": {
+      "usage": "사용법: /detail <immersion|basic|detailed> — 메시지 세부 수준을 설정합니다."
+    },
     "dispatch": {
       "commandFailed": "**명령 실패:** {error}",
       "fallbackNote": "\n\n[LLM 사용 불가 — 로컬 휴리스틱만 적용됨]",
@@ -5163,6 +5177,44 @@
       "noResult": "`/{command}`이(가) 결과를 생성하지 않았습니다.",
       "permissionDenied": "**권한 없음:** {reason}",
       "permissionDeniedRole": "**권한 없음:** `/{command}`에는 \"{role}\" 역할이 필요합니다."
+    },
+    "doctor": {
+      "nextEnvPii": "PII 비밀 환경 변수를 최소 {min}자 이상으로 설정하세요 (openssl rand -base64 48).",
+      "nextFallback": "자세한 내용은 GET /api/v1/setup/state를 확인한 뒤 /doctor를 다시 실행하세요.",
+      "nextModelRoles": "주 모델 역할을 설정된 프로바이더와 모델로 지정하세요.",
+      "nextNative": "네이티브 모듈 사용 불가 — 순 JS 폴백이 활성 상태입니다. 조치가 필요 없습니다.",
+      "nextProviderHealth": "관리자 프로바이더 설정에서 프로바이더를 하나 이상 연결하거나 로컬 프로바이더(llama.cpp 또는 honkbox)를 빌드해 시작하세요 — docs/guide/installation.md#build-scenarios 참고 — 그런 다음 /doctor를 다시 실행하세요.",
+      "nextSmk": "SERVER_ENCRYPTION_KEY를 설정하고 다시 시작하면 메시지 암호화가 활성화됩니다.",
+      "nextTls": "TLS를 활성화하려면 서버 설정에서 TLS 키/인증서 경로를 설정하세요.",
+      "noConfig": "**Doctor 사용 불가:** 명령 컨텍스트에 앱 설정이 없습니다.",
+      "offLine": "- ❌ `{id}` — 꺼짐 — {step}",
+      "okLine": "- ✅ `{id}` — 정상",
+      "report": "{lines}",
+      "summary": "**Doctor:** 설정 검사 {total}개 중 {passed}개 통과."
+    },
+    "externalTools": {
+      "ctxInvalidJson": "/ctx의 JSON 인수가 잘못되었습니다.",
+      "ctxNotObject": "/ctx 인수는 JSON 객체여야 합니다.",
+      "ctxUsage": "사용법: /ctx <도구> <json-인수> — 예: /ctx ctx_tree {\"path\":\".\"}",
+      "disabled": "`/{name}` 사용 불가. 활성화하려면 LOOP_LORE_EXTERNAL_TOOLS=1을 설정하세요.",
+      "mcpInvalidJson": "/mcp의 JSON 인수가 잘못되었습니다.",
+      "mcpNotObject": "/mcp 인수는 JSON 객체여야 합니다.",
+      "mcpUsage": "사용법: /mcp <네임스페이스__도구> <json-인수>",
+      "noTools": "역할에 사용 가능한 도구가 없습니다.",
+      "noneRegistered": "없음",
+      "patchPermissionDenied": "ctx_patch에는 admin.worktree 권한이 필요합니다",
+      "patchRoleDenied": "ctx_patch에는 최소 채팅 멤버 역할이 필요합니다",
+      "refNotString": "워크트리 참조는 문자열이어야 합니다",
+      "result": "**{label}**\n{body}",
+      "resultFailed": "**{label} 실패**\n{body}",
+      "rtkUsage": "사용법: /rtk <하위 명령> [인수…] — 읽기 전용 rtk 명령만 허용됩니다.",
+      "toolsList": "**도구**\n{lines}",
+      "toolsUnavailable": "워크트리 도구 사용 불가",
+      "truncated": "{content}\n… {limit}자에서 잘렸습니다",
+      "unknownMcpTool": "알 수 없는 MCP 도구 {name}. 등록됨: {known}.",
+      "unknownTool": "알 수 없는 도구 {name}. 등록됨: {known}.",
+      "worktreeDenied": "이 명령에 대해 서버가 발급한 워크트리 할당이 없습니다",
+      "worktreeRefused": "**워크트리 거부됨:** {code}: {message}"
     },
     "gmGuidance": {
       "addedConstraint": "**GM 가이드:** 제약 추가됨 — {rule}",
@@ -5243,6 +5295,18 @@
     "interaction": {
       "noContext": "상호작용 명령에는 인증된 플레이어와 데이터베이스가 필요합니다.",
       "targetNotFound": "**/{command}:** 대상을 찾을 수 없습니다."
+    },
+    "link": {
+      "assetNotFound": "**링크:** 에셋 \"{assetId}\"을(를) 찾을 수 없습니다.",
+      "chatTarget": "이 채팅",
+      "differentChat": "**링크:** 해당 메시지는 다른 채팅에 있습니다.",
+      "messageNotFound": "**링크:** 메시지 \"{messageId}\"을(를) 찾을 수 없습니다.",
+      "messageTarget": "메시지 `{id}`",
+      "noDatabase": "**링크 사용 불가:** 명령 컨텍스트에 데이터베이스가 없습니다.",
+      "noUser": "**링크 사용 불가:** 사용자 컨텍스트가 없습니다.",
+      "notOwner": "**링크:** 해당 에셋의 소유자가 아닙니다.",
+      "preview": "**링크 미리보기** — **{filename}**을(를) {target}에 첨부할까요? 대화상자에서 확인하면 첨부됩니다 (재업로드 없음).",
+      "usage": "사용법: `/link <assetId> [messageId]` — 갤러리 에셋을 이 채팅(또는 그 메시지)에 첨부합니다."
     },
     "music": {
       "usage": "사용법: /music <prompt> — 음악을 생성하거나 외부 소스를 연결합니다.\n외부: /music https://youtube.com/watch?v=...\n생성: /music Epic battle theme with orchestral instruments"
@@ -5393,6 +5457,10 @@
       "otherSet": " — 다른 세트: {total}",
       "result": "🎲 {diceDesc}{flag}: [{rollValues}]{modifierStr} = **{total}**{discarded}",
       "usage": "사용법: `/roll NdS±M [adv|dis|x]`\n예시: `/roll 2d6+3`, `/roll d20`, `/roll 4d6-2 dis`, `/roll 1d20 x`"
+    },
+    "search": {
+      "link": "**검색:** [결과 열기]({url})",
+      "usage": "사용법: /search [in:everywhere|chats|messages|assets|characters] <검색어>"
     },
     "sfx": {
       "usage": "사용법: /sfx <prompt> — 효과음을 생성합니다.\n예시: /sfx Thunder crashing in the distance"
