@@ -18,7 +18,7 @@ import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
-import { ProfessionsService, } from "../../rpg/crafting/professions/index";
+import { CraftValidationError, ProfessionsService, } from "../../rpg/crafting/professions/index";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertUsers, insertWorlds, } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
@@ -390,7 +390,7 @@ describe("professionsRoutes", () => {
     // rejection surfaces the service message (not a generic 500).
     const app = authedApp();
     const amountSpy = spyOn(ProfessionsService.prototype, "addExperience",)
-      .mockRejectedValue(new Error("XP amount must be a finite positive number",),);
+      .mockRejectedValue(new CraftValidationError("XP amount must be a finite positive number", 400,),);
 
     try {
       const bad = await app.handle(
@@ -410,7 +410,7 @@ describe("professionsRoutes", () => {
     // A service-side unknown id (lost between the ownership lookup and the
     // mutation) maps to the same byte-identical 404 as a missing row.
     const goneSpy = spyOn(ProfessionsService.prototype, "addExperience",)
-      .mockRejectedValue(new Error("Profession not found",),);
+      .mockRejectedValue(new CraftValidationError("Profession not found", 404,),);
 
     try {
       const gone = await app.handle(
@@ -427,11 +427,34 @@ describe("professionsRoutes", () => {
     }
   });
 
+  test("unexpected service failures never classify by message text", async () => {
+    const app = authedApp();
+    const spy = spyOn(ProfessionsService.prototype, "addExperience",)
+      .mockRejectedValue(new Error("db: XP amount must be a finite positive number",),);
+
+    try {
+      const res = await app.handle(
+        new Request(`http://localhost/api/rpg/professions/${professionId}/xp`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: JSON.stringify({ amount: 10, },),
+        },),
+      );
+
+      expect(res.status,).toBe(500,);
+      const body = await json(res,);
+      expect(body.error,).toBe("Internal server error",);
+      expect(JSON.stringify(body,),).not.toContain("finite positive",);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   test("specialize maps a service-side unknown id to 404", async () => {
     // Same race as XP: the row vanishes after the ownership lookup.
     const app = authedApp();
     const goneSpy = spyOn(ProfessionsService.prototype, "addSpecialization",)
-      .mockRejectedValue(new Error("Profession not found",),);
+      .mockRejectedValue(new CraftValidationError("Profession not found", 404,),);
 
     try {
       const gone = await app.handle(

@@ -8,14 +8,23 @@ import { checkChatAccess, } from "../../chat/service";
 import { QuestStatus, } from "../../db/enums";
 import type { QuestCategory as QuestCategoryEnum, QuestType as QuestTypeEnum, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
-import { getChildLogger, } from "../../logger";
+import { getChildLogger, getLogger, } from "../../logger";
 import { notifyQuestUpdate, } from "../../notifications/service";
 import { QuestEngine, } from "../../story/quest-engine";
+import { QuestPrerequisitesError, QuestStateError, } from "../../story/quest-engine/lifecycle";
 import type { QuestConfig, } from "../../story/types";
 import { can, } from "../../users/permissions";
 import { safeJsonStringify, } from "../../utils";
 import { notFound, } from "../../validation/middleware";
-import { HttpStatus, jsonCreated, jsonError, jsonNoContent, jsonPaginated, jsonResponse, } from "../http-utils";
+import {
+  HttpStatus,
+  internalError,
+  jsonCreated,
+  jsonError,
+  jsonNoContent,
+  jsonPaginated,
+  jsonResponse,
+} from "../http-utils";
 
 export async function checkQuestAccess(
   database: Kysely<DB>,
@@ -222,10 +231,15 @@ export async function handleAcceptQuest(
   try {
     accepted = await new QuestEngine(database,).acceptQuest(questId, assigneeActorId,);
   } catch (error) {
-    return jsonError({
-      message: error instanceof Error ? error.message : "Cannot accept quest",
-      status: HttpStatus.Conflict,
-    },);
+    if (error instanceof QuestStateError || error instanceof QuestPrerequisitesError) {
+      const notFound = error instanceof QuestStateError && error.code === "not_found";
+      return jsonError({
+        message: notFound ? "Quest not found" : error.message,
+        status: notFound ? HttpStatus.NotFound : HttpStatus.Conflict,
+      },);
+    }
+
+    return internalError(getLogger().child({ module: "routes/quests", },), "Failed to accept quest", error,);
   }
 
   const updated = await database.selectFrom("quests",).selectAll().where("id", "=", questId,).executeTakeFirst();

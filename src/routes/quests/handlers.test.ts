@@ -2,9 +2,10 @@
  * Tests for quest route handlers (access checks + CRUD + progress).
  */
 import type { Database, } from "bun:sqlite";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
+import { QuestEngine, } from "../../story/quest-engine";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import {
   insertActors,
@@ -409,5 +410,20 @@ describe("handleAcceptQuest", () => {
     const body = await res.json() as { error: string };
     expect(body.error,).toContain("prerequisites",);
     expect((await rowOf(questId,)).status,).toBe("offered",);
+  });
+
+  test("unexpected engine failures return a static 500 without leaking internals", async () => {
+    const spy = spyOn(QuestEngine.prototype, "acceptQuest",)
+      .mockRejectedValue(new Error("SQLITE_ERROR: no such table: quests",),);
+
+    try {
+      const res = await handleAcceptQuest(db, questId, "owner", "user",);
+      expect(res.status,).toBe(500,);
+      const body = await res.json() as { error: string };
+      expect(body.error,).toBe("Internal server error",);
+      expect(JSON.stringify(body,),).not.toContain("SQLITE",);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

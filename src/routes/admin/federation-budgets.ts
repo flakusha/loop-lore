@@ -44,10 +44,15 @@ import {
 } from "./federation-shared";
 import type { AdminFederationRouteOpts, } from "./federation-types";
 
-/** Map a budget write rejection onto its 400. */
+/** Map a budget write rejection onto its 400/404. */
 function budgetRejection(error: BudgetValidationError,): Response {
-  const status = error.reason === "unknown_peer" ? HttpStatus.NotFound : HttpStatus.BadRequest;
-  return jsonError({ message: error.message, status, code: ErrorCode.BadRequest, data: { reason: error.reason, }, },);
+  const unknownPeer = error.reason === "unknown_peer";
+  return jsonError({
+    message: error.message,
+    status: unknownPeer ? HttpStatus.NotFound : HttpStatus.BadRequest,
+    code: unknownPeer ? ErrorCode.NotFound : ErrorCode.BadRequest,
+    data: { reason: error.reason, },
+  },);
 }
 
 /**

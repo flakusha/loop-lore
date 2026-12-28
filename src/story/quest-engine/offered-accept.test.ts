@@ -18,7 +18,7 @@ import { applyEvents, } from "../events";
 import { ItemsService, } from "../items";
 import type { CollectionQuestConfig, WorldEvent, } from "../types";
 import { QuestEngine, } from "./index";
-import { QuestPrerequisitesError, } from "./lifecycle";
+import { QuestPrerequisitesError, QuestStateError, } from "./lifecycle";
 
 let db: Kysely<DB>;
 let sqlite: import("bun:sqlite").Database;
@@ -246,6 +246,50 @@ describe("offered/accept lifecycle", () => {
 
     await expect(engine.acceptQuest(chainedId,),).rejects.toThrow(QuestPrerequisitesError,);
     expect(await statusOf(chainedId,),).toBe("offered",);
+  });
+
+  test("QuestStateError constructor sets name, message, and code", () => {
+    const err = new QuestStateError("Quest x is not acceptable", "invalid_state",);
+    expect(err,).toBeInstanceOf(Error,);
+    expect(err,).toBeInstanceOf(QuestStateError,);
+    expect(err.name,).toBe("QuestStateError",);
+    expect(err.code,).toBe("invalid_state",);
+    expect(err.message,).toBe("Quest x is not acceptable",);
+  });
+
+  test("accepting a missing quest throws QuestStateError not_found", async () => {
+    let caught: unknown;
+    try {
+      await engine.acceptQuest("missing-quest-id",);
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught,).toBeInstanceOf(QuestStateError,);
+    const err = caught as QuestStateError;
+    expect(err.name,).toBe("QuestStateError",);
+    expect(err.code,).toBe("not_found",);
+    expect(err.message,).toBe("Quest missing-quest-id not found",);
+  });
+
+  test("accepting a completed quest throws QuestStateError invalid_state", async () => {
+    const id = await createQuest({ giverActorId: giverId, assigneeActorId: assigneeId, },);
+    await engine.acceptQuest(id,);
+    await engine.advanceProgress(id, chatId, 100,);
+    expect(await statusOf(id,),).toBe("completed",);
+
+    let caught: unknown;
+    try {
+      await engine.acceptQuest(id,);
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught,).toBeInstanceOf(QuestStateError,);
+    const err = caught as QuestStateError;
+    expect(err.name,).toBe("QuestStateError",);
+    expect(err.code,).toBe("invalid_state",);
+    expect(err.message,).toBe(`Quest ${id} is completed, cannot accept`,);
   });
 });
 

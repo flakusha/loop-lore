@@ -17,6 +17,18 @@ import { serializeOrThrow, transitionQuestStatus, } from "../shared/story-utils"
 import type { QuestConfig, QuestReward, } from "../types";
 import type { QuestState, } from "./types";
 
+/** Thrown when a quest is missing or in a status that cannot be accepted. */
+export class QuestStateError extends Error {
+  /**
+   * @param message - static domain message safe for the client
+   * @param code - `not_found` or `invalid_state`
+   */
+  constructor(message: string, readonly code: "not_found" | "invalid_state",) {
+    super(message,);
+    this.name = "QuestStateError";
+  }
+}
+
 /** Thrown when an offered quest's prerequisites are not all completed in the same world. */
 export class QuestPrerequisitesError extends Error {
   /**
@@ -125,9 +137,12 @@ export async function acceptQuest(
   assigneeActorId?: string,
 ): Promise<boolean> {
   const row = await state.db.selectFrom("quests",).select("status",).where("id", "=", questId,).executeTakeFirst();
-  if (!row) { throw new Error(`Quest ${questId} not found`,); }
+  if (!row) { throw new QuestStateError(`Quest ${questId} not found`, "not_found",); }
   if (row.status === QuestStatus.Active) { return false; }
-  if (row.status !== QuestStatus.Offered) { throw new Error(`Quest ${questId} is ${row.status}, cannot accept`,); }
+  if (row.status !== QuestStatus.Offered) {
+    throw new QuestStateError(`Quest ${questId} is ${row.status}, cannot accept`, "invalid_state",);
+  }
+
   return withTransaction(state.db, async (trx,) => {
     const quest = await trx
       .selectFrom("quests",)

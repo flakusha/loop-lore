@@ -15,7 +15,7 @@ import { createLogger, } from "../../../logger";
 import { createTestDb, } from "../../../test-utils/create-test-db";
 import { insertActors, insertUsers, insertWorlds, } from "../../../test-utils/insert-helpers";
 import { uid, } from "../../../utils";
-import { CRAFT_XP_MIN, CRAFT_XP_PER_TIER, craftXpForAttempt, ProfessionsService, } from "./index";
+import { CRAFT_XP_MIN, CRAFT_XP_PER_TIER, CraftValidationError, craftXpForAttempt, ProfessionsService, } from "./index";
 
 // Resource contract: one createTestDb() per file (ephemeral sqlite), rows
 // scoped by unique ids per test, destroyed in afterAll; no ports or sleeps.
@@ -164,6 +164,18 @@ describe("ProfessionsService", () => {
     await expect(
       svc.addSpecialization(uid(), { name: "X", bonusType: ProfessionBonusType.Success, bonusValue: 1, },),
     ).rejects.toThrow("Profession not found",);
+  });
+
+  test("domain rejections carry an explicit status on CraftValidationError", async () => {
+    const actor = uid();
+    await insertActors(db, "Typed Error Actor", { id: actor, } as never,);
+    await svc.createProfession({ actorId: actor, discipline: "alchemy", },);
+    const dup = await svc.createProfession({ actorId: actor, discipline: "alchemy", },).catch((e,) => e);
+    expect(dup,).toBeInstanceOf(CraftValidationError,);
+    expect((dup as CraftValidationError).status,).toBe(400,);
+    const missing = await svc.addExperience(uid(), 10,).catch((e,) => e);
+    expect(missing,).toBeInstanceOf(CraftValidationError,);
+    expect((missing as CraftValidationError).status,).toBe(404,);
   });
 });
 

@@ -21,6 +21,7 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../../db/schema.js";
 import { uid, } from "../../../utils.js";
+import { CraftValidationError, } from "../errors.js";
 import {
   LEVEL_XP,
   MAX_LEVEL,
@@ -33,6 +34,7 @@ import type {
   ProfessionSpecialization,
   ProfessionXpResult,
 } from "./types.js";
+export { CraftValidationError, } from "../errors.js";
 export { getProgression, LEVEL_XP, MAX_LEVEL, progressionBonuses, titleForLevel, } from "./progression.js";
 export type {
   AddSpecializationInput,
@@ -142,7 +144,7 @@ export class ProfessionsService {
       .executeTakeFirst();
 
     if (existing) {
-      throw new Error(`Actor already has the ${input.discipline} discipline`,);
+      throw new CraftValidationError(`Actor already has the ${input.discipline} discipline`, 400,);
     }
 
     const level = Math.min(MAX_LEVEL, Math.max(1, Math.round(input.level ?? 1,),),);
@@ -215,13 +217,13 @@ export class ProfessionsService {
    */
   async addExperience(professionId: string, amount: number,): Promise<ProfessionXpResult> {
     if (!Number.isFinite(amount,) || amount <= 0) {
-      throw new Error("XP amount must be a finite positive number",);
+      throw new CraftValidationError("XP amount must be a finite positive number", 400,);
     }
 
     const row = await this.db.selectFrom("professions",).selectAll()
       .where("id", "=", professionId,).executeTakeFirst();
 
-    if (!row) { throw new Error("Profession not found",); }
+    if (!row) { throw new CraftValidationError("Profession not found", 404,); }
 
     const totalExperience = row.experience + amount;
     const newLevel = Math.min(MAX_LEVEL, 1 + Math.floor(totalExperience / LEVEL_XP,),);
@@ -264,7 +266,7 @@ export class ProfessionsService {
     const row = await this.db.selectFrom("professions",).selectAll()
       .where("id", "=", professionId,).executeTakeFirst();
 
-    if (!row) { throw new Error("Profession not found",); }
+    if (!row) { throw new CraftValidationError("Profession not found", 404,); }
 
     const specRow = {
       id: uid(),
@@ -287,7 +289,7 @@ export class ProfessionsService {
         .executeTakeFirst();
 
       if (dup) {
-        throw new Error(`Profession already has a specialization named "${input.name}"`,);
+        throw new CraftValidationError(`Profession already has a specialization named "${input.name}"`, 400,);
       }
 
       await trx.insertInto("profession_specializations",).values(specRow,).execute();

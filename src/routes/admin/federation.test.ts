@@ -545,6 +545,8 @@ describe("federation admin — budgets", () => {
     );
 
     expect(res.status,).toBe(404,);
+    const body = await res.json() as { code: string };
+    expect(body.code,).toBe("NOT_FOUND",);
     await db.destroy();
   });
 

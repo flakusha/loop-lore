@@ -27,7 +27,7 @@
  *     so an id cannot be used as an existence oracle.
  */
 import { Elysia, } from "elysia";
-import { ProfessionsService, } from "../../rpg/crafting/professions";
+import { CraftValidationError, ProfessionsService, } from "../../rpg/crafting/professions";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { checkActorOwnership, } from "../actor-auth";
 import { internalError, jsonError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
@@ -44,18 +44,13 @@ import {
 } from "./professions-schemas";
 import type { HandlerOpts, } from "./types";
 
-/** Errors the service throws that map to an HTTP status. */
-function errorStatus(error: unknown,): 400 | 404 | 500 {
-  const message = error instanceof Error ? error.message : "";
-  if (message === "Profession not found") { return 404; }
-  if (
-    message.includes("already has",) || message.includes("requires level",) ||
-    message.includes("must be a finite positive",) || message.includes("out of range",)
-  ) {
-    return 400;
+/** Map a typed domain failure; unexpected errors log and return a static 500. */
+function professionFailure(error: unknown, operation: string,): Response {
+  if (error instanceof CraftValidationError) {
+    return error.status === 404 ? notFoundResponse("Profession",) : jsonError(error.message, error.status,);
   }
 
-  return 500;
+  return internalError(log(), operation, error,);
 }
 
 /**
@@ -83,12 +78,7 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
         const profession = await svc().createProfession(ctx.body as never,);
         return jsonResponse(profession, 201,);
       } catch (error) {
-        const status = errorStatus(error,);
-        if (status === 500) {
-          return internalError(log(), "Failed to create profession", error,);
-        }
-
-        return jsonError(error instanceof Error ? error.message : "Invalid request", status,);
+        return professionFailure(error, "Failed to create profession",);
       }
     }, {
       body: createProfessionBody,
@@ -98,6 +88,7 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
         401: ErrorResponse,
         403: ErrorResponse,
         422: ErrorResponse,
+        500: ErrorResponse,
       },
       detail: {
         summary: "Assign profession",
@@ -124,7 +115,13 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
     }, {
       params: actorIdParams,
       query: professionsQuery,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        422: ErrorResponse,
+        500: ErrorResponse,
+      },
       detail: {
         summary: "List actor professions",
         description: "List an actor's professions, optionally world-scoped (worldId='' matches the world-less scope).",
@@ -150,7 +147,13 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
       }
     }, {
       params: professionIdParams,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+        500: ErrorResponse,
+      },
       detail: {
         summary: "Get profession",
         description: "Get a single profession with its specializations.",
@@ -174,14 +177,7 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
         const result = await svc().addExperience(ctx.params.id, body.amount,);
         return jsonResponse(result,);
       } catch (error) {
-        const status = errorStatus(error,);
-        if (status === 500) {
-          return internalError(log(), "Failed to add profession XP", error,);
-        }
-
-        return status === 404
-          ? notFoundResponse("Profession",)
-          : jsonError(error instanceof Error ? error.message : "Invalid request", status,);
+        return professionFailure(error, "Failed to add profession XP",);
       }
     }, {
       params: professionIdParams,
@@ -192,6 +188,7 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
         401: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,
+        500: ErrorResponse,
       },
       detail: {
         summary: "Add profession XP",
@@ -215,14 +212,7 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
         const specialization = await svc().addSpecialization(ctx.params.id, ctx.body as never,);
         return jsonResponse(specialization, 201,);
       } catch (error) {
-        const status = errorStatus(error,);
-        if (status === 500) {
-          return internalError(log(), "Failed to specialize profession", error,);
-        }
-
-        return status === 404
-          ? notFoundResponse("Profession",)
-          : jsonError(error instanceof Error ? error.message : "Invalid request", status,);
+        return professionFailure(error, "Failed to specialize profession",);
       }
     }, {
       params: professionIdParams,
@@ -233,6 +223,7 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
         401: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,
+        500: ErrorResponse,
       },
       detail: {
         summary: "Specialize profession",
