@@ -1329,7 +1329,8 @@
       "time": "Hora",
       "action": "Acción",
       "performedBy": "Realizado por",
-      "reason": "Motivo"
+      "reason": "Motivo",
+      "title": "NSFW Moderation Audit"
     },
     "harness": {
       "ledger": {
@@ -4549,7 +4550,14 @@
       "image": "Imagen",
       "video": "Vídeo",
       "audio": "Audio"
-    }
+    },
+    "loadFailed": "Failed to load templates",
+    "loadOneFailed": "Failed to load template",
+    "invalidPayload": "Payload is not valid JSON",
+    "saveFailed": "Save failed",
+    "deleteFailed": "Delete failed",
+    "exportFailed": "Export failed",
+    "importFailed": "Import failed"
   },
   "planning": {
     "board": "Planning Board"
@@ -4959,7 +4967,14 @@
       "title": "Plantillas de escena (este mundo)",
       "empty": "Aún no hay plantillas personalizadas: pega el JSON de la plantilla abajo y pulsa Guardar.",
       "saveImport": "Guardar / Importar",
-      "storageHint": "Las plantillas personalizadas se guardan por mundo en este navegador. Refiérase a ellas desde los metadatos de escena mediante su id; las plantillas compuestas (categoría \"composite\") ejecutan sus pasos en orden con condiciones y retrasos opcionales."
+      "storageHint": "Las plantillas personalizadas se guardan por mundo en este navegador. Refiérase a ellas desde los metadatos de escena mediante su id; las plantillas compuestas (categoría \"composite\") ejecutan sus pasos en orden con condiciones y retrasos opcionales.",
+      "noWorld": "This chat has no world — custom VN templates are world-scoped.",
+      "invalidJson": "Invalid template JSON — id, name and worldId are required.",
+      "worldMismatch": "Template worldId \"{worldId}\" does not match this chat's world.",
+      "saved": "Saved \"{name}\" (v{version}).",
+      "notFound": "Template \"{templateId}\" not found.",
+      "exported": "Exported \"{name}\" to the JSON box.",
+      "deleted": "Deleted \"{templateId}\"."
     }
   },
   "tui": {
@@ -5156,7 +5171,11 @@
     "stepOnce": "Avanzar un paso",
     "budgetLeft": "Presupuesto: quedan {remaining} de {cap}",
     "unlimited": "ilimitado",
-    "inherited": "heredado: {value}"
+    "inherited": "heredado: {value}",
+    "loadFailed": "Failed to load autonomy settings",
+    "saveFailed": "Failed to save autonomy settings",
+    "saveActorFailed": "Failed to save the character override",
+    "controlFailed": "Failed to {action} autonomy"
   },
   "effects": {
     "conditions": {

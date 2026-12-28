@@ -1406,6 +1406,7 @@
       "agentActions": "Agent actions"
     },
     "nsfwAudit": {
+      "title": "NSFW Moderation Audit",
       "userIdPlaceholder": "User ID (leave blank for yourself)",
       "load": "Load",
       "consentState": "Consent State",
@@ -3613,7 +3614,14 @@
       "title": "Scene Templates (this world)",
       "empty": "No custom templates yet — paste template JSON below and press Save.",
       "saveImport": "Save / Import",
-      "storageHint": "Custom templates are stored per world in this browser. Reference them from scene metadata via their template id; composite templates (category \"composite\") run their steps in order with optional conditions and delays."
+      "storageHint": "Custom templates are stored per world in this browser. Reference them from scene metadata via their template id; composite templates (category \"composite\") run their steps in order with optional conditions and delays.",
+      "noWorld": "This chat has no world — custom VN templates are world-scoped.",
+      "invalidJson": "Invalid template JSON — id, name and worldId are required.",
+      "worldMismatch": "Template worldId \"{worldId}\" does not match this chat's world.",
+      "saved": "Saved \"{name}\" (v{version}).",
+      "notFound": "Template \"{templateId}\" not found.",
+      "exported": "Exported \"{name}\" to the JSON box.",
+      "deleted": "Deleted \"{templateId}\"."
     }
   },
   "nsfw": {
@@ -4886,6 +4894,13 @@
     "payload": "Payload (JSON)",
     "preset": "Preset",
     "confirmDelete": "Delete this template?",
+    "loadFailed": "Failed to load templates",
+    "loadOneFailed": "Failed to load template",
+    "invalidPayload": "Payload is not valid JSON",
+    "saveFailed": "Save failed",
+    "deleteFailed": "Delete failed",
+    "exportFailed": "Export failed",
+    "importFailed": "Import failed",
     "modalityOptions": {
       "llm": "LLM",
       "image": "Image",
@@ -5155,7 +5170,11 @@
     "stepOnce": "Step once",
     "budgetLeft": "Budget: {remaining} of {cap} left",
     "unlimited": "unlimited",
-    "inherited": "inherited: {value}"
+    "inherited": "inherited: {value}",
+    "loadFailed": "Failed to load autonomy settings",
+    "saveFailed": "Failed to save autonomy settings",
+    "saveActorFailed": "Failed to save the character override",
+    "controlFailed": "Failed to {action} autonomy"
   },
   "effects": {
     "conditions": {

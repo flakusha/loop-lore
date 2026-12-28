@@ -1329,7 +1329,8 @@
       "time": "时间",
       "action": "操作",
       "performedBy": "执行者",
-      "reason": "原因"
+      "reason": "原因",
+      "title": "NSFW Moderation Audit"
     },
     "harness": {
       "ledger": {
@@ -4549,7 +4550,14 @@
       "image": "图像",
       "video": "视频",
       "audio": "音频"
-    }
+    },
+    "loadFailed": "Failed to load templates",
+    "loadOneFailed": "Failed to load template",
+    "invalidPayload": "Payload is not valid JSON",
+    "saveFailed": "Save failed",
+    "deleteFailed": "Delete failed",
+    "exportFailed": "Export failed",
+    "importFailed": "Import failed"
   },
   "planning": {
     "board": "Planning Board"
@@ -4959,7 +4967,14 @@
       "title": "场景模板（本世界）",
       "empty": "尚无自定义模板 — 在下方粘贴模板 JSON 并点击保存。",
       "saveImport": "保存 / 导入",
-      "storageHint": "自定义模板按世界存储在此浏览器中。可在场景元数据中通过模板 ID 引用它们；复合模板（类别 \"composite\"）会按顺序执行各步骤，可附带条件和延迟。"
+      "storageHint": "自定义模板按世界存储在此浏览器中。可在场景元数据中通过模板 ID 引用它们；复合模板（类别 \"composite\"）会按顺序执行各步骤，可附带条件和延迟。",
+      "noWorld": "This chat has no world — custom VN templates are world-scoped.",
+      "invalidJson": "Invalid template JSON — id, name and worldId are required.",
+      "worldMismatch": "Template worldId \"{worldId}\" does not match this chat's world.",
+      "saved": "Saved \"{name}\" (v{version}).",
+      "notFound": "Template \"{templateId}\" not found.",
+      "exported": "Exported \"{name}\" to the JSON box.",
+      "deleted": "Deleted \"{templateId}\"."
     }
   },
   "tui": {
@@ -5156,7 +5171,11 @@
     "stepOnce": "单步执行",
     "budgetLeft": "预算：剩余 {remaining} / {cap}",
     "unlimited": "无限制",
-    "inherited": "继承自：{value}"
+    "inherited": "继承自：{value}",
+    "loadFailed": "Failed to load autonomy settings",
+    "saveFailed": "Failed to save autonomy settings",
+    "saveActorFailed": "Failed to save the character override",
+    "controlFailed": "Failed to {action} autonomy"
   },
   "effects": {
     "conditions": {

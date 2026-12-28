@@ -1329,7 +1329,8 @@
       "time": "時刻",
       "action": "操作",
       "performedBy": "実行者",
-      "reason": "理由"
+      "reason": "理由",
+      "title": "NSFW Moderation Audit"
     },
     "harness": {
       "ledger": {
@@ -4549,7 +4550,14 @@
       "image": "画像",
       "video": "動画",
       "audio": "音声"
-    }
+    },
+    "loadFailed": "Failed to load templates",
+    "loadOneFailed": "Failed to load template",
+    "invalidPayload": "Payload is not valid JSON",
+    "saveFailed": "Save failed",
+    "deleteFailed": "Delete failed",
+    "exportFailed": "Export failed",
+    "importFailed": "Import failed"
   },
   "planning": {
     "board": "Planning Board"
@@ -4959,7 +4967,14 @@
       "title": "シーンテンプレート（この世界）",
       "empty": "カスタムテンプレートはまだありません — 下にテンプレートJSONを貼り付けて保存を押してください。",
       "saveImport": "保存 / インポート",
-      "storageHint": "カスタムテンプレートはワールドごとにこのブラウザへ保存されます。シーンメタデータからテンプレートIDで参照します。複合テンプレート（カテゴリ \"composite\"）は条件や遅延を伴いながら手順を順に実行します。"
+      "storageHint": "カスタムテンプレートはワールドごとにこのブラウザへ保存されます。シーンメタデータからテンプレートIDで参照します。複合テンプレート（カテゴリ \"composite\"）は条件や遅延を伴いながら手順を順に実行します。",
+      "noWorld": "This chat has no world — custom VN templates are world-scoped.",
+      "invalidJson": "Invalid template JSON — id, name and worldId are required.",
+      "worldMismatch": "Template worldId \"{worldId}\" does not match this chat's world.",
+      "saved": "Saved \"{name}\" (v{version}).",
+      "notFound": "Template \"{templateId}\" not found.",
+      "exported": "Exported \"{name}\" to the JSON box.",
+      "deleted": "Deleted \"{templateId}\"."
     }
   },
   "tui": {
@@ -5156,7 +5171,11 @@
     "stepOnce": "1 ステップ進める",
     "budgetLeft": "予算: 残り {remaining} / {cap}",
     "unlimited": "無制限",
-    "inherited": "継承: {value}"
+    "inherited": "継承: {value}",
+    "loadFailed": "Failed to load autonomy settings",
+    "saveFailed": "Failed to save autonomy settings",
+    "saveActorFailed": "Failed to save the character override",
+    "controlFailed": "Failed to {action} autonomy"
   },
   "effects": {
     "conditions": {

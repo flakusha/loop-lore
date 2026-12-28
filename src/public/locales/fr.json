@@ -1329,7 +1329,8 @@
       "time": "Heure",
       "action": "Action",
       "performedBy": "Effectué par",
-      "reason": "Motif"
+      "reason": "Motif",
+      "title": "NSFW Moderation Audit"
     },
     "harness": {
       "ledger": {
@@ -4549,7 +4550,14 @@
       "image": "Image",
       "video": "Vidéo",
       "audio": "Audio"
-    }
+    },
+    "loadFailed": "Failed to load templates",
+    "loadOneFailed": "Failed to load template",
+    "invalidPayload": "Payload is not valid JSON",
+    "saveFailed": "Save failed",
+    "deleteFailed": "Delete failed",
+    "exportFailed": "Export failed",
+    "importFailed": "Import failed"
   },
   "planning": {
     "board": "Planning Board"
@@ -4959,7 +4967,14 @@
       "title": "Modèles de scène (ce monde)",
       "empty": "Aucun modèle personnalisé — collez le JSON du modèle ci-dessous puis enregistrez.",
       "saveImport": "Enregistrer / Importer",
-      "storageHint": "Les modèles personnalisés sont stockés par monde dans ce navigateur. Référencez-les depuis les métadonnées de scène via leur identifiant ; les modèles composites (catégorie \"composite\") exécutent leurs étapes dans l'ordre avec conditions et délais optionnels."
+      "storageHint": "Les modèles personnalisés sont stockés par monde dans ce navigateur. Référencez-les depuis les métadonnées de scène via leur identifiant ; les modèles composites (catégorie \"composite\") exécutent leurs étapes dans l'ordre avec conditions et délais optionnels.",
+      "noWorld": "This chat has no world — custom VN templates are world-scoped.",
+      "invalidJson": "Invalid template JSON — id, name and worldId are required.",
+      "worldMismatch": "Template worldId \"{worldId}\" does not match this chat's world.",
+      "saved": "Saved \"{name}\" (v{version}).",
+      "notFound": "Template \"{templateId}\" not found.",
+      "exported": "Exported \"{name}\" to the JSON box.",
+      "deleted": "Deleted \"{templateId}\"."
     }
   },
   "tui": {
@@ -5156,7 +5171,11 @@
     "stepOnce": "Avancer d'un pas",
     "budgetLeft": "Budget : {remaining} restants sur {cap}",
     "unlimited": "illimité",
-    "inherited": "hérité : {value}"
+    "inherited": "hérité : {value}",
+    "loadFailed": "Failed to load autonomy settings",
+    "saveFailed": "Failed to save autonomy settings",
+    "saveActorFailed": "Failed to save the character override",
+    "controlFailed": "Failed to {action} autonomy"
   },
   "effects": {
     "conditions": {

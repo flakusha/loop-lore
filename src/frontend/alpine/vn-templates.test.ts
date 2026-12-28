@@ -5,6 +5,7 @@
  * Tests for frontend/alpine/vn-templates.ts — the GM panel over the
  * world-scoped custom-template store (save / export / delete / refresh).
  */
+import "./i18n.test-helper";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { getTemplatesForWorld, } from "../vn/templates/template-engine";
 import { vnTemplateManagerFactory, } from "./vn-templates";

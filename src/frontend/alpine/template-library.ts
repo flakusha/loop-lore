@@ -9,6 +9,7 @@
  * POST /api/v1/templates/import and GET /api/v1/templates/export.
  */
 import { safeResponseJson, } from "../../utils";
+import { getThrownErrorMessage, } from "../fe-fetch";
 import { autoResize as autoResizeImpl, } from "./auto-resize";
 import { t, } from "./i18n";
 import { jsonBody, safeJsonParse, safeJsonStringify, } from "./json";
@@ -55,10 +56,10 @@ interface TemplateDetail extends TemplateSummary {
 
           this.templates = body.templates ?? [];
         } else {
-          this.error = "Failed to load templates";
+          this.error = t("templates.loadFailed",);
         }
-      } catch {
-        this.error = "Failed to load templates";
+      } catch (error) {
+        this.error = getThrownErrorMessage(error, t("templates.loadFailed",),);
       } finally {
         this.loading = false;
       }
@@ -80,7 +81,7 @@ interface TemplateDetail extends TemplateSummary {
       try {
         const res = await apiFetch(`/api/v1/templates/${encodeURIComponent(id,)}`,);
         if (!res.ok) {
-          this.error = "Failed to load template";
+          this.error = t("templates.loadOneFailed",);
           return;
         }
 
@@ -89,28 +90,28 @@ interface TemplateDetail extends TemplateSummary {
           throw new Error("Malformed JSON response",);
         }
 
-        const t = body.template as TemplateDetail;
-        this.editingId = t.isPreset ? "" : t.id;
-        const payloadResult = safeJsonStringify(t.payload, 2,);
+        const tpl = body.template as TemplateDetail;
+        this.editingId = tpl.isPreset ? "" : tpl.id;
+        const payloadResult = safeJsonStringify(tpl.payload, 2,);
         const payload = payloadResult.ok ? payloadResult.value : "";
-        if (t.isPreset) {
+        if (tpl.isPreset) {
           // Presets are read-only; open a copy for the user to own.
           this.draft = {
-            name: `${t.name} (copy)`,
-            modality: t.modality,
-            description: t.description ?? "",
+            name: `${tpl.name} (copy)`,
+            modality: tpl.modality,
+            description: tpl.description ?? "",
             payload,
           };
         } else {
           this.draft = {
-            name: t.name,
-            modality: t.modality,
-            description: t.description ?? "",
+            name: tpl.name,
+            modality: tpl.modality,
+            description: tpl.description ?? "",
             payload,
           };
         }
-      } catch {
-        this.error = "Failed to load template";
+      } catch (error) {
+        this.error = getThrownErrorMessage(error, t("templates.loadOneFailed",),);
       }
     },
 
@@ -124,7 +125,7 @@ interface TemplateDetail extends TemplateSummary {
       try {
         const payloadResult = safeJsonParse<unknown>(this.draft.payload,);
         if (!payloadResult.ok) {
-          this.error = "Payload is not valid JSON";
+          this.error = t("templates.invalidPayload",);
           return;
         }
 
@@ -150,13 +151,15 @@ interface TemplateDetail extends TemplateSummary {
 
         if (!res.ok) {
           const body = (await safeResponseJson(res,) ?? ({})) as { message?: unknown };
-          this.error = typeof body.message === "string" ? body.message : "Save failed";
+          this.error = typeof body.message === "string" ? body.message : t("templates.saveFailed",);
           return;
         }
 
         this.draft = null;
         this.editingId = "";
         await this.load();
+      } catch (error) {
+        this.error = getThrownErrorMessage(error, t("templates.saveFailed",),);
       } finally {
         this.saving = false;
       }
@@ -171,8 +174,8 @@ interface TemplateDetail extends TemplateSummary {
       try {
         await apiFetch(`/api/v1/templates/${encodeURIComponent(id,)}`, { method: "DELETE", },);
         await this.load();
-      } catch {
-        this.error = "Delete failed";
+      } catch (error) {
+        this.error = getThrownErrorMessage(error, t("templates.deleteFailed",),);
       }
     },
 
@@ -183,7 +186,7 @@ interface TemplateDetail extends TemplateSummary {
       try {
         const res = await apiFetch("/api/v1/templates/export",);
         if (!res.ok) {
-          this.error = "Export failed";
+          this.error = t("templates.exportFailed",);
           return;
         }
 
@@ -194,7 +197,7 @@ interface TemplateDetail extends TemplateSummary {
 
         const packResult = safeJsonStringify(body, 2,);
         if (!packResult.ok) {
-          this.error = "Export failed";
+          this.error = t("templates.exportFailed",);
           return;
         }
 
@@ -205,8 +208,8 @@ interface TemplateDetail extends TemplateSummary {
         a.download = "template-pack.json";
         a.click();
         URL.revokeObjectURL(url,);
-      } catch {
-        this.error = "Export failed";
+      } catch (error) {
+        this.error = getThrownErrorMessage(error, t("templates.exportFailed",),);
       }
     },
 
@@ -219,7 +222,7 @@ interface TemplateDetail extends TemplateSummary {
       try {
         const packResult = safeJsonParse<unknown>(await file.text(),);
         if (!packResult.ok) {
-          this.error = "Import failed";
+          this.error = t("templates.importFailed",);
           return;
         }
 
@@ -231,13 +234,13 @@ interface TemplateDetail extends TemplateSummary {
         },);
 
         if (!res.ok) {
-          this.error = "Import failed";
+          this.error = t("templates.importFailed",);
           return;
         }
 
         await this.load();
-      } catch {
-        this.error = "Import failed";
+      } catch (error) {
+        this.error = getThrownErrorMessage(error, t("templates.importFailed",),);
       }
     },
 

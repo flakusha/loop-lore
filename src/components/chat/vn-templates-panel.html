@@ -71,12 +71,14 @@
     </button>
     <span
       x-show="message"
+      role="status"
       style="color: var(--text-secondary); font-size: 12px"
       x-text="message"
       data-testid="vn-template-message"
     ></span>
     <span
       x-show="error"
+      role="alert"
       style="color: #c66; font-size: 12px"
       x-text="error"
       data-testid="vn-template-error"

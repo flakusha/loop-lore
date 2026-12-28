@@ -1329,7 +1329,8 @@
       "time": "시간",
       "action": "작업",
       "performedBy": "수행자",
-      "reason": "사유"
+      "reason": "사유",
+      "title": "NSFW Moderation Audit"
     },
     "harness": {
       "ledger": {
@@ -4549,7 +4550,14 @@
       "image": "이미지",
       "video": "동영상",
       "audio": "오디오"
-    }
+    },
+    "loadFailed": "Failed to load templates",
+    "loadOneFailed": "Failed to load template",
+    "invalidPayload": "Payload is not valid JSON",
+    "saveFailed": "Save failed",
+    "deleteFailed": "Delete failed",
+    "exportFailed": "Export failed",
+    "importFailed": "Import failed"
   },
   "planning": {
     "board": "Planning Board"
@@ -4959,7 +4967,14 @@
       "title": "장면 템플릿(이 세계)",
       "empty": "아직 사용자 지정 템플릿이 없습니다 — 아래에 템플릿 JSON을 붙여넣고 저장을 누르세요.",
       "saveImport": "저장 / 가져오기",
-      "storageHint": "사용자 지정 템플릿은 이 브라우저에 세계별로 저장됩니다. 장면 메타데이터에서 템플릿 ID로 참조하세요. 복합 템플릿(카테고리 \"composite\")은 조건과 지연을 선택적으로 적용하며 단계를 순서대로 실행합니다."
+      "storageHint": "사용자 지정 템플릿은 이 브라우저에 세계별로 저장됩니다. 장면 메타데이터에서 템플릿 ID로 참조하세요. 복합 템플릿(카테고리 \"composite\")은 조건과 지연을 선택적으로 적용하며 단계를 순서대로 실행합니다.",
+      "noWorld": "This chat has no world — custom VN templates are world-scoped.",
+      "invalidJson": "Invalid template JSON — id, name and worldId are required.",
+      "worldMismatch": "Template worldId \"{worldId}\" does not match this chat's world.",
+      "saved": "Saved \"{name}\" (v{version}).",
+      "notFound": "Template \"{templateId}\" not found.",
+      "exported": "Exported \"{name}\" to the JSON box.",
+      "deleted": "Deleted \"{templateId}\"."
     }
   },
   "tui": {
@@ -5156,7 +5171,11 @@
     "stepOnce": "한 단계 진행",
     "budgetLeft": "예산: {cap} 중 {remaining} 남음",
     "unlimited": "무제한",
-    "inherited": "상속: {value}"
+    "inherited": "상속: {value}",
+    "loadFailed": "Failed to load autonomy settings",
+    "saveFailed": "Failed to save autonomy settings",
+    "saveActorFailed": "Failed to save the character override",
+    "controlFailed": "Failed to {action} autonomy"
   },
   "effects": {
     "conditions": {

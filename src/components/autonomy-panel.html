@@ -29,7 +29,7 @@
     <span class="spinner"></span> <span x-text="t('autonomy.loading')"></span>
   </div>
 
-  <p class="autonomy-error" x-show="autoError" x-text="autoError" data-testid="autonomy-error"></p>
+  <p class="autonomy-error" x-show="autoError" role="alert" x-text="autoError" data-testid="autonomy-error"></p>
 
   <div class="autonomy-body" x-show="!autoLoading && autoData" data-testid="autonomy-body">
     <!--

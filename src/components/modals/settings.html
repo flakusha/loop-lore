@@ -276,7 +276,7 @@
         <!-- Templates tab (FEAT-065 prompt template library) -->
         <div x-show="tab === 'templates'" x-data="templateLibrary()" x-init="load()">
           <template x-if="error">
-            <p style="color: var(--text-danger, #b91c1c); font-size: var(--fs-sm)" x-text="error"></p>
+            <p role="alert" style="color: var(--text-danger, #b91c1c); font-size: var(--fs-sm)" x-text="error"></p>
           </template>
 
           <template x-if="!draft">

@@ -10,6 +10,7 @@
  * admin-import-wizard.test.ts). `confirm`, `document` and the Blob URL API
  * are stubbed the same way — bun has no DOM.
  */
+import "./i18n.test-helper";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import "./template-library";
 
@@ -409,6 +410,19 @@ describe("templateLibrary.save", () => {
 
     expect(state.error,).toBe("Save failed",);
   });
+
+  test("surfaces the server reason when a production thrown error rejects save", async () => {
+    handler = async () => {
+      throw Object.assign(new Error("HTTP 409",), { status: 409, body: { message: "Template name already used", }, },);
+    };
+
+    const state = factory();
+    state.draft = { name: "x", modality: "image", description: "", payload: "{}", };
+    await state.save();
+
+    expect(state.error,).toBe("Template name already used",);
+    expect(state.saving,).toBe(false,);
+  });
 });
 
 // ── remove ────────────────────────────────────────────────────────────
@@ -421,7 +435,7 @@ describe("templateLibrary.remove", () => {
     await state.remove("t1",);
 
     expect(calls.length,).toBe(0,);
-    expect(confirmMessages[0],).toBe("templates.confirmDelete",);
+    expect(confirmMessages[0],).toBe("Delete this template?",);
   });
 
   test("deletes the template and reloads the list", async () => {

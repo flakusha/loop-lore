@@ -1329,7 +1329,8 @@
       "time": "الوقت",
       "action": "الإجراء",
       "performedBy": "نفّذه",
-      "reason": "السبب"
+      "reason": "السبب",
+      "title": "NSFW Moderation Audit"
     },
     "harness": {
       "ledger": {
@@ -4549,7 +4550,14 @@
       "image": "صورة",
       "video": "فيديو",
       "audio": "صوت"
-    }
+    },
+    "loadFailed": "Failed to load templates",
+    "loadOneFailed": "Failed to load template",
+    "invalidPayload": "Payload is not valid JSON",
+    "saveFailed": "Save failed",
+    "deleteFailed": "Delete failed",
+    "exportFailed": "Export failed",
+    "importFailed": "Import failed"
   },
   "planning": {
     "board": "Planning Board"
@@ -4959,7 +4967,14 @@
       "title": "قوالب المشاهد (هذا العالم)",
       "empty": "لا توجد قوالب مخصصة بعد — الصق JSON القالب أدناه واضغط حفظ.",
       "saveImport": "حفظ / استيراد",
-      "storageHint": "تُخزَّن القوالب المخصصة لكل عالم في هذا المتصفح. أشر إليها من بيانات المشهد عبر معرف القالب؛ القوالب المركبة (فئة \"composite\") تنفذ خطواتها بالترتيب مع شروط وتأخيرات اختيارية."
+      "storageHint": "تُخزَّن القوالب المخصصة لكل عالم في هذا المتصفح. أشر إليها من بيانات المشهد عبر معرف القالب؛ القوالب المركبة (فئة \"composite\") تنفذ خطواتها بالترتيب مع شروط وتأخيرات اختيارية.",
+      "noWorld": "This chat has no world — custom VN templates are world-scoped.",
+      "invalidJson": "Invalid template JSON — id, name and worldId are required.",
+      "worldMismatch": "Template worldId \"{worldId}\" does not match this chat's world.",
+      "saved": "Saved \"{name}\" (v{version}).",
+      "notFound": "Template \"{templateId}\" not found.",
+      "exported": "Exported \"{name}\" to the JSON box.",
+      "deleted": "Deleted \"{templateId}\"."
     }
   },
   "tui": {
@@ -5156,7 +5171,11 @@
     "stepOnce": "خطوة واحدة",
     "budgetLeft": "الميزانية: بقي {remaining} من {cap}",
     "unlimited": "غير محدود",
-    "inherited": "موروث: {value}"
+    "inherited": "موروث: {value}",
+    "loadFailed": "Failed to load autonomy settings",
+    "saveFailed": "Failed to save autonomy settings",
+    "saveActorFailed": "Failed to save the character override",
+    "controlFailed": "Failed to {action} autonomy"
   },
   "effects": {
     "conditions": {
