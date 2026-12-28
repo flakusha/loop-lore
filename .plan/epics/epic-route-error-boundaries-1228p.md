@@ -32,8 +32,10 @@ run here).
   static 500.
 - **S3 (L3):** Typed `WardrobeBindingError` for the two domain binding
   refusals; only that maps to 404, everything else logs and returns static 500.
-- **S5 (L3):** Declare the reachable `403` response on `GET .../locations/:locId`
-  in the response map (OpenAPI drift fix).
+- **S5 (L3):** `c43063c84` added a `403: ErrorResponse` entry to
+  `GET .../locations/:locId`; the entry is unreachable (`handleGetLocation`
+  routes through `requireWorldAccess`, which returns only `404` or `null`) and
+  was removed from the response map.
 - **S4 (L4):** Remove residual `(ctx as any)` / `(opts.database as any)` casts
   in seven route files using `requestAuth`, typed `ctx.params`/`ctx.body` and
   typed `database`.
