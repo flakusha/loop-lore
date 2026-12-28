@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 446
+// size-allow: 350
 // Cohesive honkbox admin handler core: scrubbed view types and L1/catalog
 // proxy handlers; route registrations live in honkbox-models-catalog.ts.
 
