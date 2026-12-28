@@ -149,7 +149,7 @@ export function craftingStationRoutes(opts: HandlerOpts, prefix = "/api",): Elys
         const deny = await assertWorldOwner(opts.database, userId, existing.worldId,);
         if (deny) { return deny; }
         const body = ctx.body as Record<string, unknown>;
-        const ok = await svc.updateStationDef(id, body,);
+        const ok = await svc.updateStationDef(id, body, existing.worldId,);
         if (!ok) { return jsonError("Update failed", HttpStatus.InternalServerError,); }
         const updated = await svc.getStationDef(id,);
         return jsonResponse(updated,);
@@ -173,7 +173,7 @@ export function craftingStationRoutes(opts: HandlerOpts, prefix = "/api",): Elys
         if (!existing) { return jsonError("Station not found", HttpStatus.NotFound,); }
         const deny = await assertWorldOwner(opts.database, userId, existing.worldId,);
         if (deny) { return deny; }
-        await svc.deleteStationDef(id,);
+        await svc.deleteStationDef(id, existing.worldId,);
         return jsonResponse({ deleted: true, },);
       }, {
         response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },

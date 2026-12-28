@@ -48,7 +48,9 @@ async function row() {
 
 describe("updateRecipe", () => {
   test("updates the given fields and refreshes updated_at", async () => {
-    expect(await updateRecipe(db, "recipe-1", { name: "Steel Sword", tier: 2, },),).toBe(true,);
+    expect(await updateRecipe(db, "recipe-1", { name: "Steel Sword", tier: 2, }, "world-1",),)
+      .toBe(true,);
+
     const after = await row();
     expect(after?.name,).toBe("Steel Sword",);
     expect(after?.tier,).toBe(2,);
@@ -57,12 +59,12 @@ describe("updateRecipe", () => {
   });
 
   test("unknown id returns false", async () => {
-    expect(await updateRecipe(db, "recipe-missing", { name: "Ghost", },),).toBe(false,);
+    expect(await updateRecipe(db, "recipe-missing", { name: "Ghost", }, "world-1",),).toBe(false,);
   });
 
   test("maps discoveredByDefault and tags to storage form", async () => {
     expect(
-      await updateRecipe(db, "recipe-1", { discoveredByDefault: true, tags: ["sharp", "metal",], },),
+      await updateRecipe(db, "recipe-1", { discoveredByDefault: true, tags: ["sharp", "metal",], }, "world-1",),
     ).toBe(true,);
 
     const after = await row();

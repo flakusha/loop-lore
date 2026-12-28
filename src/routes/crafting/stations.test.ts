@@ -475,6 +475,7 @@ describe("craftingStationRoutes", () => {
     const defA = randomUUID();
     const defB = randomUUID();
     const instId = randomUUID();
+    const instOtherId = randomUUID();
     const now = new Date().toISOString();
 
     await db.insertInto("users",).values({
@@ -523,14 +524,31 @@ describe("craftingStationRoutes", () => {
       updated_at: now,
     },).execute();
 
+    await db.insertInto("crafting_station_instances",).values({
+      id: instOtherId,
+      station_def_id: defB,
+      world_id: WORLD_ID,
+      location_id: null,
+      owner_actor_id: null,
+      current_durability: 75,
+      is_active: 1,
+      created_at: now,
+      updated_at: now,
+    },).execute();
+
     const app = makeApp(db,);
 
     const listA = await app.handle(new Request(`${BASE}/${defA}/instances`,),);
-    expect((await listA.json() as { instances: unknown[] }).instances,).toHaveLength(1,);
+    expect(listA.status,).toBe(200,);
+    expect(
+      (await listA.json() as { instances: { id: string }[] }).instances.map((i,) => i.id),
+    ).toEqual([instId,],);
 
     const listB = await app.handle(new Request(`${BASE}/${defB}/instances`,),);
     expect(listB.status,).toBe(200,);
-    expect((await listB.json() as { instances: unknown[] }).instances,).toHaveLength(0,);
+    expect(
+      (await listB.json() as { instances: { id: string }[] }).instances.map((i,) => i.id),
+    ).toEqual([instOtherId,],);
 
     const mismatched = `${BASE}/${defB}/instances/${instId}`;
     expect((await app.handle(new Request(mismatched,),)).status,).toBe(404,);

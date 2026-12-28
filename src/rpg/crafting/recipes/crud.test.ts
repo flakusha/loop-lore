@@ -67,7 +67,7 @@ describe("createRecipe", () => {
       materials: [{ itemId: "item-1", quantity: 2, },],
     },);
 
-    const recipe = await getRecipe(db, id,);
+    const recipe = await getRecipe(db, id, "world-1",);
     expect(recipe?.name,).toBe("Iron Axe",);
     expect(recipe?.outputQuantity,).toBe(1,);
     expect(recipe?.materials.map((m,) => [m.itemId, m.quantity,]),).toEqual([["item-1", 2,],],);
@@ -84,20 +84,20 @@ describe("createRecipe", () => {
       materials: [],
     },);
 
-    expect((await getRecipe(db, id,))?.materials,).toEqual([],);
+    expect((await getRecipe(db, id, "world-1",))?.materials,).toEqual([],);
   });
 });
 
 describe("getRecipe", () => {
   test("returns null for an unknown id", async () => {
-    expect(await getRecipe(db, "recipe-missing",),).toBeNull();
+    expect(await getRecipe(db, "recipe-missing", "world-1",),).toBeNull();
   });
 
   test("returns materials in sort order", async () => {
     await insertCraftingRecipeMaterials(db, "recipe-1", "item-1", "2026-01-01", { sort_order: 2, },);
     await insertCraftingRecipeMaterials(db, "recipe-1", "item-2", "2026-01-01", { sort_order: 1, },);
 
-    const recipe = await getRecipe(db, "recipe-1",);
+    const recipe = await getRecipe(db, "recipe-1", "world-1",);
     expect(recipe?.materials.map((m,) => m.sortOrder),).toEqual([1, 2,],);
   });
 });
@@ -134,13 +134,13 @@ describe("deleteRecipe", () => {
   test("deletes an existing recipe and its materials", async () => {
     await insertCraftingRecipeMaterials(db, "recipe-1", "item-1", "2026-01-01", {},);
 
-    expect(await deleteRecipe(db, "recipe-1",),).toBe(true,);
-    expect(await getRecipe(db, "recipe-1",),).toBeNull();
+    expect(await deleteRecipe(db, "recipe-1", "world-1",),).toBe(true,);
+    expect(await getRecipe(db, "recipe-1", "world-1",),).toBeNull();
     const materials = await db.selectFrom("crafting_recipe_materials",).selectAll().execute();
     expect(materials,).toEqual([],);
   });
 
   test("returns false for an unknown id", async () => {
-    expect(await deleteRecipe(db, "recipe-missing",),).toBe(false,);
+    expect(await deleteRecipe(db, "recipe-missing", "world-1",),).toBe(false,);
   });
 });

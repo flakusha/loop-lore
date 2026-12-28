@@ -90,8 +90,8 @@ export function stationInstanceRoutes(opts: HandlerOpts, svc: StationsService, R
 
         const deny = await assertWorldOwner(opts.database, userId, body.worldId,);
         if (deny) { return deny; }
-        // Verify station def exists
-        const def = await svc.getStationDef(body.stationDefId,);
+        // Verify station def exists in the target world
+        const def = await svc.getStationDef(body.stationDefId, body.worldId,);
         if (!def) { return jsonError("Station definition not found", HttpStatus.NotFound,); }
         try {
           const id = await svc.createInstance({
