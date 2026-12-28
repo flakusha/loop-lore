@@ -42,6 +42,7 @@ export const adminChats = {
         this.chatsError = t("errors.loadFailed",);
         return;
       }
+
       const data = parseOr(
         AdminPaginatedEnvelope(AdminChatRow,),
         await safeResponseJson(res,),

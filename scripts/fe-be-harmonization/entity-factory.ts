@@ -152,6 +152,7 @@ export function expandEntityFactories(src: string, rel: string, out: BeRoute[], 
       ["GET", `${base}/:entityId`,],
       ["PUT", `${base}/:entityId`,],
       ["DELETE", `${base}/:entityId`,],
+      ["POST", `${base}/batch/delete`,],
     ];
     for (const [method, p,] of crud) {
       out.push({ method, path: norm(p,), raw: p, file: rel, line, bodySchema: null, querySchema: null, },);

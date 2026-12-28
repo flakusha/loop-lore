@@ -83,6 +83,7 @@ test("loadAudit sets auditError on non-ok and network failure, and clears it on 
   handler = async () => {
     throw new Error("offline",);
   };
+
   await host.loadAudit();
   expect(host.auditError,).toBe("Failed to load",);
   expect(host.loadingAudit,).toBe(false,);

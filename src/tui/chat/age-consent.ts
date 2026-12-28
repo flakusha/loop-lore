@@ -50,6 +50,7 @@ export async function getAgeGateStatus(sessionToken?: string,): Promise<AgeGateS
         handle401: false,
       },
     );
+
     if (!result.ok) { return null; }
     const status = result.data;
     if (
@@ -57,6 +58,7 @@ export async function getAgeGateStatus(sessionToken?: string,): Promise<AgeGateS
     ) {
       return null;
     }
+
     cache.set(key, status,);
     return status;
   } catch {

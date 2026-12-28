@@ -549,6 +549,7 @@ describe("handleSend", () => {
           headers: { "Content-Type": "application/json", },
         },);
       }
+
       throw new Error("POST must not be sent",);
     },);
 
@@ -566,6 +567,7 @@ describe("handleSend", () => {
       if (String(url,).includes(AGE_GATE_STATUS_URL,)) {
         throw new Error("status unavailable",);
       }
+
       return new Response(
         JSON.stringify({ id: "msg-1", assistantMessage: { id: "msg-2", content: "hi back", }, },),
         { status: 200, headers: { "Content-Type": "application/json", }, },
@@ -580,6 +582,7 @@ describe("handleSend", () => {
       { id: "msg-1", role: "user", content: "hello", },
       { id: "msg-2", role: "assistant", content: "hi back", },
     ],);
+
     expect(allCaptured().some((c,) => c.url.includes("/chats/chat-1/messages",)),).toBe(true,);
   });
 });

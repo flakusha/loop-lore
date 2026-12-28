@@ -89,6 +89,10 @@ export async function handleSend(
 
   if (host.isSending) { return; }
 
+  // Claim in-flight before the age-gate await so a second Enter while status
+  // is being fetched cannot open a concurrent send.
+  host.isSending = true;
+
   // F1 can switch chats mid-generation; pin every write below to this chat.
   const chatId = host.chatId;
 
@@ -97,10 +101,11 @@ export async function handleSend(
   const ageGate = await getAgeGateStatus(host.sessionToken,);
   if (ageGate?.isEnabled && !ageGate.hasPassed) {
     host.showError(AGE_GATE_CONSENT_LINE,);
+    host.isSending = false;
+    host.requestRender();
     return;
   }
 
-  host.isSending = true;
   host.showTyping(true,);
 
   // The POST blocks until generation finishes, so subscribe first: the server

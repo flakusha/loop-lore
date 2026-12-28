@@ -43,6 +43,7 @@ export const adminAudit = {
         this.auditError = t("errors.loadFailed",);
         return;
       }
+
       const data = parseOr(AdminPaginatedEnvelope(AdminAuditRow,), await safeResponseJson(res,), EMPTY_ADMIN_AUDIT,);
       if (seq !== auditSeq) { return; }
       this.auditEntries = data.data;

@@ -74,10 +74,16 @@ describe("expandEntityFactories", () => {
       "PUT",
       "DELETE",
     ],);
+    expect(methodsAt(helperRoutes, "/actors/:actorId/lore-entries/batch/delete",),).toEqual([
+      "POST",
+    ],);
 
     const variableRoutes: BeRoute[] = [];
     expandEntityFactories(VARIABLE_FIXTURE, "fixture.ts", variableRoutes,);
     expect(methodsAt(variableRoutes, "/actors/:actorId/memories",),).toEqual(["GET", "POST",],);
+    expect(methodsAt(variableRoutes, "/actors/:actorId/memories/batch/delete",),).toEqual([
+      "POST",
+    ],);
   });
 
   test("negative control: method the factory does not register still blocks", () => {

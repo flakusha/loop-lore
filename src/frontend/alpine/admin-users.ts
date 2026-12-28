@@ -48,6 +48,7 @@ export const adminUsers = {
         this.usersError = t("errors.loadFailed",);
         return;
       }
+
       const data = parseOr(AdminPaginatedEnvelope(AdminUserRow,), await safeResponseJson(res,), EMPTY_ADMIN_USERS,);
       if (seq !== usersSeq) { return; }
       this.users = data.data;
