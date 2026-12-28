@@ -184,6 +184,23 @@ describe("Crafting routes", () => {
     expect((await del.json() as { deleted: boolean }).deleted,).toBe(true,);
   });
 
+  test("GET stations/:id is refused for a non-owner", async () => {
+    const cr = await app(db, U,).handle(
+      post("http://localhost/api/rpg/crafting/stations", {
+        name: "Guarded Anvil",
+        worldId: W,
+        stationType: "anvil",
+      },),
+    );
+
+    const id = (await cr.json() as { id: string }).id;
+    const r = await app(db, U2,).handle(
+      new Request(`http://localhost/api/rpg/crafting/stations/${id}`,),
+    );
+
+    expect(r.status,).toBe(403,);
+  });
+
   test("GET stations/:id 404 for missing", async () => {
     const r = await app(db, U,).handle(
       new Request("http://localhost/api/rpg/crafting/stations/00000000-0000-4000-8000-999999999999",),

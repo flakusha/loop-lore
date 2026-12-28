@@ -132,9 +132,11 @@ export function craftingStationRoutes(opts: HandlerOpts, prefix = "/api",): Elys
         const id = (ctx.params as { id: string }).id;
         const station = await svc.getStationDef(id,);
         if (!station) { return jsonError("Station not found", HttpStatus.NotFound,); }
+        const deny = await assertWorldOwner(opts.database, userId, station.worldId,);
+        if (deny) { return deny; }
         return jsonResponse(station,);
       }, {
-        response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
         detail: { summary: "Get station definition", tags: ["RPG", "Crafting",], },
       },)
       // ── Update station definition ───────────────────────
