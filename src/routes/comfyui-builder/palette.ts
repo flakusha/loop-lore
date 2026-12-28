@@ -13,6 +13,7 @@
 import { Elysia, } from "elysia";
 import type { ComfyUINodeInfo, } from "../../generation/providers/comfyui";
 import { comfyuiProvider, } from "../../image-edit/routes";
+import { getChildLogger, } from "../../logger";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 
@@ -42,9 +43,12 @@ export async function handlePalette(deps?: PaletteDeps,): Promise<Response> {
     const palette = await getNodeInfo();
     return jsonResponse({ data: palette, },);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error,);
+    getChildLogger("comfyui-builder-palette",)?.error(
+      "palette proxy failed",
+      error instanceof Error ? error : new Error(String(error,),),
+    );
     return jsonError({
-      message: `Palette proxy failed: ${message}`,
+      message: "Palette proxy failed",
       status: isTimeoutError(error,) ? HttpStatus.GatewayTimeout : HttpStatus.BadGateway,
     },);
   }

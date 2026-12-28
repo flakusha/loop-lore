@@ -380,21 +380,27 @@ describe("comfyuiBuilderRoutes", () => {
 
     const failed = await handlePalette({
       getNodeInfo: async () => {
-        throw new Error("ComfyUI object_info failed [500]",);
+        throw new Error("secret-upstream-detail [500]",);
       },
     },);
 
     expect(failed.status,).toBe(502,);
+    const failedBody = await failed.text();
+    expect(failedBody,).toContain("Palette proxy failed",);
+    expect(failedBody,).not.toContain("secret-upstream-detail",);
 
     const timeout = await handlePalette({
       getNodeInfo: async () => {
-        const error = new Error("The operation timed out",);
+        const error = new Error("secret-timeout-detail",);
         error.name = "TimeoutError";
         throw error;
       },
     },);
 
     expect(timeout.status,).toBe(504,);
+    const timeoutBody = await timeout.text();
+    expect(timeoutBody,).toContain("Palette proxy failed",);
+    expect(timeoutBody,).not.toContain("secret-timeout-detail",);
   });
 });
 
