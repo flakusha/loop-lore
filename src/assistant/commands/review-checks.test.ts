@@ -22,7 +22,7 @@ describe("inspectCharacterChecks", () => {
     const issues: ReviewIssue[] = [];
     inspectCharacterChecks(character(), issues,);
 
-    expect(issues,).toEqual([
+    expect(issues,).toMatchObject([
       { field: "alternate_greetings", issue: "No alternate greetings", severity: "info", },
     ],);
   });
@@ -35,7 +35,7 @@ describe("inspectCharacterChecks", () => {
       issues,
     );
 
-    expect(issues,).toEqual([
+    expect(issues,).toMatchObject([
       {
         field: "alternate_greetings",
         issue: "Too many alternate greetings (11; cap 10)",
@@ -54,7 +54,7 @@ describe("inspectCharacterChecks", () => {
       const issues: ReviewIssue[] = [];
       inspectCharacterChecks(character({ alternate_greetings: raw, },), issues,);
 
-      expect(issues,).toEqual([
+      expect(issues,).toMatchObject([
         { field: "alternate_greetings", issue: "No alternate greetings", severity: "info", },
       ],);
     }
@@ -71,7 +71,7 @@ describe("inspectCharacterChecks", () => {
       issues,
     );
 
-    expect(issues,).toEqual([
+    expect(issues,).toMatchObject([
       { field: "tags", issue: "Too many tags (21; cap 20)", severity: "warning", },
       { field: "tags", issue: "1 tag exceeds the length cap (32 chars)", severity: "warning", },
     ],);
@@ -87,7 +87,7 @@ describe("inspectCharacterChecks", () => {
       oversized,
     );
 
-    expect(oversized,).toEqual([
+    expect(oversized,).toMatchObject([
       { field: "tags", issue: "2 tags exceed the length cap (32 chars)", severity: "warning", },
     ],);
 
@@ -97,7 +97,7 @@ describe("inspectCharacterChecks", () => {
       clean,
     );
 
-    expect(clean,).toEqual([],);
+    expect(clean,).toMatchObject([],);
   });
 
   test("warns when prompt tokens approach or exceed the shipped caps", () => {
@@ -112,7 +112,7 @@ describe("inspectCharacterChecks", () => {
       issues,
     );
 
-    expect(issues,).toEqual([
+    expect(issues,).toMatchObject([
       {
         field: "system_prompt",
         issue: "Prompt exceeds the shipped cap (~2501 tokens; cap ~2500)",
@@ -136,9 +136,9 @@ describe("inspectCharacterChecks", () => {
     const issues: ReviewIssue[] = [existing,];
     inspectCharacterChecks(character({ alternate_greetings: ["hi",], },), issues,);
 
-    expect(issues,).toEqual([existing,],);
+    expect(issues,).toMatchObject([existing,],);
     inspectCharacterChecks(character(), issues,);
-    expect(issues,).toEqual([
+    expect(issues,).toMatchObject([
       existing,
       { field: "alternate_greetings", issue: "No alternate greetings", severity: "info", },
     ],);

@@ -3,61 +3,37 @@
 
 // size-allow: 65
 
+import { msg, } from "./i18n/system-message";
+import type { SystemMessageDescriptor, SystemMessageParam, } from "./registry";
+import { reviewSections, } from "./review-i18n";
+
 export interface ReviewIssue {
   field: string;
+  /** English text (rides the action payload). */
   issue: string;
   severity: "warning" | "error" | "info";
-}
-
-/**
- * @param items
- * @param prefix
- * @returns string
- */
-function formatIssueLines(items: ReviewIssue[], prefix: string,): string {
-  return Array.from(items, (i,) => `- ${prefix} ${i.field}: ${i.issue}`,).join("\n",);
+  /** Catalog descriptor of `issue`; the report renders it per locale. */
+  message?: SystemMessageDescriptor;
 }
 
 /**
  * Format a review report from issues.
  * Shared by character, world, and location review cases.
- * @param entityLabel
- * @param entityName
- * @param issues
- * @returns void
+ * @param entityLabel - The entity kind label (a catalog descriptor)
+ * @param entityName - The reviewed entity's name
+ * @param issues - The issues found, grouped by severity
+ * @returns The report's catalog descriptor
  */
-export function formatReviewReport(entityLabel: string, entityName: string, issues: ReviewIssue[],): string {
-  let report = `**${entityLabel} Review: ${entityName}**\n\n`;
-
-  if (issues.length === 0) {
-    report += `✅ ${entityLabel} is well-defined with sufficient detail.`;
-    return report;
-  }
-
-  const errors: typeof issues = [];
-  const warnings: typeof issues = [];
-  const info: typeof issues = [];
-  for (const i of issues) {
-    if (i.severity === "error") { errors.push(i,); }
-    else if (i.severity === "warning") { warnings.push(i,); }
-    else { info.push(i,); }
-  }
-
-  if (errors.length > 0) {
-    report += `**Errors (${errors.length}):**\n`;
-    report += `${formatIssueLines(errors, "❌",)}\n\n`;
-  }
-
-  if (warnings.length > 0) {
-    report += `**Warnings (${warnings.length}):**\n`;
-    report += `${formatIssueLines(warnings, "⚠️",)}\n\n`;
-  }
-
-  if (info.length > 0) {
-    report += `**Suggestions (${info.length}):**\n`;
-    report += `${formatIssueLines(info, "💡",)}\n\n`;
-  }
-
-  report += `**Summary:** ${errors.length} errors, ${warnings.length} warnings, ${info.length} suggestions`;
-  return report;
+export function formatReviewReport(
+  entityLabel: SystemMessageParam,
+  entityName: string,
+  issues: ReviewIssue[],
+): SystemMessageDescriptor {
+  return issues.length === 0
+    ? msg("assistant.review.okReport", { label: entityLabel, name: entityName, },)
+    : msg("assistant.review.report", {
+      label: entityLabel,
+      name: entityName,
+      ...reviewSections(issues,),
+    },);
 }

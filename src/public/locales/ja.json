@@ -5164,6 +5164,58 @@
       "permissionDenied": "**権限がありません:** {reason}",
       "permissionDeniedRole": "**権限がありません:** `/{command}` には「{role}」ロールが必要です。"
     },
+    "gmGuidance": {
+      "addedConstraint": "**GMガイド:** 制約を追加 — {rule}",
+      "addedDirection": "**GMガイド:** 方向性を追加 — {direction}",
+      "anyone": "誰でも",
+      "constraintUsage": "使い方: `/constraint <ルール>`",
+      "constraintsLine": "- 制約: {constraints}",
+      "noDatabase": "**GMガイドは利用できません:** コマンドコンテキストにデータベースがありません。",
+      "noUser": "**GMガイドは利用できません:** コマンドコンテキストにユーザーがありません。",
+      "notParticipant": "**GMガイド:** キャラクター「{name}」はこのチャットの参加者ではありません。",
+      "notStoryChat": "**GMガイドは利用できません:** これはストーリーチャットではありません。",
+      "permissionDenied": "**権限がありません:** {reason}。",
+      "priorityLine": "- ターン優先度: {priorities}",
+      "prioritySet": "**GMガイド:** {name} のターン優先度を {level} に設定。",
+      "priorityUsage": "使い方: `/priority <キャラクター> <high|medium|low>`",
+      "saveFailed": "**GMガイド失敗:** {reason}",
+      "sceneLine": "- シーン: {scene}",
+      "sceneSet": "**GMガイド:** シーンを設定 — {scene}",
+      "sceneUsage": "使い方: `/scene <説明>`",
+      "skipDeduped": " (記録済み)",
+      "skipFailed": "**スキップ失敗:** {reason}",
+      "skipNotParticipant": "**スキップ失敗:** キャラクター「{name}」はこのチャットの参加者ではありません。",
+      "skipRecorded": "**GMガイド:** {name} はこのビートをスキップします{suffix}。",
+      "skipUsage": "使い方: `/skip <キャラクター>`",
+      "summary": "{lines}",
+      "summaryTitle": "**GMガイド**",
+      "targetLine": "- 対象: {target}",
+      "targetUsage": "使い方: `/target <キャラクター>`",
+      "targeting": "**GMガイド:** 対象を {name} に設定。"
+    },
+    "harness": {
+      "backgroundDispatchFailed": "**ハーネスディスパッチ失敗** ({code}): {message}",
+      "backgroundTurnFailed": "**ハーネスターン失敗:** {message}",
+      "invalidEffort": "**ハーネスディスパッチ拒否** (invalid_effort): 「{value}」は {levels} のいずれでもありません",
+      "invalidPriority": "**ハーネスディスパッチ拒否** (invalid_priority): 「{value}」は数値ではありません",
+      "modelNotAllowed": "**ハーネスディスパッチ拒否** (model_not_allowed): モデル「{model}」はプロファイル「{profile}」に設定されていません",
+      "noActor": "**ハーネスは利用できません:** このチャットには認証済みのアクターがいません。",
+      "noProfiles": "設定なし",
+      "refused": "**ハーネスディスパッチ拒否** ({code}): {message}",
+      "started": "**ハーネスターン開始** - {profile} / {turnId}。",
+      "unavailable": "**ハーネスは利用できません:** ACP 統合が無効か、設定されていません。",
+      "usage": "**使い方:** `/harness <プロファイル> <プロンプト>`\n**オプション:** `--model <プロバイダー/id> --priority <数値> --effort <none|low|medium|high> --persona <id>` をプロファイルの前に指定。\n\n外部 ACP ハーネスで 1 ターン実行し、このチャットで回答します。設定済みプロファイル: {profiles}。"
+    },
+    "harnessVerb": {
+      "noWorkflows": "このサーバーにはハーネスワークフローが設定されていません。",
+      "preview": "**{name}** - 各ステップに順番に回答してください:\n\n{preview}",
+      "runActive": "すでに実行中の run があります (**{name}**)。先に `/workflow confirm` または `/workflow cancel` で終了してください。",
+      "unavailable": "**{verb}** は利用できません - ハーネスワークフローが設定されていません。{usage}",
+      "unknownWorkflow": "**不明なワークフロー:** `{name}`。\n\n{list}\n\n{usage}",
+      "workflowDesc": " - {desc}",
+      "workflowLine": "- `{id}`{desc}",
+      "workflowList": "**利用可能なワークフロー:**\n{lines}"
+    },
     "heal": {
       "amountPositive": "**回復:** 量は正の数の HP で指定してください。",
       "atFullHp": "**回復:** {name} はすでに全快しています。",
@@ -5198,9 +5250,15 @@
     "narrate": {
       "usage": "使い方: /narrate <text> — ナレーションをシステムメッセージとして挿入します。"
     },
+    "omp": {
+      "usage": "使い方: `/omp [目標...]` - 小型コーディングエージェントを操作します（omp ベースのワークフロー）。主張より根拠を。"
+    },
     "ooc": {
       "message": "**(OOC)** {text}",
       "usage": "使い方: /ooc <text> — キャラクター外のメッセージを送信します。"
+    },
+    "orchestrate": {
+      "usage": "使い方: `/orchestrate [ワークフロー] [目標...]` - タスクをエージェントプールに展開します（プール優先、結果を評価、根拠を引用）。"
     },
     "pipe": {
       "emptyStage": "**パイプ失敗:** ステージ {stage} が空です。",
@@ -5245,6 +5303,23 @@
       "statusUsage": "使い方: /quest status <quest name>",
       "usage": "使い方: /quest [list|create|status|complete] [args...]\n\n- /quest list — 進行中のクエストを一覧表示\n- /quest create <desc> — 新しいクエストを作成\n- /quest status <name> — クエストの進捗を表示\n- /quest complete <name> — クエストを完了にする"
     },
+    "regen": {
+      "customNeedsInstruction": "使い方: /regen <try-again|add-details|more-concise> | /regen custom <指示> — 最後のアシスタントメッセージを再生成します。\n'custom' の後に指示を入力してください。",
+      "instructionTooLong": "**指示が長すぎます。** /regen custom は最大 {max} 文字までです。",
+      "menu": "使い方: /regen <try-again|add-details|more-concise> | /regen custom <指示> — 最後のアシスタントメッセージを再生成します。\n利用可能: {actions}。",
+      "noTarget": "**再生成するアシスタントメッセージがありません。**"
+    },
+    "rerollEmotion": {
+      "allEmotions": "すべての感情",
+      "failed": "**リロール失敗:** {detail}",
+      "noCharacter": "このチャットにキャラクターが見つかりません。参加者を指定してください: /reroll-emotion @名前 [感情...]。",
+      "noDatabase": "**リロールは利用できません:** コマンドコンテキストにデータベースがありません。",
+      "noPrimaryAvatar": "**リロール失敗:** {name} には基準となるプライマリアバターがありません。",
+      "notParticipant": "キャラクター「{name}」はこのチャットの参加者ではありません。",
+      "startFailed": "再生成を開始できませんでした",
+      "started": "**{name} の {slots} をリロール中です。**",
+      "unknownSlot": "**リロール失敗:** 不明な感情スロット「{slot}」。有効なスロット: {slots}。"
+    },
     "reunite": {
       "failed": "**再会に失敗しました:** {error}",
       "mergedMany": "**パーティ再結合** — `{chat}` から {count} 件のメッセージをこのチャットに統合しました。ブランチチャットはアーカイブされました。",
@@ -5252,6 +5327,49 @@
       "noDatabase": "**再会は利用できません:** コマンドコンテキストにデータベースがありません。",
       "noUser": "**再会は利用できません:** ユーザーコンテキストがありません。",
       "usage": "使い方: `/reunite <secondaryChatId>`"
+    },
+    "review": {
+      "briefCharacterDescription": "説明が非常に短いです（50文字未満）",
+      "briefLocationDescription": "説明が短いです（50文字未満）",
+      "briefWorldDescription": "説明が短いです（100文字未満）",
+      "characterNotFound": "キャラクターが見つかりません。",
+      "errorsHeading": "エラー（{count}）",
+      "fewLocations": "定義されている場所は {count} 件のみです",
+      "greetingTooLong": "代替の挨拶 {index} が長すぎます（{length} 文字、上限 {cap}）",
+      "issueLine": "- {prefix} {field}: {issue}",
+      "labelCharacter": "キャラクター",
+      "labelLocation": "場所",
+      "labelWorld": "ワールド",
+      "missingDescription": "説明がありません",
+      "missingLocationDescription": "場所の説明がありません",
+      "missingLore": "設定・背景史がありません",
+      "missingPersonality": "性格の特徴がありません",
+      "missingScenario": "シナリオの背景がありません",
+      "missingWorldDescription": "ワールドの説明がありません",
+      "nameTooShort": "名前が短すぎます",
+      "noAlternateGreetings": "代替の挨拶がありません",
+      "noCharacter": "レビューするキャラクターが見つかりません。先に /create char でキャラクターを作成してください。",
+      "noConnections": "他の場所への接続がありません",
+      "noDatabase": "**レビューは利用できません:** コマンドコンテキストにデータベースがありません。",
+      "noExampleMessages": "例となるメッセージがありません",
+      "noLocation": "場所が見つかりません。先に /create loc で作成してください。",
+      "noLocations": "場所が定義されていません",
+      "noSystemPrompt": "カスタムシステムプロンプトがありません",
+      "noWelcomeMessage": "ウェルカムメッセージがありません",
+      "noWorld": "ワールドが見つかりません。先に /create world で作成してください。",
+      "okReport": "**{label}レビュー: {name}**\n\n✅ {label}は十分な詳細を持つ、明確な内容です。",
+      "promptExceedsCap": "プロンプトが既定の上限を超えています（約 {tokens} トークン、上限 約 {cap}）",
+      "promptNearCap": "プロンプトが既定の上限に近づいています（約 {cap} トークン中 約 {tokens}）",
+      "report": "**{label}レビュー: {name}**\n\n{errors}{warnings}{suggestions}{summary}",
+      "section": "**{heading}:**\n{lines}\n\n",
+      "suggestionsHeading": "提案（{count}）",
+      "summary": "**概要:** エラー {errors} 件、警告 {warnings} 件、提案 {info} 件",
+      "tagExceedsCap": "{count} 個のタグが長さの上限を超えています（{cap} 文字）",
+      "tagsExceedCap": "{count} 個のタグが長さの上限を超えています（{cap} 文字）",
+      "tooManyGreetings": "代替の挨拶が多すぎます（{count} 件、上限 {cap}）",
+      "tooManyTags": "タグが多すぎます（{count} 件、上限 {cap}）",
+      "usage": "使い方: /review <character|world|location>",
+      "warningsHeading": "警告（{count}）"
     },
     "rewrite": {
       "applied": "**書き直しました（{label}）そして適用しました。**\n\n{text}",
@@ -5348,6 +5466,31 @@
       "noWorld": "**What-if:** このチャットにはワールドが紐づいていません — タイムラインのシミュレーションはワールド単位です。",
       "result": "**What-if:** 「{hypothetical}」\n{lines}",
       "usage": "使い方: /whatif <hypothetical> [beats]"
+    },
+    "workflow": {
+      "allFilled": "すべてのステップが入力済みです — 送信するには `/workflow confirm`、中止するには `/workflow cancel` と返信してください。",
+      "allStepsFilled": "**{name}** — {total} ステップすべて入力済みです。\n\n{prompt}\n\n{footer}",
+      "cancelled": "**ワークフローをキャンセルしました。**",
+      "confirmFooter": "送信するには `/workflow confirm`、中止するには `/workflow cancel` と返信してください。",
+      "createUnavailable": "**エンティティ作成は利用できません:** {reason}",
+      "createUnavailableNoContext": "**エンティティ作成は利用できません:** コマンドコンテキストにデータベース/設定がありません。",
+      "dispatchFailed": "**ディスパッチ失敗:** {reason}",
+      "dispatched": "**{name}** を `{target}` にディスパッチしました。",
+      "incomplete": "**ワークフロー未完了** — まだ未入力: {missing}。",
+      "noActiveRun": "このチャットに実行中のワークフローはありません。",
+      "noActiveRunHint": "このチャットに実行中のワークフローはありません。ワークフローのトリガーに一致するメッセージ（例: `minimax video`、`create a character`）を送って開始してください。",
+      "preview": "{lines}\n{footer}",
+      "previewFooter": "\n最初のステップを返信するか、`/workflow cancel` で中止してください。",
+      "previewHeader": "**{name}** — 各ステップに順番に回答してください:",
+      "previewStep": "- **{name}**: {description}{options}{recommendations}",
+      "stepDescription": " — {description}",
+      "stepOptions": " [{options}]",
+      "stepRecommendations": " (例: {items})",
+      "stepRejected": "**ステップを拒否しました:** {reason}",
+      "stepSaved": "**{name}** — ステップ {current}/{total} を保存しました。次: **{stepName}**{description}"
+    },
+    "workflowz": {
+      "usage": "使い方: `/workflowz [ワークフロー] [目標...]` - 複数ステップのハーネスワークフローを実行します。各ステップが順に質問します。"
     }
   }
 }

@@ -5164,6 +5164,58 @@
       "permissionDenied": "**权限不足：**{reason}",
       "permissionDeniedRole": "**权限不足：**`/{command}` 需要“{role}”角色。"
     },
+    "gmGuidance": {
+      "addedConstraint": "**GM 指引：**已添加约束 — {rule}",
+      "addedDirection": "**GM 指引：**已添加方向 — {direction}",
+      "anyone": "任何人",
+      "constraintUsage": "用法：`/constraint <规则>`",
+      "constraintsLine": "- 约束：{constraints}",
+      "noDatabase": "**GM 指引不可用：**命令上下文缺少数据库。",
+      "noUser": "**GM 指引不可用：**命令上下文缺少用户。",
+      "notParticipant": "**GM 指引：**角色“{name}”不是此聊天的参与者。",
+      "notStoryChat": "**GM 指引不可用：**这不是故事聊天。",
+      "permissionDenied": "**权限被拒绝：**{reason}。",
+      "priorityLine": "- 回合优先级：{priorities}",
+      "prioritySet": "**GM 指引：**{name} 的回合优先级已设为 {level}。",
+      "priorityUsage": "用法：`/priority <角色> <high|medium|low>`",
+      "saveFailed": "**GM 指引失败：**{reason}",
+      "sceneLine": "- 场景：{scene}",
+      "sceneSet": "**GM 指引：**场景已设定 — {scene}",
+      "sceneUsage": "用法：`/scene <描述>`",
+      "skipDeduped": " (已记录)",
+      "skipFailed": "**跳过失败：**{reason}",
+      "skipNotParticipant": "**跳过失败：**角色“{name}”不是此聊天的参与者。",
+      "skipRecorded": "**GM 指引：**{name} 跳过本节拍{suffix}。",
+      "skipUsage": "用法：`/skip <角色>`",
+      "summary": "{lines}",
+      "summaryTitle": "**GM 指引**",
+      "targetLine": "- 目标：{target}",
+      "targetUsage": "用法：`/target <角色>`",
+      "targeting": "**GM 指引：**目标为 {name}。"
+    },
+    "harness": {
+      "backgroundDispatchFailed": "**Harness 调度失败** ({code})：{message}",
+      "backgroundTurnFailed": "**Harness 轮次失败：**{message}",
+      "invalidEffort": "**Harness 调度被拒绝** (invalid_effort)：\"{value}\" 不属于 {levels}",
+      "invalidPriority": "**Harness 调度被拒绝** (invalid_priority)：\"{value}\" 不是数字",
+      "modelNotAllowed": "**Harness 调度被拒绝** (model_not_allowed)：模型 \"{model}\" 未为配置档 \"{profile}\" 配置",
+      "noActor": "**Harness 不可用：**此聊天没有已认证的行为者。",
+      "noProfiles": "未配置",
+      "refused": "**Harness 调度被拒绝** ({code})：{message}",
+      "started": "**Harness 轮次已开始** - {profile} / {turnId}。",
+      "unavailable": "**Harness 不可用：**ACP 集成已禁用或未配置。",
+      "usage": "**用法：**`/harness <配置档> <提示词>`\n**选项：**`--model <提供者/id> --priority <数字> --effort <none|low|medium|high> --persona <id>` 置于配置档之前。\n\n在外部 ACP harness 上运行一轮并在本聊天中回答。已配置的配置档：{profiles}。"
+    },
+    "harnessVerb": {
+      "noWorkflows": "此服务器未配置 harness 工作流。",
+      "preview": "**{name}** - 请按顺序回答每一步：\n\n{preview}",
+      "runActive": "已有运行中的任务 (**{name}**)。请先用 `/workflow confirm` 或 `/workflow cancel` 结束它。",
+      "unavailable": "**{verb}** 不可用 - 未配置 harness 工作流。{usage}",
+      "unknownWorkflow": "**未知工作流：**`{name}`。\n\n{list}\n\n{usage}",
+      "workflowDesc": " - {desc}",
+      "workflowLine": "- `{id}`{desc}",
+      "workflowList": "**可用工作流：**\n{lines}"
+    },
     "heal": {
       "amountPositive": "**治疗：**数量必须是正数的生命值。",
       "atFullHp": "**治疗：**{name} 的生命值已满。",
@@ -5198,9 +5250,15 @@
     "narrate": {
       "usage": "用法：/narrate <text> — 以系统消息形式插入一段叙述。"
     },
+    "omp": {
+      "usage": "用法：`/omp [目标...]` - 驱动小型编码智能体（基于 omp 的工作流）。重依据而非断言。"
+    },
     "ooc": {
       "message": "**(OOC)** {text}",
       "usage": "用法：/ooc <text> — 发送一条角色外消息。"
+    },
+    "orchestrate": {
+      "usage": "用法：`/orchestrate [工作流] [目标...]` - 将任务分发到智能体池（池优先、评判结果、引用依据）。"
     },
     "pipe": {
       "emptyStage": "**管道失败：**第 {stage} 阶段为空。",
@@ -5245,6 +5303,23 @@
       "statusUsage": "用法：/quest status <quest name>",
       "usage": "用法：/quest [list|create|status|complete] [args...]\n\n- /quest list — 列出进行中的任务\n- /quest create <desc> — 创建新任务\n- /quest status <name> — 显示任务进度\n- /quest complete <name> — 将任务标记为已完成"
     },
+    "regen": {
+      "customNeedsInstruction": "用法：/regen <try-again|add-details|more-concise> | /regen custom <指令> — 重新生成上一条助手消息。\n请在 'custom' 后提供指令。",
+      "instructionTooLong": "**指令过长。** /regen custom 最多接受 {max} 个字符。",
+      "menu": "用法：/regen <try-again|add-details|more-concise> | /regen custom <指令> — 重新生成上一条助手消息。\n可用：{actions}。",
+      "noTarget": "**没有可重新生成的助手消息。**"
+    },
+    "rerollEmotion": {
+      "allEmotions": "所有情绪",
+      "failed": "**重掷失败：**{detail}",
+      "noCharacter": "此聊天中未找到角色。请指定参与者：/reroll-emotion @名称 [情绪...]。",
+      "noDatabase": "**重掷不可用：**命令上下文缺少数据库。",
+      "noPrimaryAvatar": "**重掷失败：**{name} 没有可作为基准的主头像。",
+      "notParticipant": "角色“{name}”不是此聊天的参与者。",
+      "startFailed": "无法开始重新生成",
+      "started": "**正在为 {name} 重掷 {slots}。**",
+      "unknownSlot": "**重掷失败：**未知情绪槽位“{slot}”。有效槽位：{slots}。"
+    },
     "reunite": {
       "failed": "**合并失败：**{error}",
       "mergedMany": "**队伍已合并** — 已将 {count} 条消息从 `{chat}` 合并到此聊天；分支聊天已归档。",
@@ -5252,6 +5327,49 @@
       "noDatabase": "**合并不可用：**命令上下文缺少数据库。",
       "noUser": "**合并不可用：**缺少用户上下文。",
       "usage": "用法：`/reunite <secondaryChatId>`"
+    },
+    "review": {
+      "briefCharacterDescription": "描述非常简短（少于 50 字符）",
+      "briefLocationDescription": "描述简短（少于 50 字符）",
+      "briefWorldDescription": "描述简短（少于 100 字符）",
+      "characterNotFound": "未找到角色。",
+      "errorsHeading": "错误（{count}）",
+      "fewLocations": "仅定义了 {count} 个地点",
+      "greetingTooLong": "备选问候语 {index} 过长（{length} 字符，上限 {cap}）",
+      "issueLine": "- {prefix} {field}：{issue}",
+      "labelCharacter": "角色",
+      "labelLocation": "地点",
+      "labelWorld": "世界",
+      "missingDescription": "缺少描述",
+      "missingLocationDescription": "缺少地点描述",
+      "missingLore": "缺少背景设定",
+      "missingPersonality": "缺少性格特征",
+      "missingScenario": "缺少场景背景",
+      "missingWorldDescription": "缺少世界描述",
+      "nameTooShort": "名称过短",
+      "noAlternateGreetings": "没有备选问候语",
+      "noCharacter": "没有可审查的角色。请先使用 /create char 创建角色。",
+      "noConnections": "没有与其他地点的连接",
+      "noDatabase": "**审查不可用：**命令上下文缺少数据库。",
+      "noExampleMessages": "没有示例消息",
+      "noLocation": "未找到地点。请先使用 /create loc 创建。",
+      "noLocations": "未定义地点",
+      "noSystemPrompt": "没有自定义系统提示词",
+      "noWelcomeMessage": "没有欢迎消息",
+      "noWorld": "未找到世界。请先使用 /create world 创建。",
+      "okReport": "**{label}审查：{name}**\n\n✅ {label}定义明确，细节充分。",
+      "promptExceedsCap": "提示词超出内置上限（约 {tokens} token，上限约 {cap}）",
+      "promptNearCap": "提示词接近内置上限（约 {cap} token 中已用约 {tokens}）",
+      "report": "**{label}审查：{name}**\n\n{errors}{warnings}{suggestions}{summary}",
+      "section": "**{heading}：**\n{lines}\n\n",
+      "suggestionsHeading": "建议（{count}）",
+      "summary": "**总结：**{errors} 个错误，{warnings} 个警告，{info} 条建议",
+      "tagExceedsCap": "{count} 个标签超出长度上限（{cap} 字符）",
+      "tagsExceedCap": "{count} 个标签超出长度上限（{cap} 字符）",
+      "tooManyGreetings": "备选问候语过多（{count} 个，上限 {cap}）",
+      "tooManyTags": "标签过多（{count} 个，上限 {cap}）",
+      "usage": "用法：/review <character|world|location>",
+      "warningsHeading": "警告（{count}）"
     },
     "rewrite": {
       "applied": "**已改写（{label}）并应用。**\n\n{text}",
@@ -5348,6 +5466,31 @@
       "noWorld": "**假设推演：**此聊天未绑定世界 — 时间线模拟属于世界范围。",
       "result": "**假设推演：**“{hypothetical}”\n{lines}",
       "usage": "用法：/whatif <hypothetical> [beats]"
+    },
+    "workflow": {
+      "allFilled": "所有步骤已填写 — 回复 `/workflow confirm` 以执行，或 `/workflow cancel` 以中止。",
+      "allStepsFilled": "**{name}** — 全部 {total} 个步骤已填写。\n\n{prompt}\n\n{footer}",
+      "cancelled": "**工作流已取消。**",
+      "confirmFooter": "回复 `/workflow confirm` 以执行，或 `/workflow cancel` 以中止。",
+      "createUnavailable": "**实体创建不可用：**{reason}",
+      "createUnavailableNoContext": "**实体创建不可用：**命令上下文缺少数据库/配置。",
+      "dispatchFailed": "**执行失败：**{reason}",
+      "dispatched": "**{name}** 已执行至 `{target}`。",
+      "incomplete": "**工作流未完成** — 仍缺少：{missing}。",
+      "noActiveRun": "此聊天中没有进行中的工作流。",
+      "noActiveRunHint": "此聊天中没有进行中的工作流。发送与工作流触发词匹配的消息（例如 `minimax video`、`create a character`）以开始一个。",
+      "preview": "{lines}\n{footer}",
+      "previewFooter": "\n回复第一步，或用 `/workflow cancel` 中止。",
+      "previewHeader": "**{name}** — 请按顺序回答每一步：",
+      "previewStep": "- **{name}**：{description}{options}{recommendations}",
+      "stepDescription": " — {description}",
+      "stepOptions": " [{options}]",
+      "stepRecommendations": " (例如 {items})",
+      "stepRejected": "**步骤被拒绝：**{reason}",
+      "stepSaved": "**{name}** — 第 {current}/{total} 步已保存。下一步：**{stepName}**{description}"
+    },
+    "workflowz": {
+      "usage": "用法：`/workflowz [工作流] [目标...]` - 运行多步骤 harness 工作流；每一步依次提示。"
     }
   }
 }

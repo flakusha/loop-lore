@@ -5164,6 +5164,58 @@
       "permissionDenied": "**Permissão negada:** {reason}",
       "permissionDeniedRole": "**Permissão negada:** `/{command}` exige a função \"{role}\"."
     },
+    "gmGuidance": {
+      "addedConstraint": "**Orientação do GM:** restrição adicionada — {rule}",
+      "addedDirection": "**Orientação do GM:** direção adicionada — {direction}",
+      "anyone": "qualquer um",
+      "constraintUsage": "Uso: `/constraint <regra>`",
+      "constraintsLine": "- Restrições: {constraints}",
+      "noDatabase": "**Orientação do GM indisponível:** o contexto do comando não tem banco de dados.",
+      "noUser": "**Orientação do GM indisponível:** o contexto do comando não tem usuário.",
+      "notParticipant": "**Orientação do GM:** o personagem \"{name}\" não é um participante deste chat.",
+      "notStoryChat": "**Orientação do GM indisponível:** este não é um chat de história.",
+      "permissionDenied": "**Permissão negada:** {reason}.",
+      "priorityLine": "- Prioridade de turno: {priorities}",
+      "prioritySet": "**Orientação do GM:** prioridade de turno de {name} definida como {level}.",
+      "priorityUsage": "Uso: `/priority <personagem> <high|medium|low>`",
+      "saveFailed": "**Falha na orientação do GM:** {reason}",
+      "sceneLine": "- Cena: {scene}",
+      "sceneSet": "**Orientação do GM:** cena definida — {scene}",
+      "sceneUsage": "Uso: `/scene <descrição>`",
+      "skipDeduped": " (já registrado)",
+      "skipFailed": "**Falha ao pular:** {reason}",
+      "skipNotParticipant": "**Falha ao pular:** o personagem \"{name}\" não é um participante deste chat.",
+      "skipRecorded": "**Orientação do GM:** {name} pula este tempo{suffix}.",
+      "skipUsage": "Uso: `/skip <personagem>`",
+      "summary": "{lines}",
+      "summaryTitle": "**Orientação do GM**",
+      "targetLine": "- Alvo: {target}",
+      "targetUsage": "Uso: `/target <personagem>`",
+      "targeting": "**Orientação do GM:** alvo {name}."
+    },
+    "harness": {
+      "backgroundDispatchFailed": "**Falha no despacho do harness** ({code}): {message}",
+      "backgroundTurnFailed": "**Falha no turno do harness:** {message}",
+      "invalidEffort": "**Despacho do harness recusado** (invalid_effort): \"{value}\" não é um de {levels}",
+      "invalidPriority": "**Despacho do harness recusado** (invalid_priority): \"{value}\" não é um número",
+      "modelNotAllowed": "**Despacho do harness recusado** (model_not_allowed): o modelo \"{model}\" não está configurado para o perfil \"{profile}\"",
+      "noActor": "**Harness indisponível:** este chat não tem um ator autenticado.",
+      "noProfiles": "nenhum configurado",
+      "refused": "**Despacho do harness recusado** ({code}): {message}",
+      "started": "**Turno do harness iniciado** - {profile} / {turnId}.",
+      "unavailable": "**Harness indisponível:** a integração ACP está desativada ou não configurada.",
+      "usage": "**Uso:** `/harness <perfil> <prompt>`\n**Opções:** `--model <provedor/id> --priority <número> --effort <none|low|medium|high> --persona <id>` antes do perfil.\n\nExecuta um turno em um harness ACP externo e responde neste chat. Perfis configurados: {profiles}."
+    },
+    "harnessVerb": {
+      "noWorkflows": "Nenhum workflow de harness configurado para este servidor.",
+      "preview": "**{name}** - responda a cada etapa em ordem:\n\n{preview}",
+      "runActive": "Já há uma execução ativa (**{name}**). Encerre-a com `/workflow confirm`, ou `/workflow cancel` primeiro.",
+      "unavailable": "**{verb}** indisponível - nenhum workflow de harness configurado. {usage}",
+      "unknownWorkflow": "**Workflow desconhecido:** `{name}`.\n\n{list}\n\n{usage}",
+      "workflowDesc": " - {desc}",
+      "workflowLine": "- `{id}`{desc}",
+      "workflowList": "**Workflows disponíveis:**\n{lines}"
+    },
     "heal": {
       "amountPositive": "**Cura:** a quantidade deve ser um número positivo de HP.",
       "atFullHp": "**Cura:** {name} já está com o HP máximo.",
@@ -5198,9 +5250,15 @@
     "narrate": {
       "usage": "Uso: /narrate <text> — injete uma narração como mensagem do sistema."
     },
+    "omp": {
+      "usage": "Uso: `/omp [objetivo...]` - conduz um pequeno agente de código (workflow com omp). Evidência acima de afirmação."
+    },
     "ooc": {
       "message": "**(OOC)** {text}",
       "usage": "Uso: /ooc <text> — envie uma mensagem fora do personagem."
+    },
+    "orchestrate": {
+      "usage": "Uso: `/orchestrate [workflow] [objetivo...]` - distribui uma tarefa pelo pool de agentes (pool primeiro, julgar os resultados, citar evidências)."
     },
     "pipe": {
       "emptyStage": "**Falha no pipe:** a etapa {stage} está vazia.",
@@ -5245,6 +5303,23 @@
       "statusUsage": "Uso: /quest status <quest name>",
       "usage": "Uso: /quest [list|create|status|complete] [args...]\n\n- /quest list — Listar missões ativas\n- /quest create <desc> — Criar uma nova missão\n- /quest status <name> — Mostrar o progresso da missão\n- /quest complete <name> — Marcar a missão como concluída"
     },
+    "regen": {
+      "customNeedsInstruction": "Uso: /regen <try-again|add-details|more-concise> | /regen custom <instrução> — regenera a última mensagem do assistente.\nForneça uma instrução após 'custom'.",
+      "instructionTooLong": "**Instrução longa demais.** /regen custom aceita no máximo {max} caracteres.",
+      "menu": "Uso: /regen <try-again|add-details|more-concise> | /regen custom <instrução> — regenera a última mensagem do assistente.\nDisponíveis: {actions}.",
+      "noTarget": "**Nenhuma mensagem do assistente para regenerar.**"
+    },
+    "rerollEmotion": {
+      "allEmotions": "todas as emoções",
+      "failed": "**Falha no reroll:** {detail}",
+      "noCharacter": "nenhum personagem encontrado neste chat. Mencione um participante: /reroll-emotion @Nome [emoção...].",
+      "noDatabase": "**Reroll indisponível:** o contexto do comando não tem banco de dados.",
+      "noPrimaryAvatar": "**Falha no reroll:** {name} não tem um avatar principal para refazer.",
+      "notParticipant": "o personagem \"{name}\" não é um participante deste chat.",
+      "startFailed": "Falha ao iniciar a regeneração",
+      "started": "**Refazendo {slots} para {name}.**",
+      "unknownSlot": "**Falha no reroll:** slot de emoção desconhecido \"{slot}\". Slots válidos: {slots}."
+    },
     "reunite": {
       "failed": "**A reunião falhou:** {error}",
       "mergedMany": "**Grupo reunido** — {count} mensagens fundidas de `{chat}` neste chat; o chat da ramificação foi arquivado.",
@@ -5252,6 +5327,49 @@
       "noDatabase": "**Reunião indisponível:** o contexto do comando não tem banco de dados.",
       "noUser": "**Reunião indisponível:** contexto de usuário ausente.",
       "usage": "Uso: `/reunite <secondaryChatId>`"
+    },
+    "review": {
+      "briefCharacterDescription": "Descrição muito breve (menos de 50 caracteres)",
+      "briefLocationDescription": "Descrição breve (menos de 50 caracteres)",
+      "briefWorldDescription": "Descrição breve (menos de 100 caracteres)",
+      "characterNotFound": "Personagem não encontrado.",
+      "errorsHeading": "Erros ({count})",
+      "fewLocations": "Apenas {count} local(is) definido(s)",
+      "greetingTooLong": "A saudação alternativa {index} é longa demais ({length} caracteres; limite {cap})",
+      "issueLine": "- {prefix} {field}: {issue}",
+      "labelCharacter": "Personagem",
+      "labelLocation": "Local",
+      "labelWorld": "Mundo",
+      "missingDescription": "Descrição ausente",
+      "missingLocationDescription": "Descrição do local ausente",
+      "missingLore": "Lore/história de fundo ausentes",
+      "missingPersonality": "Traços de personalidade ausentes",
+      "missingScenario": "Contexto de cenário ausente",
+      "missingWorldDescription": "Descrição do mundo ausente",
+      "nameTooShort": "Nome muito curto",
+      "noAlternateGreetings": "Sem saudações alternativas",
+      "noCharacter": "Nenhum personagem encontrado para revisar. Crie um personagem primeiro com /create char.",
+      "noConnections": "Sem conexões com outros locais",
+      "noDatabase": "**Revisão indisponível:** o contexto do comando não tem banco de dados.",
+      "noExampleMessages": "Sem mensagens de exemplo",
+      "noLocation": "Nenhum local encontrado. Crie um primeiro com /create loc.",
+      "noLocations": "Nenhum local definido",
+      "noSystemPrompt": "Sem prompt de sistema personalizado",
+      "noWelcomeMessage": "Sem mensagem de boas-vindas",
+      "noWorld": "Nenhum mundo encontrado. Crie um primeiro com /create world.",
+      "okReport": "**Revisão de {label}: {name}**\n\n✅ {label} está bem definido com detalhes suficientes.",
+      "promptExceedsCap": "O prompt excede o limite incluído (~{tokens} tokens; limite ~{cap})",
+      "promptNearCap": "O prompt está perto do limite incluído (~{tokens} tokens de ~{cap})",
+      "report": "**Revisão de {label}: {name}**\n\n{errors}{warnings}{suggestions}{summary}",
+      "section": "**{heading}:**\n{lines}\n\n",
+      "suggestionsHeading": "Sugestões ({count})",
+      "summary": "**Resumo:** {errors} erros, {warnings} avisos, {info} sugestões",
+      "tagExceedsCap": "{count} tag excede o limite de comprimento ({cap} caracteres)",
+      "tagsExceedCap": "{count} tags excedem o limite de comprimento ({cap} caracteres)",
+      "tooManyGreetings": "Saudações alternativas demais ({count}; limite {cap})",
+      "tooManyTags": "Tags demais ({count}; limite {cap})",
+      "usage": "Uso: /review <character|world|location>",
+      "warningsHeading": "Avisos ({count})"
     },
     "rewrite": {
       "applied": "**Reescrito ({label}) e aplicado.**\n\n{text}",
@@ -5348,6 +5466,31 @@
       "noWorld": "**E-se:** este chat não tem um mundo vinculado — a simulação de linha do tempo pertence ao mundo.",
       "result": "**E-se:** \"{hypothetical}\"\n{lines}",
       "usage": "Uso: /whatif <hypothetical> [beats]"
+    },
+    "workflow": {
+      "allFilled": "Todas as etapas estão preenchidas — responda `/workflow confirm` para despachar, ou `/workflow cancel` para abortar.",
+      "allStepsFilled": "**{name}** — todas as {total} etapas preenchidas.\n\n{prompt}\n\n{footer}",
+      "cancelled": "**Workflow cancelado.**",
+      "confirmFooter": "Responda `/workflow confirm` para despachar, ou `/workflow cancel` para abortar.",
+      "createUnavailable": "**Criação de entidade indisponível:** {reason}",
+      "createUnavailableNoContext": "**Criação de entidade indisponível:** o contexto do comando não tem banco de dados/configuração.",
+      "dispatchFailed": "**Falha no despacho:** {reason}",
+      "dispatched": "**{name}** despachado para `{target}`.",
+      "incomplete": "**Workflow incompleto** — ainda faltando: {missing}.",
+      "noActiveRun": "Nenhuma execução de workflow ativa neste chat.",
+      "noActiveRunHint": "Nenhuma execução de workflow ativa neste chat. Envie uma mensagem que corresponda a um gatilho de workflow (p. ex. `minimax video`, `create a character`) para iniciar uma.",
+      "preview": "{lines}\n{footer}",
+      "previewFooter": "\nResponda com a primeira etapa, ou `/workflow cancel` para abortar.",
+      "previewHeader": "**{name}** — responda a cada etapa em ordem:",
+      "previewStep": "- **{name}**: {description}{options}{recommendations}",
+      "stepDescription": " — {description}",
+      "stepOptions": " [{options}]",
+      "stepRecommendations": " (p. ex. {items})",
+      "stepRejected": "**Etapa rejeitada:** {reason}",
+      "stepSaved": "**{name}** — etapa {current}/{total} salva. Próxima: **{stepName}**{description}"
+    },
+    "workflowz": {
+      "usage": "Uso: `/workflowz [workflow] [objetivo...]` - executa um workflow de harness em várias etapas; cada etapa pede a sua vez."
     }
   }
 }

@@ -70,12 +70,10 @@ async function runWorkflowFallback(
   if (session) {
     // fillNextStep advances the session (fills the step) — persist the
     // advanced state, so saving must happen after it runs.
-    const stepResult: CommandResult = {
-      systemMessage: fillNextStep(session, effectiveContent,),
-      handled: true,
+    const stepResult: CommandResult = sys(fillNextStep(session, effectiveContent,), {
       action: "workflow-progress",
       actionPayload: { workflowId: session.workflow.id, },
-    };
+    },);
 
     await saveSession(database, chatId, session,);
     return stepResult;
@@ -88,12 +86,10 @@ async function runWorkflowFallback(
 
   const started = startSession(chatId, match,);
   await saveSession(database, chatId, started,);
-  return {
-    systemMessage: formatWorkflowPreview(started,),
-    handled: true,
+  return sys(formatWorkflowPreview(started,), {
     action: "workflow-preview",
     actionPayload: { workflowId: match.id, steps: previewSteps(match,), },
-  };
+  },);
 }
 
 /**

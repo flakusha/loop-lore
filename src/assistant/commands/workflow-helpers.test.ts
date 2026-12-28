@@ -7,8 +7,15 @@
 
 import { describe, expect, test, } from "bun:test";
 import type { AssistantWorkflowConfig, } from "../../config/sections/templates";
+import { createI18nContext, } from "../../middleware/i18n";
 import type { WorkflowSession, } from "../workflow-session";
+import { renderMessage, } from "./i18n/system-message";
 import { fillNextStep, formatWorkflowPreview, formatWorkflowProgress, } from "./workflow";
+
+const en = createI18nContext("en",).t;
+const renderFillNextStep = (s: WorkflowSession, v: string,): string => renderMessage(fillNextStep(s, v,), en,);
+const renderPreview = (s: WorkflowSession,): string => renderMessage(formatWorkflowPreview(s,), en,);
+const renderProgress = (s: WorkflowSession,): string => renderMessage(formatWorkflowProgress(s,), en,);
 
 const WORKFLOW: AssistantWorkflowConfig = {
   id: "scene-draft",
@@ -56,7 +63,7 @@ function session(): WorkflowSession {
 
 describe("formatWorkflowPreview", () => {
   test("renders step names, descriptions, options and recommendations in order", () => {
-    expect(formatWorkflowPreview(session(),),).toBe(
+    expect(renderPreview(session(),),).toBe(
       "**Scene Draft** — answer each step in order:\n" +
         "- **Tone**: Writing voice (e.g. warm; dry)\n" +
         "- **Mood**:  [bright | dark] (e.g. bright)\n" +
@@ -68,7 +75,7 @@ describe("formatWorkflowPreview", () => {
 
 describe("formatWorkflowProgress", () => {
   test("prompts for next required step with description", () => {
-    expect(formatWorkflowProgress(session(),),).toBe(
+    expect(renderProgress(session(),),).toBe(
       "**Scene Draft** — step 1/3 saved. Next: **Tone** — Writing voice",
     );
   });
@@ -77,7 +84,7 @@ describe("formatWorkflowProgress", () => {
     const s = session();
     s.run.values["tone"] = "warm";
 
-    expect(formatWorkflowProgress(s,),).toBe(
+    expect(renderProgress(s,),).toBe(
       "**Scene Draft** — step 2/3 saved. Next: **Mood**",
     );
   });
@@ -87,7 +94,7 @@ describe("formatWorkflowProgress", () => {
     s.run.values["tone"] = "warm";
     s.run.values["mood"] = "bright";
 
-    expect(formatWorkflowProgress(s,),).toBe(
+    expect(renderProgress(s,),).toBe(
       "**Scene Draft** — all 3 steps filled.\n\n" +
         "Tone: warm\nMood: bright\n\n" +
         "Reply `/workflow confirm` to dispatch, or `/workflow cancel` to abort.",
@@ -98,7 +105,7 @@ describe("formatWorkflowProgress", () => {
 describe("fillNextStep", () => {
   test("stores a validated value and returns the next-step prompt", () => {
     const s = session();
-    expect(fillNextStep(s, "  warm  ",),).toBe(
+    expect(renderFillNextStep(s, "  warm  ",),).toBe(
       "**Scene Draft** — step 2/3 saved. Next: **Mood**",
     );
 
@@ -107,8 +114,8 @@ describe("fillNextStep", () => {
 
   test("returns the confirmation prompt after the last required step", () => {
     const s = session();
-    fillNextStep(s, "warm",);
-    expect(fillNextStep(s, "bright",),).toBe(
+    renderFillNextStep(s, "warm",);
+    expect(renderFillNextStep(s, "bright",),).toBe(
       "**Scene Draft** — all 3 steps filled.\n\n" +
         "Tone: warm\nMood: bright\n\n" +
         "Reply `/workflow confirm` to dispatch, or `/workflow cancel` to abort.",
@@ -120,18 +127,18 @@ describe("fillNextStep", () => {
   test("reports validation errors and leaves run values untouched", () => {
     const s = session();
 
-    expect(fillNextStep(s, "  ",),).toBe(
+    expect(renderFillNextStep(s, "  ",),).toBe(
       "**Step rejected:** workflows.scene-draft.steps.tone must not be empty",
     );
 
-    expect(fillNextStep(s, "ab",),).toBe(
+    expect(renderFillNextStep(s, "ab",),).toBe(
       "**Step rejected:** workflows.scene-draft.steps.tone must be at least 3 characters",
     );
 
     expect(s.run.values,).toEqual({},);
 
-    fillNextStep(s, "warm",);
-    expect(fillNextStep(s, "neon",),).toBe(
+    renderFillNextStep(s, "warm",);
+    expect(renderFillNextStep(s, "neon",),).toBe(
       '**Step rejected:** workflows.scene-draft.steps.mood invalid option "neon"',
     );
 
@@ -140,10 +147,10 @@ describe("fillNextStep", () => {
 
   test("reports all-filled when no required step remains", () => {
     const s = session();
-    fillNextStep(s, "warm",);
-    fillNextStep(s, "bright",);
+    renderFillNextStep(s, "warm",);
+    renderFillNextStep(s, "bright",);
 
-    expect(fillNextStep(s, "ignored",),).toBe(
+    expect(renderFillNextStep(s, "ignored",),).toBe(
       "All steps are filled — reply `/workflow confirm` to dispatch, or `/workflow cancel` to abort.",
     );
 

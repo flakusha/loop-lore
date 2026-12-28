@@ -3,11 +3,15 @@
 
 /** Tests for the shared review-report formatter. */
 import { describe, expect, test, } from "bun:test";
+import { createI18nContext, } from "../../middleware/i18n";
+import { renderMessage, } from "./i18n/system-message";
 import { formatReviewReport, type ReviewIssue, } from "./review-format";
+
+const en = createI18nContext("en",).t;
 
 describe("formatReviewReport", () => {
   test("clean report celebrates the entity", () => {
-    const out = formatReviewReport("Character", "Lyra", [],);
+    const out = renderMessage(formatReviewReport("Character", "Lyra", [],), en,);
     expect(out,).toContain("**Character Review: Lyra**",);
     expect(out,).toContain("well-defined",);
   });
@@ -19,7 +23,7 @@ describe("formatReviewReport", () => {
       { field: "lore", issue: "could expand", severity: "info", },
     ];
 
-    const out = formatReviewReport("World", "Aether", issues,);
+    const out = renderMessage(formatReviewReport("World", "Aether", issues,), en,);
     expect(out,).toContain("**Errors (1):**",);
     expect(out,).toContain("- ❌ name: missing",);
     expect(out,).toContain("**Warnings (1):**",);
@@ -30,9 +34,12 @@ describe("formatReviewReport", () => {
   });
 
   test("omits empty severity sections", () => {
-    const out = formatReviewReport("Location", "Tavern", [
-      { field: "name", issue: "missing", severity: "error", },
-    ],);
+    const out = renderMessage(
+      formatReviewReport("Location", "Tavern", [
+        { field: "name", issue: "missing", severity: "error", },
+      ],),
+      en,
+    );
 
     expect(out,).toContain("**Errors (1):**",);
     expect(out,).not.toContain("Warnings",);

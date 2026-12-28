@@ -5164,6 +5164,58 @@
       "permissionDenied": "**Доступ запрещён:** {reason}",
       "permissionDeniedRole": "**Доступ запрещён:** `/{command}` требует роль «{role}»."
     },
+    "gmGuidance": {
+      "addedConstraint": "**Указание GM:** добавлено ограничение — {rule}",
+      "addedDirection": "**Указание GM:** добавлено направление — {direction}",
+      "anyone": "любой",
+      "constraintUsage": "Использование: `/constraint <правило>`",
+      "constraintsLine": "- Ограничения: {constraints}",
+      "noDatabase": "**Указания GM недоступны:** в контексте команды нет базы данных.",
+      "noUser": "**Указания GM недоступны:** в контексте команды нет пользователя.",
+      "notParticipant": "**Указание GM:** персонаж «{name}» не является участником этого чата.",
+      "notStoryChat": "**Указания GM недоступны:** это не сюжетный чат.",
+      "permissionDenied": "**Доступ запрещён:** {reason}.",
+      "priorityLine": "- Приоритет хода: {priorities}",
+      "prioritySet": "**Указание GM:** приоритет хода {name} установлен на {level}.",
+      "priorityUsage": "Использование: `/priority <персонаж> <high|medium|low>`",
+      "saveFailed": "**Указание GM не удалось:** {reason}",
+      "sceneLine": "- Сцена: {scene}",
+      "sceneSet": "**Указание GM:** сцена задана — {scene}",
+      "sceneUsage": "Использование: `/scene <описание>`",
+      "skipDeduped": " (уже записано)",
+      "skipFailed": "**Пропуск не удался:** {reason}",
+      "skipNotParticipant": "**Пропуск не удался:** персонаж «{name}» не является участником этого чата.",
+      "skipRecorded": "**Указание GM:** {name} пропускает этот такт{suffix}.",
+      "skipUsage": "Использование: `/skip <персонаж>`",
+      "summary": "{lines}",
+      "summaryTitle": "**Указания GM**",
+      "targetLine": "- Цель: {target}",
+      "targetUsage": "Использование: `/target <персонаж>`",
+      "targeting": "**Указание GM:** цель — {name}."
+    },
+    "harness": {
+      "backgroundDispatchFailed": "**Отправка в harness не удалась** ({code}): {message}",
+      "backgroundTurnFailed": "**Шаг harness не удался:** {message}",
+      "invalidEffort": "**Отправка в harness отклонена** (invalid_effort): «{value}» не входит в {levels}",
+      "invalidPriority": "**Отправка в harness отклонена** (invalid_priority): «{value}» — не число",
+      "modelNotAllowed": "**Отправка в harness отклонена** (model_not_allowed): модель «{model}» не настроена для профиля «{profile}»",
+      "noActor": "**Harness недоступен:** в этом чате нет аутентифицированного субъекта.",
+      "noProfiles": "не настроено",
+      "refused": "**Отправка в harness отклонена** ({code}): {message}",
+      "started": "**Шаг harness запущен** — {profile} / {turnId}.",
+      "unavailable": "**Harness недоступен:** интеграция ACP отключена или не настроена.",
+      "usage": "**Использование:** `/harness <профиль> <промпт>`\n**Параметры:** `--model <провайдер/id> --priority <число> --effort <none|low|medium|high> --persona <id>` перед профилем.\n\nВыполняет один шаг на внешнем ACP-harness и отвечает в этом чате. Настроенные профили: {profiles}."
+    },
+    "harnessVerb": {
+      "noWorkflows": "Для этого сервера не настроено ни одного воркфлоу harness.",
+      "preview": "**{name}** - отвечайте на каждый шаг по порядку:\n\n{preview}",
+      "runActive": "Уже есть активный запуск (**{name}**). Сначала завершите его через `/workflow confirm` или `/workflow cancel`.",
+      "unavailable": "**{verb}** недоступен - воркфлоу harness не настроены. {usage}",
+      "unknownWorkflow": "**Неизвестный воркфлоу:** `{name}`.\n\n{list}\n\n{usage}",
+      "workflowDesc": " - {desc}",
+      "workflowLine": "- `{id}`{desc}",
+      "workflowList": "**Доступные воркфлоу:**\n{lines}"
+    },
     "heal": {
       "amountPositive": "**Лечение:** сумма должна быть положительным числом здоровья.",
       "atFullHp": "**Лечение:** {name} уже имеет максимальное здоровье.",
@@ -5198,9 +5250,15 @@
     "narrate": {
       "usage": "Использование: /narrate <text> — вставить повествование как системное сообщение."
     },
+    "omp": {
+      "usage": "Использование: `/omp [цель...]` - управляет небольшим агентом кодинга (воркфлоу на omp). Доказательства, а не утверждения."
+    },
     "ooc": {
       "message": "**(OOC)** {text}",
       "usage": "Использование: /ooc <text> — отправить сообщение вне роли."
+    },
+    "orchestrate": {
+      "usage": "Использование: `/orchestrate [воркфлоу] [цель...]` - распределяет задачу по пулу агентов (сначала пул, оценить результаты, цитировать доказательства)."
     },
     "pipe": {
       "emptyStage": "**Ошибка конвейера:** этап {stage} пуст.",
@@ -5245,6 +5303,23 @@
       "statusUsage": "Использование: /quest status <quest name>",
       "usage": "Использование: /quest [list|create|status|complete] [args...]\n\n- /quest list — Список активных заданий\n- /quest create <desc> — Создать новое задание\n- /quest status <name> — Показать прогресс задания\n- /quest complete <name> — Отметить задание как завершённое"
     },
+    "regen": {
+      "customNeedsInstruction": "Использование: /regen <try-again|add-details|more-concise> | /regen custom <инструкция> — перегенерировать последнее сообщение ассистента.\nУкажите инструкцию после 'custom'.",
+      "instructionTooLong": "**Инструкция слишком длинная.** /regen custom принимает не более {max} символов.",
+      "menu": "Использование: /regen <try-again|add-details|more-concise> | /regen custom <инструкция> — перегенерировать последнее сообщение ассистента.\nДоступно: {actions}.",
+      "noTarget": "**Нет сообщения ассистента для перегенерации.**"
+    },
+    "rerollEmotion": {
+      "allEmotions": "все эмоции",
+      "failed": "**Переброс не удался:** {detail}",
+      "noCharacter": "в этом чате нет персонажа. Укажите участника: /reroll-emotion @Имя [эмоция...].",
+      "noDatabase": "**Переброс недоступен:** в контексте команды нет базы данных.",
+      "noPrimaryAvatar": "**Переброс не удался:** у {name} нет основного аватара для переброса.",
+      "notParticipant": "персонаж «{name}» не является участником этого чата.",
+      "startFailed": "Не удалось запустить регенерацию",
+      "started": "**Перебрасываем {slots} для {name}.**",
+      "unknownSlot": "**Переброс не удался:** неизвестный слот эмоции «{slot}». Допустимые слоты: {slots}."
+    },
     "reunite": {
       "failed": "**Ошибка воссоединения:** {error}",
       "mergedMany": "**Группа вновь объединена** — {count} сообщений объединено из `{chat}` в этот чат; чат ветки архивирован.",
@@ -5252,6 +5327,49 @@
       "noDatabase": "**Воссоединение недоступно:** в контексте команды нет базы данных.",
       "noUser": "**Воссоединение недоступно:** отсутствует контекст пользователя.",
       "usage": "Использование: `/reunite <secondaryChatId>`"
+    },
+    "review": {
+      "briefCharacterDescription": "Описание очень краткое (менее 50 символов)",
+      "briefLocationDescription": "Краткое описание (менее 50 символов)",
+      "briefWorldDescription": "Краткое описание (менее 100 символов)",
+      "characterNotFound": "Персонаж не найден.",
+      "errorsHeading": "Ошибки ({count})",
+      "fewLocations": "Определена всего {count} локация(и)",
+      "greetingTooLong": "Альтернативное приветствие {index} слишком длинное ({length} символов; предел {cap})",
+      "issueLine": "- {prefix} {field}: {issue}",
+      "labelCharacter": "Персонаж",
+      "labelLocation": "Локация",
+      "labelWorld": "Мир",
+      "missingDescription": "Нет описания",
+      "missingLocationDescription": "Нет описания локации",
+      "missingLore": "Нет лора/предыстории",
+      "missingPersonality": "Нет черт характера",
+      "missingScenario": "Нет контекста сценария",
+      "missingWorldDescription": "Нет описания мира",
+      "nameTooShort": "Слишком короткое имя",
+      "noAlternateGreetings": "Нет альтернативных приветствий",
+      "noCharacter": "Нет персонажа для проверки. Сначала создайте персонажа командой /create char.",
+      "noConnections": "Нет связей с другими локациями",
+      "noDatabase": "**Проверка недоступна:** в контексте команды нет базы данных.",
+      "noExampleMessages": "Нет примеров сообщений",
+      "noLocation": "Локация не найдена. Сначала создайте локацию командой /create loc.",
+      "noLocations": "Локации не определены",
+      "noSystemPrompt": "Нет своего системного промпта",
+      "noWelcomeMessage": "Нет приветственного сообщения",
+      "noWorld": "Мир не найден. Сначала создайте мир командой /create world.",
+      "okReport": "**Проверка: {label} — {name}**\n\n✅ {label} хорошо описан и достаточно детализирован.",
+      "promptExceedsCap": "Промпт превышает встроенный предел (~{tokens} токенов; предел ~{cap})",
+      "promptNearCap": "Промпт близок к встроенному пределу (~{tokens} из ~{cap} токенов)",
+      "report": "**Проверка: {label} — {name}**\n\n{errors}{warnings}{suggestions}{summary}",
+      "section": "**{heading}:**\n{lines}\n\n",
+      "suggestionsHeading": "Предложения ({count})",
+      "summary": "**Итог:** ошибок — {errors}, предупреждений — {warnings}, предложений — {info}",
+      "tagExceedsCap": "{count} тег превышает предел длины ({cap} символов)",
+      "tagsExceedCap": "{count} тега(ов) превышают предел длины ({cap} символов)",
+      "tooManyGreetings": "Слишком много альтернативных приветствий ({count}; предел {cap})",
+      "tooManyTags": "Слишком много тегов ({count}; предел {cap})",
+      "usage": "Использование: /review <character|world|location>",
+      "warningsHeading": "Предупреждения ({count})"
     },
     "rewrite": {
       "applied": "**Переработано ({label}) и применено.**\n\n{text}",
@@ -5348,6 +5466,31 @@
       "noWorld": "**«Что если»:** у этого чата нет привязанного мира — симуляция хронологии относится к миру.",
       "result": "**«Что если»:** «{hypothetical}»\n{lines}",
       "usage": "Использование: /whatif <hypothetical> [beats]"
+    },
+    "workflow": {
+      "allFilled": "Все шаги заполнены — ответьте `/workflow confirm` для запуска или `/workflow cancel` для отмены.",
+      "allStepsFilled": "**{name}** — все шаги ({total}) заполнены.\n\n{prompt}\n\n{footer}",
+      "cancelled": "**Воркфлоу отменён.**",
+      "confirmFooter": "Ответьте `/workflow confirm` для запуска или `/workflow cancel` для отмены.",
+      "createUnavailable": "**Создание сущности недоступно:** {reason}",
+      "createUnavailableNoContext": "**Создание сущности недоступно:** в контексте команды нет базы данных/конфигурации.",
+      "dispatchFailed": "**Запуск не удался:** {reason}",
+      "dispatched": "**{name}** отправлен на `{target}`.",
+      "incomplete": "**Воркфлоу не завершён** — ещё не заполнено: {missing}.",
+      "noActiveRun": "В этом чате нет активного запуска воркфлоу.",
+      "noActiveRunHint": "В этом чате нет активного запуска воркфлоу. Отправьте сообщение, соответствующее триггеру воркфлоу (напр. `minimax video`, `create a character`), чтобы запустить его.",
+      "preview": "{lines}\n{footer}",
+      "previewFooter": "\nОтветьте первым шагом или прервите через `/workflow cancel`.",
+      "previewHeader": "**{name}** — отвечайте на каждый шаг по порядку:",
+      "previewStep": "- **{name}**: {description}{options}{recommendations}",
+      "stepDescription": " — {description}",
+      "stepOptions": " [{options}]",
+      "stepRecommendations": " (напр. {items})",
+      "stepRejected": "**Шаг отклонён:** {reason}",
+      "stepSaved": "**{name}** — шаг {current}/{total} сохранён. Далее: **{stepName}**{description}"
+    },
+    "workflowz": {
+      "usage": "Использование: `/workflowz [воркфлоу] [цель...]` - запускает многошаговый воркфлоу harness; каждый шаг запрашивается по очереди."
     }
   }
 }

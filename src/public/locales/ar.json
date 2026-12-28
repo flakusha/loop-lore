@@ -5164,6 +5164,58 @@
       "permissionDenied": "**تم رفض الإذن:** {reason}",
       "permissionDeniedRole": "**تم رفض الإذن:** يتطلب `/{command}` دور \"{role}\"."
     },
+    "gmGuidance": {
+      "addedConstraint": "**إرشاد المدير:** أُضيف قيد — {rule}",
+      "addedDirection": "**إرشاد المدير:** أُضيف اتجاه — {direction}",
+      "anyone": "أي شخص",
+      "constraintUsage": "الاستخدام: `/constraint <قاعدة>`",
+      "constraintsLine": "- القيود: {constraints}",
+      "noDatabase": "**إرشاد المدير غير متاح:** سياق الأمر لا يحتوي على قاعدة بيانات.",
+      "noUser": "**إرشاد المدير غير متاح:** سياق الأمر لا يحتوي على مستخدم.",
+      "notParticipant": "**إرشاد المدير:** الشخصية \"{name}\" ليست مشاركة في هذه المحادثة.",
+      "notStoryChat": "**إرشاد المدير غير متاح:** هذه ليست محادثة قصة.",
+      "permissionDenied": "**تم رفض الإذن:** {reason}.",
+      "priorityLine": "- أولوية الدور: {priorities}",
+      "prioritySet": "**إرشاد المدير:** حُددت أولوية دور {name} على {level}.",
+      "priorityUsage": "الاستخدام: `/priority <شخصية> <high|medium|low>`",
+      "saveFailed": "**فشل إرشاد المدير:** {reason}",
+      "sceneLine": "- المشهد: {scene}",
+      "sceneSet": "**إرشاد المدير:** حُدد المشهد — {scene}",
+      "sceneUsage": "الاستخدام: `/scene <وصف>`",
+      "skipDeduped": " (مسجّل مسبقًا)",
+      "skipFailed": "**فشل التخطي:** {reason}",
+      "skipNotParticipant": "**فشل التخطي:** الشخصية \"{name}\" ليست مشاركة في هذه المحادثة.",
+      "skipRecorded": "**إرشاد المدير:** {name} يتخطى هذه النبضة{suffix}.",
+      "skipUsage": "الاستخدام: `/skip <شخصية>`",
+      "summary": "{lines}",
+      "summaryTitle": "**إرشاد المدير**",
+      "targetLine": "- الهدف: {target}",
+      "targetUsage": "الاستخدام: `/target <شخصية>`",
+      "targeting": "**إرشاد المدير:** الاستهداف {name}."
+    },
+    "harness": {
+      "backgroundDispatchFailed": "**فشل إرسال الحامل** ({code}): {message}",
+      "backgroundTurnFailed": "**فشل دور الحامل:** {message}",
+      "invalidEffort": "**رُفض إرسال الحامل** (invalid_effort): \"{value}\" ليس واحدًا من {levels}",
+      "invalidPriority": "**رُفض إرسال الحامل** (invalid_priority): \"{value}\" ليس رقمًا",
+      "modelNotAllowed": "**رُفض إرسال الحامل** (model_not_allowed): النموذج \"{model}\" غير مهيأ لملف التعريف \"{profile}\"",
+      "noActor": "**الحامل غير متاح:** لا توجد في هذه المحادثة جهة مصادق عليها.",
+      "noProfiles": "لم يُهيأ أي منها",
+      "refused": "**رُفض إرسال الحامل** ({code}): {message}",
+      "started": "**بدأت دورة الحامل** - {profile} / {turnId}.",
+      "unavailable": "**الحامل غير متاح:** تكامل ACP معطّل أو غير مهيأ.",
+      "usage": "**الاستخدام:** `/harness <ملف التعريف> <موجه>`\n**الخيارات:** `--model <المزوّد/id> --priority <رقم> --effort <none|low|medium|high> --persona <id>` قبل ملف التعريف.\n\nيشغّل دورة واحدة على حامل ACP خارجي ويجيب في هذه المحادثة. ملفات التعريف المهيأة: {profiles}."
+    },
+    "harnessVerb": {
+      "noWorkflows": "لا توجد سير عمل حامل مهيأة لهذا الخادم.",
+      "preview": "**{name}** - أجب عن كل خطوة بالترتيب:\n\n{preview}",
+      "runActive": "يوجد تشغيل نشط بالفعل (**{name}**). أنهِه أولًا بـ `/workflow confirm` أو `/workflow cancel`.",
+      "unavailable": "**{verb}** غير متاح - لا توجد سير عمل حامل مهيأة. {usage}",
+      "unknownWorkflow": "**سير عمل غير معروف:** `{name}`.\n\n{list}\n\n{usage}",
+      "workflowDesc": " - {desc}",
+      "workflowLine": "- `{id}`{desc}",
+      "workflowList": "**سير العمل المتاحة:**\n{lines}"
+    },
     "heal": {
       "amountPositive": "**العلاج:** يجب أن تكون الكمية عددًا موجبًا من نقاط الحياة.",
       "atFullHp": "**العلاج:** {name} لديه بالفعل كامل نقاط الحياة.",
@@ -5198,9 +5250,15 @@
     "narrate": {
       "usage": "الاستخدام: /narrate <text> — أدخل سردًا كرسالة نظام."
     },
+    "omp": {
+      "usage": "الاستخدام: `/omp [هدف...]` - يقود وكيل برمجة صغيرًا (سير عمل مدعوم بـ omp). الدليل قبل الادعاء."
+    },
     "ooc": {
       "message": "**(OOC)** {text}",
       "usage": "الاستخدام: /ooc <text> — أرسل رسالة خارج الشخصية."
+    },
+    "orchestrate": {
+      "usage": "الاستخدام: `/orchestrate [سير عمل] [هدف...]` - يوزّع مهمة على مجمّع الوكلاء (المجمّع أولًا، تقييم النتائج، الاستشهاد بالأدلة)."
     },
     "pipe": {
       "emptyStage": "**فشل الأنبوب:** المرحلة {stage} فارغة.",
@@ -5245,6 +5303,23 @@
       "statusUsage": "الاستخدام: /quest status <quest name>",
       "usage": "الاستخدام: /quest [list|create|status|complete] [args...]\n\n- /quest list — سرد المهام النشطة\n- /quest create <desc> — إنشاء مهمة جديدة\n- /quest status <name> — عرض تقدم المهمة\n- /quest complete <name> — وضع علامة اكتمال على المهمة"
     },
+    "regen": {
+      "customNeedsInstruction": "الاستخدام: /regen <try-again|add-details|more-concise> | /regen custom <تعليمات> — إعادة توليد آخر رسالة من المساعد.\nأدخل تعليمات بعد 'custom'.",
+      "instructionTooLong": "**التعليمات طويلة جدًا.** يقبل /regen custom {max} حرفًا كحد أقصى.",
+      "menu": "الاستخدام: /regen <try-again|add-details|more-concise> | /regen custom <تعليمات> — إعادة توليد آخر رسالة من المساعد.\nالمتاح: {actions}.",
+      "noTarget": "**لا توجد رسالة مساعد لإعادة توليدها.**"
+    },
+    "rerollEmotion": {
+      "allEmotions": "جميع العواطف",
+      "failed": "**فشل إعادة الرمي:** {detail}",
+      "noCharacter": "لم يتم العثور على شخصية في هذه المحادثة. اذكر مشاركًا: /reroll-emotion @الاسم [عاطفة...].",
+      "noDatabase": "**إعادة الرمي غير متاحة:** سياق الأمر لا يحتوي على قاعدة بيانات.",
+      "noPrimaryAvatar": "**فشل إعادة الرمي:** لا توجد لـ {name} صورة رمزية أساسية لإعادة الرمي منها.",
+      "notParticipant": "الشخصية \"{name}\" ليست مشاركة في هذه المحادثة.",
+      "startFailed": "تعذر بدء إعادة التوليد",
+      "started": "**إعادة رمي {slots} لـ {name}.**",
+      "unknownSlot": "**فشل إعادة الرمي:** خانة عاطفة غير معروفة \"{slot}\". الخانات الصالحة: {slots}."
+    },
     "reunite": {
       "failed": "**فشل اللمّ:** {error}",
       "mergedMany": "**تم لمّ المجموعة** — تم دمج {count} رسالة من `{chat}` في هذه المحادثة؛ تمت أرشفة محادثة الفرع.",
@@ -5252,6 +5327,49 @@
       "noDatabase": "**اللمّ غير متاح:** سياق الأمر لا يحتوي على قاعدة بيانات.",
       "noUser": "**اللمّ غير متاح:** سياق المستخدم مفقود.",
       "usage": "الاستخدام: `/reunite <secondaryChatId>`"
+    },
+    "review": {
+      "briefCharacterDescription": "الوصف موجز جدًا (أقل من 50 حرفًا)",
+      "briefLocationDescription": "الوصف موجز (أقل من 50 حرفًا)",
+      "briefWorldDescription": "الوصف موجز (أقل من 100 حرف)",
+      "characterNotFound": "لم يتم العثور على الشخصية.",
+      "errorsHeading": "أخطاء ({count})",
+      "fewLocations": "تم تحديد {count} موقع فقط",
+      "greetingTooLong": "التحية البديلة {index} طويلة جدًا ({length} حرفًا؛ الحد {cap})",
+      "issueLine": "- {prefix} {field}: {issue}",
+      "labelCharacter": "الشخصية",
+      "labelLocation": "الموقع",
+      "labelWorld": "العالم",
+      "missingDescription": "الوصف مفقود",
+      "missingLocationDescription": "وصف الموقع مفقود",
+      "missingLore": "الميثولوجيا/الخلفية مفقودة",
+      "missingPersonality": "سمات الشخصية مفقودة",
+      "missingScenario": "سياق السيناريو مفقود",
+      "missingWorldDescription": "وصف العالم مفقود",
+      "nameTooShort": "الاسم قصير جدًا",
+      "noAlternateGreetings": "لا توجد تحيات بديلة",
+      "noCharacter": "لا توجد شخصية لمراجعتها. أنشئ شخصية أولًا بـ /create char.",
+      "noConnections": "لا توجد روابط بمواقع أخرى",
+      "noDatabase": "**المراجعة غير متاحة:** سياق الأمر لا يحتوي على قاعدة بيانات.",
+      "noExampleMessages": "لا توجد رسائل مثال",
+      "noLocation": "لم يتم العثور على موقع. أنشئ موقعًا أولًا بـ /create loc.",
+      "noLocations": "لا توجد مواقع محددة",
+      "noSystemPrompt": "لا يوجد موجه نظام مخصص",
+      "noWelcomeMessage": "لا توجد رسالة ترحيب",
+      "noWorld": "لم يتم العثور على عالم. أنشئ عالمًا أولًا بـ /create world.",
+      "okReport": "**مراجعة {label}: {name}**\n\n✅ {label} محدد جيدًا بتفاصيل كافية.",
+      "promptExceedsCap": "يتجاوز الموجه الحد المضمّن (~{tokens} رمزًا؛ الحد ~{cap})",
+      "promptNearCap": "الموجه قريب من الحد المضمّن (~{tokens} من ~{cap} رمزًا)",
+      "report": "**مراجعة {label}: {name}**\n\n{errors}{warnings}{suggestions}{summary}",
+      "section": "**{heading}:**\n{lines}\n\n",
+      "suggestionsHeading": "اقتراحات ({count})",
+      "summary": "**الملخص:** {errors} أخطاء، {warnings} تحذيرات، {info} اقتراحات",
+      "tagExceedsCap": "يتجاوز {count} وسم حد الطول ({cap} حرفًا)",
+      "tagsExceedCap": "تتجاوز {count} وسومًا حد الطول ({cap} حرفًا)",
+      "tooManyGreetings": "تحيات بديلة كثيرة جدًا ({count}؛ الحد {cap})",
+      "tooManyTags": "وسوم كثيرة جدًا ({count}؛ الحد {cap})",
+      "usage": "الاستخدام: /review <character|world|location>",
+      "warningsHeading": "تحذيرات ({count})"
     },
     "rewrite": {
       "applied": "**أُعيدت الكتابة ({label}) وطُبِّق.**\n\n{text}",
@@ -5348,6 +5466,31 @@
       "noWorld": "**الافتراض:** هذه المحادثة غير مرتبطة بعالم — محاكاة الخط الزمني على مستوى العالم.",
       "result": "**الافتراض:** \"{hypothetical}\"\n{lines}",
       "usage": "الاستخدام: /whatif <hypothetical> [beats]"
+    },
+    "workflow": {
+      "allFilled": "اكتملت جميع الخطوات — أجب بـ `/workflow confirm` للإرسال، أو `/workflow cancel` للإلغاء.",
+      "allStepsFilled": "**{name}** — اكتملت جميع الخطوات ({total}).\n\n{prompt}\n\n{footer}",
+      "cancelled": "**أُلغي سير العمل.**",
+      "confirmFooter": "أجب بـ `/workflow confirm` للإرسال، أو `/workflow cancel` للإلغاء.",
+      "createUnavailable": "**إنشاء الكيان غير متاح:** {reason}",
+      "createUnavailableNoContext": "**إنشاء الكيان غير متاح:** سياق الأمر يفتقر إلى قاعدة البيانات/الإعدادات.",
+      "dispatchFailed": "**فشل الإرسال:** {reason}",
+      "dispatched": "**{name}** أُرسل إلى `{target}`.",
+      "incomplete": "**سير العمل غير مكتمل** — لا يزال ينقص: {missing}.",
+      "noActiveRun": "لا يوجد تشغيل سير عمل نشط في هذه المحادثة.",
+      "noActiveRunHint": "لا يوجد تشغيل سير عمل نشط في هذه المحادثة. أرسل رسالة تطابق مشغّل سير عمل (مثلاً `minimax video`، `create a character`) لبدء واحد.",
+      "preview": "{lines}\n{footer}",
+      "previewFooter": "\nأجب بالخطوة الأولى، أو `/workflow cancel` للإلغاء.",
+      "previewHeader": "**{name}** — أجب عن كل خطوة بالترتيب:",
+      "previewStep": "- **{name}**: {description}{options}{recommendations}",
+      "stepDescription": " — {description}",
+      "stepOptions": " [{options}]",
+      "stepRecommendations": " (مثلاً {items})",
+      "stepRejected": "**رُفضت الخطوة:** {reason}",
+      "stepSaved": "**{name}** — حُفظت الخطوة {current}/{total}. التالية: **{stepName}**{description}"
+    },
+    "workflowz": {
+      "usage": "الاستخدام: `/workflowz [سير عمل] [هدف...]` - يشغّل سير عمل حامل متعدد الخطوات؛ كل خطوة تطلب الإدخال بالتناوب."
     }
   }
 }

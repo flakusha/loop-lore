@@ -5164,6 +5164,58 @@
       "permissionDenied": "**Zugriff verweigert:** {reason}",
       "permissionDeniedRole": "**Zugriff verweigert:** `/{command}` erfordert die Rolle „{role}“."
     },
+    "gmGuidance": {
+      "addedConstraint": "**GM-Leitung:** Einschränkung hinzugefügt — {rule}",
+      "addedDirection": "**GM-Leitung:** Richtung hinzugefügt — {direction}",
+      "anyone": "beliebig",
+      "constraintUsage": "Verwendung: `/constraint <regel>`",
+      "constraintsLine": "- Einschränkungen: {constraints}",
+      "noDatabase": "**GM-Leitung nicht verfügbar:** dem Befehlskontext fehlt die Datenbank.",
+      "noUser": "**GM-Leitung nicht verfügbar:** dem Befehlskontext fehlt der Benutzer.",
+      "notParticipant": "**GM-Leitung:** Charakter „{name}“ ist kein Teilnehmer dieses Chats.",
+      "notStoryChat": "**GM-Leitung nicht verfügbar:** dies ist kein Story-Chat.",
+      "permissionDenied": "**Zugriff verweigert:** {reason}.",
+      "priorityLine": "- Zugpriorität: {priorities}",
+      "prioritySet": "**GM-Leitung:** Zugpriorität von {name} auf {level} gesetzt.",
+      "priorityUsage": "Verwendung: `/priority <charakter> <high|medium|low>`",
+      "saveFailed": "**GM-Leitung fehlgeschlagen:** {reason}",
+      "sceneLine": "- Szene: {scene}",
+      "sceneSet": "**GM-Leitung:** Szene gesetzt — {scene}",
+      "sceneUsage": "Verwendung: `/scene <beschreibung>`",
+      "skipDeduped": " (bereits erfasst)",
+      "skipFailed": "**Überspringen fehlgeschlagen:** {reason}",
+      "skipNotParticipant": "**Überspringen fehlgeschlagen:** Charakter „{name}“ ist kein Teilnehmer dieses Chats.",
+      "skipRecorded": "**GM-Leitung:** {name} überspringt diesen Beat{suffix}.",
+      "skipUsage": "Verwendung: `/skip <charakter>`",
+      "summary": "{lines}",
+      "summaryTitle": "**GM-Leitung**",
+      "targetLine": "- Ziel: {target}",
+      "targetUsage": "Verwendung: `/target <charakter>`",
+      "targeting": "**GM-Leitung:** zielt auf {name}."
+    },
+    "harness": {
+      "backgroundDispatchFailed": "**Harness-Dispatch fehlgeschlagen** ({code}): {message}",
+      "backgroundTurnFailed": "**Harness-Turn fehlgeschlagen:** {message}",
+      "invalidEffort": "**Harness-Dispatch abgelehnt** (invalid_effort): „{value}“ ist keiner von {levels}",
+      "invalidPriority": "**Harness-Dispatch abgelehnt** (invalid_priority): „{value}“ ist keine Zahl",
+      "modelNotAllowed": "**Harness-Dispatch abgelehnt** (model_not_allowed): Modell „{model}“ ist für Profil „{profile}“ nicht konfiguriert",
+      "noActor": "**Harness nicht verfügbar:** dieser Chat hat keinen authentifizierten Akteur.",
+      "noProfiles": "keine konfiguriert",
+      "refused": "**Harness-Dispatch abgelehnt** ({code}): {message}",
+      "started": "**Harness-Turn gestartet** - {profile} / {turnId}.",
+      "unavailable": "**Harness nicht verfügbar:** die ACP-Integration ist deaktiviert oder nicht konfiguriert.",
+      "usage": "**Verwendung:** `/harness <profil> <prompt>`\n**Optionen:** `--model <anbieter/id> --priority <zahl> --effort <none|low|medium|high> --persona <id>` vor dem Profil.\n\nFührt einen Turn auf einem externen ACP-Harness aus und antwortet in diesem Chat. Konfigurierte Profile: {profiles}."
+    },
+    "harnessVerb": {
+      "noWorkflows": "Für diesen Server sind keine Harness-Workflows konfiguriert.",
+      "preview": "**{name}** - beantworte jeden Schritt der Reihe nach:\n\n{preview}",
+      "runActive": "Es läuft bereits eine Ausführung (**{name}**). Beende sie zuerst mit `/workflow confirm` oder `/workflow cancel`.",
+      "unavailable": "**{verb}** ist nicht verfügbar - keine Harness-Workflows konfiguriert. {usage}",
+      "unknownWorkflow": "**Unbekannter Workflow:** `{name}`.\n\n{list}\n\n{usage}",
+      "workflowDesc": " - {desc}",
+      "workflowLine": "- `{id}`{desc}",
+      "workflowList": "**Verfügbare Workflows:**\n{lines}"
+    },
     "heal": {
       "amountPositive": "**Heilung:** der Betrag muss eine positive LP-Zahl sein.",
       "atFullHp": "**Heilung:** {name} hat bereits volle LP.",
@@ -5198,9 +5250,15 @@
     "narrate": {
       "usage": "Verwendung: /narrate <text> — eine Erzählung als Systemnachricht einfügen."
     },
+    "omp": {
+      "usage": "Verwendung: `/omp [ziel...]` - steuert einen kleinen Coding-Agenten (omp-gestützter Workflow). Belege statt Behauptungen."
+    },
     "ooc": {
       "message": "**(OOC)** {text}",
       "usage": "Verwendung: /ooc <text> — eine Nachricht außerhalb der Rolle senden."
+    },
+    "orchestrate": {
+      "usage": "Verwendung: `/orchestrate [workflow] [ziel...]` - verteilt eine Aufgabe über den Agenten-Pool (Pool zuerst, Ergebnisse bewerten, Belege zitieren)."
     },
     "pipe": {
       "emptyStage": "**Pipe fehlgeschlagen:** Stufe {stage} ist leer.",
@@ -5245,6 +5303,23 @@
       "statusUsage": "Verwendung: /quest status <quest name>",
       "usage": "Verwendung: /quest [list|create|status|complete] [args...]\n\n- /quest list — Aktive Quests auflisten\n- /quest create <desc> — Neue Quest erstellen\n- /quest status <name> — Quest-Fortschritt anzeigen\n- /quest complete <name> — Quest als abgeschlossen markieren"
     },
+    "regen": {
+      "customNeedsInstruction": "Verwendung: /regen <try-again|add-details|more-concise> | /regen custom <Anweisung> — erzeugt die letzte Assistentennachricht neu.\nGib nach 'custom' eine Anweisung an.",
+      "instructionTooLong": "**Anweisung zu lang.** /regen custom akzeptiert höchstens {max} Zeichen.",
+      "menu": "Verwendung: /regen <try-again|add-details|more-concise> | /regen custom <Anweisung> — erzeugt die letzte Assistentennachricht neu.\nVerfügbar: {actions}.",
+      "noTarget": "**Keine Assistentennachricht zum Neuerzeugen.**"
+    },
+    "rerollEmotion": {
+      "allEmotions": "alle Emotionen",
+      "failed": "**Erneutes Würfeln fehlgeschlagen:** {detail}",
+      "noCharacter": "kein Charakter in diesem Chat gefunden. Nenne einen Teilnehmer: /reroll-emotion @Name [Emotion...].",
+      "noDatabase": "**Erneutes Würfeln nicht verfügbar:** dem Befehlskontext fehlt die Datenbank.",
+      "noPrimaryAvatar": "**Erneutes Würfeln fehlgeschlagen:** {name} hat keinen primären Avatar als Grundlage.",
+      "notParticipant": "Charakter „{name}“ ist kein Teilnehmer dieses Chats.",
+      "startFailed": "Regenerierung konnte nicht gestartet werden",
+      "started": "**Würfele {slots} für {name} neu.**",
+      "unknownSlot": "**Erneutes Würfeln fehlgeschlagen:** unbekannter Emotions-Slot \"{slot}\". Gültige Slots: {slots}."
+    },
     "reunite": {
       "failed": "**Vereinigung fehlgeschlagen:** {error}",
       "mergedMany": "**Gruppe wieder vereint** — {count} Nachrichten aus `{chat}` in diesen Chat zusammengeführt; der Zweig-Chat ist archiviert.",
@@ -5252,6 +5327,49 @@
       "noDatabase": "**Vereinigung nicht verfügbar:** der Befehlskontext hat keine Datenbank.",
       "noUser": "**Vereinigung nicht verfügbar:** Benutzerkontext fehlt.",
       "usage": "Verwendung: `/reunite <secondaryChatId>`"
+    },
+    "review": {
+      "briefCharacterDescription": "Beschreibung sehr knapp (unter 50 Zeichen)",
+      "briefLocationDescription": "Beschreibung knapp (unter 50 Zeichen)",
+      "briefWorldDescription": "Beschreibung knapp (unter 100 Zeichen)",
+      "characterNotFound": "Charakter nicht gefunden.",
+      "errorsHeading": "Fehler ({count})",
+      "fewLocations": "Nur {count} Ort(e) definiert",
+      "greetingTooLong": "Alternative Begrüßung {index} ist zu lang ({length} Zeichen; Limit {cap})",
+      "issueLine": "- {prefix} {field}: {issue}",
+      "labelCharacter": "Charakter",
+      "labelLocation": "Ort",
+      "labelWorld": "Welt",
+      "missingDescription": "Beschreibung fehlt",
+      "missingLocationDescription": "Ortsbeschreibung fehlt",
+      "missingLore": "Fehlende Lore/Hintergrundgeschichte",
+      "missingPersonality": "Persönlichkeitsmerkmale fehlen",
+      "missingScenario": "Szenario-Kontext fehlt",
+      "missingWorldDescription": "Weltbeschreibung fehlt",
+      "nameTooShort": "Name zu kurz",
+      "noAlternateGreetings": "Keine alternativen Begrüßungen",
+      "noCharacter": "Kein Charakter zur Überprüfung gefunden. Erstelle zuerst einen Charakter mit /create char.",
+      "noConnections": "Keine Verbindungen zu anderen Orten",
+      "noDatabase": "**Überprüfung nicht verfügbar:** der Befehlskontext hat keine Datenbank.",
+      "noExampleMessages": "Keine Beispielnachrichten",
+      "noLocation": "Kein Ort gefunden. Erstelle zuerst einen mit /create loc.",
+      "noLocations": "Keine Orte definiert",
+      "noSystemPrompt": "Kein benutzerdefinierter Systemprompt",
+      "noWelcomeMessage": "Keine Willkommensnachricht",
+      "noWorld": "Keine Welt gefunden. Erstelle zuerst eine mit /create world.",
+      "okReport": "**{label}-Überprüfung: {name}**\n\n✅ {label} ist gut definiert und ausreichend detailliert.",
+      "promptExceedsCap": "Prompt überschreitet das mitgelieferte Limit (~{tokens} Tokens; Limit ~{cap})",
+      "promptNearCap": "Prompt liegt nahe am mitgelieferten Limit (~{tokens} von ~{cap} Tokens)",
+      "report": "**{label}-Überprüfung: {name}**\n\n{errors}{warnings}{suggestions}{summary}",
+      "section": "**{heading}:**\n{lines}\n\n",
+      "suggestionsHeading": "Vorschläge ({count})",
+      "summary": "**Zusammenfassung:** {errors} Fehler, {warnings} Warnungen, {info} Vorschläge",
+      "tagExceedsCap": "{count} Tag überschreitet das Längenlimit ({cap} Zeichen)",
+      "tagsExceedCap": "{count} Tags überschreiten das Längenlimit ({cap} Zeichen)",
+      "tooManyGreetings": "Zu viele alternative Begrüßungen ({count}; Limit {cap})",
+      "tooManyTags": "Zu viele Tags ({count}; Limit {cap})",
+      "usage": "Verwendung: /review <character|world|location>",
+      "warningsHeading": "Warnungen ({count})"
     },
     "rewrite": {
       "applied": "**Umgeschrieben ({label}) und angewendet.**\n\n{text}",
@@ -5348,6 +5466,31 @@
       "noWorld": "**Was-wäre-wenn:** dieser Chat ist mit keiner Welt verbunden — Zeitsimulationen gehören zur Welt.",
       "result": "**Was-wäre-wenn:** „{hypothetical}“\n{lines}",
       "usage": "Verwendung: /whatif <hypothetical> [beats]"
+    },
+    "workflow": {
+      "allFilled": "Alle Schritte sind ausgefüllt — antworte `/workflow confirm` zum Starten oder `/workflow cancel` zum Abbrechen.",
+      "allStepsFilled": "**{name}** — alle {total} Schritte ausgefüllt.\n\n{prompt}\n\n{footer}",
+      "cancelled": "**Workflow abgebrochen.**",
+      "confirmFooter": "Antworte `/workflow confirm` zum Starten oder `/workflow cancel` zum Abbrechen.",
+      "createUnavailable": "**Entitätserstellung nicht verfügbar:** {reason}",
+      "createUnavailableNoContext": "**Entitätserstellung nicht verfügbar:** dem Befehlskontext fehlt Datenbank/Konfiguration.",
+      "dispatchFailed": "**Dispatch fehlgeschlagen:** {reason}",
+      "dispatched": "**{name}** an `{target}` gesendet.",
+      "incomplete": "**Workflow unvollständig** — es fehlt noch: {missing}.",
+      "noActiveRun": "Keine aktive Workflow-Ausführung in diesem Chat.",
+      "noActiveRunHint": "Keine aktive Workflow-Ausführung in diesem Chat. Sende eine Nachricht, die einen Workflow-Trigger trifft (z. B. `minimax video`, `create a character`), um eine zu starten.",
+      "preview": "{lines}\n{footer}",
+      "previewFooter": "\nAntworte mit dem ersten Schritt oder brich mit `/workflow cancel` ab.",
+      "previewHeader": "**{name}** — beantworte jeden Schritt der Reihe nach:",
+      "previewStep": "- **{name}**: {description}{options}{recommendations}",
+      "stepDescription": " — {description}",
+      "stepOptions": " [{options}]",
+      "stepRecommendations": " (z. B. {items})",
+      "stepRejected": "**Schritt abgelehnt:** {reason}",
+      "stepSaved": "**{name}** — Schritt {current}/{total} gespeichert. Nächster: **{stepName}**{description}"
+    },
+    "workflowz": {
+      "usage": "Verwendung: `/workflowz [workflow] [ziel...]` - führt einen mehrstufigen Harness-Workflow aus; jeder Schritt fragt der Reihe nach."
     }
   }
 }

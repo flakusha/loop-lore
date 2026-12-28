@@ -14,6 +14,7 @@ import { randomUUID, } from "node:crypto";
 import { WIRE_EFFORT_LEVELS, } from "../../aux-pipeline/effort-levels";
 import { ChatParticipantRole, MessageStatus, } from "../../db/enums";
 import { getBuffer, getOrCreateBuffer, removeBuffer, scheduleBufferCleanup, } from "../../generation/stream-buffer";
+import type { TranslatorFn, } from "../../i18n/types";
 import { type HarnessEffortLevel, } from "../../integrations/harness/adapter-types";
 import { getHarnessAdminFileConfig, } from "../../integrations/harness/admin-settings";
 import {
@@ -26,10 +27,17 @@ import { isConfiguredHarnessModel, } from "../../integrations/harness/model-conf
 import { getHarnessRuntime, } from "../../integrations/harness/runtime";
 import { harnessTurnEndFrame, pushHarnessFrame, } from "../../integrations/harness/turn-sse";
 import { getLogger, } from "../../logger";
+import { createI18nContext, } from "../../middleware/i18n";
 import { insertCommandSystemMessage, } from "../../routes/messages/command-context";
 import { toErrorMessage, } from "../../utils";
 import { toNumberOr, } from "../../utils/parse-number";
-import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
+import { msg, renderMessage, sys, } from "./i18n/system-message";
+import {
+  type CommandContext,
+  type CommandResult,
+  registerCommand,
+  type SystemMessageDescriptor,
+} from "./registry";
 
 /**
  * Make sure the chat has a live stream buffer that can receive harness frames.
@@ -47,12 +55,12 @@ function prepareHarnessStream(chatId: string,): void {
 /**
  * Format a background dispatch error for the persisted system message.
  * @param error - the rejected turn error
- * @returns markdown message
+ * @returns the failure's catalog descriptor
  */
-function backgroundFailureMessage(error: unknown,): string {
+function backgroundFailureMessage(error: unknown,): SystemMessageDescriptor {
   return error instanceof HarnessDispatchError
-    ? `**Harness dispatch failed** (${error.code}): ${error.message}`
-    : `**Harness turn failed:** ${toErrorMessage(error,)}`;
+    ? msg("assistant.harness.backgroundDispatchFailed", { code: error.code, message: error.message, },)
+    : msg("assistant.harness.backgroundTurnFailed", { message: toErrorMessage(error,), },);
 }
 
 /** Inputs for one background harness turn. */
@@ -64,6 +72,8 @@ interface BackgroundTurnInput {
   userId: string;
   database: NonNullable<CommandContext["db"]>;
   config: CommandContext["config"];
+  /** The requester's translator (the dispatch seam's), for the persisted failure. */
+  t: TranslatorFn | undefined;
 }
 
 /**
@@ -73,7 +83,7 @@ interface BackgroundTurnInput {
  * @returns settles when the turn and stream completion are done
  */
 async function runHarnessTurnInBackground(input: BackgroundTurnInput,): Promise<void> {
-  const { dispatchOptions, chatId, profile, turnId, userId, database, config, } = input;
+  const { dispatchOptions, chatId, profile, turnId, userId, database, config, t, } = input;
   const log = getLogger().child({ module: "harness-turn", },);
 
   try {
@@ -85,7 +95,11 @@ async function runHarnessTurnInBackground(input: BackgroundTurnInput,): Promise<
       messageId: outcome.messageId,
     },);
   } catch (error) {
-    const systemMessage = backgroundFailureMessage(error,);
+    const systemMessage = renderMessage(
+      backgroundFailureMessage(error,),
+      t ?? createI18nContext("en",).t,
+    );
+
     log.warn("harness background turn failed", {
       chatId,
       profile,
@@ -130,15 +144,11 @@ async function runHarnessTurnInBackground(input: BackgroundTurnInput,): Promise<
 }
 
 /** How to call the command, with the profiles this server knows. */
-function usage(): string {
+function usage(): SystemMessageDescriptor {
   const profiles = getHarnessAdminFileConfig().profiles.map((profile,) => profile.name);
-  const known = profiles.length > 0 ? profiles.join(", ",) : "none configured";
-  return [
-    "**Usage:** `/harness <profile> <prompt>`",
-    "**Options:** `--model <provider/id> --priority <number> --effort <none|low|medium|high> --persona <id>` before the profile.",
-    "",
-    `Runs one turn on an external ACP harness and answers in this chat. Configured profiles: ${known}.`,
-  ].join("\n",);
+  return msg("assistant.harness.usage", {
+    profiles: profiles.length > 0 ? profiles.join(", ",) : msg("assistant.harness.noProfiles",),
+  },);
 }
 
 /** Narrow a raw flag value to the shared wire effort vocabulary. */
@@ -155,10 +165,7 @@ function isEffortLevel(value: string,): value is HarnessEffortLevel {
 async function runHarnessTurn(args: string[], ctx: CommandContext,): Promise<CommandResult> {
   const runtime = getHarnessRuntime();
   if (!runtime) {
-    return {
-      handled: true,
-      systemMessage: "**Harness unavailable:** the ACP integration is disabled or not configured.",
-    };
+    return sys("assistant.harness.unavailable",);
   }
 
   const options: { model?: string; priority?: number; effort?: HarnessEffortLevel; persona?: string } = {};
@@ -171,22 +178,14 @@ async function runHarnessTurn(args: string[], ctx: CommandContext,): Promise<Com
     if (value === undefined) { break; }
     if (flag === "--effort") {
       if (!isEffortLevel(value,)) {
-        return {
-          handled: true,
-          systemMessage: `**Harness dispatch refused** (invalid_effort): "${value}" is not one of ${
-            WIRE_EFFORT_LEVELS.join(", ",)
-          }`,
-        };
+        return sys("assistant.harness.invalidEffort", { value, levels: WIRE_EFFORT_LEVELS.join(", ",), },);
       }
 
       options.effort = value;
     } else if (flag === "--priority") {
       const priority = toNumberOr(value, Number.NaN,);
       if (!Number.isFinite(priority,)) {
-        return {
-          handled: true,
-          systemMessage: `**Harness dispatch refused** (invalid_priority): "${value}" is not a number`,
-        };
+        return sys("assistant.harness.invalidPriority", { value, },);
       }
 
       options.priority = priority;
@@ -201,20 +200,13 @@ async function runHarnessTurn(args: string[], ctx: CommandContext,): Promise<Com
 
   const [profile, ...rest] = words;
   const prompt = rest.join(" ",).trim();
-  if (!profile || !prompt) { return { handled: true, systemMessage: usage(), }; }
+  if (!profile || !prompt) { return sys(usage(),); }
   if (!ctx.db || !ctx.userId) {
-    return {
-      handled: true,
-      systemMessage: "**Harness unavailable:** this chat has no authenticated actor.",
-    };
+    return sys("assistant.harness.noActor",);
   }
 
   if (options.model !== undefined && !isConfiguredHarnessModel(options.model, profile,)) {
-    return {
-      handled: true,
-      systemMessage:
-        `**Harness dispatch refused** (model_not_allowed): model "${options.model}" is not configured for profile "${profile}"`,
-    };
+    return sys("assistant.harness.modelNotAllowed", { model: options.model, profile, },);
   }
 
   const database = ctx.db;
@@ -246,10 +238,7 @@ async function runHarnessTurn(args: string[], ctx: CommandContext,): Promise<Com
     await admitHarnessTurn(dispatchOptions,);
   } catch (error) {
     if (error instanceof HarnessDispatchError) {
-      return {
-        handled: true,
-        systemMessage: `**Harness dispatch refused** (${error.code}): ${error.message}`,
-      };
+      return sys("assistant.harness.refused", { code: error.code, message: error.message, },);
     }
 
     throw error;
@@ -264,6 +253,7 @@ async function runHarnessTurn(args: string[], ctx: CommandContext,): Promise<Com
     userId,
     database,
     config,
+    t: ctx.t,
   },).catch((error: unknown,) => {
     getLogger().child({ module: "harness-turn", },).warn(
       "harness background turn rejected",
@@ -271,12 +261,10 @@ async function runHarnessTurn(args: string[], ctx: CommandContext,): Promise<Com
     );
   },);
 
-  return {
-    handled: true,
-    systemMessage: `**Harness turn started** - ${profile} / ${turnId}.`,
+  return sys("assistant.harness.started", { profile, turnId, }, {
     action: "harness-turn-started",
     actionPayload: { chatId: ctx.chatId, turnId, },
-  };
+  },);
 }
 
 registerCommand("harness", runHarnessTurn, {

@@ -2,12 +2,19 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 import { describe, expect, test, } from "bun:test";
 import type { AssistantWorkflowConfig, } from "../../config/sections/templates";
+import { createI18nContext, } from "../../middleware/i18n";
 import type { WorkflowSession, } from "../workflow-session";
+import { renderMessage, } from "./i18n/system-message";
 import {
   fillNextStep,
   formatWorkflowPreview,
   formatWorkflowProgress,
 } from "./workflow";
+
+const en = createI18nContext("en",).t;
+const renderFillNextStep = (s: WorkflowSession, v: string,): string => renderMessage(fillNextStep(s, v,), en,);
+const renderPreview = (s: WorkflowSession,): string => renderMessage(formatWorkflowPreview(s,), en,);
+const renderProgress = (s: WorkflowSession,): string => renderMessage(formatWorkflowProgress(s,), en,);
 
 const WORKFLOW: AssistantWorkflowConfig = {
   id: "story-setup",
@@ -54,7 +61,7 @@ function sessionWith(values: WorkflowSession["run"]["values"],): WorkflowSession
 
 describe("formatWorkflowPreview", () => {
   test("lists steps with options and recommendations only when present", () => {
-    const preview = formatWorkflowPreview(sessionWith({},),);
+    const preview = renderPreview(sessionWith({},),);
     expect(preview,).toBe(
       "**Story Setup** — answer each step in order:\n" +
         "- **Subject**: Who is the story about? (e.g. a knight; a robot)\n" +
@@ -67,12 +74,12 @@ describe("formatWorkflowPreview", () => {
 
 describe("formatWorkflowProgress", () => {
   test("names the next required step after a fill", () => {
-    const progress = formatWorkflowProgress(sessionWith({ subject: "a knight", },),);
+    const progress = renderProgress(sessionWith({ subject: "a knight", },),);
     expect(progress,).toBe("**Story Setup** — step 2/3 saved. Next: **Tone**",);
   });
 
   test("assembled prompt replaces the next-step prompt once required steps are filled", () => {
-    const progress = formatWorkflowProgress(
+    const progress = renderProgress(
       sessionWith({ subject: "a knight", tone: "grim", extras: ["rain", "fog",], },),
     );
 
@@ -84,7 +91,7 @@ describe("formatWorkflowProgress", () => {
   });
 
   test("unfilled optional steps are skipped in the assembled prompt", () => {
-    const progress = formatWorkflowProgress(sessionWith({ subject: "a knight", tone: "warm", },),);
+    const progress = renderProgress(sessionWith({ subject: "a knight", tone: "warm", },),);
     expect(progress,).toContain("Subject: a knight\nTone: warm\n\nReply",);
     expect(progress,).not.toContain("Extras:",);
   });
@@ -93,14 +100,14 @@ describe("formatWorkflowProgress", () => {
 describe("fillNextStep", () => {
   test("records the trimmed value and reports the following step", () => {
     const session = sessionWith({},);
-    const progress = fillNextStep(session, "  a robot  ",);
+    const progress = renderFillNextStep(session, "  a robot  ",);
     expect(session.run.values.subject,).toBe("a robot",);
     expect(progress,).toBe("**Story Setup** — step 2/3 saved. Next: **Tone**",);
   });
 
   test("rejects an invalid choice without recording it", () => {
     const session = sessionWith({ subject: "a knight", },);
-    const progress = fillNextStep(session, "spooky",);
+    const progress = renderFillNextStep(session, "spooky",);
     expect(progress,).toBe(
       '**Step rejected:** workflows.story-setup.steps.tone invalid option "spooky"',
     );
@@ -110,7 +117,7 @@ describe("fillNextStep", () => {
 
   test("reports completion instead of filling when no required step remains", () => {
     const session = sessionWith({ subject: "a knight", tone: "warm", },);
-    expect(fillNextStep(session, "anything",),).toBe(
+    expect(renderFillNextStep(session, "anything",),).toBe(
       "All steps are filled — reply `/workflow confirm` to dispatch, or `/workflow cancel` to abort.",
     );
 

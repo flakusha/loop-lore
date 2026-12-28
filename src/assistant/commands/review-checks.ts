@@ -11,6 +11,7 @@ import { parseAlternateGreetings, } from "../../characters/greetings";
 import { CONSTRAINTS, } from "../../characters/validator/constants";
 import { estimateTokens, } from "../../chat/token-utils";
 import type { ReviewIssue, } from "./review-format";
+import { reviewIssue, } from "./review-i18n";
 
 /** Prompt fields checked against their shipped character length caps. */
 type PromptCharacterFields = {
@@ -30,26 +31,25 @@ function inspectAlternateGreetings(
   const maxItemLength = CONSTRAINTS["alternate_greetings"]?.maxItemLength;
   const greetings = parseAlternateGreetings(raw,);
   if (greetings.length === 0) {
-    issues.push({ field: "alternate_greetings", issue: "No alternate greetings", severity: "info", },);
+    issues.push(reviewIssue("info", "alternate_greetings", "assistant.review.noAlternateGreetings",),);
     return;
   }
 
   if (maxItems && greetings.length > maxItems) {
-    issues.push({
-      field: "alternate_greetings",
-      issue: `Too many alternate greetings (${greetings.length}; cap ${maxItems})`,
-      severity: "warning",
-    },);
+    issues.push(reviewIssue("warning", "alternate_greetings", "assistant.review.tooManyGreetings", {
+      count: greetings.length,
+      cap: maxItems,
+    },),);
   }
 
   if (maxItemLength) {
     greetings.forEach((greeting, index,) => {
       if (greeting.length > maxItemLength) {
-        issues.push({
-          field: "alternate_greetings",
-          issue: `Alternate greeting ${index + 1} is too long (${greeting.length} chars; cap ${maxItemLength})`,
-          severity: "warning",
-        },);
+        issues.push(reviewIssue("warning", "alternate_greetings", "assistant.review.greetingTooLong", {
+          index: index + 1,
+          length: greeting.length,
+          cap: maxItemLength,
+        },),);
       }
     },);
   }
@@ -61,21 +61,21 @@ function inspectTags(settings: string | null, issues: ReviewIssue[],): void {
   const maxItemLength = CONSTRAINTS["tags"]?.maxItemLength;
   const tags = cardTags(settings,) ?? [];
   if (maxItems && tags.length > maxItems) {
-    issues.push({
-      field: "tags",
-      issue: `Too many tags (${tags.length}; cap ${maxItems})`,
-      severity: "warning",
-    },);
+    issues.push(reviewIssue("warning", "tags", "assistant.review.tooManyTags", {
+      count: tags.length,
+      cap: maxItems,
+    },),);
   }
 
   if (maxItemLength) {
     const oversized = tags.filter((tag,) => tag.length > maxItemLength).length;
     if (oversized > 0) {
-      issues.push({
-        field: "tags",
-        issue: `${oversized} tag${oversized === 1 ? " exceeds" : "s exceed"} the length cap (${maxItemLength} chars)`,
-        severity: "warning",
-      },);
+      issues.push(reviewIssue(
+        "warning",
+        "tags",
+        oversized === 1 ? "assistant.review.tagExceedsCap" : "assistant.review.tagsExceedCap",
+        { count: oversized, cap: maxItemLength, },
+      ),);
     }
   }
 }
@@ -97,17 +97,15 @@ function inspectPromptCaps(character: PromptCharacterFields, issues: ReviewIssue
     const capTokens = Math.ceil(maxChars / 4,);
     const tokens = estimateTokens(text,);
     if (tokens > capTokens) {
-      issues.push({
-        field,
-        issue: `Prompt exceeds the shipped cap (~${tokens} tokens; cap ~${capTokens})`,
-        severity: "warning",
-      },);
+      issues.push(reviewIssue("warning", field, "assistant.review.promptExceedsCap", {
+        tokens,
+        cap: capTokens,
+      },),);
     } else if (tokens >= Math.ceil(capTokens * 0.9,)) {
-      issues.push({
-        field,
-        issue: `Prompt is near the shipped cap (~${tokens} tokens of ~${capTokens})`,
-        severity: "warning",
-      },);
+      issues.push(reviewIssue("warning", field, "assistant.review.promptNearCap", {
+        tokens,
+        cap: capTokens,
+      },),);
     }
   }
 }
