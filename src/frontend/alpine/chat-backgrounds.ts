@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 255
+// size-allow: 262
 
 // ── Chat backgrounds (location sync) — panel ─────────────────
 //
@@ -213,6 +213,7 @@ export const chatBackgrounds:
 
         if (res.ok) {
           const body = await safeResponseJson(res,) as any;
+          if (this.activeChat !== chatId) { return; }
           if (body === null) { throw new Error("Malformed JSON response",); }
           await swapBackground(
             this,
@@ -221,6 +222,7 @@ export const chatBackgrounds:
           );
         }
       } catch (error) {
+        if (this.activeChat !== chatId) { return; }
         log.warn("setBackground failed", { error: String(error,), },);
       }
     },
@@ -229,11 +231,13 @@ export const chatBackgrounds:
      * @returns {Promise<void>}
      */
     async removeBackground() {
-      if (!this.activeChat) { return; }
+      const chatId = this.activeChat;
+      if (!chatId) { return; }
       try {
-        const res = await apiFetch(`/api/v1/chats/${this.activeChat}/background`, { method: "DELETE", },);
-        if (res.ok) { this._background = null; }
+        const res = await apiFetch(`/api/v1/chats/${chatId}/background`, { method: "DELETE", },);
+        if (res.ok && this.activeChat === chatId) { this._background = null; }
       } catch (error) {
+        if (this.activeChat !== chatId) { return; }
         log.warn("removeBackground failed", { error: String(error,), },);
       }
     },
@@ -245,7 +249,8 @@ export const chatBackgrounds:
      * @returns {Promise<void>}
      */
     async generateBackgroundFromPrompt() {
-      if (!this.activeChat) { return; }
+      const chatId = this.activeChat;
+      if (!chatId) { return; }
       if (this._backgroundGenerating) { return; }
       const prompt = this._backgroundPrompt.trim();
       if (!prompt) {
@@ -264,16 +269,19 @@ export const chatBackgrounds:
           headers: { "Content-Type": "application/json", },
           body: jsonBody(
             mergeImageGenOptions(
-              { chatId: this.activeChat, prompt, setAsChatBackground: true, },
+              { chatId, prompt, setAsChatBackground: true, },
               (this as ChatState & Partial<ImageGenOptionsState>)._imageGenOptions ?? {},
             ),
           ),
         },);
 
+        if (this.activeChat !== chatId) { return; }
         if (res.ok) {
           this._backgroundPrompt = "";
           await this.loadBackground();
+          if (this.activeChat !== chatId) { return; }
           await this.loadBackgrounds();
+          if (this.activeChat !== chatId) { return; }
           this.$dispatch?.("show-toast", { type: "info", message: "Background generated.", },);
         } else if (res.status === 501) {
           this.$dispatch?.("show-toast", {

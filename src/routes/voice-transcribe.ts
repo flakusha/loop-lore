@@ -25,6 +25,7 @@ import {
 } from "../generation/audio/providers/honkbox-stt";
 import { getAudioProvider, } from "../generation/audio/types";
 import { getLogger, } from "../logger";
+import { ErrorResponse, } from "../validation/schemas";
 import { checkChatMembership, } from "./chat-membership-guard";
 import { HttpStatus, type HttpStatusCode, jsonError, requireUserId, } from "./http-utils";
 import { type ConfigHandlerOpts, requestAuth, } from "./http-utils/handler-context";
@@ -203,6 +204,15 @@ export function voiceTranscribeRoutes(
     {
       params: tChatIdParams,
       parse: "none",
+      response: {
+        200: t.Object({ transcript: t.String(), },),
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+        500: ErrorResponse,
+        502: ErrorResponse,
+      },
       detail: {
         summary: "Transcribe a voice recording into composer text",
         description:

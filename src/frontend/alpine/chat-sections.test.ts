@@ -119,6 +119,18 @@ describeOrSkip("computeGroupedMessages section breaks", () => {
   test("empty messages returns empty", () => {
     expect(computeGroupedMessages({ ...base, messages: [], } as any,),).toEqual([],);
   });
+
+  test("in-place message mutation is reflected on the next read", () => {
+    const state = {
+      ...base,
+      messages: [msg("m1", "s1",),],
+    };
+
+    const before = computeGroupedMessages(state as any,);
+    expect(before[0]?.content,).not.toBe("edited",);
+    state.messages[0]!.content = "edited";
+    expect(computeGroupedMessages(state as any,)[0]?.content,).toBe("edited",);
+  });
 },);
 
 describeOrSkip("chatSectionsNav.sectionMessageCounts", () => {

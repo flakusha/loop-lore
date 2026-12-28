@@ -242,6 +242,24 @@ describeOrSkip("claimRewards — story_points reward dispatch", () => {
     },);
   });
 
+  test("only one of two overlapping claims awards rewards", async () => {
+    await setup();
+    const achievementId = await makeAchievement(
+      [{ type: "story_points", value: 10, description: "+10 SP", },],
+    );
+
+    await makeUnlocked(achievementId, "race-player",);
+
+    const outcomes = await Promise.allSettled([
+      claimRewards(db, "race-player", achievementId,),
+      claimRewards(db, "race-player", achievementId,),
+    ],);
+
+    expect(outcomes.filter((o,) => o.status === "fulfilled"),).toHaveLength(1,);
+    expect(outcomes.filter((o,) => o.status === "rejected"),).toHaveLength(1,);
+    expect(earnMock,).toHaveBeenCalledTimes(1,);
+  });
+
   test("claimRewards validation errors", async () => {
     await setup();
 

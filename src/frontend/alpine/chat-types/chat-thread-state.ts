@@ -67,8 +67,6 @@ export interface ChatCoreChatThreadState {
   pendingAssets: { assetId: string; filename: string; thumbUrl?: string }[];
   groupedMessages: GroupedMessage[];
   _observer: MutationObserver | null;
-  _groupedKey: string;
-  _groupedCache: GroupedMessage[] | null;
   _toggleChatListHandler: (() => void) | null;
   _toggleGalleryHandler: (() => void) | null;
   _toggleCharacterInfoHandler: (() => void) | null;

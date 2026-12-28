@@ -28,6 +28,7 @@ import type { Kysely, } from "kysely";
 import type { Config, } from "../config/schema";
 import type { DB, } from "../db/schema";
 import { getClientIp, } from "../routes/auth/shared";
+import { requestAuth, } from "../routes/http-utils/handler-context";
 import { promptBodyError, PromptImproveBody, } from "../validation/schemas/generation";
 import { handleAmbientGeneration, } from "./audio-gen-route";
 import { handleAudioGeneration, } from "./audio-prompt-route";
@@ -35,7 +36,6 @@ import { handleBlenderGeneration, } from "./blender-gen-route";
 import { handleImageCaption, } from "./caption-route";
 import { handleGenerate, } from "./generate-route";
 import {
-  type ActiveMeCtx,
   handleBackupDelete,
   handleBackupHashes,
   handleBackupRestore,
@@ -88,7 +88,7 @@ export function generationRoutes(
   const app = new Elysia({ name: "generation", },);
 
   app.post(`${prefix}/generation/generate`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
+    const auth = requestAuth(ctx,);
     // Peer address for the per-IP request-rate fallback (per-user key wins
     // downstream) — sourced from the server, never from headers alone.
     const net = ctx as unknown as {
@@ -100,34 +100,40 @@ export function generationRoutes(
       body: readBody(ctx,),
       database,
       config,
-      userId: auth.userId,
+      userId: auth.userId ?? undefined,
       userRole: auth.userRole,
       clientIp: getClientIp(ctx.request, config, peerIp,),
     },);
   },);
 
   app.post(`${prefix}/generation/cancel`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
-    return handleCancelGeneration(readBody(ctx,), database, auth.userId, auth.userRole,);
+    const auth = requestAuth(ctx,);
+    return handleCancelGeneration(readBody(ctx,), database, auth.userId ?? undefined, auth.userRole,);
   },);
 
   app.get(`${prefix}/generation/status/:chatId`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
-    return handleGenerationStatus(ctx.params.chatId, database, auth.userId, auth.userRole,);
+    const auth = requestAuth(ctx,);
+    return handleGenerationStatus(ctx.params.chatId, database, auth.userId ?? undefined, auth.userRole,);
   },);
 
   app.get(`${prefix}/generation/stream/:chatId`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
-    return handleGenerationStream(ctx.params.chatId, ctx.request.headers, database, auth.userId, auth.userRole,);
+    const auth = requestAuth(ctx,);
+    return handleGenerationStream(
+      ctx.params.chatId,
+      ctx.request.headers,
+      database,
+      auth.userId ?? undefined,
+      auth.userRole,
+    );
   },);
 
   app.get(`${prefix}/generation/active`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
-    return handleListActiveGenerations(database, auth.userId, auth.userRole,);
+    const auth = requestAuth(ctx,);
+    return handleListActiveGenerations(database, auth.userId ?? undefined, auth.userRole,);
   },);
 
   app.get(`${prefix}/generation/active/me`, async (ctx,) => {
-    return handleOwnActiveCount(ctx as unknown as ActiveMeCtx,);
+    return handleOwnActiveCount({ ...ctx, ...requestAuth(ctx,), },);
   }, {
     detail: {
       summary: "Count the caller's active generations",
@@ -137,17 +143,17 @@ export function generationRoutes(
   },);
 
   app.post(`${prefix}/generation/retry`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
-    return handleRetryGeneration(readBody(ctx,), database, auth.userId, auth.userRole,);
+    const auth = requestAuth(ctx,);
+    return handleRetryGeneration(readBody(ctx,), database, auth.userId ?? undefined, auth.userRole,);
   },);
 
   app.post(`${prefix}/generation/continue`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
-    return handleContinueGeneration(readBody(ctx,), database, auth.userId, auth.userRole,);
+    const auth = requestAuth(ctx,);
+    return handleContinueGeneration(readBody(ctx,), database, auth.userId ?? undefined, auth.userRole,);
   },);
 
   app.post(`${prefix}/generation/regenerate`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string | null; userRole?: string | null };
+    const auth = requestAuth(ctx,);
     return handleRegenerate(readBody(ctx,), database, {
       userId: auth.userId ?? null,
       userRole: auth.userRole ?? null,
@@ -155,12 +161,12 @@ export function generationRoutes(
   },);
 
   app.post(`${prefix}/generation/image`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string | null; userRole?: string | null };
+    const auth = requestAuth(ctx,);
     return handleImageGeneration(readBody(ctx,), database, auth.userId ?? undefined, auth.userRole,);
   },);
 
   app.post(`${prefix}/generation/video`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string | null; userRole?: string | null };
+    const auth = requestAuth(ctx,);
     return handleVideoGeneration(readBody(ctx,), database, auth.userId ?? undefined, auth.userRole,);
   }, {
     // The summary and the tag are what the generated OpenAPI document
@@ -175,7 +181,7 @@ export function generationRoutes(
   },);
 
   app.post(`${prefix}/generation/blender`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string | null; userRole?: string | null };
+    const auth = requestAuth(ctx,);
     return handleBlenderGeneration(readBody(ctx,), database, auth.userId ?? undefined, auth.userRole,);
   }, {
     detail: {
@@ -187,8 +193,8 @@ export function generationRoutes(
   },);
 
   app.get(`${prefix}/generation/video/status/:jobId`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
-    return handleVideoGenerationStatus(ctx.params.jobId, database, auth.userId, auth.userRole,);
+    const auth = requestAuth(ctx,);
+    return handleVideoGenerationStatus(ctx.params.jobId, database, auth.userId ?? undefined, auth.userRole,);
   }, {
     detail: {
       summary: "Poll a video generation job",
@@ -199,8 +205,8 @@ export function generationRoutes(
   },);
 
   app.post(`${prefix}/generation/jobs/:id/cancel`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string };
-    return handleJobCancel(ctx.params.id, auth.userId,);
+    const auth = requestAuth(ctx,);
+    return handleJobCancel(ctx.params.id, auth.userId ?? undefined,);
   }, {
     detail: {
       summary: "Cancel an owned generation job",
@@ -210,8 +216,8 @@ export function generationRoutes(
   },);
 
   app.post(`${prefix}/generation/jobs/:id/retry`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
-    return handleJobRetry(ctx.params.id, auth.userId, {
+    const auth = requestAuth(ctx,);
+    return handleJobRetry(ctx.params.id, auth.userId ?? undefined, {
       database,
       userRole: auth.userRole,
       submit: handleVideoGeneration,
@@ -225,8 +231,8 @@ export function generationRoutes(
   },);
 
   app.post(`${prefix}/generation/jobs/:id/defer`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string };
-    return handleJobDefer(ctx.params.id, auth.userId, readBody(ctx,), database,);
+    const auth = requestAuth(ctx,);
+    return handleJobDefer(ctx.params.id, auth.userId ?? undefined, readBody(ctx,), database,);
   }, {
     detail: {
       summary: "Delay an owned generation job",
@@ -236,17 +242,17 @@ export function generationRoutes(
   },);
 
   app.post(`${prefix}/generation/caption`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
-    return handleImageCaption(readBody(ctx,), database, auth.userId, auth.userRole,);
+    const auth = requestAuth(ctx,);
+    return handleImageCaption(readBody(ctx,), database, auth.userId ?? undefined, auth.userRole,);
   },);
 
   app.post(`${prefix}/generation/audio/ambient`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string | null; userRole?: string | null };
+    const auth = requestAuth(ctx,);
     return handleAmbientGeneration(readBody(ctx,), database, auth.userId ?? undefined, auth.userRole,);
   },);
 
   app.post(`${prefix}/generation/audio`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string | null; userRole?: string | null };
+    const auth = requestAuth(ctx,);
     return handleAudioGeneration(readBody(ctx,), database, auth.userId ?? undefined, auth.userRole,);
   }, {
     detail: {
@@ -258,8 +264,8 @@ export function generationRoutes(
   },);
 
   app.post(`${prefix}/generation/prompt`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
-    return handlePromptImprove(readBody(ctx,), database, auth.userId, auth.userRole,);
+    const auth = requestAuth(ctx,);
+    return handlePromptImprove(readBody(ctx,), database, auth.userId ?? undefined, auth.userRole,);
   }, {
     body: PromptImproveBody,
     error({ code, error, set, },) {
@@ -272,35 +278,35 @@ export function generationRoutes(
   },);
 
   app.post(`${prefix}/generation/test-connection`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string };
-    return handleTestConnection(readBody(ctx,), config, auth.userId,);
+    const auth = requestAuth(ctx,);
+    return handleTestConnection(readBody(ctx,), config, auth.userId ?? undefined,);
   },);
 
   app.get(`${prefix}/generation/quota-state`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
-    return handleQuotaState(database, auth.userId, auth.userRole,);
+    const auth = requestAuth(ctx,);
+    return handleQuotaState(database, auth.userId ?? undefined, auth.userRole,);
   },);
 
   app.post(`${prefix}/generation/quota/override`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
-    return handleQuotaOverride(readBody(ctx,), database, auth.userId, auth.userRole,);
+    const auth = requestAuth(ctx,);
+    return handleQuotaOverride(readBody(ctx,), database, auth.userId ?? undefined, auth.userRole,);
   },);
 
   app.get(`${prefix}/settings/backups/hashes`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
-    return handleBackupHashes(database, auth.userId, auth.userRole,);
+    const auth = requestAuth(ctx,);
+    return handleBackupHashes(database, auth.userId ?? undefined, auth.userRole,);
   },);
 
   app.post(`${prefix}/settings/backups/:id/restore`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
+    const auth = requestAuth(ctx,);
     const params = ctx.params as { id?: string };
-    return handleBackupRestore(readBody(ctx,), params.id ?? "", database, auth.userId, auth.userRole,);
+    return handleBackupRestore(readBody(ctx,), params.id ?? "", database, auth.userId ?? undefined, auth.userRole,);
   },);
 
   app.delete(`${prefix}/settings/backups/:id`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string };
+    const auth = requestAuth(ctx,);
     const params = ctx.params as { id?: string };
-    return handleBackupDelete(params.id ?? "", database, auth.userId,);
+    return handleBackupDelete(params.id ?? "", database, auth.userId ?? undefined,);
   },);
 
   return app;

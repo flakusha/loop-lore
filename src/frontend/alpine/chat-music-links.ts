@@ -68,29 +68,35 @@ export const chatMusicLinks: Partial<ChatState & ChatMusicLinksState> & ThisType
    * @returns {Promise<void>}
    */
   async addMusicLink() {
-    if (!this.activeChat || !this._musicLinkUrl) { return; }
+    const chatId = this.activeChat;
+    if (!chatId || !this._musicLinkUrl) { return; }
+    const url = this._musicLinkUrl.trim();
     this._musicLinkError = "";
     this._musicLinkSaving = true;
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/music-links`, {
+      const res = await apiFetch(`/api/v1/chats/${chatId}/music-links`, {
         method: "POST",
         headers: { "Content-Type": "application/json", },
-        body: jsonBody({ url: this._musicLinkUrl.trim(), },),
+        body: jsonBody({ url, },),
       },);
+
+      if (this.activeChat !== chatId) { return; }
 
       if (res.ok) {
         this._musicLinkUrl = "";
         await this.loadMusicLinks();
       } else {
         const err = ((await safeResponseJson(res,)) ?? ({ error: "Failed to add music link", })) as { error?: string };
+        if (this.activeChat !== chatId) { return; }
         this._musicLinkError = err.error ?? "Failed to add music link";
       }
     } catch (error) {
+      if (this.activeChat !== chatId) { return; }
       log.warn("addMusicLink failed", { error: String(error,), },);
       this._musicLinkError = "Network error";
+    } finally {
+      this._musicLinkSaving = false;
     }
-
-    this._musicLinkSaving = false;
   },
 
   /**
@@ -106,17 +112,21 @@ export const chatMusicLinks: Partial<ChatState & ChatMusicLinksState> & ThisType
    * @returns {Promise<void>}
    */
   async deleteMusicLink(id: string,) {
-    if (!this.activeChat) { return; }
+    const chatId = this.activeChat;
+    if (!chatId) { return; }
     try {
       const res = await apiFetch(`/api/v1/music-links/${id}`, {
         method: "DELETE",
       },);
+
+      if (this.activeChat !== chatId) { return; }
 
       if (res.ok) {
         this._musicLinksConfirmDelete = null;
         await this.loadMusicLinks();
       }
     } catch (error) {
+      if (this.activeChat !== chatId) { return; }
       log.warn("deleteMusicLink failed", { error: String(error,), },);
     }
   },

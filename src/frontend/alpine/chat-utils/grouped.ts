@@ -4,11 +4,6 @@
 import { toDate, } from "../../../utils/date";
 import type { ChatState, GroupedMessage, } from "../types";
 
-export const chatUtilsGroupedData: Partial<ChatState> & ThisType<ChatState> = {
-  _groupedCache: null as GroupedMessage[] | null,
-  _groupedKey: "",
-};
-
 /**
  * @param {ChatState} state
  * @returns {GroupedMessage[]}
@@ -16,10 +11,6 @@ export const chatUtilsGroupedData: Partial<ChatState> & ThisType<ChatState> = {
 export function computeGroupedMessages(state: ChatState,): GroupedMessage[] {
   const msgs = state.messages;
   if (!msgs || msgs.length === 0) { return []; }
-  // Status changes (optimistic send -> queued) keep the same id and length but
-  // change what templates render; include it so the cache cannot serve a stale row.
-  const key = `${msgs.length}:${msgs.map((m,) => `${m.id}:${m.status ?? ""}`).join("|",)}`;
-  if (state._groupedKey === key && state._groupedCache) { return state._groupedCache; }
   const groups: GroupedMessage[] = [];
   for (let i = 0; i < msgs.length; i++) {
     const msg = { ...msgs[i], } as GroupedMessage;
@@ -41,7 +32,5 @@ export function computeGroupedMessages(state: ChatState,): GroupedMessage[] {
     groups.push(msg,);
   }
 
-  state._groupedKey = key;
-  state._groupedCache = groups;
   return groups;
 }

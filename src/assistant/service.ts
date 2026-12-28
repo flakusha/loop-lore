@@ -60,8 +60,6 @@ const RESPONSE_MAP: Record<string, AssistantResponse[]> = {
 const ORDERED_KEYWORDS: [string, AssistantResponse[],][] = Object.entries(RESPONSE_MAP,)
   .sort((a, b,) => b[0].length - a[0].length);
 
-// TODO(perf): precompiled per-keyword patterns (static list — zero staleness
-// risk); avoids a RegExp compile per keyword per request.
 const ORDERED_PATTERNS: [RegExp, AssistantResponse[],][] = ORDERED_KEYWORDS.map(
   ([keyword, responses,],) => {
     const escaped = escapeRegExp(keyword,);

@@ -43,6 +43,18 @@ describe("collectAssistantToolCalls", () => {
     const msgs = [{ id: "m1", tool_calls: calls, },];
     expect(collectAssistantToolCalls(msgs,).length,).toBe(20,);
   });
+
+  test("stops scanning once 20 calls are collected", () => {
+    const older = {
+      id: "older",
+      get tool_calls(): { function: { name: string; arguments: string } }[] {
+        throw new Error("should not scan older messages",);
+      },
+    };
+
+    const calls = Array.from({ length: 20, }, (_, i,) => ({ function: { name: `f${i}`, arguments: "{}", }, }),);
+    expect(collectAssistantToolCalls([older, { id: "newer", tool_calls: calls, },],),).toHaveLength(20,);
+  });
 });
 
 interface UiFlags {

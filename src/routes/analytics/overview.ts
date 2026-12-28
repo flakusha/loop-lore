@@ -46,8 +46,6 @@ export async function overviewHandler(db: Kysely<DB>, ctx: unknown,): Promise<Re
     system: overview.reduce((sum, row,) => sum + Number(row.systemTokens ?? 0,), 0,),
   };
 
-  // TODO(perf): topChats derives from the same grouped rows as the overview
-  // aggregate — one chats⋈messages scan instead of two.
   const topChats = overview
     .map((row,) => ({
       id: row.id,

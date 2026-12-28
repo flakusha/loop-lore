@@ -73,7 +73,7 @@ export const chatMessages: Partial<ChatState> & ThisType<ChatState> = {
       this.loadingError = t("toasts.failedLoadMessages",);
       this.$dispatch?.("show-toast", { type: "error", message: t("toasts.failedLoadMessages",), },);
     } finally {
-      this.loadingMessages = false;
+      if (this.activeChat === chatId) { this.loadingMessages = false; }
     }
 
     if (this.activeChat !== chatId) { return; }
@@ -84,10 +84,15 @@ export const chatMessages: Partial<ChatState> & ThisType<ChatState> = {
     },);
 
     await this.loadAllReactions();
+    if (this.activeChat !== chatId) { return; }
     await this.loadChatPolls();
+    if (this.activeChat !== chatId) { return; }
     await this.loadMovementEvents();
+    if (this.activeChat !== chatId) { return; }
     await this.loadQuickEmojis();
+    if (this.activeChat !== chatId) { return; }
     await this.loadAllSeen();
+    if (this.activeChat !== chatId) { return; }
     this.startSeenPolling();
     // Keep the budget advisor meter in sync with this chat's context state.
     document.dispatchEvent(
@@ -128,12 +133,14 @@ export const chatMessages: Partial<ChatState> & ThisType<ChatState> = {
         this.hasMoreMessages = this.currentPage < this.totalPages;
       }
     } catch {
+      if (this.activeChat !== chatId) { return; }
       this.$dispatch?.("show-toast", { type: "error", message: t("toasts.failedLoadOlderMessages",), },);
     } finally {
       this.loadingOlder = false;
     }
 
     // Search-driven loads pass preserveScroll:false — the caller scrolls to the match itself.
+    if (this.activeChat !== chatId) { return; }
     if (opts?.preserveScroll !== false && el && prevScrollHeight > 0) {
       el.scrollTop = el.scrollHeight - prevScrollHeight;
     }

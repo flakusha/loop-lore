@@ -46,7 +46,8 @@ export const chatInvites: Partial<ChatState> & ThisType<ChatState> = {
    * @returns {Promise<void>}
    */
   async createChatInvite() {
-    if (!this.activeChat) { return; }
+    const chatId = this.activeChat;
+    if (!chatId) { return; }
     const trimmed = this._newChatInviteMaxUses.trim();
     const maxUses = trimmed ? Number(trimmed,) : null;
     if (maxUses !== null && (!Number.isInteger(maxUses,) || maxUses < 1)) {
@@ -55,12 +56,13 @@ export const chatInvites: Partial<ChatState> & ThisType<ChatState> = {
     }
 
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/invites`, {
+      const res = await apiFetch(`/api/v1/chats/${chatId}/invites`, {
         method: "POST",
         headers: { "Content-Type": "application/json", },
         body: jsonBody({ maxUses, },),
       },);
 
+      if (this.activeChat !== chatId) { return; }
       if (res.ok) {
         const parsed = await safeResponseJson(res,) as any;
         if (parsed === null) { throw new Error("Malformed JSON response",); }
@@ -75,10 +77,12 @@ export const chatInvites: Partial<ChatState> & ThisType<ChatState> = {
         },);
       } else {
         const err = (await safeResponseJson(res,)) as ({ error?: string }) | null;
+        if (this.activeChat !== chatId) { return; }
         if (err === null) { throw new Error("Malformed JSON response",); }
         this.$dispatch?.("show-toast", { type: "error", message: err.error ?? t("toasts.failedCreateInvite",), },);
       }
     } catch {
+      if (this.activeChat !== chatId) { return; }
       this.$dispatch?.("show-toast", { type: "error", message: t("toasts.networkError",), },);
     }
   },
@@ -99,24 +103,29 @@ export const chatInvites: Partial<ChatState> & ThisType<ChatState> = {
    * @returns {Promise<void>}
    */
   async revokeChatInvite(inviteId: string,) {
-    if (!this.activeChat) { return; }
+    const chatId = this.activeChat;
+    if (!chatId) { return; }
     const invite = this._chatInvites.find((row,) => row.id === inviteId);
     if (!invite) { return; }
     if (!confirm(t("worlds.revokeInviteConfirm", { code: invite.code, },),)) { return; }
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/invites/${inviteId}`, {
+      const res = await apiFetch(`/api/v1/chats/${chatId}/invites/${inviteId}`, {
         method: "DELETE",
       },);
+
+      if (this.activeChat !== chatId) { return; }
 
       if (res.ok || res.status === 204) {
         this._chatInvites = this._chatInvites.filter((row,) => row.id !== inviteId);
         this.$dispatch?.("show-toast", { type: "success", message: t("toasts.inviteRevoked",), },);
       } else {
         const err = (await safeResponseJson(res,)) as ({ error?: string }) | null;
+        if (this.activeChat !== chatId) { return; }
         if (err === null) { throw new Error("Malformed JSON response",); }
         this.$dispatch?.("show-toast", { type: "error", message: err.error ?? t("toasts.failedRevokeInvite",), },);
       }
     } catch {
+      if (this.activeChat !== chatId) { return; }
       this.$dispatch?.("show-toast", { type: "error", message: t("toasts.networkError",), },);
     }
   },

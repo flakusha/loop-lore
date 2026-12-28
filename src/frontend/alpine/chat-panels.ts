@@ -34,6 +34,7 @@ export function collectAssistantToolCalls(
     if (!calls) { continue; }
     for (const tc of calls) {
       out.push({ actorId: msg.id, actorName: msg.actor_name, function: tc.function, },);
+      if (out.length >= 20) { return out; }
     }
   }
 

@@ -273,4 +273,18 @@ describe("voiceTranscribeRoutes", () => {
     const res = await app.handle(uploadRequest("chat-1", "audio/wav", 10,),);
     expect(res.status,).toBe(503,);
   });
+
+  test("declares 200 and error response schemas", () => {
+    const stub: VoiceTranscribeFn = async () => ({ ok: true, text: "x", mimeType: "application/json", });
+    const app = makeApp(db, config, ownerId, stub,);
+    const route = app.routes.find((r,) => r.path.includes("voice-notes/transcribe",));
+    type SchemaMap = Record<string, { properties?: Record<string, { type?: string }> }>;
+    const response = route?.hooks?.response as unknown as SchemaMap | undefined;
+    expect(response,).toBeDefined();
+    expect(Object.keys(response ?? {},),).toEqual(
+      expect.arrayContaining(["200", "400", "401", "404", "422", "500", "502",],),
+    );
+
+    expect(response?.[200]?.properties?.transcript?.type,).toBe("string",);
+  });
 });

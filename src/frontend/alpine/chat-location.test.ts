@@ -25,7 +25,7 @@ afterAll(() => {
 
 // ── Mock apiFetch (must override the real one set by htmx.ts at import) ──
 let fetchCalls: { url: string; opts: RequestInit }[] = [];
-let fetchHandler: ((url: string, opts: RequestInit,) => Response) | null = null;
+let fetchHandler: ((url: string, opts: RequestInit,) => Response | Promise<Response>) | null = null;
 
 if (ISOLATED) {
   mock.module("./htmx", () => ({
@@ -476,5 +476,26 @@ describeOrSkip("chatLocation — loadLocationJoinable error paths", () => {
     expect(state._locationJoinableChats,).toEqual([
       { chatId: "c1", chatName: "Adventurers", participantCount: 0, lastActiveAt: null, },
     ],);
+  });
+},);
+
+describeOrSkip("chatLocation — post-await chat switch guard", () => {
+  test("does not apply a location change after switching chats mid-flight", async () => {
+    const gate = Promise.withResolvers<Response>();
+    fetchHandler = () => gate.promise;
+    const toasts: Toast[] = [];
+    const { state, counters, } = buildCtx({ _selectedLocationId: "loc-2", toasts, },);
+
+    const pending = chatLocation.changeChatLocation!.call(state,);
+    state.activeChat = "chat-2";
+    gate.resolve(Response.json({ ok: true, },),);
+    await pending;
+
+    expect(state._chatCurrentLocationId,).toBeNull();
+    expect(state._chatRecentLocationChanged,).toBe(false,);
+    expect(toasts,).toEqual([],);
+    expect(counters.loadedChats,).toBe(0,);
+    expect(counters.loadedBackgrounds,).toBe(0,);
+    expect(state._locationBusy,).toBe(false,);
   });
 },);
