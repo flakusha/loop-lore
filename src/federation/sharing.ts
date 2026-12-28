@@ -80,6 +80,33 @@ export async function assertTrustedPeer(
   return peer;
 }
 
+/** Sender origin is unknown or not trusted by this receiver (403). */
+export class UntrustedPeerError extends Error {
+  /** @param origin Canonical peer origin that failed the trust check. */
+  constructor(origin: string,) {
+    super(`untrusted peer: ${origin}`,);
+    this.name = "UntrustedPeerError";
+  }
+}
+
+/** Sender's open reservations leave no room for this push (409). */
+export class PeerCapacityError extends Error {
+  /** @param origin Canonical peer origin whose capacity is exhausted. */
+  constructor(origin: string,) {
+    super(`peer capacity exhausted: ${origin}`,);
+    this.name = "PeerCapacityError";
+  }
+}
+
+/** Client-supplied reservation input was invalid (400). */
+export class PeerRequestError extends Error {
+  /** @param message Client-safe validation reason. */
+  constructor(message: string,) {
+    super(message,);
+    this.name = "PeerRequestError";
+  }
+}
+
 /**
  * Create an inbound reservation (receiver side). The sender peer must be
  * trusted, and the push must fit its remaining capacity.
@@ -106,12 +133,12 @@ export async function createInboundReservation(
   },
 ): Promise<string> {
   const origin = canonicalOrigin(input.senderOrigin,);
-  if (origin === null) { throw new Error(`invalid sender origin: ${input.senderOrigin}`,); }
+  if (origin === null) { throw new PeerRequestError(`invalid sender origin: ${input.senderOrigin}`,); }
   const peer = await assertTrustedPeer(database, origin,);
 
-  if (!peer) { throw new Error(`untrusted peer: ${origin}`,); }
+  if (!peer) { throw new UntrustedPeerError(origin,); }
   if (!Number.isFinite(input.sizeBytes,) || input.sizeBytes <= 0) {
-    throw new Error(`invalid size: ${input.sizeBytes}`,);
+    throw new PeerRequestError(`invalid size: ${input.sizeBytes}`,);
   }
 
   const capacity = peer.capacity_bytes;
@@ -125,7 +152,7 @@ export async function createInboundReservation(
     if (capacity !== null) {
       const held = await outstandingBytes(trx, origin,);
       if (held + input.sizeBytes > capacity) {
-        throw new Error(`peer capacity exhausted: ${origin}`,);
+        throw new PeerCapacityError(origin,);
       }
     }
 

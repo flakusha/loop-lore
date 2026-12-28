@@ -26,10 +26,16 @@ import { getOrCreateInboundKey, } from "../federation/peer-keys";
 import {
   assertTrustedPeer,
   createInboundReservation,
+  PeerCapacityError,
+  PeerRequestError,
+  UntrustedPeerError,
 } from "../federation/sharing";
+import { createLogger, } from "../logger";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { mountMeshRetractApi, } from "./federation-mesh-retract";
-import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "./http-utils";
+import { ErrorCode, HttpStatus, internalError, jsonError, jsonResponse, } from "./http-utils";
+
+const log = createLogger().child({ module: "federation-mesh", },);
 
 export interface MeshRouteOpts {
   config: Config;
@@ -169,20 +175,31 @@ export function mountMeshApi(app: Elysia, opts: MeshRouteOpts,): void {
           contentKey === undefined ? { reservationId, } : { reservationId, contentKey, },
         );
       } catch (error) {
-        const message = error instanceof Error ? error.message : "reservation failed";
-        const status = message.includes("untrusted peer",)
-          ? HttpStatus.Forbidden
-          : message.includes("capacity exhausted",)
-          ? HttpStatus.Conflict
-          : HttpStatus.BadRequest;
+        if (error instanceof UntrustedPeerError) {
+          return jsonError({
+            message: error.message,
+            status: HttpStatus.Forbidden,
+            code: ErrorCode.Forbidden,
+          },);
+        }
 
-        const code = status === HttpStatus.Forbidden
-          ? ErrorCode.Forbidden
-          : status === HttpStatus.Conflict
-          ? ErrorCode.Conflict
-          : ErrorCode.BadRequest;
+        if (error instanceof PeerCapacityError) {
+          return jsonError({
+            message: error.message,
+            status: HttpStatus.Conflict,
+            code: ErrorCode.Conflict,
+          },);
+        }
 
-        return jsonError({ message, status, code, },);
+        if (error instanceof PeerRequestError) {
+          return jsonError({
+            message: error.message,
+            status: HttpStatus.BadRequest,
+            code: ErrorCode.BadRequest,
+          },);
+        }
+
+        return internalError(log, "mesh reserve failed", error,);
       }
     },
     {
@@ -192,6 +209,7 @@ export function mountMeshApi(app: Elysia, opts: MeshRouteOpts,): void {
         401: ErrorResponse,
         403: ErrorResponse,
         409: ErrorResponse,
+        500: ErrorResponse,
         503: ErrorResponse,
       },
       detail: {

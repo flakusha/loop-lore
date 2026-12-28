@@ -451,7 +451,10 @@ describe("peer-work route — cancellation and mid-stream failure", () => {
   });
 
   test("an attempt that fails before streaming answers with a routable 5xx", async () => {
-    const executor: PeerWorkExecutor = { run: () => Promise.reject(new Error("provider exploded",),), };
+    const executor: PeerWorkExecutor = {
+      run: () => Promise.reject(new Error("SQLITE_BUSY: provider exploded",),),
+    };
+
     const { app, db, } = await appFor(ENABLED, executor,);
     await seedRemote(db,);
 
@@ -460,6 +463,9 @@ describe("peer-work route — cancellation and mid-stream failure", () => {
 
     expect(body.status,).toBe(500,);
     expect(body.errorCode,).toBe("federation.workload_failed",);
+    expect(body.raw,).not.toContain("SQLITE_BUSY",);
+    expect(body.raw,).not.toContain("provider exploded",);
+    expect(JSON.parse(body.raw,),).toMatchObject({ error: "peer workload failed", },);
   });
 
   test("a failure after streaming began ends the stream with an error chunk", async () => {

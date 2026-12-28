@@ -592,6 +592,67 @@ describe("federationRoutes — mesh-deliver", () => {
     expect(malformed.status,).toBe(400,);
   });
 
+  test("reserve rejects invalid origin and non-positive size with 400", async () => {
+    const db = await dbFor();
+    const invalidOrigin = await postSignedReserve({
+      senderOrigin: "not a url",
+      contentHash: "bad-origin-hash",
+      sizeBytes: 4,
+    },);
+
+    expect(invalidOrigin.status,).toBe(400,);
+    expect((await invalidOrigin.json() as { error: string }).error,).toContain("invalid sender origin",);
+
+    await upsertPeer(db, { origin: "https://size-check-peer.example", state: "trusted", },);
+    const invalidSize = await postSignedReserve({
+      senderOrigin: "https://size-check-peer.example",
+      contentHash: "bad-size-hash",
+      sizeBytes: 0,
+    },);
+
+    expect(invalidSize.status,).toBe(400,);
+    expect((await invalidSize.json() as { error: string }).error,).toContain("invalid size",);
+  });
+
+  test("forced DB failure on reserve answers 500 with a static message and no driver text", async () => {
+    const db = await dbFor();
+    const throwingDb = new Proxy(db, {
+      get(target, prop,) {
+        if (prop === "selectFrom") {
+          return () => {
+            throw new Error("SQLITE_BUSY: no such table: mesh_peers",);
+          };
+        }
+
+        const value = Reflect.get(target, prop,);
+        return typeof value === "function" ? value.bind(target,) : value;
+      },
+    },) as unknown as Db;
+
+    const app = await federationRoutes({ config: PSK_CONFIG, database: throwingDb, },);
+    const body = {
+      senderOrigin: "https://failure-peer.example",
+      contentHash: "failure-hash",
+      sizeBytes: 4,
+    };
+
+    const res = await app.handle(
+      new Request("http://localhost/api/mesh-reserve", {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({
+          ...body,
+          proof: await meshReserveProof(ROUTE_PSK, body,),
+        },),
+      },),
+    );
+
+    expect(res.status,).toBe(500,);
+    const parsed = await res.json() as { error: string };
+    expect(parsed.error,).toBe("Internal server error",);
+    expect(JSON.stringify(parsed,),).not.toContain("SQLITE_BUSY",);
+  });
+
   test("reserve omits contentKey on a plaintext wire even with an SMK", async () => {
     await initSmk({
       serverEncryptionKey: "d".repeat(64,),

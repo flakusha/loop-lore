@@ -111,7 +111,6 @@ function readBearerCredential(header: string | null,): string | null {
 
 /** Classify an executor failure: an aborted attempt is a cancellation, else 500. */
 function classifyExecutorFailure(error: unknown, signal: AbortSignal,): PeerWorkRejection {
-  const message = error instanceof Error ? error.message : "peer workload failed";
   if (signal.aborted || (error instanceof Error && error.name === "AbortError")) {
     return {
       status: HTTP_CLIENT_CLOSED,
@@ -120,7 +119,18 @@ function classifyExecutorFailure(error: unknown, signal: AbortSignal,): PeerWork
     };
   }
 
-  return { status: HttpStatus.InternalServerError, errorCode: PeerWorkErrorCode.Failed, message, };
+  // The raw executor error is for the server log only; a peer caller learns
+  // only that the workload failed.
+  getChildLogger("federation/peer-work",)?.error(
+    "peer workload failed",
+    error instanceof Error ? error : undefined,
+  );
+
+  return {
+    status: HttpStatus.InternalServerError,
+    errorCode: PeerWorkErrorCode.Failed,
+    message: "peer workload failed",
+  };
 }
 
 /** Whether the status line has been committed, or the rejection to send. */
