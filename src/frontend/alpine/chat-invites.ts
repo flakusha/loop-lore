@@ -65,6 +65,7 @@ export const chatInvites: Partial<ChatState> & ThisType<ChatState> = {
       if (this.activeChat !== chatId) { return; }
       if (res.ok) {
         const parsed = await safeResponseJson(res,) as any;
+        if (this.activeChat !== chatId) { return; }
         if (parsed === null) { throw new Error("Malformed JSON response",); }
         const invite = parsed as ChatInviteRow;
         this._chatInvites = [invite, ...this._chatInvites,];

@@ -107,6 +107,24 @@ describeOrSkip("chatInvites", () => {
       expect(ctx._showChatInviteForm,).toBe(false,);
       expect(toasts,).toEqual([{ type: "success", message: "Invite XYZ created and copied", },],);
     });
+
+    test("does not prepend a stale invite after switching chats mid-response", async () => {
+      const gate = Promise.withResolvers<Response>();
+      fetchHandler = () => gate.promise as unknown as Response;
+      const toasts: Toast[] = [];
+      const ctx = buildCtx({ toasts, },);
+      ctx._newChatInviteMaxUses = "5";
+      ctx._showChatInviteForm = true;
+
+      const pending = chatInvites.createChatInvite!.call(ctx,);
+      ctx.activeChat = "chat-2";
+      gate.resolve(Response.json({ id: "i2", code: "XYZ", }, { status: 201, },),);
+      await pending;
+
+      expect(ctx._chatInvites,).toEqual([],);
+      expect(ctx._newChatInviteMaxUses,).toBe("5",);
+      expect(toasts,).toEqual([],);
+    });
   },);
 
   describeOrSkip("revokeChatInvite", () => {
