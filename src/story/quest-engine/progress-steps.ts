@@ -155,9 +155,21 @@ async function distributeRewards(
 
   if (rewards.unlockQuests && rewards.unlockQuests.length > 0) {
     for (const subQuestId of rewards.unlockQuests) {
+      const child = await state.db
+        .selectFrom("quests",)
+        .select("config",)
+        .where("id", "=", subQuestId,)
+        .where("world_id", "=", worldId,)
+        .executeTakeFirst();
+
+      // A chained quest declaring prerequisites must be accepted explicitly
+      // once all of them are completed; legacy unlockQuests stay active.
+      const hasPrereqs = child !== undefined &&
+        ((jsonParseOr(child.config, {},) as QuestConfig).prerequisites?.length ?? 0) > 0;
+
       await state.db
         .updateTable("quests",)
-        .set({ status: QuestStatus.Active, },)
+        .set({ status: hasPrereqs ? QuestStatus.Offered : QuestStatus.Active, },)
         .where("id", "=", subQuestId,)
         .where("world_id", "=", worldId,)
         .where("status", "in", [QuestStatus.Abandoned, QuestStatus.Offered,],)

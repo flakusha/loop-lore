@@ -12,9 +12,22 @@ import { QuestCategory, QuestProgressStatus, QuestStatus, QuestType, } from "../
 import { questStatusMachine, } from "../../db/enums-story/quests";
 import { withTransaction, } from "../../db/transaction";
 import { emitMemoryEvent, MEMORY_EVENT_QUEST_OPENED, } from "../../memory/events";
+import { jsonParseOr, } from "../../utils";
 import { serializeOrThrow, transitionQuestStatus, } from "../shared/story-utils";
 import type { QuestConfig, QuestReward, } from "../types";
 import type { QuestState, } from "./types";
+
+/** Thrown when an offered quest's prerequisites are not all completed in the same world. */
+export class QuestPrerequisitesError extends Error {
+  /**
+   * @param questId
+   * @param missing
+   */
+  constructor(questId: string, missing: string[],) {
+    super(`Quest ${questId} requires completed prerequisites: ${missing.join(", ",)}`,);
+    this.name = "QuestPrerequisitesError";
+  }
+}
 
 /**
  * Create a new quest
@@ -116,6 +129,31 @@ export async function acceptQuest(
   if (row.status === QuestStatus.Active) { return false; }
   if (row.status !== QuestStatus.Offered) { throw new Error(`Quest ${questId} is ${row.status}, cannot accept`,); }
   return withTransaction(state.db, async (trx,) => {
+    const quest = await trx
+      .selectFrom("quests",)
+      .select(["world_id", "config",],)
+      .where("id", "=", questId,)
+      .executeTakeFirst();
+
+    if (!quest) { return false; }
+
+    const prereqs = (jsonParseOr(quest.config, {},) as QuestConfig).prerequisites ?? [];
+    if (prereqs.length > 0) {
+      const unique = [...new Set(prereqs,),];
+      const completed = await trx
+        .selectFrom("quests",)
+        .select("id",)
+        .where("id", "in", unique,)
+        .where("world_id", "=", quest.world_id,)
+        .where("status", "=", QuestStatus.Completed,)
+        .execute();
+
+      if (completed.length !== unique.length) {
+        const done = new Set(completed.map((r,) => r.id),);
+        throw new QuestPrerequisitesError(questId, unique.filter((id,) => !done.has(id,)),);
+      }
+    }
+
     const updated = await trx
       .updateTable("quests",)
       .set({ status: QuestStatus.Active, ...(assigneeActorId ? { assignee_actor_id: assigneeActorId, } : {}), },)

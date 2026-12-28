@@ -18,6 +18,7 @@ import { applyEvents, } from "../events";
 import { ItemsService, } from "../items";
 import type { CollectionQuestConfig, WorldEvent, } from "../types";
 import { QuestEngine, } from "./index";
+import { QuestPrerequisitesError, } from "./lifecycle";
 
 let db: Kysely<DB>;
 let sqlite: import("bun:sqlite").Database;
@@ -182,6 +183,69 @@ describe("offered/accept lifecycle", () => {
     },);
 
     expect(await statusOf(id,),).toBe("active",);
+  });
+
+  test("accept enforces completed prerequisites in the same world", async () => {
+    const prereqId = await engine.createQuest({
+      worldId,
+      creatorId: giverId,
+      name: "First chapter",
+      description: null,
+      type: QuestType.Collection,
+      config: COLLECTION,
+      target: 10,
+    },);
+
+    const chainedId = await engine.createQuest({
+      worldId,
+      creatorId: giverId,
+      name: "Final chapter",
+      description: null,
+      type: QuestType.Collection,
+      config: { ...COLLECTION, prerequisites: [prereqId, prereqId,], storyEnd: true, },
+      target: 10,
+      giverActorId: giverId,
+    },);
+
+    expect(await statusOf(chainedId,),).toBe("offered",);
+    await expect(engine.acceptQuest(chainedId,),).rejects.toThrow(QuestPrerequisitesError,);
+    expect(await statusOf(chainedId,),).toBe("offered",);
+
+    await engine.advanceProgress(prereqId, chatId, 10,);
+    expect(await statusOf(prereqId,),).toBe("completed",);
+    expect(await engine.acceptQuest(chainedId,),).toBe(true,);
+    expect(await statusOf(chainedId,),).toBe("active",);
+  });
+
+  test("accept rejects a prerequisite completed only in another world", async () => {
+    const otherWorldId = uid();
+    await insertWorlds(db, userId, "Other Quest World", { id: otherWorldId, } as never,);
+    const foreignPrereq = await engine.createQuest({
+      worldId: otherWorldId,
+      creatorId: giverId,
+      name: "Foreign chapter",
+      description: null,
+      type: QuestType.Collection,
+      config: COLLECTION,
+      target: 10,
+    },);
+
+    await engine.advanceProgress(foreignPrereq, chatId, 10,);
+    expect(await statusOf(foreignPrereq,),).toBe("completed",);
+
+    const chainedId = await engine.createQuest({
+      worldId,
+      creatorId: giverId,
+      name: "Local chapter",
+      description: null,
+      type: QuestType.Collection,
+      config: { ...COLLECTION, prerequisites: [foreignPrereq,], },
+      target: 10,
+      giverActorId: giverId,
+    },);
+
+    await expect(engine.acceptQuest(chainedId,),).rejects.toThrow(QuestPrerequisitesError,);
+    expect(await statusOf(chainedId,),).toBe("offered",);
   });
 });
 

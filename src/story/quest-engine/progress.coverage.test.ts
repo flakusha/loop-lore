@@ -460,3 +460,38 @@ describe("lifecycle via engine", () => {
     expect(progress?.progress,).toBe(20,);
   });
 });
+
+test("unlockQuests with prerequisites offers the chained quest instead of activating it", async () => {
+  const prereq = await createCollectionQuest(10,);
+  await engine.advanceProgress(prereq, chatId, 10,);
+  expect(await questStatus(prereq,),).toBe(QuestStatus.Completed,);
+
+  const chained = await engine.createQuest({
+    worldId,
+    creatorId,
+    name: "Chained quest",
+    description: null,
+    type: QuestType.Collection,
+    config: { ...COLLECTION, prerequisites: [prereq,], storyEnd: true, },
+    target: 10,
+  },);
+
+  await engine.abandon(chained,);
+  expect(await questStatus(chained,),).toBe(QuestStatus.Abandoned,);
+
+  const parent = await engine.createQuest({
+    worldId,
+    creatorId,
+    name: "Parent quest",
+    description: null,
+    type: QuestType.Collection,
+    config: COLLECTION,
+    target: 10,
+    rewards: { unlockQuests: [chained,], },
+  },);
+
+  await engine.advanceProgress(parent, chatId, 10,);
+  expect(await questStatus(chained,),).toBe(QuestStatus.Offered,);
+  expect(await engine.acceptQuest(chained,),).toBe(true,);
+  expect(await questStatus(chained,),).toBe(QuestStatus.Active,);
+});

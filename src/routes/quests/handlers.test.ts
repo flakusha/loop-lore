@@ -15,7 +15,7 @@ import {
   insertUsers,
   insertWorlds,
 } from "../../test-utils/insert-helpers";
-import { uid, } from "../../utils";
+import { jsonStringifyOr, uid, } from "../../utils";
 import {
   checkQuestAccess,
   checkWorldAccess,
@@ -397,5 +397,17 @@ describe("handleAcceptQuest", () => {
     expect(body.error,).toContain("completed",);
     expect(body.error,).toContain("cannot accept",);
     expect((await rowOf(questId,)).status,).toBe("completed",);
+  });
+
+  test("unmet prerequisites are rejected with 409 and leave the quest offered", async () => {
+    await db.updateTable("quests",).set({
+      config: jsonStringifyOr({ type: "collection", prerequisites: ["missing-prereq",], },),
+    },).where("id", "=", questId,).execute();
+
+    const res = await handleAcceptQuest(db, questId, "owner", "user",);
+    expect(res.status,).toBe(409,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toContain("prerequisites",);
+    expect((await rowOf(questId,)).status,).toBe("offered",);
   });
 });
