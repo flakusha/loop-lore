@@ -42,7 +42,7 @@ export const workflowListState: Partial<AdminWorkflows> & ThisType<AdminWorkflow
         // A schema mismatch falls back to the empty list, which would read as
         // "the library is empty" rather than "the contract moved". Say so.
         const data = parseOr(WorkflowListResponseSchema, await safeResponseJson(res,), EMPTY_LIST, () => {
-          showToast("error", "Unexpected workflow list shape — see the console for the mismatch",);
+          showToast("error", t("admin.workflowsPanel.listShapeMismatch",),);
         },);
 
         this.workflows = data.workflows;
@@ -66,7 +66,7 @@ export const workflowListState: Partial<AdminWorkflows> & ThisType<AdminWorkflow
     try {
       const res = await apiFetch(`${WORKFLOWS_PATH}/${id}/default`, { method: "POST", },);
       if (res.ok) {
-        showToast("success", `${id} is now the default workflow`,);
+        showToast("success", t("admin.workflowsPanel.defaultSet", { id, },),);
         await this.loadWorkflows();
       } else {
         const errors = await workflowErrors(res, t("toasts.failed",),);
@@ -104,7 +104,7 @@ export const workflowListState: Partial<AdminWorkflows> & ThisType<AdminWorkflow
       const res = await apiFetch(`${WORKFLOWS_PATH}/${id}`, { method: "DELETE", },);
       if (res.ok) {
         this.confirmDeleteWorkflow = "";
-        showToast("success", `Workflow ${id} deleted`,);
+        showToast("success", t("admin.workflowsPanel.deleted", { id, },),);
         await this.loadWorkflows();
       } else {
         const errors = await workflowErrors(res, t("toasts.failed",),);

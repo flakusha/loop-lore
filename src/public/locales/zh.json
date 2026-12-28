@@ -63,7 +63,8 @@
     "refresh": "Refresh",
     "dismiss": "关闭",
     "revert": "还原",
-    "loadMore": "加载更多"
+    "loadMore": "加载更多",
+    "preview": "Preview"
   },
   "auth": {
     "login": "Log In",
@@ -574,7 +575,12 @@
     },
     "webgpuUnavailable": "WebGPU 不可用",
     "indexdbUnavailable": "IndexedDB 不可用",
-    "noProviderKeys": "尚未存储任何提供商密钥。"
+    "noProviderKeys": "尚未存储任何提供商密钥。",
+    "modelDownloadsDisabled": "Model downloads are disabled on this instance.",
+    "modelUrlInvalid": "Enter an http(s) model file URL.",
+    "modelNameDeriveFailed": "Could not derive a model name — enter one explicitly.",
+    "modelDownloadFailed": "Download failed.",
+    "catalogEntryMissing": "Catalog entry is no longer listed."
   },
   "admin": {
     "configurationTitle": "配置",
@@ -1368,7 +1374,14 @@
       "run": "运行",
       "running": "运行中…",
       "confirmDelete": "确认删除",
-      "paletteCount": "节点面板（{count}）"
+      "paletteCount": "节点面板（{count}）",
+      "paletteLoadFailed": "Palette load failed",
+      "paletteNetworkError": "Network error loading palette",
+      "runStartFailed": "Failed to start run",
+      "runNetworkError": "Network error starting run",
+      "runStatusUnavailable": "Run status unavailable",
+      "runPollNetworkError": "Network error polling run",
+      "runPollTimeout": "Run polling timed out"
     },
     "templatesPanel": {
       "title": "图像提示词模板",
@@ -1488,7 +1501,14 @@
       "exposureHint": "读取自已存储的参数/绑定。编辑上方绑定（或以 JSON 编辑参数）并保存即可更改暴露内容。",
       "jsonHint": "将 JSON 字段留空以保留已存储内容。每个声明的参数必须以其名称出现在图中，且每个必需节点都必须存在。",
       "rejected": "工作流被拒绝 — 请修正后重新提交",
-      "saveChanges": "保存更改"
+      "saveChanges": "保存更改",
+      "defaultSet": "{id} is now the default workflow",
+      "deleted": "Workflow {id} deleted",
+      "listShapeMismatch": "Unexpected workflow list shape — see the console for the mismatch",
+      "folderShapeMismatch": "Unexpected workflows-folder shape — see the console for the mismatch",
+      "folderCleared": "Workflows folder cleared",
+      "folderSavedSeeded": "Workflows folder saved and seeded",
+      "seedRerun": "Workflow seed re-run"
     },
     "modelsPanel": {
       "roleAssignments": "模型角色分配",
@@ -1689,7 +1709,8 @@
       "thWorktree": "工作树",
       "thResult": "结果",
       "thDuration": "耗时"
-    }
+    },
+    "filterByUserId": "Filter by user ID..."
   },
   "errors": {
     "notFound": "Not found",
@@ -1709,7 +1730,8 @@
     "timeout": "请求超时",
     "createFailed": "Failed to create",
     "loadFailed": "Failed to load",
-    "federationQuotaExceeded": "已超出联邦对等节点的性能配额"
+    "federationQuotaExceeded": "已超出联邦对等节点的性能配额",
+    "signInToAuthorIvss": "Sign in to author IVSS scenarios."
   },
   "characters": {
     "noCharactersMatchSearch": "没有符合搜索条件的角色",
@@ -1896,6 +1918,28 @@
       "status": "状态",
       "progress": "进度",
       "emotionsCol": "情绪"
+    },
+    "rig": {
+      "attachValidManifestFirst": "Attach a valid rig manifest first.",
+      "pickJsonManifest": "Pick a .json rig manifest file (rig-manifest/v1).",
+      "invalidManifest": "Selected asset is not a rig-manifest/v1 JSON manifest.",
+      "attachFailedStatus": "Failed to attach rig manifest ({status})",
+      "attachFailed": "Failed to attach rig manifest",
+      "attached": "Rig manifest attached",
+      "detachFailed": "Failed to detach rig",
+      "detached": "Rig manifest detached",
+      "previewRendered": "Rig preview rendered",
+      "previewFailed": "Failed to preview rig",
+      "avatarReady": "Composed avatar ready (save character to apply)",
+      "useAsAvatarFailed": "Failed to use rig as avatar",
+      "emotionSaved": "Emotion avatar saved ({emotion}).",
+      "saveEmotionFailed": "Failed to save emotion avatar",
+      "pngDownloaded": "Rig PNG downloaded",
+      "downloadPngFailed": "Failed to download rig PNG",
+      "loadFailed": "Failed to load rig",
+      "renderAvatarFailed": "Failed to render avatar image",
+      "uploadAvatarFailed": "Failed to upload composed avatar",
+      "renderImageFailed": "Failed to render rig image"
     }
   },
   "characterSources": {
@@ -2423,7 +2467,11 @@
       "titles": "称号",
       "standingTiers": "声望等级"
     },
-    "bulkReparent": "Reparent selected"
+    "bulkReparent": "Reparent selected",
+    "loreContentRequired": "Content is required.",
+    "loreSaveFailed": "Save failed",
+    "loreDeleteFailed": "Delete failed",
+    "loreRevealConditionInvalid": "Reveal condition is not valid reveal-condition JSON."
   },
   "gallery": {
     "title": "画廊",
@@ -3260,7 +3308,11 @@
     "defaultGreeting": "默认开场白",
     "memoryTypeEpisodic": "情节（事件）",
     "memoryTypeSemantic": "语义（事实）",
-    "memoryTypeProcedural": "程序（技能）"
+    "memoryTypeProcedural": "程序（技能）",
+    "archiveConfirmBody": "Are you sure you want to archive this message? It will be hidden from the chat but can be restored within 30 days.",
+    "memoryPending": "pending",
+    "memoryConfidence": "conf: {value}%",
+    "memoryTokens": "tokens: {count}"
   },
   "personas": {
     "title": "Personas",
@@ -3797,7 +3849,25 @@
     "failedDeleteMusicLink": "Failed to delete music link",
     "locationsDeleted": "Locations deleted",
     "locationsReparented": "Locations reparented",
-    "bulkLocationPartialFailed": "Some locations could not be updated"
+    "bulkLocationPartialFailed": "Some locations could not be updated",
+    "confirmLinkAsset": "Attach \"{filename}\" to {target}?",
+    "confirmLinkAssetTargetChat": "this chat",
+    "confirmLinkAssetTargetMessage": "message {id}",
+    "confirmMoveItem": "Move \"{name}\" to \"{target}\"?",
+    "confirmDropItem": "Drop \"{name}\" here (\"{target}\")?",
+    "confirmPickUpItem": "Pick up \"{name}\" as \"{target}\"?",
+    "confirmGenerateDraftPrompt": "Generate with this drafted prompt?\n\n{draft}",
+    "confirmDeleteWorld": "Permanently delete world \"{name}\"?",
+    "confirmDeleteIvssRow": "Delete {kind} {id}?",
+    "characterApproved": "Character approved",
+    "characterRejected": "Character rejected",
+    "flagResolved": "Flag resolved",
+    "chatMoved": "Chat moved",
+    "overrideSaved": "Override saved",
+    "overrideCleared": "Override cleared",
+    "chainSaved": "Chain saved",
+    "chainDeleted": "Chain deleted",
+    "questProgressAdvanced": "Progress advanced"
   },
   "status": {
     "characterResponding": "角色正在回复……",
@@ -4632,7 +4702,8 @@
       "prerequisites": "前置要求：",
       "locked": "已锁定",
       "specialization": "专精："
-    }
+    },
+    "rig": {}
   },
   "partySplit": {
     "title": "Party Split",
@@ -4912,7 +4983,29 @@
     "battleLogHint": "上/下: 滚动 | [ ]: 切换 | Esc: 关闭",
     "battleLogEmpty": "没有可用的战斗记录",
     "battleLogLoading": "正在加载战斗记录…",
-    "battleLogUnavailable": "战斗记录不可用"
+    "battleLogUnavailable": "战斗记录不可用",
+    "help": {
+      "title": "Help",
+      "footer": "Esc / q closes this help; the shell keeps running.",
+      "binding": {
+        "chatPicker": "Chat picker",
+        "toggleAssetSidebar": "Toggle asset sidebar",
+        "toggleHarnessPanel": "Toggle harness panel",
+        "thisHelp": "This help",
+        "reloadMessages": "Reload messages + provider health",
+        "modelsOverlay": "Models overlay",
+        "settingsOverlay": "Settings overlay",
+        "adminDashboard": "Read-only admin dashboard",
+        "send": "Send (or accept a completion)",
+        "newline": "Insert a newline",
+        "promptHistory": "Prompt history",
+        "cycleCompletion": "Cycle completion, else input/transcript focus",
+        "battleLog": "Battle result log (when a battle ended)",
+        "clearTranscript": "Clear the transcript display",
+        "dismissOrQuit": "Dismiss the active overlay, then quit",
+        "pressTwiceToQuit": "Press twice to quit"
+      }
+    }
   },
   "textTools": {
     "review": "检查文本",
@@ -5102,7 +5195,17 @@
     "workflowDefault": "工作流默认值",
     "voiceNote": "语音旁白遵循已配置的 TTS 提供商；尚无按聊天设置。",
     "delayUntilLater": "延后处理",
-    "seedRandom": "随机"
+    "seedRandom": "随机",
+    "activityUnavailableStatus": "Generation activity unavailable ({status})",
+    "activityUnavailable": "Generation activity unavailable",
+    "activeCount": "{count} active generation(s)",
+    "videoStatusUnavailableStatus": "Video job status unavailable ({status})",
+    "videoStatusUnavailable": "Video job status unavailable",
+    "videoControlFailed": "Video job {verb} failed ({status})",
+    "videoControlUnavailable": "Video job {verb} unavailable",
+    "videoVerbCancel": "cancel",
+    "videoVerbDefer": "defer",
+    "videoVerbRetry": "retry"
   },
   "exportProgress": {
     "start": "开始导出",

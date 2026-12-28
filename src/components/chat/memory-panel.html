@@ -211,12 +211,13 @@
                   x-show="mem.reviewStatus === 'pending'"
                   style="display: flex; gap: var(--space-2); align-items: center; margin-top: var(--space-1); font-size: 10px"
                 >
-                  <span class="badge badge-warning">pending</span>
+                  <span class="badge badge-warning" x-text="t('chats.memoryPending')"></span>
                   <button
                     class="btn btn-primary btn-xs"
                     x-show="_canWriteActiveTab()"
                     @click="approveMemory(mem.id)"
                     x-bind:title="t('chats.approveMemory')"
+                    x-bind:aria-label="t('chats.approveMemory')"
                   >
                     ✓
                   </button>
@@ -225,14 +226,15 @@
                     x-show="_canWriteActiveTab()"
                     @click="rejectMemory(mem.id)"
                     x-bind:title="t('chats.rejectMemory')"
+                    x-bind:aria-label="t('chats.rejectMemory')"
                   >
                     ✕
                   </button>
                 </div>
                 <div style="display: flex; gap: var(--space-2); font-size: 10px; color: var(--text-secondary)">
                   <span x-text="mem.type"></span>
-                  <span x-text="'conf: ' + Math.round(mem.confidence * 100) + '%'"></span>
-                  <span x-text="'tokens: ' + (mem.tokenCount || 0)"></span>
+                  <span x-text="t('chats.memoryConfidence', { value: Math.round(mem.confidence * 100), })"></span>
+                  <span x-text="t('chats.memoryTokens', { count: mem.tokenCount || 0, })"></span>
                   <!--
                     BUG-memory-injection-reason-not-displayed-in-ui: surface mem.extractionKind (manual/single_response/burst/compaction/carry_forward) so the user can audit prompt-context origin.
                   -->

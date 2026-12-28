@@ -7,6 +7,7 @@
  */
 import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
+import { t, } from "./i18n";
 
 /** Busy fields an Alpine root needs to display the shared active count. */
 export interface GenerationBusyState {
@@ -28,7 +29,7 @@ export const generationBusyState: GenerationBusyState = {
       const res = await apiFetch("/api/v1/generation/active/me",);
       if (!res.ok) {
         this.activeCount = 0;
-        this.activeError = `Generation activity unavailable (${res.status})`;
+        this.activeError = t("generation.activityUnavailableStatus", { status: res.status, },);
         return;
       }
 
@@ -38,7 +39,7 @@ export const generationBusyState: GenerationBusyState = {
       this.activeError = "";
     } catch {
       this.activeCount = 0;
-      this.activeError = "Generation activity unavailable";
+      this.activeError = t("generation.activityUnavailable",);
     }
   },
 };

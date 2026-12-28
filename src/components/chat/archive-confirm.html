@@ -10,21 +10,22 @@
   @click.self="cancelArchive()"
   data-testid="archive-confirm-modal"
 >
-  <div class="modal" style="max-width: 360px">
+  <div class="modal" style="max-width: 360px" role="dialog" aria-modal="true" aria-labelledby="archive-confirm-title">
     <div class="modal-header">
-      <span class="title" x-text="t('chats.archiveMessage')"></span>
+      <span class="title" id="archive-confirm-title" x-text="t('chats.archiveMessage')"></span>
       <button class="btn-icon" @click="cancelArchive()" x-bind:aria-label="t('common.close')">&times;</button>
     </div>
     <div class="modal-body">
-      <p style="font-size: 14px; color: var(--text-secondary)">
-        Are you sure you want to archive this message? It will be hidden from the chat but can be restored within 30
-        days.
-      </p>
+      <p style="font-size: 14px; color: var(--text-secondary)" x-text="t('chats.archiveConfirmBody')"></p>
     </div>
     <div class="modal-footer">
       <button class="btn btn-ghost" @click="cancelArchive()" x-text="t('common.cancel')"></button>
-      <button class="btn btn-primary" @click="confirmArchive()" data-testid="archive-confirm-btn">
-        Archive
+      <button
+        class="btn btn-primary"
+        @click="confirmArchive()"
+        data-testid="archive-confirm-btn"
+        x-text="t('common.archive')"
+      >
       </button>
     </div>
   </div>

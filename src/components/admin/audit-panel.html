@@ -9,6 +9,14 @@
         @input.debounce.300ms="searchAudit()"
         style="flex: 1; min-width: 200px"
       />
+      <input
+        class="form-input"
+        type="search"
+        :placeholder="t('admin.filterByUserId')"
+        x-model="auditUserId"
+        @input.debounce.300ms="searchAudit()"
+        style="flex: 1; min-width: 160px"
+      />
       <select class="form-input" style="width: auto" x-model="auditEventType" @change="searchAudit()">
         <option value="" x-text="t('admin.allEventTypes')"></option>
         <option value="auth" x-text="t('admin.auth')"></option>
@@ -28,7 +36,7 @@
       </select>
       <button
         class="btn btn-secondary btn-xs"
-        x-show="auditSearch || auditEventType || auditEntityType"
+        x-show="auditSearch || auditUserId || auditEventType || auditEntityType"
         @click="clearAuditFilters()"
       >
         {{{t("common.clear")}}}

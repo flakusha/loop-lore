@@ -254,12 +254,12 @@ globalThis.questsPage = function() {
           if (entry === null) { throw new Error("Malformed JSON response",); }
           const q = this.quests.find((x: QuestRow,) => x.id === questId);
           if (q) { q.progress = entry.progress ?? (q.progress ?? 0) + (Number(this.advanceDelta,) || 1); }
-          showToast("success", "Progress advanced",);
+          showToast("success", t("toasts.questProgressAdvanced",),);
         } else {
-          showToast("error", await getErrorMessage(res, "Failed",),);
+          showToast("error", await getErrorMessage(res, t("toasts.failed",),),);
         }
       } catch {
-        showToast("error", "Network error",);
+        showToast("error", t("toasts.networkError",),);
       }
     },
 

@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { afterEach, describe, expect, it, mock, test, } from "bun:test";
+import "./i18n.test-helper";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import { finiteOr, groupLoreEntries, isValidRevealCondition, parseLoreKeys, worldLore, } from "./world-lore";
 import type { WorldLoreEntry, WorldPageState, } from "./world-types";

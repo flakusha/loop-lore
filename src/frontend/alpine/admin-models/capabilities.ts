@@ -57,7 +57,7 @@ export const capabilitiesState: Partial<ModelsState> & ThisType<ModelsState> = {
 
       if (res.ok) {
         await this.loadModelCapabilities();
-        showToast("success", "Override saved",);
+        showToast("success", t("toasts.overrideSaved",),);
       } else {
         showToast("error", t("toasts.failed",),);
       }
@@ -80,7 +80,7 @@ export const capabilitiesState: Partial<ModelsState> & ThisType<ModelsState> = {
 
       if (res.ok) {
         await this.loadModelCapabilities();
-        showToast("success", "Override cleared",);
+        showToast("success", t("toasts.overrideCleared",),);
       } else {
         showToast("error", t("toasts.failed",),);
       }

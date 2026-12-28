@@ -144,7 +144,7 @@ export const builderFormState: Partial<ComfyuiBuilder> & ThisType<ComfyuiBuilder
       },);
 
       if (res.ok) {
-        showToast("success", "Chain saved",);
+        showToast("success", t("toasts.chainSaved",),);
         this.showEditor = false;
         await this.loadChains();
         return;

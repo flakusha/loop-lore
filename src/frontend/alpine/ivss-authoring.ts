@@ -15,6 +15,7 @@ import {
   SceneMode,
 } from "../../db/enums-generation";
 import { apiFetch, } from "./htmx.js";
+import { t, } from "./i18n";
 import type {
   IvssAuthoringState,
   IvssRowKind,
@@ -114,7 +115,7 @@ export function ivssAuthoring(): IvssAuthoringState {
 
     init(): Promise<void> {
       if (!globalThis.__USER_ID) {
-        this.error = "Sign in to author IVSS scenarios.";
+        this.error = t("errors.signInToAuthorIvss",);
         return Promise.resolve();
       }
 
@@ -270,7 +271,7 @@ export function ivssAuthoring(): IvssAuthoringState {
     },
 
     remove(kind: IvssRowKind, id: string,): Promise<void> {
-      if (!confirm(`Delete ${kind} ${id}?`,)) { return Promise.resolve(); }
+      if (!confirm(t("toasts.confirmDeleteIvssRow", { kind, id, },),)) { return Promise.resolve(); }
       return withBusy(this, async () => {
         await apiFetch(`${PREFIX}/${kind}s/${encodeURIComponent(id,)}`, {
           method: "DELETE",

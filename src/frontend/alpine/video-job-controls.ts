@@ -13,9 +13,16 @@ import { safeResponseJson, } from "../../utils";
 import { getThrownErrorMessage, } from "../fe-fetch";
 import { type GenerationBusyState, generationBusyState, } from "./generation";
 import { apiFetch, } from "./htmx";
+import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 
 const BASE = "/api/v1/generation";
+const VERB_KEYS: Record<"cancel" | "defer" | "retry", string> = {
+  cancel: "generation.videoVerbCancel",
+  defer: "generation.videoVerbDefer",
+  retry: "generation.videoVerbRetry",
+};
+
 /** Default deferral for the "delay until later" button (1 hour). */
 export const DEFAULT_DELAY_MS = 60 * 60 * 1000;
 
@@ -52,7 +59,7 @@ export const videoJobControlState: VideoJobControls = {
     try {
       const res = await apiFetch(`${BASE}/video/status/${encodeURIComponent(id,)}`,);
       if (!res.ok) {
-        this.error = `Video job status unavailable (${res.status})`;
+        this.error = t("generation.videoStatusUnavailableStatus", { status: res.status, },);
         return;
       }
 
@@ -66,7 +73,7 @@ export const videoJobControlState: VideoJobControls = {
       this.scheduledFor = payload.data?.scheduledFor ?? null;
       this.error = payload.data?.error ?? "";
     } catch {
-      this.error = "Video job status unavailable";
+      this.error = t("generation.videoStatusUnavailable",);
     } finally {
       await this.refreshActive();
     }
@@ -97,6 +104,7 @@ async function controlRequest(
   body?: unknown,
 ): Promise<void> {
   if (!state.jobId || state.busy) { return; }
+  const verbLabel = t(VERB_KEYS[verb],);
   state.busy = true;
   state.error = "";
   try {
@@ -108,12 +116,12 @@ async function controlRequest(
     },);
 
     if (!res.ok) {
-      state.error = `Video job ${verb} failed (${res.status})`;
+      state.error = t("generation.videoControlFailed", { verb: verbLabel, status: res.status, },);
     }
 
     await state.poll();
   } catch (error) {
-    state.error = getThrownErrorMessage(error, `Video job ${verb} unavailable`,);
+    state.error = getThrownErrorMessage(error, t("generation.videoControlUnavailable", { verb: verbLabel, },),);
   } finally {
     state.busy = false;
   }

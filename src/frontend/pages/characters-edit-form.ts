@@ -341,14 +341,17 @@ function setRigStatusText(text: string,): void {
 
 function ensureRigReady(): boolean {
   if (rigIsReady()) { return true; }
-  showToast("error", "Attach a valid rig manifest first.",);
+  showToast("error", t("characters.rig.attachValidManifestFirst",),);
   return false;
 }
 
 async function fetchRig(actorId: string,): Promise<RigGetLike> {
   const res = await feFetch(`/api/v1/actors/${actorId}/rig`,);
   const data: unknown = await safeResponseJson(res,);
-  if (!res.ok || !data || typeof data !== "object") { throw new Error(errorMessage(data, "Failed to load rig",),); }
+  if (!res.ok || !data || typeof data !== "object") {
+    throw new Error(errorMessage(data, t("characters.rig.loadFailed",),),);
+  }
+
   return data as RigGetLike;
 }
 
@@ -402,7 +405,7 @@ globalThis.attachRigManifest = function(actorId: string,) {
       try {
         const name = typeof asset.filename === "string" ? asset.filename : "";
         if (name && !name.toLowerCase().endsWith(".json",)) {
-          showToast("error", "Pick a .json rig manifest file (rig-manifest/v1).",);
+          showToast("error", t("characters.rig.pickJsonManifest",),);
           return;
         }
 
@@ -414,7 +417,7 @@ globalThis.attachRigManifest = function(actorId: string,) {
         }
 
         if (!probeRes.ok || version !== "rig-manifest/v1") {
-          showToast("error", "Selected asset is not a rig-manifest/v1 JSON manifest.",);
+          showToast("error", t("characters.rig.invalidManifest",),);
           return;
         }
 
@@ -426,7 +429,7 @@ globalThis.attachRigManifest = function(actorId: string,) {
 
         const data: unknown = await safeResponseJson(res,);
         if (!res.ok || !data || typeof data !== "object") {
-          showToast("error", errorMessage(data, `Failed to attach rig manifest (${res.status})`,),);
+          showToast("error", errorMessage(data, t("characters.rig.attachFailedStatus", { status: res.status, },),),);
           return;
         }
 
@@ -443,9 +446,9 @@ globalThis.attachRigManifest = function(actorId: string,) {
 
         syncRigActionButtons("ok", manifestId,);
         setRigStatusText(`Manifest: ${asset.filename || manifestId} (${manifestId})`,);
-        showToast("success", "Rig manifest attached",);
+        showToast("success", t("characters.rig.attached",),);
       } catch (err) {
-        showToast("error", err instanceof Error ? err.message : "Failed to attach rig manifest",);
+        showToast("error", err instanceof Error ? err.message : t("characters.rig.attachFailed",),);
       }
     },
   },);
@@ -456,7 +459,7 @@ globalThis.detachRigManifest = async function(actorId: string,) {
     const res = await feFetch(`/api/v1/actors/${actorId}/rig`, { method: "DELETE", },);
     if (!res.ok && res.status !== 204) {
       const data: unknown = await safeResponseJson(res,);
-      showToast("error", errorMessage(data, "Failed to detach rig",),);
+      showToast("error", errorMessage(data, t("characters.rig.detachFailed",),),);
       return;
     }
 
@@ -469,9 +472,9 @@ globalThis.detachRigManifest = async function(actorId: string,) {
       canvas.style.display = "none";
     }
 
-    showToast("success", "Rig manifest detached",);
+    showToast("success", t("characters.rig.detached",),);
   } catch (err) {
-    showToast("error", err instanceof Error ? err.message : "Failed to detach rig",);
+    showToast("error", err instanceof Error ? err.message : t("characters.rig.detachFailed",),);
   }
 };
 
@@ -494,9 +497,9 @@ globalThis.previewRigManifest = async function(actorId: string,) {
   try {
     if (!ensureRigReady()) { return; }
     await renderRigToCanvas(actorId,);
-    showToast("success", "Rig preview rendered",);
+    showToast("success", t("characters.rig.previewRendered",),);
   } catch (err) {
-    showToast("error", err instanceof Error ? err.message : "Failed to preview rig",);
+    showToast("error", err instanceof Error ? err.message : t("characters.rig.previewFailed",),);
   }
 };
 
@@ -507,13 +510,13 @@ globalThis.useRigAsAvatar = async function(actorId: string,) {
     const blobPromise = Promise.withResolvers<Blob | null>();
     canvas.toBlob(blobPromise.resolve, "image/png",);
     const blob = await blobPromise.promise;
-    if (!blob) { throw new Error("Failed to render avatar image",); }
+    if (!blob) { throw new Error(t("characters.rig.renderAvatarFailed",),); }
     const form = new FormData();
     form.append("file", blob, `rig-avatar-${sanitizeFileNamePart(actorId,)}.png`,);
     const res = await feFetch("/api/v1/assets", { method: "POST", body: form, },);
     const data: unknown = await safeResponseJson(res,);
     if (!res.ok || !data || typeof data !== "object" || typeof (data as { id?: unknown }).id !== "string") {
-      throw new Error(errorMessage(data, "Failed to upload composed avatar",),);
+      throw new Error(errorMessage(data, t("characters.rig.uploadAvatarFailed",),),);
     }
 
     const id = (data as { id: string }).id;
@@ -527,9 +530,9 @@ globalThis.useRigAsAvatar = async function(actorId: string,) {
       }/thumb" style="width:100%;height:100%;object-fit:cover" alt="Avatar" />`;
     }
 
-    showToast("success", "Composed avatar ready (save character to apply)",);
+    showToast("success", t("characters.rig.avatarReady",),);
   } catch (err) {
-    showToast("error", err instanceof Error ? err.message : "Failed to use rig as avatar",);
+    showToast("error", err instanceof Error ? err.message : t("characters.rig.useAsAvatarFailed",),);
   }
 };
 
@@ -541,7 +544,7 @@ globalThis.saveRigAsEmotionAvatar = async function(actorId: string,) {
     const blobPromise = Promise.withResolvers<Blob | null>();
     canvas.toBlob(blobPromise.resolve, "image/png",);
     const blob = await blobPromise.promise;
-    if (!blob) { throw new Error("Failed to render avatar image",); }
+    if (!blob) { throw new Error(t("characters.rig.renderAvatarFailed",),); }
     const form = new FormData();
     form.append("file", blob, `rig-emotion-${sanitizeFileNamePart(actorId,)}-${sanitizeFileNamePart(emotion,)}.png`,);
     const uploadRes = await feFetch("/api/v1/assets", { method: "POST", body: form, },);
@@ -550,7 +553,7 @@ globalThis.saveRigAsEmotionAvatar = async function(actorId: string,) {
       !uploadRes.ok || !uploadData || typeof uploadData !== "object" ||
       typeof (uploadData as { id?: unknown }).id !== "string"
     ) {
-      throw new Error(errorMessage(uploadData, "Failed to upload composed avatar",),);
+      throw new Error(errorMessage(uploadData, t("characters.rig.uploadAvatarFailed",),),);
     }
 
     const imageUrl = (uploadData as { id: string }).id;
@@ -562,13 +565,13 @@ globalThis.saveRigAsEmotionAvatar = async function(actorId: string,) {
 
     const createData: unknown = await safeResponseJson(createRes,);
     if (!createRes.ok) {
-      throw new Error(errorMessage(createData, "Failed to save emotion avatar",),);
+      throw new Error(errorMessage(createData, t("characters.rig.saveEmotionFailed",),),);
     }
 
-    showToast("success", `Emotion avatar saved (${emotion}).`,);
+    showToast("success", t("characters.rig.emotionSaved", { emotion, },),);
     globalThis.dispatchEvent(new CustomEvent("emotion-avatars:refresh", { detail: { actorId, }, },),);
   } catch (err) {
-    showToast("error", err instanceof Error ? err.message : "Failed to save emotion avatar",);
+    showToast("error", err instanceof Error ? err.message : t("characters.rig.saveEmotionFailed",),);
   }
 };
 
@@ -579,7 +582,7 @@ globalThis.downloadRigPng = async function(actorId: string,) {
     const blobPromise = Promise.withResolvers<Blob | null>();
     canvas.toBlob(blobPromise.resolve, "image/png",);
     const blob = await blobPromise.promise;
-    if (!blob) { throw new Error("Failed to render rig image",); }
+    if (!blob) { throw new Error(t("characters.rig.renderImageFailed",),); }
     const url = URL.createObjectURL(blob,);
     const a = document.createElement("a",);
     a.href = url;
@@ -588,8 +591,8 @@ globalThis.downloadRigPng = async function(actorId: string,) {
     a.click();
     a.remove();
     URL.revokeObjectURL(url,);
-    showToast("success", "Rig PNG downloaded",);
+    showToast("success", t("characters.rig.pngDownloaded",),);
   } catch (err) {
-    showToast("error", err instanceof Error ? err.message : "Failed to download rig PNG",);
+    showToast("error", err instanceof Error ? err.message : t("characters.rig.downloadPngFailed",),);
   }
 };

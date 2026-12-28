@@ -63,7 +63,8 @@
     "refresh": "Refresh",
     "dismiss": "Dispensar",
     "revert": "Reverter",
-    "loadMore": "Carregar mais"
+    "loadMore": "Carregar mais",
+    "preview": "Preview"
   },
   "auth": {
     "login": "Log In",
@@ -574,7 +575,12 @@
     },
     "webgpuUnavailable": "WebGPU indisponível",
     "indexdbUnavailable": "IndexedDB indisponível",
-    "noProviderKeys": "Nenhuma chave de provedor armazenada."
+    "noProviderKeys": "Nenhuma chave de provedor armazenada.",
+    "modelDownloadsDisabled": "Model downloads are disabled on this instance.",
+    "modelUrlInvalid": "Enter an http(s) model file URL.",
+    "modelNameDeriveFailed": "Could not derive a model name — enter one explicitly.",
+    "modelDownloadFailed": "Download failed.",
+    "catalogEntryMissing": "Catalog entry is no longer listed."
   },
   "admin": {
     "configurationTitle": "Configuração",
@@ -1368,7 +1374,14 @@
       "run": "Executar",
       "running": "Executando…",
       "confirmDelete": "Confirmar exclusão",
-      "paletteCount": "Paleta de nós ({count})"
+      "paletteCount": "Paleta de nós ({count})",
+      "paletteLoadFailed": "Palette load failed",
+      "paletteNetworkError": "Network error loading palette",
+      "runStartFailed": "Failed to start run",
+      "runNetworkError": "Network error starting run",
+      "runStatusUnavailable": "Run status unavailable",
+      "runPollNetworkError": "Network error polling run",
+      "runPollTimeout": "Run polling timed out"
     },
     "templatesPanel": {
       "title": "Modelos de prompt de imagem",
@@ -1488,7 +1501,14 @@
       "exposureHint": "Lido dos parâmetros/vinculações armazenados. Edite as vinculações acima (ou os parâmetros como JSON) e salve para mudar o que é exposto.",
       "jsonHint": "Deixe os campos JSON em branco para manter o que está armazenado. Cada parâmetro declarado deve aparecer no grafo com o próprio nome, e cada nó necessário deve existir nele.",
       "rejected": "Workflow rejeitado — corrija e reenvie",
-      "saveChanges": "Salvar alterações"
+      "saveChanges": "Salvar alterações",
+      "defaultSet": "{id} is now the default workflow",
+      "deleted": "Workflow {id} deleted",
+      "listShapeMismatch": "Unexpected workflow list shape — see the console for the mismatch",
+      "folderShapeMismatch": "Unexpected workflows-folder shape — see the console for the mismatch",
+      "folderCleared": "Workflows folder cleared",
+      "folderSavedSeeded": "Workflows folder saved and seeded",
+      "seedRerun": "Workflow seed re-run"
     },
     "modelsPanel": {
       "roleAssignments": "Atribuições de papel de modelo",
@@ -1689,7 +1709,8 @@
       "thWorktree": "Árvore de trabalho",
       "thResult": "Resultado",
       "thDuration": "Duração"
-    }
+    },
+    "filterByUserId": "Filter by user ID..."
   },
   "errors": {
     "notFound": "Not found",
@@ -1709,7 +1730,8 @@
     "timeout": "Tempo limite excedido",
     "createFailed": "Failed to create",
     "loadFailed": "Failed to load",
-    "federationQuotaExceeded": "A cota de desempenho do peer de federação foi excedida"
+    "federationQuotaExceeded": "A cota de desempenho do peer de federação foi excedida",
+    "signInToAuthorIvss": "Sign in to author IVSS scenarios."
   },
   "characters": {
     "noCharactersMatchSearch": "Nenhum personagem corresponde à sua busca",
@@ -1896,6 +1918,28 @@
       "status": "Estado",
       "progress": "Progresso",
       "emotionsCol": "Emoções"
+    },
+    "rig": {
+      "attachValidManifestFirst": "Attach a valid rig manifest first.",
+      "pickJsonManifest": "Pick a .json rig manifest file (rig-manifest/v1).",
+      "invalidManifest": "Selected asset is not a rig-manifest/v1 JSON manifest.",
+      "attachFailedStatus": "Failed to attach rig manifest ({status})",
+      "attachFailed": "Failed to attach rig manifest",
+      "attached": "Rig manifest attached",
+      "detachFailed": "Failed to detach rig",
+      "detached": "Rig manifest detached",
+      "previewRendered": "Rig preview rendered",
+      "previewFailed": "Failed to preview rig",
+      "avatarReady": "Composed avatar ready (save character to apply)",
+      "useAsAvatarFailed": "Failed to use rig as avatar",
+      "emotionSaved": "Emotion avatar saved ({emotion}).",
+      "saveEmotionFailed": "Failed to save emotion avatar",
+      "pngDownloaded": "Rig PNG downloaded",
+      "downloadPngFailed": "Failed to download rig PNG",
+      "loadFailed": "Failed to load rig",
+      "renderAvatarFailed": "Failed to render avatar image",
+      "uploadAvatarFailed": "Failed to upload composed avatar",
+      "renderImageFailed": "Failed to render rig image"
     }
   },
   "characterSources": {
@@ -2423,7 +2467,11 @@
       "titles": "Títulos",
       "standingTiers": "Níveis de reputação"
     },
-    "bulkReparent": "Reparent selected"
+    "bulkReparent": "Reparent selected",
+    "loreContentRequired": "Content is required.",
+    "loreSaveFailed": "Save failed",
+    "loreDeleteFailed": "Delete failed",
+    "loreRevealConditionInvalid": "Reveal condition is not valid reveal-condition JSON."
   },
   "gallery": {
     "title": "Galeria",
@@ -3260,7 +3308,11 @@
     "defaultGreeting": "Saudação padrão",
     "memoryTypeEpisodic": "Episódico (eventos)",
     "memoryTypeSemantic": "Semântico (fatos)",
-    "memoryTypeProcedural": "Procedimental (habilidades)"
+    "memoryTypeProcedural": "Procedimental (habilidades)",
+    "archiveConfirmBody": "Are you sure you want to archive this message? It will be hidden from the chat but can be restored within 30 days.",
+    "memoryPending": "pending",
+    "memoryConfidence": "conf: {value}%",
+    "memoryTokens": "tokens: {count}"
   },
   "personas": {
     "title": "Personas",
@@ -3797,7 +3849,25 @@
     "failedDeleteMusicLink": "Failed to delete music link",
     "locationsDeleted": "Locations deleted",
     "locationsReparented": "Locations reparented",
-    "bulkLocationPartialFailed": "Some locations could not be updated"
+    "bulkLocationPartialFailed": "Some locations could not be updated",
+    "confirmLinkAsset": "Attach \"{filename}\" to {target}?",
+    "confirmLinkAssetTargetChat": "this chat",
+    "confirmLinkAssetTargetMessage": "message {id}",
+    "confirmMoveItem": "Move \"{name}\" to \"{target}\"?",
+    "confirmDropItem": "Drop \"{name}\" here (\"{target}\")?",
+    "confirmPickUpItem": "Pick up \"{name}\" as \"{target}\"?",
+    "confirmGenerateDraftPrompt": "Generate with this drafted prompt?\n\n{draft}",
+    "confirmDeleteWorld": "Permanently delete world \"{name}\"?",
+    "confirmDeleteIvssRow": "Delete {kind} {id}?",
+    "characterApproved": "Character approved",
+    "characterRejected": "Character rejected",
+    "flagResolved": "Flag resolved",
+    "chatMoved": "Chat moved",
+    "overrideSaved": "Override saved",
+    "overrideCleared": "Override cleared",
+    "chainSaved": "Chain saved",
+    "chainDeleted": "Chain deleted",
+    "questProgressAdvanced": "Progress advanced"
   },
   "status": {
     "characterResponding": "O personagem está respondendo...",
@@ -4632,7 +4702,8 @@
       "prerequisites": "Pré-requisitos:",
       "locked": "bloqueada",
       "specialization": "Especialização:"
-    }
+    },
+    "rig": {}
   },
   "partySplit": {
     "title": "Party Split",
@@ -4912,7 +4983,29 @@
     "battleLogHint": "Cima/Baixo: rolar | [ ]: alternar | Esc: fechar",
     "battleLogEmpty": "Nenhum registro de batalha disponível",
     "battleLogLoading": "Carregando registro de batalha…",
-    "battleLogUnavailable": "Registro de batalha indisponível"
+    "battleLogUnavailable": "Registro de batalha indisponível",
+    "help": {
+      "title": "Help",
+      "footer": "Esc / q closes this help; the shell keeps running.",
+      "binding": {
+        "chatPicker": "Chat picker",
+        "toggleAssetSidebar": "Toggle asset sidebar",
+        "toggleHarnessPanel": "Toggle harness panel",
+        "thisHelp": "This help",
+        "reloadMessages": "Reload messages + provider health",
+        "modelsOverlay": "Models overlay",
+        "settingsOverlay": "Settings overlay",
+        "adminDashboard": "Read-only admin dashboard",
+        "send": "Send (or accept a completion)",
+        "newline": "Insert a newline",
+        "promptHistory": "Prompt history",
+        "cycleCompletion": "Cycle completion, else input/transcript focus",
+        "battleLog": "Battle result log (when a battle ended)",
+        "clearTranscript": "Clear the transcript display",
+        "dismissOrQuit": "Dismiss the active overlay, then quit",
+        "pressTwiceToQuit": "Press twice to quit"
+      }
+    }
   },
   "textTools": {
     "review": "Rever texto",
@@ -5102,7 +5195,17 @@
     "workflowDefault": "Padrão do fluxo de trabalho",
     "voiceNote": "A narração de voz segue o fornecedor de TTS configurado; ainda não tem opções por chat.",
     "delayUntilLater": "Adiar para mais tarde",
-    "seedRandom": "Aleatório"
+    "seedRandom": "Aleatório",
+    "activityUnavailableStatus": "Generation activity unavailable ({status})",
+    "activityUnavailable": "Generation activity unavailable",
+    "activeCount": "{count} active generation(s)",
+    "videoStatusUnavailableStatus": "Video job status unavailable ({status})",
+    "videoStatusUnavailable": "Video job status unavailable",
+    "videoControlFailed": "Video job {verb} failed ({status})",
+    "videoControlUnavailable": "Video job {verb} unavailable",
+    "videoVerbCancel": "cancel",
+    "videoVerbDefer": "defer",
+    "videoVerbRetry": "retry"
   },
   "exportProgress": {
     "start": "Iniciar exportação",

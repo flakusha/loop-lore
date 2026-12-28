@@ -6,6 +6,7 @@
  * palette, start a chain run, poll its job to a terminal state.
  */
 import { safeResponseJson, } from "../../../utils";
+import { t, } from "../i18n";
 import { jsonBody, } from "../json";
 import { BUILDER_PATH, log, } from "./shared";
 import type { ComfyuiBuilder, } from "./types";
@@ -49,10 +50,10 @@ export const builderRunState: Partial<ComfyuiBuilder> & ThisType<ComfyuiBuilder>
 
         this.palette = data.data ?? {};
       } else {
-        this.paletteError = "Palette load failed";
+        this.paletteError = t("admin.builder.paletteLoadFailed",);
       }
     } catch {
-      this.paletteError = "Network error loading palette";
+      this.paletteError = t("admin.builder.paletteNetworkError",);
     } finally {
       this.loadingPalette = false;
     }
@@ -71,7 +72,7 @@ export const builderRunState: Partial<ComfyuiBuilder> & ThisType<ComfyuiBuilder>
       if (!res.ok) {
         const data = await safeResponseJson(res,) as { error?: string; message?: string } | null;
         this.runState.status = "failed";
-        this.runState.error = data?.error ?? data?.message ?? "Failed to start run";
+        this.runState.error = data?.error ?? data?.message ?? t("admin.builder.runStartFailed",);
         return;
       }
 
@@ -84,7 +85,7 @@ export const builderRunState: Partial<ComfyuiBuilder> & ThisType<ComfyuiBuilder>
       await this.pollRun();
     } catch {
       this.runState.status = "failed";
-      this.runState.error = "Network error starting run";
+      this.runState.error = t("admin.builder.runNetworkError",);
     }
   },
 
@@ -120,7 +121,7 @@ export const builderRunState: Partial<ComfyuiBuilder> & ThisType<ComfyuiBuilder>
         const job = data?.job;
         if (!job?.status) {
           this.runState.status = "failed";
-          this.runState.error = "Run status unavailable";
+          this.runState.error = t("admin.builder.runStatusUnavailable",);
           return;
         }
 
@@ -132,14 +133,14 @@ export const builderRunState: Partial<ComfyuiBuilder> & ThisType<ComfyuiBuilder>
         if (this.runState.jobId !== jobId) { return; }
         log.warn("Network error polling chain run",);
         this.runState.status = "failed";
-        this.runState.error = "Network error polling run";
+        this.runState.error = t("admin.builder.runPollNetworkError",);
         return;
       }
     }
 
     if (this.runState.jobId === jobId && LIVE_STATUSES.has(this.runState.status,)) {
       this.runState.status = "failed";
-      this.runState.error = "Run polling timed out";
+      this.runState.error = t("admin.builder.runPollTimeout",);
     }
   },
 };

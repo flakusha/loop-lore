@@ -154,8 +154,11 @@ const actionHandlers: Record<string, ActionHandler> = {
       return;
     }
 
-    const target = entityType === "message" ? `message ${entityId}` : "this chat";
-    if (!confirm(`Attach "${filename}" to ${target}?`,)) { return; }
+    const target = entityType === "message"
+      ? t("toasts.confirmLinkAssetTargetMessage", { id: entityId, },)
+      : t("toasts.confirmLinkAssetTargetChat",);
+
+    if (!confirm(t("toasts.confirmLinkAsset", { filename, target, },),)) { return; }
     try {
       const res = await apiFetch(`/api/v1/assets/${assetId}/links`, {
         method: "POST",
@@ -184,7 +187,7 @@ const actionHandlers: Record<string, ActionHandler> = {
       return;
     }
 
-    if (!confirm(`Apply the pending update to location "${name || locId}"?`,)) { return; }
+    if (!confirm(t("toasts.confirmApplyEntity", { name: name || locId, },),)) { return; }
     try {
       const res = await apiFetch(`/api/v1/worlds/${worldId}/locations/${locId}`, {
         method: "PUT",
@@ -211,7 +214,7 @@ const actionHandlers: Record<string, ActionHandler> = {
       return;
     }
 
-    if (!confirm(`Apply the pending update to character "${name || charId}"?`,)) { return; }
+    if (!confirm(t("toasts.confirmApplyEntity", { name: name || charId, },),)) { return; }
     try {
       const res = await apiFetch(`/api/v1/actors/${charId}`, {
         method: "PUT",
@@ -244,7 +247,7 @@ const actionHandlers: Record<string, ActionHandler> = {
       return;
     }
 
-    if (!confirm(`Apply the pending update to item "${name || itemId}"?`,)) { return; }
+    if (!confirm(t("toasts.confirmApplyEntity", { name: name || itemId, },),)) { return; }
     try {
       const res = await apiFetch(`/api/v1/worlds/${worldId}/items/${itemId}`, {
         method: "PUT",

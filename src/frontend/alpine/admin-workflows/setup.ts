@@ -53,7 +53,7 @@ export const workflowSetupState: Partial<AdminWorkflows> & ThisType<AdminWorkflo
       }
 
       const data = parseOr(WorkflowFolderResponseSchema, await safeResponseJson(res,), EMPTY_FOLDER, () => {
-        showToast("error", "Unexpected workflows-folder shape — see the console for the mismatch",);
+        showToast("error", t("admin.workflowsPanel.folderShapeMismatch",),);
       },);
 
       applyFolder(this, data,);
@@ -82,11 +82,15 @@ export const workflowSetupState: Partial<AdminWorkflows> & ThisType<AdminWorkflo
       }
 
       const data = parseOr(WorkflowFolderResponseSchema, await safeResponseJson(res,), EMPTY_FOLDER, () => {
-        showToast("error", "Unexpected workflows-folder shape — see the console for the mismatch",);
+        showToast("error", t("admin.workflowsPanel.folderShapeMismatch",),);
       },);
 
       applyFolder(this, data,);
-      showToast("success", dir === "" ? "Workflows folder cleared" : "Workflows folder saved and seeded",);
+      showToast(
+        "success",
+        dir === "" ? t("admin.workflowsPanel.folderCleared",) : t("admin.workflowsPanel.folderSavedSeeded",),
+      );
+
       await this.loadWorkflows();
     } catch {
       this.workflowFolderErrors = [t("toasts.networkError",),];
@@ -114,11 +118,11 @@ export const workflowSetupState: Partial<AdminWorkflows> & ThisType<AdminWorkflo
       }
 
       const data = parseOr(WorkflowFolderResponseSchema, await safeResponseJson(res,), EMPTY_FOLDER, () => {
-        showToast("error", "Unexpected workflows-folder shape — see the console for the mismatch",);
+        showToast("error", t("admin.workflowsPanel.folderShapeMismatch",),);
       },);
 
       applyFolder(this, data,);
-      showToast("success", "Workflow seed re-run",);
+      showToast("success", t("admin.workflowsPanel.seedRerun",),);
       await this.loadWorkflows();
     } catch {
       this.workflowFolderErrors = [t("toasts.networkError",),];

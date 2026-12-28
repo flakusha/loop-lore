@@ -63,7 +63,8 @@
     "refresh": "Refresh",
     "dismiss": "閉じる",
     "revert": "元に戻す",
-    "loadMore": "さらに読み込む"
+    "loadMore": "さらに読み込む",
+    "preview": "Preview"
   },
   "auth": {
     "login": "Log In",
@@ -574,7 +575,12 @@
     },
     "webgpuUnavailable": "WebGPU を利用できません",
     "indexdbUnavailable": "IndexedDB を利用できません",
-    "noProviderKeys": "プロバイダーキーが保存されていません。"
+    "noProviderKeys": "プロバイダーキーが保存されていません。",
+    "modelDownloadsDisabled": "Model downloads are disabled on this instance.",
+    "modelUrlInvalid": "Enter an http(s) model file URL.",
+    "modelNameDeriveFailed": "Could not derive a model name — enter one explicitly.",
+    "modelDownloadFailed": "Download failed.",
+    "catalogEntryMissing": "Catalog entry is no longer listed."
   },
   "admin": {
     "configurationTitle": "設定",
@@ -1368,7 +1374,14 @@
       "run": "実行",
       "running": "実行中…",
       "confirmDelete": "削除を確認",
-      "paletteCount": "ノードパレット（{count}）"
+      "paletteCount": "ノードパレット（{count}）",
+      "paletteLoadFailed": "Palette load failed",
+      "paletteNetworkError": "Network error loading palette",
+      "runStartFailed": "Failed to start run",
+      "runNetworkError": "Network error starting run",
+      "runStatusUnavailable": "Run status unavailable",
+      "runPollNetworkError": "Network error polling run",
+      "runPollTimeout": "Run polling timed out"
     },
     "templatesPanel": {
       "title": "画像プロンプトテンプレート",
@@ -1488,7 +1501,14 @@
       "exposureHint": "保存済みのパラメータ/バインディングから読み込まれます。上のバインディング（またはJSONとしてのパラメータ）を編集して保存すると、公開内容を変更できます。",
       "jsonHint": "JSONフィールドを空のままにすると保存済みの内容が保持されます。宣言されたすべてのパラメータはグラフ内でその名前で現れ、必要なノードはすべて存在する必要があります。",
       "rejected": "ワークフローが拒否されました — 修正して再送信してください",
-      "saveChanges": "変更を保存"
+      "saveChanges": "変更を保存",
+      "defaultSet": "{id} is now the default workflow",
+      "deleted": "Workflow {id} deleted",
+      "listShapeMismatch": "Unexpected workflow list shape — see the console for the mismatch",
+      "folderShapeMismatch": "Unexpected workflows-folder shape — see the console for the mismatch",
+      "folderCleared": "Workflows folder cleared",
+      "folderSavedSeeded": "Workflows folder saved and seeded",
+      "seedRerun": "Workflow seed re-run"
     },
     "modelsPanel": {
       "roleAssignments": "モデルロール割り当て",
@@ -1689,7 +1709,8 @@
       "thWorktree": "ワークツリー",
       "thResult": "結果",
       "thDuration": "所要時間"
-    }
+    },
+    "filterByUserId": "Filter by user ID..."
   },
   "errors": {
     "notFound": "Not found",
@@ -1709,7 +1730,8 @@
     "timeout": "リクエストがタイムアウトしました",
     "createFailed": "Failed to create",
     "loadFailed": "Failed to load",
-    "federationQuotaExceeded": "フェデレーション・ピアの性能割り当てを超過しました"
+    "federationQuotaExceeded": "フェデレーション・ピアの性能割り当てを超過しました",
+    "signInToAuthorIvss": "Sign in to author IVSS scenarios."
   },
   "characters": {
     "noCharactersMatchSearch": "検索に一致するキャラクターはありません",
@@ -1896,6 +1918,28 @@
       "status": "状態",
       "progress": "進捗",
       "emotionsCol": "感情"
+    },
+    "rig": {
+      "attachValidManifestFirst": "Attach a valid rig manifest first.",
+      "pickJsonManifest": "Pick a .json rig manifest file (rig-manifest/v1).",
+      "invalidManifest": "Selected asset is not a rig-manifest/v1 JSON manifest.",
+      "attachFailedStatus": "Failed to attach rig manifest ({status})",
+      "attachFailed": "Failed to attach rig manifest",
+      "attached": "Rig manifest attached",
+      "detachFailed": "Failed to detach rig",
+      "detached": "Rig manifest detached",
+      "previewRendered": "Rig preview rendered",
+      "previewFailed": "Failed to preview rig",
+      "avatarReady": "Composed avatar ready (save character to apply)",
+      "useAsAvatarFailed": "Failed to use rig as avatar",
+      "emotionSaved": "Emotion avatar saved ({emotion}).",
+      "saveEmotionFailed": "Failed to save emotion avatar",
+      "pngDownloaded": "Rig PNG downloaded",
+      "downloadPngFailed": "Failed to download rig PNG",
+      "loadFailed": "Failed to load rig",
+      "renderAvatarFailed": "Failed to render avatar image",
+      "uploadAvatarFailed": "Failed to upload composed avatar",
+      "renderImageFailed": "Failed to render rig image"
     }
   },
   "characterSources": {
@@ -2423,7 +2467,11 @@
       "titles": "称号",
       "standingTiers": "評判段階"
     },
-    "bulkReparent": "Reparent selected"
+    "bulkReparent": "Reparent selected",
+    "loreContentRequired": "Content is required.",
+    "loreSaveFailed": "Save failed",
+    "loreDeleteFailed": "Delete failed",
+    "loreRevealConditionInvalid": "Reveal condition is not valid reveal-condition JSON."
   },
   "gallery": {
     "title": "ギャラリー",
@@ -3260,7 +3308,11 @@
     "defaultGreeting": "デフォルトの挨拶",
     "memoryTypeEpisodic": "エピソード（出来事）",
     "memoryTypeSemantic": "セマンティック（事実）",
-    "memoryTypeProcedural": "プロシージャル（スキル）"
+    "memoryTypeProcedural": "プロシージャル（スキル）",
+    "archiveConfirmBody": "Are you sure you want to archive this message? It will be hidden from the chat but can be restored within 30 days.",
+    "memoryPending": "pending",
+    "memoryConfidence": "conf: {value}%",
+    "memoryTokens": "tokens: {count}"
   },
   "personas": {
     "title": "Personas",
@@ -3797,7 +3849,25 @@
     "failedDeleteMusicLink": "Failed to delete music link",
     "locationsDeleted": "Locations deleted",
     "locationsReparented": "Locations reparented",
-    "bulkLocationPartialFailed": "Some locations could not be updated"
+    "bulkLocationPartialFailed": "Some locations could not be updated",
+    "confirmLinkAsset": "Attach \"{filename}\" to {target}?",
+    "confirmLinkAssetTargetChat": "this chat",
+    "confirmLinkAssetTargetMessage": "message {id}",
+    "confirmMoveItem": "Move \"{name}\" to \"{target}\"?",
+    "confirmDropItem": "Drop \"{name}\" here (\"{target}\")?",
+    "confirmPickUpItem": "Pick up \"{name}\" as \"{target}\"?",
+    "confirmGenerateDraftPrompt": "Generate with this drafted prompt?\n\n{draft}",
+    "confirmDeleteWorld": "Permanently delete world \"{name}\"?",
+    "confirmDeleteIvssRow": "Delete {kind} {id}?",
+    "characterApproved": "Character approved",
+    "characterRejected": "Character rejected",
+    "flagResolved": "Flag resolved",
+    "chatMoved": "Chat moved",
+    "overrideSaved": "Override saved",
+    "overrideCleared": "Override cleared",
+    "chainSaved": "Chain saved",
+    "chainDeleted": "Chain deleted",
+    "questProgressAdvanced": "Progress advanced"
   },
   "status": {
     "characterResponding": "キャラクターが応答中...",
@@ -4632,7 +4702,8 @@
       "prerequisites": "前提条件:",
       "locked": "ロック中",
       "specialization": "専門化:"
-    }
+    },
+    "rig": {}
   },
   "partySplit": {
     "title": "Party Split",
@@ -4912,7 +4983,29 @@
     "battleLogHint": "上/下: スクロール | [ ]: 切り替え | Esc: 閉じる",
     "battleLogEmpty": "戦闘ログがありません",
     "battleLogLoading": "戦闘ログを読み込み中…",
-    "battleLogUnavailable": "戦闘ログを利用できません"
+    "battleLogUnavailable": "戦闘ログを利用できません",
+    "help": {
+      "title": "Help",
+      "footer": "Esc / q closes this help; the shell keeps running.",
+      "binding": {
+        "chatPicker": "Chat picker",
+        "toggleAssetSidebar": "Toggle asset sidebar",
+        "toggleHarnessPanel": "Toggle harness panel",
+        "thisHelp": "This help",
+        "reloadMessages": "Reload messages + provider health",
+        "modelsOverlay": "Models overlay",
+        "settingsOverlay": "Settings overlay",
+        "adminDashboard": "Read-only admin dashboard",
+        "send": "Send (or accept a completion)",
+        "newline": "Insert a newline",
+        "promptHistory": "Prompt history",
+        "cycleCompletion": "Cycle completion, else input/transcript focus",
+        "battleLog": "Battle result log (when a battle ended)",
+        "clearTranscript": "Clear the transcript display",
+        "dismissOrQuit": "Dismiss the active overlay, then quit",
+        "pressTwiceToQuit": "Press twice to quit"
+      }
+    }
   },
   "textTools": {
     "review": "テキストを確認",
@@ -5102,7 +5195,17 @@
     "workflowDefault": "ワークフローのデフォルト",
     "voiceNote": "音声ナレーションは設定された TTS プロバイダーに従います。チャットごとのオプションはまだありません。",
     "delayUntilLater": "後で延期",
-    "seedRandom": "ランダム"
+    "seedRandom": "ランダム",
+    "activityUnavailableStatus": "Generation activity unavailable ({status})",
+    "activityUnavailable": "Generation activity unavailable",
+    "activeCount": "{count} active generation(s)",
+    "videoStatusUnavailableStatus": "Video job status unavailable ({status})",
+    "videoStatusUnavailable": "Video job status unavailable",
+    "videoControlFailed": "Video job {verb} failed ({status})",
+    "videoControlUnavailable": "Video job {verb} unavailable",
+    "videoVerbCancel": "cancel",
+    "videoVerbDefer": "defer",
+    "videoVerbRetry": "retry"
   },
   "exportProgress": {
     "start": "エクスポート開始",

@@ -24,6 +24,7 @@ export const adminAudit = {
   auditEventType: "",
   auditEntityType: "",
   auditSearch: "",
+  auditUserId: "",
 
   /**
    * @returns {Promise<void>}
@@ -37,6 +38,7 @@ export const adminAudit = {
       if (this.auditEventType) { url += `&event_type=${this.auditEventType}`; }
       if (this.auditEntityType) { url += `&entity_type=${this.auditEntityType}`; }
       if (this.auditSearch) { url += `&q=${encodeURIComponent(this.auditSearch,)}`; }
+      if (this.auditUserId) { url += `&user_id=${encodeURIComponent(this.auditUserId,)}`; }
       const res = await apiFetch(url, { headers: { Accept: "application/json", }, },);
       if (seq !== auditSeq) { return; }
       if (!res.ok) {
@@ -79,6 +81,7 @@ export const adminAudit = {
    */
   clearAuditFilters() {
     this.auditSearch = "";
+    this.auditUserId = "";
     this.auditEventType = "";
     this.auditEntityType = "";
     this.auditPage = 1;

@@ -8,6 +8,7 @@
  * the network.
  */
 import { afterEach, describe, expect, test, } from "bun:test";
+import "./i18n.test-helper";
 import {
   CutType,
   ScenarioStatus,

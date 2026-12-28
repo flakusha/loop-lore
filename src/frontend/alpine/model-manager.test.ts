@@ -7,6 +7,7 @@
  */
 
 import { describe, expect, test, } from "bun:test";
+import "./i18n.test-helper";
 import { type CatalogModel, } from "./model-catalog";
 import { downloadModel, type DownloadOpts, } from "./model-downloader";
 import { createModelManager, } from "./model-manager";

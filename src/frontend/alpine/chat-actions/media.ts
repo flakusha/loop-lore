@@ -146,7 +146,7 @@ async function requestImageDraft(deps: ImageDraftDeps, msgId: string,): Promise<
 
     // Keep the draft visible/editable behind the modal: declining leaves it.
     deps._imagePromptText = draft;
-    return confirm(`Generate with this drafted prompt?\n\n${draft}`,) ? draft : null;
+    return confirm(t("toasts.confirmGenerateDraftPrompt", { draft, },),) ? draft : null;
   } catch {
     deps.$dispatch?.("show-toast", { type: "error", message: t("toasts.networkErrorGeneratingImage",), },);
     return null;

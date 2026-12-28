@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import "../i18n.test-helper";
 import { adminWorkflows, } from "./index";
 import { emptyWorkflowForm, } from "./types";
 

@@ -59,7 +59,7 @@ export const locationActions: Partial<WorldPageState> & ThisType<WorldPageState>
       },);
 
       if (res.ok) {
-        showToast("success", "Chat moved",);
+        showToast("success", t("toasts.chatMoved",),);
         await this.loadWorldChats();
         await this.loadTravelStatus();
       } else {

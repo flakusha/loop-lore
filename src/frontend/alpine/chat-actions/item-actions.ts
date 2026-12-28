@@ -40,7 +40,12 @@ export const itemActionHandlers: Record<string, ActionHandler> = {
       return;
     }
 
-    if (!confirm(`Move "${itemName || instanceId}" to "${toName || (toActorId || toLocationId)}"?`,)) { return; }
+    if (
+      !confirm(
+        t("toasts.confirmMoveItem", { name: itemName || instanceId, target: toName || (toActorId || toLocationId), },),
+      )
+    ) { return; }
+
     try {
       const res = await apiFetch(`/api/v1/worlds/${worldId}/item-instances/${instanceId}/transfer`, {
         method: "POST",
@@ -82,7 +87,10 @@ export const itemActionHandlers: Record<string, ActionHandler> = {
       return;
     }
 
-    if (!confirm(`Drop "${itemName || instanceId}" here ("${toName || toLocationId}")?`,)) { return; }
+    if (
+      !confirm(t("toasts.confirmDropItem", { name: itemName || instanceId, target: toName || toLocationId, },),)
+    ) { return; }
+
     try {
       const res = await apiFetch(`/api/v1/worlds/${worldId}/item-instances/${instanceId}/transfer`, {
         method: "POST",
@@ -122,7 +130,10 @@ export const itemActionHandlers: Record<string, ActionHandler> = {
       return;
     }
 
-    if (!confirm(`Pick up "${itemName || instanceId}" as "${toName || toActorId}"?`,)) { return; }
+    if (
+      !confirm(t("toasts.confirmPickUpItem", { name: itemName || instanceId, target: toName || toActorId, },),)
+    ) { return; }
+
     try {
       const res = await apiFetch(`/api/v1/worlds/${worldId}/item-instances/${instanceId}/transfer`, {
         method: "POST",

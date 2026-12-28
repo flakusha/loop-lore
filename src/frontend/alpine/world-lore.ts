@@ -15,6 +15,7 @@ import { parseRevealCondition, } from "../../assistant/lore/reveal-condition";
 import { ItemRarity, } from "../../db/enums-story/items";
 import { jsonStringifyOr, parseJsonList, safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
+import { t, } from "./i18n";
 import { parseOr, } from "./validation";
 import { fetchWorldJson, } from "./world-fetch";
 import type { WorldLoreEntry, WorldPageState, } from "./world-types";
@@ -113,7 +114,7 @@ export function finiteOr(value: string | number, fallback: number,): number {
 function revealConditionError(raw: string,): string {
   const trimmed = raw.trim();
   if (trimmed === "") { return ""; }
-  return isValidRevealCondition(trimmed,) ? "" : "Reveal condition is not valid reveal-condition JSON.";
+  return isValidRevealCondition(trimmed,) ? "" : t("worlds.loreRevealConditionInvalid",);
 }
 
 /**
@@ -207,7 +208,7 @@ export const worldLore: Partial<WorldPageState> & ThisType<WorldPageState> = {
   /** @returns {Promise<void>} */
   async saveLore() {
     if (!this.loreForm.content.trim()) {
-      this.loreMessage = "Content is required.";
+      this.loreMessage = t("worlds.loreContentRequired",);
       return;
     }
 
@@ -238,10 +239,10 @@ export const worldLore: Partial<WorldPageState> & ThisType<WorldPageState> = {
         await this.loadLore();
       } else {
         const err = (await safeResponseJson(res,) ?? ({})) as { error?: string };
-        this.loreMessage = err.error ?? "Save failed";
+        this.loreMessage = err.error ?? t("worlds.loreSaveFailed",);
       }
     } catch {
-      this.loreMessage = "Network error";
+      this.loreMessage = t("toasts.networkError",);
     } finally {
       this.loreBusy = false;
     }
@@ -261,10 +262,10 @@ export const worldLore: Partial<WorldPageState> & ThisType<WorldPageState> = {
       if (res.ok || res.status === 204) {
         await this.loadLore();
       } else {
-        this.loreMessage = "Delete failed";
+        this.loreMessage = t("worlds.loreDeleteFailed",);
       }
     } catch {
-      this.loreMessage = "Network error";
+      this.loreMessage = t("toasts.networkError",);
     } finally {
       this.loreBusy = false;
     }

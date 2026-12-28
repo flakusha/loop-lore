@@ -88,7 +88,7 @@ export const adminReview = {
       },);
 
       if (res.ok) {
-        showToast("success", "Flag resolved",);
+        showToast("success", t("toasts.flagResolved",),);
         this.reviewResolution[flagId] = "";
         this.loadReview();
       } else {

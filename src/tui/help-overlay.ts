@@ -7,31 +7,32 @@
  */
 
 import { renderFramed, } from "./frame";
+import { tuiT, } from "./i18n";
 import type { Component, Focusable, } from "./pi";
 
 /** Key/label pairs, grouped by surface. */
 const BINDINGS: readonly (readonly [string, string,][])[] = [
   [
-    ["F1", "Chat picker",],
-    ["F2", "Toggle asset sidebar",],
-    ["F3", "Toggle harness panel",],
-    ["F4 / ?", "This help",],
-    ["F5", "Reload messages + provider health",],
-    ["F6", "Models overlay",],
-    ["F7", "Settings overlay",],
-    ["F8", "Read-only admin dashboard",],
+    ["F1", "tui.help.binding.chatPicker",],
+    ["F2", "tui.help.binding.toggleAssetSidebar",],
+    ["F3", "tui.help.binding.toggleHarnessPanel",],
+    ["F4 / ?", "tui.help.binding.thisHelp",],
+    ["F5", "tui.help.binding.reloadMessages",],
+    ["F6", "tui.help.binding.modelsOverlay",],
+    ["F7", "tui.help.binding.settingsOverlay",],
+    ["F8", "tui.help.binding.adminDashboard",],
   ],
   [
-    ["Enter", "Send (or accept a completion)",],
-    ["Shift+Enter", "Insert a newline",],
-    ["Up / Down", "Prompt history",],
-    ["Tab", "Cycle completion, else input/transcript focus",],
-    ["b", "Battle result log (when a battle ended)",],
-    ["Ctrl+L", "Clear the transcript display",],
+    ["Enter", "tui.help.binding.send",],
+    ["Shift+Enter", "tui.help.binding.newline",],
+    ["Up / Down", "tui.help.binding.promptHistory",],
+    ["Tab", "tui.help.binding.cycleCompletion",],
+    ["b", "tui.help.binding.battleLog",],
+    ["Ctrl+L", "tui.help.binding.clearTranscript",],
   ],
   [
-    ["Esc / q", "Dismiss the active overlay, then quit",],
-    ["Ctrl+C", "Press twice to quit",],
+    ["Esc / q", "tui.help.binding.dismissOrQuit",],
+    ["Ctrl+C", "tui.help.binding.pressTwiceToQuit",],
   ],
 ];
 
@@ -75,13 +76,13 @@ export class HelpOverlay implements Component, Focusable {
     const rows: string[] = [];
     for (const group of BINDINGS) {
       for (const [key, label,] of group) {
-        rows.push(`{bold}${key.padEnd(12,)}{/bold} ${label}`,);
+        rows.push(`{bold}${key.padEnd(12,)}{/bold} ${tuiT(label,)}`,);
       }
 
       rows.push("",);
     }
 
-    rows.push("{gray-fg}Esc / q closes this help; the shell keeps running.{/gray-fg}",);
-    return renderFramed({ title: "Help", rows, width: Math.max(24, width,), color: "cyan", },);
+    rows.push(`{gray-fg}${tuiT("tui.help.footer",)}{/gray-fg}`,);
+    return renderFramed({ title: tuiT("tui.help.title",), rows, width: Math.max(24, width,), color: "cyan", },);
   }
 }

@@ -63,7 +63,8 @@
     "refresh": "Refresh",
     "dismiss": "닫기",
     "revert": "되돌리기",
-    "loadMore": "더 불러오기"
+    "loadMore": "더 불러오기",
+    "preview": "Preview"
   },
   "auth": {
     "login": "Log In",
@@ -574,7 +575,12 @@
     },
     "webgpuUnavailable": "WebGPU 사용 불가",
     "indexdbUnavailable": "IndexedDB 사용 불가",
-    "noProviderKeys": "저장된 공급자 키가 없습니다."
+    "noProviderKeys": "저장된 공급자 키가 없습니다.",
+    "modelDownloadsDisabled": "Model downloads are disabled on this instance.",
+    "modelUrlInvalid": "Enter an http(s) model file URL.",
+    "modelNameDeriveFailed": "Could not derive a model name — enter one explicitly.",
+    "modelDownloadFailed": "Download failed.",
+    "catalogEntryMissing": "Catalog entry is no longer listed."
   },
   "admin": {
     "configurationTitle": "설정",
@@ -1368,7 +1374,14 @@
       "run": "실행",
       "running": "실행 중…",
       "confirmDelete": "삭제 확인",
-      "paletteCount": "노드 팔레트({count})"
+      "paletteCount": "노드 팔레트({count})",
+      "paletteLoadFailed": "Palette load failed",
+      "paletteNetworkError": "Network error loading palette",
+      "runStartFailed": "Failed to start run",
+      "runNetworkError": "Network error starting run",
+      "runStatusUnavailable": "Run status unavailable",
+      "runPollNetworkError": "Network error polling run",
+      "runPollTimeout": "Run polling timed out"
     },
     "templatesPanel": {
       "title": "이미지 프롬프트 템플릿",
@@ -1488,7 +1501,14 @@
       "exposureHint": "저장된 파라미터/바인딩에서 읽어 옵니다. 위의 바인딩(또는 JSON 형식의 파라미터)을 편집하고 저장하면 노출 내용이 변경됩니다.",
       "jsonHint": "JSON 필드를 비워 두면 저장된 내용이 유지됩니다. 선언된 모든 파라미터는 그래프에서 자기 이름으로 나타나야 하고, 필요한 노드는 모두 존재해야 합니다.",
       "rejected": "워크플로가 거부되었습니다 — 수정 후 다시 제출하세요",
-      "saveChanges": "변경 사항 저장"
+      "saveChanges": "변경 사항 저장",
+      "defaultSet": "{id} is now the default workflow",
+      "deleted": "Workflow {id} deleted",
+      "listShapeMismatch": "Unexpected workflow list shape — see the console for the mismatch",
+      "folderShapeMismatch": "Unexpected workflows-folder shape — see the console for the mismatch",
+      "folderCleared": "Workflows folder cleared",
+      "folderSavedSeeded": "Workflows folder saved and seeded",
+      "seedRerun": "Workflow seed re-run"
     },
     "modelsPanel": {
       "roleAssignments": "모델 역할 할당",
@@ -1689,7 +1709,8 @@
       "thWorktree": "워크트리",
       "thResult": "결과",
       "thDuration": "소요 시간"
-    }
+    },
+    "filterByUserId": "Filter by user ID..."
   },
   "errors": {
     "notFound": "Not found",
@@ -1709,7 +1730,8 @@
     "timeout": "요청 시간 초과",
     "createFailed": "Failed to create",
     "loadFailed": "Failed to load",
-    "federationQuotaExceeded": "페더레이션 피어 성능 할당량을 초과했습니다"
+    "federationQuotaExceeded": "페더레이션 피어 성능 할당량을 초과했습니다",
+    "signInToAuthorIvss": "Sign in to author IVSS scenarios."
   },
   "characters": {
     "noCharactersMatchSearch": "검색과 일치하는 캐릭터가 없습니다",
@@ -1896,6 +1918,28 @@
       "status": "상태",
       "progress": "진행률",
       "emotionsCol": "감정"
+    },
+    "rig": {
+      "attachValidManifestFirst": "Attach a valid rig manifest first.",
+      "pickJsonManifest": "Pick a .json rig manifest file (rig-manifest/v1).",
+      "invalidManifest": "Selected asset is not a rig-manifest/v1 JSON manifest.",
+      "attachFailedStatus": "Failed to attach rig manifest ({status})",
+      "attachFailed": "Failed to attach rig manifest",
+      "attached": "Rig manifest attached",
+      "detachFailed": "Failed to detach rig",
+      "detached": "Rig manifest detached",
+      "previewRendered": "Rig preview rendered",
+      "previewFailed": "Failed to preview rig",
+      "avatarReady": "Composed avatar ready (save character to apply)",
+      "useAsAvatarFailed": "Failed to use rig as avatar",
+      "emotionSaved": "Emotion avatar saved ({emotion}).",
+      "saveEmotionFailed": "Failed to save emotion avatar",
+      "pngDownloaded": "Rig PNG downloaded",
+      "downloadPngFailed": "Failed to download rig PNG",
+      "loadFailed": "Failed to load rig",
+      "renderAvatarFailed": "Failed to render avatar image",
+      "uploadAvatarFailed": "Failed to upload composed avatar",
+      "renderImageFailed": "Failed to render rig image"
     }
   },
   "characterSources": {
@@ -2423,7 +2467,11 @@
       "titles": "칭호",
       "standingTiers": "평판 단계"
     },
-    "bulkReparent": "Reparent selected"
+    "bulkReparent": "Reparent selected",
+    "loreContentRequired": "Content is required.",
+    "loreSaveFailed": "Save failed",
+    "loreDeleteFailed": "Delete failed",
+    "loreRevealConditionInvalid": "Reveal condition is not valid reveal-condition JSON."
   },
   "gallery": {
     "title": "갤러리",
@@ -3260,7 +3308,11 @@
     "defaultGreeting": "기본 인사말",
     "memoryTypeEpisodic": "에피소드(사건)",
     "memoryTypeSemantic": "의미(사실)",
-    "memoryTypeProcedural": "절차(기술)"
+    "memoryTypeProcedural": "절차(기술)",
+    "archiveConfirmBody": "Are you sure you want to archive this message? It will be hidden from the chat but can be restored within 30 days.",
+    "memoryPending": "pending",
+    "memoryConfidence": "conf: {value}%",
+    "memoryTokens": "tokens: {count}"
   },
   "personas": {
     "title": "Personas",
@@ -3797,7 +3849,25 @@
     "failedDeleteMusicLink": "Failed to delete music link",
     "locationsDeleted": "Locations deleted",
     "locationsReparented": "Locations reparented",
-    "bulkLocationPartialFailed": "Some locations could not be updated"
+    "bulkLocationPartialFailed": "Some locations could not be updated",
+    "confirmLinkAsset": "Attach \"{filename}\" to {target}?",
+    "confirmLinkAssetTargetChat": "this chat",
+    "confirmLinkAssetTargetMessage": "message {id}",
+    "confirmMoveItem": "Move \"{name}\" to \"{target}\"?",
+    "confirmDropItem": "Drop \"{name}\" here (\"{target}\")?",
+    "confirmPickUpItem": "Pick up \"{name}\" as \"{target}\"?",
+    "confirmGenerateDraftPrompt": "Generate with this drafted prompt?\n\n{draft}",
+    "confirmDeleteWorld": "Permanently delete world \"{name}\"?",
+    "confirmDeleteIvssRow": "Delete {kind} {id}?",
+    "characterApproved": "Character approved",
+    "characterRejected": "Character rejected",
+    "flagResolved": "Flag resolved",
+    "chatMoved": "Chat moved",
+    "overrideSaved": "Override saved",
+    "overrideCleared": "Override cleared",
+    "chainSaved": "Chain saved",
+    "chainDeleted": "Chain deleted",
+    "questProgressAdvanced": "Progress advanced"
   },
   "status": {
     "characterResponding": "캐릭터가 응답 중...",
@@ -4632,7 +4702,8 @@
       "prerequisites": "선행 조건:",
       "locked": "잠김",
       "specialization": "전문화:"
-    }
+    },
+    "rig": {}
   },
   "partySplit": {
     "title": "Party Split",
@@ -4912,7 +4983,29 @@
     "battleLogHint": "위/아래: 스크롤 | [ ]: 전환 | Esc: 닫기",
     "battleLogEmpty": "사용 가능한 전투 기록이 없습니다",
     "battleLogLoading": "전투 기록 불러오는 중…",
-    "battleLogUnavailable": "전투 기록을 사용할 수 없습니다"
+    "battleLogUnavailable": "전투 기록을 사용할 수 없습니다",
+    "help": {
+      "title": "Help",
+      "footer": "Esc / q closes this help; the shell keeps running.",
+      "binding": {
+        "chatPicker": "Chat picker",
+        "toggleAssetSidebar": "Toggle asset sidebar",
+        "toggleHarnessPanel": "Toggle harness panel",
+        "thisHelp": "This help",
+        "reloadMessages": "Reload messages + provider health",
+        "modelsOverlay": "Models overlay",
+        "settingsOverlay": "Settings overlay",
+        "adminDashboard": "Read-only admin dashboard",
+        "send": "Send (or accept a completion)",
+        "newline": "Insert a newline",
+        "promptHistory": "Prompt history",
+        "cycleCompletion": "Cycle completion, else input/transcript focus",
+        "battleLog": "Battle result log (when a battle ended)",
+        "clearTranscript": "Clear the transcript display",
+        "dismissOrQuit": "Dismiss the active overlay, then quit",
+        "pressTwiceToQuit": "Press twice to quit"
+      }
+    }
   },
   "textTools": {
     "review": "텍스트 검토",
@@ -5102,7 +5195,17 @@
     "workflowDefault": "워크플로 기본값",
     "voiceNote": "음성 해설은 구성된 TTS 공급자를 따릅니다. 아직 채팅별 옵션은 없습니다.",
     "delayUntilLater": "나중으로 지연",
-    "seedRandom": "무작위"
+    "seedRandom": "무작위",
+    "activityUnavailableStatus": "Generation activity unavailable ({status})",
+    "activityUnavailable": "Generation activity unavailable",
+    "activeCount": "{count} active generation(s)",
+    "videoStatusUnavailableStatus": "Video job status unavailable ({status})",
+    "videoStatusUnavailable": "Video job status unavailable",
+    "videoControlFailed": "Video job {verb} failed ({status})",
+    "videoControlUnavailable": "Video job {verb} unavailable",
+    "videoVerbCancel": "cancel",
+    "videoVerbDefer": "defer",
+    "videoVerbRetry": "retry"
   },
   "exportProgress": {
     "start": "내보내기 시작",

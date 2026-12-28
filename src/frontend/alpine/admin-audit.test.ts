@@ -61,15 +61,23 @@ test("loadAudit stores rows and encodes filters", async () => {
   host.auditEventType = "login";
   host.auditEntityType = "user";
   host.auditSearch = "a b";
+  host.auditUserId = "u-1";
 
   await host.loadAudit();
 
-  expect(calls[0]?.url,).toBe("/api/v1/admin/audit?page=2&pageSize=50&event_type=login&entity_type=user&q=a%20b",);
+  expect(calls[0]?.url,).toBe(
+    "/api/v1/admin/audit?page=2&pageSize=50&event_type=login&entity_type=user&q=a%20b&user_id=u-1",
+  );
+
   expect(host.auditEntries.length,).toBe(1,);
   expect(host.auditEntries[0]?.id,).toBe("a-1",);
   expect(host.auditTotal,).toBe(12,);
   expect(host.loadingAudit,).toBe(false,);
   expect(host.auditError,).toBe("",);
+
+  host.clearAuditFilters();
+  expect(host.auditUserId,).toBe("",);
+  expect(calls[1]?.url,).toBe("/api/v1/admin/audit?page=1&pageSize=50",);
 });
 
 test("loadAudit sets auditError on non-ok and network failure, and clears it on retry", async () => {

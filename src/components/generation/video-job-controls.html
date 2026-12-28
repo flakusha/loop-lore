@@ -12,7 +12,7 @@
     class="generation-busy"
     x-show="activeCount > 0"
     data-testid="generation-busy"
-    x-text="activeCount + ' active generation(s)'"
+    x-text="t('generation.activeCount', { count: activeCount, })"
   ></span>
   <span class="generation-busy-error" x-show="activeError" x-text="activeError"></span>
   <button

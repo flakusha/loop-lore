@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { afterEach, expect, mock, test, } from "bun:test";
+import "./i18n.test-helper";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import { generationBusyState, } from "./generation";
 import { DEFAULT_DELAY_MS, type VideoJobControls, videoJobControlState, } from "./video-job-controls";

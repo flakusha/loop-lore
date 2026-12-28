@@ -71,7 +71,7 @@ export const builderListState: Partial<ComfyuiBuilder> & ThisType<ComfyuiBuilder
       const res = await apiFetch(`${BUILDER_PATH}/chains/${id}`, { method: "DELETE", },);
       if (res.ok) {
         this.confirmDeleteChain = "";
-        showToast("success", `Chain deleted`,);
+        showToast("success", t("toasts.chainDeleted",),);
         await this.loadChains();
       } else {
         showToast("error", t("toasts.failed",),);

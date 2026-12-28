@@ -58,7 +58,7 @@ export const adminApprovals = {
       },);
 
       if (res.ok) {
-        showToast("success", "Character approved",);
+        showToast("success", t("toasts.characterApproved",),);
         this.rejectionReasons[actorId] = "";
         this.loadApprovals();
       } else {
@@ -85,7 +85,7 @@ export const adminApprovals = {
       },);
 
       if (res.ok) {
-        showToast("success", "Character rejected",);
+        showToast("success", t("toasts.characterRejected",),);
         this.rejectionReasons[actorId] = "";
         this.loadApprovals();
       } else {

@@ -13,6 +13,7 @@
 
 import { formatSize as sharedFormatSize, } from "../../utils/format-size";
 import { downloadCatalogEntry as runCatalogDownload, filenameFromUrl, } from "./catalog-download";
+import { t, } from "./i18n";
 import { detectLocalInferenceSupport, } from "./local-inference";
 import { type CatalogModel, fetchCapability, fetchCatalog, type LocalInferenceCapability, } from "./model-catalog";
 import { downloadModel, type DownloadProgress, sha256Hex, } from "./model-downloader";
@@ -101,7 +102,7 @@ export function createModelManager(deps: ModelManagerDeps = {},): ModelManagerSt
       try {
         this.catalog = await loadCatalog();
       } catch {
-        this.catalogError = "Model catalog unavailable — direct URL download still works.";
+        this.catalogError = t("settings.catalogUnavailable",);
       }
     },
 
@@ -118,19 +119,19 @@ export function createModelManager(deps: ModelManagerDeps = {},): ModelManagerSt
 
     async downloadFromUrl(): Promise<void> {
       if (!this.downloadsAllowed) {
-        this.error = "Model downloads are disabled on this instance.";
+        this.error = t("settings.modelDownloadsDisabled",);
         return;
       }
 
       const url = this.downloadUrl.trim();
       if (!/^https?:\/\//.test(url,)) {
-        this.error = "Enter an http(s) model file URL.";
+        this.error = t("settings.modelUrlInvalid",);
         return;
       }
 
       const modelId = this.downloadId.trim() || filenameFromUrl(url,);
       if (!modelId) {
-        this.error = "Could not derive a model name — enter one explicitly.";
+        this.error = t("settings.modelNameDeriveFailed",);
         return;
       }
 
@@ -163,7 +164,7 @@ export function createModelManager(deps: ModelManagerDeps = {},): ModelManagerSt
         this.downloadId = "";
         await this.refresh();
       } catch (cause) {
-        this.error = cause instanceof Error ? cause.message : "Download failed.";
+        this.error = cause instanceof Error ? cause.message : t("settings.modelDownloadFailed",);
       } finally {
         controller = null;
         this.downloadingId = null;
@@ -173,13 +174,13 @@ export function createModelManager(deps: ModelManagerDeps = {},): ModelManagerSt
 
     async downloadCatalogEntry(modelId: string,): Promise<void> {
       if (!this.downloadsAllowed) {
-        this.error = "Model downloads are disabled on this instance.";
+        this.error = t("settings.modelDownloadsDisabled",);
         return;
       }
 
       const entry = this.catalog.find((item,) => item.id === modelId);
       if (!entry) {
-        this.error = "Catalog entry is no longer listed.";
+        this.error = t("settings.catalogEntryMissing",);
         return;
       }
 
@@ -202,7 +203,7 @@ export function createModelManager(deps: ModelManagerDeps = {},): ModelManagerSt
 
         await this.refresh();
       } catch (cause) {
-        this.error = cause instanceof Error ? cause.message : "Download failed.";
+        this.error = cause instanceof Error ? cause.message : t("settings.modelDownloadFailed",);
       } finally {
         controller = null;
         this.downloadingId = null;
