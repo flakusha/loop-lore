@@ -23,6 +23,7 @@ import * as fc from "fast-check";
 
 import { schemaToArbitrary, } from "@/test-utils/schema-arbitrary";
 
+import * as routes_admin_honkboxModels from "@/routes/admin/honkbox-models";
 import * as routes_admin_honkboxStatusCapabilities from "@/routes/admin/honkbox-status-capabilities";
 import * as routes_admin_honkboxStatusLive from "@/routes/admin/honkbox-status-live";
 import * as routes_assetTags_helpers from "@/routes/asset-tags/helpers";
@@ -517,6 +518,14 @@ describe("AdminHonkboxDownloadCreateBody", () => {
   test("accepts generated values", async () => checkAllValid(validation_admin.AdminHonkboxDownloadCreateBody,));
 
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminHonkboxDownloadCreateBody,));
+});
+
+describe("AdminHonkboxDownloadVerifyBody", () => {
+  test("accepts generated values", async () =>
+    checkAllValid(routes_admin_honkboxModels.AdminHonkboxDownloadVerifyBody,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(routes_admin_honkboxModels.AdminHonkboxDownloadVerifyBody,));
 });
 
 describe("AdminHonkboxProvenanceRefreshBody", () => {
@@ -1941,6 +1950,13 @@ describe("HonkboxLiveWarningsResponse", () => {
 
   test("survives a JSON round-trip", async () =>
     checkJsonRoundTrip(routes_admin_honkboxStatusLive.HonkboxLiveWarningsResponse,));
+});
+
+describe("HonkboxModelReadResponse", () => {
+  test("accepts generated values", async () => checkAllValid(routes_admin_honkboxModels.HonkboxModelReadResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(routes_admin_honkboxModels.HonkboxModelReadResponse,));
 });
 
 describe("Id", () => {
@@ -3730,4 +3746,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 580 schemas discovered across 708 module(s).
+// 582 schemas discovered across 709 module(s).
