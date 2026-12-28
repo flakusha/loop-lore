@@ -67,8 +67,8 @@
 
   <button type="button" @click="resetImport()" x-text="t('characters.systems.resetImportForm')"></button>
 
-  <p x-show="message" x-text="message" class="systems-message"></p>
-  <p x-show="error" x-text="error" class="systems-error"></p>
+  <p x-show="message" x-text="message" class="systems-message" role="status"></p>
+  <p x-show="error" x-text="error" class="systems-error" role="alert"></p>
 
   <template x-if="importResult">
     <pre x-text="JSON.stringify(importResult, null, 2)"></pre>

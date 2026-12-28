@@ -18,8 +18,8 @@
   <progress max="100" :value="percentage"></progress>
   <span x-text="`${percentage}% (${progress}/${total})`"></span>
 
-  <p x-show="message" x-text="message" class="export-progress-message"></p>
-  <p x-show="error" x-text="error" class="export-progress-error"></p>
+  <p x-show="message" x-text="message" class="export-progress-message" role="status"></p>
+  <p x-show="error" x-text="error" class="export-progress-error" role="alert"></p>
 
   <template x-if="status === 'completed' && downloadUrl">
     <p>

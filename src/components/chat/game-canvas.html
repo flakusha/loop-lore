@@ -89,7 +89,14 @@
       {{{t("gameCanvas.zoomReset")}}}
     </button>
     <span x-show="loading" x-cloak class="spinner"></span>
-    <span x-show="error" x-cloak x-text="error" class="game-canvas__error" data-testid="game-canvas-error"></span>
+    <span
+      x-show="error"
+      x-cloak
+      x-text="error"
+      class="game-canvas__error"
+      data-testid="game-canvas-error"
+      role="alert"
+    ></span>
   </div>
 
   <div class="game-canvas__scroll">

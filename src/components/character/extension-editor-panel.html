@@ -20,8 +20,15 @@
     <p class="extension-editor-help" x-text="t('characters.extensions.help')"></p>
   </header>
 
-  <p class="extension-editor-error" x-show="error" x-text="error" data-testid="extension-editor-error"></p>
-  <p class="extension-editor-message" x-show="message" x-text="message" data-testid="extension-editor-message"></p>
+  <p class="extension-editor-error" x-show="error" x-text="error" data-testid="extension-editor-error" role="alert"></p>
+  <p
+    class="extension-editor-message"
+    x-show="message"
+    x-text="message"
+    data-testid="extension-editor-message"
+    role="status"
+  >
+  </p>
 
   <div class="form-group">
     <label class="form-label" for="ext-bundle-id" x-text="t('characters.extensions.bundle')"></label>

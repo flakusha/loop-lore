@@ -29,7 +29,7 @@
     <div class="modal-body">
       <h4 class="gm-section-title" x-text="t('partySplit.splitTitle')"></h4>
       <p class="modal-hint" x-text="t('partySplit.splitHint')"></p>
-      <div class="modal-error" x-show="splitError" data-testid="party-split-error">
+      <div class="modal-error" x-show="splitError" data-testid="party-split-error" role="alert">
         <span x-text="splitError"></span>
       </div>
       <template x-for="(branch, bi) in splitBranches" :key="bi">
@@ -101,7 +101,7 @@
 
       <h4 class="gm-section-title" x-text="t('partySplit.reuniteTitle')"></h4>
       <p class="modal-hint" x-text="t('partySplit.reuniteHint')"></p>
-      <div class="modal-error" x-show="reuniteError" data-testid="party-reunite-error">
+      <div class="modal-error" x-show="reuniteError" data-testid="party-reunite-error" role="alert">
         <span x-text="reuniteError"></span>
       </div>
       <div class="gm-form-group" style="display: flex; gap: var(--space-2); align-items: end">

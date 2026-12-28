@@ -128,6 +128,7 @@
           style="padding: var(--space-3); background: #28a74522; border: 1px solid #28a74544; border-radius: 4px; font-size: 12px; margin-bottom: var(--space-3)"
           x-text="message"
           data-testid="integrity-message"
+          role="status"
         >
         </div>
         <template x-if="status">
@@ -231,6 +232,7 @@
           style="padding: var(--space-3); background: #28a74522; border: 1px solid #28a74544; border-radius: 4px; font-size: 12px; margin-top: var(--space-3)"
           x-text="message"
           data-testid="owner-sweep-message"
+          role="status"
         >
         </div>
         <template x-if="result">
@@ -318,7 +320,13 @@
                 x-text="result ? t('admin.ownerSweep.confirmWarning', { slug: result.targetSlug }) : ''"
               >
               </p>
-              <div x-show="error !== ''" style="color: var(--color-error, #c00); font-size: 13px" x-text="error"></div>
+              <div
+                x-show="error !== ''"
+                style="color: var(--color-error, #c00); font-size: 13px"
+                x-text="error"
+                role="alert"
+              >
+              </div>
             </div>
             <div class="modal-footer">
               <button class="btn btn-ghost" @click="cancelConfirm()" data-testid="owner-sweep-confirm-cancel">
@@ -716,6 +724,7 @@
           x-show="importWizard.error"
           style="color: #c00; font-size: 12px; margin-top: 8px"
           x-text="importWizard.error"
+          role="alert"
         >
         </div>
       </div>
@@ -770,6 +779,7 @@
           x-show="importWizard.error"
           style="color: #c00; font-size: 12px; margin-top: 8px"
           x-text="importWizard.error"
+          role="alert"
         >
         </div>
         <div style="display: flex; gap: 8px; margin-top: 16px; justify-content: flex-end">

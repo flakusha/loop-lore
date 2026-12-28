@@ -87,7 +87,7 @@
             />
           </div>
           <template x-if="formError !== '' || (store._blogError !== '' && store._blogError !== null)">
-            <div class="form-error" data-testid="blog-form-error" x-text="t('errors.createFailed')"></div>
+            <div class="form-error" data-testid="blog-form-error" x-text="t('errors.createFailed')" role="alert"></div>
           </template>
           <div style="display: flex; gap: var(--space-2)">
             <button class="btn btn-primary" x-on:click="submitPost()" data-testid="blog-form-submit">
@@ -211,7 +211,7 @@
               </button>
             </div>
             <template x-if="store._blogError !== '' && store._blogError !== null">
-              <div class="form-error" data-testid="blog-comment-error" x-text="store._blogError"></div>
+              <div class="form-error" data-testid="blog-comment-error" x-text="store._blogError" role="alert"></div>
             </template>
           </div>
         </div>

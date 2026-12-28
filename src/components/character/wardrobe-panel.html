@@ -18,7 +18,7 @@
 
   <button type="button" :disabled="loading" @click="load()" x-text="t('common.refresh')"></button>
   <p x-show="loading" x-text="t('common.loading')"></p>
-  <p x-show="loadError" x-text="loadError" class="wardrobe-error"></p>
+  <p x-show="loadError" x-text="loadError" class="wardrobe-error" role="alert"></p>
 
   <h4 x-text="draft.editingId ? t('characters.wardrobe.editOutfit') : t('characters.wardrobe.newOutfit')"></h4>
   <form @submit.prevent="save()">
@@ -44,8 +44,8 @@
     <button type="button" x-show="draft.editingId" @click="cancelEdit()" x-text="t('common.cancel')"></button>
   </form>
 
-  <p x-show="message" x-text="message" class="wardrobe-message"></p>
-  <p x-show="error" x-text="error" class="wardrobe-error"></p>
+  <p x-show="message" x-text="message" class="wardrobe-message" role="status"></p>
+  <p x-show="error" x-text="error" class="wardrobe-error" role="alert"></p>
 
   <table class="admin-table" data-testid="wardrobe-items-table">
     <thead>

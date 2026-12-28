@@ -71,8 +71,8 @@
   >
   </button>
 
-  <p x-show="message" x-text="message" class="emotion-avatars-message"></p>
-  <p x-show="error" x-text="error" class="emotion-avatars-error"></p>
+  <p x-show="message" x-text="message" class="emotion-avatars-message" role="status"></p>
+  <p x-show="error" x-text="error" class="emotion-avatars-error" role="alert"></p>
 
   <h3 x-text="t('characters.emotionAvatars.current')"></h3>
   <button
@@ -115,7 +115,7 @@
   <h3 x-text="t('characters.emotionAvatars.jobs')"></h3>
   <button type="button" :disabled="jobsLoading" @click="refresh()" x-text="t('common.refresh')"></button>
   <p x-show="jobsLoading" x-text="t('common.loading')"></p>
-  <p x-show="jobsError" x-text="jobsError" class="emotion-avatars-error"></p>
+  <p x-show="jobsError" x-text="jobsError" class="emotion-avatars-error" role="alert"></p>
 
   <table class="admin-table">
     <thead>
