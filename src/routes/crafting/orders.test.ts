@@ -275,4 +275,67 @@ describe("crafting order lifecycle", () => {
 
     expect(res.status,).toBe(403,);
   });
+
+  /** Place and accept a fresh order for authz/scope probes. */
+  async function placeAndAccept(orderApp: Elysia,): Promise<string> {
+    const placeRes = await orderApp.handle(
+      new Request(`http://localhost/api/worlds/${worldId}/crafting-orders`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ requesterActorId: requester, recipeId, offeredPayment, },),
+      },),
+    );
+    expect(placeRes.status,).toBe(201,);
+    const orderId = ((await json(placeRes,)) as { id: string }).id;
+    const acceptRes = await orderApp.handle(
+      new Request(`http://localhost/api/worlds/${worldId}/crafting-orders/${orderId}/accept`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ crafterActorId: crafter, },),
+      },),
+    );
+    expect(acceptRes.status,).toBe(200,);
+    return orderId;
+  }
+
+  test("fulfil by a user who does not own the crafter is refused with 403", async () => {
+    const strangerUser = uid();
+    await insertUsers(
+      db,
+      `fulfill-stranger-${strangerUser}`,
+      "Stranger",
+      { id: strangerUser, role: "solo", status: "active", settings: "{}", } as never,
+    );
+    const orderId = await placeAndAccept(authedApp(),);
+    const res = await authedApp(strangerUser,).handle(
+      new Request(`http://localhost/api/worlds/${worldId}/crafting-orders/${orderId}/fulfill`, {
+        method: "POST",
+      },),
+    );
+    expect(res.status,).toBe(403,);
+    const list = (await json(
+      await authedApp().handle(
+        new Request(`http://localhost/api/worlds/${worldId}/crafting-orders`,),
+      ),
+    )) as { orders: { id: string; status: string }[] };
+    expect(list.orders.find((o,) => o.id === orderId)?.status,).toBe("accepted",);
+  });
+
+  test("fulfil with a mismatched world id is refused with 404", async () => {
+    const otherWorld = uid();
+    await insertWorlds(db, userId, "Other World", { id: otherWorld, } as never,);
+    const orderId = await placeAndAccept(authedApp(),);
+    const res = await authedApp().handle(
+      new Request(`http://localhost/api/worlds/${otherWorld}/crafting-orders/${orderId}/fulfill`, {
+        method: "POST",
+      },),
+    );
+    expect(res.status,).toBe(404,);
+    const list = (await json(
+      await authedApp().handle(
+        new Request(`http://localhost/api/worlds/${worldId}/crafting-orders`,),
+      ),
+    )) as { orders: { id: string; status: string }[] };
+    expect(list.orders.find((o,) => o.id === orderId)?.status,).toBe("accepted",);
+  });
 });

@@ -20,7 +20,7 @@ import type { QualityLevel, } from "../../db/enums";
 import { CraftingOrderService, } from "../../rpg/crafting/orders";
 import { ErrorResponse, Id, } from "../../validation/schemas";
 import { resolveActorAccess, } from "../actor-access";
-import { jsonError, jsonResponse, withUserAuth, } from "../http-utils";
+import { jsonError, jsonResponse, withOwnerAuth, withUserAuth, } from "../http-utils";
 
 /** A single crafting order as returned by list/detail. */
 const orderResponse = t.Object({
@@ -153,13 +153,32 @@ export function craftingOrderRoutes({ database, }: { database: Db }, prefix = "/
     .post(
       `${prefix}/worlds/:worldId/crafting-orders/:orderId/fulfill`,
       (ctx,) =>
-        withUserAuth(ctx, async (_userId,) => {
-          const result = await svc().fulfillOrder(ctx.params.orderId,);
-          return jsonResponse(result,);
-        },),
+        withOwnerAuth(
+          ctx,
+          async (userId,) => {
+            const order = await database
+              .selectFrom("crafting_orders",)
+              .select(["crafter_actor_id", "world_id",],)
+              .where("id", "=", ctx.params.orderId,)
+              .where("world_id", "=", ctx.params.worldId,)
+              .executeTakeFirst();
+            if (!order?.crafter_actor_id) { return jsonError("Order not found", 404,); }
+            return resolveActorAccess(database, order.crafter_actor_id, userId,);
+          },
+          async () => {
+            const result = await svc().fulfillOrder(ctx.params.orderId,);
+            return jsonResponse(result,);
+          },
+        ),
       {
         params: t.Object({ worldId: Id, orderId: Id, },),
-        response: { 200: fulfillResponse, 401: ErrorResponse, 422: ErrorResponse, },
+        response: {
+          200: fulfillResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+        },
         detail: {
           summary: "Fulfil a crafting order",
           description: "Run the recipe and transfer payment, marking the order fulfilled.",
