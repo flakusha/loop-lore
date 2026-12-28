@@ -10,10 +10,12 @@
 import "../config/instance-flag";
 import type { Kysely, } from "kysely";
 import { renderDoctorReport, } from "../assistant/commands/doctor";
+import { renderMessage, } from "../assistant/commands/i18n/system-message";
 import { loadConfig, } from "../config/load";
 import { getDatabase, } from "../db";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
+import { createI18nContext, } from "../middleware/i18n";
 import { collectStartupChecks, type StartupReport, } from "../server/startup-checks";
 import { jsonStringifyOr, } from "../utils";
 import { flag, object, runScript, withDefault, } from "./parser";
@@ -76,7 +78,14 @@ export interface DoctorRunOptions {
 export function runDoctorReport(options: DoctorRunOptions,): 0 | 1 {
   const { report, json, write, } = options;
   // StartupCheck is structurally compatible with the renderer's SetupCheck.
-  write(`${json ? doctorJsonEnvelope(report,) : renderDoctorReport(report.checks,)}\n`,);
+  write(
+    `${
+      json
+        ? doctorJsonEnvelope(report,)
+        : renderMessage(renderDoctorReport(report.checks,), createI18nContext("en",).t,)
+    }\n`,
+  );
+
   return doctorExitCode(report,);
 }
 

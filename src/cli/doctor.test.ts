@@ -7,10 +7,12 @@ import { Database, } from "bun:sqlite";
 import { beforeEach, describe, expect, test, } from "bun:test";
 import { Kysely, } from "kysely";
 import { renderDoctorReport, } from "../assistant/commands/doctor";
+import { renderMessage, } from "../assistant/commands/i18n/system-message";
 import { createConfigSchema, } from "../config/schema-class";
 import { createSqliteDialect, } from "../db";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
+import { createI18nContext, } from "../middleware/i18n";
 import type { StartupCheck, StartupReport, } from "../server/startup-checks";
 import {
   collectDoctorChecks,
@@ -92,7 +94,7 @@ describe("runDoctorReport", () => {
     },);
 
     expect(code,).toBe(1,);
-    expect(out,).toBe(`${renderDoctorReport(ONE_FAILING.checks,)}\n`,);
+    expect(out,).toBe(`${renderMessage(renderDoctorReport(ONE_FAILING.checks,), createI18nContext("en",).t,)}\n`,);
     expect(out.indexOf("env.pii",),).toBeLessThan(out.indexOf("smk",),);
   });
 
