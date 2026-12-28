@@ -10,6 +10,7 @@ import { describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { ItemCategory, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { createI18nContext, } from "../../middleware/i18n";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import {
   insertActors,
@@ -19,6 +20,7 @@ import {
   insertWorlds,
 } from "../../test-utils/insert-helpers";
 import { requireOwnedCharacter, requireOwnedWorld, requireOwnedWorldEntity, } from "./entity-guard";
+import { renderMessage, } from "./i18n/system-message";
 
 let fixture: TestDb | undefined;
 let db: Kysely<DB>;
@@ -81,7 +83,7 @@ describe("requireOwnedWorldEntity", () => {
       for (const result of cases) {
         expect(result.ok,).toBe(false,);
         if (result.ok) { throw new Error("should be denied",); }
-        expect(result.message,).toContain("not found or not owned",);
+        expect(renderMessage(result.message, createI18nContext("en",).t,),).toContain("not found or not owned",);
       }
     } finally {
       await teardown();
@@ -130,7 +132,7 @@ describe("requireOwnedCharacter", () => {
         const result = await requireOwnedCharacter(db, args[0], args[1], null,);
         expect(result.ok,).toBe(false,);
         if (result.ok) { throw new Error("should be denied",); }
-        expect(result.message,).toContain("not found or not owned",);
+        expect(renderMessage(result.message, createI18nContext("en",).t,),).toContain("not found or not owned",);
       }
     } finally {
       await teardown();

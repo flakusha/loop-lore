@@ -15,59 +15,54 @@
 
 import { checkWorldOwnership, } from "../../routes/story-items/handlers";
 import { type ItemInstance, ItemsService, } from "../../story/items";
+import { msg, sys, } from "./i18n/system-message";
 import { parseItemUpdates, } from "./items-update";
-import { type CommandResult, registerCommand, } from "./registry";
+import { type CommandResult, registerCommand, type SystemMessageParam, } from "./registry";
 
 // `parseItemUpdates` moved to `./items-update`, the module that owns
 // `/item-update`. It is re-exported here so existing importers keep working,
 // and the import keeps `/item-update` registering before `/item-list`,
 // `/item-get` and `/inventory` — the order the frozen command vectors expect.
 export { parseItemUpdates, };
-export const DENIED = "not found or access denied";
+export const DENIED = msg("assistant.items.denied",);
 
 registerCommand("item-list", async (args, ctx,): Promise<CommandResult> => {
   const worldId = args[0] ?? ctx.activeChat?.worldId;
   if (!worldId) {
-    return {
-      systemMessage: "Usage: /item-list [world-id] — pass a world-id when the chat has no world.",
-      handled: true,
-    };
+    return sys("assistant.items.listUsage",);
   }
 
   const db = ctx.db;
-  if (!db) {
-    return { systemMessage: "**Items unavailable:** command context missing database.", handled: true, };
-  }
+  if (!db) { return sys("assistant.items.noDatabase",); }
 
   const owned = await checkWorldOwnership(db, worldId, ctx.userId ?? null, ctx.userRole ?? null,);
   if (!owned) {
-    return { systemMessage: `World ${worldId} ${DENIED}.`, handled: true, };
+    return sys("assistant.worlds.denied", { worldId, },);
   }
 
   const defs = await new ItemsService(db,).listDefinitions(worldId,);
   if (defs.length === 0) {
-    return { systemMessage: `No item definitions in world ${worldId}.`, handled: true, };
+    return sys("assistant.items.noDefinitions", { worldId, },);
   }
 
-  const list = defs.map((d,) => `- **${d.name}** (${d.category}, ${d.rarity}) [${d.id}]`).join("\n",);
-  return {
-    systemMessage: `**Items (${defs.length}):**\n\n${list}`,
+  const list = defs.map((d,) =>
+    msg("assistant.items.definitionRow", { name: d.name, category: d.category, rarity: d.rarity, id: d.id, },)
+  );
+
+  return sys("assistant.items.list", { count: defs.length, lines: list, }, {
     action: "item-list",
     actionPayload: { worldId, items: defs, },
-    handled: true,
-  };
+  },);
 }, { requiredRole: "member", capabilities: ["read-world",], },);
 
 registerCommand("item-get", async (args, ctx,): Promise<CommandResult> => {
   const itemId = args[0];
   if (!itemId) {
-    return { systemMessage: "Usage: /item-get <item-id>", handled: true, };
+    return sys("assistant.items.getUsage",);
   }
 
   const db = ctx.db;
-  if (!db) {
-    return { systemMessage: "**Items unavailable:** command context missing database.", handled: true, };
-  }
+  if (!db) { return sys("assistant.items.noDatabase",); }
 
   // Resolve the world before any item detail is selected. The chat's world wins
   // when it has one: an item belonging to some *other* world is then never even
@@ -82,18 +77,18 @@ registerCommand("item-get", async (args, ctx,): Promise<CommandResult> => {
     : await byId.executeTakeFirst();
 
   if (!row) {
-    return { systemMessage: `Item ${itemId} ${DENIED}.`, handled: true, };
+    return sys("assistant.items.itemDenied", { id: itemId, },);
   }
 
   const owned = await checkWorldOwnership(db, row.world_id, ctx.userId ?? null, ctx.userRole ?? null,);
   if (!owned) {
-    return { systemMessage: `Item ${itemId} ${DENIED}.`, handled: true, };
+    return sys("assistant.items.itemDenied", { id: itemId, },);
   }
 
   const items = new ItemsService(db,);
   const def = await items.getDefinition(itemId, row.world_id,);
   if (!def) {
-    return { systemMessage: `Item ${itemId} ${DENIED}.`, handled: true, };
+    return sys("assistant.items.itemDenied", { id: itemId, },);
   }
 
   const instances = await db
@@ -103,66 +98,64 @@ registerCommand("item-get", async (args, ctx,): Promise<CommandResult> => {
     .where("item_id", "=", itemId,)
     .execute();
 
-  const instList = instances.length === 0
-    ? "_none_ — no placed copies_"
+  const instList: SystemMessageParam[] = instances.length === 0
+    ? [msg("assistant.items.noInstances",),]
     : instances.map((i,) =>
-      `- x${i.quantity} at ${i.location_id ?? `actor ${i.owner_actor_id}`} (${i.visibility}) [${i.id}]`
-    ).join("\n",);
+      msg("assistant.items.instanceRow", {
+        quantity: i.quantity,
+        at: i.location_id ?? msg("assistant.items.atActor", { id: i.owner_actor_id ?? "", },),
+        visibility: i.visibility,
+        id: i.id,
+      },)
+    );
 
-  return {
-    systemMessage: [
-      `**Item:** ${def.name} [${def.id}]`,
-      `**Category:** ${def.category} · **Rarity:** ${def.rarity}`,
-      `**Value:** ${def.value} · **Weight:** ${def.weight} · **Stackable:** ${def.stackable}`,
-      def.description ? `**Description:** ${def.description}` : "",
-      `**Instances (${instances.length}):**\n${instList}`,
-    ].filter(Boolean,).join("\n",),
-    action: "item-get",
-    actionPayload: { item: def, instances, },
-    handled: true,
-  };
+  return sys("assistant.items.detail", {
+    lines: [
+      msg("assistant.items.header", { name: def.name, id: def.id, },),
+      msg("assistant.items.categoryLine", { category: def.category, rarity: def.rarity, },),
+      msg("assistant.items.valueLine", { value: def.value, weight: def.weight, stackable: def.stackable, },),
+      ...(def.description ? [msg("assistant.items.descriptionLine", { description: def.description, },),] : []),
+      msg("assistant.items.instancesLine", { count: instances.length, lines: instList, },),
+    ],
+  }, { action: "item-get", actionPayload: { item: def, instances, }, },);
 }, { requiredRole: "member", capabilities: ["read-world",], },);
 
 registerCommand("inventory", async (args, ctx,): Promise<CommandResult> => {
   const charId = args[0] ?? ctx.currentCharacter?.id;
   if (!charId) {
-    return {
-      systemMessage: "Usage: /inventory [char-id] — pass a char-id when the chat has no current character.",
-      handled: true,
-    };
+    return sys("assistant.items.inventoryUsage",);
   }
 
   const worldId = ctx.activeChat?.worldId;
   if (!worldId) {
-    return {
-      systemMessage: "**Inventory unavailable:** the chat is not attached to a world.",
-      handled: true,
-    };
+    return sys("assistant.items.inventoryNoWorld",);
   }
 
   const db = ctx.db;
-  if (!db) {
-    return { systemMessage: "**Items unavailable:** command context missing database.", handled: true, };
-  }
+  if (!db) { return sys("assistant.items.noDatabase",); }
 
   const owned = await checkWorldOwnership(db, worldId, ctx.userId ?? null, ctx.userRole ?? null,);
   if (!owned) {
-    return { systemMessage: `World ${worldId} ${DENIED}.`, handled: true, };
+    return sys("assistant.worlds.denied", { worldId, },);
   }
 
   const carried: ItemInstance[] = await new ItemsService(db,).getNpcInventory(charId, worldId,);
   if (carried.length === 0) {
-    return { systemMessage: `Nothing carried by ${charId}.`, handled: true, };
+    return sys("assistant.items.nothingCarried", { charId, },);
   }
 
-  const list = carried
-    .map((i,) => `- x${i.quantity} **${i.name}** (${i.category}, ${i.rarity}) [${i.itemId}]`)
-    .join("\n",);
+  const list = carried.map((i,) =>
+    msg("assistant.items.carriedRow", {
+      quantity: i.quantity,
+      name: i.name,
+      category: i.category,
+      rarity: i.rarity,
+      id: i.itemId,
+    },)
+  );
 
-  return {
-    systemMessage: `**Carried by ${charId} (${carried.length}):**\n\n${list}`,
+  return sys("assistant.items.carried", { charId, count: carried.length, lines: list, }, {
     action: "inventory",
     actionPayload: { worldId, charId, items: carried, },
-    handled: true,
-  };
+  },);
 }, { requiredRole: "member", capabilities: ["read-world", "read-character",], },);

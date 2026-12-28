@@ -29,10 +29,12 @@ import { getCommand, } from "./registry";
 
 // Named import doubles as the side-effect import: the handlers register
 // themselves on module load.
-import { DENIED, parseItemUpdates, } from "./items";
+import { parseItemUpdates, } from "./items";
 // The instance mutations live in their own module; import it for its
 // registrations too.
 import "./items-instance";
+
+const DENIED = "not found or access denied";
 
 function mustGet(name: string,): CommandHandler {
   const handler = getCommand(name,);

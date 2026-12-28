@@ -14,13 +14,12 @@
 
 import { WorldVisibility, } from "../../db/enums";
 import { requireWorldAccess, } from "../../routes/worlds/access";
-import { type CommandResult, registerCommand, } from "./registry";
+import { msg, sys, } from "./i18n/system-message";
+import { type CommandResult, registerCommand, type SystemMessageParam, } from "./registry";
 
 registerCommand("world-list", async (_args, ctx,): Promise<CommandResult> => {
   const db = ctx.db;
-  if (!db) {
-    return { systemMessage: "**Worlds unavailable:** command context missing database.", handled: true, };
-  }
+  if (!db) { return sys("assistant.worlds.noDatabase",); }
 
   const userId = ctx.userId ?? null;
   const base = db
@@ -51,41 +50,42 @@ registerCommand("world-list", async (_args, ctx,): Promise<CommandResult> => {
       .execute();
 
   if (rows.length === 0) {
-    return { systemMessage: "No worlds found.", handled: true, };
+    return sys("assistant.worlds.none",);
   }
 
-  const list = rows.map((w,) => {
-    const tag = w.owner_id === userId ? " _(yours)_" : "";
-    return `- **${w.name}** (${w.kind}, ${w.visibility})${tag} [${w.id}]`;
-  },).join("\n",);
+  const list = rows.map((w,) =>
+    msg("assistant.worlds.row", {
+      name: w.name,
+      kind: w.kind,
+      visibility: w.visibility,
+      tag: w.owner_id === userId ? msg("assistant.worlds.yoursTag",) : "",
+      id: w.id,
+    },)
+  );
 
-  return {
-    systemMessage: `**Worlds (${rows.length}):**\n\n${list}`,
+  return sys("assistant.worlds.list", { count: rows.length, lines: list, }, {
     action: "world-list",
     actionPayload: { worlds: rows, },
-    handled: true,
-  };
+  },);
 }, { requiredRole: "member", capabilities: ["read-world", "cross-user",], },);
 
 registerCommand("world-get", async (args, ctx,): Promise<CommandResult> => {
   const worldId = args[0];
   if (!worldId) {
-    return { systemMessage: "Usage: /world-get <world-id>", handled: true, };
+    return sys("assistant.worlds.getUsage",);
   }
 
   const db = ctx.db;
-  if (!db) {
-    return { systemMessage: "**Worlds unavailable:** command context missing database.", handled: true, };
-  }
+  if (!db) { return sys("assistant.worlds.noDatabase",); }
 
   const denied = await requireWorldAccess(db, worldId, ctx.userId ?? null, ctx.userRole ?? null,);
   if (denied) {
-    return { systemMessage: `World ${worldId} not found or access denied.`, handled: true, };
+    return sys("assistant.worlds.denied", { worldId, },);
   }
 
   const world = await db.selectFrom("worlds",).selectAll().where("id", "=", worldId,).executeTakeFirst();
   if (!world) {
-    return { systemMessage: `World ${worldId} not found or access denied.`, handled: true, };
+    return sys("assistant.worlds.denied", { worldId, },);
   }
 
   const locations = await db
@@ -102,25 +102,32 @@ registerCommand("world-get", async (args, ctx,): Promise<CommandResult> => {
     .orderBy("name", "asc",)
     .execute();
 
-  const locList = locations.length === 0
-    ? "_none_"
-    : locations.map((l,) => `- ${l.name} (${l.kind}) [${l.id}]`).join("\n",);
+  const locList: SystemMessageParam[] = locations.length === 0
+    ? ["_none_",]
+    : locations.map((l,) => msg("assistant.worlds.locationRow", { name: l.name, kind: l.kind, id: l.id, },));
 
-  const loreList = lore.length === 0
-    ? "_none_"
-    : lore.map((l,) => `- ${l.name ?? "(untitled)"} [${l.id}]`).join("\n",);
+  const loreList: SystemMessageParam[] = lore.length === 0
+    ? ["_none_",]
+    : lore.map((l,) => msg("assistant.worlds.loreRow", { name: l.name ?? "(untitled)", id: l.id, },));
 
-  return {
-    systemMessage: [
-      `**World:** ${world.name} [${world.id}]`,
-      `**Kind:** ${world.kind} · **Visibility:** ${world.visibility} · **Difficulty:** ${world.difficulty_modifier}`,
-      world.description ? `**Description:** ${world.description}` : "",
-      world.lore ? `**Lore:** ${world.lore.slice(0, 500,)}${world.lore.length > 500 ? "…" : ""}` : "",
-      `**Locations (${locations.length}):**\n${locList}`,
-      `**Lore entries (${lore.length}):**\n${loreList}`,
-    ].filter(Boolean,).join("\n",),
-    action: "world-get",
-    actionPayload: { world, locations, lore, },
-    handled: true,
-  };
+  return sys("assistant.worlds.detail", {
+    lines: [
+      msg("assistant.worlds.header", { name: world.name, id: world.id, },),
+      msg("assistant.worlds.kindLine", {
+        kind: world.kind,
+        visibility: world.visibility,
+        difficulty: world.difficulty_modifier,
+      },),
+      ...(world.description ? [msg("assistant.worlds.descriptionLine", { description: world.description, },),] : []),
+      ...(world.lore
+        ? [
+          msg("assistant.worlds.loreLine", {
+            lore: world.lore.slice(0, 500,) + (world.lore.length > 500 ? "…" : ""),
+          },),
+        ]
+        : []),
+      msg("assistant.worlds.locationsLine", { count: locations.length, lines: locList, },),
+      msg("assistant.worlds.loreEntriesLine", { count: lore.length, lines: loreList, },),
+    ],
+  }, { action: "world-get", actionPayload: { world, locations, lore, }, },);
 }, { requiredRole: "member", capabilities: ["read-world", "read-lore", "cross-user",], },);
