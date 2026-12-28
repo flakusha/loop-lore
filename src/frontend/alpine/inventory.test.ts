@@ -237,6 +237,84 @@ describeOrSkip("inventory state", () => {
     state.moveSelection(1,);
     expect(state.selectedId,).toBeNull();
   });
+
+  test("toggleItemSelection, selectAllVisibleItems and clearItemSelection manage selection", () => {
+    const state = stateFromActor("actor-1",);
+    state.items = [sword(), potion(),];
+    state.sort = "rarity";
+    state.toggleItemSelection("potion",);
+    expect(state.selectedIds,).toEqual(["potion",],);
+    state.toggleItemSelection("sword", true,);
+    expect(state.selectedIds,).toEqual(["potion", "sword",],);
+    state.clearItemSelection();
+    expect(state.selectedIds,).toEqual([],);
+    state.usableOnly = true; // visible: potion only
+    state.selectAllVisibleItems();
+    expect(state.selectedIds,).toEqual(["potion",],);
+  });
+
+  test("bulkDeleteItems posts selected ids, clears selection and reloads", async () => {
+    const seen: { url: string; opts: RequestInit }[] = [];
+    handler = async (url: string, opts?: RequestInit,) => {
+      seen.push({ url, opts: opts ?? {}, },);
+      if (url === "/api/v1/actors/actor-1/items/batch/delete") {
+        return Response.json({ ok: true, succeeded: ["sword", "potion",], failed: [], },);
+      }
+
+      return Response.json({ data: [sword(), potion(),], },);
+    };
+
+    const state = stateFromActor("actor-1",);
+    state.selectedIds = ["sword", "potion",];
+    await state.bulkDeleteItems();
+    await flush();
+    const post = seen.find((c,) => c.url.endsWith("/batch/delete",));
+    expect(post?.opts.method,).toBe("POST",);
+    expect(JSON.parse(String(post?.opts.body,),),).toEqual({ ids: ["sword", "potion",], },);
+    expect(state.selectedIds,).toEqual([],);
+    expect(state.error,).toBe("",);
+    expect(seen.map((c,) => c.url),).toContain("/api/v1/actors/actor-1/items",);
+    expect(seen.map((c,) => c.url),).toContain("/api/v1/actors/actor-1/items/equipped",);
+  });
+
+  test("bulkDeleteItems keeps only failed ids selected on partial failure", async () => {
+    handler = async (url: string,) => {
+      if (url.endsWith("/batch/delete",)) {
+        return Response.json({
+          ok: false,
+          succeeded: ["sword",],
+          failed: [{ id: "potion", reason: "equipped", },],
+        },);
+      }
+
+      return Response.json({ data: [potion(),], },);
+    };
+
+    const state = stateFromActor("actor-1",);
+    state.selectedIds = ["sword", "potion",];
+    await state.bulkDeleteItems();
+    await flush();
+    expect(state.selectedIds,).toEqual(["potion",],);
+    expect(state.error,).toBe("toasts.failed",);
+  });
+
+  test("bulkDeleteItems surfaces non-ok and network errors without dropping selection", async () => {
+    handler = async () => Response.json({ error: "forbidden", }, { status: 403, },);
+    const state = stateFromActor("actor-1",);
+    state.selectedIds = ["sword",];
+    await state.bulkDeleteItems();
+    expect(state.accessDenied,).toBe(true,);
+    expect(state.error,).toBe("status.inventoryDropFailed",);
+    expect(state.selectedIds,).toEqual(["sword",],);
+
+    handler = async () => {
+      throw new Error("offline",);
+    };
+
+    await state.bulkDeleteItems();
+    expect(state.error,).toBe("toasts.networkError",);
+    expect(state.bulkDeleting,).toBe(false,);
+  });
 },);
 
 describeOrSkip("chat inventory scope", () => {

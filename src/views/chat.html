@@ -133,8 +133,43 @@
           <div x-show="loading" class="muted" x-text="t('common.loading')"></div>
           <div x-show="loadError" class="muted" role="alert" x-text="loadError"></div>
           <h5 x-text="t('worlds.inventoryItemsLabel')"></h5>
+          <div x-show="selectedIds.length > 0" class="form-row" data-testid="chat-inventory-bulk-bar">
+            <span class="muted" x-text="`${selectedIds.length} ${t('chats.bulkSelected')}`"></span>
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              @click="selectAllVisibleItems()"
+              data-testid="chat-inventory-bulk-select-all"
+              x-text="t('chats.bulkSelectAll')"
+            >
+            </button>
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              @click="clearItemSelection()"
+              data-testid="chat-inventory-bulk-clear"
+              x-text="t('chats.bulkClear')"
+            >
+            </button>
+            <button
+              type="button"
+              class="btn btn-danger btn-sm"
+              @click="bulkDeleteItems()"
+              :disabled="bulkDeleting"
+              data-testid="chat-inventory-bulk-delete"
+              x-text="t('chats.bulkDelete')"
+            >
+            </button>
+          </div>
           <template x-for="item in visibleItems()" :key="item.id">
             <div class="trade-offer-row" :data-item-id="item.id">
+              <input
+                type="checkbox"
+                :checked="selectedIds.includes(item.id)"
+                @change="toggleItemSelection(item.id, $event.shiftKey)"
+                :aria-label="item.name"
+                :data-testid="'chat-inventory-select-check-' + item.id"
+              />
               <template x-if="item.imageUrl">
                 <img class="item-tile-thumb" :src="item.imageUrl" :alt="item.name" />
               </template>

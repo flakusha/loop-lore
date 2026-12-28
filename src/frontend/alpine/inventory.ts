@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 340
+// size-allow: 390
 
 // ── Inventory panel state (Phase 1: display; Phase 2: equipment loadout; trading arrives in Phase 3).
 // Drives:
@@ -24,6 +24,7 @@ import {
   type InventoryView,
   sortItems,
 } from "../inventory/inventory-grid.js";
+import { clearSelection, reduceSelection, selectAllVisible, } from "./chat-utils/selection";
 import { apiFetch, } from "./htmx.js";
 import { t, } from "./i18n.js";
 import { jsonBody, } from "./json.js";
@@ -46,6 +47,10 @@ export interface InventoryState {
   equippedOnly: boolean;
   usableOnly: boolean;
   selectedId: string | null;
+  /** Ids ticked for the bulk delete toolbar (independent of the details row). */
+  selectedIds: string[];
+  _itemSelectionAnchorId: string | null;
+  bulkDeleting: boolean;
   busy: boolean;
   message: string;
   error: string;
@@ -78,6 +83,14 @@ export interface InventoryState {
   unequip(itemId: string,): Promise<void>;
   /** Drop (DELETE) the row, then reload. */
   drop(itemId: string,): Promise<void>;
+  /** Toggle one row in the bulk-delete selection; shift selects a visible range. */
+  toggleItemSelection(itemId: string, shiftKey?: boolean,): void;
+  /** Tick every currently visible row. */
+  selectAllVisibleItems(): void;
+  /** Clear the bulk-delete selection. */
+  clearItemSelection(): void;
+  /** POST selected ids to the batch delete endpoint, then reload. */
+  bulkDeleteItems(): Promise<void>;
   /** Transfer `quantity` of the `itemId` row to `toActorId`, then reload. */
   transfer(transfer: { itemId: string; toActorId: string; quantity: number },): Promise<void>;
   /** Reload equipped rows from the server. */
@@ -146,6 +159,9 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
   equippedOnly: false,
   usableOnly: false,
   selectedId: null,
+  selectedIds: [],
+  _itemSelectionAnchorId: null,
+  bulkDeleting: false,
   busy: false,
   message: "",
   error: "",
@@ -158,6 +174,8 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
     this._invActorId = actorId;
     this.items = [];
     this.selectedId = null;
+    this.selectedIds = [];
+    this._itemSelectionAnchorId = null;
     this.loadError = "";
     this.accessDenied = false;
     this.message = "";
@@ -234,6 +252,11 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
       if (this.selectedId && !this.items.some((item,) => item.id === this.selectedId)) {
         this.selectedId = null;
       }
+
+      if (this.selectedIds.length > 0) {
+        const present = new Set(this.items.map((item,) => item.id),);
+        this.selectedIds = this.selectedIds.filter((id,) => present.has(id,));
+      }
     } catch (error) {
       if (this._invActorId !== actorId) { return; }
       log.error("Failed to load inventory", error instanceof Error ? error : undefined, { actorId, },);
@@ -262,6 +285,80 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
     await runItemOp(this, "status.inventoryDropFailed", `/api/v1/actors/${this._invActorId}/items/${itemId}`, {
       method: "DELETE",
     },);
+  },
+
+  toggleItemSelection(itemId: string, shiftKey = false,) {
+    const visibleIds = this.visibleItems().map((item,) => item.id);
+    const result = reduceSelection(
+      this.selectedIds,
+      this._itemSelectionAnchorId,
+      visibleIds,
+      shiftKey,
+      itemId,
+    );
+
+    this.selectedIds = result.ids;
+    this._itemSelectionAnchorId = result.anchor;
+  },
+
+  selectAllVisibleItems() {
+    this.selectedIds = selectAllVisible(this.visibleItems().map((item,) => item.id),);
+  },
+
+  clearItemSelection() {
+    this.selectedIds = clearSelection();
+    this._itemSelectionAnchorId = null;
+  },
+
+  async bulkDeleteItems() {
+    const actorId = this._invActorId;
+    const ids = [...this.selectedIds,];
+    if (!actorId || ids.length === 0 || this.bulkDeleting) { return; }
+    this.bulkDeleting = true;
+    this.error = "";
+    this.message = "";
+    try {
+      const res = await apiFetch(`/api/v1/actors/${actorId}/items/batch/delete`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: jsonBody({ ids, },),
+      },);
+
+      if (this._invActorId !== actorId) { return; }
+      if (!res.ok) {
+        if (isActorDenied(res.status,)) { this.accessDenied = true; }
+        this.error = t("status.inventoryDropFailed",);
+        return;
+      }
+
+      const result = await safeResponseJson(res,) as {
+        ok?: boolean;
+        succeeded?: string[];
+        failed?: { id: string; reason?: string }[];
+      } | null;
+
+      if (this._invActorId !== actorId) { return; }
+      if (result === null || !Array.isArray(result.failed,)) {
+        throw new Error("Malformed JSON response",);
+      }
+
+      if (result.failed.length === 0) {
+        this.clearItemSelection();
+      } else {
+        this.selectedIds = result.failed.map((failure,) => failure.id);
+        this._itemSelectionAnchorId = null;
+        this.error = t("toasts.failed",);
+      }
+
+      await this.load();
+      await this.loadEquipped();
+    } catch (error) {
+      if (this._invActorId !== actorId) { return; }
+      log.error("Failed to bulk delete inventory items", error instanceof Error ? error : undefined, { actorId, },);
+      this.error = t("toasts.networkError",);
+    } finally {
+      this.bulkDeleting = false;
+    }
   },
 
   async transfer({ itemId, toActorId, quantity, }: { itemId: string; toActorId: string; quantity: number },) {
