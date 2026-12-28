@@ -12,7 +12,9 @@ import {
   bindWardrobeItemInstance,
   listWardrobeBindings,
   unbindWardrobeItemInstance,
+  WardrobeBindingError,
 } from "../characters/services/wardrobe/bindings";
+import { getLogger, type Logger, } from "../logger";
 import {
   ErrorResponse,
   WardrobeBindBody,
@@ -21,8 +23,13 @@ import {
 } from "../validation/schemas";
 import type { HandlerOpts, } from "./actor-auth";
 import { requireOwnedActor, } from "./actor-auth";
-import { HttpStatus, jsonCreated, jsonError, jsonResponse, } from "./http-utils";
+import { HttpStatus, internalError, jsonCreated, jsonError, jsonResponse, } from "./http-utils";
 import { requireOwnedWardrobeItem, } from "./wardrobe-item-auth";
+
+/** */
+function log(): Logger {
+  return getLogger().child({ module: "wardrobe-bindings", },);
+}
 
 /**
  * @param opts
@@ -67,8 +74,11 @@ export function wardrobeBindingRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         return jsonCreated({ id, },);
       } catch (error) {
-        const message = error instanceof Error ? error.message : "Binding failed";
-        return jsonError({ message, status: HttpStatus.NotFound, },);
+        if (error instanceof WardrobeBindingError) {
+          return jsonError({ message: error.message, status: HttpStatus.NotFound, },);
+        }
+
+        return internalError(log(), "Failed to bind wardrobe item instance", error,);
       }
     }, {
       params: WardrobeItemParams,
@@ -78,6 +88,7 @@ export function wardrobeBindingRoutes(opts: HandlerOpts, prefix = "/api",) {
         401: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,
+        500: ErrorResponse,
       },
       detail: {
         summary: "Bind inventory instance to outfit",

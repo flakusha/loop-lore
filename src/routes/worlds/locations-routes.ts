@@ -95,7 +95,7 @@ export function locationRoutes(opts: HandleOpts, prefix = "/api",) {
       },
       {
         ...routeSpec({
-          response: { 200: t.Any(), },
+          response: { 200: t.Any(), 403: ErrorResponse, },
           summary: "Get location",
           description: "Get a location by ID.",
           tags: ["Worlds",],

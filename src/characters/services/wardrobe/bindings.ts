@@ -8,6 +8,18 @@ import { getWardrobeItem, } from "./crud";
 import type { WardrobeBinding, } from "./types";
 
 /**
+ * Expected binding refusal: the outfit is not visible to the actor or the
+ * instance is not in the actor's inventory. Routes map only this type to 404;
+ * any other throw is an unexpected failure and must surface as a static 500.
+ */
+export class WardrobeBindingError extends Error {
+  constructor(message: string,) {
+    super(message,);
+    this.name = "WardrobeBindingError";
+  }
+}
+
+/**
  * Bind an inventory item instance into an outfit (the actor's wardrobe).
  * The instance must belong to the same actor — inventory integration,
  * not a parallel item model.
@@ -16,7 +28,7 @@ import type { WardrobeBinding, } from "./types";
  * @param wardrobeItemId
  * @param itemInstanceId
  * @returns void
- * @throws {Error} when the instance is not in the actor's inventory or the outfit is not visible to the actor
+ * @throws {WardrobeBindingError} when the instance is not in the actor's inventory or the outfit is not visible to the actor
  */
 export async function bindWardrobeItemInstance(
   db: Kysely<DB>,
@@ -25,7 +37,7 @@ export async function bindWardrobeItemInstance(
   itemInstanceId: string,
 ): Promise<string> {
   const outfit = await getWardrobeItem(db, wardrobeItemId, actorId,);
-  if (!outfit) { throw new Error("Wardrobe item not found",); }
+  if (!outfit) { throw new WardrobeBindingError("Wardrobe item not found",); }
 
   const instance = await db
     .selectFrom("actor_items",)
@@ -34,7 +46,7 @@ export async function bindWardrobeItemInstance(
     .where("actor_id", "=", actorId,)
     .executeTakeFirst();
 
-  if (!instance) { throw new Error("Item instance not found in actor inventory",); }
+  if (!instance) { throw new WardrobeBindingError("Item instance not found in actor inventory",); }
 
   const existing = await db
     .selectFrom("actor_wardrobe",)
