@@ -47,6 +47,7 @@ export async function handlePalette(deps?: PaletteDeps,): Promise<Response> {
       "palette proxy failed",
       error instanceof Error ? error : new Error(String(error,),),
     );
+
     return jsonError({
       message: "Palette proxy failed",
       status: isTimeoutError(error,) ? HttpStatus.GatewayTimeout : HttpStatus.BadGateway,

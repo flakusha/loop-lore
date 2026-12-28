@@ -140,6 +140,7 @@ describe("world encounter routes", () => {
         body: JSON.stringify({ name: "Nope", type: "combat", },),
       },),
     );
+
     expect(res.status,).toBe(403,);
   });
 
