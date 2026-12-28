@@ -175,7 +175,7 @@ export function craftingStationDefsRoutes({ database, }: { database: Db }, prefi
     },)
     .get(`${prefix}/worlds/:worldId/crafting-stations/:stationDefId`, async (ctx,) => {
       return withOwnerAuth(ctx, worldOwnerCheck(database, ctx.params.worldId,), async () => {
-        const def = await svc().getStationDef(ctx.params.stationDefId,);
+        const def = await svc().getStationDef(ctx.params.stationDefId, ctx.params.worldId,);
         if (!def) { return notFoundResponse("Station definition",); }
         return jsonResponse(def,);
       },);
@@ -207,7 +207,7 @@ export function craftingStationDefsRoutes({ database, }: { database: Db }, prefi
           successBonus: body.successBonus as number | undefined,
           materialSavingChance: body.materialSavingChance as number | undefined,
           maxDurability: body.maxDurability as number | undefined,
-        },);
+        }, ctx.params.worldId,);
 
         if (!ok) { return notFoundResponse("Station definition",); }
         return jsonResponse({ ok: true, },);
@@ -231,7 +231,7 @@ export function craftingStationDefsRoutes({ database, }: { database: Db }, prefi
     },)
     .delete(`${prefix}/worlds/:worldId/crafting-stations/:stationDefId`, async (ctx,) => {
       return withOwnerAuth(ctx, worldOwnerCheck(database, ctx.params.worldId,), async () => {
-        const ok = await svc().deleteStationDef(ctx.params.stationDefId,);
+        const ok = await svc().deleteStationDef(ctx.params.stationDefId, ctx.params.worldId,);
         if (!ok) { return notFoundResponse("Station definition",); }
         return jsonResponse({ ok: true, },);
       },);

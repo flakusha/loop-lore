@@ -66,6 +66,8 @@ export function craftingStationInstancesRoutes({ database, }: { database: Db }, 
         withUserAuth(ctx, async (userId,) => {
           const denied = await resolveWorldOwner(database, ctx.params.worldId, userId,);
           if (denied) { return denied; }
+          const def = await svc().getStationDef(ctx.params.stationDefId, ctx.params.worldId,);
+          if (!def) { return notFoundResponse("Station definition",); }
           const body = ctx.body as Record<string, unknown>;
           const durability = body.currentDurability as number;
           if (!Number.isFinite(durability,) || durability < 0) {
@@ -107,7 +109,9 @@ export function craftingStationInstancesRoutes({ database, }: { database: Db }, 
         withUserAuth(ctx, async (userId,) => {
           const denied = await resolveWorldOwner(database, ctx.params.worldId, userId,);
           if (denied) { return denied; }
-          const insts = await svc().listInstances(ctx.params.worldId,);
+          const insts = (await svc().listInstances(ctx.params.worldId,))
+            .filter((inst,) => inst.stationDefId === ctx.params.stationDefId);
+
           return jsonResponse({ instances: insts, },);
         },),
       {
@@ -133,7 +137,10 @@ export function craftingStationInstancesRoutes({ database, }: { database: Db }, 
           const denied = await resolveWorldOwner(database, ctx.params.worldId, userId,);
           if (denied) { return denied; }
           const inst = await svc().getInstance(ctx.params.worldId, ctx.params.instanceId,);
-          if (!inst) { return notFoundResponse("Station instance",); }
+          if (!inst || inst.stationDefId !== ctx.params.stationDefId) {
+            return notFoundResponse("Station instance",);
+          }
+
           return jsonResponse(inst,);
         },),
       {
@@ -158,6 +165,11 @@ export function craftingStationInstancesRoutes({ database, }: { database: Db }, 
         withUserAuth(ctx, async (userId,) => {
           const denied = await resolveWorldOwner(database, ctx.params.worldId, userId,);
           if (denied) { return denied; }
+          const existing = await svc().getInstance(ctx.params.worldId, ctx.params.instanceId,);
+          if (!existing || existing.stationDefId !== ctx.params.stationDefId) {
+            return notFoundResponse("Station instance",);
+          }
+
           const body = ctx.body as Record<string, unknown>;
           const ok = await svc().updateInstance(ctx.params.worldId, ctx.params.instanceId, {
             locationId: body.locationId as string | undefined,
@@ -193,6 +205,11 @@ export function craftingStationInstancesRoutes({ database, }: { database: Db }, 
         withUserAuth(ctx, async (userId,) => {
           const denied = await resolveWorldOwner(database, ctx.params.worldId, userId,);
           if (denied) { return denied; }
+          const existing = await svc().getInstance(ctx.params.worldId, ctx.params.instanceId,);
+          if (!existing || existing.stationDefId !== ctx.params.stationDefId) {
+            return notFoundResponse("Station instance",);
+          }
+
           const ok = await svc().deleteInstance(ctx.params.worldId, ctx.params.instanceId,);
           if (!ok) { return notFoundResponse("Station instance",); }
           return jsonResponse({ ok: true, },);

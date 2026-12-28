@@ -79,11 +79,16 @@ export class StationsService {
   /**
    * Get a single station definition by ID.
    * @param id
+   * @param worldId - When given, the definition must belong to that world.
    * @returns the definition, or null when no such ID exists
    */
-  async getStationDef(id: string,): Promise<StationDef | null> {
-    const row = await this.db.selectFrom("crafting_station_defs",)
-      .where("id", "=", id,)
+  async getStationDef(id: string, worldId?: string,): Promise<StationDef | null> {
+    let query = this.db.selectFrom("crafting_station_defs",)
+      .where("id", "=", id,);
+
+    if (worldId !== undefined) { query = query.where("world_id", "=", worldId,); }
+
+    const row = await query
       .selectAll()
       .executeTakeFirst();
 
@@ -119,9 +124,10 @@ export class StationsService {
    * Update a station definition. Returns false when not found.
    * @param id
    * @param opts
+   * @param worldId - When given, the definition must belong to that world.
    * @returns true when the definition exists and was written
    */
-  async updateStationDef(id: string, opts: UpdateStationDefOpts,): Promise<boolean> {
+  async updateStationDef(id: string, opts: UpdateStationDefOpts, worldId?: string,): Promise<boolean> {
     const u: Record<string, unknown> = {};
     if (opts.name !== undefined) { u.name = opts.name; }
     if (opts.description !== undefined) { u.description = opts.description; }
@@ -132,12 +138,19 @@ export class StationsService {
     if (opts.successBonus !== undefined) { u.success_bonus = opts.successBonus; }
     if (opts.materialSavingChance !== undefined) { u.material_saving_chance = opts.materialSavingChance; }
     if (opts.maxDurability !== undefined) { u.max_durability = opts.maxDurability; }
-    if (Object.keys(u,).length === 0) { return true; }
+    if (Object.keys(u,).length === 0) {
+      if (worldId === undefined) { return true; }
+      return (await this.getStationDef(id, worldId,)) !== null;
+    }
+
     u.updated_at = new Date().toISOString();
-    const r = await this.db.updateTable("crafting_station_defs",)
+    let query = this.db.updateTable("crafting_station_defs",)
       .set(u,)
-      .where("id", "=", id,)
-      .executeTakeFirst();
+      .where("id", "=", id,);
+
+    if (worldId !== undefined) { query = query.where("world_id", "=", worldId,); }
+
+    const r = await query.executeTakeFirst();
 
     return Number(r.numUpdatedRows,) > 0;
   }
@@ -145,12 +158,16 @@ export class StationsService {
   /**
    * Delete a station definition. Returns false when not found.
    * @param id
+   * @param worldId - When given, the definition must belong to that world.
    * @returns true when a definition row was removed
    */
-  async deleteStationDef(id: string,): Promise<boolean> {
-    const r = await this.db.deleteFrom("crafting_station_defs",)
-      .where("id", "=", id,)
-      .executeTakeFirst();
+  async deleteStationDef(id: string, worldId?: string,): Promise<boolean> {
+    let query = this.db.deleteFrom("crafting_station_defs",)
+      .where("id", "=", id,);
+
+    if (worldId !== undefined) { query = query.where("world_id", "=", worldId,); }
+
+    const r = await query.executeTakeFirst();
 
     return (r.numDeletedRows ?? 0n) > 0n;
   }
