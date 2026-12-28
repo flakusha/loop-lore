@@ -9,15 +9,17 @@
 - Git
 - SQLite3 (local dev)
 - Optional system tools: `pdftotext` and `pdftoppm` (poppler) plus `tesseract` for PDF/RAG
-  uploads and scanned-PDF OCR; `ast-grep` for AST/harness features. PDF/OCR uploads fail
-  closed with HTTP 422 when their binaries are missing (the error names the package to install).
+  uploads and scanned-PDF OCR; `ast-grep` for AST/harness features; `python3` for the local
+  Python 3 capability probe and script bridge; `blender` (4.5.15) for the local Blender
+  capability probe and mesh stages. PDF/OCR uploads fail closed with HTTP 422 when their
+  binaries are missing (the error names the package to install).
 
-| OS | PDF / OCR packages |
-|---|---|
-| Linux (apt) | `sudo apt install poppler-utils tesseract-ocr` |
-| Linux (dnf) | `sudo dnf install poppler-utils tesseract` |
-| macOS (Homebrew) | `brew install poppler tesseract` |
-| Windows | Install Poppler for Windows (`pdftotext.exe`, `pdftoppm.exe`) and Tesseract (`tesseract.exe`), then add their `bin` directories to `PATH`. |
+| OS | PDF / OCR packages | Python 3 | Blender 4.5.15 |
+|---|---|---|---|
+| Linux (apt) | `sudo apt install poppler-utils tesseract-ocr` | `sudo apt install python3` | Install from blender.org and put `blender` on `PATH`. |
+| Linux (dnf) | `sudo dnf install poppler-utils tesseract` | `sudo dnf install python3` | Install from blender.org and put `blender` on `PATH`. |
+| macOS (Homebrew) | `brew install poppler tesseract` | `brew install python` | Install from blender.org and put `blender` on `PATH`. |
+| Windows | Install Poppler for Windows (`pdftotext.exe`, `pdftoppm.exe`) and Tesseract (`tesseract.exe`), then add their `bin` directories to `PATH`. | Install Python 3 from python.org and add its install directory to `PATH`. | Install from blender.org and put `blender.exe` on `PATH`. |
 
 ## Quick Start
 

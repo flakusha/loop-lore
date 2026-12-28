@@ -33,7 +33,7 @@ export const rankingState: Partial<ModelsState> & ThisType<ModelsState> = {
       this.rankingSources = data.sources ?? [];
       this.rankingOverridesError = "";
     } catch (error) {
-      this.rankingOverridesError = error instanceof Error ? error.message : t("admin.modelsPanel.loadFailed",);
+      this.rankingOverridesError = getThrownErrorMessage(error, t("admin.modelsPanel.loadFailed",),);
       log.warn("Failed to load ranking overrides",);
     }
   },

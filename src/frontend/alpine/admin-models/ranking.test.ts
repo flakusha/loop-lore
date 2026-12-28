@@ -83,10 +83,10 @@ test("loadRankingOverrides surfaces a malformed body as an error", async () => {
 
   await rankingState.loadRankingOverrides!.call(state,);
 
-  expect(state.rankingOverridesError,).toBe("Malformed JSON response",);
+  expect(state.rankingOverridesError,).toBe(t("admin.modelsPanel.loadFailed",),);
 });
 
-test("loadRankingOverrides surfaces a thrown request as its message", async () => {
+test("loadRankingOverrides surfaces a thrown request as the localized fallback", async () => {
   handler = async () => {
     throw new Error("offline",);
   };
@@ -95,7 +95,7 @@ test("loadRankingOverrides surfaces a thrown request as its message", async () =
 
   await rankingState.loadRankingOverrides!.call(state,);
 
-  expect(state.rankingOverridesError,).toBe("offline",);
+  expect(state.rankingOverridesError,).toBe(t("admin.modelsPanel.loadFailed",),);
 });
 
 test("saveRankingOverrides rejects an invalid draft without sending it", async () => {

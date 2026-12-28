@@ -27,7 +27,7 @@
   <button type="button" :disabled="traitsLoading" @click="loadTraits()" x-text="t('common.refresh')"></button>
 
   <p x-show="traitsLoading" x-text="t('common.loading')"></p>
-  <p x-show="traitsError" x-text="traitsError" class="traits-error"></p>
+  <p x-show="traitsError" x-text="traitsError" class="traits-error" role="alert"></p>
 
   <h4 x-text="draft.editingName ? t('characters.traits.editTrait') : t('characters.traits.newTrait')"></h4>
   <form @submit.prevent="save()">
@@ -54,7 +54,7 @@
   </form>
 
   <p x-show="message" x-text="message" class="traits-message"></p>
-  <p x-show="error" x-text="error" class="traits-error"></p>
+  <p x-show="error" x-text="error" class="traits-error" role="alert"></p>
 
   <table class="admin-table">
     <thead>
