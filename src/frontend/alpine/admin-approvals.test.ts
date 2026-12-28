@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import "./i18n.test-helper";
 import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 
@@ -155,7 +156,7 @@ describeOrSkip("adminApprovals.approveCharacter", () => {
 
     await adminApprovals.approveCharacter("actor-1",);
 
-    expect(toasts,).toEqual([{ type: "error", message: "Failed to approve", },],);
+    expect(toasts,).toEqual([{ type: "error", message: "Failed", },],);
   });
 
   test("reports a network error when the fetch rejects", async () => {
@@ -209,7 +210,7 @@ describeOrSkip("adminApprovals.rejectCharacter", () => {
 
     await adminApprovals.rejectCharacter("actor-1", "spam",);
 
-    expect(toasts,).toEqual([{ type: "error", message: "Failed to reject", },],);
+    expect(toasts,).toEqual([{ type: "error", message: "Failed", },],);
   });
 
   test("reports a network error when the fetch rejects", async () => {

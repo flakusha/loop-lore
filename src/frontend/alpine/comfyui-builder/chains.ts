@@ -7,6 +7,7 @@
  * state (server reorders by `updated_at`).
  */
 import { safeResponseJson, } from "../../../utils";
+import { t, } from "../i18n";
 import { BUILDER_PATH, log, TEMPLATES_PATH, } from "./shared";
 import type { BuilderChain, BuilderTemplate, ComfyuiBuilder, } from "./types";
 
@@ -37,11 +38,11 @@ export const builderListState: Partial<ComfyuiBuilder> & ThisType<ComfyuiBuilder
         this.chains = Array.isArray(data.chains,) ? data.chains : [];
         this.chainsError = "";
       } else {
-        this.chainsError = "Failed to load chains";
+        this.chainsError = t("errors.loadFailed",);
       }
     } catch {
       log.warn("Network error loading builder chains",);
-      this.chainsError = "Network error loading chains";
+      this.chainsError = t("toasts.networkError",);
     } finally {
       this.loadingChains = false;
     }
@@ -73,10 +74,10 @@ export const builderListState: Partial<ComfyuiBuilder> & ThisType<ComfyuiBuilder
         showToast("success", `Chain deleted`,);
         await this.loadChains();
       } else {
-        showToast("error", "Failed to delete chain",);
+        showToast("error", t("toasts.failed",),);
       }
     } catch {
-      showToast("error", "Network error deleting chain",);
+      showToast("error", t("toasts.networkError",),);
     }
   },
 };

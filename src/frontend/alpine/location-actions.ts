@@ -12,6 +12,7 @@
  * these mutate world state beyond the documented chat move.
  */
 import { safeResponseJson, } from "../../utils";
+import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import { fetchWorldJson, } from "./world-fetch";
 import type { WorldChatLite, WorldPageState, } from "./world-types";
@@ -63,10 +64,10 @@ export const locationActions: Partial<WorldPageState> & ThisType<WorldPageState>
         await this.loadTravelStatus();
       } else {
         const err = (await safeResponseJson(res,) ?? ({})) as { error?: string };
-        showToast("error", err.error ?? "Failed to move chat",);
+        showToast("error", err.error ?? t("toasts.failed",),);
       }
     } catch {
-      showToast("error", "Network error",);
+      showToast("error", t("toasts.networkError",),);
     } finally {
       this.travelBusy = false;
     }

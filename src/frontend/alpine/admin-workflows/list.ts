@@ -8,6 +8,7 @@
  * transaction the operator just triggered.
  */
 import { safeResponseJson, } from "../../../utils";
+import { t, } from "../i18n";
 import { safeJsonStringify, } from "../json";
 import { parseOr, } from "../validation";
 import { WorkflowListResponseSchema, } from "./schema";
@@ -68,11 +69,11 @@ export const workflowListState: Partial<AdminWorkflows> & ThisType<AdminWorkflow
         showToast("success", `${id} is now the default workflow`,);
         await this.loadWorkflows();
       } else {
-        const errors = await workflowErrors(res, "Failed to set default",);
+        const errors = await workflowErrors(res, t("toasts.failed",),);
         showToast("error", errors.join("; ",),);
       }
     } catch {
-      showToast("error", "Network error setting default",);
+      showToast("error", t("toasts.networkError",),);
     }
   },
 
@@ -86,11 +87,11 @@ export const workflowListState: Partial<AdminWorkflows> & ThisType<AdminWorkflow
       if (res.ok) {
         await this.loadWorkflows();
       } else {
-        const errors = await workflowErrors(res, "Failed to toggle workflow",);
+        const errors = await workflowErrors(res, t("toasts.failed",),);
         showToast("error", errors.join("; ",),);
       }
     } catch {
-      showToast("error", "Network error toggling workflow",);
+      showToast("error", t("toasts.networkError",),);
     }
   },
 
@@ -106,11 +107,11 @@ export const workflowListState: Partial<AdminWorkflows> & ThisType<AdminWorkflow
         showToast("success", `Workflow ${id} deleted`,);
         await this.loadWorkflows();
       } else {
-        const errors = await workflowErrors(res, "Failed to delete workflow",);
+        const errors = await workflowErrors(res, t("toasts.failed",),);
         showToast("error", errors.join("; ",),);
       }
     } catch {
-      showToast("error", "Network error deleting workflow",);
+      showToast("error", t("toasts.networkError",),);
     }
   },
 

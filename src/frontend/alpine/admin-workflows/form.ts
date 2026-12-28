@@ -11,6 +11,7 @@
  * rather than clearing it.
  */
 import { asError, safeResponseJson, } from "../../../utils";
+import { t, } from "../i18n";
 import { jsonBody, safeJsonStringify, } from "../json";
 import { parseOr, } from "../validation";
 import { exposedParameterRows, } from "./params";
@@ -234,9 +235,9 @@ export const workflowFormState: Partial<AdminWorkflows> & ThisType<AdminWorkflow
       const row = parseOr(WorkflowDetailResponseSchema, await safeResponseJson(res,), null,);
       this.workflowForm = row ? formFromRow(row,) : emptyWorkflowForm();
       this.workflowExposure = exposedParameterRows(row?.payload ?? null,);
-      if (!row) { this.workflowFormErrors = ["Unreadable workflow response",]; }
+      if (!row) { this.workflowFormErrors = [t("errors.loadFailed",),]; }
     } catch {
-      this.workflowFormErrors = ["Network error loading workflow",];
+      this.workflowFormErrors = [t("toasts.networkError",),];
     }
   },
 
@@ -302,7 +303,7 @@ export const workflowFormState: Partial<AdminWorkflows> & ThisType<AdminWorkflow
       },);
 
       if (!res.ok) {
-        this.workflowFormErrors = await workflowErrors(res, "Workflow rejected",);
+        this.workflowFormErrors = await workflowErrors(res, t("toasts.failed",),);
         return;
       }
 
@@ -310,7 +311,7 @@ export const workflowFormState: Partial<AdminWorkflows> & ThisType<AdminWorkflow
       showToast("success", editing ? "Workflow updated" : "Workflow created",);
       await this.loadWorkflows();
     } catch {
-      this.workflowFormErrors = ["Network error saving workflow",];
+      this.workflowFormErrors = [t("toasts.networkError",),];
     } finally {
       this.savingWorkflow = false;
     }

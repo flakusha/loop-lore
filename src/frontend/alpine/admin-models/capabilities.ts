@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { jsonStringifyOr, safeResponseJson, } from "../../../utils";
+import { t, } from "../i18n";
 import type { ModelCapabilityEntry, ModelsState, } from "./types";
 
 /**
@@ -58,10 +59,10 @@ export const capabilitiesState: Partial<ModelsState> & ThisType<ModelsState> = {
         await this.loadModelCapabilities();
         showToast("success", "Override saved",);
       } else {
-        showToast("error", "Failed to save override",);
+        showToast("error", t("toasts.failed",),);
       }
     } catch {
-      showToast("error", "Network error",);
+      showToast("error", t("toasts.networkError",),);
     }
   },
 
@@ -81,10 +82,10 @@ export const capabilitiesState: Partial<ModelsState> & ThisType<ModelsState> = {
         await this.loadModelCapabilities();
         showToast("success", "Override cleared",);
       } else {
-        showToast("error", "Failed to clear override",);
+        showToast("error", t("toasts.failed",),);
       }
     } catch {
-      showToast("error", "Network error",);
+      showToast("error", t("toasts.networkError",),);
     }
   },
 

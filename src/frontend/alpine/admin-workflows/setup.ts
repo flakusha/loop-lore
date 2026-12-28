@@ -8,6 +8,7 @@
  * here is the whole operator flow — no restart, no file editing.
  */
 import { safeResponseJson, } from "../../../utils";
+import { t, } from "../i18n";
 import { jsonBody, } from "../json";
 import { parseOr, } from "../validation";
 import { WorkflowFolderResponseSchema, } from "./schema";
@@ -47,7 +48,7 @@ export const workflowSetupState: Partial<AdminWorkflows> & ThisType<AdminWorkflo
       },);
 
       if (!res.ok) {
-        this.workflowFolderErrors = await workflowErrors(res, "Could not load the workflows folder",);
+        this.workflowFolderErrors = await workflowErrors(res, t("errors.loadFailed",),);
         return;
       }
 
@@ -76,7 +77,7 @@ export const workflowSetupState: Partial<AdminWorkflows> & ThisType<AdminWorkflo
       },);
 
       if (!res.ok) {
-        this.workflowFolderErrors = await workflowErrors(res, "Folder rejected",);
+        this.workflowFolderErrors = await workflowErrors(res, t("toasts.failed",),);
         return;
       }
 
@@ -88,7 +89,7 @@ export const workflowSetupState: Partial<AdminWorkflows> & ThisType<AdminWorkflo
       showToast("success", dir === "" ? "Workflows folder cleared" : "Workflows folder saved and seeded",);
       await this.loadWorkflows();
     } catch {
-      this.workflowFolderErrors = ["Network error saving workflows folder",];
+      this.workflowFolderErrors = [t("toasts.networkError",),];
     } finally {
       this.savingWorkflowFolder = false;
     }
@@ -108,7 +109,7 @@ export const workflowSetupState: Partial<AdminWorkflows> & ThisType<AdminWorkflo
       },);
 
       if (!res.ok) {
-        this.workflowFolderErrors = await workflowErrors(res, "Seed failed",);
+        this.workflowFolderErrors = await workflowErrors(res, t("toasts.failed",),);
         return;
       }
 
@@ -120,7 +121,7 @@ export const workflowSetupState: Partial<AdminWorkflows> & ThisType<AdminWorkflo
       showToast("success", "Workflow seed re-run",);
       await this.loadWorkflows();
     } catch {
-      this.workflowFolderErrors = ["Network error re-running the seed",];
+      this.workflowFolderErrors = [t("toasts.networkError",),];
     } finally {
       this.seedingWorkflows = false;
     }

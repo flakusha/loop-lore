@@ -4,6 +4,7 @@
 // ── Admin Review tab (admin.html) — content flag review queue ──
 
 import { safeResponseJson, } from "../../utils";
+import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 
 interface FlagRow {
@@ -93,10 +94,10 @@ export const adminReview = {
       } else {
         const err = await safeResponseJson(res,) as any;
         if (err === null) { throw new Error("Malformed JSON response",); }
-        showToast("error", err.message || "Failed to resolve flag",);
+        showToast("error", err.message || t("toasts.failed",),);
       }
     } catch {
-      showToast("error", "Network error",);
+      showToast("error", t("toasts.networkError",),);
     }
   },
 };

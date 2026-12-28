@@ -6,6 +6,7 @@
 import { safeResponseJson, } from "../../utils";
 import { showToast, } from "../ui";
 import { apiFetch, } from "./htmx";
+import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 
 interface PendingReviewRow {
@@ -63,10 +64,10 @@ export const adminApprovals = {
       } else {
         const err = await safeResponseJson(res,) as any;
         if (err === null) { throw new Error("Malformed JSON response",); }
-        showToast("error", err.message || "Failed to approve",);
+        showToast("error", err.message || t("toasts.failed",),);
       }
     } catch {
-      showToast("error", "Network error",);
+      showToast("error", t("toasts.networkError",),);
     }
   },
 
@@ -90,10 +91,10 @@ export const adminApprovals = {
       } else {
         const err = await safeResponseJson(res,) as any;
         if (err === null) { throw new Error("Malformed JSON response",); }
-        showToast("error", err.message || "Failed to reject",);
+        showToast("error", err.message || t("toasts.failed",),);
       }
     } catch {
-      showToast("error", "Network error",);
+      showToast("error", t("toasts.networkError",),);
     }
   },
 };
