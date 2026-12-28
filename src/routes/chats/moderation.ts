@@ -27,13 +27,13 @@ import { ErrorResponse, } from "../../validation/schemas";
 import {
   badRequestResponse,
   forbiddenResponse,
-  HttpStatus,
-  jsonError,
+  internalError,
   jsonResponse,
   requireUserId,
   unauthorizedResponse,
 } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
+import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
 
 /**
@@ -152,11 +152,7 @@ export function moderationRoutes(opts: HandlerOpts, prefix = "/api",) {
             }
           }
         } catch (err) {
-          return jsonError(
-            err instanceof Error ? err.message : "Moderation action failed",
-            HttpStatus.InternalServerError,
-            "moderation_error" as never,
-          );
+          return internalError(log(), "Moderation action failed", err,);
         }
       },
       {

@@ -153,6 +153,26 @@ describe("admin db backup routes", () => {
     expect(listedBody.backups.map((b,) => b.name),).toContain(createdBody.backup.name,);
   });
 
+  test("POST backup 500 is path-free when the snapshot write fails", async () => {
+    const blocker = path.join(backupRoot, "backup-blocker",);
+    writeFileSync(blocker, "not a directory",);
+    const saved = process.env["LOOP_LORE_BACKUP_DIR"];
+    process.env["LOOP_LORE_BACKUP_DIR"] = blocker;
+    try {
+      const app = makeApp(UserRole.Admin,);
+      const res = await handle(app, "POST", `${PREFIX}/admin/db/backup`,);
+      expect(res.status,).toBe(500,);
+      const body = await res.json() as { error: string };
+      expect(body.error,).toBe("Backup failed",);
+      expect(body.error,).not.toContain(blocker,);
+      expect(body.error,).not.toContain("ENOTDIR",);
+      expect(body.error,).not.toContain("mkdir",);
+    } finally {
+      if (saved === undefined) { delete process.env["LOOP_LORE_BACKUP_DIR"]; }
+      else { process.env["LOOP_LORE_BACKUP_DIR"] = saved; }
+    }
+  });
+
   test("POST restore rejects a wrong confirmation string without touching data", async () => {
     const app = makeApp(UserRole.Admin,);
     const res = await handle(app, "POST", `${PREFIX}/admin/db/restore`, { name: "nope.db", confirmation: "yes", },);

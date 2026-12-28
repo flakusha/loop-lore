@@ -57,6 +57,14 @@ function resolved(role: ModelRole, result: Omit<ResolvedModelRole, "role">,): Re
   return { role, ...result, };
 }
 
+/** Expected validation failure when an admin writes an invalid model-role override. */
+export class ModelRoleOverrideError extends Error {
+  constructor(message: string,) {
+    super(message,);
+    this.name = "ModelRoleOverrideError";
+  }
+}
+
 /** Roles manageable from the admin panel (subset of all ModelRole values). */
 export const VALID_ROLES = [
   ModelRole.Main,
@@ -273,12 +281,12 @@ export async function setModelRoleOverride(
   tuning?: { temperature?: number | null; maxTokens?: number | null },
 ): Promise<void> {
   if (!(VALID_ROLES as readonly string[]).includes(role,)) {
-    throw new Error(`Invalid model role: "${role}"`,);
+    throw new ModelRoleOverrideError(`Invalid model role: "${role}"`,);
   }
 
   const providerInstance = getProvider(provider,);
   if (!providerInstance) {
-    throw new Error(`Provider "${provider}" not found`,);
+    throw new ModelRoleOverrideError(`Provider "${provider}" not found`,);
   }
 
   await db

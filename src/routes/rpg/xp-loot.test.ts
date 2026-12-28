@@ -79,11 +79,11 @@ describe("XP & loot (auth-gated)", () => {
   /**
    * @param actingUserId
    */
-  function authedApp(actingUserId: string = userId,): Elysia {
+  function authedApp(actingUserId: string = userId, database: Kysely<DB> = db,): Elysia {
     return new Elysia({ name: "test-xp-auth", },)
       .derive({ as: "scoped", }, (_ctx,) => ({ userId: actingUserId, userRole: "user", }),)
-      .use(xpLootRoutes({ database: db, } as any,),)
-      .use(xpLootTablesRoutes({ database: db, } as any,),) as any;
+      .use(xpLootRoutes({ database, } as any,),)
+      .use(xpLootTablesRoutes({ database, } as any,),) as any;
   }
 
   /**
@@ -229,6 +229,35 @@ describe("XP & loot (auth-gated)", () => {
     );
 
     expect(res.status,).toBe(400,);
+  });
+
+  test("award 500 is static and hides driver errors", async () => {
+    const failingDb = new Proxy(db, {
+      get(target, prop, receiver,) {
+        if (prop === "transaction") {
+          return () => {
+            throw new Error("SQLITE_ERROR: database is locked on xp_ledger",);
+          };
+        }
+
+        const value = Reflect.get(target, prop, receiver,);
+        return typeof value === "function" ? value.bind(target,) : value;
+      },
+    },);
+
+    const res = await authedApp(userId, failingDb,).handle(
+      new Request("http://localhost/api/rpg/xp/award", {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ actorId: "actor-xp", amount: 10, source: "quest", },),
+      },),
+    );
+
+    expect(res.status,).toBe(500,);
+    const body = await json<{ error: string }>(res,);
+    expect(body.error,).toBe("Internal server error",);
+    expect(body.error,).not.toContain("SQLITE",);
+    expect(body.error,).not.toContain("xp_ledger",);
   });
 
   test("computes level from XP", async () => {

@@ -28,7 +28,7 @@ import { checkMechanicEnabled, RpgMechanic, } from "../../rpg/service/world-gate
 import { getXpHistory, } from "../../rpg/service/xp";
 import { levelFromXp, xpToNextLevel, } from "../../rpg/xp";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { jsonError, jsonResponse, withUserAuth, } from "../http-utils";
+import { internalError, jsonError, jsonResponse, withUserAuth, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { requireNsfwActorAccess, } from "../nsfw/shared";
 import { requireWorldOwner, } from "../worlds/access";
@@ -97,8 +97,7 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
               return jsonError(error.message, 400,);
             }
 
-            log().error("Failed to award XP", error instanceof Error ? error : undefined,);
-            return jsonError("Internal server error", 500,);
+            return internalError(log(), "Failed to award XP", error,);
           }
         },), {
         body: AwardBody,
@@ -108,6 +107,7 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
           401: ErrorResponse,
           403: ErrorResponse,
           422: ErrorResponse,
+          500: ErrorResponse,
         },
         detail: {
           summary: "Award XP",

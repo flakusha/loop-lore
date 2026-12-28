@@ -123,7 +123,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           } catch (error) {
             log().error("Database backup failed", asError(error,),);
             return jsonError({
-              message: `Backup failed: ${asError(error,).message}`,
+              message: "Backup failed",
               status: HttpStatus.InternalServerError,
               code: ErrorCode.ServerError,
             },);

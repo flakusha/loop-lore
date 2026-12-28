@@ -6,11 +6,12 @@ import {
   clearModelRoleOverride,
   getModelRoleOverrides,
   type ModelRole,
+  ModelRoleOverrideError,
   resolveAllModelRoles,
   setModelRoleOverride,
   VALID_ROLES,
 } from "../../admin/model-roles";
-import { asError, } from "../../utils";
+import { getLogger, type Logger, } from "../../logger";
 import {
   AdminModelRoleOverrideBody,
   ErrorResponse,
@@ -19,6 +20,7 @@ import {
 import {
   ErrorCode,
   HttpStatus,
+  internalError,
   jsonError,
   jsonNoContent,
   jsonResponse,
@@ -27,6 +29,8 @@ import {
 } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
+
+const log = (): Logger => getLogger().child({ module: "admin-model-roles", },);
 
 /**
  * @param opts
@@ -126,11 +130,15 @@ export function modelRolesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
               return jsonResponse({ ok: true, },);
             } catch (error) {
-              return jsonError({
-                message: asError(error,).message,
-                status: HttpStatus.BadRequest,
-                code: ErrorCode.BadRequest,
-              },);
+              if (error instanceof ModelRoleOverrideError) {
+                return jsonError({
+                  message: error.message,
+                  status: HttpStatus.BadRequest,
+                  code: ErrorCode.BadRequest,
+                },);
+              }
+
+              return internalError(log(), "Failed to set model role override", error,);
             }
           },);
         },
@@ -142,6 +150,7 @@ export function modelRolesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             401: ErrorResponse,
             403: ErrorResponse,
             422: ErrorResponse,
+            500: ErrorResponse,
           },
         },
       )
