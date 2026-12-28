@@ -13,10 +13,13 @@ import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
+import { convergeSpawns, deleteMonsterTemplate, updateMonsterTemplate, } from "../../rpg/bestiary-admin";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertLocations, insertUsers, insertWorlds, } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
 import { bestiaryRoutes, } from "./bestiary";
+import { bestiaryAdminRoutes, } from "./bestiary-admin";
+import { lootEntrySchema, spawnBody, templateBody, worldParams, } from "./bestiary-schemas";
 
 let db: Kysely<DB>;
 let sqlite: Database;
@@ -563,5 +566,54 @@ describe("bestiary CRUD + admin force spawn/cull", () => {
     expect(audit,).toHaveLength(2,);
     const meta = JSON.parse(audit[0]?.meta ?? "{}",) as { reason: string };
     expect(meta.reason,).toBe("thinning",);
+  });
+});
+
+describe("bestiary admin exports", () => {
+  test("schema contracts and admin plugin expose their expected surface", () => {
+    expect(Object.keys(templateBody.properties,),).toContain("category",);
+    expect(Object.keys(spawnBody.properties,),).toEqual([
+      "locationId",
+      "templateId",
+      "territory",
+      "despawnAt",
+      "rngSeed",
+    ],);
+
+    expect(Object.keys(lootEntrySchema.properties,),).toEqual(["itemId", "chance", "quantity",],);
+    expect(Object.keys(worldParams.properties,),).toEqual(["worldId",],);
+    expect(bestiaryAdminRoutes({ database: db, config: {} as never, },).routes,).toHaveLength(4,);
+  });
+
+  test("service mutations update, converge and delete a world template", async () => {
+    const templateId = await registerTemplate(authedApp(), "Direct Service",);
+    const updated = await updateMonsterTemplate({
+      db,
+      worldId,
+      templateId,
+      patch: { packSize: 3, },
+      now: new Date(),
+    },);
+
+    expect(updated?.pack_size,).toBe(3,);
+
+    const converged = await convergeSpawns({
+      db,
+      worldId,
+      locationId,
+      templateId,
+      targetCount: 2,
+      now: new Date(),
+      userId,
+      reason: "direct service",
+      action: "bestiary.force_spawn",
+    },);
+
+    expect([converged?.before, converged?.after, converged?.inserted,],).toEqual([0, 2, 2,],);
+    expect(await deleteMonsterTemplate({ db, worldId, templateId, },),).toBe(true,);
+    const spawns = await db.selectFrom("monster_spawns",).select("id",)
+      .where("template_id", "=", templateId,).execute();
+
+    expect(spawns,).toHaveLength(0,);
   });
 });

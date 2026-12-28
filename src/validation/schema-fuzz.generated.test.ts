@@ -50,6 +50,7 @@ import * as routes_proactiveMessaging_schemas from "@/routes/proactive-messaging
 import * as routes_quests_progress from "@/routes/quests/progress";
 import * as routes_quests_world from "@/routes/quests/world";
 import * as routes_rpg_achievementsSchemas from "@/routes/rpg/achievements-schemas";
+import * as routes_rpg_bestiarySchemas from "@/routes/rpg/bestiary-schemas";
 import * as routes_rpg_combatSchemas from "@/routes/rpg/combat-schemas";
 import * as routes_rpg_npcNavigationSchemas from "@/routes/rpg/npc-navigation-schemas";
 import * as routes_rpg_professionsSchemas from "@/routes/rpg/professions-schemas";
@@ -2143,6 +2144,12 @@ describe("LoginBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_auth.LoginBody,));
 });
 
+describe("lootEntrySchema", () => {
+  test("accepts generated values", async () => checkAllValid(routes_rpg_bestiarySchemas.lootEntrySchema,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_bestiarySchemas.lootEntrySchema,));
+});
+
 describe("LootEntrySchema", () => {
   test("accepts generated values", async () => checkAllValid(routes_rpg_xpLootSchemas.LootEntrySchema,));
 
@@ -3102,6 +3109,12 @@ describe("SourceUpdateResponse", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterUpdates.SourceUpdateResponse,));
 });
 
+describe("spawnBody", () => {
+  test("accepts generated values", async () => checkAllValid(routes_rpg_bestiarySchemas.spawnBody,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_bestiarySchemas.spawnBody,));
+});
+
 describe("specializeBody", () => {
   test("accepts generated values", async () => checkAllValid(routes_rpg_skillsSchemas.specializeBody,));
 
@@ -3330,6 +3343,12 @@ describe("TemplateApplyBody", () => {
   test("accepts generated values", async () => checkAllValid(validation_templates.TemplateApplyBody,));
 
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_templates.TemplateApplyBody,));
+});
+
+describe("templateBody", () => {
+  test("accepts generated values", async () => checkAllValid(routes_rpg_bestiarySchemas.templateBody,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_bestiarySchemas.templateBody,));
 });
 
 describe("TemplateCreateBody", () => {
@@ -3664,6 +3683,12 @@ describe("WorldKindSchema", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.WorldKindSchema,));
 });
 
+describe("worldParams", () => {
+  test("accepts generated values", async () => checkAllValid(routes_rpg_bestiarySchemas.worldParams,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_bestiarySchemas.worldParams,));
+});
+
 describe("WorldQuestListResponse", () => {
   test("accepts generated values", async () => checkAllValid(routes_quests_world.WorldQuestListResponse,));
 
@@ -3746,4 +3771,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 582 schemas discovered across 709 module(s).
+// 586 schemas discovered across 711 module(s).
