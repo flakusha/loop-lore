@@ -628,3 +628,67 @@ describe("promptTemplateRoutes — guest tier read access", () => {
     expect(one.status,).toBe(401,);
   });
 });
+
+describe("promptTemplateRoutes — storage failures", () => {
+  test("crud and modality routes answer a static 500 without driver text when the DB throws", async () => {
+    const secret = "database is locked secret-driver-detail";
+    const throwing = new Proxy({}, {
+      get(_target, prop,) {
+        if (
+          prop === "selectFrom" || prop === "insertInto" || prop === "updateTable" ||
+          prop === "deleteFrom"
+        ) {
+          return () => {
+            throw new Error(secret,);
+          };
+        }
+
+        return undefined;
+      },
+    },) as unknown as Kysely<DB>;
+
+    const app = makeApp(throwing, "throw-user",);
+    const headers = { "Content-Type": "application/json", };
+    const requests = [
+      new Request("http://localhost/api/templates",),
+      new Request("http://localhost/api/templates", {
+        method: "POST",
+        headers,
+        body: JSON.stringify(IMAGE_BODY,),
+      },),
+      new Request("http://localhost/api/templates/throw-missing",),
+      new Request("http://localhost/api/templates/throw-missing", {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({ name: "X", },),
+      },),
+      new Request("http://localhost/api/templates/throw-missing", { method: "DELETE", },),
+      new Request("http://localhost/api/templates/video",),
+      new Request("http://localhost/api/templates/video", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ name: "Throw video", payload: { body: "x", }, },),
+      },),
+      new Request("http://localhost/api/templates/video/throw-missing",),
+      new Request("http://localhost/api/templates/video/throw-missing", {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({ name: "X", },),
+      },),
+      new Request("http://localhost/api/templates/video/throw-missing", { method: "DELETE", },),
+      new Request("http://localhost/api/templates/video/throw-missing/apply", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ context: { subject: "Aria", }, },),
+      },),
+    ];
+
+    for (const request of requests) {
+      const res = await app.handle(request,);
+      expect(res.status,).toBe(500,);
+      const body = (await res.json()) as { error: string };
+      expect(body.error,).toBe("Internal server error",);
+      expect(JSON.stringify(body,),).not.toContain(secret,);
+    }
+  });
+});

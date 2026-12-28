@@ -782,3 +782,64 @@ describe("admin ComfyUI workflow routes — UI-format uploads", () => {
     expect([200, 400, 422,],).toContain(res.status,);
   });
 });
+
+describe("admin ComfyUI workflow routes — storage failures", () => {
+  it("every route returns a static 500 without driver text when the DB throws", async () => {
+    const secret = "database is locked secret-driver-detail";
+    const throwing = new Proxy({}, {
+      get(_target, prop,) {
+        if (
+          prop === "selectFrom" || prop === "insertInto" || prop === "updateTable" ||
+          prop === "deleteFrom" || prop === "transaction"
+        ) {
+          return () => {
+            throw new Error(secret,);
+          };
+        }
+
+        return undefined;
+      },
+    },) as unknown as Kysely<DB>;
+
+    const throwingApp = new Elysia({ name: "test-workflows-throwing", },)
+      .derive((): { userId: string | null; userRole: string | null } => ({
+        userId: "admin-throwing",
+        userRole: "admin",
+      }))
+      .use(adminComfyuiWorkflowRoutes({ database: throwing, }, PREFIX,),) as unknown as Elysia;
+
+    const jsonHeaders = { "content-type": "application/json", };
+    const requests = [
+      new Request(`http://localhost${BASE}`,),
+      new Request(`http://localhost${BASE}/missing`,),
+      new Request(`http://localhost${BASE}`, {
+        method: "POST",
+        headers: jsonHeaders,
+        body: JSON.stringify({ name: "Throw", ...GRAPH, },),
+      },),
+      new Request(`http://localhost${BASE}/missing`, {
+        method: "PUT",
+        headers: jsonHeaders,
+        body: JSON.stringify({ name: "Throw", },),
+      },),
+      new Request(`http://localhost${BASE}/missing`, { method: "DELETE", },),
+      new Request(`http://localhost${BASE}/missing/default`, { method: "POST", },),
+      new Request(`http://localhost${BASE}/missing/enabled`, { method: "POST", },),
+      new Request(`http://localhost${BASE}/folder`,),
+      new Request(`http://localhost${BASE}/folder`, {
+        method: "PUT",
+        headers: jsonHeaders,
+        body: JSON.stringify({ dir: null, },),
+      },),
+      new Request(`http://localhost${BASE}/folder/seed`, { method: "POST", },),
+    ];
+
+    for (const request of requests) {
+      const res = await throwingApp.handle(request,);
+      expect(res.status,).toBe(500,);
+      const body = (await res.json()) as { error: string };
+      expect(body.error,).toBe("Internal server error",);
+      expect(JSON.stringify(body,),).not.toContain(secret,);
+    }
+  });
+});

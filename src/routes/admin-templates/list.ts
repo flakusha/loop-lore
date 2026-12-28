@@ -12,6 +12,7 @@ import { ErrorResponse, } from "../../validation/schemas";
 import { AdminTemplateListResponse, } from "../../validation/schemas/responses-admin";
 import {
   HttpStatus,
+  internalError,
   jsonError,
   jsonResponse,
   requirePermissionUserId,
@@ -57,11 +58,7 @@ export function listRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
             customCount: Object.keys(stored.profiles,).length,
           },);
         } catch (error) {
-          log().error(`Failed to list templates: ${String(error,)}`,);
-          return jsonError({
-            message: "Failed to list templates",
-            status: HttpStatus.InternalServerError,
-          },);
+          return internalError(log(), "Failed to list templates", error,);
         }
       }, {
         response: {
@@ -86,11 +83,7 @@ export function listRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
             modelMatching: DEFAULT_PROFILE_REGISTRY.modelMatching,
           },);
         } catch (error) {
-          log().error(`Failed to get registry: ${String(error,)}`,);
-          return jsonError({
-            message: "Failed to get registry",
-            status: HttpStatus.InternalServerError,
-          },);
+          return internalError(log(), "Failed to get registry", error,);
         }
       }, { response: { 401: ErrorResponse, 403: ErrorResponse, 500: ErrorResponse, }, },)
       // ── Get one profile ───────────────────────────────────
@@ -98,19 +91,23 @@ export function listRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
         const userId = requirePermissionUserId(requestAuth(ctx,), "admin.settings",);
         if (typeof userId !== "string") { return userId; }
 
-        const { id, } = ctx.params as { id: string };
-        const stored = await loadStoredTemplates(database,);
-        const merged = mergeProfiles(BUILTIN_PROFILES, stored.profiles,);
-        const profile = merged[id];
+        try {
+          const { id, } = ctx.params as { id: string };
+          const stored = await loadStoredTemplates(database,);
+          const merged = mergeProfiles(BUILTIN_PROFILES, stored.profiles,);
+          const profile = merged[id];
 
-        if (!profile) {
-          return jsonError({ message: "Profile not found", status: HttpStatus.NotFound, },);
+          if (!profile) {
+            return jsonError({ message: "Profile not found", status: HttpStatus.NotFound, },);
+          }
+
+          return jsonResponse({
+            ...profile,
+            isBuiltin: id in BUILTIN_PROFILES,
+          },);
+        } catch (error) {
+          return internalError(log(), "Failed to get template profile", error,);
         }
-
-        return jsonResponse({
-          ...profile,
-          isBuiltin: id in BUILTIN_PROFILES,
-        },);
-      }, { response: { 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, }, },)
+      }, { response: { 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, 500: ErrorResponse, }, },)
   );
 }

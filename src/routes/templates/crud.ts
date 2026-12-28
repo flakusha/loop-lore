@@ -91,11 +91,15 @@ export function templateCrudRoutes(
       if (denied) { return denied; }
       const requested = ctx.query.modality as TemplateModality | undefined;
       const modality = requested && MODALITIES.includes(requested,) ? requested : undefined;
-      const templates = await listTemplates(database, extractAuth(ctx,).userId, modality,);
-      return jsonResponse({ templates, },);
+      try {
+        const templates = await listTemplates(database, extractAuth(ctx,).userId, modality,);
+        return jsonResponse({ templates, },);
+      } catch (error) {
+        return internalError(log, "Failed to list templates", error,);
+      }
     }, {
       query: ListQuery,
-      response: { 200: TemplateSummaryResponse, 401: ErrorResponse, },
+      response: { 200: TemplateSummaryResponse, 401: ErrorResponse, 500: ErrorResponse, },
       detail: { summary: "List prompt templates", tags: ["Templates",], },
     },)
     .post(`${prefix}/templates`, async (ctx,) => {
@@ -107,11 +111,15 @@ export function templateCrudRoutes(
         return jsonError({ message: serialized.error, status: HttpStatus.BadRequest, },);
       }
 
-      const row = await createTemplate(database, userId, input,);
-      return jsonResponse({ template: row, },);
+      try {
+        const row = await createTemplate(database, userId, input,);
+        return jsonResponse({ template: row, },);
+      } catch (error) {
+        return internalError(log, "Failed to create template", error,);
+      }
     }, {
       body: TemplateCreateBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, },
+      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 500: ErrorResponse, },
       detail: { summary: "Create a prompt template", tags: ["Templates",], },
     },)
     .get(`${prefix}/templates/:id`, async (ctx,) => {
@@ -119,35 +127,39 @@ export function templateCrudRoutes(
       // rows stay behind the account (resolveTemplateDef returns null).
       const denied = requireGuestReadable(ctx,);
       if (denied) { return denied; }
-      const def = await resolveTemplateDef(database, ctx.params.id, extractAuth(ctx,).userId,);
-      if (def?.preset) {
-        return jsonResponse({
-          template: {
-            id: def.preset.id,
-            modality: "llm",
-            name: def.preset.name,
-            description: def.preset.description,
-            detail_level: def.preset.detail_level,
-            isPreset: true,
-            payload: { sections: def.preset.sections, },
-          },
-        },);
-      }
+      try {
+        const def = await resolveTemplateDef(database, ctx.params.id, extractAuth(ctx,).userId,);
+        if (def?.preset) {
+          return jsonResponse({
+            template: {
+              id: def.preset.id,
+              modality: "llm",
+              name: def.preset.name,
+              description: def.preset.description,
+              detail_level: def.preset.detail_level,
+              isPreset: true,
+              payload: { sections: def.preset.sections, },
+            },
+          },);
+        }
 
-      if (def?.row) {
-        return jsonResponse({
-          template: {
-            ...def.row,
-            payload: parseTemplatePayload(def.row.payload, def.row.modality,),
-            isPreset: false,
-          },
-        },);
-      }
+        if (def?.row) {
+          return jsonResponse({
+            template: {
+              ...def.row,
+              payload: parseTemplatePayload(def.row.payload, def.row.modality,),
+              isPreset: false,
+            },
+          },);
+        }
 
-      return notFound("Template not found",);
+        return notFound("Template not found",);
+      } catch (error) {
+        return internalError(log, "Failed to retrieve template", error,);
+      }
     }, {
       params: IdParams,
-      response: { 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 401: ErrorResponse, 404: ErrorResponse, 500: ErrorResponse, },
       detail: { summary: "Retrieve a prompt template", tags: ["Templates",], },
     },)
     .patch(`${prefix}/templates/:id`, async (ctx,) => {
@@ -184,13 +196,17 @@ export function templateCrudRoutes(
     .delete(`${prefix}/templates/:id`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const existing = await getOwnedTemplate(database, ctx.params.id, userId,);
-      if (!existing) { return notFound("Template not found",); }
-      await deleteTemplate(database, ctx.params.id, userId,);
-      return new Response(null, { status: 204, },);
+      try {
+        const existing = await getOwnedTemplate(database, ctx.params.id, userId,);
+        if (!existing) { return notFound("Template not found",); }
+        await deleteTemplate(database, ctx.params.id, userId,);
+        return new Response(null, { status: 204, },);
+      } catch (error) {
+        return internalError(log, "Failed to delete template", error,);
+      }
     }, {
       params: IdParams,
-      response: { 204: t.Void(), 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 204: t.Void(), 401: ErrorResponse, 404: ErrorResponse, 500: ErrorResponse, },
       detail: { summary: "Delete a prompt template", tags: ["Templates",], },
     },);
 }

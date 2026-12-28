@@ -75,6 +75,7 @@ const ApplyResponse = {
   400: ErrorResponse,
   401: ErrorResponse,
   404: ErrorResponse,
+  500: ErrorResponse,
   501: ErrorResponse,
 };
 
@@ -124,10 +125,14 @@ export function modalityTemplateRoutes(
   return new Elysia({ name: `template-modality-${modality}`, },)
     .get(base, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
-        const templates = await listTemplates(database, userId, modality,);
-        return jsonResponse({ templates, },);
+        try {
+          const templates = await listTemplates(database, userId, modality,);
+          return jsonResponse({ templates, },);
+        } catch (error) {
+          return internalError(log, "Failed to list templates", error,);
+        }
       },), {
-      response: { 200: TemplateSummaryResponse, 401: ErrorResponse, },
+      response: { 200: TemplateSummaryResponse, 401: ErrorResponse, 500: ErrorResponse, },
       detail: { summary: `List ${modality} templates`, tags: ["Templates",], },
     },)
     .post(base, (ctx,) =>
@@ -146,23 +151,31 @@ export function modalityTemplateRoutes(
           return jsonError({ message: serialized.error, status: HttpStatus.BadRequest, },);
         }
 
-        const row = await createTemplate(database, userId, input,);
-        return jsonResponse({ template: row, },);
+        try {
+          const row = await createTemplate(database, userId, input,);
+          return jsonResponse({ template: row, },);
+        } catch (error) {
+          return internalError(log, "Failed to create template", error,);
+        }
       },), {
       body: ModalityCreateBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, },
+      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 500: ErrorResponse, },
       detail: { summary: `Create a ${modality} template`, tags: ["Templates",], },
     },)
     .get(`${base}/:id`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
-        const row = await ownedMatchingRow(ctx.params.id, userId,);
-        if (!row) { return notFound("Template not found",); }
-        return jsonResponse({
-          template: { ...row, payload: parseTemplatePayload(row.payload, row.modality,), isPreset: false, },
-        },);
+        try {
+          const row = await ownedMatchingRow(ctx.params.id, userId,);
+          if (!row) { return notFound("Template not found",); }
+          return jsonResponse({
+            template: { ...row, payload: parseTemplatePayload(row.payload, row.modality,), isPreset: false, },
+          },);
+        } catch (error) {
+          return internalError(log, "Failed to retrieve template", error,);
+        }
       },), {
       params: IdParams,
-      response: { 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 401: ErrorResponse, 404: ErrorResponse, 500: ErrorResponse, },
       detail: { summary: `Retrieve a ${modality} template`, tags: ["Templates",], },
     },)
     .patch(`${base}/:id`, (ctx,) =>
@@ -176,12 +189,11 @@ export function modalityTemplateRoutes(
         }
 
         // Pre-check before any write: a wrong-modality (or foreign) id must
-        // 404 without mutating the row. Kept OUTSIDE the try so a DB read
-        // failure propagates to the 500 boundary instead of being misclassified
-        // as a client 400.
-        const existing = await ownedMatchingRow(ctx.params.id, userId,);
-        if (!existing) { return notFound("Template not found",); }
+        // 404 without mutating the row. A DB read failure is logged and
+        // answered as a static 500, never misclassified as a client 400.
         try {
+          const existing = await ownedMatchingRow(ctx.params.id, userId,);
+          if (!existing) { return notFound("Template not found",); }
           const row = await updateTemplate(database, ctx.params.id, userId, patch,);
           if (!row) { return notFound("Template not found",); }
           return jsonResponse({
@@ -211,48 +223,57 @@ export function modalityTemplateRoutes(
     },)
     .delete(`${base}/:id`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
-        const row = await ownedMatchingRow(ctx.params.id, userId,);
-        if (!row) { return notFound("Template not found",); }
-        await deleteTemplate(database, ctx.params.id, userId,);
-        return new Response(null, { status: 204, },);
+        try {
+          const row = await ownedMatchingRow(ctx.params.id, userId,);
+          if (!row) { return notFound("Template not found",); }
+          await deleteTemplate(database, ctx.params.id, userId,);
+          return new Response(null, { status: 204, },);
+        } catch (error) {
+          return internalError(log, "Failed to delete template", error,);
+        }
       },), {
       params: IdParams,
-      response: { 204: t.Void(), 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 204: t.Void(), 401: ErrorResponse, 404: ErrorResponse, 500: ErrorResponse, },
       detail: { summary: `Delete a ${modality} template`, tags: ["Templates",], },
     },)
     .post(`${base}/:id/apply`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
-        const row = await ownedMatchingRow(ctx.params.id, userId,);
-        if (!row) { return notFound("Template not found",); }
+        try {
+          const row = await ownedMatchingRow(ctx.params.id, userId,);
+          if (!row) { return notFound("Template not found",); }
 
-        if (modality === "audio") {
-          const body = ctx.body as { context?: Record<string, string>; chatId?: string };
-          const payload = parseTemplatePayload(row.payload, "audio",) as { body?: string };
-          const tags = renderAudioTags(payload.body ?? "", body.context ?? {},);
-          if (tags.length === 0) {
-            return jsonError({
-              message: "audio template body rendered no scene tags (render previews via POST /api/templates/:id/apply)",
-              status: HttpStatus.BadRequest,
-            },);
+          if (modality === "audio") {
+            const body = ctx.body as { context?: Record<string, string>; chatId?: string };
+            const payload = parseTemplatePayload(row.payload, "audio",) as { body?: string };
+            const tags = renderAudioTags(payload.body ?? "", body.context ?? {},);
+            if (tags.length === 0) {
+              return jsonError({
+                message:
+                  "audio template body rendered no scene tags (render previews via POST /api/templates/:id/apply)",
+                status: HttpStatus.BadRequest,
+              },);
+            }
+
+            // Auth, IDOR scoping, generation and asset persistence live in the
+            // ambient route handler; this seam only renders + routes.
+            const userRole = requestAuth(ctx,).userRole ?? undefined;
+            return await handleAmbientGeneration({ tags, chatId: body.chatId, }, database, userId, userRole,);
           }
 
-          // Auth, IDOR scoping, generation and asset persistence live in the
-          // ambient route handler; this seam only renders + routes.
+          // Video apply: render the body into a prompt and dispatch to the video
+          // generation route (auth, IDOR scoping, generation and asset persistence
+          // live in that handler).
+          const body = ctx.body as { context?: Record<string, string>; chatId?: string };
+          const payload = parseTemplatePayload(row.payload, "video",) as { body?: string };
+          const prompt = (payload.body ?? "")
+            .replace(/\{\{(\w+)\}\}/g, (_match, name: string,) => body.context?.[name] ?? "",)
+            .trim();
+
           const userRole = requestAuth(ctx,).userRole ?? undefined;
-          return handleAmbientGeneration({ tags, chatId: body.chatId, }, database, userId, userRole,);
+          return await handleVideoGeneration({ prompt, chatId: body.chatId, }, database, userId, userRole,);
+        } catch (error) {
+          return internalError(log, "Failed to apply template", error,);
         }
-
-        // Video apply: render the body into a prompt and dispatch to the video
-        // generation route (auth, IDOR scoping, generation and asset persistence
-        // live in that handler).
-        const body = ctx.body as { context?: Record<string, string>; chatId?: string };
-        const payload = parseTemplatePayload(row.payload, "video",) as { body?: string };
-        const prompt = (payload.body ?? "")
-          .replace(/\{\{(\w+)\}\}/g, (_match, name: string,) => body.context?.[name] ?? "",)
-          .trim();
-
-        const userRole = requestAuth(ctx,).userRole ?? undefined;
-        return handleVideoGeneration({ prompt, chatId: body.chatId, }, database, userId, userRole,);
       },), {
       params: IdParams,
       body: TemplateApplyBody,

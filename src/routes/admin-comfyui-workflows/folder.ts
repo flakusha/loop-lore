@@ -30,7 +30,7 @@ import {
 } from "../../generation/workflow-library";
 import { jsonParseOr, } from "../../utils";
 import { ErrorResponse, } from "../../validation/schemas";
-import { jsonResponse, requireUserId, } from "../http-utils";
+import { internalError, jsonResponse, requireUserId, } from "../http-utils";
 import { log, workflowGuard, workflowInvalid, } from "./shared";
 
 /** One folder file with no library row yet, and the format the seed will see. */
@@ -157,9 +157,15 @@ export function folderRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
             async (ctx,) => {
               const userId = requireUserId(ctx,);
               if (typeof userId !== "string") { return userId; }
-              return jsonResponse(await folderState(database,),);
+              try {
+                return jsonResponse(await folderState(database,),);
+              } catch (error) {
+                return internalError(log(), "Read workflows folder failed", error,);
+              }
             },
-            { response: { 200: t.Unknown(), 401: ErrorResponse, 403: ErrorResponse, }, },
+            {
+              response: { 200: t.Unknown(), 401: ErrorResponse, 403: ErrorResponse, 500: ErrorResponse, },
+            },
           )
           // ── Set (or clear, with null) the operator folder, then seed ──
           .put(
@@ -167,28 +173,32 @@ export function folderRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
             async (ctx,) => {
               const userId = requireUserId(ctx,);
               if (typeof userId !== "string") { return userId; }
-              const { dir, } = ctx.body;
-              // The env override wins over the stored row at resolution
-              // time, so a UI write here would be silently shadowed.
-              // Refuse both set and clear while it is set.
-              const envDir = process.env[WORKFLOWS_DIR_ENV]?.trim();
-              if (envDir) {
-                return workflowInvalid([
-                  `${WORKFLOWS_DIR_ENV} is set (${envDir}); unset it to change the workflows folder from the UI`,
-                ],);
-              }
+              try {
+                const { dir, } = ctx.body;
+                // The env override wins over the stored row at resolution
+                // time, so a UI write here would be silently shadowed.
+                // Refuse both set and clear while it is set.
+                const envDir = process.env[WORKFLOWS_DIR_ENV]?.trim();
+                if (envDir) {
+                  return workflowInvalid([
+                    `${WORKFLOWS_DIR_ENV} is set (${envDir}); unset it to change the workflows folder from the UI`,
+                  ],);
+                }
 
-              if (dir === null) {
-                await deleteConfig(database, WORKFLOWS_DIR_KEY,);
-                log().info("cleared operator workflows folder", { by: userId, },);
-              } else {
-                const checked = await validateWorkflowsDir(dir,);
-                if (!checked.ok) { return workflowInvalid([checked.reason,],); }
-                await setConfig(database, WORKFLOWS_DIR_KEY, checked.dir, "ComfyUI operator workflows folder",);
-                log().info("set operator workflows folder", { by: userId, dir: checked.dir, },);
-              }
+                if (dir === null) {
+                  await deleteConfig(database, WORKFLOWS_DIR_KEY,);
+                  log().info("cleared operator workflows folder", { by: userId, },);
+                } else {
+                  const checked = await validateWorkflowsDir(dir,);
+                  if (!checked.ok) { return workflowInvalid([checked.reason,],); }
+                  await setConfig(database, WORKFLOWS_DIR_KEY, checked.dir, "ComfyUI operator workflows folder",);
+                  log().info("set operator workflows folder", { by: userId, dir: checked.dir, },);
+                }
 
-              return jsonResponse(await folderState(database, await runFolderSeed(database,),),);
+                return jsonResponse(await folderState(database, await runFolderSeed(database,),),);
+              } catch (error) {
+                return internalError(log(), "Set workflows folder failed", error,);
+              }
             },
             {
               body: FolderBody,
@@ -198,6 +208,7 @@ export function folderRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
                 401: ErrorResponse,
                 403: ErrorResponse,
                 422: ErrorResponse,
+                500: ErrorResponse,
               },
             },
           )
@@ -207,9 +218,15 @@ export function folderRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
             async (ctx,) => {
               const userId = requireUserId(ctx,);
               if (typeof userId !== "string") { return userId; }
-              return jsonResponse(await folderState(database, await runFolderSeed(database,),),);
+              try {
+                return jsonResponse(await folderState(database, await runFolderSeed(database,),),);
+              } catch (error) {
+                return internalError(log(), "Seed workflows folder failed", error,);
+              }
             },
-            { response: { 200: t.Unknown(), 401: ErrorResponse, 403: ErrorResponse, }, },
+            {
+              response: { 200: t.Unknown(), 401: ErrorResponse, 403: ErrorResponse, 500: ErrorResponse, },
+            },
           ),)
   );
 }

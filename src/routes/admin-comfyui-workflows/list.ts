@@ -11,7 +11,7 @@ import type { DB, } from "../../db/schema";
 import type { ComfyUINodeInfo, } from "../../generation/providers/comfyui";
 import { jsonParseOr, } from "../../utils";
 import { ErrorResponse, } from "../../validation/schemas";
-import { jsonResponse, requireUserId, } from "../http-utils";
+import { internalError, jsonResponse, requireUserId, } from "../http-utils";
 import { getWorkflowRow, listWorkflowRows, toSummary, } from "./rows";
 import { cachedNodeInfo, log, workflowGuard, workflowNotFound, } from "./shared";
 
@@ -58,17 +58,27 @@ export function listRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
               const userId = requireUserId(ctx,);
               if (typeof userId !== "string") { return userId; }
               const { enabled, } = ctx.query;
-              const rows = await listWorkflowRows(database, enabled,);
-              const installed = await installedNodeClasses();
-              return jsonResponse({
-                workflows: rows.map((row,) => toSummary(row, installed,)),
-                total: rows.length,
-                comfyui_reachable: installed !== null,
-              },);
+              try {
+                const rows = await listWorkflowRows(database, enabled,);
+                const installed = await installedNodeClasses();
+                return jsonResponse({
+                  workflows: rows.map((row,) => toSummary(row, installed,)),
+                  total: rows.length,
+                  comfyui_reachable: installed !== null,
+                },);
+              } catch (error) {
+                return internalError(log(), "List workflows failed", error,);
+              }
             },
             {
               query: ListQuery,
-              response: { 200: t.Unknown(), 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
+              response: {
+                200: t.Unknown(),
+                401: ErrorResponse,
+                403: ErrorResponse,
+                422: ErrorResponse,
+                500: ErrorResponse,
+              },
             },
           )
           // ── Get one workflow row with its full payload ───────────
@@ -77,14 +87,18 @@ export function listRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
             async (ctx,) => {
               const userId = requireUserId(ctx,);
               if (typeof userId !== "string") { return userId; }
-              const { id, } = ctx.params;
-              const row = await getWorkflowRow(database, id,);
-              if (!row) { return workflowNotFound(id,); }
-              const installed = await installedNodeClasses();
-              return jsonResponse({
-                ...toSummary(row, installed,),
-                payload: jsonParseOr<unknown>(row.payload, null,),
-              },);
+              try {
+                const { id, } = ctx.params;
+                const row = await getWorkflowRow(database, id,);
+                if (!row) { return workflowNotFound(id,); }
+                const installed = await installedNodeClasses();
+                return jsonResponse({
+                  ...toSummary(row, installed,),
+                  payload: jsonParseOr<unknown>(row.payload, null,),
+                },);
+              } catch (error) {
+                return internalError(log(), "Get workflow failed", error,);
+              }
             },
             {
               response: {
@@ -92,6 +106,7 @@ export function listRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
                 401: ErrorResponse,
                 403: ErrorResponse,
                 404: ErrorResponse,
+                500: ErrorResponse,
               },
             },
           ),)

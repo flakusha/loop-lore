@@ -8,6 +8,7 @@ import { BUILTIN_PROFILES, type ImageModelProfile, } from "../../generation/prom
 import { ErrorResponse, } from "../../validation/schemas";
 import {
   HttpStatus,
+  internalError,
   jsonError,
   jsonResponse,
   withPermissionAuth,
@@ -30,71 +31,75 @@ export function createRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
       .post(
         `${prefix}/admin/templates`,
         async (ctx,) => {
-          return withPermissionAuth(requestAuth(ctx,), "admin.settings", async () => {
-            const body = ctx.body as {
-              id: string;
-              name: string;
-              families: string[];
-              promptFormat?: string;
-              maxTokenHint?: number;
-              defaults?: {
-                cfgScale: number;
-                steps: number;
-                sampler: string;
-                scheduler?: string;
+          try {
+            return await withPermissionAuth(requestAuth(ctx,), "admin.settings", async () => {
+              const body = ctx.body as {
+                id: string;
+                name: string;
+                families: string[];
+                promptFormat?: string;
+                maxTokenHint?: number;
+                defaults?: {
+                  cfgScale: number;
+                  steps: number;
+                  sampler: string;
+                  scheduler?: string;
+                };
               };
-            };
 
-            if (!body.id || !body.name || !body.families?.length) {
-              return jsonError({
-                message: "id, name, and families are required",
-                status: HttpStatus.BadRequest,
-              },);
-            }
+              if (!body.id || !body.name || !body.families?.length) {
+                return jsonError({
+                  message: "id, name, and families are required",
+                  status: HttpStatus.BadRequest,
+                },);
+              }
 
-            // Validate ID format
-            if (!/^[a-z0-9_-]+$/.test(body.id,)) {
-              return jsonError({
-                message: "Profile ID must be lowercase alphanumeric with hyphens/underscores",
-                status: HttpStatus.BadRequest,
-              },);
-            }
+              // Validate ID format
+              if (!/^[a-z0-9_-]+$/.test(body.id,)) {
+                return jsonError({
+                  message: "Profile ID must be lowercase alphanumeric with hyphens/underscores",
+                  status: HttpStatus.BadRequest,
+                },);
+              }
 
-            const stored = await loadStoredTemplates(database,);
-            const merged = mergeProfiles(BUILTIN_PROFILES, stored.profiles,);
+              const stored = await loadStoredTemplates(database,);
+              const merged = mergeProfiles(BUILTIN_PROFILES, stored.profiles,);
 
-            if (merged[body.id]) {
-              return jsonError({
-                message: `Profile '${body.id}' already exists`,
-                status: HttpStatus.UnprocessableEntity,
-              },);
-            }
+              if (merged[body.id]) {
+                return jsonError({
+                  message: `Profile '${body.id}' already exists`,
+                  status: HttpStatus.UnprocessableEntity,
+                },);
+              }
 
-            const newProfile: ImageModelProfile = {
-              id: body.id,
-              name: body.name,
-              families: body.families as any,
-              promptFormat: (body.promptFormat ?? "tags") as any,
-              maxTokenHint: body.maxTokenHint ?? 150,
-              defaults: {
-                cfgScale: body.defaults?.cfgScale ?? 7,
-                steps: body.defaults?.steps ?? 28,
-                sampler: body.defaults?.sampler ?? "euler_a",
-                scheduler: body.defaults?.scheduler ?? "karras",
-              },
-              templates: {
-                instant: { yourself: "", face: "", me: "", scene: "", last: "", background: "", },
-                balanced: { yourself: "", face: "", me: "", scene: "", last: "", background: "", },
-                detailed: { yourself: "", face: "", me: "", scene: "", last: "", background: "", },
-              },
-            };
+              const newProfile: ImageModelProfile = {
+                id: body.id,
+                name: body.name,
+                families: body.families as any,
+                promptFormat: (body.promptFormat ?? "tags") as any,
+                maxTokenHint: body.maxTokenHint ?? 150,
+                defaults: {
+                  cfgScale: body.defaults?.cfgScale ?? 7,
+                  steps: body.defaults?.steps ?? 28,
+                  sampler: body.defaults?.sampler ?? "euler_a",
+                  scheduler: body.defaults?.scheduler ?? "karras",
+                },
+                templates: {
+                  instant: { yourself: "", face: "", me: "", scene: "", last: "", background: "", },
+                  balanced: { yourself: "", face: "", me: "", scene: "", last: "", background: "", },
+                  detailed: { yourself: "", face: "", me: "", scene: "", last: "", background: "", },
+                },
+              };
 
-            stored.profiles[body.id] = newProfile;
-            await saveStoredTemplates(database, stored,);
+              stored.profiles[body.id] = newProfile;
+              await saveStoredTemplates(database, stored,);
 
-            log().info(`Custom profile created: ${body.id}`,);
-            return jsonResponse({ ok: true, profileId: body.id, },);
-          },);
+              log().info(`Custom profile created: ${body.id}`,);
+              return jsonResponse({ ok: true, profileId: body.id, },);
+            },);
+          } catch (error) {
+            return internalError(log(), "Create template profile failed", error,);
+          }
         },
         {
           response: {
@@ -103,6 +108,7 @@ export function createRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
             401: ErrorResponse,
             403: ErrorResponse,
             422: ErrorResponse,
+            500: ErrorResponse,
           },
         },
       )

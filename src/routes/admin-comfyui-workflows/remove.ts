@@ -10,7 +10,7 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { invalidateWorkflowRegistry, } from "../../generation/workflow-library";
 import { ErrorResponse, } from "../../validation/schemas";
-import { jsonNoContent, requireUserId, } from "../http-utils";
+import { internalError, jsonNoContent, requireUserId, } from "../http-utils";
 import { getWorkflowRow, } from "./rows";
 import { log, workflowGuard, workflowNotFound, } from "./shared";
 
@@ -33,20 +33,24 @@ export function removeRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
             async (ctx,) => {
               const userId = requireUserId(ctx,);
               if (typeof userId !== "string") { return userId; }
-              const { id, } = ctx.params;
+              try {
+                const { id, } = ctx.params;
 
-              // 404 rather than a silent no-op when the id is another
-              // modality's row: the operator asked to delete a workflow and
-              // must not be told it worked when their LLM template is intact.
-              const row = await getWorkflowRow(database, id,);
-              if (!row) { return workflowNotFound(id,); }
+                // 404 rather than a silent no-op when the id is another
+                // modality's row: the operator asked to delete a workflow and
+                // must not be told it worked when their LLM template is intact.
+                const row = await getWorkflowRow(database, id,);
+                if (!row) { return workflowNotFound(id,); }
 
-              await database.deleteFrom("prompt_templates",)
-                .where("id", "=", id,).where("modality", "=", "workflow",).execute();
+                await database.deleteFrom("prompt_templates",)
+                  .where("id", "=", id,).where("modality", "=", "workflow",).execute();
 
-              invalidateWorkflowRegistry();
-              log().info("workflow row deleted", { id, },);
-              return jsonNoContent();
+                invalidateWorkflowRegistry();
+                log().info("workflow row deleted", { id, },);
+                return jsonNoContent();
+              } catch (error) {
+                return internalError(log(), "Delete workflow failed", error,);
+              }
             },
             {
               response: {
@@ -54,6 +58,7 @@ export function removeRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
                 401: ErrorResponse,
                 403: ErrorResponse,
                 404: ErrorResponse,
+                500: ErrorResponse,
               },
             },
           ),)
