@@ -104,6 +104,59 @@ describe("emotion definition routes", () => {
     expect(rows.some((entry,) => entry.id === created.id),).toBe(true,);
   });
 
+  test("POST /api/emotions persists displayName/category/valence/arousal/icon", async () => {
+    const res = await app("u1", "admin",).handle(
+      new Request("http://localhost/api/emotions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({
+          name: "serenity",
+          displayName: "Serene",
+          category: "calm",
+          valence: 0.8,
+          arousal: -0.25,
+          icon: "sparkles",
+        },),
+      },),
+    );
+
+    expect(res.status,).toBe(201,);
+    const created: { id: string } = await res.json();
+
+    const stored = await db.selectFrom("emotions",).selectAll().execute();
+    const row = stored.find((entry,) => entry.id === created.id);
+    expect(row?.display_name,).toBe("Serene",);
+    expect(row?.category,).toBe("calm",);
+    expect(row?.valence,).toBe(0.8,);
+    expect(row?.arousal,).toBe(-0.25,);
+    expect(row?.icon,).toBe("sparkles",);
+  });
+
+  test("POST /api/emotions still accepts and ignores legacy description/base_expression", async () => {
+    const res = await app("u1", "admin",).handle(
+      new Request("http://localhost/api/emotions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({
+          name: "legacy",
+          description: "unused description",
+          base_expression: "wide-eyed",
+        },),
+      },),
+    );
+
+    expect(res.status,).toBe(201,);
+    const created: { id: string } = await res.json();
+
+    const stored = await db.selectFrom("emotions",).selectAll().execute();
+    const row = stored.find((entry,) => entry.id === created.id);
+    expect(row?.display_name,).toBe("legacy",);
+    expect(row?.category,).toBe("neutral",);
+    expect(row?.valence,).toBe(0,);
+    expect(row?.arousal,).toBe(0,);
+    expect(row?.icon,).toBeNull();
+  });
+
   test("POST /api/emotions is 403 for a signed-in non-admin", async () => {
     const res = await app("u1", "user",).handle(
       new Request("http://localhost/api/emotions", {
@@ -118,6 +171,37 @@ describe("emotion definition routes", () => {
     expect(body.error,).toBe("Admin access required",);
     const stored = await db.selectFrom("emotions",).selectAll().execute();
     expect(stored.some((row,) => row.name === "envy"),).toBe(false,);
+  });
+
+  test("POST /api/emotions returns a static 500 for a non-unique DB failure", async () => {
+    const failingDb = {
+      insertInto: () => ({
+        values: () => ({
+          execute: async () => {
+            throw new Error("SQLITE_BUSY: database is locked",);
+          },
+        }),
+      }),
+    } as unknown as Kysely<DB>;
+
+    const failingApp = new Elysia({ name: "test-emotion-definitions-500", },)
+      .derive({ as: "scoped", }, () => ({ userId: "u1", userRole: "admin", }),)
+      .use(definitionRoutes({ database: failingDb, },),) as unknown as Elysia;
+
+    const res = await failingApp.handle(
+      new Request("http://localhost/api/emotions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ name: "faulty", },),
+      },),
+    );
+
+    expect(res.status,).toBe(500,);
+    const text = await res.text();
+    const body = JSON.parse(text,) as { error: string };
+    expect(body.error,).toBe("Internal server error",);
+    expect(text,).not.toContain("SQLITE_BUSY",);
+    expect(text,).not.toContain("database is locked",);
   });
 
   test("POST /api/emotions answers 409 for a duplicate name (uq_emotions_name)", async () => {

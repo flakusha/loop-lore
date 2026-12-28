@@ -246,8 +246,11 @@ export const CharacterEmotionBody = t.Object({
 
 export const EmotionDefinitionCreateBody = t.Object({
   name: t.String({ minLength: 1, maxLength: MAX_SHORT, },),
-  description: t.Optional(t.String({ maxLength: MAX_TEXT, },),),
-  base_expression: t.Optional(t.String({ maxLength: MAX_TEXT, },),),
+  displayName: t.Optional(t.String({ maxLength: MAX_SHORT, },),),
+  category: t.Optional(t.String({ maxLength: MAX_SHORT, },),),
+  valence: t.Optional(t.Number(),),
+  arousal: t.Optional(t.Number(),),
+  icon: t.Optional(t.Nullable(t.String({ maxLength: MAX_URL, },),),),
 },);
 
 // Route paths name the segment `:emotionId` and the handlers read

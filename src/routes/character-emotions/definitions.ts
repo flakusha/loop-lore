@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
+import { getLogger, } from "../../logger";
 import { can, } from "../../users/permissions";
 import {
   EmotionDefinitionCreateBody,
@@ -9,7 +10,15 @@ import {
   ListResponse,
   SuccessResponse,
 } from "../../validation/schemas";
-import { conflictResponse, HttpStatus, jsonCreated, jsonError, jsonResponse, withUserAuth, } from "../http-utils";
+import {
+  conflictResponse,
+  HttpStatus,
+  internalError,
+  jsonCreated,
+  jsonError,
+  jsonResponse,
+  withUserAuth,
+} from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
 
@@ -63,20 +72,11 @@ export function definitionRoutes(opts: HandlerOpts, prefix = "/api",) {
             return jsonError({ message: "Admin access required", status: HttpStatus.Forbidden, },);
           }
 
-          const { name, displayName, category, valence, arousal, icon, } = ctx.body as {
-            name: string;
-            displayName?: string;
-            category?: string;
-            valence?: number;
-            arousal?: number;
-            icon?: string | null;
-          };
+          const body = ctx.body as typeof EmotionDefinitionCreateBody.static;
+          const { name, displayName, category, valence, arousal, icon, } = body;
 
-          // `EmotionDefinitionCreateBody` declares only `name` (plus two unused
-          // optionals), so Elysia strips displayName/category/valence/arousal out
-          // of `ctx.body` — passing them through unchanged made every POST fail
-          // with NOT NULL on `emotions.display_name`. The columns are NOT NULL in
-          // the schema, so each needs a default that matches what the row needs.
+          // The columns are NOT NULL in the schema; omitted optionals fall back
+          // to a default that matches what the row needs.
           const id = crypto.randomUUID();
           try {
             await database
@@ -94,9 +94,9 @@ export function definitionRoutes(opts: HandlerOpts, prefix = "/api",) {
               .execute();
           } catch (error) {
             // `uq_emotions_name` makes a duplicate name a client conflict, not a
-            // server fault: without this the driver error surfaces as a 500.
+            // server fault; every other driver failure is a logged static 500.
             if (!(error instanceof Error && error.message.includes("UNIQUE constraint failed",))) {
-              throw error;
+              return internalError(log(), "Failed to create emotion definition", error,);
             }
 
             return conflictResponse(`Emotion "${name}" already exists`,);
@@ -110,6 +110,7 @@ export function definitionRoutes(opts: HandlerOpts, prefix = "/api",) {
           401: ErrorResponse,
           403: ErrorResponse,
           409: ErrorResponse,
+          500: ErrorResponse,
         },
         detail: {
           summary: "Create emotion definition",
@@ -118,4 +119,9 @@ export function definitionRoutes(opts: HandlerOpts, prefix = "/api",) {
         },
       },)
   );
+}
+
+/** Child logger scoped to this route module. */
+function log() {
+  return getLogger().child({ module: "character-emotions-definitions", },);
 }

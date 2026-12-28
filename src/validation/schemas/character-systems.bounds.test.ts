@@ -84,8 +84,9 @@ const CASES: BoundsCase[] = [
   { name: "CharacterEmotionBody.expiresAt", schema: CharacterEmotionBody, base: { emotionId: UUID, }, field: "expiresAt", sample: "2027-01-01T00:00:00.000Z", maxLength: 64, },
   // EmotionDefinitionCreateBody
   { name: "EmotionDefinitionCreateBody.name", schema: EmotionDefinitionCreateBody, base: { name: "wonder", }, field: "name", sample: "awe", maxLength: 64, },
-  { name: "EmotionDefinitionCreateBody.description", schema: EmotionDefinitionCreateBody, base: { name: "wonder", }, field: "description", sample: "a feeling of awe", maxLength: 5000, },
-  { name: "EmotionDefinitionCreateBody.base_expression", schema: EmotionDefinitionCreateBody, base: { name: "wonder", }, field: "base_expression", sample: "wide-eyed", maxLength: 5000, },
+  { name: "EmotionDefinitionCreateBody.displayName", schema: EmotionDefinitionCreateBody, base: { name: "wonder", }, field: "displayName", sample: "Wonder", maxLength: 64, },
+  { name: "EmotionDefinitionCreateBody.category", schema: EmotionDefinitionCreateBody, base: { name: "wonder", }, field: "category", sample: "positive", maxLength: 64, },
+  { name: "EmotionDefinitionCreateBody.icon", schema: EmotionDefinitionCreateBody, base: { name: "wonder", }, field: "icon", sample: "sparkles", maxLength: 2048, },
   // CharacterSystemsExportBody / CharacterSystemsImportUrlBody
   { name: "CharacterSystemsExportBody.worldId", schema: CharacterSystemsExportBody, base: {}, field: "worldId", sample: UUID, maxLength: 64, },
   { name: "CharacterSystemsImportUrlBody.url", schema: CharacterSystemsImportUrlBody, base: { url: "https://example.com/card.json", }, field: "url", sample: "https://example.com/card.json", maxLength: 2048, },
