@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import "./i18n.test-helper";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import "./personas";
 
@@ -11,6 +12,8 @@ const g = globalThis as unknown as {
 };
 
 const originalFetch = g.apiFetch;
+const originalToast = (globalThis as unknown as { showToast?: unknown }).showToast;
+const toasts: { type: string; message: string }[] = [];
 
 interface PersonaItem {
   id: string;
@@ -28,6 +31,7 @@ interface PersonasState {
   filtered: PersonaItem[];
   search: string;
   loading: boolean;
+  error: string;
   personaAvailableModels: string[];
   personaModelsNotice: string;
   loadPersonas(): Promise<void>;
@@ -48,7 +52,15 @@ const originalAlpine = gAlpine.Alpine;
 
 beforeEach(() => {
   calls = [];
+  toasts.length = 0;
   handler = async () => Response.json({},);
+  (globalThis as unknown as { showToast: (type: string, message: string,) => void }).showToast = (
+    type,
+    message,
+  ) => {
+    toasts.push({ type, message, },);
+  };
+
   g.apiFetch = (url, opts,) => {
     calls.push({ url, opts: opts ?? {}, },);
     return handler(url, opts,);
@@ -66,6 +78,7 @@ beforeEach(() => {
 afterEach(() => {
   g.apiFetch = originalFetch;
   gAlpine.Alpine = originalAlpine;
+  (globalThis as unknown as { showToast?: unknown }).showToast = originalToast;
 },);
 
 const persona = (overrides: Partial<PersonaItem> = {},): PersonaItem => ({
@@ -134,7 +147,7 @@ describe("personasPage.loadPersonas", () => {
     expect(s.loading,).toBe(false,);
   });
 
-  test("keeps stale rows on network error", async () => {
+  test("keeps stale rows and sets a visible error on network error, cleared on retry", async () => {
     handler = async () => {
       throw new Error("offline",);
     };
@@ -144,6 +157,11 @@ describe("personasPage.loadPersonas", () => {
     await s.loadPersonas();
     expect(s.personas,).toHaveLength(1,);
     expect(s.loading,).toBe(false,);
+    expect(s.error,).toBe("Failed to load",);
+
+    handler = async () => Response.json([],);
+    await s.loadPersonas();
+    expect(s.error,).toBe("",);
   });
 });
 
@@ -381,7 +399,7 @@ describe("personasPage.savePersona", () => {
     }
   });
 
-  test("keeps the form when the network fails", async () => {
+  test("keeps the form and toasts a localized failure when the network fails", async () => {
     handler = async () => {
       throw new Error("offline",);
     };
@@ -398,6 +416,7 @@ describe("personasPage.savePersona", () => {
     await s.savePersona();
     expect(s.formName,).toBe("Keep",);
     expect(s.saving,).toBe(false,);
+    expect(toasts,).toEqual([{ type: "error", message: "Failed to save", },],);
   });
 });
 
@@ -430,6 +449,25 @@ describe("personasPage.deletePersona", () => {
       await (s as unknown as { deletePersona(id: string,): Promise<void> }).deletePersona("p1",);
       expect(calls,).toHaveLength(0,);
       expect(s.personas,).toHaveLength(1,);
+      expect(toasts,).toEqual([],);
+    } finally {
+      g.confirm = prev;
+    }
+  });
+
+  test("toasts a localized failure without removing the row on delete error", async () => {
+    const g = globalThis as unknown as { confirm?: (msg?: string,) => boolean };
+    const prev = g.confirm;
+    g.confirm = () => true;
+    handler = async () =>
+      Promise.reject(Object.assign(new Error("HTTP 409",), { status: 409, body: { message: "in use", }, },),);
+
+    try {
+      const s = fresh();
+      s.personas = [persona(),];
+      await (s as unknown as { deletePersona(id: string,): Promise<void> }).deletePersona("p1",);
+      expect(s.personas,).toHaveLength(1,);
+      expect(toasts,).toEqual([{ type: "error", message: "in use", },],);
     } finally {
       g.confirm = prev;
     }

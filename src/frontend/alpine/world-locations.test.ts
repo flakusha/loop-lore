@@ -18,8 +18,23 @@ const originalShowToast = g.showToast;
 const originalConfirm = globalThis.confirm;
 
 let fetchCalls: { url: string; opts?: RequestInit }[] = [];
-let fetchHandler: ((url: string, opts?: RequestInit,) => Response) | null = null;
+let fetchHandler: ((url: string, opts?: RequestInit,) => Response | Promise<Response>) | null = null;
 let toasts: { type: string; message: string }[] = [];
+
+/** Mirror feFetch's real throwing contract on non-2xx responses. */
+async function throwOnNon2xx(res: Response,): Promise<Response> {
+  if (res.ok) { return res; }
+  const text = await res.text();
+  let body: unknown = text;
+  try {
+    body = JSON.parse(text,);
+  } catch {
+    // plain-text error body
+  }
+
+  const error = Object.assign(new Error(`HTTP ${res.status}`,), { status: res.status, body, },);
+  throw error;
+}
 
 function ctx(overrides?: Partial<WorldEditState>,): WorldEditState {
   return {
@@ -39,8 +54,11 @@ beforeEach(() => {
   toasts = [];
   g.apiFetch = async (url: string | URL, opts?: RequestInit,) => {
     fetchCalls.push({ url: String(url,), opts, },);
-    if (!fetchHandler) { return new Response("{}", { status: 500, },); }
-    return fetchHandler(String(url,), opts ?? {},);
+    const res = fetchHandler
+      ? await fetchHandler(String(url,), opts ?? {},)
+      : new Response("{}", { status: 500, },);
+
+    return throwOnNon2xx(res,);
   };
 
   g.showToast = (...args: unknown[]) => {
@@ -98,6 +116,40 @@ describe("worldLocations.loadLocations", () => {
     expect(c.locationsError,).toBe("",);
   });
 
+  test("clears selection and sets an error on failed load", async () => {
+    mockFetch(500, { error: "boom", },);
+    const c = ctx({ selectedLocationIds: ["l1",], selectionAnchor: "l1", },);
+    await c.loadLocations();
+    expect(c.locationsError,).toBe("Failed to load",);
+    expect(c.selectedLocationIds,).toEqual([],);
+    expect(c.selectionAnchor,).toBeNull();
+  });
+
+  test("a world switch during an in-flight load leaves the new world untouched", async () => {
+    let resolveFetch!: (res: Response,) => void;
+    fetchHandler = () =>
+      new Promise<Response>((res,) => {
+        resolveFetch = res;
+      },);
+
+    const c = ctx();
+    const pending = c.loadLocations();
+    c.worldId = "w2";
+    c.selectedLocationIds = ["new-loc",];
+    c.loadingLocations = false;
+    c.locationsError = "";
+    resolveFetch(
+      Response.json({ data: [{ id: "stale", name: "Old", description: null, parent_location_id: null, },], },),
+    );
+
+    await pending;
+
+    expect(c.locations,).toEqual([],);
+    expect(c.selectedLocationIds,).toEqual(["new-loc",],);
+    expect(c.locationsError,).toBe("",);
+    expect(c.loadingLocations,).toBe(false,);
+  });
+
   test("clears locationsError on a successful load", async () => {
     mockFetch(200, { data: [], },);
     const c = ctx({ locationsError: "Failed to load", },);
@@ -132,6 +184,7 @@ describe("worldLocations.addLocation", () => {
     const c = ctx({ newLocName: "Tavern", },);
     await c.addLocation();
     expect(c.newLocName,).toBe("Tavern",);
+    expect(toasts,).toEqual([{ type: "error", message: "bad", },],);
   });
 });
 
@@ -411,7 +464,7 @@ describe("worldLocations bulk actions", () => {
     const c = ctx({ selectedLocationIds: ["l1",], },);
     await c.bulkDeleteLocations();
     await c.bulkDeleteLocations();
-    expect(toasts,).toEqual([{ type: "error", message: "Failed", },],);
+    expect(toasts,).toEqual([{ type: "error", message: "Forbidden", },],);
 
     toasts.length = 0;
     fetchHandler = () => {
@@ -464,5 +517,24 @@ describe("worldLocations bulk actions", () => {
     await c.bulkDeleteLocations();
     await c.bulkReparentLocations();
     expect(fetchCalls,).toHaveLength(0,);
+  });
+
+  test("world switch during an in-flight bulk action leaves the new world untouched", async () => {
+    let resolveFetch!: (res: Response,) => void;
+    fetchHandler = () =>
+      new Promise<Response>((res,) => {
+        resolveFetch = res;
+      },);
+
+    const c = ctx({ selectedLocationIds: ["l1",], },);
+    await c.bulkDeleteLocations();
+    const pending = c.bulkDeleteLocations();
+    c.worldId = "w2";
+    c.selectedLocationIds = ["w2-loc",];
+    resolveFetch(Response.json({ succeeded: ["l1",], failed: [], },),);
+    await pending;
+
+    expect(c.selectedLocationIds,).toEqual(["w2-loc",],);
+    expect(toasts,).toEqual([],);
   });
 });

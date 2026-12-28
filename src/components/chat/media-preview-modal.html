@@ -11,7 +11,13 @@
   x-init="$watch('previewMediaAsset', (v) => v && $nextTick(() => $refs.previewNav?.focus()))"
   data-testid="media-preview-modal"
 >
-  <div class="modal" style="max-width: 90vw; max-height: 90vh">
+  <div
+    class="modal"
+    style="max-width: 90vw; max-height: 90vh"
+    role="dialog"
+    aria-modal="true"
+    :aria-label="previewMediaAsset?.caption || previewMediaAsset?.filename || t('common.preview')"
+  >
     <div class="modal-header">
       <span class="title" x-text="previewMediaAsset?.caption || previewMediaAsset?.filename"></span>
       <button class="btn-icon" @click="closeMediaPreview()" x-bind:aria-label="t('common.close')">&times;</button>

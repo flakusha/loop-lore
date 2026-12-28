@@ -8,13 +8,24 @@
   @keydown.escape.window="closeRemoveOwnerModal()"
   data-testid="remove-owner-modal"
 >
-  <div class="modal" style="max-width: 380px">
+  <div
+    class="modal"
+    style="max-width: 380px"
+    role="dialog"
+    aria-modal="true"
+    :aria-label="_removeOwnerResign ? t('chat.owners.resignTitle') : t('chat.owners.removeTitle')"
+  >
     <div class="modal-header">
       <span
         class="title"
         x-text="_removeOwnerResign ? t('chat.owners.resignTitle') : t('chat.owners.removeTitle')"
       ></span>
-      <button class="btn-icon" @click="closeRemoveOwnerModal()" data-testid="remove-owner-close">
+      <button
+        class="btn-icon"
+        @click="closeRemoveOwnerModal()"
+        x-bind:aria-label="t('common.close')"
+        data-testid="remove-owner-close"
+      >
         &times;
       </button>
     </div>

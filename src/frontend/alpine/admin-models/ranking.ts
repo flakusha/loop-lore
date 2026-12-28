@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { safeJsonParse, safeJsonStringify, safeResponseJson, } from "../../../utils";
+import { getThrownErrorMessage, } from "../../fe-fetch";
 import { t, } from "../i18n";
 import { log, } from "./shared";
 import type { ModelsState, RankingOverridesDocument, } from "./types";
@@ -39,21 +40,24 @@ export const rankingState: Partial<ModelsState> & ThisType<ModelsState> = {
   async saveRankingOverrides() {
     try {
       const parsedBody = safeJsonParse<unknown>(this.rankingOverridesJson,);
-      if (!parsedBody.ok) { throw parsedBody.error; }
+      if (!parsedBody.ok) {
+        this.rankingOverridesError = t("errors.invalidInput",);
+        return;
+      }
+
       const serializedBody = safeJsonStringify(parsedBody.value,);
-      if (!serializedBody.ok) { throw serializedBody.error; }
+      if (!serializedBody.ok) {
+        this.rankingOverridesError = t("errors.invalidInput",);
+        return;
+      }
+
       const res = await apiFetch(OVERRIDES_URL, {
         method: "PUT",
         headers: { "Content-Type": "application/json", Accept: "application/json", },
         body: serializedBody.value,
       },);
 
-      const data = await safeResponseJson(res,) as (RankingOverridesDocument & { error?: string }) | null;
-      if (!res.ok) {
-        this.rankingOverridesError = data?.error ?? `Save failed (${res.status})`;
-        return;
-      }
-
+      const data = await safeResponseJson(res,) as RankingOverridesDocument | null;
       if (data !== null) {
         const prettySave = safeJsonStringify(data.overrides, 2,);
         if (!prettySave.ok) { throw prettySave.error; }
@@ -62,7 +66,7 @@ export const rankingState: Partial<ModelsState> & ThisType<ModelsState> = {
 
       this.rankingOverridesError = "";
     } catch (error) {
-      this.rankingOverridesError = error instanceof Error ? error.message : "Invalid JSON";
+      this.rankingOverridesError = getThrownErrorMessage(error, t("toasts.failedSave",),);
     }
   },
 };

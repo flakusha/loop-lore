@@ -8,9 +8,9 @@
   @keydown.escape.window="closeAddOwnerModal()"
   data-testid="add-owner-modal"
 >
-  <div class="modal" style="max-width: 380px">
+  <div class="modal" style="max-width: 380px" role="dialog" aria-modal="true" aria-labelledby="add-owner-modal-title">
     <div class="modal-header">
-      <span class="title">{{{t("chat.owners.addTitle")}}}</span>
+      <span class="title" id="add-owner-modal-title">{{{t("chat.owners.addTitle")}}}</span>
       <button
         class="btn-icon"
         @click="closeAddOwnerModal()"

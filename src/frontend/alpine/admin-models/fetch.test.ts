@@ -197,6 +197,22 @@ describe("roleState fetch", () => {
     ] as never,);
 
     expect((ctx.roleTuning as Record<string, unknown>)["chat"],).toEqual({ temperature: "0.5", maxTokens: "", },);
+    expect(ctx.modelRolesError,).toBe("",);
+  });
+
+  test("loadModelRoles sets a visible error on failure and clears it on retry", async () => {
+    handler = async () => {
+      throw new Error("offline",);
+    };
+
+    const ctx = { ...roleState, modelRoleList: [], overrides: {}, roleTuning: {}, modelRolesError: "", };
+    await roleState.loadModelRoles!.call(ctx,);
+    expect(ctx.modelRolesError,).toBe("Failed to load",);
+
+    mockFetch(200, { roles: [], overrides: {}, validRoles: ["chat",], },);
+    await roleState.loadModelRoles!.call(ctx,);
+    expect(ctx.modelRolesError,).toBe("",);
+    expect(ctx.modelRoleList,).toHaveLength(1,);
   });
 
   test("saveModelRole skips when provider or model missing", async () => {

@@ -5,6 +5,7 @@
  * for a world's edit page, split out of `world-items.ts`.
  */
 import { safeResponseJson, } from "../../utils";
+import { getThrownErrorMessage, } from "../fe-fetch";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
@@ -31,6 +32,7 @@ export const worldItemsInstances:
       const stale = () => token !== this._instancesLoadToken;
       this.loadingInstances = true;
       this.instancesLoaded = false;
+      this.instancesError = "";
       try {
         const res = await apiFetch(`/api/v1/worlds/${this.worldId}/items/${itemId}/instances`, {
           headers: { Accept: "application/json", },
@@ -62,10 +64,13 @@ export const worldItemsInstances:
           },);
 
           this.instancesLoaded = true;
+        } else {
+          this.instancesError = t("errors.loadFailed",);
         }
       } catch (error) {
         if (stale()) { return; }
         log.warn("loadInstances failed", { error: String(error,), },);
+        this.instancesError = getThrownErrorMessage(error, t("errors.loadFailed",),);
       }
 
       if (stale()) { return; }

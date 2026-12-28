@@ -22,7 +22,12 @@
           <h2 id="settings-modal-title" style="font-size: 18px; font-weight: 600" data-testid="settings-modal-title">
             {{{ t("settings.preferences") }}}
           </h2>
-          <button class="btn btn-secondary btn-sm" @click="open = false" data-testid="settings-modal-close">
+          <button
+            class="btn btn-secondary btn-sm"
+            @click="open = false"
+            x-bind:aria-label="t('common.close')"
+            data-testid="settings-modal-close"
+          >
             &times;
           </button>
         </div>

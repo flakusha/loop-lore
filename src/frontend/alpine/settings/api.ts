@@ -3,6 +3,7 @@
 
 import { UI_LOCALE_AUTO, } from "../../../i18n/locale-registry";
 import { $, } from "../../dom";
+import { removeLocal, writeLocal, } from "../../storage";
 import { jsonBody, } from "../json";
 import { log as rootLog, } from "../logger";
 import type { SettingsState, } from "./types";
@@ -32,12 +33,12 @@ export function applyThemePreference(theme: string,): void {
  */
 export function applyLocalePin(locale: string,): void {
   if (locale === UI_LOCALE_AUTO) {
-    localStorage.removeItem("locale",);
+    removeLocal("locale",);
     document.cookie = "ll_locale=; path=/; SameSite=Lax; max-age=0";
     return;
   }
 
-  localStorage.setItem("locale", locale,);
+  writeLocal("locale", locale,);
 }
 
 /** @param value - Alpine app data from the root `[x-data]` element */
@@ -104,7 +105,7 @@ export function api(): Partial<SettingsState> & ThisType<SettingsState> {
       try {
         if (theme !== null) {
           applyThemePreference(theme,);
-          localStorage.setItem("theme-preference", theme,);
+          writeLocal("theme-preference", theme,);
         }
 
         if (locale !== null) {

@@ -10,9 +10,9 @@
   @click.self="$store.ui.showRenameModal = false"
   data-testid="rename-chat-modal"
 >
-  <div class="modal" style="max-width: 420px">
+  <div class="modal" style="max-width: 420px" role="dialog" aria-modal="true" aria-labelledby="rename-chat-modal-title">
     <div class="modal-header">
-      <span class="title">{{{t("chats.renameChat")}}}</span>
+      <span class="title" id="rename-chat-modal-title">{{{t("chats.renameChat")}}}</span>
       <button class="btn-icon" @click="$store.ui.showRenameModal = false" x-bind:aria-label="t('common.close')">
         &times;
       </button>

@@ -191,6 +191,7 @@
               @click.stop="moveSection(s.id, -1)"
               :disabled="i === 0"
               :title="t('branches.moveUp')"
+              :aria-label="t('branches.moveUp')"
             >
               &uarr;
             </button>
@@ -199,10 +200,16 @@
               @click.stop="moveSection(s.id, 1)"
               :disabled="i === _sections.length - 1"
               :title="t('branches.moveDown')"
+              :aria-label="t('branches.moveDown')"
             >
               &darr;
             </button>
-            <button class="btn-icon btn-xs" @click.stop="deleteSection(s.id)" :title="t('common.delete')">
+            <button
+              class="btn-icon btn-xs"
+              @click.stop="deleteSection(s.id)"
+              :title="t('common.delete')"
+              :aria-label="t('common.delete')"
+            >
               &times;
             </button>
           </div>

@@ -50,6 +50,7 @@ export interface AdminTemplates {
   builtinCount: number;
   customCount: number;
   loadingTemplates: boolean;
+  templatesError: string;
   // Detail view state
   selectedProfile: ProfileDetail | null;
   // Inline edit state

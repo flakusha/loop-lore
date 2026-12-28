@@ -8,9 +8,9 @@
   @keydown.escape.window="closeOwnershipTransferModal()"
   data-testid="ownership-transfer-modal"
 >
-  <div class="modal" style="max-width: 380px">
+  <div class="modal" style="max-width: 380px" role="dialog" aria-modal="true" aria-labelledby="ownership-modal-title">
     <div class="modal-header">
-      <span class="title" x-text="t('chatSettings.transferTitle')"></span>
+      <span class="title" id="ownership-modal-title" x-text="t('chatSettings.transferTitle')"></span>
       <button
         class="btn-icon"
         @click="closeOwnershipTransferModal()"

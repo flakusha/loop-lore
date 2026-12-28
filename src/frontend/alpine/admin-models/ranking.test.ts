@@ -124,25 +124,27 @@ test("saveRankingOverrides PUTs the parsed draft and adopts the server's pretty 
   expect(state.rankingOverridesError,).toBe("",);
 });
 
-test("saveRankingOverrides shows the server's reason, or the status when it carries none", async () => {
+test("saveRankingOverrides shows the server's reason, or a localized fallback when it carries none", async () => {
   const state = freshState();
   state.rankingOverridesJson = "{}";
 
-  handler = async () => Response.json({ error: "unknown source", }, { status: 400, },);
+  handler = async () =>
+    Promise.reject(Object.assign(new Error("HTTP 400",), { status: 400, body: { error: "unknown source", }, },),);
+
   await rankingState.saveRankingOverrides!.call(state,);
   expect(state.rankingOverridesError,).toBe("unknown source",);
 
-  handler = async () => Response.json({}, { status: 500, },);
+  handler = async () => Promise.reject(Object.assign(new Error("HTTP 500",), { status: 500, body: {}, },),);
   await rankingState.saveRankingOverrides!.call(state,);
-  expect(state.rankingOverridesError,).toBe("Save failed (500)",);
+  expect(state.rankingOverridesError,).toBe("Failed to save",);
 });
 
-test("saveRankingOverrides falls back to the status when the rejection is not JSON", async () => {
-  handler = async () => new Response("bad gateway", { status: 502, },);
+test("saveRankingOverrides reports invalid JSON with a localized error", async () => {
   const state = freshState();
-  state.rankingOverridesJson = "{}";
+  state.rankingOverridesJson = "{not json";
 
   await rankingState.saveRankingOverrides!.call(state,);
 
-  expect(state.rankingOverridesError,).toBe("Save failed (502)",);
+  expect(state.rankingOverridesError,).toBe("Invalid input",);
+  expect(calls,).toHaveLength(0,);
 });

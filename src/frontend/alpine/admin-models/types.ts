@@ -120,6 +120,7 @@ export interface ModelsState {
   rankingSources: RankingSourceInfo[];
   loadModels(): Promise<void>;
   loadProviderModels(name: string,): Promise<void>;
+  modelRolesError: string;
   loadModelRoles(): Promise<void>;
   getModelsForRole(role: string,): ModelInfo[];
   getProviderModels(name: string,): ModelInfo[];

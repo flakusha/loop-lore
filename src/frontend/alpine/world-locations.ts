@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { safeResponseJson, } from "../../utils";
+import { getThrownErrorMessage, } from "../fe-fetch";
 import { filterCards, } from "../pages/shared";
 import { clearSelection, reduceSelection, selectAllVisible, } from "./chat-utils/selection";
 import { t, } from "./i18n";
@@ -33,6 +34,7 @@ export const worldLocations: Partial<WorldEditState> & ThisType<WorldEditState> 
   editLocDesc: "",
   locationSearch: "",
   locationsError: "",
+  _locationsLoadToken: 0,
   selectedLocationIds: [] as string[],
   selectionAnchor: null as string | null,
   confirmBulkDeleteLocations: false,
@@ -44,6 +46,12 @@ export const worldLocations: Partial<WorldEditState> & ThisType<WorldEditState> 
    * @returns {Promise<void>}
    */
   async loadLocations() {
+    const worldId = this.worldId;
+    if (!worldId) { return; }
+    const token = ++this._locationsLoadToken;
+    // A newer load (or a world switch) supersedes this request's results.
+    const stale = () => token !== this._locationsLoadToken || this.worldId !== worldId;
+
     this.loadingLocations = true;
     this.locationsLoaded = false;
     this.locationsError = "";
@@ -56,7 +64,9 @@ export const worldLocations: Partial<WorldEditState> & ThisType<WorldEditState> 
           parent_location_id: string | null;
           connections?: unknown[];
         }>;
-      }>(this.worldId, "/locations",);
+      }>(worldId, "/locations",);
+
+      if (stale()) { return; }
 
       if (data) {
         this.locations = (data.data ?? []).map((l,) => ({
@@ -73,12 +83,16 @@ export const worldLocations: Partial<WorldEditState> & ThisType<WorldEditState> 
         else { this.filterLocations(); }
       } else {
         this.locationsError = t("errors.loadFailed",);
+        this.clearLocationSelection();
       }
-    } catch {
-      log.warn("loadLocations failed",);
-      this.locationsError = t("errors.loadFailed",);
+    } catch (error) {
+      if (stale()) { return; }
+      log.warn("loadLocations failed", { error: String(error,), },);
+      this.locationsError = getThrownErrorMessage(error, t("errors.loadFailed",),);
+      this.clearLocationSelection();
     }
 
+    if (stale()) { return; }
     this.loadingLocations = false;
   },
 
@@ -104,8 +118,10 @@ export const worldLocations: Partial<WorldEditState> & ThisType<WorldEditState> 
    */
   async addLocation() {
     if (!this.newLocName.trim()) { return; }
+    const worldId = this.worldId;
+    if (!worldId) { return; }
     try {
-      const res = await apiFetch(`/api/v1/worlds/${this.worldId}/locations`, {
+      await apiFetch(`/api/v1/worlds/${worldId}/locations`, {
         method: "POST",
         headers: { "Content-Type": "application/json", },
         body: jsonBody({
@@ -116,19 +132,16 @@ export const worldLocations: Partial<WorldEditState> & ThisType<WorldEditState> 
         },),
       },);
 
-      if (res.ok) {
-        this.newLocName = "";
-        this.newLocDesc = "";
-        this.newLocParentId = "";
-        this.newLocConnections = [];
-        await this.loadLocations();
-      } else {
-        const err = await safeResponseJson(res,) as any;
-        if (err === null) { throw new Error("Malformed JSON response",); }
-        showToast("error", err.error || t("toasts.failedAddLocation",),);
-      }
-    } catch {
-      showToast("error", t("toasts.networkError",),);
+      if (this.worldId !== worldId) { return; }
+
+      this.newLocName = "";
+      this.newLocDesc = "";
+      this.newLocParentId = "";
+      this.newLocConnections = [];
+      await this.loadLocations();
+    } catch (error) {
+      if (this.worldId !== worldId) { return; }
+      showToast("error", getThrownErrorMessage(error, t("toasts.failedAddLocation",),),);
     }
   },
 
@@ -144,17 +157,15 @@ export const worldLocations: Partial<WorldEditState> & ThisType<WorldEditState> 
    */
   async deleteLocation(locId: string,) {
     if (!confirm(t("worlds.deleteLocationConfirm",),)) { return; }
+    const worldId = this.worldId;
+    if (!worldId) { return; }
     try {
-      const res = await apiFetch(`/api/v1/worlds/${this.worldId}/locations/${locId}`, { method: "DELETE", },);
-      if (res.ok) {
-        await this.loadLocations();
-      } else {
-        const err = await safeResponseJson(res,) as any;
-        if (err === null) { throw new Error("Malformed JSON response",); }
-        showToast("error", err.error || t("toasts.failedDeleteLocation",),);
-      }
-    } catch {
-      showToast("error", t("toasts.failedDeleteLocation",),);
+      await apiFetch(`/api/v1/worlds/${worldId}/locations/${locId}`, { method: "DELETE", },);
+      if (this.worldId !== worldId) { return; }
+      await this.loadLocations();
+    } catch (error) {
+      if (this.worldId !== worldId) { return; }
+      showToast("error", getThrownErrorMessage(error, t("toasts.failedDeleteLocation",),),);
     }
   },
 
@@ -181,16 +192,21 @@ export const worldLocations: Partial<WorldEditState> & ThisType<WorldEditState> 
     this.selectionAnchor = null;
   },
   async bulkLocationAction(path: string, payload: Record<string, unknown>, successMessage: string,) {
+    const worldId = this.worldId;
+    if (!worldId) { return; }
     const ids = [...this.selectedLocationIds,];
     if (ids.length === 0) { return; }
     try {
-      const res = await apiFetch(`/api/v1/worlds/${this.worldId}/locations/${path}`, {
+      const res = await apiFetch(`/api/v1/worlds/${worldId}/locations/${path}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", },
         body: jsonBody({ ids, ...payload, },),
       },);
 
-      const body = res.ok ? await safeResponseJson(res,) as { failed?: { id: string }[] } : null;
+      if (this.worldId !== worldId) { return; }
+
+      const body = await safeResponseJson(res,) as { failed?: { id: string }[] } | null;
+      if (this.worldId !== worldId) { return; }
       if (body === null || !Array.isArray(body.failed,)) {
         showToast("error", t("toasts.failed",),);
         return;
@@ -206,8 +222,9 @@ export const worldLocations: Partial<WorldEditState> & ThisType<WorldEditState> 
       }
 
       await this.loadLocations();
-    } catch {
-      showToast("error", t("toasts.networkError",),);
+    } catch (error) {
+      if (this.worldId !== worldId) { return; }
+      showToast("error", getThrownErrorMessage(error, t("toasts.networkError",),),);
     }
   },
   async bulkDeleteLocations() {

@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { safeResponseJson, } from "../../../utils";
+import { getThrownErrorMessage, } from "../../fe-fetch";
 import { toNumberOr, } from "../../utils/parse-number";
 import { t, } from "../i18n";
 import { jsonBody, } from "../json";
@@ -42,40 +43,41 @@ export const roleState: Partial<ModelsState> & ThisType<ModelsState> = {
     { provider: string; model: string; temperature: number | null; maxTokens: number | null }
   >,
   roleTuning: {} as Record<string, { temperature: string; maxTokens: string }>,
+  modelRolesError: "",
 
   /**
    * @returns {Promise<void>}
    */
   async loadModelRoles() {
+    this.modelRolesError = "";
     try {
       const res = await apiFetch("/api/v1/admin/model-roles", { headers: { Accept: "application/json", }, },);
-      if (res.ok) {
-        const data: ModelRolesResponse = await safeResponseJson(res,) as any;
-        if (data === null) { throw new Error("Malformed JSON response",); }
-        this.overrides = data.overrides || {};
-        // Build a stable, fully-populated list so every role has a
-        // reactive target for x-model (avoids selects losing/resetting state).
-        // Use the server's authoritative validRoles (no server-dep import needed).
-        this.modelRoleList = Array.from(data.validRoles || [], (role,) => {
-          const found = (data.roles || []).find((r,) => r.role === role);
-          return { role, provider: found?.provider ?? "", model: found?.model ?? "", };
-        },);
+      const data: ModelRolesResponse = await safeResponseJson(res,) as any;
+      if (data === null) { throw new Error("Malformed JSON response",); }
+      this.overrides = data.overrides || {};
+      // Build a stable, fully-populated list so every role has a
+      // reactive target for x-model (avoids selects losing/resetting state).
+      // Use the server's authoritative validRoles (no server-dep import needed).
+      this.modelRoleList = Array.from(data.validRoles || [], (role,) => {
+        const found = (data.roles || []).find((r,) => r.role === role);
+        return { role, provider: found?.provider ?? "", model: found?.model ?? "", };
+      },);
 
-        this.roleTuning = {};
-        // Every role row rendered from modelRoleList gets a tuning entry
-        // (empty string = inherit) so each x-model binds a valid assignment
-        // target — `roleTuning[r.role]?.temperature` would compile to an
-        // optional-chain assignment and throw a SyntaxError.
-        for (const { role, } of this.modelRoleList) {
-          const override = this.overrides[role];
-          this.roleTuning[role] = {
-            temperature: override?.temperature == null ? "" : String(override.temperature,),
-            maxTokens: override?.maxTokens == null ? "" : String(override.maxTokens,),
-          };
-        }
+      this.roleTuning = {};
+      // Every role row rendered from modelRoleList gets a tuning entry
+      // (empty string = inherit) so each x-model binds a valid assignment
+      // target — `roleTuning[r.role]?.temperature` would compile to an
+      // optional-chain assignment and throw a SyntaxError.
+      for (const { role, } of this.modelRoleList) {
+        const override = this.overrides[role];
+        this.roleTuning[role] = {
+          temperature: override?.temperature == null ? "" : String(override.temperature,),
+          maxTokens: override?.maxTokens == null ? "" : String(override.maxTokens,),
+        };
       }
-    } catch {
+    } catch (error) {
       log.warn("Failed to load model roles",);
+      this.modelRolesError = getThrownErrorMessage(error, t("errors.loadFailed",),);
     }
   },
   /**

@@ -43,7 +43,16 @@
     <div class="title">{{{t("worlds.loading")}}}</div>
   </div>
   <div
-    x-show="!loadingInvites && invitesLoaded && invites.length === 0"
+    x-show="!loadingInvites && invitesError"
+    role="alert"
+    style="padding: var(--space-3); background: #dc354522; border: 1px solid #dc354544; border-radius: 4px; font-size: 12px; color: var(--color-danger, #dc3545); margin-bottom: var(--space-4)"
+    data-testid="invites-load-error"
+  >
+    <span x-text="invitesError"></span>
+    <button class="btn btn-secondary btn-xs" @click="loadInvites()" x-text="t('common.retry')"></button>
+  </div>
+  <div
+    x-show="!loadingInvites && !invitesError && invitesLoaded && invites.length === 0"
     class="empty-state"
     style="padding: var(--space-8)"
   >
@@ -51,7 +60,7 @@
     <div class="title">{{{t("worlds.noInvitesYet")}}}</div>
     <div class="description">{{{t("worlds.invitesHint")}}}</div>
   </div>
-  <div style="display: grid; gap: var(--space-2)" x-show="invites.length > 0">
+  <div style="display: grid; gap: var(--space-2)" x-show="!invitesError && invites.length > 0">
     <template x-for="invite in invites" :key="invite.id">
       <div
         class="panel-item"

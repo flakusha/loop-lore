@@ -5,6 +5,7 @@
  * Tests for the world-items instances mixin: row normalisation, the stale
  * load guard, and the malformed-body path.
  */
+import "./i18n.test-helper";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { worldItemsInstances, } from "./world-items-instances";
 import type { WorldEditState, } from "./world-types";
@@ -120,5 +121,25 @@ describe("worldItemsInstances.loadInstances", () => {
 
     expect(c.instancesLoaded,).toBe(false,);
     expect(c.loadingInstances,).toBe(false,);
+  });
+
+  test("sets a visible error on non-2xx or thrown fetch and clears it on retry", async () => {
+    fetchHandler = () => Response.json({ error: "denied", }, { status: 403, },);
+    const c = ctx();
+    await c.loadInstances("item-1",);
+    expect(c.instancesError,).toBe("Failed to load",);
+    expect(c.instancesLoaded,).toBe(false,);
+
+    fetchHandler = () => {
+      throw Object.assign(new Error("HTTP 503",), { status: 503, body: { message: "instances offline", }, },);
+    };
+
+    await c.loadInstances("item-1",);
+    expect(c.instancesError,).toBe("instances offline",);
+
+    fetchHandler = () => Response.json({ data: [], },);
+    await c.loadInstances("item-1",);
+    expect(c.instancesError,).toBe("",);
+    expect(c.instancesLoaded,).toBe(true,);
   });
 });

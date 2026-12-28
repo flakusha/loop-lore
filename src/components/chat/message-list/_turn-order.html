@@ -26,6 +26,7 @@
   <button
     class="btn-icon btn-xs"
     :title="window.isChatPaused($store.chat?.currentChat) ? t('chats.resumeAI') : t('chats.pauseAI')"
+    :aria-label="window.isChatPaused($store.chat?.currentChat) ? t('chats.resumeAI') : t('chats.pauseAI')"
     @click="window.toggleGroupPause()"
     data-testid="group-turn-pause"
   >

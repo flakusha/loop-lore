@@ -872,6 +872,26 @@ describe("focus.ts logic (fake DOM)", () => {
         expect(html,).toContain('aria-modal="true"',);
       }
     });
+
+    it("chat modals expose dialog semantics and labelled close buttons", () => {
+      const modals = [
+        "components/chat/rename-chat-modal.html",
+        "components/chat/media-preview-modal.html",
+        "components/chat/chat-settings-modal/_remove-owner-modal.html",
+        "components/chat/chat-settings-modal/_ownership-modal.html",
+        "components/chat/chat-settings-modal/_add-owner-modal.html",
+      ];
+
+      for (const file of modals) {
+        const html = read(file,);
+        expect(html,).toContain('role="dialog"',);
+        expect(html,).toContain('aria-modal="true"',);
+        expect(html,).toMatch(/aria-labelledby="[^"]+"|:aria-label="/,);
+        expect(html,).toMatch(/<button\b[^>]*aria-label[^>]*>\s*&times;/s,);
+      }
+
+      expect(read("components/modals/settings.html",),).toMatch(/<button\b[^>]*aria-label[^>]*>\s*&times;/s,);
+    });
   });
 
   describe("escape key handling", () => {

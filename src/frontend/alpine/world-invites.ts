@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { safeResponseJson, } from "../../utils";
+import { getThrownErrorMessage, } from "../fe-fetch";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
@@ -13,6 +14,7 @@ export const worldInvites: Partial<WorldEditState> & ThisType<WorldEditState> = 
   invites: [] as WorldInviteRow[],
   loadingInvites: false,
   invitesLoaded: false,
+  invitesError: "",
   newInviteMaxUses: "",
   showInviteForm: false,
 
@@ -20,25 +22,34 @@ export const worldInvites: Partial<WorldEditState> & ThisType<WorldEditState> = 
    * @returns {Promise<void>}
    */
   async loadInvites() {
-    if (!this.worldId) { return; }
+    const worldId = this.worldId;
+    if (!worldId) { return; }
     this.loadingInvites = true;
+    this.invitesError = "";
     try {
-      const res = await apiFetch(`/api/v1/worlds/${this.worldId}/invites`,);
-      if (res.ok) {
-        const body = await safeResponseJson(res,) as Record<string, any>;
-        if (body === null) {
-          throw new Error("Malformed JSON response",);
-        }
-
-        const rows = (body.data || []) as WorldInviteRow[];
-        this.invites = rows;
-        this.invitesLoaded = true;
+      const res = await apiFetch(`/api/v1/worlds/${worldId}/invites`,);
+      if (this.worldId !== worldId) { return; }
+      if (!res.ok) {
+        this.invitesError = t("errors.loadFailed",);
+        return;
       }
-    } catch (error) {
-      log.warn("loadInvites failed", { error: String(error,), },);
-    }
 
-    this.loadingInvites = false;
+      const body = await safeResponseJson(res,) as Record<string, any>;
+      if (this.worldId !== worldId) { return; }
+      if (body === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
+      const rows = (body.data || []) as WorldInviteRow[];
+      this.invites = rows;
+      this.invitesLoaded = true;
+    } catch (error) {
+      if (this.worldId !== worldId) { return; }
+      log.warn("loadInvites failed", { error: String(error,), },);
+      this.invitesError = getThrownErrorMessage(error, t("errors.loadFailed",),);
+    } finally {
+      if (this.worldId === worldId) { this.loadingInvites = false; }
+    }
   },
 
   /**

@@ -105,6 +105,7 @@ export const messageBulk: Partial<MessageBulkState> & ThisType<MessageBulkCtx> =
     if (!chatId || ids.length === 0 || this._bulkActionBusy) { return; }
     if (!window.confirm(t("chats.bulkDeleteConfirm",),)) { return; }
 
+    const stale = () => this.activeChat !== chatId;
     this._bulkActionBusy = true;
     try {
       const res = await apiFetch(`/api/v1/chats/${chatId}/messages/bulk/delete`, {
@@ -113,7 +114,10 @@ export const messageBulk: Partial<MessageBulkState> & ThisType<MessageBulkCtx> =
         body: jsonBody({ ids, hard, },),
       },);
 
+      if (stale()) { return; }
+
       const result = await safeResponseJson(res,) as BulkResult;
+      if (stale()) { return; }
       if (result === null) {
         throw new Error("Malformed JSON response",);
       }
@@ -123,11 +127,17 @@ export const messageBulk: Partial<MessageBulkState> & ThisType<MessageBulkCtx> =
       const removed = new Set(result.succeeded,);
       this.messages = this.messages.filter((m,) => !removed.has(m.id,));
       reportBulkResult(result, "chats.bulkDeleteDone",);
-      this.clearMessageSelection();
+      if (result.failed.length > 0) {
+        this.selectedMessageIds = result.failed.map((f,) => f.id);
+        this._messageSelectionAnchorId = null;
+      } else {
+        this.clearMessageSelection();
+      }
     } catch {
+      if (stale()) { return; }
       showToast("error", t("toasts.networkError",),);
     } finally {
-      this._bulkActionBusy = false;
+      if (!stale()) { this._bulkActionBusy = false; }
     }
   },
 
@@ -136,6 +146,7 @@ export const messageBulk: Partial<MessageBulkState> & ThisType<MessageBulkCtx> =
     const ids = [...this.selectedMessageIds,];
     if (!chatId || ids.length === 0 || this._bulkActionBusy) { return; }
 
+    const stale = () => this.activeChat !== chatId;
     this._bulkActionBusy = true;
     try {
       const res = await apiFetch(`/api/v1/chats/${chatId}/messages/bulk/section`, {
@@ -144,17 +155,26 @@ export const messageBulk: Partial<MessageBulkState> & ThisType<MessageBulkCtx> =
         body: jsonBody({ ids, sectionId, },),
       },);
 
+      if (stale()) { return; }
+
       const result = await safeResponseJson(res,) as BulkResult;
+      if (stale()) { return; }
       if (result === null) {
         throw new Error("Malformed JSON response",);
       }
 
       reportBulkResult(result, "chats.bulkMoveDone",);
-      this.clearMessageSelection();
+      if (result.failed.length > 0) {
+        this.selectedMessageIds = result.failed.map((f,) => f.id);
+        this._messageSelectionAnchorId = null;
+      } else {
+        this.clearMessageSelection();
+      }
     } catch {
+      if (stale()) { return; }
       showToast("error", t("toasts.networkError",),);
     } finally {
-      this._bulkActionBusy = false;
+      if (!stale()) { this._bulkActionBusy = false; }
     }
   },
 
@@ -163,6 +183,7 @@ export const messageBulk: Partial<MessageBulkState> & ThisType<MessageBulkCtx> =
     const ids = [...this.selectedMessageIds,];
     if (!chatId || ids.length === 0 || this._bulkActionBusy) { return; }
 
+    const stale = () => this.activeChat !== chatId;
     this._bulkActionBusy = true;
     try {
       const res = await apiFetch(`/api/v1/chats/${chatId}/messages/bulk/export`, {
@@ -171,11 +192,16 @@ export const messageBulk: Partial<MessageBulkState> & ThisType<MessageBulkCtx> =
         body: jsonBody({ ids, format, },),
       },);
 
+      if (stale()) { return; }
+
       const disposition = res.headers.get("Content-Disposition",) ?? "";
       const match = /filename="?([^";]+)"?/.exec(disposition,);
       const blob = new Blob([await res.blob(),], {
         type: format === "json" ? "application/json" : "text/markdown",
       },);
+
+      if (stale()) { return; }
+      if (blob.size === 0) { throw new Error("Empty export response",); }
 
       const url = URL.createObjectURL(blob,);
       const a = document.createElement("a",);
@@ -185,9 +211,10 @@ export const messageBulk: Partial<MessageBulkState> & ThisType<MessageBulkCtx> =
       URL.revokeObjectURL(url,);
       this.clearMessageSelection();
     } catch {
+      if (stale()) { return; }
       showToast("error", t("toasts.networkError",),);
     } finally {
-      this._bulkActionBusy = false;
+      if (!stale()) { this._bulkActionBusy = false; }
     }
   },
 };

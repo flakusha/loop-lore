@@ -4,7 +4,16 @@
     <div class="icon">⏳</div>
     <div class="title">{{{t("common.loading")}}}</div>
   </div>
-  <template x-if="!loadingTemplates">
+  <div
+    x-show="!loadingTemplates && templatesError"
+    role="alert"
+    style="padding: var(--space-3); background: #dc354522; border: 1px solid #dc354544; border-radius: 4px; font-size: 12px; color: var(--color-danger, #dc3545); margin: var(--space-4)"
+    data-testid="templates-load-error"
+  >
+    <span x-text="templatesError"></span>
+    <button class="btn btn-secondary btn-xs" @click="loadTemplates()" x-text="t('common.retry')"></button>
+  </div>
+  <template x-if="!loadingTemplates && !templatesError">
     <div style="padding: var(--space-6)">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4)">
         <div>

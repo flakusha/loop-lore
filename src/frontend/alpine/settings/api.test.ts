@@ -186,6 +186,27 @@ describe("settings account-scoped persistence", () => {
     expect(calls.some((c,) => c.url === "/api/v1/users/me/settings"),).toBe(false,);
     expect(calls.some((c,) => c.url === "/api/v1/i18n/locale"),).toBe(false,);
   });
+
+  test("a throwing storage backend does not abort the cookie clear", () => {
+    globals.localStorage = {
+      getItem: () => {
+        throw new Error("SecurityError",);
+      },
+      setItem: () => {
+        throw new Error("QuotaExceededError",);
+      },
+      removeItem: () => {
+        throw new Error("SecurityError",);
+      },
+    };
+
+    expect(() => applyLocalePin("auto",)).not.toThrow();
+    expect((globals.document as { cookie: string }).cookie,).toBe(
+      "ll_locale=; path=/; SameSite=Lax; max-age=0",
+    );
+
+    expect(() => applyLocalePin("fr",)).not.toThrow();
+  });
 });
 
 describe("settings api write path", () => {

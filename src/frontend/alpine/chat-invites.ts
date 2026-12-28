@@ -8,6 +8,7 @@
 // DELETE /api/v1/chats/:id/invites/:inviteId, POST /api/v1/invites/:code/join.
 // Owner-gated server-side (isChatOwner); 404 on non-owned chats.
 import { safeResponseJson, } from "../../utils";
+import { getThrownErrorMessage, } from "../fe-fetch";
 import type { ChatInviteRow, } from "./chat-types/world-channels";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
@@ -18,6 +19,7 @@ export const chatInvites: Partial<ChatState> & ThisType<ChatState> = {
   _chatInvites: [] as ChatInviteRow[],
   _chatInvitesLoading: false,
   _chatInvitesLoaded: false,
+  _chatInvitesError: "",
   _newChatInviteMaxUses: "",
   _showChatInviteForm: false,
   _chatJoinCode: "",
@@ -28,15 +30,24 @@ export const chatInvites: Partial<ChatState> & ThisType<ChatState> = {
     const chatId = this.activeChat;
     if (!chatId) { return; }
     this._chatInvitesLoading = true;
+    this._chatInvitesError = "";
     try {
       const res = await apiFetch(`/api/v1/chats/${chatId}/invites`,);
-      if (!res.ok) { return; }
+      if (this.activeChat !== chatId) { return; }
+      if (!res.ok) {
+        this._chatInvitesError = t("errors.loadFailed",);
+        return;
+      }
+
       const body = (await safeResponseJson(res,)) as ({ data?: ChatInviteRow[] }) | null;
       if (body === null) { throw new Error("Malformed JSON response",); }
       // Stale-response guard: the user switched chats while this fetch was in flight.
       if (this.activeChat !== chatId) { return; }
       this._chatInvites = body.data ?? [];
       this._chatInvitesLoaded = true;
+    } catch (error) {
+      if (this.activeChat !== chatId) { return; }
+      this._chatInvitesError = getThrownErrorMessage(error, t("errors.loadFailed",),);
     } finally {
       if (this.activeChat === chatId) { this._chatInvitesLoading = false; }
     }

@@ -293,7 +293,18 @@
 
             <div x-show="loadingInstances" class="form-label">{{{t("worlds.items.loadingInstances")}}}</div>
 
-            <div x-show="!loadingInstances && instances.length > 0">
+            <div
+              x-show="!loadingInstances && instancesError"
+              role="alert"
+              style="padding: var(--space-3); background: #dc354522; border: 1px solid #dc354544; border-radius: 4px; font-size: 12px; color: var(--color-danger, #dc3545); margin-bottom: var(--space-2)"
+              data-testid="instances-load-error"
+            >
+              <span x-text="instancesError"></span>
+              <button class="btn btn-secondary btn-xs" @click="loadInstances(expandedItem)" x-text="t('common.retry')">
+              </button>
+            </div>
+
+            <div x-show="!loadingInstances && !instancesError && instances.length > 0">
               <template x-for="inst in instances" :key="inst.id">
                 <div style="display: flex; justify-content: space-between; align-items: center; padding: var(--space-2) 0; border-bottom: 1px solid var(--border-default)">
                   <span
@@ -311,7 +322,7 @@
               </template>
             </div>
             <div
-              x-show="!loadingInstances && instancesLoaded && instances.length === 0"
+              x-show="!loadingInstances && !instancesError && instancesLoaded && instances.length === 0"
               class="form-label"
             >
               {{{t("worlds.items.noPlacedInstances")}}}

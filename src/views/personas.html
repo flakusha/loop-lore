@@ -45,7 +45,17 @@
               <div class="title">{{{t("personas.loading")}}}</div>
             </div>
           </template>
-          <template x-if="!loading && filtered.length === 0 && personas.length === 0">
+          <template x-if="!loading && error">
+            <div
+              role="alert"
+              style="padding: var(--space-3); background: #dc354522; border: 1px solid #dc354544; border-radius: 4px; font-size: 12px; color: var(--color-danger, #dc3545); margin-bottom: var(--space-4)"
+              data-testid="personas-load-error"
+            >
+              <span x-text="error"></span>
+              <button class="btn btn-secondary btn-xs" @click="loadPersonas()" x-text="t('common.retry')"></button>
+            </div>
+          </template>
+          <template x-if="!loading && !error && filtered.length === 0 && personas.length === 0">
             <div class="empty-state" style="padding: var(--space-12)">
               <div class="icon">🎭</div>
               <div class="title">{{{t("personas.noPersonasYet")}}}</div>
@@ -54,7 +64,7 @@
               </div>
             </div>
           </template>
-          <template x-if="!loading && filtered.length === 0 && personas.length > 0">
+          <template x-if="!loading && !error && filtered.length === 0 && personas.length > 0">
             <div class="empty-state" style="padding: var(--space-12)">
               <div class="icon">🔍</div>
               <div class="title">{{{t("personas.noResults")}}}</div>
@@ -84,6 +94,7 @@
                 <button
                   class="btn-icon"
                   x-bind:title="t('common.delete')"
+                  x-bind:aria-label="t('common.delete')"
                   @click.stop="deletePersona(p.id)"
                   data-testid="delete-persona"
                 >

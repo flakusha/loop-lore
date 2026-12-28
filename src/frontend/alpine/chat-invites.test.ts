@@ -8,7 +8,7 @@ import { chatInvites, } from "./chat-invites";
 import type { ChatState, } from "./types";
 
 let fetchCalls: { url: string; opts: RequestInit }[] = [];
-let fetchHandler: ((url: string, opts: RequestInit,) => Response) | null = null;
+let fetchHandler: ((url: string, opts: RequestInit,) => Response | Promise<Response>) | null = null;
 
 if (ISOLATED) {
   mock.module("./htmx", () => ({
@@ -81,6 +81,26 @@ describeOrSkip("chatInvites", () => {
       expect(ctx._chatInvites,).toHaveLength(1,);
       expect(ctx._chatInvitesLoaded,).toBe(true,);
       expect(ctx._chatInvitesLoading,).toBe(false,);
+      expect(ctx._chatInvitesError,).toBe("",);
+    });
+
+    test("sets a visible error on a failed load and clears it on retry", async () => {
+      mockFetch(403, { error: "no access", },);
+      const ctx = buildCtx();
+      await chatInvites.loadChatInvites!.call(ctx,);
+      expect(ctx._chatInvitesError,).toBe("Failed to load",);
+      expect(ctx._chatInvitesLoading,).toBe(false,);
+
+      fetchHandler = async () => {
+        throw Object.assign(new Error("HTTP 503",), { status: 503, body: { message: "invites offline", }, },);
+      };
+
+      await chatInvites.loadChatInvites!.call(ctx,);
+      expect(ctx._chatInvitesError,).toBe("invites offline",);
+
+      mockFetch(200, { data: [], },);
+      await chatInvites.loadChatInvites!.call(ctx,);
+      expect(ctx._chatInvitesError,).toBe("",);
     });
   },);
 
