@@ -229,6 +229,27 @@ describe("cap enforcement", () => {
     expect(bal.balance,).toBe(5,);
   });
 
+  test("concurrent first-time cap sets upsert a single row", async () => {
+    const freshActor = "actor-cap-race";
+    await Promise.all([
+      setStoryPointCap(db, freshActor, WORLD, 10,),
+      setStoryPointCap(db, freshActor, WORLD, 20,),
+    ],);
+
+    const rows = await db
+      .selectFrom("actor_story_points",)
+      .select("id",)
+      .where("actor_id", "=", freshActor,)
+      .where("world_id", "=", WORLD,)
+      .execute();
+
+    expect(rows,).toHaveLength(1,);
+    expect((await getStoryPointBalance(db, freshActor, WORLD,)).cap,).toBe(20,);
+
+    await setStoryPointCap(db, freshActor, WORLD, null,);
+    expect((await getStoryPointBalance(db, freshActor, WORLD,)).cap,).toBeNull();
+  });
+
   test("cap enforced separately per (actor, world) tuple", async () => {
     await setStoryPointCap(db, ACTOR, null, 3,);
     await setStoryPointCap(db, ACTOR, WORLD, 10,);
