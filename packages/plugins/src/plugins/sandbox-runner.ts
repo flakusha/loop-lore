@@ -26,121 +26,32 @@
  */
 
 import { basename, } from "node:path";
-import { getChildLogger, } from "../../../../src/logger";
-import { jsonStringifyOr, } from "../../../../src/utils";
-import { asSandboxRpcCall, dispatchSandboxRpc, } from "./sandbox-rpc";
-import type { ToolDefinition, ToolExecutionContext, ToolResult, } from "./types";
-import type { ToolOwner, } from "./worker-host";
+import { getChildLogger, } from "@loop-lore/core/logger";
+import { jsonStringifyOr, } from "@loop-lore/core/utils/safe-json";
 import { asSandboxDeclaredToolIds, } from "./manifest-records";
+import { resolveSandboxCallLimits, } from "./sandbox-policy";
+import { asSandboxRpcCall, dispatchSandboxRpc, } from "./sandbox-rpc";
+import type { RunSandboxedToolOptions, SandboxToolRequest, SandboxToolResponse, } from "./sandbox-types";
+import type { ToolResult, } from "./types";
 
-/** Where community tool isolation runs. Default "worker" preserves existing behavior. */
-export type CommunitySandboxMode = "worker" | "subprocess";
+export {
+  communitySandboxUsesSubprocess,
+  DEFAULT_SANDBOX_QUOTAS,
+  getCommunitySandboxMode,
+  getSandboxQuotas,
+  setCommunitySandboxMode,
+  setSandboxQuotas,
+} from "./sandbox-policy";
+export type {
+  CommunitySandboxMode,
+  RunSandboxedToolOptions,
+  SandboxQuotas,
+  SandboxToolRequest,
+  SandboxToolResponse,
+} from "./sandbox-types";
 
-let communitySandboxMode: CommunitySandboxMode = "worker";
-
-/** Current community sandbox mode (default: worker). */
-export function getCommunitySandboxMode(): CommunitySandboxMode {
-  return communitySandboxMode;
-}
-
-/** Opt-in switch for P2.1: route community tool isolation through subprocess. */
-export function setCommunitySandboxMode(mode: CommunitySandboxMode,): void {
-  communitySandboxMode = mode;
-}
-
-/** True when community tools should use the subprocess runner. */
-export function communitySandboxUsesSubprocess(): boolean {
-  return communitySandboxMode === "subprocess";
-}
-
-/** Bounded P2.3 resource quotas for sandboxed subprocess calls. */
-export interface SandboxQuotas {
-  readonly maxStdoutBytes: number;
-  readonly maxStderrBytes: number;
-  readonly maxRpcCalls: number;
-  readonly maxRpcLineBytes: number;
-  readonly maxConcurrentCalls: number;
-  readonly maxTimeoutMs: number;
-}
-
-/** Default call quotas: 1 MiB stdout, 256 KiB stderr, 64 RPC calls, 4 concurrent, 30s timeout. */
-export const DEFAULT_SANDBOX_QUOTAS: Readonly<SandboxQuotas> = {
-  maxStdoutBytes: 1_048_576,
-  maxStderrBytes: 262_144,
-  maxRpcCalls: 64,
-  maxRpcLineBytes: 65_536,
-  maxConcurrentCalls: 4,
-  maxTimeoutMs: 30_000,
-};
-
-let activeQuotas: SandboxQuotas = DEFAULT_SANDBOX_QUOTAS;
 let activeCalls = 0;
 
-function positiveInt(value: number | undefined, fallback: number,): number {
-  return typeof value === "number" && Number.isFinite(value,) && value >= 1
-    ? Math.floor(value,)
-    : fallback;
-}
-
-function resolveSandboxQuotas(
-  override?: Partial<SandboxQuotas>,
-  base: SandboxQuotas = DEFAULT_SANDBOX_QUOTAS,
-): SandboxQuotas {
-  return {
-    maxStdoutBytes: positiveInt(override?.maxStdoutBytes, base.maxStdoutBytes,),
-    maxStderrBytes: positiveInt(override?.maxStderrBytes, base.maxStderrBytes,),
-    maxRpcCalls: positiveInt(override?.maxRpcCalls, base.maxRpcCalls,),
-    maxRpcLineBytes: positiveInt(override?.maxRpcLineBytes, base.maxRpcLineBytes,),
-    maxConcurrentCalls: positiveInt(override?.maxConcurrentCalls, base.maxConcurrentCalls,),
-    maxTimeoutMs: positiveInt(override?.maxTimeoutMs, base.maxTimeoutMs,),
-  };
-}
-
-/** Effective process-wide sandbox quota defaults. */
-export function getSandboxQuotas(): SandboxQuotas {
-  return activeQuotas;
-}
-
-/** Override process-wide sandbox quota defaults; non-positive/non-finite values use defaults. */
-export function setSandboxQuotas(partial: Partial<SandboxQuotas> = {},): void {
-  activeQuotas = resolveSandboxQuotas(partial, DEFAULT_SANDBOX_QUOTAS,);
-}
-
-function clampSandboxTimeout(timeoutMs: number, maxTimeoutMs: number,): number {
-  const requested = Number.isFinite(timeoutMs,) && timeoutMs >= 1
-    ? Math.floor(timeoutMs,)
-    : DEFAULT_SANDBOX_QUOTAS.maxTimeoutMs;
-  return Math.min(requested, maxTimeoutMs,);
-}
-
-/** JSON-safe subprocess request. `kind` leaves room for route/onLoad later. */
-export interface SandboxToolRequest {
-  v: 1;
-  kind: "tool";
-  toolName: string;
-  directory: string;
-  params: Record<string, unknown>;
-  context: { actorId: string; chatId: string; };
-  declaredToolIds: readonly string[];
-}
-
-/** JSON-safe subprocess response. */
-export type SandboxToolResponse =
-  | { v: 1; ok: true; result: ToolResult; }
-  | { v: 1; ok: false; error: string; };
-
-/** Inputs for {@link runSandboxedTool}. Same shape as worker-host for drop-in use. */
-export interface RunSandboxedToolOptions {
-  readonly tool: ToolDefinition;
-  readonly owner: ToolOwner;
-  readonly params: Record<string, unknown>;
-  readonly ctx?: ToolExecutionContext;
-  readonly timeoutMs: number;
-  /** Optional per-call quota overrides; unset fields use process-wide defaults. */
-  readonly quotas?: Partial<SandboxQuotas>;
-  /** Optional override for the declared sandbox tool ids. */
-  readonly declaredToolIds?: readonly string[];
-}
 
 function errorResult(toolName: string, reason: string,): ToolResult {
   return {
@@ -214,8 +125,7 @@ export async function runSandboxedTool(options: RunSandboxedToolOptions,): Promi
     return errorResult(tool.name, "sandboxed tool has no plugin directory",);
   }
 
-  const quotas = resolveSandboxQuotas(options.quotas, activeQuotas,);
-  const timeoutMs = clampSandboxTimeout(options.timeoutMs, quotas.maxTimeoutMs,);
+  const { quotas, timeoutMs, } = resolveSandboxCallLimits(options.quotas, options.timeoutMs,);
   const pluginName = basename(owner.directory,);
   const audit = (message: string, reason: string, limit: number,): void => {
     getChildLogger("plugin-sandbox",)?.warn(message, {

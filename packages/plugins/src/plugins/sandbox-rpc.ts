@@ -10,7 +10,7 @@
  * host imports are exposed through this surface.
  */
 
-import { getChildLogger, } from "../../../../src/logger";
+import { getChildLogger, } from "@loop-lore/core/logger";
 
 /** Wire version for sandbox RPC messages. */
 export const SANDBOX_RPC_VERSION = 1 as const;

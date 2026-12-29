@@ -10,7 +10,7 @@
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { join, } from "node:path";
-import { getLogger, setGlobalLogger, type Logger, } from "../../../../src/logger";
+import { getLogger, setGlobalLogger, type Logger, } from "@loop-lore/core/logger";
 import {
   DEFAULT_SANDBOX_QUOTAS,
   getSandboxQuotas,
