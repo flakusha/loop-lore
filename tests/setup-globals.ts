@@ -17,6 +17,7 @@ import { ISOLATED, } from "../src/test-utils/isolate-only";
 // to materialize a 2+ MB SQLite file in the repo (BUG-eager-db-init-creates-on-disk-db-on-test-import).
 // Production callers go through `src/db/index.ts` which still defaults to DATA_DIR for the
 // actual server, so this only affects test workers.
+
 if (typeof process !== "undefined") {
   // The agent harness may export NO_COLOR=1; color-pinning suites assert theme
   // escapes, so tests run with color on. A suite exercising the opt-out sets
@@ -58,7 +59,27 @@ if (typeof process !== "undefined") {
   // complete oversized async jobs through server-boot paths spill into the
   // real instance root (~/.local/state/loop-lore/default/spill/<pid>/),
   // leaking hundreds of MB per check run that nothing ever prunes.
+  // Redirect the default instance state root so tests never write into the
+  // real default instance (~/.local/state/loop-lore). Mirrors the spill block.
+  if (!process.env.LOOP_LORE_STATE_DIR) {
+    const stateDir = mkdtempSync(join(testRoot, "state-",),);
+    process.env.LOOP_LORE_STATE_DIR = stateDir;
+    process.env.XDG_STATE_HOME = stateDir;
+    const releaseState = () => {
+      try {
+        rmSync(stateDir, { recursive: true, force: true, },);
+      } catch {
+        // Best-effort test scratch cleanup.
+      }
+    };
+    process.on("exit", releaseState,);
+    process.on("SIGTERM", () => {
+      releaseState();
+      process.exit(143,);
+    },);
+  }
   if (!process.env.LOOP_LORE_SPILL_DIR) {
+
     const spillDir = mkdtempSync(join(testRoot, "spill-",),);
     process.env.LOOP_LORE_SPILL_DIR = spillDir;
     const releaseSpill = () => {
