@@ -658,6 +658,7 @@ export class TUIApp {
     if (
       this.login.isTyping() || this.claimSolo.isTyping() || this.userKeys.isTyping() || this.settings.isTyping()
     ) { return true; }
+
     if (this.chatPicker.isPromptOpen()) { return true; }
     if (
       this.settings.isVisible() || this.admin.isVisible() || this.models.isVisible() ||

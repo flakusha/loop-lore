@@ -149,6 +149,7 @@ export class ClaimSoloOverlay implements Component, Focusable {
       this.status = `{green-fg}Claimed ${
         escapeMarkup(result.data.username,)
       }. Sign in with the new password.{/green-fg}`;
+
       this.onClaimed?.();
       this.requestRender();
     } finally {
