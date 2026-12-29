@@ -10,6 +10,8 @@ import { coerceValue, } from "./parse";
 
 export interface SeedOptions {
   skipFirstBootPromotion?: boolean;
+  /** Production startup seeds the PII/BYOK secrets validated by validatePiiSafety. */
+  seedProdSecrets?: boolean;
   config?: {
     auth?: {
       required?: boolean;
@@ -19,6 +21,9 @@ export interface SeedOptions {
       adminPassword?: string;
     };
     encryption?: { enabled?: boolean; required?: boolean; serverEncryptionKey?: string };
+    nsfw?: { piiSecret?: string; reporterHashSecret?: string };
+    observability?: { telemetry?: { piiSecret?: string } };
+    byoKey?: { encryptionKey?: string };
   };
 }
 
@@ -44,6 +49,17 @@ export function seedInstanceEnvFile(
   // cannot create a chat until an operator generates SERVER_ENCRYPTION_KEY by
   // hand. Config/env values still win (skipped below).
   required.push("SERVER_ENCRYPTION_KEY",);
+  if (options?.seedProdSecrets) {
+    // validatePiiSafety rejects missing PII secrets in production; seed them
+    // into the same per-instance env file so every loadConfig() call in a boot
+    // (including eager route imports) sees one stable set of values.
+    required.push(
+      "NSFW_PII_SECRET",
+      "NSFW_FLAG_REPORTER_HASH_SECRET",
+      "TELEMETRY_PII_SECRET",
+      "BYO_KEY_ENCRYPTION_KEY",
+    );
+  }
 
   const filePath = path.join(instanceDir, INSTANCE_ENV_FILE,);
   let existingContent = "";
@@ -77,6 +93,12 @@ export function seedInstanceEnvFile(
     const fileVal = existing.get(key,);
     if (fileVal !== undefined && fileVal.trim() !== "") { continue; }
     let value = "";
+    if (
+      key === "NSFW_PII_SECRET" ||
+      key === "NSFW_FLAG_REPORTER_HASH_SECRET" ||
+      key === "TELEMETRY_PII_SECRET" ||
+      key === "BYO_KEY_ENCRYPTION_KEY"
+    ) { value = crypto.randomBytes(48,).toString("base64",); }
     if (key === "AUTH_JWT_SECRET" || key === "AUTH_CSRF_SECRET") {
       value = crypto.randomBytes(48,).toString("base64",);
     } else if (key === "AUTH_ADMIN_USERNAME") { value = "admin"; }
@@ -180,6 +202,10 @@ function configValue(config: SeedOptions["config"], key: string,): string | unde
   if (key === "AUTH_ADMIN_USERNAME") { return config.auth?.adminUsername; }
   if (key === "AUTH_ADMIN_PASSWORD") { return config.auth?.adminPassword; }
   if (key === "SERVER_ENCRYPTION_KEY") { return config.encryption?.serverEncryptionKey; }
+  if (key === "NSFW_PII_SECRET") { return config.nsfw?.piiSecret; }
+  if (key === "NSFW_FLAG_REPORTER_HASH_SECRET") { return config.nsfw?.reporterHashSecret; }
+  if (key === "TELEMETRY_PII_SECRET") { return config.observability?.telemetry?.piiSecret; }
+  if (key === "BYO_KEY_ENCRYPTION_KEY") { return config.byoKey?.encryptionKey; }
   return undefined;
 }
 

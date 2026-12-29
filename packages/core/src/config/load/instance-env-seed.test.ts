@@ -45,6 +45,85 @@ function parsedMap(content: string,): Map<string, string> {
 
 const SERVER = { host: "localhost", port: 3000, };
 
+const PROD_SECRETS = [
+  "NSFW_PII_SECRET",
+  "NSFW_FLAG_REPORTER_HASH_SECRET",
+  "TELEMETRY_PII_SECRET",
+  "BYO_KEY_ENCRYPTION_KEY",
+] as const;
+
+test("production seeder writes all PII/BYOK secrets with 0600 file and 0700 dir", () => {
+  const env: Record<string, string | undefined> = { ...baseEnv(), };
+  const seeded = seedInstanceEnvFile(env, SERVER, { auth: { required: true, }, }, { seedProdSecrets: true, },);
+
+  expect(seeded,).toEqual([
+    "AUTH_JWT_SECRET",
+    "AUTH_CSRF_SECRET",
+    "AUTH_ADMIN_USERNAME",
+    "AUTH_ADMIN_PASSWORD",
+    "SERVER_ENCRYPTION_KEY",
+    ...PROD_SECRETS,
+  ],);
+  expect(statSync(envFilePath(),).mode & 0o777,).toBe(0o600,);
+  expect(statSync(path.dirname(envFilePath(),),).mode & 0o777,).toBe(0o700,);
+  const entries = parsedMap(readFileSync(envFilePath(), "utf8",),);
+  for (const key of PROD_SECRETS) {
+    expect(entries.get(key,)?.length ?? 0,).toBeGreaterThanOrEqual(32,);
+    expect(env[key],).toBe(entries.get(key,),);
+  }
+});
+
+test("explicit process env and config PII secrets are preserved without regeneration", () => {
+  const envPii = "env-nsfw-pii-0123456789abcdef0123456789abcdef";
+  const cfgReporter = "cfg-reporter-hash-0123456789abcdef0123456789";
+  const cfgTelemetry = "cfg-telemetry-pii-0123456789abcdef0123456789";
+  const env: Record<string, string | undefined> = { ...baseEnv(), AUTH_REQUIRED: "true", NSFW_PII_SECRET: envPii, };
+  const seeded = seedInstanceEnvFile(env, SERVER, {
+    auth: { required: true, },
+    nsfw: { reporterHashSecret: cfgReporter, },
+    observability: { telemetry: { piiSecret: cfgTelemetry, }, },
+  }, { seedProdSecrets: true, },);
+
+  expect(seeded,).toEqual([
+    "AUTH_JWT_SECRET",
+    "AUTH_CSRF_SECRET",
+    "AUTH_ADMIN_USERNAME",
+    "AUTH_ADMIN_PASSWORD",
+    "SERVER_ENCRYPTION_KEY",
+    "BYO_KEY_ENCRYPTION_KEY",
+  ],);
+  const content = readFileSync(envFilePath(), "utf8",);
+  expect(content.includes("NSFW_PII_SECRET",),).toBe(false,);
+  expect(content.includes("NSFW_FLAG_REPORTER_HASH_SECRET",),).toBe(false,);
+  expect(content.includes("TELEMETRY_PII_SECRET",),).toBe(false,);
+  expect(env["NSFW_PII_SECRET"],).toBe(envPii,);
+});
+
+test("re-boot reuses every seeded secret without rewriting the env file", () => {
+  const first: Record<string, string | undefined> = { ...baseEnv(), };
+  seedInstanceEnvFile(first, SERVER, { auth: { required: true, }, }, { seedProdSecrets: true, },);
+  const before = readFileSync(envFilePath(), "utf8",);
+  const fileValues = parsedMap(before,);
+
+  const second: Record<string, string | undefined> = { ...baseEnv(), };
+  expect(seedInstanceEnvFile(second, SERVER, { auth: { required: true, }, }, { seedProdSecrets: true, },),).toEqual(
+    [],
+  );
+  expect(readFileSync(envFilePath(), "utf8",),).toBe(before,);
+  for (
+    const key of [
+      "AUTH_JWT_SECRET",
+      "AUTH_CSRF_SECRET",
+      "AUTH_ADMIN_USERNAME",
+      "AUTH_ADMIN_PASSWORD",
+      "SERVER_ENCRYPTION_KEY",
+      ...PROD_SECRETS,
+    ]
+  ) {
+    expect(second[key],).toBe(fileValues.get(key,),);
+  }
+});
+
 test("fresh instance seeds auth secrets and admin credentials mode 0600", () => {
   const env: Record<string, string | undefined> = { ...baseEnv(), AUTH_REQUIRED: "true", };
   const seeded = seedInstanceEnvFile(env, SERVER,);

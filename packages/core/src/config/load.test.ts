@@ -852,7 +852,7 @@ type = "postgres"
     }
   });
 
-  test("empty env + empty dir boots: promotes secrets instead of throwing", () => {
+  test("empty env + empty dir boots: seeds instance env secrets instead of throwing", () => {
     const saved = new Map<string, string | undefined>();
     for (
       const key of [
@@ -872,7 +872,18 @@ type = "postgres"
     try {
       const config = loadConfig(tmpDir,);
       expect(config.nsfw.piiSecret!.length,).toBeGreaterThanOrEqual(32,);
-      expect(existsSync(join(tmpDir, "state", "port-3000", "config.local.yaml",),),).toBe(true,);
+      const envText = readFileSync(join(tmpDir, "state", "port-3000", "env",), "utf8",);
+      for (
+        const key of [
+          "NSFW_PII_SECRET",
+          "NSFW_FLAG_REPORTER_HASH_SECRET",
+          "TELEMETRY_PII_SECRET",
+          "BYO_KEY_ENCRYPTION_KEY",
+          "SERVER_ENCRYPTION_KEY",
+        ]
+      ) {
+        expect(envText.includes(`${key}=`,),).toBe(true,);
+      }
     } finally {
       if (previousStateDir === undefined) { delete process.env["LOOP_LORE_STATE_DIR"]; }
       else { process.env["LOOP_LORE_STATE_DIR"] = previousStateDir; }

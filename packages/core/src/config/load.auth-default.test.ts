@@ -4,17 +4,70 @@
 // src/config/load.auth-default.test.ts — environment-aware auth.required default.
 
 import { afterEach, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, } from "node:fs";
 import { join, } from "node:path";
 import { createLogger, } from "../logger";
 import { loadConfig, } from "./load";
-import { INSTANCE_ENV_FILE, } from "./load/instance-env";
+import { INSTANCE_ENV_FILE, parseInstanceEnvContent, } from "./load/instance-env";
+import { validatePiiSafety, } from "./load/pii-safety";
 import { defaultAuthRequired, } from "./run-mode";
 import { resetEffectiveServerBindForTests, resolveInstanceDir, } from "./state-dir";
 
 beforeAll(() => {
   createLogger({ level: "error", },);
 },);
+
+test("production no-config loadConfig seeds all required secrets and passes validatePiiSafety", () => {
+  process.env.NODE_ENV = "production";
+  const config = loadConfig(cwdDir,);
+  expect(config.auth.required,).toBe(true,);
+  expect(() => validatePiiSafety(config,)).not.toThrow();
+  const instanceDir = resolveInstanceDir(process.env, config.server,);
+  const envPath = join(instanceDir, INSTANCE_ENV_FILE,);
+  expect(statSync(envPath,).mode & 0o777,).toBe(0o600,);
+  expect(statSync(instanceDir,).mode & 0o777,).toBe(0o700,);
+  const entries = new Map(
+    parseInstanceEnvContent(readFileSync(envPath, "utf8",),).map((x,) => [x.key, x.value,]),
+  );
+  for (
+    const key of [
+      "AUTH_JWT_SECRET",
+      "AUTH_CSRF_SECRET",
+      "AUTH_ADMIN_USERNAME",
+      "AUTH_ADMIN_PASSWORD",
+      "SERVER_ENCRYPTION_KEY",
+      "NSFW_PII_SECRET",
+      "NSFW_FLAG_REPORTER_HASH_SECRET",
+      "TELEMETRY_PII_SECRET",
+      "BYO_KEY_ENCRYPTION_KEY",
+    ]
+  ) {
+    if (key === "AUTH_ADMIN_USERNAME") {
+      expect(entries.get(key,),).toBe("admin",);
+    } else {
+      expect(entries.get(key,)?.length ?? 0,).toBeGreaterThanOrEqual(32,);
+    }
+  }
+  expect(entries.get("SERVER_ENCRYPTION_KEY",),).toMatch(/^[0-9a-f]{64}$/,);
+
+  // A second loadConfig during the same boot (eager route imports) must reuse
+  // the seeded env values rather than fail validatePiiSafety.
+  const before = readFileSync(envPath, "utf8",);
+  const second = loadConfig(cwdDir,);
+  expect(readFileSync(envPath, "utf8",),).toBe(before,);
+  expect(() => validatePiiSafety(second,)).not.toThrow();
+});
+
+test("dev solo loadConfig seeds only SERVER_ENCRYPTION_KEY", () => {
+  process.env.LOOP_LORE_RUN_MODE = "dev";
+  process.env.NODE_ENV = "development";
+  const config = loadConfig(cwdDir,);
+  expect(config.auth.required,).toBe(false,);
+  const instanceDir = resolveInstanceDir(process.env, config.server,);
+  const keys = parseInstanceEnvContent(readFileSync(join(instanceDir, INSTANCE_ENV_FILE,), "utf8",),)
+    .map((x,) => x.key);
+  expect(keys,).toEqual(["SERVER_ENCRYPTION_KEY",],);
+});
 
 const ENV_KEYS = [
   "LOOP_LORE_RUN_MODE",

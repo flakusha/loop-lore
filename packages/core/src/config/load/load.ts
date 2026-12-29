@@ -29,7 +29,7 @@ import { domainConfigsDir, explicitConfigFile, findConfigFile, firstExisting, } 
 import { INSTANCE_ENV_FILE, loadInstanceEnvFile, parseInstanceEnvContent, } from "./instance-env";
 import { seedInstanceEnvFile, } from "./instance-env-seed";
 import { deepMerge, normalizeConfig, parseFileContent, parseFiniteNumber, } from "./parse";
-import { validatePiiSafety, } from "./pii-safety";
+import { isDevEnv, validatePiiSafety, } from "./pii-safety";
 import { soloModeDisallowedReason, validateAuthSafety, validateDatabaseSafety, } from "./safety";
 import { backupStateBeforeSlugChange, } from "./state-backup-trigger";
 import { applyConfigUpgrade, upgradePromotedConfig, } from "./upgrade-config";
@@ -95,20 +95,9 @@ function seedInstanceEnv(config: Config, options: LoadConfigOptions, skipInstanc
   // is the one loadInstanceEnvFile and the runtime resolve below.
   const effectiveBind = effectiveServerBind(config.server,);
   backupStateBeforeSlugChange(process.env, effectiveBind,);
-  seedInstanceEnvFile(process.env, effectiveBind, {
-    auth: {
-      required: config.auth?.required,
-      jwtSecret: config.auth?.jwtSecret,
-      csrfSecret: config.auth?.csrfSecret,
-      adminUsername: config.auth?.adminUsername,
-      adminPassword: config.auth?.adminPassword,
-    },
-    encryption: {
-      required: config.encryption?.required,
-      serverEncryptionKey: config.encryption?.serverEncryptionKey,
-    },
-  }, {
+  seedInstanceEnvFile(process.env, effectiveBind, config, {
     skipFirstBootPromotion: false,
+    seedProdSecrets: !isDevEnv(),
   },);
 }
 
