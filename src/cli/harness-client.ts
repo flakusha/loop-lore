@@ -61,7 +61,7 @@ export function setHarnessFetch(fn: FetchFn,): void {
 async function request(
   path: string,
   options: HarnessOptions,
-  method: "GET" | "POST" | "PUT",
+  method: "GET" | "POST" | "PUT" | "DELETE",
   body?: unknown,
 ): Promise<{ ok: true; response: Response } | { ok: false; error: string; status?: number }> {
   const token = options.token ?? readSessionToken();
@@ -104,7 +104,7 @@ async function request(
 export async function call<T,>(
   path: string,
   options: HarnessOptions,
-  method: "GET" | "POST" | "PUT" = "GET",
+  method: "GET" | "POST" | "PUT" | "DELETE" = "GET",
   body?: unknown,
 ): Promise<HeadlessResult<T>> {
   const sent = await request(path, options, method, body,);

@@ -664,20 +664,26 @@ describe("bin/lolo.ts admin/harness dispatch", () => {
   ): {
     env: Record<string, string | undefined>;
     calls: { method: string; path: string; auth: string | null }[];
+    bodies: unknown[];
     stop: () => void;
   } {
     const dir = scratchDir("lolo-operator-",);
     const calls: { method: string; path: string; auth: string | null }[] = [];
+    const bodies: unknown[] = [];
     const server = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
-      fetch(request,) {
+      async fetch(request,) {
         const url = new URL(request.url,);
         calls.push({
           method: request.method,
           path: `${url.pathname}${url.search}`,
           auth: request.headers.get("authorization",),
         },);
+
+        const bodyText = await request.text();
+        const parsed = bodyText === "" ? undefined : safeJsonParse<unknown>(bodyText,);
+        bodies.push(parsed === undefined ? undefined : parsed.ok ? parsed.value : bodyText,);
 
         return responder(request,);
       },
@@ -691,6 +697,7 @@ describe("bin/lolo.ts admin/harness dispatch", () => {
         LOOP_LORE_API_BASE_URL: `http://127.0.0.1:${server.port}`,
       },
       calls,
+      bodies,
       stop() {
         server.stop(true,);
         rmSync(dir, { recursive: true, force: true, },);
@@ -908,6 +915,256 @@ describe("bin/lolo.ts admin/harness dispatch", () => {
     }
   },);
 
+  test(
+    "harness settings profiles/ack and projects reach their routes",
+    { timeout: 30_000, },
+    async () => {
+      const stub = operatorStub(() => Response.json({ ok: true, },));
+
+      try {
+        const add = await runAsync([
+          "harness",
+          "settings",
+          "profiles",
+          "add",
+          "--name",
+          "omp",
+          "--changes",
+          '{"enabled":true}',
+          "--yes",
+          "--json",
+          "--token",
+          "tok",
+        ], { env: stub.env, },);
+
+        expect(add.exitCode,).toBe(0,);
+        expect(stub.calls[0],).toEqual({
+          method: "POST",
+          path: "/api/v1/harness/settings/profiles",
+          auth: "Bearer tok",
+        },);
+
+        expect(stub.bodies[0],).toEqual({
+          action: "add",
+          name: "omp",
+          changes: { enabled: true, },
+        },);
+
+        const edit = await runAsync([
+          "harness",
+          "settings",
+          "profiles",
+          "edit",
+          "omp",
+          "--changes",
+          '{"enabled":false}',
+          "--yes",
+          "--json",
+          "--token",
+          "tok",
+        ], { env: stub.env, },);
+
+        expect(edit.exitCode,).toBe(0,);
+        expect(stub.calls[1],).toEqual({
+          method: "PUT",
+          path: "/api/v1/harness/settings/profiles/omp",
+          auth: "Bearer tok",
+        },);
+
+        expect(stub.bodies[1],).toEqual({
+          action: "edit",
+          name: "omp",
+          changes: { enabled: false, },
+        },);
+
+        const remove = await runAsync([
+          "harness",
+          "settings",
+          "profiles",
+          "delete",
+          "omp",
+          "--yes",
+          "--json",
+          "--token",
+          "tok",
+        ], { env: stub.env, },);
+
+        expect(remove.exitCode,).toBe(0,);
+        expect(stub.calls[2],).toEqual({
+          method: "DELETE",
+          path: "/api/v1/harness/settings/profiles/omp",
+          auth: "Bearer tok",
+        },);
+
+        expect(stub.bodies[2],).toBeUndefined();
+
+        const ack = await runAsync([
+          "harness",
+          "settings",
+          "nonprogramming-ack",
+          "--profile",
+          "omp",
+          "--use",
+          "nonprogramming",
+          "--acknowledged",
+          "true",
+          "--yes",
+          "--json",
+          "--token",
+          "tok",
+        ], { env: stub.env, },);
+
+        expect(ack.exitCode,).toBe(0,);
+        expect(stub.calls[3],).toEqual({
+          method: "PUT",
+          path: "/api/v1/harness/settings/nonprogramming-ack",
+          auth: "Bearer tok",
+        },);
+
+        expect(stub.bodies[3],).toEqual({
+          profile: "omp",
+          use: "nonprogramming",
+          acknowledged: true,
+        },);
+
+        const list = await runAsync(
+          ["harness", "projects", "list", "--json", "--token", "tok",],
+          { env: stub.env, },
+        );
+
+        expect(list.exitCode,).toBe(0,);
+        expect(stub.calls[4],).toEqual({
+          method: "GET",
+          path: "/api/v1/projects",
+          auth: "Bearer tok",
+        },);
+
+        const show = await runAsync(
+          ["harness", "projects", "show", "proj-1", "--json", "--token", "tok",],
+          { env: stub.env, },
+        );
+
+        expect(show.exitCode,).toBe(0,);
+        expect(stub.calls[5],).toEqual({
+          method: "GET",
+          path: "/api/v1/projects/proj-1",
+          auth: "Bearer tok",
+        },);
+
+        const worktrees = await runAsync(
+          ["harness", "projects", "worktrees", "proj-1", "--json", "--token", "tok",],
+          { env: stub.env, },
+        );
+
+        expect(worktrees.exitCode,).toBe(0,);
+        expect(stub.calls[6],).toEqual({
+          method: "GET",
+          path: "/api/v1/projects/proj-1/worktrees",
+          auth: "Bearer tok",
+        },);
+
+        const worktree = await runAsync(
+          ["harness", "projects", "worktree", "proj-1", "tree/x", "--json", "--token", "tok",],
+          { env: stub.env, },
+        );
+
+        expect(worktree.exitCode,).toBe(0,);
+        expect(stub.calls[7],).toEqual({
+          method: "GET",
+          path: "/api/v1/projects/proj-1/worktrees/tree%2Fx",
+          auth: "Bearer tok",
+        },);
+
+        const enrol = await runAsync([
+          "harness",
+          "projects",
+          "enrol",
+          "proj-1",
+          "--instance-id",
+          "inst/1",
+          "--caps",
+          "tools",
+          "--caps",
+          "thinking",
+          "--yes",
+          "--json",
+          "--token",
+          "tok",
+        ], { env: stub.env, },);
+
+        expect(enrol.exitCode,).toBe(0,);
+        expect(stub.calls[8],).toEqual({
+          method: "POST",
+          path: "/api/v1/projects/proj-1/enrol",
+          auth: "Bearer tok",
+        },);
+
+        expect(stub.bodies[8],).toEqual({
+          instanceId: "inst/1",
+          caps: ["tools", "thinking",],
+        },);
+
+        const heartbeat = await runAsync([
+          "harness",
+          "projects",
+          "heartbeat",
+          "proj-1",
+          "--instance-id",
+          "inst-1",
+          "--yes",
+          "--json",
+          "--token",
+          "tok",
+        ], { env: stub.env, },);
+
+        expect(heartbeat.exitCode,).toBe(0,);
+        expect(stub.calls[9],).toEqual({
+          method: "POST",
+          path: "/api/v1/projects/proj-1/heartbeat",
+          auth: "Bearer tok",
+        },);
+
+        expect(stub.bodies[9],).toEqual({ instanceId: "inst-1", },);
+
+        const revoke = await runAsync([
+          "harness",
+          "projects",
+          "delete",
+          "proj-1",
+          "--instance-id",
+          "inst/1",
+          "--yes",
+          "--json",
+          "--token",
+          "tok",
+        ], { env: stub.env, },);
+
+        expect(revoke.exitCode,).toBe(0,);
+        expect(stub.calls[10],).toEqual({
+          method: "DELETE",
+          path: "/api/v1/projects/proj-1/enrol?instanceId=inst%2F1",
+          auth: "Bearer tok",
+        },);
+
+        expect(stub.bodies[10],).toBeUndefined();
+
+        const instances = await runAsync(
+          ["harness", "projects", "instances", "proj-1", "--json", "--token", "tok",],
+          { env: stub.env, },
+        );
+
+        expect(instances.exitCode,).toBe(0,);
+        expect(stub.calls[11],).toEqual({
+          method: "GET",
+          path: "/api/v1/projects/proj-1/instances",
+          auth: "Bearer tok",
+        },);
+      } finally {
+        stub.stop();
+      }
+    },
+  );
+
   test("invalid P0 filter values and missing --yes exit 2 before any request", { timeout: 30_000, }, async () => {
     const stub = operatorStub(() => Response.json({ ok: true, },));
 
@@ -955,6 +1212,24 @@ describe("bin/lolo.ts admin/harness dispatch", () => {
         const args of [
           ["harness", "queue", "cancel", "turn-1", "--json",],
           ["harness", "escalations", "deny", "esc-1", "--json",],
+          ["harness", "settings", "profiles", "add", "--name", "omp", "--json",],
+          ["harness", "settings", "profiles", "edit", "omp", "--json",],
+          ["harness", "settings", "profiles", "delete", "omp", "--json",],
+          [
+            "harness",
+            "settings",
+            "nonprogramming-ack",
+            "--profile",
+            "omp",
+            "--use",
+            "nonprogramming",
+            "--acknowledged",
+            "true",
+            "--json",
+          ],
+          ["harness", "projects", "enrol", "proj-1", "--instance-id", "i-1", "--json",],
+          ["harness", "projects", "heartbeat", "proj-1", "--instance-id", "i-1", "--json",],
+          ["harness", "projects", "delete", "proj-1", "--instance-id", "i-1", "--json",],
         ]
       ) {
         const result = await runAsync(args, { env: stub.env, },);

@@ -81,6 +81,22 @@ import {
 } from "../src/cli/harness";
 import { harnessRunFile, harnessRunFiles, } from "../src/cli/harness-files";
 import {
+  harnessNonprogrammingAck,
+  harnessProfileAdd,
+  harnessProfileDelete,
+  harnessProfileEdit,
+} from "../src/cli/harness-profiles";
+import {
+  harnessProject,
+  harnessProjectDelete,
+  harnessProjectEnrol,
+  harnessProjectHeartbeat,
+  harnessProjectInstances,
+  harnessProjects,
+  harnessProjectWorktree,
+  harnessProjectWorktrees,
+} from "../src/cli/harness-projects";
+import {
   harnessLedger,
   harnessMetrics,
   harnessUsageAggregate,
@@ -227,11 +243,23 @@ const USAGE: Record<string, string> = {
     "  harness turn cancel <turnId> [--chat-id C] --yes [--json]",
     "  harness settings get [--refresh] [--json]",
     "  harness settings set [--enabled true|false] [--repo-access-enabled true|false] [--body JSON] --yes [--json]",
+    "  harness settings profiles add --name N [--changes JSON] --yes [--json]",
+    "  harness settings profiles edit <name> [--changes JSON] --yes [--json]",
+    "  harness settings profiles delete <name> --yes [--json]",
+    "  harness settings nonprogramming-ack --profile P --use U --acknowledged true|false --yes [--json]",
     "  harness reports list [--limit N] [--offset N] [--source S] [--category C] [--tool T] [--dedupe-key K] [--json]",
     "  harness reports post --body JSON --yes [--json]",
     "  harness escalations [--json]",
     "  harness escalations approve|deny <id> --yes [--json]",
     "  harness permissions approve|deny <id> --yes [--json]",
+    "  harness projects list [--json]",
+    "  harness projects show <projectId> [--json]",
+    "  harness projects worktrees <projectId> [--json]",
+    "  harness projects worktree <projectId> <ref> [--json]",
+    "  harness projects enrol <projectId> --instance-id ID [--caps CAP]... --yes [--json]",
+    "  harness projects heartbeat <projectId> --instance-id ID --yes [--json]",
+    "  harness projects delete <projectId> --instance-id ID --yes [--json]",
+    "  harness projects instances <projectId> [--json]",
   ].join("\n",),
   state: [
     "  Snapshot and restore instance state dirs (local, no server).",
@@ -503,222 +531,325 @@ const loloParser = object({
         object({
           action: constant("harness",),
           sub: or(
-            command(
-              "runs",
-              object({
-                action: constant("runs",),
-                limit: optional(option("--limit", string(),),),
-                taskType: optional(option("--task-type", string(),),),
-                result: optional(option("--result", string(),),),
-                turnId: optional(option("--turn-id", string(),),),
-                model: optional(option("--model", string(),),),
-                profile: optional(option("--profile", string(),),),
-              },),
-            ),
-            command(
-              "run",
-              object({ action: constant("run",), runId: argument(string(),), },),
-            ),
-            command(
-              "files",
-              object({
-                action: constant("files",),
-                runId: argument(string(),),
-                path: optional(option("--path", string(),),),
-              },),
-            ),
-            command(
-              "file",
-              object({
-                action: constant("file",),
-                runId: argument(string(),),
-                path: option("--path", string(),),
-              },),
-            ),
-            command("stats", object({ action: constant("stats",), },),),
-            command(
-              "usage",
-              object({
-                action: constant("usage",),
-                sub: optional(or(
-                  command("aggregate", object({ action: constant("aggregate",), },),),
-                ),),
-              },),
-            ),
-            command("ledger", object({ action: constant("ledger",), },),),
-            command("metrics", object({ action: constant("metrics",), },),),
-            command(
-              "permissions",
-              object({
-                action: constant("permissions",),
-                sub: optional(or(
-                  command(
-                    "approve",
-                    object({
-                      action: constant("approve",),
-                      id: argument(string(),),
-                      yes: withDefault(flag("--yes",), false,),
-                    },),
+            or(
+              command(
+                "runs",
+                object({
+                  action: constant("runs",),
+                  limit: optional(option("--limit", string(),),),
+                  taskType: optional(option("--task-type", string(),),),
+                  result: optional(option("--result", string(),),),
+                  turnId: optional(option("--turn-id", string(),),),
+                  model: optional(option("--model", string(),),),
+                  profile: optional(option("--profile", string(),),),
+                },),
+              ),
+              command(
+                "run",
+                object({ action: constant("run",), runId: argument(string(),), },),
+              ),
+              command(
+                "files",
+                object({
+                  action: constant("files",),
+                  runId: argument(string(),),
+                  path: optional(option("--path", string(),),),
+                },),
+              ),
+              command(
+                "file",
+                object({
+                  action: constant("file",),
+                  runId: argument(string(),),
+                  path: option("--path", string(),),
+                },),
+              ),
+              command("stats", object({ action: constant("stats",), },),),
+              command(
+                "usage",
+                object({
+                  action: constant("usage",),
+                  sub: optional(or(
+                    command("aggregate", object({ action: constant("aggregate",), },),),
+                  ),),
+                },),
+              ),
+              command("ledger", object({ action: constant("ledger",), },),),
+              command("metrics", object({ action: constant("metrics",), },),),
+              command(
+                "permissions",
+                object({
+                  action: constant("permissions",),
+                  sub: optional(or(
+                    command(
+                      "approve",
+                      object({
+                        action: constant("approve",),
+                        id: argument(string(),),
+                        yes: withDefault(flag("--yes",), false,),
+                      },),
+                    ),
+                    command(
+                      "deny",
+                      object({
+                        action: constant("deny",),
+                        id: argument(string(),),
+                        yes: withDefault(flag("--yes",), false,),
+                      },),
+                    ),
+                  ),),
+                },),
+              ),
+              command("models", object({ action: constant("models",), },),),
+              command(
+                "queue",
+                object({
+                  action: constant("queue",),
+                  batchId: optional(option("--batch-id", string(),),),
+                  limit: optional(option("--limit", string(),),),
+                  status: optional(option("--status", string(),),),
+                  sub: optional(or(
+                    command(
+                      "enqueue",
+                      object({
+                        action: constant("enqueue",),
+                        profile: option("--profile", string(),),
+                        prompt: option("--prompt", string(),),
+                        chatId: option("--chat-id", string(),),
+                        actorId: option("--actor-id", string(),),
+                        model: optional(option("--model", string(),),),
+                        tier: optional(option("--tier", string(),),),
+                        priority: optional(option("--priority", string(),),),
+                        turnKey: optional(option("--turn-key", string(),),),
+                        personaId: optional(option("--persona-id", string(),),),
+                        deadline: optional(option("--deadline", string(),),),
+                        worktreeRef: optional(option("--worktree-ref", string(),),),
+                        yes: withDefault(flag("--yes",), false,),
+                      },),
+                    ),
+                    command(
+                      "priority",
+                      object({
+                        action: constant("priority",),
+                        id: argument(string(),),
+                        priority: option("--priority", string(),),
+                        yes: withDefault(flag("--yes",), false,),
+                      },),
+                    ),
+                    command(
+                      "interrupt",
+                      object({
+                        action: constant("interrupt",),
+                        id: argument(string(),),
+                        reason: optional(option("--reason", string(),),),
+                        yes: withDefault(flag("--yes",), false,),
+                      },),
+                    ),
+                    command(
+                      "cancel",
+                      object({
+                        action: constant("cancel",),
+                        id: argument(string(),),
+                        yes: withDefault(flag("--yes",), false,),
+                      },),
+                    ),
+                  ),),
+                },),
+              ),
+              command(
+                "turn",
+                object({
+                  action: constant("turn",),
+                  sub: or(
+                    command(
+                      "cancel",
+                      object({
+                        action: constant("cancel",),
+                        id: argument(string(),),
+                        chatId: optional(option("--chat-id", string(),),),
+                        yes: withDefault(flag("--yes",), false,),
+                      },),
+                    ),
                   ),
-                  command(
-                    "deny",
-                    object({
-                      action: constant("deny",),
-                      id: argument(string(),),
-                      yes: withDefault(flag("--yes",), false,),
-                    },),
+                },),
+              ),
+              command(
+                "settings",
+                object({
+                  action: constant("settings",),
+                  sub: or(
+                    command(
+                      "get",
+                      object({
+                        action: constant("get",),
+                        refresh: withDefault(flag("--refresh",), false,),
+                      },),
+                    ),
+                    command(
+                      "set",
+                      object({
+                        action: constant("set",),
+                        enabled: optional(option("--enabled", string(),),),
+                        repoAccessEnabled: optional(option("--repo-access-enabled", string(),),),
+                        body: optional(option("--body", string(),),),
+                        yes: withDefault(flag("--yes",), false,),
+                      },),
+                    ),
+                    command(
+                      "profiles",
+                      object({
+                        action: constant("profiles",),
+                        sub: or(
+                          command(
+                            "add",
+                            object({
+                              action: constant("add",),
+                              name: option("--name", string(),),
+                              changes: optional(option("--changes", string(),),),
+                              yes: withDefault(flag("--yes",), false,),
+                            },),
+                          ),
+                          command(
+                            "edit",
+                            object({
+                              action: constant("edit",),
+                              name: argument(string(),),
+                              changes: optional(option("--changes", string(),),),
+                              yes: withDefault(flag("--yes",), false,),
+                            },),
+                          ),
+                          command(
+                            "delete",
+                            object({
+                              action: constant("delete",),
+                              name: argument(string(),),
+                              yes: withDefault(flag("--yes",), false,),
+                            },),
+                          ),
+                        ),
+                      },),
+                    ),
+                    command(
+                      "nonprogramming-ack",
+                      object({
+                        action: constant("nonprogramming-ack",),
+                        profile: option("--profile", string(),),
+                        use: option("--use", string(),),
+                        acknowledged: option("--acknowledged", string(),),
+                        yes: withDefault(flag("--yes",), false,),
+                      },),
+                    ),
                   ),
-                ),),
-              },),
+                },),
+              ),
+              command(
+                "reports",
+                object({
+                  action: constant("reports",),
+                  sub: or(
+                    command(
+                      "list",
+                      object({
+                        action: constant("list",),
+                        limit: optional(option("--limit", string(),),),
+                        offset: optional(option("--offset", string(),),),
+                        source: optional(option("--source", string(),),),
+                        category: optional(option("--category", string(),),),
+                        tool: optional(option("--tool", string(),),),
+                        dedupeKey: optional(option("--dedupe-key", string(),),),
+                      },),
+                    ),
+                    command(
+                      "post",
+                      object({
+                        action: constant("post",),
+                        body: option("--body", string(),),
+                        yes: withDefault(flag("--yes",), false,),
+                      },),
+                    ),
+                  ),
+                },),
+              ),
+              command(
+                "escalations",
+                object({
+                  action: constant("escalations",),
+                  sub: optional(or(
+                    command(
+                      "approve",
+                      object({
+                        action: constant("approve",),
+                        id: argument(string(),),
+                        yes: withDefault(flag("--yes",), false,),
+                      },),
+                    ),
+                    command(
+                      "deny",
+                      object({
+                        action: constant("deny",),
+                        id: argument(string(),),
+                        yes: withDefault(flag("--yes",), false,),
+                      },),
+                    ),
+                  ),),
+                },),
+              ),
             ),
-            command("models", object({ action: constant("models",), },),),
             command(
-              "queue",
+              "projects",
               object({
-                action: constant("queue",),
-                batchId: optional(option("--batch-id", string(),),),
-                limit: optional(option("--limit", string(),),),
-                status: optional(option("--status", string(),),),
-                sub: optional(or(
-                  command(
-                    "enqueue",
-                    object({
-                      action: constant("enqueue",),
-                      profile: option("--profile", string(),),
-                      prompt: option("--prompt", string(),),
-                      chatId: option("--chat-id", string(),),
-                      actorId: option("--actor-id", string(),),
-                      model: optional(option("--model", string(),),),
-                      tier: optional(option("--tier", string(),),),
-                      priority: optional(option("--priority", string(),),),
-                      turnKey: optional(option("--turn-key", string(),),),
-                      personaId: optional(option("--persona-id", string(),),),
-                      deadline: optional(option("--deadline", string(),),),
-                      worktreeRef: optional(option("--worktree-ref", string(),),),
-                      yes: withDefault(flag("--yes",), false,),
-                    },),
-                  ),
-                  command(
-                    "priority",
-                    object({
-                      action: constant("priority",),
-                      id: argument(string(),),
-                      priority: option("--priority", string(),),
-                      yes: withDefault(flag("--yes",), false,),
-                    },),
-                  ),
-                  command(
-                    "interrupt",
-                    object({
-                      action: constant("interrupt",),
-                      id: argument(string(),),
-                      reason: optional(option("--reason", string(),),),
-                      yes: withDefault(flag("--yes",), false,),
-                    },),
-                  ),
-                  command(
-                    "cancel",
-                    object({
-                      action: constant("cancel",),
-                      id: argument(string(),),
-                      yes: withDefault(flag("--yes",), false,),
-                    },),
-                  ),
-                ),),
-              },),
-            ),
-            command(
-              "turn",
-              object({
-                action: constant("turn",),
+                action: constant("projects",),
                 sub: or(
+                  command("list", object({ action: constant("list",), },),),
                   command(
-                    "cancel",
+                    "show",
+                    object({ action: constant("show",), projectId: argument(string(),), },),
+                  ),
+                  command(
+                    "worktrees",
+                    object({ action: constant("worktrees",), projectId: argument(string(),), },),
+                  ),
+                  command(
+                    "worktree",
                     object({
-                      action: constant("cancel",),
-                      id: argument(string(),),
-                      chatId: optional(option("--chat-id", string(),),),
+                      action: constant("worktree",),
+                      projectId: argument(string(),),
+                      ref: argument(string(),),
+                    },),
+                  ),
+                  command(
+                    "enrol",
+                    object({
+                      action: constant("enrol",),
+                      projectId: argument(string(),),
+                      instanceId: option("--instance-id", string(),),
+                      caps: withDefault(multiple(option("--caps", string(),),), [],),
                       yes: withDefault(flag("--yes",), false,),
                     },),
+                  ),
+                  command(
+                    "heartbeat",
+                    object({
+                      action: constant("heartbeat",),
+                      projectId: argument(string(),),
+                      instanceId: option("--instance-id", string(),),
+                      yes: withDefault(flag("--yes",), false,),
+                    },),
+                  ),
+                  command(
+                    "delete",
+                    object({
+                      action: constant("delete",),
+                      projectId: argument(string(),),
+                      instanceId: option("--instance-id", string(),),
+                      yes: withDefault(flag("--yes",), false,),
+                    },),
+                  ),
+                  command(
+                    "instances",
+                    object({ action: constant("instances",), projectId: argument(string(),), },),
                   ),
                 ),
-              },),
-            ),
-            command(
-              "settings",
-              object({
-                action: constant("settings",),
-                sub: or(
-                  command(
-                    "get",
-                    object({
-                      action: constant("get",),
-                      refresh: withDefault(flag("--refresh",), false,),
-                    },),
-                  ),
-                  command(
-                    "set",
-                    object({
-                      action: constant("set",),
-                      enabled: optional(option("--enabled", string(),),),
-                      repoAccessEnabled: optional(option("--repo-access-enabled", string(),),),
-                      body: optional(option("--body", string(),),),
-                      yes: withDefault(flag("--yes",), false,),
-                    },),
-                  ),
-                ),
-              },),
-            ),
-            command(
-              "reports",
-              object({
-                action: constant("reports",),
-                sub: or(
-                  command(
-                    "list",
-                    object({
-                      action: constant("list",),
-                      limit: optional(option("--limit", string(),),),
-                      offset: optional(option("--offset", string(),),),
-                      source: optional(option("--source", string(),),),
-                      category: optional(option("--category", string(),),),
-                      tool: optional(option("--tool", string(),),),
-                      dedupeKey: optional(option("--dedupe-key", string(),),),
-                    },),
-                  ),
-                  command(
-                    "post",
-                    object({
-                      action: constant("post",),
-                      body: option("--body", string(),),
-                      yes: withDefault(flag("--yes",), false,),
-                    },),
-                  ),
-                ),
-              },),
-            ),
-            command(
-              "escalations",
-              object({
-                action: constant("escalations",),
-                sub: optional(or(
-                  command(
-                    "approve",
-                    object({
-                      action: constant("approve",),
-                      id: argument(string(),),
-                      yes: withDefault(flag("--yes",), false,),
-                    },),
-                  ),
-                  command(
-                    "deny",
-                    object({
-                      action: constant("deny",),
-                      id: argument(string(),),
-                      yes: withDefault(flag("--yes",), false,),
-                    },),
-                  ),
-                ),),
               },),
             ),
           ),
@@ -1174,10 +1305,10 @@ function parseBooleanFlag(name: string, value: string | undefined,): boolean | u
   return undefined;
 }
 
-function parseJsonBody(value: string,): Record<string, unknown> | undefined {
+function parseJsonBody(value: string, flagName = "--body",): Record<string, unknown> | undefined {
   const parsedResult = safeJsonParse<unknown>(value,);
   if (!parsedResult.ok) {
-    process.stderr.write("error: --body must be valid JSON\n",);
+    process.stderr.write(`error: ${flagName} must be valid JSON\n`,);
     process.exitCode = 2;
     return undefined;
   }
@@ -1185,7 +1316,7 @@ function parseJsonBody(value: string,): Record<string, unknown> | undefined {
   const parsed = parsedResult.value;
 
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed,)) {
-    process.stderr.write("error: --body must be a JSON object\n",);
+    process.stderr.write(`error: ${flagName} must be a JSON object\n`,);
     process.exitCode = 2;
     return undefined;
   }
@@ -1351,31 +1482,172 @@ async function runHarness(
     }
 
     case "settings": {
-      if (sub.sub.action === "get") {
-        return emit(json, await harnessSettingsGet({ token, refresh: sub.sub.refresh, },), "settings",);
-      }
+      switch (sub.sub.action) {
+        case "get":
+          return emit(json, await harnessSettingsGet({ token, refresh: sub.sub.refresh, },), "settings",);
+        case "set": {
+          if (!sub.sub.yes) {
+            process.stderr.write("error: harness settings set needs --yes to confirm\n",);
+            process.exitCode = 2;
+            return;
+          }
 
-      if (!sub.sub.yes) {
-        process.stderr.write("error: harness settings set needs --yes to confirm\n",);
+          const body = sub.sub.body === undefined ? {} : parseJsonBody(sub.sub.body,);
+          if (body === undefined) { return; }
+          const enabled = parseBooleanFlag("--enabled", sub.sub.enabled,);
+          if (sub.sub.enabled !== undefined && enabled === undefined) { return; }
+          const repoAccessEnabled = parseBooleanFlag(
+            "--repo-access-enabled",
+            sub.sub.repoAccessEnabled,
+          );
+
+          if (sub.sub.repoAccessEnabled !== undefined && repoAccessEnabled === undefined) {
+            return;
+          }
+
+          if (enabled !== undefined) { body.enabled = enabled; }
+          if (repoAccessEnabled !== undefined) { body.repoAccessEnabled = repoAccessEnabled; }
+          if (Object.keys(body,).length === 0) {
+            process.stderr.write("error: harness settings set needs --body or a setting flag\n",);
+            process.exitCode = 2;
+            return;
+          }
+
+          return emit(json, await harnessSettingsSet({ token, body, },),);
+        }
+
+        case "profiles": {
+          const profiles = sub.sub.sub;
+          if (!profiles.yes) {
+            process.stderr.write(
+              `error: harness settings profiles ${profiles.action} needs --yes to confirm\n`,
+            );
+
+            process.exitCode = 2;
+            return;
+          }
+
+          if (profiles.action === "delete") {
+            return emit(
+              json,
+              await harnessProfileDelete({ token, name: profiles.name, },),
+              "settings",
+            );
+          }
+
+          const changes = profiles.changes === undefined
+            ? undefined
+            : parseJsonBody(profiles.changes, "--changes",);
+
+          if (profiles.changes !== undefined && changes === undefined) { return; }
+          const body: Record<string, unknown> = {
+            action: profiles.action,
+            name: profiles.name,
+          };
+
+          if (changes !== undefined) { body.changes = changes; }
+          return emit(
+            json,
+            profiles.action === "add"
+              ? await harnessProfileAdd({ token, name: profiles.name, body, },)
+              : await harnessProfileEdit({ token, name: profiles.name, body, },),
+            "settings",
+          );
+        }
+
+        case "nonprogramming-ack": {
+          if (!sub.sub.yes) {
+            process.stderr.write(
+              "error: harness settings nonprogramming-ack needs --yes to confirm\n",
+            );
+
+            process.exitCode = 2;
+            return;
+          }
+
+          const acknowledged = parseBooleanFlag("--acknowledged", sub.sub.acknowledged,);
+          if (acknowledged === undefined) { return; }
+          return emit(
+            json,
+            await harnessNonprogrammingAck({
+              token,
+              profile: sub.sub.profile,
+              use: sub.sub.use,
+              acknowledged,
+            },),
+            "settings",
+          );
+        }
+      }
+    }
+
+    case "projects": {
+      const projects = sub.sub;
+      if (
+        (projects.action === "enrol" || projects.action === "heartbeat" ||
+          projects.action === "delete") && !projects.yes
+      ) {
+        process.stderr.write(
+          `error: harness projects ${projects.action} needs --yes to confirm\n`,
+        );
+
         process.exitCode = 2;
         return;
       }
 
-      const body = sub.sub.body === undefined ? {} : parseJsonBody(sub.sub.body,);
-      if (body === undefined) { return; }
-      const enabled = parseBooleanFlag("--enabled", sub.sub.enabled,);
-      if (sub.sub.enabled !== undefined && enabled === undefined) { return; }
-      const repoAccessEnabled = parseBooleanFlag("--repo-access-enabled", sub.sub.repoAccessEnabled,);
-      if (sub.sub.repoAccessEnabled !== undefined && repoAccessEnabled === undefined) { return; }
-      if (enabled !== undefined) { body.enabled = enabled; }
-      if (repoAccessEnabled !== undefined) { body.repoAccessEnabled = repoAccessEnabled; }
-      if (Object.keys(body,).length === 0) {
-        process.stderr.write("error: harness settings set needs --body or a setting flag\n",);
-        process.exitCode = 2;
-        return;
+      switch (projects.action) {
+        case "list":
+          return emit(json, await harnessProjects({ token, },),);
+        case "show":
+          return emit(json, await harnessProject({ token, projectId: projects.projectId, },),);
+        case "worktrees":
+          return emit(
+            json,
+            await harnessProjectWorktrees({ token, projectId: projects.projectId, },),
+          );
+        case "worktree":
+          return emit(
+            json,
+            await harnessProjectWorktree({
+              token,
+              projectId: projects.projectId,
+              ref: projects.ref,
+            },),
+          );
+        case "enrol":
+          return emit(
+            json,
+            await harnessProjectEnrol({
+              token,
+              projectId: projects.projectId,
+              instanceId: projects.instanceId,
+              caps: projects.caps.length > 0 ? projects.caps : undefined,
+            },),
+          );
+        case "heartbeat":
+          return emit(
+            json,
+            await harnessProjectHeartbeat({
+              token,
+              projectId: projects.projectId,
+              instanceId: projects.instanceId,
+            },),
+          );
+        case "delete":
+          return emit(
+            json,
+            await harnessProjectDelete({
+              token,
+              projectId: projects.projectId,
+              instanceId: projects.instanceId,
+            },),
+          );
+        case "instances":
+          return emit(
+            json,
+            await harnessProjectInstances({ token, projectId: projects.projectId, },),
+          );
       }
-
-      return emit(json, await harnessSettingsSet({ token, body, },),);
     }
 
     case "reports": {

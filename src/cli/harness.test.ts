@@ -33,6 +33,27 @@ import { callText, } from "./harness-client";
 
 createLogger({ level: "error", },);
 
+import {
+  harnessNonprogrammingAck,
+  harnessProfileAdd,
+  harnessProfileDelete,
+  harnessProfileEdit,
+} from "./harness-profiles";
+import {
+  harnessProject,
+  harnessProjectDelete,
+  harnessProjectEnrol,
+  harnessProjectHeartbeat,
+  harnessProjectInstances,
+  harnessProjects,
+  harnessProjectWorktree,
+  harnessProjectWorktrees,
+} from "./harness-projects";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+createLogger({ level: "error", },);
+
 const BASE = "http://harness.test";
 const originalFetch = globalThis.fetch;
 const originalBase = process.env.LOOP_LORE_API_BASE_URL;
@@ -342,5 +363,123 @@ describe("headless harness", () => {
     stubFetch(() => new Response("nope", { status: 502, },));
     const res = await callText("/api/v1/metrics", { apiBase: BASE, token: "tok", },);
     expect(res,).toEqual({ ok: false, error: "HTTP 502", status: 502, },);
+  });
+
+  it("targets profile CRUD, ack and project routes with encoded ids", async () => {
+    const calls: { url: string; method: string; body: unknown }[] = [];
+    const stub = Object.assign(
+      async (input: FetchInput, init?: FetchInit,): Promise<Response> => {
+        calls.push({
+          url: String(input,),
+          method: init?.method ?? "GET",
+          body: typeof init?.body === "string" ? JSON.parse(init.body,) : undefined,
+        },);
+
+        return Response.json({ ok: true, },);
+      },
+      { preconnect: fetch.preconnect, },
+    );
+
+    setHarnessFetch(stub as typeof fetch,);
+
+    const addBody = { action: "add", name: "a/b", changes: { enabled: true, }, };
+    await harnessProfileAdd({ token: "tok", name: "a/b", body: addBody, },);
+    await harnessProfileEdit({ token: "tok", name: "a/b", body: { action: "edit", name: "a/b", }, },);
+    await harnessProfileDelete({ token: "tok", name: "a/b", },);
+    await harnessNonprogrammingAck({
+      token: "tok",
+      profile: "omp",
+      use: "nonprogramming",
+      acknowledged: true,
+    },);
+
+    await harnessProjects({ token: "tok", },);
+    await harnessProject({ token: "tok", projectId: "p/1", },);
+    await harnessProjectWorktrees({ token: "tok", projectId: "p/1", },);
+    await harnessProjectWorktree({ token: "tok", projectId: "p/1", ref: "tree/a", },);
+    await harnessProjectEnrol({
+      token: "tok",
+      projectId: "p/1",
+      instanceId: "inst/1",
+      caps: ["tools", "thinking",],
+    },);
+
+    await harnessProjectEnrol({ token: "tok", projectId: "p/1", instanceId: "inst-2", },);
+    await harnessProjectHeartbeat({ token: "tok", projectId: "p/1", instanceId: "inst/1", },);
+    await harnessProjectDelete({ token: "tok", projectId: "p/1", instanceId: "inst/1", },);
+    await harnessProjectInstances({ token: "tok", projectId: "p/1", },);
+
+    expect(calls[0],).toEqual({
+      url: `${BASE}/api/v1/harness/settings/profiles`,
+      method: "POST",
+      body: addBody,
+    },);
+
+    expect(calls[1],).toEqual({
+      url: `${BASE}/api/v1/harness/settings/profiles/a%2Fb`,
+      method: "PUT",
+      body: { action: "edit", name: "a/b", },
+    },);
+
+    expect(calls[2],).toEqual({
+      url: `${BASE}/api/v1/harness/settings/profiles/a%2Fb`,
+      method: "DELETE",
+      body: undefined,
+    },);
+
+    expect(calls[3],).toEqual({
+      url: `${BASE}/api/v1/harness/settings/nonprogramming-ack`,
+      method: "PUT",
+      body: { profile: "omp", use: "nonprogramming", acknowledged: true, },
+    },);
+
+    expect(calls[4],).toEqual({ url: `${BASE}/api/v1/projects`, method: "GET", body: undefined, },);
+    expect(calls[5],).toEqual({
+      url: `${BASE}/api/v1/projects/p%2F1`,
+      method: "GET",
+      body: undefined,
+    },);
+
+    expect(calls[6],).toEqual({
+      url: `${BASE}/api/v1/projects/p%2F1/worktrees`,
+      method: "GET",
+      body: undefined,
+    },);
+
+    expect(calls[7],).toEqual({
+      url: `${BASE}/api/v1/projects/p%2F1/worktrees/tree%2Fa`,
+      method: "GET",
+      body: undefined,
+    },);
+
+    expect(calls[8],).toEqual({
+      url: `${BASE}/api/v1/projects/p%2F1/enrol`,
+      method: "POST",
+      body: { instanceId: "inst/1", caps: ["tools", "thinking",], },
+    },);
+
+    expect(calls[9],).toEqual({
+      url: `${BASE}/api/v1/projects/p%2F1/enrol`,
+      method: "POST",
+      body: { instanceId: "inst-2", },
+    },);
+
+    expect(calls[10],).toEqual({
+      url: `${BASE}/api/v1/projects/p%2F1/heartbeat`,
+      method: "POST",
+      body: { instanceId: "inst/1", },
+    },);
+
+    expect(calls[11],).toEqual({
+      url: `${BASE}/api/v1/projects/p%2F1/enrol?instanceId=inst%2F1`,
+      method: "DELETE",
+      body: undefined,
+    },);
+
+    expect(calls[12],).toEqual({
+      url: `${BASE}/api/v1/projects/p%2F1/instances`,
+      method: "GET",
+      body: undefined,
+    },);
   });
 });
