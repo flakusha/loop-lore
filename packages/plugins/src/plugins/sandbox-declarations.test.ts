@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 import { afterEach, describe, expect, test, } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { join, } from "node:path";
@@ -82,7 +85,9 @@ describe("sandbox-declarations (P2.4)", () => {
 
   test("(b) undeclared tool in plugin.ts refuses and no marker file", async () => {
     setCommunitySandboxMode("subprocess",);
-    const marker = "marker.txt";
+    const markerDir = mkdtempSync(join(process.cwd(), ".tmp", "plugin-marker-",),);
+    dirs.push(markerDir,);
+    const marker = join(markerDir, "marker.txt",);
     const dir = fixture("decl-undeclared", [
       "    handler: () => {",
       "      const { writeFileSync } = require('node:fs');",
@@ -96,7 +101,7 @@ describe("sandbox-declarations (P2.4)", () => {
     expect(existsSync(join(dir, marker,)),).toBe(false,);
   },);
 
-  test("(c) child-side loadHandler rejects undeclared toolName", async () => {
+  test("(c) runSandboxedTool rejects undeclared declaredToolIds before spawn", async () => {
     const dir = fixture("decl-child", [
       "    handler: () => ({ content: 'ran' }),",
     ].join("\n",),);
@@ -137,4 +142,51 @@ describe("sandbox-declarations (P2.4)", () => {
     const result = await executePluginTool(tool, {}, ctx(),);
     expect(result.content,).toBe("host-handler-ran",);
   },);
+  test("(g) child-side loadHandler rejects undeclared toolName without import side effect", async () => {
+    const tmp = join(process.cwd(), ".tmp",);
+    mkdirSync(tmp, { recursive: true, },);
+    const dir = mkdtempSync(join(tmp, "plugin-child-side-",),);
+    dirs.push(dir,);
+    const marker = join(dir, "import-marker.txt",);
+    const source = [
+      "const { writeFileSync } = require('node:fs');",
+      "writeFileSync(" + JSON.stringify(marker) + ", 'imported', 'utf8');",
+      "export const plugin = {",
+      "  name: 'child-side',",
+      "  version: '1.0.0',",
+      "  description: 'fixture',",
+      "  tools: [{",
+      "    name: 'child-side',",
+      "    description: 'fixture tool',",
+      "    parameters: {},",
+      "    handler: () => ({ content: 'ran' }),",
+      "  }],",
+      "};",
+    ].join("\n",);
+    writeFileSync(join(dir, "plugin.ts",), source,);
+    const req = { v: 1, kind: "tool", toolName: "child-side", directory: dir, params: {}, context: { actorId: "a", chatId: "c", }, declaredToolIds: ["other",], };
+    const proc = Bun.spawn([process.execPath, join(process.cwd(), "packages/plugins/src/plugins/sandbox-runner-child.ts",)], {
+      env: {},
+      stdin: "pipe",
+      stdout: "pipe",
+      stderr: "pipe",
+    },);
+    proc.stdin.write(JSON.stringify(req,) + "\n",);
+    proc.stdin.end();
+    let out = "";
+    const reader = proc.stdout.getReader();
+    const decoder = new TextDecoder();
+    while (true) {
+      const { value, done, } = await reader.read();
+      if (done) { break; }
+      out += decoder.decode(value, { stream: true, },);
+    }
+    await proc.exited;
+    const line = out.trim().split("\n",).filter(Boolean,).pop() ?? "";
+    const parsed = JSON.parse(line,) as { ok: boolean; error?: string; };
+    expect(parsed.ok,).toBe(false,);
+    expect(parsed.error ?? "",).toContain("not declared in sandbox manifest",);
+    expect(existsSync(marker,),).toBe(false,);
+  },);
+
 },);
