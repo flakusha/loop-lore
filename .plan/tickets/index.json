@@ -11940,7 +11940,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-w05-w06-grants-picker-first-100-users-bound.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "a050f8c"
   },
   "BUG-W07-W08-RESIDUALS-MANIFEST-DEFAULTS-LABELS-DELETE-LICENSE": {
