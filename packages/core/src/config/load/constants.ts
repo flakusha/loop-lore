@@ -40,6 +40,12 @@ export const DOMAINS = [
   "prompt",
 ] as const;
 
+/** File-domain aliases (schema-section name → canonical loader domain). */
+export const DOMAIN_ALIASES: Record<string, string> = {
+  db: "database",
+  byoKey: "byokey",
+};
+
 /** Known network filesystem mount prefixes (Linux/macOS). */
 export const NETWORK_FS_PREFIXES = [
   "/mnt/efs", // AWS EFS
