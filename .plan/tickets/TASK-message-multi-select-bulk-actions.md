@@ -30,3 +30,19 @@ The gallery already ships the exact pattern to copy: multi-select state, batch d
 - Read-only lane evidence; verify against dev HEAD at implementation time.
 
 **Resolved:** 2026-11-19 registry-driven close: git issue b1251df (registry tip: 165dc2351 Konstantin Fedotov Close issue)
+
+## Resolution (2026-12-30)
+
+Verified shipped on dev; branch `next-cycle-1230`:
+
+- Frontend selection/actions: `src/frontend/alpine/chat-actions/message-bulk.ts:69-190`
+  (`messageBulk`, `reduceMessageSelection`, bulk delete/move/export; partial failure keeps failed
+  ids selected).
+- State + registration: `src/frontend/alpine/chat-types/message-bulk-state.ts:1-30`;
+  `src/frontend/alpine/chat/bootstrap.ts:58,113`.
+- Message-list templates: `src/components/chat/message-list.html:16,28` includes
+  `_bulk-action-bar.html` and `_bulk-checkbox.html`.
+- Backend routes: `src/routes/messages/bulk.ts:62+` (delete / section / export using per-id
+  `authorizeMessageDelete` + `collectChatExport`).
+- Tests: `src/frontend/alpine/chat-actions/message-bulk.test.ts`,
+  `src/routes/messages/bulk.test.ts`; targeted run: 119 pass / 4 skip / 0 fail across 8 suites.

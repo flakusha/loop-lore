@@ -27,22 +27,19 @@ Evidence: no savedSearch/saved_search anywhere in src (grep 2026-12-14). Sources
 
 git issue: d51a651
 
-## Resolution
+## Resolution (2026-12-30)
 
-Implemented in worktree `next-wave-1217` (uncommitted):
+Verified shipped on dev; branch `next-cycle-1230`:
 
-- Storage: migration `054_saved_searches.ts` adds the `saved_searches` table (one row per
-  saved search, `user_id` owner, nullable `chat_id` scope, filter snapshot as JSON).
-- Routes: `src/routes/chats/saved-searches.ts`, mounted in the chats barrel - GET list,
-  POST, PUT `/:id`, DELETE `/:id`. Every statement is scoped by the session `user_id`, and
-  a non-null `chatId` is authorized through `checkChatAccess`.
-- Tests: `src/routes/chats/saved-searches.test.ts` - 9 pass / 0 fail.
-- Schema suites: 127 pass / 0 fail (schema-sync, migrations, migration-roundtrip) and
-  2 pass / 0 fail (consolidated-schema equivalence, golden fixture updated).
-- Docs: `docs/reference/api.md` regenerated with the four new operations.
-
-FK note: `chat_id` is ON DELETE CASCADE by design - a chat-scoped search is deleted
-with its chat rather than silently promoted to global.
-
-Merge note: migration `046` collides with the unlanded `chat-menu-image-parity-1216`
-branch's `046_chat_author_note.ts`; renumber one of them at merge time (neither is shipped).
+- Storage: `src/db/migrations/053_saved_searches.ts:15-36` creates `saved_searches`
+  (`user_id` owner, nullable `chat_id` FK ON DELETE CASCADE, query + JSON filter snapshot,
+  `idx_saved_searches_user_id` and `idx_saved_searches_user_chat`).
+- Routes: `src/routes/chats/saved-searches.ts:105-294` — GET list, POST, PUT `/:id`,
+  DELETE `/:id`; every statement is scoped by session `user_id`, and a non-null `chatId`
+  is authorized through `checkChatAccess` (`:155`). Mounted at
+  `src/routes/chats/index.ts:22,53`.
+- Tests: `src/routes/chats/saved-searches.test.ts`; targeted run: 119 pass / 4 skip / 0 fail
+  across 8 suites (with message bulk + gallery).
+- Note: the prior resolution text referenced `054_saved_searches.ts` and an uncommitted
+  worktree; the migration landed renumbered as `053_saved_searches.ts`. No frontend UI is
+  specified by this ticket's acceptance criteria.

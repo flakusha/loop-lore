@@ -27,3 +27,21 @@ Backend exposes both paths (src/generation provider complete + stream; tests exe
 ## Amendment (2026-12-19, W6 — WC-streaming-writer)
 
 Ruling 12a: add the writer / chat-setting toggle for `chats.streaming` (keep the column, no migration). W5 verified the writer and toggle were already present on the branch and added the missing proving tests; evidence in `FIXED-chat-core-fixes-1218-laneW5.md`.
+
+## Resolution (2026-12-30)
+
+Verified shipped on dev; branch `next-cycle-1230`:
+
+- Composer toggle UI: `src/components/chat/input-area.html:563-570`
+  (`data-testid="stream-toggle"`, `toggleStreamResponses()`, `_streamResponses`,
+  `t('chat.input.toggleStreaming')`).
+- Composer factory: `src/frontend/alpine/composer-pre-send.ts:118,223-243`
+  (`_streamResponses`, per-chat/global localStorage persistence, `toggleStreamResponses`).
+- Dispatch honours preference: `src/frontend/alpine/chat-generation-polling.ts:139`;
+  `src/frontend/alpine/chat-generations.test.ts:151-176` covers SSE vs polling.
+- Per-chat persisted setting: `src/frontend/alpine/chat-settings.ts:151-152,277,427`;
+  `src/components/chat/chat-settings-modal/_chat-behavior.html:20-27`; schema
+  `src/validation/schemas/chat.ts:89`; route `src/routes/chats/manage.ts:168`; service
+  `src/chat/service/crud/update.ts:238-240`.
+- i18n: `chat.input.toggleStreaming` present in all 10 locales under `src/public/locales/`.
+- Targeted run: 106 pass / 132 skip / 0 fail across 6 alpine/htmx test files.
