@@ -24,6 +24,18 @@ export type { ContentProvenance, } from "../../../../src/characters/spec/charact
 /** Categories of plugin provenance */
 export type PluginOrigin = "core" | "community" | "local";
 
+/** Trust tier for a loaded plugin. */
+export type PluginTrustTier = "core" | "catalog-signed" | "local-unsigned";
+
+/** Provenance metadata for a plugin artifact. */
+export interface PluginProvenance {
+  readonly publisher?: string;
+  readonly sourceKind?: "local" | "catalog" | "core";
+  readonly artifactHash?: string; // sha256 hex
+  readonly signature?: string; // base64
+  readonly signatureStatus?: "valid" | "invalid" | "missing" | "untrusted";
+}
+
 /** Extension points a plugin origin may register. */
 export const PLUGIN_CAPABILITIES = [
   "routes",
@@ -61,6 +73,8 @@ export interface LoadedPlugin {
   manifest: PluginManifest;
   origin: PluginOrigin;
   directory: string;
+  provenance?: PluginProvenance;
+  trustTier?: PluginTrustTier;
 }
 
 /**
@@ -115,6 +129,8 @@ export interface PluginManifest {
   isolateTools?: boolean;
   /** Static sandbox declarations (allowed tool ids). */
   sandbox?: SandboxDeclarations;
+  /** Provenance metadata for the artifact. */
+  provenance?: PluginProvenance;
   /** Per-bundle character extension requirements keyed by bundle id. */
   characterRequirements?: Record<string, BundleCharacterRequirements>;
 }

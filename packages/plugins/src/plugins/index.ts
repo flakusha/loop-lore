@@ -38,6 +38,7 @@ export {
 } from "./mount-points";
 export { mergePluginConfig } from "./config-merge";
 export { buildConfigForm, validatePluginManifest, warnOnInvalidManifest, } from "./manifest-validator";
+export { setPluginTrustConfig, getPluginTrustConfig, verifyPluginProvenance, canEnablePlugin, resolveTrustTier, } from "./plugin-provenance";
 export { getDeclaredSandboxTools, } from "./manifest-records";
 export {
   validateCharacterForBundle,

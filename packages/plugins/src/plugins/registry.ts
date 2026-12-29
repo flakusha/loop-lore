@@ -24,6 +24,7 @@ import type {
   PromptInterceptorDefinition,
 } from "./types";
 import { getChildLogger } from "../../../../src/logger";
+import { canEnablePlugin, } from "./plugin-provenance";
 
 export { PLUGIN_ORIGIN_CAPABILITIES } from "./registry-policy";
 
@@ -35,6 +36,12 @@ class PluginRegistry {
 
   register(plugin: LoadedPlugin): void {
     const name = plugin.manifest.name;
+    const gate = canEnablePlugin(plugin,);
+    if (!gate.allowed) {
+      throw new Error(`plugin trust denied: ${gate.reason ?? "untrusted"}`,);
+    }
+    plugin.trustTier = gate.tier;
+    if (!plugin.provenance) { plugin.provenance = plugin.manifest.provenance; }
     this.plugins.set(name, plugin);
     this.store.enable(name);
   }
