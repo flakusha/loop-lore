@@ -5,6 +5,7 @@ import "./i18n.test-helper";
 import { afterEach, beforeEach, expect, test, } from "bun:test";
 import type { ApiFetchMock, } from "../tests/test-types";
 import { adminWorldEvents, } from "./admin-world-events";
+import { t, } from "./i18n";
 
 const g = globalThis as unknown as { apiFetch?: ApiFetchMock };
 const originalFetch = g.apiFetch;
@@ -107,4 +108,77 @@ test("loadWorldEvents discards a stale response that resolves after a newer load
 
   expect(adminWorldEvents.worldEvents.map((e,) => e.id),).toEqual(["ev-new",],);
   expect(adminWorldEvents.loadingWorldEvents,).toBe(false,);
+});
+
+test("loadWorldEvents skips the request and clears state without a world id", async () => {
+  adminWorldEvents.worldEvents = [ROW,];
+  adminWorldEvents.worldEventsTotal = 1;
+  adminWorldEvents.worldEventsError = "old error";
+  adminWorldEvents.loadingWorldEvents = true;
+  adminWorldEvents.worldEventsWorldId = "   ";
+
+  await adminWorldEvents.loadWorldEvents();
+
+  expect(calls,).toEqual([],);
+  expect(adminWorldEvents.worldEvents,).toEqual([],);
+  expect(adminWorldEvents.worldEventsTotal,).toBe(0,);
+  expect(adminWorldEvents.worldEventsError,).toBe("",);
+  expect(adminWorldEvents.loadingWorldEvents,).toBe(false,);
+});
+
+test("loadWorldEvents clears rows and shows the generic error on a non-ok response", async () => {
+  adminWorldEvents.worldEvents = [ROW,];
+  adminWorldEvents.worldEventsTotal = 1;
+  adminWorldEvents.worldEventsWorldId = "w-1";
+  handler = async () => new Response("nope", { status: 500, },);
+
+  await adminWorldEvents.loadWorldEvents();
+
+  expect(adminWorldEvents.worldEventsError,).toBe(t("errors.loadFailed",),);
+  expect(adminWorldEvents.worldEvents,).toEqual([],);
+  expect(adminWorldEvents.worldEventsTotal,).toBe(0,);
+  expect(adminWorldEvents.loadingWorldEvents,).toBe(false,);
+});
+
+test("pagination, search and clear update state and reload with the chosen filters", async () => {
+  const paged = adminWorldEvents as unknown as { pageSize?: number };
+  paged.pageSize = 50;
+  try {
+    adminWorldEvents.worldEventsTotal = 120;
+    expect(adminWorldEvents.worldEventPages(),).toBe(3,);
+    adminWorldEvents.worldEventsTotal = 0;
+    expect(adminWorldEvents.worldEventPages(),).toBe(1,);
+
+    adminWorldEvents.worldEventsWorldId = "w-1";
+    adminWorldEvents.worldEventsType = "location:discovered";
+    adminWorldEvents.worldEventsPage = 4;
+    handler = async () => Response.json({ data: [], total: 0, page: 1, pageSize: 50, },);
+    await adminWorldEvents.goWorldEventPage(2,);
+    expect(adminWorldEvents.worldEventsPage,).toBe(2,);
+    expect(calls.at(-1,)?.url,).toContain("page=2",);
+    expect(calls.at(-1,)?.url,).toContain("event_type=location%3Adiscovered",);
+
+    adminWorldEvents.worldEventsPage = 3;
+    adminWorldEvents.searchWorldEvents();
+    await adminWorldEvents.loadWorldEvents();
+    expect(calls[1]?.url,).toContain("page=1",);
+    expect(calls[1]?.url,).toContain("event_type=location%3Adiscovered",);
+    expect(adminWorldEvents.worldEventsPage,).toBe(1,);
+
+    adminWorldEvents.worldEventsPage = 3;
+    adminWorldEvents.worldEventsType = "trade:route";
+    adminWorldEvents.clearWorldEventFilters();
+    await adminWorldEvents.loadWorldEvents();
+    expect(adminWorldEvents.worldEventsType,).toBe("",);
+    expect(adminWorldEvents.worldEventsPage,).toBe(1,);
+    expect(calls[3]?.url,).toContain("page=1",);
+    expect(calls[3]?.url,).not.toContain("event_type=",);
+  } finally {
+    delete paged.pageSize;
+  }
+});
+
+test("formatWorldEventPayload pretty-prints JSON and keeps invalid payloads raw", () => {
+  expect(adminWorldEvents.formatWorldEventPayload('{"a":1}',),).toBe('{\n  "a": 1\n}',);
+  expect(adminWorldEvents.formatWorldEventPayload("not json",),).toBe("not json",);
 });

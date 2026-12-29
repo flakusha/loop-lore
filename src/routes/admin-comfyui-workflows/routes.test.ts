@@ -12,13 +12,15 @@
  *     take an LLM or image template row with it
  */
 import { Database, } from "bun:sqlite";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, } from "bun:test";
 import { Elysia, } from "elysia";
 import { Kysely, } from "kysely";
+import { readFileSync, } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile, } from "node:fs/promises";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import type { DB, } from "../../db/schema";
+import { clearCachedDiscovery, } from "../../generation/discovery-cache";
 import { WORKFLOWS_DIR_ENV, } from "../../generation/workflow-library/folder";
 import { validateWorkflowPayload, } from "../../generation/workflow-library/validate";
 import { resetWorkflowLoaderForTests, } from "../../generation/workflow-loader/loader";
@@ -27,7 +29,7 @@ import { insertUsers, } from "../../test-utils/insert-helpers";
 import { adminSurface, } from "../v1/admin-surface";
 import { runFolderSeed, } from "./folder";
 import { adminComfyuiWorkflowRoutes, } from "./index";
-import { licenseValue, paramsReviewedValue, } from "./shared";
+import { licenseValue, NODE_INFO_KEY, paramsReviewedValue, } from "./shared";
 
 const PREFIX = "/api/v1";
 const BASE = `${PREFIX}/admin/comfyui-workflows`;
@@ -40,6 +42,49 @@ const GRAPH = {
   "1": { inputs: { text: "{{prompt}}", }, class_type: "CLIPTextEncode", },
   "2": { inputs: { clip: ["1", 0,], filename_prefix: "x", }, class_type: "SaveImage", },
 };
+
+/** Minimal UI-format export: EmptyImage feeding a SaveImage sink. */
+const UI_UPLOAD = {
+  nodes: [
+    {
+      id: 1,
+      type: "EmptyImage",
+      widgets_values_named: { width: 512, height: 512, batch_size: 1, color: 0, },
+    },
+    {
+      id: 2,
+      type: "SaveImage",
+      inputs: [{ name: "images", type: "IMAGE", link: 1, },],
+      widgets_values_named: { filename_prefix: "ui-test", },
+    },
+  ],
+  links: [[1, 1, 0, 2, 0, "IMAGE",],],
+};
+
+const PINNED_OBJECT_INFO = JSON.parse(
+  readFileSync("./src/generation/comfyui-converter/fixtures/object-info.json", "utf8",),
+) as Record<string, unknown>;
+
+/** Pinned `/object_info` subset the UI fixture needs. */
+const UI_OBJECT_INFO = {
+  EmptyImage: PINNED_OBJECT_INFO.EmptyImage,
+  SaveImage: PINNED_OBJECT_INFO.SaveImage,
+};
+
+/** Stub ComfyUI `/object_info` with the pinned classes; returns restore fn. */
+function stubObjectInfo(): () => void {
+  const original = globalThis.fetch;
+  const stubbed = async (input: Request | string | URL,) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url.includes("/object_info",)) { return Response.json(UI_OBJECT_INFO,); }
+    return original(input,);
+  };
+
+  globalThis.fetch = stubbed as typeof fetch;
+  return () => {
+    globalThis.fetch = original;
+  };
+}
 
 let db: Kysely<DB>;
 let sqlite: Database;
@@ -70,8 +115,11 @@ async function postAsAdmin(
   return { status: res.status, json: text ? JSON.parse(text,) : {}, };
 }
 
-/** PUT a body as an admin and return the status. */
-async function putAsAdmin(path: string, body: unknown,): Promise<number> {
+/** PUT a body as an admin and return the response plus its parsed JSON. */
+async function putAsAdminJson(
+  path: string,
+  body: unknown,
+): Promise<{ status: number; json: Record<string, unknown> }> {
   const res = await appFor("admin",).handle(
     new Request(`http://localhost${path}`, {
       method: "PUT",
@@ -80,7 +128,13 @@ async function putAsAdmin(path: string, body: unknown,): Promise<number> {
     },),
   );
 
-  return res.status;
+  const text = await res.text();
+  return { status: res.status, json: text ? JSON.parse(text,) : {}, };
+}
+
+/** PUT a body as an admin and return the status. */
+async function putAsAdmin(path: string, body: unknown,): Promise<number> {
+  return (await putAsAdminJson(path, body,)).status;
 }
 
 /** A stored row, for direct assertion on what a handler wrote. */
@@ -104,6 +158,11 @@ afterAll(async () => {
 beforeEach(async () => {
   await db.deleteFrom("prompt_templates",).execute();
   await db.deleteFrom("system_config",).execute();
+  clearCachedDiscovery(NODE_INFO_KEY,);
+},);
+
+afterEach(() => {
+  clearCachedDiscovery(NODE_INFO_KEY,);
 },);
 
 describe("admin ComfyUI workflow routes — authz", () => {
@@ -329,7 +388,13 @@ describe("admin ComfyUI workflow routes — read one / update", () => {
       new Request(`http://localhost${BASE}/${id}`, {
         method: "PUT",
         headers: { "content-type": "application/json", },
-        body: JSON.stringify({ name: "New", category: "inpaint", min_vram: 12288, },),
+        body: JSON.stringify({
+          name: "New",
+          description: "Updated description",
+          model_family: "sdxl",
+          category: "inpaint",
+          min_vram: 12288,
+        },),
       },),
     );
 
@@ -337,10 +402,31 @@ describe("admin ComfyUI workflow routes — read one / update", () => {
 
     const row = await rowById(id,);
     expect(row?.name,).toBe("New",);
+    expect(row?.description,).toBe("Updated description",);
+    expect(row?.model_family,).toBe("sdxl",);
     expect(row?.min_vram,).toBe(12288,);
     const payload = JSON.parse(String(row?.payload,),) as { body: Record<string, unknown>; category: string };
     expect(payload.category,).toBe("inpaint",);
     expect(Object.keys(payload.body,),).toEqual(["1", "2",],);
+  });
+
+  it("refuses an update when the stored payload is unreadable", async () => {
+    await db.insertInto("prompt_templates",).values({
+      id: "corrupt-1",
+      owner_id: "admin-1",
+      modality: "workflow",
+      name: "Corrupt",
+      description: null,
+      model_family: null,
+      detail_level: "balanced",
+      payload: "{not json",
+      probe_status: "unprobed",
+    },).execute();
+
+    const { status, json, } = await putAsAdminJson(`${BASE}/corrupt-1`, { name: "Nope", },);
+    expect(status,).toBe(400,);
+    expect(String(json.error,),).toContain("stored payload is unreadable",);
+    expect((await rowById("corrupt-1",))?.name,).toBe("Corrupt",);
   });
 
   it("refuses an update whose new graph has a dead node and leaves the row intact", async () => {
@@ -780,6 +866,102 @@ describe("admin ComfyUI workflow routes — UI-format uploads", () => {
     );
 
     expect([200, 400, 422,],).toContain(res.status,);
+  });
+
+  it("creates a row from a UI-format upload using the live snapshot", async () => {
+    const restore = stubObjectInfo();
+    try {
+      const { status, json, } = await postAsAdmin(BASE, {
+        name: "UI Created",
+        workflow: UI_UPLOAD,
+        description: "from editor",
+        model_family: "anima",
+        min_vram: 6144,
+        license: "Apache-2.0",
+        params_reviewed: true,
+        expectedOutputKind: "image",
+      },);
+
+      expect(status,).toBe(201,);
+      expect(json.id,).toBeString();
+      expect(json.name,).toBe("UI Created",);
+      expect(json.probe,).toMatchObject({ ok: true, errors: [], },);
+
+      const row = await rowById(String(json.id,),);
+      expect(row?.modality,).toBe("workflow",);
+      expect(row?.name,).toBe("UI Created",);
+      expect(row?.description,).toBe("from editor",);
+      expect(row?.model_family,).toBe("anima",);
+      expect(row?.min_vram,).toBe(6144,);
+      expect(row?.license,).toBe("Apache-2.0",);
+      expect(row?.params_reviewed,).toBe(1,);
+      expect(row?.probe_status,).toBe("passing",);
+      const payload = JSON.parse(String(row?.payload,),) as {
+        body: Record<string, { class_type: string }>;
+        category: string;
+        parameters: unknown[];
+      };
+
+      expect(payload.category,).toBe("txt2img",);
+      expect(payload.parameters,).toEqual([],);
+      expect(Object.values(payload.body,).map((node,) => node.class_type).toSorted(),)
+        .toEqual(["EmptyImage", "SaveImage",],);
+    } finally {
+      restore();
+    }
+  });
+
+  it("re-ingests a UI-format update and preserves metadata on a graph-only edit", async () => {
+    const created = await postAsAdmin(BASE, { name: "Before", ...GRAPH, },);
+    const id = String(created.json.id,);
+    const restore = stubObjectInfo();
+    try {
+      const first = await putAsAdminJson(`${BASE}/${id}`, {
+        name: "After",
+        workflow: UI_UPLOAD,
+        description: "Updated by editor",
+        model_family: "sdxl",
+        min_vram: 8192,
+        license: "MIT",
+        params_reviewed: true,
+        expectedOutputKind: "image",
+      },);
+
+      expect(first.status,).toBe(200,);
+      expect(first.json.name,).toBe("After",);
+      let row = await rowById(id,);
+      expect(row?.name,).toBe("After",);
+      expect(row?.description,).toBe("Updated by editor",);
+      expect(row?.model_family,).toBe("sdxl",);
+      expect(row?.min_vram,).toBe(8192,);
+      expect(row?.license,).toBe("MIT",);
+      expect(row?.params_reviewed,).toBe(1,);
+      expect(row?.probe_status,).toBe("passing",);
+      let payload = JSON.parse(String(row?.payload,),) as {
+        body: Record<string, { class_type: string }>;
+      };
+
+      expect(Object.values(payload.body,).map((node,) => node.class_type).toSorted(),)
+        .toEqual(["EmptyImage", "SaveImage",],);
+
+      const second = await putAsAdminJson(`${BASE}/${id}`, { workflow: UI_UPLOAD, },);
+      expect(second.status,).toBe(200,);
+      expect(second.json.name,).toBe("After",);
+      row = await rowById(id,);
+      expect(row?.description,).toBe("Updated by editor",);
+      expect(row?.model_family,).toBe("sdxl",);
+      expect(row?.min_vram,).toBe(8192,);
+      expect(row?.license,).toBe("MIT",);
+      expect(row?.params_reviewed,).toBe(1,);
+      payload = JSON.parse(String(row?.payload,),) as {
+        body: Record<string, { class_type: string }>;
+      };
+
+      expect(Object.values(payload.body,).map((node,) => node.class_type).toSorted(),)
+        .toEqual(["EmptyImage", "SaveImage",],);
+    } finally {
+      restore();
+    }
   });
 });
 
