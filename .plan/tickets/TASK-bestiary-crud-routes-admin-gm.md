@@ -4,7 +4,7 @@
 # TASK: Bestiary Bestiary CRUD Routes Admin GM
 
 **Status:** In Progress
-**Status Note:** 2026-12-26 overlap check (dev @af2cc666a): read/register + spawn routes live world-scoped (`src/routes/rpg/bestiary.ts` GET/POST monsters, spawns, despawn-expired; nw1226a `bed9879b7`); full CRUD (update/delete) + admin/GM gate as specd unverified. In Progress, not Done.
+**Status Note:** 2026-12-29 lane-crud-1229f: catalog CRUD on the 074 tables shipped — `src/rpg/catalog-entries.ts` service + `src/routes/rpg/catalog-routes.ts` (list/get/create/update/delete on `/api/rpg/worlds/:worldId/bestiary-catalog[/:entryId]`, read-only `GET .../locations/:locationId/population`); writes world-owner gated (`requireWorldOwner`, mirroring bestiary-admin CRUD), reads any authenticated user; 422 convention matched to bestiary.test.ts. REMAINING: idempotent force-spawn/force-cull against the new `bestiary_entries`/`location_population` tables (existing force routes cover only the monster_templates/monster_spawns substrate and need a migration for the catalog tables). In Progress, not Done.
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-enemies-monsters
@@ -14,8 +14,8 @@
 Bestiary: Bestiary CRUD Routes Admin GM
 
 
-- [ ] Implementation complete
-- [ ] Tests passing
+- [x] Implementation complete (catalog CRUD + population read; force-spawn/cull pending, see Status Note)
+- [x] Tests passing
 - [ ] Documentation updated
 
 **Summary:**

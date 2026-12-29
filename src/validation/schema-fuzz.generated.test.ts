@@ -51,6 +51,7 @@ import * as routes_quests_progress from "@/routes/quests/progress";
 import * as routes_quests_world from "@/routes/quests/world";
 import * as routes_rpg_achievementsSchemas from "@/routes/rpg/achievements-schemas";
 import * as routes_rpg_bestiarySchemas from "@/routes/rpg/bestiary-schemas";
+import * as routes_rpg_catalogSchemas from "@/routes/rpg/catalog-schemas";
 import * as routes_rpg_combatSchemas from "@/routes/rpg/combat-schemas";
 import * as routes_rpg_npcNavigationSchemas from "@/routes/rpg/npc-navigation-schemas";
 import * as routes_rpg_professionsSchemas from "@/routes/rpg/professions-schemas";
@@ -1079,6 +1080,18 @@ describe("BatchIdsBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_chat.BatchIdsBody,));
 });
 
+describe("behaviourBody", () => {
+  test("accepts generated values", async () => checkAllValid(routes_rpg_catalogSchemas.behaviourBody,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_catalogSchemas.behaviourBody,));
+});
+
+describe("bestiaryCategorySchema", () => {
+  test("accepts generated values", async () => checkAllValid(routes_rpg_catalogSchemas.bestiaryCategorySchema,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_catalogSchemas.bestiaryCategorySchema,));
+});
+
 describe("blockBody", () => {
   test("accepts generated values", async () => checkAllValid(routes_nsfwModeration_shared.blockBody,));
 
@@ -1215,6 +1228,36 @@ describe("CanvasSceneZoneSchema", () => {
   test("accepts generated values", async () => checkAllValid(validation_canvasScene.CanvasSceneZoneSchema,));
 
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_canvasScene.CanvasSceneZoneSchema,));
+});
+
+describe("catalogEntryBody", () => {
+  test("accepts generated values", async () => checkAllValid(routes_rpg_catalogSchemas.catalogEntryBody,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_catalogSchemas.catalogEntryBody,));
+});
+
+describe("catalogEntryParams", () => {
+  test("accepts generated values", async () => checkAllValid(routes_rpg_catalogSchemas.catalogEntryParams,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_catalogSchemas.catalogEntryParams,));
+});
+
+describe("catalogEntryPatchBody", () => {
+  test("accepts generated values", async () => checkAllValid(routes_rpg_catalogSchemas.catalogEntryPatchBody,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_catalogSchemas.catalogEntryPatchBody,));
+});
+
+describe("catalogLocationParams", () => {
+  test("accepts generated values", async () => checkAllValid(routes_rpg_catalogSchemas.catalogLocationParams,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_catalogSchemas.catalogLocationParams,));
+});
+
+describe("catalogWorldParams", () => {
+  test("accepts generated values", async () => checkAllValid(routes_rpg_catalogSchemas.catalogWorldParams,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_catalogSchemas.catalogWorldParams,));
 });
 
 describe("categoryParams", () => {
@@ -3771,4 +3814,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 586 schemas discovered across 720 module(s).
+// 593 schemas discovered across 722 module(s).
