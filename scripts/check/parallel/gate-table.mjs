@@ -143,7 +143,12 @@ export const checks = {
   // Generated JSON/env schema freshness (`schemas:check:fix` regenerates).
   // BLOCKING: the pre-commit hook alone let stale schemas land via CI.
   "schemas - check": "bun run schemas:check",
-  // Config-surface parity: canonical keys and dispositions are derived from
+  // Config-surface parity report: the five hand-maintained config-surface
+  // lists (schema sections, loader DOMAINS, generator DOMAINS, example
+  // yaml/toml) checked against each other. Advisory: report-only by default;
+  // --strict promotes to exit 1 once triaged.
+  "config - surface parity": "bun run scripts/check-config-surface-parity.ts",
+  // Config-surface manifest: canonical keys and dispositions are derived from
   // shipped config catalogs at check time. Advisory while frontend parity work
   // continues across concurrent dev merges.
   "config - surface manifest": "bun run check:config-surface",
@@ -334,6 +339,9 @@ export const ADVISORY_GATES = new Set([
   // Config-surface manifest is hand-maintained and drifts when dev merges
   // config keys concurrently; failures are reported but never block finalize.
   "config - surface manifest",
+  // Config-surface parity: report drift across the five hand-maintained
+  // config-surface lists; visible as ADVISORY, never blocks finalize.
+  "config - surface parity",
   // Giwt pin drift: lock vs installed provenance; informational local HEAD.
   "giwt - pin coherence",
   // RAG eval baseline: synthetic-only in the pipeline, advisory by RQ-4.
