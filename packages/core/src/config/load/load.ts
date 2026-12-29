@@ -24,7 +24,7 @@ import {
   resolveFirstBootInstanceDir,
 } from "./first-boot";
 import { domainConfigsDir, explicitConfigFile, findConfigFile, firstExisting, } from "./fs";
-import { INSTANCE_ENV_FILE, loadInstanceEnvFile, } from "./instance-env";
+import { INSTANCE_ENV_FILE, loadInstanceEnvFile, parseInstanceEnvContent, } from "./instance-env";
 import { seedInstanceEnvFile, } from "./instance-env-seed";
 import { deepMerge, normalizeConfig, parseFileContent, parseFiniteNumber, } from "./parse";
 import { validatePiiSafety, } from "./pii-safety";
@@ -135,26 +135,48 @@ function writeFirstBootAuthConfig(
   const tmp = `${target}.tmp.${process.pid}.${crypto.randomBytes(6,).toString("hex",)}`;
   let created = false;
   try {
-    fs.writeFileSync(tmp, content, { mode: 0o600, },);
     try {
-      fs.chmodSync(tmp, 0o600,);
-    } catch { /* best effort */ }
-    try {
-      fs.linkSync(tmp, target,);
-      created = true;
-    } catch (error) {
-      if ((error as { code?: string }).code !== "EEXIST") { throw error; }
+      fs.writeFileSync(tmp, content, { mode: 0o600, },);
+      try {
+        fs.chmodSync(tmp, 0o600,);
+      } catch { /* best effort */ }
+      try {
+        fs.linkSync(tmp, target,);
+        created = true;
+      } catch (error) {
+        if ((error as { code?: string }).code !== "EEXIST") { throw error; }
+      }
+    } finally {
+      try {
+        fs.unlinkSync(tmp,);
+      } catch { /* temp cleanup */ }
     }
-  } finally {
-    try {
-      fs.unlinkSync(tmp,);
-    } catch { /* temp cleanup */ }
+  } catch (error) {
+    console.warn(
+      `loop-lore: could not write first-boot auth config at ${target}: ${
+        (error as Error).message
+      }; continuing with in-memory auth.required=true`,
+    );
+    return;
   }
   if (!created) { return; }
   const envMsg = instanceEnvPath ? `; per-instance env secrets: ${instanceEnvPath}` : "";
   console.warn(
     `loop-lore: first boot (no config, non-dev) — created ${target} with auth.required=true${envMsg} (no secret values printed)`,
   );
+}
+
+/** True when the per-instance env file declares AUTH_REQUIRED (loaded at step 5.5). */
+function instanceEnvHasAuthRequired(server: Config["server"],): boolean {
+  const slug = resolveInstanceSlugOrNull(process.env, effectiveServerBind(server,),);
+  if (slug === null) { return false; }
+  try {
+    const filePath = path.join(resolveStateRoot(process.env,), slug, INSTANCE_ENV_FILE,);
+    return parseInstanceEnvContent(fs.readFileSync(filePath, "utf8",),)
+      .some((entry,) => entry.key === "AUTH_REQUIRED");
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -267,12 +289,14 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
     }
   }
 
-  const authModeEnvExplicit = authRequiredFromEnvFile || process.env.AUTH_REQUIRED !== undefined;
+  const authModeEnvExplicitBeforeInstanceEnv = authRequiredFromEnvFile ||
+    process.env.AUTH_REQUIRED !== undefined ||
+    (!skipInstanceEnv && instanceEnvHasAuthRequired(config.server,));
   const bootstrapFirstBootAuth = !options.skipFirstBootPromotion &&
     !skipInstanceEnv &&
-    !authModeEnvExplicit &&
+    !authModeEnvExplicitBeforeInstanceEnv &&
     !hasAnyConfigFile(directory,) &&
-    soloModeDisallowedReason({ authModeEnvExplicit, },) !== null;
+    soloModeDisallowedReason({ authModeEnvExplicit: authModeEnvExplicitBeforeInstanceEnv, },) !== null;
 
   // 4.5. Narrow first boot: no config, non-dev, no explicit AUTH_REQUIRED intent,
   // not a probe/test skip. Force auth-required mode in memory (never solo) so
@@ -296,6 +320,11 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
   if (!skipInstanceEnv) {
     loadInstanceEnvFile(process.env, { host: config.server.host, port: config.server.port, },);
   }
+
+  // process.env also holds the per-instance env file by now (loaded above), so
+  // this covers process env + instance env; the flat env-file key was recorded
+  // before liftFlatEnvKeys() consumed it.
+  const authModeEnvExplicit = authRequiredFromEnvFile || process.env.AUTH_REQUIRED !== undefined;
 
   // 6. Load template configs from configs/templates/ directory
   config.templates = loadTemplateConfig(directory,);
@@ -328,9 +357,6 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
   warnUnsupportedDbType(config.db?.type,);
   validateConfig(config,);
   validateDatabaseSafety(config,);
-  // process.env also holds the per-instance env file by now (loaded above), so
-  // this covers process env + instance env; the flat env-file key was recorded
-  // before liftFlatEnvKeys() consumed it.
   validateAuthSafety(config, { authModeEnvExplicit, },);
   // Read-only callers (token lookup) must not create or rewrite local secrets.
   if (!options.skipFirstBootPromotion) {

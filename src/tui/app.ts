@@ -19,6 +19,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { readSessionToken, } from "../auth/session-token";
 import { loadConfig, } from "../config/load";
+import {
+  CONFIG_FILES,
+  DEFAULT_CONFIG_FILES,
+  DOMAIN_CONFIG_EXTENSIONS,
+  DOMAINS,
+  LOCAL_CONFIG_FILES,
+} from "../config/load/constants";
+import { domainConfigsDir, explicitConfigFile, findConfigFile, firstExisting, } from "../config/load/fs";
 import { TUI_DEFAULTS, } from "../config/sections/tui";
 import {
   getEffectiveServerBind,
@@ -29,6 +37,7 @@ import {
 } from "../config/state-dir";
 import { createLogger, getLogger, setGlobalLogger, } from "../logger";
 import { asError, safeJsonParse, } from "../utils";
+import { findMainRepoRoot, } from "../utils/git-worktree";
 import { configureSymbols, } from "../utils/symbols";
 import { AdminStatusOverlay, } from "./admin-status-overlay";
 import { bindGlobalKeys, } from "./app-keys";
@@ -117,6 +126,66 @@ export function firstRunStatus(signedIn: boolean, health: FirstRunHealth,): stri
   if (health === "unreachable") { return SERVER_UNREACHABLE_STATUS; }
   if (health === "no-providers") { return NO_PROVIDERS_STATUS; }
   return READY_STATUS;
+}
+
+/** Config candidates the loader resolves, as diagnostics rows (paths/status only). */
+function probeConfigFiles(cwd: string,): { label: string; path: string; exists: boolean }[] {
+  const files: { label: string; path: string; exists: boolean }[] = [];
+  const add = (label: string, filePath: string,): void => {
+    files.push({ label, path: filePath, exists: fs.existsSync(filePath,), },);
+  };
+
+  let explicit: { path: string } | null = null;
+  try {
+    explicit = explicitConfigFile(cwd,);
+  } catch { /* invalid explicit path surfaces as config error */ }
+  if (explicit) {
+    add("explicit LOOP_LORE_CONFIG", explicit.path,);
+  } else {
+    const main = findConfigFile(cwd,);
+    add("project config", main?.path ?? path.join(cwd, CONFIG_FILES[0],),);
+  }
+
+  const defaults = findConfigFile(cwd, DEFAULT_CONFIG_FILES,);
+  if (defaults) { add("project default config", defaults.path,); }
+
+  const local = findConfigFile(cwd, LOCAL_CONFIG_FILES,);
+  add("project local config", local?.path ?? path.join(cwd, LOCAL_CONFIG_FILES[0],),);
+
+  const mainRoot = findMainRepoRoot(cwd,);
+  const envCandidates = [
+    path.join(cwd, "env.yaml",),
+    path.join(cwd, "configs", "env.yaml",),
+    path.join(cwd, "env.toml",),
+    path.join(cwd, "configs", "env.toml",),
+  ];
+  if (mainRoot && mainRoot !== cwd) {
+    envCandidates.push(
+      path.join(mainRoot, "env.yaml",),
+      path.join(mainRoot, "configs", "env.yaml",),
+      path.join(mainRoot, "env.toml",),
+      path.join(mainRoot, "configs", "env.toml",),
+    );
+  }
+  add("env config", firstExisting(envCandidates,) ?? envCandidates[0],);
+
+  const domainDirs = explicit
+    ? [domainConfigsDir(cwd, explicit.path,),]
+    : mainRoot && mainRoot !== cwd
+    ? [path.join(mainRoot, "configs",), path.join(cwd, "configs",),]
+    : [path.join(cwd, "configs",),];
+  for (const dir of domainDirs) {
+    for (const domain of DOMAINS) {
+      for (const ext of DOMAIN_CONFIG_EXTENSIONS) {
+        const domainPath = path.join(dir, `config.${domain}${ext}`,);
+        if (fs.existsSync(domainPath,)) {
+          add(`domain config (${domain})`, domainPath,);
+          break;
+        }
+      }
+    }
+  }
+  return files;
 }
 
 /** Construction inputs for {@link TUIApp}. */
@@ -606,14 +675,9 @@ export class TUIApp {
     } catch { /* unresolved */ }
 
     const cwd = process.cwd();
-    const projectConfigLocal = path.join(cwd, "config.local.yaml",);
-    const projectConfig = path.join(cwd, "config.yaml",);
     const instancePromotion = instanceDir ? path.join(instanceDir, "config.local.yaml",) : undefined;
     const instanceEnv = instanceDir ? path.join(instanceDir, "env",) : undefined;
-    const configFiles: { label: string; path: string; exists: boolean }[] = [
-      { label: "project config.yaml", path: projectConfig, exists: fs.existsSync(projectConfig,), },
-      { label: "project config.local.yaml", path: projectConfigLocal, exists: fs.existsSync(projectConfigLocal,), },
-    ];
+    const configFiles = probeConfigFiles(cwd,);
 
     if (instancePromotion) {
       configFiles.push({

@@ -118,4 +118,44 @@ describe("loadConfig first-boot auth bootstrap", () => {
     expect(fs.existsSync(path.join(cwdDir, "config.local.yaml",),),).toBe(false,);
     expect(fs.existsSync(path.join(stateDir, "testinst", "env",),),).toBe(false,);
   });
+
+  test("instance env AUTH_REQUIRED=false on non-dev blocks first-boot auth bootstrap", () => {
+    const instanceDir = path.join(stateDir, "testinst",);
+    fs.mkdirSync(instanceDir, { recursive: true, },);
+    fs.writeFileSync(path.join(instanceDir, "env",), "AUTH_REQUIRED=false\n", "utf8",);
+
+    expect(() => loadConfig(cwdDir,)).toThrow(/solo\/demo mode/,);
+
+    expect(fs.existsSync(path.join(cwdDir, "config.local.yaml",),),).toBe(false,);
+  });
+
+  test("instance env AUTH_REQUIRED=true on dev refuses solo boot", () => {
+    process.env.LOOP_LORE_RUN_MODE = "dev";
+    const instanceDir = path.join(stateDir, "testinst",);
+    fs.mkdirSync(instanceDir, { recursive: true, },);
+    fs.writeFileSync(path.join(instanceDir, "env",), "AUTH_REQUIRED=true\n", "utf8",);
+
+    expect(() => loadConfig(cwdDir,)).toThrow(/solo\/demo mode/,);
+  });
+
+  test("unwritable project dir warns and boots with in-memory auth required", () => {
+    if (typeof process.getuid === "function" && process.getuid() === 0) { return; }
+    fs.chmodSync(cwdDir, 0o500,);
+    const originalWarn = console.warn;
+    const warnings: string[] = [];
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args.join(" ",),);
+    };
+    let authRequired: boolean | undefined;
+    try {
+      authRequired = loadConfig(cwdDir,).auth.required;
+    } finally {
+      console.warn = originalWarn;
+      fs.chmodSync(cwdDir, 0o700,);
+    }
+
+    expect(authRequired,).toBe(true,);
+    expect(warnings.some((w,) => w.includes("could not write first-boot auth config",)),).toBe(true,);
+    expect(fs.existsSync(path.join(cwdDir, "config.local.yaml",),),).toBe(false,);
+  });
 });
