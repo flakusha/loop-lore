@@ -29,6 +29,7 @@ import { executeToolCalls, } from "./generate-route/tool-execution";
 import { callWithFailover, } from "./providers/call-with-failover";
 import { getProvider, registerProvider, unregisterProvider, } from "./providers/registry";
 import { bindSharedQuotaEngine, getQuotaEngine, } from "./quota-engine";
+import { estimateTokensForPrompt, } from "./routing/task-signal";
 import { INSTANCE_POOL, sharedTokenLedger, } from "./routing/token-ledger";
 
 // Bun's mock.module is process-global and cannot be unmocked: without
@@ -1028,6 +1029,105 @@ describeReal("handleGenerate — prompt assembly path", () => {
   });
 },);
 
+describeReal("handleGenerate — D5 prognosis over assembled prompt (CJK estimate)", () => {
+  test("a CJK-heavy assembled prompt exceeds the headroom under the script-aware estimate where ceil(chars/4) would have admitted the capped primary", async () => {
+    const primary = new MockLLMProvider();
+    const fallback = new MockLLMProvider();
+    let primaryCalls = 0;
+    let fallbackCalls = 0;
+    const primaryComplete = primary.complete.bind(primary,);
+    primary.complete = async (req,) => {
+      if (req.auxTask === undefined) { primaryCalls++; }
+      return primaryComplete(req,);
+    };
+
+    const fallbackComplete = fallback.complete.bind(fallback,);
+    fallback.complete = async (req,) => {
+      if (req.auxTask === undefined) { fallbackCalls++; }
+      return fallbackComplete(req,);
+    };
+
+    primary.failOnCall = true;
+    registerProvider("prognosis-primary", primary,);
+    registerProvider("prognosis-fallback", fallback,);
+    await upsertModelCapabilities(testDb, "prognosis-primary", [
+      { id: "mock-model", contextWindow: 128_000, maxOutput: 1024, },
+    ],);
+
+    await upsertModelCapabilities(testDb, "prognosis-fallback", [
+      { id: "mock-model", contextWindow: 128_000, maxOutput: 1024, },
+    ],);
+
+    const config = makeConfig();
+    config.generation.defaultProvider = "prognosis-primary";
+    config.generation.defaultModels = { "prognosis-primary": "mock-model", "prognosis-fallback": "mock-model", };
+    config.generation.providers.openaiCompatible = [
+      {
+        name: "prognosis-primary",
+        label: "Primary",
+        baseUrl: "https://api.example.com/v1",
+        apiKey: "k",
+        model: "mock-model",
+        timeout: 1000,
+        retries: 0,
+        allowUserApiKey: true,
+        models: {},
+        tokensPerDay: 1000,
+      },
+      {
+        name: "prognosis-fallback",
+        label: "Fallback",
+        baseUrl: "https://api.example.com/v1",
+        apiKey: "k",
+        model: "mock-model",
+        timeout: 1000,
+        retries: 0,
+        allowUserApiKey: true,
+        models: {},
+      },
+    ];
+
+    try {
+      // Runs FIRST in the file: the instance-pool ledger is still fresh, so
+      // the primary has a ~1000-token/day headroom. 1200 Han codepoints
+      // estimate ~1200+ assembled tokens under the script-aware weights,
+      // so prognosis drops the capped primary before dispatch. The old
+      // ceil(chars/4) read ~(1200 + small history)/4 < 1000 and would have
+      // attempted (and burned) the capped primary first — this test fails
+      // if the estimator regresses to chars/4.
+      const cjk = "\u4e2d".repeat(1200,);
+      expect(estimateTokensForPrompt([{ content: cjk, },],),).toBe(1200,);
+
+      const chatId = await seedChat(testDb, { id: "chat-prognosis-cjk", },);
+      const actorId = await seedActor(testDb, {
+        id: "actor-prognosis-cjk",
+        system_prompt: cjk,
+      },);
+
+      const msgId = await seedMessage(testDb, chatId, actorId, { status: "confirmed", },);
+      const res = await handleGenerate({
+        body: makeRequest({
+          chatId,
+          actorId,
+          parentMessageId: msgId,
+          idempotencyKey: `d5-cjk-${randomUUID()}`,
+          stream: false,
+        },),
+        database: testDb,
+        config,
+        userId: "user-1",
+      },);
+
+      expect(res.status,).toBe(200,);
+      expect(primaryCalls,).toBe(0,);
+      expect(fallbackCalls,).toBe(1,);
+    } finally {
+      unregisterProvider("prognosis-primary",);
+      unregisterProvider("prognosis-fallback",);
+    }
+  });
+},);
+
 describeReal("handleGenerate — D5 prognosis over assembled prompt", () => {
   test("assembled system prompt inflates the estimate past a capped candidate headroom; tiny explicit prompt does not", async () => {
     const primary = new MockLLMProvider();
@@ -1154,6 +1254,104 @@ describeReal("handleGenerate — D5 prognosis over assembled prompt", () => {
       expect(res.status,).toBe(200,);
       expect(primaryCalls,).toBe(1,);
       expect(fallbackCalls,).toBe(2,);
+    } finally {
+      unregisterProvider("prognosis-primary",);
+      unregisterProvider("prognosis-fallback",);
+    }
+  });
+},);
+
+describeReal("handleGenerate — D5 prognosis over assembled prompt (CJK)", () => {
+  test("a CJK-heavy assembled prompt exceeds the headroom under the script-aware estimate where ceil(chars/4) would have admitted the capped primary", async () => {
+    const primary = new MockLLMProvider();
+    const fallback = new MockLLMProvider();
+    let primaryCalls = 0;
+    let fallbackCalls = 0;
+    const primaryComplete = primary.complete.bind(primary,);
+    primary.complete = async (req,) => {
+      if (req.auxTask === undefined) { primaryCalls++; }
+      return primaryComplete(req,);
+    };
+
+    const fallbackComplete = fallback.complete.bind(fallback,);
+    fallback.complete = async (req,) => {
+      if (req.auxTask === undefined) { fallbackCalls++; }
+      return fallbackComplete(req,);
+    };
+
+    primary.failOnCall = true;
+    registerProvider("prognosis-primary", primary,);
+    registerProvider("prognosis-fallback", fallback,);
+    await upsertModelCapabilities(testDb, "prognosis-primary", [
+      { id: "mock-model", contextWindow: 128_000, maxOutput: 1024, },
+    ],);
+
+    await upsertModelCapabilities(testDb, "prognosis-fallback", [
+      { id: "mock-model", contextWindow: 128_000, maxOutput: 1024, },
+    ],);
+
+    const config = makeConfig();
+    config.generation.defaultProvider = "prognosis-primary";
+    config.generation.defaultModels = { "prognosis-primary": "mock-model", "prognosis-fallback": "mock-model", };
+    config.generation.providers.openaiCompatible = [
+      {
+        name: "prognosis-primary",
+        label: "Primary",
+        baseUrl: "https://api.example.com/v1",
+        apiKey: "k",
+        model: "mock-model",
+        timeout: 1000,
+        retries: 0,
+        allowUserApiKey: true,
+        models: {},
+        tokensPerDay: 1000,
+      },
+      {
+        name: "prognosis-fallback",
+        label: "Fallback",
+        baseUrl: "https://api.example.com/v1",
+        apiKey: "k",
+        model: "mock-model",
+        timeout: 1000,
+        retries: 0,
+        allowUserApiKey: true,
+        models: {},
+      },
+    ];
+
+    try {
+      // 500 Han codepoints: the script-aware estimate is ~500 tokens + the
+      // small seeded history — far above the ~200-token headroom (the
+      // sibling test above already recorded 800 of the 1000/day cap), so
+      // prognosis drops the capped primary before dispatch. The old
+      // ceil(chars/4) read ~130-175 and would have attempted (and burned)
+      // the capped primary first.
+      const cjk = "\u4e2d".repeat(500,);
+      expect(estimateTokensForPrompt([{ content: cjk, },],),).toBe(500,);
+
+      const chatId = await seedChat(testDb, { id: "chat-prognosis-cjk", },);
+      const actorId = await seedActor(testDb, {
+        id: "actor-prognosis-cjk",
+        system_prompt: cjk,
+      },);
+
+      const msgId = await seedMessage(testDb, chatId, actorId, { status: "confirmed", },);
+      const res = await handleGenerate({
+        body: makeRequest({
+          chatId,
+          actorId,
+          parentMessageId: msgId,
+          idempotencyKey: `d5-cjk-${randomUUID()}`,
+          stream: false,
+        },),
+        database: testDb,
+        config,
+        userId: "user-1",
+      },);
+
+      expect(res.status,).toBe(200,);
+      expect(primaryCalls,).toBe(0,);
+      expect(fallbackCalls,).toBe(1,);
     } finally {
       unregisterProvider("prognosis-primary",);
       unregisterProvider("prognosis-fallback",);

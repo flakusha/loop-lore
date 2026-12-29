@@ -149,3 +149,66 @@ describe("estimateTokensForPrompt (script-aware)", () => {
     expect(estimateTokensForPrompt([],),).toBe(0,);
   });
 });
+
+describe("estimateTokensForPrompt (fixtures)", () => {
+  // Exact quarter-token arithmetic per the implementation: ASCII weight 1,
+  // dense scripts (Han/Kana/Hangul/emoji/fullwidth) weight 4, other multibyte
+  // weight 2, result ceil(quarters/4).
+  const fixtures: readonly { content: string; expected: number; name: string }[] = [
+    { name: "ASCII-only", content: "Hello, world! 1234", expected: Math.ceil(18 / 4,), }, // 5
+    { name: "CJK-only Han", content: "\u4e2d\u6587\u6d4b\u8bd5", expected: 4, },
+    { name: "CJK-only Kana", content: "\u3053\u3093\u306b\u3061\u306f", expected: 5, },
+    { name: "CJK-only Hangul", content: "\uc548\ub155\ud558\uc138\uc694", expected: 5, },
+    { name: "mixed ASCII + CJK", content: "Hi \u4e16\u754c!", expected: Math.ceil((3 + 8 + 1) / 4,), }, // 3
+    { name: "emoji-heavy", content: "\ud83d\ude00\ud83d\ude00\ud83d\ude00", expected: 3, },
+    { name: "emoji + ASCII", content: "ok\ud83d\ude00", expected: Math.ceil((2 + 4) / 4,), }, // 2
+    {
+      name: "combining marks weight as other multibyte",
+      // 10x "e" + U+0301: 10 ASCII quarters + 10 weight-2 quarters = 30 -> 8
+      content: "e\u0301".repeat(10,),
+      expected: 8,
+    },
+    { name: "Cyrillic-only", content: "\u043f\u0440\u0438\u0432\u0435\u0442", expected: 3, },
+    { name: "fullwidth forms are dense", content: "\uff21\uff22\uff23", expected: 3, },
+  ];
+
+  for (const f of fixtures) {
+    it(`estimates ${f.name} at ${f.expected} tokens`, () => {
+      expect(estimateTokensForPrompt([{ content: f.content, },],),).toBe(f.expected,);
+    });
+  }
+
+  it("splits a multi-message prompt across contents", () => {
+    // 2 ASCII quarters + 8 dense quarters = 10 -> ceil(10/4) = 3
+    expect(
+      estimateTokensForPrompt([{ content: "ab", }, { content: "\u4e2d\u6587", },],),
+    ).toBe(3,);
+  });
+
+  it("never lowers the estimate when text is added (monotonicity)", () => {
+    const bases = ["", "hello world", "\u4e2d\u6587\u6d4b\u8bd5", "ok\ud83d\ude00", "e\u0301e\u0301",];
+    const additions = ["a", "\u4e2d", "\ud83d\ude00", "\u0431", " longer suffix text \u4e2d\ud83d\ude00",];
+    for (const base of bases) {
+      for (const add of additions) {
+        const before = estimateTokensForPrompt([{ content: base, },],);
+        const after = estimateTokensForPrompt([{ content: base + add, },],);
+        expect(after,).toBeGreaterThanOrEqual(before,);
+      }
+    }
+  });
+
+  it("estimates dense scripts at >= 1 token per codepoint", () => {
+    const dense = "\u4e2d\u6587\u3053\u3093\uc548\ub155\ud83d\ude00\uff21";
+    const codepoints = Array.from(dense,).length;
+    expect(estimateTokensForPrompt([{ content: dense, },],),).toBeGreaterThanOrEqual(
+      codepoints,
+    );
+  });
+
+  it("keeps pure ASCII at ceil(chars/4) over large inputs", () => {
+    const text = "abcdefgh".repeat(125,); // 1000 ASCII chars
+    expect(estimateTokensForPrompt([{ content: text, },],),).toBe(250,);
+    expect(estimateTokensForPrompt([{ content: text + "x", },],),).toBe(251,);
+    expect(estimateTokensForPrompt([{ content: text + "xy", },],),).toBe(251,);
+  });
+});
