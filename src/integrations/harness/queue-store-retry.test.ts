@@ -26,6 +26,7 @@ beforeEach(async () => {
     status: "active",
     settings: "{}",
   },).execute();
+
   await insertActors(
     fixture.db,
     "A",
@@ -40,6 +41,7 @@ beforeEach(async () => {
       data_raw: null,
     } as never,
   );
+
   await fixture.db.insertInto("chats",).values(
     {
       id: chatId,
@@ -110,6 +112,7 @@ describe("queue-store rate-limit retry", () => {
 
     const row = await fixture.db.selectFrom("harness_queue_turns",).selectAll().where("id", "=", "t2",)
       .executeTakeFirstOrThrow();
+
     expect(row.status,).toBe("queued",);
     expect(row.owner_slug,).toBeNull();
     expect(row.started_at,).toBeNull();

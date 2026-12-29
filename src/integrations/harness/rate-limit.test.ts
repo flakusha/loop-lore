@@ -55,6 +55,7 @@ describe("classifyHarnessRateLimit", () => {
     expect(classifyHarnessRateLimit(new HarnessDispatchError("prompt_injection_blocked", "blocked",),).retryable,).toBe(
       false,
     );
+
     expect(classifyHarnessRateLimit(new HarnessDispatchError("budget_exceeded", "budget",),).retryable,).toBe(false,);
     expect(classifyHarnessRateLimit(new HarnessDispatchError("harness_disabled", "off",),).retryable,).toBe(false,);
   });

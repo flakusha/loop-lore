@@ -19,6 +19,8 @@ import {
   HARNESS_DEFAULT_COOLDOWN_MS,
   HARNESS_DEFAULT_MAX_CONSECUTIVE_FAILURES,
   HARNESS_DEFAULTS,
+  HARNESS_QUEUE_MAX_CONCURRENT_CEILING,
+  HARNESS_QUEUE_RATE_LIMIT_DEFAULTS,
   harnessMeta,
   HarnessSection,
   isConcreteModelId,
@@ -95,8 +97,13 @@ describe("harness.acp config section", () => {
     expect(() => validateHarnessQueue(structuredClone(HARNESS_DEFAULTS.queue,),)).not.toThrow();
     expect(() => validateHarnessQueue({ ...structuredClone(HARNESS_DEFAULTS.queue,), maxConcurrent: 0, } as never,))
       .toThrow(/maxConcurrent/,);
-    expect(() => validateHarnessQueue({ ...structuredClone(HARNESS_DEFAULTS.queue,), maxConcurrent: 33, } as never,))
-      .toThrow(/maxConcurrent/,);
+    expect(
+      () =>
+        validateHarnessQueue({
+          ...structuredClone(HARNESS_DEFAULTS.queue,),
+          maxConcurrent: HARNESS_QUEUE_MAX_CONCURRENT_CEILING + 1,
+        } as never,),
+    ).toThrow(/maxConcurrent/,);
 
     const bad = structuredClone(HARNESS_DEFAULTS.queue,)!;
     bad.rateLimit.normal.maxAttempts = 0;
@@ -110,6 +117,37 @@ describe("harness.acp config section", () => {
     badDelay.rateLimit.background.baseDelayMs = 10;
     badDelay.rateLimit.background.maxDelayMs = 1;
     expect(() => validateHarnessQueue(badDelay,)).toThrow(/baseDelayMs/,);
+  });
+
+  it("accepts maxConcurrent at the hard ceiling and rejects one above it", () => {
+    const atCeiling = {
+      ...structuredClone(HARNESS_DEFAULTS.queue,),
+      maxConcurrent: HARNESS_QUEUE_MAX_CONCURRENT_CEILING,
+    };
+    expect(() => validateHarnessQueue(atCeiling,)).not.toThrow();
+    expect(() => validateHarnessQueue({ ...atCeiling, maxConcurrent: atCeiling.maxConcurrent + 1, },)).toThrow(
+      `harness.queue.maxConcurrent must be an integer between 1 and ${HARNESS_QUEUE_MAX_CONCURRENT_CEILING}`,
+    );
+  });
+
+  it("rate-limit defaults validate per urgency class and stay unaliased", () => {
+    for (const urgency of ["urgent", "normal", "background",] as const) {
+      const policy = HARNESS_QUEUE_RATE_LIMIT_DEFAULTS[urgency];
+      expect(policy.enabled,).toBe(true,);
+      expect(policy.baseDelayMs,).toBeLessThanOrEqual(policy.maxDelayMs,);
+      expect(policy.maxTotalWaitMs,).toBeGreaterThanOrEqual(policy.maxDelayMs,);
+    }
+    expect(() =>
+      validateHarnessQueue({
+        maxConcurrent: 2,
+        rateLimit: structuredClone(HARNESS_QUEUE_RATE_LIMIT_DEFAULTS,),
+      },)
+    ).not.toThrow();
+    expect(HARNESS_DEFAULTS.queue.rateLimit,).toEqual(HARNESS_QUEUE_RATE_LIMIT_DEFAULTS,);
+
+    const section = new HarnessSection({},);
+    section.queue.rateLimit.normal.maxAttempts = 1;
+    expect(HARNESS_QUEUE_RATE_LIMIT_DEFAULTS.normal.maxAttempts,).toBe(3,);
   });
 
   it("section class applies overrides", () => {

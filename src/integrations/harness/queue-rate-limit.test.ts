@@ -355,6 +355,7 @@ describe("harness queue rate-limit retry", () => {
       requestedRole: "admin",
       turns: [spec("p1", "urgent-turn", { priority: 1, },),],
     },);
+
     await stub.waitForCalls(1,);
     stub.fail("urgent-turn", Object.assign(new Error("429",), { statusCode: 429, retryAfter: 0, },),);
     await q.idle();
@@ -369,6 +370,7 @@ describe("harness queue rate-limit retry", () => {
       requestedRole: "admin",
       turns: [spec("p2", "bg-turn", { priority: -1, },),],
     },);
+
     await stub.waitForCalls(2,);
     stub.fail("bg-turn", Object.assign(new Error("429",), { statusCode: 429, retryAfter: 0, },),);
     await stub.waitForCalls(3,);

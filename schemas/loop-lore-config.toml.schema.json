@@ -3641,7 +3641,7 @@
             },
             "rateLimit": {
               "type": "object",
-              "description": "Bounded adaptive retry for rate-limit-class failures only (priority>0 urgent, ==0 normal, <0 background).",
+              "description": "Bounded adaptive retry for rate-limit-classified failures only (priority>0 urgent, ==0 normal, <0 background).",
               "properties": {
                 "urgent": {
                   "type": "object",

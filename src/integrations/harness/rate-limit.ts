@@ -43,6 +43,7 @@ const REASON_BY_HIT: Record<LimitHitReason, HarnessRateLimitReason> = {
 
 const RETRYABLE_MESSAGE =
   /(?:\b429\b|rate[ _-]?limit|too many requests|quota|rpm|tokens? per (?:day|minute)|token cap)/i;
+
 const NON_RETRYABLE_MESSAGE =
   /(?:budget exceeded|session budget|provider budget|prompt injection|role_denied|auth[_ -]?required|not allowed|alias_denied|profile_unknown|harness_disabled|cancelled|interrupted|deadline)/i;
 
