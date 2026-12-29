@@ -78,6 +78,10 @@ if (typeof process !== "undefined") {
       process.exit(143,);
     },);
   }
+  // Keep test asset roots repo-local: boot-asset suites stub cwd-relative
+  // dist/public paths, while LOOP_LORE_STATE_DIR makes resolveAssetRoots()
+  // point at the temp instance state dir.
+  process.env.LOOP_LORE_ASSET_OUTPUT_DIR ??= join(import.meta.dir, "..", "dist",);
   if (!process.env.LOOP_LORE_SPILL_DIR) {
     const spillDir = mkdtempSync(join(testRoot, "spill-",),);
     process.env.LOOP_LORE_SPILL_DIR = spillDir;
