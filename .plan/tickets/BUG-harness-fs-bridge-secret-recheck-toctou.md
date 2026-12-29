@@ -23,4 +23,10 @@ Implemented + verified in worktree `tree/codegen-wave-1205` (round-2 worker w-fs
 - [x] Tests passing
 - [x] Documentation updated
 
-**Resolution:** Hardened fs bridge via openat2 `RESOLVE_BENEATH` (`src/integrations/harness/fs-openat2.ts`); the descriptor-bound post-open recheck keeps scope and secret-basename checks ahead of any read/write. Verified 2026-12-19 in `tree/verify-closure-1219`: `bun test` on `runtime-fs-openat2.test.ts`, `runtime-fs-reader.test.ts` and `runtime-fs-toctou.test.ts` = 30 pass / 0 fail.
+## Resolution
+
+Already fixed on dev. Hardened fs bridge via openat2 `RESOLVE_BENEATH` (`src/integrations/harness/fs-openat2.ts:106-141,148-170`) plus descriptor-bound post-open recheck:
+
+- `src/integrations/harness/runtime.ts:135-161` — `assertHandleWithinScope` resolves `/proc/self/fd/<fd>` and re-applies `resolveWithinScope` + `isSecretBasename`, refusing on any failure.
+- `src/integrations/harness/runtime.ts:259-273` and `:357-369` — hardened openat2 path first; legacy path keeps the descriptor-bound recheck as safe fallback; write uses non-destructive `openForWrite` (`:174-180`).
+- Tests: `runtime-fs-openat2.test.ts`, `runtime-fs-reader.test.ts`, `runtime-fs-toctou.test.ts` (30 pass / 0 fail in `tree/verify-closure-1219`; 105 pass / 0 fail combined targeted run recorded in `.tmp/intercom/FIXED-1230-A-security.md`).

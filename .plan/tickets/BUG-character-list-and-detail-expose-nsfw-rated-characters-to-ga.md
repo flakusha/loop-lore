@@ -17,17 +17,17 @@ Expected: gated principals get NSFW-rated characters (explicit content_rating ns
 
 **Caveats:**
 
-- [ ] TOCTOU: gate verdict is per-request; a flip mid-listing is acceptable (next request sees the new state).
-- [ ] security: fail closed — if the gate errors, treat as gated (do not leak rows).
-- [ ] authorization: owner must still see own NSFW characters; admin/solo unchanged.
-- [ ] parallelism: single SELECT additions only, no new locks.
-- [ ] lock/unlock lifecycle: none (read-only paths).
-- [ ] partial failure: filter composed into existing base query; count and page share it.
-- [ ] rollback: revert removes the filter; no schema change.
-- [ ] stale state: runtime NSFW config read per request (no caching).
-- [ ] data races: none (no shared mutable state).
-- [ ] idempotency: pure read filter.
-- [ ] observability: no new logging surface needed.
+- [x] TOCTOU: gate verdict is per-request; a flip mid-listing is acceptable (next request sees the new state).
+- [x] security: fail closed — if the gate errors, treat as gated (do not leak rows).
+- [x] authorization: owner must still see own NSFW characters; admin/solo unchanged.
+- [x] parallelism: single SELECT additions only, no new locks.
+- [x] lock/unlock lifecycle: none (read-only paths).
+- [x] partial failure: filter composed into existing base query; count and page share it.
+- [x] rollback: revert removes the filter; no schema change.
+- [x] stale state: runtime NSFW config read per request (no caching).
+- [x] data races: none (no shared mutable state).
+- [x] idempotency: pure read filter.
+- [x] observability: no new logging surface needed.
 
 **Context:**
 
@@ -35,7 +35,14 @@ Expected: gated principals get NSFW-rated characters (explicit content_rating ns
 
 **Acceptance Criteria:**
 
-- [ ] Implementation complete
-- [ ] Tests passing
-- [ ] Documentation updated
-**Resolution:** Already fixed on dev by landings 77b77dbe1, 3c3b5bce5, f3e087b23.
+- [x] Implementation complete
+- [x] Tests passing
+- [x] Documentation updated
+
+## Resolution
+
+Already fixed on dev by landings `77b77dbe1`, `3c3b5bce5`, `f3e087b23`.
+
+- `src/routes/characters/list.ts:87-107` — gated principal gets a server-side filter on both `countQuery` and `listQuery` (shared base query): excludes explicit `NSFW_RATINGS` unless `content_rating` is null/non-NSFW or `owner_id = userId`; count and page stay consistent. Guest/no id fails closed (`allowed: false` at `:87-89`).
+- `src/routes/characters/read.ts:97-106` — non-admin/non-owner reading an explicitly NSFW-rated actor runs `canAccessNsfw` and returns the gated encounters shape (`nsfwAccessErrorResponse`, 403 `NSFW access denied: <reason>`).
+- Tests: `src/routes/characters/nsfw-filter.test.ts` (including absent-config fail-closed case at `:244-258`); 83 pass / 0 fail combined targeted run recorded in `.tmp/intercom/FIXED-1230-A-security.md`.

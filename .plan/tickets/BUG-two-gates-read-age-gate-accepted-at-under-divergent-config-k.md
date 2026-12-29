@@ -26,14 +26,24 @@ The age gate feature was built in two stages: first the explicit `ageGate.*` end
 
 **Acceptance Criteria:**
 
-- [ ] `src/middleware/nsfw-gate/base-eval.ts` no longer reads `age_gate_accepted_at` directly; it delegates to the `ageGate.*` config section
-- [ ] `checkAgeGate()` in `src/routes/chats/create.ts` and the NSFW base-eval return the same verdict for any given user
-- [ ] Changing `nsfw.nsfwMinAge` alone does not change whether a user passes the age gate
-- [ ] The default-off for `ageGate.enabled` is defined in exactly one place (runtime store), not also in the class field default
-- [ ] A test covers: user with `age_gate_accepted_at` set passes both gates regardless of `nsfw.nsfwMinAge`; user without it is blocked by both
+- [x] `src/middleware/nsfw-gate/base-eval.ts` no longer reads `age_gate_accepted_at` directly; it delegates to the `ageGate.*` config section
+- [x] `checkAgeGate()` in `src/routes/chats/create.ts` and the NSFW base-eval return the same verdict for any given user
+- [x] Changing `nsfw.nsfwMinAge` alone does not change whether a user passes the age gate
+- [x] The default-off for `ageGate.enabled` is defined in exactly one place (runtime store), not also in the class field default
+- [x] A test covers: user with `age_gate_accepted_at` set passes both gates regardless of `nsfw.nsfwMinAge`; user without it is blocked by both
 
 **Resolved:** 2026-10-26 registry-driven close: git issue b5ecf3f (registry tip: 9d5477924 Konstantin Fedotov Close issue)
 
 ## Amendment (2026-12-19, W6 — NS-nsfwminage-dead)
 
 Operator ruling 5a: `nsfwMinAge` has been removed (`src/nsfw/runtime-config.ts`, admin route/UI, env map, hot-apply, health panel); `ageGate.minimumAge` is the single age threshold. A deprecated never-read optional field remains on `NsfwSection` only so old config files still parse. Documented in `docs/spec/nsfw.md`; schema artifacts regenerated. Evidence: lane W3 note `FIXED-chat-core-fixes-1218-laneW3.md`.
+
+## Resolution
+
+Fixed on dev; see Status Note and 2026-12-19 amendment. `nsfwMinAge` is removed per operator ruling 5a.
+
+- `src/age-gate/service.ts:106-128` — `getStatus` is the single age verdict (`enabled=false`/`mode=none` passes; otherwise requires `birth_date` + `age_gate_accepted_at` + minimum age).
+- `src/middleware/nsfw-gate/base-eval.ts:74-92` — age component delegates to `getStatus(getRuntimeConfig(), ...)` from the `ageGate.*` runtime store; the `age_gate_accepted_at` column is loaded only as input data (`:119,133`), and no `nsfwMinAge` key influences the verdict (`:37-41`).
+- `src/routes/messages/guards.ts:184-205` — send-time age guard also delegates to `getStatus`; the legacy `checkAgeGate` helper no longer exists.
+- `src/age-gate/controller.ts:40-44` — store seeded from `AgeGateSection`, the single default-off definition.
+- Tests: `src/middleware/nsfw-gate/base-eval.test.ts:54-99` (including `gate verdicts agree` and `disabled age gate passes everyone`), `base-eval.precedence.test.ts`, `src/age-gate/service.test.ts`; 120 pass / 0 fail combined targeted run recorded in `.tmp/intercom/FIXED-1230-A-security.md`.

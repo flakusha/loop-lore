@@ -26,3 +26,11 @@ Evidence: CONFIRMED-LIVE in .tmp/research/gap-reconcile-r1-1210.md B3 (bughunt #
 
 
 git issue: cec2812
+
+## Resolution
+
+Already fixed on dev.
+
+- `src/turning/turn-manager/lifecycle.ts:33-45` — cap check (`currentAttempt >= host.maxRegenerations`) and increment run inside the `persistState` mutation; `granted` is rewritten on every retry to reflect the run whose write landed.
+- `src/turning/turn-manager/state.ts:69-142` — `persistState` re-reads committed `story_state` and CAS-writes `WHERE story_state = <read>` on each retry (`PERSIST_RETRIES = 3`), re-applying the mutation to fresh state.
+- Tests: `src/turning/turn-manager.test.ts:352-370` (concurrent pair at max-1 grants exactly one; final attempt = max); 83 pass / 0 fail combined targeted run recorded in `.tmp/intercom/FIXED-1230-A-security.md`.

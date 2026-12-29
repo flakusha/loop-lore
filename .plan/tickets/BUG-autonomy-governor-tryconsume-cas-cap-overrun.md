@@ -26,3 +26,10 @@ Evidence: src/autonomy/governor/index.ts cache/DB load, nextCount compute, uncon
 
 
 git issue: 995cf93
+
+## Resolution
+
+Already fixed on dev.
+
+- `src/autonomy/governor/index.ts:171-262` — bounded CAS loop (`MAX_CAS_ATTEMPTS = 16`): cache/DB load inside the loop (`:179`), cap check before write (`:183-208`), insert uses `onConflict.doNothing` (`:215-229`), update is conditional on `window_count = row.window_count AND window_start_at = row.window_start_at` (`:231-245`); zero affected rows → `cache.clear()` and retry (`:248-251`).
+- Tests: `src/autonomy/governor/index.test.ts:104-109` (`Promise.all` concurrent consumes at cap 1 admit exactly one); 83 pass / 0 fail combined targeted run recorded in `.tmp/intercom/FIXED-1230-A-security.md`.

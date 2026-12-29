@@ -23,9 +23,9 @@ Verified 2026-12-03 (`.tmp/research/harness-app-integration-2026-12-03-lolo-only
 
 **Acceptance Criteria:**
 
-- [ ] Resolve chat access with the existing actor/chat access helper before `insertQueuedTurns`; refuse with the same `notFoundResult("chat not found")` shape, never an existence oracle.
-- [ ] Refusals happen before the queue row and `recordExecRun` side effects.
-- [ ] Unit tests: owner, participant, foreign chat, and unknown chat; assert no queued row on each refusal.
+- [x] Resolve chat access with the existing actor/chat access helper before `insertQueuedTurns`; refuse with the same `notFoundResult("chat not found")` shape, never an existence oracle.
+- [x] Refusals happen before the queue row and `recordExecRun` side effects.
+- [x] Unit tests: owner, participant, foreign chat, and unknown chat; assert no queued row on each refusal.
 - [ ] `bun run check` green.
 
 ## Related Files
@@ -35,5 +35,13 @@ git issue: e6b9ee9
 - `src/integrations/loop-lore-facade/ops/delegation.ts` (`handleSpawn` guard)
 - `src/routes/actor-access.ts` (`resolveActorAccess` precedent), `src/integrations/loop-lore-facade/ops/shared.ts` (`callerOwnsActor`)
 
-**Resolution:** Already fixed on dev by landing 078993a4c.
+## Resolution
+
+Already fixed on dev by landing `078993a4c`.
+
+- `src/integrations/loop-lore-facade/ops/delegation.ts:209-215` — `checkChatAccess(deps.database, body.chatId, userId, userRole)` runs before `insertQueuedTurns` (`:234-246`) and `recordExecRun` (`:248`); denials collapse to `notFoundResult("chat not found")` (no existence oracle).
+- `src/integrations/loop-lore-facade/ops/delegation.ts:43` imports the shared `checkChatAccess` helper from `src/chat/service`.
+- Tests: `src/integrations/loop-lore-facade/ops/delegation.test.ts` covers participant, foreign-chat, and unknown-chat spawns (owner acceptance covered by the default ALICE chat tests) and asserts no queued row on refusals; targeted run in `.tmp/intercom/FIXED-1230-A-security.md` passed (105 pass / 0 fail across 5 files).
+- Residual: the `bun run check` AC was not re-run by this bookkeeping lane (targeted tests only per lane contract).
+
 **Related:** `.tmp/research/harness-app-integration-2026-12-03-lolo-only.md` (§1), `epic-harness-integration.md`

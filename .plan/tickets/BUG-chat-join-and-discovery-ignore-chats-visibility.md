@@ -29,4 +29,11 @@ Status: Done
 - [x] Implementation complete
 - [x] Tests passing
 - [x] Documentation updated
-**Resolved:** 2026-12-01T13:37:39.095Z Landed on dev as 39d018a03
+
+## Resolution
+
+Landed on dev as `39d018a03` (fix(chat): enforce chat visibility on join and discovery).
+
+- `src/routes/chat-membership/join.ts:45-109` — `checkJoinGate` allows owners/participants regardless of visibility; otherwise requires world access (owner/admin, public world, or `world_members`) and rejects non-public chats at `:103-106` ("This chat is private"); invoked before the participant insert at `:143-154`.
+- `src/routes/chat-membership/joinable.ts:75` and `:210` — both joinable query paths restrict to `chats.visibility = ChatVisibility.Public`; `:96-100` and `:213` confine to worlds the caller can access (`admin.chat` bypass).
+- Tests: `src/routes/chat-membership/chat-privacy.test.ts`, `join.test.ts`, `joinable.test.ts`; 83 pass / 0 fail combined targeted run recorded in `.tmp/intercom/FIXED-1230-A-security.md`.
