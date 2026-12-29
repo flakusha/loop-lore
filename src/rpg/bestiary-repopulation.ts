@@ -122,21 +122,30 @@ export async function applyRepopulationTick(
       const before = row.count;
       const after = draw < rule.probabilityPerTick && before < rule.cap ? before + 1 : before;
 
-      // Stamp the spawn attempt whenever the interval elapsed, success or
-      // not, so a failed roll does not re-roll on every subsequent tick.
-      // The conditional `count < cap` guard means a simultaneous cull
-      // that raced this transaction cannot push the row past `cap`.
+      // Every due row is stamped exactly once per elapsed interval —
+      // spawned, lost roll, or already at cap — so nothing re-rolls on
+      // every subsequent tick. The increment itself is one conditional
+      // UPDATE guarded by `count < cap`, so a simultaneous cull that
+      // raced this transaction cannot push the row past `cap`, and its
+      // affected-row count decides what `changes` reports: only
+      // increments the database actually applied are named.
+      let stamped = false;
       if (after > before) {
-        await trx
+        const applied = await trx
           .updateTable("location_population",)
           .set({ count: after, last_spawn_tick: currentTick, },)
           .where("location_id", "=", row.location_id,)
           .where("species_id", "=", row.species_id,)
           .where("count", "<", rule.cap,)
-          .execute();
+          .executeTakeFirst();
 
-        changes.push({ locationId: row.location_id, speciesId: row.species_id, before, after, },);
-      } else {
+        if (Number(applied?.numUpdatedRows,) > 0) {
+          changes.push({ locationId: row.location_id, speciesId: row.species_id, before, after, },);
+          stamped = true;
+        }
+      }
+
+      if (!stamped) {
         await trx
           .updateTable("location_population",)
           .set({ last_spawn_tick: currentTick, },)

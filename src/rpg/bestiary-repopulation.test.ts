@@ -225,3 +225,49 @@ describe("applyRepopulationTick", () => {
     expect(await populationCount(LOC_B, otherSpecies,),).toBe(2,);
   });
 });
+
+describe("due-row stamping and result honesty", () => {
+  /** The raw `last_spawn_tick` of one population row. */
+  async function lastSpawnTick(locationId: string, speciesId: string,): Promise<number | null> {
+    const row = await db
+      .selectFrom("location_population",)
+      .select("last_spawn_tick",)
+      .where("location_id", "=", locationId,)
+      .where("species_id", "=", speciesId,)
+      .executeTakeFirstOrThrow();
+
+    return row.last_spawn_tick;
+  }
+
+  test("a row already at cap is stamped without spawning and without re-rolling", async () => {
+    const speciesId = await seedWorld(WORLD_ID, LOC_A, "Capped Wolf", genJson("circadian", { interval: 1, },), {
+      count: CAP,
+    },);
+
+    await applyRepopulationTick(WORLD_ID, 50, db,);
+    expect(await populationCount(LOC_A, speciesId,),).toBe(CAP,);
+    expect(await lastSpawnTick(LOC_A, speciesId,),).toBe(50,);
+
+    const result = await applyRepopulationTick(WORLD_ID, 51, db,);
+    expect(result.changes,).toEqual([],);
+    expect(await lastSpawnTick(LOC_A, speciesId,),).toBe(51,);
+  });
+
+  test("a row whose count already equals the rule cap reports no change", async () => {
+    const speciesId = await seedWorld(
+      WORLD_ID,
+      LOC_A,
+      "Saturated Wolf",
+      genJson("circadian", { interval: 1, cap: 3, },),
+      {
+        count: 3,
+        last_spawn_tick: 0,
+      },
+    );
+
+    const result = await applyRepopulationTick(WORLD_ID, 40, db,);
+    expect(result.changes,).toEqual([],);
+    expect(await populationCount(LOC_A, speciesId,),).toBe(3,);
+    expect(await lastSpawnTick(LOC_A, speciesId,),).toBe(40,);
+  });
+});
