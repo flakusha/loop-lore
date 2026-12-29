@@ -5045,7 +5045,7 @@
         "thisHelp": "This help",
         "reloadMessages": "Reload messages + provider health",
         "modelsOverlay": "Models overlay",
-        "settingsOverlay": "Settings overlay",
+        "settingsOverlay": "Settings / diagnostics",
         "adminDashboard": "Read-only admin dashboard",
         "send": "Send (or accept a completion)",
         "newline": "Insert a newline",
@@ -5200,7 +5200,6 @@
     },
     "location": "Location: {location}"
   },
-
   "generation": {
     "imageOptions": "Image options",
     "sizePreset": "Size preset",
@@ -5237,7 +5236,6 @@
     "videoVerbDefer": "defer",
     "videoVerbRetry": "retry"
   },
-
   "exportProgress": {
     "start": "Start export",
     "step": "Step",

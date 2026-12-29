@@ -165,6 +165,66 @@ describe("SettingsOverlay", () => {
     expect(overlay.render(70,).join("\n",),).toContain("remove [tui].sessionToken from config",);
   });
 
+  it("opens diagnostics view and shows local runtime info without secrets", () => {
+    stub(() => Promise.resolve(meOk("alice", "Alice",),));
+    const calls: string[] = [];
+    const overlay = new SettingsOverlay({
+      sessionToken: "tok",
+      onSignIn: () => calls.push("sign-in",),
+      onKeys: () => calls.push("keys",),
+      onAdmin: () => calls.push("admin",),
+      onModels: () => calls.push("models",),
+      onRefresh: () => calls.push("refresh",),
+      getDiagnostics: () => ({
+        tuiLogPath: "/tmp/ll/logs/tui.jsonl",
+        tuiLogExists: true,
+        tuiLogSizeBytes: 2048,
+        tuiLogMtime: "2026-12-29T00:00:00.000Z",
+        instanceDir: "/tmp/ll/state/default",
+        instanceSlug: "default",
+        dbPath: "/tmp/ll/state/default/looplore.db",
+        apiBase: "http://127.0.0.1:55123",
+        serverState: "not-started",
+        serverError: "skipped: config is invalid",
+        configStatus: "invalid (using defaults)",
+        configError: "AUTH POLICY: bad",
+        authRequired: undefined,
+        authModeEnvSet: false,
+        runModeDev: false,
+        configFiles: [
+          { label: "project config.local.yaml", path: "/proj/config.local.yaml", exists: false, },
+          {
+            label: "instance promotion config.local.yaml",
+            path: "/tmp/ll/state/default/config.local.yaml",
+            exists: true,
+          },
+        ],
+        version: "0.1.0",
+        gitSha: "abc1234",
+        runtime: "bun 1.3.0",
+        platform: "linux x64",
+      }),
+    },);
+
+    overlay.show();
+    overlay.handleInput("d",);
+
+    const text = overlay.render(100,).join("\n",);
+    expect(text,).toContain("Diagnostics / logs",);
+    expect(text,).toContain("/tmp/ll/logs/tui.jsonl",);
+    expect(text,).toContain("not-started",);
+    expect(text,).toContain("AUTH POLICY: bad",);
+    expect(text,).toContain("AUTH_REQUIRED env: unset",);
+    expect(text,).toContain("project config.local.yaml",);
+    expect(text,).toContain("instance promotion config.local.yaml",);
+    expect(text,).toContain("bun 1.3.0",);
+    expect(text,).not.toContain("secret=",);
+    expect(text,).not.toContain("token",);
+
+    overlay.handleInput("c",);
+    expect(overlay.render(100,).join("\n",),).toContain("BYOK provider keys",);
+  });
+
   it("joins the full-screen dismiss chain", () => {
     const { overlay, } = makeOverlay();
     expect(overlay.dismiss(),).toBe(false,);

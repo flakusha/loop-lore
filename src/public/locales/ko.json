@@ -5020,7 +5020,7 @@
         "thisHelp": "이 도움말",
         "reloadMessages": "메시지 및 제공자 상태 다시 불러오기",
         "modelsOverlay": "모델 오버레이",
-        "settingsOverlay": "설정 오버레이",
+        "settingsOverlay": "설정 / 진단",
         "adminDashboard": "읽기 전용 관리 대시보드",
         "send": "전송(또는 자동완성 수락)",
         "newline": "줄바꿈 삽입",

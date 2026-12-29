@@ -5020,7 +5020,7 @@
         "thisHelp": "本帮助",
         "reloadMessages": "重新加载消息与提供方状态",
         "modelsOverlay": "模型浮层",
-        "settingsOverlay": "设置浮层",
+        "settingsOverlay": "设置 / 诊断",
         "adminDashboard": "只读管理面板",
         "send": "发送（或接受补全）",
         "newline": "插入换行",

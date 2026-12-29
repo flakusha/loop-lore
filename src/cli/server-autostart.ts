@@ -309,6 +309,11 @@ function loopbackTarget(apiBase: string,): LoopbackTarget | undefined {
   };
 }
 
+/** Propagate explicit dev run mode so autostarted local server matches `tui:dev` / dev callers. */
+function devRunModeEnv(): Partial<NodeJS.ProcessEnv> {
+  return process.env.LOOP_LORE_RUN_MODE === "dev" ? { LOOP_LORE_RUN_MODE: "dev", } : {};
+}
+
 /**
  * @param apiBase - resolved API base
  * @param port - https loopback port from the base
@@ -323,6 +328,7 @@ function httpsSpawnEnv(apiBase: string, port: string, tls: LoopbackTls,): NodeJS
     SERVER_HTTPS_PORT: port,
     TLS_KEY: tls.keyPath,
     TLS_CERT: tls.certPath,
+    ...devRunModeEnv(),
   };
 
   if (!process.env.LOOP_LORE_INSTANCE?.trim()) {
@@ -363,7 +369,7 @@ async function maybeStart(
 
   const env = preparedTls
     ? httpsSpawnEnv(apiBase, target.port, preparedTls,)
-    : { PORT: target.port, HOST: "127.0.0.1", };
+    : { PORT: target.port, HOST: "127.0.0.1", ...devRunModeEnv(), };
 
   const child = (spawnForTests ?? defaultSpawn)({
     cwd: fileURLToPath(new URL("../..", import.meta.url,),),

@@ -5020,7 +5020,7 @@
         "thisHelp": "このヘルプ",
         "reloadMessages": "メッセージとプロバイダー状態を再読み込み",
         "modelsOverlay": "モデル一覧オーバーレイ",
-        "settingsOverlay": "設定オーバーレイ",
+        "settingsOverlay": "設定 / 診断",
         "adminDashboard": "読み取り専用管理ダッシュボード",
         "send": "送信（または補完を確定）",
         "newline": "改行を挿入",

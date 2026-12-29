@@ -14,6 +14,7 @@ import { clearSessionToken, readSessionToken, } from "../auth/session-token";
 import { loadMe, logout, } from "./account-api";
 import { tagsToAnsi, } from "./ansi";
 import { ConfigOverlay, } from "./config-overlay";
+import { DiagnosticsOverlay, type TuiDiagnosticsSnapshot, } from "./diagnostics-overlay";
 import { renderFramed, } from "./frame";
 import { LOCAL_SERVER_STARTING, } from "./local-server";
 import { escapeMarkup, } from "./markup";
@@ -41,6 +42,8 @@ export interface SettingsOverlayOptions {
   onSessionTokenChange?: (token?: string,) => void;
   /** Resolves when the bounded local-server boot settles. */
   whenServerReady?: () => Promise<unknown>;
+  /** Local diagnostics snapshot (no server calls, no secrets). */
+  getDiagnostics?: () => TuiDiagnosticsSnapshot;
 }
 
 /** Repaint no-op when the host supplies no hook. */
@@ -60,6 +63,7 @@ export class SettingsOverlay implements Component, Focusable {
   private actions: (() => void)[] = [];
   private readonly menu: MenuList;
   private readonly config: ConfigOverlay;
+  private readonly diagnostics: DiagnosticsOverlay;
   private readonly requestRender: () => void;
   private readonly getViewportRows: () => number;
   private readonly handlers: Pick<SettingsOverlayOptions, "onSignIn" | "onKeys" | "onAdmin" | "onModels" | "onRefresh">;
@@ -90,6 +94,22 @@ export class SettingsOverlay implements Component, Focusable {
       getViewportRows: this.getViewportRows,
     },);
 
+    this.diagnostics = new DiagnosticsOverlay({
+      getSnapshot: options.getDiagnostics ?? ((): TuiDiagnosticsSnapshot => ({
+        tuiLogPath: "n/a",
+        tuiLogExists: false,
+        apiBase: "n/a",
+        serverState: "unknown",
+        configStatus: "unknown",
+        authModeEnvSet: false,
+        runModeDev: false,
+        configFiles: [],
+        runtime: "n/a",
+        platform: "n/a",
+      })),
+      getViewportRows: this.getViewportRows,
+    },);
+
     this.buildRows();
   }
 
@@ -114,6 +134,7 @@ export class SettingsOverlay implements Component, Focusable {
   /** @param width */
   render(width: number,): readonly string[] {
     if (this.config.isOpen()) { return this.config.render(width,); }
+    if (this.diagnostics.isOpen()) { return this.diagnostics.render(width,); }
     const bodyHeight = Math.max(1, Math.max(8, this.getViewportRows(),) - 3,);
     this.menu.setHeight(bodyHeight,);
     const body = [`{bold}Account:{/bold} ${escapeMarkup(this.account,)}`, "", ...this.menu.render(width - 2,),];
@@ -141,8 +162,24 @@ export class SettingsOverlay implements Component, Focusable {
       return;
     }
 
+    if (this.diagnostics.isOpen()) {
+      if (data === "c" || data === "d") {
+        this.diagnostics.close();
+        this.requestRender();
+        return;
+      }
+
+      return;
+    }
+
     if (data === "c") {
       this.config.open();
+      this.requestRender();
+      return;
+    }
+
+    if (data === "d") {
+      this.diagnostics.open();
       this.requestRender();
       return;
     }
@@ -189,12 +226,13 @@ export class SettingsOverlay implements Component, Focusable {
     void this.refresh();
   }
 
-  /** Hide the menu and any embedded config view. */
+  /** Hide the menu and any embedded config/diagnostics view. */
   hide(): void {
     this.visibleFlag = false;
     this.openSeq += 1;
     this.loadSeq += 1;
     this.config.close();
+    this.diagnostics.close();
     this.requestRender();
   }
 
@@ -273,6 +311,10 @@ export class SettingsOverlay implements Component, Focusable {
         this.config.open();
         this.requestRender();
       },
+      () => {
+        this.diagnostics.open();
+        this.requestRender();
+      },
       () => this.handlers.onAdmin(),
       () => this.handlers.onModels(),
       () => this.handlers.onRefresh(),
@@ -282,6 +324,7 @@ export class SettingsOverlay implements Component, Focusable {
       `${signedIn ? "o: Sign out" : "i: Sign in"}`,
       "b: BYOK provider keys",
       "c: Configuration",
+      "d: Diagnostics / logs",
       "a: Admin dashboard (read-only)",
       "m: Models & roles (F6)",
       "r: Refresh",

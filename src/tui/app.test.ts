@@ -13,7 +13,7 @@
  * + `injectDebugInput`, which work on an unstarted TUI.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { dirname, join, } from "node:path";
 import { writeSessionToken, } from "../auth/session-token";
@@ -661,6 +661,34 @@ describe("first-run status", () => {
     stubHealth("empty",);
     const empty = trackApp(createTUIApp({ startLocalServer: readyAutostart(), },),);
     await until(() => statusOf(empty,) === NO_PROVIDERS_STATUS);
+  }, 15000,);
+
+  it("keeps config-load error visible and skips autostart", async () => {
+    stubHealth("offline",);
+    const savedCwd = process.cwd();
+    const badDir = mkdtempSync(join(tmpdir(), "ll-tui-badcfg-",),);
+    writeFileSync(join(badDir, "config.yaml",), "auth:\n  required: [\n", "utf8",);
+    process.chdir(badDir,);
+    let autostartCalled = false;
+    try {
+      const app = trackApp(createTUIApp({
+        startLocalServer: async () => {
+          autostartCalled = true;
+          return { state: "unavailable", error: "should not run", };
+        },
+      },),);
+
+      expect(statusOf(app,),).toContain("config:",);
+      expect(statusOf(app,),).toContain("F7 Diagnostics",);
+      expect(autostartCalled,).toBe(false,);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(statusOf(app,),).toContain("F7 Diagnostics",);
+      app.tui.stop();
+    } finally {
+      process.chdir(savedCwd,);
+      rmSync(badDir, { recursive: true, force: true, },);
+    }
   }, 15000,);
 });
 

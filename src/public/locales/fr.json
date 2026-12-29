@@ -5020,7 +5020,7 @@
         "thisHelp": "Cette aide",
         "reloadMessages": "Recharger les messages et l'état des fournisseurs",
         "modelsOverlay": "Fenêtre des modèles",
-        "settingsOverlay": "Fenêtre des paramètres",
+        "settingsOverlay": "Paramètres / diagnostics",
         "adminDashboard": "Tableau de bord d'administration en lecture seule",
         "send": "Envoyer (ou accepter une complétion)",
         "newline": "Insérer un saut de ligne",

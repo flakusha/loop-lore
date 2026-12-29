@@ -88,6 +88,7 @@ let originalBase: string | undefined;
 let originalOptOut: string | undefined;
 let originalInstance: string | undefined;
 let originalPort: string | undefined;
+let originalRunMode: string | undefined;
 let spawnSignal: PromiseWithResolvers<void>;
 let errorReady: PromiseWithResolvers<void>;
 
@@ -96,10 +97,12 @@ beforeEach(() => {
   originalOptOut = process.env.LOOP_LORE_NO_AUTOSTART;
   originalInstance = process.env.LOOP_LORE_INSTANCE;
   originalPort = process.env.PORT;
+  originalRunMode = process.env.LOOP_LORE_RUN_MODE;
   delete process.env.LOOP_LORE_API_BASE_URL;
   delete process.env.LOOP_LORE_NO_AUTOSTART;
   delete process.env.LOOP_LORE_INSTANCE;
   delete process.env.PORT;
+  delete process.env.LOOP_LORE_RUN_MODE;
   resetEffectiveServerBindForTests();
   spawnSignal = Promise.withResolvers<void>();
   errorReady = Promise.withResolvers<void>();
@@ -155,6 +158,9 @@ afterEach(async () => {
   if (originalPort === undefined) { delete process.env.PORT; }
   else { process.env.PORT = originalPort; }
 
+  if (originalRunMode === undefined) { delete process.env.LOOP_LORE_RUN_MODE; }
+  else { process.env.LOOP_LORE_RUN_MODE = originalRunMode; }
+
   resetEffectiveServerBindForTests();
 },);
 
@@ -207,6 +213,44 @@ describe("ensureLocalServer", () => {
     expect(fake.probeTls.every((tls,) => tls === undefined),).toBe(true,);
     await handle?.stop();
     expect(fake.signals,).toEqual(["SIGTERM",],);
+  });
+
+  test("propagates explicit dev RUN_MODE to spawned http autostart env", async () => {
+    const prev = process.env.LOOP_LORE_RUN_MODE;
+    process.env.LOOP_LORE_RUN_MODE = "dev";
+    let calls = 0;
+    probe = async () => {
+      calls++;
+      return calls >= 2;
+    };
+
+    try {
+      const handle = await ensureLocalServer({ apiBase: BASE, },);
+      expect(fake.spawns[0]?.env,).toMatchObject({ PORT: "4567", HOST: "127.0.0.1", LOOP_LORE_RUN_MODE: "dev", },);
+      await handle?.stop();
+    } finally {
+      if (prev === undefined) { delete process.env.LOOP_LORE_RUN_MODE; }
+      else { process.env.LOOP_LORE_RUN_MODE = prev; }
+    }
+  });
+
+  test("does not inject RUN_MODE when parent is not in dev mode", async () => {
+    const prev = process.env.LOOP_LORE_RUN_MODE;
+    delete process.env.LOOP_LORE_RUN_MODE;
+    let calls = 0;
+    probe = async () => {
+      calls++;
+      return calls >= 2;
+    };
+
+    try {
+      const handle = await ensureLocalServer({ apiBase: BASE, },);
+      expect(fake.spawns[0]?.env,).toEqual({ PORT: "4567", HOST: "127.0.0.1", },);
+      await handle?.stop();
+    } finally {
+      if (prev === undefined) { delete process.env.LOOP_LORE_RUN_MODE; }
+      else { process.env.LOOP_LORE_RUN_MODE = prev; }
+    }
   });
 
   test("non-loopback base → no spawn and no probe", async () => {
@@ -322,6 +366,31 @@ describe("ensureLocalServer", () => {
     expect(fake.spawns[0]?.env,).not.toHaveProperty("NODE_TLS_REJECT_UNAUTHORIZED",);
     await handle?.stop();
     expect(fake.signals,).toEqual(["SIGTERM",],);
+  });
+
+  test("propagates explicit dev RUN_MODE to spawned https autostart env", async () => {
+    const prev = process.env.LOOP_LORE_RUN_MODE;
+    process.env.LOOP_LORE_RUN_MODE = "dev";
+    let calls = 0;
+    probe = async () => {
+      calls++;
+      return calls >= 2;
+    };
+
+    try {
+      const handle = await ensureLocalServer({ apiBase: HTTPS_BASE, },);
+      expect(fake.spawns[0]?.env,).toMatchObject({
+        PORT: "0",
+        HOST: "127.0.0.1",
+        SERVER_HTTPS_PORT: "4567",
+        LOOP_LORE_RUN_MODE: "dev",
+      },);
+
+      await handle?.stop();
+    } finally {
+      if (prev === undefined) { delete process.env.LOOP_LORE_RUN_MODE; }
+      else { process.env.LOOP_LORE_RUN_MODE = prev; }
+    }
   });
 
   test("https loopback certificate provisioning failure → distinct error, no spawn, singleton cleared", async () => {

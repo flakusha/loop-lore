@@ -3,25 +3,32 @@
 
 // src/config/load/load.ts — Config load pipeline
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { findMainRepoRoot, } from "../../utils/git-worktree";
 import type { Config, } from "../schema";
 import { createConfigSchema, validate, } from "../schema-class";
 import type { ServerBind, } from "../state-dir";
+import { resolveInstanceSlugOrNull, resolveStateRoot, } from "../state-dir";
 import { findExpansionFile, runTemplateExpansion, validateExpansionConfigErrors, } from "../template-expansion";
 import { loadTemplateConfig, } from "../templates-loader";
 import { DEFAULT_CONFIG_FILES, ENV_MAP, LOCAL_CONFIG_FILES, } from "./constants";
 import { warnUnsupportedDbType, } from "./db-warnings";
 import { loadDomainConfigs, } from "./domain";
 import { applyEnvironmentOverrides, applyProviderEnvVars, liftFlatEnvKeys, } from "./env";
-import { ensureFirstBootPiiSecrets, resolveFirstBootInstanceDir, } from "./first-boot";
+import {
+  ensureFirstBootPiiSecrets,
+  FIRST_BOOT_FILE,
+  hasAnyConfigFile,
+  resolveFirstBootInstanceDir,
+} from "./first-boot";
 import { domainConfigsDir, explicitConfigFile, findConfigFile, firstExisting, } from "./fs";
-import { loadInstanceEnvFile, } from "./instance-env";
+import { INSTANCE_ENV_FILE, loadInstanceEnvFile, } from "./instance-env";
 import { seedInstanceEnvFile, } from "./instance-env-seed";
 import { deepMerge, normalizeConfig, parseFileContent, parseFiniteNumber, } from "./parse";
 import { validatePiiSafety, } from "./pii-safety";
-import { validateAuthSafety, validateDatabaseSafety, } from "./safety";
+import { soloModeDisallowedReason, validateAuthSafety, validateDatabaseSafety, } from "./safety";
 import { backupStateBeforeSlugChange, } from "./state-backup-trigger";
 import { applyConfigUpgrade, upgradePromotedConfig, } from "./upgrade-config";
 
@@ -101,6 +108,53 @@ function seedInstanceEnv(config: Config, options: LoadConfigOptions, skipInstanc
   }, {
     skipFirstBootPromotion: false,
   },);
+}
+
+/** Write the first-boot project config marker (auth.required=true, no secrets).
+ *  Deferred until after PII promotion so legacy migration cannot move it. */
+function writeFirstBootAuthConfig(
+  directory: string,
+  env: NodeJS.ProcessEnv,
+  server: ServerBind,
+): void {
+  if (hasAnyConfigFile(directory,)) { return; }
+  const target = path.join(directory, FIRST_BOOT_FILE,);
+  const slug = resolveInstanceSlugOrNull(env, server,);
+  const instanceEnvPath = slug === null
+    ? undefined
+    : path.join(resolveStateRoot(env,), slug, INSTANCE_ENV_FILE,);
+  const content = [
+    "# Auto-created by loop-lore first boot (no config found; non-dev requires auth).",
+    "# Safe default: auth.required=true (solo/demo is dev-only).",
+    "# Admin/JWT secrets are stored in the per-instance env file (0600), not here.",
+    "# For local passwordless dev instead: run `bun dev` (LOOP_LORE_RUN_MODE=dev) with AUTH_REQUIRED unset.",
+    "auth:",
+    "  required: true",
+    "",
+  ].join("\n",);
+  const tmp = `${target}.tmp.${process.pid}.${crypto.randomBytes(6,).toString("hex",)}`;
+  let created = false;
+  try {
+    fs.writeFileSync(tmp, content, { mode: 0o600, },);
+    try {
+      fs.chmodSync(tmp, 0o600,);
+    } catch { /* best effort */ }
+    try {
+      fs.linkSync(tmp, target,);
+      created = true;
+    } catch (error) {
+      if ((error as { code?: string }).code !== "EEXIST") { throw error; }
+    }
+  } finally {
+    try {
+      fs.unlinkSync(tmp,);
+    } catch { /* temp cleanup */ }
+  }
+  if (!created) { return; }
+  const envMsg = instanceEnvPath ? `; per-instance env secrets: ${instanceEnvPath}` : "";
+  console.warn(
+    `loop-lore: first boot (no config, non-dev) — created ${target} with auth.required=true${envMsg} (no secret values printed)`,
+  );
 }
 
 /**
@@ -213,6 +267,21 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
     }
   }
 
+  const authModeEnvExplicit = authRequiredFromEnvFile || process.env.AUTH_REQUIRED !== undefined;
+  const bootstrapFirstBootAuth = !options.skipFirstBootPromotion &&
+    !skipInstanceEnv &&
+    !authModeEnvExplicit &&
+    !hasAnyConfigFile(directory,) &&
+    soloModeDisallowedReason({ authModeEnvExplicit, },) !== null;
+
+  // 4.5. Narrow first boot: no config, non-dev, no explicit AUTH_REQUIRED intent,
+  // not a probe/test skip. Force auth-required mode in memory (never solo) so
+  // seedInstanceEnv() creates admin/JWT secrets; project config.local.yaml is
+  // written after PII promotion to avoid migration collisions.
+  if (bootstrapFirstBootAuth) {
+    config.auth.required = true;
+  }
+
   // 4.5. Auto-seed per-instance env file before overrides
   seedInstanceEnv(config, options, skipInstanceEnv,);
 
@@ -262,7 +331,6 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
   // process.env also holds the per-instance env file by now (loaded above), so
   // this covers process env + instance env; the flat env-file key was recorded
   // before liftFlatEnvKeys() consumed it.
-  const authModeEnvExplicit = authRequiredFromEnvFile || process.env.AUTH_REQUIRED !== undefined;
   validateAuthSafety(config, { authModeEnvExplicit, },);
   // Read-only callers (token lookup) must not create or rewrite local secrets.
   if (!options.skipFirstBootPromotion) {
@@ -278,6 +346,10 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
     validateConfig(config,);
     validateDatabaseSafety(config,);
     validateAuthSafety(config, { authModeEnvExplicit, },);
+
+    if (bootstrapFirstBootAuth) {
+      writeFirstBootAuthConfig(directory, process.env, { host: config.server.host, port: config.server.port, },);
+    }
   }
 
   validatePiiSafety(config,);

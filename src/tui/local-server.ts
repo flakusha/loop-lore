@@ -21,6 +21,8 @@ export type LocalServerState = "starting" | "ready" | "skipped" | "unavailable";
 export interface LocalServerStart {
   state: LocalServerState;
   handle?: LocalServerHandle;
+  /** Human-readable startup failure reason (no secrets). */
+  error?: string;
 }
 
 /** Injection seam for hermetic tests; production takes the shared contract. */
@@ -68,13 +70,14 @@ async function boot(options: StartLocalServerOptions,): Promise<LocalServerStart
         if (late) { void late.stop().catch(() => undefined); }
       },).catch(() => undefined);
 
-      return { state: "unavailable", };
+      return { state: "unavailable", error: `local server startup timed out after ${timeoutMs}ms`, };
     }
 
     return result ? { state: "ready", handle: result, } : { state: "skipped", };
   } catch (error) {
-    getLogger().warn(`tui: local server autostart failed: ${asError(error,).message}`,);
-    return { state: "unavailable", };
+    const message = asError(error,).message;
+    getLogger().warn(`tui: local server autostart failed: ${message}`,);
+    return { state: "unavailable", error: message, };
   } finally {
     clearTimeout(timer,);
   }

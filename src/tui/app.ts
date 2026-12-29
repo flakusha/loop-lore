@@ -15,12 +15,20 @@
  * switch, F1/F2/F3/F5/F6/F7/F8 — see `app-keys.ts`.
  */
 
+import fs from "node:fs";
+import path from "node:path";
 import { readSessionToken, } from "../auth/session-token";
 import { loadConfig, } from "../config/load";
 import { TUI_DEFAULTS, } from "../config/sections/tui";
-import { setEffectiveServerBind, } from "../config/state-dir";
+import {
+  getEffectiveServerBind,
+  resolveDbPath,
+  resolveInstanceDir,
+  resolveInstanceSlugOrNull,
+  setEffectiveServerBind,
+} from "../config/state-dir";
 import { createLogger, getLogger, setGlobalLogger, } from "../logger";
-import { asError, } from "../utils";
+import { asError, safeJsonParse, } from "../utils";
 import { configureSymbols, } from "../utils/symbols";
 import { AdminStatusOverlay, } from "./admin-status-overlay";
 import { bindGlobalKeys, } from "./app-keys";
@@ -28,6 +36,7 @@ import { AssetView, } from "./asset-view";
 import { BattleLogOverlay, } from "./battle-log-overlay";
 import { API_BASE, ChatWidget, } from "./chat";
 import { ChatPicker, } from "./chat-picker";
+import type { TuiDiagnosticsSnapshot, } from "./diagnostics-overlay";
 import { createHarnessView, type HarnessView, } from "./harness";
 import { HelpOverlay, } from "./help-overlay";
 import { ensureTuiLogFile, tuiLogPath, } from "./log-path";
@@ -144,6 +153,14 @@ export class TUIApp {
   private readonly tokenPresent: boolean;
   /** The first-paint status line, replaceable only by its own health verdict. */
   private firstRunLine = "";
+  /** Config load failure kept for status/diagnostics (no secrets). */
+  private configError: string | undefined;
+  /** Last local-server autostart outcome for diagnostics. */
+  private localServerState: "starting" | "ready" | "skipped" | "unavailable" | "not-started" = "not-started";
+  /** Last local-server autostart error for diagnostics (no secrets). */
+  private localServerError: string | undefined;
+  /** Effective auth.required after config load (undefined when config invalid). */
+  private configAuthRequired: boolean | undefined;
   /** Injected once so every overlay waits on the same bounded boot. */
   private readonly startLocalServer: StartLocalServer;
 
@@ -157,7 +174,6 @@ export class TUIApp {
     // An unreadable config must not silence the shell: fall back to the
     // default so a broken config file still yields a working TUI, but keep
     // the reason so the first paint can say why the defaults are in use.
-    let configError: string | undefined;
     let tuiEnabled = TUI_DEFAULTS.enabled;
     configureSymbols("auto",);
     try {
@@ -165,13 +181,14 @@ export class TUIApp {
       // Token and log paths are instance-dir based: pin the effective bind
       // first so the CLI and TUI look in the same directory.
       setEffectiveServerBind(config.server,);
+      this.configAuthRequired = config.auth.required;
       sendTimeoutMs = config.tui.sendTimeoutMs;
       harnessRunsLimit = config.tui.harnessRunsLimit;
       tuiEnabled = config.tui.enabled;
       configureSymbols(config.tui.symbols,);
     } catch (error) {
-      configError = asError(error,).message;
-      getLogger().warn(`tui: failed to load config; using defaults: ${configError}`,);
+      this.configError = asError(error,).message;
+      getLogger().warn(`tui: failed to load config; using defaults: ${this.configError}`,);
     }
 
     // The shared token store is authoritative; read it after the bind is
@@ -317,6 +334,7 @@ export class TUIApp {
       onRequestRender: requestRender,
       whenServerReady: whenReady,
       getViewportRows: viewportRows,
+      getDiagnostics: () => this.getDiagnosticsSnapshot(),
       onSignIn: () => {
         this.settings.hide();
         this.login.show();
@@ -370,23 +388,35 @@ export class TUIApp {
     bindGlobalKeys(this,);
 
     this.chat.focusInput();
-    this.firstRunLine = configError === undefined
+    this.firstRunLine = this.configError === undefined
       ? firstRunStatus(this.tokenPresent, "starting",)
-      : `config: ${configError} (using defaults)`;
+      : `config: ${this.configError} — F7 Diagnostics`;
 
     this.updateStatus(this.firstRunLine,);
 
     // Paint first, then bind the API base to whatever the bounded boot chose.
     // A timeout degrades the hint immediately instead of waiting on a fetch.
-    void this.startLocalServer().then((result,) => {
-      if (result.state === "ready" && result.handle) {
-        setApiBase(result.handle.apiBase || getApiBase(),);
-      }
+    // Skip autostart when config is invalid: the server would fail with the
+    // same error and the generic unreachable message would hide the cause.
+    if (this.configError !== undefined) {
+      this.localServerState = "not-started";
+      this.localServerError = "skipped: config is invalid";
+      this.healthSegment = HEALTH_UNAVAILABLE;
+      this.updateStatus(this.firstRunLine,);
+    } else {
+      this.localServerState = "starting";
+      void this.startLocalServer().then((result,) => {
+        this.localServerState = result.state;
+        this.localServerError = result.error;
+        if (result.state === "ready" && result.handle) {
+          setApiBase(result.handle.apiBase || getApiBase(),);
+        }
 
-      if (result.state === "unavailable") { this.markUnreachable(this.firstRunLine,); }
-      this.refreshProviderHealth(this.firstRunLine,);
-      this.refreshHarnessAttention();
-    },);
+        if (result.state === "unavailable") { this.markUnreachable(this.firstRunLine,); }
+        this.refreshProviderHealth(this.firstRunLine,);
+        this.refreshHarnessAttention();
+      },);
+    }
 
     this.tui.start();
   }
@@ -453,7 +483,7 @@ export class TUIApp {
   /** Degrade the first-paint hint without waiting on a failed health fetch. */
   private markUnreachable(firstPaintLine?: string,): void {
     this.healthSegment = HEALTH_UNAVAILABLE;
-    if (firstPaintLine !== undefined && this.statusMessage === firstPaintLine) {
+    if (this.configError === undefined && firstPaintLine !== undefined && this.statusMessage === firstPaintLine) {
       this.updateStatus(firstRunStatus(this.tokenPresent, "unreachable",),);
       return;
     }
@@ -512,6 +542,11 @@ export class TUIApp {
       // actions own the status line and must not be overwritten by a fetch.
       if (firstPaintLine !== undefined && this.statusMessage === firstPaintLine) {
         this.healthSegment = next;
+        if (this.configError !== undefined) {
+          this.updateStatus(this.firstRunLine,);
+          return;
+        }
+
         this.updateStatus(firstRunStatus(this.tokenPresent, health,),);
         return;
       }
@@ -537,6 +572,90 @@ export class TUIApp {
     ) { return false; }
 
     return this.chat.isInputFocused();
+  }
+
+  /** Local diagnostics snapshot for the F7 Diagnostics view (no secrets). */
+  private getDiagnosticsSnapshot(): TuiDiagnosticsSnapshot {
+    const bind = getEffectiveServerBind();
+    const logPath = tuiLogPath(bind,);
+    let logExists = false;
+    let logSizeBytes: number | undefined;
+    let logMtime: string | undefined;
+    try {
+      const st = fs.statSync(logPath,);
+      logExists = st.isFile();
+      logSizeBytes = st.size;
+      logMtime = st.mtime.toISOString();
+    } catch { /* missing is fine */ }
+
+    let instanceDir: string | undefined;
+    let instanceSlug: string | null | undefined;
+    let dbPath: string | undefined;
+    try {
+      instanceDir = resolveInstanceDir(process.env, bind,);
+    } catch { /* unresolved */ }
+
+    try {
+      instanceSlug = resolveInstanceSlugOrNull(process.env, bind,);
+    } catch {
+      instanceSlug = undefined;
+    }
+
+    try {
+      dbPath = resolveDbPath(process.env, bind,);
+    } catch { /* unresolved */ }
+
+    const cwd = process.cwd();
+    const projectConfigLocal = path.join(cwd, "config.local.yaml",);
+    const projectConfig = path.join(cwd, "config.yaml",);
+    const instancePromotion = instanceDir ? path.join(instanceDir, "config.local.yaml",) : undefined;
+    const instanceEnv = instanceDir ? path.join(instanceDir, "env",) : undefined;
+    const configFiles: { label: string; path: string; exists: boolean }[] = [
+      { label: "project config.yaml", path: projectConfig, exists: fs.existsSync(projectConfig,), },
+      { label: "project config.local.yaml", path: projectConfigLocal, exists: fs.existsSync(projectConfigLocal,), },
+    ];
+
+    if (instancePromotion) {
+      configFiles.push({
+        label: "instance promotion config.local.yaml",
+        path: instancePromotion,
+        exists: fs.existsSync(instancePromotion,),
+      },);
+    }
+
+    if (instanceEnv) {
+      configFiles.push({ label: "instance env", path: instanceEnv, exists: fs.existsSync(instanceEnv,), },);
+    }
+
+    let version: string | undefined;
+    try {
+      const pkg = safeJsonParse<{ version?: unknown }>(fs.readFileSync(path.join(cwd, "package.json",), "utf8",),);
+      if (pkg.ok && typeof pkg.value.version === "string") {
+        version = pkg.value.version;
+      }
+    } catch { /* best effort */ }
+
+    return {
+      tuiLogPath: logPath,
+      tuiLogExists: logExists,
+      tuiLogSizeBytes: logSizeBytes,
+      tuiLogMtime: logMtime,
+      instanceDir,
+      instanceSlug,
+      dbPath,
+      apiBase: getApiBase(),
+      serverState: this.localServerState,
+      serverError: this.localServerError,
+      configStatus: this.configError ? "invalid (using defaults)" : "loaded",
+      configError: this.configError,
+      authRequired: this.configAuthRequired,
+      authModeEnvSet: process.env.AUTH_REQUIRED !== undefined,
+      runModeDev: process.env["LOOP_LORE_RUN_MODE"] === "dev",
+      configFiles,
+      version,
+      runtime: `bun ${Bun.version}`,
+      platform: `${process.platform} ${process.arch}`,
+    };
   }
 
   // ── Shutdown ───────────────────────────────────────────────
