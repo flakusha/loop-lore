@@ -79,6 +79,7 @@ import {
   interruptQueueTurn,
   reprioritiseQueueTurn,
 } from "../src/cli/harness";
+import { harnessRunFile, harnessRunFiles, } from "../src/cli/harness-files";
 
 /**
  * bin/lolo.ts — Loop Lore CLI: headless subcommands + TUI fallback.
@@ -153,7 +154,7 @@ lolo claim-solo --username U --password-env ENV [--user-id ID] [--wipe-provider-
 lolo init [--force] [--with-vendor]
 lolo doctor [--json]
 lolo admin health | stats | watchdog | users [--json]
-lolo harness runs | run <runId> | stats | usage | permissions | queue | escalations [--json]
+lolo harness runs | run <runId> | files <runId> | file <runId> --path P | stats | usage | permissions | queue | escalations [--json]
 lolo harness queue cancel <id> --yes | escalations approve|deny <id> --yes [--json]
 lolo help [command]
 `;
@@ -207,6 +208,8 @@ const USAGE: Record<string, string> = {
     "  Inspect harness runs and act on its queue.",
     "  harness runs [--limit N] [--task-type T] [--result R] [--turn-id ID] [--model M] [--profile P] [--json]",
     "  harness run <runId> [--json]",
+    "  harness files <runId> [--path P] [--json]",
+    "  harness file <runId> --path P [--json]",
     "  harness stats | usage | permissions | models [--json]",
     "  harness queue [--batch-id B] [--limit N] [--status S] [--json]",
     "  harness queue enqueue --profile P --prompt TEXT --chat-id C --actor-id A",
@@ -509,6 +512,22 @@ const loloParser = object({
             command(
               "run",
               object({ action: constant("run",), runId: argument(string(),), },),
+            ),
+            command(
+              "files",
+              object({
+                action: constant("files",),
+                runId: argument(string(),),
+                path: optional(option("--path", string(),),),
+              },),
+            ),
+            command(
+              "file",
+              object({
+                action: constant("file",),
+                runId: argument(string(),),
+                path: option("--path", string(),),
+              },),
             ),
             command("stats", object({ action: constant("stats",), },),),
             command("usage", object({ action: constant("usage",), },),),
@@ -1188,6 +1207,10 @@ async function runHarness(
       );
     case "run":
       return emit(json, await harnessRun({ token, runId: sub.runId, },), "run",);
+    case "files":
+      return emit(json, await harnessRunFiles({ token, runId: sub.runId, path: sub.path, },),);
+    case "file":
+      return emit(json, await harnessRunFile({ token, runId: sub.runId, path: sub.path, },),);
     case "stats":
       return emit(json, await harnessStats({ token, },), "stats",);
     case "usage":
