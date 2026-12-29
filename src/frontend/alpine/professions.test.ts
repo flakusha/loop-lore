@@ -38,8 +38,12 @@ if (ISOLATED) {
   mock.module("./htmx", () => ({
     apiFetch: async (url: string, opts?: RequestInit,) => {
       fetchCalls.push({ url, opts: opts ?? {}, },);
-      if (!fetchHandler) { return new Response("{}", { status: 200, },); }
-      return fetchHandler(url, opts ?? {},);
+      const res = fetchHandler
+        ? fetchHandler(url, opts ?? {},)
+        : new Response("{}", { status: 200, },);
+
+      if (!res.ok) { throw httpError(res.status, {},); }
+      return res;
     },
   }),);
 }
@@ -658,14 +662,18 @@ describeOrSkip("professions.stationProfession (station bonus display)", () => {
     expect(ctx.stationProfessionBonus(),).toBe("Your Smithing (Expert): +10% quality",);
   });
 
-  test("loadStationProfession resolves null on 404 (not visible) without an error", async () => {
+  test("loadStationProfession resolves null on 404/403 (not visible) without an error", async () => {
     const ctx = buildCtx();
-    fetchHandler = () => new Response("{}", { status: 404, },);
+    for (const status of [404, 403,]) {
+      fetchHandler = () => {
+        throw httpError(status, {},);
+      };
 
-    await ctx.loadStationProfession("actor-1", "smithing",);
+      await ctx.loadStationProfession("actor-1", "smithing",);
 
-    expect(ctx.stationProfession,).toBeNull();
-    expect(ctx.professionsError,).toBeNull();
+      expect(ctx.stationProfession,).toBeNull();
+      expect(ctx.professionsError,).toBeNull();
+    }
   });
 
   test("loadStationProfession resolves null when the fetch throws (offline) without an error", async () => {

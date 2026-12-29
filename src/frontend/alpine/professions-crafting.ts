@@ -66,12 +66,13 @@ export async function loadStationProfession(
       }`,
     );
 
-    if (!res.ok) { return null; }
     const data = await safeResponseJson(res,) as { professions?: ProfessionView[] };
     if (data === null) { throw new Error("Malformed JSON response",); }
     const rows = Array.isArray(data.professions,) ? data.professions : [];
     return rows.find((p,) => p.discipline === discipline) ?? null;
   } catch (error) {
+    // feFetch throws for non-2xx; 404/403 (not visible) resolve quietly.
+    if ([403, 404,].includes((error as { status?: number } | null)?.status ?? 0,)) { return null; }
     log.error("Failed to load station profession", error instanceof Error ? error : undefined,);
     return null;
   }

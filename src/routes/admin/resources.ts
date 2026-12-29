@@ -237,11 +237,15 @@ export function resourcesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             },);
           }
 
-          return jsonError({
-            message: `Backup "${ctx.params.id}" not found`,
-            status: HttpStatus.NotFound,
-            code: ErrorCode.NotFound,
-          },);
+          if (error instanceof Error && error.message.startsWith("Unknown backup ",)) {
+            return jsonError({
+              message: `Backup "${ctx.params.id}" not found`,
+              status: HttpStatus.NotFound,
+              code: ErrorCode.NotFound,
+            },);
+          }
+
+          return internalError(log, "Failed to verify backup", error,);
         }
       }, {
         response: {
@@ -250,6 +254,7 @@ export function resourcesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           403: ErrorResponse,
           404: ErrorResponse,
           409: ErrorResponse,
+          500: ErrorResponse,
         },
       },)
   );
