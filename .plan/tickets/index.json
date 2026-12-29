@@ -5338,7 +5338,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-game-canvas-leaks-poll-after-htmx-swap.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-GAME-STATE-BLOCK-REGEX-TRUNCATES-PAYLOADS-CONTAINING-AN-INNE": {
     "hash": "1071224",
@@ -47506,7 +47506,7 @@
     "label": "task",
     "priority": "Medium",
     "source": ".plan/tickets/TASK-gallery-fuzzy-search-pagination.md",
-    "status": "open",
+    "status": "done",
     "tags": [
       "gallery",
       "search",
