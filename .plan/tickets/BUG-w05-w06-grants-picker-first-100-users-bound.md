@@ -3,8 +3,8 @@
 
 # BUG: W05/W06 residuals — grants picker bound, non-en locale wording
 
-**Status:** Not Started
-**Status Note:** [2026-12-29] rescoped against dev a03033615 — the picker leg is DONE (see Resolution); only the locale-wording leg remains open.
+**Status:** Done
+**Status Note:** [2026-12-29] picker leg done (see Resolution); locale leg audited 2026-12-29 on next-cycle-1229b — all W05/W06 surface strings verified correct in all 9 shipped non-en locales, no defects found (see Resolution).
 **Priority:** medium
 **Effort:** Small
 **Caveats:** i18n, authorization, pagination
@@ -35,11 +35,13 @@ git issue: a050f8c
 - [x] Picker leg: the grants picker is no longer silently limited to the
   first 100 users (server-side search and/or cursor pagination reaches
   users beyond the first page) — DONE, see Resolution
-- [ ] Locale leg: W05/W06 surface strings are reviewed and corrected in all
-  shipped non-en locales (no leftover untranslated/awkward wording)
-- [x] Implementation complete (picker leg; locale leg open)
-- [ ] Tests passing
-- [ ] Documentation updated
+- [x] Locale leg: W05/W06 surface strings are reviewed and corrected in all
+  shipped non-en locales (no leftover untranslated/awkward wording) —
+  audited 2026-12-29, see Resolution
+- [x] Implementation complete (picker leg; locale leg audited clean)
+- [x] Tests passing (i18n:keys, i18n:dead-keys, i18n:check all green;
+  jq empty on all 9 locale files)
+- [x] Documentation updated (this ticket)
 
 ## Resolution (picker leg — 2026-12-29)
 
@@ -52,3 +54,18 @@ is not in the current `<select>` (`:143-156`).
 
 The locale-wording leg is NOT addressed and remains the open scope of this
 ticket; it is the only unchecked acceptance item.
+
+## Resolution (locale leg — 2026-12-29)
+
+Audited every `admin.worktreeGrants.*` key used by the W05/W06 surface
+(`src/frontend/alpine/admin-worktree-grants.ts` +
+`src/components/admin/worktree-grants-panel.html`, 34 keys) against en in
+ar, de, es, fr, ja, ko, pt, ru, zh with a scripted sweep: no MISSING, EMPTY,
+EQUALS-KEY, placeholder-mismatch or EXTRA keys; manual read found no
+untranslated sentence and no wrong-locale text. The only values identical to
+English are single-word loanwords that are the natural term in their locale
+(de `status`="Status", fr `actions`="Actions", pt `status`="Status") — left
+as-is. Gates: `bun run i18n:keys` (all 4067 static keys resolve; the 36
+dynamic-key warnings are pre-existing repo-wide baseline noise),
+`i18n:dead-keys` OK, `i18n:check` 9/9 locales complete, `jq empty` clean on
+all 9 locale files. No locale file changes were required.
