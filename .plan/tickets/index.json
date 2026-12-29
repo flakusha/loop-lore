@@ -6828,7 +6828,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-ivss-assembly-version-allocation-race.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "1898d81"
   },
   "BUG-JOURNAL-KEYPHRASE-PANEL-READS-ONLY-PAGE-1-OF-THE-PAGINATED-M": {
@@ -11307,7 +11307,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-trade-route-raw-error-message-leak.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "d4ad57a"
   },
   "BUG-TRANSITIONS-TEST-TS-OWNERSHIP-TESTS-FAIL-WITH-FK-CONSTRAINT-": {
@@ -49945,7 +49945,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-harness-projects-route-and-service-split.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-HARNESS-PROMOTE-WEB-SEARCH-AND-SANDBOX-RUN-AS-OPT-IN-HARNESS": {
     "hash": "42de874",
@@ -67550,7 +67550,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-send-intake-side-effects-before-row.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-SERVER-EDGE-ERROR-HANDLING-GAPS-IN-ROUTES-LAYER": {
     "epic": "epic-runtime-integrity-fail-safes",
