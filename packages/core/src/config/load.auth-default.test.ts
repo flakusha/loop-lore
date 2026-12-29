@@ -72,6 +72,9 @@ describe("auth.required environment-aware default", () => {
     process.env.NODE_ENV = "development";
     const config = loadConfig(cwdDir,);
     expect(config.auth.required,).toBe(false,);
+    expect(config.encryption.serverEncryptionKey,).toMatch(/^[0-9a-f]{64}$/,);
+    const instanceDir = resolveInstanceDir(process.env, config.server,);
+    expect(existsSync(join(instanceDir, INSTANCE_ENV_FILE,),),).toBe(true,);
   });
 
   test("production defaults to auth.required = true and seeds first-start auth secrets", () => {
@@ -81,6 +84,7 @@ describe("auth.required environment-aware default", () => {
     expect(config.auth.jwtSecret?.length ?? 0,).toBeGreaterThanOrEqual(32,);
     expect(config.auth.adminUsername,).toBe("admin",);
     expect(config.auth.adminPassword?.length ?? 0,).toBeGreaterThanOrEqual(32,);
+    expect(config.encryption.serverEncryptionKey,).toMatch(/^[0-9a-f]{64}$/,);
     const instanceDir = resolveInstanceDir(process.env, config.server,);
     expect(existsSync(join(instanceDir, INSTANCE_ENV_FILE,),),).toBe(true,);
   });

@@ -54,6 +54,7 @@ test("fresh instance seeds auth secrets and admin credentials mode 0600", () => 
     "AUTH_CSRF_SECRET",
     "AUTH_ADMIN_USERNAME",
     "AUTH_ADMIN_PASSWORD",
+    "SERVER_ENCRYPTION_KEY",
   ],);
   expect(fs.existsSync(envFilePath(),),).toBe(true,);
   expect(statSync(envFilePath(),).mode & 0o777,).toBe(0o600,);
@@ -67,7 +68,7 @@ test("fresh instance seeds auth secrets and admin credentials mode 0600", () => 
   expect((entries.get("AUTH_JWT_SECRET",) ?? "").length,).toBeGreaterThanOrEqual(32,);
   expect((entries.get("AUTH_CSRF_SECRET",) ?? "").length,).toBeGreaterThanOrEqual(32,);
   expect((entries.get("AUTH_ADMIN_PASSWORD",) ?? "").length,).toBeGreaterThan(0,);
-  expect(content.includes("SERVER_ENCRYPTION_KEY",),).toBe(false,);
+  expect(entries.get("SERVER_ENCRYPTION_KEY",),).toMatch(/^[0-9a-f]{64}$/,);
 
   for (const key of seeded) {
     expect(env[key],).toBe(entries.get(key,),);
@@ -85,7 +86,15 @@ test("re-boot adopts the seeded values without rewriting the file", () => {
 
   expect(seeded,).toEqual([],);
   expect(readFileSync(envFilePath(), "utf8",),).toBe(before,);
-  for (const key of ["AUTH_JWT_SECRET", "AUTH_CSRF_SECRET", "AUTH_ADMIN_USERNAME", "AUTH_ADMIN_PASSWORD",]) {
+  for (
+    const key of [
+      "AUTH_JWT_SECRET",
+      "AUTH_CSRF_SECRET",
+      "AUTH_ADMIN_USERNAME",
+      "AUTH_ADMIN_PASSWORD",
+      "SERVER_ENCRYPTION_KEY",
+    ]
+  ) {
     expect(env[key],).toBe(fileValues.get(key,),);
   }
 });
@@ -112,7 +121,12 @@ test("process env key is skipped and wins over generated value", () => {
   };
   const seeded = seedInstanceEnvFile(env, SERVER,);
 
-  expect(seeded,).toEqual(["AUTH_CSRF_SECRET", "AUTH_ADMIN_USERNAME", "AUTH_ADMIN_PASSWORD",],);
+  expect(seeded,).toEqual([
+    "AUTH_CSRF_SECRET",
+    "AUTH_ADMIN_USERNAME",
+    "AUTH_ADMIN_PASSWORD",
+    "SERVER_ENCRYPTION_KEY",
+  ],);
   const content = readFileSync(envFilePath(), "utf8",);
   expect(content.includes("AUTH_JWT_SECRET",),).toBe(false,);
   expect(env["AUTH_JWT_SECRET"],).toBe("operator-secret",);
@@ -124,7 +138,12 @@ test("partial file keeps existing line and appends only missing keys", () => {
   const env: Record<string, string | undefined> = { ...baseEnv(), AUTH_REQUIRED: "true", };
   const seeded = seedInstanceEnvFile(env, SERVER,);
 
-  expect(seeded,).toEqual(["AUTH_CSRF_SECRET", "AUTH_ADMIN_USERNAME", "AUTH_ADMIN_PASSWORD",],);
+  expect(seeded,).toEqual([
+    "AUTH_CSRF_SECRET",
+    "AUTH_ADMIN_USERNAME",
+    "AUTH_ADMIN_PASSWORD",
+    "SERVER_ENCRYPTION_KEY",
+  ],);
   const content = readFileSync(envFilePath(), "utf8",);
   expect(content.startsWith(original,),).toBe(true,);
   const appended = content.slice(original.length,);
@@ -155,17 +174,19 @@ test("read-only caller with skipFirstBootPromotion writes nothing", () => {
   expect(env["AUTH_JWT_SECRET"],).toBeUndefined();
 });
 
-test("solo mode never sets AUTH_REQUIRED and seeds nothing", () => {
+test("solo mode seeds only SERVER_ENCRYPTION_KEY and never AUTH_REQUIRED", () => {
   const env = baseEnv();
-  expect(seedInstanceEnvFile(env, SERVER, { auth: { required: false, }, },),).toEqual([],);
+  expect(seedInstanceEnvFile(env, SERVER, { auth: { required: false, }, },),).toEqual(["SERVER_ENCRYPTION_KEY",],);
   expect(env["AUTH_REQUIRED"],).toBeUndefined();
-  expect(fs.existsSync(envFilePath(),),).toBe(false,);
+  expect(env["AUTH_JWT_SECRET"],).toBeUndefined();
+  expect(env["SERVER_ENCRYPTION_KEY"],).toMatch(/^[0-9a-f]{64}$/,);
+  expect(fs.existsSync(envFilePath(),),).toBe(true,);
 
-  const envDefault = baseEnv();
-  expect(seedInstanceEnvFile(envDefault, SERVER,),).toEqual([],);
+  const envDefault: Record<string, string | undefined> = { ...baseEnv(), LOOP_LORE_INSTANCE: "inst-default", };
+  expect(seedInstanceEnvFile(envDefault, SERVER,),).toEqual(["SERVER_ENCRYPTION_KEY",],);
   expect(envDefault["AUTH_REQUIRED"],).toBeUndefined();
   expect(envDefault["AUTH_JWT_SECRET"],).toBeUndefined();
-  expect(fs.existsSync(envFilePath(),),).toBe(false,);
+  expect(envDefault["SERVER_ENCRYPTION_KEY"],).toMatch(/^[0-9a-f]{64}$/,);
 });
 
 test("existing unrelated key is preserved when seeding", () => {
@@ -178,6 +199,7 @@ test("existing unrelated key is preserved when seeding", () => {
     "AUTH_CSRF_SECRET",
     "AUTH_ADMIN_USERNAME",
     "AUTH_ADMIN_PASSWORD",
+    "SERVER_ENCRYPTION_KEY",
   ],);
   const content = readFileSync(envFilePath(), "utf8",);
   expect(content.startsWith("HONKBOX_API_KEY=keep-me\n",),).toBe(true,);
@@ -222,7 +244,7 @@ test("config-provided auth value is skipped", () => {
     auth: { required: true, jwtSecret: "cfg-jwt", adminUsername: "operator", },
   },);
 
-  expect(seeded,).toEqual(["AUTH_CSRF_SECRET", "AUTH_ADMIN_PASSWORD",],);
+  expect(seeded,).toEqual(["AUTH_CSRF_SECRET", "AUTH_ADMIN_PASSWORD", "SERVER_ENCRYPTION_KEY",],);
   const content = readFileSync(envFilePath(), "utf8",);
   expect(content.includes("AUTH_JWT_SECRET",),).toBe(false,);
   expect(content.includes("AUTH_ADMIN_USERNAME",),).toBe(false,);
@@ -230,19 +252,14 @@ test("config-provided auth value is skipped", () => {
   expect(env["AUTH_ADMIN_USERNAME"],).toBeUndefined();
 });
 
-test("SERVER_ENCRYPTION_KEY seeded only when encryption is enabled", () => {
-  const off: Record<string, string | undefined> = { ...baseEnv(), AUTH_REQUIRED: "true", };
-  const seededOff = seedInstanceEnvFile(off, SERVER,);
-  expect(seededOff,).not.toContain("SERVER_ENCRYPTION_KEY",);
-  expect(readFileSync(envFilePath(), "utf8",).includes("SERVER_ENCRYPTION_KEY",),).toBe(false,);
-
-  const on: Record<string, string | undefined> = { ...baseEnv(), ENCRYPTION_REQUIRED: "true", };
-  const seededOn = seedInstanceEnvFile(on, SERVER,);
-  expect(seededOn,).toEqual(["SERVER_ENCRYPTION_KEY",],);
+test("SERVER_ENCRYPTION_KEY is seeded even when encryption is disabled", () => {
+  const off: Record<string, string | undefined> = baseEnv();
+  const seededOff = seedInstanceEnvFile(off, SERVER, { encryption: { required: false, }, },);
+  expect(seededOff,).toEqual(["SERVER_ENCRYPTION_KEY",],);
   const value = parsedMap(readFileSync(envFilePath(), "utf8",),).get("SERVER_ENCRYPTION_KEY",);
   expect(value,).toMatch(/^[0-9a-f]{64}$/,);
-  expect(on["SERVER_ENCRYPTION_KEY"],).toBe(value,);
-  expect(on["AUTH_JWT_SECRET"],).toBeUndefined();
+  expect(off["SERVER_ENCRYPTION_KEY"],).toBe(value,);
+  expect(off["AUTH_JWT_SECRET"],).toBeUndefined();
 
   const viaConfig: Record<string, string | undefined> = { ...baseEnv(), LOOP_LORE_INSTANCE: "inst2", };
   expect(seedInstanceEnvFile(viaConfig, SERVER, { encryption: { enabled: true, }, },),).toEqual([
@@ -260,6 +277,7 @@ test("AUTH_REQUIRED=1 seeds the required auth secrets", () => {
     "AUTH_CSRF_SECRET",
     "AUTH_ADMIN_USERNAME",
     "AUTH_ADMIN_PASSWORD",
+    "SERVER_ENCRYPTION_KEY",
   ],);
 });
 

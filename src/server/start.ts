@@ -326,11 +326,19 @@ export async function start() {
   const characteristicTieBreak = config.generation?.routing?.characteristicTieBreak === true;
   const limitHitEventsEnabled = config.generation?.routing?.limitHitEvents === true;
   setLimitHitEventsEnabled(limitHitEventsEnabled,);
-  const characteristics = await loadCharacteristicsCatalog(database, { enabled: characteristicTieBreak, },);
-  setRoutingCatalog(characteristics,);
   // Ranking override policy (kill switches, pins, excludes, bans): one
   // boot-time holder so routing never reads system_config on the hot path.
-  await loadRankingOverrides(database,);
+  // Independent read-only queries: overlap them after migrations.
+  const [catalogResult, rankingResult,] = await Promise.allSettled([
+    loadCharacteristicsCatalog(database, { enabled: characteristicTieBreak, },),
+    loadRankingOverrides(database,),
+  ],);
+
+  if (catalogResult.status === "rejected") { throw catalogResult.reason; }
+  if (rankingResult.status === "rejected") { throw rankingResult.reason; }
+
+  const characteristics = catalogResult.value;
+  setRoutingCatalog(characteristics,);
   if (features.harness) {
     initHarnessRuntime(harnessAcp, undefined, { characteristics, characteristicTieBreak, },);
   }

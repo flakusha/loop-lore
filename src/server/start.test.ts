@@ -40,6 +40,8 @@ const processOnCalls: [string, (...args: unknown[]) => void,][] = [];
 // the boot window (traffic must stay gated until the plugins are loaded).
 let pluginGate: Promise<void> | undefined;
 let bindHostGate: Promise<void> | undefined;
+let catalogGate: Promise<void> | undefined;
+let rankingGate: Promise<void> | undefined;
 let tlsProvisionFailure: Error | null = null;
 
 // Per-test owned seams for the boot capability assertion (set/restored in the test).
@@ -60,6 +62,8 @@ const { runMigrations: realRunMigrations, getMigrationFiles: realGetMigrationFil
 const { upsertModelCapabilities, } = await import("../admin/model-capabilities");
 const { createLogger, } = await import("../logger");
 const realHandler = await import("./handler");
+const realGradingCatalog = await import("../models/grading-characteristics-catalog");
+const realRankingOverrides = await import("../models/ranking-overrides");
 
 // ── Module mocks (everything except "bun") ──────────────────
 
@@ -175,6 +179,35 @@ if (ISOLATED) {
   mock.module("../elysia-app", () => ({ createApp: () => fakeApp, }),);
   mock.module("../generation", () => ({ initializeProviders: () => {}, }),);
   mock.module("../generation/hooks", () => ({ initDefaultHooks: () => {}, }),);
+
+  // Catalog + ranking reads are independent post-migration queries; gates let
+  // the boot test prove both start before either completes.
+  mock.module("../models/grading-characteristics-catalog", () => ({
+    ...realGradingCatalog,
+    loadCharacteristicsCatalog: async () => {
+      if (catalogGate) {
+        bootOrder.push("catalog-start",);
+        await catalogGate;
+        bootOrder.push("catalog-end",);
+      }
+
+      return [];
+    },
+  }),);
+
+  mock.module("../models/ranking-overrides", () => ({
+    ...realRankingOverrides,
+    loadRankingOverrides: async () => {
+      if (rankingGate) {
+        bootOrder.push("ranking-start",);
+        await rankingGate;
+        bootOrder.push("ranking-end",);
+      }
+
+      return realRankingOverrides.EMPTY_RANKING_OVERRIDES;
+    },
+  }),);
+
   mock.module("../logger", () => ({
     createLogger: () => fakeLogger,
     getLogger: () => fakeLogger,
@@ -421,6 +454,8 @@ beforeEach(() => {
 afterEach(() => {
   process.on = originalOn;
   bindHostGate = undefined;
+  catalogGate = undefined;
+  rankingGate = undefined;
   tlsProvisionFailure = null;
 },);
 
@@ -487,6 +522,38 @@ describeOrSkip("start", () => {
     } finally {
       release();
       bindHostGate = undefined;
+      await started.catch(() => {},);
+    }
+
+    const res = await fetchWithRetry(`http://127.0.0.1:${port}/`,);
+    expect(await res.text(),).toBe("ok",);
+  });
+
+  test("loads characteristics and ranking overrides concurrently", async () => {
+    const port = findFreePort();
+    currentConfig = { ...currentConfig, server: { port, host: "127.0.0.1", tls: undefined, }, };
+    let releaseCatalog: () => void = () => {};
+    let releaseRanking: () => void = () => {};
+    catalogGate = new Promise<void>((resolve,) => {
+      releaseCatalog = resolve;
+    },);
+
+    rankingGate = new Promise<void>((resolve,) => {
+      releaseRanking = resolve;
+    },);
+
+    bootOrder = [];
+    const started = start();
+    try {
+      await waitFor(() => bootOrder.includes("ranking-start",));
+      expect(bootOrder,).toContain("catalog-start",);
+      expect(bootOrder,).not.toContain("catalog-end",);
+      expect(bootOrder,).not.toContain("ranking-end",);
+    } finally {
+      releaseCatalog();
+      releaseRanking();
+      catalogGate = undefined;
+      rankingGate = undefined;
       await started.catch(() => {},);
     }
 

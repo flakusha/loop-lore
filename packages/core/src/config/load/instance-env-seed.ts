@@ -34,15 +34,16 @@ export function seedInstanceEnvFile(
   const root = resolveStateRoot(env,);
   const instanceDir = path.join(root, slug,);
   const authRequired = envFlag(env, "AUTH_REQUIRED",) || config?.auth?.required === true;
-  const encryptionEnabled = envFlag(env, "ENCRYPTION_REQUIRED",) || config?.encryption?.required === true ||
-    config?.encryption?.enabled === true;
 
   const required: string[] = [];
   if (authRequired) {
     required.push("AUTH_JWT_SECRET", "AUTH_CSRF_SECRET", "AUTH_ADMIN_USERNAME", "AUTH_ADMIN_PASSWORD",);
   }
-  if (encryptionEnabled) { required.push("SERVER_ENCRYPTION_KEY",); }
-  if (required.length === 0) { return []; }
+  // Standard-tier chats are the default and fail closed without the server
+  // master key, so seed one on first start — otherwise an empty instance
+  // cannot create a chat until an operator generates SERVER_ENCRYPTION_KEY by
+  // hand. Config/env values still win (skipped below).
+  required.push("SERVER_ENCRYPTION_KEY",);
 
   const filePath = path.join(instanceDir, INSTANCE_ENV_FILE,);
   let existingContent = "";
