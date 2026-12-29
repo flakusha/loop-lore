@@ -13,6 +13,7 @@ import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/type
 import { stripRows, tick, } from "../test-support";
 import {
   type DiscoveredModel,
+  type GradingRunRow,
   type LedgerRow,
   type PendingEscalation,
   type PendingPermission,
@@ -156,6 +157,18 @@ const LEDGER_ROW: LedgerRow = {
   quotaResetAt: Date.parse("2026-01-01T00:00:00.000Z",),
 };
 
+/** One shadow-grading row, enough to make the read-only pane observable. */
+const GRADING_ROW: GradingRunRow = {
+  kind: "shadow",
+  status: "completed",
+  rubricVersion: "v1",
+  windowStart: "2026-01-01T00:00:00.000Z",
+  windowEnd: "2026-01-02T00:00:00.000Z",
+  startedAt: "2026-01-02T00:01:00.000Z",
+  finishedAt: "2026-01-02T00:02:00.000Z",
+  stats: { observations: 3, skipped: 0, groups: 1, characteristics: 2, },
+};
+
 const REPORT = {
   id: "r-1",
   ts: "2026-12-11T12:00:00Z",
@@ -225,10 +238,21 @@ function route(
   reports: import("./api-types").ReportRow[] = [],
   fileCalls: string[] = [],
   runsCalls: string[] = [],
+  grading: GradingRunRow[] = [GRADING_ROW,],
 ): void {
   setTailFetch(async () => new Response("", { status: 200, },));
   setFetch(
     <T,>(url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+      if (url.includes("/api/v1/admin/grading/runs",)) {
+        return ok({
+          rows: grading,
+          totalRows: grading.length,
+          truncated: false,
+          sinceIso: "2026-01-01T00:00:00.000Z",
+          untilIso: "2026-01-01T00:00:00.000Z",
+        } as T,);
+      }
+
       if (url.includes("/runs?",)) {
         runsCalls.push(url,);
         return ok({ items: runs, } as T,);
@@ -692,6 +716,38 @@ describe("HarnessView", () => {
     expect(view.getLedger(),).toEqual([LEDGER_ROW,],);
   });
 
+  it("Tab reaches the read-only grading pane; no key posts a write", async () => {
+    route(RUNS, [], [], [], [], SETTINGS, [LEDGER_ROW,], FILES, [], [], [], [GRADING_ROW,],);
+    const posts: string[] = [];
+    globalThis.fetch = (async (
+      input: string | URL | Request,
+      init?: RequestInit,
+    ) => {
+      posts.push(`${init?.method ?? "GET"} ${new URL(String(input,),).pathname}`,);
+      return new Response('{"ok":true}', { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    const view = build();
+    view.show();
+    await view.refresh();
+    await tick(2,);
+    expect(view.getGrading(),).toEqual([GRADING_ROW,],);
+
+    for (let i = 0; i < 4; i++) { view.handleInput("\t",); }
+    const rows = stripRows(view.render(80,),).join("\n",);
+    expect(rows,).toContain("Grading ←",);
+    expect(rows,).toContain("completed 1/1  observations 3",);
+    expect(rows,).toContain("rubric v1  obs 3  chars 2",);
+
+    for (const key of ["a", "d", "x", "e", "n", "\r",]) {
+      view.handleInput(key,);
+    }
+
+    await tick();
+    expect(posts,).toEqual([],);
+    expect(view.getGrading(),).toEqual([GRADING_ROW,],);
+  });
+
   it("f opens the highlighted run's sandbox on demand; no auto-load or posts", async () => {
     const fileCalls: string[] = [];
     route(RUNS, [], [], [], [], SETTINGS, [LEDGER_ROW,], FILES, [], fileCalls,);
@@ -1136,13 +1192,13 @@ describe("HarnessView", () => {
     await tick(2,);
 
     const focused: string[] = [];
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 11; i++) {
       const rendered = view.render(80,);
       expect(rendered.length,).toBeLessThanOrEqual(viewport,);
       const stripped = stripRows(rendered,);
       const rows = stripped.join("\n",);
       const label = rows.match(
-        /(Runs|Pending requests|Turn queue|Escalations|Models|Harness settings|Ledger|Reports|Sandbox files|Projects) ←/,
+        /(Runs|Pending requests|Turn queue|Escalations|Models|Harness settings|Ledger|Reports|Grading|Sandbox files|Projects) ←/,
       );
 
       expect(label,).not.toBeNull();

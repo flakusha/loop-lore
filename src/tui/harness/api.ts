@@ -24,6 +24,7 @@ export {
 export type { HarnessProfileChanges, } from "./api-actions";
 export {
   loadEscalations,
+  loadGradingRuns,
   loadLedger,
   loadMetricsText,
   loadModels,
@@ -51,6 +52,9 @@ export type {
   EscalationDecisionResponse,
   EscalationsResponse,
   EscalationsView,
+  GradingRunRow,
+  GradingRunStats,
+  GradingRunsView,
   HarnessSettingsPatch,
   InstanceProjectListEntry,
   LedgerRow,

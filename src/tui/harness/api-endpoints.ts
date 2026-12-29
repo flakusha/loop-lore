@@ -10,6 +10,7 @@ import { API_BASE, } from "../chat";
 import { buildResult, doFetch, doFetchText, type HarnessFetchResult, postAction, } from "./api-fetch";
 import type {
   EscalationsView,
+  GradingRunsView,
   LedgerView,
   ModelsView,
   PendingPermissionsResponse,
@@ -167,6 +168,17 @@ export async function loadReports(
   if (filters.dedupeKey !== undefined) { query.set("dedupe_key", filters.dedupeKey,); }
   const qs = query.toString();
   return doFetch(`${API_BASE}/api/v1/harness/reports${qs === "" ? "" : `?${qs}`}`, sessionToken,);
+}
+
+/**
+ * Load bounded shadow-grading run summaries (read-only).
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the grading-run rows
+ */
+export async function loadGradingRuns(
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<GradingRunsView>> {
+  return doFetch(`${API_BASE}/api/v1/admin/grading/runs?limit=50`, sessionToken,);
 }
 
 /**

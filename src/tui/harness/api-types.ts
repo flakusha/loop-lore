@@ -108,6 +108,31 @@ export interface ProjectInstanceRevokeView {
 export type ReportRow = Static<typeof HarnessReportRowSchema>;
 export type ReportsView = Static<typeof HarnessReportsResponse>;
 
+/** Shadow-grading run wire shapes (routes/admin/grading.ts). */
+export interface GradingRunStats {
+  observations: number | null;
+  skipped: number | null;
+  groups: number | null;
+  characteristics: number | null;
+}
+export interface GradingRunRow {
+  kind: string;
+  status: string;
+  rubricVersion: string;
+  windowStart: string;
+  windowEnd: string;
+  startedAt: string | null;
+  finishedAt: string;
+  stats: GradingRunStats;
+}
+export interface GradingRunsView {
+  rows: GradingRunRow[];
+  totalRows: number;
+  truncated: boolean;
+  sinceIso: string;
+  untilIso: string;
+}
+
 /** Sandbox file wire shapes, derived from the canonical admin schema. */
 export type SandboxFilesView = Static<typeof HarnessSandboxFilesSchema>;
 export type SandboxEntry = SandboxFilesView["entries"][number];

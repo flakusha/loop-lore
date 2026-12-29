@@ -10,6 +10,7 @@ export type PaneFocus =
   | "settings"
   | "ledger"
   | "reports"
+  | "grading"
   | "tail"
   | "files"
   | "projects";
@@ -23,6 +24,7 @@ export const PANE_ORDER: readonly PaneFocus[] = [
   "settings",
   "ledger",
   "reports",
+  "grading",
   "tail",
   "files",
   "projects",
@@ -37,6 +39,7 @@ export const PANE_LABELS: Record<PaneFocus, string> = {
   settings: "Harness settings",
   ledger: "Ledger",
   reports: "Reports",
+  grading: "Grading",
   tail: "Tail",
   files: "Sandbox files",
   projects: "Projects",
@@ -52,6 +55,7 @@ export const PANE_HINTS: Record<PaneFocus, string> = {
     "[e] enable  [r] repo  [space] ack  [n] nonprog  [[]/[]] use  [a] add  [E] edit  [d] delete  [t] profile  [m] metrics  [s] save  [Tab] next",
   ledger: "[Tab] next",
   reports: "[n] next  [p] prev  [f] source  [c] category  [Tab] next",
+  grading: "[Tab] next",
   tail: "[Tab] next",
   files: "[Enter] open  [Backspace] up  [Tab] next",
   projects: "[r] revoke  [j/k] move  [Tab] next",

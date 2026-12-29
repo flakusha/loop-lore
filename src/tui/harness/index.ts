@@ -27,6 +27,7 @@ import { type Component, type Focusable, matchesKey, PiInput, } from "../pi";
 import {
   type DiscoveredModel,
   enqueueQueueTurn,
+  type GradingRunRow,
   type HarnessQueueFilters,
   type HarnessRunFilters,
   type LedgerRow,
@@ -47,6 +48,7 @@ import { EnqueuePrompt, } from "./enqueue-prompt";
 import { PendingEscalations, } from "./escalations";
 import { formatFilterPairs, parseQueueFilters, parseRunFilters, } from "./filters";
 import { FILES_KEY, HarnessFiles, } from "./harness-files";
+import { HarnessGrading, } from "./harness-grading";
 import { HarnessLedger, } from "./harness-ledger";
 import { HarnessModels, } from "./harness-models";
 import { HarnessReports, } from "./harness-reports";
@@ -68,6 +70,7 @@ export {
   decideEscalation,
   decidePermission,
   loadEscalations,
+  loadGradingRuns,
   loadLedger,
   loadModels,
   loadPendingPermissions,
@@ -153,6 +156,8 @@ export class HarnessView implements Component, Focusable {
   private readonly settings: HarnessSettings;
   /** Raw usage ledger rows, in insertion order. */
   private readonly ledger: HarnessLedger;
+  /** Read-only shadow-grading run summaries. */
+  private readonly grading: HarnessGrading;
   /** Read-only tooling failure reports. */
   private readonly reports: HarnessReports;
   /** Read-only live SSE tail. */
@@ -190,6 +195,7 @@ export class HarnessView implements Component, Focusable {
     this.models = new HarnessModels();
     this.settings = new HarnessSettings(() => this.requestRender());
     this.ledger = new HarnessLedger();
+    this.grading = new HarnessGrading();
     this.reports = new HarnessReports(() => this.requestRender());
     this.tail = new HarnessTail(() => this.requestRender());
     this.files = new HarnessFiles(() => this.requestRender());
@@ -267,6 +273,8 @@ export class HarnessView implements Component, Focusable {
       case "reports":
         return this.reports.hasItems() || this.reports.hasFilters() ||
           (!this.failure && this.reports.loadError() !== null);
+      case "grading":
+        return this.grading.hasItems() || (!this.failure && this.grading.loadError() !== null);
       case "tail":
         return this.tail.hasContent();
       case "files":
@@ -366,6 +374,16 @@ export class HarnessView implements Component, Focusable {
         const err = this.failure ? null : this.reports.loadError();
         if (err !== null) {
           lines.push(`{red-fg}Reports unavailable: ${escapeMarkup(err,)}{/red-fg}`,);
+        }
+
+        break;
+      }
+
+      case "grading": {
+        lines.push(...this.grading.render(inner, true,),);
+        const err = this.failure ? null : this.grading.loadError();
+        if (err !== null) {
+          lines.push(`{red-fg}Grading unavailable: ${escapeMarkup(err,)}{/red-fg}`,);
         }
 
         break;
@@ -543,6 +561,10 @@ export class HarnessView implements Component, Focusable {
       if (this.reports.hasItems() || this.reports.hasFilters()) {
         this.reports.handleInput(data,);
       }
+    } else if (this.focus === "grading") {
+      if (this.grading.hasItems()) {
+        this.grading.handleInput(data,);
+      }
     } else if (this.focus === "tail") {
       if (this.tail.hasItems()) {
         this.tail.handleInput(data,);
@@ -681,6 +703,9 @@ export class HarnessView implements Component, Focusable {
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
     this.statsLines = stats.ok && stats.data ? formatStats(stats.data,).split("\n",) : [];
 
+    await this.grading.load(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+
     if (this.runs.length > 0) {
       void this.showDetail(0, seq,);
     } else {
@@ -721,6 +746,11 @@ export class HarnessView implements Component, Focusable {
   /** @returns the raw ledger rows, in insertion order */
   getLedger(): readonly LedgerRow[] {
     return this.ledger.getItems();
+  }
+
+  /** @returns the loaded shadow-grading run rows */
+  getGrading(): readonly GradingRunRow[] {
+    return this.grading.getItems();
   }
 
   /** @returns the loaded tooling report rows */
