@@ -79,7 +79,6 @@ if (typeof process !== "undefined") {
     },);
   }
   if (!process.env.LOOP_LORE_SPILL_DIR) {
-
     const spillDir = mkdtempSync(join(testRoot, "spill-",),);
     process.env.LOOP_LORE_SPILL_DIR = spillDir;
     const releaseSpill = () => {
