@@ -7,6 +7,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ## [Unreleased]
 
+- **`schemas:check:fix` repairs domain schemas too** — the fix script regenerates the per-domain `schemas/config.*.schema.json` artifacts through the same generator the check gate compares against, so one command now repairs every stale schema (previously stale domain schemas failed the gate with only a manual regeneration hint). Admin docs and the export panel copy now state that the system-config and effective-config exports are configuration snapshots requiring `admin.system`, not a backup of secrets.
+
 - **Docker image ships the workspace packages** — the Dockerfile now copies `packages/` (workspace manifests before install, sources into the build and runtime stages), the `tsconfig.json`/`tsconfig.backend.json` path files Bun needs to resolve `@loop-lore/*` directory subpaths, and the disk-scanned `plugins/` trees, so the image can resolve `@loop-lore/*` imports and load bundled plugins (previously the build never copied `packages/`, so `@loop-lore/*` could not resolve in the image).
 
 - **World timeline GET routes answer 200** — `GET /api/worlds/:worldId/timelines` and `GET /api/worlds/:worldId/timelines/:timelineId` now return 200 (previously 201 from the create helper); `POST /api/worlds/:worldId/timelines` keeps 201.
