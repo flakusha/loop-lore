@@ -9,6 +9,7 @@
  * matching how `monster_templates` JSON fields are handled in
  * ./bestiary — the DB stores opaque text and this module is the contract.
  */
+import { safeJsonParse, } from "../utils";
 
 /** Species category vocabulary, mirroring the migration's CHECK. */
 export const BESTIARY_CATEGORIES = ["flora", "fauna", "monster",] as const;
@@ -81,11 +82,6 @@ export function validateBestiaryBehaviour(value: unknown,): value is BestiaryBeh
  */
 export function parseBestiaryBehaviour(raw: unknown,): BestiaryBehaviour | null {
   if (typeof raw !== "string") { return null; }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw,);
-  } catch {
-    return null;
-  }
-  return validateBestiaryBehaviour(parsed,) ? (parsed as BestiaryBehaviour) : null;
+  const parsed = safeJsonParse<unknown>(raw,);
+  return parsed.ok && validateBestiaryBehaviour(parsed.value,) ? parsed.value : null;
 }

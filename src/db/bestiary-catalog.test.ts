@@ -41,12 +41,14 @@ describe("074_bestiary_catalog", () => {
     for (const migration of Object.values(migrations,)) {
       await migration.up(kysely,);
     }
+
     await expect(assertMigrationsNotStale(kysely, migrations,),).resolves.toBeUndefined();
 
     const entries = raw.query("PRAGMA table_info('bestiary_entries')",).all() as {
       name: string;
       type: string;
     }[];
+
     const entryColumns = entries.map((column,) => column.name);
     for (
       const column of [
@@ -73,6 +75,7 @@ describe("074_bestiary_catalog", () => {
       name: string;
       pk: number;
     }[];
+
     const populationColumns = population.map((column,) => column.name);
     for (
       const column of [
@@ -91,6 +94,7 @@ describe("074_bestiary_catalog", () => {
     // Composite primary key on (location_id, species_id).
     const pkColumns = population.filter((column,) => column.pk > 0).sort((a, b,) => a.pk - b.pk)
       .map((column,) => column.name);
+
     expect(pkColumns,).toEqual(["location_id", "species_id",],);
 
     const entryFks = raw.query("PRAGMA foreign_key_list('bestiary_entries')",).all() as {
@@ -98,6 +102,7 @@ describe("074_bestiary_catalog", () => {
       from: string;
       to: string;
     }[];
+
     expect(entryFks,).toHaveLength(1,);
     expect(entryFks[0],).toMatchObject({ table: "worlds", from: "world_id", to: "id", },);
 
@@ -106,6 +111,7 @@ describe("074_bestiary_catalog", () => {
       from: string;
       to: string;
     }[];
+
     expect(populationFks,).toHaveLength(1,);
     expect(populationFks[0],).toMatchObject(
       { table: "bestiary_entries", from: "species_id", to: "id", },
@@ -117,12 +123,14 @@ describe("074_bestiary_catalog", () => {
     for (const migration of Object.values(migrations,)) {
       await migration.up(kysely,);
     }
+
     await expect(assertMigrationsNotStale(kysely, migrations,),).resolves.toBeUndefined();
 
     const userId = "u-" + crypto.randomUUID();
     const worldId = "w-" + crypto.randomUUID();
     await sql`INSERT INTO users (id, username, display_name, created_at) VALUES (${userId}, ${userId}, ${userId}, datetime('now'))`
       .execute(kysely,);
+
     await sql`INSERT INTO worlds (id, owner_id, name, created_at) VALUES (${worldId}, ${userId}, ${worldId}, datetime('now'))`
       .execute(kysely,);
 
@@ -162,6 +170,7 @@ describe("074_bestiary_catalog", () => {
       }
     >`SELECT location_id, species_id, count, generation, ecology_pressure FROM location_population WHERE location_id = 'loc-1' AND species_id = ${wolfId}`
       .execute(kysely,);
+
     expect(row.rows,).toEqual([
       { location_id: "loc-1", species_id: wolfId, count: 4, generation: 2, ecology_pressure: 0.5, },
     ],);
@@ -186,6 +195,7 @@ describe("074_bestiary_catalog", () => {
       { c: number }
     >`SELECT COUNT(*) AS c FROM location_population WHERE species_id = ${wolfId}`
       .execute(kysely,);
+
     expect(Number(afterSpeciesDelete.rows[0]?.c ?? 0,),).toBe(0,);
     const mossRows = await sql<{ c: number }>`SELECT COUNT(*) AS c FROM location_population`.execute(kysely,);
     expect(Number(mossRows.rows[0]?.c ?? 0,),).toBe(1,);
@@ -203,6 +213,7 @@ describe("074_bestiary_catalog", () => {
         "SELECT name FROM sqlite_master WHERE type IN ('table','index') AND name LIKE '%bestiary%'",
       )
       .all() as { name: string }[];
+
     expect(tables,).toEqual([],);
 
     await up(kysely,);
