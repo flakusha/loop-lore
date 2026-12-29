@@ -3,7 +3,7 @@
 
 # TASK: Instance project prune federation off
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** Medium
 **Effort:** Small
 **Epic:** epic-scoped-projects-project-worktree-ecosystem
@@ -30,4 +30,10 @@ Filed by the 2026-12-24 plan reconciliation (Cluster P, A3; plan D-d). The gossi
   resolveFeatures("local-only"), stale row deleted, fresh kept); the enabled
   path prunes via the same ungated job plus gossip-poll-end prune
   (src/federation/gossip-service.ts:278-280)
-- [ ] Ticket flipped with landing SHA by the gapclosing actualization tracker; `e6d242542` never cited as closing evidence
+- [x] Ticket flipped with landing SHA by the gapclosing actualization tracker; `e6d242542` never cited as closing evidence
+
+**Status note (2026-12-29):** Done — closing code is landing SHA `db763da5b`
+(fix(cron): prune stale instance projects without federation),
+`src/cron/jobs.ts:305-318` (`projects.instance-prune`, `0 3 * * *`, no
+federation gate), tests `src/cron/jobs.test.ts:228-289`. `e6d242542` was
+never used as closing evidence.

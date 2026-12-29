@@ -3,7 +3,7 @@
 
 # TASK: Advertise the elicitation client capability we already serve
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-external-harness-acp
@@ -14,8 +14,15 @@
 
 **Acceptance Criteria:**
 
-- [ ] `clientCapabilities` includes elicitation.
-- [ ] A gated agent's `elicitation/create` reaches `serveElicitation`.
-- [ ] `terminal` remains unadvertised.
+- [x] `clientCapabilities` includes elicitation.
+- [x] A gated agent's `elicitation/create` reaches `serveElicitation`.
+- [x] `terminal` remains unadvertised.
+
+**Status note (2026-12-29):** Done — capability advertised at
+`src/integrations/harness/acp-session-transport.ts:113-118`
+(`elicitation: { form: {} }`, handler-independent gates only), handler
+dispatch at `src/integrations/harness/acp-server-requests.ts:158-159`, wire
+assertions in `src/integrations/harness/generic-acp-capabilities.test.ts:61-122`
+(including `terminal` absence).
 
 **Caveats:** Stale state (an agent caches capability negotiation — old sessions keep the prior view); observability (assert the wire payload, not just the handler); no new wire surface for `terminal`.
