@@ -28,7 +28,17 @@ if (ISOLATED) {
     apiFetch: async (url: string, opts?: RequestInit,) => {
       fetchCalls.push({ url, opts, },);
       if (!fetchHandler) { return new Response("{}", { status: 200, },); }
-      return fetchHandler(url, opts,);
+      const res = await fetchHandler(url, opts,);
+      if (res.ok) { return res; }
+      const text = await res.text();
+      let body: unknown = text;
+      try {
+        body = JSON.parse(text,);
+      } catch {
+        // plain-text error body
+      }
+
+      throw Object.assign(new Error(`HTTP ${res.status}`,), { status: res.status, body, },);
     },
   }),);
 }

@@ -6,6 +6,7 @@
 // `src/components/character/licensing-panel.html`. Domain model (types, labels,
 // dropdown options) lives in `./actor-licensing-model`.
 import { safeResponseJson, } from "../../utils";
+import { getThrownErrorMessage, } from "../fe-fetch";
 import {
   type ActorLicensingState,
   type CharacterLicensing,
@@ -69,15 +70,6 @@ export const actorLicensing: ActorLicensingState = {
     try {
       const res = await apiFetch(`/api/v1/actors/${actorId}/licensing`,);
       if (this._licActorId !== actorId) { return; }
-      if (res.status === 404) {
-        this.license = null;
-        return;
-      }
-
-      if (!res.ok) {
-        this.licenseError = t("status.licensingLoadFailed",);
-        return;
-      }
 
       const row = (await safeResponseJson(res,)) as CharacterLicensing;
       if (this._licActorId !== actorId) { return; }
@@ -114,10 +106,6 @@ export const actorLicensing: ActorLicensingState = {
     try {
       const res = await apiFetch(`/api/v1/actors/${actorId}/licensing/history`,);
       if (this._licActorId !== actorId) { return; }
-      if (!res.ok) {
-        this.licenseHistory = [];
-        return;
-      }
 
       const parsedJson: unknown = await safeResponseJson(res,);
       if (this._licActorId !== actorId) { return; }
@@ -149,27 +137,18 @@ export const actorLicensing: ActorLicensingState = {
         share_alike: this.licenseForm.share_alike,
       };
 
-      const res = await apiFetch(`/api/v1/actors/${actorId}/licensing`, {
+      await apiFetch(`/api/v1/actors/${actorId}/licensing`, {
         method: "POST",
         headers: { "Content-Type": "application/json", },
         body: jsonBody(body,),
       },);
-
-      if (!res.ok) {
-        const errBody = (await safeResponseJson(res,) ?? ({} as Record<string, unknown>)) as {
-          message?: string;
-        };
-
-        this.licenseError = errBody.message ?? t("status.licensingSaveFailed",);
-        return;
-      }
 
       this.licenseDirty = false;
       await this.loadLicensing();
       await this.loadLicenseHistory();
     } catch (error) {
       log.error("Failed to save licensing", error instanceof Error ? error : undefined, {},);
-      this.licenseError = t("status.licensingSaveFailed",);
+      this.licenseError = getThrownErrorMessage(error, t("status.licensingSaveFailed",),);
     } finally {
       this.licenseSaving = false;
     }
@@ -180,11 +159,7 @@ export const actorLicensing: ActorLicensingState = {
     if (!actorId || this.licenseSaving) { return; }
     this.licenseSaving = true;
     try {
-      const res = await apiFetch(`/api/v1/actors/${actorId}/licensing`, { method: "DELETE", },);
-      if (!res.ok) {
-        this.licenseError = t("status.licensingDeleteFailed",);
-        return;
-      }
+      await apiFetch(`/api/v1/actors/${actorId}/licensing`, { method: "DELETE", },);
 
       this.license = null;
       this.licenseForm = { ...EMPTY_FORM, };

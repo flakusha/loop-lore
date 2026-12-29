@@ -23,9 +23,19 @@ let handler: ApiFetchMock = async () => Response.json({}, { status: 404, },);
 
 if (ISOLATED) {
   mock.module("./htmx", () => ({
-    apiFetch: ((url: string, opts?: RequestInit,) => {
+    apiFetch: (async (url: string, opts?: RequestInit,) => {
       calls.push({ url, opts: opts ?? {}, },);
-      return handler(url, opts,);
+      const res = await handler(url, opts,);
+      if (res.ok) { return res; }
+      const text = await res.text();
+      let body: unknown = text;
+      try {
+        body = JSON.parse(text,);
+      } catch {
+        // plain-text error body
+      }
+
+      throw Object.assign(new Error(`HTTP ${res.status}`,), { status: res.status, body, },);
     }) satisfies ApiFetchMock,
   }),);
 }

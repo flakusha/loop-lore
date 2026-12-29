@@ -16,6 +16,7 @@
  * into ChatState like `rpgStats` (see `chat/inline-state.ts`).
  */
 import { safeResponseJson, } from "../../utils";
+import { getThrownErrorMessage, } from "../fe-fetch";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
@@ -24,7 +25,7 @@ import { PROFESSION_DISCIPLINES, PROFESSION_XP_STEP, } from "./professions-const
 import { stationProfessions, } from "./professions-crafting";
 import { nextTitleAt, professionBonuses, xpProgress, } from "./professions-progression";
 import { selectProfession, } from "./professions-selection";
-import { readServerError, resolveChatActorId, } from "./rpg-stats-helpers";
+import { resolveChatActorId, } from "./rpg-stats-helpers";
 import type { ChatState, ProfessionView, } from "./types";
 
 const log = rootLog.child({ module: "professions", },);
@@ -56,25 +57,6 @@ export const professions: Partial<ChatState> & ThisType<ChatState> = {
       }
 
       const res = await apiFetch(`/api/rpg/professions/actors/${encodeURIComponent(actorId,)}`,);
-      // 404 renders the empty state — never an error, never a retry probe.
-      if (res.status === 404) {
-        this.professions = [];
-        this.selectedProfessionId = null;
-        return;
-      }
-
-      if (res.status === 403) {
-        this.professions = [];
-        this.professionsError = t("rpg.forbidden",);
-        return;
-      }
-
-      if (!res.ok) {
-        this.professions = [];
-        this.professionsError = t("rpg.professions.loadFailed",);
-        return;
-      }
-
       const data = await safeResponseJson(res,) as { professions?: ProfessionView[] };
       if (data === null) {
         throw new Error("Malformed JSON response",);
@@ -82,6 +64,20 @@ export const professions: Partial<ChatState> & ThisType<ChatState> = {
 
       this.professions = Array.isArray(data.professions,) ? data.professions : [];
     } catch (error) {
+      // feFetch throws for non-2xx; 404 is "not visible" (empty state) and 403 is forbidden.
+      const status = (error as { status?: number } | null)?.status;
+      if (status === 404) {
+        this.professions = [];
+        this.selectedProfessionId = null;
+        return;
+      }
+
+      if (status === 403) {
+        this.professions = [];
+        this.professionsError = t("rpg.forbidden",);
+        return;
+      }
+
       log.error("Failed to load professions", error instanceof Error ? error : undefined,);
       this.professions = [];
       this.professionsError = t("rpg.professions.loadFailed",);
@@ -113,27 +109,22 @@ export const professions: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      const res = await apiFetch(`/api/rpg/professions`, {
+      await apiFetch(`/api/rpg/professions`, {
         method: "POST",
         headers: { "Content-Type": "application/json", },
         body: jsonBody({ actorId, discipline: this.assignDiscipline, },),
       },);
 
-      if (res.status === 404) {
+      this.assignDiscipline = "";
+      await this.loadProfessions();
+    } catch (error) {
+      if ((error as { status?: number } | null)?.status === 404) {
         await this.loadProfessions();
         return;
       }
 
-      if (!res.ok) {
-        this.professionsError = await readServerError(res, t("rpg.professions.assignFailed",),);
-        return;
-      }
-
-      this.assignDiscipline = "";
-      await this.loadProfessions();
-    } catch (error) {
       log.error("Failed to assign profession", error instanceof Error ? error : undefined,);
-      this.professionsError = t("rpg.professions.assignFailed",);
+      this.professionsError = getThrownErrorMessage(error, t("rpg.professions.assignFailed",),);
     } finally {
       this.assignBusy = false;
     }
@@ -149,16 +140,6 @@ export const professions: Partial<ChatState> & ThisType<ChatState> = {
         headers: { "Content-Type": "application/json", },
         body: jsonBody({ amount: PROFESSION_XP_STEP, },),
       },);
-
-      if (res.status === 404) {
-        await this.loadProfessions();
-        return;
-      }
-
-      if (!res.ok) {
-        this.professionsError = await readServerError(res, t("rpg.professions.xpFailed",),);
-        return;
-      }
 
       const data = await safeResponseJson(res,) as {
         leveledUp?: boolean;
@@ -183,8 +164,13 @@ export const professions: Partial<ChatState> & ThisType<ChatState> = {
 
       await this.loadProfessions();
     } catch (error) {
+      if ((error as { status?: number } | null)?.status === 404) {
+        await this.loadProfessions();
+        return;
+      }
+
       log.error("Failed to add profession XP", error instanceof Error ? error : undefined,);
-      this.professionsError = t("rpg.professions.xpFailed",);
+      this.professionsError = getThrownErrorMessage(error, t("rpg.professions.xpFailed",),);
     } finally {
       this.professionsBusyId = null;
     }
@@ -200,7 +186,7 @@ export const professions: Partial<ChatState> & ThisType<ChatState> = {
     if (this.professionsBusyId) { return; }
     this.professionsBusyId = professionId;
     try {
-      const res = await apiFetch(`/api/rpg/professions/${encodeURIComponent(professionId,)}/specialize`, {
+      await apiFetch(`/api/rpg/professions/${encodeURIComponent(professionId,)}/specialize`, {
         method: "POST",
         headers: { "Content-Type": "application/json", },
         body: jsonBody({
@@ -210,21 +196,16 @@ export const professions: Partial<ChatState> & ThisType<ChatState> = {
         },),
       },);
 
-      if (res.status === 404) {
+      this.specDraft = { name: "", bonusType: this.specDraft.bonusType, bonusValue: this.specDraft.bonusValue, };
+      await this.selectProfession(professionId,);
+    } catch (error) {
+      if ((error as { status?: number } | null)?.status === 404) {
         await this.loadProfessions();
         return;
       }
 
-      if (!res.ok) {
-        this.professionsError = await readServerError(res, t("rpg.professions.specializeFailed",),);
-        return;
-      }
-
-      this.specDraft = { name: "", bonusType: this.specDraft.bonusType, bonusValue: this.specDraft.bonusValue, };
-      await this.selectProfession(professionId,);
-    } catch (error) {
       log.error("Failed to specialize profession", error instanceof Error ? error : undefined,);
-      this.professionsError = t("rpg.professions.specializeFailed",);
+      this.professionsError = getThrownErrorMessage(error, t("rpg.professions.specializeFailed",),);
     } finally {
       this.professionsBusyId = null;
     }

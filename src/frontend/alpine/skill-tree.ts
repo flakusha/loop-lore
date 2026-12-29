@@ -14,11 +14,12 @@
  * ChatState like `rpgStats` (see `chat/inline-state.ts`).
  */
 import { safeResponseJson, } from "../../utils";
+import { getThrownErrorMessage, } from "../fe-fetch";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
-import { readServerError, resolveChatActorId, } from "./rpg-stats-helpers";
+import { resolveChatActorId, } from "./rpg-stats-helpers";
 import type { ChatState, SkillView, } from "./types";
 
 const log = rootLog.child({ module: "skill-tree", },);
@@ -57,31 +58,26 @@ export const skillTree: Partial<ChatState> & SkillTreeLoadToken & ThisType<ChatS
 
       const res = await apiFetch(`/api/rpg/skills/actors/${encodeURIComponent(actorId,)}`,);
       if (stale()) { return; }
-      // 404 renders the empty state — never an error, never a retry probe.
-      if (res.status === 404) {
-        this.skills = [];
-        this.selectedSkillId = null;
-        return;
-      }
-
-      if (res.status === 403) {
-        this.skills = [];
-        this.skillsError = t("rpg.forbidden",);
-        return;
-      }
-
-      if (!res.ok) {
-        this.skills = [];
-        this.skillsError = t("rpg.skills.loadFailed",);
-        return;
-      }
-
       const data = await safeResponseJson(res,) as { skills?: SkillView[] };
       if (stale()) { return; }
       if (data === null) { throw new Error("Malformed JSON response",); }
       this.skills = Array.isArray(data.skills,) ? data.skills : [];
     } catch (error) {
       if (stale()) { return; }
+      // feFetch throws for non-2xx; 404 is "not visible" (empty state) and 403 is forbidden.
+      const status = (error as { status?: number } | null)?.status;
+      if (status === 404) {
+        this.skills = [];
+        this.selectedSkillId = null;
+        return;
+      }
+
+      if (status === 403) {
+        this.skills = [];
+        this.skillsError = t("rpg.forbidden",);
+        return;
+      }
+
       log.error("Failed to load skills", error instanceof Error ? error : undefined,);
       this.skills = [];
       this.skillsError = t("rpg.skills.loadFailed",);
@@ -132,17 +128,6 @@ export const skillTree: Partial<ChatState> & SkillTreeLoadToken & ThisType<ChatS
         body: jsonBody({ xpAmount: SKILL_XP_STEP, },),
       },);
 
-      // Stale/hidden row: refresh so the UI stops showing it; never an error.
-      if (res.status === 404) {
-        await this.loadSkills();
-        return;
-      }
-
-      if (!res.ok) {
-        this.skillsError = await readServerError(res, t("rpg.skills.xpFailed",),);
-        return;
-      }
-
       const data = await safeResponseJson(res,) as { leveledUp?: boolean; xpGained?: number; newProficiency?: string };
       if (data === null) { throw new Error("Malformed JSON response",); }
       if (data.leveledUp) {
@@ -155,8 +140,14 @@ export const skillTree: Partial<ChatState> & SkillTreeLoadToken & ThisType<ChatS
 
       await this.loadSkills();
     } catch (error) {
+      // Stale/hidden row: refresh so the UI stops showing it; never an error.
+      if ((error as { status?: number } | null)?.status === 404) {
+        await this.loadSkills();
+        return;
+      }
+
       log.error("Failed to add skill XP", error instanceof Error ? error : undefined,);
-      this.skillsError = t("rpg.skills.xpFailed",);
+      this.skillsError = getThrownErrorMessage(error, t("rpg.skills.xpFailed",),);
     } finally {
       this.skillsBusyId = null;
     }
@@ -172,27 +163,22 @@ export const skillTree: Partial<ChatState> & SkillTreeLoadToken & ThisType<ChatS
     if (this.skillsBusyId) { return; }
     this.skillsBusyId = skillId;
     try {
-      const res = await apiFetch(`/api/rpg/skills/${encodeURIComponent(skillId,)}/specialize`, {
+      await apiFetch(`/api/rpg/skills/${encodeURIComponent(skillId,)}/specialize`, {
         method: "POST",
         headers: { "Content-Type": "application/json", },
         body: jsonBody({ specialization, },),
       },);
 
-      if (res.status === 404) {
+      this.skillSpecName = "";
+      await this.loadSkills();
+    } catch (error) {
+      if ((error as { status?: number } | null)?.status === 404) {
         await this.loadSkills();
         return;
       }
 
-      if (!res.ok) {
-        this.skillsError = await readServerError(res, t("rpg.skills.specializeFailed",),);
-        return;
-      }
-
-      this.skillSpecName = "";
-      await this.loadSkills();
-    } catch (error) {
       log.error("Failed to specialize skill", error instanceof Error ? error : undefined,);
-      this.skillsError = t("rpg.skills.specializeFailed",);
+      this.skillsError = getThrownErrorMessage(error, t("rpg.skills.specializeFailed",),);
     } finally {
       this.skillsBusyId = null;
     }
