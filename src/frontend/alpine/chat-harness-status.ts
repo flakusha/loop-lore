@@ -221,16 +221,6 @@ export const chatHarnessStatus: HarnessStatusSlice & ThisType<HarnessStatusSlice
   async _loadMemberHarnessStatus(): Promise<void> {
     try {
       const res = await apiFetch(PERMISSIONS_URL, { headers: { Accept: "application/json", }, },);
-      if (res.status === 401 || res.status === 503) {
-        markUnavailable(this, unavailable(res.status,),);
-        return;
-      }
-
-      if (res.status === 403 || !res.ok) {
-        markUnavailable(this, t("harness.assistant.unavailable",),);
-        return;
-      }
-
       const parsed = parseOr(MemberPermissionsResponse, await res.json().catch(() => null), undefined,);
       const rows = buildPermissionRows(ownAsks(parsed?.items ?? [],),);
       this._harnessMemberPerms = rows;

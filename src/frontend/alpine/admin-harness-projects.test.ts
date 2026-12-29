@@ -118,12 +118,13 @@ describe("loadHarnessProjects", () => {
     expect(s.harnessProjectsUnavailable,).toBe(false,);
   });
 
-  test("501 lands on the dedicated unavailable state, not the error channel", async () => {
-    handler = async () =>
-      Response.json(
-        { error: "Principal-scoped project reads are not implemented yet", code: "NOT_IMPLEMENTED", },
-        { status: 501, },
-      );
+  test("a thrown 501 with a server body still lands on the dedicated unavailable state", async () => {
+    handler = async () => {
+      throw Object.assign(new Error("not implemented",), {
+        status: 501,
+        body: { error: "Principal-scoped project reads are not implemented yet", code: "NOT_IMPLEMENTED", },
+      },);
+    };
 
     const s = state();
     s.harnessProjects = [PROJECT,];
@@ -147,7 +148,10 @@ describe("loadHarnessProjects", () => {
   });
 
   test("403 takes the admin-required error path", async () => {
-    handler = async () => Response.json({ error: "forbidden", }, { status: 403, },);
+    handler = async () => {
+      throw Object.assign(new Error("forbidden",), { status: 403, },);
+    };
+
     const s = state();
     await harnessProjects.loadHarnessProjects.call(s,);
 
@@ -249,10 +253,13 @@ describe("harness project instances", () => {
 
   test("revoke 404 refetches without surfacing an error", async () => {
     confirmHost.confirm = () => true;
-    handler = async (_url, opts,) =>
-      opts?.method === "DELETE"
-        ? Response.json({ error: "gone", }, { status: 404, },)
-        : Response.json({ instances: [], },);
+    handler = async (_url, opts,) => {
+      if (opts?.method === "DELETE") {
+        throw Object.assign(new Error("gone",), { status: 404, },);
+      }
+
+      return Response.json({ instances: [], },);
+    };
 
     const s = state();
     s.selectedHarnessProjectId = "prj-1";

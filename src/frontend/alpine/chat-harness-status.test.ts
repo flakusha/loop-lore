@@ -204,14 +204,20 @@ describeOrSkip("chat-harness-status", () => {
   });
 
   test("member loader surfaces 401 as unavailable", async () => {
-    routeAll(401,);
+    handler = async () => {
+      throw Object.assign(new Error("unauthorized",), { status: 401, },);
+    };
+
     const state = makeState();
     await state._loadMemberHarnessStatus();
     expect(state._harnessStatus,).toBe("unavailable",);
   });
 
   test("member loader surfaces 403 as unavailable", async () => {
-    routeAll(403,);
+    handler = async () => {
+      throw Object.assign(new Error("forbidden",), { status: 403, },);
+    };
+
     const state = makeState();
     await state._loadMemberHarnessStatus();
     expect(state._harnessStatus,).toBe("unavailable",);

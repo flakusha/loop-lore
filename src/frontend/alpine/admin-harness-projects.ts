@@ -92,12 +92,6 @@ export const harnessProjects = {
     this.harnessProjectsUnavailable = false;
     try {
       const res = await apiFetch(PROJECTS_URL, JSON_HEADERS,);
-      if (res.status === 501) {
-        this.harnessProjects = [];
-        this.harnessProjectsUnavailable = true;
-        return;
-      }
-
       const failure = await harnessFailure(res, "harness.projects.loadFailed",);
       if (failure !== null) {
         this.harnessProjects = [];
@@ -182,11 +176,6 @@ export const harnessProjects = {
     const url = `${PROJECTS_URL}/${encodeURIComponent(projectId,)}/enrol?instanceId=${encodeURIComponent(instanceId,)}`;
     try {
       const res = await apiFetch(url, { ...JSON_HEADERS, method: "DELETE", },);
-      if (res.status === 404) {
-        await harnessProjects.loadHarnessProjectInstances.call(this, projectId,);
-        return;
-      }
-
       const failure = await harnessFailure(res, "harness.projects.instancesLoadFailed",);
       if (failure !== null) {
         this.harnessProjectInstancesError = failure;
