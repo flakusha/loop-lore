@@ -1621,7 +1621,7 @@
       "perChatBadge": "채팅별",
       "restartBadgeTitle": "적용하려면 서버 재시작이 필요합니다",
       "exportTitle": "구성 내보내기",
-      "exportDesc": "저장된 키를 YAML 또는 TOML로 다운로드합니다. 시크릿 값은 가려집니다. 파일은 브라우저 다운로드 폴더에 저장됩니다.",
+      "exportDesc": "저장된 키를 YAML 또는 TOML로 다운로드합니다. 시크릿 값은 가려집니다. 파일은 브라우저 다운로드 폴더에 저장됩니다. 내보내기는 구성 스냅샷이며 시크릿 백업이 아닙니다.",
       "exportYaml": "YAML 내보내기",
       "exportToml": "TOML 내보내기",
       "exportEffective": "실효 구성 내보내기 (JSON)",

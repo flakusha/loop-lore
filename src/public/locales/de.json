@@ -1621,7 +1621,7 @@
       "perChatBadge": "pro Chat",
       "restartBadgeTitle": "Erfordert Server-Neustart, um wirksam zu werden",
       "exportTitle": "Konfiguration exportieren",
-      "exportDesc": "Lade gespeicherte Schlüssel als YAML oder TOML herunter. Geheimwerte werden geschwärzt. Die Datei wird in den Browser-Download-Ordner gespeichert.",
+      "exportDesc": "Lade gespeicherte Schlüssel als YAML oder TOML herunter. Geheimwerte werden geschwärzt. Die Datei wird in den Browser-Download-Ordner gespeichert. Exporte sind Konfigurations-Snapshots, kein Backup von Geheimnissen.",
       "exportYaml": "YAML exportieren",
       "exportToml": "TOML exportieren",
       "exportEffective": "Effektiv exportieren (JSON)",

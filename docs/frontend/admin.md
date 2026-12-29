@@ -544,10 +544,21 @@ Server configuration accessible only to admins.
 
 ### Export
 
-Saved keys download as YAML (`GET /api/admin/system-config/export?format=yaml`)
-or TOML (`?format=toml`). Secret-valued keys export as `***REDACTED***`.
-Each export writes a `system-config.export` audit entry. Browser download
-folder applies — no server-side path choice.
+Two admin-gated exports exist (`admin.system` permission required). Neither
+is a backup of secrets.
+
+**Saved keys (DB rows)** — `GET /api/admin/system-config/export?format=yaml|toml`
+exports the `system_config` table only. Secret-named keys are replaced with
+`***REDACTED***`. Each export writes a `system-config.export` audit entry.
+Browser download folder applies — no server-side path choice.
+
+**Effective config (merged view)** — `GET /api/admin/effective-config/export`
+returns JSON merging the file config with `system_config` rows (stored rows
+win on overlap). Secret-named keys and unresolved `secret:` references are
+omitted from the values and listed by dotted path in the `omitted` array.
+Audit logging for this export is specified separately from the
+`system-config.export` entry. Use these exports for inspection and
+diagnostics only, not as a secrets backup or restore artifact.
 
 ### Typed Schema
 

@@ -1621,7 +1621,7 @@
       "perChatBadge": "par chat",
       "restartBadgeTitle": "Nécessite un redémarrage du serveur pour prendre effet",
       "exportTitle": "Exporter la configuration",
-      "exportDesc": "Téléchargez les clés enregistrées en YAML ou TOML. Les valeurs secrètes sont masquées. Le fichier est enregistré dans le dossier de téléchargement du navigateur.",
+      "exportDesc": "Téléchargez les clés enregistrées en YAML ou TOML. Les valeurs secrètes sont masquées. Le fichier est enregistré dans le dossier de téléchargement du navigateur. Les exports sont des instantanés de configuration, pas une sauvegarde de secrets.",
       "exportYaml": "Exporter en YAML",
       "exportToml": "Exporter en TOML",
       "exportEffective": "Exporter l'effectif (JSON)",

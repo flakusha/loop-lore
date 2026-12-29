@@ -1705,7 +1705,7 @@
       "perChatBadge": "per-chat",
       "restartBadgeTitle": "Requires server restart to take effect",
       "exportTitle": "Export Configuration",
-      "exportDesc": "Download saved keys as YAML or TOML. Secret values are redacted. File saves to your browser download folder.",
+      "exportDesc": "Download saved keys as YAML or TOML. Secret values are redacted. File saves to your browser download folder. Exports are configuration snapshots, not a backup of secrets.",
       "exportYaml": "Export YAML",
       "exportToml": "Export TOML",
       "exportEffective": "Export Effective (JSON)",

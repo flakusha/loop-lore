@@ -1621,7 +1621,7 @@
       "perChatBadge": "por chat",
       "restartBadgeTitle": "Requer reinicialização do servidor para entrar em vigor",
       "exportTitle": "Exportar configuração",
-      "exportDesc": "Baixe as chaves salvas como YAML ou TOML. Valores secretos são ocultados. O arquivo é salvo na pasta de downloads do navegador.",
+      "exportDesc": "Baixe as chaves salvas como YAML ou TOML. Valores secretos são ocultados. O arquivo é salvo na pasta de downloads do navegador. As exportações são snapshots de configuração, não um backup de segredos.",
       "exportYaml": "Exportar YAML",
       "exportToml": "Exportar TOML",
       "exportEffective": "Exportar efetivo (JSON)",

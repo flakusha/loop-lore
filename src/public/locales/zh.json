@@ -1621,7 +1621,7 @@
       "perChatBadge": "每聊天",
       "restartBadgeTitle": "需要重启服务器才能生效",
       "exportTitle": "导出配置",
-      "exportDesc": "将已保存的键下载为 YAML 或 TOML。机密值会被遮蔽。文件保存到浏览器下载文件夹。",
+      "exportDesc": "将已保存的键下载为 YAML 或 TOML。机密值会被遮蔽。文件保存到浏览器下载文件夹。导出内容是配置快照，不是机密备份。",
       "exportYaml": "导出 YAML",
       "exportToml": "导出 TOML",
       "exportEffective": "导出实际配置 (JSON)",
