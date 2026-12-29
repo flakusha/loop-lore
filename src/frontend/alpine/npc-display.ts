@@ -5,8 +5,19 @@
  * NPC presentation helpers — disposition/relationship colors, tier and karma
  * labels, relationship row mapping. Pure; spread into the NPC component.
  */
-import type { ActorRelationshipRow, RelationshipDisplayRow, } from "./chat-types/npc";
-import { STANDING_TIERS, } from "./npc-mock.js";
+import type { ActorRelationshipRow, RelationshipDisplayRow, StandingTier, } from "./chat-types/npc";
+
+/** Standing tier bands and colors shared by the NPC panel display helpers. */
+export const STANDING_TIERS: StandingTier[] = [
+  { name: "Hated", min: -100, max: -76, color: "var(--accent-red)", },
+  { name: "Hostile", min: -75, max: -60, color: "var(--accent-red)", },
+  { name: "Unfriendly", min: -59, max: -40, color: "var(--accent-orange)", },
+  { name: "Neutral", min: -39, max: 39, color: "var(--text-muted)", },
+  { name: "Friendly", min: 40, max: 59, color: "var(--accent-green)", },
+  { name: "Honored", min: 60, max: 74, color: "var(--accent-blue)", },
+  { name: "Revered", min: 75, max: 89, color: "var(--accent-purple)", },
+  { name: "Exalted", min: 90, max: 100, color: "var(--accent-gold)", },
+];
 
 export const npcDisplay = {
   getDispositionColor(disposition: string,): string {

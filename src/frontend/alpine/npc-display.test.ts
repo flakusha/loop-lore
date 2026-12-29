@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { describe, expect, test, } from "bun:test";
-import { npcDisplay, } from "./npc-display";
+import { npcDisplay, STANDING_TIERS, } from "./npc-display";
 
 describe("npcDisplay helpers", () => {
   test("disposition colors map every known tier, unknown falls back to muted", () => {
@@ -74,6 +74,9 @@ describe("npcDisplay helpers", () => {
   });
 
   test("faction tier/color resolve in-range, fall back out of range", () => {
+    expect(STANDING_TIERS,).toHaveLength(8,);
+    expect(STANDING_TIERS[0],).toEqual({ name: "Hated", min: -100, max: -76, color: "var(--accent-red)", },);
+    expect(STANDING_TIERS[7],).toEqual({ name: "Exalted", min: 90, max: 100, color: "var(--accent-gold)", },);
     expect(npcDisplay.getFactionTier(10_000,),).toBe("Neutral",);
     expect(npcDisplay.getFactionStandingColor(10_000,),).toBe("var(--text-muted)",);
   });

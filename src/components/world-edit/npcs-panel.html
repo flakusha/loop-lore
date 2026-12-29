@@ -19,14 +19,14 @@
     <button
       class="world-edit-tab"
       :class="{ active: npcActivePanel === 'factions' }"
-      @click="npcActivePanel = 'factions'"
+      @click="npcActivePanel = 'factions'; loadFactions()"
     >
       {{{t("worlds.npcs.factions")}}}
     </button>
     <button
       class="world-edit-tab"
       :class="{ active: npcActivePanel === 'karma' }"
-      @click="npcActivePanel = 'karma'"
+      @click="npcActivePanel = 'karma'; loadKarma()"
     >
       {{{t("worlds.npcs.karma")}}}
     </button>
@@ -58,6 +58,14 @@
       <div class="icon">⏳</div>
       <div class="title">{{{t("worlds.npcs.loading")}}}</div>
     </div>
+
+    <p
+      x-show="npcsError"
+      x-text="npcsError"
+      style="color: var(--accent-red); margin: 0 0 var(--space-3)"
+      data-testid="npc-viewer-error"
+    >
+    </p>
 
     <div x-show="!loadingNpcs" style="display: grid; grid-template-columns: 240px 1fr; gap: var(--space-4)">
       <!-- NPC List -->
@@ -256,6 +264,14 @@
       <div class="title">{{{t("worlds.npcs.loadingFactions")}}}</div>
     </div>
 
+    <p
+      x-show="factionsError"
+      x-text="factionsError"
+      style="color: var(--accent-red); margin: 0 0 var(--space-3)"
+      data-testid="npc-factions-error"
+    >
+    </p>
+
     <div
       x-show="!loadingFactions"
       style="display: grid; grid-template-columns: 240px 1fr; gap: var(--space-4)"
@@ -363,7 +379,29 @@
       <div class="title">{{{t("worlds.npcs.loadingKarma")}}}</div>
     </div>
 
-    <div x-show="!loadingKarma && karma" style="max-width: 600px">
+    <p
+      x-show="karmaError"
+      x-text="karmaError"
+      style="color: var(--accent-red); margin: 0 0 var(--space-3)"
+      data-testid="npc-karma-error"
+    >
+    </p>
+
+    <div x-show="!loadingKarma && !karmaError && karma" style="max-width: 600px">
+      <div class="form-group" style="max-width: 360px; margin-bottom: var(--space-4)">
+        <label class="form-label" for="npc-karma-actor" x-text="t('npc.relationshipsActorLabel')"></label>
+        <select
+          id="npc-karma-actor"
+          class="form-input"
+          x-model="npcKarmaActorId"
+          @change="loadKarma()"
+          data-testid="npc-karma-actor"
+        >
+          <template x-for="actor in npcs" :key="actor.id">
+            <option :value="actor.id" x-text="actor.name"></option>
+          </template>
+        </select>
+      </div>
       <!-- Overall Karma -->
       <div style="margin-bottom: var(--space-6)">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-2)">

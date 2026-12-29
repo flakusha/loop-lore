@@ -44,7 +44,7 @@ declare global {
   // ── UI functions ───────────────────────────────────────────────────────
   var keyManagement: (this: unknown, ...args: unknown[]) => unknown;
   var locationExplorerState: (worldId: string,) => unknown;
-  var npcManagementState: () => unknown;
+  var npcManagementState: (opts?: unknown,) => unknown;
   var closeSidebar: () => void;
   var settingsPage: () => unknown;
   var toggleSidebar: () => void;
