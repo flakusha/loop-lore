@@ -16,7 +16,11 @@ import { templateAvailability, } from "./node-availability";
 import { ComfyUIEditProvider, } from "./providers/comfyui-provider";
 import { handleTemplates, } from "./routes";
 import { buildTemplateList, } from "./template-list";
-import { registerConfigWorkflows, TemplateRegistry, } from "./template-registry";
+import {
+  registerConfigWorkflows,
+  requiredNodesFromGraph,
+  TemplateRegistry,
+} from "./template-registry";
 import type { WorkflowTemplate, } from "./types";
 
 const COMFY_TEMPLATES = "http://localhost/api/v1/image-edit/templates?backend=comfyui";
@@ -146,6 +150,20 @@ describe("config workflow node requirements", () => {
     } as unknown as ImageEditTemplateConfig, registry,);
 
     expect(registry.get("graph",)?.required_nodes,).toEqual(["KSampler", "Custom.Node",],);
+  });
+
+  test("requiredNodesFromGraph handles absent and malformed graphs", () => {
+    expect(requiredNodesFromGraph(undefined,),).toEqual([],);
+    expect(requiredNodesFromGraph({},),).toEqual([],);
+    expect(
+      requiredNodesFromGraph({
+        "1": null,
+        "2": { class_type: 42, },
+        "3": { class_type: "", },
+        "4": { class_type: "KSampler", inputs: {}, },
+        "5": { class_type: "KSampler", inputs: {}, },
+      },),
+    ).toEqual(["KSampler",],);
   });
 });
 
