@@ -695,6 +695,23 @@ describe("first-run status", () => {
       rmSync(badDir, { recursive: true, force: true, },);
     }
   }, 15000,);
+
+  it("builds a local diagnostics snapshot with config rows and runtime info", async () => {
+    stubHealth("empty",);
+    writeSessionToken("jwt-diagnostics",);
+    const app = trackApp(createTUIApp({ startLocalServer: readyAutostart(), },),);
+    const snapshot = (app as unknown as {
+      getDiagnosticsSnapshot(): {
+        apiBase: string;
+        runtime: string;
+        configFiles: readonly { label: string; exists: boolean }[];
+      };
+    }).getDiagnosticsSnapshot();
+
+    expect(snapshot.apiBase,).toContain("http",);
+    expect(snapshot.runtime.startsWith("bun ",),).toBe(true,);
+    expect(snapshot.configFiles.some((file,) => file.label === "project config"),).toBe(true,);
+  }, 15000,);
 });
 
 describe("TUI logging", () => {

@@ -3,11 +3,14 @@
 
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
-import { UserRole, UserStatus, } from "../db/enums";
+import { mkdirSync, mkdtempSync, rmSync, } from "node:fs";
+import { join, } from "node:path";
+import { ActorType, UserRole, UserStatus, } from "../db/enums";
+import { setTestDatabase, } from "../db/index";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { claimSoloUser, validateClaimPassword, validateClaimUsername, } from "./claim-solo";
+import { claimSoloUser, runClaimSoloCli, validateClaimPassword, validateClaimUsername, } from "./claim-solo";
 
 describe("claim-solo validation", () => {
   test("accepts a normal handle", () => {
@@ -85,7 +88,7 @@ describe("claimSoloUser", () => {
 
     await db.insertInto("actors",).values({
       id: "actor-other",
-      actor_type: "assistant",
+      actor_type: ActorType.Character,
       display_name: "Assistant",
     },).execute();
 
@@ -362,5 +365,73 @@ describe("claimSoloUser", () => {
 
     expect(user.role,).toBe(UserRole.Admin,);
     expect(user.secret_hash?.startsWith("$argon2id$",),).toBe(true,);
+  });
+
+  test("runClaimSoloCli returns 2 when the password env var is missing", async () => {
+    const code = await runClaimSoloCli([
+      "--username",
+      "alice",
+      "--password-env",
+      "LOOP_LORE_TEST_MISSING_PASSWORD",
+    ],);
+    expect(code,).toBe(2,);
+  });
+
+  test("runClaimSoloCli dry-run prints the JSON result for a solo user", async () => {
+    await reset();
+    await insertUser({ id: "solo-1", username: "demo", role: UserRole.Solo, },);
+    const scratch = join(import.meta.dir, "..", "..", ".tmp",);
+    mkdirSync(scratch, { recursive: true, },);
+    const stateDir = mkdtempSync(join(scratch, "claim-cli-",),);
+    const prevStateDir = process.env.LOOP_LORE_STATE_DIR;
+    const prevInstance = process.env.LOOP_LORE_INSTANCE;
+    const prevPassword = process.env.LOOP_LORE_TEST_CLAIM_PW;
+    process.env.LOOP_LORE_STATE_DIR = stateDir;
+    process.env.LOOP_LORE_INSTANCE = "claim-cli-test";
+    process.env.LOOP_LORE_TEST_CLAIM_PW = "long-enough";
+    setTestDatabase(db,);
+    const out: string[] = [];
+    const err: string[] = [];
+    const origOut = process.stdout.write;
+    const origErr = process.stderr.write;
+    process.stdout.write = ((chunk: string | Uint8Array,) => {
+      out.push(String(chunk,),);
+      return true;
+    }) as typeof process.stdout.write;
+    process.stderr.write = ((chunk: string | Uint8Array,) => {
+      err.push(String(chunk,),);
+      return true;
+    }) as typeof process.stderr.write;
+    try {
+      const code = await runClaimSoloCli([
+        "--username",
+        "alice",
+        "--password-env",
+        "LOOP_LORE_TEST_CLAIM_PW",
+        "--dry-run",
+        "--json",
+      ],);
+      expect(code,).toBe(0,);
+      expect(out.join("",),).toContain('"dryRun":true',);
+      expect(out.join("",),).toContain('"userId":"solo-1"',);
+      expect(err.join("",),).not.toContain("error:",);
+    } finally {
+      process.stdout.write = origOut;
+      process.stderr.write = origErr;
+      setTestDatabase(null,);
+      if (prevStateDir === undefined) { delete process.env.LOOP_LORE_STATE_DIR; }
+      else {
+        process.env.LOOP_LORE_STATE_DIR = prevStateDir;
+      }
+      if (prevInstance === undefined) { delete process.env.LOOP_LORE_INSTANCE; }
+      else {
+        process.env.LOOP_LORE_INSTANCE = prevInstance;
+      }
+      if (prevPassword === undefined) { delete process.env.LOOP_LORE_TEST_CLAIM_PW; }
+      else {
+        process.env.LOOP_LORE_TEST_CLAIM_PW = prevPassword;
+      }
+      rmSync(stateDir, { recursive: true, force: true, },);
+    }
   });
 });

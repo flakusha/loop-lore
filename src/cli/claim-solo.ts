@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 350
 
 /**
  * `bun run user:claim-solo`: migrate an existing solo/demo user into a normal
@@ -29,7 +30,7 @@ const ROLE_MAP = {
   player: UserRole.Player,
 } as const satisfies Record<string, UserRole>;
 
-export const claimSoloParser = object({
+const claimSoloParser = object({
   username: option("--username", string(),),
   displayName: optional(option("--display-name", string(),),),
   passwordEnv: optional(option("--password-env", string(),),),
@@ -139,13 +140,15 @@ async function findSoloCandidate(
     );
   }
 
-  if (rows.length === 1) { return rows[0]; }
+  const onlyRow = rows[0];
+  if (rows.length === 1 && onlyRow !== undefined) { return onlyRow; }
 
   const demoMatch = demoUsername
     ? rows.filter((row,) => row.username === demoUsername)
     : [];
 
-  if (demoMatch.length === 1) { return demoMatch[0]; }
+  const onlyDemo = demoMatch[0];
+  if (demoMatch.length === 1 && onlyDemo !== undefined) { return onlyDemo; }
 
   const ids = rows.map((row,) => `${row.username} (${row.id})`).join(", ",);
   throw new Error(
@@ -326,7 +329,7 @@ export async function runClaimSoloCli(argv = process.argv.slice(2,),): Promise<n
   try {
     const args = runScript(claimSoloParser, {
       programName: "user:claim-solo",
-      args,
+      args: argv,
       brief: "Claim the solo/demo user in place (set handle/password, keep data).",
       help: "option",
       description:

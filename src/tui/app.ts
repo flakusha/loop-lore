@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 520
+// size-allow: 570
 // One AppShell+TUIApp shell; the bounded autostart boot belongs to the shell, not a new module.
 /**
  * TUI App Shell (pi-tui)
@@ -145,14 +145,14 @@ function probeConfigFiles(cwd: string,): { label: string; path: string; exists: 
     add("explicit LOOP_LORE_CONFIG", explicit.path,);
   } else {
     const main = findConfigFile(cwd,);
-    add("project config", main?.path ?? path.join(cwd, CONFIG_FILES[0],),);
+    add("project config", main?.path ?? path.join(cwd, CONFIG_FILES[0] ?? "config.yaml",),);
   }
 
   const defaults = findConfigFile(cwd, DEFAULT_CONFIG_FILES,);
   if (defaults) { add("project default config", defaults.path,); }
 
   const local = findConfigFile(cwd, LOCAL_CONFIG_FILES,);
-  add("project local config", local?.path ?? path.join(cwd, LOCAL_CONFIG_FILES[0],),);
+  add("project local config", local?.path ?? path.join(cwd, LOCAL_CONFIG_FILES[0] ?? "config.local.yaml",),);
 
   const mainRoot = findMainRepoRoot(cwd,);
   const envCandidates = [
@@ -171,7 +171,7 @@ function probeConfigFiles(cwd: string,): { label: string; path: string; exists: 
     );
   }
 
-  add("env config", firstExisting(envCandidates,) ?? envCandidates[0],);
+  add("env config", firstExisting(envCandidates,) ?? envCandidates[0] ?? path.join(cwd, "env.yaml",),);
 
   const domainDirs = explicit
     ? [domainConfigsDir(cwd, explicit.path,),]

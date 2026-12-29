@@ -7,6 +7,7 @@ import { safeFetch, } from "../utils";
 import type { FetchFailure, FetchResult, SafeFetchOptions, } from "../utils/safe-fetch/types";
 import {
   addUserKey,
+  claimSoloAccount,
   deleteUserKey,
   listUserKeyProviders,
   listUserKeys,
@@ -156,5 +157,27 @@ describe("account-api", () => {
       expect(result.error,).not.toContain("sk-secret",);
       expect(result.status,).toBe(400,);
     }
+  });
+
+  it("claims the solo account via POST and maps the response", async () => {
+    stubBy(() => ok({ ok: true, userId: "u1", username: "alice", displayName: "Alice", role: "admin", },));
+
+    expect(await claimSoloAccount({ username: "alice", password: "pw-secret", },),).toEqual({
+      ok: true,
+      data: { userId: "u1", username: "alice", displayName: "Alice", role: "admin", },
+    },);
+    expect(calls[0]!.url,).toContain("/api/v1/auth/claim-solo",);
+    expect(calls[0]!.options.method,).toBe("POST",);
+    expect(calls[0]!.options.body,).toEqual({ username: "alice", password: "pw-secret", },);
+    expect(calls[0]!.options.includeErrorBody,).toBe(true,);
+  });
+
+  it("redacts the submitted password from claim failures", async () => {
+    stubBy(() => failWithBody(400, { error: "Duplicate alice pw-secret", },));
+    expect(await claimSoloAccount({ username: "alice", password: "pw-secret", },),).toEqual({
+      ok: false,
+      error: "Duplicate alice [redacted]",
+      status: 400,
+    },);
   });
 });

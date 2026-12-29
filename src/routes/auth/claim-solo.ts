@@ -14,7 +14,7 @@ import type { DB, } from "../../db/schema";
 import type { TranslatorFn, } from "../../i18n/types";
 import { getLogger, } from "../../logger";
 import { createRateLimiter, type RateLimiter, } from "../../middleware/rate-limit";
-import { HttpStatus, jsonError, } from "../http-utils";
+import { HttpStatus, type HttpStatusCode, jsonError, } from "../http-utils";
 import { errorResponse, rateLimitResponse, wantsJson, } from "./shared";
 
 const CLAIM_SOLO_MAX_ATTEMPTS = 5;
@@ -62,7 +62,7 @@ async function readBody(request: Request,): Promise<Record<string, unknown> | nu
 
 function claimFailure(
   request: Request,
-  status: number,
+  status: HttpStatusCode,
   messageKey: string,
   t: TranslatorFn | undefined,
   fallback: string,
@@ -182,7 +182,7 @@ export async function handleClaimSolo(
       dryRun,
     },);
 
-    getLogger().info({
+    getLogger().info("Solo user claimed via local web endpoint", {
       event: "cli.claim-solo.web",
       userId: result.userId,
       role: result.role,
@@ -190,7 +190,7 @@ export async function handleClaimSolo(
       revokedApiKeys: result.revokedApiKeys,
       dryRun: result.dryRun,
       peerIp: peerIp ?? null,
-    }, "Solo user claimed via local web endpoint",);
+    },);
 
     const payload = {
       ok: true,
@@ -207,7 +207,7 @@ export async function handleClaimSolo(
     const status = HttpStatus.BadRequest;
     // Don't leak internals; claimSoloUser messages are operator-facing.
     if (wantsJson(request,)) {
-      return jsonError({ message, status, expose: true, },);
+      return jsonError({ message, status, },);
     }
 
     if (request.headers.get("HX-Request",) === "true") {

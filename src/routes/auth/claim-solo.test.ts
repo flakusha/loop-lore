@@ -47,7 +47,7 @@ function makeRequest(body: unknown,): Request {
 }
 
 beforeAll(async () => {
-  createLogger({ level: "silent", console: false, },);
+  createLogger({ level: "error", console: false, },);
   await initSmk({ required: false, compressThreshold: 128, compressAlgorithm: "gzip", },);
   const created = await createTestDb();
   db = created.db;
@@ -131,6 +131,7 @@ describe("handleClaimSolo", () => {
     },).execute();
 
     await db.insertInto("user_api_keys",).values({
+      id: "key-1",
       user_id: "solo-1",
       provider_name: "openai",
       api_key_encrypted: "enc",

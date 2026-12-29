@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-462 of 1229 operations have no `summary`/`description` in the spec; those rows render as `—`.
+462 of 1230 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -408,6 +408,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/assets/lifecycle/prune | — |
 | GET | /api/v1/assets/preferences | — |
 | PUT | /api/v1/assets/preferences | — |
+| POST | /api/v1/auth/claim-solo | Claim solo account |
 | POST | /api/v1/auth/email/verify | Verify account email |
 | POST | /api/v1/auth/email/verify/request | Request account verification code |
 | GET | /api/v1/auth/factors | List MFA factors |
