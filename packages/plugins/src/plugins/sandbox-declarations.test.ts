@@ -98,7 +98,7 @@ describe("sandbox-declarations (P2.4)", () => {
     const tool = register({ name: "decl-undeclared", origin: "community", directory: dir, },);
     const result = await executePluginTool(tool, {}, ctx(),);
     expect(result.isError,).toBe(true,);
-    expect(existsSync(join(dir, marker,)),).toBe(false,);
+    expect(existsSync(marker,),).toBe(false,);
   },);
 
   test("(c) runSandboxedTool rejects undeclared declaredToolIds before spawn", async () => {
