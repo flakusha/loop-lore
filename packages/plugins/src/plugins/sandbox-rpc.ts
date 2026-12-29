@@ -120,7 +120,7 @@ function dispatchLog(args: unknown, ctx: SandboxRpcDispatchContext,): { ok: true
         logger.warn(parsed.message, payload,);
         break;
       case "error":
-        logger.error(parsed.message, payload,);
+        logger.error(parsed.message, undefined, payload,);
         break;
     }
   }

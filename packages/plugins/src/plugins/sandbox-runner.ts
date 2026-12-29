@@ -14,6 +14,13 @@
  * stdout and the host replies with `type:"rpc_result"` on stdin. Ops are
  * validated against an explicit allowlist (default deny).
  *
+ * P2.3: per-call stdout/stderr/RPC quotas, a bounded timeout and a concurrency
+ * cap. Breaches SIGKILL the child and emit an identifier-only audit warning
+ * (tool, plugin, reason, limit — never bodies, prompts or credentials).
+ * Residual: no portable OS memory cap (cgroups/rlimits are platform-specific),
+ * so a child can still exhaust host RAM; output/timeout/concurrency caps bound
+ * the common exhaustion paths.
+ *
  * This is an additive spike alongside worker-host. Default mode preserves the
  * existing worker-thread path; switch with {@link setCommunitySandboxMode}.
  */
@@ -45,6 +52,66 @@ export function communitySandboxUsesSubprocess(): boolean {
   return communitySandboxMode === "subprocess";
 }
 
+/** Bounded P2.3 resource quotas for sandboxed subprocess calls. */
+export interface SandboxQuotas {
+  readonly maxStdoutBytes: number;
+  readonly maxStderrBytes: number;
+  readonly maxRpcCalls: number;
+  readonly maxRpcLineBytes: number;
+  readonly maxConcurrentCalls: number;
+  readonly maxTimeoutMs: number;
+}
+
+/** Default call quotas: 1 MiB stdout, 256 KiB stderr, 64 RPC calls, 4 concurrent, 30s timeout. */
+export const DEFAULT_SANDBOX_QUOTAS: Readonly<SandboxQuotas> = {
+  maxStdoutBytes: 1_048_576,
+  maxStderrBytes: 262_144,
+  maxRpcCalls: 64,
+  maxRpcLineBytes: 65_536,
+  maxConcurrentCalls: 4,
+  maxTimeoutMs: 30_000,
+};
+
+let activeQuotas: SandboxQuotas = DEFAULT_SANDBOX_QUOTAS;
+let activeCalls = 0;
+
+function positiveInt(value: number | undefined, fallback: number,): number {
+  return typeof value === "number" && Number.isFinite(value,) && value >= 1
+    ? Math.floor(value,)
+    : fallback;
+}
+
+function resolveSandboxQuotas(
+  override?: Partial<SandboxQuotas>,
+  base: SandboxQuotas = DEFAULT_SANDBOX_QUOTAS,
+): SandboxQuotas {
+  return {
+    maxStdoutBytes: positiveInt(override?.maxStdoutBytes, base.maxStdoutBytes,),
+    maxStderrBytes: positiveInt(override?.maxStderrBytes, base.maxStderrBytes,),
+    maxRpcCalls: positiveInt(override?.maxRpcCalls, base.maxRpcCalls,),
+    maxRpcLineBytes: positiveInt(override?.maxRpcLineBytes, base.maxRpcLineBytes,),
+    maxConcurrentCalls: positiveInt(override?.maxConcurrentCalls, base.maxConcurrentCalls,),
+    maxTimeoutMs: positiveInt(override?.maxTimeoutMs, base.maxTimeoutMs,),
+  };
+}
+
+/** Effective process-wide sandbox quota defaults. */
+export function getSandboxQuotas(): SandboxQuotas {
+  return activeQuotas;
+}
+
+/** Override process-wide sandbox quota defaults; non-positive/non-finite values use defaults. */
+export function setSandboxQuotas(partial: Partial<SandboxQuotas> = {},): void {
+  activeQuotas = resolveSandboxQuotas(partial, DEFAULT_SANDBOX_QUOTAS,);
+}
+
+function clampSandboxTimeout(timeoutMs: number, maxTimeoutMs: number,): number {
+  const requested = Number.isFinite(timeoutMs,) && timeoutMs >= 1
+    ? Math.floor(timeoutMs,)
+    : DEFAULT_SANDBOX_QUOTAS.maxTimeoutMs;
+  return Math.min(requested, maxTimeoutMs,);
+}
+
 /** JSON-safe subprocess request. `kind` leaves room for route/onLoad later. */
 export interface SandboxToolRequest {
   v: 1;
@@ -67,6 +134,8 @@ export interface RunSandboxedToolOptions {
   readonly params: Record<string, unknown>;
   readonly ctx?: ToolExecutionContext;
   readonly timeoutMs: number;
+  /** Optional per-call quota overrides; unset fields use process-wide defaults. */
+  readonly quotas?: Partial<SandboxQuotas>;
 }
 
 function errorResult(toolName: string, reason: string,): ToolResult {
@@ -107,16 +176,57 @@ function asResponse(value: unknown,): SandboxToolResponse | undefined {
   return undefined;
 }
 
+/** Read a subprocess pipe up to `maxBytes`, then stop and report a breach. */
+async function drainBounded(
+  stream: ReadableStream<Uint8Array>,
+  maxBytes: number,
+  onChunk: (chunk: Uint8Array,) => void,
+  onBreach: () => void,
+  isSettled: () => boolean,
+): Promise<void> {
+  const reader = stream.getReader();
+  let total = 0;
+  try {
+    while (!isSettled()) {
+      const { value, done, } = await reader.read();
+      if (done) { break; }
+      total += value.byteLength;
+      if (total > maxBytes) { onBreach(); return; }
+      onChunk(value,);
+    }
+  } finally {
+    try { reader.releaseLock(); } catch { /* stream already cancelled */ }
+  }
+}
+
 /**
- * Run one tool in a throwaway subprocess. Timeout kills the process; no
- * subprocess is ever reused. Never throws.
- * @param options - Tool, owner, params, optional context and timeout
+ * Run one tool in a throwaway subprocess. Timeout or quota breach kills the
+ * process; no subprocess is ever reused. Never throws.
+ * @param options - Tool, owner, params, optional context, timeout and quotas
  */
 export async function runSandboxedTool(options: RunSandboxedToolOptions,): Promise<ToolResult> {
-  const { tool, owner, params, ctx, timeoutMs, } = options;
+  const { tool, owner, params, ctx, } = options;
   if (!owner.directory) {
     return errorResult(tool.name, "sandboxed tool has no plugin directory",);
   }
+
+  const quotas = resolveSandboxQuotas(options.quotas, activeQuotas,);
+  const timeoutMs = clampSandboxTimeout(options.timeoutMs, quotas.maxTimeoutMs,);
+  const pluginName = basename(owner.directory,);
+  const audit = (message: string, reason: string, limit: number,): void => {
+    getChildLogger("plugin-sandbox",)?.warn(message, {
+      tool: tool.name,
+      plugin: pluginName,
+      reason,
+      limit,
+    },);
+  };
+
+  if (activeCalls >= quotas.maxConcurrentCalls) {
+    audit("sandbox quota breach", "concurrency_limit", quotas.maxConcurrentCalls,);
+    return errorResult(tool.name, `sandbox concurrency limit reached (${quotas.maxConcurrentCalls})`,);
+  }
+  activeCalls += 1;
 
   const request: SandboxToolRequest = {
     v: 1,
@@ -136,34 +246,57 @@ export async function runSandboxedTool(options: RunSandboxedToolOptions,): Promi
       stderr: "pipe",
     },);
   } catch (error) {
+    activeCalls -= 1;
     return errorResult(tool.name, `sandbox spawn failed: ${asMessage(error,)}`,);
   }
 
-  const pluginName = basename(owner.directory,);
   const { promise, resolve, } = Promise.withResolvers<ToolResult>();
   let settled = false;
+  let permitHeld = true;
   const finish = (result: ToolResult,): void => {
     if (settled) { return; }
     settled = true;
+    if (permitHeld) { permitHeld = false; activeCalls -= 1; }
     clearTimeout(timer,);
     try { proc.stdin.end(); } catch { /* already closed */ }
     try { proc.kill("SIGKILL",); } catch { /* already exited */ }
     resolve(result,);
   };
+  const killForQuota = (reason: string, limit: number, message: string,): void => {
+    audit("sandbox quota breach", reason, limit,);
+    finish(errorResult(tool.name, message,),);
+  };
 
   const timer = setTimeout(() => {
-    getChildLogger("plugin-sandbox",)?.warn("sandboxed tool timed out", {
-      tool: tool.name, timeoutMs,
-    },);
+    audit("sandboxed tool timed out", "timeout", timeoutMs,);
     finish(errorResult(tool.name, `timed out after ${timeoutMs}ms`,),);
   }, timeoutMs,);
   timer.unref?.();
 
-  // Drain stderr so a noisy child cannot block on a full pipe.
-  void new Response(proc.stderr,).text().catch(() => "",);
+  // Drain stderr up to the cap so a noisy child cannot block on a full pipe.
+  void drainBounded(
+    proc.stderr,
+    quotas.maxStderrBytes,
+    () => {},
+    () => killForQuota(
+      "stderr_limit",
+      quotas.maxStderrBytes,
+      `sandbox stderr exceeded ${quotas.maxStderrBytes} bytes`,
+    ),
+    () => settled,
+  ).catch(() => undefined,);
 
+  let rpcCalls = 0;
   const handleLine = (line: string,): void => {
     if (settled) { return; }
+    if (Buffer.byteLength(line, "utf8",) > quotas.maxRpcLineBytes) {
+      killForQuota(
+        "rpc_line_limit",
+        quotas.maxRpcLineBytes,
+        `sandbox output line exceeded ${quotas.maxRpcLineBytes} bytes`,
+      );
+      return;
+    }
     let parsed: unknown;
     try {
       parsed = JSON.parse(line,);
@@ -174,6 +307,15 @@ export async function runSandboxedTool(options: RunSandboxedToolOptions,): Promi
 
     const rpc = asSandboxRpcCall(parsed,);
     if (rpc) {
+      rpcCalls += 1;
+      if (rpcCalls > quotas.maxRpcCalls) {
+        killForQuota(
+          "rpc_call_limit",
+          quotas.maxRpcCalls,
+          `sandbox rpc call limit exceeded (${quotas.maxRpcCalls})`,
+        );
+        return;
+      }
       void dispatchSandboxRpc(rpc, { pluginName, toolName: tool.name, },).then((res,) => {
         if (settled) { return; }
         try {
@@ -198,29 +340,33 @@ export async function runSandboxedTool(options: RunSandboxedToolOptions,): Promi
   };
 
   const pumpStdout = async (): Promise<void> => {
-    const reader = proc.stdout.getReader();
     const decoder = new TextDecoder();
     let buf = "";
-    try {
-      while (true) {
-        const { value, done, } = await reader.read();
-        if (done) { break; }
-        buf += decoder.decode(value, { stream: true, },);
-        let idx = buf.indexOf("\n",);
-        while (idx >= 0) {
-          const line = buf.slice(0, idx,).trim();
-          buf = buf.slice(idx + 1,);
-          if (line) { handleLine(line,); }
-          if (settled) { return; }
-          idx = buf.indexOf("\n",);
-        }
+    const onChunk = (chunk: Uint8Array,): void => {
+      buf += decoder.decode(chunk, { stream: true, },);
+      let idx = buf.indexOf("\n",);
+      while (idx >= 0) {
+        const line = buf.slice(0, idx,).trim();
+        buf = buf.slice(idx + 1,);
+        if (line) { handleLine(line,); }
+        if (settled) { return; }
+        idx = buf.indexOf("\n",);
       }
-      buf += decoder.decode();
-      const tail = buf.trim();
-      if (tail && !settled) { handleLine(tail,); }
-    } finally {
-      reader.releaseLock();
-    }
+    };
+    await drainBounded(
+      proc.stdout,
+      quotas.maxStdoutBytes,
+      onChunk,
+      () => killForQuota(
+        "stdout_limit",
+        quotas.maxStdoutBytes,
+        `sandbox stdout exceeded ${quotas.maxStdoutBytes} bytes`,
+      ),
+      () => settled,
+    );
+    buf += decoder.decode();
+    const tail = buf.trim();
+    if (tail && !settled) { handleLine(tail,); }
   };
 
   void pumpStdout().catch((error: unknown,) => {

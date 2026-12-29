@@ -56,6 +56,7 @@ function register(options: {
     name: options.name,
     version: "1.0.0",
     description: "fixture",
+    author: "fixture",
     ...(options.isolateTools === true ? { isolateTools: true, } : {}),
   };
   registry.register({ manifest, origin: options.origin, directory: options.directory, },);
