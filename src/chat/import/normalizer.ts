@@ -18,7 +18,7 @@ import {
   MessageVisibility,
 } from "../../db/enums";
 import { isRecord, safeJsonParse, } from "../../utils";
-import { finalizeMessages, type PendingMessage, toSqliteUtc, } from "./timestamps";
+import { finalizeMessages, type PendingMessage, repairOpenWebUiParentGraph, toSqliteUtc, } from "./timestamps";
 import type { ImportedAttachment, ImportedChat, ImportParseResult, } from "./types";
 
 /** Hard cap on the uploaded file, enforced server-side before parsing. */
@@ -564,67 +564,6 @@ export function selectOpenWebUiActivePath(
       ? OPENWEBUI_CYCLE_TRUNCATED_WARNING
       : "OpenWebUI current id was missing; imported a deterministic root-to-latest leaf path.",
   };
-}
-
-/**
- * Repair the output parent graph in place: duplicate source ids keep the
- * last entry, dangling/self parents become root, and cycles break at the
- * link that would revisit an already-seen id (seen-guard point).
- * @param pending - pending messages about to be finalized
- * @returns the number of parent links repaired
- */
-function repairOpenWebUiParentGraph(pending: PendingMessage[],): number {
-  const lastIndexBySourceId = new Map<string, number>();
-  pending.forEach((message, index,) => {
-    if (typeof message.sourceId === "string" && message.sourceId !== "") {
-      lastIndexBySourceId.set(message.sourceId, index,);
-    }
-  },);
-
-  const kept = pending.filter((message, index,) =>
-    typeof message.sourceId !== "string" || message.sourceId === "" ||
-    lastIndexBySourceId.get(message.sourceId,) === index
-  );
-
-  pending.splice(0, pending.length, ...kept,);
-
-  const outputIds = new Set(
-    pending.map((m,) => m.sourceId).filter((id,): id is string => typeof id === "string" && id !== ""),
-  );
-
-  let repairs = 0;
-  for (const message of pending) {
-    if (message.parentId != null && (message.parentId === message.sourceId || !outputIds.has(message.parentId,))) {
-      message.parentId = null;
-      repairs += 1;
-    }
-  }
-
-  const bySourceId = new Map(
-    pending.filter((m,) => typeof m.sourceId === "string" && m.sourceId !== "").map((m,) => [m.sourceId!, m,]),
-  );
-
-  for (let i = pending.length - 1; i >= 0; i -= 1) {
-    const start = pending[i]!;
-    if (typeof start.sourceId !== "string" || start.sourceId === "") { continue; }
-    const seen = new Set<string>([start.sourceId,],);
-    let node = start;
-    while (node.parentId != null) {
-      const parentId = node.parentId;
-      if (seen.has(parentId,)) {
-        node.parentId = null;
-        repairs += 1;
-        break;
-      }
-
-      seen.add(parentId,);
-      const parent = bySourceId.get(parentId,);
-      if (!parent) { break; }
-      node = parent;
-    }
-  }
-
-  return repairs;
 }
 
 /**
