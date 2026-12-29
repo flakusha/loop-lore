@@ -8,7 +8,7 @@
 import { describe, expect, it, } from "bun:test";
 import { fileURLToPath, } from "node:url";
 import { jsonSchema, } from "../schema-class/json-schema";
-import type { HarnessAcpConfig, } from "../schema/harness";
+import type { HarnessAcpConfig, HarnessQueueConfig, } from "../schema/harness";
 import {
   HARNESS_AUTH_MODES,
   HARNESS_FLAVORS,
@@ -120,14 +120,60 @@ describe("harness.acp config section", () => {
   });
 
   it("accepts maxConcurrent at the hard ceiling and rejects one above it", () => {
+    const defaultQueue = HARNESS_DEFAULTS.queue;
+    if (!defaultQueue) { throw new Error("HARNESS_DEFAULTS.queue is required",); }
     const atCeiling = {
-      ...structuredClone(HARNESS_DEFAULTS.queue,),
+      ...structuredClone(defaultQueue,),
       maxConcurrent: HARNESS_QUEUE_MAX_CONCURRENT_CEILING,
     };
     expect(() => validateHarnessQueue(atCeiling,)).not.toThrow();
     expect(() => validateHarnessQueue({ ...atCeiling, maxConcurrent: atCeiling.maxConcurrent + 1, },)).toThrow(
       `harness.queue.maxConcurrent must be an integer between 1 and ${HARNESS_QUEUE_MAX_CONCURRENT_CEILING}`,
     );
+  });
+
+  it("rejects malformed queue rate-limit policies", () => {
+    expect(() => validateHarnessQueue({ maxConcurrent: 2, rateLimit: null, } as never,)).toThrow(
+      /rateLimit must be an object/,
+    );
+
+    const withQueue = (mutate: (queue: HarnessQueueConfig,) => void,): HarnessQueueConfig => {
+      const queue = structuredClone(HARNESS_DEFAULTS.queue,);
+      if (!queue) { throw new Error("HARNESS_DEFAULTS.queue is required",); }
+      mutate(queue,);
+      return queue;
+    };
+
+    expect(() =>
+      validateHarnessQueue(withQueue((queue,) => {
+        delete (queue.rateLimit as Partial<HarnessQueueConfig["rateLimit"]>).urgent;
+      },),)
+    ).toThrow(/rateLimit\.urgent must be an object/,);
+    expect(() =>
+      validateHarnessQueue(withQueue((queue,) => {
+        queue.rateLimit.normal.enabled = "yes" as never;
+      },),)
+    ).toThrow(/enabled must be a boolean/,);
+    expect(() =>
+      validateHarnessQueue(withQueue((queue,) => {
+        queue.rateLimit.normal.baseDelayMs = -1;
+      },),)
+    ).toThrow(/baseDelayMs must be a non-negative integer/,);
+    expect(() =>
+      validateHarnessQueue(withQueue((queue,) => {
+        queue.rateLimit.normal.maxDelayMs = -1;
+      },),)
+    ).toThrow(/maxDelayMs must be a non-negative integer/,);
+    expect(() =>
+      validateHarnessQueue(withQueue((queue,) => {
+        queue.rateLimit.normal.respectResetAt = "yes" as never;
+      },),)
+    ).toThrow(/respectResetAt must be a boolean/,);
+    expect(() =>
+      validateHarnessQueue(withQueue((queue,) => {
+        queue.rateLimit.normal.maxTotalWaitMs = -1;
+      },),)
+    ).toThrow(/maxTotalWaitMs must be a non-negative integer/,);
   });
 
   it("rate-limit defaults validate per urgency class and stay unaliased", () => {
@@ -143,10 +189,14 @@ describe("harness.acp config section", () => {
         rateLimit: structuredClone(HARNESS_QUEUE_RATE_LIMIT_DEFAULTS,),
       },)
     ).not.toThrow();
-    expect(HARNESS_DEFAULTS.queue.rateLimit,).toEqual(HARNESS_QUEUE_RATE_LIMIT_DEFAULTS,);
+    const defaultQueue = HARNESS_DEFAULTS.queue;
+    if (!defaultQueue) { throw new Error("HARNESS_DEFAULTS.queue is required",); }
+    expect(defaultQueue.rateLimit,).toEqual(HARNESS_QUEUE_RATE_LIMIT_DEFAULTS,);
 
     const section = new HarnessSection({},);
-    section.queue.rateLimit.normal.maxAttempts = 1;
+    const sectionQueue = section.queue;
+    if (!sectionQueue) { throw new Error("HarnessSection.queue is required",); }
+    sectionQueue.rateLimit.normal.maxAttempts = 1;
     expect(HARNESS_QUEUE_RATE_LIMIT_DEFAULTS.normal.maxAttempts,).toBe(3,);
   });
 
@@ -416,6 +466,74 @@ describe("harness.acp config section", () => {
     expect(() => validateAcpProfiles(acp([profile({ tiers: { bogus: { model: "a/b", capabilities: [], }, }, },),],),))
       .toThrow(/allowed: good, fast/,);
   });
+
+  it("rejects a profile missing a name", () => {
+    expect(() => validateAcpProfiles(acp([profile({ name: "", },),],),)).toThrow(/missing a name/,);
+    expect(() => validateAcpProfiles(acp([profile({ name: undefined, },),],),)).toThrow(/missing a name/,);
+  });
+
+  it("rejects a profile with no tiers", () => {
+    expect(() => validateAcpProfiles(acp([profile({ tiers: {}, },),],),)).toThrow(/at least one tier/,);
+  });
+
+  it("validates protocolVersion is 1 or 2", () => {
+    expect(() => validateAcpProfiles(acp([profile({ protocolVersion: 1, },),],),)).not.toThrow();
+    expect(() => validateAcpProfiles(acp([profile({ protocolVersion: 2, },),],),)).not.toThrow();
+    for (const bad of [0, 3, 1.5,]) {
+      expect(() => validateAcpProfiles(acp([profile({ protocolVersion: bad, },),],),)).toThrow(
+        /protocolVersion must be 1 or 2/,
+      );
+    }
+  });
+
+  it("validates mode is a non-empty string", () => {
+    expect(() => validateAcpProfiles(acp([profile({ mode: "plan", },),],),)).not.toThrow();
+    for (const bad of ["", "   ", 1,]) {
+      expect(() => validateAcpProfiles(acp([profile({ mode: bad, },),],),)).toThrow(/mode must be a non-empty string/,);
+    }
+  });
+
+  it("validates mcpServers entries and args/env shapes", () => {
+    const validServer = {
+      name: "fs",
+      command: "bun",
+      args: ["--stdio",],
+      env: [{ name: "TOKEN", value: "x", },],
+    };
+    expect(() => validateAcpProfiles(acp([profile({ mcpServers: [validServer,], },),],),)).not.toThrow();
+    expect(() => validateAcpProfiles(acp([profile({ mcpServers: "fs", },),],),)).toThrow(
+      /mcpServers must be an array/,
+    );
+    expect(() => validateAcpProfiles(acp([profile({ mcpServers: [{ command: "bun", },], },),],),)).toThrow(
+      /missing a non-empty name/,
+    );
+    expect(() => validateAcpProfiles(acp([profile({ mcpServers: [{ name: "fs", },], },),],),)).toThrow(
+      /missing a command/,
+    );
+    expect(() =>
+      validateAcpProfiles(acp([profile({ mcpServers: [{ name: "fs", command: "bun", args: [1,], },], },),],),)
+    )
+      .toThrow(/args must be a string array/,);
+    expect(() =>
+      validateAcpProfiles(
+        acp([profile({ mcpServers: [{ name: "fs", command: "bun", env: [{ name: "K", },], },], },),],),
+      )
+    )
+      .toThrow(/env must be a \{name,value\} array/,);
+  });
+
+  it("validates additionalDirectories are absolute non-empty paths", () => {
+    expect(() => validateAcpProfiles(acp([profile({ additionalDirectories: [process.cwd(),], },),],),)).not.toThrow();
+    expect(() => validateAcpProfiles(acp([profile({ additionalDirectories: "/tmp", },),],),)).toThrow(
+      /additionalDirectories must be an array/,
+    );
+    expect(() => validateAcpProfiles(acp([profile({ additionalDirectories: ["",], },),],),)).toThrow(
+      /additionalDirectories must be non-empty paths/,
+    );
+    expect(() => validateAcpProfiles(acp([profile({ additionalDirectories: ["relative/dir",], },),],),)).toThrow(
+      /additionalDirectories must be absolute/,
+    );
+  });
 });
 
 describe("harness auth modes (HARNESS_AUTH_MODES frozen contract)", () => {
@@ -491,5 +609,80 @@ describe("harness.transcripts config validation", () => {
     cfg.enabled = true;
     cfg.sources = [{ kind: "omp", enabled: true, roots: [process.cwd(),], },];
     expect(() => validateHarnessTranscripts(cfg,)).not.toThrow();
+  });
+
+  it("rejects a non-boolean enabled flag and invalid redaction", () => {
+    const nonBool = base();
+    (nonBool as { enabled?: unknown }).enabled = "yes";
+    expect(() => validateHarnessTranscripts(nonBool,)).toThrow(/enabled must be a boolean/,);
+
+    const missingRedaction = base();
+    missingRedaction.enabled = true;
+    (missingRedaction as { redaction?: unknown }).redaction = undefined;
+    expect(() => validateHarnessTranscripts(missingRedaction,)).toThrow(/redaction is required/,);
+
+    const badMode = base();
+    badMode.enabled = true;
+    (badMode.redaction as { mode?: unknown }).mode = "lenient";
+    expect(() => validateHarnessTranscripts(badMode,)).toThrow(/mode must be "strict"/,);
+
+    const homePaths = base();
+    homePaths.enabled = true;
+    homePaths.redaction.redactAbsoluteHomePaths = false;
+    expect(() => validateHarnessTranscripts(homePaths,)).toThrow(/redactAbsoluteHomePaths must be true/,);
+  });
+
+  it("rejects malformed transcript sources", () => {
+    const nonArray = base();
+    nonArray.enabled = true;
+    (nonArray as { sources?: unknown }).sources = "omp";
+    expect(() => validateHarnessTranscripts(nonArray,)).toThrow(/sources must be an array/,);
+
+    const notObject = base();
+    notObject.enabled = true;
+    notObject.sources = [null as never,];
+    expect(() => validateHarnessTranscripts(notObject,)).toThrow(/entry must be an object/,);
+
+    const dupKind = base();
+    dupKind.enabled = true;
+    dupKind.sources = [
+      { kind: "omp", enabled: true, roots: [process.cwd(),], },
+      { kind: "omp", enabled: true, roots: [process.cwd(),], },
+    ];
+    expect(() => validateHarnessTranscripts(dupKind,)).toThrow(/duplicate source kind "omp"/,);
+
+    const badEnabled = base();
+    badEnabled.enabled = true;
+    badEnabled.sources = [{ kind: "omp", enabled: "yes" as never, roots: [process.cwd(),], },];
+    expect(() => validateHarnessTranscripts(badEnabled,)).toThrow(/enabled must be a boolean/,);
+
+    const badRoots = base();
+    badRoots.enabled = true;
+    badRoots.sources = [{ kind: "omp", enabled: true, roots: "x" as never, },];
+    expect(() => validateHarnessTranscripts(badRoots,)).toThrow(/roots must be an array/,);
+  });
+
+  it("rejects malformed transcript roots and requires existing directories", () => {
+    const emptyRoot = base();
+    emptyRoot.enabled = true;
+    emptyRoot.sources = [{ kind: "omp", enabled: true, roots: ["  ",], },];
+    expect(() => validateHarnessTranscripts(emptyRoot,)).toThrow(/non-empty paths/,);
+
+    const duplicateRoot = base();
+    duplicateRoot.enabled = true;
+    duplicateRoot.sources = [{ kind: "omp", enabled: true, roots: [process.cwd(), process.cwd(),], },];
+    expect(() => validateHarnessTranscripts(duplicateRoot,)).toThrow(/duplicate root/,);
+
+    const missingRoot = base();
+    missingRoot.enabled = true;
+    missingRoot.sources = [
+      { kind: "omp", enabled: true, roots: [`${process.cwd()}/__missing_transcript_root__`,], },
+    ];
+    expect(() => validateHarnessTranscripts(missingRoot,)).toThrow(/does not exist/,);
+
+    const fileRoot = base();
+    fileRoot.enabled = true;
+    fileRoot.sources = [{ kind: "omp", enabled: true, roots: [fileURLToPath(import.meta.url,),], },];
+    expect(() => validateHarnessTranscripts(fileRoot,)).toThrow(/is not a directory/,);
   });
 });
