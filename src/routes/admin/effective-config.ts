@@ -14,7 +14,7 @@
 
 import { Elysia, t, } from "elysia";
 import { isSecretConfigKeyName, } from "../../admin/config";
-import { resolveCredential, SECRET_REF_PREFIX, } from "../../integrations/secrets";
+import { SECRET_REF_PREFIX, } from "../../integrations/secrets";
 import { ErrorResponse, } from "../../validation/schemas";
 import { jsonResponse, requirePermissionUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
