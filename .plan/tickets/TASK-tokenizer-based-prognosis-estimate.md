@@ -50,4 +50,17 @@ provider-reported prompt tokens recorded in the token ledger;
 (b) Step 2 (per-family real BPE tokenizers) only if the calibrated
 estimator is still misleading; (c) the CJK/mixed/emoji fixture tests and
 the prognosis regression test from the sketch.
+(c) the CJK/mixed/emoji fixture tests and
+the prognosis regression test from the sketch.
+
+Tests 2026-12-29 (worktree next-cycle-1229a): fixture table (ASCII, Han/Kana/Hangul,
+mixed, emoji-heavy, combining marks, Cyrillic, fullwidth), multi-message split,
+monotonicity, dense >= 1 token/codepoint, and large-input ASCII ceil(chars/4)
+landed in `src/generation/routing/task-signal.test.ts` (35 tests). The sketch"s
+prognosis regression landed as `handleGenerate — D5 prognosis over assembled
+prompt (CJK estimate)` in `src/generation/generate-route.test.ts`, mirroring the
+sibling assembled-prompt test but sized (1200 Han codepoints vs a fresh
+1000-token/day headroom) so it FAILS if the estimator regresses to ceil(chars/4).
+ACs stay unticked pending the calibration leg; the estimator-fixture AC is now
+covered by tests but the calibrated-tolerance wording is not yet satisfiable.
 

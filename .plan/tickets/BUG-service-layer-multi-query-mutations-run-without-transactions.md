@@ -87,3 +87,13 @@ Supersedes the 2026-10-29 registry close above. Per-site truth (verified in code
 | agency `insertPlan` (`src/services/agency/bdi-nightly.ts:187-189`) | Fixed — one transaction or nothing. |
 
 Remaining: `updateProgress` atomicity/unique guard, loot ledger pre-check race. Landing pointers: nw1226a `44c5e533d` (`389c38863` story-state/message atomicity, `a54bfea87` quest/item/world-state/session atomicity, `d6c0b22f0` achievements).
+
+
+## 2026-12-29 verification (worktree next-cycle-1229a @ 23bac9109)
+
+The two legs the 2026-12-26 audit left open are both fixed on the branch tip:
+
+- achievements `updateProgress` — `withTransaction` + PK-encoded `insertUnique` claim + 3-attempt CAS loop on `(id, progress, status="locked")` (`src/rpg/achievements/service/progress.ts:84-168`). The PK encodes the (player_id, achievement_id) pair, serializing concurrent claims without a migration.
+- loot `persistLoot` — the ledger claim now happens INSIDE the transaction via `insertUnique(trx, "quest_reward_ledger", ..., ["world_id", "ledger_key"])`; the race loser reads the winner"s committed ids and mints nothing (`src/rpg/loot/persist.ts:96-123`).
+
+Re-verified every site in the audit table carries a transaction (grep `.transaction(` / `withTransaction` across blog/posts, heat, bdi-nightly, trade/core, story/items/instances, crafting/orders, questions/service, achievements/crud+progress, trade/balance, endings, phases — all ≥1 hit). No unwrapped multi-query mutation remains in this ticket"s scope; no code change was needed in this lane.
