@@ -518,6 +518,12 @@
     },
     {
       "type": "index",
+      "name": "idx_bestiary_entries_world_category",
+      "tbl_name": "bestiary_entries",
+      "sql": "CREATE INDEX idx_bestiary_entries_world_category on bestiary_entries (world_id, category)"
+    },
+    {
+      "type": "index",
       "name": "idx_blog_comments_post_created",
       "tbl_name": "blog_comments",
       "sql": "CREATE INDEX idx_blog_comments_post_created on blog_comments (post_id, created_at)"
@@ -2762,6 +2768,12 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_bestiary_entries_1",
+      "tbl_name": "bestiary_entries",
+      "sql": ""
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_blog_comments_1",
       "tbl_name": "blog_comments",
       "sql": ""
@@ -3574,6 +3586,12 @@
       "type": "index",
       "name": "sqlite_autoindex_location_nsfw_config_2",
       "tbl_name": "location_nsfw_config",
+      "sql": ""
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_location_population_1",
+      "tbl_name": "location_population",
       "sql": ""
     },
     {
@@ -4970,6 +4988,12 @@
     },
     {
       "type": "table",
+      "name": "bestiary_entries",
+      "tbl_name": "bestiary_entries",
+      "sql": "CREATE TABLE bestiary_entries (id text primary key, world_id text not null references worlds (id) on delete cascade, category text not null check (category IN ('flora', 'fauna', 'monster')), name text not null, description text, behaviour_json text, stats_json text, loot_table_id text, xp_reward integer, quest_ids_json text, habitat_json text, generation_json text, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null)"
+    },
+    {
+      "type": "table",
       "name": "blog_comments",
       "tbl_name": "blog_comments",
       "sql": "CREATE TABLE blog_comments (id text primary key, post_id text not null references blog_posts (id) on delete cascade, author_id text not null, body text not null, status text default 'visible' not null, created_at text default CURRENT_TIMESTAMP not null, parent_comment_id text references blog_comments (id) on delete cascade)"
@@ -5579,6 +5603,12 @@
       "name": "location_nsfw_config",
       "tbl_name": "location_nsfw_config",
       "sql": "CREATE TABLE location_nsfw_config (id text primary key, location_id text not null references locations (id) on delete cascade, location_type text not null, privacy_level text default 'private' not null, discovery_chance integer default 0 not null, atmosphere text default '{}' not null, equipment text default '[]' not null, risks text default '{}' not null, created_at text not null, updated_at text not null, constraint uq_nsfw_config_location unique (location_id))"
+    },
+    {
+      "type": "table",
+      "name": "location_population",
+      "tbl_name": "location_population",
+      "sql": "CREATE TABLE location_population (location_id text not null, species_id text not null references bestiary_entries (id) on delete cascade, count integer default 0 not null, last_death_tick integer, last_spawn_tick integer, generation integer default 0 not null, ecology_pressure real default 0 not null, constraint location_population_pk primary key (location_id, species_id))"
     },
     {
       "type": "table",
@@ -10846,6 +10876,134 @@
         }
       ],
       "foreignKeys": []
+    },
+    "bestiary_entries": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "world_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "category",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "name",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "description",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "behaviour_json",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "stats_json",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 7,
+          "name": "loot_table_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 8,
+          "name": "xp_reward",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 9,
+          "name": "quest_ids_json",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 10,
+          "name": "habitat_json",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 11,
+          "name": "generation_json",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 12,
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "datetime('now')",
+          "pk": 0
+        },
+        {
+          "cid": 13,
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "datetime('now')",
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "worlds",
+          "from": "world_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "CASCADE",
+          "match": "NONE"
+        }
+      ]
     },
     "blog_comments": {
       "info": [
@@ -22381,6 +22539,78 @@
           "seq": 0,
           "table": "locations",
           "from": "location_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "CASCADE",
+          "match": "NONE"
+        }
+      ]
+    },
+    "location_population": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "location_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "species_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 2
+        },
+        {
+          "cid": 2,
+          "name": "count",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "last_death_tick",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "last_spawn_tick",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "generation",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "ecology_pressure",
+          "type": "REAL",
+          "notnull": 1,
+          "dflt_value": "0",
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "bestiary_entries",
+          "from": "species_id",
           "to": "id",
           "on_update": "NO ACTION",
           "on_delete": "CASCADE",
