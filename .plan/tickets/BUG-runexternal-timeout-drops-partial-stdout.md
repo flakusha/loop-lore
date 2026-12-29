@@ -23,9 +23,9 @@ Verified 2026-12-03 (`.tmp/research/harness-call-queue-timeouts-cancel-2026-12-0
 
 **Acceptance Criteria:**
 
-- [ ] On timeout, the error result carries the partial stdout read before the kill, with the existing `truncated` flag; stderr handling is unchanged.
-- [ ] The attached bytes respect the existing 64 KiB output cap and pass the same output sanitization path as success results.
-- [ ] Unit test with a child that writes a marker, then sleeps past a short `timeoutMs`: assert the marker appears in the timeout result and the child is killed.
+- [x] On timeout, the error result carries the partial stdout read before the kill, with the existing `truncated` flag; stderr handling is unchanged.
+- [x] The attached bytes respect the existing 64 KiB output cap and pass the same output sanitization path as success results.
+- [x] Unit test with a child that writes a marker, then sleeps past a short `timeoutMs`: assert the marker appears in the timeout result and the child is killed.
 - [ ] `bun run check` green.
 
 ## Related Files
@@ -35,5 +35,13 @@ git issue: d202b7a
 - `src/harness/external-tools.ts` (`runExternal`, `toResult`, `readCapped`)
 - `src/assistant/commands/external-tools.ts` (chat render cap)
 
-**Resolution:** Already fixed on dev by landings df2eaf88d, ff07e8148.
+## Resolution (2026-12-30 re-verification)
+
+Already fixed on dev by landings df2eaf88d, ff07e8148. Verified against current source:
+
+- `src/harness/external-tools-spawn.ts:181-219` — timeout/abort kill path drains capped partial stdout/stderr before returning (`stdout`, `truncated: stdout.length === MAX_EXTERNAL_OUTPUT_BYTES`, `errorMessage`).
+- `src/harness/external-tools-spawn.ts:236-247` — `toResult` includes `stdout` in the structured error payload and redacts remote URLs like the success path.
+- Regression test `src/harness/external-tools.test.ts:293` ("preserves partial stdout when a child times out") asserts `parsed.stdout === "MARKER-before-timeout"`.
+- Targeted lane verification: `bun test src/harness/external-tools.test.ts src/harness/external-tools-spawn.test.ts` passed (part of 55 pass / 0 fail across 4 files).
+
 **Related:** `.tmp/research/harness-call-queue-timeouts-cancel-2026-12-03-lolo-only.md` (§6–7), `epic-harness-integration.md`

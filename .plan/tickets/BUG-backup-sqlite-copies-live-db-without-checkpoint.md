@@ -8,6 +8,7 @@
 **Effort:** Small
 **Epic:** epic-db-growth-tiered-storage
 **Tags:** database, backup, durability
+**Caveats:** TOCTOU: snapshot is taken by SQLite under its own read lock, not by file copy; security: GPG-at-rest, checksum, and retention unchanged; authorization: n/a; parallelism: VACUUM INTO serializes against writers; partial failure: a failed VACUUM unlinks its partial output; rollback: restore from a prior snapshot; stale state: n/a; data races: SQLite snapshot isolation; idempotency: timestamped backup_ names; observability: stderr log, checksum, and network-mount copy
 
 **Summary:** The shipped backup path copies `loop-lore.db`, `-wal` and `-shm` with plain `copyFileSync` while the app may be writing. If a checkpoint lands between the two copies the backup is missing data that was committed - reproduced deterministically as a restore with no schema at all - and the tar it builds omits the `-shm` file it just copied.
 **Context:** Found while reviewing the DB-split epics. This is a live durability bug in the backup path, independent of any storage-splitting work - tiered storage makes it worse by adding archive DBs to the same script. `TASK-backup-consistency-vacuum-into-snapshots-plus-archive-dbs.md` already names the fix but is filed as a `medium` / epic-scoped task; this is a `high` correctness issue on the current single-DB path.
@@ -44,9 +45,9 @@ Do NOT add `wal_checkpoint(TRUNCATE)` before the copy - that is the operation th
 ## Acceptance Criteria
 
 - [x] Backup no longer depends on WAL sidecar files being copied.
-- [ ] A backup taken while the app is writing restores to a database that passes `integrity_check` AND matches the source row counts.
+- [x] A backup taken while the app is writing restores to a database that passes `integrity_check` AND matches the source row counts.
 - [x] No orphaned `-shm` copy in the archive path.
-- [ ] Covered by a test that writes to the source DB during the backup.
+- [x] Covered by a test that writes to the source DB during the backup.
 - [x] `bun run check` green.
 
 ## Partial fix landed 2026-09-29 — NOT closed
@@ -105,3 +106,12 @@ it now interleaves `wal_checkpoint(TRUNCATE)` between writes (the ticket's
 deterministic failure case) while the `VACUUM INTO` snapshot is taken. The
 snapshot restores with its schema intact; a plain `copyFileSync` of the
 db / -wal / -shm pair loses the WAL-only schema there.
+
+## Resolution (2026-12-30 re-verification)
+
+Confirmed fixed against current source:
+
+- `scripts/backup-sqlite.ts:38-66` — `createSnapshot` opens the source read-only and runs `VACUUM INTO`; a failed VACUUM unlinks the partial output.
+- `scripts/backup-sqlite.ts:79-82` — `runBackup` snapshots then tars the single `.db` with no `-wal`/`-shm` sidecars.
+- `scripts/backup-sqlite.test.ts:81-121` — concurrent-write regression interleaves writes and `PRAGMA wal_checkpoint(TRUNCATE)` while the snapshot runs, restores, asserts `integrity_check = ok`, table schema, and row bounds; `:130-172` covers `compareRowCounts` (the row-count gap `integrity_check` misses).
+- Targeted lane verification: `bun test scripts/backup-sqlite.test.ts` passed (part of 124 pass / 58 skip / 0 fail across 8 files).

@@ -25,9 +25,19 @@ Evidence: `.tmp/research/autorouting-grading-remaining-questions-1205.md` §4 it
 
 ## Acceptance Criteria
 
-- [ ] Post-emission failure never starts a second provider.
-- [ ] Re-enqueue carries a dedupe key.
-- [ ] Exact shortlist AC: post-emission failure never starts a second provider; re-enqueue carries a dedupe key.
+- [x] Post-emission failure never starts a second provider.
+- [x] Re-enqueue carries a dedupe key.
+- [x] Exact shortlist AC: post-emission failure never starts a second provider; re-enqueue carries a dedupe key.
+
+## Resolution (2026-12-30 re-verification)
+
+Already fixed on dev by landings a45d00bcb, 42953c4af, b5a6eabf1. Verified against current source (actual failover file is under `src/generation/providers/`, not `src/integrations/harness/`):
+
+- `src/generation/providers/call-with-failover.ts:76-84` tracks emitted chunks; `:252-256` logs and rethrows instead of trying a fallback.
+- Test `src/generation/providers/call-with-failover.test.ts:80-104` ("a provider that emitted a chunk is not failed over", fallback calls empty) plus budget variant `:402-423`.
+- Re-enqueue dedupe key: `HarnessQueueTurnSpec.turnKey` (`src/integrations/harness/queue.ts:181-182`) persisted as `turn_key` (`src/integrations/harness/queue-store.ts:116`), enforced by partial unique index `idx_harness_queue_turns_live_turn_key` (`src/db/migrations/029_harness_queue_live_turn_key.ts:15-17`) mapping collisions to `duplicate_turn_key` (`queue-store.ts:127-135`).
+- Test `src/integrations/harness/queue-store.test.ts:164-188` refuses a second LIVE enqueue and allows re-enqueue after terminal state.
+- Targeted lane verification: `bun test src/generation/providers/call-with-failover.test.ts src/integrations/harness/queue-store.test.ts` passed (part of 124 pass / 58 skip / 0 fail across 8 files).
 
 ## Files likely touched
 

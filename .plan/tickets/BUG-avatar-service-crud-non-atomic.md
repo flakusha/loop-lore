@@ -26,3 +26,13 @@ Evidence: src/characters/services/avatar-service/crud.ts contains no transaction
 
 
 git issue: f6bb8f1
+
+## Resolution (2026-12-30 re-verification)
+
+Already fixed on dev. Verified against current source:
+
+- `src/characters/services/avatar-service/crud.ts:100` — `createAvatar` wraps primary reset + insert + `linkAsset` in `withTransaction`.
+- `src/characters/services/avatar-service/crud.ts:157` — `updateAvatar` wraps lookup + primary reset + update in `withTransaction`.
+- `src/characters/services/avatar-service/crud.ts:215` — `deleteAvatar` wraps delete + `unlinkAsset` in `withTransaction`.
+- Tests `src/characters/services/avatar-service/crud.test.ts:35-79` cover failed-create rollback and concurrent primary creates leaving exactly one primary.
+- Targeted lane verification: `bun test src/characters/services/avatar-service/crud.test.ts` passed (part of 55 pass / 0 fail across 4 files).

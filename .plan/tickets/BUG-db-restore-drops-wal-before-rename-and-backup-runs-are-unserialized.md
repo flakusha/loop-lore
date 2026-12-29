@@ -12,6 +12,7 @@
 **Tags:** database, backup, durability, restore
 **Epic:** epic-database-backup-recovery
 **Related:** BUG-admin-db-restore-validates-only-sqlite-header.md (Done — validation only), BUG-backup-sqlite-copies-live-db-without-checkpoint.md (Done — snapshot method), TASK-1-0-0-gap-backup-restore-before-1-0-0-required-unstarted.md (describes the same restore sequence at `:31`)
+**Caveats:** TOCTOU: restore checkpoint is taken while the live handle is open and before close, then rename; security: restore validation and pre-restore snapshot unchanged; authorization: existing admin route gate unchanged; parallelism: process-local singleflight serializes backup and prune; partial failure: a crash before rename leaves the checkpointed live DB intact (rollback path); rollback: pre-restore snapshot retained and `restartRequired: true` kept; stale state: old -wal/-shm removed only after close and before rename; data races: process-local close/rename window; idempotency: temp file overwritten on retry; observability: logger records restore + pre-restore backup name
 **Summary:** Two related durability defects in the same backup path: restore deletes the live `-wal` / `-shm` sidecars before the replacement database is renamed into place and never fsyncs the temp file, and the backup triggers are unserialized so overlapping runs race the snapshot name and can prune a file another run is still writing.
 **Context:** Both defects sit in the snapshot/restore pair the admin DB-backup routes and the in-process backup scheduler share. Neither is covered by the two closed backup tickets: those fixed snapshot consistency (`VACUUM INTO`) and snapshot validation, not the restore ordering or trigger concurrency.
 
@@ -50,4 +51,12 @@ Restore is a documented operator recovery path: a crash in the rename window los
 - [x] With `keepSnapshots = 1` a truncated or in-flight file can never become the only remaining backup. Evidence: atomic `.tmp`->`.db` rename means no truncated final `.db`; in-flight `.tmp` ignored by prune (same test as above).
 - [x] Tests plus `bun run typecheck:backend` green. Evidence (task verification): `bun test src/db/backup-restore.test.ts src/resource/backup-scheduler.test.ts` => 34 pass, 0 fail; `bun run typecheck:backend` PASS.
 
-**Caveats:** Restore already returns `restartRequired: true` and keeps a pre-restore snapshot as the rollback path — the fix must not remove either. The restore path is process-local and closes the live handles, so any fsync/ordering change must stay inside that window; the serialization fix must not introduce a second timer or an HTTP trigger (the scheduler's trust boundary is process-local by design).
+## Resolution (2026-12-30 re-verification)
+
+Confirmed fixed against current source:
+
+- `src/db/backup-restore.ts:218-257` — pre-restore snapshot, temp copy, `fsyncPath(tmp)` + dir fsync (`:232-234`), `PRAGMA wal_checkpoint(TRUNCATE)` before `closeDb()` (`:244-245`), sidecar removal after close (`:246-248`), `renameSync(tmp, livePath)` + dir fsync (`:250-251`).
+- `src/db/backup-restore.ts:90-107` — `createDbBackup` writes `VACUUM INTO` to a randomUUID `.tmp` name, header-checks, fsyncs, then atomic renames + dir fsync.
+- `src/resource/backup-scheduler.ts:54-71` — process-local `dbSnapshotQueue` singleflight serializes backup + prune.
+- Tests `src/db/backup-restore.test.ts:406-475` (closeDb-failure crash window, stale WAL removal), `:477-487` (8 concurrent backups distinct/valid), `:497-516` (prune ignores in-flight `.tmp`).
+- Targeted lane verification: `bun test src/db/backup-restore.test.ts src/resource/backup-scheduler.test.ts` passed (part of 124 pass / 58 skip / 0 fail across 8 files).
