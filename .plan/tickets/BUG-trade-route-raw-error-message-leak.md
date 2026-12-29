@@ -3,7 +3,8 @@
 
 # BUG: trade route leaks raw error.message to clients (V7)
 
-**Status:** Not Started
+**Status:** Done
+**Status Note:** [2026-12-29] closed against dev a03033615 — central `onError` sanitizes client bodies (see Resolution). Caveat: the V2–V8 bounds audit remainder is unverified.
 **Priority:** high
 **Effort:** Small
 **Caveats:** security, input validation
@@ -27,3 +28,19 @@ Evidence (.tmp/intercom/FOLLOWUPS-research-1216.md S7, B5/V7): trade route leaks
 
 
 git issue: d4ad57a
+
+
+## Resolution
+
+Verified on dev a03033615. The trade route family registers a scoped
+`onError` before its routes (`src/routes/trade/index.ts:53-75`); it logs
+full detail server-side via `getChildLogger("trade-routes")` (`:72`) and
+returns only generic envelopes to the client: `Invalid request` 400 for
+BAD_REQUEST/validation codes and `Internal server error` 500 otherwise
+(`:65`, `:74`). Raw `error.message` never enters the wire body, so the V7
+leak described in the Summary is closed.
+
+**Caveat:** the V2–V8 bounds audit remainder (second acceptance item) is
+UNVERIFIED by this closure — only the V7 error-sanitization leg was checked
+against the current source. The remainder stays an open follow-up unless a
+separate audit confirms each bound.

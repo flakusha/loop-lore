@@ -4,6 +4,7 @@
 # TASK: Tokenizer-based prognosis estimate
 
 **Status:** Not Started
+**Status Note:** [2026-12-29] rescoped against dev a03033615 — Step 1 (codepoint-aware estimator) is DONE (see Resolution); calibration and the Step-2 tokenizer decision remain open.
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-model-rankings-history
@@ -20,7 +21,7 @@ Operator decision 2026-12-20 (prognosis): keep (a) chars/4 now, PLAN (b) real to
 ## Plan sketch
 
 1. Keep the seam: replace only `estimateTokensForPrompt` internals; signature/caller unchanged.
-2. Step 1 (no new dep): codepoint-aware estimator — iterate code points, bucket by script/range (ASCII ≈ chars/4, CJK ≈ 1 token/codepoint, other multibyte weighted between); calibrate against provider-reported prompt tokens already recorded via the token ledger.
+2. ~~Step 1 (no new dep): codepoint-aware estimator — iterate code points, bucket by script/range (ASCII ≈ chars/4, CJK ≈ 1 token/codepoint, other multibyte weighted between); calibrate against provider-reported prompt tokens already recorded via the token ledger.~~ Step 1 SHIPPED (minus calibration): `estimateTokensForPrompt` (`src/generation/routing/task-signal.ts:115-125`) now iterates code points and buckets by script density (`isDenseCodePoint`, `task-signal.ts:69-101`), verified on dev a03033615. REMAINING: calibration against provider-reported prompt tokens.
 3. Step 2 (only if still misleading): per-family real BPE tokenizers behind the same seam. Provider count_tokens APIs are post-hoc — last resort.
 4. Tests: CJK-only, mixed, emoji-heavy, ASCII fixtures; prognosis regression with CJK system prompt mirroring the `c06056afb` assembled-prompt test.
 
@@ -31,4 +32,22 @@ Operator decision 2026-12-20 (prognosis): keep (a) chars/4 now, PLAN (b) real to
 - [ ] Prognosis/CJK regression test green; existing pool/handler suites green
 
 **Dependencies:** TASK-autorouting-shared-ledger-aux-urgency (prognosis); .tmp/intercom/DECISIONS-autorouting-next-2026-12-20.md §5
+
+
+## Resolution (Step 1 — 2026-12-29)
+
+Verified on dev a03033615: Step 1 of the Plan sketch is DONE.
+`estimateTokensForPrompt` (`src/generation/routing/task-signal.ts:115-125`)
+no longer does `ceil(chars/4)`: it iterates code points and accumulates
+per-codepoint quarter-token weights, with dense-script ranges (CJK unified
+and extensions, Kana, Hangul, emoji/pictographs — `isDenseCodePoint`,
+`task-signal.ts:69-101`) weighted at ~1 token/codepoint and ASCII/other
+multibyte at lower weights. The seam (signature and caller) is unchanged,
+as the sketch required.
+
+REMAINING OPEN SCOPE: (a) calibration of the estimator against
+provider-reported prompt tokens recorded in the token ledger;
+(b) Step 2 (per-family real BPE tokenizers) only if the calibrated
+estimator is still misleading; (c) the CJK/mixed/emoji fixture tests and
+the prognosis regression test from the sketch.
 
