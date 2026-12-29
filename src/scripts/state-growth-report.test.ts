@@ -96,6 +96,7 @@ describe("state footprint telemetry", () => {
       "state footprint exceeds warning ceiling",
       "state footprint group exceeds warning ceiling",
     ],);
+
     expect(warnings[1]?.meta?.["group"],).toBe("harness",);
     expect(collectStateFootprint(dir,).totalBytes,).toBe(12,);
   });

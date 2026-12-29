@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-462 of 1238 operations have no `summary`/`description` in the spec; those rows render as `—`.
+462 of 1240 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
