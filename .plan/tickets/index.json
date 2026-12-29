@@ -10982,7 +10982,7 @@
     "title": "Telemetry retention days must validate nonpositive and non-numeric input",
     "label": "bug",
     "priority": "High",
-    "epic": "epic-telemetry",
+    "epic": "epic-logging",
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-telemetry-retention-days-must-validate-nonpositive-and-non-numeric-input.md",
@@ -14330,6 +14330,26 @@
     "source": ".plan/epics/epic-character-xp-leveling.md",
     "status": "Not Started",
     "git_issue": "3b5fc7b"
+  },
+  "EPIC-CHAT-APP-IMPORT": {
+    "hash": "pending",
+    "extid": "EPIC-CHAT-APP-IMPORT",
+    "type": "EPIC",
+    "title": "Chat App Import",
+    "label": "epic",
+    "priority": "High",
+    "epic": "",
+    "project": "",
+    "tags": [
+      "import",
+      "openwebui",
+      "chat",
+      "sqlite",
+      "portability",
+      "security"
+    ],
+    "source": ".plan/tickets/epic-chat-app-import.md",
+    "status": "open"
   },
   "EPIC-CHAT-COMPOSER-FLOWS": {
     "epic": "",
@@ -17901,6 +17921,24 @@
     "git_issue": "b805fb9",
     "project": ""
   },
+  "EPIC-MONOREPO-PACKAGE-SEPARATION": {
+    "hash": "pending",
+    "extid": "EPIC-MONOREPO-PACKAGE-SEPARATION",
+    "type": "EPIC",
+    "title": "Monorepo Package Separation",
+    "label": "epic",
+    "priority": "Medium",
+    "epic": "",
+    "project": "",
+    "tags": [
+      "monorepo",
+      "packages",
+      "boundaries",
+      "ratchet"
+    ],
+    "source": ".plan/tickets/epic-monorepo-package-separation.md",
+    "status": "in_progress"
+  },
   "EPIC-MULTI-AGENT-ORCHESTRATION": {
     "hash": "fbf71e8",
     "extid": "EPIC-MULTI-AGENT-ORCHESTRATION",
@@ -19417,6 +19455,27 @@
     "title": "Strict Review — dev 2026-08-26 Merges (Security & Data-Integrity)",
     "type": "EPIC"
   },
+  "EPIC-ROUTE-ERROR-BOUNDARIES-1228P": {
+    "hash": "pending",
+    "extid": "EPIC-ROUTE-ERROR-BOUNDARIES-1228P",
+    "type": "EPIC",
+    "title": "Route Error Boundaries and Panel Accessibility (1228p)",
+    "label": "epic",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [
+      "routes",
+      "errors",
+      "federation",
+      "avatars",
+      "wardrobe",
+      "accessibility",
+      "docs"
+    ],
+    "source": ".plan/tickets/epic-route-error-boundaries-1228p.md",
+    "status": "done"
+  },
   "EPIC-RPG-CONTENT-SYSTEMS": {
     "epic": "",
     "extid": "EPIC-RPG-CONTENT-SYSTEMS",
@@ -19636,6 +19695,26 @@
     ],
     "title": "Database Schema",
     "type": "EPIC"
+  },
+  "EPIC-SCOPED-PROJECTS-PROJECT-WORKTREE-ECOSYSTEM": {
+    "hash": "9c44a29",
+    "git_issue": "9c44a29",
+    "extid": "EPIC-SCOPED-PROJECTS-PROJECT-WORKTREE-ECOSYSTEM",
+    "type": "EPIC",
+    "title": "Scoped Projects & Project Worktree Ecosystem",
+    "label": "epic",
+    "priority": "Medium",
+    "epic": "",
+    "project": "",
+    "tags": [
+      "scoped-projects",
+      "harness",
+      "worktrees",
+      "federation",
+      "gossip"
+    ],
+    "source": ".plan/tickets/epic-scoped-projects-project-worktree-ecosystem.md",
+    "status": "in_progress"
   },
   "EPIC-SCRIPT-MIGRATION": {
     "epic": "",
@@ -29093,6 +29172,20 @@
     "title": "Admin generation controls runtime surface",
     "type": "TASK"
   },
+  "TASK-ADMIN-GOSSIP-RETAINED-SUMMARY": {
+    "hash": "0ebffe1",
+    "git_issue": "0ebffe1",
+    "extid": "TASK-ADMIN-GOSSIP-RETAINED-SUMMARY",
+    "type": "TASK",
+    "title": "Admin gossip retained summary",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "epic-scoped-projects-project-worktree-ecosystem",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-admin-gossip-retained-summary.md",
+    "status": "open"
+  },
   "TASK-ADMIN-GRADING-CHARACTERISTICS-RUNS-READ-SURFACE": {
     "hash": "ff3b995",
     "extid": "TASK-ADMIN-GRADING-CHARACTERISTICS-RUNS-READ-SURFACE",
@@ -31107,6 +31200,19 @@
     "title": "Asset Versioning System",
     "type": "TASK"
   },
+  "TASK-ASSETS-DECOUPLING-BURN-DOWN": {
+    "hash": "pending",
+    "extid": "TASK-ASSETS-DECOUPLING-BURN-DOWN",
+    "type": "TASK",
+    "title": "Assets decoupling burn-down",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "epic-monorepo-package-separation",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-assets-decoupling-burn-down.md",
+    "status": "open"
+  },
   "TASK-ASSETS-HAS-ALPHA-COLUMN-AND-STORE-COMPUTATION": {
     "epic": "epic-avatar-alpha-vn-layering",
     "extid": "TASK-ASSETS-HAS-ALPHA-COLUMN-AND-STORE-COMPUTATION",
@@ -31119,6 +31225,20 @@
     "tags": [],
     "title": "assets.has_alpha column and store computation",
     "type": "TASK"
+  },
+  "TASK-ASSETS-RATCHET-195-RATIFY-OR-SCHEDULE-DECOUPLING": {
+    "hash": "c8e7020",
+    "git_issue": "c8e7020",
+    "extid": "TASK-ASSETS-RATCHET-195-RATIFY-OR-SCHEDULE-DECOUPLING",
+    "type": "TASK",
+    "title": "Assets ratchet 195: ratify or schedule decoupling",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-monorepo-package-separation.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-assets-ratchet-195-ratify-or-schedule-decoupling.md",
+    "status": "Blocked"
   },
   "TASK-ASSISTANT-ANALYZE-SLASH-COMMAND-OVER-PROMPT-ANALYSIS-SERVICE": {
     "epic": "epic-prompt-improvement",
@@ -32473,7 +32593,8 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-autorouting-media-history-failover-and-selector-split.md",
-    "status": "in_progress"
+    "status": "in_progress",
+    "git_issue": "a846594"
   },
   "TASK-AUTOROUTING-PER-CHAT-PIN-AND-PICKER": {
     "hash": "pending",
@@ -32486,7 +32607,8 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-autorouting-per-chat-pin-and-picker.md",
-    "status": "in_progress"
+    "status": "in_progress",
+    "git_issue": "72d7702"
   },
   "TASK-AUTOROUTING-SHARED-LEDGER-AUX-URGENCY": {
     "hash": "pending",
@@ -32499,7 +32621,8 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-autorouting-shared-ledger-aux-urgency.md",
-    "status": "in_progress"
+    "status": "in_progress",
+    "git_issue": "affdd3a"
   },
   "TASK-AUTOROUTING-SLICES-1-11-LANDING-TRACKER": {
     "hash": "pending",
@@ -32512,7 +32635,8 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-autorouting-slices-1-11-landing-tracker.md",
-    "status": "in_progress"
+    "status": "in_progress",
+    "git_issue": "828a105"
   },
   "TASK-AUTOROUTING-TOS-POOL-AND-NONPROGRAMMING-ACK": {
     "hash": "pending",
@@ -32525,7 +32649,8 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-autorouting-tos-pool-and-nonprogramming-ack.md",
-    "status": "in_progress"
+    "status": "in_progress",
+    "git_issue": "f15f7a2"
   },
   "TASK-AUX-EMOTION-AVATAR": {
     "epic": "epic-aux-enrichment-pipeline",
@@ -36489,7 +36614,7 @@
     "title": "Chat density labels must use compact, standard, and comfortable",
     "label": "task",
     "priority": "Medium",
-    "epic": "epic-frontend",
+    "epic": "epic-frontend-settings",
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-chat-density-labels-must-use-compact-standard-comfortable.md",
@@ -40025,7 +40150,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-coverage-must-bucket-packages-core-modules-separately.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "153d530"
   },
   "TASK-COVERAGE-WAIVER-CHAT-OWNERSHIP-ASYNC-BODY-LIMIT": {
@@ -43631,6 +43756,24 @@
     "source": ".plan/tickets/TASK-emotion-avatar-regen-atomicity-and-subset-regression-tests.md",
     "status": "done"
   },
+  "TASK-EMOTION-AVATAR-TYPED-INPUT-ERROR": {
+    "hash": "pending",
+    "extid": "TASK-EMOTION-AVATAR-TYPED-INPUT-ERROR",
+    "type": "TASK",
+    "title": "Emotion avatar typed input error boundary",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-route-error-boundaries-1228p.md",
+    "project": "",
+    "tags": [
+      "avatars",
+      "wardrobe",
+      "routes",
+      "errors"
+    ],
+    "source": ".plan/tickets/TASK-emotion-avatar-typed-input-error.md",
+    "status": "done"
+  },
   "TASK-EMOTION-AVATARS-GENERATE-FROM-DESCRIPTION": {
     "hash": "2451089",
     "git_issue": "2451089",
@@ -43664,6 +43807,20 @@
     ],
     "title": "Emotion Avatars Pipeline",
     "type": "TASK"
+  },
+  "TASK-EMOTION-CATALOG-ENDPOINT": {
+    "hash": "654a4ae",
+    "git_issue": "654a4ae",
+    "extid": "TASK-EMOTION-CATALOG-ENDPOINT",
+    "type": "TASK",
+    "title": "Emotion catalog endpoint",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "epic-emotion-avatar-message-binding",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-emotion-catalog-endpoint.md",
+    "status": "open"
   },
   "TASK-EMOTION-INTENT-DETECTION": {
     "epic": "epic-character-core-system",
@@ -44553,7 +44710,7 @@
     "epic": "epic-actors",
     "extid": "TASK-EXCLUDE-IMPERSONATED-ACTORS-FROM-AI-TURN-GENERATION",
     "git_issue": "c2286b1",
-    "status": "Not Started",
+    "status": "done",
     "source": ".plan/tickets/TASK-exclude-impersonated-actors-from-ai-turn-generation.md",
     "hash": "c2286b1",
     "title": "Exclude impersonated actors from AI turn generation",
@@ -44662,7 +44819,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-export-gap-gate-must-inspect-core-exports.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "ab1f62e"
   },
   "TASK-EXPORT-PRODUCTION-MINIMAX-H3-WORKFLOW-JSONS": {
@@ -45815,6 +45972,24 @@
     "title": "Federation TLS peer trust custom CA pinning and optional mTLS",
     "type": "TASK"
   },
+  "TASK-FEDERATION-TYPED-RESERVATION-REJECTIONS": {
+    "hash": "pending",
+    "extid": "TASK-FEDERATION-TYPED-RESERVATION-REJECTIONS",
+    "type": "TASK",
+    "title": "Federation typed reservation rejections and static executor 500s",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-route-error-boundaries-1228p.md",
+    "project": "",
+    "tags": [
+      "federation",
+      "routes",
+      "errors",
+      "security"
+    ],
+    "source": ".plan/tickets/TASK-federation-typed-reservation-rejections.md",
+    "status": "done"
+  },
   "TASK-FEDERATION-WORKLOAD-ROUTING-POLICY": {
     "hash": "9a63753",
     "git_issue": "9a63753",
@@ -45957,7 +46132,7 @@
     "title": "First-run welcome surface (banner or /setup route)",
     "label": "task",
     "priority": "medium",
-    "epic": "first-run-auto-setup",
+    "epic": "epic-first-run-auto-setup",
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-first-run-welcome-surface-banner-or-setup-route.md",
@@ -47493,6 +47668,20 @@
     "tags": [],
     "title": "# Gap-closure report — P1–P6 18-item workstream",
     "type": "TASK"
+  },
+  "TASK-GAPCLOSING-1224-LANDING-ACTUALIZATION": {
+    "hash": "b01e61e",
+    "git_issue": "b01e61e",
+    "extid": "TASK-GAPCLOSING-1224-LANDING-ACTUALIZATION",
+    "type": "TASK",
+    "title": "Gapclosing 1224 landing actualization",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "epic-scoped-projects-project-worktree-ecosystem",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-gapclosing-1224-landing-actualization.md",
+    "status": "open"
   },
   "TASK-GATE-BRANCHES-DISPLAY-INVARIANT-ITEM-INSTANCE-STATE": {
     "epic": "epic-item-systems-unification",
@@ -49744,6 +49933,20 @@
     "status": "Not Started",
     "git_issue": "a893dc4"
   },
+  "TASK-HARNESS-PROJECTS-ROUTE-AND-SERVICE-SPLIT": {
+    "hash": "d71fd43",
+    "git_issue": "d71fd43",
+    "extid": "TASK-HARNESS-PROJECTS-ROUTE-AND-SERVICE-SPLIT",
+    "type": "TASK",
+    "title": "Harness projects route and service split",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "epic-scoped-projects-project-worktree-ecosystem",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-harness-projects-route-and-service-split.md",
+    "status": "open"
+  },
   "TASK-HARNESS-PROMOTE-WEB-SEARCH-AND-SANDBOX-RUN-AS-OPT-IN-HARNESS": {
     "hash": "42de874",
     "git_issue": "42de874",
@@ -51704,6 +51907,20 @@
     "title": "Immersion & Presentation",
     "type": "TASK"
   },
+  "TASK-IMP-SELF-IDENTITY-PARTICIPANT-PUT": {
+    "hash": "1eaf56b",
+    "git_issue": "1eaf56b",
+    "extid": "TASK-IMP-SELF-IDENTITY-PARTICIPANT-PUT",
+    "type": "TASK",
+    "title": "Imp self identity participant PUT",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "epic-impersonation",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-imp-self-identity-participant-put.md",
+    "status": "open"
+  },
   "TASK-IMPERSONATION": {
     "epic": "epic-impersonation",
     "extid": "TASK-IMPERSONATION",
@@ -52254,6 +52471,20 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-instance-path-hygiene-close-f18-h4-h5.md",
+    "status": "open"
+  },
+  "TASK-INSTANCE-PROJECT-PRUNE-FEDERATION-OFF": {
+    "hash": "8f847c7",
+    "git_issue": "8f847c7",
+    "extid": "TASK-INSTANCE-PROJECT-PRUNE-FEDERATION-OFF",
+    "type": "TASK",
+    "title": "Instance project prune federation off",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "epic-scoped-projects-project-worktree-ecosystem",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-instance-project-prune-federation-off.md",
     "status": "open"
   },
   "TASK-INSTANCE-SCOPED-RESTART-SWEEPS-FOR-MULTI-INSTANCE-DEPLOYMENT": {
@@ -53352,6 +53583,20 @@
     "tags": [],
     "title": "Keyphrase-Triggered Memory Recall",
     "type": "TASK"
+  },
+  "TASK-KIRIE-RIGGED-2D-INTEGRATION": {
+    "hash": "9043f52",
+    "git_issue": "9043f52",
+    "extid": "TASK-KIRIE-RIGGED-2D-INTEGRATION",
+    "type": "TASK",
+    "title": "Kirie rigged 2D integration",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-kirie-rigged-2d-integration.md",
+    "status": "Postponed"
   },
   "TASK-KONTEXT-REFERENCE-EDIT-TEMPLATE-FIRST-FAMILY-TEMPLATE-CHARAC": {
     "hash": "72ff4c8",
@@ -57017,7 +57262,7 @@
     "title": "Model recommender passive badges in provider wizard",
     "label": "task",
     "priority": "low",
-    "epic": "provider-connection-wizard",
+    "epic": "epic-provider-connection-wizard",
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-model-recommender-passive-badges-in-provider-wizard.md",
@@ -57249,6 +57494,20 @@
     "source": ".plan/tickets/TASK-move-relationship-update-delete-existence-check-inside-the-t.md",
     "status": "Not Started"
   },
+  "TASK-MOVE-SRC-DB-INTO-CORE-DEFERRED-DECISION-RECORD": {
+    "hash": "37f112f",
+    "git_issue": "37f112f",
+    "extid": "TASK-MOVE-SRC-DB-INTO-CORE-DEFERRED-DECISION-RECORD",
+    "type": "TASK",
+    "title": "Move src/db into core: deferred decision record",
+    "label": "task",
+    "priority": "low",
+    "epic": "epic-monorepo-package-separation.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-move-src-db-into-core-deferred-decision-record.md",
+    "status": "Postponed"
+  },
   "TASK-MSG-FORWARD-ACROSS-CHATS": {
     "epic": "epic-chat-composer-flows",
     "extid": "TASK-MSG-FORWARD-ACROSS-CHATS",
@@ -57479,7 +57738,7 @@
     "title": "Native module prebuild info message (no CI matrix yet)",
     "label": "task",
     "priority": "low",
-    "epic": "first-run-auto-setup",
+    "epic": "epic-first-run-auto-setup",
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-native-module-prebuild-info-message-no-ci-matrix-yet.md",
@@ -57498,6 +57757,34 @@
     "tags": [],
     "source": ".plan/tickets/TASK-natural-language-picture-of-the-character-dispatches-to-avat.md",
     "status": "done"
+  },
+  "TASK-NEXT-PACKAGE-EXTRACTION-CANDIDATE-RESEARCH-CHAT-RPG-ASSISTAN": {
+    "hash": "271890d",
+    "git_issue": "271890d",
+    "extid": "TASK-NEXT-PACKAGE-EXTRACTION-CANDIDATE-RESEARCH-CHAT-RPG-ASSISTAN",
+    "type": "TASK",
+    "title": "Next package extraction candidate research: chat, rpg, assistant",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-monorepo-package-separation.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-next-package-extraction-candidate-research-chat-rpg-assistan.md",
+    "status": "open"
+  },
+  "TASK-NEXT-WAVE-1224A-LANDING-ACTUALIZATION": {
+    "hash": "2eeba1c",
+    "git_issue": "2eeba1c",
+    "extid": "TASK-NEXT-WAVE-1224A-LANDING-ACTUALIZATION",
+    "type": "TASK",
+    "title": "Next wave 1224a landing actualization",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "epic-scoped-projects-project-worktree-ecosystem",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-next-wave-1224a-landing-actualization.md",
+    "status": "open"
   },
   "TASK-NO-BROWSER-TEST-ADMIN-SUBPAGES-SETTINGS-TABS-I18N-THEME-APPL": {
     "epic": "epic-testing-qa",
@@ -59434,7 +59721,7 @@
     "title": "OS-level backend detection + custom binary paths in configs",
     "label": "task",
     "priority": "high",
-    "epic": "backend-auto-provisioner",
+    "epic": "epic-first-run-auto-setup",
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-os-level-backend-detection-custom-binary-paths-in-configs.md",
@@ -59636,6 +59923,24 @@
     "tags": [],
     "title": "Ownership-access control refactor",
     "type": "TASK"
+  },
+  "TASK-PANEL-ERROR-ALERT-ROLES-AND-INSTALL-PREREQS": {
+    "hash": "pending",
+    "extid": "TASK-PANEL-ERROR-ALERT-ROLES-AND-INSTALL-PREREQS",
+    "type": "TASK",
+    "title": "Panel error alert roles and install prereqs",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-route-error-boundaries-1228p.md",
+    "project": "",
+    "tags": [
+      "accessibility",
+      "frontend",
+      "docs",
+      "installation"
+    ],
+    "source": ".plan/tickets/TASK-panel-error-alert-roles-and-install-prereqs.md",
+    "status": "done"
   },
   "TASK-PARALLEL-SAFETY-AUDIT-OF-SHARED-STATE-TESTS-FLAKY-CHECK-COVE": {
     "hash": "cdad234",
@@ -60263,7 +60568,7 @@
     "label": "task",
     "priority": "low",
     "source": ".plan/tickets/TASK-personas-impersonation-plan-docs-bookkeeping-sweep.md",
-    "status": "open",
+    "status": "done",
     "tags": [],
     "title": "Personas/impersonation plan + docs bookkeeping sweep",
     "type": "TASK"
@@ -60561,6 +60866,20 @@
     "tags": [],
     "title": "Plan Validate Debt Cleanup",
     "type": "TASK"
+  },
+  "TASK-PLAN-VALIDATE-FORMAT-DEBT-9-TICKETS": {
+    "hash": "53c9fdc",
+    "git_issue": "53c9fdc",
+    "extid": "TASK-PLAN-VALIDATE-FORMAT-DEBT-9-TICKETS",
+    "type": "TASK",
+    "title": "Plan validate format debt 9 tickets",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-plan-validate-format-debt-9-tickets.md",
+    "status": "in_progress"
   },
   "TASK-PLAN-VALIDATE-WARN-ON-UNKNOWN-TICKET-HEADERS": {
     "hash": "d67ebb8",
@@ -60963,6 +61282,20 @@
     "tags": [],
     "title": "EPIC: Plugin System & Extensibility",
     "type": "TASK"
+  },
+  "TASK-PLUGINS-BOUNDARY-RATCHET-TEST-FOR-PACKAGES-PLUGINS": {
+    "hash": "1e8091b",
+    "git_issue": "1e8091b",
+    "extid": "TASK-PLUGINS-BOUNDARY-RATCHET-TEST-FOR-PACKAGES-PLUGINS",
+    "type": "TASK",
+    "title": "Plugins boundary ratchet test for packages/plugins",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-monorepo-package-separation.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-plugins-boundary-ratchet-test-for-packages-plugins.md",
+    "status": "done"
   },
   "TASK-POLL-ADAPTER-QUOTA-REPORTS-INTO-THE-USAGE-LEDGER-BEFORE-CAND": {
     "hash": "8b77641",
@@ -64861,7 +65194,7 @@
     "title": "Research: llama.cpp.atomic (turboquant + patches)",
     "label": "task",
     "priority": "low",
-    "epic": "backend-auto-provisioner",
+    "epic": "epic-first-run-auto-setup",
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-research-llama-cpp-atomic-turboquant-patches.md",
@@ -65546,6 +65879,23 @@
     "epic": "",
     "tags": [],
     "source": ".plan/tickets/TASK-route-text-moderation-and-prompt-injection-verdicts-through-.md",
+    "status": "done"
+  },
+  "TASK-ROUTES-RESIDUAL-TYPED-CTX-CASTS": {
+    "hash": "pending",
+    "extid": "TASK-ROUTES-RESIDUAL-TYPED-CTX-CASTS",
+    "type": "TASK",
+    "title": "Routes residual typed-Ctx casts",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-route-error-boundaries-1228p.md",
+    "project": "",
+    "tags": [
+      "routes",
+      "types",
+      "hygiene"
+    ],
+    "source": ".plan/tickets/TASK-routes-residual-typed-ctx-casts.md",
     "status": "done"
   },
   "TASK-ROUTING-DECISION-OBSERVABILITY": {
@@ -66891,6 +67241,34 @@
     "source": ".plan/tickets/TASK-scoped-credential-model-and-api-key-table.md",
     "status": "Not Started"
   },
+  "TASK-SCOPED-PROJECTS-ENROL-PANEL": {
+    "hash": "be6b20d",
+    "git_issue": "be6b20d",
+    "extid": "TASK-SCOPED-PROJECTS-ENROL-PANEL",
+    "type": "TASK",
+    "title": "Scoped projects enrol panel",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "epic-scoped-projects-project-worktree-ecosystem",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-scoped-projects-enrol-panel.md",
+    "status": "done"
+  },
+  "TASK-SCOPED-PROJECTS-OPERATOR-DECISIONS": {
+    "hash": "51ccd3b",
+    "git_issue": "51ccd3b",
+    "extid": "TASK-SCOPED-PROJECTS-OPERATOR-DECISIONS",
+    "type": "TASK",
+    "title": "Scoped projects operator decisions",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "epic-scoped-projects-project-worktree-ecosystem",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-scoped-projects-operator-decisions.md",
+    "status": "open"
+  },
   "TASK-SCREEN-READER-SUPPORT": {
     "epic": "epic-accessibility-input",
     "extid": "TASK-SCREEN-READER-SUPPORT",
@@ -67159,6 +67537,20 @@
     "tags": [],
     "title": "Selection algorithm v2 outfit emotion",
     "type": "TASK"
+  },
+  "TASK-SEND-INTAKE-SIDE-EFFECTS-BEFORE-ROW": {
+    "hash": "0cfceda",
+    "git_issue": "0cfceda",
+    "extid": "TASK-SEND-INTAKE-SIDE-EFFECTS-BEFORE-ROW",
+    "type": "TASK",
+    "title": "Send intake side effects before row",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "epic-frontend-notifications",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-send-intake-side-effects-before-row.md",
+    "status": "open"
   },
   "TASK-SERVER-EDGE-ERROR-HANDLING-GAPS-IN-ROUTES-LAYER": {
     "epic": "epic-runtime-integrity-fail-safes",
@@ -67873,6 +68265,20 @@
     "tags": [],
     "title": "`/...` slash commands for chat, group chat, assistant continuation",
     "type": "TASK"
+  },
+  "TASK-SLICE-2-GATES-REMAINDER-PACKAGE-COVERAGE-FOR-SIZE-WIRING-KNI": {
+    "hash": "acbe528",
+    "git_issue": "acbe528",
+    "extid": "TASK-SLICE-2-GATES-REMAINDER-PACKAGE-COVERAGE-FOR-SIZE-WIRING-KNI",
+    "type": "TASK",
+    "title": "Slice 2 gates remainder: package coverage for size, wiring, knip and ESLint",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-monorepo-package-separation.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-slice-2-gates-remainder-package-coverage-for-size-wiring-kni.md",
+    "status": "open"
   },
   "TASK-SLIDE-DECK-GENERATION-LLM-OUTLINE-TO-SLIDE-JSON-PLUS-HTML-PR": {
     "hash": "75840eb",
@@ -68970,6 +69376,20 @@
     "tags": [],
     "source": ".plan/tickets/TASK-system-prompts-sufficiency-and-extensibility.md",
     "status": "open"
+  },
+  "TASK-TABLE-CARDS-CHAT-PREFERENCE": {
+    "hash": "812a245",
+    "git_issue": "812a245",
+    "extid": "TASK-TABLE-CARDS-CHAT-PREFERENCE",
+    "type": "TASK",
+    "title": "Table cards chat preference",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "epic-chat-product-features",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-table-cards-chat-preference.md",
+    "status": "done"
   },
   "TASK-TALKATIVITY-INFLUENCE-RESPONSE-VERBOSITY": {
     "epic": "epic-chat-context-optimization",
@@ -71148,6 +71568,20 @@
     "source": ".plan/tickets/TASK-tui-pre-send-age-consent-hint.md",
     "status": "Not Started"
   },
+  "TASK-TUI-PROJECTS-PANE-REVOKE": {
+    "hash": "940810b",
+    "git_issue": "940810b",
+    "extid": "TASK-TUI-PROJECTS-PANE-REVOKE",
+    "type": "TASK",
+    "title": "TUI projects pane revoke",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "epic-scoped-projects-project-worktree-ecosystem",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-tui-projects-pane-revoke.md",
+    "status": "done"
+  },
   "TASK-TUI-QUEUE-PROMOTE-RETRY-PROBE": {
     "hash": "ae8f13e",
     "extid": "TASK-TUI-QUEUE-PROMOTE-RETRY-PROBE",
@@ -71685,6 +72119,20 @@
     "source": ".plan/tickets/TASK-unit-translation-service.md",
     "status": "Not Started",
     "git_issue": "07b696f"
+  },
+  "TASK-UNKNOWN-PROJECT-GOSSIP-DROP-COUNTER": {
+    "hash": "159580e",
+    "git_issue": "159580e",
+    "extid": "TASK-UNKNOWN-PROJECT-GOSSIP-DROP-COUNTER",
+    "type": "TASK",
+    "title": "Unknown project gossip drop counter",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "epic-scoped-projects-project-worktree-ecosystem",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-unknown-project-gossip-drop-counter.md",
+    "status": "open"
   },
   "TASK-UPDATE-TERMINAL-UI-SPEC-TO-ACTUAL-FILE-LAYOUT": {
     "epic": "epic-terminal-ui",
@@ -72638,6 +73086,25 @@
     "title": "Waiver: coverage floor below 80 for plugins/frontend/native in coverage-batch-2 scope",
     "type": "TASK"
   },
+  "TASK-WARDROBE-BINDING-ERROR-TYPING-AND-LOCATION-403": {
+    "hash": "pending",
+    "extid": "TASK-WARDROBE-BINDING-ERROR-TYPING-AND-LOCATION-403",
+    "type": "TASK",
+    "title": "Wardrobe binding error typing and location 403 schema",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-route-error-boundaries-1228p.md",
+    "project": "",
+    "tags": [
+      "wardrobe",
+      "locations",
+      "routes",
+      "errors",
+      "api"
+    ],
+    "source": ".plan/tickets/TASK-wardrobe-binding-error-typing-and-location-403.md",
+    "status": "done"
+  },
   "TASK-WARDROBE-DEFERRED-EQUIPPED-ITEMS-OUTFIT-AUTO-MAPPING-FLAG-GA": {
     "epic": "epic-wardrobe-avatar-variants",
     "extid": "TASK-WARDROBE-DEFERRED-EQUIPPED-ITEMS-OUTFIT-AUTO-MAPPING-FLAG-GA",
@@ -73072,7 +73539,7 @@
     "title": "Windows launch scripts (start.bat + start.ps1) under scripts/",
     "label": "task",
     "priority": "medium",
-    "epic": "first-run-auto-setup",
+    "epic": "epic-first-run-auto-setup",
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-windows-launch-scripts-start-bat-start-ps1-under-scripts.md",
@@ -74528,7 +74995,7 @@
     "label": "wire",
     "priority": "low",
     "source": ".plan/tickets/WIRE-extras-impersonateactorid-schema-validation.md",
-    "status": "open",
+    "status": "done",
     "tags": [],
     "title": "verify ChatImpersonateBody schema includes impersonateActorId",
     "type": "WIRE"

@@ -31,3 +31,5 @@ Already implemented; no code change required.
 - `src/generation/auto-gen/group-cascade.ts:173-190` — collects `chat_participants.impersonate_actor_id` rows for the chat into `impersonatedActorIds`, then excludes those actor IDs when building `aiParticipantsRaw` (`p.actor_type !== "user" && !impersonatedActorIds.has(p.actor_id)` at :189).
 - `src/chat/service/turn-order.ts:70-91` — `resolveGroupTurnOrder()` filters `chat_participants.actor_id not in` the chat's impersonated-actor subquery (:91), so the turn-order indicator never selects a user-driven impersonated actor.
 - Covered by `src/chat/service/turn-order.test.ts:12` ("omits impersonated and muted actors from the indicator").
+
+**Resolved:** 2026-12-29 registry-driven close: git issue c2286b1 (registry tip: 2463e1da1 Konstantin Fedotov Auto-closed: appended .md marker marks TASK-EXCLUDE-IMPERSONATED-ACTORS)

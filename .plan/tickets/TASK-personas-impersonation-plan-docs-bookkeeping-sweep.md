@@ -41,3 +41,5 @@ Impersonation plan bookkeeping reconciled (docs/plan only, no runtime code):
 - `WIRE-extras-impersonateactorid-schema-validation.md` closed Done with corrected schema citation (`src/validation/schemas/chat.ts:286-293`).
 - `epic-impersonation.md` gaps/statuses and integration points updated; gap list already showed command dispatch and name→actor resolution done, stale timeline-deferred note fixed.
 - Out of this lane's owned file set, left for their owners: item 3 (`TASK-character-multi-personality-system.md` / `TASK-character-personality-integrity.md`), item 4 (`docs/spec/impersonation.md`, currently held), item 5 (`handlers.ts` docstring / `BUG-persona-update-on-cross-user-id-returns-200-ok-instead-of-40.md`). Item 6 path refs in `epic-impersonation.md` verified accurate (no stale `src/frontend/alpine`-only refs).
+
+**Resolved:** 2026-12-29 registry-driven close: git issue ddff4ab (registry tip: ad7570b52 Konstantin Fedotov Auto-closed: appended .md marker marks TASK-PERSONAS-IMPERSONATION-PLAN)

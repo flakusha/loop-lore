@@ -52,3 +52,5 @@ Verified enforced: `ChatImpersonateBody` is a non-Optional `t.Object({ impersona
 
 
 git issue: 88f65a2
+
+**Resolved:** 2026-12-29 registry-driven close: git issue 88f65a2 (registry tip: a6e7f0074 Konstantin Fedotov Auto-closed: appended .md marker marks WIRE-EXTRAS-IMPERSONATEACTORID-S)
