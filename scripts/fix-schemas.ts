@@ -8,10 +8,14 @@
 //   - schemas/loop-lore-config.schema.json
 //   - schemas/loop-lore-config.toml.schema.json
 //   - schemas/env-map.snapshot.json
+//   - schemas/env.schema.json
+//   - schemas/config.<domain>.schema.json (domain schemas, via the
+//     shared generator in packages/core/src/config/generate-domain-schemas.ts)
 
 import { mkdirSync, writeFileSync, } from "node:fs";
 import { dirname, resolve, } from "node:path";
 import { fileURLToPath, } from "node:url";
+import { buildDomainSchemas, } from "../packages/core/src/config/generate-domain-schemas";
 import { envJsonSchema, envMap, jsonSchema, } from "../src/config/schema-class";
 import { tomlSchema, } from "../src/config/toml-schema";
 import { safeJsonStringify, } from "../src/utils";
@@ -42,3 +46,11 @@ console.log(`Wrote: ${envSchemaPath}`,);
 const tomlSchemaPath = resolve(schemasDir, "loop-lore-config.toml.schema.json",);
 writeFileSync(tomlSchemaPath, toJson(tomlSchema(),),);
 console.log(`Wrote: ${tomlSchemaPath}`,);
+
+// Domain schemas: same output the schemas:check gate compares against, so
+// fix and check agree on what "up-to-date" means.
+for (const [fileName, content,] of buildDomainSchemas()) {
+  const outputPath = resolve(schemasDir, fileName,);
+  writeFileSync(outputPath, content,);
+  console.log(`Wrote: ${outputPath}`,);
+}

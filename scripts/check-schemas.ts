@@ -70,7 +70,7 @@ export function checkSchemas(schemasDir: string,): SchemaCheckReport {
   function checkDomainFile(fileName: string, content: string,): void {
     const path = resolve(schemasDir, fileName,);
     const label = `schemas/${fileName}`;
-    const hint = "run `bun run config:generate-domain-schemas`";
+    const hint = "run `bun run schemas:check:fix` (or `bun run config:generate-domain-schemas`)";
 
     if (!existsSync(path,)) {
       report.lines.push(`FAIL: ${label} is MISSING - needs regeneration (${hint})`,);
