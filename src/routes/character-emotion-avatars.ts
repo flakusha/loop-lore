@@ -31,11 +31,11 @@ import {
   jsonResponse,
   withUserAuth,
 } from "./http-utils";
-import { requestAuth, } from "./http-utils/handler-context";
 
+import { serializeJobForClient, } from "./character-emotion-avatars-jobs";
 import { handleJobStream, } from "./character-emotion-avatars-stream";
 import { validateEmotionsParam, } from "./character-emotions/emotion-request";
-import type { HandlerOpts, } from "./http-utils/handler-context";
+import { type HandlerOpts, requestAuth, } from "./http-utils/handler-context";
 
 /** Module-scoped child logger for unexpected route failures. */
 const log = () => getLogger().child({ module: "character-emotion-avatars", },);
@@ -105,7 +105,7 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
       const { actorId, } = access;
 
       const jobs = emotionAvatarService.listJobs(actorId,);
-      return jsonResponse(jobs,);
+      return jsonResponse(jobs.map((job,) => serializeJobForClient(job,)),);
     }, {
       response: {
         200: t.Any(),
@@ -118,7 +118,7 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
       const owned = await ownedJob(ctx, database, emotionAvatarService,);
       if (owned instanceof Response) { return owned; }
 
-      return jsonResponse(owned.job,);
+      return jsonResponse(serializeJobForClient(owned.job,),);
     }, {
       response: {
         200: t.Any(),
