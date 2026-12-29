@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-462 of 1230 operations have no `summary`/`description` in the spec; those rows render as `—`.
+462 of 1236 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -1026,6 +1026,12 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | PUT | /api/v1/rpg/world-location-traits/world/{id} | Update world trait |
 | GET | /api/v1/rpg/world-location-traits/worlds/{worldId} | List world traits |
 | POST | /api/v1/rpg/world-location-traits/worlds/{worldId} | Create world trait |
+| GET | /api/v1/rpg/worlds/{worldId}/bestiary-catalog | List bestiary catalog entries |
+| POST | /api/v1/rpg/worlds/{worldId}/bestiary-catalog | Create a catalog entry |
+| DELETE | /api/v1/rpg/worlds/{worldId}/bestiary-catalog/{entryId} | Delete a catalog entry |
+| GET | /api/v1/rpg/worlds/{worldId}/bestiary-catalog/{entryId} | Get a catalog entry |
+| PUT | /api/v1/rpg/worlds/{worldId}/bestiary-catalog/{entryId} | Update a catalog entry |
+| GET | /api/v1/rpg/worlds/{worldId}/locations/{locationId}/population | Get location population |
 | POST | /api/v1/rpg/xp/award | Award XP |
 | GET | /api/v1/rpg/xp/history | Get XP history |
 | POST | /api/v1/rpg/xp/level | Compute level from XP |
