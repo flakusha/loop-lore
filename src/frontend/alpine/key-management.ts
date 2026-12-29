@@ -110,6 +110,9 @@ keyManagement = function() {
      * @returns {Promise<void>}
      */
     async rotateKey() {
+      if (
+        !confirm("Rotate the active encryption key? Existing encrypted data is re-encrypted; this cannot be undone.",)
+      ) { return; }
       this.loading = true;
       this.error = null;
       try {

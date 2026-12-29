@@ -1,0 +1,55 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+<div
+  x-show="activeTab === 'crafting'"
+  data-testid="crafting-tab"
+  x-data="craftingPanelFactory({ worldId: '{{worldId}}' })"
+  x-init="load()"
+>
+  <div class="panel-section">
+    <h3>Crafting recipes</h3>
+    <p class="muted" x-text="error" x-show="error"></p>
+    <div class="form-row">
+      <input type="text" x-model="draft.name" placeholder="Recipe name" aria-label="Recipe name" />
+      <select x-model="draft.discipline" aria-label="Discipline">
+        <option value="alchemy">Alchemy</option>
+        <option value="smithing">Smithing</option>
+        <option value="enchanting">Enchanting</option>
+        <option value="cooking">Cooking</option>
+        <option value="tailoring">Tailoring</option>
+        <option value="woodworking">Woodworking</option>
+        <option value="jewelry">Jewelry</option>
+        <option value="engineering">Engineering</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <input type="text" x-model="draft.outputItemId" placeholder="Output item ID" aria-label="Output item ID" />
+      <input
+        type="text"
+        x-model="draft.materialItemId"
+        placeholder="Material item ID (optional)"
+        aria-label="Material item ID"
+      />
+      <input type="number" min="1" x-model.number="draft.materialQuantity" aria-label="Material quantity" />
+      <input type="number" min="1" x-model.number="draft.tier" aria-label="Tier" />
+      <button type="button" :disabled="busy" @click="create()">Add recipe</button>
+    </div>
+    <div class="form-row">
+      <input type="text" x-model="actorId" placeholder="Your actor ID" aria-label="Actor ID" />
+    </div>
+    <template x-for="recipe in recipes" :key="recipe.id">
+      <div class="list-row">
+        <span x-text="recipe.name"></span>
+        <span class="muted" x-text="recipe.discipline + ' · tier ' + recipe.tier"></span>
+        <button type="button" :disabled="busy" @click="attempt(recipe)">Craft</button>
+        <button type="button" :disabled="busy" @click="remove(recipe)">Delete</button>
+      </div>
+    </template>
+    <p
+      x-show="lastResult"
+      data-testid="craft-result"
+      x-text="lastResult && ('Attempt ' + lastResult.status + ' · quality ' + lastResult.quality + (lastResult.recipeDiscovered ? ' · recipe discovered' : ''))"
+    >
+    </p>
+  </div>
+</div>

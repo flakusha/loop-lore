@@ -108,6 +108,14 @@
               >
                 Autonomy
               </button>
+              <button
+                class="world-edit-tab"
+                :class="{ active: activeTab === 'crafting' }"
+                @click="activeTab = 'crafting'"
+                data-testid="tab-crafting"
+              >
+                Crafting
+              </button>
             </div>
 
             {{> world-edit/general-panel.html }}
@@ -125,7 +133,7 @@
 
             {{> world-edit/locations-panel.html }} {{> world-edit/zones-panel.html }} {{> world-edit/items-panel.html }}
             {{> world-edit/explore-panel.html }} {{> world-edit/fractal-panel.html }} {{> world-edit/edges-panel.html }}
-            {{> world-edit/invites-panel.html }} {{> world-edit/npcs-panel.html }}
+            {{> world-edit/invites-panel.html }} {{> world-edit/npcs-panel.html }} {{> world-edit/crafting-panel.html }}
           </div>
         </template>
       </div>

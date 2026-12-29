@@ -117,6 +117,7 @@ declare global {
 
   /* ── Loose / vendor-injected globals ────────────────────────── */
 
+  var craftingPanelFactory: (opts: { worldId: string },) => unknown;
   var actorEmotionAvatarsFactory: (actorId: string,) => unknown;
   var actorLicensingFactory: (actorId: string,) => unknown;
   var autonomyPanelFactory: (opts: {

@@ -38,6 +38,7 @@ import "./comfyui-builder";
 import "./command-buttons";
 import "./config-menu";
 import "./context-window";
+import "./crafting-panel";
 import "./export-progress";
 import "./fractal-locations";
 import "./gm-guidance";
