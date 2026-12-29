@@ -4,8 +4,25 @@
 // ── Admin Review tab (admin.html) — content flag review queue ──
 
 import { safeResponseJson, } from "../../utils";
+import { getThrownErrorMessage, } from "../fe-fetch";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
+
+let reviewLoadSeq = 0;
+
+interface ReviewQueueResponse {
+  data?: { flags?: FlagRow[]; total?: number };
+}
+
+interface ReviewStats {
+  pending: number;
+  total: number;
+  dismissed: number;
+  resolved: number;
+  falsePositiveRate: number;
+  daily: { date: string; count: number }[];
+  topContentTypes: { contentType: string; count: number }[];
+}
 
 interface FlagRow {
   id: string;
@@ -35,15 +52,18 @@ export const adminReview = {
     falsePositiveRate: 0,
     daily: [] as { date: string; count: number }[],
     topContentTypes: [] as { contentType: string; count: number }[],
-  },
+  } as ReviewStats,
   loadingReview: false,
+  reviewError: "",
   reviewResolution: {} as Record<string, string>,
 
   /**
    * @returns {Promise<void>}
    */
   async loadReview() {
+    const seq = ++reviewLoadSeq;
     this.loadingReview = true;
+    this.reviewError = "";
     try {
       const [queueRes, statsRes,] = await Promise.allSettled([
         apiFetch(`/api/v1/nsfw/moderation/flags?status=${this.reviewStatus}&limit=50`, {
@@ -52,22 +72,36 @@ export const adminReview = {
         apiFetch("/api/v1/admin/review/stats", { headers: { Accept: "application/json", }, },),
       ],);
 
-      if (queueRes.status === "fulfilled" && queueRes.value.ok) {
-        const d = await safeResponseJson(queueRes.value,) as any;
+      if (seq !== reviewLoadSeq) { return; }
+
+      const failures: unknown[] = [];
+      if (queueRes.status === "fulfilled") {
+        const d = await safeResponseJson(queueRes.value,) as ReviewQueueResponse | null;
         if (d === null) { throw new Error("Malformed JSON response",); }
+        if (seq !== reviewLoadSeq) { return; }
         this.reviewFlags = d.data?.flags || [];
         this.reviewTotal = d.data?.total || 0;
+      } else {
+        failures.push(queueRes.reason,);
       }
 
-      if (statsRes.status === "fulfilled" && statsRes.value.ok) {
-        const parsedJson: unknown = await safeResponseJson(statsRes.value,);
+      if (statsRes.status === "fulfilled") {
+        const parsedJson = await safeResponseJson(statsRes.value,) as ReviewStats | null;
         if (parsedJson === null) { throw new Error("Malformed JSON response",); }
-        this.reviewStats = parsedJson as any;
+        if (seq !== reviewLoadSeq) { return; }
+        this.reviewStats = parsedJson;
+      } else {
+        failures.push(statsRes.reason,);
       }
-    } catch {
-      /* ignore */
+
+      if (failures.length > 0) {
+        this.reviewError = getThrownErrorMessage(failures[0], t("errors.loadFailed",),);
+      }
+    } catch (error) {
+      if (seq !== reviewLoadSeq) { return; }
+      this.reviewError = getThrownErrorMessage(error, t("errors.loadFailed",),);
     } finally {
-      this.loadingReview = false;
+      if (seq === reviewLoadSeq) { this.loadingReview = false; }
     }
   },
 
@@ -78,7 +112,7 @@ export const adminReview = {
    */
   async resolveFlag(flagId: string, status: "resolved" | "dismissed" | "confirmed",) {
     try {
-      const res = await apiFetch(`/api/v1/nsfw/moderation/flags/${flagId}`, {
+      await apiFetch(`/api/v1/nsfw/moderation/flags/${flagId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", },
         body: jsonBody({
@@ -87,17 +121,11 @@ export const adminReview = {
         },),
       },);
 
-      if (res.ok) {
-        showToast("success", t("toasts.flagResolved",),);
-        this.reviewResolution[flagId] = "";
-        this.loadReview();
-      } else {
-        const err = await safeResponseJson(res,) as any;
-        if (err === null) { throw new Error("Malformed JSON response",); }
-        showToast("error", err.message || t("toasts.failed",),);
-      }
-    } catch {
-      showToast("error", t("toasts.networkError",),);
+      showToast("success", t("toasts.flagResolved",),);
+      this.reviewResolution[flagId] = "";
+      this.loadReview();
+    } catch (error) {
+      showToast("error", getThrownErrorMessage(error, t("toasts.failed",),),);
     }
   },
 };

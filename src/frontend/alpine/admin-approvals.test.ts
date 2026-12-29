@@ -22,7 +22,17 @@ if (ISOLATED) {
   mock.module("./htmx", () => ({
     apiFetch: async (url: string, opts?: RequestInit,) => {
       calls.push({ url, opts, },);
-      return handler(url, opts,);
+      const res = await handler(url, opts,);
+      if (res.ok) { return res; }
+      const text = await res.text();
+      let body: unknown = text;
+      try {
+        body = JSON.parse(text,);
+      } catch {
+        // plain-text error body
+      }
+
+      throw Object.assign(new Error(`HTTP ${res.status}`,), { status: res.status, body, },);
     },
   }),);
 
@@ -48,6 +58,7 @@ const ROW = {
 function resetState(): void {
   adminApprovals.pendingReviews = [];
   adminApprovals.loadingApprovals = false;
+  adminApprovals.approvalsError = "";
   adminApprovals.rejectionReasons = {};
   calls.length = 0;
   toasts.length = 0;
@@ -89,27 +100,29 @@ describeOrSkip("adminApprovals.loadApprovals", () => {
     expect(adminApprovals.loadingApprovals,).toBe(false,);
   });
 
-  test("leaves the previous rows in place on a non-OK response", async () => {
+  test("keeps the previous rows and surfaces the server reason on a non-OK response", async () => {
     adminApprovals.pendingReviews = [ROW,];
     handler = async () => Response.json({ message: "boom", }, { status: 500, },);
 
     await adminApprovals.loadApprovals();
 
     expect(adminApprovals.pendingReviews,).toEqual([ROW,],);
+    expect(adminApprovals.approvalsError,).toBe("boom",);
     expect(adminApprovals.loadingApprovals,).toBe(false,);
   });
 
-  test("swallows a malformed JSON body without clobbering rows", async () => {
+  test("surfaces a malformed JSON body without clobbering rows", async () => {
     adminApprovals.pendingReviews = [ROW,];
     handler = async () => new Response("not json", { status: 200, },);
 
     await adminApprovals.loadApprovals();
 
     expect(adminApprovals.pendingReviews,).toEqual([ROW,],);
+    expect(adminApprovals.approvalsError,).toBe("Failed to load",);
     expect(adminApprovals.loadingApprovals,).toBe(false,);
   });
 
-  test("swallows a rejected fetch", async () => {
+  test("surfaces a rejected fetch", async () => {
     handler = async () => {
       throw new Error("offline",);
     };
@@ -117,6 +130,35 @@ describeOrSkip("adminApprovals.loadApprovals", () => {
     await adminApprovals.loadApprovals();
 
     expect(adminApprovals.pendingReviews,).toEqual([],);
+    expect(adminApprovals.approvalsError,).toBe("Failed to load",);
+    expect(adminApprovals.loadingApprovals,).toBe(false,);
+  });
+
+  test("clears a prior error on retry", async () => {
+    adminApprovals.approvalsError = "old error";
+
+    await adminApprovals.loadApprovals();
+
+    expect(adminApprovals.approvalsError,).toBe("",);
+    expect(adminApprovals.pendingReviews,).toEqual([ROW,],);
+  });
+
+  test("discards a stale response that resolves after a newer load", async () => {
+    const firstResponse = Promise.withResolvers<Response>();
+    let n = 0;
+    handler = () => {
+      n++;
+      if (n === 1) { return firstResponse.promise; }
+      return Promise.resolve(Response.json({ data: [{ ...ROW, id: "actor-2", },], },),);
+    };
+
+    const first = adminApprovals.loadApprovals();
+    await adminApprovals.loadApprovals();
+    firstResponse.resolve(Response.json({ data: [{ ...ROW, id: "actor-old", },], },),);
+
+    await first;
+
+    expect(adminApprovals.pendingReviews.map((r,) => r.id),).toEqual(["actor-2",],);
     expect(adminApprovals.loadingApprovals,).toBe(false,);
   });
 },);
@@ -159,22 +201,22 @@ describeOrSkip("adminApprovals.approveCharacter", () => {
     expect(toasts,).toEqual([{ type: "error", message: "Failed", },],);
   });
 
-  test("reports a network error when the fetch rejects", async () => {
+  test("falls back to the generic message when the fetch rejects", async () => {
     handler = async () => {
       throw new Error("offline",);
     };
 
     await adminApprovals.approveCharacter("actor-1",);
 
-    expect(toasts,).toEqual([{ type: "error", message: "Network error", },],);
+    expect(toasts,).toEqual([{ type: "error", message: "Failed", },],);
   });
 
-  test("reports a network error when the error body is malformed", async () => {
+  test("surfaces a plain-text error body", async () => {
     handler = async () => new Response("not json", { status: 500, },);
 
     await adminApprovals.approveCharacter("actor-1",);
 
-    expect(toasts,).toEqual([{ type: "error", message: "Network error", },],);
+    expect(toasts,).toEqual([{ type: "error", message: "not json", },],);
   });
 },);
 
@@ -213,21 +255,21 @@ describeOrSkip("adminApprovals.rejectCharacter", () => {
     expect(toasts,).toEqual([{ type: "error", message: "Failed", },],);
   });
 
-  test("reports a network error when the fetch rejects", async () => {
+  test("falls back to the generic message when the fetch rejects", async () => {
     handler = async () => {
       throw new Error("offline",);
     };
 
     await adminApprovals.rejectCharacter("actor-1", "spam",);
 
-    expect(toasts,).toEqual([{ type: "error", message: "Network error", },],);
+    expect(toasts,).toEqual([{ type: "error", message: "Failed", },],);
   });
 
-  test("reports a network error when the error body is malformed", async () => {
+  test("surfaces a plain-text error body", async () => {
     handler = async () => new Response("not json", { status: 500, },);
 
     await adminApprovals.rejectCharacter("actor-1", "spam",);
 
-    expect(toasts,).toEqual([{ type: "error", message: "Network error", },],);
+    expect(toasts,).toEqual([{ type: "error", message: "not json", },],);
   });
 },);
