@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
+import type { Kysely, } from "kysely";
+import { UserRole, UserStatus, } from "../db/enums";
+import type { DB, } from "../db/schema";
+import { createLogger, } from "../logger";
+import { createTestDb, } from "../test-utils/create-test-db";
+import { claimSoloUser, validateClaimPassword, validateClaimUsername, } from "./claim-solo";
+
+describe("claim-solo validation", () => {
+  test("accepts a normal handle", () => {
+    expect(validateClaimUsername("alice_1",),).toBe("alice_1",);
+    expect(validateClaimUsername("  bob  ",),).toBe("bob",);
+  });
+
+  test("rejects bad usernames", () => {
+    expect(() => validateClaimUsername("",)).toThrow(/Invalid --username/,);
+    expect(() => validateClaimUsername("has space",)).toThrow(/Invalid --username/,);
+    expect(() => validateClaimUsername("a".repeat(65,),)).toThrow(/Invalid --username/,);
+  });
+
+  test("rejects short password", () => {
+    expect(() => validateClaimPassword("short",)).toThrow(/at least 8/,);
+    expect(validateClaimPassword("long-enough",),).toBe("long-enough",);
+  });
+});
+
+describe("claimSoloUser", () => {
+  let db: Kysely<DB>;
+
+  beforeAll(async () => {
+    createLogger({ level: "warn", },);
+    ({ db, } = await createTestDb());
+  },);
+
+  afterAll(async () => {
+    await db.destroy();
+  },);
+
+  async function reset(): Promise<void> {
+    await db.deleteFrom("sessions",).execute();
+    await db.deleteFrom("actors",).execute();
+    await db.deleteFrom("users",).execute();
+  }
+
+  async function insertUser(values: {
+    id: string;
+    username: string;
+    role: UserRole;
+    status?: UserStatus;
+    displayName?: string;
+    secretHash?: string | null;
+  },): Promise<void> {
+    await db.insertInto("users",).values({
+      id: values.id,
+      username: values.username,
+      display_name: values.displayName ?? values.username,
+      role: values.role,
+      status: values.status ?? UserStatus.Active,
+      secret_hash: values.secretHash ?? null,
+      settings: "{}",
+    },).execute();
+  }
+
+  test("claims solo user in place (id preserved, password/role changed, sessions revoked)", async () => {
+    await reset();
+    await insertUser({ id: "solo-1", username: "demo", role: UserRole.Solo, displayName: "Demo User", },);
+    await db.insertInto("sessions",).values({
+      id: "sess-1",
+      user_id: "solo-1",
+      secret_hash: "h1",
+      expires_at: new Date(Date.now() + 60_000,).toISOString(),
+    },).execute();
+
+    await db.insertInto("actors",).values({
+      id: "actor-other",
+      actor_type: "assistant",
+      display_name: "Assistant",
+    },).execute();
+
+    const result = await claimSoloUser(db, {
+      username: "alice",
+      password: "correct horse",
+      displayName: "Alice",
+      demoUsername: "demo",
+    },);
+
+    expect(result,).toMatchObject({
+      userId: "solo-1",
+      username: "alice",
+      displayName: "Alice",
+      role: "admin",
+      previousUsername: "demo",
+      revokedSessions: 1,
+    },);
+
+    const user = await db.selectFrom("users",).selectAll().where("id", "=", "solo-1",).executeTakeFirstOrThrow();
+    expect(user.username,).toBe("alice",);
+    expect(user.display_name,).toBe("Alice",);
+    expect(user.role,).toBe(UserRole.Admin,);
+    expect(user.secret_hash,).toBeString();
+    expect(user.secret_hash,).not.toBe("correct horse",);
+    expect(user.secret_hash?.startsWith("$argon2id$",),).toBe(true,);
+
+    const actor = await db.selectFrom("actors",).selectAll().where("id", "=", "solo-1",).executeTakeFirstOrThrow();
+    expect(actor.user_id,).toBe("solo-1",);
+    expect(actor.owner_id,).toBe("solo-1",);
+    expect(actor.display_name,).toBe("Alice",);
+
+    const sessions = await db.selectFrom("sessions",).select("id",).where("user_id", "=", "solo-1",).execute();
+    expect(sessions,).toHaveLength(0,);
+
+    const otherActor = await db.selectFrom("actors",).select("id",).where("id", "=", "actor-other",).executeTakeFirst();
+    expect(otherActor?.id,).toBe("actor-other",);
+  });
+
+  test("refuses when no active solo user exists", async () => {
+    await reset();
+    await insertUser({ id: "admin-1", username: "admin", role: UserRole.Admin, },);
+    await expect(claimSoloUser(db, {
+      username: "alice",
+      password: "long-enough",
+      demoUsername: "demo",
+    },),).rejects.toThrow(/No active solo user found/,);
+  });
+
+  test("refuses ambiguous solo users unless demo username matches exactly one", async () => {
+    await reset();
+    await insertUser({ id: "solo-a", username: "demo", role: UserRole.Solo, },);
+    await insertUser({ id: "solo-b", username: "other", role: UserRole.Solo, },);
+
+    const claimed = await claimSoloUser(db, {
+      username: "owner",
+      password: "long-enough",
+      demoUsername: "demo",
+    },);
+
+    expect(claimed.userId,).toBe("solo-a",);
+
+    await reset();
+    await insertUser({ id: "solo-a", username: "demo1", role: UserRole.Solo, },);
+    await insertUser({ id: "solo-b", username: "demo2", role: UserRole.Solo, },);
+    await expect(claimSoloUser(db, {
+      username: "owner",
+      password: "long-enough",
+      demoUsername: "demo",
+    },),).rejects.toThrow(/Ambiguous solo users/,);
+  });
+
+  test("refuses taken username", async () => {
+    await reset();
+    await insertUser({ id: "solo-1", username: "demo", role: UserRole.Solo, },);
+    await insertUser({ id: "user-2", username: "alice", role: UserRole.User, },);
+    await expect(claimSoloUser(db, {
+      username: "alice",
+      password: "long-enough",
+      demoUsername: "demo",
+    },),).rejects.toThrow(/already taken/,);
+
+    const solo = await db.selectFrom("users",).select(["role", "username",],).where("id", "=", "solo-1",)
+      .executeTakeFirstOrThrow();
+    expect(solo.role,).toBe(UserRole.Solo,);
+    expect(solo.username,).toBe("demo",);
+  });
+
+  test("allows claiming while keeping the same username", async () => {
+    await reset();
+    await insertUser({ id: "solo-1", username: "demo", role: UserRole.Solo, },);
+    const result = await claimSoloUser(db, {
+      username: "demo",
+      password: "long-enough",
+      demoUsername: "demo",
+      role: "admin",
+    },);
+
+    expect(result.previousUsername,).toBe("demo",);
+    expect(result.username,).toBe("demo",);
+    const user = await db.selectFrom("users",).select(["role", "secret_hash",],).where("id", "=", "solo-1",)
+      .executeTakeFirstOrThrow();
+    expect(user.role,).toBe(UserRole.Admin,);
+    expect(user.secret_hash?.startsWith("$argon2id$",),).toBe(true,);
+  });
+});
