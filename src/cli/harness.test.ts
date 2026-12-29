@@ -11,6 +11,7 @@ import {
   cancelHarnessTurn,
   cancelQueueTurn,
   decideEscalation,
+  decideHarnessPermission,
   enqueueHarnessTurn,
   harnessEscalations,
   harnessModels,
@@ -119,16 +120,27 @@ describe("headless harness", () => {
 
   it("forwards run filters with the route's camelCase keys", async () => {
     stubFetch(() => Response.json({ items: [], },));
-    await harnessRuns({ token: "tok", limit: "3", taskType: "codex", result: "ok", turnId: "turn-1", },);
+    await harnessRuns({
+      token: "tok",
+      limit: "3",
+      taskType: "codex",
+      result: "ok",
+      turnId: "turn-1",
+      model: "gpt-5",
+      profile: "omp",
+    },);
+
     expect(calls[0]?.url,).toBe(
-      `${BASE}/api/v1/harness/runs?limit=3&taskType=codex&result=ok&turnId=turn-1`,
+      `${BASE}/api/v1/harness/runs?limit=3&taskType=codex&result=ok&turnId=turn-1&model=gpt-5&profile=omp`,
     );
   });
 
   it("forwards queue filters with the route's camelCase keys", async () => {
     stubFetch(() => Response.json({ items: [], occupancy: {}, },));
-    await harnessQueue({ token: "tok", limit: "2", batchId: "batch-1", },);
-    expect(calls[0]?.url,).toBe(`${BASE}/api/v1/harness/queue?limit=2&batchId=batch-1`,);
+    await harnessQueue({ token: "tok", limit: "2", batchId: "batch-1", status: "queued", },);
+    expect(calls[0]?.url,).toBe(
+      `${BASE}/api/v1/harness/queue?limit=2&batchId=batch-1&status=queued`,
+    );
   });
 
   it("encodes ids when building run and mutation paths", async () => {
@@ -150,6 +162,22 @@ describe("headless harness", () => {
     expect(approve.ok,).toBe(true,);
     expect(calls[1]?.url,).toBe(`${BASE}/api/v1/harness/escalations/esc-1/approve`,);
     expect(calls[1]?.method,).toBe("POST",);
+
+    const allow = await decideHarnessPermission({ token: "tok", id: "perm/1", decision: "approve", },);
+    expect(allow,).toEqual({ ok: true, data: { ok: true, }, },);
+    expect(calls[2]?.url,).toBe(`${BASE}/api/v1/harness/permissions/perm%2F1/approve`,);
+    expect(calls[2]?.method,).toBe("POST",);
+
+    const deny = await decideHarnessPermission({ token: "tok", id: "perm-2", decision: "deny", },);
+    expect(deny.ok,).toBe(true,);
+    expect(calls[3]?.url,).toBe(`${BASE}/api/v1/harness/permissions/perm-2/deny`,);
+    expect(calls[3]?.method,).toBe("POST",);
+  });
+
+  it("passes a 403 from permission decisions through without special-casing", async () => {
+    stubFetch(() => Response.json({ error: "not your permission ask", }, { status: 403, },));
+    const result = await decideHarnessPermission({ token: "tok", id: "p1", decision: "deny", },);
+    expect(result,).toEqual({ ok: false, error: "not your permission ask", status: 403, },);
   });
 
   it("maps a conflict response to a result with the server message and status", async () => {
@@ -196,6 +224,8 @@ describe("headless harness", () => {
         priority: 3,
         turnKey: "k1",
         personaId: "p1",
+        deadline: "2026-12-29T12:00:00Z",
+        worktreeRef: "parity-w0-1229",
       },],
     },);
 
@@ -215,6 +245,8 @@ describe("headless harness", () => {
         priority: 3,
         turnKey: "k1",
         personaId: "p1",
+        deadline: "2026-12-29T12:00:00Z",
+        worktreeRef: "parity-w0-1229",
       },],
     },);
   });
@@ -261,6 +293,7 @@ describe("headless harness", () => {
     await cancelHarnessTurn({ token: "tok", id: "turn/1", chatId: "chat-1", },);
     await harnessModels({ token: "tok", },);
     await harnessSettingsGet({ token: "tok", },);
+    await harnessSettingsGet({ token: "tok", refresh: true, },);
     await harnessSettingsSet({ token: "tok", body: { enabled: true, }, },);
     await harnessReports({ token: "tok", limit: "10", source: "check", dedupeKey: "k1", },);
     await harnessReportPost({
@@ -272,10 +305,11 @@ describe("headless harness", () => {
     expect(bodies[0],).toEqual({ chatId: "chat-1", },);
     expect(calls[1],).toMatchObject({ method: "GET", url: `${BASE}/api/v1/harness/models`, },);
     expect(calls[2],).toMatchObject({ method: "GET", url: `${BASE}/api/v1/harness/settings`, },);
-    expect(calls[3],).toMatchObject({ method: "PUT", url: `${BASE}/api/v1/harness/settings`, },);
-    expect(bodies[3],).toEqual({ enabled: true, },);
-    expect(calls[4]?.url,).toBe(`${BASE}/api/v1/harness/reports?limit=10&source=check&dedupe_key=k1`,);
-    expect(calls[5],).toMatchObject({ method: "POST", url: `${BASE}/api/v1/harness/reports`, },);
-    expect(bodies[5],).toEqual({ source: "check", category: "tooling_failure", tool: "bun", detail: "boom", },);
+    expect(calls[3],).toMatchObject({ method: "GET", url: `${BASE}/api/v1/harness/settings?refresh=1`, },);
+    expect(calls[4],).toMatchObject({ method: "PUT", url: `${BASE}/api/v1/harness/settings`, },);
+    expect(bodies[4],).toEqual({ enabled: true, },);
+    expect(calls[5]?.url,).toBe(`${BASE}/api/v1/harness/reports?limit=10&source=check&dedupe_key=k1`,);
+    expect(calls[6],).toMatchObject({ method: "POST", url: `${BASE}/api/v1/harness/reports`, },);
+    expect(bodies[6],).toEqual({ source: "check", category: "tooling_failure", tool: "bun", detail: "boom", },);
   });
 });

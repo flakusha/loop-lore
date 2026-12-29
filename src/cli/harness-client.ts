@@ -27,6 +27,9 @@ export interface HarnessListOptions extends HarnessOptions {
   taskType?: string;
   result?: string;
   turnId?: string;
+  model?: string;
+  profile?: string;
+  status?: string;
 }
 
 /** Mutation target; the CLI gate for `--yes` lives in bin/lolo.ts. */

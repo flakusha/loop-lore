@@ -30,6 +30,7 @@ import { setEffectiveServerBind, } from "../src/config/state-dir";
 import { createLogger, setGlobalLogger, } from "../src/logger";
 import { createTUIApp, } from "../src/tui/app";
 import { jsonStringifyOr, safeJsonParse, } from "../src/utils";
+import { parseExpiryMs, } from "../src/utils/date";
 import { configureSymbols, } from "../src/utils/symbols";
 
 import "../src/config/feature-flag";
@@ -61,6 +62,7 @@ import {
   cancelHarnessTurn,
   cancelQueueTurn,
   decideEscalation,
+  decideHarnessPermission,
   enqueueHarnessTurn,
   harnessEscalations,
   harnessModels,
@@ -202,22 +204,24 @@ const USAGE: Record<string, string> = {
   ].join("\n",),
   harness: [
     "  Inspect harness runs and act on its queue.",
-    "  harness runs [--limit N] [--task-type T] [--result R] [--turn-id ID] [--json]",
+    "  harness runs [--limit N] [--task-type T] [--result R] [--turn-id ID] [--model M] [--profile P] [--json]",
     "  harness run <runId> [--json]",
     "  harness stats | usage | permissions | models [--json]",
-    "  harness queue [--batch-id B] [--limit N] [--json]",
+    "  harness queue [--batch-id B] [--limit N] [--status S] [--json]",
     "  harness queue enqueue --profile P --prompt TEXT --chat-id C --actor-id A",
-    "          [--model M] [--tier T] [--batch-id B] [--priority N] [--turn-key K] [--persona-id P] --yes [--json]",
+    "          [--model M] [--tier T] [--batch-id B] [--priority N] [--turn-key K] [--persona-id P]",
+    "          [--deadline ISO] [--worktree-ref R] --yes [--json]",
     "  harness queue priority <id> --priority N --yes [--json]",
     "  harness queue interrupt <id> [--reason TEXT] --yes [--json]",
     "  harness queue cancel <id> --yes [--json]",
     "  harness turn cancel <turnId> [--chat-id C] --yes [--json]",
-    "  harness settings get [--json]",
+    "  harness settings get [--refresh] [--json]",
     "  harness settings set [--enabled true|false] [--repo-access-enabled true|false] [--body JSON] --yes [--json]",
     "  harness reports list [--limit N] [--offset N] [--source S] [--category C] [--tool T] [--dedupe-key K] [--json]",
     "  harness reports post --body JSON --yes [--json]",
     "  harness escalations [--json]",
     "  harness escalations approve|deny <id> --yes [--json]",
+    "  harness permissions approve|deny <id> --yes [--json]",
   ].join("\n",),
   state: [
     "  Snapshot and restore instance state dirs (local, no server).",
@@ -488,6 +492,8 @@ const loloParser = object({
                 taskType: optional(option("--task-type", string(),),),
                 result: optional(option("--result", string(),),),
                 turnId: optional(option("--turn-id", string(),),),
+                model: optional(option("--model", string(),),),
+                profile: optional(option("--profile", string(),),),
               },),
             ),
             command(
@@ -496,7 +502,30 @@ const loloParser = object({
             ),
             command("stats", object({ action: constant("stats",), },),),
             command("usage", object({ action: constant("usage",), },),),
-            command("permissions", object({ action: constant("permissions",), },),),
+            command(
+              "permissions",
+              object({
+                action: constant("permissions",),
+                sub: optional(or(
+                  command(
+                    "approve",
+                    object({
+                      action: constant("approve",),
+                      id: argument(string(),),
+                      yes: withDefault(flag("--yes",), false,),
+                    },),
+                  ),
+                  command(
+                    "deny",
+                    object({
+                      action: constant("deny",),
+                      id: argument(string(),),
+                      yes: withDefault(flag("--yes",), false,),
+                    },),
+                  ),
+                ),),
+              },),
+            ),
             command("models", object({ action: constant("models",), },),),
             command(
               "queue",
@@ -504,6 +533,7 @@ const loloParser = object({
                 action: constant("queue",),
                 batchId: optional(option("--batch-id", string(),),),
                 limit: optional(option("--limit", string(),),),
+                status: optional(option("--status", string(),),),
                 sub: optional(or(
                   command(
                     "enqueue",
@@ -518,6 +548,8 @@ const loloParser = object({
                       priority: optional(option("--priority", string(),),),
                       turnKey: optional(option("--turn-key", string(),),),
                       personaId: optional(option("--persona-id", string(),),),
+                      deadline: optional(option("--deadline", string(),),),
+                      worktreeRef: optional(option("--worktree-ref", string(),),),
                       yes: withDefault(flag("--yes",), false,),
                     },),
                   ),
@@ -572,7 +604,13 @@ const loloParser = object({
               object({
                 action: constant("settings",),
                 sub: or(
-                  command("get", object({ action: constant("get",), },),),
+                  command(
+                    "get",
+                    object({
+                      action: constant("get",),
+                      refresh: withDefault(flag("--refresh",), false,),
+                    },),
+                  ),
                   command(
                     "set",
                     object({
@@ -1110,6 +1148,13 @@ function parseJsonBody(value: string,): Record<string, unknown> | undefined {
   return parsed as Record<string, unknown>;
 }
 
+const QUEUE_STATUSES = ["queued", "running", "completed", "failed", "cancelled",] as const;
+
+function isIsoDateTime(value: string,): boolean {
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value,) &&
+    parseExpiryMs(value,) !== null;
+}
+
 /** Harness reads plus explicitly confirmed mutations. */
 async function runHarness(
   sub: HarnessSub,
@@ -1126,24 +1171,44 @@ async function runHarness(
           taskType: sub.taskType,
           result: sub.result,
           turnId: sub.turnId,
+          model: sub.model,
+          profile: sub.profile,
         },),
         "runs",
       );
     case "run":
       return emit(json, await harnessRun({ token, runId: sub.runId, },), "run",);
     case "stats":
-      return emit(json, await harnessStats({ token, },),);
+      return emit(json, await harnessStats({ token, },), "stats",);
     case "usage":
-      return emit(json, await harnessUsage({ token, },),);
-    case "permissions":
-      return emit(json, await harnessPermissions({ token, },),);
+      return emit(json, await harnessUsage({ token, },), "usage",);
+    case "permissions": {
+      if (sub.sub === undefined) {
+        return emit(json, await harnessPermissions({ token, },), "permissions",);
+      }
+
+      if (!sub.sub.yes) {
+        process.stderr.write(`error: harness permissions ${sub.sub.action} needs --yes to confirm\n`,);
+        process.exitCode = 2;
+        return;
+      }
+
+      return emit(json, await decideHarnessPermission({ token, id: sub.sub.id, decision: sub.sub.action, },),);
+    }
+
     case "models":
-      return emit(json, await harnessModels({ token, },),);
+      return emit(json, await harnessModels({ token, },), "models",);
     case "queue": {
       if (sub.sub === undefined) {
+        if (sub.status !== undefined && !(QUEUE_STATUSES as readonly string[]).includes(sub.status,)) {
+          process.stderr.write("error: --status must be one of queued, running, completed, failed, cancelled\n",);
+          process.exitCode = 2;
+          return;
+        }
+
         return emit(
           json,
-          await harnessQueue({ token, batchId: sub.batchId, limit: sub.limit, },),
+          await harnessQueue({ token, batchId: sub.batchId, limit: sub.limit, status: sub.status, },),
           "queue",
         );
       }
@@ -1170,6 +1235,12 @@ async function runHarness(
             return;
           }
 
+          if (sub.sub.deadline !== undefined && !isIsoDateTime(sub.sub.deadline,)) {
+            process.stderr.write("error: --deadline must be an ISO date-time\n",);
+            process.exitCode = 2;
+            return;
+          }
+
           return emit(
             json,
             await enqueueHarnessTurn({
@@ -1185,6 +1256,8 @@ async function runHarness(
                 model: sub.sub.model,
                 effort,
                 priority,
+                deadline: sub.sub.deadline,
+                worktreeRef: sub.sub.worktreeRef,
               },],
             },),
           );
@@ -1220,7 +1293,7 @@ async function runHarness(
 
     case "settings": {
       if (sub.sub.action === "get") {
-        return emit(json, await harnessSettingsGet({ token, },),);
+        return emit(json, await harnessSettingsGet({ token, refresh: sub.sub.refresh, },), "settings",);
       }
 
       if (!sub.sub.yes) {

@@ -126,6 +126,120 @@ describe("formatHarnessHuman", () => {
     );
   });
 
+  it("renders stats, usage, permissions, models and settings across tiers", () => {
+    const stats = {
+      totals: { runs: 4, failures: 1, avgMs: 250, costUsd: 0.3, tokensIn: 200, tokensOut: 100, },
+      byModel: [{ model: "gpt-5", runs: 2, failures: 0, avgMs: 100, costUsd: 0.1, tokensIn: 50, tokensOut: 20, },],
+      byTaskType: [{ taskType: "codex", runs: 2, failures: 1, avgMs: 150, },],
+      byPattern: [{ pattern: "retry", runs: 1, failures: 1, },],
+      toolingGaps: [{ toolingGap: "lint", count: 3, },],
+    };
+
+    expect(formatHarnessHuman("stats", stats, "utf",),).toBe(
+      [
+        "✔ totals  4 runs  1 failures  250ms avg  300tok  $0.3",
+        "• model gpt-5  2 runs  0 failures  100ms avg  70tok  $0.1",
+        "• task codex  2 runs  1 failures  150ms avg  0tok  $",
+        "• pattern retry  1 runs  1 failures  0ms avg  0tok  $",
+        "⚠ gap lint  count 3",
+      ].join("\n",),
+    );
+
+    expect(formatHarnessHuman("stats", stats, "ascii",),).toContain("+ totals",);
+    expect(formatHarnessHuman("stats", stats, "ascii",),).toContain("! gap lint",);
+    expect(formatHarnessHuman("stats", stats, "nerd",),).toContain("\uf00c totals",);
+
+    const usage = {
+      items: [
+        {
+          profile: "omp",
+          breakerOpen: true,
+          breakerTrips: 2,
+          breakerCooldownRemainingMs: 5000,
+          dispatchesInWindow: 3,
+          tokensInDay: 40,
+        },
+        { profile: "codex", breakerOpen: false, breakerTrips: 0, breakerCooldownRemainingMs: 0, },
+      ],
+    };
+
+    expect(formatHarnessHuman("usage", usage, "utf",),).toBe(
+      [
+        "⚠ omp  breaker open  trips 2  cooldown 5000ms  dispatches 3  tokens 40",
+        "✔ codex  breaker closed  trips 0  cooldown 0ms  dispatches -  tokens -",
+      ].join("\n",),
+    );
+
+    expect(formatHarnessHuman("usage", usage, "ascii",),).toContain("! omp",);
+    expect(formatHarnessHuman("usage", usage, "nerd",),).toContain("\uf12a omp",);
+
+    const permissions = {
+      items: [{
+        id: "perm-1",
+        profile: "omp",
+        tool: "fs/write_text_file",
+        input: { content: "top secret token", },
+        cwd: "/tmp/work",
+        arrival: 1000,
+        undeliverableReason: "no subscriber",
+      },],
+    };
+
+    const permissionsOut = formatHarnessHuman("permissions", permissions, "utf",);
+    expect(permissionsOut,).toBe("⚠ perm-1  omp  fs/write_text_file  /tmp/work  1000  no subscriber",);
+    expect(permissionsOut,).not.toContain("top secret token",);
+    expect(permissionsOut,).not.toContain("input",);
+    expect(formatHarnessHuman("permissions", permissions, "ascii",),).toContain("! perm-1",);
+    expect(formatHarnessHuman("permissions", permissions, "nerd",),).toContain("\uf12a perm-1",);
+
+    const models = {
+      items: [
+        {
+          profile: "omp",
+          harness: "omp",
+          model: "gpt-5",
+          source: "harness",
+          capabilities: { contextWindow: 128000, supportsTools: true, },
+        },
+        { profile: "fallback", harness: "codex", model: "mini", source: "static", reason: "offline", },
+      ],
+    };
+
+    expect(formatHarnessHuman("models", models, "utf",),).toBe(
+      "✔ omp/omp  gpt-5  harness  ctx 128000  tools yes\n• fallback/codex  mini  static  offline",
+    );
+
+    expect(formatHarnessHuman("models", models, "ascii",),).toContain("+ omp/omp",);
+    expect(formatHarnessHuman("models", models, "nerd",),).toContain("\uf00c omp/omp",);
+
+    const settings = {
+      enabled: true,
+      repoAccessEnabled: false,
+      profiles: [
+        { name: "omp", flavor: "omp", enabled: true, availability: { available: true, version: "1.0", }, },
+        {
+          name: "draft",
+          flavor: "codex",
+          enabled: false,
+          availability: { available: false, reason: "not found", },
+          fileCommandRequired: true,
+        },
+      ],
+    };
+
+    expect(formatHarnessHuman("settings", settings, "utf",),).toBe(
+      [
+        "[x] harness enabled",
+        "[ ] repo access disabled",
+        "[x] omp  omp  enabled  available",
+        "[ ] draft  codex  disabled  unavailable: not found  command required",
+      ].join("\n",),
+    );
+
+    expect(formatHarnessHuman("settings", settings, "ascii",),).toContain("[x] harness enabled",);
+    expect(formatHarnessHuman("settings", settings, "nerd",),).toContain("\uf14a harness enabled",);
+  });
+
   it("renders empty lists and returns undefined for unknown shapes", () => {
     expect(formatHarnessHuman("runs", { items: [], }, "utf",),).toBe("• no runs",);
     expect(formatHarnessHuman("queue", { items: [], }, "ascii",),).toBe("* no queue turns",);
@@ -135,5 +249,17 @@ describe("formatHarnessHuman", () => {
     expect(formatHarnessHuman("runs", {}, "utf",),).toBeUndefined();
     expect(formatHarnessHuman("run", { items: [], }, "utf",),).toBeUndefined();
     expect(formatHarnessHuman("queue", { items: "bad", }, "utf",),).toBeUndefined();
+    expect(formatHarnessHuman("usage", { items: [], }, "utf",),).toBe("• no usage rows",);
+    expect(formatHarnessHuman("permissions", { items: [], }, "utf",),).toBe("• no permissions",);
+    expect(formatHarnessHuman("models", { items: [], }, "utf",),).toBe("• no models",);
+    expect(formatHarnessHuman("settings", { enabled: false, profiles: [], }, "utf",),).toBe(
+      "[ ] harness disabled\n• no profiles",
+    );
+
+    expect(formatHarnessHuman("stats", {}, "utf",),).toBeUndefined();
+    expect(formatHarnessHuman("settings", { profiles: [], }, "utf",),).toBeUndefined();
+    expect(formatHarnessHuman("usage", "bad", "utf",),).toBeUndefined();
+    expect(formatHarnessHuman("permissions", { items: "bad", }, "utf",),).toBeUndefined();
+    expect(formatHarnessHuman("models", { items: "bad", }, "utf",),).toBeUndefined();
   });
 });

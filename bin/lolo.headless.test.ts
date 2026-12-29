@@ -764,6 +764,141 @@ describe("bin/lolo.ts admin/harness dispatch", () => {
     }
   });
 
+  test(
+    "harness P0 filters, enqueue fields, refresh and permission decisions reach their routes",
+    { timeout: 30_000, },
+    async () => {
+      const stub = operatorStub(() => Response.json({ items: [], ok: true, },));
+
+      try {
+        const runs = await runAsync(
+          [
+            "harness",
+            "runs",
+            "--model",
+            "gpt-5",
+            "--profile",
+            "omp",
+            "--json",
+            "--token",
+            "tok",
+          ],
+          { env: stub.env, },
+        );
+
+        expect(runs.exitCode,).toBe(0,);
+        expect(stub.calls[0]?.path,).toBe("/api/v1/harness/runs?model=gpt-5&profile=omp",);
+
+        const queue = await runAsync(
+          ["harness", "queue", "--status", "queued", "--json", "--token", "tok",],
+          { env: stub.env, },
+        );
+
+        expect(queue.exitCode,).toBe(0,);
+        expect(stub.calls[1]?.path,).toBe("/api/v1/harness/queue?status=queued",);
+
+        const enqueue = await runAsync(
+          [
+            "harness",
+            "queue",
+            "enqueue",
+            "--profile",
+            "omp",
+            "--prompt",
+            "hello",
+            "--chat-id",
+            "c1",
+            "--actor-id",
+            "a1",
+            "--deadline",
+            "2026-12-29T12:00:00Z",
+            "--worktree-ref",
+            "parity-w0-1229",
+            "--yes",
+            "--json",
+            "--token",
+            "tok",
+          ],
+          { env: stub.env, },
+        );
+
+        expect(enqueue.exitCode,).toBe(0,);
+        expect(stub.calls[2]?.path,).toBe("/api/v1/harness/queue",);
+        expect(stub.calls[2]?.method,).toBe("POST",);
+
+        const settings = await runAsync(
+          ["harness", "settings", "get", "--refresh", "--json", "--token", "tok",],
+          { env: stub.env, },
+        );
+
+        expect(settings.exitCode,).toBe(0,);
+        expect(stub.calls[3]?.path,).toBe("/api/v1/harness/settings?refresh=1",);
+
+        const approve = await runAsync(
+          ["harness", "permissions", "approve", "perm-1", "--yes", "--json", "--token", "tok",],
+          { env: stub.env, },
+        );
+
+        expect(approve.exitCode,).toBe(0,);
+        expect(stub.calls[4],).toEqual({
+          method: "POST",
+          path: "/api/v1/harness/permissions/perm-1/approve",
+          auth: "Bearer tok",
+        },);
+
+        const deny = await runAsync(
+          ["harness", "permissions", "deny", "perm-2", "--yes", "--json", "--token", "tok",],
+          { env: stub.env, },
+        );
+
+        expect(deny.exitCode,).toBe(0,);
+        expect(stub.calls[5]?.path,).toBe("/api/v1/harness/permissions/perm-2/deny",);
+        expect(stub.calls[5]?.method,).toBe("POST",);
+      } finally {
+        stub.stop();
+      }
+    },
+  );
+
+  test("invalid P0 filter values and missing --yes exit 2 before any request", { timeout: 30_000, }, async () => {
+    const stub = operatorStub(() => Response.json({ ok: true, },));
+
+    try {
+      for (
+        const args of [
+          ["harness", "queue", "--status", "bogus", "--json",],
+          [
+            "harness",
+            "queue",
+            "enqueue",
+            "--profile",
+            "omp",
+            "--prompt",
+            "hi",
+            "--chat-id",
+            "c1",
+            "--actor-id",
+            "a1",
+            "--deadline",
+            "not-a-date",
+            "--yes",
+            "--json",
+          ],
+          ["harness", "permissions", "approve", "perm-1", "--json",],
+          ["harness", "permissions", "deny", "perm-2", "--json",],
+        ]
+      ) {
+        const result = await runAsync(args, { env: stub.env, },);
+        expect(result.exitCode,).toBe(2,);
+        expect(result.stderr,).toMatch(/^error: [\x00-\x7F]+/,);
+      }
+
+      expect(stub.calls,).toHaveLength(0,);
+    } finally {
+      stub.stop();
+    }
+  },);
+
   test("mutations without --yes exit 2 before any request", async () => {
     const stub = operatorStub(() => Response.json({ ok: true, },));
 
@@ -873,6 +1008,53 @@ describe("bin/lolo.ts admin/harness dispatch", () => {
           },);
         }
 
+        if (path === "/api/v1/harness/stats") {
+          return Response.json({
+            totals: { runs: 2, failures: 0, avgMs: 10, tokensIn: 3, tokensOut: 1, costUsd: 0.01, },
+            byModel: [],
+            byTaskType: [],
+            byPattern: [],
+            toolingGaps: [],
+          },);
+        }
+
+        if (path === "/api/v1/harness/usage") {
+          return Response.json({
+            items: [{ profile: "omp", breakerOpen: false, breakerTrips: 0, breakerCooldownRemainingMs: 0, },],
+          },);
+        }
+
+        if (path === "/api/v1/harness/permissions") {
+          return Response.json({
+            items: [{
+              id: "perm-1",
+              profile: "omp",
+              tool: "fs/read",
+              input: { secret: "s3cr3t", },
+              cwd: "/tmp",
+              arrival: 1,
+            },],
+          },);
+        }
+
+        if (path === "/api/v1/harness/models") {
+          return Response.json({
+            items: [{ profile: "omp", harness: "omp", model: "gpt-5", source: "harness", capabilities: null, },],
+          },);
+        }
+
+        if (path === "/api/v1/harness/settings") {
+          return Response.json({
+            enabled: true,
+            profiles: [{
+              name: "omp",
+              flavor: "omp",
+              enabled: true,
+              availability: { available: true, version: "1", },
+            },],
+          },);
+        }
+
         return Response.json({ error: "not found", }, { status: 404, },);
       },);
 
@@ -913,6 +1095,27 @@ describe("bin/lolo.ts admin/harness dispatch", () => {
         expect(reports.exitCode,).toBe(0,);
         expect(reports.stdout,).toContain("• r1",);
 
+        const stats = await runAsync(["harness", "stats", "--token", "tok",], { env: env(), },);
+        expect(stats.exitCode,).toBe(0,);
+        expect(stats.stdout,).toContain("✔ totals",);
+
+        const usage = await runAsync(["harness", "usage", "--token", "tok",], { env: env(), },);
+        expect(usage.exitCode,).toBe(0,);
+        expect(usage.stdout,).toContain("✔ omp",);
+
+        const permissions = await runAsync(["harness", "permissions", "--token", "tok",], { env: env(), },);
+        expect(permissions.exitCode,).toBe(0,);
+        expect(permissions.stdout,).toContain("⚠ perm-1",);
+        expect(permissions.stdout,).not.toContain("s3cr3t",);
+
+        const models = await runAsync(["harness", "models", "--token", "tok",], { env: env(), },);
+        expect(models.exitCode,).toBe(0,);
+        expect(models.stdout,).toContain("✔ omp/omp",);
+
+        const settings = await runAsync(["harness", "settings", "get", "--token", "tok",], { env: env(), },);
+        expect(settings.exitCode,).toBe(0,);
+        expect(settings.stdout,).toContain("[x] harness enabled",);
+
         const ascii = await runAsync(["harness", "runs", "--token", "tok",], { env: env({ LANG: "C", },), },);
         expect(ascii.exitCode,).toBe(0,);
         expect(ascii.stdout,).toContain("+ run-1",);
@@ -937,6 +1140,22 @@ describe("bin/lolo.ts admin/harness dispatch", () => {
         const parsed = safeJsonParse<{ data?: { items?: { runId?: string }[] } }>(json.stdout,);
         expect(parsed.ok && parsed.value.data?.items?.[0]?.runId,).toBe("run-1",);
         expect(json.stdout,).not.toMatch(/[\uE000-\uF8FF]/,);
+
+        const asciiSettings = await runAsync(
+          ["harness", "settings", "get", "--token", "tok",],
+          { env: env({ LANG: "C", },), },
+        );
+
+        expect(asciiSettings.exitCode,).toBe(0,);
+        expect(asciiSettings.stdout,).toMatch(/^[\x00-\x7F]*$/,);
+
+        const jsonSettings = await runAsync(
+          ["harness", "settings", "get", "--json", "--token", "tok",],
+          { env: env({ LOOP_LORE_SYMBOLS: "nerd", },), },
+        );
+
+        expect(jsonSettings.exitCode,).toBe(0,);
+        expect(jsonSettings.stdout,).not.toMatch(/[\uE000-\uF8FF]/,);
       } finally {
         stub.stop();
       }

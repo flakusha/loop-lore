@@ -17,6 +17,7 @@ import {
 import type { HeadlessResult, } from "./headless";
 export { setHarnessFetch, } from "./harness-client";
 export type { HarnessListOptions, HarnessOptions, HarnessTargetOptions, } from "./harness-client";
+export { decideHarnessPermission, } from "./harness-permissions";
 
 /**
  * @param options - token/base resolution plus optional run filters.
@@ -30,6 +31,8 @@ export function harnessRuns(options: HarnessListOptions = {},): Promise<Headless
       ["taskType", options.taskType,],
       ["result", options.result,],
       ["turnId", options.turnId,],
+      ["model", options.model,],
+      ["profile", options.profile,],
     ] as const
   ) {
     if (value !== undefined) { params.set(key, value,); }
@@ -83,6 +86,7 @@ export function harnessQueue(options: HarnessListOptions = {},): Promise<Headles
     const [key, value,] of [
       ["limit", options.limit,],
       ["batchId", options.batchId,],
+      ["status", options.status,],
     ] as const
   ) {
     if (value !== undefined) { params.set(key, value,); }
@@ -135,6 +139,8 @@ export interface HarnessEnqueueTurn {
   model?: string;
   effort?: "low" | "medium" | "high" | "max";
   priority?: number;
+  deadline?: string;
+  worktreeRef?: string;
 }
 
 /**
@@ -208,8 +214,13 @@ export function harnessModels(options: HarnessOptions = {},): Promise<HeadlessRe
  * @param options - token/base resolution.
  * @returns the harness admin settings view.
  */
-export function harnessSettingsGet(options: HarnessOptions = {},): Promise<HeadlessResult<unknown>> {
-  return call("/api/v1/harness/settings", options,);
+export function harnessSettingsGet(
+  options: HarnessOptions & { refresh?: boolean } = {},
+): Promise<HeadlessResult<unknown>> {
+  return call(
+    `/api/v1/harness/settings${options.refresh ? "?refresh=1" : ""}`,
+    options,
+  );
 }
 
 /**

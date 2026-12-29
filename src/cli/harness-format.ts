@@ -12,7 +12,17 @@
 import { symbol, symbolFor, type SymbolName, type SymbolTier, } from "../utils/symbols";
 
 /** Harness read shapes that get structured human output. */
-export type HarnessHumanKind = "runs" | "run" | "queue" | "escalations" | "reports";
+export type HarnessHumanKind =
+  | "runs"
+  | "run"
+  | "queue"
+  | "escalations"
+  | "reports"
+  | "stats"
+  | "usage"
+  | "permissions"
+  | "models"
+  | "settings";
 
 type Row = Record<string, unknown>;
 
@@ -20,8 +30,8 @@ function isRecord(value: unknown,): value is Row {
   return value !== null && typeof value === "object" && !Array.isArray(value,);
 }
 
-function field(value: unknown,): string {
-  if (value === null || value === undefined) { return ""; }
+function field(value: unknown, fallback = "",): string {
+  if (value === null || value === undefined) { return fallback; }
   return String(value,).replace(/\s+/g, " ",).trim();
 }
 
@@ -104,6 +114,122 @@ function formatReportRow(row: Row, tier: SymbolTier | undefined,): string {
   }  count ${field(row.count,)}  ${field(row.detail,)}`;
 }
 
+function formatCounts(row: Row,): string {
+  return `${numberOr(row.runs, 0,)} runs  ${numberOr(row.failures, 0,)} failures  ${numberOr(row.avgMs, 0,)}ms avg  ${
+    numberOr(row.tokensIn, 0,) + numberOr(row.tokensOut, 0,)
+  }tok  $${field(row.costUsd,)}`;
+}
+
+function formatCountGroups(data: Row, tier: SymbolTier | undefined,): string[] {
+  const lines: string[] = [];
+  for (
+    const [label, key,] of [
+      ["model", "byModel",],
+      ["task", "byTaskType",],
+      ["pattern", "byPattern",],
+    ] as const
+  ) {
+    const rows = data[key];
+    if (!Array.isArray(rows,) || !rows.every(isRecord,)) { continue; }
+    for (const row of rows) {
+      lines.push(
+        `${glyph("bullet", tier,)} ${label} ${field(row[label === "task" ? "taskType" : label],)}  ${
+          formatCounts(row,)
+        }`,
+      );
+    }
+  }
+
+  const gaps = data.toolingGaps;
+  if (Array.isArray(gaps,) && gaps.every(isRecord,)) {
+    for (const row of gaps) {
+      lines.push(`${glyph("warning", tier,)} gap ${field(row.toolingGap,)}  count ${field(row.count,)}`,);
+    }
+  }
+
+  return lines;
+}
+
+function formatStatsHuman(data: Row, tier: SymbolTier | undefined,): string | undefined {
+  if (!isRecord(data.totals,)) { return undefined; }
+  return [
+    `${glyph("runOk", tier,)} totals  ${formatCounts(data.totals,)}`,
+    ...formatCountGroups(data, tier,),
+  ].join("\n",);
+}
+
+function formatUsageRow(row: Row, tier: SymbolTier | undefined,): string {
+  const open = row.breakerOpen === true;
+  return `${glyph(open ? "warning" : "runOk", tier,)} ${field(row.profile,)}  breaker ${
+    open ? "open" : "closed"
+  }  trips ${numberOr(row.breakerTrips, 0,)}  cooldown ${numberOr(row.breakerCooldownRemainingMs, 0,)}ms  dispatches ${
+    field(row.dispatchesInWindow, "-",)
+  }  tokens ${field(row.tokensInDay, "-",)}`;
+}
+
+function formatPermissionRow(row: Row, tier: SymbolTier | undefined,): string {
+  // Raw ACP `input` is deliberately omitted: operator/tool payloads can carry secrets.
+  const reason = row.undeliverableReason == null ? "" : `  ${field(row.undeliverableReason,)}`;
+  return `${glyph("warning", tier,)} ${field(row.id,)}  ${field(row.profile,)}  ${field(row.tool,)}  ${
+    field(row.cwd,)
+  }  ${field(row.arrival,)}${reason}`;
+}
+
+function formatModelRow(row: Row, tier: SymbolTier | undefined,): string {
+  const marker = glyph(row.source === "harness" ? "runOk" : "bullet", tier,);
+  const caps = isRecord(row.capabilities,)
+    ? `  ctx ${field(row.capabilities.contextWindow, "-",)}  tools ${
+      row.capabilities.supportsTools === true ? "yes" : "no"
+    }`
+    : "";
+
+  const reason = row.reason === undefined ? "" : `  ${field(row.reason,)}`;
+  return `${marker} ${field(row.profile,)}/${field(row.harness,)}  ${field(row.model,)}  ${
+    field(row.source,)
+  }${caps}${reason}`;
+}
+
+function formatSettingsHuman(data: Row, tier: SymbolTier | undefined,): string | undefined {
+  if (
+    typeof data.enabled !== "boolean" ||
+    !Array.isArray(data.profiles,) ||
+    !data.profiles.every(isRecord,)
+  ) {
+    return undefined;
+  }
+
+  const lines = [
+    `${glyph(data.enabled ? "checkboxOn" : "checkboxOff", tier,)} harness ${data.enabled ? "enabled" : "disabled"}`,
+  ];
+
+  if (typeof data.repoAccessEnabled === "boolean") {
+    lines.push(
+      `${glyph(data.repoAccessEnabled ? "warning" : "checkboxOff", tier,)} repo access ${
+        data.repoAccessEnabled ? "enabled" : "disabled"
+      }`,
+    );
+  }
+
+  if (data.profiles.length === 0) { return [...lines, emptyRow("profiles", tier,),].join("\n",); }
+
+  for (const row of data.profiles) {
+    const enabled = row.enabled === true;
+    const availability = isRecord(row.availability,)
+      ? row.availability.available === true
+        ? "available"
+        : `unavailable: ${field(row.availability.reason,)}`
+      : "unknown";
+
+    lines.push(
+      `${glyph(enabled ? "checkboxOn" : "checkboxOff", tier,)} ${field(row.name,)}  ${field(row.flavor,)}  ${
+        enabled ? "enabled" : "disabled"
+      }  ${availability}${row.fileCommandRequired === true ? "  command required" : ""}`,
+    );
+  }
+
+  return lines.join("\n",);
+}
+
 /**
  * Render a harness list/detail response as human rows.
  * @param kind - response family from the harness command
@@ -119,6 +245,14 @@ export function formatHarnessHuman(
   if (kind === "run") {
     if (!isRecord(data,) || typeof data.runId !== "string") { return undefined; }
     return formatRunDetail(data, tier,);
+  }
+
+  if (kind === "stats") {
+    return isRecord(data,) ? formatStatsHuman(data, tier,) : undefined;
+  }
+
+  if (kind === "settings") {
+    return isRecord(data,) ? formatSettingsHuman(data, tier,) : undefined;
   }
 
   const rows = rowsOf(data,);
@@ -141,5 +275,17 @@ export function formatHarnessHuman(
       return rows.length === 0
         ? emptyRow("reports", tier,)
         : rows.map((row,) => formatReportRow(row, tier,)).join("\n",);
+    case "usage":
+      return rows.length === 0
+        ? emptyRow("usage rows", tier,)
+        : rows.map((row,) => formatUsageRow(row, tier,)).join("\n",);
+    case "permissions":
+      return rows.length === 0
+        ? emptyRow("permissions", tier,)
+        : rows.map((row,) => formatPermissionRow(row, tier,)).join("\n",);
+    case "models":
+      return rows.length === 0
+        ? emptyRow("models", tier,)
+        : rows.map((row,) => formatModelRow(row, tier,)).join("\n",);
   }
 }
