@@ -76,7 +76,9 @@ function route(opts: {
 },): void {
   handler = async (url,) => {
     if (url.startsWith("/api/v1/harness/runs/",)) {
-      if (opts.detailStatus) { return new Response("", { status: opts.detailStatus, },); }
+      if (opts.detailStatus) {
+        throw Object.assign(new Error("detail request failed",), { status: opts.detailStatus, },);
+      }
       return Response.json(
         opts.detail ??
           { ...RUN, tools: ["read", "edit",], pattern: "p1", patternDetail: "d", toolingGap: "", msg: "done", },
