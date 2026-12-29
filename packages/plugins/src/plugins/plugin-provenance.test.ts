@@ -14,6 +14,10 @@ import {
 } from "./plugin-provenance";
 import type { LoadedPlugin, PluginProvenance, } from "./types";
 
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 const dirs: string[] = [];
 const plugins: string[] = [];
 
@@ -135,37 +139,78 @@ describe("plugin-provenance (P2.5)", () => {
 },);
 
 describe("getPluginTrustConfig", () => {
-  test("returns the configured mode and publishers, keeping untouched fields on partial update", () => {
-    const kp = makeKeypair();
-    setPluginTrustConfig({ mode: "strict", publishers: { pub1: kp.publicKey, }, },);
-    expect(getPluginTrustConfig(),).toEqual({
-      mode: "strict",
-      publishers: { pub1: kp.publicKey, },
-    },);
+  test("returns the permissive default config", () => {
+    setPluginTrustConfig({ mode: "permissive", publishers: {}, },);
+    expect(getPluginTrustConfig(),).toEqual({ mode: "permissive", publishers: {}, },);
+  });
 
+  test("reflects strict mode and configured publisher keys", () => {
+    setPluginTrustConfig({ mode: "strict", publishers: { pub1: "key1", }, },);
+    expect(getPluginTrustConfig(),).toEqual({ mode: "strict", publishers: { pub1: "key1", }, },);
+  });
+
+  test("partial updates preserve the untouched field", () => {
+    setPluginTrustConfig({ mode: "strict", publishers: { pub1: "key1", }, },);
     setPluginTrustConfig({ mode: "permissive", },);
-    expect(getPluginTrustConfig(),).toEqual({
-      mode: "permissive",
-      publishers: { pub1: kp.publicKey, },
-    },);
-  },);
-},);
+    expect(getPluginTrustConfig(),).toEqual({ mode: "permissive", publishers: { pub1: "key1", }, },);
+    setPluginTrustConfig({ publishers: { pub2: "key2", }, },);
+    expect(getPluginTrustConfig(),).toEqual({ mode: "permissive", publishers: { pub2: "key2", }, },);
+  });
+});
 
 describe("resolveTrustTier", () => {
-  test("core and local origins resolve without provenance", () => {
+  test("core wins over provenance and strict mode", () => {
     setPluginTrustConfig({ mode: "strict", publishers: {}, },);
-    expect(resolveTrustTier("core", undefined,),).toBe("core",);
-    expect(resolveTrustTier("local", undefined,),).toBe("local-unsigned",);
-  },);
+    expect(resolveTrustTier("core",),).toBe("core",);
+    expect(resolveTrustTier("core", { publisher: "unknown", artifactHash: "bad", },),).toBe("core",);
+  });
 
-  test("community resolves to catalog-signed only when the signature verifies", () => {
+  test("local stays local-unsigned even with a valid catalog signature", () => {
     const kp = makeKeypair();
-    const prov = signProvenance("artifact-bytes", "pub1", kp.privateKey,);
+    const prov = signProvenance("artifact", "pub1", kp.privateKey,);
     setPluginTrustConfig({ mode: "strict", publishers: { pub1: kp.publicKey, }, },);
+    expect(resolveTrustTier("local", prov as unknown as PluginProvenance,),).toBe("local-unsigned",);
+  });
 
+  test("unsigned community plugins are local-unsigned in both modes", () => {
+    setPluginTrustConfig({ mode: "permissive", publishers: {}, },);
+    expect(resolveTrustTier("community",),).toBe("local-unsigned",);
+    setPluginTrustConfig({ mode: "strict", publishers: {}, },);
+    expect(resolveTrustTier("community",),).toBe("local-unsigned",);
+  });
+
+  test("valid publisher signature yields catalog-signed regardless of mode", () => {
+    const kp = makeKeypair();
+    const prov = signProvenance("artifact", "pub1", kp.privateKey,);
+    setPluginTrustConfig({ mode: "strict", publishers: { pub1: kp.publicKey, }, },);
     expect(resolveTrustTier("community", prov as unknown as PluginProvenance,),).toBe("catalog-signed",);
-    const tampered = { ...prov, artifactHash: "0".repeat(64,), };
-    expect(resolveTrustTier("community", tampered as unknown as PluginProvenance,),).toBe("local-unsigned",);
-    expect(resolveTrustTier("community", undefined,),).toBe("local-unsigned",);
-  },);
-},);
+    setPluginTrustConfig({ mode: "permissive", },);
+    expect(resolveTrustTier("community", prov as unknown as PluginProvenance,),).toBe("catalog-signed",);
+  });
+
+  test("rejects unknown publisher, tampered hash, invalid and missing signatures", () => {
+    const kp = makeKeypair();
+    const prov = signProvenance("artifact", "pub1", kp.privateKey,);
+    setPluginTrustConfig({ mode: "strict", publishers: { pub1: kp.publicKey, }, },);
+    const cases: PluginProvenance[] = [
+      { ...prov, publisher: "unknown", },
+      { ...prov, artifactHash: "0".repeat(64,), },
+      { ...prov, signature: Buffer.from("bad-signature",).toString("base64",), },
+      { publisher: "pub1", artifactHash: prov.artifactHash, },
+    ];
+    for (const bad of cases) {
+      expect(resolveTrustTier("community", bad,),).toBe("local-unsigned",);
+    }
+  });
+
+  test("reads the live trust config instead of caching the first result", () => {
+    const kp = makeKeypair();
+    const prov = signProvenance("artifact", "pub1", kp.privateKey,);
+    setPluginTrustConfig({ mode: "strict", publishers: {}, },);
+    expect(resolveTrustTier("community", prov as unknown as PluginProvenance,),).toBe("local-unsigned",);
+    setPluginTrustConfig({ publishers: { pub1: kp.publicKey, }, },);
+    expect(resolveTrustTier("community", prov as unknown as PluginProvenance,),).toBe("catalog-signed",);
+    setPluginTrustConfig({ publishers: { pub1: "not-a-key", }, },);
+    expect(resolveTrustTier("community", prov as unknown as PluginProvenance,),).toBe("local-unsigned",);
+  });
+});

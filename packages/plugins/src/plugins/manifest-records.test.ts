@@ -209,51 +209,84 @@ describe("checkUpdateNotice", () => {
 });
 
 describe("asSandboxDeclaredToolIds", () => {
-  test("returns a frozen snapshot of unique non-empty ids", () => {
-    const input = ["read", "write",];
-    const ids = asSandboxDeclaredToolIds(input,);
-    expect(ids,).toEqual(["read", "write",],);
-    expect(Object.isFrozen(ids,),).toBe(true,);
-    input.push("extra",);
-    expect(ids,).toEqual(["read", "write",],);
-  });
-
-  test("rejects non-arrays, empty arrays, blank items and duplicates", () => {
-    for (const value of [undefined, "read", 42, {},]) {
+  test("returns undefined for non-arrays and empty arrays", () => {
+    for (const value of [undefined, null, "tool", 42, true, {}, "", [],]) {
       expect(asSandboxDeclaredToolIds(value,),).toBeUndefined();
     }
-    expect(asSandboxDeclaredToolIds([],),).toBeUndefined();
-    expect(asSandboxDeclaredToolIds(["",],),).toBeUndefined();
-    expect(asSandboxDeclaredToolIds([42,],),).toBeUndefined();
+  });
+
+  test("returns a frozen array of unique strings in input order", () => {
+    const ids = asSandboxDeclaredToolIds(["zeta", "alpha", "mid",],);
+    expect(ids,).toEqual(["zeta", "alpha", "mid",],);
+    expect(Object.isFrozen(ids,),).toBe(true,);
+  });
+
+  test("rejects empty strings and non-string items", () => {
+    for (const value of [
+      ["",],
+      ["ok", "",],
+      ["ok", null,],
+      ["ok", 7,],
+      [undefined,],
+      [{},],
+      [["nested",],],
+    ]) {
+      expect(asSandboxDeclaredToolIds(value,),).toBeUndefined();
+    }
+  });
+
+  test("rejects duplicate tool ids", () => {
     expect(asSandboxDeclaredToolIds(["read", "read",],),).toBeUndefined();
+    expect(asSandboxDeclaredToolIds(["read", "write", "read",],),).toBeUndefined();
   });
 });
 
 describe("checkSandboxDeclarations", () => {
-  test("undefined and a valid sandbox object are no-ops", () => {
+  const TOOLS_ERROR = "sandbox.tools must be an array of unique non-empty strings";
+
+  test("undefined and objects without tools produce no errors", () => {
+    for (const value of [undefined, {}, { tools: undefined, }, { other: 1, },]) {
+      const errors: string[] = [];
+      checkSandboxDeclarations(value, errors,);
+      expect(errors,).toEqual([],);
+    }
+  });
+
+  test("accepts valid unique non-empty tool ids", () => {
     const errors: string[] = [];
-    checkSandboxDeclarations(undefined, errors,);
-    checkSandboxDeclarations({ tools: ["read", "write",], }, errors,);
+    checkSandboxDeclarations({ tools: ["alpha", "beta",], }, errors,);
     expect(errors,).toEqual([],);
   });
 
-  test("rejects null, arrays and primitive sandbox values", () => {
-    for (const value of [null, "sandbox", 7, [],]) {
+  test("rejects null, arrays and primitives as the sandbox object", () => {
+    for (const value of [null, [], "sandbox", 3, false,]) {
       const errors: string[] = [];
       checkSandboxDeclarations(value, errors,);
       expect(errors,).toEqual(["sandbox must be an object",],);
     }
   });
 
-  test("accepts an absent tools key and rejects malformed tools declarations", () => {
-    const absent: string[] = [];
-    checkSandboxDeclarations({}, absent,);
-    expect(absent,).toEqual([],);
-
-    for (const tools of [["read", ""], ["read", "read"], "read", [],]) {
+  test("rejects malformed tools with the exact error", () => {
+    for (const tools of [
+      [],
+      [""],
+      ["a", "a",],
+      ["a", 1,],
+      [null,],
+      "alpha",
+      { alpha: true, },
+      null,
+      12,
+    ]) {
       const errors: string[] = [];
       checkSandboxDeclarations({ tools, }, errors,);
-      expect(errors,).toEqual(["sandbox.tools must be an array of unique non-empty strings",],);
+      expect(errors,).toEqual([TOOLS_ERROR,],);
     }
+  });
+
+  test("appends to pre-existing errors without replacing them", () => {
+    const errors = ["prior",];
+    checkSandboxDeclarations({ tools: ["dup", "dup",], }, errors,);
+    expect(errors,).toEqual(["prior", TOOLS_ERROR,],);
   });
 });
