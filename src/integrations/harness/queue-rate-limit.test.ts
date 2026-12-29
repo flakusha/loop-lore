@@ -2,19 +2,15 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
-import { type Kysely, } from "kysely";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, } from "node:fs";
+import { mkdtempSync, } from "node:fs";
 import { join, } from "node:path";
-import { type HarnessAcpConfig, } from "../../config/schema/harness";
-import { type DB, } from "../../db/schema";
-import { GENERATION_PAUSED_KEY, } from "../../generation/global-hold";
 import { resetExecLogPath, setExecLogPath, } from "../../harness/exec-log";
 import { type Logger, setGlobalLogger, } from "../../logger";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertActors, } from "../../test-utils/insert-helpers";
 import { appTmpRoot, } from "../../test-utils/tmp-root";
 import { HarnessAcpError, } from "./adapter-types";
-import { initHarnessAdminSettings, resetHarnessAdminSettings, } from "./admin-settings";
+import { resetHarnessAdminSettings, } from "./admin-settings";
 import {
   createHarnessTurnQueue,
   type HarnessQueueDispatch,
@@ -23,7 +19,6 @@ import {
   resetHarnessTurnQueue,
 } from "./queue";
 import {
-  createHarnessRuntime,
   type HarnessRuntime,
   resetHarnessRuntime,
 } from "./runtime";
@@ -39,10 +34,6 @@ let stub: ReturnType<typeof stubDispatch>;
 let execLog: string;
 
 const FAKE_RUNTIME = {} as HarnessRuntime;
-
-async function flush(): Promise<void> {
-  await new Promise<void>((resolve,) => setImmediate(resolve,));
-}
 
 function stubDispatch(): {
   dispatch: HarnessQueueDispatch;
@@ -117,36 +108,6 @@ async function rowsByPrompt(): Promise<
     error_message: row.error_message,
   },]),);
 }
-
-const noRetryRateLimit = {
-  urgent: {
-    enabled: true,
-    maxAttempts: 1,
-    baseDelayMs: 0,
-    maxDelayMs: 0,
-    jitterRatio: 0,
-    respectResetAt: true,
-    maxTotalWaitMs: 0,
-  },
-  normal: {
-    enabled: true,
-    maxAttempts: 1,
-    baseDelayMs: 0,
-    maxDelayMs: 0,
-    jitterRatio: 0,
-    respectResetAt: true,
-    maxTotalWaitMs: 0,
-  },
-  background: {
-    enabled: true,
-    maxAttempts: 1,
-    baseDelayMs: 0,
-    maxDelayMs: 0,
-    jitterRatio: 0,
-    respectResetAt: true,
-    maxTotalWaitMs: 0,
-  },
-};
 
 const fastRetryRateLimit = {
   urgent: {
@@ -254,6 +215,8 @@ describe("harness queue rate-limit retry", () => {
     expect(row.result_message_id,).toBe("msg-1",);
     expect(row.attempts,).toBe(2,);
     expect(row.error_code,).toBeNull();
+    expect(row.error_message,).toBeNull();
+    expect(row.next_attempt_at,).toBeNull();
   });
 
   it("fails terminally when rate-limit attempts are exhausted", async () => {
@@ -288,7 +251,7 @@ describe("harness queue rate-limit retry", () => {
   it("does not retry proven-side-effect failures", async () => {
     await queue.enqueue({ requestedBy: userId, requestedRole: "admin", turns: [spec("p1", "sidefx",),], },);
     await stub.waitForCalls(1,);
-    stub.fail("sidefx", new HarnessAcpError("provider", "429", { sideEffects: { toolCalls: 1, toolResults: 0, }, },),);
+    stub.fail("sidefx", new HarnessAcpError("prompt", "429", { sideEffects: { toolCalls: 1, toolResults: 0, }, },),);
     await queue.idle();
 
     const row = (await rowsByPrompt()).get("sidefx",)!;

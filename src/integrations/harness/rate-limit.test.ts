@@ -60,7 +60,7 @@ describe("classifyHarnessRateLimit", () => {
   });
 
   it("does not retry proven-side-effect failures", () => {
-    const error = new HarnessAcpError("provider", "429", { sideEffects: { toolCalls: 1, toolResults: 0, }, },);
+    const error = new HarnessAcpError("prompt", "429", { sideEffects: { toolCalls: 1, toolResults: 0, }, },);
     expect(hasProvenSideEffects(error,),).toBe(true,);
     expect(classifyHarnessRateLimit(error,),).toEqual({ retryable: false, reason: "proven_side_effects", },);
   });

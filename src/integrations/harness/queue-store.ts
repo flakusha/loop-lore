@@ -170,6 +170,7 @@ export async function claimNextQueuedTurn(
       owner_slug: options.instanceSlug,
       started_at: options.now,
       attempts: sql`attempts + 1`,
+      next_attempt_at: null,
     },)
     .where("status", "=", HarnessQueueTurnStatus.Queued,)
     .where("id", "=", (eb,) =>
@@ -218,6 +219,8 @@ export async function completeQueuedTurn(
       status: HarnessQueueTurnStatus.Completed,
       result_message_id: patch.resultMessageId,
       finished_at: patch.finishedAt,
+      next_attempt_at: null,
+      error_message: null,
     },)
     .where("id", "=", id,)
     .where("status", "=", HarnessQueueTurnStatus.Running,)
@@ -296,7 +299,7 @@ export async function cancelQueuedTurn(
 ): Promise<number> {
   const result = await database
     .updateTable("harness_queue_turns",)
-    .set({ status: HarnessQueueTurnStatus.Cancelled, finished_at: now, },)
+    .set({ status: HarnessQueueTurnStatus.Cancelled, finished_at: now, next_attempt_at: null, },)
     .where("id", "=", id,)
     .where("status", "=", HarnessQueueTurnStatus.Queued,)
     .execute();

@@ -30,10 +30,12 @@
  * pump. Claims check the profile's in-flight state in the DB, so the map below
  * is only this instance's local concurrency count, not the exclusion itself.
  *
- * Failure semantics: a failed dispatch is TERMINAL. `error_code` records
+ * Failure semantics: a failed dispatch is TERMINAL except for classified
+ * rate-limit failures, which are deferred with bounded adaptive backoff
+ * (`next_attempt_at`) according to the urgency policy. `error_code` records
  * the dispatch refusal (the `HarnessDispatchCode` vocabulary plus
- * `interrupted` and `deadline_expired`); there is no automatic retry — re-enqueue is the operator's
- * explicit retry, and `attempts` counts claims for observability only.
+ * `interrupted` and `deadline_expired`); non-rate-limit failures never retry —
+ * re-enqueue is the operator's explicit retry, and `attempts` counts claims.
  * Cancellation: a queued turn is dropped; a running turn on this instance is
  * cancelled via the queue store (and its live harness session is signalled
  * when one exists). A late dispatch completion never overwrites a cancelled row.
@@ -306,15 +308,6 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
   let wakeTimer: ReturnType<typeof setTimeout> | null = null;
   let wakeAtMs: number | null = null;
 
-  function clearWake(): void {
-    if (wakeTimer) {
-      clearTimeout(wakeTimer,);
-      wakeTimer = null;
-    }
-
-    wakeAtMs = null;
-  }
-
   function scheduleWakeAt(nextAttemptAtMs: number,): void {
     if (wakeAtMs !== null && wakeAtMs <= nextAttemptAtMs) { return; }
     if (wakeTimer) { clearTimeout(wakeTimer,); }
@@ -448,7 +441,7 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
         if (!claimed) {
           lease.release();
           // No claimable row now; if a deferred row is waiting, wake at its due time.
-          const nextAt = await nextQueuedAttemptAt(options.database,);
+          const nextAt = await nextQueuedAttemptAt(options.database, new Date().toISOString(),);
           const nextMs = nextAt ? parseExpiryMs(nextAt,) : null;
           if (nextMs !== null) { scheduleWakeAt(nextMs,); }
           break;

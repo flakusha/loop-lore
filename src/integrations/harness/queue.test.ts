@@ -111,6 +111,7 @@ function stubDispatch(): {
   settle: (prompt: string, messageId: string,) => void;
   fail: (prompt: string, error: Error,) => void;
   waitForCall: () => Promise<void>;
+  waitForCalls: (n: number,) => Promise<void>;
 } {
   const calls: DispatchHarnessTurnOptions[] = [];
   const gates = new Map<string, Array<(verdict: Promise<DispatchHarnessTurnOutcome>,) => void>>();

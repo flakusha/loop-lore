@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * 076_harness_queue_turn_next_attempt_at — carry the next-eligible claim time
+ * 073_harness_queue_turn_next_attempt_at — carry the next-eligible claim time
  * for a rate-limit-deferred harness turn. Nullable: rows without a deferral are
  * claimable immediately, preserving existing FIFO/priority behavior. The claim
  * query skips queued rows whose next_attempt_at is in the future so bounded

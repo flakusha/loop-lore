@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertActors, } from "../../test-utils/insert-helpers";
-import { claimNextQueuedTurn, deferQueuedTurn, insertQueuedTurns, } from "./queue-store";
+import { claimNextQueuedTurn, deferQueuedTurn, insertQueuedTurns, nextQueuedAttemptAt, } from "./queue-store";
 
 let fixture: TestDb;
 let userId: string;
@@ -74,11 +74,14 @@ describe("queue-store rate-limit retry", () => {
 
     const skipped = await claimNextQueuedTurn(fixture.db, { now, instanceSlug: "i1", },);
     expect(skipped,).toBeNull();
+    expect(await nextQueuedAttemptAt(fixture.db, now,),).toBe("2099-01-01T00:00:00.000Z",);
+    expect(await nextQueuedAttemptAt(fixture.db, "2099-01-02T00:00:00.000Z",),).toBeNull();
 
     const due = await claimNextQueuedTurn(fixture.db, { now: "2099-01-01T00:00:01.000Z", instanceSlug: "i1", },);
     expect(due?.id,).toBe("t1",);
     expect(due?.status,).toBe("running",);
     expect(due?.attempts,).toBe(1,);
+    expect(due?.next_attempt_at,).toBeNull();
   });
 
   it("deferQueuedTurn clears owner/started and sets queued with next_attempt_at", async () => {

@@ -278,6 +278,27 @@ export interface HarnessTranscriptsConfig {
   sources: HarnessTranscriptSourceConfig[];
 }
 
+/** Bounded retry budget for one queue urgency class. */
+export interface HarnessQueueRateLimitPolicy {
+  enabled: boolean;
+  maxAttempts: number;
+  baseDelayMs: number;
+  maxDelayMs: number;
+  jitterRatio: number;
+  respectResetAt: boolean;
+  maxTotalWaitMs: number;
+}
+
+/** Local harness turn queue admission and retry settings. */
+export interface HarnessQueueConfig {
+  maxConcurrent: number;
+  rateLimit: {
+    urgent: HarnessQueueRateLimitPolicy;
+    normal: HarnessQueueRateLimitPolicy;
+    background: HarnessQueueRateLimitPolicy;
+  };
+}
+
 /** Top-level `harness` section. */
 export interface HarnessConfig {
   acp: HarnessAcpConfig;
