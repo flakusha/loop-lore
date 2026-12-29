@@ -166,6 +166,7 @@ describe("account-api", () => {
       ok: true,
       data: { userId: "u1", username: "alice", displayName: "Alice", role: "admin", },
     },);
+
     expect(calls[0]!.url,).toContain("/api/v1/auth/claim-solo",);
     expect(calls[0]!.options.method,).toBe("POST",);
     expect(calls[0]!.options.body,).toEqual({ username: "alice", password: "pw-secret", },);

@@ -374,6 +374,7 @@ describe("claimSoloUser", () => {
       "--password-env",
       "LOOP_LORE_TEST_MISSING_PASSWORD",
     ],);
+
     expect(code,).toBe(2,);
   });
 
@@ -398,10 +399,12 @@ describe("claimSoloUser", () => {
       out.push(String(chunk,),);
       return true;
     }) as typeof process.stdout.write;
+
     process.stderr.write = ((chunk: string | Uint8Array,) => {
       err.push(String(chunk,),);
       return true;
     }) as typeof process.stderr.write;
+
     try {
       const code = await runClaimSoloCli([
         "--username",
@@ -411,6 +414,7 @@ describe("claimSoloUser", () => {
         "--dry-run",
         "--json",
       ],);
+
       expect(code,).toBe(0,);
       expect(out.join("",),).toContain('"dryRun":true',);
       expect(out.join("",),).toContain('"userId":"solo-1"',);
@@ -423,14 +427,17 @@ describe("claimSoloUser", () => {
       else {
         process.env.LOOP_LORE_STATE_DIR = prevStateDir;
       }
+
       if (prevInstance === undefined) { delete process.env.LOOP_LORE_INSTANCE; }
       else {
         process.env.LOOP_LORE_INSTANCE = prevInstance;
       }
+
       if (prevPassword === undefined) { delete process.env.LOOP_LORE_TEST_CLAIM_PW; }
       else {
         process.env.LOOP_LORE_TEST_CLAIM_PW = prevPassword;
       }
+
       rmSync(stateDir, { recursive: true, force: true, },);
     }
   });
