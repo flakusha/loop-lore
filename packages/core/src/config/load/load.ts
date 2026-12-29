@@ -193,10 +193,6 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
   const mainRoot = findMainRepoRoot(directory,);
   const explicit = explicitConfigFile(directory,);
   let config: Config = structuredClone(createConfigSchema().defaults,);
-  // Environment-aware default: solo/demo is dev-run-mode only, while a
-  // production start defaults to auth-required (multi-user). Config files,
-  // AUTH_REQUIRED, and domain/env layers merge on top, so explicit values win.
-  config.auth.required = defaultAuthRequired();
 
   // 1. Load config.default.* if present — team-shared defaults (committed to git)
   //    Priority: .yaml > .yml > .toml (first found wins)
@@ -299,7 +295,7 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
   const authModeEnvExplicitBeforeInstanceEnv = authRequiredFromEnvFile ||
     process.env.AUTH_REQUIRED !== undefined ||
     instanceAuthRequired !== undefined;
-  const nonDevRunMode = soloModeDisallowedReason({ authModeEnvExplicit: false, },) !== null;
+  const nonDevRunMode = defaultAuthRequired();
   const bootstrapFirstBootAuth = !options.skipFirstBootPromotion &&
     !skipInstanceEnv &&
     !authModeEnvExplicitBeforeInstanceEnv &&
