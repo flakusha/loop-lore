@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it, } from "bun:test";
 import { readFileSync, } from "node:fs";
 import { join, } from "node:path";
-import { setTuiLocale, tuiT, } from "./i18n";
+import { setTuiLocale, tuiConfiguredLocale, tuiT, } from "./i18n";
 
 const LOCALES = ["en", "ru", "zh", "de", "es", "fr", "ja", "ko", "pt", "ar",] as const;
 const savedLocale = process.env.LOOP_LORE_LOCALE;
@@ -85,5 +85,18 @@ describe("tuiT", () => {
         if (locale !== "en") { expect(translated.get(key,),).not.toBe(text,); }
       }
     }
+  });
+});
+
+describe("tuiConfiguredLocale", () => {
+  it("prefers validated env over [tui].locale and falls back to undefined", () => {
+    delete process.env.LOOP_LORE_LOCALE;
+    expect(tuiConfiguredLocale(),).toBeUndefined();
+    setTuiLocale("de",);
+    expect(tuiConfiguredLocale(),).toBe("de",);
+    process.env.LOOP_LORE_LOCALE = " FR ";
+    expect(tuiConfiguredLocale(),).toBe("fr",);
+    process.env.LOOP_LORE_LOCALE = "xx";
+    expect(tuiConfiguredLocale(),).toBe("de",);
   });
 });

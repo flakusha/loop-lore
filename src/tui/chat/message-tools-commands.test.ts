@@ -8,6 +8,8 @@ import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/type
 import { setFetch as setApiFetch, } from "./api";
 import {
   answerPendingMessage,
+  clearReactions,
+  closePoll,
   createPoll,
   dismissPendingMessage,
   dispatchMessageToolsCommand,
@@ -91,6 +93,8 @@ describe("message-tools API wrappers", () => {
     await getPendingMessage("chat-1", undefined,);
     await answerPendingMessage("chat-1", "yes", undefined,);
     await dismissPendingMessage("chat-1", undefined,);
+    await clearReactions("m-1", undefined,);
+    await closePoll("m-1", undefined,);
 
     expect(calls.map((call,) => `${call.options.method ?? "GET"} ${call.url}`),).toEqual([
       "GET http://localhost:3000/api/v1/messages/quick-emojis",
@@ -109,6 +113,8 @@ describe("message-tools API wrappers", () => {
       "GET http://localhost:3000/api/v1/chats/chat-1/pending-message",
       "POST http://localhost:3000/api/v1/chats/chat-1/pending-message/answer",
       "DELETE http://localhost:3000/api/v1/chats/chat-1/pending-message",
+      "DELETE http://localhost:3000/api/v1/messages/m-1/reactions",
+      "POST http://localhost:3000/api/v1/messages/m-1/poll/close",
     ],);
 
     expect(calls[2]!.options.body,).toEqual({ emoji: "👍", },);
@@ -181,4 +187,69 @@ describe("dispatchMessageToolsCommand", () => {
     expect(calls[0]!.url,).toEndWith("/api/v1/chats/chat-1/pending-message/answer",);
     expect(calls[0]!.options.body,).toEqual({ answer: "yes", },);
   });
+});
+
+it("covers reaction, poll, seen, pin and pending dispatch branches", async () => {
+  const poll = { question: "Lunch?", options: ["Pizza", "Soup",], messageId: "m-2", closed: false, };
+
+  const fn = <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+    calls.push({ url, options: options ?? {}, },);
+    const method = options?.method ?? "GET";
+    let data: unknown;
+    if (url.endsWith("/quick-emojis",)) { data = ["👍", "❤️",]; }
+    else if (url.endsWith("/polls",)) { data = [poll,]; }
+    else if (url.endsWith("/poll/close",)) { data = { ...poll, closed: true, }; }
+    else if (url.endsWith("/poll/vote",)) { data = poll; }
+    else if (url.endsWith("/poll",)) { data = poll; }
+    else if (url.endsWith("/seen",)) { data = method === "GET" ? [{ actorId: "u1", state: "seen", },] : { ok: true, }; }
+    else if (url.endsWith("/pins",)) { data = method === "GET" ? [] : { ok: true, }; }
+    else if (url.endsWith("/pending-message",)) {
+      data = method === "GET"
+        ? { pending: { question: "Ready?", }, }
+        : { pending: null, };
+    } else if (url.endsWith("/reactions",)) { data = method === "DELETE" ? { ok: true, } : []; }
+    else { data = { data: [], pagination: { totalPages: 1, }, }; }
+
+    return Promise.resolve({ ok: true, data: data as T, status: 200, headers: new Headers(), },);
+  };
+
+  setFetch(fn,);
+  setApiFetch(fn,);
+  const rows: ChatMessage[] = [
+    { id: "m-1", role: "user", content: "first", },
+    { id: "m-2", role: "assistant", content: "reply", },
+  ];
+
+  const host = makeHost(rows,);
+  const commands = [
+    "/clear-reactions",
+    "/poll Lunch? | Pizza | Soup",
+    "/polls",
+    "/vote",
+    "/vote 2",
+    "/close-poll",
+    "/seen list",
+    "/seen processing",
+    "/pin",
+    "/pending",
+    "/dismiss-pending",
+  ];
+
+  for (const command of commands) {
+    expect(await dispatchMessageToolsCommand(host, command,), `command ${command}`,).toBe(true,);
+  }
+
+  const output = host.shown.join("\n",);
+  expect(output,).toContain("Reactions cleared.",);
+  expect(output,).toContain("Poll created: Lunch?",);
+  expect(output,).toContain("[open] Lunch? (m-2)",);
+  expect(output,).toContain("1. Pizza",);
+  expect(output,).toContain("Voted: Soup",);
+  expect(output,).toContain("Poll closed.",);
+  expect(output,).toContain("u1: seen",);
+  expect(output,).toContain("Seen state: processing",);
+  expect(output,).toContain("Message pinned.",);
+  expect(output,).toContain("Pending question: Ready?",);
+  expect(output,).toContain("Pending question dismissed.",);
+  expect(host.errors,).toEqual([],);
 });
