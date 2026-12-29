@@ -3958,6 +3958,7 @@
     "alreadyChatMember": "Already a member of this chat",
     "itemCreated": "Item created",
     "itemUpdated": "Item updated",
+    "itemsDeleted": "Items deleted",
     "failedDeleteItem": "Failed to delete item",
     "itemPlaced": "Item placed",
     "failedPlaceItem": "Failed to place item",
@@ -4114,7 +4115,8 @@
     "failedDeleteMusicLink": "Failed to delete music link",
     "locationsDeleted": "Locations deleted",
     "locationsReparented": "Locations reparented",
-    "bulkLocationPartialFailed": "Some locations could not be updated"
+    "bulkLocationPartialFailed": "Some locations could not be updated",
+    "bulkItemsPartialFailed": "Some items could not be deleted"
   },
   "wizard": {
     "previewTitle": "Create {type} — Preview",

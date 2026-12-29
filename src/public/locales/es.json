@@ -3873,7 +3873,9 @@
     "overrideCleared": "Override cleared",
     "chainSaved": "Chain saved",
     "chainDeleted": "Chain deleted",
-    "questProgressAdvanced": "Progress advanced"
+    "questProgressAdvanced": "Progress advanced",
+    "itemsDeleted": "Items deleted",
+    "bulkItemsPartialFailed": "Some items could not be deleted"
   },
   "status": {
     "characterResponding": "El personaje está respondiendo...",

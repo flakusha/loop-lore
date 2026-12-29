@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { worldItems, } from "./world-items";
+import { worldItemsBulk, } from "./world-items-bulk";
 import type { WorldEditState, } from "./world-types";
 
 // The mixin's methods rely on browser globals (apiFetch / showToast / confirm).
@@ -8,6 +9,7 @@ import type { WorldEditState, } from "./world-types";
 // (mock.module only intercepts module imports; world-items.ts has no import).
 const fetchCalls: { url: string; opts?: RequestInit }[] = [];
 let fetchHandler: ((url: string, opts?: RequestInit,) => Response | Promise<Response>) | null = null;
+let toasts: { type: string; message: string }[] = [];
 
 const originalApiFetch = (globalThis as Record<string, unknown>).apiFetch;
 const originalShowToast = (globalThis as Record<string, unknown>).showToast;
@@ -38,10 +40,19 @@ type PreviewCtx = WorldEditState & {
   buildGenerateBody(): Record<string, unknown>;
   previewGenerate(): Promise<void>;
   confirmGenerateItems(): Promise<void>;
+  selectedItemIds: string[];
+  itemSelectionAnchor: string | null;
+  confirmBulkDeleteItems: boolean;
+  bulkDeletingItems: boolean;
+  toggleItemSelection(itemId: string, shiftKey?: boolean,): void;
+  selectAllItems(): void;
+  clearItemSelection(): void;
+  bulkDeleteItems(): Promise<void>;
 };
 
 function ctx(overrides?: Partial<PreviewCtx>,): PreviewCtx {
   return {
+    ...worldItemsBulk,
     ...(worldItems as WorldEditState),
     worldId: "w1",
     ...overrides,
@@ -59,14 +70,15 @@ function mockFetch(status: number, body: unknown = {},) {
 beforeEach(() => {
   fetchCalls.length = 0;
   fetchHandler = null;
+  toasts = [];
   (globalThis as Record<string, unknown>).apiFetch = async (url: string | URL, opts?: RequestInit,) => {
     fetchCalls.push({ url: String(url,), opts, },);
     if (!fetchHandler) { return new Response("{}", { status: 500, },); }
     return await fetchHandler(String(url,), opts ?? {},);
   };
 
-  (globalThis as Record<string, unknown>).showToast = () => {
-    /* noop — toast assertions not needed for these paths */
+  (globalThis as Record<string, unknown>).showToast = (...args: unknown[]) => {
+    toasts.push({ type: String(args[0],), message: String(args[1],), },);
   };
 
   globalThis.confirm = () => true;
@@ -291,6 +303,97 @@ describe("worldItems.deleteItem", () => {
     await c.deleteItem("item-1",);
     expect(fetchCalls[0]!.url,).toBe("/api/v1/worlds/w1/items/item-1",);
     expect(fetchCalls[0]!.opts?.method,).toBe("DELETE",);
+  });
+});
+
+describe("worldItems selection", () => {
+  const rows = [
+    { ...(sampleItems.data[0] as (typeof sampleItems.data)[0]), id: "item-1", },
+    { ...(sampleItems.data[0] as (typeof sampleItems.data)[0]), id: "item-2", },
+    { ...(sampleItems.data[0] as (typeof sampleItems.data)[0]), id: "item-3", },
+  ];
+
+  test("toggleItemSelection supports plain and shift-range selection", () => {
+    const c = ctx({ items: rows, },);
+    c.toggleItemSelection("item-1",);
+    expect(c.selectedItemIds,).toEqual(["item-1",],);
+    expect(c.itemSelectionAnchor,).toBe("item-1",);
+    c.toggleItemSelection("item-3", true,);
+    expect(c.selectedItemIds,).toEqual(["item-1", "item-2", "item-3",],);
+    c.toggleItemSelection("item-2",);
+    expect(c.selectedItemIds,).toEqual(["item-1", "item-3",],);
+  });
+
+  test("selectAllItems and clearItemSelection reset the anchor", () => {
+    const c = ctx({ items: rows, },);
+    c.selectAllItems();
+    expect(c.selectedItemIds,).toEqual(["item-1", "item-2", "item-3",],);
+    c.clearItemSelection();
+    expect(c.selectedItemIds,).toEqual([],);
+    expect(c.itemSelectionAnchor,).toBeNull();
+  });
+});
+
+describe("worldItems bulk delete", () => {
+  const rows = [
+    { ...(sampleItems.data[0] as (typeof sampleItems.data)[0]), id: "item-1", },
+    { ...(sampleItems.data[0] as (typeof sampleItems.data)[0]), id: "item-2", },
+  ];
+
+  test("bulkDeleteItems requires a second confirm before POSTing", async () => {
+    const c = ctx({ items: rows, selectedItemIds: ["item-1", "item-2",], },);
+    await c.bulkDeleteItems();
+    expect(c.confirmBulkDeleteItems,).toBe(true,);
+    expect(fetchCalls,).toHaveLength(0,);
+
+    mockFetch(200, { ok: true, succeeded: ["item-1", "item-2",], failed: [], data: [], },);
+    await c.bulkDeleteItems();
+    expect(fetchCalls[0]!.url,).toBe("/api/v1/worlds/w1/items/batch/delete",);
+    expect(fetchCalls[0]!.opts?.method,).toBe("POST",);
+    expect(JSON.parse(String(fetchCalls[0]!.opts?.body,),),).toEqual({ ids: ["item-1", "item-2",], },);
+    expect(toasts,).toEqual([{ type: "success", message: "toasts.itemsDeleted", },],);
+    expect(c.selectedItemIds,).toEqual([],);
+    expect(c.confirmBulkDeleteItems,).toBe(false,);
+    expect(c.bulkDeletingItems,).toBe(false,);
+  });
+
+  test("bulkDeleteItems keeps failed ids selected on partial failure", async () => {
+    mockFetch(200, {
+      ok: false,
+      succeeded: ["item-1",],
+      failed: [{ id: "item-2", reason: "not found", },],
+      data: [],
+    },);
+
+    const c = ctx({ items: rows, selectedItemIds: ["item-1", "item-2",], },);
+    await c.bulkDeleteItems();
+    await c.bulkDeleteItems();
+    expect(toasts,).toEqual([
+      { type: "error", message: "toasts.bulkItemsPartialFailed", },
+    ],);
+
+    expect(c.selectedItemIds,).toEqual(["item-2",],);
+    expect(fetchCalls.at(-1,)!.url,).toBe("/api/v1/worlds/w1/items",);
+  });
+
+  test("bulkDeleteItems toasts the server message on a rejected request and a network failure", async () => {
+    fetchHandler = () => {
+      throw Object.assign(new Error("HTTP 403",), { status: 403, body: { error: "Forbidden", }, },);
+    };
+
+    const c = ctx({ selectedItemIds: ["item-1",], },);
+    await c.bulkDeleteItems();
+    await c.bulkDeleteItems();
+    expect(toasts,).toEqual([{ type: "error", message: "Forbidden", },],);
+
+    toasts.length = 0;
+    fetchHandler = () => {
+      throw new Error("offline",);
+    };
+
+    await c.bulkDeleteItems();
+    await c.bulkDeleteItems();
+    expect(toasts,).toEqual([{ type: "error", message: "toasts.networkError", },],);
   });
 });
 

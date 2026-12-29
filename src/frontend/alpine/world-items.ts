@@ -7,6 +7,7 @@ import { safeResponseJson, } from "../../utils";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
+import { worldItemsBulk, type WorldItemsBulkState, } from "./world-items-bulk";
 import { worldItemsGenerate, type WorldItemsGenerateState, } from "./world-items-generate";
 import { worldItemsInstances, type WorldItemsInstancesState, } from "./world-items-instances";
 import type { WorldEditState, } from "./world-types";
@@ -25,7 +26,15 @@ export const worldItems:
   & WorldItemsGenerateState
   & WorldItemsInstancesState
   & WorldItemsLoadTokens
-  & ThisType<WorldEditState & WorldItemsGenerateState & WorldItemsInstancesState & WorldItemsLoadTokens> = {
+  & WorldItemsBulkState
+  & ThisType<
+    & WorldEditState
+    & WorldItemsGenerateState
+    & WorldItemsInstancesState
+    & WorldItemsLoadTokens
+    & WorldItemsBulkState
+  > = {
+    ...worldItemsBulk,
     ...worldItemsGenerate,
     ...worldItemsInstances,
     _itemsLoadToken: 0,

@@ -12,8 +12,10 @@ import {
   StoryItemDefinitionUpdateBody,
   StoryItemResponse,
 } from "../../validation/schemas";
-import { parsePaginationParams, } from "../http-utils";
+import { extractAuth, parsePaginationParams, routeSpec, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
+import { requireWorldOwner, } from "../worlds/access";
+import { handleBulkDeleteDefinitions, } from "./definitions-bulk-delete";
 import { handleDefinition, handleDefinitions, handleDeleteDefinition, } from "./handlers";
 import { handleApproveDefinition, handlePendingDefinitions, } from "./review";
 export const StoryItemDefinitionListResponse = ListResponse(StoryItemResponse,);
@@ -85,6 +87,33 @@ export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB>
         tags: ["Story Items",],
       },
     },)
+    .post(
+      `${prefix}/worlds/:worldId/items/batch/delete`,
+      async (ctx,) => {
+        const { userId, userRole, } = extractAuth(ctx,);
+        const worldErr = await requireWorldOwner(database, ctx.params.worldId as string, userId, userRole,);
+        if (worldErr) { return worldErr; }
+        const ids = (ctx.body as { ids: string[] }).ids;
+        return handleBulkDeleteDefinitions(database, ctx.params.worldId as string, ids,);
+      },
+      {
+        body: t.Object({ ids: t.Array(t.String(), { minItems: 1, maxItems: 200, },), },),
+        ...routeSpec({
+          response: {
+            200: t.Object({
+              ok: t.Boolean(),
+              succeeded: t.Array(t.String(),),
+              failed: t.Array(t.Object({ id: t.String(), reason: t.String(), },),),
+            },),
+            403: ErrorResponse,
+            422: ErrorResponse,
+          },
+          summary: "Batch delete item definitions",
+          description: "Batch delete item definitions by ID (max 200), reporting per-ID failures.",
+          tags: ["Story Items",],
+        },),
+      },
+    )
     .get(`${prefix}/worlds/:worldId/items`, async (ctx,) => {
       const { userId, } = requestAuth(ctx,);
       const { userRole, } = requestAuth(ctx,);
