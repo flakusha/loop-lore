@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 280
+// size-allow: 290
 /**
  * TUI Global Keyboard Shortcuts (pi-tui)
  *
@@ -25,10 +25,22 @@ import { tuiT, } from "./i18n";
 import type { LoginOverlay, } from "./login-overlay";
 import type { ModelsOverlay, } from "./models-overlay";
 import type { NotificationsOverlay, } from "./notifications-overlay";
-import { matchesKey, type TUI, } from "./pi";
+import { type KeyId, matchesKey, type TUI, } from "./pi";
 import type { SearchOverlay, } from "./search-overlay";
 import type { SettingsOverlay, } from "./settings-overlay";
 import type { UserKeysOverlay, } from "./user-keys-overlay";
+
+let keymapOverrides: Readonly<Record<string, KeyId>> = {};
+
+/** Apply `[tui].keymap` overrides for global actions (env/default keys stay intact). */
+export function setTuiKeymap(overrides?: Readonly<Record<string, string>>,): void {
+  keymapOverrides = (overrides ?? {}) as Readonly<Record<string, KeyId>>;
+}
+
+/** Resolve a global action's key descriptor, falling back to the shipped binding. */
+function keyFor(action: string, fallback: KeyId,): KeyId {
+  return keymapOverrides[action] ?? fallback;
+}
 
 /** The slice of `TUIApp` the bindings need. */
 export interface KeyBindingHost {
@@ -211,7 +223,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
     }
 
     // F1 - toggle the chat picker. F2/F3 are the asset/harness toggles, F5 is refresh.
-    if (matchesKey(data, "f1",)) {
+    if (matchesKey(data, keyFor("chatPicker", "f1",),)) {
       if (chatPicker.isVisible()) {
         chatPicker.hide();
         chat.focusInput();
@@ -224,7 +236,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
     }
 
     // F2 - toggle asset sidebar
-    if (matchesKey(data, "f2",)) {
+    if (matchesKey(data, keyFor("assets", "f2",),)) {
       if (overlayOpen()) { return undefined; }
       assets.toggle();
       host.updateStatus(tuiT(assets.isVisible() ? "tui.assetsVisible" : "tui.assetsHidden",),);
@@ -232,7 +244,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
     }
 
     // F3 - toggle harness view; refresh on every open
-    if (matchesKey(data, "f3",)) {
+    if (matchesKey(data, keyFor("harness", "f3",),)) {
       if (harness.isVisible()) {
         harness.hide();
         chat.focusInput();
@@ -247,7 +259,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
     }
 
     // F6 - toggle the models overlay; F5 is refresh, so F6 is the next free key.
-    if (matchesKey(data, "f6",)) {
+    if (matchesKey(data, keyFor("models", "f6",),)) {
       if (models.isVisible()) {
         models.hide();
         chat.focusInput();
@@ -260,7 +272,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
     }
 
     // F7 - toggle settings; F8 - toggle the read-only admin dashboard.
-    if (matchesKey(data, "f7",)) {
+    if (matchesKey(data, keyFor("settings", "f7",),)) {
       if (settings.isVisible()) {
         settings.hide();
         chat.focusInput();
@@ -272,7 +284,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
       return { consume: true, };
     }
 
-    if (matchesKey(data, "f8",)) {
+    if (matchesKey(data, keyFor("admin", "f8",),)) {
       if (admin.isVisible()) {
         admin.hide();
         chat.focusInput();
@@ -285,7 +297,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
     }
 
     // F9 - cross-surface search; F10 - notifications.
-    if (matchesKey(data, "f9",)) {
+    if (matchesKey(data, keyFor("search", "f9",),)) {
       if (search.isVisible()) {
         search.hide();
         chat.focusInput();
@@ -297,7 +309,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
       return { consume: true, };
     }
 
-    if (matchesKey(data, "f10",)) {
+    if (matchesKey(data, keyFor("notifications", "f10",),)) {
       if (notifications.isVisible()) {
         notifications.hide();
         chat.focusInput();
@@ -310,7 +322,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
     }
 
     // F5 - refresh current chat messages + provider health
-    if (matchesKey(data, "f5",)) {
+    if (matchesKey(data, keyFor("refresh", "f5",),)) {
       if (overlayOpen()) { return undefined; }
       // Health is a second, independent thing F5 refreshes; a chat with no id
       // still gets fresh provider state.

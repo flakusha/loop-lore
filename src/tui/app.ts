@@ -40,7 +40,7 @@ import { asError, safeJsonParse, } from "../utils";
 import { findMainRepoRoot, } from "../utils/git-worktree";
 import { configureSymbols, } from "../utils/symbols";
 import { AdminStatusOverlay, } from "./admin-status-overlay";
-import { bindGlobalKeys, } from "./app-keys";
+import { bindGlobalKeys, setTuiKeymap, } from "./app-keys";
 import { AssetView, } from "./asset-view";
 import { BattleLogOverlay, } from "./battle-log-overlay";
 import { API_BASE, ChatWidget, } from "./chat";
@@ -62,6 +62,7 @@ import {
   onThemeChange,
   type OverlayHandle,
   ProcessTerminal,
+  setTheme,
   TUI,
 } from "./pi";
 import { SearchOverlay, } from "./search-overlay";
@@ -71,7 +72,7 @@ import { UserKeysOverlay, } from "./user-keys-overlay";
 
 import "../config/feature-flag";
 
-import { tuiT, } from "./i18n";
+import { setTuiLocale, tuiT, } from "./i18n";
 
 import { getApiBase, } from "../utils/api-base";
 import { getOwnActiveCount, getQuotaState, setApiBase, } from "./chat/api";
@@ -257,6 +258,7 @@ export class TUIApp {
     // default so a broken config file still yields a working TUI, but keep
     // the reason so the first paint can say why the defaults are in use.
     let tuiEnabled = TUI_DEFAULTS.enabled;
+    let forcedTheme: "auto" | "dark" | "light" = "auto";
     configureSymbols("auto",);
     try {
       const config = loadConfig();
@@ -268,6 +270,9 @@ export class TUIApp {
       harnessRunsLimit = config.tui.harnessRunsLimit;
       tuiEnabled = config.tui.enabled;
       configureSymbols(config.tui.symbols,);
+      setTuiLocale(config.tui.locale,);
+      setTuiKeymap(config.tui.keymap,);
+      forcedTheme = config.tui.theme;
     } catch (error) {
       this.configError = asError(error,).message;
       getLogger().warn(`tui: failed to load config; using defaults: ${this.configError}`,);
@@ -284,6 +289,7 @@ export class TUIApp {
     // dark/light reports. The onThemeChange listener rebuilds the cached
     // status row and repaints; every other surface converts tags at render.
     initThemeSync();
+    if (forcedTheme !== "auto") { void setTheme(forcedTheme,); }
     this.tui.terminal.onAppearanceChange((appearance,) => {
       onTerminalAppearanceChange(appearance,);
     },);

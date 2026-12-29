@@ -5,12 +5,13 @@
 import { afterEach, describe, expect, it, } from "bun:test";
 import { readFileSync, } from "node:fs";
 import { join, } from "node:path";
-import { tuiT, } from "./i18n";
+import { setTuiLocale, tuiT, } from "./i18n";
 
 const LOCALES = ["en", "ru", "zh", "de", "es", "fr", "ja", "ko", "pt", "ar",] as const;
 const savedLocale = process.env.LOOP_LORE_LOCALE;
 
 afterEach(() => {
+  setTuiLocale(undefined,);
   if (savedLocale === undefined) { delete process.env.LOOP_LORE_LOCALE; }
   else { process.env.LOOP_LORE_LOCALE = savedLocale; }
 },);
@@ -46,6 +47,18 @@ describe("tuiT", () => {
     const english = tuiT("tui.ready",);
     expect(english,).toContain("? help",);
     process.env.LOOP_LORE_LOCALE = "xx";
+    expect(tuiT("tui.ready",),).toBe(english,);
+  });
+
+  it("uses [tui].locale when env is unset, and lets env win", () => {
+    delete process.env.LOOP_LORE_LOCALE;
+    const english = tuiT("tui.ready",);
+    setTuiLocale("de",);
+    const german = tuiT("tui.ready",);
+    expect(german,).not.toBe(english,);
+    process.env.LOOP_LORE_LOCALE = "en";
+    expect(tuiT("tui.ready",),).toBe(english,);
+    setTuiLocale("xx",);
     expect(tuiT("tui.ready",),).toBe(english,);
   });
 

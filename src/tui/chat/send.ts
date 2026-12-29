@@ -6,9 +6,9 @@
  * settle the transcript. Split from api.ts (the generic client surface) so
  * each file keeps one concern.
  */
-import { isLocale, } from "../../i18n/locale-registry";
 import { asError, jsonParseOr, safeJsonStringify, } from "../../utils";
 import { resolveApiBase, } from "../../utils/api-base";
+import { tuiConfiguredLocale, } from "../i18n";
 import { AGE_GATE_CONSENT_LINE, getAgeGateStatus, resetAgeGateCache, } from "./age-consent";
 import { API_BASE, failureReason, fetchJson, loadMessages, } from "./api";
 import type { MessageAttachment, } from "./api";
@@ -24,8 +24,7 @@ import type { ChatHost, } from "./types";
  * invalid: the server already defaults to en, so no header is sent.
  */
 function acceptLanguage(): string | undefined {
-  const raw = process.env.LOOP_LORE_LOCALE?.trim().toLowerCase();
-  return raw && isLocale(raw,) ? raw : undefined;
+  return tuiConfiguredLocale();
 }
 
 /** Envelope fields a failure body can carry (also read by `failureReason`). */

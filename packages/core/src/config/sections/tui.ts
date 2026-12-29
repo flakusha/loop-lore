@@ -7,6 +7,14 @@
 export const TUI_SYMBOL_MODES = ["auto", "always", "never",] as const;
 export type TuiSymbolMode = (typeof TUI_SYMBOL_MODES)[number];
 
+/** Locales shipped for the TUI shell (env LOOP_LORE_LOCALE wins). */
+export const TUI_LOCALES = ["en", "ar", "de", "es", "fr", "ja", "ko", "pt", "ru", "zh",] as const;
+export type TuiLocale = (typeof TUI_LOCALES)[number];
+
+/** `auto` follows terminal dark/light reports; dark/light forces one at boot. */
+export const TUI_THEMES = ["auto", "dark", "light",] as const;
+export type TuiTheme = (typeof TUI_THEMES)[number];
+
 export const TUI_DEFAULTS = {
   enabled: true,
   // Sending a message blocks on a whole assistant generation (see
@@ -19,6 +27,9 @@ export const TUI_DEFAULTS = {
   harnessRunsLimit: 25,
   // Glyph tier: auto (Nerd Font on a TTY without NO_COLOR), always, or never.
   symbols: "auto" as TuiSymbolMode,
+  locale: "en" as TuiLocale,
+  theme: "auto" as TuiTheme,
+  keymap: {} as Record<string, string>,
 };
 
 /** Inclusive bounds for `harnessRunsLimit`: a positive, capped page size. */
@@ -41,6 +52,9 @@ export class TuiSection {
   sendTimeoutMs = TUI_DEFAULTS.sendTimeoutMs;
   harnessRunsLimit = TUI_DEFAULTS.harnessRunsLimit;
   symbols: TuiSymbolMode = TUI_DEFAULTS.symbols;
+  locale: TuiLocale = TUI_DEFAULTS.locale;
+  theme: TuiTheme = TUI_DEFAULTS.theme;
+  keymap: Record<string, string> = {};
   // sessionToken intentionally has no default; absence = anonymous mode.
   // Config-only bearer credential: no UI surface may render or edit it.
   sessionToken?: string;
@@ -53,6 +67,7 @@ export class TuiSection {
     // Normalize empty string from TOML into undefined so an accidental
     // blank token doesn't ship as a Bearer header and trip 401s.
     this.harnessRunsLimit = clampHarnessRunsLimit(this.harnessRunsLimit,);
+    if (typeof this.keymap !== "object" || this.keymap === null) { this.keymap = {}; }
     if (this.sessionToken === "") { this.sessionToken = undefined; }
   }
 }
@@ -78,6 +93,24 @@ export const tuiMeta = {
       enum: [...TUI_SYMBOL_MODES,],
       default: TUI_DEFAULTS.symbols,
       description: "Terminal symbol tier: auto (Nerd Font on a TTY without NO_COLOR), always, or never (plain UTF-8)",
+    },
+    locale: {
+      type: "string",
+      enum: [...TUI_LOCALES,],
+      default: TUI_DEFAULTS.locale,
+      description: "TUI shell locale; LOOP_LORE_LOCALE overrides it at boot",
+    },
+    theme: {
+      type: "string",
+      enum: [...TUI_THEMES,],
+      default: TUI_DEFAULTS.theme,
+      description: "TUI theme: auto follows terminal appearance, dark or light forces one at boot",
+    },
+    keymap: {
+      type: "object",
+      additionalProperties: { type: "string", },
+      default: TUI_DEFAULTS.keymap,
+      description: "Global key overrides by action name (e.g. search: ctrl+f); defaults stay in src/tui/app-keys.ts",
     },
     sessionToken: {
       type: "string",

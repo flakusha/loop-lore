@@ -15,10 +15,21 @@ import { createI18nContext, } from "../middleware/i18n";
 
 const translators = new Map<Locale, TranslatorFn>();
 
-/** @returns the validated locale for this process environment */
-function tuiLocale(): Locale {
+let configuredLocale: Locale | undefined;
+
+/** Set the `[tui].locale` boot value; env LOOP_LORE_LOCALE still wins. */
+export function setTuiLocale(raw?: string,): void {
+  configuredLocale = raw && isLocale(raw,) ? raw as Locale : undefined;
+}
+
+/** @returns the effective runtime locale: env override, config, then en */
+export function tuiConfiguredLocale(): Locale | undefined {
   const raw = process.env.LOOP_LORE_LOCALE?.trim().toLowerCase();
-  return raw && isLocale(raw,) ? raw as Locale : "en";
+  return raw && isLocale(raw,) ? raw as Locale : configuredLocale;
+}
+
+function tuiLocale(): Locale {
+  return tuiConfiguredLocale() ?? "en";
 }
 
 /**

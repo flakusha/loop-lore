@@ -32,7 +32,7 @@ import {
   TUIApp,
   tuiLogPath,
 } from "./app";
-import { bindGlobalKeys, } from "./app-keys";
+import { bindGlobalKeys, setTuiKeymap, } from "./app-keys";
 import type { KeyBindingHost, } from "./app-keys";
 import { AssetView, setFetch as setAssetFetch, } from "./asset-view";
 import { BattleLogOverlay, } from "./battle-log-overlay";
@@ -835,6 +835,21 @@ describe("F9 search and F10 notifications overlays", () => {
       host.tui.injectDebugInput("\x1b[21~",);
       expect(host.notifications.isVisible(),).toBe(false,);
     } finally {
+      host.tui.stop();
+    }
+  });
+
+  it("honours a [tui].keymap override for a global action", () => {
+    const { host, } = buildHost();
+    setTuiKeymap({ search: "f12", },);
+    bindGlobalKeys(host,);
+    try {
+      host.tui.injectDebugInput("\x1b[20~",); // F9 is overridden away
+      expect(host.search.isVisible(),).toBe(false,);
+      host.tui.injectDebugInput("\x1b[24~",); // F12 opens search
+      expect(host.search.isVisible(),).toBe(true,);
+    } finally {
+      setTuiKeymap(undefined,);
       host.tui.stop();
     }
   });

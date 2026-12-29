@@ -20,6 +20,7 @@ export {
 } from "@oh-my-pi/pi-tui/keybindings";
 export {
   extractPrintableText,
+  type KeyId,
   matchesKey,
   parseKey,
 } from "@oh-my-pi/pi-tui/keys";
@@ -30,6 +31,7 @@ export {
   initThemeSync,
   onTerminalAppearanceChange,
   onThemeChange,
+  setTheme,
   theme,
   type ThemeBg,
   type ThemeColor,

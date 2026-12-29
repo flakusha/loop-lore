@@ -326,6 +326,41 @@
           "default": "auto",
           "description": "Terminal symbol tier: auto (Nerd Font on a TTY without NO_COLOR), always, or never (plain UTF-8)"
         },
+        "locale": {
+          "type": "string",
+          "enum": [
+            "en",
+            "ar",
+            "de",
+            "es",
+            "fr",
+            "ja",
+            "ko",
+            "pt",
+            "ru",
+            "zh"
+          ],
+          "default": "en",
+          "description": "TUI shell locale; LOOP_LORE_LOCALE overrides it at boot"
+        },
+        "theme": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "dark",
+            "light"
+          ],
+          "default": "auto",
+          "description": "TUI theme: auto follows terminal appearance, dark or light forces one at boot"
+        },
+        "keymap": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "Global key overrides by action name (e.g. search: ctrl+f); defaults stay in src/tui/app-keys.ts"
+        },
         "sessionToken": {
           "type": "string",
           "description": "Bearer token for authenticated chat routes; omit to run anonymous against solo deployments."
