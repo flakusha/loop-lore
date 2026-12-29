@@ -26,3 +26,5 @@ assertions in `src/integrations/harness/generic-acp-capabilities.test.ts:61-122`
 (including `terminal` absence).
 
 **Caveats:** Stale state (an agent caches capability negotiation — old sessions keep the prior view); observability (assert the wire payload, not just the handler); no new wire surface for `terminal`.
+
+**Resolved:** 2026-12-29 registry-driven close: git issue 0d89c78 (registry tip: c93079b34 Konstantin Fedotov Auto-closed: appended .md marker marks TASK-ADVERTISE-THE-ELICITATION-C)

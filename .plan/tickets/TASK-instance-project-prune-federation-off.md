@@ -37,3 +37,5 @@ Filed by the 2026-12-24 plan reconciliation (Cluster P, A3; plan D-d). The gossi
 `src/cron/jobs.ts:305-318` (`projects.instance-prune`, `0 3 * * *`, no
 federation gate), tests `src/cron/jobs.test.ts:228-289`. `e6d242542` was
 never used as closing evidence.
+
+**Resolved:** 2026-12-29 registry-driven close: git issue 8f847c7 (registry tip: 85154d2f4 Konstantin Fedotov Auto-closed: appended .md marker marks TASK-INSTANCE-PROJECT-PRUNE-FEDE)

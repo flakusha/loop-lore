@@ -30066,7 +30066,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-advertise-the-elicitation-client-capability-we-already-serve.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-AFFORDANCE-ACTION-PARSER": {
     "epic": "",
@@ -33899,7 +33899,7 @@
     "label": "task",
     "priority": "high",
     "source": ".plan/tickets/TASK-bestiary-catalog-schema-and-migration.md",
-    "status": "⬜ Not Started",
+    "status": "done",
     "tags": [
       "bestiary",
       "ecology",
@@ -52485,7 +52485,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-instance-project-prune-federation-off.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-INSTANCE-SCOPED-RESTART-SWEEPS-FOR-MULTI-INSTANCE-DEPLOYMENT": {
     "hash": "4cf9f40",

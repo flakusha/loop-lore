@@ -35,3 +35,5 @@ Existing world-npcs tracking treats NPCs and monsters as a flat actor list. The 
 
 
 git issue: 6711aa2
+
+**Resolved:** 2026-12-29 registry-driven close: git issue 6711aa2 (registry tip: fe4a104d3 Konstantin Fedotov Auto-closed: appended .md marker marks TASK-BESTIARY-CATALOG-SCHEMA-AND)
