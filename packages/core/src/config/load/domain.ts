@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Config, } from "../schema";
-import { DOMAIN_CONFIG_EXTENSIONS, DOMAINS, } from "./constants";
+import { DOMAIN_ALIASES, DOMAIN_CONFIG_EXTENSIONS, DOMAINS, } from "./constants";
 import { deepMerge, parseFileContent, } from "./parse";
 
 /**
@@ -40,7 +40,8 @@ export function loadDomainConfigs(
   let config = baseConfig;
 
   for (const dir of dirs) {
-    for (const domain of DOMAINS) {
+    for (const domain of [...DOMAINS, ...Object.keys(DOMAIN_ALIASES,),]) {
+      const canonical = (DOMAIN_ALIASES as Record<string, string>)[domain] ?? domain;
       for (const ext of DOMAIN_CONFIG_EXTENSIONS) {
         const domainFile = `config.${domain}${ext}`;
         const domainPath = path.join(dir, domainFile,);
@@ -48,7 +49,7 @@ export function loadDomainConfigs(
           try {
             const content = fs.readFileSync(domainPath, "utf8",);
             const parsed = parseFileContent(content, ext.slice(1,),);
-            validateDomainConfig(domain, parsed, domainPath,);
+            validateDomainConfig(canonical, parsed, domainPath,);
             config = deepMerge(config, parsed,);
           } catch (error) {
             throw new Error(`Failed to parse domain config ${domainPath}: ${(error as Error).message}`, {
@@ -137,6 +138,7 @@ export function validateDomainConfig(domain: string, parsed: Record<string, unkn
       break;
     }
 
+    case "db":
     case "database": {
       validateDatabaseDomain(parsed, filePath,);
       break;
