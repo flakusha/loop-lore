@@ -5,6 +5,7 @@ import { Elysia, } from "elysia";
 import { achievementsRoutes, } from "./achievements";
 import { achievementsPlayerRoutes, } from "./achievements-player";
 import { bestiaryRoutes, } from "./bestiary";
+import { catalogAdminRoutes, } from "./catalog-admin-routes";
 import { catalogRoutes, } from "./catalog-routes";
 import { combatRoutes, } from "./combat";
 import { combatStatusRoutes, } from "./combat-status";
@@ -116,6 +117,7 @@ export function rpgRoutes(opts: HandlerOpts, prefix = "/api",) {
       .use(npcMemoryRoutes(opts, prefix,),)
       .use(bestiaryRoutes(opts, prefix,),)
       .use(catalogRoutes(opts, prefix,),)
+      .use(catalogAdminRoutes(opts, prefix,),)
       .use(questionsRoutes(opts, prefix,),)
       .use(worldLocationTraitsRoutes(opts, prefix,),)
       .use(combatRoutes(opts, prefix,),)

@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-462 of 1236 operations have no `summary`/`description` in the spec; those rows render as `—`.
+462 of 1238 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -194,6 +194,8 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/admin/audit/{id} | — |
 | GET | /api/v1/admin/audit/export | — |
 | POST | /api/v1/admin/audit/purge | — |
+| POST | /api/v1/admin/bestiary-catalog/{entryId}/force-cull | Force-cull a catalog entry at a location |
+| POST | /api/v1/admin/bestiary-catalog/{entryId}/force-spawn | Force-spawn a catalog entry at a location |
 | POST | /api/v1/admin/bestiary/{speciesId}/force-cull | Force-cull monster spawns to target count |
 | POST | /api/v1/admin/bestiary/{speciesId}/force-spawn | Force monster spawns to target count |
 | GET | /api/v1/admin/blender-status | Blender backend and local binary status |

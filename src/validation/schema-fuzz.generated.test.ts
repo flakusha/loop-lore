@@ -51,6 +51,7 @@ import * as routes_quests_progress from "@/routes/quests/progress";
 import * as routes_quests_world from "@/routes/quests/world";
 import * as routes_rpg_achievementsSchemas from "@/routes/rpg/achievements-schemas";
 import * as routes_rpg_bestiarySchemas from "@/routes/rpg/bestiary-schemas";
+import * as routes_rpg_catalogAdminSchemas from "@/routes/rpg/catalog-admin-schemas";
 import * as routes_rpg_catalogSchemas from "@/routes/rpg/catalog-schemas";
 import * as routes_rpg_combatSchemas from "@/routes/rpg/combat-schemas";
 import * as routes_rpg_npcNavigationSchemas from "@/routes/rpg/npc-navigation-schemas";
@@ -1228,6 +1229,20 @@ describe("CanvasSceneZoneSchema", () => {
   test("accepts generated values", async () => checkAllValid(validation_canvasScene.CanvasSceneZoneSchema,));
 
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_canvasScene.CanvasSceneZoneSchema,));
+});
+
+describe("catalogAdminEntryParams", () => {
+  test("accepts generated values", async () => checkAllValid(routes_rpg_catalogAdminSchemas.catalogAdminEntryParams,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(routes_rpg_catalogAdminSchemas.catalogAdminEntryParams,));
+});
+
+describe("catalogAdminForceBody", () => {
+  test("accepts generated values", async () => checkAllValid(routes_rpg_catalogAdminSchemas.catalogAdminForceBody,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(routes_rpg_catalogAdminSchemas.catalogAdminForceBody,));
 });
 
 describe("catalogEntryBody", () => {
@@ -3009,6 +3024,12 @@ describe("reorderSchema", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_ivss_authoring_schemas.reorderSchema,));
 });
 
+describe("repopulationRuleSchema", () => {
+  test("accepts generated values", async () => checkAllValid(routes_rpg_catalogSchemas.repopulationRuleSchema,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_catalogSchemas.repopulationRuleSchema,));
+});
+
 describe("resolveFlagBody", () => {
   test("accepts generated values", async () => checkAllValid(routes_nsfwModeration_shared.resolveFlagBody,));
 
@@ -3814,4 +3835,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 593 schemas discovered across 722 module(s).
+// 596 schemas discovered across 724 module(s).
