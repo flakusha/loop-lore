@@ -25,9 +25,7 @@ Evidence: src/generation/ivss/assembly.ts version allocation carries a ponytail 
 - [x] Tests passing
 - [x] Documentation updated
 
-
 git issue: 1898d81
-
 
 ## Resolution
 

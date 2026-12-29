@@ -32,7 +32,6 @@ residual defects.
 
 git issue: a050f8c
 
-
 - [x] Picker leg: the grants picker is no longer silently limited to the
   first 100 users (server-side search and/or cursor pagination reaches
   users beyond the first page) — DONE, see Resolution
@@ -41,7 +40,6 @@ git issue: a050f8c
 - [x] Implementation complete (picker leg; locale leg open)
 - [ ] Tests passing
 - [ ] Documentation updated
-
 
 ## Resolution (picker leg — 2026-12-29)
 

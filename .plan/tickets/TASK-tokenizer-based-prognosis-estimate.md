@@ -33,7 +33,6 @@ Operator decision 2026-12-20 (prognosis): keep (a) chars/4 now, PLAN (b) real to
 
 **Dependencies:** TASK-autorouting-shared-ledger-aux-urgency (prognosis); .tmp/intercom/DECISIONS-autorouting-next-2026-12-20.md §5
 
-
 ## Resolution (Step 1 — 2026-12-29)
 
 Verified on dev a03033615: Step 1 of the Plan sketch is DONE.
@@ -63,4 +62,3 @@ sibling assembled-prompt test but sized (1200 Han codepoints vs a fresh
 1000-token/day headroom) so it FAILS if the estimator regresses to ceil(chars/4).
 ACs stay unticked pending the calibration leg; the estimator-fixture AC is now
 covered by tests but the calibrated-tolerance wording is not yet satisfiable.
-

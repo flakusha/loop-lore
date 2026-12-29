@@ -26,9 +26,7 @@ Evidence (.tmp/intercom/FOLLOWUPS-research-1216.md S7, B5/V7): trade route leaks
 - [ ] Tests passing
 - [ ] Documentation updated
 
-
 git issue: d4ad57a
-
 
 ## Resolution
 

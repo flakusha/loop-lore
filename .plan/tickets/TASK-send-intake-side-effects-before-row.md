@@ -23,7 +23,6 @@ Filed by the 2026-12-24 plan reconciliation (A11, Cluster N). Dedupe check: no e
 - [x] No send-intake side effects fire before the message row is inserted
 - [x] Backoff reset happens post-insert; failure paths covered by tests
 
-
 ## Resolution
 
 Verified on dev a03033615. The proactive-messaging backoff reset moved to
@@ -36,4 +35,5 @@ the insert let a rejected insert (foreign parentId → 403, swipe exhaustion →
 503) clear the anti-spam backoff with no message row, and `:215-218` records
 the one deliberate pre-insert side effect (GM tool `handled: true` returns
 without a row by design). Failure paths are covered by
-`src/routes/messages/send-message.test.ts`.
+`src/routes/messages/send-message.test.ts.`
+
