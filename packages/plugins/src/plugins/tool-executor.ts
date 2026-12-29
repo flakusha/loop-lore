@@ -30,6 +30,7 @@ import type {
 } from "./types";
 import { assertToolPolicySatisfied } from "./tool-policy";
 import { getToolOwner, installToolOriginTracking, needsWorker, runIsolatedTool, } from "./worker-host";
+import { communitySandboxUsesSubprocess, runSandboxedTool, } from "./sandbox-runner";
 import { assertParamsWithinScope } from "../../../../src/harness/worktree-scope";
 import { assertParamsWithinPrincipalScope, } from "../../../../src/integrations/harness/repo-access/principal-guard";
 import { jsonStringifyOr, } from "../../../../src/utils";
@@ -141,7 +142,10 @@ export async function executePluginTool(
     }
     if (owner && needsWorker(owner,)) {
       await assertParamsInScope(tool, params, ctx,);
-      return withReceipt(await runIsolatedTool({ tool, owner, params, ctx, timeoutMs, },), destructive,);
+      const isolated = owner.origin === "community" && communitySandboxUsesSubprocess()
+        ? runSandboxedTool({ tool, owner, params, ctx, timeoutMs, },)
+        : runIsolatedTool({ tool, owner, params, ctx, timeoutMs, },);
+      return withReceipt(await isolated, destructive,);
     }
     // Residual TOCTOU (accepted): the guard validates the params as passed,
     // but the handler below receives the same original (unresolved) params
