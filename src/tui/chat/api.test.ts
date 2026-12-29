@@ -235,7 +235,10 @@ describe("handleSend", () => {
     expect(captured.method,).toBe("POST",);
     expect(captured.headers["authorization"],).toBe("Bearer tok-abc",);
     expect(captured.headers["content-type"],).toBe("application/json",);
-    expect(JSON.parse(captured.body,),).toEqual({ content: "hello world", role: "user", },);
+    const body = JSON.parse(captured.body,) as { idempotencyKey?: string };
+    expect(body,).toMatchObject({ content: "hello world", role: "user", },);
+    expect(body.idempotencyKey,).toBeString();
+    expect(captured.headers["idempotency-key"],).toBe(body.idempotencyKey,);
     expect(host.addedMessages,).toEqual([
       { id: "msg-1", role: "user", content: "hello world", },
       { id: "msg-2", role: "assistant", content: "hi back", },

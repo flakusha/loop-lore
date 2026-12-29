@@ -3,6 +3,7 @@
 
 import { dispatchBranchCommand, } from "./branch-commands";
 import { dispatchCharacterCommand, } from "./characters-commands";
+import { dispatchMessageToolsCommand, } from "./message-tools-commands";
 import type { ChatHost, } from "./types";
 
 /**
@@ -11,7 +12,8 @@ import type { ChatHost, } from "./types";
  * @param text - trimmed input starting with `/`
  * @returns whether the text was a handled command
  */
-export function routeClientCommand(host: ChatHost, text: string,): Promise<boolean> {
+export async function routeClientCommand(host: ChatHost, text: string,): Promise<boolean> {
   if (text.startsWith("/chars",)) { return dispatchCharacterCommand(host, text,); }
+  if (await dispatchMessageToolsCommand(host, text,)) { return true; }
   return dispatchBranchCommand(host, text,);
 }

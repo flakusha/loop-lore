@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 390
+// size-allow: 520
 // One API client surface for the TUI chat widgets: request shaping, envelope
 // parsing and the stale-chat guards all read the same page/pagination contract.
 import type { CommandValveSpec, } from "../../assistant/commands/valves";
+import { buildImageGenOptionsBody, type ImageGenOptions, } from "../../frontend/alpine/image-gen-options";
 import { asError, safeFetch as _realFetch, } from "../../utils";
 import { getApiBase, resolveApiBase, } from "../../utils/api-base";
 import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
@@ -279,7 +280,11 @@ export type UploadResult =
  * @param prompt - the image prompt
  * @returns the generated assets, or the error line to render
  */
-export async function generateImage(host: ChatHost, prompt: string,): Promise<ImageGenResult> {
+export async function generateImage(
+  host: ChatHost,
+  prompt: string,
+  options: Partial<ImageGenOptions> = {},
+): Promise<ImageGenResult> {
   if (!host.chatId) {
     return { ok: false, error: "No active chat. Press F1 to pick one, or create a chat first.", };
   }
@@ -295,7 +300,7 @@ export async function generateImage(host: ChatHost, prompt: string,): Promise<Im
       {
         method: "POST",
         auth: host.sessionToken ? { sessionToken: host.sessionToken, } : undefined,
-        body: { prompt: trimmed, chatId: host.chatId, },
+        body: { prompt: trimmed, chatId: host.chatId, ...buildImageGenOptionsBody(options,), },
         handle401: false,
         timeout: host.sendTimeoutMs,
       },
@@ -314,6 +319,200 @@ export async function generateImage(host: ChatHost, prompt: string,): Promise<Im
   } catch (error) {
     return { ok: false, error: `Network error generating image: ${asError(error,).message}`, };
   }
+}
+
+// ── /image flags and generation status surfaces ──────────────────────────
+
+/** Result of parsing `/image <prompt> [--flag value ...]`. */
+export interface ImageGenFlags {
+  prompt: string;
+  options: Partial<ImageGenOptions>;
+  /** Unknown flags or non-numeric numeric values; never silently dropped. */
+  invalidFlags: string[];
+}
+
+/** CLI flag → `ImageGenOptions` field; names match `POST /api/v1/generation/image`. */
+const IMAGE_FLAG_KEYS: Readonly<Record<string, keyof ImageGenOptions>> = {
+  "--size": "size",
+  "--width": "width",
+  "--height": "height",
+  "--steps": "steps",
+  "--cfg": "cfgScale",
+  "--cfgscale": "cfgScale",
+  "--seed": "seed",
+  "--sampler": "sampler_name",
+  "--sampler-name": "sampler_name",
+  "--scheduler": "scheduler",
+  "--negative": "negative_prompt",
+  "--n": "n",
+  "--format": "output_format",
+};
+
+/** Option keys whose CLI values must parse as finite numbers. */
+const NUMERIC_OPTIONS = new Set<keyof ImageGenOptions>([
+  "width",
+  "height",
+  "steps",
+  "cfgScale",
+  "seed",
+  "n",
+],);
+
+/**
+ * Parse `/image` flags into the same option shape the Web sheet builds.
+ * Supports `--key value`, `--key=value`, and quoted values; option assembly
+ * is delegated to `buildImageGenOptionsBody` so the Web and TUI agree.
+ * @param input - text after `/image `
+ */
+export function parseImageGenFlags(input: string,): ImageGenFlags {
+  const tokens = input.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g,) ?? [];
+  const prompt: string[] = [];
+  const options: Partial<ImageGenOptions> = {};
+  const invalidFlags: string[] = [];
+
+  for (let i = 0; i < tokens.length; i++) {
+    const raw = tokens[i]!;
+    if (!raw.startsWith("--",)) {
+      prompt.push(unquote(raw,),);
+      continue;
+    }
+
+    const eq = raw.indexOf("=",);
+    const key = (eq === -1 ? raw : raw.slice(0, eq,)).toLowerCase();
+    const optionKey = IMAGE_FLAG_KEYS[key];
+    if (optionKey === undefined) {
+      invalidFlags.push(raw,);
+      if (eq === -1 && tokens[i + 1] !== undefined && !tokens[i + 1]!.startsWith("--",)) { i++; }
+      continue;
+    }
+
+    let value = eq === -1 ? tokens[i + 1] : raw.slice(eq + 1,);
+    if (eq === -1 && value !== undefined && !value.startsWith("--",)) { i++; }
+    if (value === undefined) {
+      invalidFlags.push(raw,);
+      continue;
+    }
+
+    value = unquote(value,);
+    if (NUMERIC_OPTIONS.has(optionKey,)) {
+      const num = Number(value,);
+      if (value === "" || !Number.isFinite(num,)) {
+        invalidFlags.push(raw,);
+        continue;
+      }
+
+      (options as Record<string, number | string>)[optionKey] = num;
+      continue;
+    }
+
+    (options as Record<string, number | string>)[optionKey] = value;
+  }
+
+  return { prompt: prompt.join(" ",).trim(), options, invalidFlags, };
+}
+
+/** Strip one pair of surrounding quotes from a token. */
+function unquote(token: string,): string {
+  return token.length >= 2 && (token.startsWith('"',) || token.startsWith("'",))
+    ? token.slice(1, -1,)
+    : token;
+}
+
+/** Narrowed response of GET /api/v1/generation/active/me. */
+export interface ActiveGenerationCount {
+  count: number;
+}
+
+/** One resource's quota gauge from GET /api/v1/generation/quota-state. */
+export interface QuotaResourceState {
+  id: string;
+  provider: string;
+  status: string;
+  overQuota: boolean;
+  dimensions: Array<{ key: string; used: number; ceiling: number | null }>;
+}
+
+/** Narrowed response of GET /api/v1/generation/quota-state. */
+export interface QuotaState {
+  resources: QuotaResourceState[];
+  isAdmin: boolean;
+}
+
+/** Narrowed response of GET /api/v1/generation/status/:chatId. */
+export interface GenerationStatus {
+  isActive: boolean;
+  attemptId: string | null;
+  lastSeq: number | null;
+  generation: {
+    attemptId: string;
+    chatId: string;
+    actorId: string;
+    status: string;
+    elapsedMs: number;
+    chunksReceived: number;
+    charsReceived: number;
+  } | null;
+}
+
+/** Narrowed `data` of GET /api/v1/generation/video/status/:jobId. */
+export interface VideoJobStatus {
+  jobId: string;
+  status: string;
+  deferred?: boolean;
+  error?: string;
+}
+
+/** One authenticated GET against the generation control-plane routes. */
+async function getGeneration<T,>(
+  path: string,
+  sessionToken: string | undefined,
+): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
+  const result = await _fetch<{ data?: T } & T>(
+    `${resolveApiBase(API_BASE,)}${path}`,
+    { auth: sessionToken ? { sessionToken, } : undefined, handle401: false, },
+  );
+
+  if (!result.ok) {
+    return { ok: false, error: result.status !== undefined ? `HTTP ${result.status}` : result.error.message, };
+  }
+
+  const payload = result.data;
+  return {
+    ok: true,
+    data: payload !== null && typeof payload === "object" && "data" in payload && payload.data !== undefined
+      ? payload.data
+      : payload,
+  };
+}
+
+/** @returns the caller's active generation count. */
+export function getOwnActiveCount(
+  sessionToken: string | undefined,
+): Promise<{ ok: true; data: ActiveGenerationCount } | { ok: false; error: string }> {
+  return getGeneration("/api/v1/generation/active/me", sessionToken,);
+}
+
+/** @returns the caller's quota gauges. */
+export function getQuotaState(
+  sessionToken: string | undefined,
+): Promise<{ ok: true; data: QuotaState } | { ok: false; error: string }> {
+  return getGeneration("/api/v1/generation/quota-state", sessionToken,);
+}
+
+/** @returns live generation status for one chat. */
+export function getGenerationStatus(
+  chatId: string,
+  sessionToken: string | undefined,
+): Promise<{ ok: true; data: GenerationStatus } | { ok: false; error: string }> {
+  return getGeneration(`/api/v1/generation/status/${encodeURIComponent(chatId,)}`, sessionToken,);
+}
+
+/** @returns one video job's status; 404 for foreign jobs. */
+export function getVideoJobStatus(
+  jobId: string,
+  sessionToken: string | undefined,
+): Promise<{ ok: true; data: VideoJobStatus } | { ok: false; error: string }> {
+  return getGeneration(`/api/v1/generation/video/status/${encodeURIComponent(jobId,)}`, sessionToken,);
 }
 
 /** Read a local path into an uploadable `File`, or the error line to render. */

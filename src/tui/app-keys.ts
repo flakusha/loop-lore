@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 280
 /**
  * TUI Global Keyboard Shortcuts (pi-tui)
  *
@@ -23,7 +24,9 @@ import type { HelpOverlay, } from "./help-overlay";
 import { tuiT, } from "./i18n";
 import type { LoginOverlay, } from "./login-overlay";
 import type { ModelsOverlay, } from "./models-overlay";
+import type { NotificationsOverlay, } from "./notifications-overlay";
 import { matchesKey, type TUI, } from "./pi";
+import type { SearchOverlay, } from "./search-overlay";
 import type { SettingsOverlay, } from "./settings-overlay";
 import type { UserKeysOverlay, } from "./user-keys-overlay";
 
@@ -42,6 +45,8 @@ export interface KeyBindingHost {
   login: LoginOverlay;
   claimSolo: ClaimSoloOverlay;
   userKeys: UserKeysOverlay;
+  search: SearchOverlay;
+  notifications: NotificationsOverlay;
   /** True while a text field is reading (chat input or picker prompt): `q`
    *  is ordinary text there and must not quit. */
   isTyping(): boolean;
@@ -78,6 +83,8 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
     login,
     claimSolo,
     userKeys,
+    search,
+    notifications,
   } = host;
 
   /**
@@ -89,7 +96,20 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
    */
   const closeOtherOverlays = (keep: FullScreenOverlay,): void => {
     for (
-      const overlay of [chatPicker, harness, help, models, settings, admin, login, claimSolo, userKeys, battleLog,]
+      const overlay of [
+        chatPicker,
+        harness,
+        help,
+        models,
+        settings,
+        admin,
+        login,
+        claimSolo,
+        userKeys,
+        battleLog,
+        search,
+        notifications,
+      ]
     ) {
       if (overlay !== keep) { overlay.dismiss(); }
     }
@@ -98,7 +118,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
   const overlayOpen = (): boolean =>
     chatPicker.isVisible() || harness.isVisible() || help.isVisible() || models.isVisible() ||
     settings.isVisible() || admin.isVisible() || login.isVisible() || claimSolo.isVisible() || userKeys.isVisible() ||
-    battleLog.isVisible();
+    battleLog.isVisible() || search.isVisible() || notifications.isVisible();
 
   /** `?` and F4 toggle the full key map. */
   const toggleHelp = (): void => {
@@ -127,7 +147,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
     if (
       login.dismiss() || claimSolo.dismiss() || userKeys.dismiss() || settings.dismiss() || admin.dismiss() ||
       chatPicker.dismiss() || models.dismiss() || harness.dismiss() || help.dismiss() ||
-      battleLog.dismiss()
+      battleLog.dismiss() || search.dismiss() || notifications.dismiss()
     ) {
       quitArmedUntil = 0;
       chat.focusInput();
@@ -259,6 +279,31 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
       } else {
         closeOtherOverlays(admin,);
         admin.show();
+      }
+
+      return { consume: true, };
+    }
+
+    // F9 - cross-surface search; F10 - notifications.
+    if (matchesKey(data, "f9",)) {
+      if (search.isVisible()) {
+        search.hide();
+        chat.focusInput();
+      } else {
+        closeOtherOverlays(search,);
+        search.show();
+      }
+
+      return { consume: true, };
+    }
+
+    if (matchesKey(data, "f10",)) {
+      if (notifications.isVisible()) {
+        notifications.hide();
+        chat.focusInput();
+      } else {
+        closeOtherOverlays(notifications,);
+        notifications.show();
       }
 
       return { consume: true, };

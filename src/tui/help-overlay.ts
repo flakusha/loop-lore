@@ -21,6 +21,8 @@ const BINDINGS: readonly (readonly [string, string,][])[] = [
     ["F6", "tui.help.binding.modelsOverlay",],
     ["F7", "tui.help.binding.settingsOverlay",],
     ["F8", "tui.help.binding.adminDashboard",],
+    ["F9", "Search (chats, messages, assets, characters)",],
+    ["F10", "Notifications",],
   ],
   [
     ["Enter", "tui.help.binding.send",],
@@ -76,7 +78,7 @@ export class HelpOverlay implements Component, Focusable {
     const rows: string[] = [];
     for (const group of BINDINGS) {
       for (const [key, label,] of group) {
-        rows.push(`{bold}${key.padEnd(12,)}{/bold} ${tuiT(label,)}`,);
+        rows.push(`{bold}${key.padEnd(12,)}{/bold} ${label.startsWith("tui.",) ? tuiT(label,) : label}`,);
       }
 
       rows.push("",);

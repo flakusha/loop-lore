@@ -60,6 +60,8 @@ function build(): {
     login: hidden,
     userKeys: hidden,
     claimSolo: hidden,
+    search: hidden,
+    notifications: hidden,
     isTyping: () => false,
     updateStatus: (msg: string,) => {
       status.push(msg,);

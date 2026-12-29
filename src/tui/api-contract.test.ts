@@ -621,6 +621,58 @@ const TUI_ENDPOINTS: TuiEndpoint[] = [
   { method: "PUT", path: "/api/v1/messages/:id/visibility", caller: "chat/moderation-commands.ts hideMessage", },
   { method: "DELETE", path: "/api/v1/messages/:id", caller: "chat/moderation-commands.ts deleteMessage", },
   { method: "GET", path: "/api/v1/nsfw/moderation/flags", caller: "chat/moderation-commands.ts loadModerationQueue", },
+  // U-02 command-action dispatch
+  { method: "GET", path: "/api/v1/chats/:id", caller: "chat/command-actions.ts dispatchCreateQuest", },
+  { method: "POST", path: "/api/v1/chats/:id/music-links", caller: "chat/command-actions.ts dispatchLinkMusic", },
+  { method: "POST", path: "/api/v1/generation/caption", caller: "chat/command-actions.ts GENERATION_TARGETS", },
+  { method: "POST", path: "/api/v1/worlds/:worldId/quests", caller: "chat/command-actions.ts dispatchCreateQuest", },
+  // U-03 message tools
+  { method: "GET", path: "/api/v1/messages/quick-emojis", caller: "chat/message-tools-commands.ts quickEmojis", },
+  { method: "GET", path: "/api/v1/messages/:id/reactions", caller: "chat/message-tools-commands.ts listReactions", },
+  { method: "POST", path: "/api/v1/messages/:id/reactions", caller: "chat/message-tools-commands.ts toggleReaction", },
+  {
+    method: "DELETE",
+    path: "/api/v1/messages/:id/reactions",
+    caller: "chat/message-tools-commands.ts clearReactions",
+  },
+  { method: "GET", path: "/api/v1/messages/:id/poll", caller: "chat/message-tools-commands.ts getPoll", },
+  { method: "POST", path: "/api/v1/messages/:id/poll", caller: "chat/message-tools-commands.ts createPoll", },
+  { method: "POST", path: "/api/v1/messages/:id/poll/vote", caller: "chat/message-tools-commands.ts votePoll", },
+  { method: "POST", path: "/api/v1/messages/:id/poll/close", caller: "chat/message-tools-commands.ts closePoll", },
+  { method: "GET", path: "/api/v1/chats/:id/polls", caller: "chat/message-tools-commands.ts listChatPolls", },
+  { method: "GET", path: "/api/v1/messages/:id/seen", caller: "chat/message-tools-commands.ts getSeen", },
+  { method: "POST", path: "/api/v1/messages/:id/seen", caller: "chat/message-tools-commands.ts markSeen", },
+  { method: "PATCH", path: "/api/v1/messages/:id", caller: "chat/message-tools-commands.ts editMessage", },
+  { method: "GET", path: "/api/v1/chats/:id/pins", caller: "chat/message-tools-commands.ts listPins", },
+  { method: "POST", path: "/api/v1/chats/:id/pins", caller: "chat/message-tools-commands.ts pinMessage", },
+  { method: "DELETE", path: "/api/v1/chats/:id/pins/:pinId", caller: "chat/message-tools-commands.ts unpinMessage", },
+  {
+    method: "GET",
+    path: "/api/v1/chats/:id/pending-message",
+    caller: "chat/message-tools-commands.ts getPendingMessage",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/chats/:id/pending-message/answer",
+    caller: "chat/message-tools-commands.ts answerPendingMessage",
+  },
+  {
+    method: "DELETE",
+    path: "/api/v1/chats/:id/pending-message",
+    caller: "chat/message-tools-commands.ts dismissPendingMessage",
+  },
+  // U-04 search + notifications overlays
+  { method: "GET", path: "/api/v1/search", caller: "search-overlay.ts search", },
+  { method: "GET", path: "/api/v1/notifications", caller: "notifications-overlay.ts listNotifications", },
+  { method: "GET", path: "/api/v1/notifications/unread-count", caller: "notifications-overlay.ts getUnreadCount", },
+  { method: "PATCH", path: "/api/v1/notifications/read-all", caller: "notifications-overlay.ts readAllNotifications", },
+  { method: "PATCH", path: "/api/v1/notifications/:id", caller: "notifications-overlay.ts markNotificationRead", },
+  { method: "DELETE", path: "/api/v1/notifications/:id", caller: "notifications-overlay.ts deleteNotification", },
+  // U-05 generation flags, status and quota surfaces
+  { method: "GET", path: "/api/v1/generation/active/me", caller: "chat/api.ts getOwnActiveCount", },
+  { method: "GET", path: "/api/v1/generation/quota-state", caller: "chat/api.ts getQuotaState", },
+  { method: "GET", path: "/api/v1/generation/status/:chatId", caller: "chat/api.ts getGenerationStatus", },
+  { method: "GET", path: "/api/v1/generation/video/status/:jobId", caller: "chat/api.ts getVideoJobStatus", },
 ];
 
 describe("TUI endpoint inventory — real createApp() route registry", () => {
@@ -634,7 +686,7 @@ describe("TUI endpoint inventory — real createApp() route registry", () => {
   });
 
   test("the pin list is the full inventory, not a five-endpoint sample", () => {
-    expect(TUI_ENDPOINTS.length,).toBe(51,);
+    expect(TUI_ENDPOINTS.length,).toBe(83,);
   });
 });
 
@@ -902,5 +954,103 @@ describe("group-chat routes the TUI calls", () => {
     const body = (await res.json()) as { data?: { flags?: unknown; total?: unknown } };
     expect(Array.isArray(body.data?.flags,),).toBe(true,);
     expect(typeof body.data?.total,).toBe("number",);
+  });
+});
+
+// ── U-02 / U-03 live payload contracts ───────────────────────────────────
+describe("command-action and message-tools routes the TUI calls", () => {
+  test("quick-emojis, pins, polls and pending-message answer the shapes the dispatcher reads", async () => {
+    const emojis = await call("/api/v1/messages/quick-emojis",);
+    expect(emojis.status,).toBe(200,);
+    const emojiList: unknown = await emojis.json();
+    expect(Array.isArray(emojiList,),).toBe(true,);
+    expect((emojiList as string[]).every((emoji,) => typeof emoji === "string"),).toBe(true,);
+
+    const pins = await call(`/api/v1/chats/${chatId}/pins`,);
+    expect(pins.status,).toBe(200,);
+    const pinBody = (await pins.json()) as { data?: unknown };
+    expect(Array.isArray(pinBody.data,),).toBe(true,);
+
+    const polls = await call(`/api/v1/chats/${chatId}/polls`,);
+    expect(polls.status,).toBe(200,);
+    expect(Array.isArray(await polls.json(),),).toBe(true,);
+
+    const pending = await call(`/api/v1/chats/${chatId}/pending-message`,);
+    expect(pending.status,).toBe(200,);
+    const pendingBody = (await pending.json()) as { chatId?: string; pending?: unknown };
+    expect(pendingBody.chatId,).toBe(chatId,);
+    expect("pending" in pendingBody,).toBe(true,);
+  });
+
+  test("reactions and seen answer grouped arrays for a real message", async () => {
+    const sent = await sendMessage("contract: message tools",);
+    expect(sent.status,).toBe(201,);
+    const { id, } = (await sent.json()) as { id: string };
+
+    for (const suffix of ["reactions", "seen",]) {
+      const res = await call(`/api/v1/messages/${id}/${suffix}`,);
+      expect(res.status,).toBe(200,);
+      expect(Array.isArray(await res.json(),),).toBe(true,);
+    }
+  });
+});
+
+// ── U-04 live payload contracts ──────────────────────────────────────────
+describe("search and notification routes the overlays call", () => {
+  test("GET /api/v1/search answers the four hit groups and notices", async () => {
+    const res = await call("/api/v1/search?q=contract&limit=20",);
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as {
+      query?: string;
+      chats?: unknown;
+      messages?: unknown;
+      assets?: unknown;
+      characters?: unknown;
+    };
+
+    expect(body.query,).toBe("contract",);
+    for (const key of ["chats", "messages", "assets", "characters",]) {
+      expect(Array.isArray(body[key as "chats"],),).toBe(true,);
+    }
+  });
+
+  test("GET /api/v1/notifications and unread-count answer the overlay shapes", async () => {
+    const list = await call("/api/v1/notifications?unread=true",);
+    expect(list.status,).toBe(200,);
+    const listBody = (await list.json()) as { items?: unknown };
+    expect(Array.isArray(listBody.items,),).toBe(true,);
+
+    const count = await call("/api/v1/notifications/unread-count",);
+    expect(count.status,).toBe(200,);
+    const countBody = (await count.json()) as { count?: unknown };
+    expect(typeof countBody.count,).toBe("number",);
+  });
+});
+
+// ── U-05 live payload contracts ──────────────────────────────────────────
+describe("generation status and quota routes the TUI calls", () => {
+  test("GET /api/v1/generation/active/me and quota-state answer the status shapes", async () => {
+    const active = await call("/api/v1/generation/active/me",);
+    expect(active.status,).toBe(200,);
+    const activeBody = (await active.json()) as { count?: unknown };
+    expect(typeof activeBody.count,).toBe("number",);
+
+    const quota = await call("/api/v1/generation/quota-state",);
+    expect(quota.status,).toBe(200,);
+    const quotaBody = (await quota.json()) as { resources?: unknown; isAdmin?: unknown };
+    expect(Array.isArray(quotaBody.resources,),).toBe(true,);
+    expect(typeof quotaBody.isAdmin,).toBe("boolean",);
+  });
+
+  test("GET /api/v1/generation/status/:chatId and video/status/:jobId enforce access", async () => {
+    const status = await call("/api/v1/generation/status/nonexistent-chat",);
+    expect([200, 403,],).toContain(status.status,);
+    if (status.status === 200) {
+      const body = (await status.json()) as { isActive?: unknown; lastSeq?: unknown };
+      expect(typeof body.isActive,).toBe("boolean",);
+    }
+
+    const video = await call("/api/v1/generation/video/status/nonexistent-job",);
+    expect(video.status,).toBe(404,);
   });
 });

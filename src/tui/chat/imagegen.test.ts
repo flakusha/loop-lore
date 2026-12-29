@@ -183,11 +183,15 @@ describe("handleSend with attachments", () => {
     const host = makeHost();
     await handleSend(host, "look", [{ assetId: "asset-9", },],);
     const captured = getCaptured();
-    expect(JSON.parse(captured.body,),).toEqual({
+    const body = JSON.parse(captured.body,) as { idempotencyKey?: string };
+    expect(body,).toMatchObject({
       content: "look",
       role: "user",
       attachments: [{ assetId: "asset-9", },],
     },);
+
+    expect(body.idempotencyKey,).toBeString();
+    expect(captured.headers["idempotency-key"],).toBe(body.idempotencyKey,);
   });
 
   it("omits attachments from the body when none are given", async () => {
@@ -195,6 +199,9 @@ describe("handleSend with attachments", () => {
     const host = makeHost();
     await handleSend(host, "look",);
     const captured = getCaptured();
-    expect(JSON.parse(captured.body,),).toEqual({ content: "look", role: "user", },);
+    const body = JSON.parse(captured.body,) as { idempotencyKey?: string };
+    expect(body,).toMatchObject({ content: "look", role: "user", },);
+    expect(body.idempotencyKey,).toBeString();
+    expect(captured.headers["idempotency-key"],).toBe(body.idempotencyKey,);
   });
 });

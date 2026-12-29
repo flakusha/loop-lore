@@ -16,6 +16,7 @@
  * shell's global key router.
  */
 import { TUI_DEFAULTS, } from "../../config/sections/tui";
+import type { ImageGenOptions, } from "../../frontend/alpine/image-gen-options";
 import { asError, } from "../../utils";
 import { tagsToAnsi, } from "../ansi";
 import { renderFramed, } from "../frame";
@@ -24,9 +25,14 @@ import { type Component, truncateToWidth, } from "../pi";
 import {
   cancelGeneration,
   generateImage as generateImageDispatch,
+  getGenerationStatus,
+  getOwnActiveCount,
+  getQuotaState,
+  getVideoJobStatus,
   loadCommands,
   loadEarlierMessages as loadEarlierMessagesDispatch,
   loadMessages as loadMessagesDispatch,
+  parseImageGenFlags,
   uploadAsset as uploadAssetDispatch,
 } from "./api";
 import type {
@@ -44,6 +50,7 @@ import { CommandCompleter, } from "./commands";
 import { formatMessageLine, wrapTaggedLines, } from "./display";
 import { dispatchGroupCommand, GROUP_COMMANDS, } from "./group-commands";
 import { ChatInputField, } from "./input-field";
+import { MESSAGE_TOOLS_COMMANDS, } from "./message-tools-commands";
 import { dispatchModerationCommand, MODERATION_COMMANDS, } from "./moderation-commands";
 import { handleSend as handleSendDispatch, } from "./send";
 import { applyStreamRow, } from "./stream-row";
@@ -56,7 +63,11 @@ export { API_BASE, } from "./api";
 export type { ChatMessage, ChatWidgetOptions, } from "./types";
 
 /** Client-only commands advertised next to the live server registry. */
-const CLIENT_COMMANDS: CommandDescriptor[] = [...GROUP_COMMANDS, ...MODERATION_COMMANDS,];
+const CLIENT_COMMANDS: CommandDescriptor[] = [
+  ...GROUP_COMMANDS,
+  ...MODERATION_COMMANDS,
+  ...MESSAGE_TOOLS_COMMANDS,
+];
 
 /** */
 export class ChatWidget implements Component, ChatHost {
@@ -472,15 +483,39 @@ export class ChatWidget implements Component, ChatHost {
       return;
     }
 
+    if (
+      /^\/(react|clear-reactions|poll|polls|vote|close-poll|seen|edit|pins|pin|unpin|pending|answer|dismiss-pending)(\s|$)/
+        .test(
+          trimmed,
+        )
+    ) {
+      this.input.setValue("",);
+      this.completer.update("",);
+      void routeClientCommand(this, trimmed,);
+      return;
+    }
+
     if (/^\/(group|participants|impersonate|mention|hide|delete|queue)(\s|$)/.test(trimmed,)) {
       this.input.setValue("",);
       void this.routeGroupModeration(trimmed,);
       return;
     }
 
-    if (trimmed.startsWith("/image ",)) {
+    if (trimmed.startsWith("/image ",) || trimmed === "/image") {
+      const parsed = parseImageGenFlags(trimmed.slice("/image".length,),);
       this.input.setValue("",);
-      void this.generateImageFlow(trimmed.slice("/image ".length,),);
+      if (parsed.invalidFlags.length > 0) {
+        this.showError(`Unsupported or invalid image flag: ${parsed.invalidFlags.join(", ",)}`,);
+        return;
+      }
+
+      void this.generateImageFlow(parsed.prompt, parsed.options,);
+      return;
+    }
+
+    if (trimmed === "/gen" || trimmed.startsWith("/gen ",)) {
+      this.input.setValue("",);
+      void this.generationStatusFlow(trimmed.slice("/gen".length,).trim(),);
       return;
     }
 
@@ -541,8 +576,8 @@ export class ChatWidget implements Component, ChatHost {
    * @param prompt - the image prompt
    * @returns the generation result
    */
-  async generateImage(prompt: string,): Promise<ImageGenResult> {
-    return generateImageDispatch(this, prompt,);
+  async generateImage(prompt: string, options?: Partial<ImageGenOptions>,): Promise<ImageGenResult> {
+    return generateImageDispatch(this, prompt, options,);
   }
 
   /**
@@ -570,10 +605,13 @@ export class ChatWidget implements Component, ChatHost {
    * `/image` submit flow: generate, then report the asset in-transcript.
    * @param prompt - the image prompt
    */
-  private async generateImageFlow(prompt: string,): Promise<void> {
+  private async generateImageFlow(
+    prompt: string,
+    options?: Partial<ImageGenOptions>,
+  ): Promise<void> {
     this.showTyping();
     try {
-      const result = await this.generateImage(prompt,);
+      const result = await this.generateImage(prompt, options,);
       this.hideTyping();
       if (!result.ok) {
         this.showError(result.error,);
@@ -593,6 +631,51 @@ export class ChatWidget implements Component, ChatHost {
       this.hideTyping();
       this.showError(`Network error: ${asError(error,).message}`,);
     }
+  }
+
+  /**
+   * `/gen [videoJobId]` — print active count, quota gauges and chat status,
+   * plus one video job's status when an id is supplied.
+   * @param jobId - optional video generation job id
+   */
+  private async generationStatusFlow(jobId: string,): Promise<void> {
+    const lines: string[] = [];
+    const active = await getOwnActiveCount(this.sessionToken,);
+    const quota = await getQuotaState(this.sessionToken,);
+    lines.push(
+      active.ok
+        ? `Active generations: ${active.data.count}`
+        : `Active generations unavailable: ${active.error}`,
+    );
+
+    if (quota.ok) {
+      const over = quota.data.resources.filter((r,) => r.overQuota);
+      lines.push(
+        `Quota resources: ${quota.data.resources.length}${over.length > 0 ? ` · ${over.length} over quota` : ""}`,
+      );
+    } else {
+      lines.push(`Quota state unavailable: ${quota.error}`,);
+    }
+
+    if (this.chatId) {
+      const status = await getGenerationStatus(this.chatId, this.sessionToken,);
+      lines.push(
+        status.ok
+          ? `This chat: ${status.data.isActive ? `generating (${status.data.generation?.status ?? "active"})` : "idle"}`
+          : `Chat status unavailable: ${status.error}`,
+      );
+    }
+
+    if (jobId) {
+      const video = await getVideoJobStatus(jobId, this.sessionToken,);
+      lines.push(
+        video.ok
+          ? `Video job ${video.data.jobId}: ${video.data.status}${video.data.error ? ` (${video.data.error})` : ""}`
+          : `Video job unavailable: ${video.error}`,
+      );
+    }
+
+    this.addMessage({ id: crypto.randomUUID(), role: "system", content: lines.join("\n",), },);
   }
 
   /**

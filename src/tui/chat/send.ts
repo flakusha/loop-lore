@@ -123,9 +123,10 @@ export async function handleSend(
   },);
 
   try {
+    const idempotencyKey = crypto.randomUUID();
     const payload = attachments?.length
-      ? { content: text, role: "user", attachments, }
-      : { content: text, role: "user", };
+      ? { content: text, role: "user", attachments, idempotencyKey, }
+      : { content: text, role: "user", idempotencyKey, };
 
     const locale = acceptLanguage();
     const bodyResult = safeJsonStringify(payload,);
@@ -139,7 +140,10 @@ export async function handleSend(
     }>(`${resolveApiBase(API_BASE,)}/api/v1/chats/${encodeURIComponent(chatId,)}/messages`, {
       method: "POST",
       auth: host.sessionToken ? { sessionToken: host.sessionToken, } : undefined,
-      ...(locale ? { headers: { "Accept-Language": locale, }, } : {}),
+      headers: {
+        "Idempotency-Key": idempotencyKey,
+        ...(locale ? { "Accept-Language": locale, } : {}),
+      },
       body: bodyResult.ok ? bodyResult.value : "{}",
       handle401: false,
       // Consent/age 403s carry a stable reason in the body; safeFetch only

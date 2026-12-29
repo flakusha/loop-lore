@@ -45,7 +45,9 @@ import { LoginOverlay, } from "./login-overlay";
 import { MenuList, } from "./menu";
 import { setFetch as setModelsFetch, setServerReadyGate, } from "./models-api";
 import { ModelsOverlay, } from "./models-overlay";
+import { NotificationsOverlay, } from "./notifications-overlay";
 import { initThemeSync, onTerminalAppearanceChange, ProcessTerminal, theme, TUI, visibleWidth, } from "./pi";
+import { SearchOverlay, } from "./search-overlay";
 import { SettingsOverlay, } from "./settings-overlay";
 import { stripRows, tick, until, } from "./test-support";
 import { UserKeysOverlay, } from "./user-keys-overlay";
@@ -80,6 +82,8 @@ function buildHost(): { host: KeyBindingHost; log: HostLog } {
   const login = new LoginOverlay({},);
   const claimSolo = new ClaimSoloOverlay({},);
   const userKeys = new UserKeysOverlay({},);
+  const search = new SearchOverlay({ sessionToken: undefined, },);
+  const notifications = new NotificationsOverlay({ sessionToken: undefined, },);
   const log: HostLog = { status: [], healthRefreshes: 0, exits: 0, };
 
   const host: KeyBindingHost = {
@@ -96,13 +100,15 @@ function buildHost(): { host: KeyBindingHost; log: HostLog } {
     login,
     claimSolo,
     userKeys,
+    search,
+    notifications,
     isTyping: () => {
-      if (login.isTyping() || claimSolo.isTyping() || userKeys.isTyping()) { return true; }
+      if (login.isTyping() || claimSolo.isTyping() || userKeys.isTyping() || search.isEditing()) { return true; }
       if (chatPicker.isPromptOpen()) { return true; }
       if (
         settings.isVisible() || admin.isVisible() || models.isVisible() ||
         harness.isVisible() || chatPicker.isVisible() || help.isVisible() || claimSolo.isVisible() ||
-        battleLog.isVisible()
+        battleLog.isVisible() || search.isVisible() || notifications.isVisible()
       ) { return false; }
 
       return chat.isInputFocused();
@@ -806,5 +812,30 @@ describe("TUI logging", () => {
     trackApp(createTUIApp({ startLocalServer: readyAutostart(), },),);
 
     expect(names(),).not.toContain("console",);
+  });
+});
+
+describe("F9 search and F10 notifications overlays", () => {
+  it("toggles search without letting typed q quit, and toggles notifications", () => {
+    const { host, } = buildHost();
+    bindGlobalKeys(host,);
+    host.notifications.refresh = async (): Promise<void> => undefined;
+    try {
+      host.tui.injectDebugInput("\x1b[20~",); // F9
+      expect(host.search.isVisible(),).toBe(true,);
+      host.tui.setFocus(host.search,);
+      expect(() => host.tui.injectDebugInput("q",)).not.toThrow();
+      expect(host.search.query,).toBe("q",);
+      host.tui.injectDebugInput("\x1b",);
+      expect(host.search.isVisible(),).toBe(false,);
+
+      host.tui.injectDebugInput("\x1b[21~",); // F10
+      expect(host.notifications.isVisible(),).toBe(true,);
+      expect(host.search.isVisible(),).toBe(false,);
+      host.tui.injectDebugInput("\x1b[21~",);
+      expect(host.notifications.isVisible(),).toBe(false,);
+    } finally {
+      host.tui.stop();
+    }
   });
 });

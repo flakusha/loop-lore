@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 570
+// size-allow: 610
 // One AppShell+TUIApp shell; the bounded autostart boot belongs to the shell, not a new module.
 /**
  * TUI App Shell (pi-tui)
@@ -54,6 +54,7 @@ import { LoginOverlay, } from "./login-overlay";
 import { escapeMarkup, } from "./markup";
 import { formatProviderHealth, HEALTH_UNAVAILABLE, } from "./models-display";
 import { ModelsOverlay, } from "./models-overlay";
+import { NotificationsOverlay, } from "./notifications-overlay";
 import {
   type Component,
   initThemeSync,
@@ -63,6 +64,7 @@ import {
   ProcessTerminal,
   TUI,
 } from "./pi";
+import { SearchOverlay, } from "./search-overlay";
 import { SettingsOverlay, } from "./settings-overlay";
 import { AppShell, } from "./shell";
 import { UserKeysOverlay, } from "./user-keys-overlay";
@@ -72,7 +74,7 @@ import "../config/feature-flag";
 import { tuiT, } from "./i18n";
 
 import { getApiBase, } from "../utils/api-base";
-import { setApiBase, } from "./chat/api";
+import { getOwnActiveCount, getQuotaState, setApiBase, } from "./chat/api";
 import { loadEscalations, loadPendingPermissions, loadQueue, } from "./harness/api";
 import {
   LOCAL_SERVER_STARTING,
@@ -217,6 +219,8 @@ export class TUIApp {
   claimSolo!: ClaimSoloOverlay;
   userKeys!: UserKeysOverlay;
   battleLog!: BattleLogOverlay;
+  search!: SearchOverlay;
+  notifications!: NotificationsOverlay;
   private shell!: AppShell;
   /** Last message written by `updateStatus`, replayed so a health refresh
    * repaints the health segment without erasing the chat id or key hints. */
@@ -225,6 +229,8 @@ export class TUIApp {
   private healthSegment = "";
   /** Rendered harness-attention segment; empty when nothing needs attention. */
   private harnessSegment = "";
+  /** Rendered generation active/quota segment; empty until first fetch resolves. */
+  private generationSegment = "";
   /** Whether a token was available at boot; first-run hints depend on it. */
   private readonly tokenPresent: boolean;
   /** The first-paint status line, replaceable only by its own health verdict. */
@@ -378,6 +384,8 @@ export class TUIApp {
       this.userKeys.setSessionToken(token,);
       this.admin.setSessionToken(token,);
       this.settings.setSessionToken(token,);
+      this.search.setSessionToken(token,);
+      this.notifications.setSessionToken(token,);
       if (token) { void this.settings.refresh(); }
       this.updateStatus(token ? "Session updated" : "Signed out",);
     };
@@ -463,6 +471,26 @@ export class TUIApp {
       getViewportRows: viewportRows,
     },);
 
+    // ── Search (F9) and notifications (F10) ──────────────────
+    this.search = new SearchOverlay({
+      sessionToken,
+      onOpenHit: (hit,) => {
+        this.search.hide();
+        if (hit.chatId) {
+          this.chat.setChatId(hit.chatId,);
+          this.updateStatus(`chat: ${hit.chatId.slice(0, 8,)}...`,);
+        }
+
+        this.chat.focusInput();
+      },
+      onRequestRender: requestRender,
+    },);
+
+    this.notifications = new NotificationsOverlay({
+      sessionToken,
+      onRequestRender: requestRender,
+    },);
+
     // The overlays are components shown through the engine; their show/hide
     // state and the engine handles live in one place.
     this.#wireOverlays();
@@ -526,6 +554,8 @@ export class TUIApp {
         this.claimSolo,
         this.userKeys,
         this.battleLog,
+        this.search,
+        this.notifications,
       ] as const
     ) {
       const originalShow = overlay.show.bind(overlay,);
@@ -567,7 +597,8 @@ export class TUIApp {
     // gap before the first fetch resolves.
     const health = this.healthSegment ? `  |  ${this.healthSegment}` : "";
     const harness = this.harnessSegment ? `  |  ${this.harnessSegment}` : "";
-    const raw = ` Loop Lore  |  ${escapeMarkup(msg,)}${health}${harness}  |  ${escapeMarkup(API_BASE,)} `;
+    const generation = this.generationSegment ? `  |  ${this.generationSegment}` : "";
+    const raw = ` Loop Lore  |  ${escapeMarkup(msg,)}${health}${harness}${generation}  |  ${escapeMarkup(API_BASE,)} `;
     this.shell?.setStatus(raw,);
     this.tui.requestRender();
   }
@@ -616,9 +647,28 @@ export class TUIApp {
     })();
   }
 
+  /** Refresh the generation active-count / over-quota status segment. */
+  refreshGenerationStatus(): void {
+    if (!this.tokenPresent) { return; }
+    void (async () => {
+      const token = this.chat.sessionToken;
+      const active = await getOwnActiveCount(token,);
+      const quota = await getQuotaState(token,);
+      if (!active.ok && !quota.ok) { return; }
+
+      const activeCount = active.ok ? active.data.count : 0;
+      const overQuota = quota.ok ? quota.data.resources.filter((r,) => r.overQuota).length : 0;
+      const next = `gen: ${activeCount} active${overQuota > 0 ? ` · ${overQuota} over-quota` : ""}`;
+      if (next === this.generationSegment) { return; }
+      this.generationSegment = next;
+      this.updateStatus(this.statusMessage,);
+    })();
+  }
+
   refreshProviderHealth(firstPaintLine?: string,): void {
-    // Piggyback: harness attention shares the same manual/boot cadence.
+    // Piggyback: harness attention and generation status share this cadence.
     this.refreshHarnessAttention();
+    this.refreshGenerationStatus();
     void (async () => {
       const result = await loadPublicProviders();
       const providers = result.ok ? result.data.providers ?? [] : [];
@@ -659,11 +709,14 @@ export class TUIApp {
       this.login.isTyping() || this.claimSolo.isTyping() || this.userKeys.isTyping() || this.settings.isTyping()
     ) { return true; }
 
+    if (this.search.isEditing()) { return true; }
+
     if (this.chatPicker.isPromptOpen()) { return true; }
     if (
       this.settings.isVisible() || this.admin.isVisible() || this.models.isVisible() ||
       this.harness.isVisible() || this.chatPicker.isVisible() || this.help.isVisible() ||
-      this.claimSolo.isVisible() || this.battleLog.isVisible()
+      this.claimSolo.isVisible() || this.battleLog.isVisible() ||
+      this.search.isVisible() || this.notifications.isVisible()
     ) { return false; }
 
     return this.chat.isInputFocused();
