@@ -15,6 +15,7 @@
  */
 
 import { join, } from "node:path";
+import { asSandboxDeclaredToolIds, } from "./manifest-records";
 import type { ToolDefinition, ToolExecutionContext, ToolResult, } from "./types";
 import {
   asSandboxRpcResponse,
@@ -32,6 +33,7 @@ interface SandboxToolRequest {
   directory: string;
   params: Record<string, unknown>;
   context: { actorId: string; chatId: string; };
+  declaredToolIds?: readonly string[];
 }
 
 type SandboxResponse =
@@ -60,6 +62,7 @@ function asRequest(value: unknown,): SandboxToolRequest | undefined {
   const context = candidate.context as Partial<SandboxToolRequest["context"]> | undefined;
   if (candidate.kind !== "tool") { return undefined; }
   if (typeof candidate.toolName !== "string" || typeof candidate.directory !== "string") { return undefined; }
+  const declaredToolIds = asSandboxDeclaredToolIds(candidate.declaredToolIds,);
   if (typeof candidate.params !== "object" || candidate.params === null || Array.isArray(candidate.params,)) { return undefined; }
   if (typeof context !== "object" || context === null || typeof context.actorId !== "string" || typeof context.chatId !== "string") {
     return undefined;
@@ -71,6 +74,7 @@ function asRequest(value: unknown,): SandboxToolRequest | undefined {
     directory: candidate.directory,
     params: candidate.params as Record<string, unknown>,
     context: { actorId: context.actorId, chatId: context.chatId, },
+    declaredToolIds: declaredToolIds ?? [],
   };
 }
 
@@ -131,6 +135,10 @@ function createSandboxRpcClient(lines: AsyncGenerator<string>,): { capabilities:
 }
 
 async function loadHandler(request: SandboxToolRequest,): Promise<ToolDefinition["handler"]> {
+  const declared = asSandboxDeclaredToolIds(request.declaredToolIds,);
+  if (!declared || !declared.includes(request.toolName,)) {
+    throw new Error(`Tool "${request.toolName}" is not declared in sandbox manifest`,);
+  }
   // Runtime-selected plugin entry point: no static specifier exists here.
   const entry = join(request.directory, "plugin.ts",);
   const mod = (await import(/* @vite-ignore */ entry,)) as {

@@ -38,6 +38,7 @@ export {
 } from "./mount-points";
 export { mergePluginConfig } from "./config-merge";
 export { buildConfigForm, validatePluginManifest, warnOnInvalidManifest, } from "./manifest-validator";
+export { getDeclaredSandboxTools, } from "./manifest-records";
 export {
   validateCharacterForBundle,
   getRequirementsForBundle,
@@ -73,4 +74,5 @@ export type {
   DestructiveToolSpec,
   ToolGroup,
   WriteAuthority,
+  SandboxDeclarations,
 } from "./types";

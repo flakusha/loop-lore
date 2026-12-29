@@ -78,6 +78,11 @@ export interface BundleCharacterRequirements {
   minLength?: Record<string, number>;
 }
 
+/** Static sandbox declarations for community plugin tools. */
+export interface SandboxDeclarations {
+  readonly tools?: readonly string[];
+}
+
 /** Plugin manifest — the exported `plugin` value */
 export interface PluginManifest {
   name: string;
@@ -108,6 +113,8 @@ export interface PluginManifest {
    * Community tools are always isolated; core tools keep the fast path.
    */
   isolateTools?: boolean;
+  /** Static sandbox declarations (allowed tool ids). */
+  sandbox?: SandboxDeclarations;
   /** Per-bundle character extension requirements keyed by bundle id. */
   characterRequirements?: Record<string, BundleCharacterRequirements>;
 }

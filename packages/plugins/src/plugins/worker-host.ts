@@ -21,12 +21,14 @@ import { jsonStringifyOr, } from "../../../../src/utils";
 import { registry, } from "./registry";
 import { toolIsolationFor, } from "./tool-policy";
 import type { PluginOrigin, ToolDefinition, ToolExecutionContext, ToolResult, } from "./types";
+import { getDeclaredSandboxTools, } from "./manifest-records";
 
 /** Origin tag captured at registration; directory holds plugin.ts. */
 export interface ToolOwner {
   readonly origin: PluginOrigin;
   readonly directory?: string;
   readonly isolateTools?: boolean;
+  readonly declaredToolIds?: readonly string[];
 }
 
 /** JSON-serializable worker input. No functions, db handles or env. */
@@ -70,6 +72,7 @@ export function installToolOriginTracking(): void {
       origin: plugin?.origin ?? "core",
       ...(plugin?.directory ? { directory: plugin.directory, } : {}),
       ...(plugin ? { isolateTools: plugin.manifest.isolateTools === true, } : {}),
+      ...(plugin ? { declaredToolIds: getDeclaredSandboxTools(plugin.manifest,), } : {}),
     };
     for (const def of defs) { owners.set(def, owner,); }
   };
@@ -87,6 +90,7 @@ export function getToolOwner(tool: ToolDefinition,): ToolOwner | undefined {
         origin: plugin.origin,
         directory: plugin.directory,
         isolateTools: plugin.manifest.isolateTools === true,
+        declaredToolIds: getDeclaredSandboxTools(plugin.manifest,),
       };
     }
   }

@@ -57,6 +57,7 @@ function register(options: {
     version: "1.0.0",
     description: "fixture",
     author: "fixture",
+    sandbox: { tools: [options.name,], },
     ...(options.isolateTools === true ? { isolateTools: true, } : {}),
   };
   registry.register({ manifest, origin: options.origin, directory: options.directory, },);
@@ -95,7 +96,7 @@ describe("sandbox-runner (P2.1 subprocess)", () => {
 
     const result = await runSandboxedTool({
       tool,
-      owner: { origin: "community", directory: dir, },
+      owner: { origin: "community", directory: dir, declaredToolIds: [tool.name,], },
       params: { msg: "hi", },
       ctx: ctx(),
       timeoutMs: 5_000,
@@ -125,7 +126,7 @@ describe("sandbox-runner (P2.1 subprocess)", () => {
 
       const result = await runSandboxedTool({
         tool,
-        owner: { origin: "community", directory: dir, },
+        owner: { origin: "community", directory: dir, declaredToolIds: [tool.name,], },
         params: {},
         ctx: ctx(),
         timeoutMs: 5_000,
@@ -149,7 +150,7 @@ describe("sandbox-runner (P2.1 subprocess)", () => {
 
     const result = await runSandboxedTool({
       tool,
-      owner: { origin: "community", directory: dir, },
+      owner: { origin: "community", directory: dir, declaredToolIds: [tool.name,], },
       params: {},
       ctx: ctx(),
       timeoutMs: 80,
@@ -167,7 +168,7 @@ describe("sandbox-runner (P2.1 subprocess)", () => {
 
     const exited = await runSandboxedTool({
       tool: exitTool,
-      owner: { origin: "community", directory: exitDir, },
+      owner: { origin: "community", directory: exitDir, declaredToolIds: [exitTool.name,], },
       params: {},
       ctx: ctx(),
       timeoutMs: 5_000,
@@ -183,7 +184,7 @@ describe("sandbox-runner (P2.1 subprocess)", () => {
 
     const bad = await runSandboxedTool({
       tool: badTool,
-      owner: { origin: "community", directory: badDir, },
+      owner: { origin: "community", directory: badDir, declaredToolIds: [badTool.name,], },
       params: {},
       ctx: ctx(),
       timeoutMs: 5_000,
@@ -259,7 +260,7 @@ describe("sandbox-runner (P2.1 subprocess)", () => {
     try {
       const result = await runSandboxedTool({
         tool,
-        owner: { origin: "community", directory: dir, },
+        owner: { origin: "community", directory: dir, declaredToolIds: [tool.name,], },
         params: {},
         ctx: ctx(),
         timeoutMs: 5_000,
@@ -292,7 +293,7 @@ describe("sandbox-runner (P2.1 subprocess)", () => {
 
     const result = await runSandboxedTool({
       tool,
-      owner: { origin: "community", directory: dir, },
+      owner: { origin: "community", directory: dir, declaredToolIds: [tool.name,], },
       params: {},
       ctx: ctx(),
       timeoutMs: 5_000,

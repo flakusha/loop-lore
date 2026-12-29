@@ -51,3 +51,43 @@ export function checkUpdateNotice(value: unknown, errors: string[],): void {
     errors.push("updateNotice.version must be a non-empty string",);
   }
 }
+
+
+/** Coerce a value into a frozen array of unique non-empty tool ids, or undefined. */
+export function asSandboxDeclaredToolIds(value: unknown,): readonly string[] | undefined {
+  if (!Array.isArray(value,)) { return undefined; }
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of value) {
+    if (typeof item !== "string" || item.length === 0) { return undefined; }
+    if (seen.has(item,)) { continue; }
+    seen.add(item,);
+    out.push(item,);
+  }
+  return Object.freeze(out,);
+}
+
+/** Read the declared sandbox tool ids from a manifest (frozen snapshot). */
+export function getDeclaredSandboxTools(manifest: import("./types").PluginManifest | undefined,): readonly string[] {
+  const m = (manifest && typeof manifest === "object") ? (manifest as unknown as Record<string, unknown>) : undefined;
+  const sandbox = m?.sandbox;
+  const tools = (sandbox && typeof sandbox === "object") ? (sandbox as Record<string, unknown>).tools : undefined;
+  const ids = asSandboxDeclaredToolIds(tools,);
+  return Object.freeze(ids ? [...ids,] : [],);
+}
+
+/** Validate sandbox declarations, pushing errors for malformed values. */
+export function checkSandboxDeclarations(value: unknown, errors: string[],): void {
+  if (value === undefined) { return; }
+  if (typeof value !== "object" || value === null || Array.isArray(value,)) {
+    errors.push("sandbox must be an object",);
+    return;
+  }
+  const sandbox = value as Record<string, unknown>;
+  if (sandbox.tools !== undefined) {
+    const ids = asSandboxDeclaredToolIds(sandbox.tools,);
+    if (ids === undefined) {
+      errors.push("sandbox.tools must be an array of unique non-empty strings",);
+    }
+  }
+}

@@ -31,6 +31,7 @@ import { jsonStringifyOr, } from "../../../../src/utils";
 import { asSandboxRpcCall, dispatchSandboxRpc, } from "./sandbox-rpc";
 import type { ToolDefinition, ToolExecutionContext, ToolResult, } from "./types";
 import type { ToolOwner, } from "./worker-host";
+import { asSandboxDeclaredToolIds, } from "./manifest-records";
 
 /** Where community tool isolation runs. Default "worker" preserves existing behavior. */
 export type CommunitySandboxMode = "worker" | "subprocess";
@@ -120,6 +121,7 @@ export interface SandboxToolRequest {
   directory: string;
   params: Record<string, unknown>;
   context: { actorId: string; chatId: string; };
+  declaredToolIds: readonly string[];
 }
 
 /** JSON-safe subprocess response. */
@@ -136,6 +138,8 @@ export interface RunSandboxedToolOptions {
   readonly timeoutMs: number;
   /** Optional per-call quota overrides; unset fields use process-wide defaults. */
   readonly quotas?: Partial<SandboxQuotas>;
+  /** Optional override for the declared sandbox tool ids. */
+  readonly declaredToolIds?: readonly string[];
 }
 
 function errorResult(toolName: string, reason: string,): ToolResult {
@@ -222,6 +226,12 @@ export async function runSandboxedTool(options: RunSandboxedToolOptions,): Promi
     },);
   };
 
+  const declaredIds = asSandboxDeclaredToolIds(options.declaredToolIds ?? owner.declaredToolIds,);
+  if (!declaredIds || !declaredIds.includes(tool.name,)) {
+    audit("sandbox declaration missing", "undeclared_tool", declaredIds?.length ?? 0,);
+    return errorResult(tool.name, "not declared in sandbox manifest",);
+  }
+
   if (activeCalls >= quotas.maxConcurrentCalls) {
     audit("sandbox quota breach", "concurrency_limit", quotas.maxConcurrentCalls,);
     return errorResult(tool.name, `sandbox concurrency limit reached (${quotas.maxConcurrentCalls})`,);
@@ -235,6 +245,7 @@ export async function runSandboxedTool(options: RunSandboxedToolOptions,): Promi
     directory: owner.directory,
     params,
     context: { actorId: ctx?.actorId ?? "", chatId: ctx?.chatId ?? "", },
+    declaredToolIds: declaredIds,
   };
 
   let proc: Bun.Subprocess<"pipe", "pipe", "pipe">;

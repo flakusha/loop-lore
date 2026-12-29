@@ -13,7 +13,7 @@
  */
 
 import { isSensitiveKey, } from "../../../../src/integrations/secrets";
-import { checkEntrypoints, checkInstallSource, checkUpdateNotice, isOneOf, } from "./manifest-records";
+import { checkEntrypoints, checkInstallSource, checkSandboxDeclarations, checkUpdateNotice, isOneOf, } from "./manifest-records";
 import { TOOL_GROUPS, WRITE_AUTHORITIES, } from "./types";
 import type { ConfigField, PluginConfigSchema, } from "./types";
 
@@ -70,6 +70,7 @@ export function validatePluginManifest(manifest: unknown,): string[] {
   checkEntrypoints(m.entrypoints, errors,);
   checkInstallSource(m.installSource, errors,);
   checkUpdateNotice(m.updateNotice, errors,);
+  checkSandboxDeclarations(m.sandbox, errors,);
   if (m.configSchema !== undefined && (typeof m.configSchema !== "object" || m.configSchema === null)) {
     errors.push("configSchema must be an object",);
   }
