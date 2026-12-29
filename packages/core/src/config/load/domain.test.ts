@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import path from "node:path";
 import { createConfigSchema, } from "../schema-class";
+import { DOMAIN_ALIASES, DOMAINS, } from "./constants";
 import { loadDomainConfigs, } from "./domain";
 
 const cleanup: string[] = [];
@@ -56,5 +57,19 @@ describe("loadDomainConfigs", () => {
     const merged = loadDomainConfigs(worktree, base, undefined, mainRoot,);
 
     expect(merged.server.port,).toBe(9876,);
+  });
+});
+
+describe("DOMAIN_ALIASES", () => {
+  test("maps file-domain aliases to canonical loader domains", () => {
+    expect(DOMAIN_ALIASES,).toEqual({
+      db: "database",
+      byoKey: "byokey",
+    },);
+    const domains: string[] = [...DOMAINS,];
+    for (const [alias, canonical,] of Object.entries(DOMAIN_ALIASES,)) {
+      expect(domains,).not.toContain(alias,);
+      expect(domains,).toContain(canonical,);
+    }
   });
 });
