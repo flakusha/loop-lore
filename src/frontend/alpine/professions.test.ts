@@ -186,7 +186,7 @@ describeOrSkip("professions.selectProfession", () => {
   test("clears the selection quietly on 404 (not visible)", async () => {
     const ctx = buildCtx({ selectedProfessionId: null, professions: [PROFESSION,], },);
     fetchHandler = (url,) => {
-      if (url === "/api/rpg/professions/prof-1") { return new Response("{}", { status: 404, },); }
+      if (url === "/api/rpg/professions/prof-1") { throw httpError(404, {},); }
 
       return new Response("{}", { status: 500, },);
     };
@@ -208,7 +208,9 @@ describeOrSkip("professions.selectProfession", () => {
 
   test("keeps the selection and surfaces loadFailed on a 500", async () => {
     const ctx = buildCtx({ selectedProfessionId: null, },);
-    fetchHandler = () => new Response("{}", { status: 500, },);
+    fetchHandler = () => {
+      throw httpError(500, {},);
+    };
 
     await ctx.selectProfession("prof-1",);
 
