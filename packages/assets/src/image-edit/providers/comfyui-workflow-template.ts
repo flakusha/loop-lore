@@ -23,7 +23,7 @@ import { listSdProviders, } from "../../../../../src/config/schema";
 import type { ComfyUIWorkflow, } from "../../../../../src/generation/providers/comfyui";
 import { getWorkflowLoader, } from "../../../../../src/generation/workflow-loader";
 import { substituteWorkflow, type SubstitutionVars, } from "../../../../../src/generation/workflow-substitutor";
-import { templateRegistry, } from "../template-registry";
+import { requiredNodesFromGraph, templateRegistry, } from "../template-registry";
 import { resolveSeed, } from "../templates/builtin/_helpers";
 import type { WorkflowTemplate, } from "../types";
 
@@ -66,8 +66,9 @@ export async function createWorkflowFileTemplate(
       `(backend ${provider.name}),`,
     category: "img2img",
     backends: ["comfyui",],
-    // The operator's graph encodes the model; nothing to gate on up front.
-    required_nodes: [],
+    // Derived from the graph so a workflow needing a custom node pack cannot
+    // pass availability gating with a silent empty list.
+    required_nodes: requiredNodesFromGraph(workflow,),
     parameters: [
       { name: "prompt", type: "string", label: "Prompt", default: "", required: true, },
       { name: "negative_prompt", type: "string", label: "Negative Prompt", default: "", },

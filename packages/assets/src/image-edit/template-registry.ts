@@ -159,7 +159,9 @@ export const templateRegistry = new TemplateRegistry();
  * @param nodes - Raw config graph, when the operator embedded one
  * @returns the distinct, non-empty class types
  */
-function requiredNodesFromGraph(nodes: Record<string, unknown> | undefined,): string[] {
+export function requiredNodesFromGraph(
+  nodes: Record<string, unknown> | undefined,
+): string[] {
   if (!nodes) { return []; }
 
   const types = new Set<string>();

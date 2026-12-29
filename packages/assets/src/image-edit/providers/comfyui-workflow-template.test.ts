@@ -94,6 +94,18 @@ describe("createWorkflowFileTemplate", () => {
     const imageParams = template!.parameters.filter((parameter,) => parameter.type === "image");
     expect(imageParams.map((parameter,) => parameter.name),).toEqual(["input_image",],);
   });
+
+  test("required_nodes are derived from the graph node classes", async () => {
+    const template = await createWorkflowFileTemplate(provider("qwen-edit",), loaderReturning(GRAPH,),);
+    expect([...template!.required_nodes,].sort(),).toEqual(
+      ["CLIPTextEncode", "KSampler", "LoadImage", "SaveImage",],
+    );
+  });
+
+  test("a graph with no nodes gates on nothing", async () => {
+    const template = await createWorkflowFileTemplate(provider("qwen-edit",), loaderReturning({} as ComfyUIWorkflow,),);
+    expect(template!.required_nodes,).toEqual([],);
+  });
 });
 
 describe("registerWorkflowFileTemplates", () => {
