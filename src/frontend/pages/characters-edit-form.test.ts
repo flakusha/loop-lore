@@ -1143,6 +1143,51 @@ describeOrSkip("rig manifest actions", () => {
     expect(toastCalls[0]?.message,).toContain("Failed to load image:",);
   });
 
+  test("rig preview errors render from the locale catalog", async () => {
+    await import("./characters-edit-form");
+    const original = globalThis.__localeStrings;
+    globalThis.__localeStrings = {
+      characters: {
+        rig: {
+          noRigManifestAttached: "Localized no manifest",
+          previewCanvasMissing: "Localized canvas missing",
+          canvasUnavailable: "Localized canvas context missing",
+          imageLoadFailed: "Localized image {url}",
+        },
+      },
+    };
+
+    try {
+      seedRig("ok", "m1",);
+      rigGetHandler({ rigStatus: "missing", },);
+      await rigPage.previewRigManifest("actor-1",);
+      expect(toastCalls.at(-1,),).toEqual({ type: "error", message: "Localized no manifest", },);
+
+      toastCalls.length = 0;
+      seedRig("ok", "m1",);
+      els.delete("char-rig-preview",);
+      rigGetHandler(RIG_OK,);
+      await rigPage.previewRigManifest("actor-1",);
+      expect(toastCalls.at(-1,),).toEqual({ type: "error", message: "Localized canvas missing", },);
+
+      toastCalls.length = 0;
+      seedRig("ok", "m1",);
+      els.set("char-rig-preview", { ...canvas, getContext: () => null, } as unknown as FakeEl,);
+      rigGetHandler(RIG_OK,);
+      await rigPage.previewRigManifest("actor-1",);
+      expect(toastCalls.at(-1,),).toEqual({ type: "error", message: "Localized canvas context missing", },);
+
+      toastCalls.length = 0;
+      seedRig("ok", "m1",);
+      rigGetHandler(RIG_OK,);
+      imageShouldFail = true;
+      await rigPage.previewRigManifest("actor-1",);
+      expect(toastCalls.at(-1,),).toEqual({ type: "error", message: "Localized image /api/v1/assets/a1/raw", },);
+    } finally {
+      globalThis.__localeStrings = original;
+    }
+  });
+
   test("attachRigManifest probes, attaches, and syncs state on a json pick", async () => {
     await import("./characters-edit-form");
     const { section, btn, } = seedRig("missing", "",);

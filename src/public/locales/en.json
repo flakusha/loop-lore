@@ -2041,7 +2041,11 @@
       "statusUnknownError": "Unknown error",
       "statusInvalid": "Rig manifest invalid: {reason}",
       "statusInvalidWithId": "Rig manifest invalid: {reason} ({id})",
-      "statusManifest": "Manifest: {name} ({id})"
+      "statusManifest": "Manifest: {name} ({id})",
+      "noRigManifestAttached": "No rig manifest attached",
+      "previewCanvasMissing": "Rig preview canvas missing",
+      "canvasUnavailable": "Canvas unavailable",
+      "imageLoadFailed": "Failed to load image: {url}"
     }
   },
   "characterSources": {

@@ -362,7 +362,7 @@ function loadImage(url: string,): Promise<HTMLImageElement> {
   const { promise, resolve, reject, } = Promise.withResolvers<HTMLImageElement>();
   const img = new Image();
   img.onload = () => resolve(img,);
-  img.onerror = () => reject(new Error(`Failed to load image: ${url}`,),);
+  img.onerror = () => reject(new Error(t("characters.rig.imageLoadFailed", { url, },),),);
   img.src = url;
   return promise;
 }
@@ -380,18 +380,18 @@ async function renderRigToCanvas(actorId: string,): Promise<{ canvas: HTMLCanvas
 
   const rig = data.rig;
   const manifest = rig?.manifest;
-  if (!manifest) { throw new Error("No rig manifest attached",); }
+  if (!manifest) { throw new Error(t("characters.rig.noRigManifestAttached",),); }
   const validManifest = manifest as RigManifestV1; // server-validated on attach
   const parts = Array.isArray(manifest.parts,) ? resolveRigParts(validManifest,) : [];
   const base = manifest.baseSize && typeof manifest.baseSize === "object" ? manifest.baseSize : {};
   const w = Number(base.w,) > 0 ? Number(base.w,) : 512;
   const h = Number(base.h,) > 0 ? Number(base.h,) : 512;
   const canvas = document.getElementById("char-rig-preview",) as HTMLCanvasElement | null;
-  if (!canvas) { throw new Error("Rig preview canvas missing",); }
+  if (!canvas) { throw new Error(t("characters.rig.previewCanvasMissing",),); }
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d",);
-  if (!ctx) { throw new Error("Canvas unavailable",); }
+  if (!ctx) { throw new Error(t("characters.rig.canvasUnavailable",),); }
   ctx.clearRect(0, 0, w, h,);
   for (const part of parts) {
     const img = await loadImage(`/api/v1/assets/${encodeURIComponent(part.assetId,)}/raw`,);
