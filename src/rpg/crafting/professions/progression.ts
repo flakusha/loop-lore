@@ -12,7 +12,16 @@
  */
 
 import { ProfessionTitle, } from "../../../db/enums-crafting.js";
+import { TaggedError, } from "../../../errors/tagged";
 import type { ProfessionBonuses, ProfessionProgression, } from "./types";
+
+/**
+ * Raised when a profession level is outside 1..{@link MAX_LEVEL}.
+ * `profession-level-range` maps to HTTP 400 (caller-supplied value).
+ */
+export class ProfessionLevelRangeError extends TaggedError<"profession-level-range"> {
+  override readonly tag = "profession-level-range";
+}
 
 /** Experience required per profession level. */
 export const LEVEL_XP = 100;
@@ -32,11 +41,11 @@ const TITLE_BANDS: ReadonlyArray<{ min: number; title: ProfessionTitle }> = [
  * Title for a profession level.
  * @param level
  * @returns the band title (Grandmaster at the cap)
- * @throws {Error} When the level is outside 1..{@link MAX_LEVEL}
+ * @throws {ProfessionLevelRangeError} When the level is outside 1..{@link MAX_LEVEL}
  */
 export function titleForLevel(level: number,): ProfessionTitle {
   if (!Number.isInteger(level,) || level < 1 || level > MAX_LEVEL) {
-    throw new Error(`Profession level out of range: ${level}`,);
+    throw new ProfessionLevelRangeError(`Profession level out of range: ${level}`,);
   }
 
   if (level === MAX_LEVEL) { return ProfessionTitle.Grandmaster; }
@@ -50,7 +59,7 @@ export function titleForLevel(level: number,): ProfessionTitle {
  * Grandmaster +20% all.
  * @param level
  * @returns the bonus set for that level
- * @throws {Error} When the level is outside 1..{@link MAX_LEVEL}
+ * @throws {ProfessionLevelRangeError} When the level is outside 1..{@link MAX_LEVEL}
  */
 export function progressionBonuses(level: number,): ProfessionBonuses {
   const title = titleForLevel(level,);
@@ -73,7 +82,7 @@ export function progressionBonuses(level: number,): ProfessionBonuses {
  * Experience still needed to reach the next level.
  * @param level
  * @returns the XP gap in units of {@link LEVEL_XP}, or null at the cap
- * @throws {Error} When the level is outside 1..{@link MAX_LEVEL}
+ * @throws {ProfessionLevelRangeError} When the level is outside 1..{@link MAX_LEVEL}
  */
 export function xpForNextLevel(level: number,): number | null {
   titleForLevel(level,);
@@ -85,7 +94,7 @@ export function xpForNextLevel(level: number,): number | null {
  * Full progression snapshot for a level.
  * @param level
  * @returns level, title, bonuses and the next title band threshold
- * @throws {Error} When the level is outside 1..{@link MAX_LEVEL}
+ * @throws {ProfessionLevelRangeError} When the level is outside 1..{@link MAX_LEVEL}
  */
 export function getProgression(level: number,): ProfessionProgression {
   const title = titleForLevel(level,);

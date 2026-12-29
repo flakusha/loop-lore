@@ -128,7 +128,7 @@ describe("rollEncounter", () => {
         db: fixture.db,
         input: { worldId: "ghost", triggerType: "random", rngSeed: 1, now, },
       },),
-    ).rejects.toBeInstanceOf(EncounterError,);
+    ).rejects.toMatchObject({ tag: "encounter-not-found", },);
   });
 });
 

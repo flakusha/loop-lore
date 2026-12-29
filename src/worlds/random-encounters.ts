@@ -39,6 +39,7 @@ import type { Kysely, } from "kysely";
 import { hashSeed, mulberry32, } from "../autonomy/rng";
 import type { DB, } from "../db/schema";
 import { withTransaction, } from "../db/transaction";
+import { TaggedError, } from "../errors/tagged";
 import { getLogger, } from "../logger";
 import { jsonStringifyOr, } from "../utils";
 import { toDate, } from "../utils/date";
@@ -53,9 +54,15 @@ import { findWorld, } from "./lookup";
 /** Difficulty jitter applied to the template's base, clamped to 0..100. */
 const DIFFICULTY_JITTER = 10;
 
-/** Raised for unknown worlds and unknown roll ids. */
-export class EncounterError extends Error {
-  override readonly name = "EncounterError";
+/** Machine-readable reason for an encounter-domain rejection. */
+export type EncounterErrorTag = "encounter-not-found";
+
+/**
+ * Raised for unknown worlds and unknown roll ids.
+ * `encounter-not-found` maps to HTTP 404.
+ */
+export class EncounterError extends TaggedError<EncounterErrorTag> {
+  override readonly tag: EncounterErrorTag = "encounter-not-found";
 }
 
 /**

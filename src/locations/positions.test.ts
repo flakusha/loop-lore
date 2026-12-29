@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { randomUUID, } from "node:crypto";
 import { createTestDb, resetTestDb, type TestDb, } from "../test-utils/create-test-db";
 import { insertUsers, insertWorlds, } from "../test-utils/insert-helpers";
-import { ActorPositionService, } from "./positions";
+import { ActorPositionError, ActorPositionService, } from "./positions";
 import { TravelRouteService, } from "./routes";
 
 let testDb: TestDb;
@@ -79,6 +79,24 @@ describe("ActorPositionService", () => {
     const a = await makeLoc(w1, "settlement", "static", "a",);
     const b = await makeLoc(w2, "settlement", "static", "b",);
     await expect(svc.setPosition("actor-3", a, b,),).rejects.toThrow(/share a world/,);
+  });
+
+  test("denials carry typed error tags (404 vs 400)", async () => {
+    const svc = new ActorPositionService(testDb.db,);
+    const worldId = await makeWorld();
+    const loc = await makeLoc(worldId, "settlement", "static", "tagged",);
+
+    const missing = await svc.setPosition("actor-9", randomUUID(), randomUUID(),).catch((e: unknown,) => e);
+    expect(missing,).toBeInstanceOf(ActorPositionError,);
+    expect((missing as ActorPositionError).tag,).toBe("actor-location-not-found",);
+
+    const otherWorld = await makeWorld();
+    const other = await makeLoc(otherWorld, "settlement", "static", "other",);
+    const mismatch = await svc.setPosition("actor-9", loc, other,).catch((e: unknown,) => e);
+    expect((mismatch as ActorPositionError).tag,).toBe("actor-world-mismatch",);
+
+    const notTransport = await svc.deriveForTransport("actor-9", loc,).catch((e: unknown,) => e);
+    expect((notTransport as ActorPositionError).tag,).toBe("invalid-transport",);
   });
 
   test("clearPosition removes the row", async () => {

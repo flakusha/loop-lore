@@ -11,6 +11,7 @@ import {
   getProgression,
   LEVEL_XP,
   MAX_LEVEL,
+  ProfessionLevelRangeError,
   progressionBonuses,
   titleForLevel,
   xpForNextLevel,
@@ -32,9 +33,9 @@ describe("titleForLevel", () => {
     expect(titleForLevel(100,),).toBe(ProfessionTitle.Grandmaster,);
   });
 
-  test("rejects out-of-range and non-finite levels", () => {
+  test("rejects out-of-range and non-finite levels with the typed range error", () => {
     for (const level of [0, -1, 101, NaN, Infinity, 1.5,]) {
-      expect(() => titleForLevel(level,)).toThrow();
+      expect(() => titleForLevel(level,)).toThrow(ProfessionLevelRangeError,);
     }
   });
 });

@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { randomUUID, } from "node:crypto";
 import { createTestDb, resetTestDb, type TestDb, } from "../test-utils/create-test-db";
 import { insertUsers, insertWorlds, } from "../test-utils/insert-helpers";
-import { TravelRouteService, } from "./routes";
+import { TravelRouteError, TravelRouteService, } from "./routes";
 
 let testDb: TestDb;
 const OWNER = "route-test-owner";
@@ -114,6 +114,45 @@ describe("TravelRouteService", () => {
     })();
 
     await expect(svc.addStop({ routeId, locationId: stopX, stopOrder: 0, },),).rejects.toThrow(/cross-world/,);
+  });
+
+  test("denials carry typed error tags (404 vs 400)", async () => {
+    const svc = new TravelRouteService(testDb.db,);
+    const worldId = await makeWorld();
+    const routeId = await svc.createRoute({ worldId, name: "Tagged", kind: "sea", },);
+    const stop = await makeTransportKindLocation(worldId, null, "sailing",);
+
+    const missingRoute = await svc.addStop({ routeId: randomUUID(), locationId: stop, stopOrder: 0, },).catch((
+      e: unknown,
+    ) => e);
+
+    expect(missingRoute,).toBeInstanceOf(TravelRouteError,);
+    expect((missingRoute as TravelRouteError).tag,).toBe("travel-route-not-found",);
+
+    const missingLocation = await svc.addStop({ routeId, locationId: randomUUID(), stopOrder: 0, },).catch((
+      e: unknown,
+    ) => e);
+
+    expect((missingLocation as TravelRouteError).tag,).toBe("location-not-found",);
+
+    const otherWorld = await makeWorld();
+    const foreign = await makeTransportKindLocation(otherWorld, null, "sailing",);
+    const crossWorld = await svc.addStop({ routeId, locationId: foreign, stopOrder: 0, },).catch((e: unknown,) => e);
+    expect((crossWorld as TravelRouteError).tag,).toBe("cross-world-stop",);
+
+    const staticTransport = await (async () => {
+      const id = randomUUID();
+      testDb.sqlite.run(
+        `INSERT INTO locations (id, world_id, name, description, connections, publication_status, parent_location_id, kind, mobility_mode)
+         VALUES (?, ?, 'static-port', '', '[]', 'draft', NULL, 'transport', 'static')`,
+        [id, worldId,],
+      );
+
+      return id;
+    })();
+
+    const notMoving = await svc.attachTransport(staticTransport, routeId,).catch((e: unknown,) => e);
+    expect((notMoving as TravelRouteError).tag,).toBe("invalid-transport",);
   });
 
   test("attachTransport sets current_route_id and rejects non-transport / static", async () => {

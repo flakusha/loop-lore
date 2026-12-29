@@ -17,6 +17,8 @@
  * its own user/world/location — so every test passes alone and in any order.
  */
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import type { Kysely, } from "kysely";
+import type { DB, } from "../db/schema";
 import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
 import { insertLocations, insertUsers, insertWorlds, } from "../test-utils/insert-helpers";
 import { AnomalyError, discoverAnomaly, expireAnomalies, listAnomalies, placeAnomaly, } from "./anomalies";
@@ -92,7 +94,49 @@ describe("placeAnomaly", () => {
         now,
         input: { name: "Trespass", type: "neutral", },
       },),
-    ).rejects.toBeInstanceOf(AnomalyError,);
+    ).rejects.toMatchObject({ tag: "anomaly-invalid", },);
+  });
+
+  test("maps a placement write race to the typed not-found error", async () => {
+    // Pre-validation still sees the location, but the write itself fails
+    // (row deleted under it). The re-check must classify that as not-found
+    // instead of leaking a driver error into a static 500.
+    // The FIRST location read (pre-validation) still sees the row; every
+    // later read (the post-write re-check) finds it gone.
+    const snapshot = { world_id: "w1", };
+    let reads = 0;
+    const fakeLocations: unknown = new Proxy({}, {
+      get: (_target, prop,) => {
+        if (prop === "executeTakeFirst") {
+          return async () => {
+            reads += 1;
+            return reads === 1 ? snapshot : undefined;
+          };
+        }
+
+        if (prop === "execute") { return async () => [snapshot,]; }
+        return () => fakeLocations;
+      },
+    },);
+
+    const raceDb = {
+      selectFrom: (table: string,) => table === "locations" ? fakeLocations : fixture.db.selectFrom(table as never,),
+      insertInto: () => {
+        throw new Error("FOREIGN KEY constraint failed",);
+      },
+    } as unknown as Kysely<DB>;
+
+    const error = await placeAnomaly({
+      db: raceDb,
+      worldId: "w1",
+      locationId: "loc-1",
+      now,
+      input: { name: "Racy", type: "neutral", },
+    },).catch((e: unknown,) => e);
+
+    expect(error,).toBeInstanceOf(AnomalyError,);
+    expect((error as AnomalyError).tag,).toBe("anomaly-not-found",);
+    expect((error as Error).message,).toBe('location "loc-1" does not exist',);
   });
 });
 
