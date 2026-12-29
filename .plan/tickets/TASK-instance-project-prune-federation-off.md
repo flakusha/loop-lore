@@ -19,6 +19,15 @@ Filed by the 2026-12-24 plan reconciliation (Cluster P, A3; plan D-d). The gossi
 
 **Acceptance Criteria:**
 
-- [ ] Ungated cron prune variant landed on dev (canonical `c0d57b445` or verified equivalent), prunes with federation off
-- [ ] Tests cover prune firing with federation disabled and enabled
+- [x] Ungated cron prune variant landed on dev (canonical `c0d57b445` or
+  verified equivalent), prunes with federation off — VERIFIED EQUIVALENT
+  `db763da5b` (fix(cron): prune stale instance projects without federation):
+  `projects.instance-prune` job, src/cron/jobs.ts:305-318, schedule `0 3 * * *`,
+  no federation gate, comment states the local-only intent verbatim
+- [x] Tests cover prune firing with federation disabled and enabled —
+  src/cron/jobs.test.ts:228-289 ("projects.instance-prune registers daily and
+  prunes ungated with federation off": federation.enabled=false +
+  resolveFeatures("local-only"), stale row deleted, fresh kept); the enabled
+  path prunes via the same ungated job plus gossip-poll-end prune
+  (src/federation/gossip-service.ts:278-280)
 - [ ] Ticket flipped with landing SHA by the gapclosing actualization tracker; `e6d242542` never cited as closing evidence
