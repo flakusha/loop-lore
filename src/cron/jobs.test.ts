@@ -63,6 +63,8 @@ describe("cron default jobs", () => {
       "models.shadow-grade",
       "rsi.failure-cluster-mining",
       "rag-extract.cleanup",
+      "state.footprint-warn",
+      "db.wal-checkpoint",
     ],);
 
     for (const job of jobs) {

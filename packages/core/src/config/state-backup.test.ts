@@ -57,7 +57,7 @@ describe("snapshot", () => {
     expect(fs.readFileSync(path.join(dest!, "loop-lore.db",), "utf8",),).toBe("db",);
     expect(fs.readFileSync(path.join(dest!, "loop-lore.db-wal",), "utf8",),).toBe("wal",);
     expect(fs.readFileSync(path.join(dest!, "loop-lore.db-shm",), "utf8",),).toBe("shm",);
-    expect(fs.readFileSync(path.join(dest!, "uploads", "pic.png",), "utf8",),).toBe("png",);
+    expect(fs.existsSync(path.join(dest!, "uploads",),),).toBe(false,);
     expect(fs.readFileSync(path.join(dest!, "certs", "key.pem",), "utf8",),).toBe("key",);
     expect(fs.readFileSync(path.join(dest!, "certs", "cert.pem",), "utf8",),).toBe("cert",);
     expect(fs.readFileSync(path.join(dest!, "config.local.yaml",), "utf8",),).toBe("server: {}\n",);
@@ -65,6 +65,33 @@ describe("snapshot", () => {
     expect(fs.existsSync(path.join(dest!, "loop-lore.db.lock",),),).toBe(false,);
     expect(fs.existsSync(path.join(dest!, "env.claim",),),).toBe(false,);
     expect(backupNames(root,).some((name,) => name.endsWith(".tmp",)),).toBe(false,);
+  });
+
+  test("excludes uploads/ and harness/ shards without invalidating the change signature", async () => {
+    const root = tempRoot();
+    const instanceDir = path.join(root, "alpha",);
+    writeFixture(instanceDir,);
+    fs.mkdirSync(path.join(instanceDir, "harness", "spill",), { recursive: true, },);
+    fs.writeFileSync(path.join(instanceDir, "harness", "executions.jsonl.gz",), "shard",);
+    fs.writeFileSync(path.join(instanceDir, "harness", "spill", "blob.bin",), "blob",);
+
+    const first = snapshot(instanceDir, root, "alpha",)!;
+    expect(fs.existsSync(path.join(first, "uploads",),),).toBe(false,);
+    expect(fs.existsSync(path.join(first, "harness",),),).toBe(false,);
+    expect(fs.readFileSync(path.join(first, "loop-lore.db",), "utf8",),).toBe("db",);
+    expect(fs.readFileSync(path.join(first, "certs", "key.pem",), "utf8",),).toBe("key",);
+
+    // Excluded dirs never trigger a new snapshot.
+    fs.writeFileSync(path.join(instanceDir, "uploads", "pic2.png",), "png2",);
+    fs.writeFileSync(path.join(instanceDir, "harness", "executions.jsonl.gz",), "shard2",);
+    await Bun.sleep(2,);
+    expect(snapshot(instanceDir, root, "alpha",),).toBe(first,);
+    expect(backupNames(root,),).toEqual([path.basename(first,),],);
+
+    // Included files still take a new snapshot.
+    fs.writeFileSync(path.join(instanceDir, "config.local.yaml",), "server: { port: 1 }\n",);
+    await Bun.sleep(2,);
+    expect(snapshot(instanceDir, root, "alpha",),).not.toBe(first,);
   });
 
   test("unchanged content is skipped and a change takes a new snapshot", async () => {
@@ -298,7 +325,6 @@ describe("backupStateBeforeSlugChange", () => {
         "loop-lore.db",
         "loop-lore.db-wal",
         "loop-lore.db-shm",
-        "uploads/pic.png",
         "certs/key.pem",
         "config.local.yaml",
         "env",

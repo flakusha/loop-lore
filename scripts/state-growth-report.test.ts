@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync, } from "node:fs";
 import { join, } from "node:path";
-import { collectStateFootprint, FOOTPRINT_DIRS, } from "./state-growth-report";
+import { collectStateFootprint, FOOTPRINT_DIRS, warnStateFootprint, } from "./state-growth-report";
 
 const TMP_ROOT = ".tmp/state-growth-report";
 
@@ -76,5 +76,27 @@ describe("state footprint telemetry", () => {
     expect(collectStateFootprint(dir, 10,).overCeiling,).toBe(false,);
     expect(collectStateFootprint(dir, 9,).overCeiling,).toBe(true,);
     expect(collectStateFootprint(dir, null,).ceilingBytes,).toBeNull();
+  });
+
+  it("warns on exceeded total and group ceilings without deleting or throwing", () => {
+    mkdirSync(join(dir, "harness",), { recursive: true, },);
+    writeFileSync(join(dir, "harness", "executions.jsonl",), "12345",);
+    writeFileSync(join(dir, "loop-lore.db",), "1234567",);
+    const warnings: Array<{ message: string; meta?: Record<string, unknown> }> = [];
+    const logger = {
+      warn: (message: string, meta?: Record<string, unknown>,) => {
+        warnings.push({ message, meta, },);
+      },
+    };
+
+    const report = warnStateFootprint(dir, logger, { total: 11, groups: { harness: 4, }, },);
+
+    expect(report.overCeiling,).toBe(true,);
+    expect(warnings.map((w,) => w.message),).toEqual([
+      "state footprint exceeds warning ceiling",
+      "state footprint group exceeds warning ceiling",
+    ],);
+    expect(warnings[1]?.meta?.["group"],).toBe("harness",);
+    expect(collectStateFootprint(dir,).totalBytes,).toBe(12,);
   });
 });

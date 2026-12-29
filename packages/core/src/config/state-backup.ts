@@ -79,6 +79,16 @@ function acquireClaim(claimPath: string,): boolean {
   }
   return false;
 }
+/** Large runtime state dirs excluded from snapshots (lossless shards stay on disk). */
+const EXCLUDED_SNAPSHOT_DIRS: readonly string[] = ["uploads", "harness",];
+
+/** True for lock/claim/tmp files and anything under an excluded top-level dir. */
+function excludedFromSnapshot(instanceDir: string, src: string,): boolean {
+  if (src.endsWith(".lock",) || src.endsWith(".claim",) || src.endsWith(".tmp",)) { return true; }
+  const rel = path.relative(instanceDir, src,);
+  return EXCLUDED_SNAPSHOT_DIRS.some((dir,) => rel === dir || rel.startsWith(`${dir}${path.sep}`,));
+}
+
 /** Cheap change signature: max mtime + total bytes + file count of the copied set. */
 function treeSignature(dir: string,): string | null {
   let maxMtime = 0;
@@ -88,7 +98,7 @@ function treeSignature(dir: string,): string | null {
     const walk = (current: string,): void => {
       for (const entry of fs.readdirSync(current, { withFileTypes: true, },)) {
         const full = path.join(current, entry.name,);
-        if (full.endsWith(".lock",) || full.endsWith(".claim",) || full.endsWith(".tmp",)) { continue; }
+        if (excludedFromSnapshot(dir, full,)) { continue; }
         if (entry.isDirectory()) {
           walk(full,);
         } else {
@@ -159,7 +169,7 @@ export function snapshot(
     try {
       fs.cpSync(instanceDir, tmp, {
         recursive: true,
-        filter: (src,) => !src.endsWith(".lock",) && !src.endsWith(".claim",) && !src.endsWith(".tmp",),
+        filter: (src,) => !excludedFromSnapshot(instanceDir, src,),
       },);
       try {
         fs.chmodSync(tmp, 0o700,);

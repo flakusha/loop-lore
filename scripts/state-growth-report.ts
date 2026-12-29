@@ -16,7 +16,8 @@
 import { accessSync, constants, lstatSync, readdirSync, } from "node:fs";
 import { join, } from "node:path";
 import { resolveInstanceDir, } from "../packages/core/src/config/state-dir";
-import { flag, integer, object, option, runScript, withDefault, } from "../src/cli/parser";
+import { flag, integer, object, option, optional, runScript, withDefault, } from "../src/cli/parser";
+import type { Logger, } from "../src/logger/types";
 
 /** Subdirectories measured under `<instance>/`. */
 export const FOOTPRINT_DIRS = [
@@ -160,6 +161,62 @@ export function collectStateFootprint(
     ceilingBytes,
     overCeiling: ceilingBytes !== null && totalBytes > ceilingBytes,
   };
+}
+
+/** Conservative warn-only ceilings (bytes); never used to delete anything. */
+export const FOOTPRINT_WARN_BYTES: Readonly<Record<string, number>> = {
+  total: 4 * 1024 ** 3,
+  uploads: 2 * 1024 ** 3,
+  harness: 1 * 1024 ** 3,
+  spill: 1 * 1024 ** 3,
+  logs: 512 * 1024 ** 2,
+  backups: 2 * 1024 ** 3,
+  assets: 1 * 1024 ** 3,
+  db: 1 * 1024 ** 3,
+};
+
+/** Override ceilings for tests and operators; omitted values use FOOTPRINT_WARN_BYTES. */
+export interface FootprintWarnCeilings {
+  total?: number;
+  groups?: Readonly<Record<string, number>>;
+}
+
+/**
+ * Log warnings for state-footprint ceilings, never throwing or deleting.
+ * @param instanceDir - absolute per-instance state dir
+ * @param logger - warn-capable logger
+ * @param ceilings - optional ceiling overrides (env/operators/tests)
+ * @returns the underlying footprint report
+ */
+export function warnStateFootprint(
+  instanceDir: string,
+  logger: Pick<Logger, "warn">,
+  ceilings: FootprintWarnCeilings = {},
+): StateFootprintReport {
+  const total = ceilings.total ?? FOOTPRINT_WARN_BYTES.total!;
+  const report = collectStateFootprint(instanceDir, total,);
+  if (report.overCeiling) {
+    logger.warn("state footprint exceeds warning ceiling", {
+      module: "cron",
+      instanceDir,
+      bytes: report.totalBytes,
+      ceilingBytes: total,
+    },);
+  }
+  for (const group of report.groups) {
+    const ceiling = ceilings.groups?.[group.name] ?? FOOTPRINT_WARN_BYTES[group.name];
+    if (ceiling !== undefined && group.bytes > ceiling) {
+      logger.warn("state footprint group exceeds warning ceiling", {
+        module: "cron",
+        instanceDir,
+        group: group.name,
+        bytes: group.bytes,
+        files: group.files,
+        ceilingBytes: ceiling,
+      },);
+    }
+  }
+  return report;
 }
 
 /** Render the fixed-width text report. */

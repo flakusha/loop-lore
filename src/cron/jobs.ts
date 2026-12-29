@@ -8,6 +8,7 @@
 // lifecycle belong to the registry. Bodies stay import-lazy (dynamic import)
 // so loading the catalog never pulls heavy service graphs eagerly.
 
+import { sql, } from "kysely";
 import { safeJsonStringify, } from "../utils";
 import { federationJobs, } from "./federation-jobs";
 import { defineJob, } from "./registry";
@@ -428,6 +429,46 @@ export function defaultJobs(): CronJobDef[] {
         }
 
         return summary;
+      },
+    },),
+    defineJob({
+      name: "state.footprint-warn",
+      // Warn-only ceilings: history stays lossless in compressed shards, nothing
+      // is deleted. STATE_FOOTPRINT_WARN_BYTES overrides the conservative total
+      // ceiling in bytes; never fatal.
+      schedule: "0 4 * * *",
+      enabled: true,
+      catchUp: true,
+      run: async ({ logger, },) => {
+        try {
+          const { resolveInstanceDir, } = await import("../config/state-dir");
+          const { warnStateFootprint, } = await import("../../scripts/state-growth-report");
+          const raw = Number(process.env["STATE_FOOTPRINT_WARN_BYTES"],);
+          const total = Number.isFinite(raw,) && raw > 0 ? raw : undefined;
+          const report = warnStateFootprint(resolveInstanceDir(), logger, { total, },);
+          return { totalBytes: report.totalBytes, overCeiling: report.overCeiling, };
+        } catch (error) {
+          logger.warn("state footprint check failed", { module: "cron", error: String(error,), },);
+        }
+      },
+    },),
+    defineJob({
+      name: "db.wal-checkpoint",
+      // Daily idle-hour TRUNCATE checkpoint so -wal does not grow unbounded
+      // between VACUUM INTO backups (src/db/backup-restore.ts). Every connection
+      // sets busy_timeout = 5000 in createSqliteDialect (src/db/index.ts), so a
+      // busy DB waits; no heavy VACUUM, no duplicate backup logic.
+      schedule: "0 4 * * *",
+      enabled: true,
+      catchUp: true,
+      run: async ({ database, logger, },) => {
+        const { rows, } = await sql<
+          { busy: number; log: number; checkpointed: number }
+        >`PRAGMA wal_checkpoint(TRUNCATE)`.execute(database,);
+
+        const result = rows[0] ?? null;
+        logger.info("wal checkpoint complete", { module: "cron", ...result, },);
+        return result;
       },
     },),
   ];
