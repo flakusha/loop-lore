@@ -66,3 +66,13 @@
     <a href="/views/login" class="login-signup-link" data-testid="claim-solo-back-login">Back to sign in</a>
   </div>
 </div>
+<script>
+(() => {
+  const err = new URLSearchParams(location.search,).get("error",);
+  if (!err) { return; }
+  const el = document.getElementById("claim-solo-error",);
+  if (!el) { return; }
+  el.textContent = err;
+  el.style.display = "block";
+})();
+</script>

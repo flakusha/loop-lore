@@ -5,6 +5,13 @@
   <div class="login-card">
     <div class="login-logo">loop-lore</div>
 
+    <div
+      id="login-success"
+      class="login-error"
+      data-testid="login-success"
+      style="display: none; color: var(--success, #2a7)"
+    >
+    </div>
     <div id="login-error" class="login-error" data-testid="login-error"></div>
 
     <form
@@ -33,3 +40,12 @@
     </a>
   </div>
 </div>
+<script>
+(() => {
+  if (new URLSearchParams(location.search,).get("claimed",) !== "1") { return; }
+  const el = document.getElementById("login-success",);
+  if (!el) { return; }
+  el.textContent = "Solo account claimed. Sign in with the new password.";
+  el.style.display = "block";
+})();
+</script>

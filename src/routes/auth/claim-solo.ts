@@ -15,7 +15,7 @@ import type { TranslatorFn, } from "../../i18n/types";
 import { getLogger, } from "../../logger";
 import { createRateLimiter, type RateLimiter, } from "../../middleware/rate-limit";
 import { HttpStatus, jsonError, } from "../http-utils";
-import { errorResponse, getClientIp, rateLimitResponse, wantsJson, } from "./shared";
+import { errorResponse, rateLimitResponse, wantsJson, } from "./shared";
 
 const CLAIM_SOLO_MAX_ATTEMPTS = 5;
 const claimSoloLimiter: RateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: CLAIM_SOLO_MAX_ATTEMPTS, },);
@@ -60,6 +60,28 @@ async function readBody(request: Request,): Promise<Record<string, unknown> | nu
   }
 }
 
+function claimFailure(
+  request: Request,
+  status: number,
+  messageKey: string,
+  t: TranslatorFn | undefined,
+  fallback: string,
+): Response {
+  if (wantsJson(request,)) {
+    return jsonError({ message: messageKey, status, t, },);
+  }
+
+  if (request.headers.get("HX-Request",) === "true") {
+    return errorResponse(request, status, messageKey, t, fallback,);
+  }
+
+  const message = t ? t(messageKey,) : fallback;
+  return new Response(null, {
+    status: 303,
+    headers: { Location: `/views/claim-solo?error=${encodeURIComponent(message,)}`, },
+  },);
+}
+
 export async function handleClaimSolo(
   request: Request,
   database: Kysely<DB>,
@@ -68,21 +90,43 @@ export async function handleClaimSolo(
   peerIp?: string | null,
   limiter: RateLimiter = claimSoloLimiter,
 ): Promise<Response> {
-  const ip = getClientIp(request, config, peerIp ?? null,);
-  const limit = limiter.consume(`ip:${ip}`,);
+  // Security gate and rate-limit bucket both key on the socket peer IP only.
+  // XFF is not trusted here so it cannot split/evade rate-limit buckets.
+  const rlKeyIp = peerIp ?? "unknown";
+  const limit = limiter.consume(`ip:${rlKeyIp}`,);
   if (!limit.allowed) {
-    return rateLimitResponse({
-      request,
-      limit,
-      t,
-      fallbackMessage: "Too many attempts. Try again later.",
+    if (wantsJson(request,)) {
+      return rateLimitResponse({
+        request,
+        limit,
+        t,
+        fallbackMessage: "Too many attempts. Try again later.",
+      },);
+    }
+
+    if (request.headers.get("HX-Request",) === "true") {
+      return rateLimitResponse({
+        request,
+        limit,
+        t,
+        fallbackMessage: "Too many attempts. Try again later.",
+      },);
+    }
+
+    const message = t ? t("errors.rateLimited",) : "Too many attempts. Try again later.";
+    return new Response(null, {
+      status: 303,
+      headers: {
+        Location: `/views/claim-solo?error=${encodeURIComponent(message,)}`,
+        "Retry-After": String(limit.resetSec,),
+      },
     },);
   }
 
   // Local-proof gate: only direct loopback callers may claim the bootstrap solo
   // account. Prevents remote unauthenticated account takeover on a fresh instance.
   if (!isLoopbackIp(peerIp ?? null,)) {
-    return errorResponse(
+    return claimFailure(
       request,
       HttpStatus.Forbidden,
       "errors.forbidden",
@@ -93,7 +137,7 @@ export async function handleClaimSolo(
 
   const body = await readBody(request,);
   if (!body) {
-    return jsonError({ message: "errors.badRequest", status: HttpStatus.BadRequest, t, },);
+    return claimFailure(request, HttpStatus.BadRequest, "errors.badRequest", t, "Bad request.",);
   }
 
   const username = typeof body["username"] === "string" ? body["username"] : undefined;
@@ -110,7 +154,7 @@ export async function handleClaimSolo(
   const dryRun = body["dry_run"] === true || body["dryRun"] === true;
 
   if (!username || !password) {
-    return errorResponse(
+    return claimFailure(
       request,
       HttpStatus.BadRequest,
       "errors.missingField",
@@ -166,6 +210,13 @@ export async function handleClaimSolo(
       return jsonError({ message, status, expose: true, },);
     }
 
-    return errorResponse(request, status, "errors.badRequest", t, message,);
+    if (request.headers.get("HX-Request",) === "true") {
+      return errorResponse(request, status, "errors.badRequest", t, message,);
+    }
+
+    return new Response(null, {
+      status: 303,
+      headers: { Location: `/views/claim-solo?error=${encodeURIComponent(message,)}`, },
+    },);
   }
 }

@@ -16,6 +16,7 @@ import { createClaimSoloLimiter, handleClaimSolo, resetClaimSoloRateLimiter, } f
 beforeEach(async () => {
   await clearSmk();
   resetClaimSoloRateLimiter();
+  limiter?.clear();
 },);
 
 let db: Kysely<DB>;
@@ -87,6 +88,17 @@ async function insertSolo(): Promise<void> {
   },).execute();
 }
 
+function makeFormRequest(body: Record<string, string>,): Request {
+  return new Request("http://localhost/api/auth/claim-solo", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "Accept": "text/html",
+    },
+    body: new URLSearchParams(body,).toString(),
+  },);
+}
+
 describe("handleClaimSolo", () => {
   test("rejects non-loopback request (no remote takeover)", async () => {
     await reset();
@@ -99,9 +111,11 @@ describe("handleClaimSolo", () => {
       "203.0.113.9",
       limiter,
     );
+
     expect(res.status,).toBe(403,);
     const row = await db.selectFrom("users",).select(["role", "secret_hash",],).where("id", "=", "solo-1",)
       .executeTakeFirstOrThrow();
+
     expect(row.role,).toBe(UserRole.Solo,);
     expect(row.secret_hash,).toBeNull();
   });
@@ -115,6 +129,7 @@ describe("handleClaimSolo", () => {
       secret_hash: "h1",
       expires_at: new Date(Date.now() + 60_000,).toISOString(),
     },).execute();
+
     await db.insertInto("user_api_keys",).values({
       user_id: "solo-1",
       provider_name: "openai",
@@ -129,6 +144,7 @@ describe("handleClaimSolo", () => {
       "127.0.0.1",
       limiter,
     );
+
     expect(res.status,).toBe(200,);
     const body = await res.json() as Record<string, unknown>;
     expect(body["ok"],).toBe(true,);
@@ -139,6 +155,7 @@ describe("handleClaimSolo", () => {
 
     const row = await db.selectFrom("users",).select(["username", "role", "secret_hash",],).where("id", "=", "solo-1",)
       .executeTakeFirstOrThrow();
+
     expect(row.username,).toBe("alice",);
     expect(row.role,).toBe(UserRole.Admin,);
     expect(typeof row.secret_hash,).toBe("string",);
@@ -158,6 +175,7 @@ describe("handleClaimSolo", () => {
       "127.0.0.1",
       limiter,
     );
+
     expect(res.status,).toBe(400,);
   });
 
@@ -172,6 +190,105 @@ describe("handleClaimSolo", () => {
       "::1",
       limiter,
     );
+
     expect(res.status,).toBe(400,);
+  });
+
+  test("rejects malformed JSON body for JSON request", async () => {
+    await reset();
+    const req = new Request("http://localhost/api/auth/claim-solo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "application/json", },
+      body: "{not-json",
+    },);
+
+    const res = await handleClaimSolo(req, db, makeConfig(), undefined, "127.0.0.1", limiter,);
+    expect(res.status,).toBe(400,);
+    const body = await res.json() as Record<string, unknown>;
+    expect(typeof body["error"],).toBe("string",);
+  });
+
+  test("rejects missing fields for JSON request", async () => {
+    await reset();
+    await insertSolo();
+    const res = await handleClaimSolo(
+      makeRequest({ username: "alice", },),
+      db,
+      makeConfig(),
+      undefined,
+      "127.0.0.1",
+      limiter,
+    );
+
+    expect(res.status,).toBe(400,);
+    const body = await res.json() as Record<string, unknown>;
+    expect(typeof body["error"],).toBe("string",);
+  });
+
+  test("redirects form-post missing-field failure to claim-solo error", async () => {
+    await reset();
+    await insertSolo();
+    const res = await handleClaimSolo(
+      makeFormRequest({ username: "alice", },),
+      db,
+      makeConfig(),
+      undefined,
+      "127.0.0.1",
+      limiter,
+    );
+
+    expect(res.status,).toBe(303,);
+    const location = res.headers.get("Location",) ?? "";
+    expect(location.startsWith("/views/claim-solo?error=",),).toBe(true,);
+    expect(decodeURIComponent(location,).includes("Username and password are required.",),).toBe(true,);
+  });
+
+  test("redirects form-post success to /views/login?claimed=1", async () => {
+    await reset();
+    await insertSolo();
+    const res = await handleClaimSolo(
+      makeFormRequest({ username: "alice", password: "password123", },),
+      db,
+      makeConfig(),
+      undefined,
+      "127.0.0.1",
+      limiter,
+    );
+
+    expect(res.status,).toBe(303,);
+    expect(res.headers.get("Location",),).toBe("/views/login?claimed=1",);
+  });
+
+  test("rate limit behavior still works", async () => {
+    await reset();
+    await insertSolo();
+    const rl = createClaimSoloLimiter();
+    try {
+      for (let i = 0; i < 5; i++) {
+        const res = await handleClaimSolo(
+          makeRequest({ username: "alice", password: "short", },),
+          db,
+          makeConfig(),
+          undefined,
+          "127.0.0.1",
+          rl,
+        );
+
+        expect(res.status,).toBe(400,);
+      }
+
+      const limited = await handleClaimSolo(
+        makeRequest({ username: "alice", password: "short", },),
+        db,
+        makeConfig(),
+        undefined,
+        "127.0.0.1",
+        rl,
+      );
+
+      expect(limited.status,).toBe(429,);
+    } finally {
+      rl.destroy();
+    }
   });
 });
