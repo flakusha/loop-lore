@@ -264,7 +264,7 @@ const focalInitialized = new Set<string>();
 /** Asset ids the user moved a slider for; the row never applies after that. */
 const focalDirty = new Set<string>();
 
-type RigManifestLike = { baseSize?: { w?: number; h?: number }; parts?: unknown };
+type RigManifestLike = { name?: unknown; baseSize?: { w?: number; h?: number }; parts?: unknown };
 type RigRefLike = { manifestAssetId?: string; manifest?: RigManifestLike };
 type RigStatusLike = "ok" | "missing" | "invalid";
 
@@ -285,23 +285,26 @@ function errorMessage(data: unknown, fallback: string,): string {
 }
 
 function rigStatusText(data: RigGetLike | null,): string {
-  if (!data) { return "Manifest: None"; }
+  if (!data) { return t("characters.rig.statusNone",); }
   if (data.rigStatus === "invalid") {
-    const reason = typeof data.rigError === "string" && data.rigError ? data.rigError : "Unknown error";
+    const reason = typeof data.rigError === "string" && data.rigError
+      ? data.rigError
+      : t("characters.rig.statusUnknownError",);
+
     const id = typeof data.manifestAssetId === "string" && data.manifestAssetId ? data.manifestAssetId : "";
-    return id ? `Rig manifest invalid: ${reason} (${id})` : `Rig manifest invalid: ${reason}`;
+    return id
+      ? t("characters.rig.statusInvalidWithId", { reason, id, },)
+      : t("characters.rig.statusInvalid", { reason, },);
   }
 
   if (data.rigStatus === "ok" && data.rig && typeof data.rig === "object") {
     const id = typeof data.rig.manifestAssetId === "string" ? data.rig.manifestAssetId : "";
-    const name = typeof (data.rig.manifest as { name?: unknown } | undefined)?.name === "string"
-      ? String((data.rig.manifest as { name?: string }).name,)
-      : "";
+    const name = typeof data.rig.manifest?.name === "string" ? data.rig.manifest.name : "";
 
-    if (id) { return `Manifest: ${name || id} (${id})`; }
+    if (id) { return t("characters.rig.statusManifest", { name: name || id, id, },); }
   }
 
-  return "Manifest: None";
+  return t("characters.rig.statusNone",);
 }
 
 function sanitizeFileNamePart(value: string,): string {
@@ -367,9 +370,12 @@ function loadImage(url: string,): Promise<HTMLImageElement> {
 async function renderRigToCanvas(actorId: string,): Promise<{ canvas: HTMLCanvasElement; manifestAssetId: string }> {
   const data = await fetchRig(actorId,);
   if (data.rigStatus === "invalid") {
-    const reason = typeof data.rigError === "string" && data.rigError ? data.rigError : "Unknown error";
+    const reason = typeof data.rigError === "string" && data.rigError
+      ? data.rigError
+      : t("characters.rig.statusUnknownError",);
+
     setRigStatusText(rigStatusText(data,),);
-    throw new Error(`Rig manifest invalid: ${reason}`,);
+    throw new Error(t("characters.rig.statusInvalid", { reason, },),);
   }
 
   const rig = data.rig;
@@ -464,7 +470,7 @@ globalThis.detachRigManifest = async function(actorId: string,) {
     }
 
     syncRigActionButtons("missing", "",);
-    setRigStatusText("Manifest: None",);
+    setRigStatusText(t("characters.rig.statusNone",),);
     const canvas = document.getElementById("char-rig-preview",) as HTMLCanvasElement | null;
     if (canvas) {
       const ctx = canvas.getContext("2d",);

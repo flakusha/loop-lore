@@ -1940,7 +1940,12 @@
       "loadFailed": "Failed to load rig",
       "renderAvatarFailed": "Failed to render avatar image",
       "uploadAvatarFailed": "Failed to upload composed avatar",
-      "renderImageFailed": "Failed to render rig image"
+      "renderImageFailed": "Failed to render rig image",
+      "statusNone": "Manifest: None",
+      "statusUnknownError": "Unknown error",
+      "statusInvalid": "Rig manifest invalid: {reason}",
+      "statusInvalidWithId": "Rig manifest invalid: {reason} ({id})",
+      "statusManifest": "Manifest: {name} ({id})"
     }
   },
   "characterSources": {

@@ -1045,6 +1045,31 @@ describeOrSkip("rig manifest actions", () => {
     expect(els.get("char-rig-status",)!.textContent,).toBe("Rig manifest invalid: bad json (m-bad)",);
   });
 
+  test("refreshRigStatus renders localized rig status text", async () => {
+    await import("./characters-edit-form");
+    seedRig("missing", "",);
+    rigGetHandler({ rigStatus: "invalid", rigError: "", manifestAssetId: "m-bad", },);
+    const original = globalThis.__localeStrings;
+    globalThis.__localeStrings = {
+      characters: {
+        rig: {
+          statusNone: "Localized none",
+          statusUnknownError: "Localized unknown",
+          statusInvalid: "Localized invalid {reason}",
+          statusInvalidWithId: "Localized invalid {reason} [{id}]",
+          statusManifest: "Localized manifest {name} [{id}]",
+        },
+      },
+    };
+
+    try {
+      await rigPage.refreshRigStatus("actor-1",);
+      expect(els.get("char-rig-status",)!.textContent,).toBe("Localized invalid Localized unknown [m-bad]",);
+    } finally {
+      globalThis.__localeStrings = original;
+    }
+  });
+
   test("refreshRigStatus fails soft when the rig fetch fails", async () => {
     await import("./characters-edit-form");
     const { section, } = seedRig("missing", "",);
