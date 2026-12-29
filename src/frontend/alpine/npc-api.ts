@@ -59,6 +59,31 @@ export interface NpcFactionRow {
   alignment: string;
 }
 
+/** NPC state row as served by GET /api/v1/worlds/:worldId/npc-states. */
+export interface NpcStateRow {
+  id: string;
+  actor_id: string;
+  world_id: string;
+  location_id: string | null;
+  health: number;
+  mental_state: string;
+  knowledge: string;
+  relationships: string;
+  inventory: string;
+  schedule: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Faction member row as served by GET .../factions/:factionId/members. */
+export interface NpcFactionMemberRow {
+  id: string;
+  actorId: string;
+  name: string | null;
+  role: string;
+  joinedAt: string;
+}
+
 /** Karma profile as served by GET /api/v1/worlds/:worldId/actors/:actorId/karma. */
 export interface NpcKarmaProfile {
   overall: number;
@@ -109,6 +134,33 @@ export async function fetchWorldFactions(
 ): Promise<NpcFactionRow[]> {
   const body = await getJson<{ data?: NpcFactionRow[] }>(
     `/api/v1/worlds/${encodeURIComponent(worldId,)}/factions`,
+    fetcher,
+  );
+
+  return Array.isArray(body.data,) ? body.data : [];
+}
+
+/** Fetch every NPC state row in one world (location, health, inventory, schedule). */
+export async function fetchNpcStates(
+  worldId: string,
+  fetcher: NpcFetcher = defaultNpcFetcher,
+): Promise<NpcStateRow[]> {
+  const body = await getJson<{ data?: NpcStateRow[] }>(
+    `/api/v1/worlds/${encodeURIComponent(worldId,)}/npc-states`,
+    fetcher,
+  );
+
+  return Array.isArray(body.data,) ? body.data : [];
+}
+
+/** Fetch seated members of one faction (actor id, display name, role). */
+export async function fetchFactionMembers(
+  worldId: string,
+  factionId: string,
+  fetcher: NpcFetcher = defaultNpcFetcher,
+): Promise<NpcFactionMemberRow[]> {
+  const body = await getJson<{ data?: NpcFactionMemberRow[] }>(
+    `/api/v1/worlds/${encodeURIComponent(worldId,)}/factions/${encodeURIComponent(factionId,)}/members`,
     fetcher,
   );
 

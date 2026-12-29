@@ -11,14 +11,19 @@
 import type {
   NpcData,
   NpcFaction,
+  NpcInventoryItem,
   NpcKarma,
+  NpcScheduleEntry,
 } from "./chat-types/npc";
 
 import { t, } from "./i18n";
+import { jsonParseOr, } from "./json";
 import {
   fetchActorKarma,
+  fetchFactionMembers,
   fetchFactionStanding,
   fetchNpcActors,
+  fetchNpcStates,
   fetchWorldFactions,
   npcErrorKey,
   npcErrorStatus,
@@ -26,6 +31,44 @@ import {
 } from "./npc-api";
 import { npcDisplay, STANDING_TIERS, } from "./npc-display";
 import { npcRelationshipsPanel, } from "./npc-relationships";
+
+/** Parse the `npc_states.inventory` JSON blob into viewer inventory rows. */
+function parseInventory(raw: string | undefined,): NpcInventoryItem[] {
+  if (!raw) { return []; }
+  const parsed = jsonParseOr<unknown>(raw, null,);
+  if (!Array.isArray(parsed,)) { return []; }
+  const items: NpcInventoryItem[] = [];
+  for (const entry of parsed) {
+    if (!entry || typeof entry !== "object") { continue; }
+    const row = entry as Record<string, unknown>;
+    const id = typeof row.id === "string" ? row.id : null;
+    if (!id) { continue; }
+    items.push({
+      id,
+      name: typeof row.name === "string" ? row.name : id,
+      category: typeof row.category === "string" ? row.category : "",
+      quantity: typeof row.quantity === "number" ? row.quantity : 1,
+    },);
+  }
+
+  return items;
+}
+
+/** Parse the `npc_states.schedule` JSON blob (movement pattern + target location). */
+function parseSchedule(raw: string | undefined,): NpcScheduleEntry[] {
+  if (!raw) { return []; }
+  const parsed = jsonParseOr<unknown>(raw, null,);
+  if (!parsed || typeof parsed !== "object") { return []; }
+  const schedule = parsed as Record<string, unknown>;
+  const activity = typeof schedule.movementPattern === "string" ? schedule.movementPattern : "";
+  if (!activity) { return []; }
+  return [{
+    startTime: "",
+    endTime: "",
+    activity,
+    location: typeof schedule.targetLocationId === "string" ? schedule.targetLocationId : "",
+  },];
+}
 
 /** Optional seam for unit tests (injected fetcher + explicit world scope). */
 export interface NpcManagementOptions {
@@ -85,20 +128,26 @@ globalThis.npcManagementState = function(opts: NpcManagementOptions = {},) {
       this.npcsError = "";
       try {
         const rows = await fetchNpcActors(fetcher,);
-        this.npcs = rows.map((a,) => ({
-          id: a.id,
-          name: a.display_name,
-          role: a.actor_type,
-          location: "",
-          disposition: "neutral" as const,
-          dispositionScore: 0,
-          description: a.description ?? "",
-          stats: [],
-          inventory: [],
-          schedule: [],
-          factionId: null,
-          portrait: a.avatar_asset_id,
-        }));
+        const states = this.worldId ? await fetchNpcStates(this.worldId, fetcher,) : [];
+
+        const stateByActor = new Map(states.map((s,) => [s.actor_id, s,]),);
+        this.npcs = rows.map((a,) => {
+          const state = stateByActor.get(a.id,);
+          return {
+            id: a.id,
+            name: a.display_name,
+            role: a.actor_type,
+            location: state?.location_id ?? "",
+            disposition: "neutral" as const,
+            dispositionScore: 0,
+            description: a.description ?? "",
+            stats: state ? [{ name: "health", value: state.health, },] : [],
+            inventory: parseInventory(state?.inventory,),
+            schedule: parseSchedule(state?.schedule,),
+            factionId: this.factions.find((f,) => f.members.some((m,) => m.id === a.id))?.id ?? null,
+            portrait: a.avatar_asset_id,
+          };
+        },);
 
         if (this.npcs.length > 0 && !this.selectedNpcId) {
           this.selectedNpcId = this.npcs[0]!.id;
@@ -158,20 +207,40 @@ globalThis.npcManagementState = function(opts: NpcManagementOptions = {},) {
         return;
       }
 
+      const worldId = this.worldId;
       try {
-        const rows = await fetchWorldFactions(this.worldId, fetcher,);
-        this.factions = rows.map((f,) => ({
-          id: f.id,
-          name: f.name,
-          icon: "",
-          description: f.description ?? "",
-          standing: 0,
-          disposition: "neutral" as const,
-          tier: "",
-          benefits: [],
-          quests: [],
-          members: [],
-        }));
+        const rows = await fetchWorldFactions(worldId, fetcher,);
+        this.factions = [];
+        for (const f of rows) {
+          const members = await fetchFactionMembers(worldId, f.id, fetcher,);
+          this.factions.push({
+            id: f.id,
+            name: f.name,
+            icon: "",
+            description: f.description ?? "",
+            standing: 0,
+            disposition: "neutral" as const,
+            tier: "",
+            benefits: [],
+            quests: [],
+            members: members.map((m,) => ({
+              id: m.actorId,
+              name: m.name ?? m.actorId,
+              role: m.role,
+            })),
+          },);
+        }
+
+        const factionByActor = new Map<string, string>();
+        for (const faction of this.factions) {
+          for (const member of faction.members) {
+            if (!factionByActor.has(member.id,)) { factionByActor.set(member.id, faction.id,); }
+          }
+        }
+
+        for (const npc of this.npcs) {
+          npc.factionId = factionByActor.get(npc.id,) ?? null;
+        }
 
         if (this.factions.length > 0 && !this.selectedFactionId) {
           this.selectedFactionId = this.factions[0]!.id;

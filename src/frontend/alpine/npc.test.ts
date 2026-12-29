@@ -66,6 +66,31 @@ function routerFetcher(opts: RouterOpts = {},): { fetcher: NpcFetcher; calls: st
           { id: "f1", world_id: "w1", name: "Guild", description: "Traders", alignment: "neutral", },
         ],
       };
+    } else if (url.endsWith("/npc-states",)) {
+      body = {
+        data: [
+          {
+            id: "ns1",
+            actor_id: "a1",
+            world_id: "w1",
+            location_id: "loc-tavern",
+            health: 80,
+            mental_state: "calm",
+            knowledge: "{}",
+            relationships: "{}",
+            inventory: JSON.stringify([{ id: "i1", name: "Torch", category: "tool", quantity: 2, },],),
+            schedule: JSON.stringify({ movementPattern: "patrol", targetLocationId: "loc-market", },),
+            created_at: "t0",
+            updated_at: "t0",
+          },
+        ],
+      };
+    } else if (url.endsWith("/members",)) {
+      body = {
+        data: [
+          { id: "m1", actorId: "a1", name: "Aria", role: "leader", joinedAt: "t0", },
+        ],
+      };
     } else if (url.endsWith("/karma",)) {
       body = { data: { overall: 45, categories: { honor: 20, mercy: -10, }, tier: "hero", }, };
     } else if (url.endsWith("/standing",)) {
@@ -86,12 +111,33 @@ describe("npcManagementState real data", () => {
     await Promise.all([state.loadNpcs(), state.loadFactions(), state.loadKarma(),],);
 
     expect(calls,).toContain("/api/v1/actors?pageSize=200",);
+    expect(calls,).toContain("/api/v1/worlds/w1/npc-states",);
     expect(calls,).toContain("/api/v1/worlds/w1/factions",);
+    expect(calls,).toContain("/api/v1/worlds/w1/factions/f1/members",);
     expect(calls,).toContain("/api/v1/worlds/w1/actors/a1/karma",);
     expect(calls,).toContain("/api/v1/worlds/w1/actors/a1/factions/f1/standing",);
 
     expect(state.npcs.map((n,) => n.name),).toEqual(["Aria", "Borin",],);
     expect(state.npcs[0]!.description,).toBe("Keeper",);
+
+    const aria = state.npcs.find((n,) => n.id === "a1")!;
+    expect(aria.location,).toBe("loc-tavern",);
+    expect(aria.stats,).toEqual([{ name: "health", value: 80, },],);
+    expect(aria.inventory,).toEqual([{ id: "i1", name: "Torch", category: "tool", quantity: 2, },],);
+    expect(aria.schedule,).toEqual([
+      { startTime: "", endTime: "", activity: "patrol", location: "loc-market", },
+    ],);
+
+    expect(aria.factionId,).toBe("f1",);
+    const borin = state.npcs.find((n,) => n.id === "a2")!;
+    expect(borin.location,).toBe("",);
+    expect(borin.stats,).toEqual([],);
+    expect(borin.inventory,).toEqual([],);
+    expect(borin.schedule,).toEqual([],);
+    expect(borin.factionId,).toBeNull();
+    expect(state.factions[0]!.members,).toEqual([{ id: "a1", name: "Aria", role: "leader", },],);
+    expect(state.factions[0]!.benefits,).toEqual([],);
+    expect(state.factions[0]!.quests,).toEqual([],);
     expect(state.factions[0]!.standing,).toBe(62,);
     expect(state.factions[0]!.tier,).toBe("honored",);
     expect(state.karma,).toEqual({
@@ -143,6 +189,19 @@ describe("npcManagementState real data", () => {
       await state.loadKarma();
       expect(state.karmaError,).toBe("No access",);
       expect(state.karma,).toBeNull();
+
+      const npcFail = routerFetcher({ fail: { urlPart: "/npc-states", status: 404, }, },);
+      const npcState = makeState(npcFail.fetcher,);
+      await npcState.loadNpcs();
+      expect(npcState.npcs,).toEqual([],);
+      expect(npcState.npcsError,).toBe("Missing",);
+
+      const memberFail = routerFetcher({ fail: { urlPart: "/members", status: 403, }, },);
+      const memberState = makeState(memberFail.fetcher,);
+      await memberState.loadFactions();
+      expect(memberState.factions,).toEqual([],);
+      expect(memberState.factionsError,).toBe("No access",);
+      expect(memberState.loadingFactions,).toBe(false,);
     } finally {
       globalThis.__localeStrings = saved;
     }
