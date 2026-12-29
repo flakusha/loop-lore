@@ -6,18 +6,19 @@
  * `tooling_reports` table, at `<instance-dir>/harness/reports.jsonl`.
  *
  * Mirrors src/harness/exec-log.ts conventions: one compact JSON object per
- * line, snake_case wire names, no rotation (the spool is a failure-mining
- * feed; pruning it would delete exactly the old failures RSI wants), and
- * every failure swallowed after one warn per process. The DB is the
- * authoritative store — the spool is an ingest buffer / offline mirror and
- * a failed spool write NEVER fails the report.
+ * line, snake_case wire names, lossless shard rotation (no record deletion —
+ * the spool is a failure-mining feed; pruning it would delete exactly the old
+ * failures RSI wants), and every failure swallowed after one warn per process.
+ * The DB is the authoritative store — the spool is an ingest buffer / offline
+ * mirror and a failed spool write NEVER fails the report.
  */
 import fs from "node:fs";
-import { dirname, join, } from "node:path";
+import { basename, dirname, join, } from "node:path";
 import { resolveInstanceDir, } from "../config/state-dir";
 import { getLogger, } from "../logger";
 import { safeJsonStringify, } from "../utils";
 import { HARNESS_DIR, } from "./exec-log";
+import { appendUnderClaim, withRotationClaim, } from "./jsonl-rotation";
 import type { ToolingReportRow, } from "./reports";
 
 /** Spool filename inside the instance harness dir (mirrors executions.jsonl). */
@@ -117,7 +118,13 @@ export function writeReportSpool(row: ToolingReportRow,): void {
     // safeJsonStringify reports the failure instead of throwing.
     const encoded = safeJsonStringify(serializeReport(row,),);
     if (!encoded.ok) { throw encoded.error; }
-    fs.appendFileSync(path, `${encoded.value}\n`, "utf8",);
+    const result = withRotationClaim(
+      dirname(path,),
+      "reports",
+      () => appendUnderClaim(dirname(path,), basename(path,), `${encoded.value}\n`, "reports",),
+    );
+
+    if (result.rotated) { spoolPath = result.hotPath; }
   } catch (error) {
     // The warn is wrapped because `getLogger()` itself throws when the root
     // logger has not been created (early boot, tests, scripts) — which would
@@ -127,7 +134,6 @@ export function writeReportSpool(row: ToolingReportRow,): void {
     spoolWarned = true;
     try {
       getLogger().child({ module: "harness-reports", },).warn(
-        "Report spool write failed — further writes suppressed for this process",
         { error: error instanceof Error ? error.message : String(error,), },
       );
     } catch {

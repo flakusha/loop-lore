@@ -7,8 +7,8 @@
  *
  * One compact JSON object per line, snake_case wire names, so the file greps
  * and `jq`s like the agent ledger (`.ledger.jsonl`) and needs no reader to be
- * useful. No rotation: the log is a failure-mining feed, and pruning it would
- * delete exactly the old failures RSI wants.
+ * useful. Lossless rotation seals the hot file into gzip shards without
+ * deleting any record: the log stays a complete failure-mining feed for RSI.
  *
  * The log lives in the instance state dir, so two instances never append to
  * the same file and every record can be attributed to an instance.
@@ -17,11 +17,11 @@
  * not land, so failures are swallowed after one warn per process.
  */
 import fs from "node:fs";
-import { dirname, join, } from "node:path";
+import { basename, dirname, join, } from "node:path";
 import { resolveInstanceDir, resolveInstanceSlug, } from "../config/state-dir";
 import { getLogger, } from "../logger";
 import { safeJsonStringify, } from "../utils";
-import { EXEC_INDEX_FILENAME, formatIndexEntry, } from "./exec-index";
+import { appendUnderClaim, sidecarFilename, withRotationClaim, } from "./jsonl-rotation";
 import { runGit, } from "./run-context";
 import { type HarnessRunRecord, serializeRun, } from "./types";
 
@@ -172,7 +172,7 @@ export function getExecLogPath(): string | null {
  */
 export function getExecIndexPath(): string | null {
   const path = getExecLogPath();
-  return path === null ? null : join(dirname(path,), EXEC_INDEX_FILENAME,);
+  return path === null ? null : join(dirname(path,), sidecarFilename(basename(path,),),);
 }
 
 /**
@@ -268,28 +268,13 @@ export function appendExecLog(record: HarnessRunRecord,): void {
     const encoded = safeJsonStringify(serializeRun(withInstanceSlug(record,),),);
     if (!encoded.ok) { throw encoded.error; }
     const line = `${encoded.value}\n`;
-    // Byte offset of the line about to be appended; a fresh or missing file
-    // starts at 0. Both appends are sync, so no other writer interleaves them.
-    let offset = 0;
-    try {
-      offset = fs.statSync(path,).size;
-    } catch {
-      offset = 0;
-    }
+    const result = withRotationClaim(
+      dirname(path,),
+      "executions",
+      () => appendUnderClaim(dirname(path,), basename(path,), line, "executions",),
+    );
 
-    fs.appendFileSync(path, line, "utf8",);
-    // ponytail: the sidecar is best-effort and can sit one entry behind the
-    // log after a torn process; the reader detects drift and falls back to
-    // its tail scan. Upgrade path: rebuild from the log if retroactive
-    // indexing of pre-sidecar logs is ever needed.
-    try {
-      const idxPath = getExecIndexPath();
-      if (idxPath !== null) {
-        fs.appendFileSync(idxPath, formatIndexEntry(offset, Buffer.byteLength(line, "utf8",),), "ascii",);
-      }
-    } catch {
-      // Best-effort: a missing sidecar only disables the reader's fast path.
-    }
+    if (result.rotated) { logPath = result.hotPath; }
   } catch (error) {
     // Everything below is best-effort reporting of a best-effort write. The
     // warn is wrapped because `getLogger()` itself throws when the root logger
