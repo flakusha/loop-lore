@@ -103,7 +103,7 @@ if (!packageJson.ok) { throw new Error("could not read package.json version",); 
 const VERSION = packageJson.value.version;
 
 const DESCRIPTION = `Subcommands: chat, generate, assets, characters, login, logout, whoami,
-byok, admin, harness, init, doctor, uninstall, backends, state, help. Run <command> --help for its flags and defaults.
+byok, admin, harness, init, doctor, uninstall, backends, state, claim-solo, help. Run <command> --help for its flags and defaults.
 
 Defaults: chat create --name untitled; chat history --page 1 --page-size 20;
 generate mints an idempotency key when --idempotency-key is absent.
@@ -149,6 +149,7 @@ lolo uninstall [--purge] [--keep-data] [--backup-first] [--dry-run]
 lolo backends [--strict]
 lolo state backup
 lolo state restore <backup-dir> [--instance NAME] [--force]
+lolo claim-solo --username U --password-env ENV [--user-id ID] [--dry-run]
 lolo init [--force] [--with-vendor]
 lolo doctor [--json]
 lolo admin health | stats | watchdog | users [--json]
@@ -228,6 +229,13 @@ const USAGE: Record<string, string> = {
     "  state backup [--json]",
     "  state restore <backup> [--force] [--instance NAME] [--json]",
     "        <backup>: absolute path or a name under <stateRoot>/backups/",
+  ].join("\n",),
+  "claim-solo": [
+    "  Claim the solo/demo user in place (local, no server; explicit operator action).",
+    "  claim-solo --username U [--password-env ENV] [--display-name N] [--role R]",
+    "             [--user-id ID] [--dry-run] [--json]",
+    "        Reads password from --password-env or TTY prompt (never printed).",
+    "        Revokes DB sessions and user-owned API keys; no data move; no --force.",
   ].join("\n",),
   help: "  help [command]                              Show this help text (or one command usage)",
 };
@@ -1436,6 +1444,13 @@ export async function main(argv: string[] = process.argv.slice(2,),): Promise<vo
   // parsing and forward it to the server boot below.
   const noAutoStart = argv.includes("--no-autostart",);
   const filtered = noAutoStart ? argv.filter((arg,) => arg !== "--no-autostart") : argv;
+
+  // Local claim-solo command: own arg parsing/help (password prompt/env), no server/token boot.
+  if (filtered[0] === "claim-solo" || filtered[0] === "user:claim-solo") {
+    const { runClaimSoloCli, } = await import("../src/cli/claim-solo");
+    process.exitCode = await runClaimSoloCli(filtered.slice(1,),);
+    return;
+  }
 
   // -h/--help is intercepted so it prints the curated HELP_TEXT instead of
   // the parser-genned per-node dump (JSON-escaped descriptions).

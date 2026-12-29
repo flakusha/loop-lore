@@ -14,12 +14,12 @@ import type { Config, } from "../config/schema";
 import { getDatabase, } from "../db";
 import { UserRole, UserStatus, } from "../db/enums";
 import type { DB, } from "../db/schema";
-import { createLogger, } from "../logger";
+import { createLogger, getLogger, } from "../logger";
 import { jsonStringifyOr, safeJsonStringify, } from "../utils";
 import { promptPassword, } from "./login";
 import { flag, object, option, optional, runScript, string, withDefault, } from "./parser";
 
-const USERNAME_RE = /^[a-zA-Z0-9._-]{1,64}$/;
+const USERNAME_RE = /^[a-zA-Z0-9._-]{3,32}$/;
 const MIN_PASSWORD_LENGTH = 8;
 const ROLE_MAP = {
   admin: UserRole.Admin,
@@ -33,7 +33,9 @@ export const claimSoloParser = object({
   username: option("--username", string(),),
   displayName: optional(option("--display-name", string(),),),
   passwordEnv: optional(option("--password-env", string(),),),
+  userId: optional(option("--user-id", string(),),),
   role: withDefault(option("--role", string(),), "admin",),
+  dryRun: withDefault(flag("--dry-run",), false,),
   json: withDefault(flag("--json",), false,),
 },);
 
@@ -45,6 +47,8 @@ export interface ClaimSoloOptions {
   displayName?: string;
   role?: ClaimSoloRole;
   demoUsername?: string;
+  userId?: string;
+  dryRun?: boolean;
 }
 
 export interface ClaimSoloResult {
@@ -54,6 +58,8 @@ export interface ClaimSoloResult {
   role: ClaimSoloRole;
   previousUsername: string;
   revokedSessions: number;
+  revokedApiKeys: number;
+  dryRun: boolean;
 }
 
 interface SoloCandidate {
@@ -66,7 +72,7 @@ export function validateClaimUsername(value: string,): string {
   const username = value.trim();
   if (!USERNAME_RE.test(username,)) {
     throw new Error(
-      "Invalid --username: use 1-64 chars matching [a-zA-Z0-9._-] (no spaces).",
+      "Invalid --username: use 3-32 chars matching [a-zA-Z0-9._-] (no spaces).",
     );
   }
 
@@ -92,7 +98,30 @@ function parseClaimRole(value: string,): ClaimSoloRole {
 async function findSoloCandidate(
   db: Kysely<DB>,
   demoUsername: string | undefined,
+  userId?: string,
 ): Promise<SoloCandidate> {
+  if (userId !== undefined) {
+    const row = await db
+      .selectFrom("users",)
+      .select(["id", "username", "display_name", "role", "status",],)
+      .where("id", "=", userId,)
+      .executeTakeFirst();
+
+    if (!row) {
+      throw new Error(`No user found for --user-id ${jsonStringifyOr(userId, userId,)}.`,);
+    }
+
+    if (row.role !== UserRole.Solo || row.status !== UserStatus.Active) {
+      throw new Error(
+        `User ${
+          jsonStringifyOr(userId, userId,)
+        } is not an active solo user (role=${row.role}, status=${row.status}); refusing to modify.`,
+      );
+    }
+
+    return { id: row.id, username: row.username, display_name: row.display_name, };
+  }
+
   const rows = await db
     .selectFrom("users",)
     .select(["id", "username", "display_name",],)
@@ -103,7 +132,7 @@ async function findSoloCandidate(
 
   if (rows.length === 0) {
     throw new Error(
-      "No active solo user found. Nothing to claim (solo mode may never have been used on this instance).",
+      "No active solo user found. Nothing to claim (solo mode may never have been used on this instance). If already claimed, sign in with the claimed credentials.",
     );
   }
 
@@ -117,7 +146,7 @@ async function findSoloCandidate(
 
   const ids = rows.map((row,) => `${row.username} (${row.id})`).join(", ",);
   throw new Error(
-    `Ambiguous solo users (${rows.length}): ${ids}. Refusing to modify without an explicit single candidate.`,
+    `Ambiguous solo users (${rows.length}): ${ids}. Refusing to modify without an explicit single candidate; pass --user-id <id>.`,
   );
 }
 
@@ -143,9 +172,23 @@ async function ensureActorRow(trx: Kysely<DB>, user: SoloCandidate, displayName:
     .execute();
 }
 
+async function countRows(
+  db: Kysely<DB>,
+  table: "sessions" | "user_api_keys",
+  userId: string,
+): Promise<number> {
+  const row = await db
+    .selectFrom(table,)
+    .select((eb,) => eb.fn.countAll<number>().as("count",))
+    .where("user_id", "=", userId,)
+    .executeTakeFirst();
+
+  return Number(row?.count ?? 0,);
+}
+
 /**
  * Promote a solo user in place to a normal credentialed account.
- * Keeps user/actor id stable; revokes existing sessions.
+ * Keeps user/actor id stable; revokes existing sessions and user-owned API keys.
  */
 export async function claimSoloUser(
   db: Kysely<DB>,
@@ -155,8 +198,9 @@ export async function claimSoloUser(
   const password = validateClaimPassword(options.password,);
   const role = parseClaimRole(options.role ?? "admin",);
   const displayName = options.displayName?.trim() || username;
+  const userId = options.userId?.trim() || undefined;
 
-  const candidate = await findSoloCandidate(db, options.demoUsername,);
+  const candidate = await findSoloCandidate(db, options.demoUsername, userId,);
   if (candidate.username !== username) {
     const conflict = await db
       .selectFrom("users",)
@@ -167,6 +211,22 @@ export async function claimSoloUser(
     if (conflict && conflict.id !== candidate.id) {
       throw new Error(`Username ${jsonStringifyOr(username, username,)} is already taken.`,);
     }
+  }
+
+  if (options.dryRun) {
+    const revokedSessions = await countRows(db, "sessions", candidate.id,);
+    const revokedApiKeys = await countRows(db, "user_api_keys", candidate.id,);
+
+    return {
+      userId: candidate.id,
+      username,
+      displayName,
+      role,
+      previousUsername: candidate.username,
+      revokedSessions,
+      revokedApiKeys,
+      dryRun: true,
+    };
   }
 
   const secretHash = await hashPassword(password,);
@@ -208,12 +268,15 @@ export async function claimSoloUser(
 
     await ensureActorRow(trx, candidate, displayName,);
 
-    const deleted = await trx
+    const deletedSessions = await trx
       .deleteFrom("sessions",)
       .where("user_id", "=", fresh.id,)
       .executeTakeFirst();
 
-    const revokedSessions = Number(deleted.numDeletedRows ?? 0n,);
+    const deletedApiKeys = await trx
+      .deleteFrom("user_api_keys",)
+      .where("user_id", "=", fresh.id,)
+      .executeTakeFirst();
 
     return {
       userId: fresh.id,
@@ -221,7 +284,9 @@ export async function claimSoloUser(
       displayName,
       role,
       previousUsername: fresh.username,
-      revokedSessions,
+      revokedSessions: Number(deletedSessions.numDeletedRows ?? 0n,),
+      revokedApiKeys: Number(deletedApiKeys.numDeletedRows ?? 0n,),
+      dryRun: false,
     };
   },);
 }
@@ -257,6 +322,8 @@ export async function runClaimSoloCli(argv = process.argv.slice(2,),): Promise<n
       args,
       brief: "Claim the solo/demo user in place (set handle/password, keep data).",
       help: "option",
+      description:
+        "Selects an active solo user, sets username/password/role in place (same user id), and revokes DB sessions and user-owned API keys. No data move. No --force. Password is read from --password-env or TTY prompt (never printed).",
     },);
 
     const password = await resolvePassword(args.passwordEnv,);
@@ -264,24 +331,54 @@ export async function runClaimSoloCli(argv = process.argv.slice(2,),): Promise<n
     try {
       const config: Config = loadConfig(process.cwd(), { skipFirstBootPromotion: true, },);
       demoUsername = config.auth.demoUsername ?? "demo";
-    } catch {
-      // Config may be invalid in the pre-migration state this command helps recover.
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err,);
+      process.stderr.write(
+        `warning: could not load config (${msg}); falling back to demo username "demo". Pass --user-id to select the solo user explicitly.\n`,
+      );
     }
 
-    const db = getDatabase();
+    let db: Kysely<DB>;
+    try {
+      db = getDatabase();
+    } catch (err) {
+      throw new Error(`Failed to open database: ${err instanceof Error ? err.message : String(err,)}`,);
+    }
+
     const result = await claimSoloUser(db, {
       username: args.username,
       password,
       displayName: args.displayName,
       role: parseClaimRole(args.role,),
       demoUsername,
+      userId: args.userId,
+      dryRun: args.dryRun,
     },);
+
+    const note = result.dryRun
+      ? "Dry run; no changes written."
+      : "DB sessions revoked; session-backed JWTs will be rejected on next auth; user API keys revoked; sign in with the new password.";
 
     const payload = {
       ok: true,
       ...result,
-      note: "Solo account claimed in place. Existing sessions revoked; sign in with the new password.",
+      note,
     };
+
+    try {
+      getLogger().child({ module: "cli.claim-solo", },).info(
+        result.dryRun ? "claim-solo dry-run" : "claim-solo claimed",
+        {
+          userId: result.userId,
+          role: result.role,
+          revokedSessions: result.revokedSessions,
+          revokedApiKeys: result.revokedApiKeys,
+          dryRun: result.dryRun,
+        },
+      );
+    } catch {
+      // Logging must not hide the command result.
+    }
 
     const rendered = safeJsonStringify(payload, args.json ? undefined : 2,);
     process.stdout.write(`${rendered.ok ? rendered.value : jsonStringifyOr(payload,)}\n`,);

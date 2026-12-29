@@ -17,8 +17,9 @@ describe("claim-solo validation", () => {
 
   test("rejects bad usernames", () => {
     expect(() => validateClaimUsername("",)).toThrow(/Invalid --username/,);
+    expect(() => validateClaimUsername("ab",)).toThrow(/Invalid --username/,);
     expect(() => validateClaimUsername("has space",)).toThrow(/Invalid --username/,);
-    expect(() => validateClaimUsername("a".repeat(65,),)).toThrow(/Invalid --username/,);
+    expect(() => validateClaimUsername("a".repeat(33,),)).toThrow(/Invalid --username/,);
   });
 
   test("rejects short password", () => {
@@ -40,6 +41,7 @@ describe("claimSoloUser", () => {
   },);
 
   async function reset(): Promise<void> {
+    await db.deleteFrom("user_api_keys",).execute();
     await db.deleteFrom("sessions",).execute();
     await db.deleteFrom("actors",).execute();
     await db.deleteFrom("users",).execute();
@@ -64,7 +66,7 @@ describe("claimSoloUser", () => {
     },).execute();
   }
 
-  test("claims solo user in place (id preserved, password/role changed, sessions revoked)", async () => {
+  test("claims solo user in place (id preserved, password/role changed, sessions and api keys revoked)", async () => {
     await reset();
     await insertUser({ id: "solo-1", username: "demo", role: UserRole.Solo, displayName: "Demo User", },);
     await db.insertInto("sessions",).values({
@@ -72,6 +74,13 @@ describe("claimSoloUser", () => {
       user_id: "solo-1",
       secret_hash: "h1",
       expires_at: new Date(Date.now() + 60_000,).toISOString(),
+    },).execute();
+
+    await db.insertInto("user_api_keys",).values({
+      id: "key-1",
+      user_id: "solo-1",
+      provider_name: "openai",
+      api_key_encrypted: "enc",
     },).execute();
 
     await db.insertInto("actors",).values({
@@ -94,6 +103,8 @@ describe("claimSoloUser", () => {
       role: "admin",
       previousUsername: "demo",
       revokedSessions: 1,
+      revokedApiKeys: 1,
+      dryRun: false,
     },);
 
     const user = await db.selectFrom("users",).selectAll().where("id", "=", "solo-1",).executeTakeFirstOrThrow();
@@ -111,9 +122,89 @@ describe("claimSoloUser", () => {
 
     const sessions = await db.selectFrom("sessions",).select("id",).where("user_id", "=", "solo-1",).execute();
     expect(sessions,).toHaveLength(0,);
+    const apiKeys = await db.selectFrom("user_api_keys",).select("id",).where("user_id", "=", "solo-1",).execute();
+    expect(apiKeys,).toHaveLength(0,);
 
     const otherActor = await db.selectFrom("actors",).select("id",).where("id", "=", "actor-other",).executeTakeFirst();
     expect(otherActor?.id,).toBe("actor-other",);
+  });
+
+  test("dry-run reports planned changes and writes nothing", async () => {
+    await reset();
+    await insertUser({ id: "solo-1", username: "demo", role: UserRole.Solo, displayName: "Demo User", },);
+    await db.insertInto("sessions",).values({
+      id: "sess-1",
+      user_id: "solo-1",
+      secret_hash: "h1",
+      expires_at: new Date(Date.now() + 60_000,).toISOString(),
+    },).execute();
+
+    await db.insertInto("user_api_keys",).values({
+      id: "key-1",
+      user_id: "solo-1",
+      provider_name: "openai",
+      api_key_encrypted: "enc",
+    },).execute();
+
+    const result = await claimSoloUser(db, {
+      username: "alice",
+      password: "long-enough",
+      demoUsername: "demo",
+      dryRun: true,
+    },);
+
+    expect(result,).toMatchObject({
+      userId: "solo-1",
+      username: "alice",
+      previousUsername: "demo",
+      revokedSessions: 1,
+      revokedApiKeys: 1,
+      dryRun: true,
+    },);
+
+    const user = await db.selectFrom("users",).select(["role", "username", "secret_hash",],).where("id", "=", "solo-1",)
+      .executeTakeFirstOrThrow();
+
+    expect(user.role,).toBe(UserRole.Solo,);
+    expect(user.username,).toBe("demo",);
+    expect(user.secret_hash,).toBeNull();
+    const sessions = await db.selectFrom("sessions",).select("id",).where("user_id", "=", "solo-1",).execute();
+    expect(sessions,).toHaveLength(1,);
+    const apiKeys = await db.selectFrom("user_api_keys",).select("id",).where("user_id", "=", "solo-1",).execute();
+    expect(apiKeys,).toHaveLength(1,);
+  });
+
+  test("selects explicit --user-id and rejects non-solo target", async () => {
+    await reset();
+    await insertUser({ id: "solo-a", username: "demo1", role: UserRole.Solo, },);
+    await insertUser({ id: "solo-b", username: "demo2", role: UserRole.Solo, },);
+    await insertUser({ id: "admin-1", username: "admin", role: UserRole.Admin, },);
+
+    const result = await claimSoloUser(db, {
+      username: "owner",
+      password: "long-enough",
+      userId: "solo-b",
+      demoUsername: "demo",
+    },);
+
+    expect(result.userId,).toBe("solo-b",);
+
+    await reset();
+    await insertUser({ id: "solo-a", username: "demo", role: UserRole.Solo, },);
+    await insertUser({ id: "admin-1", username: "admin", role: UserRole.Admin, },);
+    await expect(claimSoloUser(db, {
+      username: "owner",
+      password: "long-enough",
+      userId: "admin-1",
+      demoUsername: "demo",
+    },),).rejects.toThrow(/not an active solo user/,);
+
+    await expect(claimSoloUser(db, {
+      username: "owner",
+      password: "long-enough",
+      userId: "missing",
+      demoUsername: "demo",
+    },),).rejects.toThrow(/No user found for --user-id/,);
   });
 
   test("refuses when no active solo user exists", async () => {
@@ -161,6 +252,7 @@ describe("claimSoloUser", () => {
 
     const solo = await db.selectFrom("users",).select(["role", "username",],).where("id", "=", "solo-1",)
       .executeTakeFirstOrThrow();
+
     expect(solo.role,).toBe(UserRole.Solo,);
     expect(solo.username,).toBe("demo",);
   });
@@ -179,6 +271,7 @@ describe("claimSoloUser", () => {
     expect(result.username,).toBe("demo",);
     const user = await db.selectFrom("users",).select(["role", "secret_hash",],).where("id", "=", "solo-1",)
       .executeTakeFirstOrThrow();
+
     expect(user.role,).toBe(UserRole.Admin,);
     expect(user.secret_hash?.startsWith("$argon2id$",),).toBe(true,);
   });
