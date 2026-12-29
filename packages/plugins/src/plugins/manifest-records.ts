@@ -56,11 +56,12 @@ export function checkUpdateNotice(value: unknown, errors: string[],): void {
 /** Coerce a value into a frozen array of unique non-empty tool ids, or undefined. */
 export function asSandboxDeclaredToolIds(value: unknown,): readonly string[] | undefined {
   if (!Array.isArray(value,)) { return undefined; }
+  if (value.length === 0) { return undefined; }
   const out: string[] = [];
   const seen = new Set<string>();
   for (const item of value) {
     if (typeof item !== "string" || item.length === 0) { return undefined; }
-    if (seen.has(item,)) { continue; }
+    if (seen.has(item,)) { return undefined; }
     seen.add(item,);
     out.push(item,);
   }

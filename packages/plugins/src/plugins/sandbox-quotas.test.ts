@@ -58,7 +58,7 @@ function fixture(name: string, handler: string,): { tool: ToolDefinition; owner:
   ].join("\n",),);
   return {
     tool: { name, description: "fixture tool", parameters: {}, handler: () => ({ content: "host" }), },
-    owner: { origin: "community", directory: dir, },
+    owner: { origin: "community", directory: dir, declaredToolIds: [name,], },
   };
 }
 
