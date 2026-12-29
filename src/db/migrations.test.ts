@@ -226,18 +226,18 @@ describe("001_core — core tables", () => {
 
 // ── Migration 027/028 (lane: per-turn worktree cwd) ────────────
 
-describe("027_harness_queue_turns_worktree_ref — durable worktree identity", () => {
+describe("026_harness_queue_turns_worktree_ref — durable worktree identity", () => {
   test("up() applies on top of its ancestors and adds a nullable worktree_ref", async () => {
     const { db, kysely, } = createTestKysely();
     try {
       const all = await loadAllMigrations();
       for (
-        const ancestor of MIGRATION_NAMES.slice(0, MIGRATION_NAMES.indexOf("027_harness_queue_turns_worktree_ref",),)
+        const ancestor of MIGRATION_NAMES.slice(0, MIGRATION_NAMES.indexOf("026_harness_queue_turns_worktree_ref",),)
       ) {
         await all[ancestor]!.up(kysely,);
       }
 
-      const { up, } = await import("./migrations/027_harness_queue_turns_worktree_ref");
+      const { up, } = await import("./migrations/026_harness_queue_turns_worktree_ref");
       await up(kysely,);
       const cols = db
         .query("PRAGMA table_info(harness_queue_turns)",)
@@ -253,11 +253,11 @@ describe("027_harness_queue_turns_worktree_ref — durable worktree identity", (
   });
 });
 
-describe("028_user_worktree_grants — one active server-issued grant per user", () => {
+describe("027_user_worktree_grants — one active server-issued grant per user", () => {
   test("up() creates the table with a partial unique index; down() drops it", async () => {
     const { db, kysely, } = createTestKysely();
     try {
-      const { up, down, } = await import("./migrations/028_user_worktree_grants");
+      const { up, down, } = await import("./migrations/027_user_worktree_grants");
       await up(kysely,);
       expect(schemaTables(db,).has("user_worktree_grants",),).toBe(true,);
       const indexes = db
@@ -811,18 +811,18 @@ describe("017_plugin_state_origin_key — composite identity", () => {
 
 // ── Migration 069 — chat_backgrounds world scope ─────────────
 
-describe("069_chat_backgrounds_world_id — nullable world scope", () => {
+describe("067_chat_backgrounds_world_id — nullable world scope", () => {
   test("up() preserves existing rows with NULL world_id; down() drops the column", async () => {
     const { db: sqlite, kysely, } = createTestKysely();
     try {
       const all = await loadAllMigrations();
-      for (const ancestor of MIGRATION_NAMES.slice(0, MIGRATION_NAMES.indexOf("069_chat_backgrounds_world_id",),)) {
+      for (const ancestor of MIGRATION_NAMES.slice(0, MIGRATION_NAMES.indexOf("067_chat_backgrounds_world_id",),)) {
         await all[ancestor]!.up(kysely,);
       }
 
       await sql`INSERT INTO chat_backgrounds (id, name) VALUES ('legacy-bg', 'Legacy')`.execute(kysely,);
 
-      const migration = all["069_chat_backgrounds_world_id"]!;
+      const migration = all["067_chat_backgrounds_world_id"]!;
       await migration.up(kysely,);
 
       const columns = sqlite.query("PRAGMA table_info(chat_backgrounds)",).all() as Array<

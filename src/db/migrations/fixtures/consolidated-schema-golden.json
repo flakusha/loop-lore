@@ -2864,6 +2864,18 @@
     },
     {
       "type": "index",
+      "name": "idx_character_avatars_actor_asset",
+      "tbl_name": "character_avatars",
+      "sql": "CREATE INDEX idx_character_avatars_actor_asset ON character_avatars (actor_id, asset_id)"
+    },
+    {
+      "type": "index",
+      "name": "idx_character_avatars_actor_sort",
+      "tbl_name": "character_avatars",
+      "sql": "CREATE INDEX idx_character_avatars_actor_sort ON character_avatars (actor_id, sort_order)"
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_character_body_profile_1",
       "tbl_name": "character_body_profile",
       "sql": ""
@@ -3902,6 +3914,12 @@
     },
     {
       "type": "index",
+      "name": "idx_plan_items_owner_chat_position",
+      "tbl_name": "plan_items",
+      "sql": "CREATE INDEX idx_plan_items_owner_chat_position ON plan_items (owner_id, chat_id, position, created_at)"
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_plan_links_1",
       "tbl_name": "plan_links",
       "sql": ""
@@ -3995,6 +4013,12 @@
       "name": "sqlite_autoindex_rag_chunk_embeddings_1",
       "tbl_name": "rag_chunk_embeddings",
       "sql": ""
+    },
+    {
+      "type": "index",
+      "name": "idx_rag_emb_model_dim_chunk",
+      "tbl_name": "rag_chunk_embeddings",
+      "sql": "CREATE INDEX idx_rag_emb_model_dim_chunk ON rag_chunk_embeddings (model, dimensions, chunk_id)"
     },
     {
       "type": "index",
@@ -4181,6 +4205,12 @@
       "name": "sqlite_autoindex_telemetry_events_1",
       "tbl_name": "telemetry_events",
       "sql": ""
+    },
+    {
+      "type": "index",
+      "name": "idx_telemetry_events_type_created",
+      "tbl_name": "telemetry_events",
+      "sql": "CREATE INDEX idx_telemetry_events_type_created ON telemetry_events (event_type, created_at DESC)"
     },
     {
       "type": "index",
@@ -4511,6 +4541,18 @@
       "name": "uq_assets_owner_content_public",
       "tbl_name": "assets",
       "sql": "CREATE UNIQUE INDEX uq_assets_owner_content_public ON assets (owner_id, content_hash, encryption_tier) WHERE content_hash IS NOT NULL AND encrypted_key_id IS NULL"
+    },
+    {
+      "type": "index",
+      "name": "idx_assets_created_id",
+      "tbl_name": "assets",
+      "sql": "CREATE INDEX idx_assets_created_id ON assets (created_at, id)"
+    },
+    {
+      "type": "index",
+      "name": "idx_assets_live_created",
+      "tbl_name": "assets",
+      "sql": "CREATE INDEX idx_assets_live_created ON assets (created_at) WHERE archived_at IS NULL"
     },
     {
       "type": "index",

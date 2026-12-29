@@ -1,5 +1,5 @@
 /**
- * Migration Roundtrip Tests — 14-file consolidated baseline.
+ * Migration Roundtrip Tests — consolidated baseline.
  *
  * Final-form files create their whole domain inline. up() and down() are
  * both verified on a fresh in-memory DB through the real Migrator: all 14
@@ -75,7 +75,7 @@ try {
 
 describe("migration roundtrip", () => {
   test("found the full migration chain", () => {
-    expect(migrationNames,).toHaveLength(75,);
+    expect(migrationNames,).toHaveLength(72,);
   });
 
   test("provider order matches the shared migration comparator", async () => {
@@ -187,7 +187,7 @@ describe("migration roundtrip", () => {
     const rows = sqlite.query("SELECT node_role FROM mesh_peers",).all() as { node_role: string }[];
     expect(rows[0]?.node_role,).toBe("instance",);
 
-    const migration = await import(path.join(__dirname, "migrations", "032_mesh_peer_node_role.ts",));
+    const migration = await import(path.join(__dirname, "migrations", "031_mesh_peer_node_role.ts",));
     await migration.down(db,);
     expect(getColumnNames(sqlite, "mesh_peers",),).not.toContain("node_role",);
     await migration.up(db,);
@@ -206,7 +206,7 @@ describe("migration roundtrip", () => {
       status text not null
     )`,);
 
-    const migration = await import(path.join(__dirname, "migrations", "030_harness_queue_live_turn_key.ts",));
+    const migration = await import(path.join(__dirname, "migrations", "029_harness_queue_live_turn_key.ts",));
     const insert = (id: string, key: string | null, status: string,) =>
       sqlite.run(
         `INSERT INTO harness_queue_turns (id, profile, turn_key, status) VALUES ('${id}', 'p', ${
@@ -247,7 +247,7 @@ describe("migration roundtrip", () => {
       ('c', 's1', 2),
       ('d', 's2', 1)`,);
 
-    const migration = await import(path.join(__dirname, "migrations", "055_scenario_assemblies_unique_version.ts",));
+    const migration = await import(path.join(__dirname, "migrations", "054_scenario_assemblies_unique_version.ts",));
     await migration.up(db,);
     const rows = sqlite.query(
       "SELECT id, scenario_id, version FROM scenario_assemblies ORDER BY scenario_id, version",

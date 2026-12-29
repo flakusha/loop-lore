@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-/** Contract test for 031_game_states_location_id. */
+/** Contract test for 030_game_states_location_id. */
 import { Database, } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { Kysely, } from "kysely";
 import { createSqliteDialect, } from "./index";
-import { down, up, } from "./migrations/031_game_states_location_id";
+import { down, up, } from "./migrations/030_game_states_location_id";
 interface ColumnInfo {
   name: string;
   notnull: number;
 }
-describe("031_game_states_location_id", () => {
+describe("030_game_states_location_id", () => {
   let raw: Database;
   let db: Kysely<unknown>;
   beforeEach(() => {
