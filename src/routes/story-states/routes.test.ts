@@ -33,6 +33,7 @@ const MISSING_ID = "99999999-9999-4999-8999-999999999999";
 const FOREIGN_WORLD_ID = "44444444-4444-4444-8444-444444444444";
 const FOREIGN_LOCATION_ID = "55555555-5555-4555-8555-555555555555";
 const FOREIGN_NPC_ID = "66666666-6666-4666-8666-666666666666";
+const EMPTY_WORLD_ID = "77777777-7777-4777-8777-777777777777";
 
 /**
  * @param db
@@ -93,6 +94,8 @@ describe("story-state routes", () => {
       location_id: FOREIGN_LOCATION_ID,
       health: 50,
     },);
+
+    await insertWorlds(db, "owner", "Empty World", { id: EMPTY_WORLD_ID as never, },);
   },);
 
   afterAll(() => sqlite.close());
@@ -276,6 +279,50 @@ describe("story-state routes", () => {
     expect(foreign.status,).toBe(404,);
     const anon = await makeApp(db,).handle(
       new Request(`http://localhost/api/worlds/${WORLD_ID}/npc-states/${NPC_ID}`,),
+    );
+
+    expect(anon.status,).toBe(404,);
+  });
+
+  test("GET NPC states lists every state row in a world", async () => {
+    const res = await makeApp(db, "owner", "user",).handle(
+      new Request(`http://localhost/api/worlds/${WORLD_ID}/npc-states`,),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as {
+      data: Array<{ actor_id: string; location_id: string | null; health: number }>;
+    };
+
+    expect(body.data,).toHaveLength(1,);
+    expect(body.data[0]!.actor_id,).toBe(NPC_ID,);
+    expect(body.data[0]!.location_id,).toBe(LOCATION_ID,);
+    expect(typeof body.data[0]!.health,).toBe("number",);
+  });
+
+  test("GET NPC states returns an empty list for a world with no state rows", async () => {
+    const res = await makeApp(db, "owner", "user",).handle(
+      new Request(`http://localhost/api/worlds/${EMPTY_WORLD_ID}/npc-states`,),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { data: unknown[] };
+    expect(body.data,).toEqual([],);
+  });
+
+  test("GET NPC states denies foreign, unknown, and unauthenticated callers", async () => {
+    const foreign = await makeApp(db, "owner", "user",).handle(
+      new Request(`http://localhost/api/worlds/${FOREIGN_WORLD_ID}/npc-states`,),
+    );
+
+    expect(foreign.status,).toBe(404,);
+    const unknown = await makeApp(db, "owner", "user",).handle(
+      new Request(`http://localhost/api/worlds/${MISSING_ID}/npc-states`,),
+    );
+
+    expect(unknown.status,).toBe(404,);
+    const anon = await makeApp(db,).handle(
+      new Request(`http://localhost/api/worlds/${WORLD_ID}/npc-states`,),
     );
 
     expect(anon.status,).toBe(404,);

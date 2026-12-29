@@ -61,6 +61,20 @@ export async function getNpcState(state: WorldState, opts: { actorId: string; wo
 }
 
 /**
+ * List every NPC state row in a world, ordered by actor id.
+ * @param state
+ * @param worldId
+ */
+export async function listNpcStates(state: WorldState, worldId: string,) {
+  return state.db
+    .selectFrom("npc_states",)
+    .selectAll()
+    .where("world_id", "=", worldId,)
+    .orderBy("actor_id", "asc",)
+    .execute();
+}
+
+/**
  * Get location state for a given location
  * @param state
  * @param locationId

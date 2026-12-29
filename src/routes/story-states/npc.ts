@@ -6,7 +6,24 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { ErrorResponse, Id, NpcStateBody, } from "../../validation/schemas";
 import { requestAuth, } from "../http-utils/handler-context";
-import { handleNpcsAtLocation, handleNpcState, } from "./handlers";
+import { handleNpcsAtLocation, handleNpcState, handleNpcStates, } from "./handlers";
+
+const npcStateRow = t.Object({
+  id: t.String(),
+  actor_id: t.String(),
+  world_id: t.String(),
+  location_id: t.Union([t.String(), t.Null(),],),
+  health: t.Number(),
+  mental_state: t.String(),
+  knowledge: t.String(),
+  relationships: t.String(),
+  inventory: t.String(),
+  schedule: t.String(),
+  created_at: t.String(),
+  updated_at: t.String(),
+},);
+
+const npcStatesListResponse = t.Object({ data: t.Array(npcStateRow,), },);
 
 const npcStateResponse = t.Object({
   id: t.String(),
@@ -28,6 +45,23 @@ const npcsAtLocationResponse = t.Array(t.Object({
  */
 export function storyNpcStateRoutes({ database, }: { database: Kysely<DB> }, prefix = "/api",) {
   return new Elysia({ name: "story-states-npc", },)
+    .get(`${prefix}/worlds/:worldId/npc-states`, async (ctx,) => {
+      const { userId, userRole, } = requestAuth(ctx,);
+      return handleNpcStates(database, ctx.params.worldId, userId, userRole,);
+    }, {
+      params: t.Object({ worldId: Id, },),
+      response: {
+        200: npcStatesListResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
+      detail: {
+        summary: "List NPC states",
+        description: "List every NPC state row in a world.",
+        tags: ["Story States",],
+      },
+    },)
     .get(`${prefix}/worlds/:worldId/npc-states/:actorId`, async (ctx,) => {
       const { userId, userRole, } = requestAuth(ctx,);
       const { worldId, actorId, } = ctx.params;

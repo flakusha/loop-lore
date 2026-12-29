@@ -9,8 +9,8 @@ import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { insertUsers, insertWorlds, } from "../test-utils/insert-helpers";
-import { addMember, createFaction, FactionError, listFactions, removeMember, } from "./factions";
+import { insertActors, insertUsers, insertWorlds, } from "../test-utils/insert-helpers";
+import { addMember, createFaction, FactionError, listFactions, listMembers, removeMember, } from "./factions";
 import type { FactionDiplomaticStatus, } from "./factions";
 import { breakAlliance, declareWar, formAlliance, proposePeace, } from "./factions-diplomacy";
 import { getFactionRelationship, setRelationship, } from "./factions-relationships";
@@ -66,6 +66,20 @@ describe("factions", () => {
 
     expect(left.length,).toBe(0,);
     await expect(removeMember(db, faction.id, "actor-1",),).rejects.toBeInstanceOf(FactionError,);
+  });
+
+  test("lists seated members with actor display names", async () => {
+    const faction = await createFaction({ db, worldId: "w1", name: "Ashen Guard", },);
+    await insertActors(db, "Alice Actor", { id: "actor-1", },);
+    await addMember({ db, factionId: faction.id, actorId: "actor-1", role: "leader", },);
+
+    const members = await listMembers(db, faction.id,);
+
+    expect(members,).toHaveLength(1,);
+    expect(members[0]!.actorId,).toBe("actor-1",);
+    expect(members[0]!.name,).toBe("Alice Actor",);
+    expect(members[0]!.role,).toBe("leader",);
+    expect(await listMembers(db, "missing-faction",),).toEqual([],);
   });
 });
 

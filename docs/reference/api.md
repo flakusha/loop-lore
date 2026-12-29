@@ -1152,6 +1152,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/worlds/{worldId}/export | Export world |
 | GET | /api/v1/worlds/{worldId}/factions | List factions |
 | POST | /api/v1/worlds/{worldId}/factions | Create faction |
+| GET | /api/v1/worlds/{worldId}/factions/{factionId}/members | List faction members |
 | POST | /api/v1/worlds/{worldId}/factions/{factionId}/members | Add faction member |
 | DELETE | /api/v1/worlds/{worldId}/factions/{factionId}/members/{actorId} | Remove faction member |
 | GET | /api/v1/worlds/{worldId}/factions/{factionId}/relationships/{otherId} | Get faction relationship |
@@ -1222,6 +1223,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | DELETE | /api/v1/worlds/{worldId}/maps/{mapId}/zones/{zoneId} | Delete map zone |
 | PUT | /api/v1/worlds/{worldId}/maps/{mapId}/zones/{zoneId} | Replace map zone |
 | POST | /api/v1/worlds/{worldId}/maps/{mapId}/zones/{zoneId}/anchor | Anchor zone to location |
+| GET | /api/v1/worlds/{worldId}/npc-states | List NPC states |
 | GET | /api/v1/worlds/{worldId}/npc-states/{actorId} | Get NPC state |
 | PUT | /api/v1/worlds/{worldId}/npc-states/{actorId} | Update NPC state |
 | GET | /api/v1/worlds/{worldId}/npcs-at/{locationId} | List NPCs at location |

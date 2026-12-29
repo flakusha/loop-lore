@@ -12,6 +12,7 @@ import { sql, } from "kysely";
 import { safeJsonStringify, } from "../utils";
 import { federationJobs, } from "./federation-jobs";
 import { defineJob, } from "./registry";
+import { stateRotationJobs, } from "./state-rotation-jobs";
 import type { CronJobDef, } from "./types";
 
 /**
@@ -473,5 +474,6 @@ export function defaultJobs(): CronJobDef[] {
         return result;
       },
     },),
+    ...stateRotationJobs(),
   ];
 }

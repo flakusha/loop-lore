@@ -25,6 +25,7 @@ import {
   getLocationState as getLocationStateDispatch,
   getNpcsAtLocation as getNpcsAtLocationDispatch,
   getNpcState as getNpcStateDispatch,
+  listNpcStates as listNpcStatesDispatch,
   snapshot as snapshotDispatch,
 } from "./queries";
 import type { WorldState, } from "./types";
@@ -123,6 +124,15 @@ export class WorldStateService {
    */
   async getNpcState(actorId: string, worldId: string,) {
     return getNpcStateDispatch(this.state, { actorId, worldId, },);
+  }
+
+  /**
+   * List every NPC state row in a world
+   * @param worldId
+   * @returns all NPC state rows for the world (empty when none initialized)
+   */
+  async listNpcStates(worldId: string,) {
+    return listNpcStatesDispatch(this.state, worldId,);
   }
 
   /**

@@ -135,6 +135,20 @@ export async function handleNpcState(
   return jsonResponse(updated,);
 }
 
+export async function handleNpcStates(
+  database: Kysely<DB>,
+  worldId: string,
+  userId: string | null,
+  userRole: string | null,
+) {
+  const denied = await requireWorldOwnerAccess(database, worldId, userId, userRole, "World not found",);
+  if (denied) { return denied; }
+
+  const state = new WorldStateService(database,);
+  const rows = await state.listNpcStates(worldId,);
+  return jsonResponse({ data: rows, },);
+}
+
 export async function handleNpcsAtLocation(
   database: Kysely<DB>,
   worldId: string,

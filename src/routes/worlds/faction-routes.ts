@@ -4,13 +4,13 @@
 /**
  * Faction + diplomacy endpoints (epic-world-diplomacy-karma):
  *   GET|POST    /api/worlds/:worldId/factions
- *   POST|DELETE /api/worlds/:worldId/factions/:factionId/members[/:actorId]
+ *   GET|POST|DELETE /api/worlds/:worldId/factions/:factionId/members[/:actorId]
  *   GET         /api/worlds/:worldId/factions/:factionId/relationships/:otherId
  *   POST        /api/worlds/:worldId/factions/relationships[/{war,peace,alliance,alliance/break}]
  */
 import { Elysia, t, } from "elysia";
 import { ErrorResponse, } from "../../validation/schemas";
-import { addMember, createFaction, listFactions, removeMember, } from "../../worlds/factions";
+import { addMember, createFaction, listFactions, listMembers, removeMember, } from "../../worlds/factions";
 import { getFactionRelationship, setRelationship, } from "../../worlds/factions-relationships";
 import { resolveActorAccess, } from "../actor-access";
 import { extractAuth, HttpStatus, jsonCreated, jsonError, jsonResponse, routeSpec, } from "../http-utils";
@@ -84,6 +84,35 @@ export function factionRoutes(opts: HandleOpts, prefix = "/api",) {
           tags: ["Worlds",],
         },),
       },
+    )
+    .get(
+      `${prefix}/worlds/:worldId/factions/:factionId/members`,
+      async (ctx,) => {
+        const { userId, userRole, } = extractAuth(ctx,);
+        const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
+        if (worldErr) { return worldErr; }
+        const factionErr = await requireFactionsInWorld(database, ctx.params.worldId, [ctx.params.factionId,],);
+        if (factionErr) { return factionErr; }
+        const members = await listMembers(database, ctx.params.factionId,);
+        return jsonResponse({ data: members, },);
+      },
+      routeSpec({
+        response: {
+          200: t.Object({
+            data: t.Array(t.Object({
+              id: t.String(),
+              actorId: t.String(),
+              name: t.Union([t.String(), t.Null(),],),
+              role: t.String(),
+              joinedAt: t.String(),
+            },),),
+          },),
+          ...Errors,
+        },
+        summary: "List faction members",
+        description: "Actors seated in a faction, with display name and role.",
+        tags: ["Worlds",],
+      },),
     )
     .post(
       `${prefix}/worlds/:worldId/factions/:factionId/members`,

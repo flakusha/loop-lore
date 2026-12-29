@@ -14,6 +14,7 @@ import { createTestDb, } from "../test-utils/create-test-db";
 import { insertUsers, insertWorldEventLog, insertWorlds, } from "../test-utils/insert-helpers";
 import { defaultJobs, } from "./jobs";
 import { startScheduler, } from "./registry";
+import { stateRotationJobs, } from "./state-rotation-jobs";
 import type { CronHandle, } from "./types";
 
 createLogger({ level: "fatal", },);
@@ -65,10 +66,18 @@ describe("cron default jobs", () => {
       "rag-extract.cleanup",
       "state.footprint-warn",
       "db.wal-checkpoint",
+      "state.jsonl-rotation",
     ],);
 
     for (const job of jobs) {
       expect(Bun.cron.parse(job.schedule,),).not.toBeNull();
+    }
+  });
+
+  test("state rotation jobs are registered in the default catalog", () => {
+    const names = defaultJobs().map((job,) => job.name);
+    for (const job of stateRotationJobs()) {
+      expect(names,).toContain(job.name,);
     }
   });
 

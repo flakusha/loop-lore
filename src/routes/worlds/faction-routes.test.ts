@@ -90,6 +90,43 @@ describe("faction CRUD + membership routes", () => {
     expect(body.data.map((f,) => f.id),).toContain(guards,);
   });
 
+  test("lists a faction's seated members with actor names", async () => {
+    await request(USER_A, "POST", `/api/worlds/${W1}/factions/${guards}/members`, { actorId: ACTOR_A, },);
+
+    const res = await request(USER_A, "GET", `/api/worlds/${W1}/factions/${guards}/members`,);
+
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as {
+      data: Array<{ actorId: string; name: string | null; role: string }>;
+    };
+
+    expect(body.data,).toHaveLength(1,);
+    expect(body.data[0]!.actorId,).toBe(ACTOR_A,);
+    expect(body.data[0]!.name,).toBe("Alice Actor",);
+    expect(body.data[0]!.role,).toBe("member",);
+  });
+
+  test("lists an empty member set and refuses foreign factions, private worlds, and anonymous callers", async () => {
+    const empty = await request(USER_A, "GET", `/api/worlds/${W1}/factions/${guards}/members`,);
+
+    expect(empty.status,).toBe(200,);
+    const emptyBody = await empty.json() as { data: unknown[] };
+    expect(emptyBody.data,).toEqual([],);
+
+    const foreign = await request(USER_A, "GET", `/api/worlds/${W1}/factions/${foreignFaction}/members`,);
+
+    expect(foreign.status,).toBe(404,);
+
+    await db.updateTable("worlds",).set({ visibility: WorldVisibility.Private, },).where("id", "=", W1,).execute();
+    const outsider = await request(USER_B, "GET", `/api/worlds/${W1}/factions/${guards}/members`,);
+
+    expect(outsider.status,).toBe(404,);
+
+    const anon = await request(null, "GET", `/api/worlds/${W1}/factions/${guards}/members`,);
+
+    expect(anon.status,).toBe(404,);
+  });
+
   test("creates a faction for the world owner", async () => {
     const res = await request(USER_A, "POST", `/api/worlds/${W1}/factions`, { name: "Scouts", },);
     expect(res.status,).toBe(201,);

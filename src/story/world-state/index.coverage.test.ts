@@ -335,6 +335,27 @@ describe("WorldStateService.getNpcState", () => {
   });
 });
 
+describe("WorldStateService.listNpcStates", () => {
+  test("returns only the requested world's rows, ordered by actor id", async () => {
+    const otherWorld = uid();
+    await insertWorlds(db, userId, "Other", { id: otherWorld, } as never,);
+    const actorB = await seedMember("Zed", "npc",);
+    const actorA = await seedMember("Amy", "npc",);
+    await insertNpcStates(db, actorB, worldId, { health: 20, },);
+    await insertNpcStates(db, actorA, worldId, { health: 30, },);
+    await insertNpcStates(db, actorB, otherWorld, { health: 99, },);
+
+    const rows = await new WorldStateService(db,).listNpcStates(worldId,);
+
+    expect(rows.map((row,) => row.actor_id),).toEqual([actorA, actorB,].sort(),);
+    expect(rows.find((row,) => row.actor_id === actorA)?.health,).toBe(30,);
+  });
+
+  test("empty for a world without NPC states", async () => {
+    expect(await new WorldStateService(db,).listNpcStates(uid(),),).toEqual([],);
+  });
+});
+
 describe("WorldStateService.getLocationState", () => {
   test("returns the location_states row", async () => {
     const locId = await insertLocations(db, worldId, "Hall",);

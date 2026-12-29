@@ -341,7 +341,7 @@ export function appendUnderClaim(
  * is published and verified; any earlier failure leaves it intact.
  * @throws {Error} When the hot file changed during snapshot or publish failed
  */
-function sealHot(
+export function sealHot(
   dir: string,
   kind: RotationKind,
   hot: string,
