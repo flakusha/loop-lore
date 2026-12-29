@@ -429,4 +429,102 @@ describe("ivssAuthoring", () => {
     expect(page.error,).toBe("",);
     expect(page.tree,).toEqual({ id: "b", } as unknown as IvssScenarioDetail,);
   });
+
+  test("runFragment posts to the fragment run endpoint and records the job", async () => {
+    const calls = stubNetwork((url,) =>
+      url.endsWith("/run",)
+        ? { jobId: "job-1", fragmentId: "frag-1", status: "pending", }
+        : scenarioTree()
+    );
+
+    host.__USER_ID = "user-1";
+    const page = ivssAuthoring();
+    page.scenarioId = "s1";
+    page.tree = scenarioTree();
+
+    await page.runFragment("frag-1",);
+
+    expect(calls[0]?.url,).toBe("/api/v1/ivss/fragments/frag-1/run",);
+    expect(calls[0]?.method,).toBe("POST",);
+    expect(JSON.parse(calls[0]?.body ?? "null",),).toEqual({},);
+    expect(page.runJob,).toEqual({ fragmentId: "frag-1", jobId: "job-1", },);
+    expect(calls[1]?.url,).toBe("/api/v1/ivss/scenarios/s1",);
+    expect(page.error,).toBe("",);
+  });
+
+  test("startAssembly posts the assembly draft and loads the assembly list", async () => {
+    const row = {
+      id: "asm-1",
+      scenario_id: "s1",
+      version: 1,
+      status: "pending",
+      workflow_id: "wf",
+      workflow_hash: "sha256:seed",
+      workflow_version: "v1",
+      fragment_ids: "[]",
+      cut_points: "[]",
+      output_asset_id: null,
+      error: null,
+      created_at: CREATED_AT,
+      updated_at: CREATED_AT,
+    };
+
+    const calls = stubNetwork((url,) =>
+      url.endsWith("/assembly",)
+        ? { assemblyId: "asm-1", status: "pending", }
+        : [row,]
+    );
+
+    host.__USER_ID = "user-1";
+    const page = ivssAuthoring();
+    page.scenarioId = "s1";
+    page.draftAssembly = { workflowId: "wf", workflowHash: "sha256:seed", workflowVersion: "v1", };
+
+    await page.startAssembly();
+
+    expect(calls[0]?.url,).toBe("/api/v1/ivss/scenarios/s1/assembly",);
+    expect(calls[0]?.method,).toBe("POST",);
+    expect(JSON.parse(calls[0]?.body ?? "null",),).toEqual({
+      workflowId: "wf",
+      workflowHash: "sha256:seed",
+      workflowVersion: "v1",
+    },);
+
+    expect(calls[1]?.url,).toBe("/api/v1/ivss/scenarios/s1/assemblies",);
+    expect(page.assemblies,).toEqual([row,],);
+  });
+
+  test("runFragment and startAssembly surface failures and clear busy", async () => {
+    stubNetwork(() => {
+      throw new Error("run down",);
+    },);
+
+    host.__USER_ID = "user-1";
+    const page = ivssAuthoring();
+    page.scenarioId = "s1";
+    page.tree = scenarioTree();
+
+    await page.runFragment("frag-1",);
+    expect(page.error,).toBe("run down",);
+    expect(page.busy,).toBe(false,);
+    expect(page.runJob,).toBeNull();
+
+    await page.startAssembly();
+    expect(page.error,).toBe("run down",);
+    expect(page.busy,).toBe(false,);
+  });
+
+  test("loadAssemblies surfaces failures", async () => {
+    stubNetwork(() => {
+      throw new Error("list down",);
+    },);
+
+    host.__USER_ID = "user-1";
+    const page = ivssAuthoring();
+    page.scenarioId = "s1";
+
+    await page.loadAssemblies();
+
+    expect(page.error,).toBe("list down",);
+  });
 });

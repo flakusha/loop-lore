@@ -165,6 +165,42 @@ export interface IvssScenarioDraft {
   title: string;
 }
 
+/** Accepted response from `POST /fragments/:id/run`. */
+export interface IvssRunAccepted {
+  jobId: string;
+  fragmentId: string;
+  status: string;
+}
+
+/** Accepted response from `POST /scenarios/:id/assembly`. */
+export interface IvssAssemblyAccepted {
+  assemblyId: string;
+  status: string;
+}
+
+/** Persisted assembly row from `GET /scenarios/:id/assemblies`. */
+export interface IvssAssembly {
+  id: string;
+  scenario_id: string;
+  version: number;
+  status: string;
+  workflow_id: string | null;
+  workflow_hash: string | null;
+  workflow_version: string | null;
+  fragment_ids: string;
+  cut_points: string;
+  output_asset_id: string | null;
+  error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface IvssAssemblyDraft {
+  workflowId: string;
+  workflowHash: string;
+  workflowVersion: string;
+}
+
 /** Alpine state for `x-data="ivssAuthoring()"`. */
 export interface IvssAuthoringState {
   scenarios: IvssScenarioSummary[];
@@ -179,6 +215,9 @@ export interface IvssAuthoringState {
   draftScene: IvssSceneDraft;
   draftShot: IvssShotDraft;
   draftFragment: IvssFragmentDraft;
+  assemblies: IvssAssembly[];
+  runJob: { fragmentId: string; jobId: string } | null;
+  draftAssembly: IvssAssemblyDraft;
   init(): Promise<void>;
   loadScenarios(): Promise<void>;
   loadTree(): Promise<void>;
@@ -186,6 +225,9 @@ export interface IvssAuthoringState {
   addScene(): Promise<void>;
   addShot(sceneId: string,): Promise<void>;
   addFragment(sceneId: string, shotId: string | null,): Promise<void>;
+  runFragment(fragmentId: string,): Promise<void>;
+  loadAssemblies(): Promise<void>;
+  startAssembly(): Promise<void>;
   /** Scene change invalidates the previously picked shot. */
   onFragmentSceneChange(): void;
   /** Shots of one scene — the fragment shot select lists only these. */

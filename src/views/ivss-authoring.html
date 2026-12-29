@@ -139,6 +139,35 @@
         </section>
 
         <section>
+          <h2>{{{t("ivss.assemblies")}}}</h2>
+          <p role="status" x-show="runJob">
+            {{{t("ivss.runJob")}}}: <span x-text="runJob ? runJob.fragmentId + ' → ' + runJob.jobId : ''"></span>
+          </p>
+          <label>{{{t("ivss.workflowId")}}} <input type="text" x-model="draftAssembly.workflowId" /></label>
+          <label>{{{t("ivss.workflowHash")}}} <input type="text" x-model="draftAssembly.workflowHash" /></label>
+          <label>{{{t("ivss.workflowVersion")}}} <input
+              type="text"
+              x-model="draftAssembly.workflowVersion"
+            /></label>
+          <button
+            class="btn btn-primary"
+            x-on:click="startAssembly()"
+            :disabled="busy || !draftAssembly.workflowId || !draftAssembly.workflowHash"
+          >
+            {{{t("ivss.startAssembly")}}}
+          </button>
+          <button x-on:click="loadAssemblies()" :disabled="busy">{{{t("ivss.loadAssemblies")}}}</button>
+          <template x-for="assembly in assemblies" :key="assembly.id">
+            <div class="ivss-assembly">
+              <span x-text="assembly.version"></span>
+              <span x-text="assembly.status"></span>
+              <span x-text="assembly.workflow_id + '@' + assembly.workflow_hash"></span>
+              <span x-text="assembly.error"></span>
+            </div>
+          </template>
+        </section>
+
+        <section>
           <h2>{{{t("ivss.sceneTree")}}}</h2>
           <template x-for="scene in tree.scenes" :key="scene.id">
             <article class="ivss-scene">
@@ -207,6 +236,9 @@
                     aria-label="{{{t('ivss.moveFragmentDown')}}}"
                   >
                     ↓
+                  </button>
+                  <button x-on:click="runFragment(fragment.id)" :disabled="busy">
+                    {{{t("ivss.runFragment")}}}
                   </button>
                   <button x-on:click="remove('fragment', fragment.id)" :disabled="busy">
                     {{{t("common.delete")}}}

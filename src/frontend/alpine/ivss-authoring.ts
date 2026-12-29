@@ -17,8 +17,11 @@ import {
 import { apiFetch, } from "./htmx.js";
 import { t, } from "./i18n";
 import type {
+  IvssAssembly,
+  IvssAssemblyAccepted,
   IvssAuthoringState,
   IvssRowKind,
+  IvssRunAccepted,
   IvssScenarioDetail,
   IvssScenarioSummary,
   IvssShot,
@@ -112,6 +115,9 @@ export function ivssAuthoring(): IvssAuthoringState {
       durationFrames: 120,
       promptSnapshot: "",
     },
+    assemblies: [],
+    runJob: null,
+    draftAssembly: { workflowId: "", workflowHash: "", workflowVersion: "", },
 
     init(): Promise<void> {
       if (!globalThis.__USER_ID) {
@@ -141,6 +147,7 @@ export function ivssAuthoring(): IvssAuthoringState {
     loadTree(): Promise<void> {
       if (!this.scenarioId) { return Promise.resolve(); }
       const id = this.scenarioId;
+      if (this.tree !== null && this.tree.id !== id) { this.assemblies = []; }
       return withBusy(this, async () => {
         try {
           const tree = await readJson<IvssScenarioDetail>(
@@ -237,6 +244,54 @@ export function ivssAuthoring(): IvssAuthoringState {
         },);
 
         await this.loadTree();
+      },);
+    },
+
+    runFragment(fragmentId: string,): Promise<void> {
+      if (!fragmentId) { return Promise.resolve(); }
+      return withBusy(this, async () => {
+        const accepted = await readJson<IvssRunAccepted>(
+          await apiFetch(`${PREFIX}/fragments/${encodeURIComponent(fragmentId,)}/run`, {
+            method: "POST",
+            headers: JSON_HEADERS,
+            body: jsonBody({},),
+          },),
+        );
+
+        this.runJob = { fragmentId: accepted.fragmentId, jobId: accepted.jobId, };
+        await this.loadTree();
+      },);
+    },
+
+    loadAssemblies(): Promise<void> {
+      const scenarioId = this.scenarioId;
+      if (!scenarioId) { return Promise.resolve(); }
+      return withBusy(this, async () => {
+        const list = await readJson<IvssAssembly[]>(
+          await apiFetch(`${PREFIX}/scenarios/${encodeURIComponent(scenarioId,)}/assemblies`,),
+        );
+
+        if (this.scenarioId !== scenarioId) { return; }
+        this.assemblies = list;
+      },);
+    },
+
+    startAssembly(): Promise<void> {
+      const scenarioId = this.scenarioId;
+      if (!scenarioId) { return Promise.resolve(); }
+      const { workflowId, workflowHash, workflowVersion, } = this.draftAssembly;
+      return withBusy(this, async () => {
+        const body: Record<string, unknown> = { workflowId, workflowHash, };
+        if (workflowVersion) { body.workflowVersion = workflowVersion; }
+        await readJson<IvssAssemblyAccepted>(
+          await apiFetch(`${PREFIX}/scenarios/${encodeURIComponent(scenarioId,)}/assembly`, {
+            method: "POST",
+            headers: JSON_HEADERS,
+            body: jsonBody(body,),
+          },),
+        );
+
+        await this.loadAssemblies();
       },);
     },
 
