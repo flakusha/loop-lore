@@ -43820,7 +43820,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-emotion-catalog-endpoint.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-EMOTION-INTENT-DETECTION": {
     "epic": "epic-character-core-system",
@@ -60879,7 +60879,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-plan-validate-format-debt-9-tickets.md",
-    "status": "in_progress"
+    "status": "done"
   },
   "TASK-PLAN-VALIDATE-WARN-ON-UNKNOWN-TICKET-HEADERS": {
     "hash": "d67ebb8",
