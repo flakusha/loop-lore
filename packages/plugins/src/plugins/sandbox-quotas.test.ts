@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { join, } from "node:path";
 import { getLogger, setGlobalLogger, type Logger, } from "@loop-lore/core/logger";
+import { resolveSandboxCallLimits, } from "./sandbox-policy";
 import {
   DEFAULT_SANDBOX_QUOTAS,
   getSandboxQuotas,
@@ -233,5 +234,29 @@ describe("sandbox-runner (P2.3 quotas and kill policy)", () => {
     expect(result.isError,).toBe(true,);
     expect(String(body(result,).error,),).toContain("sandbox rpc call limit exceeded (2)",);
     expect(auditWarnings("rpc_call_limit",),).toHaveLength(1,);
+  },);
+});
+
+describe("resolveSandboxCallLimits", () => {
+  test("merges the override over active process quotas and clamps the timeout", () => {
+    setSandboxQuotas({ maxRpcCalls: 10, },);
+    const { quotas, timeoutMs, } = resolveSandboxCallLimits({ maxTimeoutMs: 500, }, 10_000,);
+    expect(quotas.maxRpcCalls,).toBe(10,);
+    expect(quotas.maxTimeoutMs,).toBe(500,);
+    expect(quotas.maxStdoutBytes,).toBe(DEFAULT_SANDBOX_QUOTAS.maxStdoutBytes,);
+    expect(timeoutMs,).toBe(500,);
+  },);
+
+  test("invalid overrides and non-finite or non-positive timeouts fall back to bounded defaults", () => {
+    const { quotas, timeoutMs, } = resolveSandboxCallLimits({
+      maxStdoutBytes: 0,
+      maxStderrBytes: Number.POSITIVE_INFINITY,
+    }, Number.NaN,);
+    expect(quotas.maxStdoutBytes,).toBe(DEFAULT_SANDBOX_QUOTAS.maxStdoutBytes,);
+    expect(quotas.maxStderrBytes,).toBe(DEFAULT_SANDBOX_QUOTAS.maxStderrBytes,);
+    expect(timeoutMs,).toBe(DEFAULT_SANDBOX_QUOTAS.maxTimeoutMs,);
+
+    const clamped = resolveSandboxCallLimits({ maxTimeoutMs: 250, }, 0,);
+    expect(clamped.timeoutMs,).toBe(250,);
   },);
 });

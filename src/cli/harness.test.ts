@@ -29,6 +29,7 @@ import {
   reprioritiseQueueTurn,
   setHarnessFetch,
 } from "./harness";
+import { callText, } from "./harness-client";
 
 createLogger({ level: "error", },);
 
@@ -311,5 +312,35 @@ describe("headless harness", () => {
     expect(calls[5]?.url,).toBe(`${BASE}/api/v1/harness/reports?limit=10&source=check&dedupe_key=k1`,);
     expect(calls[6],).toMatchObject({ method: "POST", url: `${BASE}/api/v1/harness/reports`, },);
     expect(bodies[6],).toEqual({ source: "check", category: "tooling_failure", tool: "bun", detail: "boom", },);
+  });
+
+  it("callText returns raw response text and sends the bearer token", async () => {
+    const metrics = "# TYPE up gauge\nup 1\n";
+    stubFetch(() => new Response(metrics, { status: 200, },));
+    const res = await callText("/api/v1/metrics", { apiBase: BASE, token: "tok", },);
+    expect(res,).toEqual({ ok: true, data: metrics, },);
+    expect(calls,).toHaveLength(1,);
+    expect(calls[0]?.url,).toBe(`${BASE}/api/v1/metrics`,);
+    expect(calls[0]?.method,).toBe("GET",);
+    expect(calls[0]?.headers.get("Authorization",),).toBe("Bearer tok",);
+  });
+
+  it("callText surfaces JSON server errors with the request method", async () => {
+    stubFetch(() => Response.json({ error: "forbidden", }, { status: 403, },));
+    const res = await callText(
+      "/api/v1/metrics",
+      { apiBase: BASE, token: "tok", },
+      "POST",
+      { probe: true, },
+    );
+
+    expect(res,).toEqual({ ok: false, error: "forbidden", status: 403, },);
+    expect(calls[0]?.method,).toBe("POST",);
+  });
+
+  it("callText falls back to the HTTP status for a non-JSON error body", async () => {
+    stubFetch(() => new Response("nope", { status: 502, },));
+    const res = await callText("/api/v1/metrics", { apiBase: BASE, token: "tok", },);
+    expect(res,).toEqual({ ok: false, error: "HTTP 502", status: 502, },);
   });
 });

@@ -24,6 +24,7 @@ import {
   insertUsers,
   insertWorlds,
 } from "../../test-utils/insert-helpers";
+import { handleNpcStates, } from "./handlers";
 import { storyStatesRoutes, } from "./index";
 
 const WORLD_ID = "11111111-1111-4111-8111-111111111111";
@@ -412,5 +413,40 @@ describe("story-state routes", () => {
     );
 
     expect(anon.status,).toBe(404,);
+  });
+
+  test("handleNpcStates lists the seeded NPC state rows for the owner", async () => {
+    const res = await handleNpcStates(db, WORLD_ID, "owner", "user",);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { data: Array<{ actor_id: string; location_id: string | null }> };
+    expect(body.data.map((row,) => row.actor_id),).toEqual([NPC_ID,],);
+    expect(body.data[0]!.location_id,).toBe(LOCATION_ID,);
+  });
+
+  test("handleNpcStates returns an empty list for a world with no state rows", async () => {
+    const res = await handleNpcStates(db, EMPTY_WORLD_ID, "owner", "user",);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { data: unknown[] };
+    expect(body.data,).toEqual([],);
+  });
+
+  test("handleNpcStates denies foreign, unknown, and anonymous callers", async () => {
+    for (
+      const [worldId, userId, userRole,] of [
+        [WORLD_ID, "stranger", "user",],
+        [MISSING_ID, "owner", "user",],
+        [WORLD_ID, null, null,],
+      ] as const
+    ) {
+      const res = await handleNpcStates(db, worldId, userId, userRole,);
+      expect(res.status,).toBe(404,);
+      const body = await res.json() as { error: string };
+      expect(body.error,).toBe("World not found",);
+    }
+  });
+
+  test("handleNpcStates lets a role with admin.world list a world owned by someone else", async () => {
+    const res = await handleNpcStates(db, WORLD_ID, "stranger", "tester",);
+    expect(res.status,).toBe(200,);
   });
 });

@@ -5,7 +5,13 @@ import { afterEach, describe, expect, test, } from "bun:test";
 import { generateKeyPairSync, createHash, sign, type KeyObject, } from "node:crypto";
 import { rmSync, } from "node:fs";
 import { registry, } from "./registry";
-import { setPluginTrustConfig, verifyPluginProvenance, canEnablePlugin, } from "./plugin-provenance";
+import {
+  canEnablePlugin,
+  getPluginTrustConfig,
+  resolveTrustTier,
+  setPluginTrustConfig,
+  verifyPluginProvenance,
+} from "./plugin-provenance";
 import type { LoadedPlugin, PluginProvenance, } from "./types";
 
 const dirs: string[] = [];
@@ -125,5 +131,41 @@ describe("plugin-provenance (P2.5)", () => {
     setPluginTrustConfig({ mode: "permissive", publishers: {}, },);
     registry.register(plugin,);
     expect(registry.getPlugin("comm2",),).toBeDefined();
+  },);
+},);
+
+describe("getPluginTrustConfig", () => {
+  test("returns the configured mode and publishers, keeping untouched fields on partial update", () => {
+    const kp = makeKeypair();
+    setPluginTrustConfig({ mode: "strict", publishers: { pub1: kp.publicKey, }, },);
+    expect(getPluginTrustConfig(),).toEqual({
+      mode: "strict",
+      publishers: { pub1: kp.publicKey, },
+    },);
+
+    setPluginTrustConfig({ mode: "permissive", },);
+    expect(getPluginTrustConfig(),).toEqual({
+      mode: "permissive",
+      publishers: { pub1: kp.publicKey, },
+    },);
+  },);
+},);
+
+describe("resolveTrustTier", () => {
+  test("core and local origins resolve without provenance", () => {
+    setPluginTrustConfig({ mode: "strict", publishers: {}, },);
+    expect(resolveTrustTier("core", undefined,),).toBe("core",);
+    expect(resolveTrustTier("local", undefined,),).toBe("local-unsigned",);
+  },);
+
+  test("community resolves to catalog-signed only when the signature verifies", () => {
+    const kp = makeKeypair();
+    const prov = signProvenance("artifact-bytes", "pub1", kp.privateKey,);
+    setPluginTrustConfig({ mode: "strict", publishers: { pub1: kp.publicKey, }, },);
+
+    expect(resolveTrustTier("community", prov as unknown as PluginProvenance,),).toBe("catalog-signed",);
+    const tampered = { ...prov, artifactHash: "0".repeat(64,), };
+    expect(resolveTrustTier("community", tampered as unknown as PluginProvenance,),).toBe("local-unsigned",);
+    expect(resolveTrustTier("community", undefined,),).toBe("local-unsigned",);
   },);
 },);
