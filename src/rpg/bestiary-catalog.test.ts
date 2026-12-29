@@ -4,6 +4,7 @@
 import { describe, expect, test, } from "bun:test";
 
 import {
+  BESTIARY_CATEGORIES,
   parseBestiaryBehaviour,
   validateBestiaryBehaviour,
   validateBestiaryCategory,
@@ -20,6 +21,13 @@ const valid = {
 };
 
 describe("bestiary catalog validation", () => {
+  test("BESTIARY_CATEGORIES is the three-entry vocabulary", () => {
+    expect(BESTIARY_CATEGORIES,).toEqual(["flora", "fauna", "monster",],);
+    for (const category of BESTIARY_CATEGORIES) {
+      expect(validateBestiaryCategory(category,),).toBe(true,);
+    }
+  });
+
   test("accepts the category vocabulary and rejects everything else", () => {
     expect(validateBestiaryCategory("flora",),).toBe(true,);
     expect(validateBestiaryCategory("fauna",),).toBe(true,);
