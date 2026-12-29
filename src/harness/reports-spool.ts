@@ -134,6 +134,7 @@ export function writeReportSpool(row: ToolingReportRow,): void {
     spoolWarned = true;
     try {
       getLogger().child({ module: "harness-reports", },).warn(
+        "Report spool write failed — further writes suppressed for this process",
         { error: error instanceof Error ? error.message : String(error,), },
       );
     } catch {

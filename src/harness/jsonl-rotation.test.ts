@@ -7,7 +7,7 @@
  * legacy unrotated logs, and reports.jsonl rotation.
  */
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync, } from "node:fs";
 import { join, } from "node:path";
 import { gunzipSync, } from "node:zlib";
 import { jsonParseOr, } from "../utils";
@@ -216,6 +216,19 @@ describe("lossless JSONL shard rotation", () => {
 
     writeFileSync(join(dir, claimFilename("executions",),), "2147483647\n",);
     expect(withRotationClaim(dir, "executions", () => 42,),).toBe(42,);
+
+    // An aged empty claim is reclaimed; a manifest hot name without .jsonl is rejected.
+    const claimPath = join(dir, claimFilename("executions",),);
+    writeFileSync(claimPath, "",);
+    const old = new Date(Date.now() - 10_000,);
+    utimesSync(claimPath, old, old,);
+    expect(withRotationClaim(dir, "executions", () => 43,),).toBe(43,);
+    expect(
+      parseRotationManifest(
+        Buffer.from(JSON.stringify({ version: 1, kind: "executions", hot: "executions.idx", shards: [], },),),
+        "executions",
+      ),
+    ).toBeNull();
   });
 
   it("returns empty for an empty rotated log and reads a legacy unrotated file", async () => {

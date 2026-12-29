@@ -112,7 +112,10 @@ export function parseRotationManifest(buf: Buffer, kind: RotationKind,): Rotatio
   if (obj["version"] !== 1 || obj["kind"] !== kind) { return null; }
   const hot = obj["hot"];
   const shards = obj["shards"];
-  if (typeof hot !== "string" || !isSafeName(hot,) || !Array.isArray(shards,)) { return null; }
+  if (typeof hot !== "string" || !isSafeName(hot,) || !hot.endsWith(".jsonl",) || !Array.isArray(shards,)) {
+    return null;
+  }
+
   const out: RotationShard[] = [];
   for (const item of shards) {
     if (typeof item !== "object" || item === null) { return null; }
@@ -150,6 +153,63 @@ function pidAlive(pid: number,): boolean {
   }
 }
 
+/** How long an empty/unreadable claim is trusted before reclaiming (mirrors backup claims). */
+const CLAIM_STALE_MS = 5_000;
+/** Bounded wait for a live holder to finish before giving up. */
+const CLAIM_WAIT_MS = 1_000;
+
+/** Block synchronously without spinning the CPU. @param ms - milliseconds */
+function sleepSync(ms: number,): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4,),), 0, 0, ms,);
+}
+
+/** @param claim - claim path @returns trimmed claim content and mtime (0 when absent) */
+function readClaim(claim: string,): { content: string; mtime: number } {
+  try {
+    return { content: fs.readFileSync(claim, "utf8",).trim(), mtime: fs.statSync(claim,).mtimeMs, };
+  } catch {
+    return { content: "", mtime: 0, };
+  }
+}
+
+/** @param content - trimmed claim content @returns the pid when it is a bare positive integer */
+function claimHolder(content: string,): number | null {
+  const holder = Number(content,);
+  if (content === "" || !Number.isInteger(holder,) || holder <= 0 || String(holder,) !== content) {
+    return null;
+  }
+
+  return holder;
+}
+
+/**
+ * Decide what to do with an existing claim: "wait" for a live/fresh holder
+ * (throwing past the deadline) or "reclaim" a dead/aged one.
+ * @throws {Error} When a live or fresh holder outlives the deadline
+ */
+function claimAction(claim: string, content: string, mtime: number, deadline: number,): "wait" | "reclaim" {
+  const holder = claimHolder(content,);
+  if (holder !== null) {
+    if (!pidAlive(holder,)) { return "reclaim"; }
+    // Same-process reentry can never succeed; a live peer may just be sealing,
+    // so wait instead of dropping the append.
+    if (holder === process.pid || Date.now() >= deadline) {
+      throw new Error(`rotation claim ${claim} held by live pid ${holder}`,);
+    }
+
+    return "wait";
+  }
+
+  if (mtime === 0 || Date.now() - mtime >= CLAIM_STALE_MS) { return "reclaim"; }
+  // Fresh empty/invalid claim: a live writer may be between open and pid
+  // write, so leave it alone until it ages out (mirrors backup claims).
+  if (Date.now() >= deadline) {
+    throw new Error(`rotation claim ${claim} is unreadable and still fresh`,);
+  }
+
+  return "wait";
+}
+
 /**
  * Run `fn` under an `O_EXCL` claim shared by append and seal.
  * @throws {Error} When another live process holds the claim
@@ -157,8 +217,9 @@ function pidAlive(pid: number,): boolean {
 export function withRotationClaim<T,>(dir: string, kind: RotationKind, fn: () => T,): T {
   fs.mkdirSync(dir, { recursive: true, },);
   const claim = join(dir, claimFilename(kind,),);
+  const deadline = Date.now() + CLAIM_WAIT_MS;
   let fd: number | null = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 500 && fd === null; attempt++) {
     try {
       fd = fs.openSync(claim, "wx",);
       break;
@@ -166,13 +227,10 @@ export function withRotationClaim<T,>(dir: string, kind: RotationKind, fn: () =>
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") { throw error; }
     }
 
-    let holder: number | null = null;
-    try {
-      holder = Number(fs.readFileSync(claim, "utf8",).split("\n", 1,)[0],);
-    } catch { /* unreadable claim: treat as stale */ }
-
-    if (holder !== null && Number.isInteger(holder,) && holder > 0 && pidAlive(holder,)) {
-      throw new Error(`rotation claim ${claim} held by live pid ${holder}`,);
+    const { content, mtime, } = readClaim(claim,);
+    if (claimAction(claim, content, mtime, deadline,) === "wait") {
+      sleepSync(10,);
+      continue;
     }
 
     try {
