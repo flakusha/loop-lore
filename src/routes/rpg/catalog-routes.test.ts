@@ -215,6 +215,29 @@ describe("not found", () => {
     expect((await send(app, "DELETE", missing,)).status,).toBe(404,);
   });
 
+  test("entry from world B requested via world A returns 404", async () => {
+    const app = authedApp();
+    const foreignId = await createEntry(app, "Foreign Wolf", otherWorldId,);
+    expect((await call(app, `/api/rpg/worlds/${worldId}/bestiary-catalog/${foreignId}`,)).status,).toBe(
+      404,
+    );
+
+    expect(
+      (await send(app, "PUT", `/api/rpg/worlds/${worldId}/bestiary-catalog/${foreignId}`, {
+        name: "Hijack",
+      },)).status,
+    ).toBe(404,);
+  });
+
+  test("unknown world on the population path returns 404", async () => {
+    const res = await call(
+      authedApp(),
+      `/api/rpg/worlds/no-such-world/locations/${locationId}/population`,
+    );
+
+    expect(res.status,).toBe(404,);
+  });
+
   test("foreign location population returns 404", async () => {
     const foreignLocation = uid();
     await insertLocations(db, otherWorldId, "Foreign Cave", { id: foreignLocation, } as never,);

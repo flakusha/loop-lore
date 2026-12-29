@@ -215,6 +215,8 @@ export function catalogRoutes({ database, }: HandlerOpts, prefix = "/api",): Ely
     .get(`${prefix}/rpg/worlds/:worldId/locations/:locationId/population`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
+      const denied = await denyUnknownWorld(ctx.params.worldId,);
+      if (denied) { return denied; }
       try {
         const population = await getLocationPopulation({
           db: database,
