@@ -7,14 +7,21 @@
  * Runs a tool handler in a throwaway Bun subprocess (not a worker thread) with
  * JSON-safe RPC over stdin/stdout. Security boundaries: env is empty (no
  * inherited secrets), no db handle, no host fs API objects passed; only the
- * JSON-safe bridge context (actorId, chatId). Timeout kills the subprocess.
+ * JSON-safe bridge context (actorId, chatId, narrow capabilities). Timeout
+ * kills the subprocess.
+ *
+ * P2.2: while a tool runs, the child may emit `type:"rpc"` capability calls on
+ * stdout and the host replies with `type:"rpc_result"` on stdin. Ops are
+ * validated against an explicit allowlist (default deny).
  *
  * This is an additive spike alongside worker-host. Default mode preserves the
  * existing worker-thread path; switch with {@link setCommunitySandboxMode}.
  */
 
+import { basename, } from "node:path";
 import { getChildLogger, } from "../../../../src/logger";
 import { jsonStringifyOr, } from "../../../../src/utils";
+import { asSandboxRpcCall, dispatchSandboxRpc, } from "./sandbox-rpc";
 import type { ToolDefinition, ToolExecutionContext, ToolResult, } from "./types";
 import type { ToolOwner, } from "./worker-host";
 
@@ -87,7 +94,9 @@ function cleanResult(value: unknown,): ToolResult | undefined {
 
 function asResponse(value: unknown,): SandboxToolResponse | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value,)) { return undefined; }
-  const candidate = value as { ok?: unknown; error?: unknown; result?: unknown; };
+  const candidate = value as { ok?: unknown; error?: unknown; result?: unknown; type?: unknown; };
+  // RPC calls are handled separately; never treat them as final responses.
+  if (candidate.type === "rpc") { return undefined; }
   if (candidate.ok === false && typeof candidate.error === "string") {
     return { v: 1, ok: false, error: candidate.error, };
   }
@@ -96,12 +105,6 @@ function asResponse(value: unknown,): SandboxToolResponse | undefined {
     if (result) { return { v: 1, ok: true, result, }; }
   }
   return undefined;
-}
-
-function parseResponseLine(out: string,): unknown {
-  const line = out.trim().split("\n",).filter((l,) => l.trim().length > 0,).at(-1,);
-  if (!line) { return undefined; }
-  return JSON.parse(line,) as unknown;
 }
 
 /**
@@ -136,12 +139,14 @@ export async function runSandboxedTool(options: RunSandboxedToolOptions,): Promi
     return errorResult(tool.name, `sandbox spawn failed: ${asMessage(error,)}`,);
   }
 
+  const pluginName = basename(owner.directory,);
   const { promise, resolve, } = Promise.withResolvers<ToolResult>();
   let settled = false;
   const finish = (result: ToolResult,): void => {
     if (settled) { return; }
     settled = true;
     clearTimeout(timer,);
+    try { proc.stdin.end(); } catch { /* already closed */ }
     try { proc.kill("SIGKILL",); } catch { /* already exited */ }
     resolve(result,);
   };
@@ -157,37 +162,78 @@ export async function runSandboxedTool(options: RunSandboxedToolOptions,): Promi
   // Drain stderr so a noisy child cannot block on a full pipe.
   void new Response(proc.stderr,).text().catch(() => "",);
 
-  const stdoutPromise = new Response(proc.stdout,).text()
-    .then((out,) => {
-      let parsed: unknown;
-      try {
-        parsed = parseResponseLine(out,);
-      } catch (error) {
-        finish(errorResult(tool.name, `invalid sandbox response: ${asMessage(error,)}`,),);
-        return;
+  const handleLine = (line: string,): void => {
+    if (settled) { return; }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(line,);
+    } catch (error) {
+      finish(errorResult(tool.name, `invalid sandbox response: ${asMessage(error,)}`,),);
+      return;
+    }
+
+    const rpc = asSandboxRpcCall(parsed,);
+    if (rpc) {
+      void dispatchSandboxRpc(rpc, { pluginName, toolName: tool.name, },).then((res,) => {
+        if (settled) { return; }
+        try {
+          proc.stdin.write(JSON.stringify(res,) + "\n",);
+        } catch {
+          // Child gone; exit handler will settle if needed.
+        }
+      },).catch(() => {
+        // Dispatcher should not throw, but never crash the host.
+      },);
+      return;
+    }
+
+    const response = asResponse(parsed,);
+    if (!response) {
+      // Ignore unknown non-final lines rather than killing the tool mid-flight.
+      return;
+    }
+    finish(response.ok
+      ? cleanResult(response.result,) ?? errorResult(tool.name, "invalid sandbox result",)
+      : errorResult(tool.name, response.error,),);
+  };
+
+  const pumpStdout = async (): Promise<void> => {
+    const reader = proc.stdout.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    try {
+      while (true) {
+        const { value, done, } = await reader.read();
+        if (done) { break; }
+        buf += decoder.decode(value, { stream: true, },);
+        let idx = buf.indexOf("\n",);
+        while (idx >= 0) {
+          const line = buf.slice(0, idx,).trim();
+          buf = buf.slice(idx + 1,);
+          if (line) { handleLine(line,); }
+          if (settled) { return; }
+          idx = buf.indexOf("\n",);
+        }
       }
-      const response = asResponse(parsed,);
-      if (!response) {
-        finish(errorResult(tool.name, "invalid sandbox response",),);
-        return;
-      }
-      finish(response.ok
-        ? cleanResult(response.result,) ?? errorResult(tool.name, "invalid sandbox result",)
-        : errorResult(tool.name, response.error,),);
-    },)
-    .catch((error: unknown,) => {
-      finish(errorResult(tool.name, asMessage(error,),),);
-    },);
+      buf += decoder.decode();
+      const tail = buf.trim();
+      if (tail && !settled) { handleLine(tail,); }
+    } finally {
+      reader.releaseLock();
+    }
+  };
+
+  void pumpStdout().catch((error: unknown,) => {
+    finish(errorResult(tool.name, asMessage(error,),),);
+  },);
 
   void proc.exited.then(() => {
-    // If stdout parsing already finished, this is a no-op.
-    void stdoutPromise.catch(() => undefined,);
     finish(errorResult(tool.name, "sandbox exited before returning a result",),);
   },).catch(() => undefined,);
 
   try {
+    // Keep stdin open so the host can send RPC responses while the tool runs.
     proc.stdin.write(JSON.stringify(request,) + "\n",);
-    await proc.stdin.end();
   } catch (error) {
     finish(errorResult(tool.name, `sandbox request failed: ${asMessage(error,)}`,),);
   }

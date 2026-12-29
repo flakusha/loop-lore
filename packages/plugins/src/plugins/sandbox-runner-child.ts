@@ -6,12 +6,24 @@
  *
  * Reads one JSON request from stdin, executes the named plugin tool handler,
  * writes one JSON response to stdout. No host db/fs/env objects are passed;
- * only the JSON-safe bridge context (actorId, chatId). Spawned with env: {}
- * and a throwaway process per call.
+ * only the JSON-safe bridge context (actorId, chatId, narrow capabilities).
+ * Spawned with env: {} and a throwaway process per call.
+ *
+ * P2.2: while a tool runs, the child may emit `type:"rpc"` capability calls on
+ * stdout and read `type:"rpc_result"` replies from stdin (JSON lines). Allowed
+ * ops are validated host-side by an explicit allowlist (default deny).
  */
 
 import { join, } from "node:path";
 import type { ToolDefinition, ToolExecutionContext, ToolResult, } from "./types";
+import {
+  asSandboxRpcResponse,
+  SANDBOX_RPC_VERSION,
+  type SandboxCapabilities,
+  type SandboxLogLevel,
+  type SandboxRpcCall,
+  type SandboxRpcOp,
+} from "./sandbox-rpc";
 
 interface SandboxToolRequest {
   v?: number;
@@ -62,6 +74,62 @@ function asRequest(value: unknown,): SandboxToolRequest | undefined {
   };
 }
 
+async function* readLines(stream: ReadableStream<Uint8Array>,): AsyncGenerator<string> {
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  try {
+    while (true) {
+      const { value, done, } = await reader.read();
+      if (done) { break; }
+      buf += decoder.decode(value, { stream: true, },);
+      let idx = buf.indexOf("\n",);
+      while (idx >= 0) {
+        const line = buf.slice(0, idx,);
+        buf = buf.slice(idx + 1,);
+        yield line;
+        idx = buf.indexOf("\n",);
+      }
+    }
+    buf += decoder.decode();
+    if (buf.length > 0) { yield buf; }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function createSandboxRpcClient(lines: AsyncGenerator<string>,): { capabilities: SandboxCapabilities; } {
+  const call = async (op: SandboxRpcOp, args: unknown,): Promise<unknown> => {
+    const id = crypto.randomUUID();
+    const req: SandboxRpcCall = { v: SANDBOX_RPC_VERSION, type: "rpc", id, op, args, };
+    process.stdout.write(JSON.stringify(req,) + "\n",);
+    for (;;) {
+      const next = await lines.next();
+      if (next.done) { throw new Error("sandbox rpc: host closed connection",); }
+      const line = next.value.trim();
+      if (!line) { continue; }
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(line,);
+      } catch {
+        continue;
+      }
+      const res = asSandboxRpcResponse(parsed,);
+      if (!res || res.id !== id) { continue; }
+      if (!res.ok) { throw new Error(res.error,); }
+      return res.value;
+    }
+  };
+
+  const capabilities: SandboxCapabilities = {
+    log: async (level: SandboxLogLevel, message: string, meta?: Record<string, unknown>,): Promise<void> => {
+      await call("log", { level, message, ...(meta ? { meta, } : {}), },);
+    },
+    ping: async (): Promise<{ pong: true; }> => (await call("ping", {},)) as { pong: true; },
+  };
+  return { capabilities, };
+}
+
 async function loadHandler(request: SandboxToolRequest,): Promise<ToolDefinition["handler"]> {
   // Runtime-selected plugin entry point: no static specifier exists here.
   const entry = join(request.directory, "plugin.ts",);
@@ -78,17 +146,16 @@ function respond(response: SandboxResponse,): void {
 }
 
 async function main(): Promise<void> {
-  let raw = "";
-  try {
-    raw = await Bun.stdin.text();
-  } catch (error) {
-    respond({ v: 1, ok: false, error: `failed to read stdin: ${asMessage(error,)}`, },);
+  const lines = readLines(Bun.stdin.stream(),);
+  const first = await lines.next();
+  if (first.done) {
+    respond({ v: 1, ok: false, error: "missing sandbox request", },);
     return;
   }
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(raw,);
+    parsed = JSON.parse(first.value,);
   } catch (error) {
     respond({ v: 1, ok: false, error: `invalid request JSON: ${asMessage(error,)}`, },);
     return;
@@ -102,17 +169,19 @@ async function main(): Promise<void> {
 
   try {
     const handler = await loadHandler(request,);
-    // The assertion is the boundary: only these two fields exist at runtime.
+    const { capabilities, } = createSandboxRpcClient(lines,);
+    // The assertion is the boundary: only these fields exist at runtime.
     // No db, process env secrets, host fs handles, network tokens, or signal.
     const bridge = {
       actorId: request.context.actorId,
       chatId: request.context.chatId,
+      capabilities,
     } as ToolExecutionContext;
     const result = cleanResult(await handler(request.params, bridge,),);
     if (!result) { throw new Error("tool returned an invalid result",); }
     respond({ v: 1, ok: true, result, },);
   } catch (error) {
-    respond({ v: 1, ok: false, error: asMessage(error,), },);
+    respond({ v: 1, ok: false, error: asMessage(error,) },);
   }
 }
 

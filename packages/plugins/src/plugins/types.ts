@@ -14,6 +14,7 @@ import type { Kysely } from "kysely";
 import type { DB } from "../../../../src/db/schema";
 import type { RepoAccessPrincipal } from "../../../../src/integrations/harness/repo-access/principal-scope";
 import type { ToolPolicyTag } from "./tool-policy";
+import type { SandboxCapabilities, } from "./sandbox-rpc";
 import type { ContentProvenance, } from "../../../../src/characters/spec/character";
 
 export type { ContentProvenance, } from "../../../../src/characters/spec/character";
@@ -189,6 +190,12 @@ export interface ToolExecutionContext {
    * entitled to instead of the detected worktree root.
    */
   principal?: RepoAccessPrincipal;
+  /**
+   * Narrow host capabilities for sandboxed subprocess tools (P2.2).
+   * Only set by the sandbox runner; absent on normal in-process calls.
+   * No db/fs/env/secrets/network.
+   */
+  capabilities?: SandboxCapabilities;
 }
 
 /**

@@ -233,4 +233,73 @@ describe("sandbox-runner (P2.1 subprocess)", () => {
     expect(body.via,).toBe("subprocess",);
     expect(body.pid,).not.toBe(process.pid,);
   },);
+
+  test("P2.2: exposes only narrow capabilities (log/ping) and no db/fs/env", async () => {
+    setCommunitySandboxMode("subprocess",);
+    const dir = fixture("sandbox-caps-surface", [
+      "    handler: async (_params, ctx) => {",
+      "      const caps = ctx.capabilities;",
+      "      return { content: JSON.stringify({",
+      "        hasCapabilities: caps !== undefined && caps !== null,",
+      "        capKeys: caps ? Object.keys(caps).sort() : null,",
+      "        hasLog: typeof caps?.log === 'function',",
+      "        hasPing: typeof caps?.ping === 'function',",
+      "        hasDb: ctx.db !== undefined,",
+      "        hasFs: typeof (globalThis as any).fs !== 'undefined',",
+      "        hasProcessEnvSecret: process.env.LOOP_LORE_TEST_SECRET_ABC ?? null,",
+      "      }) };",
+      "    },",
+    ].join("\n",),);
+    const tool = register({ name: "sandbox-caps-surface", origin: "community", directory: dir, },);
+
+    const key = "LOOP_LORE_TEST_SECRET_ABC";
+    const prev = process.env[key];
+    process.env[key] = "super-secret";
+    try {
+      const result = await runSandboxedTool({
+        tool,
+        owner: { origin: "community", directory: dir, },
+        params: {},
+        ctx: ctx(),
+        timeoutMs: 5_000,
+      },);
+      expect(result.isError,).toBeUndefined();
+      const body = JSON.parse(result.content,) as Record<string, unknown>;
+      expect(body.hasCapabilities,).toBe(true,);
+      expect(body.capKeys,).toEqual(["log", "ping",],);
+      expect(body.hasLog,).toBe(true,);
+      expect(body.hasPing,).toBe(true,);
+      expect(body.hasDb,).toBe(false,);
+      expect(body.hasFs,).toBe(false,);
+      expect(body.hasProcessEnvSecret,).toBeNull();
+    } finally {
+      if (prev === undefined) { delete process.env[key]; } else { process.env[key] = prev; }
+    }
+  },);
+
+  test("P2.2: log and ping RPC work through subprocess", async () => {
+    setCommunitySandboxMode("subprocess",);
+    const dir = fixture("sandbox-rpc-ok", [
+      "    handler: async (_params, ctx) => {",
+      "      if (!ctx.capabilities) throw new Error('missing capabilities');",
+      "      await ctx.capabilities.log('info', 'hello-from-sandbox', { a: 1 });",
+      "      const pong = await ctx.capabilities.ping();",
+      "      return { content: JSON.stringify({ pong, afterLog: true }) };",
+      "    },",
+    ].join("\n",),);
+    const tool = register({ name: "sandbox-rpc-ok", origin: "community", directory: dir, },);
+
+    const result = await runSandboxedTool({
+      tool,
+      owner: { origin: "community", directory: dir, },
+      params: {},
+      ctx: ctx(),
+      timeoutMs: 5_000,
+    },);
+
+    expect(result.isError,).toBeUndefined();
+    const body = JSON.parse(result.content,) as { pong: { pong: boolean; }; afterLog: boolean; };
+    expect(body.pong,).toEqual({ pong: true, },);
+    expect(body.afterLog,).toBe(true,);
+  },);
 });
