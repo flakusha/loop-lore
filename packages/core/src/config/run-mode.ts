@@ -19,3 +19,16 @@ export const DEV_RUN_MODE = "dev";
 export function isDevRunMode(env: Record<string, string | undefined> = process.env,): boolean {
   return env[RUN_MODE_ENV_VAR] === DEV_RUN_MODE;
 }
+
+/**
+ * Default for `auth.required` when no operator config/env source sets it.
+ * Dev run mode (solo/demo) stays passwordless (`false`); every other run mode
+ * is the multi-user production case and requires auth (`true`). Explicit config
+ * file or `AUTH_REQUIRED` env values still win because this feeds the base
+ * defaults before the config layers merge.
+ * @param env - environment to inspect (defaults to process.env)
+ * @returns false in dev run mode, true otherwise
+ */
+export function defaultAuthRequired(env: Record<string, string | undefined> = process.env,): boolean {
+  return !isDevRunMode(env,);
+}

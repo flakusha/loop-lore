@@ -33,6 +33,13 @@ import { soloModeDisallowedReason, validateAuthSafety, validateDatabaseSafety, }
 import { backupStateBeforeSlugChange, } from "./state-backup-trigger";
 import { applyConfigUpgrade, upgradePromotedConfig, } from "./upgrade-config";
 
+import { defaultAuthRequired, } from "../run-mode";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 280
+// src/config/load/load.ts — Config load pipeline
+
 /**
  * @param config
  * @returns void
@@ -192,6 +199,10 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
   const mainRoot = findMainRepoRoot(directory,);
   const explicit = explicitConfigFile(directory,);
   let config: Config = structuredClone(createConfigSchema().defaults,);
+  // Environment-aware default: solo/demo is dev-run-mode only, while a
+  // production start defaults to auth-required (multi-user). Config files,
+  // AUTH_REQUIRED, and domain/env layers merge on top, so explicit values win.
+  config.auth.required = defaultAuthRequired();
 
   // 1. Load config.default.* if present — team-shared defaults (committed to git)
   //    Priority: .yaml > .yml > .toml (first found wins)

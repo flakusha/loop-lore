@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+// src/config/load.auth-default.test.ts — environment-aware auth.required default.
+
+import { afterEach, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
+import { join, } from "node:path";
+import { createLogger, } from "../logger";
+import { loadConfig, } from "./load";
+import { INSTANCE_ENV_FILE, } from "./load/instance-env";
+import { resetEffectiveServerBindForTests, resolveInstanceDir, } from "./state-dir";
+
+beforeAll(() => {
+  createLogger({ level: "error", },);
+},);
+
+const ENV_KEYS = [
+  "LOOP_LORE_RUN_MODE",
+  "AUTH_REQUIRED",
+  "AUTH_JWT_SECRET",
+  "AUTH_CSRF_SECRET",
+  "AUTH_ADMIN_USERNAME",
+  "AUTH_ADMIN_PASSWORD",
+  "NODE_ENV",
+  "LOOP_LORE_STATE_DIR",
+  "LOOP_LORE_INSTANCE",
+  "LOOP_LORE_CONFIG",
+  "HOST",
+  "PORT",
+  "NSFW_PII_SECRET",
+  "NSFW_FLAG_REPORTER_HASH_SECRET",
+  "NSFW_MODERATION_HMAC_SECRET",
+  "TELEMETRY_PII_SECRET",
+  "BYO_KEY_ENCRYPTION_KEY",
+  "SERVER_ENCRYPTION_KEY",
+  "ENCRYPTION_REQUIRED",
+] as const;
+
+const JWT_SECRET = "0123456789abcdef0123456789abcdef0123456789abcdef";
+
+const scratchRoot = join(process.cwd(), ".tmp", "auth-default-test",);
+mkdirSync(scratchRoot, { recursive: true, },);
+
+let saved: Map<string, string | undefined>;
+let cwdDir = "";
+let stateDir = "";
+
+beforeEach(() => {
+  saved = new Map(ENV_KEYS.map((key,) => [key, process.env[key],]),);
+  cwdDir = mkdtempSync(join(scratchRoot, "cwd-",),);
+  stateDir = mkdtempSync(join(scratchRoot, "state-",),);
+  for (const key of ENV_KEYS) { delete process.env[key]; }
+  process.env.LOOP_LORE_STATE_DIR = stateDir;
+  process.env.LOOP_LORE_INSTANCE = "authtest";
+  resetEffectiveServerBindForTests();
+},);
+
+afterEach(() => {
+  for (const [key, value,] of saved) {
+    if (value === undefined) { delete process.env[key]; }
+    else { process.env[key] = value; }
+  }
+  rmSync(cwdDir, { recursive: true, force: true, },);
+  rmSync(stateDir, { recursive: true, force: true, },);
+  resetEffectiveServerBindForTests();
+},);
+
+describe("auth.required environment-aware default", () => {
+  test("dev run mode defaults to solo auth.required = false", () => {
+    process.env.LOOP_LORE_RUN_MODE = "dev";
+    process.env.NODE_ENV = "development";
+    const config = loadConfig(cwdDir,);
+    expect(config.auth.required,).toBe(false,);
+  });
+
+  test("production defaults to auth.required = true and seeds first-start auth secrets", () => {
+    process.env.NODE_ENV = "production";
+    const config = loadConfig(cwdDir,);
+    expect(config.auth.required,).toBe(true,);
+    expect(config.auth.jwtSecret?.length ?? 0,).toBeGreaterThanOrEqual(32,);
+    expect(config.auth.adminUsername,).toBe("admin",);
+    expect(config.auth.adminPassword?.length ?? 0,).toBeGreaterThanOrEqual(32,);
+    const instanceDir = resolveInstanceDir(process.env, config.server,);
+    expect(existsSync(join(instanceDir, INSTANCE_ENV_FILE,),),).toBe(true,);
+  });
+
+  test("explicit config auth.required wins over the dev default", () => {
+    process.env.LOOP_LORE_RUN_MODE = "dev";
+    process.env.NODE_ENV = "development";
+    writeFileSync(
+      join(cwdDir, "config.yaml",),
+      `auth:\n  required: true\n  jwtSecret: "${JWT_SECRET}"\n`,
+    );
+    const config = loadConfig(cwdDir, { skipFirstBootPromotion: true, skipInstanceEnv: true, },);
+    expect(config.auth.required,).toBe(true,);
+  });
+});

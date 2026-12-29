@@ -116,6 +116,15 @@ export async function start() {
   // Bootstrap logger before config load (template expansion needs it)
   createLogger();
   let config = loadConfig();
+  // Resolve the configured bind host now: a DNS name (including the default
+  // "localhost") can block for seconds, and the listener only needs the
+  // literal after migrations/seeds. Wrap failures so a rejection before the
+  // bind point is rethrown there instead of surfacing as unhandled.
+  const bindAddressResult = resolveBindHost({ host: config.server.host, },).then(
+    (address,) => ({ ok: true as const, address, }),
+    (error: unknown,) => ({ ok: false as const, error, }),
+  );
+
   const features = featuresForOpts({ config, },);
   // Pin the effective server bind before any path resolution so the DB and
   // runtime instance dirs derive the same slug (explicit args still win).
@@ -344,8 +353,8 @@ export async function start() {
 
   const startLogger = getLogger();
   warnByokWithoutSecret(config, startLogger,);
-  // The boot verdict is emitted once, after the stored-provider rescan below,
-  // so failures from both scans aggregate into a single structured warning.
+  // The boot verdict is emitted once, after seeding, so the single boot scan's
+  // failures aggregate into one structured warning.
 
   // Wire the durable background-job journal before any request can create an
   // in-flight job; stores write through it fire-and-forget from here on.
@@ -427,7 +436,9 @@ export async function start() {
   // same name instead of failing — a silent split across address families.
   // Resolving once and pinning one literal makes the second instance
   // collide with EADDRINUSE and land in the port-conflict path.
-  const bindAddress = await resolveBindHost({ host: config.server.host, },);
+  const bindResolution = await bindAddressResult;
+  if (!bindResolution.ok) { throw bindResolution.error; }
+  const bindAddress = bindResolution.address;
 
   // ── Start HTTP server ──────────────────────────────────────
   const httpServer = serve({
@@ -504,17 +515,10 @@ export async function start() {
     await refreshHarnessGradingScores(database,);
   }
 
-  // Stored/wizard-created providers only enter the registry at materialize
-  // time, so rescan now to give them a boot health verdict and populate
-  // model_capabilities. Reuses the scanAllProviders binding from this scope.
-  const rescanResults = await scanAllProviders(database, { fallbacks: providerFallbacks, },);
-  for (const p of rescanResults) {
-    if (p.status !== "healthy") { failedProviders.push(p,); }
-  }
-
-  // Configured providers appear in both scans; report each name once.
+  // Boot health already ran once after migrations; nothing between the scan
+  // and here changes the provider registry, so reuse its verdict (no rescan).
   const failedProviderNames = Array.from(new Set(failedProviders.map((p,) => p.name),),);
-  const providerCount = new Set([...healthResults, ...rescanResults,].map((p,) => p.name),).size;
+  const providerCount = new Set(healthResults.map((p,) => p.name),).size;
 
   if (failedProviders.length > 0) {
     startLogger.warn("providers unreachable on startup", {

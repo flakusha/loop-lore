@@ -39,6 +39,7 @@ const processOnCalls: [string, (...args: unknown[]) => void,][] = [];
 // Gate for the plugin loader: a test can hold `loadAllPlugins` open to observe
 // the boot window (traffic must stay gated until the plugins are loaded).
 let pluginGate: Promise<void> | undefined;
+let bindHostGate: Promise<void> | undefined;
 let tlsProvisionFailure: Error | null = null;
 
 // Per-test owned seams for the boot capability assertion (set/restored in the test).
@@ -304,6 +305,19 @@ if (ISOLATED) {
 
   mock.module("./static-files", () => ({ createNonApiHandler: () => fakeHandler, }),);
 
+  mock.module("./bind-host", () => ({
+    resolveBindHost: async ({ host, }: { host: string },) => {
+      if (bindHostGate) {
+        bootOrder.push("bind-resolve-start",);
+        await bindHostGate;
+        bootOrder.push("bind-resolve-end",);
+      }
+
+      const trimmed = host.trim();
+      return trimmed === "localhost" ? "127.0.0.1" : trimmed;
+    },
+  }),);
+
   // Dynamic imports inside start()
   mock.module("../services/sd-discovery", () => ({
     discoverBackends: async () => [],
@@ -323,20 +337,8 @@ if (ISOLATED) {
         ],);
       }
 
-      // The rescan runs after the (now skipped) materialize step; report
-      // anything the materialize seam registered so the aggregated boot
-      // warning has to name it. Boot no longer materializes, so this branch
-      // stays empty and no unreachable warning fires for stored providers.
-      if (bootScanCalls.length === 2 && bootRegisteredProviders.length > 0) {
-        return bootRegisteredProviders.map((name,) => ({
-          name,
-          label: name,
-          status: "unreachable" as const,
-          models: [],
-          lastChecked: new Date().toISOString(),
-        }));
-      }
-
+      // Boot scans providers once; stored instances no longer materialize, so
+      // there is no second scan to report unreachable stored providers.
       return [];
     },
     // The provider registry imports this alongside scanAllProviders; a
@@ -418,6 +420,7 @@ beforeEach(() => {
 
 afterEach(() => {
   process.on = originalOn;
+  bindHostGate = undefined;
   tlsProvisionFailure = null;
 },);
 
@@ -463,6 +466,32 @@ describeOrSkip("start", () => {
     bootOrder = [];
     await start();
     expect(bootOrder,).toEqual(["recovery-start", "recovery-end", "cron-catch-up", "scheduler-start",],);
+  });
+
+  test("resolves the bind address while boot work is still running", async () => {
+    const port = findFreePort();
+    currentConfig = { ...currentConfig, server: { port, host: "localhost", tls: undefined, }, };
+    let release: () => void = () => {};
+    bindHostGate = new Promise<void>((resolve,) => {
+      release = resolve;
+    },);
+
+    bootOrder = [];
+    const started = start();
+    try {
+      await waitFor(() => bootOrder.includes("recovery-end",));
+      const bindStart = bootOrder.indexOf("bind-resolve-start",);
+      expect(bindStart,).toBeGreaterThanOrEqual(0,);
+      expect(bindStart,).toBeLessThan(bootOrder.indexOf("recovery-end",),);
+      expect(bootOrder,).not.toContain("bind-resolve-end",);
+    } finally {
+      release();
+      bindHostGate = undefined;
+      await started.catch(() => {},);
+    }
+
+    const res = await fetchWithRetry(`http://127.0.0.1:${port}/`,);
+    expect(await res.text(),).toBe("ok",);
   });
 
   test("shutdown flushes the durable job journal before process exit", async () => {
@@ -682,12 +711,12 @@ describeOrSkip("start", () => {
     }
   });
 
-  test("boot rescan skips stored providers instead of registering them", async () => {
+  test("boot scans providers once without a duplicate rescan", async () => {
     // Owned: in-memory DB destroyed in finally; unique provider id; ephemeral
     // port; config/db/warning seams restored in finally. No mock.module or
     // blanket clears; process.on is restored by afterEach.
-    // Boot no longer materializes stored providers (warn-and-skip): the
-    // materialize seam never runs, so the rescan cannot observe them.
+    // Boot scans once after migrations and never materializes stored providers
+    // (warn-and-skip), so no second scan runs.
     const sqlite = new Database(":memory:",);
     const db = new Kysely<DB>({ dialect: createSqliteDialect(sqlite,), },);
     const storedProvider = `stored-scan-${crypto.randomUUID()}`;
@@ -705,9 +734,8 @@ describeOrSkip("start", () => {
     try {
       await start();
 
-      expect(bootScanCalls.length,).toBe(2,);
+      expect(bootScanCalls.length,).toBe(1,);
       expect(bootScanCalls[0],).toBe(db,);
-      expect(bootScanCalls[1],).toBe(db,);
       expect(bootRegisteredProviders,).toEqual([],);
 
       const warnings = bootWarnings.filter((w,) => w.message === "providers unreachable on startup");
