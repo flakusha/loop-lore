@@ -166,16 +166,16 @@ function writeFirstBootAuthConfig(
   );
 }
 
-/** True when the per-instance env file declares AUTH_REQUIRED (loaded at step 5.5). */
-function instanceEnvHasAuthRequired(server: Config["server"],): boolean {
+/** Value of AUTH_REQUIRED from the per-instance env file, or undefined when absent (loaded at step 5.5). */
+function instanceEnvAuthRequired(server: Config["server"],): string | undefined {
   const slug = resolveInstanceSlugOrNull(process.env, effectiveServerBind(server,),);
-  if (slug === null) { return false; }
+  if (slug === null) { return undefined; }
   try {
     const filePath = path.join(resolveStateRoot(process.env,), slug, INSTANCE_ENV_FILE,);
     return parseInstanceEnvContent(fs.readFileSync(filePath, "utf8",),)
-      .some((entry,) => entry.key === "AUTH_REQUIRED");
+      .find((entry,) => entry.key === "AUTH_REQUIRED")?.value;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
@@ -289,9 +289,11 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
     }
   }
 
+  const instanceAuthRequired = skipInstanceEnv ? undefined : instanceEnvAuthRequired(config.server,);
   const authModeEnvExplicitBeforeInstanceEnv = authRequiredFromEnvFile ||
     process.env.AUTH_REQUIRED !== undefined ||
-    (!skipInstanceEnv && instanceEnvHasAuthRequired(config.server,));
+    instanceAuthRequired !== undefined;
+  const nonDevRunMode = soloModeDisallowedReason({ authModeEnvExplicit: false, },) !== null;
   const bootstrapFirstBootAuth = !options.skipFirstBootPromotion &&
     !skipInstanceEnv &&
     !authModeEnvExplicitBeforeInstanceEnv &&
@@ -303,6 +305,19 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
   // seedInstanceEnv() creates admin/JWT secrets; project config.local.yaml is
   // written after PII promotion to avoid migration collisions.
   if (bootstrapFirstBootAuth) {
+    config.auth.required = true;
+  }
+
+  // An explicit per-instance env AUTH_REQUIRED=true on non-dev enables required
+  // auth before secrets are seeded: process.env gets the instance env only at
+  // step 5.5, after applyEnvironmentOverrides. Real process env still wins, and
+  // dev keeps its solo refusal.
+  if (
+    nonDevRunMode &&
+    process.env.AUTH_REQUIRED === undefined &&
+    instanceAuthRequired !== undefined &&
+    ["true", "1", "on", "yes",].includes(instanceAuthRequired.trim().toLowerCase(),)
+  ) {
     config.auth.required = true;
   }
 

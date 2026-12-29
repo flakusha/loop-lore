@@ -129,6 +129,20 @@ describe("loadConfig first-boot auth bootstrap", () => {
     expect(fs.existsSync(path.join(cwdDir, "config.local.yaml",),),).toBe(false,);
   });
 
+  test("instance env AUTH_REQUIRED=true on non-dev boots auth-required without config write", () => {
+    const instanceDir = path.join(stateDir, "testinst",);
+    fs.mkdirSync(instanceDir, { recursive: true, },);
+    fs.writeFileSync(path.join(instanceDir, "env",), "AUTH_REQUIRED=true\n", "utf8",);
+
+    const config = loadConfig(cwdDir,);
+
+    expect(config.auth.required,).toBe(true,);
+    expect(fs.existsSync(path.join(cwdDir, "config.local.yaml",),),).toBe(false,);
+    const envText = readFileSync(path.join(instanceDir, "env",), "utf8",);
+    expect(envText,).toContain("AUTH_JWT_SECRET=",);
+    expect(envText,).toContain("AUTH_REQUIRED=true",);
+  });
+
   test("instance env AUTH_REQUIRED=true on dev refuses solo boot", () => {
     process.env.LOOP_LORE_RUN_MODE = "dev";
     const instanceDir = path.join(stateDir, "testinst",);
