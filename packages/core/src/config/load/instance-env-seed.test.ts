@@ -99,6 +99,26 @@ test("explicit process env and config PII secrets are preserved without regenera
   expect(env["NSFW_PII_SECRET"],).toBe(envPii,);
 });
 
+test("reporter-hash fallback env wins over a generated reporter secret", () => {
+  const legacy = "legacy-hmac-0123456789abcdef0123456789abcdef";
+  const env: Record<string, string | undefined> = { ...baseEnv(), NSFW_MODERATION_HMAC_SECRET: legacy, };
+  const seeded = seedInstanceEnvFile(env, SERVER, { auth: { required: true, }, }, { seedProdSecrets: true, },);
+
+  expect(seeded,).not.toContain("NSFW_FLAG_REPORTER_HASH_SECRET",);
+  expect(readFileSync(envFilePath(), "utf8",).includes("NSFW_FLAG_REPORTER_HASH_SECRET",),).toBe(false,);
+  expect(env["NSFW_MODERATION_HMAC_SECRET"],).toBe(legacy,);
+  expect(env["NSFW_FLAG_REPORTER_HASH_SECRET"],).toBeUndefined();
+
+  const viaPii: Record<string, string | undefined> = {
+    ...baseEnv(),
+    LOOP_LORE_INSTANCE: "inst-pii",
+    NSFW_PII_SECRET: "pii-env-secret-0123456789abcdef0123456789",
+  };
+  const seededPii = seedInstanceEnvFile(viaPii, SERVER, { auth: { required: true, }, }, { seedProdSecrets: true, },);
+  expect(seededPii,).not.toContain("NSFW_FLAG_REPORTER_HASH_SECRET",);
+  expect(viaPii["NSFW_FLAG_REPORTER_HASH_SECRET"],).toBeUndefined();
+});
+
 test("re-boot reuses every seeded secret without rewriting the env file", () => {
   const first: Record<string, string | undefined> = { ...baseEnv(), };
   seedInstanceEnvFile(first, SERVER, { auth: { required: true, }, }, { seedProdSecrets: true, },);

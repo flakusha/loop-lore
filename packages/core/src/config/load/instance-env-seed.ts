@@ -75,21 +75,25 @@ export function seedInstanceEnvFile(
     }
   } catch {}
 
+  // resolveReporterHashSecret accepts these env fallbacks; an operator value
+  // there must win over a generated reporter secret. Captured before adoption
+  // writes file values into env, or a seeded NSFW_PII_SECRET would look like
+  // an operator fallback.
+  const reporterFallbackProvided = ["NSFW_MODERATION_HMAC_SECRET", "NSFW_PII_SECRET",]
+    .some((name,) => (env[name] ?? "").trim() !== "");
+
   // Adopt non-blank file values for required keys so a re-boot reuses them
   // instead of regenerating (validateAuthSafety runs before the loader).
   // Process env and config values still win; nothing is written here.
   for (const key of required) {
-    if (env[key] !== undefined && env[key] !== "") { continue; }
-    if (configValue(config, key,)) { continue; }
+    if (operatorProvided(config, env, key, reporterFallbackProvided,)) { continue; }
     const adopted = existingNonBlank.get(key,);
     if (adopted !== undefined) { env[key] = adopted; }
   }
 
   const toSeed: Array<{ key: string; value: string }> = [];
   for (const key of required) {
-    if (env[key] !== undefined && env[key] !== "") { continue; }
-    const cfgVal = configValue(config, key,);
-    if (cfgVal) { continue; }
+    if (operatorProvided(config, env, key, reporterFallbackProvided,)) { continue; }
     const fileVal = existing.get(key,);
     if (fileVal !== undefined && fileVal.trim() !== "") { continue; }
     let value = "";
@@ -193,6 +197,26 @@ export function seedInstanceEnvFile(
     }
   }
   return wrote ? toSeed.map((x,) => x.key) : [];
+}
+
+/**
+ * True when the operator already supplies a value for `key`: process env,
+ * explicit config, or a reporter-hash env fallback captured before adoption.
+ * @param config - explicit config values
+ * @param env - environment to inspect
+ * @param key - seeded env key
+ * @param reporterFallbackProvided - an operator reporter fallback env was set
+ * @returns whether seeding must skip the key
+ */
+function operatorProvided(
+  config: SeedOptions["config"],
+  env: StateEnv,
+  key: string,
+  reporterFallbackProvided: boolean,
+): boolean {
+  if (env[key] !== undefined && env[key] !== "") { return true; }
+  if (configValue(config, key,)) { return true; }
+  return key === "NSFW_FLAG_REPORTER_HASH_SECRET" && reporterFallbackProvided;
 }
 
 function configValue(config: SeedOptions["config"], key: string,): string | undefined {
