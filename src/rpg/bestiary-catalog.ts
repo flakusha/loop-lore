@@ -85,3 +85,78 @@ export function parseBestiaryBehaviour(raw: unknown,): BestiaryBehaviour | null 
   const parsed = safeJsonParse<unknown>(raw,);
   return parsed.ok && validateBestiaryBehaviour(parsed.value,) ? parsed.value : null;
 }
+
+/** Repopulation mode vocabulary, mirroring the epic's `RepopulationRule`. */
+export const REPOPULATION_MODES = [
+  "circadian",
+  "seasonal",
+  "harvest-regrowth",
+  "manual",
+  "ecology",
+] as const;
+
+export type RepopulationMode = (typeof REPOPULATION_MODES)[number];
+
+/** Repopulation rule stored under `generation_json.repopulation`. All four
+ *  fields are required — there are no defaults; an entry without the
+ *  `repopulation` key simply does not repopulate. Sibling keys in
+ *  `generation_json` (e.g. `defaultPopulation`) are unaffected. */
+export interface RepopulationRule {
+  mode: RepopulationMode;
+  /** Ticks between repopulation attempts, >= 1. */
+  interval: number;
+  /** Maximum population count the species may reach at a location, >= 0. */
+  cap: number;
+  /** Chance per due tick that one individual is added, in [0, 1]. */
+  probabilityPerTick: number;
+}
+
+/**
+ * Whether `value` is a well-shaped {@link RepopulationRule}: all four
+ * fields present, `interval` a positive integer, `cap` a non-negative
+ * integer, `probabilityPerTick` finite in [0, 1], `mode` one of the five.
+ * Extra sibling keys inside the rule object are tolerated, matching the
+ * permissive handling of the other JSON columns.
+ * @param value
+ */
+export function validateRepopulationRule(value: unknown,): value is RepopulationRule {
+  if (typeof value !== "object" || value === null || Array.isArray(value,)) { return false; }
+  const shape = value as Record<string, unknown>;
+
+  if (
+    typeof shape.mode !== "string" ||
+    !(REPOPULATION_MODES as readonly string[]).includes(shape.mode,)
+  ) { return false; }
+
+  if (typeof shape.interval !== "number" || !Number.isInteger(shape.interval,) || shape.interval < 1) {
+    return false;
+  }
+
+  if (typeof shape.cap !== "number" || !Number.isInteger(shape.cap,) || shape.cap < 0) {
+    return false;
+  }
+
+  if (
+    typeof shape.probabilityPerTick !== "number" ||
+    !Number.isFinite(shape.probabilityPerTick,) ||
+    shape.probabilityPerTick < 0 ||
+    shape.probabilityPerTick > 1
+  ) { return false; }
+
+  return true;
+}
+
+/**
+ * Read the `repopulation` rule out of a persisted `generation_json` column.
+ * Returns null when the text is not valid JSON, the parsed value is not an
+ * object, or there is no (valid) `repopulation` key — an entry without the
+ * key does not repopulate, it does not error.
+ * @param generationJson the raw `generation_json` text (or null)
+ */
+export function parseRepopulationRule(generationJson: string | null,): RepopulationRule | null {
+  if (generationJson === null) { return null; }
+  const parsed = safeJsonParse<unknown>(generationJson,);
+  if (!parsed.ok || typeof parsed.value !== "object" || parsed.value === null) { return null; }
+  const rule = (parsed.value as Record<string, unknown>).repopulation;
+  return validateRepopulationRule(rule,) ? rule : null;
+}

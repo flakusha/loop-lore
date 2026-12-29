@@ -16,6 +16,7 @@ import {
   type BestiaryCategory,
   validateBestiaryBehaviour,
   validateBestiaryCategory,
+  validateRepopulationRule,
 } from "./bestiary-catalog";
 import type {
   BestiaryCatalogEntry,
@@ -65,6 +66,16 @@ function assertValidEntry(entry: CatalogEntryInput | CatalogEntryPatch,): Bestia
     );
   }
 
+  if (entry.generation !== undefined) {
+    const repopulation = entry.generation.repopulation;
+    if (repopulation !== undefined && !validateRepopulationRule(repopulation,)) {
+      throw new InvalidCatalogEntryError(
+        "repopulation",
+        "expected mode one of circadian | seasonal | harvest-regrowth | manual | ecology, positive integer interval, non-negative integer cap, probabilityPerTick in [0, 1] — all four fields required",
+      );
+    }
+  }
+
   return entry.category as BestiaryCategory;
 }
 
@@ -72,8 +83,8 @@ function assertValidEntry(entry: CatalogEntryInput | CatalogEntryPatch,): Bestia
  * Create a world-scoped catalog entry.
  * @param options
  * @returns the stored row, including its generated id.
- * @throws {InvalidCatalogEntryError} When category or behaviour is invalid —
- *   no row is written.
+ * @throws {InvalidCatalogEntryError} When category, behaviour or the
+ *   `generation.repopulation` rule is invalid — no row is written.
  */
 export async function createCatalogEntry(
   options: CreateCatalogEntryOptions,
@@ -147,7 +158,7 @@ export async function getCatalogEntry(
  * @param options
  * @returns the updated row, or null when the entry does not exist in `worldId`.
  * @throws {InvalidCatalogEntryError} When the patch carries an invalid
- *   category or behaviour — no row is modified.
+ *   category, behaviour or `generation.repopulation` rule — no row is modified.
  */
 export async function updateCatalogEntry(
   options: UpdateCatalogEntryOptions,

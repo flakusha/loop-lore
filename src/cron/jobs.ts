@@ -215,6 +215,7 @@ export function defaultJobs(): CronJobDef[] {
         const { createDiscoveryTradeDispatch, } = await import("../autonomy/dispatch/discovery-trade-dispatch");
         const { createWorkflowDagDispatch, } = await import("../autonomy/dispatch/workflow-dag-dispatch");
         const { createGmBeatDispatch, } = await import("../autonomy/dispatch/gm-beat-dispatch");
+        const { createRepopulationDispatch, } = await import("../autonomy/dispatch/repopulation-dispatch");
         const { createGm, } = await import("../routes/story-orchestration/helpers");
         // Discovery reads travel_parties.status, so it runs AFTER travel —
         // otherwise an arrival on this tick is reported one tick late.
@@ -224,6 +225,7 @@ export function defaultJobs(): CronJobDef[] {
             createBdiDispatch({ db: database, },),
             createTravelDispatch(),
             createDiscoveryTradeDispatch(),
+            createRepopulationDispatch(),
             dag.dispatch,
             createGmBeatDispatch({
               createGm: (chat,) => createGm(database, config, chat.id, chat.gmConfig, chat.createdBy,),

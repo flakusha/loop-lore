@@ -3,8 +3,8 @@
 
 # TASK: Bestiary Bestiary Time Based Repopulation Engine
 
-**Status:** Not Started
-**Status Note:** 2026-12-26 overlap check (dev @af2cc666a): despawn-expired exists (`src/rpg/bestiary.ts`); tick-driven repopulation engine not found. Stays Not Started.
+**Status:** In Progress
+**Status Note:** 2026-12-30 lane `lane-repop-1229g` (worktree tree/next-cycle-1229g): engine implemented as `applyRepopulationTick(worldId, currentTick, db)` in `src/rpg/bestiary-repopulation.ts` (ticket's `src/bestiary/` path was stale — code lives in `src/rpg/`), dispatched via `createRepopulationDispatch` in `src/cron/jobs.ts` `autonomy.world-tick`, with optional `bypass` flag (admin force-spawn does not use this path). Rules validated inside `generation_json.repopulation` (all four fields required, no defaults). Modes `circadian` and `seasonal` implemented (seed includes current game hour / `seasonAt` season respectively — the epic's rule shape has no hour/season field); `manual` implemented as never-increment-by-tick; `harvest-regrowth` and `ecology` accepted as valid modes but deliberately skipped (no-ops) until their semantics are defined. Tests: 47 pass / 0 fail across bestiary-catalog, bestiary-repopulation, catalog-entries, repopulation-dispatch, catalog-routes; typecheck/eslint/dprint/fuzz:check green. Commit: `feat(rpg): add time-based bestiary repopulation engine` (SHA recorded in `.tmp/intercom/FIXED-lane-repop-1229g.md`). Remaining for Done: define and implement `harvest-regrowth` and `ecology` mode semantics.
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-enemies-monsters
@@ -15,7 +15,7 @@ Bestiary: Bestiary Time Based Repopulation Engine
 
 
 - [ ] Implementation complete
-- [ ] Tests passing
+- [x] Tests passing
 - [ ] Documentation updated
 
 **Summary:**

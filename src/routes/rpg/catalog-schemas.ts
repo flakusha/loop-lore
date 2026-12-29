@@ -3,12 +3,21 @@
 
 /** Shared TypeBox bodies for the bestiary catalog route module. */
 import { t, } from "elysia";
-import { BESTIARY_CATEGORIES, } from "../../rpg/bestiary-catalog";
+import { BESTIARY_CATEGORIES, REPOPULATION_MODES, } from "../../rpg/bestiary-catalog";
 
 /** Category vocabulary, mirrored from `BESTIARY_CATEGORIES`. */
 export const bestiaryCategorySchema = t.Union(
   BESTIARY_CATEGORIES.map((category,) => t.Literal(category,)),
 );
+
+/** Repopulation rule, mirroring `validateRepopulationRule`'s contract —
+ *  all four fields required, no defaults. */
+export const repopulationRuleSchema = t.Object({
+  mode: t.Union(REPOPULATION_MODES.map((mode,) => t.Literal(mode,)),),
+  interval: t.Integer({ minimum: 1, },),
+  cap: t.Integer({ minimum: 0, },),
+  probabilityPerTick: t.Number({ minimum: 0, maximum: 1, },),
+},);
 
 /** Behaviour profile, mirroring `validateBestiaryBehaviour`'s contract. */
 export const behaviourBody = t.Object({
@@ -31,7 +40,9 @@ export const catalogEntryBody = t.Object({
   xpReward: t.Optional(t.Union([t.Integer(), t.Null(),],),),
   questIds: t.Optional(t.Array(t.String(),),),
   habitat: t.Optional(t.Record(t.String(), t.Any(),),),
-  generation: t.Optional(t.Record(t.String(), t.Any(),),),
+  /** `generation_json` object: sibling keys (e.g. `defaultPopulation`) are
+   *  allowed alongside the validated `repopulation` rule. */
+  generation: t.Optional(t.Object({ repopulation: t.Optional(repopulationRuleSchema,), },),),
 },);
 
 export const catalogEntryPatchBody = t.Partial(catalogEntryBody,);

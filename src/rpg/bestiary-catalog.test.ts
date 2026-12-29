@@ -6,8 +6,12 @@ import { describe, expect, test, } from "bun:test";
 import {
   BESTIARY_CATEGORIES,
   parseBestiaryBehaviour,
+  parseRepopulationRule,
+  REPOPULATION_MODES,
+  type RepopulationRule,
   validateBestiaryBehaviour,
   validateBestiaryCategory,
+  validateRepopulationRule,
 } from "./bestiary-catalog";
 
 const valid = {
@@ -59,5 +63,72 @@ describe("bestiary catalog validation", () => {
     expect(parseBestiaryBehaviour("not json",),).toBeNull();
     expect(parseBestiaryBehaviour(JSON.stringify({ aggressiveness: 2, },),),).toBeNull();
     expect(parseBestiaryBehaviour(42,),).toBeNull();
+  });
+});
+
+describe("repopulation rule validation", () => {
+  const valid: RepopulationRule = {
+    mode: "circadian",
+    interval: 10,
+    cap: 5,
+    probabilityPerTick: 0.5,
+  };
+
+  test("REPOPULATION_MODES is the five-entry epic vocabulary", () => {
+    expect(REPOPULATION_MODES,).toEqual(
+      ["circadian", "seasonal", "harvest-regrowth", "manual", "ecology",],
+    );
+
+    for (const mode of REPOPULATION_MODES) {
+      expect(validateRepopulationRule({ ...valid, mode, },),).toBe(true,);
+    }
+  });
+
+  test("accepts a well-shaped rule with every field", () => {
+    expect(validateRepopulationRule(valid,),).toBe(true,);
+    expect(validateRepopulationRule({ ...valid, cap: 0, },),).toBe(true,);
+    expect(validateRepopulationRule({ ...valid, probabilityPerTick: 1, },),).toBe(true,);
+  });
+
+  test("rejects a rule missing any of the four required fields", () => {
+    const { mode: _mode, ...noMode } = valid;
+    const { interval: _interval, ...noInterval } = valid;
+    const { cap: _cap, ...noCap } = valid;
+    const { probabilityPerTick: _prob, ...noProb } = valid;
+    expect(validateRepopulationRule(noMode,),).toBe(false,);
+    expect(validateRepopulationRule(noInterval,),).toBe(false,);
+    expect(validateRepopulationRule(noCap,),).toBe(false,);
+    expect(validateRepopulationRule(noProb,),).toBe(false,);
+  });
+
+  test("rejects out-of-range field values", () => {
+    expect(validateRepopulationRule({ ...valid, interval: 0, },),).toBe(false,);
+    expect(validateRepopulationRule({ ...valid, interval: -3, },),).toBe(false,);
+    expect(validateRepopulationRule({ ...valid, interval: 1.5, },),).toBe(false,);
+    expect(validateRepopulationRule({ ...valid, cap: -1, },),).toBe(false,);
+    expect(validateRepopulationRule({ ...valid, probabilityPerTick: 1.5, },),).toBe(false,);
+    expect(validateRepopulationRule({ ...valid, probabilityPerTick: -0.1, },),).toBe(false,);
+    expect(validateRepopulationRule({ ...valid, probabilityPerTick: Number.NaN, },),).toBe(false,);
+  });
+
+  test("rejects a mode outside the vocabulary and non-objects", () => {
+    expect(validateRepopulationRule({ ...valid, mode: "lunar", },),).toBe(false,);
+    expect(validateRepopulationRule(null,),).toBe(false,);
+    expect(validateRepopulationRule([valid,],),).toBe(false,);
+    expect(validateRepopulationRule("circadian",),).toBe(false,);
+  });
+
+  test("parseRepopulationRule returns the rule from generation_json", () => {
+    const generation = JSON.stringify({ defaultPopulation: 2, repopulation: valid, },);
+    expect(parseRepopulationRule(generation,),).toEqual(valid,);
+  });
+
+  test("parseRepopulationRule returns null for null, non-JSON, and a generation_json without the key", () => {
+    expect(parseRepopulationRule(null,),).toBeNull();
+    expect(parseRepopulationRule("not json",),).toBeNull();
+    expect(parseRepopulationRule(JSON.stringify({ defaultPopulation: 2, },),),).toBeNull();
+    expect(
+      parseRepopulationRule(JSON.stringify({ repopulation: { mode: "manual", }, },),),
+    ).toBeNull();
   });
 });

@@ -245,3 +245,75 @@ describe("getLocationPopulation", () => {
       .rejects.toThrow(/does not belong to world/,);
   });
 });
+
+describe("repopulation validation", () => {
+  const validGeneration = {
+    defaultPopulation: 2,
+    repopulation: { mode: "circadian", interval: 10, cap: 5, probabilityPerTick: 0.5, },
+  };
+
+  test("create rejects an invalid repopulation rule and writes no row", async () => {
+    const before = await listCatalogEntries({ db, worldId, },);
+    expect(
+      createCatalogEntry({
+        db,
+        worldId,
+        now: new Date("2026-01-01T00:00:00Z",),
+        entry: {
+          category: "fauna",
+          name: "Bad Rule",
+          generation: { repopulation: { mode: "circadian", interval: 0, cap: 5, probabilityPerTick: 0.5, }, },
+        },
+      },),
+    ).rejects.toThrow(InvalidCatalogEntryError,);
+
+    expect(
+      createCatalogEntry({
+        db,
+        worldId,
+        now: new Date("2026-01-01T00:00:00Z",),
+        entry: {
+          category: "fauna",
+          name: "Partial Rule",
+          generation: { repopulation: { mode: "manual", interval: 5, cap: 5, }, },
+        },
+      },),
+    ).rejects.toThrow(InvalidCatalogEntryError,);
+
+    const after = await listCatalogEntries({ db, worldId, },);
+    expect(after.length,).toBe(before.length,);
+  });
+
+  test("create accepts a valid repopulation rule alongside sibling keys", async () => {
+    const entry = await createCatalogEntry({
+      db,
+      worldId,
+      now: new Date("2026-01-01T00:00:00Z",),
+      entry: { category: "fauna", name: "Good Rule", generation: validGeneration, },
+    },);
+
+    expect(JSON.parse(entry.generation_json ?? "{}",),).toEqual(validGeneration,);
+  });
+
+  test("update rejects an invalid repopulation rule and modifies no row", async () => {
+    const entry = await createCatalogEntry({
+      db,
+      worldId,
+      now: new Date("2026-01-01T00:00:00Z",),
+      entry: { category: "fauna", name: "Stable", generation: validGeneration, },
+    },);
+
+    expect(
+      updateCatalogEntry({
+        db,
+        worldId,
+        entryId: entry.id,
+        now: new Date("2026-01-02T00:00:00Z",),
+        patch: { generation: { repopulation: { mode: "lunar", interval: 1, cap: 1, probabilityPerTick: 1, }, }, },
+      },),
+    ).rejects.toThrow(InvalidCatalogEntryError,);
+
+    const unchanged = await getCatalogEntry({ db, worldId, entryId: entry.id, },);
+    expect(JSON.parse(unchanged?.generation_json ?? "{}",),).toEqual(validGeneration,);
+  });
+});

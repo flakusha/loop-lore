@@ -328,6 +328,35 @@ describe("happy paths", () => {
   });
 });
 
+describe("repopulation route validation", () => {
+  const badRepopulation = {
+    mode: "circadian",
+    interval: 0,
+    cap: 5,
+    probabilityPerTick: 0.5,
+  };
+
+  test("bad repopulation in POST and PUT returns 422 like a bad category", async () => {
+    const app = authedApp();
+    const url = `/api/rpg/worlds/${worldId}/bestiary-catalog`;
+
+    const post = await send(app, "POST", url, {
+      name: "Bad Rule",
+      category: "fauna",
+      generation: { repopulation: badRepopulation, },
+    },);
+
+    expect(post.status,).toBe(422,);
+
+    const created = await createEntry(app, "Rule Carrier",);
+    const put = await send(app, "PUT", `${url}/${created}`, {
+      generation: { repopulation: badRepopulation, },
+    },);
+
+    expect(put.status,).toBe(422,);
+  });
+});
+
 describe("schema exports", () => {
   test("schema modules expose the catalog TypeBox definitions", () => {
     expect((bestiaryCategorySchema as { anyOf?: unknown[] }).anyOf,).toHaveLength(3,);
