@@ -17,6 +17,7 @@ import type { AssetView, } from "./asset-view";
 import type { BattleLogOverlay, } from "./battle-log-overlay";
 import type { ChatWidget, } from "./chat";
 import type { ChatPicker, } from "./chat-picker";
+import type { ClaimSoloOverlay, } from "./claim-solo-overlay";
 import type { HarnessView, } from "./harness";
 import type { HelpOverlay, } from "./help-overlay";
 import { tuiT, } from "./i18n";
@@ -39,6 +40,7 @@ export interface KeyBindingHost {
   settings: SettingsOverlay;
   admin: AdminStatusOverlay;
   login: LoginOverlay;
+  claimSolo: ClaimSoloOverlay;
   userKeys: UserKeysOverlay;
   /** True while a text field is reading (chat input or picker prompt): `q`
    *  is ordinary text there and must not quit. */
@@ -62,7 +64,21 @@ export interface FullScreenOverlay {
  * @returns the unsubscribe for tests
  */
 export function bindGlobalKeys(host: KeyBindingHost,): () => void {
-  const { chat, chatPicker, models, harness, help, assets, battleLog, tui, settings, admin, login, userKeys, } = host;
+  const {
+    chat,
+    chatPicker,
+    models,
+    harness,
+    help,
+    assets,
+    battleLog,
+    tui,
+    settings,
+    admin,
+    login,
+    claimSolo,
+    userKeys,
+  } = host;
 
   /**
    * Close every full-screen overlay except `keep`.
@@ -72,14 +88,16 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
    * take the keyboard.
    */
   const closeOtherOverlays = (keep: FullScreenOverlay,): void => {
-    for (const overlay of [chatPicker, harness, help, models, settings, admin, login, userKeys, battleLog,]) {
+    for (
+      const overlay of [chatPicker, harness, help, models, settings, admin, login, claimSolo, userKeys, battleLog,]
+    ) {
       if (overlay !== keep) { overlay.dismiss(); }
     }
   };
 
   const overlayOpen = (): boolean =>
     chatPicker.isVisible() || harness.isVisible() || help.isVisible() || models.isVisible() ||
-    settings.isVisible() || admin.isVisible() || login.isVisible() || userKeys.isVisible() ||
+    settings.isVisible() || admin.isVisible() || login.isVisible() || claimSolo.isVisible() || userKeys.isVisible() ||
     battleLog.isVisible();
 
   /** `?` and F4 toggle the full key map. */
@@ -107,7 +125,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
 
   const quitOrDismiss = (key: "escape" | "ctrl+c" | "q",): void => {
     if (
-      login.dismiss() || userKeys.dismiss() || settings.dismiss() || admin.dismiss() ||
+      login.dismiss() || claimSolo.dismiss() || userKeys.dismiss() || settings.dismiss() || admin.dismiss() ||
       chatPicker.dismiss() || models.dismiss() || harness.dismiss() || help.dismiss() ||
       battleLog.dismiss()
     ) {

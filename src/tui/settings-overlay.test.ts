@@ -45,6 +45,7 @@ function makeOverlay(overrides: Partial<{
     onKeys: () => calls.push("keys",),
     onAdmin: () => calls.push("admin",),
     onModels: () => calls.push("models",),
+    onClaimSolo: () => calls.push("claim-solo",),
     onRefresh: () => calls.push("refresh",),
     clearToken: overrides.clearToken,
     readToken: overrides.readToken,
@@ -76,8 +77,8 @@ describe("SettingsOverlay", () => {
     expect(overlay.render(70,).join("\n",),).toContain("Signed in as Alice (admin)",);
     expect(overlay.render(70,).join("\n",),).toContain("o: Sign out",);
 
-    for (const key of ["i", "b", "a", "m", "r",]) { overlay.handleInput(key,); }
-    expect(calls,).toEqual(["sign-in", "keys", "admin", "models", "refresh",],);
+    for (const key of ["i", "b", "a", "m", "u", "r",]) { overlay.handleInput(key,); }
+    expect(calls,).toEqual(["sign-in", "keys", "admin", "models", "claim-solo", "refresh",],);
   });
 
   it("signs out: revokes the session, clears the token and notifies the host", async () => {
@@ -174,6 +175,7 @@ describe("SettingsOverlay", () => {
       onKeys: () => calls.push("keys",),
       onAdmin: () => calls.push("admin",),
       onModels: () => calls.push("models",),
+      onClaimSolo: () => calls.push("claim-solo",),
       onRefresh: () => calls.push("refresh",),
       getDiagnostics: () => ({
         tuiLogPath: "/tmp/ll/logs/tui.jsonl",

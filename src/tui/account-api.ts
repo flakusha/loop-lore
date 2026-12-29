@@ -127,6 +127,51 @@ async function call<T,>(
   }
 }
 
+/** Claim the local bootstrap solo account (loopback-only server gate). */
+export async function claimSoloAccount(options: {
+  username: string;
+  password: string;
+},): Promise<AccountResult<{ userId: string; username: string; displayName: string; role: string }>> {
+  try {
+    const result = await _fetch<
+      {
+        ok?: boolean;
+        userId?: string;
+        username?: string;
+        displayName?: string;
+        role?: string;
+        message?: string;
+        error?: string;
+      }
+    >(
+      `${API_BASE}/api/v1/auth/claim-solo`,
+      {
+        method: "POST",
+        body: { username: options.username, password: options.password, },
+        parseJson: true,
+        includeErrorBody: true,
+        handle401: false,
+      },
+    );
+
+    if (!result.ok) {
+      return failure(result.status, "Claim failed.", serverReason(result.error,), options.password,);
+    }
+
+    return {
+      ok: true,
+      data: {
+        userId: result.data.userId ?? "",
+        username: result.data.username ?? options.username,
+        displayName: result.data.displayName ?? options.username,
+        role: result.data.role ?? "admin",
+      },
+    };
+  } catch {
+    return { ok: false, error: "Claim failed", };
+  }
+}
+
 /**
  * POST form credentials; the token arrives in the response cookie.
  * @param options - account name and secret (sent only in the request body)

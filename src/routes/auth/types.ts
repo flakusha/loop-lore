@@ -14,6 +14,7 @@ export interface LimiterOverrides {
   loginLimiter?: RateLimiter;
   registerLimiter?: RateLimiter;
   demoLoginLimiter?: RateLimiter;
+  claimSoloLimiter?: RateLimiter;
   verifyLimiter?: RateLimiter;
   enrollLimiter?: RateLimiter;
   accountMailLimiter?: RateLimiter;

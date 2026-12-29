@@ -29,6 +29,8 @@ const PUBLIC_ENTRIES: readonly AllowEntry[] = [
   { method: "POST", prefix: "/api/v1/auth/login", },
   { method: "POST", prefix: "/api/auth/register", },
   { method: "POST", prefix: "/api/v1/auth/register", },
+  { method: "POST", prefix: "/api/auth/claim-solo", exact: true, },
+  { method: "POST", prefix: "/api/v1/auth/claim-solo", exact: true, },
   { method: "POST", prefix: "/api/demo-login", },
   { method: "POST", prefix: "/api/v1/demo-login", },
   { method: "POST", prefix: "/api/auth/logout", },

@@ -45,6 +45,7 @@ import { AssetView, } from "./asset-view";
 import { BattleLogOverlay, } from "./battle-log-overlay";
 import { API_BASE, ChatWidget, } from "./chat";
 import { ChatPicker, } from "./chat-picker";
+import { ClaimSoloOverlay, } from "./claim-solo-overlay";
 import type { TuiDiagnosticsSnapshot, } from "./diagnostics-overlay";
 import { createHarnessView, type HarnessView, } from "./harness";
 import { HelpOverlay, } from "./help-overlay";
@@ -139,6 +140,7 @@ function probeConfigFiles(cwd: string,): { label: string; path: string; exists: 
   try {
     explicit = explicitConfigFile(cwd,);
   } catch { /* invalid explicit path surfaces as config error */ }
+
   if (explicit) {
     add("explicit LOOP_LORE_CONFIG", explicit.path,);
   } else {
@@ -159,6 +161,7 @@ function probeConfigFiles(cwd: string,): { label: string; path: string; exists: 
     path.join(cwd, "env.toml",),
     path.join(cwd, "configs", "env.toml",),
   ];
+
   if (mainRoot && mainRoot !== cwd) {
     envCandidates.push(
       path.join(mainRoot, "env.yaml",),
@@ -167,6 +170,7 @@ function probeConfigFiles(cwd: string,): { label: string; path: string; exists: 
       path.join(mainRoot, "configs", "env.toml",),
     );
   }
+
   add("env config", firstExisting(envCandidates,) ?? envCandidates[0],);
 
   const domainDirs = explicit
@@ -174,6 +178,7 @@ function probeConfigFiles(cwd: string,): { label: string; path: string; exists: 
     : mainRoot && mainRoot !== cwd
     ? [path.join(mainRoot, "configs",), path.join(cwd, "configs",),]
     : [path.join(cwd, "configs",),];
+
   for (const dir of domainDirs) {
     for (const domain of DOMAINS) {
       for (const ext of DOMAIN_CONFIG_EXTENSIONS) {
@@ -185,6 +190,7 @@ function probeConfigFiles(cwd: string,): { label: string; path: string; exists: 
       }
     }
   }
+
   return files;
 }
 
@@ -208,6 +214,7 @@ export class TUIApp {
   settings!: SettingsOverlay;
   admin!: AdminStatusOverlay;
   login!: LoginOverlay;
+  claimSolo!: ClaimSoloOverlay;
   userKeys!: UserKeysOverlay;
   battleLog!: BattleLogOverlay;
   private shell!: AppShell;
@@ -385,6 +392,17 @@ export class TUIApp {
       onSessionTokenChange: onTokenChange,
     },);
 
+    this.claimSolo = new ClaimSoloOverlay({
+      whenServerReady: whenReady,
+      onRequestRender: requestRender,
+      getViewportRows: viewportRows,
+      onClaimed: () => {
+        this.claimSolo.hide();
+        this.updateStatus("Solo account claimed — sign in with the new password",);
+        this.login.show();
+      },
+    },);
+
     this.userKeys = new UserKeysOverlay({
       sessionToken,
       onRequestRender: requestRender,
@@ -419,6 +437,10 @@ export class TUIApp {
       onModels: () => {
         this.settings.hide();
         this.models.show();
+      },
+      onClaimSolo: () => {
+        this.settings.hide();
+        this.claimSolo.show();
       },
       onRefresh: () => {
         this.refreshProviderHealth();
@@ -501,6 +523,7 @@ export class TUIApp {
         this.settings,
         this.admin,
         this.login,
+        this.claimSolo,
         this.userKeys,
         this.battleLog,
       ] as const
@@ -632,12 +655,14 @@ export class TUIApp {
   isTyping(): boolean {
     // Forms and the picker prompt are text surfaces; a full-screen overlay
     // otherwise owns focus even when the chat input still looks focused.
-    if (this.login.isTyping() || this.userKeys.isTyping() || this.settings.isTyping()) { return true; }
+    if (
+      this.login.isTyping() || this.claimSolo.isTyping() || this.userKeys.isTyping() || this.settings.isTyping()
+    ) { return true; }
     if (this.chatPicker.isPromptOpen()) { return true; }
     if (
       this.settings.isVisible() || this.admin.isVisible() || this.models.isVisible() ||
       this.harness.isVisible() || this.chatPicker.isVisible() || this.help.isVisible() ||
-      this.battleLog.isVisible()
+      this.claimSolo.isVisible() || this.battleLog.isVisible()
     ) { return false; }
 
     return this.chat.isInputFocused();

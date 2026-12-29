@@ -38,6 +38,7 @@ import { AssetView, setFetch as setAssetFetch, } from "./asset-view";
 import { BattleLogOverlay, } from "./battle-log-overlay";
 import { ChatWidget, } from "./chat";
 import { ChatPicker, } from "./chat-picker";
+import { ClaimSoloOverlay, } from "./claim-solo-overlay";
 import { createHarnessView, } from "./harness";
 import { HelpOverlay, } from "./help-overlay";
 import { LoginOverlay, } from "./login-overlay";
@@ -70,12 +71,14 @@ function buildHost(): { host: KeyBindingHost; log: HostLog } {
     onKeys: () => {},
     onAdmin: () => {},
     onModels: () => {},
+    onClaimSolo: () => {},
     onRefresh: () => {},
   },);
 
   const admin = new AdminStatusOverlay({},);
   const help = new HelpOverlay();
   const login = new LoginOverlay({},);
+  const claimSolo = new ClaimSoloOverlay({},);
   const userKeys = new UserKeysOverlay({},);
   const log: HostLog = { status: [], healthRefreshes: 0, exits: 0, };
 
@@ -91,13 +94,15 @@ function buildHost(): { host: KeyBindingHost; log: HostLog } {
     admin,
     help,
     login,
+    claimSolo,
     userKeys,
     isTyping: () => {
-      if (login.isTyping() || userKeys.isTyping()) { return true; }
+      if (login.isTyping() || claimSolo.isTyping() || userKeys.isTyping()) { return true; }
       if (chatPicker.isPromptOpen()) { return true; }
       if (
         settings.isVisible() || admin.isVisible() || models.isVisible() ||
-        harness.isVisible() || chatPicker.isVisible() || help.isVisible() || battleLog.isVisible()
+        harness.isVisible() || chatPicker.isVisible() || help.isVisible() || claimSolo.isVisible() ||
+        battleLog.isVisible()
       ) { return false; }
 
       return chat.isInputFocused();

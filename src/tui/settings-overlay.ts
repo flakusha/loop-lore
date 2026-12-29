@@ -33,6 +33,7 @@ export interface SettingsOverlayOptions {
   onKeys: () => void;
   onAdmin: () => void;
   onModels: () => void;
+  onClaimSolo: () => void;
   onRefresh: () => void;
   /** Token clearing seam; defaults to the shared session-token module. */
   clearToken?: () => void;
@@ -59,14 +60,17 @@ export class SettingsOverlay implements Component, Focusable {
   private sessionToken: string | undefined;
   private rows: string[] = [];
   private account = "Not signed in — i: sign in";
-  private status = "Enter: select | i/c/o/b/a/m/r: actions | Esc: close";
+  private status = "Enter: select | i/c/o/b/a/m/u/r: actions | Esc: close";
   private actions: (() => void)[] = [];
   private readonly menu: MenuList;
   private readonly config: ConfigOverlay;
   private readonly diagnostics: DiagnosticsOverlay;
   private readonly requestRender: () => void;
   private readonly getViewportRows: () => number;
-  private readonly handlers: Pick<SettingsOverlayOptions, "onSignIn" | "onKeys" | "onAdmin" | "onModels" | "onRefresh">;
+  private readonly handlers: Pick<
+    SettingsOverlayOptions,
+    "onSignIn" | "onKeys" | "onAdmin" | "onModels" | "onClaimSolo" | "onRefresh"
+  >;
   private readonly clearToken: () => void;
   private readonly readToken: () => string | undefined;
   private readonly onSessionTokenChange: (() => void) | undefined;
@@ -209,6 +213,11 @@ export class SettingsOverlay implements Component, Focusable {
       return;
     }
 
+    if (data === "u") {
+      this.handlers.onClaimSolo();
+      return;
+    }
+
     if (data === "r") {
       this.handlers.onRefresh();
       return;
@@ -317,6 +326,7 @@ export class SettingsOverlay implements Component, Focusable {
       },
       () => this.handlers.onAdmin(),
       () => this.handlers.onModels(),
+      () => this.handlers.onClaimSolo(),
       () => this.handlers.onRefresh(),
     ];
 
@@ -327,6 +337,7 @@ export class SettingsOverlay implements Component, Focusable {
       "d: Diagnostics / logs",
       "a: Admin dashboard (read-only)",
       "m: Models & roles (F6)",
+      "u: Claim solo account (local bootstrap)",
       "r: Refresh",
     ];
   }

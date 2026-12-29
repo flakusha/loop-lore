@@ -26,10 +26,12 @@ export const CSRF_EXEMPT_ROUTES: ReadonlySet<string> = new Set([
   // v0
   "POST /api/auth/login",
   "POST /api/auth/register",
+  "POST /api/auth/claim-solo",
   "POST /api/demo-login",
   // v1
   "POST /api/v1/auth/login",
   "POST /api/v1/auth/register",
+  "POST /api/v1/auth/claim-solo",
   "POST /api/v1/demo-login",
   // (same rationale as v0, above)
   "POST /api/v1/telemetry/event",

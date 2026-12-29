@@ -6,6 +6,7 @@
  *
  *   POST /api/auth/login      — authenticate, create session, return JWT
  *   POST /api/demo-login      — solo/demo mode login (no password)
+ *   POST /api/auth/claim-solo — local-only solo account claim (no session minted)
  *   POST /api/auth/register   — create account + auto-login
  *   POST /api/auth/logout     — revoke session, clear cookie
  *   GET  /api/auth/me         — current user profile
@@ -18,10 +19,12 @@ import { Elysia, } from "elysia";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { requestAuth, } from "../http-utils/handler-context";
 import { accountCodeRoutes, } from "./account-code-routes";
+import { handleClaimSolo, } from "./claim-solo";
 import { handleDemoLogin, handleLogin, } from "./login";
 import { handleRegister, } from "./register";
 import type { HandleOpts, } from "./types";
 
+export { createClaimSoloLimiter, resetClaimSoloRateLimiter, } from "./claim-solo";
 export { authProtectedRoutes, type EnrollableKind, } from "./protected-routes";
 export {
   createAccountMailLimiter,
@@ -93,6 +96,34 @@ export function authPublicRoutes({ database, config, bridge, limiters, }: Handle
         detail: {
           summary: "Demo login",
           description: "Solo/demo mode login — no password required. Creates or reuses the demo user.",
+          tags: ["Auth",],
+        },
+      },
+    )
+    .post(
+      `${prefix}/auth/claim-solo`,
+      async ({ request, server, ...rest },) =>
+        handleClaimSolo(
+          request,
+          database,
+          config,
+          requestAuth(rest,).t,
+          server?.requestIP(request,)?.address ?? null,
+          limiters?.claimSoloLimiter,
+        ),
+      {
+        parse: "none",
+        response: {
+          200: SuccessResponse,
+          400: ErrorResponse,
+          403: ErrorResponse,
+          429: ErrorResponse,
+          500: ErrorResponse,
+        },
+        detail: {
+          summary: "Claim solo account",
+          description:
+            "Local-only (loopback) one-time bootstrap: convert the active solo/demo user into a normal credentialed account in place. No session is minted.",
           tags: ["Auth",],
         },
       },
