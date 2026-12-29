@@ -5146,7 +5146,13 @@
     "moveShotUp": "Move shot up",
     "moveShotDown": "Move shot down",
     "moveFragmentUp": "Move fragment up",
-    "moveFragmentDown": "Move fragment down"
+    "moveFragmentDown": "Move fragment down",
+    "assemblies": "Assemblies",
+    "runJob": "Run job",
+    "workflowVersion": "Workflow version",
+    "startAssembly": "Assemble scenario",
+    "loadAssemblies": "Load assemblies",
+    "runFragment": "Run fragment"
   },
   "audioPlayer": {
     "play": "Reproducir",
