@@ -197,7 +197,7 @@ export async function handleClaimSolo(
       ...result,
       note: result.dryRun
         ? "Dry run; no changes written."
-        : "DB sessions revoked; session-backed JWTs will be rejected on next auth; user API keys revoked; sign in with the new password.",
+        : "DB sessions revoked; session-backed JWTs will be rejected on next auth; encrypted BYO provider keys preserved; sign in with the new password.",
     };
 
     if (wantsJson(request,)) { return Response.json(payload,); }

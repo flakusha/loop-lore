@@ -66,7 +66,7 @@ describe("claimSoloUser", () => {
     },).execute();
   }
 
-  test("claims solo user in place (id preserved, password/role changed, sessions and api keys revoked)", async () => {
+  test("claims solo user in place (id preserved, password/role changed, sessions revoked, provider keys preserved by default)", async () => {
     await reset();
     await insertUser({ id: "solo-1", username: "demo", role: UserRole.Solo, displayName: "Demo User", },);
     await db.insertInto("sessions",).values({
@@ -103,7 +103,7 @@ describe("claimSoloUser", () => {
       role: "admin",
       previousUsername: "demo",
       revokedSessions: 1,
-      revokedApiKeys: 1,
+      revokedApiKeys: 0,
       dryRun: false,
     },);
 
@@ -122,8 +122,16 @@ describe("claimSoloUser", () => {
 
     const sessions = await db.selectFrom("sessions",).select("id",).where("user_id", "=", "solo-1",).execute();
     expect(sessions,).toHaveLength(0,);
-    const apiKeys = await db.selectFrom("user_api_keys",).select("id",).where("user_id", "=", "solo-1",).execute();
-    expect(apiKeys,).toHaveLength(0,);
+
+    const apiKeys = await db.selectFrom("user_api_keys",).select(["id", "provider_name",],).where(
+      "user_id",
+      "=",
+      "solo-1",
+    )
+      .execute();
+
+    expect(apiKeys,).toHaveLength(1,);
+    expect(apiKeys[0]?.provider_name,).toBe("openai",);
 
     const otherActor = await db.selectFrom("actors",).select("id",).where("id", "=", "actor-other",).executeTakeFirst();
     expect(otherActor?.id,).toBe("actor-other",);
@@ -158,7 +166,7 @@ describe("claimSoloUser", () => {
       username: "alice",
       previousUsername: "demo",
       revokedSessions: 1,
-      revokedApiKeys: 1,
+      revokedApiKeys: 0,
       dryRun: true,
     },);
 
@@ -168,6 +176,86 @@ describe("claimSoloUser", () => {
     expect(user.role,).toBe(UserRole.Solo,);
     expect(user.username,).toBe("demo",);
     expect(user.secret_hash,).toBeNull();
+    const sessions = await db.selectFrom("sessions",).select("id",).where("user_id", "=", "solo-1",).execute();
+    expect(sessions,).toHaveLength(1,);
+    const apiKeys = await db.selectFrom("user_api_keys",).select("id",).where("user_id", "=", "solo-1",).execute();
+    expect(apiKeys,).toHaveLength(1,);
+  });
+
+  test("--wipe-provider-keys deletes encrypted BYO provider keys", async () => {
+    await reset();
+    await insertUser({ id: "solo-1", username: "demo", role: UserRole.Solo, displayName: "Demo User", },);
+    await db.insertInto("sessions",).values({
+      id: "sess-1",
+      user_id: "solo-1",
+      secret_hash: "h1",
+      expires_at: new Date(Date.now() + 60_000,).toISOString(),
+    },).execute();
+
+    await db.insertInto("user_api_keys",).values({
+      id: "key-1",
+      user_id: "solo-1",
+      provider_name: "openai",
+      api_key_encrypted: "enc",
+    },).execute();
+
+    const result = await claimSoloUser(db, {
+      username: "alice",
+      password: "long-enough",
+      demoUsername: "demo",
+      wipeProviderKeys: true,
+    },);
+
+    expect(result,).toMatchObject({
+      userId: "solo-1",
+      revokedSessions: 1,
+      revokedApiKeys: 1,
+      dryRun: false,
+    },);
+
+    const sessions = await db.selectFrom("sessions",).select("id",).where("user_id", "=", "solo-1",).execute();
+    expect(sessions,).toHaveLength(0,);
+    const apiKeys = await db.selectFrom("user_api_keys",).select("id",).where("user_id", "=", "solo-1",).execute();
+    expect(apiKeys,).toHaveLength(0,);
+  });
+
+  test("dry-run with --wipe-provider-keys reports planned wipe and deletes nothing", async () => {
+    await reset();
+    await insertUser({ id: "solo-1", username: "demo", role: UserRole.Solo, },);
+    await db.insertInto("sessions",).values({
+      id: "sess-1",
+      user_id: "solo-1",
+      secret_hash: "h1",
+      expires_at: new Date(Date.now() + 60_000,).toISOString(),
+    },).execute();
+
+    await db.insertInto("user_api_keys",).values({
+      id: "key-1",
+      user_id: "solo-1",
+      provider_name: "openai",
+      api_key_encrypted: "enc",
+    },).execute();
+
+    const result = await claimSoloUser(db, {
+      username: "alice",
+      password: "long-enough",
+      demoUsername: "demo",
+      dryRun: true,
+      wipeProviderKeys: true,
+    },);
+
+    expect(result,).toMatchObject({
+      userId: "solo-1",
+      revokedSessions: 1,
+      revokedApiKeys: 1,
+      dryRun: true,
+    },);
+
+    const user = await db.selectFrom("users",).select(["role", "username",],).where("id", "=", "solo-1",)
+      .executeTakeFirstOrThrow();
+
+    expect(user.role,).toBe(UserRole.Solo,);
+    expect(user.username,).toBe("demo",);
     const sessions = await db.selectFrom("sessions",).select("id",).where("user_id", "=", "solo-1",).execute();
     expect(sessions,).toHaveLength(1,);
     const apiKeys = await db.selectFrom("user_api_keys",).select("id",).where("user_id", "=", "solo-1",).execute();

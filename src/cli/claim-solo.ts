@@ -36,6 +36,7 @@ export const claimSoloParser = object({
   userId: optional(option("--user-id", string(),),),
   role: withDefault(option("--role", string(),), "admin",),
   dryRun: withDefault(flag("--dry-run",), false,),
+  wipeProviderKeys: withDefault(flag("--wipe-provider-keys",), false,),
   json: withDefault(flag("--json",), false,),
 },);
 
@@ -49,6 +50,8 @@ export interface ClaimSoloOptions {
   demoUsername?: string;
   userId?: string;
   dryRun?: boolean;
+  /** Opt-in destructive deletion of the claimed user's encrypted BYO provider keys. */
+  wipeProviderKeys?: boolean;
 }
 
 export interface ClaimSoloResult {
@@ -188,7 +191,8 @@ async function countRows(
 
 /**
  * Promote a solo user in place to a normal credentialed account.
- * Keeps user/actor id stable; revokes existing sessions and user-owned API keys.
+ * Keeps user/actor id stable; revokes existing sessions. Encrypted BYO provider
+ * keys (`user_api_keys`) are preserved unless `wipeProviderKeys` is true.
  */
 export async function claimSoloUser(
   db: Kysely<DB>,
@@ -201,6 +205,7 @@ export async function claimSoloUser(
   const userId = options.userId?.trim() || undefined;
 
   const candidate = await findSoloCandidate(db, options.demoUsername, userId,);
+  const wipeProviderKeys = options.wipeProviderKeys === true;
   if (candidate.username !== username) {
     const conflict = await db
       .selectFrom("users",)
@@ -215,7 +220,7 @@ export async function claimSoloUser(
 
   if (options.dryRun) {
     const revokedSessions = await countRows(db, "sessions", candidate.id,);
-    const revokedApiKeys = await countRows(db, "user_api_keys", candidate.id,);
+    const revokedApiKeys = wipeProviderKeys ? await countRows(db, "user_api_keys", candidate.id,) : 0;
 
     return {
       userId: candidate.id,
@@ -273,10 +278,12 @@ export async function claimSoloUser(
       .where("user_id", "=", fresh.id,)
       .executeTakeFirst();
 
-    const deletedApiKeys = await trx
-      .deleteFrom("user_api_keys",)
-      .where("user_id", "=", fresh.id,)
-      .executeTakeFirst();
+    const deletedProviderKeys = wipeProviderKeys
+      ? await trx
+        .deleteFrom("user_api_keys",)
+        .where("user_id", "=", fresh.id,)
+        .executeTakeFirst()
+      : undefined;
 
     return {
       userId: fresh.id,
@@ -285,7 +292,7 @@ export async function claimSoloUser(
       role,
       previousUsername: fresh.username,
       revokedSessions: Number(deletedSessions.numDeletedRows ?? 0n,),
-      revokedApiKeys: Number(deletedApiKeys.numDeletedRows ?? 0n,),
+      revokedApiKeys: Number(deletedProviderKeys?.numDeletedRows ?? 0n,),
       dryRun: false,
     };
   },);
@@ -323,7 +330,7 @@ export async function runClaimSoloCli(argv = process.argv.slice(2,),): Promise<n
       brief: "Claim the solo/demo user in place (set handle/password, keep data).",
       help: "option",
       description:
-        "Selects an active solo user, sets username/password/role in place (same user id), and revokes DB sessions and user-owned API keys. No data move. No --force. Password is read from --password-env or TTY prompt (never printed).",
+        "Selects an active solo user, sets username/password/role in place (same user id), and revokes DB sessions. Encrypted BYO provider keys are preserved unless --wipe-provider-keys is passed (opt-in, destructive; never deletes under --dry-run). No data move. No --force. Password is read from --password-env or TTY prompt (never printed).",
     },);
 
     const password = await resolvePassword(args.passwordEnv,);
@@ -353,11 +360,16 @@ export async function runClaimSoloCli(argv = process.argv.slice(2,),): Promise<n
       demoUsername,
       userId: args.userId,
       dryRun: args.dryRun,
+      wipeProviderKeys: args.wipeProviderKeys,
     },);
 
     const note = result.dryRun
       ? "Dry run; no changes written."
-      : "DB sessions revoked; session-backed JWTs will be rejected on next auth; user API keys revoked; sign in with the new password.";
+      : `DB sessions revoked; session-backed JWTs will be rejected on next auth; ${
+        args.wipeProviderKeys
+          ? "encrypted BYO provider keys wiped"
+          : "encrypted BYO provider keys preserved (pass --wipe-provider-keys to delete them)"
+      }; sign in with the new password.`;
 
     const payload = {
       ok: true,

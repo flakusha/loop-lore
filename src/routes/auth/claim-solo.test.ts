@@ -120,7 +120,7 @@ describe("handleClaimSolo", () => {
     expect(row.secret_hash,).toBeNull();
   });
 
-  test("claims active solo user from loopback and revokes sessions/keys", async () => {
+  test("claims active solo user from loopback, revokes sessions, preserves provider keys by default", async () => {
     await reset();
     await insertSolo();
     await db.insertInto("sessions",).values({
@@ -151,7 +151,7 @@ describe("handleClaimSolo", () => {
     expect(body["username"],).toBe("alice",);
     expect(body["role"],).toBe("admin",);
     expect(body["revokedSessions"],).toBe(1,);
-    expect(body["revokedApiKeys"],).toBe(1,);
+    expect(body["revokedApiKeys"],).toBe(0,);
 
     const row = await db.selectFrom("users",).select(["username", "role", "secret_hash",],).where("id", "=", "solo-1",)
       .executeTakeFirstOrThrow();
@@ -161,7 +161,7 @@ describe("handleClaimSolo", () => {
     expect(typeof row.secret_hash,).toBe("string",);
     expect((await db.selectFrom("sessions",).selectAll().where("user_id", "=", "solo-1",).execute()).length,).toBe(0,);
     expect((await db.selectFrom("user_api_keys",).selectAll().where("user_id", "=", "solo-1",).execute()).length,).toBe(
-      0,
+      1,
     );
   });
 

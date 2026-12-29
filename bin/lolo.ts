@@ -149,7 +149,7 @@ lolo uninstall [--purge] [--keep-data] [--backup-first] [--dry-run]
 lolo backends [--strict]
 lolo state backup
 lolo state restore <backup-dir> [--instance NAME] [--force]
-lolo claim-solo --username U --password-env ENV [--user-id ID] [--dry-run]
+lolo claim-solo --username U --password-env ENV [--user-id ID] [--wipe-provider-keys] [--dry-run]
 lolo init [--force] [--with-vendor]
 lolo doctor [--json]
 lolo admin health | stats | watchdog | users [--json]
@@ -233,9 +233,11 @@ const USAGE: Record<string, string> = {
   "claim-solo": [
     "  Claim the solo/demo user in place (local, no server; explicit operator action).",
     "  claim-solo --username U [--password-env ENV] [--display-name N] [--role R]",
-    "             [--user-id ID] [--dry-run] [--json]",
+    "             [--user-id ID] [--wipe-provider-keys] [--dry-run] [--json]",
     "        Reads password from --password-env or TTY prompt (never printed).",
-    "        Revokes DB sessions and user-owned API keys; no data move; no --force.",
+    "        Revokes DB sessions. Encrypted BYO provider keys are preserved unless",
+    "        --wipe-provider-keys is passed (opt-in, destructive; never under --dry-run).",
+    "        No data move; no --force.",
   ].join("\n",),
   help: "  help [command]                              Show this help text (or one command usage)",
 };
