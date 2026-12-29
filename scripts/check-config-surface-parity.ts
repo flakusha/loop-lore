@@ -46,7 +46,7 @@ export interface ConfigSurfaceInput {
   tomlExamples: readonly string[];
 }
 
-export interface ColumnDiff {
+interface ColumnDiff {
   /** Schema sections absent from this column. */
   missing: string[];
   /** Column names that are not schema sections. */
