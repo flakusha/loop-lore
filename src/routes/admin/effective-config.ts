@@ -47,12 +47,8 @@ async function projectValue(
   omitted: string[],
 ): Promise<unknown> {
   if (typeof node === "string" && node.startsWith(SECRET_REF_PREFIX,)) {
-    try {
-      return await resolveCredential(node,);
-    } catch {
-      omitted.push(path,);
-      return OMIT;
-    }
+    omitted.push(path,);
+    return OMIT;
   }
 
   if (Array.isArray(node,)) {
@@ -140,12 +136,7 @@ export function effectiveConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           }
 
           if (row.value.startsWith(SECRET_REF_PREFIX,)) {
-            try {
-              setPath(values, row.key, await resolveCredential(row.value,),);
-            } catch {
-              omitted.push(row.key,);
-            }
-
+            omitted.push(row.key,);
             continue;
           }
 
@@ -153,6 +144,26 @@ export function effectiveConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         }
 
         omitted.sort();
+
+        try {
+          await opts.database
+            .insertInto("log_entries",)
+            .values({
+              id: crypto.randomUUID(),
+              level: 6,
+              timestamp: Date.now(),
+              time: new Date().toISOString(),
+              message: `Effective config exported (${omitted.length} omitted)`,
+              module: "admin-effective-config",
+              action: "system-config.effective-export",
+              event_type: "admin",
+              entity_type: "system",
+            },)
+            .execute();
+        } catch {
+          // Audit trail is best-effort; export still succeeds.
+        }
+
         return jsonResponse({ values, omitted, },);
       }, {
         response: {
