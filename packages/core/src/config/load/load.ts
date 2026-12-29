@@ -8,6 +8,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { findMainRepoRoot, } from "../../utils/git-worktree";
+import { defaultAuthRequired, } from "../run-mode";
 import type { Config, } from "../schema";
 import { createConfigSchema, validate, } from "../schema-class";
 import type { ServerBind, } from "../state-dir";
@@ -32,13 +33,6 @@ import { validatePiiSafety, } from "./pii-safety";
 import { soloModeDisallowedReason, validateAuthSafety, validateDatabaseSafety, } from "./safety";
 import { backupStateBeforeSlugChange, } from "./state-backup-trigger";
 import { applyConfigUpgrade, upgradePromotedConfig, } from "./upgrade-config";
-
-import { defaultAuthRequired, } from "../run-mode";
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 280
-// src/config/load/load.ts — Config load pipeline
 
 /**
  * @param config
