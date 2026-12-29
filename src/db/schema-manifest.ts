@@ -327,6 +327,22 @@ export const SCHEMA = new SchemaManifest()
     ended_at: col("text",),
     prose: col("text",),
   },)
+  .table("bestiary_entries", {
+    id: col("text", { primaryKey: true, },),
+    world_id: col("text", { notNull: true, },),
+    category: col("text", { notNull: true, },),
+    name: col("text", { notNull: true, },),
+    description: col("text",),
+    behaviour_json: col("text",),
+    stats_json: col("text",),
+    loot_table_id: col("text",),
+    xp_reward: col("integer",),
+    quest_ids_json: col("text",),
+    habitat_json: col("text",),
+    generation_json: col("text",),
+    created_at: col("text", { notNull: true, hasDefault: true, },),
+    updated_at: col("text", { notNull: true, hasDefault: true, },),
+  },)
   .table("branch_merge_sources", {
     merge_id: col("text", { notNull: true, },),
     ordinal: col("integer", { notNull: true, },),
@@ -3157,6 +3173,15 @@ export const SCHEMA = new SchemaManifest()
     risks: col("text", { notNull: true, hasDefault: true, },),
     created_at: col("text", { notNull: true, },),
     updated_at: col("text", { notNull: true, },),
+  },)
+  .table("location_population", {
+    location_id: col("text", { notNull: true, },),
+    species_id: col("text", { notNull: true, },),
+    count: col("integer", { notNull: true, hasDefault: true, },),
+    last_death_tick: col("integer",),
+    last_spawn_tick: col("integer",),
+    generation: col("integer", { notNull: true, hasDefault: true, },),
+    ecology_pressure: col("real", { notNull: true, hasDefault: true, },),
   },)
   .table("location_states", {
     id: col("text", { primaryKey: true, },),

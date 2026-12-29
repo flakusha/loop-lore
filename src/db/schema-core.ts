@@ -2756,3 +2756,32 @@ export interface InstanceProjects {
   last_heartbeat_at: string;
   credential_id: string | null;
 }
+
+// ── bestiary_entries ────────────────────────────────────────────
+export interface BestiaryEntries {
+  id: string;
+  world_id: string;
+  category: string;
+  name: string;
+  description: string | null;
+  behaviour_json: string | null;
+  stats_json: string | null;
+  loot_table_id: string | null;
+  xp_reward: number | null;
+  quest_ids_json: string | null;
+  habitat_json: string | null;
+  generation_json: string | null;
+  created_at: Generated<string>;
+  updated_at: Generated<string>;
+}
+
+// ── location_population ────────────────────────────────────────────
+export interface LocationPopulation {
+  location_id: string;
+  species_id: string;
+  count: Generated<number>;
+  last_death_tick: number | null;
+  last_spawn_tick: number | null;
+  generation: Generated<number>;
+  ecology_pressure: Generated<number>;
+}

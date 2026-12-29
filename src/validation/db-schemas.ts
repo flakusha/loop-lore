@@ -4663,3 +4663,31 @@ export const ItemPlacementRequestsSchema = t.Object({
   created_at: t.Optional(t.String(),),
   resolved_at: t.Optional(t.String(),),
 },);
+
+// ── bestiary_entries ────────────────────────────────────────────
+export const BestiaryEntriesSchema = t.Object({
+  world_id: t.String(),
+  category: t.String(),
+  name: t.String(),
+  description: t.Optional(t.String(),),
+  behaviour_json: t.Optional(t.String(),),
+  stats_json: t.Optional(t.String(),),
+  loot_table_id: t.Optional(t.String(),),
+  xp_reward: t.Optional(t.Number(),),
+  quest_ids_json: t.Optional(t.String(),),
+  habitat_json: t.Optional(t.String(),),
+  generation_json: t.Optional(t.String(),),
+  created_at: t.Optional(t.String(),),
+  updated_at: t.Optional(t.String(),),
+},);
+
+// ── location_population ────────────────────────────────────────────
+export const LocationPopulationSchema = t.Object({
+  location_id: t.String(),
+  species_id: t.String(),
+  count: t.Optional(t.Number(),),
+  last_death_tick: t.Optional(t.Number(),),
+  last_spawn_tick: t.Optional(t.Number(),),
+  generation: t.Optional(t.Number(),),
+  ecology_pressure: t.Optional(t.Number(),),
+},);

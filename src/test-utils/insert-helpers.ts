@@ -7660,3 +7660,56 @@ export async function insertItemPlacementRequests(
   },);
   return id;
 }
+
+/** Insert a bestiary_entries row. */
+export async function insertBestiaryEntries(
+  db: Db,
+  world_id: string,
+  category: string,
+  name: string,
+  opts?: {
+    id?: string;
+    description?: string | null;
+    behaviour_json?: string | null;
+    stats_json?: string | null;
+    loot_table_id?: string | null;
+    xp_reward?: number | null;
+    quest_ids_json?: string | null;
+    habitat_json?: string | null;
+    generation_json?: string | null;
+    created_at?: string;
+    updated_at?: string;
+  },
+): Promise<string> {
+  const { id: providedId, ...restOpts } = opts ?? {};
+  const id = providedId ?? crypto.randomUUID();
+  await insertRow(db, "bestiary_entries", {
+    id,
+    world_id,
+    category,
+    name,
+    ...restOpts,
+  },);
+  return id;
+}
+
+/** Insert a location_population row. */
+export async function insertLocationPopulation(
+  db: Db,
+  location_id: string,
+  species_id: string,
+  opts?: {
+    count?: number;
+    last_death_tick?: number | null;
+    last_spawn_tick?: number | null;
+    generation?: number;
+    ecology_pressure?: number;
+  },
+): Promise<void> {
+  const { ...restOpts } = opts ?? {};
+  await insertRow(db, "location_population", {
+    location_id,
+    species_id,
+    ...restOpts,
+  },);
+}

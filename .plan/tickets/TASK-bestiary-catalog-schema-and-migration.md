@@ -3,8 +3,8 @@
 
 # TASK: Bestiary Bestiary Catalog Schema And Migration
 
-**Status:** Not Started
-**Status Note:** 2026-12-26 overlap check (dev @af2cc666a): substrate tables `monster_templates`/`monster_spawns` shipped (`src/rpg/bestiary.ts`, nw1226a `bed9879b7` scoping), but the specd `bestiary_entries`/`location_population` schema + migration is not what shipped — catalog/migration AC unverified. Stays Not Started; do not close on that landing.
+**Status:** Done
+**Status Note:** 2026-12-29: implemented on next-cycle-1229e — `074_bestiary_catalog` (`bestiary_entries` + `location_population`), app-layer category/behaviour validation (`src/rpg/bestiary-catalog.ts`), roundtrip + FK-cascade tests, generated artifacts regenerated. Commit SHA recorded in `.tmp/intercom/FIXED-lane-bestiary-1229e.md`.
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-enemies-monsters
@@ -14,9 +14,9 @@
 Bestiary: Bestiary Catalog Schema And Migration
 
 
-- [ ] Implementation complete
-- [ ] Tests passing
-- [ ] Documentation updated
+- [x] Implementation complete
+- [x] Tests passing
+- [x] Documentation updated
 
 **Summary:**
 Persist the bestiary catalog (species definition) and the location-population table; both feed every downstream bestiary ticket in this batch.
