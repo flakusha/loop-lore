@@ -6,10 +6,9 @@
 import type { Kysely, } from "kysely";
 import { sql, } from "kysely";
 import { PublicationStatus, } from "../../db/enums-story";
-import { LOCATION_DEPTH_LIMIT, } from "../../db/enums-story/world";
 import type { DB, } from "../../db/schema";
 import { withTransaction, } from "../../db/transaction";
-import { LocationTreeService, } from "../../locations";
+import { LocationInsertError, LocationTreeService, } from "../../locations";
 import { getLogger, } from "../../logger";
 import { escapeLike, } from "../../search/query";
 import { safeJsonStringify, uid, } from "../../utils";
@@ -281,11 +280,11 @@ export async function handleUpdateLocation(
 }
 
 /**
- * Depth/parent validation for HTTP creates, mirroring the app-layer checks in
- * LocationTreeService.insertLocation: the parent must exist in the same world
- * and the child must not exceed LOCATION_DEPTH_LIMIT. Without this the depth
- * ceiling only bound service callers — HTTP creates could nest arbitrarily
- * deep.
+ * Parent validation for HTTP creates, delegating to
+ * LocationTreeService.validateParent so the route and the service share one
+ * set of checks (parent exists, same world, LOCATION_DEPTH_LIMIT) instead of
+ * drifting apart. Without this the depth ceiling would only bind service
+ * callers — HTTP creates could nest arbitrarily deep.
  * @param database
  * @param worldId
  * @param parentLocationId
@@ -298,25 +297,18 @@ async function validateParentForCreate(
 ): Promise<Response | null> {
   if (typeof parentLocationId !== "string" || parentLocationId === "") { return null; }
 
-  const parent = await database
-    .selectFrom("locations",)
-    .where("id", "=", parentLocationId,)
-    .select(["id", "world_id", "path",],)
-    .executeTakeFirst();
+  try {
+    await new LocationTreeService(database,).validateParent(worldId, parentLocationId,);
+  } catch (error) {
+    if (error instanceof LocationInsertError) {
+      // Every insert rejection here is a malformed parent reference in the
+      // request body (missing id, foreign-world id, or too-deep parent) — the
+      // route's established convention is a 400 client error, and the depth
+      // message still names LOCATION_DEPTH_LIMIT.
+      return jsonError({ message: error.message, status: HttpStatus.BadRequest, },);
+    }
 
-  if (!parent) {
-    return jsonError({ message: "Parent location not found", status: HttpStatus.BadRequest, },);
-  }
-
-  if (parent.world_id !== worldId) {
-    return jsonError({ message: "Parent location belongs to another world", status: HttpStatus.BadRequest, },);
-  }
-
-  if (LocationTreeService.depth(parent.path,) + 1 > LOCATION_DEPTH_LIMIT) {
-    return jsonError({
-      message: `location depth exceeds limit (${LOCATION_DEPTH_LIMIT})`,
-      status: HttpStatus.BadRequest,
-    },);
+    throw error;
   }
 
   return null;

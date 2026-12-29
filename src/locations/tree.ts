@@ -31,6 +31,7 @@ import { sql, } from "kysely";
 import { randomUUID, } from "node:crypto";
 import type { DB, } from "../db";
 import { LOCATION_DEPTH_LIMIT, type LocationKind, type MobilityMode, } from "../db/enums-story/world";
+import { TaggedError, } from "../errors/tagged";
 
 export interface LocationTreeNode {
   id: string;
@@ -63,6 +64,30 @@ export interface InsertLocationInput {
  * without string-matching messages.
  */
 export type LocationMoveReason = "self-parent" | "not-found" | "cross-world" | "cycle" | "depth";
+
+/**
+ * Why `insertLocation` (and the HTTP create route, via {@link LocationTreeService.validateParent})
+ * refused a prospective location. `tag` lets callers map to HTTP statuses
+ * without string-matching messages.
+ */
+export type LocationInsertReason = "parent-not-found" | "cross-world-parent" | "depth-limit";
+
+/**
+ * Typed rejection from `LocationTreeService.insertLocation`:
+ * `parent-not-found` / `cross-world-parent` / `depth-limit` are expected
+ * business denials mapped to HTTP 400 at the route boundary.
+ */
+export class LocationInsertError extends TaggedError<LocationInsertReason> {
+  /** @param tag - why the insert was rejected */
+  constructor(
+    public override readonly tag: LocationInsertReason,
+    message: string,
+    options?: ErrorOptions,
+  ) {
+    super(message, options,);
+    this.name = "LocationInsertError";
+  }
+}
 
 /** Typed rejection from `LocationTreeService.moveSubtree`. */
 export class LocationMoveError extends Error {
@@ -105,27 +130,46 @@ export class LocationTreeService {
   }
 
   /**
+   * Parent checks shared by {@link insertLocation} and the HTTP create route:
+   * the parent must exist, live in the same world, and keep the child within
+   * LOCATION_DEPTH_LIMIT.
+   * @param worldId world the new location will live in
+   * @param parentLocationId prospective parent (null = root insert, no checks)
+   * @throws {LocationInsertError} `parent-not-found`, `cross-world-parent`, or
+   *   `depth-limit` (message names the limit value)
+   */
+  async validateParent(worldId: string, parentLocationId: string | null,): Promise<void> {
+    if (parentLocationId === null) { return; }
+
+    const parent = await this.db
+      .selectFrom("locations",)
+      .where("id", "=", parentLocationId,)
+      .select(["id", "world_id", "path",],)
+      .executeTakeFirst();
+
+    if (!parent) { throw new LocationInsertError("parent-not-found", "parent location not found",); }
+    if (parent.world_id !== worldId) {
+      throw new LocationInsertError("cross-world-parent", "cross-world parent rejected",);
+    }
+
+    const prospectiveDepth = LocationTreeService.depth(parent.path,) + 1;
+    if (prospectiveDepth > LOCATION_DEPTH_LIMIT) {
+      throw new LocationInsertError(
+        "depth-limit",
+        `location depth exceeds limit (${LOCATION_DEPTH_LIMIT})`,
+      );
+    }
+  }
+
+  /**
    * Insert a Location with depth + cross-world checks at the application layer.
    * The trigger on `path` materializes the path automatically. Returns the new id.
    * @param input
    * @returns the new location's id
-   * @throws {Error} If the parent is missing, cross-world, or depth limit exceeded.
+   * @throws {LocationInsertError} If the parent is missing, cross-world, or depth limit exceeded.
    */
   async insertLocation(input: InsertLocationInput,): Promise<string> {
-    if (input.parentLocationId !== null) {
-      const parent = await this.db
-        .selectFrom("locations",)
-        .where("id", "=", input.parentLocationId,)
-        .select(["id", "world_id", "path",],)
-        .executeTakeFirst();
-
-      if (!parent) { throw new Error("parent location not found",); }
-      if (parent.world_id !== input.worldId) { throw new Error("cross-world parent rejected",); }
-      const prospectiveDepth = LocationTreeService.depth(parent.path,) + 1;
-      if (prospectiveDepth > LOCATION_DEPTH_LIMIT) {
-        throw new Error(`location depth exceeds limit (${LOCATION_DEPTH_LIMIT})`,);
-      }
-    }
+    await this.validateParent(input.worldId, input.parentLocationId,);
 
     const newId = randomUUID();
     await this.db

@@ -161,7 +161,7 @@ describe("location write-path hardening", () => {
 
     const created = await createLocation({ name: "Orphan", parentLocationId: foreignLocId, },);
     expect(created.status,).toBe(400,);
-    expect(String(created.body.error ?? "",),).toContain("another world",);
+    expect(String(created.body.error ?? "",),).toContain("cross-world",);
   });
 
   test("create rejects a missing parent with 400", async () => {

@@ -2,9 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { randomUUID, } from "node:crypto";
+import { LOCATION_DEPTH_LIMIT, } from "../db/enums-story/world";
 import { createTestDb, resetTestDb, type TestDb, } from "../test-utils/create-test-db";
 import { insertUsers, insertWorlds, } from "../test-utils/insert-helpers";
-import { LocationMoveError, LocationTreeService, } from "./tree";
+import { LocationInsertError, LocationMoveError, LocationTreeService, } from "./tree";
 
 let testDb: TestDb;
 
@@ -171,9 +172,13 @@ describe("LocationTreeService", () => {
       }
 
       // The 13th insert must exceed the depth limit.
-      expect(
-        svc.insertLocation({ worldId, name: "too-deep", parentLocationId: parent, },),
-      ).rejects.toThrow(/depth/,);
+      const caught = await svc.insertLocation({ worldId, name: "too-deep", parentLocationId: parent, },).catch(
+        (error: unknown,) => error,
+      );
+
+      expect(caught,).toBeInstanceOf(LocationInsertError,);
+      expect((caught as LocationInsertError).tag,).toBe("depth-limit",);
+      expect(String(caught,),).toContain(`limit (${LOCATION_DEPTH_LIMIT})`,);
     });
   });
 
@@ -209,22 +214,28 @@ describe("LocationTreeService", () => {
 
     test("insertLocation rejects a missing parent", async () => {
       const svc = new LocationTreeService(testDb.db,);
-      await expect(svc.insertLocation({
+      const caught = await svc.insertLocation({
         worldId,
         name: "Orphan",
         parentLocationId: randomUUID(),
-      },),).rejects.toThrow("parent location not found",);
+      },).catch((error: unknown,) => error);
+
+      expect(caught,).toBeInstanceOf(LocationInsertError,);
+      expect((caught as LocationInsertError).tag,).toBe("parent-not-found",);
     });
 
     test("insertLocation rejects a cross-world parent", async () => {
       const svc = new LocationTreeService(testDb.db,);
       const otherWorldId = await insertWorld("test-owner",);
       const otherRootId = await insertLocation(otherWorldId, "OtherRoot",);
-      await expect(svc.insertLocation({
+      const caught = await svc.insertLocation({
         worldId,
         name: "Sneaky",
         parentLocationId: otherRootId,
-      },),).rejects.toThrow("cross-world parent rejected",);
+      },).catch((error: unknown,) => error);
+
+      expect(caught,).toBeInstanceOf(LocationInsertError,);
+      expect((caught as LocationInsertError).tag,).toBe("cross-world-parent",);
     });
 
     test("insertLocation persists custom fields", async () => {
