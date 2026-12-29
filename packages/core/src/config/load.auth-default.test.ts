@@ -9,6 +9,7 @@ import { join, } from "node:path";
 import { createLogger, } from "../logger";
 import { loadConfig, } from "./load";
 import { INSTANCE_ENV_FILE, } from "./load/instance-env";
+import { defaultAuthRequired, } from "./run-mode";
 import { resetEffectiveServerBindForTests, resolveInstanceDir, } from "./state-dir";
 
 beforeAll(() => {
@@ -67,6 +68,12 @@ afterEach(() => {
 },);
 
 describe("auth.required environment-aware default", () => {
+  test("defaultAuthRequired is false in dev run mode and true otherwise", () => {
+    expect(defaultAuthRequired({ LOOP_LORE_RUN_MODE: "dev", },),).toBe(false,);
+    expect(defaultAuthRequired({ LOOP_LORE_RUN_MODE: "production", },),).toBe(true,);
+    expect(defaultAuthRequired({},),).toBe(true,);
+  });
+
   test("dev run mode defaults to solo auth.required = false", () => {
     process.env.LOOP_LORE_RUN_MODE = "dev";
     process.env.NODE_ENV = "development";
