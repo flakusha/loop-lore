@@ -57,12 +57,13 @@ export function setHarnessFetch(fn: FetchFn,): void {
  * @param body - optional JSON body.
  * @returns the parsed result envelope.
  */
-export async function call<T,>(
+/** Send one authenticated request; non-2xx answers become an error arm. */
+async function request(
   path: string,
   options: HarnessOptions,
-  method: "GET" | "POST" | "PUT" = "GET",
+  method: "GET" | "POST" | "PUT",
   body?: unknown,
-): Promise<HeadlessResult<T>> {
+): Promise<{ ok: true; response: Response } | { ok: false; error: string; status?: number }> {
   const token = options.token ?? readSessionToken();
   const headers: Record<string, string> = { Accept: "application/json", };
   if (token) { headers.Authorization = `Bearer ${token}`; }
@@ -87,8 +88,8 @@ export async function call<T,>(
     return { ok: false, error: error instanceof Error ? error.message : String(error,), };
   }
 
-  const text = await response.text().catch(() => "");
   if (!response.ok) {
+    const text = await response.text().catch(() => "");
     const parsed = safeJsonParse<{ error?: string }>(text,);
     return {
       ok: false,
@@ -97,8 +98,42 @@ export async function call<T,>(
     };
   }
 
+  return { ok: true, response, };
+}
+
+export async function call<T,>(
+  path: string,
+  options: HarnessOptions,
+  method: "GET" | "POST" | "PUT" = "GET",
+  body?: unknown,
+): Promise<HeadlessResult<T>> {
+  const sent = await request(path, options, method, body,);
+  if (!sent.ok) { return sent; }
+
+  const text = await sent.response.text().catch(() => "");
   const parsed = safeJsonParse<T>(text,);
   return parsed.ok
     ? { ok: true, data: parsed.value, }
-    : { ok: false, error: "Response body is not valid JSON", status: response.status, };
+    : { ok: false, error: "Response body is not valid JSON", status: sent.response.status, };
+}
+
+/**
+ * One authenticated call returning the raw body text (e.g. Prometheus metrics).
+ * @param path - request path.
+ * @param options - token/base resolution.
+ * @param method - HTTP method.
+ * @param body - optional JSON body.
+ * @returns the body text or the server error.
+ */
+export async function callText(
+  path: string,
+  options: HarnessOptions,
+  method: "GET" | "POST" | "PUT" = "GET",
+  body?: unknown,
+): Promise<HeadlessResult<string>> {
+  const sent = await request(path, options, method, body,);
+  if (!sent.ok) { return sent; }
+
+  const text = await sent.response.text().catch(() => "");
+  return { ok: true, data: text, };
 }

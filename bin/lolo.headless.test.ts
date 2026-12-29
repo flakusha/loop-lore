@@ -860,6 +860,54 @@ describe("bin/lolo.ts admin/harness dispatch", () => {
     },
   );
 
+  test("harness telemetry reads reach ledger, metrics and usage aggregate routes", { timeout: 30_000, }, async () => {
+    const metricsText = '# TYPE harness_dispatches_total counter\nharness_dispatches_total{profile="omp"} 1\n';
+    const stub = operatorStub((request,) => {
+      const path = new URL(request.url,).pathname;
+      if (path === "/api/v1/harness/metrics") {
+        return new Response(metricsText, {
+          status: 200,
+          headers: { "Content-Type": "text/plain", },
+        },);
+      }
+
+      if (path === "/api/v1/harness/ledger") {
+        return Response.json({ items: [{ profile: "omp", dispatchesInWindow: 1, },], },);
+      }
+
+      return Response.json({ items: [{ profile: "omp", flavor: "omp", dispatchesInWindow: 1, },], },);
+    },);
+
+    try {
+      const ledger = await runAsync(["harness", "ledger", "--json", "--token", "tok",], { env: stub.env, },);
+      expect(ledger.exitCode,).toBe(0,);
+      const ledgerParsed = safeJsonParse<{ data?: { items?: unknown[] } }>(ledger.stdout,);
+      expect(ledgerParsed.ok && ledgerParsed.value.data?.items?.length,).toBe(1,);
+
+      const metricsJson = await runAsync(["harness", "metrics", "--json", "--token", "tok",], { env: stub.env, },);
+      expect(metricsJson.exitCode,).toBe(0,);
+      const parsed = safeJsonParse<{ data?: string }>(metricsJson.stdout,);
+      expect(parsed.ok && parsed.value.data,).toBe(metricsText,);
+
+      const metricsHuman = await runAsync(["harness", "metrics", "--token", "tok",], { env: stub.env, },);
+      expect(metricsHuman.exitCode,).toBe(0,);
+      expect(metricsHuman.stdout,).toContain("harness_dispatches_total",);
+
+      const aggregate = await runAsync(["harness", "usage", "aggregate", "--token", "tok",], { env: stub.env, },);
+      expect(aggregate.exitCode,).toBe(0,);
+      expect(aggregate.stdout,).toContain("omp",);
+
+      expect(stub.calls.map((call,) => call.path),).toEqual([
+        "/api/v1/harness/ledger",
+        "/api/v1/harness/metrics",
+        "/api/v1/harness/metrics",
+        "/api/v1/harness/usage/aggregate",
+      ],);
+    } finally {
+      stub.stop();
+    }
+  },);
+
   test("invalid P0 filter values and missing --yes exit 2 before any request", { timeout: 30_000, }, async () => {
     const stub = operatorStub(() => Response.json({ ok: true, },));
 

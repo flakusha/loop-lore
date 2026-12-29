@@ -80,6 +80,11 @@ import {
   reprioritiseQueueTurn,
 } from "../src/cli/harness";
 import { harnessRunFile, harnessRunFiles, } from "../src/cli/harness-files";
+import {
+  harnessLedger,
+  harnessMetrics,
+  harnessUsageAggregate,
+} from "../src/cli/harness-telemetry";
 
 /**
  * bin/lolo.ts — Loop Lore CLI: headless subcommands + TUI fallback.
@@ -154,7 +159,7 @@ lolo claim-solo --username U --password-env ENV [--user-id ID] [--wipe-provider-
 lolo init [--force] [--with-vendor]
 lolo doctor [--json]
 lolo admin health | stats | watchdog | users [--json]
-lolo harness runs | run <runId> | files <runId> | file <runId> --path P | stats | usage | permissions | queue | escalations [--json]
+lolo harness runs | run <runId> | files <runId> | file <runId> --path P | stats | usage [aggregate] | ledger | metrics | permissions | queue | escalations [--json]
 lolo harness queue cancel <id> --yes | escalations approve|deny <id> --yes [--json]
 lolo help [command]
 `;
@@ -210,7 +215,8 @@ const USAGE: Record<string, string> = {
     "  harness run <runId> [--json]",
     "  harness files <runId> [--path P] [--json]",
     "  harness file <runId> --path P [--json]",
-    "  harness stats | usage | permissions | models [--json]",
+    "  harness stats | usage [aggregate] | permissions | models [--json]",
+    "  harness ledger | metrics [--json]",
     "  harness queue [--batch-id B] [--limit N] [--status S] [--json]",
     "  harness queue enqueue --profile P --prompt TEXT --chat-id C --actor-id A",
     "          [--model M] [--tier T] [--batch-id B] [--priority N] [--turn-key K] [--persona-id P]",
@@ -530,7 +536,17 @@ const loloParser = object({
               },),
             ),
             command("stats", object({ action: constant("stats",), },),),
-            command("usage", object({ action: constant("usage",), },),),
+            command(
+              "usage",
+              object({
+                action: constant("usage",),
+                sub: optional(or(
+                  command("aggregate", object({ action: constant("aggregate",), },),),
+                ),),
+              },),
+            ),
+            command("ledger", object({ action: constant("ledger",), },),),
+            command("metrics", object({ action: constant("metrics",), },),),
             command(
               "permissions",
               object({
@@ -1213,8 +1229,18 @@ async function runHarness(
       return emit(json, await harnessRunFile({ token, runId: sub.runId, path: sub.path, },),);
     case "stats":
       return emit(json, await harnessStats({ token, },), "stats",);
-    case "usage":
-      return emit(json, await harnessUsage({ token, },), "usage",);
+    case "usage": {
+      if (sub.sub === undefined) {
+        return emit(json, await harnessUsage({ token, },), "usage",);
+      }
+
+      return emit(json, await harnessUsageAggregate({ token, },), "usage",);
+    }
+
+    case "ledger":
+      return emit(json, await harnessLedger({ token, },),);
+    case "metrics":
+      return emit(json, await harnessMetrics({ token, },),);
     case "permissions": {
       if (sub.sub === undefined) {
         return emit(json, await harnessPermissions({ token, },), "permissions",);
