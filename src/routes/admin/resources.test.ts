@@ -210,6 +210,55 @@ describe("resourcesRoutes", () => {
     expect(body.error,).not.toContain("SQLITE_BUSY",);
   });
 
+  test("backup write maps a client ResourceRequestError to 400", async () => {
+    const throwingDb = new Proxy(db, {
+      get(target, prop,) {
+        if (prop === "transaction") {
+          return () => {
+            throw new ResourceRequestError("Unknown backup resource type", 400,);
+          };
+        }
+
+        const value = Reflect.get(target, prop,);
+        return typeof value === "function" ? value.bind(target,) : value;
+      },
+    },) as unknown as Kysely<DB>;
+
+    const res = await postJson(makeApp("admin", throwingDb,), "http://localhost/api/admin/resources/backups", {
+      resourceType: "chat",
+      payload: "x",
+    },);
+
+    expect(res.status,).toBe(400,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toBe("Unknown backup resource type",);
+  });
+
+  test("forced DB failure on backup write answers 500 with a static message", async () => {
+    const throwingDb = new Proxy(db, {
+      get(target, prop,) {
+        if (prop === "transaction") {
+          return () => {
+            throw new Error("SQLITE_BUSY: backup write transaction failed",);
+          };
+        }
+
+        const value = Reflect.get(target, prop,);
+        return typeof value === "function" ? value.bind(target,) : value;
+      },
+    },) as unknown as Kysely<DB>;
+
+    const res = await postJson(makeApp("admin", throwingDb,), "http://localhost/api/admin/resources/backups", {
+      resourceType: "chat",
+      payload: "x",
+    },);
+
+    expect(res.status,).toBe(500,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toBe("Internal server error",);
+    expect(body.error,).not.toContain("SQLITE_BUSY",);
+  });
+
   test("revoking an unknown resource answers 404 from ResourceRequestError", async () => {
     const missing = uid();
     const res = await makeApp("admin",).handle(

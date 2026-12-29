@@ -22,7 +22,7 @@ import {
   insertUsers,
   insertWorlds,
 } from "../../../test-utils/insert-helpers";
-import { AvatarService, } from "../avatar-service";
+import { type AvatarSelectionContext, AvatarService, } from "../avatar-service";
 import type { MessageAvatarRow, } from "./message-avatar";
 import { attachMessageAvatars, } from "./message-avatar";
 
@@ -432,6 +432,38 @@ describe("attachMessageAvatars (outfit-aware message read path)", () => {
 
     expect(beach.avatar_asset_id,).toBe("asset-court-happy",);
     expect(forge.avatar_asset_id,).toBe("asset-armor-happy",);
+  });
+
+  test("world and location scope reach the avatar selector", async () => {
+    await seedVariant({ assetId: "asset-armor-happy", emotion: "happy", outfitId: ARMOR, },);
+    await seedOverride(CHAT, ARMOR,);
+    await db.updateTable("chats",).set({ world_id: WORLD, current_location_id: LOC_BEACH, },)
+      .where("id", "=", CHAT,).execute();
+
+    const calls: Array<{ actorId: string; context: AvatarSelectionContext; worldId?: string }> = [];
+    const original = AvatarService.prototype.selectAvatar;
+    AvatarService.prototype.selectAvatar = async function(this: AvatarService, actorId, context, worldId,) {
+      calls.push({ actorId, context, worldId, },);
+      return original.call(this, actorId, context, worldId,);
+    };
+
+    try {
+      const [msg,] = [row("m-scope", "happy",),];
+      await attachMessageAvatars({ database: db, chatId: CHAT, messages: [msg!,], },);
+      expect(msg!.avatar_asset_id,).toBe("asset-armor-happy",);
+    } finally {
+      AvatarService.prototype.selectAvatar = original;
+    }
+
+    expect(calls,).toHaveLength(1,);
+    expect(calls[0]!.actorId,).toBe(NPC,);
+    expect(calls[0]!.worldId,).toBe(WORLD,);
+    expect(calls[0]!.context,).toMatchObject({
+      emotion: "happy",
+      chatId: CHAT,
+      outfitId: ARMOR,
+      locationId: LOC_BEACH,
+    },);
   });
 
   test("no root logger: a failing row never throws out of the resolver", () => {

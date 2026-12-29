@@ -199,11 +199,15 @@ export function resourcesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             },);
           }
 
-          return jsonError({
-            message: asError(error,).message,
-            status: HttpStatus.BadRequest,
-            code: ErrorCode.BadRequest,
-          },);
+          if (error instanceof ResourceRequestError) {
+            return jsonError({
+              message: error.message,
+              status: HttpStatus.BadRequest,
+              code: ErrorCode.BadRequest,
+            },);
+          }
+
+          return internalError(log, "Failed to write backup", error,);
         }
       }, {
         body: t.Object({ resourceType: t.String(), payload: t.String(), storageQuotaBytes: t.Optional(t.Number(),), },),
@@ -213,6 +217,7 @@ export function resourcesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           401: ErrorResponse,
           403: ErrorResponse,
           422: ErrorResponse,
+          500: ErrorResponse,
           507: ErrorResponse,
         },
       },)
