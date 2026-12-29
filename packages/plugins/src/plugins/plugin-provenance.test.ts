@@ -95,7 +95,29 @@ describe("plugin-provenance (P2.5)", () => {
   test("strict mode denies at registration boundary", () => {
     const plugin = { manifest: { name: "comm", version: "1", description: "d", author: "a", }, origin: "community", directory: "/tmp", provenance: { publisher: "nope", artifactHash: "0".repeat(64,), signature: "AAAA", }, } as LoadedPlugin;
     setPluginTrustConfig({ mode: "strict", publishers: {}, },);
-    expect(() => registry.register(plugin,),).toThrow();
+    expect(() => registry.register(plugin,),).toThrow(/plugin trust denied/);
+  },);
+
+  test("signatureStatus populated on registered signed community plugin", () => {
+    const kp = makeKeypair();
+    const artifact = "artifact-bytes";
+    const prov = signProvenance(artifact, "pub1", kp.privateKey,);
+    setPluginTrustConfig({ mode: "strict", publishers: { pub1: kp.publicKey, }, },);
+    const plugin = { manifest: { name: "signed-comm", version: "1", description: "d", author: "a", provenance: prov, }, origin: "community", directory: "/tmp", provenance: prov, } as LoadedPlugin;
+    registry.register(plugin,);
+    expect(plugin.trustTier,).toBe("catalog-signed",);
+    expect(plugin.provenance?.signatureStatus,).toBe("valid",);
+    // manifest provenance not mutated
+    expect((plugin.manifest.provenance as unknown as Record<string, unknown>)?.signatureStatus,).toBeUndefined();
+  },);
+
+  test("denied unsigned plugin provenance not mutated", () => {
+    const prov = { publisher: "nope", artifactHash: "0".repeat(64,), signature: "AAAA", };
+    const plugin = { manifest: { name: "unsigned-comm", version: "1", description: "d", author: "a", provenance: prov, }, origin: "community", directory: "/tmp", provenance: prov, } as LoadedPlugin;
+    setPluginTrustConfig({ mode: "strict", publishers: {}, },);
+    const before = JSON.stringify(plugin.provenance,);
+    try { registry.register(plugin,); } catch { /* expected */ }
+    expect(JSON.stringify(plugin.provenance,),).toBe(before,);
   },);
 
   test("permissive mode unchanged", () => {

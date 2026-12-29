@@ -38,10 +38,23 @@ class PluginRegistry {
     const name = plugin.manifest.name;
     const gate = canEnablePlugin(plugin,);
     if (!gate.allowed) {
+      getChildLogger("plugin-provenance",)?.warn("plugin trust denied", {
+        plugin: name,
+        origin: plugin.origin,
+        reason: gate.reason ?? "untrusted",
+      },);
       throw new Error(`plugin trust denied: ${gate.reason ?? "untrusted"}`,);
     }
     plugin.trustTier = gate.tier;
-    if (!plugin.provenance) { plugin.provenance = plugin.manifest.provenance; }
+    const baseProvenance = plugin.provenance ?? plugin.manifest.provenance;
+    const status =
+      gate.tier === "catalog-signed" ? "valid" :
+      gate.reason === "missing_or_invalid_hash" ? "missing" :
+      gate.reason === "missing_signature" ? "missing" :
+      gate.reason === "unknown_publisher" ? "untrusted" :
+      gate.reason === "keyring_misconfig" ? "untrusted" :
+      gate.reason === "invalid_signature" ? "invalid" : "missing";
+    plugin.provenance = Object.freeze({ ...(baseProvenance ?? {}), signatureStatus: status, },);
     this.plugins.set(name, plugin);
     this.store.enable(name);
   }
