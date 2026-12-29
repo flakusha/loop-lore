@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync, } from "node:fs";
 import { join, } from "node:path";
-import { collectStateFootprint, FOOTPRINT_DIRS, warnStateFootprint, } from "./state-growth-report";
+import { collectStateFootprint, FOOTPRINT_DIRS, warnStateFootprint, } from "../../scripts/state-growth-report";
 
 const TMP_ROOT = ".tmp/state-growth-report";
 

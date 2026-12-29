@@ -10,7 +10,6 @@
  * `parseExecIndex`. No record deletion ever happens on this path.
  */
 import fs from "node:fs";
-import { readFile, } from "node:fs/promises";
 import { join, } from "node:path";
 import { gunzipSync, } from "node:zlib";
 import { type ExecIndexEntry, parseExecIndex, } from "./exec-index";
@@ -61,7 +60,7 @@ export async function readHotLines(
     if (size === 0) { return []; }
     let entries: ExecIndexEntry[] | null = null;
     try {
-      entries = parseExecIndex(await readFile(idxPath,), size,);
+      entries = parseExecIndex(await fs.promises.readFile(idxPath,), size,);
     } catch { /* sidecar is advisory */ }
 
     const indexed = entries !== null && entries.length > 0;

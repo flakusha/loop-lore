@@ -33,7 +33,7 @@ export const FOOTPRINT_DIRS = [
 const DB_FILES = ["loop-lore.db", "loop-lore.db-wal", "loop-lore.db-shm",] as const;
 
 /** One measured group. */
-export interface FootprintGroup {
+interface FootprintGroup {
   name: string;
   bytes: number;
   files: number;
@@ -164,7 +164,7 @@ export function collectStateFootprint(
 }
 
 /** Conservative warn-only ceilings (bytes); never used to delete anything. */
-export const FOOTPRINT_WARN_BYTES: Readonly<Record<string, number>> = {
+const FOOTPRINT_WARN_BYTES: Readonly<Record<string, number>> = {
   total: 4 * 1024 ** 3,
   uploads: 2 * 1024 ** 3,
   harness: 1 * 1024 ** 3,

@@ -80,7 +80,7 @@ function acquireClaim(claimPath: string,): boolean {
   return false;
 }
 /** Large runtime state dirs excluded from snapshots (lossless shards stay on disk). */
-const EXCLUDED_SNAPSHOT_DIRS: readonly string[] = ["uploads", "harness",];
+const EXCLUDED_SNAPSHOT_DIRS: readonly string[] = ["harness",];
 
 /** True for lock/claim/tmp files and anything under an excluded top-level dir. */
 function excludedFromSnapshot(instanceDir: string, src: string,): boolean {

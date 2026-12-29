@@ -103,7 +103,6 @@ const BASELINE = [
   "src/frontend/alpine/i18n.test-helper.ts",
   "src/generation/workflow-library/seed.ts",
   "src/generation/workflow-loader/loader.ts",
-  "src/harness/query.ts",
   // ast-grep root canonicalizer: its realpath must observe the REAL
   // filesystem (same deliberate interception-proof form as
   // scope-path.ts below) — the default is injectable for tests.
