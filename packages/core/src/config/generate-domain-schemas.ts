@@ -17,24 +17,44 @@ import { jsonSchema, } from "./schema-class";
 
 const __dirname = dirname(fileURLToPath(import.meta.url,),);
 
-// Domain definitions: maps domain name to the config path(s) it covers
+// Domain definitions: maps domain name to the config path(s) it covers.
+// Exclusions (documented):
+//   - ageGate: bundled into the `auth` domain (auth + ageGate).
+//   - testing: dev/test-only optional section; no published domain schema.
+// Every other top-level Config section has an entry below.
 const DOMAINS: Record<string, string[]> = {
   server: ["server",],
   database: ["db",],
   assets: ["assets",],
+  assistant: ["assistant",],
   logging: ["logging",],
   tui: ["tui",],
   docs: ["docs",],
   auth: ["auth", "ageGate",],
   messages: ["messages",],
+  mcp: ["mcp",],
   nsfw: ["nsfw",],
+  observability: ["observability",],
+  hooks: ["hooks",],
+  idempotency: ["idempotency",],
   generation: ["generation",],
   integrations: ["integrations",],
   byokey: ["byoKey",],
   encryption: ["encryption",],
   headers: ["headers",],
-  web: ["web",],
+  dynamicResponse: ["dynamicResponse",],
+  frontend: ["frontend",],
+  federation: ["federation",],
+  features: ["features",],
+  seeding: ["seeding",],
+  templates: ["templates",],
+  characters: ["characters",],
+  items: ["items",],
+  cron: ["cron",],
+  harness: ["harness",],
+  prompt: ["prompt",],
   rag: ["rag",],
+  web: ["web",],
 };
 
 /**

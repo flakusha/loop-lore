@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "$id": "loop-lore-config.hooks.schema.json",
+  "title": "Loop Lore Hooks Config",
+  "description": "Domain-specific configuration for hooks",
+  "type": "object",
+  "properties": {
+    "hooks": {
+      "type": "object",
+      "description": "Content hooks configuration (mood, emotion, NSFW, moderation)",
+      "properties": {
+        "enableMoodHooks": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable mood shift detection"
+        },
+        "enableEmotionHooks": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable emotion change detection"
+        },
+        "enableNsfwHooks": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable NSFW content gating"
+        },
+        "enableModerationHooks": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable moderation flagging"
+        },
+        "enableImmersionGate": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable the fictional-consistency immersion gate"
+        },
+        "enableModerationLlmClassifier": {
+          "type": "boolean",
+          "default": true,
+          "description": "LLM moderation verdict alongside keyword scan"
+        },
+        "enableImmersionLlmClassifier": {
+          "type": "boolean",
+          "default": false,
+          "description": "Opt-in prose-level LLM audit of immersion gate verdicts (downgrade-only)"
+        }
+      },
+      "required": [
+        "enableMoodHooks",
+        "enableEmotionHooks",
+        "enableNsfwHooks",
+        "enableModerationHooks"
+      ]
+    }
+  },
+  "required": []
+}

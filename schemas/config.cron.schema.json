@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "$id": "loop-lore-config.cron.schema.json",
+  "title": "Loop Lore Cron Config",
+  "description": "Domain-specific configuration for cron",
+  "type": "object",
+  "properties": {
+    "cron": {
+      "type": "object",
+      "description": "Internal scheduled tasks (Bun.cron registry)",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Master switch for all scheduled jobs"
+        },
+        "grading": {
+          "type": "object",
+          "description": "Model grading cron jobs (ranking prune, news poll, reaction/completion grade, global import)",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true,
+              "description": "Master switch for model grading jobs; false skips all four"
+            }
+          }
+        },
+        "jobs": {
+          "type": "object",
+          "description": "Per-job overrides keyed by job name",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean",
+                "description": "Enable this job"
+              },
+              "schedule": {
+                "type": "string",
+                "description": "Cron expression override"
+              }
+            }
+          }
+        },
+        "asyncOffload": {
+          "type": "object",
+          "description": "Async request-result offload scan: row expiry, spill retention byte cap",
+          "properties": {
+            "minAgeMinutes": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 5,
+              "description": "Minimum age before a completed body is spilled to disk"
+            },
+            "ttlHours": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 24,
+              "description": "Hours before a completed/failed result row is marked expired"
+            },
+            "deleteExpiredAfterHours": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 48,
+              "description": "Safety age after which expired rows are deleted (never fresher rows)"
+            },
+            "maxDirBytes": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 1073741824,
+              "description": "Byte cap for the spill dir; oldest unreferenced/expired files evicted first (0 = uncapped)"
+            }
+          }
+        }
+      },
+      "required": [
+        "enabled"
+      ]
+    }
+  },
+  "required": []
+}

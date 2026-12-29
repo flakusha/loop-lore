@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "$id": "loop-lore-config.dynamicResponse.schema.json",
+  "title": "Loop Lore DynamicResponse Config",
+  "description": "Domain-specific configuration for dynamicResponse",
+  "type": "object",
+  "properties": {
+    "dynamicResponse": {
+      "type": "object",
+      "description": "Dynamic-response optimization (minify / validate / compress runtime HTML/CSS/JS/JSON)",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Master toggle"
+        },
+        "minify": {
+          "type": "boolean",
+          "default": true,
+          "description": "Strip whitespace + comments from text bodies"
+        },
+        "validate": {
+          "type": "boolean",
+          "default": true,
+          "description": "Validate html/css/js parse; skip minify + log on failure"
+        },
+        "compress": {
+          "type": "boolean",
+          "default": true,
+          "description": "Apply Content-Encoding based on Accept-Encoding"
+        },
+        "compressAlgorithm": {
+          "type": "string",
+          "enum": [
+            "br",
+            "gzip",
+            "auto"
+          ],
+          "default": "auto",
+          "description": "Preferred algorithm; auto prefers br when advertised"
+        },
+        "compressThreshold": {
+          "type": "number",
+          "default": 512,
+          "description": "Minimum body size (bytes) before compression"
+        },
+        "maxBytes": {
+          "type": "number",
+          "default": 8388608,
+          "description": "Maximum body size (bytes) this policy buffers; larger responses are served unmodified"
+        }
+      },
+      "required": [
+        "enabled",
+        "minify",
+        "validate",
+        "compress",
+        "compressAlgorithm",
+        "compressThreshold",
+        "maxBytes"
+      ]
+    }
+  },
+  "required": [
+    "dynamicResponse"
+  ]
+}

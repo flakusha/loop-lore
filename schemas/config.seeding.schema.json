@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "$id": "loop-lore-config.seeding.schema.json",
+  "title": "Loop Lore Seeding Config",
+  "description": "Domain-specific configuration for seeding",
+  "type": "object",
+  "properties": {
+    "seeding": {
+      "type": "object",
+      "description": "Database seeding configuration (default users, characters, etc.)",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Enable seeding on first start"
+        },
+        "users": {
+          "type": "array",
+          "description": "Default users to seed",
+          "items": {
+            "type": "object",
+            "properties": {
+              "handle": {
+                "type": "string",
+                "description": "User handle (login name)"
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "admin",
+                  "user",
+                  "viewer",
+                  "solo"
+                ],
+                "description": "User role"
+              }
+            },
+            "required": [
+              "handle",
+              "role"
+            ]
+          }
+        }
+      },
+      "required": [
+        "enabled",
+        "users"
+      ]
+    }
+  },
+  "required": [
+    "seeding"
+  ]
+}
