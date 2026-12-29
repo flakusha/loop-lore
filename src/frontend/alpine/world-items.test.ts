@@ -376,6 +376,19 @@ describe("worldItems bulk delete", () => {
     expect(fetchCalls.at(-1,)!.url,).toBe("/api/v1/worlds/w1/items",);
   });
 
+  test("bulkDeleteItems toasts a generic error on a malformed 200 response", async () => {
+    fetchHandler = () => new Response("not json", { status: 200, },);
+    const c = ctx({ items: rows, selectedItemIds: ["item-1", "item-2",], },);
+    await c.bulkDeleteItems();
+    await c.bulkDeleteItems();
+
+    expect(toasts,).toEqual([{ type: "error", message: "toasts.failed", },],);
+    expect(c.selectedItemIds,).toEqual(["item-1", "item-2",],);
+    expect(c.confirmBulkDeleteItems,).toBe(false,);
+    expect(c.bulkDeletingItems,).toBe(false,);
+    expect(fetchCalls,).toHaveLength(1,);
+  });
+
   test("bulkDeleteItems toasts the server message on a rejected request and a network failure", async () => {
     fetchHandler = () => {
       throw Object.assign(new Error("HTTP 403",), { status: 403, body: { error: "Forbidden", }, },);
