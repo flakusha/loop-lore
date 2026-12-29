@@ -4,6 +4,7 @@
 # TASK: Migrate runtime state root to XDG state-home with per-instance subdirectories
 
 **Status:** Done
+**Status Note:** [2026-12-29] test-env audit + operator-guide guard/env-file sections closed in worktree next-cycle-1229c (docs commit carrying this ticket; lands on dev via finalize) — see Resolution.
 **Priority:** high
 **Effort:** Large
 **Epic:** epic-multi-instance-reconciliation
@@ -47,9 +48,17 @@ Open questions for the operator (research section 5): which knob is authoritativ
 - [ ] No silent moves: legacy in-tree DB plus empty new path logs a `MOVE YOUR DATA` notice with the exact copy command; legacy stays readable with a deprecation warning for one release.
 - [ ] `git clean -fdx` no longer deletes user data (state lives outside the checkout).
 - [ ] Migrations, seed scripts, `.tmp` scratch, generated static assets, and config files are NOT moved into state-home.
-- [ ] The operator guide documents the new locations, the env knobs, and the legacy copy-over procedure.
-- [ ] Tests passing, documentation updated.
+- [x] The operator guide documents the new locations, the env knobs, and the legacy copy-over procedure.
+- [x] Tests passing, documentation updated.
 
 ## Reconciliation note (2026-12-24, W1-6)
 
 Status actualized to `Done (landed 274411a8f)`: the SHA is a verified dev ancestor and the header lagged the landing. The AC checkboxes above predate the landing and were not re-audited in this pass.
+
+## Resolution (2026-12-29, lane G closeout)
+
+Slices 3-4 of the XDG state-protection plan (`.tmp/intercom/PLAN-xdg-state-protection-2026-12-29.md`) closed in worktree `next-cycle-1229c`:
+
+- **Test env-mutation audit (slice 3): no offenders.** Every test that deletes, clears, or reassigns `LOOP_LORE_STATE_DIR` / `LOOP_LORE_SPILL_DIR` already follows the save/restore contract (`beforeEach` save + `afterEach`/`finally` restore, or an explicit env object passed to the code under test): `src/async/spill.test.ts`, `offload.test.ts` (child env only, sandboxed via `LOOP_LORE_STATE_DIR`), `offload-daemon.test.ts`, `src/db/xdg-state-paths.test.ts`, `backup-instance.test.ts`, `reinit-archive.test.ts`, `src/harness/exec-log.test.ts`, `packages/core/src/config/load.test.ts`, `first-boot.test.ts`, `instance-env.test.ts`, `instance-env-seed.test.ts`, `instance-flag.test.ts`, `cert.test.ts`, `src/federation/storage-reconcile.test.ts`, `src/federation/storage-quota.test.ts`, `src/routes/liveness.test.ts`, `src/routes/setup/checks.test.ts`, `src/routes/messages/command.test.ts`, `src/server/startup-checks.test.ts`, `packages/assets/src/assets/service/file-system.test.ts`, `src/integrations/harness/dispatch.test.ts`, `src/integrations/harness/thread-principal.test.ts`, the `src/cli` suites (`state`, `login`, `harness`, `byok`, `admin`), `src/auth/session-token.test.ts`, `src/integrity/integrity.test.ts`, `src/tui/app.test.ts`. No test writes into the real `~/.local/state/loop-lore` default (only pure `resolveStateRoot` assertions read it as a string). No production behavior changed.
+- **Docs (slice 4):** `docs/guide/state-and-instances.md` gained "State-dir guard" (test preload redirect, hard-failing guard test, warning-only runtime fallback for protected system dirs) and "Per-instance env file" (seeding, unset-only loading, per-instance `LOOP_LORE_STATE_DIR` / `LOOP_LORE_SPILL_DIR`).
+- **Verification:** `bun test` over the nine audited/guard files: 243 pass / 0 fail, including `src/config/state-dir-guard.test.ts` (isolation holds).

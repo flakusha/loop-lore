@@ -13,6 +13,37 @@ repo deletion no longer destroy user data.
 else `~/.local/state/loop-lore`. Every server, TUI, and CLI command
 resolves the same root, so all of them see the same data.
 
+## State-dir guard
+
+Two layers keep the real default instance (`~/.local/state/loop-lore`) out
+of test runs:
+
+- **Test preload.** `tests/setup-globals.ts` points `LOOP_LORE_STATE_DIR`
+  (and with it `XDG_STATE_HOME`) and `LOOP_LORE_SPILL_DIR` at per-worker
+  temp directories whenever they are unset, cleaning them up on exit.
+  Tests that mutate these variables must save the preload value and
+  restore it in `afterEach`/`finally`, or pass an explicit env object —
+  they must never target the real default instance.
+- **Guard test.** `src/config/state-dir-guard.test.ts` hard-fails when the
+  test process's `resolveInstanceDir()`, `DATA_DIR`, or
+  `LOOP_LORE_SPILL_DIR` resolve under `~/.local/state/loop-lore`.
+
+At runtime the same knobs are guarded differently: a
+`LOOP_LORE_STATE_DIR` or `LOOP_LORE_DB_PATH` pointing at a protected
+system directory is not fatal — the runtime logs a one-line warning and
+falls back to the default resolution.
+
+## Per-instance env file
+
+Each instance can carry its own environment in `<instanceDir>/env`
+(`KEY=value` lines, `export` prefixes and quotes allowed). First boot
+seeds it mode `0600` with generated secrets; later boots load it setting
+only keys that are not already in the process env, so real env always
+wins. Put per-instance overrides there — `LOOP_LORE_STATE_DIR`,
+`LOOP_LORE_SPILL_DIR`, credentials — instead of exporting them globally,
+so each instance resolves its own state root. The file is plain
+`KEY=value` parsing, not a shell script.
+
 ## Per-instance directories
 
 `<instance>` is selected in this order:
