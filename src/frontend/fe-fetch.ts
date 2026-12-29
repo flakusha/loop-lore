@@ -157,7 +157,9 @@ export async function feFetch(
 
   if (!result.ok) {
     if (result.status === 401) {
-      throw new Error("Unauthorized",);
+      const unauthorized = new Error("Unauthorized",) as Error & { status?: number };
+      unauthorized.status = 401;
+      throw unauthorized;
     }
 
     if (!throwOnError && result.status === undefined) {

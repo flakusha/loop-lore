@@ -8,6 +8,7 @@
 
 import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
+import { t, } from "../i18n";
 
 /** Flattened stats rendered by the character-info panel. */
 export interface ChatAnalytics {
@@ -109,18 +110,6 @@ export function chatAnalytics() {
           headers: { Accept: "application/json", },
         },);
 
-        if (res.status === 401) {
-          if (request === this._statsRequest) { this.chatStatsError = "Sign in to view chat stats."; }
-          return;
-        }
-
-        if (res.status === 404) {
-          if (request === this._statsRequest) { this.chatStatsError = "Chat stats are unavailable."; }
-          return;
-        }
-
-        if (!res.ok) { throw new Error(`analytics ${res.status}`,); }
-
         const body = await safeResponseJson(res,) as AnalyticsResponse;
         if (body === null) {
           throw new Error("Malformed JSON response",);
@@ -128,8 +117,14 @@ export function chatAnalytics() {
 
         if (request !== this._statsRequest) { return; }
         this.chatStats = mapStats(body,);
-      } catch {
-        if (request === this._statsRequest) { this.chatStatsError = "Could not load chat stats."; }
+      } catch (error) {
+        if (request !== this._statsRequest) { return; }
+        const status = (error as { status?: number } | null)?.status;
+        this.chatStatsError = status === 401
+          ? t("chat.stats.signIn",)
+          : status === 404
+          ? t("chat.stats.unavailable",)
+          : t("chat.stats.loadFailed",);
       } finally {
         if (request === this._statsRequest) { this.chatStatsLoading = false; }
       }

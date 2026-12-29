@@ -94,18 +94,27 @@ export function classifyApplyFailure(status: number, message: string,): Intimacy
 }
 
 /**
- * Read a failure body and classify it — the shared tail of the POST helpers.
- * @param res - the non-ok fetch response
- * @returns {Promise<IntimacyError>} the classified failure
+ * Read a thrown failure and classify it — the shared tail of the POST helpers.
+ * @param error - the error the request threw
+ * @returns {IntimacyError} the classified failure
  */
-async function failureOf(res: Response,): Promise<IntimacyError> {
+function failureOfError(error: unknown,): IntimacyError {
+  const status = (error as { status?: number } | null)?.status ?? 0;
   let message = "";
+  if (typeof error === "object" && error !== null) {
+    const body = (error as { body?: unknown }).body;
+    if (typeof body === "string") { message = body; }
+    else if (typeof body === "object" && body !== null) {
+      const candidate = "error" in body ? body.error : "message" in body ? body.message : "";
+      if (typeof candidate === "string") { message = candidate; }
+    }
 
-  try {
-    message = (await res.text()).slice(0, 300,);
-  } catch { /* body unreadable — classify on status */ }
+    if (message === "" && "message" in error && typeof error.message === "string") {
+      message = error.message;
+    }
+  }
 
-  return classifyApplyFailure(res.status, message,);
+  return classifyApplyFailure(status, message.slice(0, 300,),);
 }
 
 /** Outcome of a consent-grant attempt — never throws. */
@@ -125,19 +134,15 @@ export type GrantConsentOutcome =
  */
 export async function grantIntimacyConsent(chatId: string,): Promise<GrantConsentOutcome> {
   try {
-    const res = await apiFetch("/api/v1/nsfw/consent", {
+    await apiFetch("/api/v1/nsfw/consent", {
       method: "POST",
       headers: { "content-type": "application/json", },
       body: jsonBody({ chatId, action: "given", },),
     },);
 
-    if (!res.ok) {
-      return { status: "error", error: await failureOf(res,), };
-    }
-
     return { status: "ok", };
-  } catch {
-    return { status: "error", error: { kind: "network", }, };
+  } catch (error) {
+    return { status: "error", error: failureOfError(error,), };
   }
 }
 
@@ -174,17 +179,13 @@ export async function applyIntimacyAction(input: ApplyIntimacyInput,): Promise<A
       },),
     },);
 
-    if (!res.ok) {
-      return { status: "error", error: await failureOf(res,), };
-    }
-
     const result = await toResult<IntimacyApplyOutcome>(res,);
     if (result.status !== "ok") {
       return { status: "error", error: { kind: "network", }, };
     }
 
     return { status: "ok", outcome: result.data, };
-  } catch {
-    return { status: "error", error: { kind: "network", }, };
+  } catch (error) {
+    return { status: "error", error: failureOfError(error,), };
   }
 }

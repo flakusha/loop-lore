@@ -7,6 +7,11 @@ type ApiFetchMock = (url: string, opts?: RequestInit,) => Promise<Response>;
 let calls: string[] = [];
 let handler: ApiFetchMock = async () => Response.json({},);
 
+/** Error shape feFetch throws on a non-2xx response. */
+function statusError(status: number,): Error {
+  return Object.assign(new Error(`HTTP ${status}`,), { status, },);
+}
+
 if (ISOLATED) {
   mock.module("../htmx", () => ({
     apiFetch: (async (url: string, opts?: RequestInit,) => {
@@ -51,30 +56,21 @@ function routeResponses(opts?: {
 },): void {
   handler = async (url,) => {
     if (url.includes("/api/v1/chats/",)) {
-      if (opts?.chatStatus && opts.chatStatus !== 200) {
-        return new Response("nope", { status: opts.chatStatus, },);
-      }
-
+      if (opts?.chatStatus && opts.chatStatus !== 200) { throw statusError(opts.chatStatus,); }
       return Response.json({ character_id: opts?.characterId ?? null, },);
     }
 
     if (url.includes("/nsfw/intimacy/",)) {
-      if (opts?.pairsStatus && opts.pairsStatus !== 200) {
-        return new Response("nope", { status: opts.pairsStatus, },);
-      }
-
+      if (opts?.pairsStatus && opts.pairsStatus !== 200) { throw statusError(opts.pairsStatus,); }
       return Response.json(opts?.pairs ?? [],);
     }
 
     if (url.includes("/nsfw/body/",)) {
-      if (opts?.bodyStatus && opts.bodyStatus !== 200) {
-        return new Response("nope", { status: opts.bodyStatus, },);
-      }
-
+      if (opts?.bodyStatus && opts.bodyStatus !== 200) { throw statusError(opts.bodyStatus,); }
       return Response.json(opts?.body ?? {},);
     }
 
-    return new Response("not found", { status: 404, },);
+    throw statusError(404,);
   };
 }
 
@@ -193,7 +189,7 @@ describeOrSkip("loadNsfwPanel", () => {
       }
 
       if (url.includes("/nsfw/body/actor-b",)) { return Response.json({ stamina: 99, },); }
-      return new Response("not found", { status: 404, },);
+      throw statusError(404,);
     };
 
     const ctx = buildCtx({ activeChat: "chat-a", },);

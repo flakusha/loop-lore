@@ -143,7 +143,10 @@
       "pointsPending": "{count} points de caractéristique en attente",
       "auto": "Auto",
       "statusEffects": "Effets d'état",
-      "equipment": "Équipement"
+      "equipment": "Équipement",
+      "signIn": "Sign in to view chat stats.",
+      "unavailable": "Chat stats are unavailable.",
+      "loadFailed": "Could not load chat stats."
     },
     "gm": {
       "tabShadow": "Notes d'ombre",

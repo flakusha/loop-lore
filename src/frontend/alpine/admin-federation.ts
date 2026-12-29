@@ -50,6 +50,12 @@ const EMPTY_PEER_SAVE: PeerSaveShape = {
 /** Base for the federation routes. Admin routes mount under /api/v1. */
 const FEDERATION_API = "/api/v1/admin/federation";
 
+/** Encode a thrown request failure as `<prefix>_<status>` or `<prefix>_network`. */
+function failureCode(prefix: string, error: unknown,): string {
+  const status = (error as { status?: number } | null)?.status;
+  return status === undefined ? `${prefix}_network` : `${prefix}_${status}`;
+}
+
 export const adminFederation = {
   // ── Usage dashboard (read-only) ─────────────────────
   fedUsage: EMPTY_USAGE,
@@ -140,17 +146,6 @@ export const adminFederation = {
     this.loadingFederation = true;
     try {
       const res = await apiFetch(`${FEDERATION_API}/usage`, { headers: { Accept: "application/json", }, },);
-      if (res.status === 403) {
-        this.fedForbidden = true;
-        this.fedError = "forbidden";
-        return;
-      }
-
-      if (!res.ok) {
-        this.fedError = `usage_${res.status}`;
-        return;
-      }
-
       this.fedForbidden = false;
       this.fedError = "";
       const payload = await safeResponseJson(res,);
@@ -164,7 +159,14 @@ export const adminFederation = {
       this.fedPeers = this.fedUsage.peers as AdminFederationPeer[];
       this.fedUsageLoaded = true;
     } catch (error) {
-      this.fedError = "usage_network";
+      const status = (error as { status?: number } | null)?.status;
+      if (status === 403) {
+        this.fedForbidden = true;
+        this.fedError = "forbidden";
+        return;
+      }
+
+      this.fedError = failureCode("usage", error,);
       log.warn("federation usage load failed", { error: String(error,), },);
     } finally {
       this.loadingFederation = false;
@@ -197,7 +199,6 @@ export const adminFederation = {
   async loadFederationMatrix(): Promise<void> {
     try {
       const res = await apiFetch(`${FEDERATION_API}/matrix`, { headers: { Accept: "application/json", }, },);
-      if (!res.ok) { return; }
       const parsed = parseOr(AdminFederationMatrix, await safeResponseJson(res,), EMPTY_MATRIX,);
       this.fedMatrix = { ...parsed.matrix.preferences, };
     } catch (error) {
@@ -217,15 +218,10 @@ export const adminFederation = {
         body: jsonBody({ preferences: this.fedMatrix, },),
       },);
 
-      if (!res.ok) {
-        this.fedError = `matrix_${res.status}`;
-        return;
-      }
-
       const parsed = parseOr(AdminFederationMatrix, await safeResponseJson(res,), EMPTY_MATRIX,);
       this.fedMatrix = { ...parsed.matrix.preferences, };
     } catch (error) {
-      this.fedError = "matrix_network";
+      this.fedError = failureCode("matrix", error,);
       log.warn("federation matrix save failed", { error: String(error,), },);
     }
   },
@@ -237,6 +233,10 @@ export const adminFederation = {
    */
   async saveFederationPeer(): Promise<void> {
     const draft = this.fedPeerDraft;
+    // One-way: the plaintext token leaves the component before the request and
+    // is never read back, because no response carries one.
+    const sharedToken = draft.sharedToken;
+    draft.sharedToken = "";
     try {
       const res = await apiFetch(`${FEDERATION_API}/peers`, {
         method: "POST",
@@ -248,19 +248,9 @@ export const adminFederation = {
           workloadTrust: draft.workloadTrust,
           stickyEnabled: draft.stickyEnabled,
           allowedWorkloadClasses: draft.allowedWorkloadClasses,
-          sharedToken: draft.sharedToken || null,
+          sharedToken: sharedToken || null,
         },),
       },);
-
-      // One-way: the plaintext token leaves the component on save and is never
-      // read back, because no response carries one.
-      draft.sharedToken = "";
-
-      if (!res.ok) {
-        this.fedError = `peer_${res.status}`;
-        this.fedProbeOutcome = "";
-        return;
-      }
 
       const parsed = parseOr(AdminFederationPeerSave, await safeResponseJson(res,), EMPTY_PEER_SAVE,);
       this.fedProbeOutcome = parsed.probe.outcome;
@@ -269,7 +259,8 @@ export const adminFederation = {
       this.fedPeerDraft.displayName = "";
       await this.loadFederation();
     } catch (error) {
-      this.fedError = "peer_network";
+      this.fedError = failureCode("peer", error,);
+      this.fedProbeOutcome = "";
       log.warn("federation peer save failed", { error: String(error,), },);
     }
   },
@@ -283,17 +274,12 @@ export const adminFederation = {
   async deleteFederationPeer(origin: string,): Promise<void> {
     if (!this.fedDeleteConfirmed(origin,)) { return; }
     try {
-      const res = await apiFetch(`${FEDERATION_API}/peers/${encodeURIComponent(origin,)}`, { method: "DELETE", },);
-      if (!res.ok) {
-        this.fedError = `peer_delete_${res.status}`;
-        return;
-      }
-
+      await apiFetch(`${FEDERATION_API}/peers/${encodeURIComponent(origin,)}`, { method: "DELETE", },);
       this.fedDeleteOrigin = "";
       this.fedDeleteConfirm = "";
       await this.loadFederation();
     } catch (error) {
-      this.fedError = "peer_delete_network";
+      this.fedError = failureCode("peer_delete", error,);
       log.warn("federation peer delete failed", { error: String(error,), },);
     }
   },
@@ -310,7 +296,7 @@ export const adminFederation = {
     const num = (raw: string,): number | null => (raw.trim() === "" ? null : Number(raw,));
 
     try {
-      const res = await apiFetch(`${FEDERATION_API}/budgets`, {
+      await apiFetch(`${FEDERATION_API}/budgets`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", Accept: "application/json", },
         body: jsonBody({
@@ -324,14 +310,9 @@ export const adminFederation = {
         },),
       },);
 
-      if (!res.ok) {
-        this.fedError = `budget_${res.status}`;
-        return;
-      }
-
       await this.loadFederation();
     } catch (error) {
-      this.fedError = "budget_network";
+      this.fedError = failureCode("budget", error,);
       log.warn("federation budget save failed", { error: String(error,), },);
     }
   },

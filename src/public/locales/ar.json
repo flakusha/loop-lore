@@ -143,7 +143,10 @@
       "pointsPending": "{count} نقطة سمات معلّقة",
       "auto": "تلقائي",
       "statusEffects": "تأثيرات الحالة",
-      "equipment": "المعدات"
+      "equipment": "المعدات",
+      "signIn": "Sign in to view chat stats.",
+      "unavailable": "Chat stats are unavailable.",
+      "loadFailed": "Could not load chat stats."
     },
     "gm": {
       "tabShadow": "ملاحظات الظل",

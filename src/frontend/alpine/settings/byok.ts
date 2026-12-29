@@ -8,6 +8,7 @@
  */
 
 import { safeResponseJson, } from "../../../utils";
+import { getThrownErrorMessage, } from "../../fe-fetch";
 import { t, } from "../i18n";
 import { jsonBody, } from "../json";
 import { log as rootLog, } from "../logger";
@@ -18,18 +19,16 @@ const KEYS_URL = "/api/v1/user-api-keys";
 
 /**
  * Show the server's own reason, with its status, when a request fails.
- * @param res
- * @returns {Promise<string>}
+ * @param error - the error the request threw
+ * @returns {string}
  */
-async function errorMessage(res: Response,): Promise<string> {
-  const body = await safeResponseJson(res,);
-  if (body !== null && typeof body === "object") {
-    const candidate = "message" in body ? body.message : "error" in body ? body.error : "";
-    const reason = typeof candidate === "string" ? candidate.trim() : "";
-    if (reason !== "") { return `${reason} (${res.status})`; }
-  }
+function errorMessage(error: unknown,): string {
+  const status = (error as { status?: number } | null)?.status;
+  if (status === undefined) { return t("toasts.networkError",); }
 
-  return `${t("common.error",)} (${res.status})`;
+  const reason = getThrownErrorMessage(error, "",);
+  if (reason !== "") { return `${reason} (${status})`; }
+  return `${t("common.error",)} (${status})`;
 }
 
 /**
@@ -87,15 +86,10 @@ export function byok(): Partial<SettingsState> & ThisType<SettingsState> {
       this.byokError = "";
       try {
         const res = await apiFetch(KEYS_URL, { headers: { Accept: "application/json", }, },);
-        if (!res.ok) {
-          this.byokError = await errorMessage(res,);
-          return;
-        }
-
         this.byokKeys = keyRows(await safeResponseJson(res,),);
       } catch (error) {
         log.warn("loadByokKeys failed", { error: String(error,), },);
-        this.byokError = t("toasts.networkError",);
+        this.byokError = errorMessage(error,);
       } finally {
         this.byokLoading = false;
       }
@@ -109,18 +103,13 @@ export function byok(): Partial<SettingsState> & ThisType<SettingsState> {
     async loadByokProviderChoices() {
       try {
         const res = await apiFetch(`${KEYS_URL}/providers`, { headers: { Accept: "application/json", }, },);
-        if (!res.ok) {
-          this.byokNotice = res.status === 403
-            ? t("common.providerListAdminOnly",)
-            : t("common.providerListUnavailable",);
-
-          return;
-        }
-
         this.byokProviderChoices = providerChoices(await safeResponseJson(res,),);
       } catch (error) {
         log.warn("loadByokProviderChoices failed", { error: String(error,), },);
-        this.byokNotice = t("common.providerListUnavailable",);
+        const status = (error as { status?: number } | null)?.status;
+        this.byokNotice = status === 403
+          ? t("common.providerListAdminOnly",)
+          : t("common.providerListUnavailable",);
       }
     },
 
@@ -139,22 +128,17 @@ export function byok(): Partial<SettingsState> & ThisType<SettingsState> {
 
       this.byokSaving = true;
       try {
-        const res = await apiFetch(KEYS_URL, {
+        await apiFetch(KEYS_URL, {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "application/json", },
           body: jsonBody({ name: provider, provider, api_key: secret, },),
         },);
 
-        if (!res.ok) {
-          this.byokError = await errorMessage(res,);
-          return;
-        }
-
         this.byokNotice = t("common.success",);
         await this.loadByokKeys();
       } catch (error) {
         log.warn("saveByokKey failed", { error: String(error,), },);
-        this.byokError = t("toasts.networkError",);
+        this.byokError = errorMessage(error,);
       } finally {
         this.byokSecret = "";
         this.byokSaving = false;
@@ -189,21 +173,16 @@ export function byok(): Partial<SettingsState> & ThisType<SettingsState> {
       this.byokNotice = "";
       this.byokSaving = true;
       try {
-        const res = await apiFetch(`${KEYS_URL}/${encodeURIComponent(provider,)}`, {
+        await apiFetch(`${KEYS_URL}/${encodeURIComponent(provider,)}`, {
           method: "DELETE",
           headers: { Accept: "application/json", },
         },);
-
-        if (!res.ok) {
-          this.byokError = await errorMessage(res,);
-          return;
-        }
 
         this.byokNotice = t("common.success",);
         await this.loadByokKeys();
       } catch (error) {
         log.warn("deleteByokKey failed", { error: String(error,), },);
-        this.byokError = t("toasts.networkError",);
+        this.byokError = errorMessage(error,);
       } finally {
         this.byokSaving = false;
       }

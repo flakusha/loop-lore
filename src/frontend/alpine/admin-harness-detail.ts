@@ -148,15 +148,6 @@ export async function loadHarnessDetail(state: HarnessDetailState, runId: string
   try {
     const res = await apiFetch(`${RUNS_URL}/${encodeURIComponent(runId,)}`, JSON_HEADERS,);
     if (isStale(state.harnessRunId, runId,)) { return; }
-    if (res.status === 403) {
-      state.harnessError = t("harness.errorForbidden",);
-      return;
-    }
-
-    if (!res.ok) {
-      state.harnessError = await getErrorMessage(res, t("harness.errorLoadRun",),);
-      return;
-    }
 
     const detail = parseOr(HarnessRunDetailNullable, await safeResponseJson(res,), null, () => {
       showToast("error", t("harness.errorShape",),);

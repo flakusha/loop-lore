@@ -143,7 +143,10 @@
       "pointsPending": "대기 중인 특성 포인트 {count}",
       "auto": "자동",
       "statusEffects": "상태 효과",
-      "equipment": "장비"
+      "equipment": "장비",
+      "signIn": "Sign in to view chat stats.",
+      "unavailable": "Chat stats are unavailable.",
+      "loadFailed": "Could not load chat stats."
     },
     "gm": {
       "tabShadow": "섀도 노트",

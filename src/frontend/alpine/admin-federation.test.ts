@@ -27,6 +27,11 @@ import type { ApiFetchMock, } from "../tests/test-types";
 let calls: { url: string; opts: RequestInit }[] = [];
 let handler: ApiFetchMock = async () => Response.json({},);
 
+/** Shape feFetch throws on a non-2xx response. */
+function httpError(status: number,): Error {
+  return Object.assign(new Error(`HTTP ${status}`,), { status, },);
+}
+
 // ISOLATED-only: mock.module is process-global and poisons later files'
 // `./htmx` imports without --isolate (cross-file contamination).
 if (ISOLATED) {
@@ -97,7 +102,10 @@ describeOrSkip("admin federation — load", () => {
   });
 
   test("a 403 renders an error state rather than a blank panel", async () => {
-    handler = async () => new Response("", { status: 403, },);
+    handler = async () => {
+      throw httpError(403,);
+    };
+
     const state = fresh();
     await state.loadFederation();
     state.destroyFederation();
@@ -236,10 +244,10 @@ describeOrSkip("admin federation — peer save", () => {
   });
 
   test("a refused save still clears the token from component state", async () => {
-    handler = async (url,) =>
-      url.endsWith("/usage",)
-        ? Response.json(GOOD_USAGE,)
-        : new Response("", { status: 422, },);
+    handler = async (url,) => {
+      if (url.endsWith("/usage",)) { return Response.json(GOOD_USAGE,); }
+      throw httpError(422,);
+    };
 
     const state = fresh();
     state.fedPeerDraft.origin = "http://gpu.example";

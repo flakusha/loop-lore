@@ -143,7 +143,10 @@
       "pointsPending": "Ожидают распределения очки: {count}",
       "auto": "Авто",
       "statusEffects": "Эффекты состояния",
-      "equipment": "Снаряжение"
+      "equipment": "Снаряжение",
+      "signIn": "Sign in to view chat stats.",
+      "unavailable": "Chat stats are unavailable.",
+      "loadFailed": "Could not load chat stats."
     },
     "gm": {
       "tabShadow": "Теневые заметки",

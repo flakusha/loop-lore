@@ -226,7 +226,10 @@
       "pointsPending": "{count} ability points pending",
       "auto": "Auto",
       "statusEffects": "Status Effects",
-      "equipment": "Equipment"
+      "equipment": "Equipment",
+      "signIn": "Sign in to view chat stats.",
+      "unavailable": "Chat stats are unavailable.",
+      "loadFailed": "Could not load chat stats."
     },
     "gm": {
       "tabShadow": "Shadow Notes",

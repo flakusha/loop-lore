@@ -32,6 +32,11 @@ const globals = globalThis as unknown as Record<string, unknown>;
 const originalApiFetch = globals.apiFetch;
 const KEYS_URL = "/api/v1/user-api-keys";
 
+/** Shape feFetch throws on a non-2xx response. */
+function httpError(status: number, body?: unknown,): Error {
+  return Object.assign(new Error(`HTTP ${status}`,), { status, body, },);
+}
+
 let handler: ApiFetchMock = async () => Response.json({},);
 let calls: { url: string; opts?: RequestInit }[] = [];
 
@@ -71,10 +76,10 @@ describe("settings BYOK store", () => {
   });
 
   test("falls back to free text when the provider endpoint is unavailable", async () => {
-    handler = async (url: string,) =>
-      url === KEYS_URL
-        ? Response.json([],)
-        : Response.json({}, { status: 403, },);
+    handler = async (url: string,) => {
+      if (url === KEYS_URL) { return Response.json([],); }
+      throw httpError(403, {},);
+    };
 
     const host = freshHost();
 
@@ -123,7 +128,12 @@ describe("settings BYOK store", () => {
   });
 
   test("surfaces the server's rejection and never echoes the secret", async () => {
-    handler = async () => Response.json({ error: "Unknown provider: nope", }, { status: 400, },);
+    handler = async () => {
+      throw Object.assign(httpError(400, { error: "Unknown provider: nope", },), {
+        message: "Unknown provider: nope",
+      },);
+    };
+
     const host = freshHost();
     host.byokProvider = "nope";
     host.byokSecret = "sk-test-secret";

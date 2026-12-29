@@ -4,7 +4,7 @@
 // ── Body State — read-only API helpers ──────────────────────
 import { apiFetch, } from "../htmx";
 import { jsonParseOr, } from "../json";
-import { type NsfwFetchResult, toResult, } from "../nsfw-panel/api";
+import { classifyFetchError, type NsfwFetchResult, toResult, } from "../nsfw-panel/api";
 
 /** Raw RPG stats row as returned by GET /api/v1/rpg/stats/:actorId (subset). */
 export interface RpgStatsRow {
@@ -41,8 +41,8 @@ export async function fetchRpgStats(
   try {
     const res = await apiFetch(`/api/v1/rpg/stats/${actorId}`,);
     return await toResult<RpgStatsRow>(res,);
-  } catch {
-    return { status: "failed", };
+  } catch (error) {
+    return classifyFetchError<RpgStatsRow>(error,);
   }
 }
 
@@ -68,8 +68,8 @@ export async function fetchArousalState(
     const query = worldId ? `worldId=${encodeURIComponent(worldId,)}` : "";
     const res = await apiFetch(`/api/v1/nsfw/arousal/${actorId}?${query}`,);
     return await toResult<ArousalRow>(res,);
-  } catch {
-    return { status: "failed", };
+  } catch (error) {
+    return classifyFetchError<ArousalRow>(error,);
   }
 }
 

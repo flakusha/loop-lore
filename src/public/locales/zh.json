@@ -143,7 +143,10 @@
       "pointsPending": "{count} 点属性点待分配",
       "auto": "自动",
       "statusEffects": "状态效果",
-      "equipment": "装备"
+      "equipment": "装备",
+      "signIn": "Sign in to view chat stats.",
+      "unavailable": "Chat stats are unavailable.",
+      "loadFailed": "Could not load chat stats."
     },
     "gm": {
       "tabShadow": "暗影笔记",

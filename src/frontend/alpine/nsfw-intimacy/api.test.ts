@@ -10,6 +10,11 @@ type ApiFetchMock = (url: string, opts?: RequestInit,) => Promise<Response>;
 let calls: { url: string; opts: RequestInit }[] = [];
 let handler: ApiFetchMock = async () => Response.json({},);
 
+/** Shape feFetch throws on a non-2xx response. */
+function httpError(status: number, body?: unknown,): Error {
+  return Object.assign(new Error(`HTTP ${status}`,), { status, body, },);
+}
+
 if (ISOLATED) {
   mock.module("../htmx", () => ({
     apiFetch: (async (url: string, opts?: RequestInit,) => {
@@ -110,11 +115,9 @@ describeOrSkip("applyIntimacyAction", () => {
   });
 
   test("classifies a consent 403 into the consent error kind", async () => {
-    handler = async () =>
-      Response.json(
-        { error: "NSFW access denied: consent_required", code: "FORBIDDEN", meta: { api_version: "1", }, },
-        { status: 403, },
-      );
+    handler = async () => {
+      throw httpError(403, { error: "NSFW access denied: consent_required", },);
+    };
 
     const result = await applyIntimacyAction(input(),);
     expect(result.status,).toBe("error",);
@@ -122,7 +125,9 @@ describeOrSkip("applyIntimacyAction", () => {
   });
 
   test("a non-JSON 403 still classifies on the raw body", async () => {
-    handler = async () => new Response("NSFW access denied: consent_required", { status: 403, },);
+    handler = async () => {
+      throw httpError(403, "NSFW access denied: consent_required",);
+    };
 
     const result = await applyIntimacyAction(input(),);
     expect(result.status === "error" && result.error.kind,).toBe("consent",);
@@ -160,11 +165,9 @@ describeOrSkip("grantIntimacyConsent", () => {
   });
 
   test("classifies a refused grant through the error envelope", async () => {
-    handler = async () =>
-      Response.json(
-        { error: "NSFW access denied: consent_revoked", code: "FORBIDDEN", meta: { api_version: "1", }, },
-        { status: 403, },
-      );
+    handler = async () => {
+      throw httpError(403, { error: "NSFW access denied: consent_revoked", },);
+    };
 
     const result = await grantIntimacyConsent("chat-1",);
     expect(result.status === "error" && result.error.kind,).toBe("consent",);
@@ -173,7 +176,9 @@ describeOrSkip("grantIntimacyConsent", () => {
 
 describeOrSkip("applyIntimacyAction — other failures", () => {
   test("classifies a validation 422 and a transport throw", async () => {
-    handler = async () => new Response("bad body", { status: 422, },);
+    handler = async () => {
+      throw httpError(422, "bad body",);
+    };
 
     const validation = await applyIntimacyAction(input(),);
     expect(validation.status === "error" && validation.error.kind,).toBe("validation",);

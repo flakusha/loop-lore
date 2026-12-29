@@ -235,7 +235,9 @@ describe("error paths", () => {
     locPathname = "/views/chat";
     locSearch = "?a=1";
     const { feFetch, } = await importFeFetch();
-    await expect(feFetch("/x",),).rejects.toThrow("Unauthorized",);
+    const err = await feFetch("/x",).then(() => null, (e: unknown,) => e,);
+    expect((err as Error).message,).toBe("Unauthorized",);
+    expect((err as Error & { status?: number }).status,).toBe(401,);
     expect(locAssigns,).toEqual(["/views/login?redirect=%2Fviews%2Fchat%3Fa%3D1",],);
   });
 

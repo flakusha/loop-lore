@@ -143,7 +143,10 @@
       "pointsPending": "保留中の能力ポイント {count}",
       "auto": "自動",
       "statusEffects": "状態効果",
-      "equipment": "装備"
+      "equipment": "装備",
+      "signIn": "Sign in to view chat stats.",
+      "unavailable": "Chat stats are unavailable.",
+      "loadFailed": "Could not load chat stats."
     },
     "gm": {
       "tabShadow": "シャドウノート",

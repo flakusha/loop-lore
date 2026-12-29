@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import "../i18n.test-helper";
 import { afterEach, expect, mock, test as bunTest, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../../test-utils/isolate-only";
 import { chatAnalytics, } from "./analytics";
@@ -23,7 +24,14 @@ if (ISOLATED) {
 }
 
 function mockFetch(status: number, body: unknown = {},): void {
-  fetchHandler = () => Response.json(body, { status, },);
+  fetchHandler = () => {
+    if (status >= 200 && status < 300) { return Response.json(body, { status, },); }
+    const message = typeof body === "object" && body !== null && "message" in body
+      ? String((body as { message: unknown }).message,)
+      : `HTTP ${status}`;
+
+    throw Object.assign(new Error(message,), { status, body, },);
+  };
 }
 
 afterEach(() => {

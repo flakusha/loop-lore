@@ -7,6 +7,11 @@ type ApiFetchMock = (url: string, opts?: RequestInit,) => Promise<Response>;
 let calls: { url: string; opts: RequestInit }[] = [];
 let handler: ApiFetchMock = async () => Response.json({},);
 
+/** Shape feFetch throws on a non-2xx response. */
+function httpError(status: number,): Error {
+  return Object.assign(new Error(`HTTP ${status}`,), { status, },);
+}
+
 if (ISOLATED) {
   mock.module("../htmx", () => ({
     apiFetch: (async (url: string, opts?: RequestInit,) => {
@@ -39,12 +44,18 @@ describeOrSkip("fetchIntimacyPairs", () => {
   });
 
   test("reports 403 as denied", async () => {
-    handler = async () => new Response("forbidden", { status: 403, },);
+    handler = async () => {
+      throw httpError(403,);
+    };
+
     await expect(fetchIntimacyPairs("a1",),).resolves.toEqual({ status: "denied", } as never,);
   });
 
   test("reports other non-ok statuses as failed", async () => {
-    handler = async () => new Response("boom", { status: 500, },);
+    handler = async () => {
+      throw httpError(500,);
+    };
+
     await expect(fetchIntimacyPairs("a1",),).resolves.toEqual({ status: "failed", } as never,);
   });
 
@@ -66,7 +77,10 @@ describeOrSkip("fetchBodyProfile", () => {
   });
 
   test("reports 403 as denied", async () => {
-    handler = async () => new Response("forbidden", { status: 403, },);
+    handler = async () => {
+      throw httpError(403,);
+    };
+
     await expect(fetchBodyProfile("a1",),).resolves.toEqual({ status: "denied", } as never,);
   });
 

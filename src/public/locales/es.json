@@ -143,7 +143,10 @@
       "pointsPending": "{count} puntos de atributo pendientes",
       "auto": "Auto",
       "statusEffects": "Efectos de estado",
-      "equipment": "Equipo"
+      "equipment": "Equipo",
+      "signIn": "Sign in to view chat stats.",
+      "unavailable": "Chat stats are unavailable.",
+      "loadFailed": "Could not load chat stats."
     },
     "gm": {
       "tabShadow": "Notas sombra",
