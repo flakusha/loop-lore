@@ -422,7 +422,9 @@
         </div>
         <div style="font-size: 12px; color: var(--text-secondary, #6c757d); margin-top: var(--space-2)">
           Effective export merges the live file config with stored <code>system_config</code> rows (stored wins on
-          overlap). Secret-adjacent keys are named in <code>omitted</code>, never included.
+          overlap). Admin-only. Secret-named keys are redacted into <code>omitted</code> (never materialized);
+          <code>secret:</code> refs are omitted, not resolved. Diagnostic snapshot, NOT a secret backup. No break-glass
+          recovery by default.
         </div>
       </div>
       <!-- Scheduled Jobs Section (GET /api/v1/admin/cron/jobs) -->
