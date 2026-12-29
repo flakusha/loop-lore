@@ -13,7 +13,7 @@ authorship.
 Kysely records applied migrations by **name only** — `kysely_migration` is
 keyed by the filename, with no checksum. Consequences:
 
-- The filename *is* the migration's identity. `043_pending_messages.ts` is the
+- The filename *is* the migration's identity. `042_pending_messages.ts` is the
   same migration forever, whatever its content later becomes.
 - `src/db/migrate.ts` runs `assertMigrationsNotStale`, which fails fast when an
   applied migration name no longer exists on disk. Renaming or deleting an

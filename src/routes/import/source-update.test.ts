@@ -7,7 +7,7 @@
 // unknown/current/update_available status, field-level diff, and subset
 // apply preserving local edits while bumping character_version +
 // row_version. Harness is createTestDb (full migration chain, incl.
-// 047_actor_source_columns), mirroring remote.test.ts.
+// 046_actor_source_columns), mirroring remote.test.ts.
 
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";

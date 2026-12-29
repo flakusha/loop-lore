@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import { createSqliteDialect, } from "../db/index";
-import { down, up, } from "../db/migrations/043_pending_messages";
+import { down, up, } from "../db/migrations/042_pending_messages";
 import type { DB, } from "../db/schema";
 import { AskUserContract, type PendingAsk, } from "./ask-user";
 import {

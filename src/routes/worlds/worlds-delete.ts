@@ -118,7 +118,7 @@ export async function handleDeleteWorld(
 
     // RAG scope teardown (Y-2/B2): FK-free scope column, so the explicit
     // delete is the only thing reclaiming these rows; chunks/embeddings/FTS
-    // follow via cascade + triggers (053_rag_chunks).
+    // follow via cascade + triggers (052_rag_chunks).
     await trx.deleteFrom("rag_documents",).where("scope_world_id", "=", worldId,).execute();
 
     const questIds = await trx.selectFrom("quests",).select("id",).where("world_id", "=", worldId,).execute();
