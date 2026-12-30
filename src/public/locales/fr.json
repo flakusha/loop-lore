@@ -5114,7 +5114,13 @@
     "detailError": "Could not load document details.",
     "detailEmpty": "No chunks indexed for this document.",
     "detailClose": "Close",
-    "detailChunk": "Chunk {index}"
+    "detailChunk": "Chunk {index}",
+    "retrieveTitle": "Retrieval preview",
+    "retrievePlaceholder": "Preview what retrieval returns…",
+    "retrieveAction": "Preview retrieval",
+    "retrieveError": "Retrieval preview failed.",
+    "retrieveNoResults": "No retrieval results for \"{query}\"",
+    "retrieveClose": "Close"
   },
   "config": {
     "saved": "Saved",

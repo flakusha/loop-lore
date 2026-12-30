@@ -288,6 +288,80 @@
   </div>
 </div>
 
+<!-- Retrieval preview (GET /rag/retrieve): read-only score/topK probe, never persisted -->
+<section x-data="ragRetrievePreview()" data-testid="rag-retrieve-preview">
+  <div class="list-toolbar">
+    <h2 class="section-title">{{{t("rag.retrieveTitle")}}}</h2>
+    <button
+      class="btn btn-secondary"
+      type="button"
+      x-show="visible"
+      x-on:click="clear()"
+      data-testid="rag-retrieve-close"
+    >
+      {{{t("rag.retrieveClose")}}}
+    </button>
+  </div>
+
+  <div class="list-toolbar">
+    <input
+      class="form-input"
+      type="text"
+      x-model="worldId"
+      x-bind:placeholder="$t('rag.scopePlaceholder')"
+      x-bind:aria-label="$t('rag.scopeLabel')"
+      style="flex: 1; min-width: 160px"
+      data-testid="rag-retrieve-world"
+    />
+    <input
+      class="form-input"
+      type="search"
+      x-model="input"
+      x-bind:placeholder="$t('rag.retrievePlaceholder')"
+      x-bind:aria-label="$t('rag.retrievePlaceholder')"
+      x-on:keydown.enter.prevent="run(input, worldId)"
+      style="flex: 2; min-width: 200px"
+      data-testid="rag-retrieve-input"
+    />
+    <button
+      class="btn btn-secondary"
+      type="button"
+      x-bind:disabled="loading"
+      x-on:click="run(input, worldId)"
+      data-testid="rag-retrieve-submit"
+    >
+      {{{t("rag.retrieveAction")}}}
+    </button>
+  </div>
+
+  <div class="empty-state" x-show="loading" data-testid="rag-retrieve-loading">
+    <span class="icon">⌛</span>
+    <div class="description">{{{t("rag.searching")}}}</div>
+  </div>
+
+  <div class="empty-state" role="alert" x-show="error && !loading" data-testid="rag-retrieve-error">
+    <span class="icon">⚠️</span>
+    <div class="description">{{{t("rag.retrieveError")}}}</div>
+  </div>
+
+  <div
+    class="empty-state"
+    x-show="searched && !loading && !error && chunks.length === 0"
+    data-testid="rag-retrieve-empty"
+  >
+    <span class="icon">🔍</span>
+    <div class="title" x-text="noResultsLabel()"></div>
+  </div>
+
+  <template x-for="hit in chunks" :key="hit.chunkId">
+    <div class="list-item" data-testid="rag-retrieve-hit">
+      <span x-text="hit.title ?? hit.sourceId"></span>
+      <span x-text="hit.score"></span>
+      <span x-text="hit.content"></span>
+    </div>
+  </template>
+</section>
+
 <!-- Document detail viewer (S-4): listens for row selection anywhere on the page -->
 <section
   x-data="ragDocumentDetail()"
