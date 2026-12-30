@@ -111,8 +111,9 @@ export async function fetchCapability(
 
 /** Read optional source advertisement from a capability payload. */
 function parseCapability(record: Record<string, unknown>,): LocalInferenceCapability {
-  const nested = record.sources && !Array.isArray(record.sources,) && typeof record.sources === "object"
-    ? record.sources as Record<string, unknown>
+  const rawNested = record.modelSources ?? record.sources;
+  const nested = rawNested && !Array.isArray(rawNested,) && typeof rawNested === "object"
+    ? rawNested as Record<string, unknown>
     : undefined;
 
   const rawSources = record.enabledSources ?? nested?.enabled ?? record.sources;

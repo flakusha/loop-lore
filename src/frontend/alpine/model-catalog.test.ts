@@ -160,6 +160,25 @@ describe("fetchCapability", () => {
       defaultSource: "modelscope",
     },);
 
+    expect(
+      await fetchCapability(async () =>
+        jsonResponse({ downloadsAllowed: true, modelSources: { enabled: ["modelscope",], default: "modelscope", }, },)
+      ),
+    ).toEqual({
+      downloadsAllowed: true,
+      enabledSources: ["modelscope",],
+      defaultSource: "modelscope",
+    },);
+
+    expect(
+      await fetchCapability(async () =>
+        jsonResponse({ downloadsAllowed: true, modelSources: { enabled: [], default: null, }, },)
+      ),
+    ).toEqual({
+      downloadsAllowed: true,
+      enabledSources: [],
+    },);
+
     // Invalid source shapes are ignored rather than crashing or gating on garbage.
     expect(
       await fetchCapability(async () =>
