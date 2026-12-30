@@ -17,6 +17,7 @@ import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
+import { clearHonkboxCapabilitiesCache, } from "../../integrations/honkbox/capabilities";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { downloadSourceFiles, } from "./direct-download";
 import { assertHfRepoPath, } from "./hf-source";
@@ -351,7 +352,7 @@ describe("model acquisition service", () => {
       now: () => Date.now(),
     },);
 
-    const planned = await service.plan({ repo: REPO, source: "modelscope", role: "checkpoint", },);
+    const planned = await service.plan({ repo: REPO, source: "modelscope", role: "checkpoint", files: [FILE_PATH,], },);
     expect(planned.ok,).toBe(true,);
     if (!planned.ok) { return; }
     expect(planned.plan.source,).toBe("modelscope",);
@@ -595,6 +596,453 @@ describe("model acquisition service", () => {
     const job = await waitForJob(service, started.job.id,);
     expect(job.source,).toBe("modelscope",);
     expect(job.state,).toBe("done",);
+  });
+
+  test("honkbox pass-through prefers honkbox for ModelScope when hosted", async () => {
+    const msToken = "ms_honkbox_secret";
+    const baseUrl = "http://honkbox.test/v1";
+    const bodies: unknown[] = [];
+    const fetchImpl: typeof fetch = Object.assign(
+      async (input: RequestInfo | URL, init?: RequestInit,): Promise<Response> => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        if (url === `${baseUrl}/capabilities`) {
+          return jsonResponse({
+            api_version: "v1",
+            server: { name: "honkbox", version: "0.9.0", },
+            features: {
+              vision: { built: false, models: 0, },
+              controlnet: { available: false, models: 0, },
+              lora: false,
+              video: false,
+              decisions: false,
+              audio_cpp: { built: false, stt_families: [], tts_families: [], },
+              rerank: false,
+              python_sidecar: false,
+              texture_postprocess: false,
+              fizgig: false,
+              residency_control: false,
+              jobs: true,
+              events: true,
+              vad: false,
+              experimental_ash_sd: false,
+            },
+            formats: {
+              read: ["png",],
+              write: [{ format: "png", compression: false, },],
+              limits: { output_compression: { min: 0, max: 100, applies_to: "jpeg", }, body_bytes: 1, },
+            },
+            auth: { mode: "bearer", },
+            queue: {
+              gpu_slots: 1,
+              queue_wait_secs: 30,
+              retry_after_secs: 1,
+              kinds: [{ kind: "sd", queue_cap: 4, ttl_secs: 30, },],
+            },
+            downloads: {
+              providers: [{ provider: "hf", implemented: true, }, { provider: "model_scope", implemented: true, },],
+            },
+            model_catalog_search: { sources: ["hf", "modelscope",], },
+          },);
+        }
+
+        if (url.startsWith(`${baseUrl}/model-catalog/search?`,)) {
+          return jsonResponse({
+            source: "hf",
+            query: REPO,
+            results: [{ source: "hf", model_id: REPO, files: [], },],
+            limit: 10,
+            truncated: false,
+          },);
+        }
+
+        if (url === `${baseUrl}/downloads`) {
+          const body = JSON.parse(String(init?.body ?? "null",),);
+          bodies.push(body,);
+          if (body?.dry_run === true) {
+            return new Response(
+              JSON.stringify({
+                provider: "model_scope",
+                revision: "master",
+                files: [{ path: FILE_PATH, bytes_total: BYTES.length, expected_sha256: SHA, },],
+                notes: [],
+              },),
+              { status: 200, headers: { "content-type": "application/json", }, },
+            );
+          }
+
+          return new Response(JSON.stringify({ id: "hb-1", state: "queued", },), {
+            status: 202,
+            headers: { "content-type": "application/json", },
+          },);
+        }
+
+        return new Response("unexpected url: " + url, { status: 404, },);
+      },
+      { preconnect: () => undefined, },
+    );
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = fetchImpl as typeof fetch;
+    clearHonkboxCapabilitiesCache();
+    try {
+      const service = createModelDownloadService({
+        database: db,
+        config: {
+          generation: {
+            providers: { openaiCompatible: [{ name: "honkbox", baseUrl, },], },
+            localModels: { sources: { modelscope: true, default: "huggingface", }, },
+          },
+        } as Config,
+        env: { [COMFYUI_MODELS_DIR_ENV]: root, MODELSCOPE_TOKEN: msToken, },
+        fetchImpl,
+        idFactory: () => "job-ms-honkbox",
+        now: () => Date.now(),
+      },);
+
+      const planned = await service.plan({
+        repo: REPO,
+        source: "modelscope",
+        role: "checkpoint",
+        files: [FILE_PATH,],
+      },);
+
+      expect(planned.ok,).toBe(true,);
+      if (!planned.ok) { return; }
+      expect(planned.plan.backend,).toBe("honkbox",);
+      expect(planned.plan.source,).toBe("modelscope",);
+      expect(planned.plan.revision,).toBe("master",);
+      expect(planned.plan.files,).toEqual([{
+        path: FILE_PATH,
+        sizeBytes: BYTES.length,
+        sha256: SHA,
+        existing: false,
+      },],);
+
+      expect(bodies.length,).toBe(1,);
+      const body = bodies[0] as Record<string, unknown>;
+      expect(body.provider,).toBe("model_scope",);
+      expect(body.token_env,).toBe("MODELSCOPE_TOKEN",);
+      expect(body.repo,).toBe(REPO,);
+      expect(body.kind,).toBe("sd",);
+      expect(body.path,).toBe(FILE_PATH,);
+      expect(body.dry_run,).toBe(true,);
+      // ModelScope revision is passed through as-is (builder allows non-HF).
+      expect(body.revision,).toBe("master",);
+      expect(JSON.stringify(planned.plan,),).not.toContain(msToken,);
+    } finally {
+      globalThis.fetch = originalFetch;
+      clearHonkboxCapabilitiesCache();
+    }
+  });
+
+  test("honkbox pass-through falls back to direct for ModelScope when not hosted", async () => {
+    const msList = `https://modelscope.cn/api/v1/models/${REPO}/repo/files?Revision=master&Recursive=true`;
+    const baseUrl = "http://honkbox.test/v1";
+    const fetchImpl: typeof fetch = Object.assign(
+      async (input: RequestInfo | URL, _init?: RequestInit,): Promise<Response> => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        if (url === `${baseUrl}/capabilities`) {
+          return jsonResponse({
+            api_version: "v1",
+            server: { name: "honkbox", version: "0.9.0", },
+            features: {
+              vision: { built: false, models: 0, },
+              controlnet: { available: false, models: 0, },
+              lora: false,
+              video: false,
+              decisions: false,
+              audio_cpp: { built: false, stt_families: [], tts_families: [], },
+              rerank: false,
+              python_sidecar: false,
+              texture_postprocess: false,
+              fizgig: false,
+              residency_control: false,
+              jobs: true,
+              events: true,
+              vad: false,
+              experimental_ash_sd: false,
+            },
+            formats: {
+              read: ["png",],
+              write: [{ format: "png", compression: false, },],
+              limits: { output_compression: { min: 0, max: 100, applies_to: "jpeg", }, body_bytes: 1, },
+            },
+            auth: { mode: "bearer", },
+            queue: {
+              gpu_slots: 1,
+              queue_wait_secs: 30,
+              retry_after_secs: 1,
+              kinds: [{ kind: "sd", queue_cap: 4, ttl_secs: 30, },],
+            },
+            downloads: {
+              providers: [{ provider: "hf", implemented: true, }, { provider: "model_scope", implemented: true, },],
+            },
+            model_catalog_search: { sources: ["hf", "modelscope",], },
+          },);
+        }
+
+        if (url.startsWith(`${baseUrl}/model-catalog/search?`,)) {
+          return jsonResponse({ source: "hf", query: REPO, results: [], limit: 10, truncated: false, },);
+        }
+
+        if (url === msList) {
+          return jsonResponse({
+            Code: 200,
+            Data: { Files: [{ Type: "blob", Path: FILE_PATH, Size: BYTES.length, Sha256: SHA, },], },
+          },);
+        }
+
+        return new Response("unexpected url: " + url, { status: 404, },);
+      },
+      { preconnect: () => undefined, },
+    );
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = fetchImpl as typeof fetch;
+    clearHonkboxCapabilitiesCache();
+    try {
+      const service = createModelDownloadService({
+        database: db,
+        config: {
+          generation: {
+            providers: { openaiCompatible: [{ name: "honkbox", baseUrl, },], },
+            localModels: { sources: { modelscope: true, default: "huggingface", }, },
+          },
+        } as Config,
+        env: { [COMFYUI_MODELS_DIR_ENV]: root, },
+        fetchImpl,
+        honkbox: true,
+        idFactory: () => "job-ms-direct",
+        now: () => Date.now(),
+      },);
+
+      const planned = await service.plan({ repo: REPO, source: "modelscope", role: "checkpoint", },);
+      expect(planned.ok,).toBe(true,);
+      if (!planned.ok) { return; }
+      expect(planned.plan.backend,).toBe("direct",);
+      expect(planned.plan.source,).toBe("modelscope",);
+    } finally {
+      globalThis.fetch = originalFetch;
+      clearHonkboxCapabilitiesCache();
+    }
+  });
+
+  test("honkbox pass-through keeps HuggingFace behavior unchanged", async () => {
+    const baseUrl = "http://honkbox.test/v1";
+    const bodies: unknown[] = [];
+    const fetchImpl: typeof fetch = Object.assign(
+      async (input: RequestInfo | URL, init?: RequestInit,): Promise<Response> => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        if (url === `${baseUrl}/capabilities`) {
+          return jsonResponse({
+            api_version: "v1",
+            server: { name: "honkbox", version: "0.9.0", },
+            features: {
+              vision: { built: false, models: 0, },
+              controlnet: { available: false, models: 0, },
+              lora: false,
+              video: false,
+              decisions: false,
+              audio_cpp: { built: false, stt_families: [], tts_families: [], },
+              rerank: false,
+              python_sidecar: false,
+              texture_postprocess: false,
+              fizgig: false,
+              residency_control: false,
+              jobs: true,
+              events: true,
+              vad: false,
+              experimental_ash_sd: false,
+            },
+            formats: {
+              read: ["png",],
+              write: [{ format: "png", compression: false, },],
+              limits: { output_compression: { min: 0, max: 100, applies_to: "jpeg", }, body_bytes: 1, },
+            },
+            auth: { mode: "bearer", },
+            queue: {
+              gpu_slots: 1,
+              queue_wait_secs: 30,
+              retry_after_secs: 1,
+              kinds: [{ kind: "sd", queue_cap: 4, ttl_secs: 30, },],
+            },
+            downloads: {
+              providers: [{ provider: "hf", implemented: true, }, { provider: "model_scope", implemented: true, },],
+            },
+            model_catalog_search: { sources: ["hf", "modelscope",], },
+          },);
+        }
+
+        if (url.startsWith(`${baseUrl}/model-catalog/search?`,)) {
+          return jsonResponse({
+            source: "hf",
+            query: REPO,
+            results: [{ source: "hf", model_id: REPO, files: [], },],
+            limit: 10,
+            truncated: false,
+          },);
+        }
+
+        if (url === `${baseUrl}/downloads`) {
+          const body = JSON.parse(String(init?.body ?? "null",),);
+          bodies.push(body,);
+          return new Response(
+            JSON.stringify({
+              provider: "hf",
+              revision: "main",
+              files: [{ path: FILE_PATH, bytes_total: BYTES.length, expected_sha256: SHA, },],
+              notes: [],
+            },),
+            { status: 200, headers: { "content-type": "application/json", }, },
+          );
+        }
+
+        return new Response("unexpected url: " + url, { status: 404, },);
+      },
+      { preconnect: () => undefined, },
+    );
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = fetchImpl as typeof fetch;
+    clearHonkboxCapabilitiesCache();
+    try {
+      const service = createModelDownloadService({
+        database: db,
+        config: { generation: { providers: { openaiCompatible: [{ name: "honkbox", baseUrl, },], }, }, } as Config,
+        env: { [COMFYUI_MODELS_DIR_ENV]: root, [HF_TOKEN_ENV]: TOKEN, },
+        fetchImpl,
+        idFactory: () => "job-hf-honkbox",
+        now: () => Date.now(),
+      },);
+
+      const planned = await service.plan({ repo: REPO, role: "checkpoint", files: [FILE_PATH,], },);
+      expect(planned.ok,).toBe(true,);
+      if (!planned.ok) { return; }
+      expect(planned.plan.backend,).toBe("honkbox",);
+      expect(planned.plan.source,).toBe("huggingface",);
+
+      const body = bodies[0] as Record<string, unknown>;
+      expect(body.provider,).toBeUndefined();
+      expect(body.token_env,).toBe(HF_TOKEN_ENV,);
+      // "main" is not a 40-hex HF commit; honkbox plan omits it (existing HF behavior).
+      expect(body.revision,).toBeUndefined();
+    } finally {
+      globalThis.fetch = originalFetch;
+      clearHonkboxCapabilitiesCache();
+    }
+  });
+
+  test("huggingbay and openface do not take the honkbox path", async () => {
+    const baseUrl = "http://honkbox.test/v1";
+    const fetchImpl: typeof fetch = Object.assign(
+      async (input: RequestInfo | URL, _init?: RequestInit,): Promise<Response> => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        if (url === `${baseUrl}/capabilities`) {
+          return jsonResponse({
+            api_version: "v1",
+            server: { name: "honkbox", version: "0.9.0", },
+            features: {
+              vision: { built: false, models: 0, },
+              controlnet: { available: false, models: 0, },
+              lora: false,
+              video: false,
+              decisions: false,
+              audio_cpp: { built: false, stt_families: [], tts_families: [], },
+              rerank: false,
+              python_sidecar: false,
+              texture_postprocess: false,
+              fizgig: false,
+              residency_control: false,
+              jobs: true,
+              events: true,
+              vad: false,
+              experimental_ash_sd: false,
+            },
+            formats: {
+              read: ["png",],
+              write: [{ format: "png", compression: false, },],
+              limits: { output_compression: { min: 0, max: 100, applies_to: "jpeg", }, body_bytes: 1, },
+            },
+            auth: { mode: "bearer", },
+            queue: {
+              gpu_slots: 1,
+              queue_wait_secs: 30,
+              retry_after_secs: 1,
+              kinds: [{ kind: "sd", queue_cap: 4, ttl_secs: 30, },],
+            },
+            downloads: {
+              providers: [{ provider: "hf", implemented: true, }, { provider: "model_scope", implemented: true, },],
+            },
+            model_catalog_search: { sources: ["hf", "modelscope", "huggingbay", "openface",], },
+          },);
+        }
+
+        if (url.startsWith(`${baseUrl}/model-catalog/search?`,)) {
+          // hosted for any repo — but source must still not take honkbox path.
+          return jsonResponse({
+            source: "hf",
+            query: REPO,
+            results: [{ source: "hf", model_id: REPO, files: [], },],
+            limit: 10,
+            truncated: false,
+          },);
+        }
+
+        if (url === `https://huggingbay.xyz/api/v1/resolve?repo=${encodeURIComponent(REPO,)}`) {
+          return jsonResponse({ artifactId: "art-1", },);
+        }
+
+        if (url === "https://huggingbay.xyz/api/v1/artifacts/art-1/download-plan") {
+          return jsonResponse({
+            schemaVersion: "hugging-bay.artifact-download-plan.v1",
+            serve: { downloadReady: true, },
+            serveExplanation: { serveVerdict: "ready", },
+            files: [{
+              path: FILE_PATH,
+              sizeBytes: BYTES.length,
+              sha256: SHA,
+              downloadUrl: "/api/downloads/art-1/model.safetensors",
+            },],
+          },);
+        }
+
+        return new Response("unexpected url: " + url, { status: 404, },);
+      },
+      { preconnect: () => undefined, },
+    );
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = fetchImpl as typeof fetch;
+    clearHonkboxCapabilitiesCache();
+    try {
+      const service = createModelDownloadService({
+        database: db,
+        config: {
+          generation: {
+            providers: { openaiCompatible: [{ name: "honkbox", baseUrl, },], },
+            localModels: { sources: { huggingbay: true, openface: true, default: "huggingface", }, },
+          },
+        } as Config,
+        env: { [COMFYUI_MODELS_DIR_ENV]: root, },
+        fetchImpl,
+        idFactory: () => "job-hb-honkbox",
+        now: () => Date.now(),
+      },);
+
+      const planned = await service.plan({ repo: REPO, source: "huggingbay", role: "checkpoint", },);
+      expect(planned.ok,).toBe(true,);
+      if (!planned.ok) { return; }
+      expect(planned.plan.backend,).toBe("direct",);
+      expect(planned.plan.source,).toBe("huggingbay",);
+
+      const started = await service.start({ repo: REPO, source: "openface", role: "checkpoint", },);
+      expect(started.ok,).toBe(false,);
+      if (started.ok) { return; }
+      expect(started.code,).toBe("invalid",);
+    } finally {
+      globalThis.fetch = originalFetch;
+      clearHonkboxCapabilitiesCache();
+    }
   });
 });
 

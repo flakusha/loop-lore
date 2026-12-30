@@ -10,9 +10,9 @@
  * Plans and runs a download from a model source (`huggingface` by default, or
  * `modelscope` / `huggingbay`) into a folder resolved from the ComfyUI model-folder registry,
  * with an optional SHA-256 and size caps enforced by {@link downloadSourceFiles}.
- * When honkbox is configured and its catalog hosts the repo (HuggingFace only),
- * the managed honkbox download is preferred and this service only tracks the
- * upstream job.
+ * When honkbox is configured and its catalog hosts the repo (HuggingFace or
+ * ModelScope), the managed honkbox download is preferred and this service only
+ * tracks the upstream job.
  *
  * The models root comes from `LOOP_LORE_COMFYUI_MODELS_DIR` (the ComfyUI
  * install's `models/` directory); nothing here hardcodes a folder name. Each
@@ -538,6 +538,7 @@ async function planDirect(
  * @param role - validated role
  * @param revision - normalized revision
  * @param target - configured honkbox instance
+ * @param source - resolved model source (huggingface or modelscope)
  * @returns the plan or a failure
  */
 async function planHonkbox(
@@ -546,14 +547,20 @@ async function planHonkbox(
   role: ComfyUIModelRole,
   revision: string,
   target: HonkboxTarget,
+  source: ModelSource,
 ): Promise<ModelDownloadPlanResult> {
   const folder = request.folder ?? COMFYUI_MODEL_FOLDERS[role][0];
   if (folder === undefined || !isPlainFolderName(folder,)) {
     return { ok: false, code: "invalid", error: "no safe destination folder for the role", };
   }
 
-  const tokenEnv = state.env[HF_TOKEN_ENV] ? HF_TOKEN_ENV : undefined;
+  const tokenEnv = source.tokenEnv && state.env[source.tokenEnv] ? source.tokenEnv : undefined;
   const singleFile = request.files?.length === 1 ? request.files[0] : undefined;
+  const isHf = source.id === "huggingface";
+  const provider = isHf ? undefined : "model_scope";
+  // HF: honkbox pins revisions to a 40-hex commit. ModelScope: pass through as-is
+  // (builder allows non-HF revisions; honkbox model_scope owns semantics).
+  const revisionForHonkbox = isHf ? (/^[0-9a-f]{40}$/.test(revision,) ? revision : undefined) : (revision || undefined);
   const outcome = await target.client.createDownload({
     repo: request.repo,
     kind: "sd",
@@ -562,7 +569,8 @@ async function planHonkbox(
     ...(request.files && request.files.length > 1 ? { allowPatterns: request.files, } : {}),
     ...(request.allowPatterns ? { allowPatterns: request.allowPatterns, } : {}),
     ...(request.ignorePatterns ? { ignorePatterns: request.ignorePatterns, } : {}),
-    ...(/^[0-9a-f]{40}$/.test(revision,) ? { revision, } : {}),
+    ...(provider !== undefined ? { provider, } : {}),
+    ...(revisionForHonkbox !== undefined ? { revision: revisionForHonkbox, } : {}),
     ...(tokenEnv !== undefined ? { tokenEnv, } : {}),
     ...(request.expectedSha256 !== undefined ? { expectedSha256: request.expectedSha256, } : {}),
     dryRun: true,
@@ -581,7 +589,7 @@ async function planHonkbox(
   }));
 
   const notes: string[] = ["honkbox hosts this model; the managed download runs under honkbox's models root",];
-  if (!/^[0-9a-f]{40}$/.test(revision,)) {
+  if (isHf && !/^[0-9a-f]{40}$/.test(revision,)) {
     notes.push("honkbox pins hf revisions by 40-hex commit; the requested revision was omitted",);
   }
 
@@ -589,7 +597,7 @@ async function planHonkbox(
     ok: true,
     plan: {
       backend: "honkbox",
-      source: "huggingface",
+      source: source.id,
       repo: request.repo,
       role,
       folder,
@@ -647,11 +655,11 @@ async function planRequest(state: ServiceState, request: ModelDownloadRequest,):
   }
 
   const normalized = { ...request, repo, source: source.id, };
-  // honkbox hosts HuggingFace repos only in phase 1.
-  if (source.id === "huggingface") {
+  // honkbox hosts HuggingFace and ModelScope repos (managed download pass-through).
+  if (source.id === "huggingface" || source.id === "modelscope") {
     const target = await honkboxTarget(state,);
     if (target && await isHonkboxHosted(target, repo, state.opts.fetchImpl,)) {
-      return planHonkbox(state, normalized, role, revision, target,);
+      return planHonkbox(state, normalized, role, revision, target, source,);
     }
   }
 
@@ -753,8 +761,16 @@ async function runHonkboxJob(
     return;
   }
 
-  const tokenEnv = state.env[HF_TOKEN_ENV] ? HF_TOKEN_ENV : undefined;
+  const source = getModelSource(plan.source,);
+  const tokenEnv = source.tokenEnv && state.env[source.tokenEnv] ? source.tokenEnv : undefined;
   const singleFile = request.files?.length === 1 ? request.files[0] : undefined;
+  const isHf = plan.source === "huggingface";
+  const provider = isHf ? undefined : "model_scope";
+  // HF: honkbox pins revisions to a 40-hex commit. ModelScope: pass through as-is.
+  const revisionForHonkbox = isHf
+    ? (/^[0-9a-f]{40}$/.test(plan.revision,) ? plan.revision : undefined)
+    : (plan.revision || undefined);
+
   const outcome = await target.client.createDownload({
     repo: plan.repo,
     kind: "sd",
@@ -763,7 +779,8 @@ async function runHonkboxJob(
     ...(request.files && request.files.length > 1 ? { allowPatterns: request.files, } : {}),
     ...(request.allowPatterns ? { allowPatterns: request.allowPatterns, } : {}),
     ...(request.ignorePatterns ? { ignorePatterns: request.ignorePatterns, } : {}),
-    ...(/^[0-9a-f]{40}$/.test(plan.revision,) ? { revision: plan.revision, } : {}),
+    ...(provider !== undefined ? { provider, } : {}),
+    ...(revisionForHonkbox !== undefined ? { revision: revisionForHonkbox, } : {}),
     ...(tokenEnv !== undefined ? { tokenEnv, } : {}),
     ...(request.expectedSha256 !== undefined ? { expectedSha256: request.expectedSha256, } : {}),
   },);

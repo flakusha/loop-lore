@@ -79,11 +79,14 @@ carries `source` on request, plan and job view; `planRequest` defaults to
 Notes:
 
 - **HuggingFace** — the historical path; honkbox managed downloads are
-  preferred only for this source when honkbox hosts the repo.
+  preferred for this source when honkbox hosts the repo (provider inferred as
+  `hf`, `HF_TOKEN`; revision passed only when it is a 40-hex commit).
 - **ModelScope** — accepts the same `owner/name` repo shape; listing maps
   `Path`/`Size`/`Sha256` and rejects unsafe paths. `Authorization: Bearer`
   goes to `modelscope.cn` only. Repo listing has no cursor pagination beyond
-  the upstream API cap (`ponytail` marker in `modelscope-source.ts`).
+  the upstream API cap (`ponytail` marker in `modelscope-source.ts`). Honkbox
+  managed downloads are preferred when honkbox hosts the repo (provider
+  `model_scope`, `MODELSCOPE_TOKEN`); revision is passed through as-is.
 - **Hugging Bay** — a catalog + verified mirror, not a full host: artifacts
   without hosted bytes fail with a clear "no hosted bytes" error and a
   `serveVerdict` hint. The flow opens the plan's `downloadUrl`
