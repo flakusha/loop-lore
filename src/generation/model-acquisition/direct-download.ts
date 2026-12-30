@@ -254,13 +254,29 @@ async function downloadOne(
   const handle = await fsPromises.open(tempPath, "w",);
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   try {
-    const response = await openSourceStream(
-      ctx.source.resolveUrl(ctx.repo, ctx.revision, safePath,),
-      ctx.source,
-      ctx.token,
-      ctx.signal,
-      ctx.fetchImpl,
-    );
+    let response: Response;
+    let onVerified: (() => Promise<void>) | undefined;
+    if (ctx.source.openFile) {
+      const opened = await ctx.source.openFile({
+        repo: ctx.repo,
+        revision: ctx.revision,
+        path: safePath,
+        ...(ctx.token !== undefined ? { token: ctx.token, } : {}),
+        ...(ctx.signal !== undefined ? { signal: ctx.signal, } : {}),
+        ...(ctx.fetchImpl !== undefined ? { fetchImpl: ctx.fetchImpl, } : {}),
+      },);
+
+      response = opened.response;
+      onVerified = opened.onVerified;
+    } else {
+      response = await openSourceStream(
+        ctx.source.resolveUrl(ctx.repo, ctx.revision, safePath,),
+        ctx.source,
+        ctx.token,
+        ctx.signal,
+        ctx.fetchImpl,
+      );
+    }
 
     reader = response.body?.getReader();
     if (!reader) { throw new Error("response has no body",); }
@@ -300,6 +316,7 @@ async function downloadOne(
     }
 
     await fsPromises.rename(tempPath, finalPath,);
+    if (onVerified) { await onVerified(); }
     return { ok: true, outcome: { path: safePath, state: "downloaded", bytes, sha256: digest, }, };
   } catch (error) {
     await reader?.cancel().catch(() => undefined);

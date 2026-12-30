@@ -3,7 +3,7 @@
 
 /**
  * Model source registry: one structural contract over the supported weight hosts
- * (HuggingFace and ModelScope), with a small adapter per host.
+ * (HuggingFace, ModelScope, Hugging Bay), with a small adapter per host.
  */
 
 import {
@@ -13,10 +13,11 @@ import {
   listHfRepoFiles,
   normalizeHfRevision,
 } from "./hf-source";
+import { huggingBaySource, } from "./huggingbay-source";
 import { modelScopeSource, } from "./modelscope-source";
 
-export type ModelSourceId = "huggingface" | "modelscope";
-export const MODEL_SOURCE_IDS = ["huggingface", "modelscope",] as const;
+export type ModelSourceId = "huggingface" | "modelscope" | "huggingbay";
+export const MODEL_SOURCE_IDS = ["huggingface", "modelscope", "huggingbay",] as const;
 
 export interface SourceFileEntry {
   path: string;
@@ -36,6 +37,20 @@ export type SourceListResult =
   | { ok: true; files: SourceFileEntry[]; revision: string }
   | { ok: false; error: string; status?: number };
 
+export interface SourceOpenOptions {
+  repo: string;
+  revision: string;
+  path: string;
+  token?: string;
+  signal?: AbortSignal;
+  fetchImpl?: typeof fetch;
+}
+
+export interface SourceOpenResult {
+  response: Response;
+  onVerified?: () => Promise<void>;
+}
+
 export interface ModelSource {
   readonly id: ModelSourceId;
   readonly defaultRevision: string;
@@ -47,6 +62,7 @@ export interface ModelSource {
   isAllowedHost(host: string,): boolean;
   isAuthHost(host: string,): boolean;
   list(opts: SourceListOptions,): Promise<SourceListResult>;
+  openFile?(opts: SourceOpenOptions,): Promise<SourceOpenResult>;
 }
 
 const huggingFaceSource: ModelSource = {
@@ -105,5 +121,7 @@ export function isModelSourceId(value: string,): value is ModelSourceId {
  * @returns the adapter for that source
  */
 export function getModelSource(id: ModelSourceId,): ModelSource {
-  return id === "huggingface" ? huggingFaceSource : modelScopeSource;
+  if (id === "huggingface") { return huggingFaceSource; }
+  if (id === "modelscope") { return modelScopeSource; }
+  return huggingBaySource;
 }

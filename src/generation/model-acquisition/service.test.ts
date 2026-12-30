@@ -405,6 +405,100 @@ describe("model acquisition service", () => {
     if (!refused.ok) { expect(refused.error,).toContain("refusing non-ModelScope host",); }
   });
 
+  test("plan and start acquire from Hugging Bay with signed redirect and completion callback", async () => {
+    const hbToken = "hb_unit_test_secret";
+    const resolveUrl = `https://huggingbay.xyz/api/v1/resolve?repo=${encodeURIComponent(REPO,)}`;
+    const planUrl = "https://huggingbay.xyz/api/v1/artifacts/art-1/download-plan";
+    const downloadUrl = "https://huggingbay.xyz/api/downloads/art-1/model.safetensors";
+    const completionUrl = "https://huggingbay.xyz/api/download-completions/art-1/model.safetensors";
+    const signedUrl = "https://cdn.huggingbay-storage.example/signed/model.safetensors?sig=1";
+    const seen: { url: string; method: string; host: string; auth: string | null; completion: string | null }[] = [];
+    const base = makeFetch({
+      [resolveUrl]: () => jsonResponse({ artifactId: "art-1", },),
+      [planUrl]: () =>
+        jsonResponse({
+          schemaVersion: "hugging-bay.artifact-download-plan.v1",
+          serve: { downloadReady: true, },
+          serveExplanation: { serveVerdict: "ready", },
+          files: [{
+            path: FILE_PATH,
+            sizeBytes: BYTES.length,
+            sha256: SHA,
+            downloadUrl: "/api/downloads/art-1/model.safetensors",
+          },],
+        },),
+      [downloadUrl]: () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: signedUrl, "x-hugging-bay-completion-token": "tok-123", },
+        },),
+      [signedUrl]: () => new Response(BYTES,),
+      [completionUrl]: () => jsonResponse({ ok: true, },),
+    },);
+
+    const recording: typeof fetch = Object.assign(
+      async (input: RequestInfo | URL, init?: RequestInit,): Promise<Response> => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        const headers = new Headers(init?.headers,);
+        seen.push({
+          url,
+          method: (init?.method ?? "GET").toUpperCase(),
+          host: new URL(url,).hostname,
+          auth: headers.get("authorization",),
+          completion: headers.get("x-hugging-bay-completion-token",),
+        },);
+
+        return await base(input, init,);
+      },
+      { preconnect: () => undefined, },
+    );
+
+    const service = createModelDownloadService({
+      database: db,
+      config,
+      env: { [COMFYUI_MODELS_DIR_ENV]: root, HUGGINGBAY_API_KEY: hbToken, },
+      fetchImpl: recording,
+      honkbox: false,
+      idFactory: () => "job-hb",
+      now: () => Date.now(),
+    },);
+
+    const planned = await service.plan({ repo: REPO, source: "huggingbay", role: "checkpoint", },);
+    expect(planned.ok,).toBe(true,);
+    if (!planned.ok) { return; }
+    expect(planned.plan.source,).toBe("huggingbay",);
+    expect(planned.plan.revision,).toBe("main",);
+    expect(planned.plan.files,).toEqual([{
+      path: FILE_PATH,
+      sizeBytes: BYTES.length,
+      sha256: SHA,
+      existing: false,
+    },],);
+
+    expect(JSON.stringify(planned.plan,),).not.toContain(hbToken,);
+
+    const started = await service.start({ repo: REPO, source: "huggingbay", role: "checkpoint", },);
+    expect(started.ok,).toBe(true,);
+    if (!started.ok) { return; }
+    const job = await waitForJob(service, started.job.id,);
+    expect(job.state,).toBe("done",);
+    expect(job.source,).toBe("huggingbay",);
+    expect(await shaOf(join(root, "checkpoints", FILE_PATH,),),).toBe(SHA,);
+
+    // API calls carry token; signed CDN URL does not.
+    for (const call of seen) {
+      if (call.host === "huggingbay.xyz") {
+        expect(call.auth,).toBe(`Bearer ${hbToken}`,);
+      } else {
+        expect(call.auth,).toBeNull();
+      }
+    }
+
+    const completion = seen.find((call,) => call.url === completionUrl && call.method === "POST");
+    expect(completion?.completion,).toBe("tok-123",);
+    expect(JSON.stringify(job,),).not.toContain(hbToken,);
+  });
+
   test("an unknown source is rejected as invalid", async () => {
     const service = makeService(makeFetch({},),);
     const result = await service.plan({
@@ -421,12 +515,15 @@ describe("model acquisition service", () => {
 });
 
 describe("model source registry", () => {
-  test("resolves both sources and rejects unknown ids", () => {
-    expect(MODEL_SOURCE_IDS,).toEqual(["huggingface", "modelscope",],);
+  test("resolves all sources and rejects unknown ids", () => {
+    expect(MODEL_SOURCE_IDS,).toEqual(["huggingface", "modelscope", "huggingbay",],);
     expect(isModelSourceId("huggingface",),).toBe(true,);
     expect(isModelSourceId("modelscope",),).toBe(true,);
+    expect(isModelSourceId("huggingbay",),).toBe(true,);
     expect(isModelSourceId("bogus",),).toBe(false,);
     expect(getModelSource("huggingface",).tokenEnv,).toBe(HF_TOKEN_ENV,);
     expect(getModelSource("modelscope",).defaultRevision,).toBe("master",);
+    expect(getModelSource("huggingbay",).defaultRevision,).toBe("main",);
+    expect(getModelSource("huggingbay",).tokenEnv,).toBe("HUGGINGBAY_API_KEY",);
   });
 });

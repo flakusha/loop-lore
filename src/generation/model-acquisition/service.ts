@@ -8,7 +8,7 @@
  * Model acquisition service for ComfyUI model folders.
  *
  * Plans and runs a download from a model source (`huggingface` by default, or
- * `modelscope`) into a folder resolved from the ComfyUI model-folder registry,
+ * `modelscope` / `huggingbay`) into a folder resolved from the ComfyUI model-folder registry,
  * with an optional SHA-256 and size caps enforced by {@link downloadSourceFiles}.
  * When honkbox is configured and its catalog hosts the repo (HuggingFace only),
  * the managed honkbox download is preferred and this service only tracks the
