@@ -75,7 +75,7 @@ describe("adminAnalyticsComparisons.loadComparisons", () => {
         return Response.json({ comparisons: [comparisonRow(),], },);
       }
 
-      return new Response("", { status: 404, },);
+      return Promise.reject(Object.assign(new Error("HTTP 404",), { status: 404, body: { error: "not found", }, },),);
     };
 
     const state = makeState();
@@ -98,7 +98,7 @@ describe("adminAnalyticsComparisons.loadComparisons", () => {
     handler = async (url,) =>
       url === "/api/v1/analytics/comparisons"
         ? Response.json({ comparisons: [comparisonRow(),], },)
-        : new Response("nope", { status: 500, },);
+        : Promise.reject(Object.assign(new Error("HTTP 500",), { status: 500, body: "nope", },),);
 
     const state = makeState();
     state.comparisonLeaderboard = [leaderboardRow(),];
@@ -113,7 +113,7 @@ describe("adminAnalyticsComparisons.loadComparisons", () => {
   });
 
   test("both failed endpoints leave empty arrays and clear stale rows", async () => {
-    handler = async () => new Response("nope", { status: 500, },);
+    handler = async () => Promise.reject(Object.assign(new Error("HTTP 500",), { status: 500, body: "nope", },),);
     const state = makeState();
     state.comparisonLeaderboard = [leaderboardRow(),];
     state.comparisons = [comparisonRow(),];

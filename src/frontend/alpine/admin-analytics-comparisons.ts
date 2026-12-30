@@ -120,7 +120,7 @@ export const adminAnalyticsComparisons = {
 
       let failed = false;
 
-      if (leaderboardRes.status === "fulfilled" && leaderboardRes.value.ok) {
+      if (leaderboardRes.status === "fulfilled") {
         try {
           const body = await safeResponseJson(leaderboardRes.value,) as { leaderboard?: ComparisonLeaderboardRow[] };
           if (!body || !Array.isArray(body.leaderboard,)) {
@@ -135,7 +135,7 @@ export const adminAnalyticsComparisons = {
         failed = true;
       }
 
-      if (comparisonsRes.status === "fulfilled" && comparisonsRes.value.ok) {
+      if (comparisonsRes.status === "fulfilled") {
         try {
           const body = await safeResponseJson(comparisonsRes.value,) as { comparisons?: ComparisonRow[] };
           if (!body || !Array.isArray(body.comparisons,)) {
@@ -151,8 +151,6 @@ export const adminAnalyticsComparisons = {
       }
 
       this.comparisonsError = failed;
-    } catch {
-      this.comparisonsError = true;
     } finally {
       this.comparisonsLoading = false;
     }
