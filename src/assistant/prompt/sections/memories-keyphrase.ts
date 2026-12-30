@@ -225,6 +225,11 @@ export async function applyKeyphraseRecalls(
         turnNumber: ctx.turnNumber ?? null,
         keyphrase: true,
         keyphraseIds: group.map((entry,) => entry.id),
+        citations: group.map((entry,) => ({
+          memoryId: entry.id,
+          kind: "keyphrase",
+          reason: "keyphrase match",
+        })),
       },
     })),
   );

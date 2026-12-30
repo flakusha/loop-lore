@@ -143,4 +143,12 @@ describe("ragRetrievePreview", () => {
     state.searched = "tide";
     expect(state.noResultsLabel(),).toBe('No retrieval results for "tide"',);
   });
+
+  test("exposes citation helpers for rendered hits", () => {
+    const state = fresh();
+    expect(state.citationLabel(chunk, 0,),).toBe("[1] Notes — manual/w1:notes",);
+    expect(state.citationSegments(chunk, "tide",).some((seg,) => seg.hit),).toBe(true,);
+    state.citationToggle(chunk.chunkId,);
+    expect(state.citationExpanded(chunk.chunkId,),).toBe(true,);
+  });
 });

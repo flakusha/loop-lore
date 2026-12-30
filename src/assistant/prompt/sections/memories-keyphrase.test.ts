@@ -139,7 +139,10 @@ async function keyphraseAuditCount(ctx: KeyphraseRecallCtx,): Promise<number> {
     .where("action", "=", "inject",)
     .execute();
 
-  return rows.filter((row,) => row.details.includes("keyphrase",)).length;
+  return rows.filter((row,) => {
+    const details = JSON.parse(row.details,) as { keyphrase?: boolean };
+    return details.keyphrase === true;
+  },).length;
 }
 
 beforeEach(() => {
@@ -278,11 +281,24 @@ describe("applyKeyphraseRecalls", () => {
         .where("action", "=", "inject",)
         .execute();
 
-      const keyphraseRows = rows.filter((row,) => row.details.includes("keyphrase",));
+      const keyphraseRows = rows.filter((row,) => {
+        const details = JSON.parse(row.details,) as { keyphrase?: boolean };
+        return details.keyphrase === true;
+      },);
+
       // A single row stamped with the FIRST entry's actorId would file
       // actor-b's memory under actor-a — the audit trail would misattribute it.
       expect(keyphraseRows.length,).toBe(2,);
       expect(keyphraseRows.map((row,) => row.actor_id).sort(),).toEqual(["actor-a", "actor-b",],);
+      const byActor = [...keyphraseRows,].sort((a, b,) => a.actor_id.localeCompare(b.actor_id,));
+      expect(byActor.map((row,) => JSON.parse(row.details,) as { citations?: unknown }),).toEqual([
+        expect.objectContaining({
+          citations: [{ memoryId: "e1", kind: "keyphrase", reason: "keyphrase match", },],
+        },),
+        expect.objectContaining({
+          citations: [{ memoryId: "e2", kind: "keyphrase", reason: "keyphrase match", },],
+        },),
+      ],);
     } finally {
       f.sqlite.close();
     }
@@ -309,7 +325,11 @@ describe("applyKeyphraseRecalls", () => {
         .where("action", "=", "inject",)
         .execute();
 
-      const keyphraseRows = rows.filter((row,) => row.details.includes("keyphrase",));
+      const keyphraseRows = rows.filter((row,) => {
+        const details = JSON.parse(row.details,) as { keyphrase?: boolean };
+        return details.keyphrase === true;
+      },);
+
       expect(keyphraseRows,).toHaveLength(1,);
       expect(keyphraseRows[0]!.details,).toContain("kept",);
       expect(keyphraseRows[0]!.details,).not.toContain("dropped",);

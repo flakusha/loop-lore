@@ -7,9 +7,10 @@
 
 import { t, } from "./i18n";
 import { jsonBody, safeJsonParse, } from "./json";
-import type { RagChunkHit, } from "./types-rag";
+import { createRagCitationState, } from "./rag-citation";
+import type { RagChunkHit, RagCitationState, } from "./types-rag";
 
-export interface RagQueryStreamState {
+export interface RagQueryStreamState extends RagCitationState {
   visible: boolean;
   input: string;
   worldId: string;
@@ -33,6 +34,7 @@ globalThis.ragQueryStream = function(): RagQueryStreamState {
   let seq = 0;
 
   return {
+    ...createRagCitationState(),
     visible: false,
     input: "",
     worldId: "",

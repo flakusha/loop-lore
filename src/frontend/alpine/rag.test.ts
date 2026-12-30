@@ -432,3 +432,15 @@ describe("ragPanel config hint", () => {
     expect(s.chunks,).toHaveLength(1,);
   });
 });
+
+describe("ragPanel citations", () => {
+  test("exposes citation helpers for rendered hits", () => {
+    const s = fresh();
+    const hit = chunk({ sourceUri: "https://example.com/notes", },);
+    expect(s.citationLabel(hit, 0,),).toBe("[1] Notes — manual/w1:notes",);
+    expect(s.citationSegments(hit, "tide",).some((seg,) => seg.hit),).toBe(true,);
+    expect(s.citationHref(hit,),).toBe("https://example.com/notes",);
+    s.citationToggle(hit.chunkId,);
+    expect(s.citationExpanded(hit.chunkId,),).toBe(true,);
+  });
+});

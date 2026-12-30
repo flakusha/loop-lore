@@ -327,28 +327,40 @@ export const memorySection: SectionBuilder = {
     // FEAT-075: emit one `inject` audit row per prompt assembly, carrying
     // the full set of included memory IDs. This centralizes injection
     // tracking at the single point that decides what was actually injected.
-    const auditByActor = new Map<string, string[]>();
+    type AuditCitation = { memoryId: string; kind: "semantic" | "keyphrase" | "injected"; reason: string };
+    const auditByActor = new Map<string, { memoryIds: string[]; citations: AuditCitation[] }>();
     const selectedWithActor = finalInjected.filter((m,) => typeof m.actorId === "string");
     for (const mem of selectedWithActor) {
-      const list = auditByActor.get(mem.actorId as string,) ?? [];
-      list.push(mem.id,);
-      auditByActor.set(mem.actorId as string, list,);
+      const actorId = mem.actorId as string;
+      const group = auditByActor.get(actorId,) ?? { memoryIds: [], citations: [], };
+      const citation: AuditCitation = forcedIds.has(mem.id,)
+        ? { memoryId: mem.id, kind: "keyphrase", reason: "keyphrase match", }
+        : mem.pinned
+        ? { memoryId: mem.id, kind: "injected", reason: "pinned", }
+        : cosineScoreMap.has(mem.id,)
+        ? { memoryId: mem.id, kind: "semantic", reason: "semantic match", }
+        : { memoryId: mem.id, kind: "injected", reason: "prompt selection", };
+
+      group.memoryIds.push(mem.id,);
+      group.citations.push(citation,);
+      auditByActor.set(actorId, group,);
     }
 
     const auditEntries: Array<
       { memoryId: string; actorId: string; userId: string | null; action: "inject"; details: Record<string, unknown> }
     > = [];
 
-    for (const [actorId, memoryIds,] of auditByActor.entries()) {
+    for (const [actorId, group,] of auditByActor.entries()) {
       auditEntries.push({
-        memoryId: memoryIds[0] ?? actorId,
+        memoryId: group.memoryIds[0] ?? actorId,
         actorId,
         userId: ctx.params.userId ?? null,
         action: "inject",
         details: {
           chatId: ctx.chat.id,
           turnNumber,
-          memoryIds,
+          memoryIds: group.memoryIds,
+          citations: group.citations,
           actorCount: auditByActor.size,
         },
       },);

@@ -37,8 +37,27 @@ export interface RagHistoryItem {
   hitCount: number;
 }
 
+/** One plain/highlighted span of rendered hit content (never HTML). */
+export interface RagCitationSegment {
+  text: string;
+  hit: boolean;
+}
+
+/** Shared citation display state/methods for RAG hit components. */
+export interface RagCitationState {
+  /** Chunk ids currently showing full content instead of the preview. */
+  expandedChunks: Record<string, boolean>;
+  citationLabel: (hit: RagChunkHit, index: number,) => string;
+  citationSegments: (hit: RagChunkHit, query: string,) => RagCitationSegment[];
+  citationExpandable: (hit: RagChunkHit, query: string,) => boolean;
+  citationExpanded: (chunkId: string,) => boolean;
+  citationToggle: (chunkId: string,) => void;
+  citationHref: (hit: RagChunkHit,) => string | null;
+  citationSourceLabel: (hit: RagChunkHit,) => string;
+}
+
 /** RAG knowledge panel component (`/views/rag`, F6 minimal panel). */
-export interface RagPanelState {
+export interface RagPanelState extends RagCitationState {
   worldId: string;
   documents: RagDocumentSummary[];
   page: number;

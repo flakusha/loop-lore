@@ -187,10 +187,54 @@
             <div class="title" x-text="noResultsLabel()"></div>
           </div>
 
-          <template x-for="hit in chunks" :key="hit.chunkId">
-            <div class="list-item" data-testid="rag-query-hit">
-              <span x-text="hit.title ?? hit.sourceId"></span>
-              <span x-text="hit.content"></span>
+          <template x-for="(hit, index) in chunks" :key="hit.chunkId">
+            <div
+              class="list-item"
+              data-testid="rag-query-hit"
+              style="display: flex; flex-direction: column; gap: 0.25rem; min-width: 0"
+            >
+              <span
+                data-testid="rag-query-citation"
+                x-text="citationLabel(hit, index)"
+                style="overflow-wrap: anywhere; min-width: 0"
+              ></span>
+              <div style="white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0">
+                <template
+                  x-for="(seg, segIndex) in citationSegments(hit, queried)"
+                  :key="`${hit.chunkId}-seg-${segIndex}`"
+                >
+                  <span x-text="seg.text" x-bind:style="seg.hit ? 'background: #fff3a3; font-weight: 600' : ''"></span>
+                </template>
+              </div>
+              <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; min-width: 0">
+                <template x-if="citationHref(hit)">
+                  <a
+                    x-bind:href="citationHref(hit)"
+                    x-bind:aria-label="citationSourceLabel(hit)"
+                    x-bind:target="'_blank'"
+                    x-bind:rel="'noopener noreferrer'"
+                    data-testid="rag-query-source"
+                    style="overflow-wrap: anywhere"
+                  >Source</a>
+                </template>
+                <button
+                  class="btn btn-secondary"
+                  type="button"
+                  x-on:click="$dispatch('rag-document-selected', hit.documentId)"
+                  data-testid="rag-query-detail"
+                >
+                  {{{t("rag.detail")}}}
+                </button>
+                <button
+                  class="btn btn-secondary"
+                  type="button"
+                  x-show="citationExpandable(hit, queried)"
+                  x-on:click="citationToggle(hit.chunkId)"
+                  x-text="citationExpanded(hit.chunkId) ? 'Show less' : 'Show more'"
+                  data-testid="rag-query-expand"
+                >
+                </button>
+              </div>
             </div>
           </template>
         </section>
@@ -353,11 +397,54 @@
     <div class="title" x-text="noResultsLabel()"></div>
   </div>
 
-  <template x-for="hit in chunks" :key="hit.chunkId">
-    <div class="list-item" data-testid="rag-retrieve-hit">
-      <span x-text="hit.title ?? hit.sourceId"></span>
-      <span x-text="hit.score"></span>
-      <span x-text="hit.content"></span>
+  <template x-for="(hit, index) in chunks" :key="hit.chunkId">
+    <div
+      class="list-item"
+      data-testid="rag-retrieve-hit"
+      style="display: flex; flex-direction: column; gap: 0.25rem; min-width: 0"
+    >
+      <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; min-width: 0">
+        <span
+          data-testid="rag-retrieve-citation"
+          x-text="citationLabel(hit, index)"
+          style="overflow-wrap: anywhere; min-width: 0"
+        ></span>
+        <span x-text="hit.score"></span>
+      </div>
+      <div style="white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0">
+        <template x-for="(seg, segIndex) in citationSegments(hit, searched)" :key="`${hit.chunkId}-seg-${segIndex}`">
+          <span x-text="seg.text" x-bind:style="seg.hit ? 'background: #fff3a3; font-weight: 600' : ''"></span>
+        </template>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; min-width: 0">
+        <template x-if="citationHref(hit)">
+          <a
+            x-bind:href="citationHref(hit)"
+            x-bind:aria-label="citationSourceLabel(hit)"
+            x-bind:target="'_blank'"
+            x-bind:rel="'noopener noreferrer'"
+            data-testid="rag-retrieve-source"
+            style="overflow-wrap: anywhere"
+          >Source</a>
+        </template>
+        <button
+          class="btn btn-secondary"
+          type="button"
+          x-on:click="$dispatch('rag-document-selected', hit.documentId)"
+          data-testid="rag-retrieve-detail"
+        >
+          {{{t("rag.detail")}}}
+        </button>
+        <button
+          class="btn btn-secondary"
+          type="button"
+          x-show="citationExpandable(hit, searched)"
+          x-on:click="citationToggle(hit.chunkId)"
+          x-text="citationExpanded(hit.chunkId) ? 'Show less' : 'Show more'"
+          data-testid="rag-retrieve-expand"
+        >
+        </button>
+      </div>
     </div>
   </template>
 </section>
@@ -427,11 +514,54 @@
     <div class="title" x-text="noResultsLabel()"></div>
   </div>
 
-  <template x-for="hit in chunks" :key="hit.chunkId">
-    <div class="list-item" data-testid="rag-stream-hit">
-      <span x-text="hit.title ?? hit.sourceId"></span>
-      <span x-text="hit.score"></span>
-      <span x-text="hit.content"></span>
+  <template x-for="(hit, index) in chunks" :key="hit.chunkId">
+    <div
+      class="list-item"
+      data-testid="rag-stream-hit"
+      style="display: flex; flex-direction: column; gap: 0.25rem; min-width: 0"
+    >
+      <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; min-width: 0">
+        <span
+          data-testid="rag-stream-citation"
+          x-text="citationLabel(hit, index)"
+          style="overflow-wrap: anywhere; min-width: 0"
+        ></span>
+        <span x-text="hit.score"></span>
+      </div>
+      <div style="white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0">
+        <template x-for="(seg, segIndex) in citationSegments(hit, searched)" :key="`${hit.chunkId}-seg-${segIndex}`">
+          <span x-text="seg.text" x-bind:style="seg.hit ? 'background: #fff3a3; font-weight: 600' : ''"></span>
+        </template>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; min-width: 0">
+        <template x-if="citationHref(hit)">
+          <a
+            x-bind:href="citationHref(hit)"
+            x-bind:aria-label="citationSourceLabel(hit)"
+            x-bind:target="'_blank'"
+            x-bind:rel="'noopener noreferrer'"
+            data-testid="rag-stream-source"
+            style="overflow-wrap: anywhere"
+          >Source</a>
+        </template>
+        <button
+          class="btn btn-secondary"
+          type="button"
+          x-on:click="$dispatch('rag-document-selected', hit.documentId)"
+          data-testid="rag-stream-detail"
+        >
+          {{{t("rag.detail")}}}
+        </button>
+        <button
+          class="btn btn-secondary"
+          type="button"
+          x-show="citationExpandable(hit, searched)"
+          x-on:click="citationToggle(hit.chunkId)"
+          x-text="citationExpanded(hit.chunkId) ? 'Show less' : 'Show more'"
+          data-testid="rag-stream-expand"
+        >
+        </button>
+      </div>
     </div>
   </template>
 </section>

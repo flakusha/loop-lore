@@ -16,6 +16,7 @@ import { safeParseInt, } from "../utils/parse-number";
 import { notFound, } from "../validation/middleware";
 import { ErrorResponse, } from "../validation/schemas";
 import { memoryCarryPlugin, } from "./actor-memories-carry";
+import { actorMemoriesCitationsPlugin, } from "./actor-memories-citations";
 import { createEntityRoutes, } from "./entity-routes";
 import { checkOwnership, entityPaths, readEntityParams, } from "./entity-routes/context";
 import { jsonResponse, } from "./http-utils";
@@ -184,6 +185,8 @@ export function actorMemoriesRoutes(opts: ConfigHandlerOpts, prefix = "/api",): 
       if (!path.includes("/memories",)) { return; }
       // Skip the audit-list sub-route itself (read-only; never audited).
       if (path.endsWith("/audit",)) { return; }
+      // Citation feedback records its own single `modify` audit row.
+      if (path.endsWith("/citation-feedback",)) { return; }
 
       const params = ctx.params as Record<string, string | undefined>;
       const actorId = params.actorId;
@@ -231,6 +234,7 @@ export function actorMemoriesRoutes(opts: ConfigHandlerOpts, prefix = "/api",): 
   return auditHook
     .use(memoryAuditRoutes({ database: opts.database, }, prefix,),)
     .use(expandRoute,)
+    .use(actorMemoriesCitationsPlugin({ database: opts.database, }, prefix,),)
     .use(
       memoryCarryPlugin({ database: opts.database, }, {
         entityConfig: entityConfig as never,

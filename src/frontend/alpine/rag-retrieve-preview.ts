@@ -8,9 +8,10 @@
 
 import { t, } from "./i18n";
 import { jsonParseOr, } from "./json";
-import type { RagChunkHit, } from "./types-rag";
+import { createRagCitationState, } from "./rag-citation";
+import type { RagChunkHit, RagCitationState, } from "./types-rag";
 
-export interface RagRetrievePreviewState {
+export interface RagRetrievePreviewState extends RagCitationState {
   visible: boolean;
   input: string;
   worldId: string;
@@ -34,6 +35,7 @@ globalThis.ragRetrievePreview = function(): RagRetrievePreviewState {
   let seq = 0;
 
   return {
+    ...createRagCitationState(),
     visible: false,
     input: "",
     worldId: "",

@@ -13,6 +13,7 @@
 
 import { t, } from "./i18n";
 import { jsonBody, jsonParseOr, } from "./json";
+import { createRagCitationState, } from "./rag-citation";
 import type {
   RagChunkHit,
   RagDocumentSummary,
@@ -39,6 +40,7 @@ globalThis.ragPanel = function(): RagPanelState {
   let pickedFile: File | null = null;
 
   return {
+    ...createRagCitationState(),
     worldId: "",
     documents: [...EMPTY_DOCS,],
     page: 1,

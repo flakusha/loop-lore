@@ -308,10 +308,39 @@ describe("memorySection — deduped keyphrase recalls leave no audit/cooldown tr
         .where("action", "=", "inject",)
         .execute();
 
-      const keyphraseRows = rows.filter((row,) => row.details.includes("keyphrase",));
+      // Normal rows also carry a citations array whose kind may be "keyphrase";
+      // only the keyphrase-specific row sets details.keyphrase === true.
+      const keyphraseRows = rows.filter((row,) => {
+        const details = JSON.parse(row.details,) as { keyphrase?: boolean };
+        return details.keyphrase === true;
+      },);
+
       expect(keyphraseRows,).toHaveLength(1,);
       expect(keyphraseRows[0]!.details,).toContain(keptId,);
       expect(keyphraseRows[0]!.details,).not.toContain(droppedId,);
+      const keyphraseDetails = JSON.parse(keyphraseRows[0]!.details,) as {
+        citations: Array<Record<string, unknown>>;
+      };
+
+      expect(keyphraseDetails.citations,).toEqual([
+        { memoryId: keptId, kind: "keyphrase", reason: "keyphrase match", },
+      ],);
+
+      const normalRows = rows.filter((row,) => {
+        const details = JSON.parse(row.details,) as { keyphrase?: boolean };
+        return details.keyphrase !== true;
+      },);
+
+      expect(normalRows,).toHaveLength(1,);
+      const normalDetails = JSON.parse(normalRows[0]!.details,) as {
+        memoryIds: string[];
+        citations: Array<Record<string, unknown>>;
+      };
+
+      expect(normalDetails.memoryIds,).toEqual([keptId,],);
+      expect(normalDetails.citations,).toEqual([
+        { memoryId: keptId, kind: "keyphrase", reason: "keyphrase match", },
+      ],);
 
       const now = Date.now();
       expect(keyphraseRecallAllowed({ chatId: chat.id, memoryId: droppedId, now, },),).toBe(true,);
