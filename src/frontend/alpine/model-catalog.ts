@@ -177,16 +177,35 @@ function resolveFileUrl(
   file: CatalogModelFile,
   modelSource: string,
   enabled: readonly string[],
+  preferredSource?: string,
 ): string | undefined {
   const source = file.source ?? modelSource;
-  if (enabled.includes(source,) && isHostAllowed(file.url, enabled,)) { return file.url; }
-  const alternate = Object.entries(file.alternateUrls ?? {},).find(([id, url,],) =>
-    (BROWSER_SOURCE_HOSTS[id]?.length ?? 0) > 0 &&
-    enabled.includes(id,) &&
-    isHostAllowed(url, enabled,)
-  );
+  const candidates: Array<[string, string,]> = [[source, file.url,], ...Object.entries(file.alternateUrls ?? {},),];
+  const seen = new Set<string>();
 
-  return alternate?.[1];
+  const pick = (id: string,): string | undefined => {
+    if (seen.has(id,)) { return undefined; }
+    seen.add(id,);
+    const candidate = candidates.find(([candidateId,],) => candidateId === id);
+    if (!candidate) { return undefined; }
+    const [, url,] = candidate;
+    return (BROWSER_SOURCE_HOSTS[id]?.length ?? 0) > 0 && enabled.includes(id,) && isHostAllowed(url, enabled,)
+      ? url
+      : undefined;
+  };
+
+  if (preferredSource) {
+    const preferred = pick(preferredSource,);
+    if (preferred) { return preferred; }
+  }
+
+  if (enabled.includes(source,) && isHostAllowed(file.url, enabled,)) { return file.url; }
+  for (const [id,] of candidates) {
+    const url = pick(id,);
+    if (url) { return url; }
+  }
+
+  return undefined;
 }
 
 /**
@@ -197,11 +216,13 @@ function resolveFileUrl(
  * have no browser bytes.
  * @param catalog - Raw manifest catalog entries.
  * @param enabledSources - Advertised enabled sources (absent = legacy unfiltered).
+ * @param preferredSource - Preferred source id to select first when available.
  * @returns Catalog entries safe to offer for browser download.
  */
 export function filterCatalogBySources(
   catalog: readonly CatalogModel[],
   enabledSources?: EnabledSourceSelection,
+  preferredSource?: string,
 ): CatalogModel[] {
   const enabled = normalizeEnabledSources(enabledSources,);
   if (!enabled) { return [...catalog,]; }
@@ -213,13 +234,24 @@ export function filterCatalogBySources(
 
     const files: CatalogModelFile[] = [];
     for (const file of model.files) {
-      const url = resolveFileUrl(file, source, enabled,);
+      const url = resolveFileUrl(file, source, enabled, preferredSource,);
       if (!url) { return []; }
       files.push(url === file.url ? file : { ...file, url, },);
     }
 
     return [{ ...model, files, },];
   },);
+}
+
+/**
+ * Browser-downloadable enabled source ids (advertised order preserved).
+ * @param enabledSources - Advertised enabled sources.
+ * @returns Source ids that can serve browser bytes.
+ */
+export function browserSourceOptions(enabledSources?: EnabledSourceSelection,): string[] {
+  const enabled = normalizeEnabledSources(enabledSources,);
+  if (!enabled) { return ["huggingface",]; }
+  return enabled.filter((id,) => (BROWSER_SOURCE_HOSTS[id]?.length ?? 0) > 0);
 }
 
 /**

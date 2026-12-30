@@ -37,6 +37,22 @@
 
     <!-- Host catalog -->
     <div class="section-title">{{{t("settings.hostCatalog")}}}</div>
+    <template x-if="sourceOptions.length > 1">
+      <div class="form-group" style="margin-bottom: 0.75rem">
+        <label class="form-label" for="model-download-source">{{{t("settings.downloadSource")}}}</label>
+        <select
+          id="model-download-source"
+          class="form-input"
+          data-testid="model-download-source"
+          x-model="selectedSource"
+          @change="setSource(selectedSource)"
+        >
+          <template x-for="src in sourceOptions" :key="src">
+            <option :value="src" x-text="src"></option>
+          </template>
+        </select>
+      </div>
+    </template>
     <div class="space-y-2">
       <template x-if="!loading && catalog.length === 0">
         <p class="text-gray-500 text-sm">{{{t("settings.noCatalogModels")}}}</p>

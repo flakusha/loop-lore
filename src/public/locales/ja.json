@@ -583,7 +583,8 @@
     "modelUrlInvalid": "Enter an http(s) model file URL.",
     "modelNameDeriveFailed": "Could not derive a model name — enter one explicitly.",
     "modelDownloadFailed": "Download failed.",
-    "catalogEntryMissing": "Catalog entry is no longer listed."
+    "catalogEntryMissing": "Catalog entry is no longer listed.",
+    "downloadSource": "Download source"
   },
   "admin": {
     "configurationTitle": "設定",

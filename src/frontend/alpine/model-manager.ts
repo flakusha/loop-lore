@@ -16,6 +16,7 @@ import { downloadCatalogEntry as runCatalogDownload, filenameFromUrl, } from "./
 import { t, } from "./i18n";
 import { detectLocalInferenceSupport, } from "./local-inference";
 import {
+  browserSourceOptions,
   type CatalogModel,
   type EnabledSourceSelection,
   fetchCapability,
@@ -59,11 +60,14 @@ export interface ModelManagerState {
   indexedDB: boolean;
   downloadsAllowed: boolean;
   enabledSources?: EnabledSourceSelection;
+  sourceOptions: string[];
+  selectedSource: string;
   init(): Promise<void>;
   refresh(): Promise<void>;
   downloadFromUrl(): Promise<void>;
   downloadCatalogEntry(modelId: string,): Promise<void>;
   storedFiles(modelId: string,): number;
+  setSource(source: string,): Promise<void>;
   cancelDownload(): void;
   removeModel(modelId: string,): Promise<void>;
   formatSize(bytes: number,): string;
@@ -79,6 +83,8 @@ export function createModelManager(deps: ModelManagerDeps = {},): ModelManagerSt
   const digest = deps.digest ?? sha256Hex;
   const download = deps.download ?? downloadModel;
   let controller: AbortController | null = null;
+  let rawCatalog: CatalogModel[] = [];
+  const sourceStorageKey = "looplore:model-download-source";
 
   const state: ModelManagerState = {
     catalog: [],
@@ -95,6 +101,8 @@ export function createModelManager(deps: ModelManagerDeps = {},): ModelManagerSt
     webgpu: false,
     indexedDB: false,
     downloadsAllowed: true,
+    sourceOptions: ["huggingface",],
+    selectedSource: "huggingface",
 
     async init(): Promise<void> {
       const support = detectLocalInferenceSupport();
@@ -105,19 +113,36 @@ export function createModelManager(deps: ModelManagerDeps = {},): ModelManagerSt
         const capability = await loadCapability();
         this.downloadsAllowed = capability.downloadsAllowed;
         this.enabledSources = capability.enabledSources;
+        this.sourceOptions = browserSourceOptions(capability.enabledSources,);
+        const saved = typeof localStorage !== "undefined" ? localStorage.getItem(sourceStorageKey,) : null;
+        const preferred = (saved && this.sourceOptions.includes(saved,))
+          ? saved
+          : (capability.defaultSource && this.sourceOptions.includes(capability.defaultSource,)
+            ? capability.defaultSource
+            : (this.sourceOptions[0] ?? "huggingface"));
+        this.selectedSource = preferred;
       } catch {
         /* capability unreachable — fail open, the manifest stays fail-closed */
       }
 
       try {
-        const catalog = await loadCatalog();
-        this.catalog = filterCatalogBySources(catalog, this.enabledSources,);
-        if (this.enabledSources !== undefined && catalog.length > 0 && this.catalog.length === 0) {
+        rawCatalog = await loadCatalog();
+        this.catalog = filterCatalogBySources(rawCatalog, this.enabledSources, this.selectedSource,);
+        if (this.enabledSources !== undefined && rawCatalog.length > 0 && this.catalog.length === 0) {
           this.catalogError = t("settings.catalogUnavailable",);
         }
       } catch {
         this.catalogError = t("settings.catalogUnavailable",);
       }
+    },
+
+    async setSource(source: string,): Promise<void> {
+      if (!this.sourceOptions.includes(source,)) { return; }
+      this.selectedSource = source;
+      try {
+        localStorage.setItem(sourceStorageKey, source,);
+      } catch { /* ignore */ }
+      this.catalog = filterCatalogBySources(rawCatalog, this.enabledSources, this.selectedSource,);
     },
 
     async refresh(): Promise<void> {
@@ -193,7 +218,9 @@ export function createModelManager(deps: ModelManagerDeps = {},): ModelManagerSt
       }
 
       // Re-check source gating at download time: never silently fall back to HF.
-      const entry = filterCatalogBySources(this.catalog, this.enabledSources,).find((item,) => item.id === modelId);
+      const entry = filterCatalogBySources(rawCatalog, this.enabledSources, this.selectedSource,).find((item,) =>
+        item.id === modelId
+      );
       if (!entry) {
         this.error = t("settings.catalogEntryMissing",);
         return;

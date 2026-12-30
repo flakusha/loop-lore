@@ -520,6 +520,7 @@
     "browserModels": "Browser Models",
     "browserModelsDescription": "Download model files for local inference and manage browser storage. Files are verified by SHA-256 before use.",
     "hostCatalog": "Host catalog",
+    "downloadSource": "Download source",
     "noCatalogModels": "No catalog models advertised.",
     "catalogUnavailable": "Model catalog unavailable — direct URL download still works.",
     "modelDownloadsDisabled": "Model downloads are disabled on this instance.",
