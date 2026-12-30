@@ -32,7 +32,7 @@ import {
   TUIApp,
   tuiLogPath,
 } from "./app";
-import { bindGlobalKeys, setTuiKeymap, } from "./app-keys";
+import { bindGlobalKeys, formatTuiKey, setTuiKeymap, TUI_KEY_DEFAULTS, tuiKeyFor, } from "./app-keys";
 import type { KeyBindingHost, } from "./app-keys";
 import { AssetView, setFetch as setAssetFetch, } from "./asset-view";
 import { BattleLogOverlay, } from "./battle-log-overlay";
@@ -468,6 +468,20 @@ it("models filter claims q and Esc before the shell, then lets a second Esc dism
   expect(host.models.isVisible(),).toBe(false,);
   expect(log.exits,).toBe(0,);
   host.tui.stop();
+});
+
+it("resolves remappable global keys from [tui].keymap and formats help labels", () => {
+  setTuiKeymap({ search: "f12", },);
+  try {
+    expect(tuiKeyFor("search",),).toBe("f12",);
+    expect(tuiKeyFor("notifications",),).toBe(TUI_KEY_DEFAULTS.notifications,);
+    expect(TUI_KEY_DEFAULTS.search,).toBe("f9",);
+    expect(formatTuiKey("f12",),).toBe("F12",);
+    expect(formatTuiKey("ctrl+l",),).toBe("Ctrl+L",);
+    expect(formatTuiKey("pageDown",),).toBe("PageDown",);
+  } finally {
+    setTuiKeymap();
+  }
 });
 
 describe("AppShell layout", () => {
