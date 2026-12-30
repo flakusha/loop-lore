@@ -5,6 +5,7 @@ import { Database, } from "bun:sqlite";
 import { jsonParseOr, } from "../../utils";
 import type { MemoryRow, NoteRow, } from "./memory-note-types";
 import { redactHomePath, } from "./redaction";
+import { asTrimmedString, } from "./value-helpers";
 
 const SOURCE = "openwebui" as const;
 
@@ -25,12 +26,6 @@ function tableColumns(db: Database, table: string,): Set<string> {
 
 function asString(value: unknown,): string | null {
   return typeof value === "string" ? value : null;
-}
-
-function asTrimmedString(value: unknown,): string | null {
-  if (typeof value !== "string") { return null; }
-  const trimmed = value.trim();
-  return trimmed === "" ? null : trimmed;
 }
 
 function normalizeEpoch(value: unknown,): number | null {

@@ -8,6 +8,7 @@ import type {
   KnownKind,
   OpenWebUiConfigKeyInventoryItem,
 } from "./tool-function-inventory-types";
+import { asTrimmedString, } from "./value-helpers";
 
 const SOURCE = "openwebui" as const;
 
@@ -36,12 +37,6 @@ function listAllTableNames(db: Database,): string[] {
 function tableColumns(db: Database, table: string,): Set<string> {
   const rows = db.query<{ name: string }, []>(`PRAGMA table_info("${table.replace(/"/g, '""',)}")`,).all();
   return new Set(rows.map((r,) => r.name.toLowerCase()),);
-}
-
-function asTrimmedString(value: unknown,): string | null {
-  if (typeof value !== "string") { return null; }
-  const trimmed = value.trim();
-  return trimmed === "" ? null : trimmed;
 }
 
 function normalizeEpoch(value: unknown,): number | null {

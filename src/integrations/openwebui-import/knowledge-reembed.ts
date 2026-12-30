@@ -17,6 +17,7 @@ import {
 } from "./redaction";
 import { openReadOnlySqlite, readOpenWebUiSource, } from "./source-reader";
 import type { OpenWebUiSourceManifest, ReadOpenWebUiSourceOptions, } from "./types";
+import { asTrimmedString, } from "./value-helpers";
 
 const SOURCE = "openwebui" as const;
 
@@ -188,12 +189,6 @@ function hasTable(db: Database, table: string,): boolean {
 function tableColumns(db: Database, table: string,): Set<string> {
   const rows = db.query<{ name: string }, []>(`PRAGMA table_info("${table}")`,).all();
   return new Set(rows.map((r,) => r.name.toLowerCase()),);
-}
-
-function asTrimmedString(value: unknown,): string | null {
-  if (typeof value !== "string") { return null; }
-  const trimmed = value.trim();
-  return trimmed === "" ? null : trimmed;
 }
 
 function colExpr(cols: Set<string>, name: string, alias: string,): string {

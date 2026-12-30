@@ -10,12 +10,7 @@ import type {
   ResourceTagRow,
   TagRow,
 } from "./folder-tag-types";
-
-function asTrimmedString(value: unknown,): string | null {
-  if (typeof value !== "string") { return null; }
-  const t = value.trim();
-  return t ? t : null;
-}
+import { asTrimmedString, } from "./value-helpers";
 
 function asString(value: unknown,): string | null {
   return typeof value === "string" ? value : null;
