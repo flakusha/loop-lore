@@ -3,6 +3,7 @@
 import { type Kysely, sql, } from "kysely";
 import { ActorType, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import type { TranslatorFn, } from "../../i18n/types";
 import { escapeLike, } from "../../search/query";
 import { type ViewsViewer, visibleCharactersTo, visibleWorldsTo, } from "./access";
 import { buildGalleryNextPageUrl, loadGalleryPage, } from "./gallery";
@@ -14,7 +15,7 @@ import {
 } from "./gallery-cards";
 import { escapeHtml, htmlResponse, } from "./layout";
 import { buildGallerySearchViewModel, type GallerySearchViewModel, } from "./view-models/gallery-grid";
-import { loadWorldListCards, renderWorldCard, } from "./worlds-list";
+import { defaultTranslator, loadWorldListCards, renderWorldCard, } from "./worlds-list";
 
 /**
  * Fetch and project the gallery search result set — the single data path
@@ -131,8 +132,9 @@ async function serveWorldsSearch(
   params: URLSearchParams,
   userId: string | null,
   userRole: string | null,
-  translate?: (key: string,) => string,
+  translate?: TranslatorFn,
 ): Promise<Response> {
+  const tr = translate ?? defaultTranslator;
   const query = params.get("q",)?.toLowerCase().trim() ?? "";
   const sort = params.get("sort",) ?? "name";
 
@@ -160,8 +162,8 @@ async function serveWorldsSearch(
   if (worlds.length === 0) {
     return htmlResponse(`<div class="empty-state" style="padding: var(--space-12)">
       <div class="icon">🌍</div>
-      <div class="title">No worlds match your search</div>
-      <div class="description">Try different search terms.</div>
+      <div class="title">${tr("worlds.noWorldsMatchSearch",)}</div>
+      <div class="description">${tr("worlds.emptySearchHint",)}</div>
     </div>`,);
   }
 

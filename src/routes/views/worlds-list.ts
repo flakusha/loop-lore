@@ -12,6 +12,7 @@
  */
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
+import type { TranslatorFn, } from "../../i18n/types";
 import { createI18nContext, } from "../../middleware/i18n";
 import { jsonParseOr, } from "../../utils";
 import { toDate, } from "../../utils/date";
@@ -180,19 +181,23 @@ export async function loadWorldListCards(
  * @param nowMs
  * @returns the human-relative age label
  */
-export function formatRelativeAge(iso: string | null, nowMs: number,): string {
-  if (!iso) { return "never"; }
+export function formatRelativeAge(
+  iso: string | null,
+  nowMs: number,
+  translate: TranslatorFn = defaultTranslator,
+): string {
+  if (!iso) { return translate("worlds.ageNever",); }
   const then = toDate(iso,).getTime();
-  if (Number.isNaN(then,)) { return "never"; }
+  if (Number.isNaN(then,)) { return translate("worlds.ageNever",); }
 
   const seconds = Math.max(0, Math.floor((nowMs - then) / 1000,),);
-  if (seconds < 60) { return "just now"; }
+  if (seconds < 60) { return translate("worlds.ageJustNow",); }
   const minutes = Math.floor(seconds / 60,);
-  if (minutes < 60) { return `${minutes}m ago`; }
+  if (minutes < 60) { return translate("worlds.ageMinutes", { count: minutes, },); }
   const hours = Math.floor(minutes / 60,);
-  if (hours < 24) { return `${hours}h ago`; }
+  if (hours < 24) { return translate("worlds.ageHours", { count: hours, },); }
   const days = Math.floor(hours / 24,);
-  if (days < 30) { return `${days}d ago`; }
+  if (days < 30) { return translate("worlds.ageDays", { count: days, },); }
   return toDate(then,).toISOString().slice(0, 10,);
 }
 
@@ -259,7 +264,7 @@ function renderWorldLicenseSummary(
 export function renderWorldCard(
   card: WorldListCard,
   nowMs: number,
-  translate: (key: string,) => string = defaultTranslator,
+  translate: TranslatorFn = defaultTranslator,
 ): string {
   const conditions: string[] = [];
   if (card.timeOfDay) { conditions.push(`<span class="condition">🕑 ${escapeHtml(card.timeOfDay,)}</span>`,); }
@@ -271,16 +276,16 @@ export function renderWorldCard(
   const licenseHtml = renderWorldLicenseSummary(card.license, translate,);
 
   return `<div class="world-card" x-on:click="window.location.assign('/worlds/${card.id}')" data-testid="world-card-${card.id}">
-    <div class="world-header"><h3 class="world-name">${
-    escapeHtml(card.name,)
-  }</h3><span class="world-id">ID: ${card.id}</span></div>
+    <div class="world-header"><h3 class="world-name">${escapeHtml(card.name,)}</h3><span class="world-id">${
+    escapeHtml(translate("worlds.cardId", { id: card.id, },),)
+  }</span></div>
     <div class="world-description">${escapeHtml(card.description ?? "",)}</div>
     ${conditionsHtml}
     ${licenseHtml}
     <div class="world-meta">
-      <span class="tag">📍 ${card.locationCount} locations</span>
-      <span class="tag">👤 ${card.npcCount} NPCs</span>
-      <span class="tag">📅 ${escapeHtml(formatRelativeAge(card.updatedAt, nowMs,),)}</span>
+      <span class="tag">📍 ${escapeHtml(translate("worlds.cardLocations", { count: card.locationCount, },),)}</span>
+      <span class="tag">👤 ${escapeHtml(translate("worlds.cardNpcs", { count: card.npcCount, },),)}</span>
+      <span class="tag">📅 ${escapeHtml(formatRelativeAge(card.updatedAt, nowMs, translate,),)}</span>
     </div>
   </div>`;
 }

@@ -3,6 +3,7 @@
 
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
+import type { TranslatorFn, } from "../../i18n/types";
 import { visibleWorldsTo, } from "./access";
 import { htmlResponse, } from "./layout";
 import { defaultTranslator, loadWorldListCards, renderWorldCard, type WorldListRow, } from "./worlds-list";
@@ -36,7 +37,7 @@ async function serveWorldsListDb(
   database: Kysely<DB>,
   userId: string | null,
   userRole: string | null,
-  translate?: (key: string,) => string,
+  translate?: TranslatorFn,
 ): Promise<Response> {
   const worlds = await loadWorldsListViewModel(database, userId, userRole,);
 

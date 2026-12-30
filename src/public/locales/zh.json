@@ -2629,7 +2629,16 @@
     "loreContentRequired": "Content is required.",
     "loreSaveFailed": "Save failed",
     "loreDeleteFailed": "Delete failed",
-    "loreRevealConditionInvalid": "Reveal condition is not valid reveal-condition JSON."
+    "loreRevealConditionInvalid": "Reveal condition is not valid reveal-condition JSON.",
+    "cardId": "ID: {id}",
+    "cardLocations": "{count} locations",
+    "cardNpcs": "{count} NPCs",
+    "ageNever": "never",
+    "ageJustNow": "just now",
+    "ageMinutes": "{count}m ago",
+    "ageHours": "{count}h ago",
+    "ageDays": "{count}d ago",
+    "noWorldsMatchSearch": "No worlds match your search"
   },
   "gallery": {
     "title": "画廊",

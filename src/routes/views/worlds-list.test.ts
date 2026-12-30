@@ -153,6 +153,23 @@ describe("formatRelativeAge", () => {
     expect(formatRelativeAge(null, NOW,),).toBe("never",);
     expect(formatRelativeAge("not-a-date", NOW,),).toBe("never",);
   });
+
+  test("localizes relative age labels through the translator", () => {
+    const translate = (key: string, params?: Record<string, string | number>,) =>
+      ({
+        "worlds.ageNever": "jamais",
+        "worlds.ageJustNow": "à l\x27instant",
+        "worlds.ageMinutes": "{count} min",
+        "worlds.ageHours": "{count} h",
+        "worlds.ageDays": "{count} j",
+      }[key] ?? key).replaceAll(/\{(\w+)\}/g, (m, name,) => String(params?.[name] ?? m,),);
+
+    expect(formatRelativeAge(null, NOW, translate,),).toBe("jamais",);
+    expect(formatRelativeAge("2026-01-05T11:59:40.000Z", NOW, translate,),).toBe("à l\x27instant",);
+    expect(formatRelativeAge("2026-01-05T11:55:00.000Z", NOW, translate,),).toBe("5 min",);
+    expect(formatRelativeAge("2026-01-05T09:00:00.000Z", NOW, translate,),).toBe("3 h",);
+    expect(formatRelativeAge("2026-01-03T12:00:00.000Z", NOW, translate,),).toBe("2 j",);
+  });
 });
 
 describe("renderWorldCard", () => {
@@ -266,5 +283,36 @@ describe("renderWorldCard", () => {
     expect(html,).toContain("✓ Partager",);
     expect(html,).toContain("✓ unknown flag",);
     expect(html,).toContain("✗ unmapped flag",);
+  });
+
+  test("localizes card id, count and age labels through the translator", () => {
+    const translate = (key: string, params?: Record<string, string | number>,) =>
+      ({
+        "worlds.cardId": "ID : {id}",
+        "worlds.cardLocations": "{count} lieux",
+        "worlds.cardNpcs": "{count} PNJ",
+        "worlds.ageMinutes": "il y a {count} min",
+      }[key] ?? key).replaceAll(/\{(\w+)\}/g, (m, name,) => String(params?.[name] ?? m,),);
+
+    const html = renderWorldCard(
+      {
+        id: "w5",
+        name: "Localized",
+        description: null,
+        updatedAt: "2026-01-05T11:55:00.000Z",
+        locationCount: 4,
+        npcCount: 3,
+        timeOfDay: null,
+        weather: null,
+        license: null,
+      },
+      Date.parse("2026-01-05T12:00:00.000Z",),
+      translate,
+    );
+
+    expect(html,).toContain("ID : w5",);
+    expect(html,).toContain("📍 4 lieux",);
+    expect(html,).toContain("👤 3 PNJ",);
+    expect(html,).toContain("il y a 5 min",);
   });
 });
