@@ -736,6 +736,7 @@ describe("model acquisition service", () => {
         role: "checkpoint",
         files: [FILE_PATH,],
       },);
+
       expect(started.ok,).toBe(true,);
       if (!started.ok) { return; }
       expect(started.job.backend,).toBe("honkbox",);
