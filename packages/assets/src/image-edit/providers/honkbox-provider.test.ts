@@ -6,7 +6,17 @@
  * No sockets: the form builder is pure and the transport is injectable.
  */
 import { describe, expect, it, } from "bun:test";
+import { mkdtempSync, rmSync, } from "node:fs";
+import { join, } from "node:path";
+import sharp from "sharp";
+import { AssetLinkEntity, AssetType, } from "../../../../../src/db/enums";
 import { parseHonkboxCapabilities, } from "../../../../../src/integrations/honkbox";
+import { createTestDb, } from "../../../../../src/test-utils/create-test-db";
+import { insertUsers, } from "../../../../../src/test-utils/insert-helpers";
+import { describePristine, } from "../../../../../src/test-utils/pristine";
+import { createAsset, } from "../../assets/service/create";
+import { makeMinimalPng, } from "../../assets/test-helpers";
+import type { ImageEditRequest, WorkflowTemplate, } from "../types";
 import {
   buildHonkboxEditForm,
   HonkboxEditProvider,
@@ -138,3 +148,278 @@ describe("HonkboxEditProvider", () => {
       .toBe(false,);
   });
 });
+
+const SOURCE_PNG = makeMinimalPng(4, 4,);
+const OUTPUT_PNG = makeMinimalPng(8, 8,);
+
+const EDIT_TEMPLATE: WorkflowTemplate = {
+  id: "honkbox-exec-probe",
+  name: "Honkbox Upscale",
+  description: "stub",
+  category: "img2img",
+  backends: ["honkbox",],
+  required_nodes: [],
+  parameters: [
+    { name: "image", type: "image", label: "Source", default: "", },
+    { name: "mask", type: "image", label: "Mask", default: "", },
+  ],
+  build: () => ({}),
+};
+
+const EDIT_REQUEST: ImageEditRequest = {
+  template_id: EDIT_TEMPLATE.id,
+  backend: "honkbox",
+  params: {},
+  chatId: "chat-hb",
+  messageId: "msg-hb",
+};
+
+const describeReal = describePristine(createAsset, "createAsset",);
+
+describeReal("HonkboxEditProvider execution", () => {
+  async function harness() {
+    // In-repo gitignored scratch dir; no global config/DB stubs.
+    const uploadDir = mkdtempSync(join(process.cwd(), ".tmp", "honkbox-edit-",),);
+    const { db, sqlite, } = await createTestDb();
+    try {
+      const ownerId = await insertUsers(db, "hb-owner", "HB Owner",);
+      const { asset: source, } = await createAsset({
+        database: db,
+        uploadDir,
+        input: {
+          ownerId,
+          filename: "source.png",
+          mimeType: "image/png",
+          assetType: AssetType.Image,
+          sizeBytes: SOURCE_PNG.byteLength,
+          buffer: SOURCE_PNG,
+          dedupe: false,
+        },
+      },);
+
+      return {
+        db,
+        uploadDir,
+        ownerId,
+        sourceId: source.id,
+        close: () => {
+          sqlite.close();
+          rmSync(uploadDir, { recursive: true, force: true, },);
+        },
+      };
+    } catch (error) {
+      sqlite.close();
+      rmSync(uploadDir, { recursive: true, force: true, },);
+      throw error;
+    }
+  }
+
+  it("persists edits with links and dedupe disabled", async () => {
+    const h = await harness();
+    try {
+      const b64 = OUTPUT_PNG.toString("base64",);
+      let posts = 0;
+      const progress: string[] = [];
+      const provider = new HonkboxEditProvider({
+        baseUrl: "http://127.0.0.1:9010/v1",
+        probe: undefined,
+        database: h.db,
+        uploadDir: h.uploadDir,
+        post: async (url, form, apiKey,) => {
+          posts++;
+          expect(url,).toBe("http://127.0.0.1:9010/v1/images/edits",);
+          expect(apiKey,).toBeUndefined();
+          expect((form.get("image",) as File).type,).toBe("image/png",);
+          expect((form.get("mask",) as File).type,).toBe("image/png",);
+          return { data: [{ b64_json: b64, }, { b64_json: b64, },], };
+        },
+      },);
+
+      const results = await provider.execute(
+        { ...EDIT_REQUEST, params: { image: h.sourceId, mask: h.sourceId, }, },
+        EDIT_TEMPLATE,
+        { ownerId: h.ownerId, onProgress: (p,) => progress.push(p.status,), },
+      );
+
+      expect(posts,).toBe(1,);
+      expect(progress,).toEqual(["pending", "running", "completed",],);
+      expect(results,).toHaveLength(2,);
+      expect(results[0]!.id,).not.toBe(results[1]!.id,);
+      expect(Object.keys(results[0]!,).sort(),).toEqual(["filename", "id", "mimeType", "url",],);
+      expect(results[0]!.filename,).toMatch(/^honkbox-edit-.+-0\.png$/,);
+      expect(results[1]!.filename,).toMatch(/^honkbox-edit-.+-1\.png$/,);
+      expect(results[0]!.mimeType,).toBe("image/png",);
+      expect(results[0]!.url,).toBe(`/api/v1/assets/${results[0]!.id}/raw`,);
+
+      const rows = await h.db
+        .selectFrom("assets",)
+        .select(["id", "owner_id", "alt_text", "mime_type", "content_hash",],)
+        .where("id", "in", [results[0]!.id, results[1]!.id,],)
+        .execute();
+
+      expect(rows,).toHaveLength(2,);
+      for (const row of rows) {
+        expect(row.owner_id,).toBe(h.ownerId,);
+        expect(row.alt_text,).toBe("Honkbox Honkbox Upscale",);
+        expect(row.mime_type,).toBe("image/png",);
+        expect(row.content_hash,).toBeNull();
+      }
+
+      const links = await h.db
+        .selectFrom("asset_links",)
+        .select(["entity_type", "entity_id", "label",],)
+        .where("asset_id", "=", results[0]!.id,)
+        .orderBy("sort_order",)
+        .execute();
+
+      expect(links,).toEqual([
+        { entity_type: AssetLinkEntity.Chat, entity_id: "chat-hb", label: "Honkbox Upscale", },
+        { entity_type: AssetLinkEntity.Message, entity_id: "msg-hb", label: "Honkbox Upscale", },
+      ],);
+    } finally {
+      h.close();
+    }
+  });
+
+  it("normalizes a JPEG source and keeps JPEG mimeType independent of .jpg filename", async () => {
+    const h = await harness();
+    try {
+      const jpegSource = await sharp({
+        create: { width: 8, height: 8, channels: 3, background: { r: 10, g: 20, b: 30, }, },
+      },).jpeg().toBuffer();
+
+      const { asset: jpegAsset, } = await createAsset({
+        database: h.db,
+        uploadDir: h.uploadDir,
+        input: {
+          ownerId: h.ownerId,
+          filename: "source.jpg",
+          mimeType: "image/jpeg",
+          assetType: AssetType.Image,
+          sizeBytes: jpegSource.byteLength,
+          buffer: jpegSource,
+          dedupe: false,
+        },
+      },);
+
+      const jpegOutput = await sharp({
+        create: { width: 16, height: 16, channels: 3, background: { r: 200, g: 100, b: 50, }, },
+      },).jpeg().toBuffer();
+
+      let postedImage: File | undefined;
+      const provider = new HonkboxEditProvider({
+        baseUrl: "http://127.0.0.1:9010/v1",
+        probe: undefined,
+        database: h.db,
+        uploadDir: h.uploadDir,
+        post: async (_url, form,) => {
+          postedImage = form.get("image",) as File;
+          return { data: [{ b64_json: jpegOutput.toString("base64",), },], };
+        },
+      },);
+
+      const [result,] = await provider.execute(
+        { ...EDIT_REQUEST, params: { image: jpegAsset.id, }, },
+        EDIT_TEMPLATE,
+        { ownerId: h.ownerId, },
+      );
+
+      expect(postedImage?.type,).toBe("image/png",);
+      expect(new Uint8Array(await postedImage!.arrayBuffer(),).subarray(0, 8,),)
+        .toEqual(new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10,],),);
+
+      expect(result!.filename,).toMatch(/^honkbox-edit-.+-0\.jpg$/,);
+      expect(result!.mimeType,).toBe("image/jpeg",);
+
+      const row = await h.db
+        .selectFrom("assets",)
+        .select(["filename", "mime_type",],)
+        .where("id", "=", result!.id,)
+        .executeTakeFirstOrThrow();
+
+      expect(row.filename,).toBe(result!.filename,);
+      expect(row.mime_type,).toBe("image/jpeg",);
+    } finally {
+      h.close();
+    }
+  });
+
+  it("rejects a request without an input image parameter before posting", async () => {
+    const h = await harness();
+    try {
+      let posts = 0;
+      const provider = new HonkboxEditProvider({
+        baseUrl: "http://127.0.0.1:9010/v1",
+        probe: undefined,
+        database: h.db,
+        uploadDir: h.uploadDir,
+        post: async () => {
+          posts++;
+          return { data: [], };
+        },
+      },);
+
+      await expect(provider.execute(EDIT_REQUEST, EDIT_TEMPLATE, { ownerId: h.ownerId, },),)
+        .rejects.toThrow("honkbox image edit requires an input image parameter",);
+
+      expect(posts,).toBe(0,);
+      expect(await h.db.selectFrom("assets",).select("id",).execute(),).toHaveLength(1,);
+    } finally {
+      h.close();
+    }
+  });
+
+  it("rejects an unowned input asset before posting", async () => {
+    const h = await harness();
+    try {
+      let posts = 0;
+      const provider = new HonkboxEditProvider({
+        baseUrl: "http://127.0.0.1:9010/v1",
+        probe: undefined,
+        database: h.db,
+        uploadDir: h.uploadDir,
+        post: async () => {
+          posts++;
+          return { data: [], };
+        },
+      },);
+
+      await expect(
+        provider.execute({ ...EDIT_REQUEST, params: { image: "missing-asset", }, }, EDIT_TEMPLATE, {
+          ownerId: h.ownerId,
+        },),
+      ).rejects.toThrow(/asset not found or not owned by the caller/,);
+
+      expect(posts,).toBe(0,);
+      expect(await h.db.selectFrom("assets",).select("id",).execute(),).toHaveLength(1,);
+    } finally {
+      h.close();
+    }
+  });
+
+  it("rejects an empty edits response before persisting an asset", async () => {
+    const h = await harness();
+    try {
+      let posts = 0;
+      const provider = new HonkboxEditProvider({
+        baseUrl: "http://127.0.0.1:9010/v1",
+        probe: undefined,
+        database: h.db,
+        uploadDir: h.uploadDir,
+        post: async () => {
+          posts++;
+          return { data: [{ b64_json: "", }, {},], };
+        },
+      },);
+
+      await expect(
+        provider.execute({ ...EDIT_REQUEST, params: { image: h.sourceId, }, }, EDIT_TEMPLATE, { ownerId: h.ownerId, },),
+      ).rejects.toThrow("honkbox image edit returned no images",);
+
+      expect(posts,).toBe(1,);
+      expect(await h.db.selectFrom("assets",).select("id",).execute(),).toHaveLength(1,);
+    } finally {
+      h.close();
+    }
+  });
+},);
