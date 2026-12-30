@@ -15,7 +15,14 @@ import { formatSize as sharedFormatSize, } from "../../utils/format-size";
 import { downloadCatalogEntry as runCatalogDownload, filenameFromUrl, } from "./catalog-download";
 import { t, } from "./i18n";
 import { detectLocalInferenceSupport, } from "./local-inference";
-import { type CatalogModel, fetchCapability, fetchCatalog, type LocalInferenceCapability, } from "./model-catalog";
+import {
+  type CatalogModel,
+  type EnabledSourceSelection,
+  fetchCapability,
+  fetchCatalog,
+  filterCatalogBySources,
+  type LocalInferenceCapability,
+} from "./model-catalog";
 import { downloadModel, type DownloadProgress, sha256Hex, } from "./model-downloader";
 import {
   isIndexedDBAvailable,
@@ -51,6 +58,7 @@ export interface ModelManagerState {
   webgpu: boolean;
   indexedDB: boolean;
   downloadsAllowed: boolean;
+  enabledSources?: EnabledSourceSelection;
   init(): Promise<void>;
   refresh(): Promise<void>;
   downloadFromUrl(): Promise<void>;
@@ -94,13 +102,19 @@ export function createModelManager(deps: ModelManagerDeps = {},): ModelManagerSt
       this.indexedDB = isIndexedDBAvailable();
       await this.refresh();
       try {
-        this.downloadsAllowed = (await loadCapability()).downloadsAllowed;
+        const capability = await loadCapability();
+        this.downloadsAllowed = capability.downloadsAllowed;
+        this.enabledSources = capability.enabledSources;
       } catch {
         /* capability unreachable — fail open, the manifest stays fail-closed */
       }
 
       try {
-        this.catalog = await loadCatalog();
+        const catalog = await loadCatalog();
+        this.catalog = filterCatalogBySources(catalog, this.enabledSources,);
+        if (this.enabledSources !== undefined && catalog.length > 0 && this.catalog.length === 0) {
+          this.catalogError = t("settings.catalogUnavailable",);
+        }
       } catch {
         this.catalogError = t("settings.catalogUnavailable",);
       }
@@ -178,7 +192,8 @@ export function createModelManager(deps: ModelManagerDeps = {},): ModelManagerSt
         return;
       }
 
-      const entry = this.catalog.find((item,) => item.id === modelId);
+      // Re-check source gating at download time: never silently fall back to HF.
+      const entry = filterCatalogBySources(this.catalog, this.enabledSources,).find((item,) => item.id === modelId);
       if (!entry) {
         this.error = t("settings.catalogEntryMissing",);
         return;

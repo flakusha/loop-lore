@@ -101,4 +101,70 @@ describe("wllama-engine.worker protocol", () => {
     expect(error?.id,).toBe(6,);
     expect(error?.message,).toBe("no browser model loaded",);
   });
+
+  test("directUrl uses injected catalog URL, alternate source, base, and default HF parity", async () => {
+    const cdn = await writeFixture(
+      "capture-cdn.mjs",
+      "export class Wllama {\n" +
+        "  async loadModelFromUrl(url) { globalThis.__wllamaDirectUrl = url; }\n" +
+        "  async exit() {}\n" +
+        "  async createChatCompletion() { return { choices: [{ message: { content: 'ok' } }] }; }\n" +
+        "}\n" +
+        "export const LoggerWithoutDebug = class {};\n",
+    );
+
+    const seen = globalThis as unknown as { __wllamaDirectUrl?: string };
+
+    const load = async (id: number, extras: Record<string, unknown>,): Promise<string | undefined> => {
+      posted.length = 0;
+      send({
+        kind: "load",
+        id,
+        model: `m${id}`,
+        device: "wasm",
+        cdn,
+        wasmUrl: "https://example.invalid/wasm",
+        ...extras,
+      },);
+
+      await flushPosts(posted,);
+      expect(posted,).toContainEqual({ kind: "ready", id, engine: "wllama-wasm", },);
+      return seen.__wllamaDirectUrl;
+    };
+
+    expect(await load(10, { modelSource: { repo: "ggml-org/models", file: "tinyllamas/stories15M-q8_0.gguf", }, },),)
+      .toBe("https://huggingface.co/ggml-org/models/resolve/main/tinyllamas/stories15M-q8_0.gguf",);
+
+    expect(
+      await load(11, {
+        modelSource: {
+          repo: "r",
+          file: "f.gguf",
+          url: "https://modelscope.cn/api/v1/models/r/repo?Revision=master&FilePath=f.gguf",
+        },
+      },),
+    ).toBe("https://modelscope.cn/api/v1/models/r/repo?Revision=master&FilePath=f.gguf",);
+
+    expect(
+      await load(12, {
+        source: "modelscope",
+        modelSource: {
+          repo: "r",
+          file: "f.gguf",
+          alternateUrls: { modelscope: "https://modelscope.cn/resolve/f.gguf", },
+        },
+      },),
+    ).toBe("https://modelscope.cn/resolve/f.gguf",);
+
+    expect(
+      await load(13, {
+        sourceBase: "https://hf-mirror.com/",
+        modelSource: { repo: "r", file: "f.gguf", },
+      },),
+    ).toBe("https://hf-mirror.com/r/resolve/main/f.gguf",);
+
+    posted.length = 0;
+    send({ kind: "unload", id: 14, },);
+    await flushPosts(posted,);
+  });
 });

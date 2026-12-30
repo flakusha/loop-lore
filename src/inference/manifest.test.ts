@@ -10,6 +10,7 @@ import {
   isLocalOnlyLevel,
   isModelDownloadable,
   isWllamaEngine,
+  resolveSourceSelection,
 } from "./manifest";
 
 describe("local inference manifest", () => {
@@ -109,5 +110,84 @@ describe("local inference manifest", () => {
     }
 
     expect(BROWSER_MODEL_CATALOG.some((model,) => isWllamaEngine(model.engine,)),).toBe(true,);
+  });
+});
+
+describe("browser model source mapping", () => {
+  test("source selection defaults to HF and tolerates array/map/alias shapes", () => {
+    expect(resolveSourceSelection(),).toEqual({ enabledSources: ["huggingface",], defaultSource: undefined, },);
+    expect(resolveSourceSelection({ enabledSources: ["huggingface", "modelscope",], defaultSource: "modelscope", },),)
+      .toEqual({
+        enabledSources: ["huggingface", "modelscope",],
+        defaultSource: "modelscope",
+      },);
+
+    expect(
+      resolveSourceSelection({ enabledSources: { huggingface: false, modelscope: true, }, },),
+    ).toEqual({ enabledSources: ["modelscope",], defaultSource: undefined, },);
+
+    expect(resolveSourceSelection({ sources: { enabled: { modelscope: true, }, default: "modelscope", }, },),).toEqual({
+      enabledSources: ["modelscope",],
+      defaultSource: "modelscope",
+    },);
+
+    // Disabled default falls back to first enabled source rather than HF.
+    expect(resolveSourceSelection({ enabledSources: ["modelscope",], defaultSource: "huggingface", },),).toEqual({
+      enabledSources: ["modelscope",],
+      defaultSource: undefined,
+    },);
+  });
+
+  test("default manifest keeps current HF URLs byte-for-byte", () => {
+    const manifest = buildLocalInferenceManifest();
+    expect(manifest.models,).toEqual([...BROWSER_MODEL_CATALOG,],);
+    for (const model of manifest.models) {
+      for (const file of model.files) {
+        expect(file.url.startsWith("https://huggingface.co/",),).toBe(true,);
+      }
+
+      if (model.gguf) {
+        expect(model.gguf.url,).toBeUndefined();
+      }
+    }
+  });
+
+  test("alternate ModelScope URLs rewrite files and GGUF direct URLs", () => {
+    const manifest = buildLocalInferenceManifest({
+      enabledSources: { huggingface: false, modelscope: true, },
+      defaultSource: "modelscope",
+    },);
+
+    expect(manifest.models.length,).toBe(BROWSER_MODEL_CATALOG.length,);
+    for (const model of manifest.models) {
+      expect(model.source,).toBe("modelscope",);
+      for (const file of model.files) {
+        expect(file.url,).toContain("modelscope.cn",);
+        expect(file.source,).toBe("modelscope",);
+      }
+
+      if (model.gguf) {
+        expect(model.gguf.url,).toContain("modelscope.cn",);
+        expect(model.gguf.url,).toContain(model.gguf.file.replace("/", "%2F",),);
+      }
+    }
+  });
+
+  test("HF-disabled and non-browser-hosted sources hide unavailable entries", () => {
+    for (const selection of [["openface",], ["huggingbay",],] as const) {
+      const manifest = buildLocalInferenceManifest({ enabledSources: selection, },);
+      expect(manifest.models,).toEqual([],);
+      expect(manifest.eligibleTasks,).toEqual(["prompt-improve", "prompt-analyze",],);
+    }
+
+    const mixed = buildLocalInferenceManifest({
+      enabledSources: ["huggingface", "modelscope",],
+      defaultSource: "huggingbay", // advertised but no browser-hosted files
+    },);
+
+    expect(mixed.models.length,).toBe(BROWSER_MODEL_CATALOG.length,);
+    for (const model of mixed.models) {
+      expect(model.files.every((file,) => file.url.startsWith("https://huggingface.co/",)),).toBe(true,);
+    }
   });
 });

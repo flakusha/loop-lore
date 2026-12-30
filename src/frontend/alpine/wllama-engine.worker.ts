@@ -56,7 +56,21 @@ interface LoadRequest {
   model: string;
   device: string;
   cdn: string;
-  modelSource?: { repo: string; file: string };
+  modelSource?: {
+    repo: string;
+    file: string;
+    /** Direct GGUF URL from the resolved catalog entry. */
+    url?: string;
+    /** Configurable resolve base; defaults to HuggingFace. */
+    sourceBase?: string;
+    /** Alternate GGUF URLs keyed by source id. */
+    alternateUrls?: Record<string, string>;
+    source?: string;
+  };
+  /** Selected source id for alternateUrls lookup. */
+  source?: string;
+  /** Configurable source resolve base (default: https://huggingface.co). */
+  sourceBase?: string;
   wasmUrl?: string;
 }
 
@@ -101,6 +115,27 @@ function toMessages(input: unknown,): { role: string; content: string }[] {
 }
 
 /**
+ * Resolve the direct GGUF URL from injected catalog/source inputs.
+ * Default output is byte-equivalent to `https://huggingface.co/${repo}/resolve/main/${file}`.
+ * @param request - Load request with modelSource and optional source selection/base.
+ * @returns Direct HTTPS URL passed to wllama's loadModelFromUrl.
+ * @throws {Error} when the load request has no GGUF modelSource.
+ */
+function resolveDirectUrl(request: LoadRequest,): string {
+  const source = request.modelSource;
+  if (!source) {
+    throw new Error("wllama load needs a GGUF modelSource (repo + file)",);
+  }
+
+  const sourceId = request.source ?? source.source;
+  const alternate = sourceId ? source.alternateUrls?.[sourceId] : undefined;
+  if (source.url) { return source.url; }
+  if (alternate) { return alternate; }
+  const base = (request.sourceBase ?? source.sourceBase ?? "https://huggingface.co").replace(/\/+$/, "",);
+  return `${base}/${source.repo}/resolve/main/${source.file}`;
+}
+
+/**
  * Load a GGUF model via wllama, preferring WebGPU and falling back to WASM
  * (`n_gpu_layers: 0`) when GPU init fails.
  * @param request - Load request (GGUF source, device, CDN, WASM URL).
@@ -108,10 +143,7 @@ function toMessages(input: unknown,): { role: string; content: string }[] {
  * @throws {unknown} when every device attempt fails
  */
 async function loadModel(request: LoadRequest,): Promise<string> {
-  if (!request.modelSource) {
-    throw new Error("wllama load needs a GGUF modelSource (repo + file)",);
-  }
-
+  const directUrl = resolveDirectUrl(request,);
   if (!request.wasmUrl) {
     throw new Error("wllama load needs a wasmUrl for the runtime",);
   }
@@ -140,7 +172,6 @@ async function loadModel(request: LoadRequest,): Promise<string> {
 
       // Direct resolve URL: loadModelFromHF hits the HF API, which rejects
       // anonymous callers (401). Same bytes, no API round-trip.
-      const directUrl = `https://huggingface.co/${request.modelSource.repo}/resolve/main/${request.modelSource.file}`;
       await instance.loadModelFromUrl(directUrl, {
         // Default params offload to WebGPU when available; zero layers
         // forces the CPU/WASM path (mirrors the transformers worker loop).
