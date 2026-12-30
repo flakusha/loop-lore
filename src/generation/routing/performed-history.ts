@@ -46,6 +46,7 @@ export class StringKeyedPerformedHistory {
       if (this.entries.size >= ENTRY_CAP) {
         return;
       }
+
       entry = { events: [], };
       this.entries.set(key, entry,);
     }
@@ -68,6 +69,7 @@ export class StringKeyedPerformedHistory {
     if (!entry) {
       return { successes: 0, failures: 0, };
     }
+
     const now = this.clock();
     entry.events = entry.events.filter(([t,],) => now - t < WINDOW_MS);
 
