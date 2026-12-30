@@ -7,6 +7,7 @@ import { safeResponseJson, } from "../../utils";
 import { adminAnalytics, } from "./admin-analytics";
 import { adminAnalyticsComparisons, } from "./admin-analytics-comparisons";
 import { adminApprovals, } from "./admin-approvals";
+import { adminAssetReviews, } from "./admin-asset-reviews";
 import { adminAudit, } from "./admin-audit";
 import { adminChats, } from "./admin-chats";
 import { adminClassifierVocab, } from "./admin-classifier-vocab";
@@ -79,6 +80,7 @@ adminGlobals.adminPage = function() {
     ...adminModels,
     ...adminLora,
     ...adminReview,
+    ...adminAssetReviews,
     ...adminApprovals,
     ...adminSystem,
     ...adminGenerationPause,
@@ -187,6 +189,7 @@ adminGlobals.adminPage = function() {
         case "review": {
           this.loadReview();
           this.loadApprovals();
+          this.loadAssetReviews();
           break;
         }
 

@@ -1,0 +1,160 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+<!-- Asset Review Queue (admin.html Review tab). State lives in frontend/alpine/admin-asset-reviews.ts. -->
+<div x-show="activeTab === 'review'" data-testid="asset-reviews-panel">
+  <div style="padding: var(--space-6); border-top: 1px solid var(--border-default, #e9ecef)">
+    <div style="display: flex; gap: var(--space-3); margin-bottom: var(--space-4); flex-wrap: wrap; align-items: center">
+      <div style="margin-right: auto">
+        <h3 style="font-size: 16px; font-weight: 600">{{{t("admin.assetReviews.title")}}}</h3>
+        <p style="font-size: 12px; color: var(--text-secondary, #6c757d)">{{{t("admin.assetReviews.subtitle")}}}</p>
+      </div>
+      <select
+        class="form-input"
+        style="font-size: 12px; max-width: 160px"
+        x-model="assetReviewState"
+        @change="setAssetReviewState(assetReviewState)"
+        data-testid="asset-reviews-state"
+      >
+        <option value="none">{{{t("admin.assetReviews.stateNone")}}}</option>
+        <option value="flagged">{{{t("admin.assetReviews.stateFlagged")}}}</option>
+        <option value="approved">{{{t("admin.assetReviews.stateApproved")}}}</option>
+        <option value="rejected">{{{t("admin.assetReviews.stateRejected")}}}</option>
+      </select>
+      <button
+        type="button"
+        class="btn btn-primary btn-xs"
+        @click="loadAssetReviews()"
+        :disabled="loadingAssetReviews"
+        x-text="t('common.refresh')"
+        data-testid="asset-reviews-refresh"
+      >
+      </button>
+    </div>
+
+    <div
+      x-show="loadingAssetReviews"
+      class="empty-state"
+      style="padding: var(--space-6)"
+      data-testid="asset-reviews-loading"
+    >
+      <div class="title" x-text="t('common.loading')"></div>
+    </div>
+
+    <div
+      x-show="!loadingAssetReviews && assetReviewsError !== ''"
+      role="alert"
+      style="padding: var(--space-3); background: #dc354522; border: 1px solid #dc354544; border-radius: 4px; font-size: 12px; color: var(--color-danger, #dc3545); margin-bottom: var(--space-4)"
+      data-testid="asset-reviews-error"
+    >
+      <span x-text="assetReviewsError"></span>
+      <button
+        type="button"
+        class="btn btn-secondary btn-xs"
+        @click="loadAssetReviews()"
+        x-text="t('common.retry')"
+      >
+      </button>
+    </div>
+
+    <div
+      x-show="!loadingAssetReviews && assetReviewsError === '' && assetReviews.length === 0"
+      class="empty-state"
+      style="padding: var(--space-6)"
+      data-testid="asset-reviews-empty"
+    >
+      <div class="title" x-text="t('admin.assetReviews.empty')"></div>
+    </div>
+
+    <template x-if="!loadingAssetReviews && assetReviews.length > 0">
+      <div style="overflow-x: auto" data-testid="asset-reviews-list">
+        <div
+          style="display: grid; grid-template-columns: 160px 90px 160px 130px 150px 150px 250px; gap: var(--space-2); font-size: 11px; color: var(--text-secondary, #6c757d); text-transform: uppercase; min-width: 1090px"
+          data-testid="asset-reviews-header"
+        >
+          <span x-text="t('admin.assetReviews.thAsset')"></span>
+          <span x-text="t('admin.assetReviews.thState')"></span>
+          <span x-text="t('admin.assetReviews.thReason')"></span>
+          <span x-text="t('admin.assetReviews.thReviewer')"></span>
+          <span x-text="t('admin.assetReviews.thCreated')"></span>
+          <span x-text="t('admin.assetReviews.thUpdated')"></span>
+          <span x-text="t('admin.assetReviews.thActions')"></span>
+        </div>
+        <template x-for="row in assetReviews" :key="row.id">
+          <div
+            style="display: grid; grid-template-columns: 160px 90px 160px 130px 150px 150px 250px; gap: var(--space-2); font-size: 12px; padding: var(--space-2) 0; border-top: 1px solid var(--border-default, #e9ecef); align-items: center; min-width: 1090px"
+            data-testid="asset-review-row"
+          >
+            <span x-text="row.asset_id"></span>
+            <span x-text="row.state"></span>
+            <span x-text="row.reason ?? ''"></span>
+            <span x-text="row.reviewer_id ?? ''"></span>
+            <span x-text="row.created_at"></span>
+            <span x-text="row.updated_at"></span>
+            <div style="display: flex; gap: var(--space-1); flex-wrap: wrap; align-items: center">
+              <button
+                type="button"
+                class="btn btn-secondary btn-xs"
+                @click="previewAssetReview(row.asset_id)"
+                x-text="t('common.preview')"
+                data-testid="asset-review-preview"
+              >
+              </button>
+              <input
+                class="form-input"
+                style="font-size: 12px; width: 110px"
+                x-model="assetReviewReasons[row.asset_id]"
+                :placeholder="t('admin.assetReviews.reasonPlaceholder')"
+                data-testid="asset-review-reason"
+              />
+              <button
+                type="button"
+                class="btn btn-success btn-xs"
+                @click="approveAssetReview(row.asset_id)"
+                :disabled="!!assetReviewBusy[row.asset_id]"
+                x-text="t('admin.assetReviews.approve')"
+                data-testid="asset-review-approve"
+              >
+              </button>
+              <button
+                type="button"
+                class="btn btn-danger btn-xs"
+                @click="rejectAssetReview(row.asset_id)"
+                :disabled="!!assetReviewBusy[row.asset_id]"
+                x-text="t('admin.assetReviews.reject')"
+                data-testid="asset-review-reject"
+              >
+              </button>
+            </div>
+          </div>
+        </template>
+      </div>
+    </template>
+
+    <div style="display: flex; gap: var(--space-2); align-items: center; margin-top: var(--space-4)">
+      <span
+        style="font-size: 12px; color: var(--text-secondary, #6c757d); margin-right: auto"
+        x-text="assetReviews.length > 0 ? t('admin.assetReviews.pageRange', { start: assetReviewOffset + 1, end: assetReviewOffset + assetReviews.length }) : ''"
+        data-testid="asset-reviews-page-range"
+      ></span>
+      <button
+        type="button"
+        class="btn btn-secondary btn-xs"
+        @click="prevAssetReviewsPage()"
+        :disabled="loadingAssetReviews || !assetReviewHasPrev()"
+        x-text="t('common.previous')"
+        data-testid="asset-reviews-prev"
+      >
+      </button>
+      <button
+        type="button"
+        class="btn btn-secondary btn-xs"
+        @click="nextAssetReviewsPage()"
+        :disabled="loadingAssetReviews || !assetReviewHasNext()"
+        x-text="t('common.next')"
+        data-testid="asset-reviews-next"
+      >
+      </button>
+    </div>
+  </div>
+</div>
