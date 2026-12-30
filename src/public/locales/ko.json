@@ -1612,7 +1612,14 @@
       "refreshing": "새로 고치는 중...",
       "noNews": "아직 뉴스를 가져오지 않았습니다.",
       "loadFailed": "로드 실패",
-      "loadFailedStatus": "로드 실패 ({status})"
+      "loadFailedStatus": "로드 실패 ({status})",
+      "checkWeights": "Check weights",
+      "weightsChecking": "Checking...",
+      "weightsChanged": "Weights changed",
+      "weightsUnchanged": "No weight change",
+      "weightsCheckFailed": "Weight check failed",
+      "triageFailed": "Triage failed",
+      "dismissedCount": "Dismissed ({count})"
     },
     "healthPanel": {
       "loading": "상태 로드 중...",

@@ -1707,6 +1707,13 @@
       "modelNews": "Model News",
       "refreshing": "Refreshing...",
       "noNews": "No news polled yet.",
+      "checkWeights": "Check weights",
+      "weightsChecking": "Checking...",
+      "weightsChanged": "Weights changed",
+      "weightsUnchanged": "No weight change",
+      "weightsCheckFailed": "Weight check failed",
+      "triageFailed": "Triage failed",
+      "dismissedCount": "Dismissed ({count})",
       "loadFailed": "Load failed",
       "loadFailedStatus": "Load failed ({status})"
     },

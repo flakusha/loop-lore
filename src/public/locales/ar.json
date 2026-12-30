@@ -1612,7 +1612,14 @@
       "refreshing": "جارٍ التحديث...",
       "noNews": "لم يتم جلب أخبار بعد.",
       "loadFailed": "فشل التحميل",
-      "loadFailedStatus": "فشل التحميل ({status})"
+      "loadFailedStatus": "فشل التحميل ({status})",
+      "checkWeights": "Check weights",
+      "weightsChecking": "Checking...",
+      "weightsChanged": "Weights changed",
+      "weightsUnchanged": "No weight change",
+      "weightsCheckFailed": "Weight check failed",
+      "triageFailed": "Triage failed",
+      "dismissedCount": "Dismissed ({count})"
     },
     "healthPanel": {
       "loading": "جارٍ تحميل حالة الصحة...",

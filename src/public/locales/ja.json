@@ -1612,7 +1612,14 @@
       "refreshing": "更新中...",
       "noNews": "ニュースはまだ取得されていません。",
       "loadFailed": "読み込みに失敗しました",
-      "loadFailedStatus": "読み込みに失敗しました（{status}）"
+      "loadFailedStatus": "読み込みに失敗しました（{status}）",
+      "checkWeights": "Check weights",
+      "weightsChecking": "Checking...",
+      "weightsChanged": "Weights changed",
+      "weightsUnchanged": "No weight change",
+      "weightsCheckFailed": "Weight check failed",
+      "triageFailed": "Triage failed",
+      "dismissedCount": "Dismissed ({count})"
     },
     "healthPanel": {
       "loading": "ヘルスステータスを読み込み中...",

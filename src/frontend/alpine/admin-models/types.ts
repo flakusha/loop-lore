@@ -153,12 +153,34 @@ export interface ModelsState {
   addComparisonModel(): void;
   removeComparisonModel(index: number,): void;
   rateComparison(resultIndex: number,): Promise<void>;
-  modelNews: {
-    family: string;
-    refreshedAt: string | null;
-    items: { id: string; title: string; url: string | null; publishedAt: string | null; author: string | null }[];
-  }[];
+  modelNews: NewsFamily[];
   loadingNews: boolean;
+  triageBusyId: string;
+  weightChangeStatus: Record<string, WeightChangeStatus>;
   loadModelNews(): Promise<void>;
   refreshModelNews(): Promise<void>;
+  visibleNewsItems(f: NewsFamily,): NewsItem[];
+  dismissedNewsItems(f: NewsFamily,): NewsItem[];
+  triageNewsItem(itemId: string, dismissed: boolean,): Promise<void>;
+  checkModelWeightChange(modelId: string,): Promise<void>;
+  weightChangeLabel(status: string,): string;
 }
+
+/** One normalized model-news item. */
+export interface NewsItem {
+  id: string;
+  title: string;
+  url: string | null;
+  publishedAt: string | null;
+  author: string | null;
+}
+
+/** One feed family as returned by GET /api/admin/model-news. */
+export interface NewsFamily {
+  family: string;
+  refreshedAt: string | null;
+  items: NewsItem[];
+  dismissedIds: string[];
+}
+
+export type WeightChangeStatus = "checking" | "changed" | "unchanged" | "error";

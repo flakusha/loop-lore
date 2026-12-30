@@ -1612,7 +1612,14 @@
       "refreshing": "Actualizando...",
       "noNews": "Aún no hay noticias consultadas.",
       "loadFailed": "Error al cargar",
-      "loadFailedStatus": "Error al cargar ({status})"
+      "loadFailedStatus": "Error al cargar ({status})",
+      "checkWeights": "Check weights",
+      "weightsChecking": "Checking...",
+      "weightsChanged": "Weights changed",
+      "weightsUnchanged": "No weight change",
+      "weightsCheckFailed": "Weight check failed",
+      "triageFailed": "Triage failed",
+      "dismissedCount": "Dismissed ({count})"
     },
     "healthPanel": {
       "loading": "Cargando estado de salud...",
