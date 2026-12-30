@@ -4,7 +4,7 @@
 
 // ── Admin analytics tab (admin.html) — FEAT-059 dashboard charts ──
 
-import { escapeHtml, } from "../html-escape";
+import { escapeCellOrUnknown, } from "../html-escape";
 import {
   projectFinishReasons,
   projectQualityModels,
@@ -81,11 +81,6 @@ interface GradingDecisionRow {
   sampleCount: number | null;
 }
 
-/** Rendered cell: missing values are "unknown", never zero. */
-function cell(value: string | number | null,): string {
-  return escapeHtml(value === null || value === "" ? "unknown" : String(value,),);
-}
-
 /**
  * Escape-safe grading + LLM usage markup for the existing Analytics tab.
  * @param opts - current aggregate state
@@ -102,13 +97,13 @@ export function renderGradingAnalyticsPanel(opts: {
   const calls = opts.llmUsage.reduce((sum, r,) => sum + r.calls, 0,);
   const cards = `
     <div class="admin-stat-card"><div class="admin-stat-value">${
-    cell(good,)
+    escapeCellOrUnknown(good,)
   }</div><div class="admin-stat-label">Good verdicts</div></div>
     <div class="admin-stat-card"><div class="admin-stat-value">${
-    cell(unknown,)
+    escapeCellOrUnknown(unknown,)
   }</div><div class="admin-stat-label">Unknown confidence</div></div>
     <div class="admin-stat-card"><div class="admin-stat-value">${
-    cell(calls,)
+    escapeCellOrUnknown(calls,)
   }</div><div class="admin-stat-label">LLM calls</div></div>`;
 
   const decisions = opts.decisions.length === 0
@@ -117,9 +112,11 @@ export function renderGradingAnalyticsPanel(opts: {
         <thead><tr><th>Model</th><th>Provider</th><th>Decision</th><th>Rows</th><th>Confidence</th><th>Samples</th></tr></thead>
         <tbody>${
       opts.decisions.slice(0, 20,).map((r,) =>
-        `<tr><td>${cell(r.model,)}</td><td>${cell(r.provider,)}</td><td>${cell(r.decision,)}</td>` +
-        `<td>${cell(r.characteristics,)}</td><td>${cell(r.avgConfidence,)}</td>` +
-        `<td>${cell(r.sampleCount,)}</td></tr>`
+        `<tr><td>${escapeCellOrUnknown(r.model,)}</td><td>${escapeCellOrUnknown(r.provider,)}</td><td>${
+          escapeCellOrUnknown(r.decision,)
+        }</td>` +
+        `<td>${escapeCellOrUnknown(r.characteristics,)}</td><td>${escapeCellOrUnknown(r.avgConfidence,)}</td>` +
+        `<td>${escapeCellOrUnknown(r.sampleCount,)}</td></tr>`
       ).join("",)
     }</tbody></table>`;
 
@@ -129,9 +126,11 @@ export function renderGradingAnalyticsPanel(opts: {
         <thead><tr><th>Model</th><th>Provider</th><th>Calls</th><th>Avg ms</th><th>Cost</th></tr></thead>
         <tbody>${
       opts.llmUsage.slice(0, 10,).map((r,) =>
-        `<tr><td>${cell(r.model,)}</td><td>${cell(r.provider,)}</td><td>${cell(r.calls,)}</td>` +
-        `<td>${r.latencyEvents > 0 ? cell(r.avgLatencyMs,) : "unknown"}</td>` +
-        `<td>${cell(r.costStatus,)}</td></tr>`
+        `<tr><td>${escapeCellOrUnknown(r.model,)}</td><td>${escapeCellOrUnknown(r.provider,)}</td><td>${
+          escapeCellOrUnknown(r.calls,)
+        }</td>` +
+        `<td>${r.latencyEvents > 0 ? escapeCellOrUnknown(r.avgLatencyMs,) : "unknown"}</td>` +
+        `<td>${escapeCellOrUnknown(r.costStatus,)}</td></tr>`
       ).join("",)
     }</tbody></table>`;
 

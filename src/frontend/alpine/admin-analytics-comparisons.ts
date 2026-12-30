@@ -4,7 +4,7 @@
 // ── Admin analytics comparisons panel (admin.html) ──
 
 import { safeResponseJson, } from "../../utils";
-import { escapeHtml, } from "../html-escape";
+import { escapeCellOrUnknown, } from "../html-escape";
 
 /** One aggregate row from `GET /api/v1/analytics/comparisons/leaderboard`. */
 export interface ComparisonLeaderboardRow {
@@ -27,11 +27,6 @@ export interface ComparisonRow {
   created_at: string;
 }
 
-/** Rendered cell: missing values are "unknown", never zero. */
-function cell(value: string | number | null | undefined,): string {
-  return escapeHtml(value === null || value === undefined || value === "" ? "unknown" : String(value,),);
-}
-
 /**
  * Escape-safe model-comparisons markup for the existing Analytics tab.
  * @param opts - current comparison state and optional load error
@@ -52,9 +47,11 @@ export function renderComparisonsAnalyticsPanel(opts: {
         <thead><tr><th>Reference model</th><th>Total</th><th>Better</th><th>Worse</th><th>Same</th><th>Avg confidence</th></tr></thead>
         <tbody>${
       opts.leaderboard.map((r,) =>
-        `<tr><td>${cell(r.reference_model,)}</td><td>${cell(r.totalComparisons,)}</td>` +
-        `<td>${cell(r.betterCount,)}</td><td>${cell(r.worseCount,)}</td><td>${cell(r.sameCount,)}</td>` +
-        `<td>${cell(r.avgConfidence,)}</td></tr>`
+        `<tr><td>${escapeCellOrUnknown(r.reference_model,)}</td><td>${escapeCellOrUnknown(r.totalComparisons,)}</td>` +
+        `<td>${escapeCellOrUnknown(r.betterCount,)}</td><td>${escapeCellOrUnknown(r.worseCount,)}</td><td>${
+          escapeCellOrUnknown(r.sameCount,)
+        }</td>` +
+        `<td>${escapeCellOrUnknown(r.avgConfidence,)}</td></tr>`
       ).join("",)
     }</tbody></table>`;
 
@@ -64,8 +61,8 @@ export function renderComparisonsAnalyticsPanel(opts: {
         <thead><tr><th>Reference model</th><th>Preference</th><th>Confidence</th><th>Created</th></tr></thead>
         <tbody>${
       opts.comparisons.map((r,) =>
-        `<tr><td>${cell(r.reference_model,)}</td><td>${cell(r.preference,)}</td>` +
-        `<td>${cell(r.confidence,)}</td><td>${cell(r.created_at,)}</td></tr>`
+        `<tr><td>${escapeCellOrUnknown(r.reference_model,)}</td><td>${escapeCellOrUnknown(r.preference,)}</td>` +
+        `<td>${escapeCellOrUnknown(r.confidence,)}</td><td>${escapeCellOrUnknown(r.created_at,)}</td></tr>`
       ).join("",)
     }</tbody></table>`;
 

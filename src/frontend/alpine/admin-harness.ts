@@ -16,7 +16,7 @@
  * it. Further harness state belongs in `admin-harness-settings.ts` or a new
  * `admin-harness-*.ts` slice module; split this module only if unavoidable.
  */
-import { escapeHtml, } from "../html-escape";
+import { escapeCellOrUnknown, } from "../html-escape";
 import {
   harnessFailure,
   harnessTabLoadError,
@@ -104,11 +104,6 @@ interface HarnessGradingRunRow {
   };
 }
 
-/** Rendered cell: missing values are "unknown", never zero. */
-function gradingCell(value: string | number | null,): string {
-  return escapeHtml(value === null || value === "" ? "unknown" : String(value,),);
-}
-
 /**
  * Escape-safe grading-run markup for the existing Harness tab.
  * @param opts - current aggregate run state
@@ -122,13 +117,13 @@ export function renderHarnessGradingPanel(opts: {
   const observations = opts.runs.reduce((sum, r,) => sum + (r.stats.observations ?? 0), 0,);
   const cards = `
     <div class="admin-stat-card"><div class="admin-stat-value">${
-    gradingCell(completed,)
+    escapeCellOrUnknown(completed,)
   }</div><div class="admin-stat-label">Completed runs</div></div>
     <div class="admin-stat-card"><div class="admin-stat-value">${
-    gradingCell(opts.runs.length,)
+    escapeCellOrUnknown(opts.runs.length,)
   }</div><div class="admin-stat-label">Runs in window</div></div>
     <div class="admin-stat-card"><div class="admin-stat-value">${
-    gradingCell(observations,)
+    escapeCellOrUnknown(observations,)
   }</div><div class="admin-stat-label">Observations</div></div>`;
 
   const table = opts.runs.length === 0
@@ -137,10 +132,10 @@ export function renderHarnessGradingPanel(opts: {
         <thead><tr><th>Started</th><th>Kind</th><th>Status</th><th>Rubric</th><th>Window</th><th>Characteristics</th></tr></thead>
         <tbody>${
       opts.runs.slice(0, 20,).map((r,) =>
-        `<tr><td>${gradingCell(r.startedAt,)}</td><td>${gradingCell(r.kind,)}</td>` +
-        `<td>${gradingCell(r.status,)}</td><td>${gradingCell(r.rubricVersion,)}</td>` +
-        `<td>${gradingCell(r.windowStart,)} – ${gradingCell(r.windowEnd,)}</td>` +
-        `<td>${gradingCell(r.stats.characteristics,)}</td></tr>`
+        `<tr><td>${escapeCellOrUnknown(r.startedAt,)}</td><td>${escapeCellOrUnknown(r.kind,)}</td>` +
+        `<td>${escapeCellOrUnknown(r.status,)}</td><td>${escapeCellOrUnknown(r.rubricVersion,)}</td>` +
+        `<td>${escapeCellOrUnknown(r.windowStart,)} – ${escapeCellOrUnknown(r.windowEnd,)}</td>` +
+        `<td>${escapeCellOrUnknown(r.stats.characteristics,)}</td></tr>`
       ).join("",)
     }</tbody></table>`;
 

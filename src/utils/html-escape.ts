@@ -46,3 +46,15 @@ export function escapeSvgText(str: string,): string {
     .replaceAll(">", "&gt;",)
     .replaceAll('"', "&quot;",);
 }
+
+/**
+ * Escape a rendered table cell, mapping missing values to "unknown" rather
+ * than zero or an empty string. Numbers (including `0`) are stringified and
+ * escaped; only `null`, `undefined`, and `""` map to "unknown".
+ *
+ * @param value - raw cell value, possibly missing
+ * @returns escaped cell text
+ */
+export function escapeCellOrUnknown(value: string | number | null | undefined,): string {
+  return escapeHtml(value === null || value === undefined || value === "" ? "unknown" : String(value,),);
+}

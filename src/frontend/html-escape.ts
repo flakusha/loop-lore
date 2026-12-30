@@ -6,4 +6,4 @@
  * runtime-pure and lives in `../utils/html-escape`; re-exported here for the
  * many frontend modules that already import this path.
  */
-export { escapeHtml, } from "../utils/html-escape";
+export { escapeCellOrUnknown, escapeHtml, } from "../utils/html-escape";

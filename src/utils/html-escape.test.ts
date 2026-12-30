@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { describe, expect, test, } from "bun:test";
-import { escapeHtml, escapeSvgText, } from "./html-escape";
+import { escapeCellOrUnknown, escapeHtml, escapeSvgText, } from "./html-escape";
 
 describe("escapeHtml", () => {
   test("escapes each of the five HTML-sensitive characters", () => {
@@ -47,6 +47,25 @@ describe("escapeSvgText", () => {
   test("escapes mixed raw content in one pass", () => {
     expect(escapeSvgText(`a & b < c > "d" 'e'`,),).toBe(
       "a &amp; b &lt; c &gt; &quot;d&quot; 'e'",
+    );
+  });
+});
+
+describe("escapeCellOrUnknown", () => {
+  test("renders missing values as unknown", () => {
+    expect(escapeCellOrUnknown(null,),).toBe("unknown",);
+    expect(escapeCellOrUnknown(undefined,),).toBe("unknown",);
+    expect(escapeCellOrUnknown("",),).toBe("unknown",);
+  });
+
+  test("renders zero and plain text literally", () => {
+    expect(escapeCellOrUnknown(0,),).toBe("0",);
+    expect(escapeCellOrUnknown("plain",),).toBe("plain",);
+  });
+
+  test("escapes hostile strings", () => {
+    expect(escapeCellOrUnknown(`<img src="x" onerror=alert(1) &>`,),).toBe(
+      "&lt;img src=&quot;x&quot; onerror=alert(1) &amp;&gt;",
     );
   });
 });
