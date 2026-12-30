@@ -200,7 +200,7 @@ export function modelDownloadRoutes(opts: ModelDownloadRouteOpts, prefix = "/api
         detail: {
           summary: "Plan a model download into a ComfyUI folder",
           description:
-            "Dry run: resolves the ComfyUI folder for the role, lists the repo files from the chosen source (huggingface default, or modelscope) with sizes and SHA-256, checks free disk space and attaches the cached llmfit verdict. honkbox's managed plan is preferred when honkbox hosts the repo.",
+            "Dry run: resolves the ComfyUI folder for the role, lists the repo files from the chosen source with sizes and SHA-256, checks free disk space and attaches the cached llmfit verdict. Source must be enabled in generation.localModels.sources (default: huggingface); disabled or unknown sources return 400 invalid with no fallback. honkbox's managed plan is preferred when honkbox hosts the repo.",
           tags: ["Admin", "Models",],
         },
         ...hooks,

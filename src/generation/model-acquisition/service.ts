@@ -28,6 +28,7 @@ import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
 import fsPromises from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, } from "node:path";
+import { assertSourceEnabled, } from "../../config/model-sources";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { getHonkboxCapabilities, type HonkboxCapabilities, } from "../../integrations/honkbox/capabilities";
@@ -49,7 +50,7 @@ import {
 } from "../providers/comfyui-model-discovery";
 import { cloneRecord, } from "./clone-record";
 import { type DirectDownloadFile, downloadSourceFiles, } from "./direct-download";
-import { getModelSource, isModelSourceId, type ModelSource, type ModelSourceId, type SourceFileEntry, } from "./source";
+import { getModelSource, type ModelSource, type ModelSourceId, type SourceFileEntry, } from "./source";
 
 /** Environment variable holding the local ComfyUI `models/` directory. */
 export const COMFYUI_MODELS_DIR_ENV = "LOOP_LORE_COMFYUI_MODELS_DIR";
@@ -598,12 +599,14 @@ async function planHonkbox(
  * @returns a full dry-run plan
  */
 async function planRequest(state: ServiceState, request: ModelDownloadRequest,): Promise<ModelDownloadPlanResult> {
-  const rawSource = request.source ?? "huggingface";
-  if (!isModelSourceId(rawSource,)) {
-    return { ok: false, code: "invalid", error: `unknown model source: ${String(rawSource,)}`, };
+  let sourceId: ModelSourceId;
+  try {
+    sourceId = assertSourceEnabled(state.opts.config, request.source,);
+  } catch (error) {
+    return { ok: false, code: "invalid", error: error instanceof Error ? error.message : "invalid model source", };
   }
 
-  const source = getModelSource(rawSource,);
+  const source = getModelSource(sourceId,);
   let repo: string;
   try {
     repo = source.assertRepo(request.repo,);

@@ -341,7 +341,9 @@ describe("model acquisition service", () => {
 
     const service = createModelDownloadService({
       database: db,
-      config,
+      config: {
+        generation: { localModels: { sources: { modelscope: true, default: "modelscope", }, }, },
+      } as Config,
       env: { [COMFYUI_MODELS_DIR_ENV]: root, MODELSCOPE_TOKEN: msToken, },
       fetchImpl: recording,
       honkbox: false,
@@ -455,7 +457,9 @@ describe("model acquisition service", () => {
 
     const service = createModelDownloadService({
       database: db,
-      config,
+      config: {
+        generation: { localModels: { sources: { huggingbay: true, default: "huggingbay", }, }, },
+      } as Config,
       env: { [COMFYUI_MODELS_DIR_ENV]: root, HUGGINGBAY_API_KEY: hbToken, },
       fetchImpl: recording,
       honkbox: false,
@@ -511,6 +515,86 @@ describe("model acquisition service", () => {
     if (result.ok) { return; }
     expect(result.code,).toBe("invalid",);
     expect(result.error,).toContain("unknown model source",);
+  });
+
+  test("huggingface: false rejects default and explicit HF requests without fetching", async () => {
+    const hfDisabled = {
+      generation: { localModels: { sources: { huggingface: false, }, }, },
+    } as Config;
+
+    const fetchImpl = makeFetch({},);
+    const service = createModelDownloadService({
+      database: db,
+      config: hfDisabled,
+      env: { [COMFYUI_MODELS_DIR_ENV]: root, [HF_TOKEN_ENV]: TOKEN, },
+      fetchImpl,
+      honkbox: false,
+    },);
+
+    for (const source of [undefined, "huggingface",] as const) {
+      const plan = await service.plan({ repo: REPO, role: "checkpoint", ...(source ? { source, } : {}), },);
+      expect(plan.ok,).toBe(false,);
+      if (!plan.ok) {
+        expect(plan.code,).toBe("invalid",);
+        expect(plan.error,).toContain(source === undefined ? "no model source is enabled" : "disabled",);
+      }
+
+      const start = await service.start({ repo: REPO, role: "checkpoint", ...(source ? { source, } : {}), },);
+      expect(start.ok,).toBe(false,);
+      if (!start.ok) { expect(start.code,).toBe("invalid",); }
+    }
+  });
+
+  test("a disabled non-HF source is rejected with the invalid code", async () => {
+    const service = makeService(makeFetch({},),);
+    for (const method of ["plan", "start",] as const) {
+      const result = await service[method]({ repo: REPO, role: "checkpoint", source: "modelscope", },);
+      expect(result.ok,).toBe(false,);
+      if (!result.ok) {
+        expect(result.code,).toBe("invalid",);
+        expect(result.error,).toContain("model source is disabled: modelscope",);
+      }
+    }
+  });
+
+  test("configured default source routes requests when HF is disabled", async () => {
+    const msList = `https://modelscope.cn/api/v1/models/${REPO}/repo/files?Revision=master&Recursive=true`;
+    const msFile = `https://modelscope.cn/api/v1/models/${REPO}/repo?Revision=master&FilePath=${FILE_PATH}`;
+    const config = {
+      generation: {
+        localModels: {
+          sources: { huggingface: false, modelscope: true, default: "modelscope", },
+        },
+      },
+    } as Config;
+
+    const service = createModelDownloadService({
+      database: db,
+      config,
+      env: { [COMFYUI_MODELS_DIR_ENV]: root, MODELSCOPE_TOKEN: "ms_token", },
+      fetchImpl: makeFetch({
+        [msList]: listing({
+          Code: 200,
+          Data: { Files: [{ Type: "blob", Path: FILE_PATH, Size: BYTES.length, Sha256: SHA, },], },
+        },),
+        [msFile]: () => new Response(BYTES,),
+      },),
+      honkbox: false,
+      idFactory: () => "job-default-ms",
+      now: () => Date.now(),
+    },);
+
+    const planned = await service.plan({ repo: REPO, role: "checkpoint", },);
+    expect(planned.ok,).toBe(true,);
+    if (!planned.ok) { return; }
+    expect(planned.plan.source,).toBe("modelscope",);
+
+    const started = await service.start({ repo: REPO, role: "checkpoint", },);
+    expect(started.ok,).toBe(true,);
+    if (!started.ok) { return; }
+    const job = await waitForJob(service, started.job.id,);
+    expect(job.source,).toBe("modelscope",);
+    expect(job.state,).toBe("done",);
   });
 });
 

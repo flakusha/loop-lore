@@ -90,6 +90,33 @@ describe("admin model-download routes", () => {
     expect(start.status,).toBe(503,);
   });
 
+  test("disabled source returns 400 invalid for plan and start", async () => {
+    const hfDisabled = {
+      generation: { localModels: { sources: { huggingface: false, }, }, },
+    } as unknown as Config;
+
+    const app = makeApp(db, "admin", hfDisabled,);
+
+    for (
+      const url of [
+        "http://localhost/api/v1/admin/model-downloads/plan",
+        "http://localhost/api/v1/admin/model-downloads",
+      ]
+    ) {
+      const res = await app.handle(
+        new Request(url, {
+          method: "POST",
+          headers: { "content-type": "application/json", },
+          body: JSON.stringify(PLAN_BODY,),
+        },),
+      );
+
+      expect(res.status,).toBe(400,);
+      const body = await res.json() as { code?: string };
+      expect(body.code,).toBe("BAD_REQUEST",);
+    }
+  });
+
   test("list returns every known job (empty) and unknown ids 404", async () => {
     const app = makeApp(db, "admin", mockConfig,);
 

@@ -4,6 +4,7 @@
 // src/config/schema/generation.ts — Generation config type
 
 import type { OutputStylePreset, } from "../../../../../src/chat/output-style";
+import type { ModelSourceId, } from "../../../../../src/generation/model-acquisition/source";
 import type { GenerationRoutingConfig, } from "../../../../../src/generation/routing/routing-config";
 import type { AutoStartConfig, } from "./auto-start";
 import type { GenerationProvidersConfig, } from "./providers";
@@ -45,12 +46,23 @@ export interface LocalModelDownloadModelConfig {
   allowDownload?: boolean;
 }
 
+/** Enable/disable one model source; boolean shorthand for `{ enabled }`. */
+export type ModelSourceToggle = boolean | { enabled?: boolean };
+
+/** Per-source selection for server-side model acquisition. */
+export interface ModelSourcesConfig extends Partial<Record<ModelSourceId, ModelSourceToggle>> {
+  /** Default source when a request omits `source`; must be enabled. */
+  default?: ModelSourceId;
+}
+
 /** Browser-model download policy (admin default plus per-model overrides). */
 export interface LocalModelDownloadConfig {
   /** Instance default. Default true when omitted. */
   allowDownloads?: boolean;
   /** Per-model overrides keyed by catalog id. Unknown ids are ignored. */
   models?: Record<string, LocalModelDownloadModelConfig>;
+  /** Model acquisition sources. Absent = huggingface enabled, all others disabled. */
+  sources?: ModelSourcesConfig;
 }
 
 /** Matting (background removal) backend selection. */

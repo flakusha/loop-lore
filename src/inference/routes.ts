@@ -17,6 +17,7 @@
 
 import { Elysia, } from "elysia";
 import { loadConfig, } from "../config/load";
+import { type ModelSourceSelection, resolveModelSources, } from "../config/model-sources";
 import { jsonResponse, } from "../routes/http-utils";
 import { buildLocalInferenceManifest, type LocalModelDownloadPolicy, } from "./manifest";
 
@@ -41,10 +42,14 @@ export function resolveDownloadPolicy(): LocalModelDownloadPolicy {
  * @returns Elysia plugin serving the manifest and capability endpoints.
  */
 export function localInferenceRoutes(
-  opts?: { resolvePolicy?: () => LocalModelDownloadPolicy },
+  opts?: {
+    resolvePolicy?: () => LocalModelDownloadPolicy;
+    resolveSources?: () => ModelSourceSelection;
+  },
   prefix = "/api",
 ): Elysia {
   const policy = (opts?.resolvePolicy ?? resolveDownloadPolicy)();
+  const sources = (opts?.resolveSources ?? (() => resolveModelSources(loadConfig(),)))();
   const app = new Elysia({ name: "local-inference", },);
 
   app.get(`${prefix}/local-inference/manifest`, () => {
@@ -66,6 +71,10 @@ export function localInferenceRoutes(
       downloadsAllowed: policy?.allowDownloads ?? true,
       eligibleTasks: manifest.eligibleTasks,
       localOnlyLevels: manifest.localOnlyLevels,
+      // Canonical nested contract plus flat aliases matching the config surface.
+      modelSources: { enabled: sources.enabled, default: sources.default, },
+      enabledSources: sources.enabled,
+      defaultSource: sources.default,
     },);
   }, {
     detail: {

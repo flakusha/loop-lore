@@ -148,6 +148,16 @@ generation:
   #       negativePrompt: "worst quality"
   defaultModels: {}
 
+  # ── Model acquisition sources (server-side ComfyUI downloads) ──
+  # Absent: huggingface enabled, modelscope/huggingbay disabled.
+  # Set huggingface: false to stop HuggingFace server downloads.
+  # localModels:
+  #   sources:
+  #     huggingface: false
+  #     modelscope: { enabled: true }
+  #     huggingbay: { enabled: true }
+  #     default: modelscope
+
   # ── Video generation providers (ComfyUI video workflows) ──
   # video:
   #   - name: comfy-video-local

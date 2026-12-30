@@ -4,7 +4,9 @@
 /** Request/response schemas for the admin model-download routes. */
 import { t, } from "elysia";
 
-/** One plan/start request: source coordinates plus the ComfyUI destination role. */
+/** One plan/start request: source coordinates plus the ComfyUI destination role.
+ * `source` must be enabled in `generation.localModels.sources`; disabled or
+ * unknown ids fail with the `invalid` error code (no silent HF fallback). */
 export const AdminModelDownloadPlanBody = t.Object({
   source: t.Optional(t.UnionEnum(["huggingface", "modelscope", "huggingbay",],),),
   repo: t.String({ minLength: 3, maxLength: 256, },),

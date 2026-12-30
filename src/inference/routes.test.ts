@@ -67,4 +67,36 @@ describe("local inference routes", () => {
     const body = await res.json();
     expect(body.models.map((model: { id: string },) => model.id),).not.toContain(first.id,);
   });
+
+  test("capability advertises the default enabled source without secrets", async () => {
+    const app = localInferenceRoutes();
+    const res = await app.handle(new Request("http://localhost/api/local-inference/capability",),);
+    expect(res.status,).toBe(200,);
+    const text = await res.text();
+    const body = JSON.parse(text,) as Record<string, unknown>;
+    expect(body.modelSources,).toEqual({ enabled: ["huggingface",], default: "huggingface", },);
+    expect(body.enabledSources,).toEqual(["huggingface",],);
+    expect(body.defaultSource,).toBe("huggingface",);
+    expect(text,).not.toContain("token",);
+    expect(text,).not.toContain("secret",);
+  });
+
+  test("capability advertises an injected source selection on both prefixes", async () => {
+    for (const prefix of ["/api", "/api/v1",]) {
+      const app = localInferenceRoutes({
+        resolveSources: () => ({ enabled: ["modelscope", "huggingbay",], default: "modelscope", }),
+      }, prefix,);
+
+      const res = await app.handle(new Request(`http://localhost${prefix}/local-inference/capability`,),);
+      expect(res.status,).toBe(200,);
+      const body = await res.json();
+      expect(body.modelSources,).toEqual({
+        enabled: ["modelscope", "huggingbay",],
+        default: "modelscope",
+      },);
+
+      expect(body.enabledSources,).toEqual(["modelscope", "huggingbay",],);
+      expect(body.defaultSource,).toBe("modelscope",);
+    }
+  });
 });
