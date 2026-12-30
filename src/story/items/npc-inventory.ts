@@ -9,7 +9,7 @@
  * and decoding each row's `properties` JSON. Split out of `instances.ts`
  * to keep that module under the size ceiling.
  */
-import { jsonParseOr, } from "../../utils";
+import { toItemInstance, WORLD_ITEM_INSTANCE_SELECT, } from "./inventory-shared";
 import type { ItemInstance, ItemState, } from "./types";
 
 /**
@@ -23,46 +23,13 @@ export async function getNpcInventory(state: ItemState, actorId: string, worldId
   const rows = await state.db
     .selectFrom("world_items",)
     .innerJoin("items", "items.id", "world_items.item_id",)
-    .select([
-      "world_items.id as world_item_id",
-      "world_items.item_id",
-      "world_items.quantity",
-      "world_items.visibility",
-      "world_items.world_id",
-      "world_items.properties",
-      "world_items.current_durability",
-      "world_items.max_durability",
-      "world_items.is_active",
-      "items.name",
-      "items.description",
-      "items.category",
-      "items.rarity",
-      "items.properties as definition_properties",
-      "items.value",
-      "items.weight",
-    ],)
+    .select(WORLD_ITEM_INSTANCE_SELECT,)
     .where("world_items.owner_actor_id", "=", actorId,)
     .where("world_items.world_id", "=", worldId,)
     .where("items.world_id", "=", worldId,)
     .execute();
 
-  return Array.from(rows, (row,) => ({
-    worldItemId: row.world_item_id,
-    itemId: row.item_id,
-    name: row.name,
-    description: row.description ?? "",
-    category: row.category,
-    rarity: row.rarity,
-    quantity: row.quantity,
-    properties: { ...jsonParseOr(row.definition_properties, {},), ...jsonParseOr(row.properties, {},), },
-    worldId: row.world_id,
-    isActive: row.is_active === 1,
-    currentDurability: row.current_durability,
-    maxDurability: row.max_durability,
-    value: row.value,
-    weight: row.weight,
-    visibility: row.visibility,
-  }),);
+  return rows.map(toItemInstance,);
 }
 
 /**
@@ -88,22 +55,7 @@ export async function getNpcInventoryBatch(
     .innerJoin("items", "items.id", "world_items.item_id",)
     .select([
       "world_items.owner_actor_id",
-      "world_items.id as world_item_id",
-      "world_items.item_id",
-      "world_items.quantity",
-      "world_items.visibility",
-      "world_items.world_id",
-      "world_items.properties",
-      "world_items.current_durability",
-      "world_items.max_durability",
-      "world_items.is_active",
-      "items.name",
-      "items.description",
-      "items.category",
-      "items.rarity",
-      "items.properties as definition_properties",
-      "items.value",
-      "items.weight",
+      ...WORLD_ITEM_INSTANCE_SELECT,
     ],)
     .where("world_items.owner_actor_id", "in", actorIds,)
     .where("world_items.world_id", "=", worldId,)
@@ -118,23 +70,7 @@ export async function getNpcInventoryBatch(
       continue;
     }
 
-    const instance: ItemInstance = {
-      worldItemId: row.world_item_id,
-      itemId: row.item_id,
-      name: row.name,
-      description: row.description ?? "",
-      category: row.category,
-      rarity: row.rarity,
-      quantity: row.quantity,
-      properties: { ...jsonParseOr(row.definition_properties, {},), ...jsonParseOr(row.properties, {},), },
-      worldId: row.world_id,
-      isActive: row.is_active === 1,
-      currentDurability: row.current_durability,
-      maxDurability: row.max_durability,
-      value: row.value,
-      weight: row.weight,
-      visibility: row.visibility,
-    };
+    const instance: ItemInstance = toItemInstance(row,);
 
     const list = byActor.get(ownerId,);
     if (list) {
