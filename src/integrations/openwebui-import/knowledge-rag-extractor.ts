@@ -6,7 +6,6 @@
 import { Database, } from "bun:sqlite";
 import fs from "node:fs";
 import path from "node:path";
-import { isRecord, safeJsonParse, } from "../../utils";
 import {
   defaultRedactHomePath,
   redactHomePath,
@@ -25,6 +24,25 @@ import { tableColumns, } from "./sqlite-helpers";
 // Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
 
 
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 780
+// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 780
+// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
+
+import { parseJsonColumn, } from "./json-column";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 780
+// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 780
+// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // size-allow: 780
@@ -154,13 +172,6 @@ function normalizeSize(value: unknown,): number | null {
 
   return null;
 }
-
-function parseJsonColumn(value: unknown,): unknown {
-  if (typeof value !== "string" || value.trim() === "") { return null; }
-  const parsed = safeJsonParse<unknown>(value,);
-  return parsed.ok ? parsed.value : null;
-}
-
 function redactStr(value: unknown, homePath: string | null | undefined,): string | null {
   const s = asTrimmedString(value,);
   if (s === null) { return null; }

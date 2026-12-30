@@ -5,17 +5,12 @@ import { Database, } from "bun:sqlite";
 import { asString, asTrimmedString, } from "./value-helpers";
 import { asTrimmedString, } from "./value-helpers";
 import { hasTable, tableColumns, } from "./sqlite-helpers";
-import { isRecord as isPlainObject, jsonParseOr, } from "../../utils";
+import { isRecord as isPlainObject, } from "../../utils";
 import { normalizeEpoch, } from "./normalize-epoch";
+import { parseJsonColumn, } from "./json-column";
 import { redactHomePath, } from "./redaction";
 
 const SOURCE = "openwebui" as const;
-
-function parseJsonColumn(value: string | null | undefined,): unknown {
-  if (typeof value !== "string" || value.trim() === "") { return null; }
-  return jsonParseOr<unknown>(value, null,);
-}
-
 function redactRecordStrings(value: unknown, homePath: string | null | undefined, depth = 0,): unknown {
   if (depth > 8) { return null; }
   if (typeof value === "string") { return redactHomePath(value, homePath,); }

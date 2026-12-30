@@ -2,7 +2,6 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Database, } from "bun:sqlite";
-import { jsonParseOr, } from "../../utils";
 import type {
   ChatRow,
   FolderRow,
@@ -23,11 +22,17 @@ import { tableColumns, } from "./sqlite-helpers";
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-function parseJsonColumn(value: string | null | undefined,): unknown {
-  if (typeof value !== "string" || !value.trim()) { return null; }
+import { parseJsonColumn, } from "./json-column";
 
-  return jsonParseOr<unknown>(value, null,);
-}
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 function normalizeTagKey(name: string,): string {
   return name.trim().toLowerCase();
 }

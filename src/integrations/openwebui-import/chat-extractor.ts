@@ -15,6 +15,7 @@ import { finalizeMessages, type PendingMessage, repairOpenWebUiParentGraph, } fr
 import type { ImportedChat, } from "../../chat/import/types";
 import { ChatMode, ChatType, MessageVisibility, } from "../../db/enums";
 import { isRecord, safeJsonParse, } from "../../utils";
+import { parseJsonColumn, } from "./json-column";
 import { defaultRedactHomePath, OpenWebUiImportError, redactHomePath, redactManifestPaths, } from "./redaction";
 import {
   collectOpenWebUiCounts,
@@ -83,16 +84,6 @@ interface MsgRecord {
   timestamp: unknown;
 }
 
-function parseJsonColumn(value: string | null | undefined,): unknown {
-  if (typeof value !== "string") { return null; }
-  const trimmed = value.trim();
-  if (trimmed === "") { return null; }
-  const parsed = safeJsonParse<unknown>(trimmed,);
-  if (parsed.ok) { return parsed.value; }
-  // Legacy/plain-text fallback: treat as raw string content.
-  return value;
-}
-
 function readChatRows(db: Database, chatIds?: readonly string[],): ChatRow[] {
   const cols = tableColumns(db, "chat",);
   if (cols.size === 0) {
@@ -158,8 +149,8 @@ function messageRowsToRecords(rows: ChatMessageRow[],): MsgRecord[] {
       id: row.id,
       role: row.role,
       parentId: typeof row.parent_id === "string" && row.parent_id.trim() !== "" ? row.parent_id : null,
-      content: parseJsonColumn(row.content,),
-      output: parseJsonColumn(row.output,),
+      content: parseJsonColumn(row.content, { onInvalid: "raw", },),
+      output: parseJsonColumn(row.output, { onInvalid: "raw", },),
       modelId: typeof row.model_id === "string" && row.model_id.trim() !== "" ? row.model_id : null,
       timestamp: row.created_at,
     },);
