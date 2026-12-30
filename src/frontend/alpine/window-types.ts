@@ -80,7 +80,7 @@ declare global {
     __: (key: string, fallback?: string,) => string;
     __localeStrings: Record<string, string>;
     __THEMES: { id: string; name: string; file: string }[];
-    apiFetch: (url: string, options?: RequestInit & { allowNon2xx?: boolean },) => Promise<Response>;
+    apiFetch: typeof import("../fe-fetch").feFetch;
     safeResponseJson: (response: Response,) => Promise<unknown>;
     toggleSidebar: () => void;
     toggleMessageSearch: () => void;
