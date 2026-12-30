@@ -362,6 +362,80 @@
   </template>
 </section>
 
+<!-- Streaming query (POST /rag/query/stream): SSE results/done, never persisted -->
+<section x-data="ragQueryStream()" data-testid="rag-query-stream">
+  <div class="list-toolbar">
+    <h2 class="section-title">{{{t("rag.streamTitle")}}}</h2>
+    <button
+      class="btn btn-secondary"
+      type="button"
+      x-show="visible"
+      x-on:click="clear()"
+      data-testid="rag-stream-close"
+    >
+      {{{t("rag.retrieveClose")}}}
+    </button>
+  </div>
+
+  <div class="list-toolbar">
+    <input
+      class="form-input"
+      type="text"
+      x-model="worldId"
+      x-bind:placeholder="$t('rag.scopePlaceholder')"
+      x-bind:aria-label="$t('rag.scopeLabel')"
+      style="flex: 1; min-width: 160px"
+      data-testid="rag-stream-world"
+    />
+    <input
+      class="form-input"
+      type="search"
+      x-model="input"
+      x-bind:placeholder="$t('rag.streamPlaceholder')"
+      x-bind:aria-label="$t('rag.streamPlaceholder')"
+      x-on:keydown.enter.prevent="run(input, worldId)"
+      style="flex: 2; min-width: 200px"
+      data-testid="rag-stream-input"
+    />
+    <button
+      class="btn btn-secondary"
+      type="button"
+      x-bind:disabled="loading"
+      x-on:click="run(input, worldId)"
+      data-testid="rag-stream-submit"
+    >
+      {{{t("rag.streamAction")}}}
+    </button>
+  </div>
+
+  <div class="empty-state" x-show="loading" data-testid="rag-stream-loading">
+    <span class="icon">⌛</span>
+    <div class="description">{{{t("rag.searching")}}}</div>
+  </div>
+
+  <div class="empty-state" role="alert" x-show="error && !loading" data-testid="rag-stream-error">
+    <span class="icon">⚠️</span>
+    <div class="description">{{{t("rag.streamError")}}}</div>
+  </div>
+
+  <div
+    class="empty-state"
+    x-show="searched && !loading && !error && chunks.length === 0"
+    data-testid="rag-stream-empty"
+  >
+    <span class="icon">🔍</span>
+    <div class="title" x-text="noResultsLabel()"></div>
+  </div>
+
+  <template x-for="hit in chunks" :key="hit.chunkId">
+    <div class="list-item" data-testid="rag-stream-hit">
+      <span x-text="hit.title ?? hit.sourceId"></span>
+      <span x-text="hit.score"></span>
+      <span x-text="hit.content"></span>
+    </div>
+  </template>
+</section>
+
 <!-- Document detail viewer (S-4): listens for row selection anywhere on the page -->
 <section
   x-data="ragDocumentDetail()"

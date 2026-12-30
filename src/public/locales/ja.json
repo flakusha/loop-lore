@@ -5120,7 +5120,12 @@
     "retrieveAction": "Preview retrieval",
     "retrieveError": "Retrieval preview failed.",
     "retrieveNoResults": "No retrieval results for \"{query}\"",
-    "retrieveClose": "Close"
+    "retrieveClose": "Close",
+    "streamTitle": "Streaming query",
+    "streamPlaceholder": "Stream a query over indexed documents…",
+    "streamAction": "Run streaming query",
+    "streamError": "Streaming query failed.",
+    "streamNoResults": "No streaming results for \"{query}\""
   },
   "config": {
     "saved": "Saved",

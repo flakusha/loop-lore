@@ -67,6 +67,7 @@ import "./planning-kanban";
 import "./professions";
 import "./rag";
 import "./rag-document-detail";
+import "./rag-query-stream";
 import "./rag-retrieve-preview";
 import "./response-length";
 import "./rpg-questions";
