@@ -148,12 +148,17 @@ describeOrSkip("loadOverview", () => {
   });
 
   test("does not throw on failure", async () => {
-    handler = async () => {
-      throw new Error("boom",);
+    handler = async (url,) => {
+      throw Object.assign(new Error("Server error",), {
+        status: url.includes("/stats",) ? 500 : 503,
+        body: { error: "boom", },
+      },);
     };
 
     const a = fresh();
     await expect(a.loadOverview(),).resolves.toBeUndefined();
+    expect(a.stats.users,).toBe(0,);
+    expect(a.recentEntries.length,).toBe(0,);
   });
 },);
 

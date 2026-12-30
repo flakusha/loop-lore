@@ -279,31 +279,27 @@ adminGlobals.adminPage = function() {
           throw new Error("admin overview load failed",);
         }
 
-        if (statsRes.value.ok) {
-          const stats = await safeResponseJson(statsRes.value,) as Record<string, any>;
-          if (stats === null) {
-            throw new Error("Malformed JSON response",);
-          }
-
-          this.stats = stats as {
-            users: number;
-            chats: number;
-            messages: number;
-            characters: number;
-            assets: number;
-            worlds: number;
-            deltas: { users: number; chats: number; worlds: number; assets: number };
-          };
+        const stats = await safeResponseJson(statsRes.value,) as Record<string, any>;
+        if (stats === null) {
+          throw new Error("Malformed JSON response",);
         }
 
-        if (auditRes.value.ok) {
-          const d = await safeResponseJson(auditRes.value,) as Record<string, any>;
-          if (d === null) {
-            throw new Error("Malformed JSON response",);
-          }
+        this.stats = stats as {
+          users: number;
+          chats: number;
+          messages: number;
+          characters: number;
+          assets: number;
+          worlds: number;
+          deltas: { users: number; chats: number; worlds: number; assets: number };
+        };
 
-          this.recentEntries = (d.data || []).slice(0, 20,);
+        const d = await safeResponseJson(auditRes.value,) as Record<string, any>;
+        if (d === null) {
+          throw new Error("Malformed JSON response",);
         }
+
+        this.recentEntries = (d.data || []).slice(0, 20,);
       } catch {
         /* ignore */
       }

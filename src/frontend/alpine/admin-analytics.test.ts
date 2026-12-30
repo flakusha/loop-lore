@@ -411,6 +411,41 @@ describe("adminAnalytics grading panel", () => {
     expect(html,).not.toContain("<td>0</td>",);
   });
 
+  test("renders all fetched decisions and LLM usage rows", () => {
+    const decisions = Array.from({ length: 25, }, (_, i,) => ({
+      provider: "p",
+      model: `decision-${i}`,
+      decision: "good",
+      characteristics: 1,
+      avgConfidence: 0.8,
+      sampleCount: 1,
+    }),);
+
+    const llmUsage = Array.from({ length: 15, }, (_, i,) => usage({ model: `usage-${i}`, },),);
+
+    const html = renderGradingAnalyticsPanel({
+      characteristics: [],
+      decisions,
+      llmUsage,
+      truncated: false,
+    },);
+
+    const decisionsStart = html.indexOf(`data-testid="analytics-grading-decisions"`,);
+    const usageStart = html.indexOf(`data-testid="analytics-llm-usage-grading"`,);
+    const decisionsHtml = html.slice(decisionsStart, usageStart,);
+    const usageHtml = html.slice(usageStart,);
+
+    expect(decisionsHtml.match(/<tr>/g,)?.length,).toBe(decisions.length + 1,);
+    expect(usageHtml.match(/<tr>/g,)?.length,).toBe(llmUsage.length + 1,);
+    for (const r of decisions) {
+      expect(decisionsHtml,).toContain(`<td>${r.model}</td>`,);
+    }
+
+    for (const r of llmUsage) {
+      expect(usageHtml,).toContain(`<td>${r.model}</td>`,);
+    }
+  });
+
   test("loadAnalytics populates grading state from the admin endpoints", async () => {
     routeResponses();
     const previous = handler;

@@ -118,7 +118,7 @@ export function renderGradingAnalyticsPanel(opts: {
     : `<table class="admin-table" data-testid="analytics-grading-decisions">
         <thead><tr><th>Model</th><th>Provider</th><th>Decision</th><th>Rows</th><th>Confidence</th><th>Samples</th></tr></thead>
         <tbody>${
-      opts.decisions.slice(0, 20,).map((r,) =>
+      opts.decisions.map((r,) =>
         `<tr><td>${escapeCellOrUnknown(r.model,)}</td><td>${escapeCellOrUnknown(r.provider,)}</td><td>${
           escapeCellOrUnknown(r.decision,)
         }</td>` +
@@ -132,7 +132,7 @@ export function renderGradingAnalyticsPanel(opts: {
     : `<table class="admin-table" data-testid="analytics-llm-usage-grading">
         <thead><tr><th>Model</th><th>Provider</th><th>Calls</th><th>Avg ms</th><th>Cost</th></tr></thead>
         <tbody>${
-      opts.llmUsage.slice(0, 10,).map((r,) =>
+      opts.llmUsage.map((r,) =>
         `<tr><td>${escapeCellOrUnknown(r.model,)}</td><td>${escapeCellOrUnknown(r.provider,)}</td><td>${
           escapeCellOrUnknown(r.calls,)
         }</td>` +
