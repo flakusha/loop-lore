@@ -5,8 +5,8 @@
 // browser UI, mounted ONLY from the v1 barrel
 // (`src/routes/v1/standalone-surface.ts`), which passes `/api/v1`.
 // Reuses the existing `locations` + `location_states` tables and the
-// existing location CRUD in routes/worlds.ts; this module only exposes the full
-// (unpaginated) tree data + enriched detail the explorer/detail panels need.
+// existing location CRUD in routes/worlds.ts; this module exposes a capped
+// tree feed (LOCATION_EXPLORER_MAX rows per table) + enriched detail.
 import { Elysia, t, } from "elysia";
 import { safeJsonParse, } from "../utils";
 import { notFound, } from "../validation/middleware";
@@ -14,6 +14,15 @@ import { ErrorResponse, } from "../validation/schemas";
 import { jsonResponse, requireUserId, } from "./http-utils";
 import { type HandlerOpts, requestAuth, } from "./http-utils/handler-context";
 import { requireWorldAccess, } from "./worlds/access";
+
+/**
+ * Hard cap on the explorer tree feed: `locations` and `location_states` each
+ * return at most this many rows for a world. A huge world gets a deterministic
+ * slice instead of dumping both tables unbounded (same 500-row ceiling as the
+ * asset download-all cap in routes/assets.ts). No pagination — the explorer
+ * consumes the whole list for its tree.
+ */
+export const LOCATION_EXPLORER_MAX = 500;
 
 /**
  * @param opts
@@ -25,7 +34,7 @@ export function locationExplorerRoutes(opts: HandlerOpts, prefix = "/api/v1",) {
 
   return (
     new Elysia({ name: `location-explorer-${prefix}`, },)
-      // ── Explore tree (all locations + states, no paging) ─
+      // ── Explore tree (capped locations + states, no paging) ─
       .get(
         `${prefix}/worlds/:worldId/location-explorer`,
         async (ctx,) => {
@@ -40,12 +49,17 @@ export function locationExplorerRoutes(opts: HandlerOpts, prefix = "/api/v1",) {
             .selectAll()
             .where("world_id", "=", worldId,)
             .orderBy("name", "asc",)
+            .orderBy("id", "asc",)
+            .limit(LOCATION_EXPLORER_MAX,)
             .execute();
 
           const states = await database
             .selectFrom("location_states",)
             .selectAll()
             .where("world_id", "=", worldId,)
+            .orderBy("location_id", "asc",)
+            .orderBy("id", "asc",)
+            .limit(LOCATION_EXPLORER_MAX,)
             .execute();
 
           return jsonResponse({ data: { locations, states, }, },);
@@ -60,7 +74,8 @@ export function locationExplorerRoutes(opts: HandlerOpts, prefix = "/api/v1",) {
           },
           detail: {
             summary: "Location explorer data",
-            description: "All locations and location states for a world (unpaginated) to build the explorer tree.",
+            description:
+              `Locations and location states for a world (capped at ${LOCATION_EXPLORER_MAX} rows each, no paging) to build the explorer tree.`,
             tags: ["Worlds", "Locations",],
           },
         },

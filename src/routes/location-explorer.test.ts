@@ -14,7 +14,7 @@ import {
   insertWorlds,
 } from "../test-utils/insert-helpers";
 import { safeJsonStringify, uid, } from "../utils";
-import { locationExplorerRoutes, } from "./location-explorer";
+import { LOCATION_EXPLORER_MAX, locationExplorerRoutes, } from "./location-explorer";
 
 const USER_ROLE = "solo";
 
@@ -169,5 +169,38 @@ describe("locationExplorerRoutes", () => {
           "BEGIN SELECT RAISE(ABORT, 'cross-world parent rejected'); END",
       );
     }
+  });
+
+  test("location-explorer caps locations and states at LOCATION_EXPLORER_MAX", async () => {
+    expect(LOCATION_EXPLORER_MAX,).toBe(500,);
+    const overflowWorldId = uid();
+    await insertWorlds(db, userId, "Overflow World", { id: overflowWorldId, } as never,);
+    const locationIds = Array.from({ length: LOCATION_EXPLORER_MAX + 1, }, () => uid(),);
+    const stateIds = Array.from({ length: LOCATION_EXPLORER_MAX + 1, }, () => uid(),);
+    const locations = locationIds.map((id, index,) => ({
+      id,
+      world_id: overflowWorldId,
+      name: `Overflow ${String(index,).padStart(4, "0",)}`,
+    }));
+
+    const states = stateIds.map((id, index,) => ({
+      id,
+      location_id: locationIds[index]!,
+      world_id: overflowWorldId,
+    }));
+
+    for (let start = 0; start < locations.length; start += 100) {
+      await db.insertInto("locations",).values(locations.slice(start, start + 100,),).execute();
+      await db.insertInto("location_states",).values(states.slice(start, start + 100,),).execute();
+    }
+
+    const res = await createApp(db, userId,).handle(
+      new Request(`http://localhost/api/v1/worlds/${overflowWorldId}/location-explorer`,),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()).data as { locations: { id: string }[]; states: { id: string }[] };
+    expect(body.locations.length,).toBe(LOCATION_EXPLORER_MAX,);
+    expect(body.states.length,).toBe(LOCATION_EXPLORER_MAX,);
   });
 });

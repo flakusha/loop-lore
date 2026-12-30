@@ -275,13 +275,28 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
         const id = (ctx.params as { id: string }).id;
         const body = ctx.body as typeof MessageStatusUpdateBody.static;
 
-        await database.updateTable("messages",).set({ status: body.status, },).where("id", "=", id,).execute();
+        const result = await database
+          .updateTable("messages",)
+          .set({ status: body.status, },)
+          .where("id", "=", id,)
+          .executeTakeFirst();
+
+        if (Number(result?.numUpdatedRows ?? 0,) === 0) {
+          return notFound(reqAuth.t?.("messages.messageNotFound",) ?? "Message not found",);
+        }
+
         return jsonResponse({ ok: true, },);
       },
       {
         params: MessageIdParams,
         body: MessageStatusUpdateBody,
-        response: { 200: t.Object({ ok: t.Boolean(), },), 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
+        response: {
+          200: t.Object({ ok: t.Boolean(), },),
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+        },
       },
     );
 }
