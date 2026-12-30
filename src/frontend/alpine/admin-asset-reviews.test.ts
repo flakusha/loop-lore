@@ -10,6 +10,7 @@ import {
   adminAssetReviews,
   ASSET_REVIEW_MAX_LIMIT,
   ASSET_REVIEW_PAGE_SIZE,
+  ASSET_REVIEW_STATES,
   type AssetReviewRow,
   assetReviewsQuery,
 } from "./admin-asset-reviews";
@@ -115,6 +116,7 @@ test("assetReviewsQuery clamps limits, offsets and unknown states", () => {
   );
 
   expect(ASSET_REVIEW_MAX_LIMIT,).toBe(200,);
+  expect(ASSET_REVIEW_STATES,).toEqual(["none", "flagged", "approved", "rejected",],);
 });
 
 test("switching the state filter resets the offset and reloads", async () => {
