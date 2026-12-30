@@ -102,8 +102,6 @@ Notes:
 
 ### OpenFace handoff
 
-OpenFace plans are manifest-only (no server byte download, no start job).
-
 1. Call `POST /api/v1/admin/model-downloads/plan` with `source: "openface"`
    and a `{type}/{org}/{repo}` id. The plan returns manifest `files[]`
    (`path`, optional `sizeBytes`, `sha256`, `infohash`) and handoff notes.
@@ -111,10 +109,8 @@ OpenFace plans are manifest-only (no server byte download, no start job).
    client with the manifest/root `infohash`, then place files under the planned
    ComfyUI destination folder (`destinationDir` from the plan).
 3. Optional local workaround: `openface serve` can expose an HF-compatible
-   endpoint for your own HF-shaped downloader. loop-lore intentionally does not
-   expose an `hfEndpoint` source knob: that would require a configurable HF
-   resolve host plus a matching SSRF host-allowlist policy change, which is
-   security-sensitive and out of scope for this manifest-only adapter.
+   endpoint for your own HF-shaped downloader (see the `hfEndpoint`
+   limitation below).
 
 ## Token environment variables
 
