@@ -4,17 +4,31 @@
 // src/integrations/openwebui-import/normalize-epoch.ts
 //
 // Shared OpenWebUI epoch normalizer. Accepts finite numbers, bigints, and
-// numeric strings; truncates to integer seconds. preset-persona-extractor
-// keeps its own variant (preserves fractional epochs / no bigint) because
-// its call sites read snapshot values where truncation would change behavior.
+// numeric strings; truncates to integer seconds by default. Callers that need
+// to preserve legacy/local behavior pass explicit options (e.g. preset-persona
+// keeps fractional epochs and rejects bigint).
 
-/** Normalize an OpenWebUI epoch value (seconds) to an integer, or null. */
-export function normalizeEpoch(value: unknown,): number | null {
-  if (typeof value === "number" && Number.isFinite(value,)) { return Math.trunc(value,); }
-  if (typeof value === "bigint") { return Number(value,); }
+export interface NormalizeEpochOptions {
+  /** Truncate fractional epochs to integer seconds. Default: true. */
+  truncate?: boolean;
+  /** Accept bigint values. Default: true. */
+  acceptBigint?: boolean;
+}
+
+/** Normalize an OpenWebUI epoch value (seconds) to a number, or null. */
+export function normalizeEpoch(
+  value: unknown,
+  options?: NormalizeEpochOptions,
+): number | null {
+  const truncate = options?.truncate ?? true;
+  const acceptBigint = options?.acceptBigint ?? true;
+  if (typeof value === "number" && Number.isFinite(value,)) {
+    return truncate ? Math.trunc(value,) : value;
+  }
+  if (acceptBigint && typeof value === "bigint") { return Number(value,); }
   if (typeof value === "string" && value.trim() !== "") {
     const n = Number(value,);
-    if (Number.isFinite(n,)) { return Math.trunc(n,); }
+    if (Number.isFinite(n,)) { return truncate ? Math.trunc(n,) : n; }
   }
   return null;
 }

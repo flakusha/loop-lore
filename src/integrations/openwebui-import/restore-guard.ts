@@ -5,6 +5,7 @@ import { Database, } from "bun:sqlite";
 import fs from "node:fs";
 import path from "node:path";
 import { OpenWebUiImportError, } from "./redaction";
+import { hasTable as tableExists, } from "./sqlite-helpers";
 
 /** Result of inspecting a SQLite file for OpenWebUI schema signatures. */
 export interface OpenWebUiRestoreTargetDetection {
@@ -27,16 +28,6 @@ const RESTORE_REFUSAL_MESSAGE =
 function isWebUiDbNameHint(value: string,): boolean {
   const base = path.basename(value,).toLowerCase();
   return base === "webui.db" || base.startsWith("webui.db.",) || base.startsWith("webui.db-",);
-}
-
-function tableExists(db: Database, name: string,): boolean {
-  const row = db
-    .query<{ name: string }, [string,]>(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1",
-    )
-    .get(name,);
-
-  return row?.name === name;
 }
 
 function detectFromDb(db: Database, nameHintSource?: string,): OpenWebUiRestoreTargetDetection {

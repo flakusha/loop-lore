@@ -16,7 +16,6 @@ import { openReadOnlySqlite, readOpenWebUiSource, } from "./source-reader";
 import type { OpenWebUiSourceManifest, ReadOpenWebUiSourceOptions, } from "./types";
 import { asTrimmedString, } from "./value-helpers";
 
-import { tableColumns, } from "./sqlite-helpers";
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
@@ -35,6 +34,41 @@ import { tableColumns, } from "./sqlite-helpers";
 
 import { parseJsonColumn, } from "./json-column";
 
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 780
+// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 780
+// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 780
+// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 780
+// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
+
+import { isRecord, } from "../../utils";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 780
+// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 780
+// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 780
+// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 780
+// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // size-allow: 780
@@ -149,17 +183,6 @@ export interface ExtractOpenWebUiKnowledgeRagOptions {
   /** Home path to redact from emitted strings. Default: `process.env.HOME`. Pass `null` to disable. */
   homePath?: string | null;
 }
-
-function tableExists(db: Database, table: string,): boolean {
-  const row = db
-    .query<{ name: string }, [string,]>(
-      "SELECT name FROM sqlite_master WHERE type='table' AND name = ?",
-    )
-    .get(table,);
-
-  return row !== null;
-}
-
 function normalizeSize(value: unknown,): number | null {
   if (typeof value === "number" && Number.isFinite(value,) && value >= 0) {
     return Math.trunc(value,);

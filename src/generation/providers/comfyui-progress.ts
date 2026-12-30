@@ -29,6 +29,10 @@ export interface ComfyUIProgressSubscription {
 /**
  * @param value - parsed JSON value
  * @returns whether the value is a non-null object
+ * @remarks Intentionally accepts arrays (unlike utils.isRecord): ComfyUI WS
+ *   payloads are objects, and array inputs are harmless because downstream
+ *   prompt_id/type checks reject them; keeping the looser guard avoids a
+ *   behavior change.
  */
 function isRecord(value: unknown,): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;

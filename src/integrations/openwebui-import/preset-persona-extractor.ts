@@ -5,6 +5,7 @@
 
 import { Database, } from "bun:sqlite";
 import { isRecord, safeJsonParse, } from "../../utils";
+import { normalizeEpoch as normalizeSharedEpoch, } from "./normalize-epoch";
 import {
   defaultRedactHomePath,
   isDeniedConfigKey,
@@ -364,14 +365,9 @@ function readUserRows(db: Database,): UserRow[] {
   return db.query<UserRow, []>(`SELECT ${select} FROM user ORDER BY id ASC LIMIT 2`,).all();
 }
 
+/** Preserves legacy preset-persona behavior: fractional epochs kept, bigint rejected. */
 function normalizeEpoch(value: unknown,): number | null {
-  if (typeof value === "number" && Number.isFinite(value,)) { return value; }
-  if (typeof value === "string" && value.trim() !== "") {
-    const n = Number(value,);
-    if (Number.isFinite(n,)) { return n; }
-  }
-
-  return null;
+  return normalizeSharedEpoch(value, { truncate: false, acceptBigint: false, },);
 }
 
 function snapshotString(snapshot: unknown, key: string,): string | null {

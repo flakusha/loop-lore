@@ -68,7 +68,7 @@ function clampImportance(value: number,): number {
  * @returns importance points to subtract; never negative.
  */
 export function decayLoss(inputs: DecayInputs,): number {
-  const importance = Math.max(0, Math.min(100, inputs.importance,),);
+  const importance = clampImportance(inputs.importance,);
   const emotional = Math.min(100, Math.abs(inputs.emotionalImpact,),);
   const importanceMultiplier = 1 - ((1 - IMPORTANCE_FLOOR) * importance) / 100;
   const emotionalMultiplier = 1 - ((1 - EMOTIONAL_FLOOR) * emotional) / 100;
