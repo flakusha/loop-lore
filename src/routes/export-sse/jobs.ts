@@ -7,6 +7,7 @@ import { loadConfig, } from "../../config/load";
 import type { DB, } from "../../db/schema";
 import { getJobJournal, } from "../../services/job-journal";
 import { safeJsonStringify, } from "../../utils";
+import { pruneFinishedJobs, } from "../_shared/job-prune";
 import {
   exportAssetsToZip,
   exportCharactersToZip,
@@ -86,29 +87,10 @@ const MAX_JOBS = 100;
  * @returns {void}
  */
 function pruneJobs(now = new Date(),): void {
-  const cutoff = now.getTime() - JOB_TTL_MS;
-  for (const [id, job,] of jobs) {
-    if (job.completedAt && job.completedAt.getTime() < cutoff) {
-      jobs.delete(id,);
-    }
-  }
-
-  while (jobs.size > MAX_JOBS) {
-    // Evict the oldest FINISHED job; a Map preserves insertion order, and
-    // jobs are inserted at creation, so a scan finds the earliest finished one.
-    let oldestId: string | undefined;
-    let oldestAt = Infinity;
-    for (const [id, job,] of jobs) {
-      const at = job.completedAt?.getTime() ?? Infinity;
-      if (at < oldestAt) {
-        oldestAt = at;
-        oldestId = id;
-      }
-    }
-
-    if (oldestId === undefined) { break; }
-    jobs.delete(oldestId,);
-  }
+  pruneFinishedJobs(jobs, (job,) => job.completedAt?.getTime(), {
+    ttlMs: JOB_TTL_MS,
+    maxJobs: MAX_JOBS,
+  }, now,);
 }
 
 /**

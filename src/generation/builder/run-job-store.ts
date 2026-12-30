@@ -11,6 +11,7 @@
  * (every terminal transition the executor writes goes through it). The
  * journaled payload excludes `results` (arbitrary handler output).
  */
+import { pruneFinishedJobs, } from "../../routes/_shared/job-prune";
 import { getJobJournal, } from "../../services/job-journal";
 import { uid, } from "../../utils";
 import { parseExpiryMs, } from "../../utils/date";
@@ -48,28 +49,10 @@ const MAX_RUNS = 100;
  * @param now - current time (injectable for tests)
  */
 export function pruneRunJobs(now = new Date(),): void {
-  const cutoff = now.getTime() - RUN_TTL_MS;
-  for (const [id, job,] of activeJobs) {
-    const completed = parseExpiryMs(job.completedAt,);
-    if (completed !== null && completed < cutoff) {
-      activeJobs.delete(id,);
-    }
-  }
-
-  while (activeJobs.size > MAX_RUNS) {
-    let oldestId: string | undefined;
-    let oldestAt = Infinity;
-    for (const [id, job,] of activeJobs) {
-      const at = parseExpiryMs(job.completedAt,) ?? Infinity;
-      if (at < oldestAt) {
-        oldestAt = at;
-        oldestId = id;
-      }
-    }
-
-    if (oldestId === undefined) { break; }
-    activeJobs.delete(oldestId,);
-  }
+  pruneFinishedJobs(activeJobs, (job,) => parseExpiryMs(job.completedAt,), {
+    ttlMs: RUN_TTL_MS,
+    maxJobs: MAX_RUNS,
+  }, now,);
 }
 
 /** Input for a new job row. */

@@ -12,6 +12,7 @@
  * `storeJob`, released by `settleJob` (every terminal transition goes
  * through it).
  */
+import { pruneFinishedJobs, } from "../../routes/_shared/job-prune";
 import { getJobJournal, } from "../../services/job-journal";
 import { parseExpiryMs, } from "../../utils/date";
 import type { MattingJob, MattingJobId, } from "./types";
@@ -33,28 +34,10 @@ const MAX_JOBS = 100;
  * @param now - current time (injectable for tests)
  */
 function pruneJobs(now = new Date(),): void {
-  const cutoff = now.getTime() - JOB_TTL_MS;
-  for (const [id, job,] of activeJobs) {
-    const completed = parseExpiryMs(job.completedAt,);
-    if (completed !== null && completed < cutoff) {
-      activeJobs.delete(id,);
-    }
-  }
-
-  while (activeJobs.size > MAX_JOBS) {
-    let oldestId: MattingJobId | undefined;
-    let oldestAt = Infinity;
-    for (const [id, job,] of activeJobs) {
-      const at = parseExpiryMs(job.completedAt,) ?? Infinity;
-      if (at < oldestAt) {
-        oldestAt = at;
-        oldestId = id;
-      }
-    }
-
-    if (oldestId === undefined) { break; }
-    activeJobs.delete(oldestId,);
-  }
+  pruneFinishedJobs(activeJobs, (job,) => parseExpiryMs(job.completedAt,), {
+    ttlMs: JOB_TTL_MS,
+    maxJobs: MAX_JOBS,
+  }, now,);
 }
 
 /**
