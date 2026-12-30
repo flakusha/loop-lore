@@ -100,6 +100,22 @@ Notes:
   `source: "openface"` with error code `invalid`, and direct
   `downloadSourceFiles` rejects OpenFace before any side effect.
 
+### OpenFace handoff
+
+OpenFace plans are manifest-only (no server byte download, no start job).
+
+1. Call `POST /api/v1/admin/model-downloads/plan` with `source: "openface"`
+   and a `{type}/{org}/{repo}` id. The plan returns manifest `files[]`
+   (`path`, optional `sizeBytes`, `sha256`, `infohash`) and handoff notes.
+2. Fetch bytes outside loop-lore using the `openface` CLI or a BitTorrent v2
+   client with the manifest/root `infohash`, then place files under the planned
+   ComfyUI destination folder (`destinationDir` from the plan).
+3. Optional local workaround: `openface serve` can expose an HF-compatible
+   endpoint for your own HF-shaped downloader. loop-lore intentionally does not
+   expose an `hfEndpoint` source knob: that would require a configurable HF
+   resolve host plus a matching SSRF host-allowlist policy change, which is
+   security-sensitive and out of scope for this manifest-only adapter.
+
 ## Token environment variables
 
 Direct acquisition reads each source's token from process env / the existing
@@ -270,6 +286,11 @@ Browser-local downloads map onto the same source selection contract:
 - **No OpenFace byte transport** — no BitTorrent dependency, no external
   `openface` CLI subprocess; only manifest/catalog handoff. Service `start` and
   direct `downloadSourceFiles` both reject OpenFace.
+- **No `hfEndpoint` proxy knob** — loop-lore does not expose a configurable HF
+  endpoint for `openface serve`-style proxying; adding one would require
+  threading a configurable host through the HF source contract and a matching
+  SSRF host-allowlist policy change (security-sensitive). Use the external
+  handoff/manual download instead.
 - **Hugging Bay resume** — the signed URL is refreshed once before streaming
   on 403/expiry; there is no mid-stream reopen/Range resume.
 - **No UI source selector** — acquisition is admin API/docs-only; no frontend
