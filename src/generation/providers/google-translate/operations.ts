@@ -8,7 +8,8 @@
 // catalog (`GET /language/translate/v2/languages`, anchored to English
 // names).
 
-import { asError, safeResponseJson, } from "../../../utils";
+import { safeResponseJson, } from "../../../utils";
+import { makeHealthCheckDispatch, } from "../health-check";
 import type { ModelInfo, } from "../types";
 import { fetchRaw, handleErrorResponse, } from "./http";
 import type { GoogleLanguage, GoogleTranslateState, } from "./types";
@@ -42,26 +43,4 @@ export async function listModelsDispatch(state: GoogleTranslateState,): Promise<
  * @param state
  * @returns {Promise<{ status: "ok" | "degraded" | "down"; model?: string | undefined; latencyMs?: number | undefined; error?: string | undefined; }>}
  */
-export async function healthCheckDispatch(state: GoogleTranslateState,): Promise<{
-  status: "ok" | "degraded" | "down";
-  model?: string;
-  latencyMs?: number;
-  error?: string;
-}> {
-  const start = Date.now();
-  try {
-    const models = await listModelsDispatch(state,);
-    const latencyMs = Date.now() - start;
-    return {
-      status: models.length > 0 ? "ok" : "degraded",
-      model: models[0]?.id,
-      latencyMs,
-    };
-  } catch (error) {
-    return {
-      status: "down",
-      error: asError(error,).message,
-      latencyMs: Date.now() - start,
-    };
-  }
-}
+export const healthCheckDispatch = makeHealthCheckDispatch(listModelsDispatch,);
