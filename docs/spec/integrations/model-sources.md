@@ -244,8 +244,7 @@ Routes are mounted at `/api/v1`, guarded by `admin.system`:
   `downloadSourceFiles` rejects OpenFace with `ok: false`, `cancelled: false`,
   empty `files`/`totalBytes: 0`, and no destination directory or fetch.
 
-Honkbox managed downloads remain HuggingFace-only in this wave; a honkbox
-ModelScope provider pass-through is a follow-up, not part of direct routing.
+Honkbox managed downloads are preferred for HuggingFace and ModelScope when honkbox hosts the repo (ModelScope uses provider `model_scope` + `MODELSCOPE_TOKEN`, revision passed through; HF keeps 40-hex commit pinning). Hugging Bay/OpenFace stay on direct/manifest-only paths.
 
 ## Browser catalog / wllama source mapping
 
