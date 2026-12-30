@@ -15,6 +15,7 @@ import { deleteBackupForOwner, } from "./backup-records";
 import {
   addStorageResource,
   backupHooks,
+  BackupNotFoundError,
   checkStorageAvailable,
   hashContent,
   HashMismatchError,
@@ -124,6 +125,13 @@ describe("external-storage", () => {
       .execute();
 
     await expect(verifyBackupIntegrity(testDb, written.id,),).rejects.toBeInstanceOf(HashMismatchError,);
+  });
+
+  test("unknown backup id throws BackupNotFoundError with the historical message", async () => {
+    await expect(verifyBackupIntegrity(testDb, "missing-backup-1",),).rejects.toBeInstanceOf(BackupNotFoundError,);
+    await expect(verifyBackupIntegrity(testDb, "missing-backup-1",),).rejects.toThrow(
+      'Unknown backup "missing-backup-1"',
+    );
   });
 
   test("hashContent is deterministic 64-hex", () => {

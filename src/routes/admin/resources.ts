@@ -10,7 +10,7 @@ import {
   revokeInferenceResource,
   testInferenceResource,
 } from "../../resource/external-inference";
-import { verifyBackupIntegrity, writeBackup, } from "../../resource/external-storage";
+import { BackupNotFoundError, verifyBackupIntegrity, writeBackup, } from "../../resource/external-storage";
 import { asError, } from "../../utils";
 import { ErrorResponse, } from "../../validation/schemas";
 import {
@@ -237,7 +237,7 @@ export function resourcesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             },);
           }
 
-          if (error instanceof Error && error.message.startsWith("Unknown backup ",)) {
+          if (error instanceof BackupNotFoundError) {
             return jsonError({
               message: `Backup "${ctx.params.id}" not found`,
               status: HttpStatus.NotFound,

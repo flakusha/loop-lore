@@ -152,6 +152,8 @@ describe("resourcesRoutes", () => {
     expect(verify.status,).toBe(200,);
     const missing = await postJson(makeApp("admin",), "http://localhost/api/admin/resources/backups/nope/verify", {},);
     expect(missing.status,).toBe(404,);
+    const missingBody = await missing.json() as { error: string };
+    expect(missingBody.error,).toBe('Backup "nope" not found',);
     const delUrl = "http://localhost/api/admin/resources/storage/" + sid;
     const revoked = await makeApp("admin",).handle(new Request(delUrl, { method: "DELETE", },),);
     expect(revoked.status,).toBe(200,);

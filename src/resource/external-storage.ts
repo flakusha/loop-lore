@@ -84,6 +84,16 @@ export class HashMismatchError extends Error {
   }
 }
 
+/** Rejection when a backup id is not present in `backup_records`. */
+export class BackupNotFoundError extends Error {
+  readonly backupId: string;
+  constructor(backupId: string,) {
+    super(`Unknown backup "${backupId}"`,);
+    this.name = "BackupNotFoundError";
+    this.backupId = backupId;
+  }
+}
+
 /** Dry-run probe result: no outbound call is ever made. */
 export type StorageTestResult =
   | { ok: true; resource: StorageResource }
@@ -345,7 +355,7 @@ export async function awaitPendingBackupWrites(): Promise<void> {
 /**
  * Integrity check: re-hash the stored payload against `content_hash`.
  * @throws {HashMismatchError} on tamper or corruption
- * @throws {Error} if the backup id is unknown
+ * @throws {BackupNotFoundError} if the backup id is unknown
  */
 export async function verifyBackupIntegrity(db: Kysely<DB>, backupId: string,): Promise<BackupRecord> {
   const row = await db
@@ -354,7 +364,7 @@ export async function verifyBackupIntegrity(db: Kysely<DB>, backupId: string,): 
     .where("id", "=", backupId,)
     .executeTakeFirst() as BackupRow | undefined;
 
-  if (!row) { throw new Error(`Unknown backup "${backupId}"`,); }
+  if (!row) { throw new BackupNotFoundError(backupId,); }
   if (hashContent(row.payload,) !== row.content_hash) { throw new HashMismatchError(backupId,); }
   return toBackup(row,);
 }
