@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 660
+// size-allow: 680
 // Raised from 534: slice-1 interrupt seam + slice-4 run/call recording landed
 // in this same cohesive queue lifecycle file (finalize gate fix 2026-12-13).
+// Raised from 660: chat-enqueue per-user active-turn cap option.
 // Cohesive turn queue: enqueue, claim, dispatch, recover, cancel, interrupt.
 // The live-turn interrupt seam (abort + child fan-out + session signal) shares the
 // queue's in-flight bookkeeping, so it stays with the lifecycle it interrupts.
@@ -99,6 +100,13 @@ const log = (): Logger | null => getChildLogger("harness-queue",);
 
 /** Default whole-queue in-flight cap; per profile it is always exactly 1. */
 const DEFAULT_MAX_CONCURRENT = 2;
+
+/**
+ * Per-user cap for the chat-surface enqueue: active (`queued` + `running`)
+ * turns a member may hold at once. Admin/TUI enqueue stays uncapped; the
+ * member route passes this bound into {@link HarnessTurnQueue.enqueue}.
+ */
+export const MAX_CHAT_ACTIVE_TURNS_PER_USER = 10;
 
 /** Per-urgency bounded retry policy for rate-limit-class failures. */
 export interface HarnessQueueRetryPolicy {
@@ -200,6 +208,11 @@ export interface EnqueueHarnessTurnBatchOptions {
   turns: HarnessQueueTurnSpec[];
   /** Batch id; minted when absent (all turns of one enqueue share it). */
   batchId?: string;
+  /**
+   * Optional cap on active (`queued` + `running`) turns held by `requestedBy`.
+   * Checked atomically with the insert; omitted = uncapped.
+   */
+  maxActiveTurnsPerUser?: number;
 }
 
 /** The dispatch seam — production is `dispatchHarnessTurn` itself. */
@@ -245,8 +258,10 @@ export interface HarnessTurnQueue {
    * Insert a batch of turns and start pumping. Returns immediately — the
    * turns run in the background.
    * @throws {HarnessQueueError} `harness_disabled` when no runtime is
-   * composed, `empty_batch` when `turns` is empty, and `duplicate_turn_key`
-   * when a live turn already carries the same profile and turn key.
+   * composed, `generation_paused` while generation is held, `empty_batch` when
+   * `turns` is empty, `duplicate_turn_key` when a live turn already carries the
+   * same profile and turn key, and `requester_cap_exceeded` when
+   * `maxActiveTurnsPerUser` would be exceeded.
    */
   enqueue(options: EnqueueHarnessTurnBatchOptions,): Promise<{ batchId: string; turnIds: string[] }>;
   /**
@@ -727,7 +742,10 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
         },);
       }
 
-      await insertQueuedTurns(options.database, turns,);
+      await insertQueuedTurns(options.database, turns, {
+        maxActiveTurnsPerUser: enqueueOptions.maxActiveTurnsPerUser,
+      },);
+
       log()?.info("harness batch enqueued", {
         batchId,
         turns: turns.length,

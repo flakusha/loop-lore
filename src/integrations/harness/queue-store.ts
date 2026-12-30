@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 266
-// The effort-column plumbing pushed the cohesive store one line over the prior 265 budget.
+// size-allow: 350
+// Raised from 266: the chat-enqueue per-user active-turn cap adds one atomic
+// conditional insert path alongside the existing queued-turn insert.
 
 /**
  * queue-store.ts — DB persistence for the harness turn queue
@@ -26,7 +27,12 @@ import { type HarnessEffortLevel, } from "./adapter-types";
 import { listInterruptedTurns, } from "./queue-store-reads";
 
 /** Why the queue refused an operation. Machine-readable, never a thrown string. */
-export type HarnessQueueCode = "harness_disabled" | "empty_batch" | "duplicate_turn_key" | "generation_paused";
+export type HarnessQueueCode =
+  | "harness_disabled"
+  | "empty_batch"
+  | "duplicate_turn_key"
+  | "generation_paused"
+  | "requester_cap_exceeded";
 
 /** A refused queue operation. */
 export class HarnessQueueError extends Error {
@@ -91,40 +97,123 @@ export interface InsertQueuedTurn {
   createdAt: string;
 }
 
+/** Options for {@link insertQueuedTurns}. */
+export interface InsertQueuedTurnsOptions {
+  /**
+   * Cap on active (`queued` + `running`) turns held by the batch's requester.
+   * The check and insert run as one conditional SQL statement so concurrent
+   * enqueues cannot overrun the cap.
+   */
+  maxActiveTurnsPerUser?: number;
+}
+
+/** The human-readable refusal for a per-user active-turn cap. */
+function requesterCapMessage(maxActiveTurnsPerUser: number,): string {
+  return `per-user active-turn cap exceeded (max ${maxActiveTurnsPerUser})`;
+}
+
+/** Normalize one turn to the table row shape shared by both insert paths. */
+function queuedTurnRow(turn: InsertQueuedTurn,) {
+  return {
+    id: turn.id,
+    batch_id: turn.batchId,
+    profile: turn.profile,
+    prompt: turn.prompt,
+    status: HarnessQueueTurnStatus.Queued,
+    chat_id: turn.chatId,
+    actor_id: turn.actorId,
+    requested_by: turn.requestedBy,
+    requested_role: turn.requestedRole,
+    turn_key: turn.turnKey ?? null,
+    requested_model: turn.requestedModel ?? null,
+    effort: turn.effort ?? null,
+    persona_id: turn.personaId ?? null,
+    priority: turn.priority ?? 0,
+    deadline_at: turn.deadlineAt ?? null,
+    next_attempt_at: turn.nextAttemptAt ?? null,
+    worktree_ref: turn.worktreeRef ?? null,
+    created_at: turn.createdAt,
+  };
+}
+
+type QueuedTurnInsertRow = ReturnType<typeof queuedTurnRow>;
+
+/**
+ * Conditional insert that atomically enforces the requester active-turn cap
+ * (all rows in one batch share `requested_by`).
+ */
+async function insertCappedQueuedTurns(
+  database: Kysely<DB>,
+  rows: QueuedTurnInsertRow[],
+  cap: number,
+): Promise<void> {
+  if (rows.length === 0) { return; }
+  if (rows.length > cap) {
+    throw new HarnessQueueError("requester_cap_exceeded", requesterCapMessage(cap,),);
+  }
+
+  const requester = rows[0]!.requested_by;
+  const values = rows.map((row,) =>
+    sql`(
+    ${row.id}, ${row.batch_id}, ${row.profile}, ${row.prompt}, ${row.status},
+    ${row.chat_id}, ${row.actor_id}, ${row.requested_by}, ${row.requested_role},
+    ${row.turn_key}, ${row.requested_model}, ${row.effort}, ${row.persona_id},
+    ${row.priority}, ${row.deadline_at}, ${row.next_attempt_at},
+    ${row.worktree_ref}, ${row.created_at}
+  )`
+  );
+
+  const result = await sql`
+    INSERT INTO harness_queue_turns (
+      id, batch_id, profile, prompt, status, chat_id, actor_id, requested_by,
+      requested_role, turn_key, requested_model, effort, persona_id, priority,
+      deadline_at, next_attempt_at, worktree_ref, created_at
+    )
+    SELECT
+      column1, column2, column3, column4, column5, column6, column7, column8,
+      column9, column10, column11, column12, column13, column14, column15,
+      column16, column17, column18
+    FROM (VALUES ${sql.join(values, sql`, `,)})
+    WHERE (
+      SELECT COUNT(*) FROM harness_queue_turns
+      WHERE requested_by = ${requester}
+        AND status IN (${HarnessQueueTurnStatus.Queued}, ${HarnessQueueTurnStatus.Running})
+    ) + ${rows.length} <= ${cap}
+  `.execute(database,);
+
+  if (Number(result.numAffectedRows ?? 0,) !== rows.length) {
+    throw new HarnessQueueError("requester_cap_exceeded", requesterCapMessage(cap,),);
+  }
+}
+
 /**
  * Insert a batch's rows, all `queued`.
  * @throws {HarnessQueueError} `duplicate_turn_key` when the live-turn index
- * refuses a profile/turn_key pair already queued or running.
+ * refuses a profile/turn_key pair already queued or running;
+ * `requester_cap_exceeded` when an option's per-user active-turn cap would be
+ * exceeded. The conditional insert makes the cap atomic with the write.
  */
 export async function insertQueuedTurns(
   database: Kysely<DB>,
   turns: InsertQueuedTurn[],
+  options: InsertQueuedTurnsOptions = {},
 ): Promise<void> {
+  const rows = turns.map(queuedTurnRow,);
+
   try {
+    const cap = options.maxActiveTurnsPerUser;
+    if (cap !== undefined) {
+      await insertCappedQueuedTurns(database, rows, cap,);
+      return;
+    }
+
     await database
       .insertInto("harness_queue_turns",)
-      .values(turns.map((turn,) => ({
-        id: turn.id,
-        batch_id: turn.batchId,
-        profile: turn.profile,
-        prompt: turn.prompt,
-        status: HarnessQueueTurnStatus.Queued,
-        chat_id: turn.chatId,
-        actor_id: turn.actorId,
-        requested_by: turn.requestedBy,
-        requested_role: turn.requestedRole,
-        turn_key: turn.turnKey ?? null,
-        requested_model: turn.requestedModel ?? null,
-        effort: turn.effort ?? null,
-        persona_id: turn.personaId ?? null,
-        priority: turn.priority ?? 0,
-        deadline_at: turn.deadlineAt ?? null,
-        next_attempt_at: turn.nextAttemptAt ?? null,
-        worktree_ref: turn.worktreeRef ?? null,
-        created_at: turn.createdAt,
-      })),)
+      .values(rows,)
       .execute();
   } catch (error) {
+    if (error instanceof HarnessQueueError) { throw error; }
+
     const message = error instanceof Error ? error.message : "";
     if (
       message.includes(

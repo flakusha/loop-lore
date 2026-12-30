@@ -687,6 +687,32 @@ describe("multi-instance queue (two connections, one DB)", () => {
     expect(persisted?.owner_slug,).toBe((a ?? b)!.owner_slug,);
   });
 
+  it("caps active turns per requester atomically across connections", async () => {
+    const batch = (prefix: string,) =>
+      Array.from(
+        { length: 6, },
+        (_, index,) => sharedTurn(`${prefix}-${index}`, fixture,),
+      );
+
+    const outcomes = await Promise.allSettled([
+      insertQueuedTurns(dbA, batch("a",), { maxActiveTurnsPerUser: 10, },),
+      insertQueuedTurns(dbB, batch("b",), { maxActiveTurnsPerUser: 10, },),
+    ],);
+
+    expect(outcomes.filter((outcome,) => outcome.status === "fulfilled"),).toHaveLength(1,);
+    const rejected = outcomes.find((outcome,) => outcome.status === "rejected");
+    expect(rejected?.status,).toBe("rejected",);
+    if (rejected?.status === "rejected") {
+      expect(rejected.reason,).toMatchObject({
+        name: "HarnessQueueError",
+        code: "requester_cap_exceeded",
+      },);
+    }
+
+    const rows = await dbA.selectFrom("harness_queue_turns",).select("id",).execute();
+    expect(rows,).toHaveLength(6,);
+  });
+
   it("H17: two instances cannot drive the same profile with separate queued rows", async () => {
     await insertQueuedTurns(dbA, [
       sharedTurn("p1", fixture, { createdAt: T0, },),

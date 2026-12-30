@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-462 of 1241 operations have no `summary`/`description` in the spec; those rows render as `—`.
+462 of 1242 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -534,6 +534,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/chats/{id}/generate-entity | — |
 | PUT | /api/v1/chats/{id}/gm-guidance | — |
 | POST | /api/v1/chats/{id}/gm/escalate | — |
+| POST | /api/v1/chats/{id}/harness/queue | Enqueue harness turns from chat membership |
 | PUT | /api/v1/chats/{id}/impersonate | — |
 | GET | /api/v1/chats/{id}/invites | — |
 | POST | /api/v1/chats/{id}/invites | — |

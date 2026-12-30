@@ -11,6 +11,7 @@
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
+import { harnessChatQueueRoutes, } from "./chat-queue";
 import { harnessRunRoutes, } from "./index-runs";
 import { harnessSettingsRoutes, } from "./index-settings";
 import { projectRoutes, } from "./projects";
@@ -41,6 +42,10 @@ export function harnessRoutes({ database, }: { database: Kysely<DB> }, prefix = 
     // permission surface (authenticated caller; the admission cascade is
     // re-run inside the cancel), so it mounts outside the admin guard.
     .use(harnessTurnCancelRoutes({ database, }, prefix,),)
+    // Chat-surface queue enqueue (TASK-chat-queue-enqueue-member-gated-per-user-cap):
+    // member-gated and self-guarded (not admin-only), mounted outside the
+    // admin guard; the envelope cap is enforced atomically in the queue store.
+    .use(harnessChatQueueRoutes({ database, }, prefix,),)
     // Runs/stats/files and settings groups: self-guarded `admin.system`
     // inside their sub-plugins, as the blanket guard did inline before.
     .use(harnessRunRoutes(prefix,),)
