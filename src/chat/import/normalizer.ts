@@ -18,6 +18,7 @@ import {
   MessageVisibility,
 } from "../../db/enums";
 import { isRecord, safeJsonParse, } from "../../utils";
+import { firstString, normalizeOpenWebUiRole, readOpenWebUiContent, stringField, } from "./openwebui-message";
 import { finalizeMessages, type PendingMessage, repairOpenWebUiParentGraph, toSqliteUtc, } from "./timestamps";
 import type { ImportedAttachment, ImportedChat, ImportParseResult, } from "./types";
 
@@ -47,14 +48,6 @@ const OPENWEBUI_MODEL_PROVENANCE_WARNING =
 function enumMember<T extends string,>(values: Record<string, T>, raw: unknown,): T | undefined {
   if (typeof raw !== "string") { return undefined; }
   return (Object.values(values,) as string[]).includes(raw,) ? (raw as T) : undefined;
-}
-
-/**
- * @param value - untrusted JSON value
- * @returns the value when it is a string, else null
- */
-function stringField(value: unknown,): string | null {
-  return typeof value === "string" ? value : null;
 }
 
 /**
@@ -299,71 +292,6 @@ function looksLikeOpenWebUiChat(doc: Record<string, unknown>,): boolean {
   }
 
   return true;
-}
-
-/** @returns message content text and whether unsupported blocks were seen. */
-function readOpenWebUiContent(value: unknown,): { content: string | null; sawUnsupportedBlock: boolean } {
-  if (typeof value === "string") { return { content: value, sawUnsupportedBlock: false, }; }
-  if (Array.isArray(value,)) {
-    let sawUnsupportedBlock = false;
-    const parts: string[] = [];
-    for (const block of value) {
-      if (typeof block === "string") {
-        parts.push(block,);
-        continue;
-      }
-
-      if (!isRecord(block,)) {
-        sawUnsupportedBlock = true;
-        continue;
-      }
-
-      const type = stringField(block.type,);
-      if (type === "reasoning" || type === "function_call" || type === "function_call_output") {
-        sawUnsupportedBlock = true;
-        continue;
-      }
-
-      if (type === "text" || type === "message" || type === null) {
-        const text = stringField(block.text,) ?? stringField(block.content,);
-        if (text !== null) {
-          parts.push(text,);
-          continue;
-        }
-      }
-
-      sawUnsupportedBlock = true;
-    }
-
-    if (parts.length > 0) { return { content: parts.join("",), sawUnsupportedBlock, }; }
-    return { content: null, sawUnsupportedBlock, };
-  }
-
-  if (isRecord(value,)) {
-    const text = stringField(value.text,) ?? stringField(value.content,);
-    if (text !== null) { return { content: text, sawUnsupportedBlock: false, }; }
-  }
-
-  return { content: null, sawUnsupportedBlock: false, };
-}
-
-/** @returns a normalized role, or null when the row should be skipped. */
-function openWebUiRole(roleRaw: unknown,): { role: MessageRole; isUser: boolean } | null {
-  if (typeof roleRaw !== "string" || roleRaw.trim() === "") { return null; }
-  const role = roleRaw.trim().toLowerCase();
-  if (role === "user") { return { role: MessageRole.User, isUser: true, }; }
-  if (role === "assistant") { return { role: MessageRole.Assistant, isUser: false, }; }
-  if (role === "system") { return { role: MessageRole.System, isUser: false, }; }
-  return null;
-}
-
-/** @returns the first string value from a candidate list. */
-function firstString(...values: unknown[]): string | null {
-  for (const value of values) {
-    if (typeof value === "string" && value.trim() !== "") { return value; }
-  }
-
-  return null;
 }
 
 interface OpenWebUiMessageRecord {
@@ -613,7 +541,7 @@ function parseOpenWebUIChat(doc: Record<string, unknown>, filename?: string,): I
   for (const entry of orderedEntries) {
     if (pending.length > MAX_IMPORT_MESSAGES) { break; }
 
-    const roleInfo = openWebUiRole(entry.role,);
+    const roleInfo = normalizeOpenWebUiRole(entry.role,);
     if (roleInfo === null) {
       skipped += 1;
       if (typeof entry.role !== "string" || entry.role.trim() === "") { emptyRoleSkipped += 1; }

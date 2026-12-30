@@ -5,9 +5,15 @@
 
 import { Database, } from "bun:sqlite";
 import { selectOpenWebUiActivePath, } from "../../chat/import/normalizer";
+import {
+  firstString,
+  normalizeOpenWebUiRole,
+  readOpenWebUiContent,
+  stringField,
+} from "../../chat/import/openwebui-message";
 import { finalizeMessages, type PendingMessage, repairOpenWebUiParentGraph, } from "../../chat/import/timestamps";
 import type { ImportedChat, } from "../../chat/import/types";
-import { ChatMode, ChatType, MessageRole, MessageVisibility, } from "../../db/enums";
+import { ChatMode, ChatType, MessageVisibility, } from "../../db/enums";
 import { isRecord, safeJsonParse, } from "../../utils";
 import { defaultRedactHomePath, OpenWebUiImportError, redactHomePath, redactManifestPaths, } from "./redaction";
 import {
@@ -76,18 +82,6 @@ interface MsgRecord {
   timestamp: unknown;
 }
 
-function stringField(value: unknown,): string | null {
-  return typeof value === "string" ? value : null;
-}
-
-function firstString(...values: unknown[]): string | null {
-  for (const value of values) {
-    if (typeof value === "string" && value.trim() !== "") { return value; }
-  }
-
-  return null;
-}
-
 function parseJsonColumn(value: string | null | undefined,): unknown {
   if (typeof value !== "string") { return null; }
   const trimmed = value.trim();
@@ -96,62 +90,6 @@ function parseJsonColumn(value: string | null | undefined,): unknown {
   if (parsed.ok) { return parsed.value; }
   // Legacy/plain-text fallback: treat as raw string content.
   return value;
-}
-
-/** @returns message content text and whether unsupported blocks were seen. */
-function readMessageContent(value: unknown,): { content: string | null; sawUnsupportedBlock: boolean } {
-  if (typeof value === "string") { return { content: value, sawUnsupportedBlock: false, }; }
-  if (Array.isArray(value,)) {
-    let sawUnsupportedBlock = false;
-    const parts: string[] = [];
-    for (const block of value) {
-      if (typeof block === "string") {
-        parts.push(block,);
-        continue;
-      }
-
-      if (!isRecord(block,)) {
-        sawUnsupportedBlock = true;
-        continue;
-      }
-
-      const type = stringField(block.type,);
-      if (type === "reasoning" || type === "function_call" || type === "function_call_output") {
-        sawUnsupportedBlock = true;
-        continue;
-      }
-
-      if (type === "text" || type === "message" || type === null) {
-        const text = stringField(block.text,) ?? stringField(block.content,);
-        if (text !== null) {
-          parts.push(text,);
-          continue;
-        }
-      }
-
-      sawUnsupportedBlock = true;
-    }
-
-    if (parts.length > 0) { return { content: parts.join("",), sawUnsupportedBlock, }; }
-    return { content: null, sawUnsupportedBlock, };
-  }
-
-  if (isRecord(value,)) {
-    const text = stringField(value.text,) ?? stringField(value.content,);
-    if (text !== null) { return { content: text, sawUnsupportedBlock: false, }; }
-  }
-
-  return { content: null, sawUnsupportedBlock: false, };
-}
-
-/** @returns a normalized role, or null when the row should be skipped. */
-function normalizeRole(roleRaw: unknown,): { role: MessageRole; isUser: boolean } | null {
-  if (typeof roleRaw !== "string" || roleRaw.trim() === "") { return null; }
-  const role = roleRaw.trim().toLowerCase();
-  if (role === "user") { return { role: MessageRole.User, isUser: true, }; }
-  if (role === "assistant") { return { role: MessageRole.Assistant, isUser: false, }; }
-  if (role === "system") { return { role: MessageRole.System, isUser: false, }; }
-  return null;
 }
 
 function tableColumns(db: Database, table: string,): Set<string> {
@@ -303,14 +241,14 @@ function buildImportedChat(
   const modelIds = new Set<string>();
 
   for (const rec of ordered) {
-    const roleInfo = normalizeRole(rec.role,);
+    const roleInfo = normalizeOpenWebUiRole(rec.role,);
     if (roleInfo === null) {
       skipped += 1;
       if (typeof rec.role !== "string" || rec.role.trim() === "") { emptyRoleSkipped += 1; }
       continue;
     }
 
-    const contentResult = readMessageContent(rec.content,);
+    const contentResult = readOpenWebUiContent(rec.content,);
     const outputHasUnsupported = Array.isArray(rec.output,) && rec.output.some((block,) => {
       if (!isRecord(block,)) { return false; }
       const t = stringField(block.type,);
