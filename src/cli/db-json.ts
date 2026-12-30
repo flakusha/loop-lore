@@ -65,11 +65,12 @@ function defaultDumpName(): string {
   return `loop-lore-${resolveInstanceSlug(process.env,)}-${stamp}-${randomUUID().slice(0, 8,)}`;
 }
 
-async function main(): Promise<void> {
+export async function runDbJsonCli(argv = process.argv.slice(2,),): Promise<number> {
   createLogger();
   try {
     const parsed = runScript(dbJsonParser, {
       programName: "db-json",
+      args: argv,
       brief: "Dump or restore the SQLite database as a JSON bundle.",
       help: "option",
     },);
@@ -93,7 +94,7 @@ async function main(): Promise<void> {
         sqlite.close();
       }
 
-      process.exit(0,);
+      return 0;
     }
 
     const dumpDir = resolveDumpDir(jsonDumpDir(), parsed.name,);
@@ -125,13 +126,13 @@ async function main(): Promise<void> {
       }
     }
 
-    process.exit(0,);
+    return 0;
   } catch (error) {
     process.stderr.write(`error: ${error instanceof Error ? error.message : String(error,)}\n`,);
-    process.exit(2,);
+    return 2;
   }
 }
 
 if (import.meta.main) {
-  await main();
+  process.exit(await runDbJsonCli(),);
 }
