@@ -15,7 +15,7 @@
  * existing honkbox integration helpers.
  */
 
-import { safeFetch, } from "../../utils";
+import { asRecord, safeFetch, } from "../../utils";
 import {
   type HonkboxProbeResult,
   isHonkboxFeatureEnabled,
@@ -114,14 +114,6 @@ export function assertHonkboxVideoAvailable(
       "honkbox video is unavailable: the jobs capability (comfyui workflow jobs) is absent or false",
     );
   }
-}
-
-/** @param value - unknown JSON value
- * @returns an object view, or undefined for non-objects/arrays */
-function asRecord(value: unknown,): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value,)
-    ? value as Record<string, unknown>
-    : undefined;
 }
 
 /** @param snapshot - parsed `/v1/jobs` payload

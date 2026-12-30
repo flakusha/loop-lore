@@ -23,7 +23,7 @@
  * raw token values are never accepted or forwarded by this client.
  */
 
-import { safeJsonStringify, } from "../../utils";
+import { asRecord, asString, safeJsonStringify, } from "../../utils";
 import {
   type HonkboxCapabilities,
   type HonkboxDownloadsCapability,
@@ -658,20 +658,6 @@ function cleanPatterns(values: readonly string[] | undefined,): string[] {
   }
 
   return out;
-}
-
-/** @param value - unknown JSON value
- * @returns the string, or undefined when absent/non-string/empty */
-function asString(value: unknown,): string | undefined {
-  return typeof value === "string" && value.length > 0 ? value : undefined;
-}
-
-/** @param value - unknown JSON value
- * @returns an object view, or undefined for non-objects/arrays */
-function asRecord(value: unknown,): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value,)
-    ? value as Record<string, unknown>
-    : undefined;
 }
 
 /** @param value - unknown JSON value

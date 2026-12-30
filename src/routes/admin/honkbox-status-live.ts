@@ -18,7 +18,7 @@
 import { t, } from "elysia";
 import type { HonkboxEndpoint, } from "../../integrations/honkbox/endpoint";
 import { honkboxChatBaseUrl, } from "../../integrations/honkbox/provider-config";
-import { safeFetch, } from "../../utils";
+import { asRecord, safeFetch, } from "../../utils";
 
 /** Cap on projected running-job rows. */
 const MAX_JOBS = 50;
@@ -217,14 +217,6 @@ function asCount(value: unknown,): number | undefined {
  * @returns the value when a non-empty string, else undefined */
 function asText(value: unknown,): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
-}
-
-/** @param value - unknown JSON value
- * @returns an object view, or undefined for non-objects/arrays */
-function asRecord(value: unknown,): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value,)
-    ? value as Record<string, unknown>
-    : undefined;
 }
 
 /** @param value - unknown JSON value

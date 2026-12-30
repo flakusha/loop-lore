@@ -15,6 +15,7 @@
  * call is issued — support is never inferred from route names.
  */
 
+import { asRecord, asString, } from "../../utils";
 import {
   type HonkboxCapabilities,
   honkboxPathSegment,
@@ -407,20 +408,6 @@ export function createHonkboxCatalogSearchBridge(
  */
 function asNumber(value: unknown,): number {
   return typeof value === "number" && Number.isFinite(value,) ? value : 0;
-}
-
-/** @param value - unknown JSON value
- * @returns the string, or undefined when absent/non-string/empty */
-function asString(value: unknown,): string | undefined {
-  return typeof value === "string" && value.length > 0 ? value : undefined;
-}
-
-/** @param value - unknown JSON value
- * @returns an object view, or undefined for non-objects/arrays */
-function asRecord(value: unknown,): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value,)
-    ? value as Record<string, unknown>
-    : undefined;
 }
 
 /** @param value - unknown JSON value
