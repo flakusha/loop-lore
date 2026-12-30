@@ -202,6 +202,36 @@ are dead once the file is replaced, so the process must be restarted before
 the restored database is served. If a restore turns out wrong, restore the
 pre-restore snapshot from the same `db/` directory the same way.
 
+### JSON dump and restore (SQLite only)
+
+`bun run db:dump [--name <name>] [--gzip]` writes a directory bundle under
+`$STATE/<instance>/backups/db/json/<name>/` (or `<root>/<instance-slug>/db/json/<name>/`
+when `LOOP_LORE_BACKUP_DIR=<root>` is set). The bundle holds `manifest.json`
+plus one `<table>.jsonl` file per table, or `<table>.jsonl.gz` with `--gzip`.
+`<name>` must be a bare directory name (no separators or `..`); omitted, it
+defaults to
+`loop-lore-<instance-slug>-<ISO timestamp with : and . replaced by ->-<8-char random suffix>`.
+As with every CLI command, `--instance <name>` / `LOOP_LORE_INSTANCE` selects
+the instance.
+
+This is a portable SQLite checkpoint — there is no Postgres equivalent, and
+`bun run db:restore <name>` is **replace-only**: it rebuilds and swaps the
+whole live database file, never merging rows into an existing one.
+
+1. Restore validates the manifest (table set, kinds, file names, per-table
+   SHA-256 checksums), the migration fingerprint (migration names and content
+   hashes must match this build), and table columns/rowid layout against the
+   migrated schema. Any mismatch fails before the live file is touched.
+2. A fresh database is built at the current migration head, rows are loaded
+   with triggers dropped, and row counts, foreign keys and
+   `PRAGMA integrity_check` are verified. A pre-restore `VACUUM INTO`
+   snapshot is then written, the live handles are closed, stale WAL/SHM
+   sidecars are removed, and the validated file replaces the live database.
+3. The CLI prints the pre-restore snapshot name and `Restart required.`
+   **Restart the server before serving the restored database** — just as for
+   a snapshot restore above. To roll back, restore the reported pre-restore
+   snapshot from `$STATE/<instance>/backups/db/`.
+
 ## Secret-bearing files
 
 - `$STATE/<instance>/certs/key.pem` — TLS private key (openssl
