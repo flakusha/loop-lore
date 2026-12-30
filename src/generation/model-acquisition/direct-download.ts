@@ -5,10 +5,11 @@
 // digest verification and atomic rename share one transfer contract.
 
 /**
- * Direct weight download from a model source (HuggingFace or ModelScope):
- * streams one or more repo files into a destination directory, enforcing size
- * caps and an optional SHA-256, writing through a temp file so a final path
- * only ever holds complete bytes.
+ * Direct weight download from a model source (HuggingFace, ModelScope or
+ * Hugging Bay): streams one or more repo files into a destination directory,
+ * enforcing size caps and an optional SHA-256, writing through a temp file so
+ * a final path only ever holds complete bytes. OpenFace is manifest-only and
+ * rejected before any filesystem or network side effect.
  *
  * Redirects are followed by hand and each hop must stay on a host the source
  * allows (the API host or its CDN), so a resolve URL can never steer the fetch
@@ -22,6 +23,7 @@ import fsPromises from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, } from "node:path";
 import { type FetchResult, proxyForUrl, safeFetch, } from "../../utils/safe-fetch";
 import { assertHfRepoPath, } from "./hf-source";
+import { OPENFACE_HANDOFF_NOTE, OPENFACE_MANIFEST_ONLY_NOTE, } from "./openface-source";
 import { getModelSource, type ModelSource, type ModelSourceId, } from "./source";
 
 /** Default per-file cap (32 GiB); callers may narrow it. */
@@ -337,10 +339,19 @@ async function downloadOne(
  * @returns the finished files, or a failure/cancellation value
  */
 export async function downloadSourceFiles(opts: DirectDownloadOptions,): Promise<DirectDownloadResult> {
+  const source = getModelSource(opts.source ?? "huggingface",);
+  if (source.id === "openface") {
+    return {
+      ok: false,
+      error: `${OPENFACE_MANIFEST_ONLY_NOTE}; ${OPENFACE_HANDOFF_NOTE}`,
+      cancelled: false,
+      files: [],
+      totalBytes: 0,
+    };
+  }
+
   const destinationDir = resolve(opts.destinationDir,);
   await fsPromises.mkdir(destinationDir, { recursive: true, },);
-
-  const source = getModelSource(opts.source ?? "huggingface",);
   let revision: string;
   try {
     revision = source.normalizeRevision(opts.revision,);
