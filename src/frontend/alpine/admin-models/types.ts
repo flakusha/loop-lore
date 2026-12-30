@@ -127,6 +127,7 @@ export interface ModelsState {
   getSelectedModel(role: string,): ModelInfo | undefined;
   modelSummary(m: ModelInfo | undefined,): string;
   modelSuitability(m: ModelInfo | undefined,): string;
+  roleHintLabels(m: ModelInfo | undefined,): string[];
   onRoleProviderChange(role: string,): void;
   saveModelRole(role: string,): Promise<void>;
   clearModelRole(role: string,): Promise<void>;

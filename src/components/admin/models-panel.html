@@ -53,7 +53,11 @@
                 <select class="form-input" style="font-size: 13px" x-model="r.model">
                   <option value="">{{{t("admin.modelsPanel.selectModel")}}}</option>
                   <template x-for="m in getModelsForRole(r.role)" :key="m.id">
-                    <option :value="m.id" x-text="m.id + (modelSummary(m) ? ' — ' + modelSummary(m) : '')"></option>
+                    <option
+                      :value="m.id"
+                      x-text="m.id + (modelSummary(m) ? ' — ' + modelSummary(m) : '') + (roleHintLabels(m).length ? ' [' + roleHintLabels(m).join(' · ') + ']' : '')"
+                    >
+                    </option>
                   </template>
                 </select>
                 <div style="display: flex; gap: 4px">
@@ -83,6 +87,13 @@
                   style="font-size: 10px; padding: 1px 6px; background: var(--bg-tertiary, #fff); border: 1px solid var(--border-default, #e9ecef); border-radius: 10px; color: var(--text-secondary, #6c757d)"
                   x-text="modelSuitability(getSelectedModel(r.role))"
                 ></span>
+                <template x-for="hint in roleHintLabels(getSelectedModel(r.role))" :key="hint">
+                  <span
+                    data-testid="model-role-hint"
+                    style="font-size: 10px; padding: 1px 6px; background: var(--bg-tertiary, #fff); border: 1px solid var(--border-default, #e9ecef); border-radius: 10px; color: var(--text-secondary, #6c757d)"
+                    x-text="hint"
+                  ></span>
+                </template>
               </div>
             </div>
           </template>
