@@ -45,6 +45,30 @@ export function createInitialState(): TurnManagerState {
   };
 }
 
+/** Row-count field shapes exposed by Kysely/SQL drivers on update results. */
+interface UpdateCountResult {
+  numAffectedRows?: number | bigint;
+  numModifiedRows?: number | bigint;
+}
+
+/**
+ * Read the number of rows changed by a raw SQL update from the supported
+ * driver result shapes. SQLite/Kysely exposes `numAffectedRows`; some
+ * drivers expose `numModifiedRows`. Missing or non-numeric counts read as 0
+ * so the CAS path treats them as conflicts and retries rather than claiming
+ * a write landed.
+ * @param result - raw execution result
+ * @returns non-negative finite row count
+ */
+export function affectedRowCount(result: unknown,): number {
+  if (typeof result !== "object" || result === null) { return 0; }
+  const { numAffectedRows, numModifiedRows, } = result as UpdateCountResult;
+  const count = numAffectedRows ?? numModifiedRows;
+  if (typeof count === "bigint") { return Number(count,); }
+  if (typeof count === "number" && Number.isFinite(count,)) { return Math.max(0, count,); }
+  return 0;
+}
+
 /**
  * Compare-and-swap write of host.state into chats.story_state.
  *
@@ -124,9 +148,9 @@ export async function persistState(
         and ${expected === null ? sql`"story_state" is null` : sql`"story_state" = ${expected}`}
     `.execute(host.db,);
 
-    // SQLite returns bigint numAffectedRows; Kysely sql result exposes it
-    // via numAffectedRows, which we convert to a plain number.
-    const affected = Number((result as unknown as { numAffectedRows: number | bigint }).numAffectedRows ?? 0,);
+    // Normalize numAffectedRows/numModifiedRows driver shapes before deciding
+    // whether the CAS write landed.
+    const affected = affectedRowCount(result,);
     if (affected > 0) { return; }
 
     // 4. Concurrent writer won the CAS race — loop and re-apply again.

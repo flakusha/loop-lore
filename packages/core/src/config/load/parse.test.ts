@@ -62,6 +62,23 @@ describe("setByPath", () => {
     setByPath(obj, "server.port", 1,);
     expect(obj,).toEqual({ server: { port: 1, }, },);
   });
+
+  test("rejects prototype-pollution segments before any write", () => {
+    for (
+      const path of [
+        "__proto__.polluted",
+        "constructor.prototype.polluted",
+        "prototype.polluted",
+        "server.__proto__.polluted",
+      ]
+    ) {
+      const obj: Record<string, unknown> = {};
+      expect(() => setByPath(obj, path, true,)).toThrow(/Unsafe config path/,);
+      expect(obj,).toEqual({},);
+    }
+
+    expect(Object.hasOwn(Object.prototype, "polluted",),).toBe(false,);
+  });
 });
 
 describe("coerceValue", () => {

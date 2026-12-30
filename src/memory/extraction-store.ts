@@ -11,6 +11,7 @@
 import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
 import type { DB, } from "../db";
+import { ChatVisibility, } from "../db/enums";
 import type { ExtractionKind, } from "../db/enums-story";
 import { getLogger, } from "../logger";
 import { jsonParseOr, jsonStringifyOr, } from "../utils";
@@ -59,7 +60,7 @@ export async function storeMemories(
   provenance: MemoryProvenance = {},
 ): Promise<number> {
   const sourceMessageIds = (provenance.sourceMessageIds ?? []).slice(0, MAX_CHAIN_IDS,);
-  const sourceChatIds = provenance.sourceChatIds ?? [chatId,];
+  const sourceChatIds = (provenance.sourceChatIds ?? [chatId,]).slice(0, MAX_CHAIN_IDS,);
   const extractionKind = provenance.extractionKind ?? "single_response";
 
   // Loop + audit are one atomic unit: per-row autocommit leaves a partial,
@@ -76,9 +77,14 @@ export async function storeMemories(
     // timeline-agnostic (visible everywhere) — rather than guessing.
     const sourceChat = await trx
       .selectFrom("chats",)
-      .select(["timeline_id", "nsfw_override", "world_id",],)
+      .select(["timeline_id", "nsfw_override", "world_id", "visibility",],)
       .where("id", "=", chatId,)
       .executeTakeFirst();
+
+    // Extracted memories inherit privacy from their source chat: public chats
+    // produce shared memories; private/unlisted (and unresolvable) chats stay
+    // owner-only.
+    const sourcePrivacy = sourceChat?.visibility === ChatVisibility.Public ? "shared" : "private";
 
     // Rating stamp (NS-memory-rating): the same override order the NSFW gate
     // uses (chat > world > default enabled) plus the source actor rating,
@@ -146,7 +152,7 @@ export async function storeMemories(
           source_chat_ids: jsonStringifyOr(sourceChatIds,),
           extraction_kind: extractionKind,
           scope: "character",
-          privacy: "shared",
+          privacy: sourcePrivacy,
           timeline_id: sourceChat?.timeline_id ?? null,
           context: nsfwContext,
           review_status: provenance.reviewStatus ?? "committed",

@@ -6,7 +6,7 @@ import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
 import { insertMessages, } from "../test-utils/insert-helpers";
 import { TurnManager, } from "./turn-manager";
-import { createInitialState, persistState, } from "./turn-manager/state";
+import { affectedRowCount, createInitialState, persistState, } from "./turn-manager/state";
 
 let db: Kysely<DB>;
 const userId = "user-turn-1";
@@ -439,6 +439,44 @@ describe("TurnManager", () => {
           (state as unknown as Record<string, unknown>).bad = 1n;
         },),
       ).rejects.toThrow(/failed to serialize story_state/,);
+    });
+
+    test("affectedRowCount reads numAffectedRows and numModifiedRows shapes", () => {
+      expect(affectedRowCount({ numAffectedRows: 1n, },),).toBe(1,);
+      expect(affectedRowCount({ numAffectedRows: 2, },),).toBe(2,);
+      expect(affectedRowCount({ numModifiedRows: 3n, },),).toBe(3,);
+      expect(affectedRowCount({ numModifiedRows: 4, },),).toBe(4,);
+      expect(affectedRowCount({},),).toBe(0,);
+      expect(affectedRowCount(null,),).toBe(0,);
+    });
+
+    test("persistState retries after a concurrent CAS winner and re-applies mutation", async () => {
+      const { chatId, } = await makeChat();
+      const tm = new TurnManager({ db, chatId, },);
+      await tm.initialize();
+
+      let calls = 0;
+      await persistState(tm, async (state,) => {
+        calls++;
+        state.currentTurn = state.currentTurn + 1;
+        if (calls === 1) {
+          const rival = JSON.stringify({ ...createInitialState(), currentTurn: 10, },);
+          await db
+            .updateTable("chats",)
+            .set({ story_state: rival, },)
+            .where("id", "=", chatId,)
+            .execute();
+        }
+      },);
+
+      expect(calls,).toBe(2,);
+      const row = await db
+        .selectFrom("chats",)
+        .select("story_state",)
+        .where("id", "=", chatId,)
+        .executeTakeFirstOrThrow();
+
+      expect(JSON.parse(row.story_state ?? "{}",).currentTurn,).toBe(11,);
     });
 
     test("persists state across TurnManager instances", async () => {

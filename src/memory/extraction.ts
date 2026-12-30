@@ -86,31 +86,82 @@ export async function extractMemories(
 }
 
 /**
+ * Return the balanced JSON array starting at `start`, respecting quoted
+ * strings and escapes so brackets inside memory text cannot close it early.
+ * @param content
+ * @param start
+ * @returns balanced candidate or null
+ */
+function sliceBalancedArray(content: string, start: number,): string | null {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let index = start; index < content.length; index++) {
+    const char = content[index];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (char === "\\") {
+        escaped = true;
+      } else if (char === '"') {
+        inString = false;
+      }
+
+      continue;
+    }
+
+    if (char === '"') {
+      inString = true;
+    } else if (char === "[") {
+      depth++;
+    } else if (char === "]") {
+      depth--;
+      if (depth === 0) { return content.slice(start, index + 1,); }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Extract the first non-empty JSON array from a response. Scans balanced
+ * brackets instead of a greedy regex so trailing prose or a second array
+ * cannot swallow the first.
+ * @param content
+ * @returns parsed array, or null when no valid non-empty array exists
+ */
+function extractJsonArray(content: string,): ExtractedMemory[] | null {
+  let searchFrom = 0;
+  while (searchFrom < content.length) {
+    const start = content.indexOf("[", searchFrom,);
+    if (start === -1) { return null; }
+    const candidate = sliceBalancedArray(content, start,);
+    if (candidate) {
+      const parsed = jsonParseOr<unknown>(candidate, null,);
+      if (Array.isArray(parsed,) && parsed.length > 0) { return parsed as ExtractedMemory[]; }
+    }
+
+    searchFrom = start + 1;
+  }
+
+  return null;
+}
+
+/**
  * Parse the LLM extraction response into structured memories.
  * @param content
  * @returns parsed memories, or null when the payload held no array
  */
 function parseExtractionResponse(content: string,): ExtractedMemory[] | null {
   const trimmed = content.trim();
-  let jsonStr: string | null = null;
-
-  if (trimmed.startsWith("[",)) {
-    jsonStr = trimmed;
-  } else {
-    const fenceRe = /```(?:json)?\s*\n?([\s\S]*?)\n?```/;
-    const jsonMatch = fenceRe.exec(trimmed,);
-    if (jsonMatch?.[1]) { jsonStr = jsonMatch[1]; }
-
-    if (!jsonStr) {
-      const arrayRe = /\[[\s\S]*\]/;
-      const arrayMatch = arrayRe.exec(trimmed,);
-      if (arrayMatch) { jsonStr = arrayMatch[0]; }
-    }
+  const fenceRe = /```(?:json)?\s*\n?([\s\S]*?)\n?```/;
+  const fenced = fenceRe.exec(trimmed,)?.[1];
+  if (fenced) {
+    const parsed = extractJsonArray(fenced,);
+    if (parsed) { return parsed; }
   }
 
-  if (!jsonStr) { return null; }
-  const result = jsonParseOr<ExtractedMemory[]>(jsonStr, [],);
-  return result.length > 0 ? result : null;
+  return extractJsonArray(trimmed,);
 }
 
 /**

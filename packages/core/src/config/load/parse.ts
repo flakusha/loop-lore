@@ -33,14 +33,28 @@ export function deepMerge<T extends object,>(base: T, overrides: Partial<T> | Re
   return result;
 }
 
+/** Path segments that could mutate Object.prototype when assigned. */
+const UNSAFE_PATH_SEGMENTS: Record<string, true> = {
+  ["__proto__"]: true,
+  constructor: true,
+  prototype: true,
+};
+
 /**
+ * Set a dotted config path, creating intermediate objects as needed.
+ * Rejects prototype-pollution segments before any write.
  * @param object
  * @param path
  * @param value
+ * @throws {Error} when a segment is a prototype-pollution key
  * @returns void
  */
 export function setByPath(object: Record<string, unknown>, path: string, value: unknown,): void {
   const parts = path.split(".",);
+  if (parts.some((part,) => UNSAFE_PATH_SEGMENTS[part] === true)) {
+    throw new Error(`Unsafe config path: ${path}`,);
+  }
+
   let current = object;
   for (let index = 0; index < parts.length - 1; index++) {
     const part = parts[index];
