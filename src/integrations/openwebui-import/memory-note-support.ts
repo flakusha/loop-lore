@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 import type { MemoryRow, NoteRow, } from "./memory-note-types";
 import { Database, } from "bun:sqlite";
+import { asString, asTrimmedString, } from "./value-helpers";
 import { asTrimmedString, } from "./value-helpers";
 import { hasTable, tableColumns, } from "./sqlite-helpers";
 import { jsonParseOr, } from "../../utils";
@@ -9,9 +10,6 @@ import { normalizeEpoch, } from "./normalize-epoch";
 import { redactHomePath, } from "./redaction";
 
 const SOURCE = "openwebui" as const;
-function asString(value: unknown,): string | null {
-  return typeof value === "string" ? value : null;
-}
 
 function parseJsonColumn(value: string | null | undefined,): unknown {
   if (typeof value !== "string" || value.trim() === "") { return null; }

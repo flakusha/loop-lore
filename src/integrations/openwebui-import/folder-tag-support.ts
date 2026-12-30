@@ -17,9 +17,11 @@ import { tableColumns, } from "./sqlite-helpers";
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-function asString(value: unknown,): string | null {
-  return typeof value === "string" ? value : null;
-}
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 function parseJsonColumn(value: string | null | undefined,): unknown {
   if (typeof value !== "string" || !value.trim()) { return null; }

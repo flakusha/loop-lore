@@ -24,6 +24,16 @@ import { tableColumns, } from "./sqlite-helpers";
 // size-allow: 780
 // Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
 
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 780
+// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 780
+// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
+
 const SOURCE = "openwebui" as const;
 
 export const KNOWLEDGE_RAG_REBUILD_WARNING =
