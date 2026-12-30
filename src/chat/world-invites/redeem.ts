@@ -5,7 +5,12 @@ import { type Kysely, type Selectable, sql, } from "kysely";
 import { InviteStatus, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { parseExpiryMs, } from "../../utils/date";
-import { InviteInactiveError, redeemInviteCode, type RedeemPortals, } from "../invites/redeem-core";
+import {
+  inactiveInviteError,
+  InviteInactiveError,
+  redeemInviteCode,
+  type RedeemPortals,
+} from "../invites/redeem-core";
 import type { WorldRedeemOutcome, } from "./types";
 
 /**
@@ -73,14 +78,7 @@ export async function redeemWorldInvite(
             const current = await trx.selectFrom("world_invites",).select(["status", "expires_at",],)
               .where("id", "=", invite.id,).executeTakeFirst();
 
-            const expiresMs = parseExpiryMs(current?.expires_at ?? null,);
-            throw new InviteInactiveError(
-              current?.status === "revoked"
-                ? InviteStatus.Revoked
-                : expiresMs !== null && expiresMs <= Date.now()
-                ? InviteStatus.Expired
-                : InviteStatus.Exhausted,
-            );
+            throw inactiveInviteError(current,);
           }
 
           const expiresMs = parseExpiryMs(invite.expires_at,);

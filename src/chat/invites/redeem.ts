@@ -5,7 +5,7 @@ import { type Kysely, type Selectable, sql, } from "kysely";
 import { InviteStatus, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { parseExpiryMs, } from "../../utils/date";
-import { InviteInactiveError, redeemInviteCode, type RedeemPortals, } from "./redeem-core";
+import { inactiveInviteError, InviteInactiveError, redeemInviteCode, type RedeemPortals, } from "./redeem-core";
 import type { RedeemOutcome, } from "./types";
 
 /**
@@ -80,14 +80,7 @@ export async function redeemInvite(
             const current = await trx.selectFrom("chat_invites",).select(["status", "expires_at",],)
               .where("id", "=", invite.id,).executeTakeFirst();
 
-            const expiresMs = parseExpiryMs(current?.expires_at ?? null,);
-            throw new InviteInactiveError(
-              current?.status === "revoked"
-                ? InviteStatus.Revoked
-                : expiresMs !== null && expiresMs <= Date.now()
-                ? InviteStatus.Expired
-                : InviteStatus.Exhausted,
-            );
+            throw inactiveInviteError(current,);
           }
 
           const expiresMs = parseExpiryMs(invite.expires_at,);

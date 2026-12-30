@@ -69,6 +69,23 @@ export class InviteInactiveError extends Error {
   }
 }
 
+/**
+ * Build the InviteInactiveError thrown when a guarded consume matched no row,
+ * classifying the current row as revoked/expired/exhausted.
+ */
+export function inactiveInviteError(
+  current: { status?: string | null; expires_at?: unknown } | undefined,
+): InviteInactiveError {
+  const expiresMs = parseExpiryMs(current?.expires_at ?? null,);
+  return new InviteInactiveError(
+    current?.status === "revoked"
+      ? InviteStatus.Revoked
+      : expiresMs !== null && expiresMs <= Date.now()
+      ? InviteStatus.Expired
+      : InviteStatus.Exhausted,
+  );
+}
+
 /** Map an inactive-invite race to its public error, or null when still capped. */
 function inactiveOutcome(error: InviteInactiveError,): { ok: false; error: InviteError } | null {
   if (error.reason === InviteStatus.Revoked) { return { ok: false, error: revokedError(), }; }
