@@ -251,6 +251,8 @@ Managed downloads (`/v1/downloads*`) carry provider credentials by NAME only. `t
 | `MODELSCOPE_TOKEN` | `model_scope` | `[downloads] modelscope_token_env` |
 | `ZENODO_TOKEN` | `zenodo` | `[downloads] zenodo_token_env` |
 
+Direct model acquisition (`src/generation/model-acquisition/`) reads its own per-source credential env names: `HF_TOKEN` (`huggingface`), `MODELSCOPE_TOKEN` (`modelscope`), `HUGGINGBAY_API_KEY` (`huggingbay`), and none for `openface` (manifest-only handoff). See `model-sources.md`.
+
 The values live in honkbox's env file or process environment, never in loop-lore config. Point honkbox at the env file with `generation.autoStart.honkbox.envFile` (forwarded as `--env-file`; `packages/core/src/config/schema/auto-start.ts:213-216`, `src/services/server-external-manager/start-honkbox.ts:86-87`). Honkbox resolves a name from real process env first, then the env file, at fetch time only. When `token_env` is omitted, honkbox applies the provider default above (each overridable with `HONKBOX_DOWNLOADS_<PROVIDER>_TOKEN_ENV`).
 
 Two cautions:
