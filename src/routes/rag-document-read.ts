@@ -92,6 +92,15 @@ export function ragDocumentReadRoutes(
       } else if (row.scope_world_id) {
         const denied = await requireWorldAccess(database, row.scope_world_id, userId, userRole,);
         if (denied) { return denied; }
+        // Match the world list: another user's private user-stamped doc stays
+        // hidden from other world members even by direct id.
+        if (
+          row.scope_user_id !== null &&
+          row.scope_user_id !== userId &&
+          row.visibility !== "public"
+        ) {
+          return notFoundResponse("Document not found",);
+        }
       } else if (row.scope_user_id === userId) {
         // Scope-less user-stamped docs are readable by their owner (matches retrieve/manage).
       } else if (row.visibility === "public") {

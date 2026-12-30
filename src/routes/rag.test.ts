@@ -735,6 +735,58 @@ describe("rag query API (F6)", () => {
     expect((await send(appAs(otherId,), `/api/rag/documents/${privateId}`,)).status,).toBe(404,);
   });
 
+  test("GET /documents/:id hides another user's private world doc from other world members", async () => {
+    await db.updateTable("worlds",)
+      .set({ visibility: WorldVisibility.Public, },)
+      .where("id", "=", worldId,)
+      .execute();
+
+    const now = Date.now();
+
+    async function seedWorldDoc(
+      scopeUserId: string,
+      visibility: "private" | "public",
+    ): Promise<string> {
+      const docId = `ragdoc-${crypto.randomUUID()}`;
+      await db.insertInto("rag_documents",).values({
+        id: docId,
+        source_kind: "asset_text",
+        source_id: `detail-world-${docId}`,
+        content_hash: "h",
+        status: "ready",
+        title: "World Tagged Doc",
+        scope_world_id: worldId,
+        scope_user_id: scopeUserId,
+        visibility,
+        created_at: now,
+        updated_at: now,
+      },).execute();
+
+      await db.insertInto("rag_chunks",).values({
+        id: `ragchunk-${crypto.randomUUID()}`,
+        document_id: docId,
+        chunk_index: 0,
+        content: "world private tide marker",
+        content_hash: "h",
+        token_estimate: 4,
+        created_at: now,
+      },).execute();
+
+      return docId;
+    }
+
+    const privateDocId = await seedWorldDoc(otherId, "private",);
+    expect((await send(appAs(ownerId,), `/api/rag/documents/${privateDocId}`,)).status,).toBe(404,);
+
+    const allowed = await send(appAs(otherId,), `/api/rag/documents/${privateDocId}`,);
+    expect(allowed.status,).toBe(200,);
+    const body = await allowed.json() as { chunks: Array<{ content: string }> };
+    expect(body.chunks.some((chunk,) => chunk.content === "world private tide marker"),).toBe(true,);
+
+    const publicDocId = await seedWorldDoc(otherId, "public",);
+    expect((await send(appAs(ownerId,), `/api/rag/documents/${publicDocId}`,)).status,).toBe(200,);
+  });
+
   test("GET /config exposes surface defaults and the query budget", async () => {
     const response = await send(appAs(ownerId,), "/api/rag/config",);
     expect(response.status,).toBe(200,);
