@@ -1,233 +1,341 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { expect, test, } from "bun:test";
-import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
+import { Database, } from "bun:sqlite";
+import { describe, expect, setDefaultTimeout, test, } from "bun:test";
+import { Kysely, } from "kysely";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createLogger, } from "../logger";
+import { createSqliteDialect, type DB, } from "./index";
 import {
-  currentSchemaVersion,
-  dumpDatabaseJson,
-  JsonDbDumpError,
-  parseJsonDbDump,
-  restoreJsonDbDump,
-  serializeJsonDbDump,
-  validateJsonDbDump,
+  dumpDatabaseToJson,
+  InvalidJsonDumpError,
+  type JsonDumpManifest,
+  restoreDatabaseFromJson,
 } from "./json-dump";
+import { runMigrations, } from "./migrate";
 
-const ROOT_KEY = new Uint8Array([0, 1, 2, 255,],);
-const CHAIN_KEY = new Uint8Array([9, 8, 7,],);
-const MEMORY_VECTOR = new Uint8Array([4, 5, 6, 7,],);
-const RAG_VECTOR = new Uint8Array([10, 20, 30,],);
+setDefaultTimeout(30_000,);
 
-/** Seed representative rows for counters, BLOBs, lore and RAG FTS. */
-function seedSource(source: TestDb,): void {
-  source.sqlite.query(
-    "INSERT INTO users (id, username, display_name, role, status, settings) VALUES (?, ?, ?, ?, ?, ?)",
-  ).run("user-1", "alice", "Alice", "user", "active", "{}",);
-
-  source.sqlite.query(
-    "INSERT INTO actors (id, actor_type, display_name, user_id, agent_type, settings) VALUES (?, ?, ?, ?, ?, ?)",
-  ).run("actor-1", "character", "Alice", "user-1", "ai", "{}",);
-
-  source.sqlite.query(
-    "INSERT INTO chats (id, name, type, mode, created_by) VALUES (?, ?, ?, ?, ?)",
-  ).run("chat-1", "Tide Chat", "direct", "direct", "user-1",);
-
-  source.sqlite.query(
-    "INSERT INTO chat_participants (chat_id, actor_id, role_in_chat) VALUES (?, ?, ?)",
-  ).run("chat-1", "actor-1", "member",);
-
-  const insertMessage = source.sqlite.query(
-    "INSERT INTO messages (id, chat_id, actor_id, role, content, content_plaintext, visibility, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-  );
-
-  insertMessage.run(
-    "msg-visible",
-    "chat-1",
-    "actor-1",
-    "user",
-    "Hello tide",
-    "Hello tide",
-    "visible",
-    "2026-01-01T00:00:01.000Z",
-  );
-
-  insertMessage.run(
-    "msg-hidden",
-    "chat-1",
-    "actor-1",
-    "assistant",
-    "Hidden tide",
-    "Hidden tide",
-    "hidden_by_user",
-    "2026-01-01T00:00:02.000Z",
-  );
-
-  source.sqlite.query(
-    "INSERT INTO actor_memories (id, actor_id, content) VALUES (?, ?, ?)",
-  ).run("mem-1", "actor-1", "Tide memory",);
-
-  source.sqlite.query(
-    "INSERT INTO memory_embeddings (memory_id, vector_blob, created_at) VALUES (?, ?, ?)",
-  ).run("mem-1", MEMORY_VECTOR, 1700000000000,);
-
-  source.sqlite.query(
-    "INSERT INTO actor_lore_entries (id, actor_id, content, keys) VALUES (?, ?, ?, ?)",
-  ).run("lore-1", "actor-1", "Tide lore", "tide",);
-
-  source.sqlite.query(
-    "INSERT INTO rag_documents (id, source_kind, source_id, content_hash, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-  ).run("doc-1", "message", "msg-visible", "doc-hash", "ready", 1700000000000, 1700000000000,);
-
-  source.sqlite.query(
-    "INSERT INTO rag_chunks (id, document_id, chunk_index, content, content_hash, token_estimate, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-  ).run("chunk-1", "doc-1", 0, "Tide chunk text", "chunk-hash", 3, 1700000000000,);
-
-  source.sqlite.query(
-    "INSERT INTO rag_chunk_embeddings (chunk_id, model, dimensions, vector_blob, created_at) VALUES (?, ?, ?, ?, ?)",
-  ).run("chunk-1", "test-model", 4, RAG_VECTOR, 1700000000000,);
-
-  source.sqlite.query(
-    "INSERT INTO e2e_sessions (id, sender_actor_id, root_key, sending_chain_key) VALUES (?, ?, ?, ?)",
-  ).run("e2e-1", "actor-1", ROOT_KEY, CHAIN_KEY,);
+try {
+  createLogger({ level: "error", },);
+} catch {
+  /* already initialized */
 }
 
-test("round-trips representative rows through dump, validation and restore", async () => {
-  const source = await createTestDb();
-  const target = await createTestDb();
+const ROOT_KEY = new Uint8Array([0, 1, 2, 253, 254, 255,],);
+const META_JSON = '{"a":1,"b":"c"}';
+
+interface FixtureHandles {
+  live: Database;
+  dir: string;
+  livePath: string;
+  backupDir: string;
+  dumpDir: string;
+}
+
+async function seedLiveDatabase(livePath: string,): Promise<void> {
+  const sqlite = new Database(livePath,);
+  const db = new Kysely<DB>({ dialect: createSqliteDialect(sqlite,), },);
   try {
-    seedSource(source,);
-
-    const sourceChat = source.sqlite.query(
-      "SELECT visible_message_count FROM chats WHERE id = ?",
-    ).get("chat-1",) as { visible_message_count: number };
-
-    expect(sourceChat.visible_message_count,).toBe(1,);
-
-    const dump = dumpDatabaseJson(source.sqlite,);
-    validateJsonDbDump(dump,);
-    expect(dump.schemaVersion,).toBe(currentSchemaVersion(),);
-    expect(dump.tables.messages?.rowCount,).toBe(2,);
-    expect(dump.tables.messages?.rows[0]?.id,).toBe("msg-visible",);
-    expect(dump.tables.e2e_sessions?.rows[0]?.root_key,).toEqual({
-      $blob: Buffer.from(ROOT_KEY,).toString("base64",),
-    },);
-
-    expect(() => validateJsonDbDump({ ...dump, schemaVersion: "000_stale", },)).toThrow(JsonDbDumpError,);
-
-    const parsed = parseJsonDbDump(serializeJsonDbDump(dump,),);
-    expect(parsed,).toEqual(dump,);
-
-    restoreJsonDbDump(target.sqlite, parsed,);
-
-    const counts = target.sqlite.query(
-      `SELECT
-        (SELECT COUNT(*) FROM users) AS users,
-        (SELECT COUNT(*) FROM actors) AS actors,
-        (SELECT COUNT(*) FROM chats) AS chats,
-        (SELECT COUNT(*) FROM chat_participants) AS chat_participants,
-        (SELECT COUNT(*) FROM messages) AS messages,
-        (SELECT COUNT(*) FROM actor_memories) AS actor_memories,
-        (SELECT COUNT(*) FROM memory_embeddings) AS memory_embeddings,
-        (SELECT COUNT(*) FROM actor_lore_entries) AS actor_lore_entries,
-        (SELECT COUNT(*) FROM rag_documents) AS rag_documents,
-        (SELECT COUNT(*) FROM rag_chunks) AS rag_chunks,
-        (SELECT COUNT(*) FROM rag_chunk_embeddings) AS rag_chunk_embeddings,
-        (SELECT COUNT(*) FROM e2e_sessions) AS e2e_sessions`,
-    ).get();
-
-    expect(counts,).toEqual({
-      users: 1,
-      actors: 1,
-      chats: 1,
-      chat_participants: 1,
-      messages: 2,
-      actor_memories: 1,
-      memory_embeddings: 1,
-      actor_lore_entries: 1,
-      rag_documents: 1,
-      rag_chunks: 1,
-      rag_chunk_embeddings: 1,
-      e2e_sessions: 1,
-    },);
-
-    const restoredMessages = target.sqlite.query(
-      "SELECT id, content, visibility FROM messages ORDER BY id",
-    ).all();
-
-    expect(restoredMessages,).toEqual([
-      { id: "msg-hidden", content: "Hidden tide", visibility: "hidden_by_user", },
-      { id: "msg-visible", content: "Hello tide", visibility: "visible", },
-    ],);
-
-    const restoredChat = target.sqlite.query(
-      "SELECT visible_message_count FROM chats WHERE id = ?",
-    ).get("chat-1",) as { visible_message_count: number };
-
-    expect(restoredChat.visible_message_count,).toBe(1,);
-    const restoredParticipant = target.sqlite.query(
-      "SELECT unread_count FROM chat_participants WHERE chat_id = ? AND actor_id = ?",
-    ).get("chat-1", "actor-1",) as { unread_count: number };
-
-    expect(restoredParticipant.unread_count,).toBe(1,);
-
-    const restoredE2e = target.sqlite.query(
-      "SELECT root_key, sending_chain_key FROM e2e_sessions WHERE id = ?",
-    ).get("e2e-1",) as { root_key: Uint8Array; sending_chain_key: Uint8Array };
-
-    expect(Array.from(restoredE2e.root_key,),).toEqual(Array.from(ROOT_KEY,),);
-    expect(Array.from(restoredE2e.sending_chain_key,),).toEqual(Array.from(CHAIN_KEY,),);
-    const restoredMemory = target.sqlite.query(
-      "SELECT vector_blob FROM memory_embeddings WHERE memory_id = ?",
-    ).get("mem-1",) as { vector_blob: Uint8Array };
-
-    expect(Array.from(restoredMemory.vector_blob,),).toEqual(Array.from(MEMORY_VECTOR,),);
-    const restoredRagVector = target.sqlite.query(
-      "SELECT vector_blob FROM rag_chunk_embeddings WHERE chunk_id = ?",
-    ).get("chunk-1",) as { vector_blob: Uint8Array };
-
-    expect(Array.from(restoredRagVector.vector_blob,),).toEqual(Array.from(RAG_VECTOR,),);
-
-    expect(target.sqlite.query("PRAGMA foreign_key_check",).all(),).toEqual([],);
-    const foreignKeys = target.sqlite.query("PRAGMA foreign_keys",).get() as { foreign_keys: number };
-    expect(foreignKeys.foreign_keys,).toBe(1,);
-
-    const messageHits = target.sqlite.query(
-      "SELECT message_id FROM messages_fts WHERE messages_fts MATCH ?",
-    ).all("tide",) as Array<{ message_id: string }>;
-
-    expect(messageHits.map((row,) => row.message_id).sort(),).toEqual(["msg-hidden", "msg-visible",],);
-    const memoryHits = target.sqlite.query(
-      "SELECT memory_id FROM memories_fts WHERE memories_fts MATCH ?",
-    ).all("tide",) as Array<{ memory_id: string }>;
-
-    expect(memoryHits.map((row,) => row.memory_id),).toEqual(["mem-1",],);
-    const loreHits = target.sqlite.query(
-      "SELECT entry_id FROM lore_fts WHERE lore_fts MATCH ?",
-    ).all("tide",) as Array<{ entry_id: string }>;
-
-    expect(loreHits.map((row,) => row.entry_id),).toEqual(["lore-1",],);
-    const ragHits = target.sqlite.query(
-      "SELECT chunk_id FROM rag_chunks_fts WHERE rag_chunks_fts MATCH ?",
-    ).all("tide",) as Array<{ chunk_id: string }>;
-
-    expect(ragHits.map((row,) => row.chunk_id),).toEqual(["chunk-1",],);
-
-    target.sqlite.query(
-      "INSERT INTO messages (id, chat_id, actor_id, role, content, content_plaintext, visibility) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    ).run("msg-after", "chat-1", "actor-1", "user", "After restore", "After restore", "visible",);
-
-    const chatAfter = target.sqlite.query(
-      "SELECT visible_message_count FROM chats WHERE id = ?",
-    ).get("chat-1",) as { visible_message_count: number };
-
-    expect(chatAfter.visible_message_count,).toBe(2,);
-    const afterHits = target.sqlite.query(
-      "SELECT message_id FROM messages_fts WHERE messages_fts MATCH ?",
-    ).all("restore",) as Array<{ message_id: string }>;
-
-    expect(afterHits.map((row,) => row.message_id),).toEqual(["msg-after",],);
+    await runMigrations(db,);
   } finally {
-    await destroyTestDb(source,);
-    await destroyTestDb(target,);
+    await db.destroy();
   }
+
+  const writer = new Database(livePath,);
+  try {
+    writer.run("INSERT INTO users (id, username, display_name) VALUES (?, ?, ?)", ["user-1", "fixture", "Fixture",],);
+    writer.run("INSERT INTO actors (id, display_name) VALUES (?, ?)", ["actor-1", "Fixture Actor",],);
+    writer.run("INSERT INTO chats (id, name, created_by) VALUES (?, ?, ?)", ["chat-1", "Fixture Chat", "user-1",],);
+    writer.run("INSERT INTO chat_participants (chat_id, actor_id) VALUES (?, ?)", ["chat-1", "actor-1",],);
+    writer.run(
+      "INSERT INTO messages (id, chat_id, actor_id, role, content, content_plaintext) VALUES (?, ?, ?, ?, ?, ?)",
+      ["msg-1", "chat-1", "actor-1", "user", "fixture message", "zanzibarfixturetoken",],
+    );
+
+    writer.run(
+      "INSERT INTO e2e_sessions (id, sender_actor_id, root_key) VALUES (?, ?, ?)",
+      ["e2e-1", "actor-1", ROOT_KEY,],
+    );
+
+    writer.run(
+      "INSERT INTO rag_documents (id, source_kind, source_id, content_hash, status, meta_json, created_at, updated_at) " +
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      ["rag-1", "fixture", "src-1", "hash-1", "ready", META_JSON, 1, 2,],
+    );
+
+    writer.run(
+      "INSERT INTO actor_items (id, actor_id, name, item_type, metadata) VALUES (?, ?, ?, ?, ?)",
+      ["item-1", "actor-1", "Test Blade", "weapon", '{"x":1}',],
+    );
+  } finally {
+    writer.close();
+  }
+}
+
+async function prepareFixture(): Promise<FixtureHandles> {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "loop-lore-json-dump-",),);
+  const livePath = path.join(dir, "live.db",);
+  const backupDir = path.join(dir, "backups",);
+  const dumpDir = path.join(dir, "dump",);
+  await seedLiveDatabase(livePath,);
+  const live = new Database(livePath,);
+  return { live, dir, livePath, backupDir, dumpDir, };
+}
+
+describe("JSON database dump/restore", () => {
+  test("round-trips triggers, FTS, BLOBs, JSON text, NULL, and FKs", async () => {
+    const fixture = await prepareFixture();
+    try {
+      // Pre-dump sanity: the message insert fired the counter + FTS triggers.
+      const check = new Database(fixture.livePath,);
+      try {
+        expect(
+          check.query<{ visible_message_count: number }, []>(
+            "SELECT visible_message_count FROM chats WHERE id = 'chat-1'",
+          ).get()?.visible_message_count,
+        ).toBe(1,);
+
+        expect(
+          check.query<{ unread_count: number }, []>(
+            "SELECT unread_count FROM chat_participants WHERE chat_id = 'chat-1'",
+          ).get()?.unread_count,
+        ).toBe(1,);
+
+        expect(
+          check.query<{ message_id: string }, []>(
+            "SELECT message_id FROM messages_fts WHERE messages_fts MATCH 'zanzibarfixturetoken'",
+          ).get()?.message_id,
+        ).toBe("msg-1",);
+      } finally {
+        check.close();
+      }
+
+      const dumpHandle = new Database(fixture.livePath,);
+      const dumped = await dumpDatabaseToJson({
+        sqlite: dumpHandle,
+        outDir: fixture.dumpDir,
+        gzip: true,
+        instanceSlug: "fixture",
+        now: new Date("2026-12-30T00:00:00.000Z",),
+      },).finally(() => dumpHandle.close());
+
+      expect(existsSync(dumped.manifestPath,),).toBe(true,);
+      const manifest = JSON.parse(readFileSync(dumped.manifestPath, "utf8",),) as JsonDumpManifest;
+      expect(manifest.compression,).toBe("gzip",);
+      expect(manifest.createdAt,).toBe("2026-12-30T00:00:00.000Z",);
+
+      let liveClosed = false;
+      const result = await restoreDatabaseFromJson({
+        dumpDir: fixture.dumpDir,
+        livePath: fixture.livePath,
+        sqlite: fixture.live,
+        dir: fixture.backupDir,
+        closeDb: async () => {
+          liveClosed = true;
+          fixture.live.close();
+        },
+      },);
+
+      expect(liveClosed,).toBe(true,);
+      expect(result.restartRequired,).toBe(true,);
+      expect(result.preRestoreBackup,).toMatch(/\.db$/,);
+      expect(existsSync(path.join(fixture.backupDir, result.preRestoreBackup,),),).toBe(true,);
+
+      const restored = new Database(fixture.livePath, { readonly: true, },);
+      try {
+        // Counters were restored as data, not incremented again by the load.
+        expect(
+          restored.query<{ visible_message_count: number }, []>(
+            "SELECT visible_message_count FROM chats WHERE id = 'chat-1'",
+          ).get()?.visible_message_count,
+        ).toBe(1,);
+
+        expect(
+          restored.query<{ unread_count: number }, []>(
+            "SELECT unread_count FROM chat_participants WHERE chat_id = 'chat-1'",
+          ).get()?.unread_count,
+        ).toBe(1,);
+
+        // FTS rows and coupled rowids survived.
+        expect(
+          restored.query<{ message_id: string }, []>(
+            "SELECT message_id FROM messages_fts WHERE messages_fts MATCH 'zanzibarfixturetoken'",
+          ).get()?.message_id,
+        ).toBe("msg-1",);
+
+        // BLOB bytes round-trip exactly.
+        const blobRow = restored.query<{ root_key: Uint8Array }, []>(
+          "SELECT root_key FROM e2e_sessions WHERE id = 'e2e-1'",
+        ).get();
+
+        expect(blobRow?.root_key,).toBeInstanceOf(Uint8Array,);
+        expect(Array.from(blobRow?.root_key ?? [],),).toEqual(Array.from(ROOT_KEY,),);
+
+        // TEXT *_json payload stays an exact string.
+        expect(
+          restored.query<{ meta_json: string }, []>(
+            "SELECT meta_json FROM rag_documents WHERE id = 'rag-1'",
+          ).get()?.meta_json,
+        ).toBe(META_JSON,);
+
+        // NULL survives as NULL.
+        expect(
+          restored.query<{ description: string | null }, []>(
+            "SELECT description FROM actors WHERE id = 'actor-1'",
+          ).get()?.description,
+        ).toBeNull();
+
+        // FK row survives and the FK is still valid.
+        expect(
+          restored.query<{ id: string }, []>(
+            "SELECT ai.id FROM actor_items ai JOIN actors a ON a.id = ai.actor_id WHERE ai.id = 'item-1'",
+          ).get()?.id,
+        ).toBe("item-1",);
+
+        expect(restored.query("PRAGMA foreign_key_check",).all(),).toEqual([],);
+
+        expect(
+          restored.query<{ integrity_check: string }, []>("PRAGMA integrity_check",).get()?.integrity_check,
+        ).toBe("ok",);
+      } finally {
+        restored.close();
+      }
+
+      // Triggers were recreated: a new message increments the restored counter.
+      const writable = new Database(fixture.livePath,);
+      try {
+        writable.run(
+          "INSERT INTO messages (id, chat_id, actor_id, role, content, content_plaintext) VALUES (?, ?, ?, ?, ?, ?)",
+          ["msg-2", "chat-1", "actor-1", "user", "second message", "quuxfixturetoken",],
+        );
+
+        expect(
+          writable.query<{ visible_message_count: number }, []>(
+            "SELECT visible_message_count FROM chats WHERE id = 'chat-1'",
+          ).get()?.visible_message_count,
+        ).toBe(2,);
+
+        expect(
+          writable.query<{ message_id: string }, []>(
+            "SELECT message_id FROM messages_fts WHERE messages_fts MATCH 'quuxfixturetoken'",
+          ).get()?.message_id,
+        ).toBe("msg-2",);
+      } finally {
+        writable.close();
+      }
+    } finally {
+      try {
+        fixture.live.close();
+      } catch {
+        // Closed by restore.
+      }
+
+      rmSync(fixture.dir, { recursive: true, force: true, },);
+    }
+  });
+
+  test("dumps an uncompressed bundle and restores it", async () => {
+    const fixture = await prepareFixture();
+    try {
+      const dumpHandle = new Database(fixture.livePath,);
+      const dumped = await dumpDatabaseToJson({ sqlite: dumpHandle, outDir: fixture.dumpDir, },).finally(() =>
+        dumpHandle.close()
+      );
+
+      const manifest = JSON.parse(readFileSync(dumped.manifestPath, "utf8",),) as JsonDumpManifest;
+      expect(manifest.compression,).toBe("none",);
+      expect(existsSync(path.join(fixture.dumpDir, "chats.jsonl",),),).toBe(true,);
+
+      let liveClosed = false;
+      await restoreDatabaseFromJson({
+        dumpDir: fixture.dumpDir,
+        livePath: fixture.livePath,
+        sqlite: fixture.live,
+        dir: fixture.backupDir,
+        closeDb: async () => {
+          liveClosed = true;
+          fixture.live.close();
+        },
+      },);
+
+      expect(liveClosed,).toBe(true,);
+
+      const restored = new Database(fixture.livePath, { readonly: true, },);
+      try {
+        expect(restored.query<{ count: number }, []>("SELECT COUNT(*) AS count FROM messages",).get()?.count,).toBe(1,);
+        expect(
+          restored.query<{ message_id: string }, []>(
+            "SELECT message_id FROM messages_fts WHERE messages_fts MATCH 'zanzibarfixturetoken'",
+          ).get()?.message_id,
+        ).toBe("msg-1",);
+      } finally {
+        restored.close();
+      }
+    } finally {
+      try {
+        fixture.live.close();
+      } catch {
+        // Closed by restore.
+      }
+
+      rmSync(fixture.dir, { recursive: true, force: true, },);
+    }
+  });
+
+  test("rejects a dump whose migration fingerprint does not match", async () => {
+    const fixture = await prepareFixture();
+    try {
+      const dumpHandle = new Database(fixture.livePath,);
+      await dumpDatabaseToJson({ sqlite: dumpHandle, outDir: fixture.dumpDir, },).finally(() => dumpHandle.close());
+
+      const manifestPath = path.join(fixture.dumpDir, "manifest.json",);
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8",),) as JsonDumpManifest;
+      const first = manifest.migrations.names[0]!;
+      manifest.migrations.hashes[first] = "0".repeat(64,);
+      writeFileSync(manifestPath, JSON.stringify(manifest,), "utf8",);
+
+      let liveClosed = false;
+      let error: unknown;
+      try {
+        await restoreDatabaseFromJson({
+          dumpDir: fixture.dumpDir,
+          livePath: fixture.livePath,
+          sqlite: fixture.live,
+          dir: fixture.backupDir,
+          closeDb: async () => {
+            liveClosed = true;
+            fixture.live.close();
+          },
+        },);
+      } catch (caught) {
+        error = caught;
+      }
+
+      if (!(error instanceof Error)) { throw new Error("Expected restore to reject",); }
+      expect(error,).toBeInstanceOf(InvalidJsonDumpError,);
+      expect(error.message,).toMatch(/migration fingerprint/i,);
+      expect(liveClosed,).toBe(false,);
+      expect(fixture.live.inTransaction,).toBe(false,);
+
+      // The live database was left untouched by the rejected restore.
+      const check = new Database(fixture.livePath,);
+      try {
+        expect(check.query<{ count: number }, []>("SELECT COUNT(*) AS count FROM users",).get()?.count,).toBe(1,);
+      } finally {
+        check.close();
+      }
+    } finally {
+      try {
+        fixture.live.close();
+      } catch {
+        // Already closed.
+      }
+
+      rmSync(fixture.dir, { recursive: true, force: true, },);
+    }
+  });
 });

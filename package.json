@@ -120,6 +120,8 @@
     "fuzz:check": "bun run scripts/generate-schema-fuzz.ts --check",
     "db:migrate": "bun run src/db/migrate.ts",
     "db:reinit": "bun run src/db/reinit.ts",
+    "db:dump": "bun run src/cli/db-json.ts dump",
+    "db:restore": "bun run src/cli/db-json.ts restore",
     "db:sync-types": "bun run scripts/generate-db-types.ts",
     "db:sync-manifest": "bun run scripts/generate-schema-manifest.ts",
     "db:growth": "bun run scripts/db-growth-report.ts",
