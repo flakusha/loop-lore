@@ -205,7 +205,7 @@ describe("personasPage.loadPersonaModels", () => {
   });
 
   test("keeps an empty list when the provider list fails", async () => {
-    handler = async () => new Response("x", { status: 500, },);
+    handler = async () => Promise.reject(Object.assign(new Error("HTTP 500",), { status: 500, body: "x", },),);
     const s = fresh();
     await s.loadPersonaModels();
     expect(s.personaAvailableModels,).toEqual([],);
@@ -213,7 +213,7 @@ describe("personasPage.loadPersonaModels", () => {
   });
 
   test("reports the admin-only refusal instead of silently emptying the list", async () => {
-    handler = async () => new Response("forbidden", { status: 403, },);
+    handler = async () => Promise.reject(Object.assign(new Error("HTTP 403",), { status: 403, body: "forbidden", },),);
     const s = fresh();
     await s.loadPersonaModels();
     expect(s.personaAvailableModels,).toEqual([],);

@@ -611,7 +611,7 @@ describe("settings general loadProviders", () => {
   });
 
   test("reports the admin-only refusal instead of silently emptying the list", async () => {
-    handler = async () => new Response("forbidden", { status: 403, },);
+    handler = async () => Promise.reject(Object.assign(new Error("HTTP 403",), { status: 403, body: "forbidden", },),);
 
     const host = freshHost();
     await host.loadProviders();

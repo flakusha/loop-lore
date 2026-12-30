@@ -5,7 +5,7 @@ import { chatActions, } from "./chat-actions";
 
 // ── Mock apiFetch (must override the real one set by htmx.ts at import) ──
 let fetchCalls: { url: string; opts: RequestInit }[] = [];
-let fetchHandler: ((url: string, opts: RequestInit,) => Response) | null = null;
+let fetchHandler: ((url: string, opts: RequestInit,) => Response | Promise<Response>) | null = null;
 
 if (ISOLATED) {
   mock.module("./htmx", () => ({
@@ -22,6 +22,11 @@ if (ISOLATED) {
  * @param body
  */
 function mockFetch(status: number, body: unknown = {},) {
+  if (status >= 400) {
+    fetchHandler = () => Promise.reject(Object.assign(new Error(`HTTP ${status}`,), { status, body, },),);
+    return;
+  }
+
   fetchHandler = (_url, _opts,) => Response.json(body, { status, },);
 }
 
@@ -442,7 +447,9 @@ describeOrSkip("dispatchCommandAction", () => {
           return Response.json({ id: "chat-1", world_id: "w1", }, { status: 200, },);
         }
 
-        return Response.json({ error: "db error", }, { status: 500, },);
+        return Promise.reject(
+          Object.assign(new Error("HTTP 500",), { status: 500, body: { error: "db error", }, },),
+        );
       };
 
       const ctx = buildCtx();

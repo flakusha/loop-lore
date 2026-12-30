@@ -171,7 +171,9 @@ describe("textToolbar", () => {
   });
 
   test("enhance failure surfaces in the modal, field untouched", async () => {
-    globals.apiFetch = () => Promise.resolve(Response.json({ message: "boom", }, { status: 500, },),);
+    globals.apiFetch = () =>
+      Promise.reject(Object.assign(new Error("HTTP 500",), { status: 500, body: { message: "boom", }, },),);
+
     const toolbar = mount();
     await toolbar.enhance("wording",);
 
