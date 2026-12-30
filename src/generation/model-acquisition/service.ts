@@ -7,15 +7,17 @@
 /**
  * Model acquisition service for ComfyUI model folders.
  *
- * Plans and runs a download of a HuggingFace repo (or selected files) into a
- * folder resolved from the ComfyUI model-folder registry, with an optional
- * SHA-256 and size caps enforced by {@link downloadHfFiles}. When honkbox is
- * configured and its catalog hosts the repo, the managed honkbox download is
- * preferred and this service only tracks the upstream job.
+ * Plans and runs a download from a model source (`huggingface` by default, or
+ * `modelscope`) into a folder resolved from the ComfyUI model-folder registry,
+ * with an optional SHA-256 and size caps enforced by {@link downloadSourceFiles}.
+ * When honkbox is configured and its catalog hosts the repo (HuggingFace only),
+ * the managed honkbox download is preferred and this service only tracks the
+ * upstream job.
  *
  * The models root comes from `LOOP_LORE_COMFYUI_MODELS_DIR` (the ComfyUI
- * install's `models/` directory); nothing here hardcodes a folder name. The
- * HF credential comes from `HF_TOKEN` and is never echoed.
+ * install's `models/` directory); nothing here hardcodes a folder name. Each
+ * source's credential comes from its own env var (`HF_TOKEN`,
+ * `MODELSCOPE_TOKEN`) and is never echoed.
  *
  * ponytail: the job registry is in-memory, so a restart forgets jobs (a
  * honkbox job keeps running upstream and is visible on the honkbox panel);
@@ -46,8 +48,8 @@ import {
   type ComfyUIModelRole,
 } from "../providers/comfyui-model-discovery";
 import { cloneRecord, } from "./clone-record";
-import { type DirectDownloadFile, downloadHfFiles, } from "./direct-download";
-import { assertHfRepo, type HfFileEntry, listHfRepoFiles, normalizeHfRevision, } from "./hf-source";
+import { type DirectDownloadFile, downloadSourceFiles, } from "./direct-download";
+import { getModelSource, isModelSourceId, type ModelSource, type ModelSourceId, type SourceFileEntry, } from "./source";
 
 /** Environment variable holding the local ComfyUI `models/` directory. */
 export const COMFYUI_MODELS_DIR_ENV = "LOOP_LORE_COMFYUI_MODELS_DIR";
@@ -60,8 +62,10 @@ const RETAINED_JOBS = 64;
 
 /** One acquisition request, shared by plan, start and the route schema. */
 export interface ModelDownloadRequest {
-  /** `owner/name` HuggingFace repo. */
+  /** `owner/name` repo on the selected source; defaults to `huggingface`. */
   repo: string;
+  /** Model source to acquire from; defaults to `huggingface`. */
+  source?: ModelSourceId;
   /** ComfyUI model role (`checkpoint`, `loras`, `vae`, …). */
   role: string;
   /** Explicit ComfyUI folder; defaults to the first existing role folder. */
@@ -97,6 +101,7 @@ export interface ModelDownloadFilePlan {
 export interface ModelDownloadPlan {
   /** Where the download would run. */
   backend: "direct" | "honkbox";
+  source: ModelSourceId;
   repo: string;
   role: ComfyUIModelRole;
   folder: string;
@@ -131,6 +136,7 @@ export type ModelDownloadJobState = "running" | "done" | "failed" | "cancelled";
 export interface ModelDownloadJobView {
   id: string;
   backend: "direct" | "honkbox";
+  source: ModelSourceId;
   state: ModelDownloadJobState;
   repo: string;
   role: ComfyUIModelRole;
@@ -326,10 +332,10 @@ function globToRegExp(pattern: string,): RegExp {
  * @param request - files/pattern selection
  * @returns the selected entries, or a failure when nothing matched
  */
-function selectHfFiles(
-  entries: readonly HfFileEntry[],
+function selectSourceFiles(
+  entries: readonly SourceFileEntry[],
   request: ModelDownloadRequest,
-): { ok: true; files: HfFileEntry[] } | { ok: false; error: string } {
+): { ok: true; files: SourceFileEntry[] } | { ok: false; error: string } {
   const requested = request.files ? new Set(request.files,) : undefined;
   if (requested) {
     const known = new Set(entries.map((entry,) => entry.path),);
@@ -423,11 +429,12 @@ async function fitForRepo(state: ServiceState, repo: string,): Promise<ModelFit 
 }
 
 /**
- * Plan a direct HF download into the resolved ComfyUI folder.
+ * Plan a direct source download into the resolved ComfyUI folder.
  * @param state - service state
  * @param request - validated request
  * @param role - validated role
  * @param revision - normalized revision
+ * @param source - resolved model source
  * @returns the plan or a failure
  */
 async function planDirect(
@@ -435,6 +442,7 @@ async function planDirect(
   request: ModelDownloadRequest,
   role: ComfyUIModelRole,
   revision: string,
+  source: ModelSource,
 ): Promise<ModelDownloadPlanResult> {
   const modelsRoot = state.opts.modelsRoot ?? resolveComfyUIModelsRoot(state.env,);
   if (!modelsRoot) {
@@ -449,8 +457,8 @@ async function planDirect(
 
   if (!destination.ok) { return { ok: false, code: "invalid", error: destination.error, }; }
 
-  const token = state.env[HF_TOKEN_ENV];
-  const listing = await listHfRepoFiles({
+  const token = state.env[source.tokenEnv];
+  const listing = await source.list({
     repo: request.repo,
     revision,
     ...(token ? { token, } : {}),
@@ -459,7 +467,8 @@ async function planDirect(
 
   if (!listing.ok) { return { ok: false, code: "upstream", error: listing.error, }; }
 
-  const selected = selectHfFiles(listing.files, request,);
+  const effectiveRevision = listing.revision;
+  const selected = selectSourceFiles(listing.files, request,);
   if (!selected.ok) { return { ok: false, code: "invalid", error: selected.error, }; }
   if (request.expectedSha256 !== undefined && selected.files.length !== 1) {
     return { ok: false, code: "invalid", error: "expectedSha256 requires exactly one selected file", };
@@ -485,7 +494,7 @@ async function planDirect(
   const totalBytes = files.reduce((sum, file,) => sum + (file.sizeBytes ?? 0), 0,);
   const diskFreeBytes = await freeBytes(modelsRoot,);
   const notes: string[] = [];
-  if (!token) { notes.push(`${HF_TOKEN_ENV} is not set; gated repos will fail`,); }
+  if (!token) { notes.push(`${source.tokenEnv} is not set; gated repos will fail`,); }
   if (files.some((file,) => file.sha256 === undefined)) {
     notes.push("repo tree publishes no sha256 for non-LFS files; size is the only check there",);
   }
@@ -494,11 +503,12 @@ async function planDirect(
     ok: true,
     plan: {
       backend: "direct",
+      source: source.id,
       repo: request.repo,
       role,
       folder: destination.destination.folder,
       directory: destination.destination.directory,
-      revision,
+      revision: effectiveRevision,
       files,
       totalBytes,
       ...(diskFreeBytes !== undefined ? { diskFreeBytes, } : {}),
@@ -567,6 +577,7 @@ async function planHonkbox(
     ok: true,
     plan: {
       backend: "honkbox",
+      source: "huggingface",
       repo: request.repo,
       role,
       folder,
@@ -587,9 +598,15 @@ async function planHonkbox(
  * @returns a full dry-run plan
  */
 async function planRequest(state: ServiceState, request: ModelDownloadRequest,): Promise<ModelDownloadPlanResult> {
+  const rawSource = request.source ?? "huggingface";
+  if (!isModelSourceId(rawSource,)) {
+    return { ok: false, code: "invalid", error: `unknown model source: ${String(rawSource,)}`, };
+  }
+
+  const source = getModelSource(rawSource,);
   let repo: string;
   try {
-    repo = assertHfRepo(request.repo,);
+    repo = source.assertRepo(request.repo,);
   } catch (error) {
     return { ok: false, code: "invalid", error: error instanceof Error ? error.message : "invalid repo", };
   }
@@ -602,7 +619,7 @@ async function planRequest(state: ServiceState, request: ModelDownloadRequest,):
 
   let revision: string;
   try {
-    revision = normalizeHfRevision(request.revision,);
+    revision = source.normalizeRevision(request.revision,);
   } catch (error) {
     return { ok: false, code: "invalid", error: error instanceof Error ? error.message : "invalid revision", };
   }
@@ -615,13 +632,16 @@ async function planRequest(state: ServiceState, request: ModelDownloadRequest,):
     return { ok: false, code: "invalid", error: "files must name at least one file", };
   }
 
-  const normalized = { ...request, repo, };
-  const target = await honkboxTarget(state,);
-  if (target && await isHonkboxHosted(target, repo, state.opts.fetchImpl,)) {
-    return planHonkbox(state, normalized, role, revision, target,);
+  const normalized = { ...request, repo, source: source.id, };
+  // honkbox hosts HuggingFace repos only in phase 1.
+  if (source.id === "huggingface") {
+    const target = await honkboxTarget(state,);
+    if (target && await isHonkboxHosted(target, repo, state.opts.fetchImpl,)) {
+      return planHonkbox(state, normalized, role, revision, target,);
+    }
   }
 
-  return planDirect(state, normalized, role, revision,);
+  return planDirect(state, normalized, role, revision, source,);
 }
 
 /** @param state - service state @param job - active job @returns void; releases the destination lock, stamps the finish time and prunes old jobs */
@@ -660,14 +680,17 @@ async function runDirectJob(
       return;
     }
 
-    const result = await downloadHfFiles({
+    const source = getModelSource(plan.source,);
+    const sourceToken = state.env[source.tokenEnv];
+    const result = await downloadSourceFiles({
+      source: plan.source,
       repo: plan.repo,
       revision: plan.revision,
       files,
       destinationDir: plan.directory,
       overwrite: request.overwrite ?? false,
       signal: controller.signal,
-      ...(state.env[HF_TOKEN_ENV] ? { token: state.env[HF_TOKEN_ENV], } : {}),
+      ...(sourceToken ? { token: sourceToken, } : {}),
       ...(state.opts.fetchImpl ? { fetchImpl: state.opts.fetchImpl, } : {}),
       ...(request.maxFileBytes !== undefined ? { maxFileBytes: request.maxFileBytes, } : {}),
       ...(request.maxTotalBytes !== undefined ? { maxTotalBytes: request.maxTotalBytes, } : {}),
@@ -769,6 +792,7 @@ export function createModelDownloadService(opts: ModelDownloadServiceOptions,): 
       view: {
         id,
         backend: plan.backend,
+        source: plan.source,
         state: "running",
         repo: plan.repo,
         role: plan.role,

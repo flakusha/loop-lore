@@ -103,12 +103,13 @@ export function assertHfRepoPath(path: string,): string {
 }
 
 /**
- * @param revision - raw branch/tag/commit (undefined means `main`)
+ * @param revision - raw branch/tag/commit (undefined means the fallback)
+ * @param fallback - default revision when the input is blank (defaults to `main`)
  * @returns the validated revision
  * @throws {Error} When the revision carries unsafe characters or segments
  */
-export function normalizeHfRevision(revision: string | undefined,): string {
-  const value = revision?.trim() || "main";
+export function normalizeHfRevision(revision: string | undefined, fallback = "main",): string {
+  const value = revision?.trim() || fallback;
   if (
     value.length > MAX_REVISION_LENGTH || !/^[A-Za-z0-9._/-]+$/.test(value,) ||
     value.split("/",).some((segment,) => segment === "" || segment === "." || segment === "..")

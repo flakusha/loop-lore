@@ -4,8 +4,9 @@
 /** Request/response schemas for the admin model-download routes. */
 import { t, } from "elysia";
 
-/** One plan/start request: HF coordinates plus the ComfyUI destination role. */
+/** One plan/start request: source coordinates plus the ComfyUI destination role. */
 export const AdminModelDownloadPlanBody = t.Object({
+  source: t.Optional(t.UnionEnum(["huggingface", "modelscope",],),),
   repo: t.String({ minLength: 3, maxLength: 256, },),
   role: t.String({ minLength: 1, maxLength: 32, },),
   folder: t.Optional(t.String({ maxLength: 128, },),),
@@ -46,6 +47,7 @@ const ModelDownloadFilePlanSchema = t.Object({
 /** Dry-run plan response. */
 export const AdminModelDownloadPlanResponse = t.Object({
   backend: t.UnionEnum(["direct", "honkbox",],),
+  source: t.UnionEnum(["huggingface", "modelscope",],),
   repo: t.String(),
   role: t.String(),
   folder: t.String(),
@@ -65,6 +67,7 @@ export const AdminModelDownloadJobResponse = t.Object({
   id: t.String(),
   backend: t.UnionEnum(["direct", "honkbox",],),
   state: t.UnionEnum(["running", "done", "failed", "cancelled",],),
+  source: t.UnionEnum(["huggingface", "modelscope",],),
   repo: t.String(),
   role: t.String(),
   folder: t.String(),

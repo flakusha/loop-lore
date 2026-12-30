@@ -5,14 +5,15 @@
 // digest verification and atomic rename share one transfer contract.
 
 /**
- * Direct HuggingFace weight download: streams one or more repo files into a
- * destination directory, enforcing size caps and an optional SHA-256, writing
- * through a temp file so a final path only ever holds complete bytes.
+ * Direct weight download from a model source (HuggingFace or ModelScope):
+ * streams one or more repo files into a destination directory, enforcing size
+ * caps and an optional SHA-256, writing through a temp file so a final path
+ * only ever holds complete bytes.
  *
- * Redirects are followed by hand and each hop must stay on a HuggingFace host
- * (the API host or its CDN), so a resolve URL can never steer the fetch to an
- * arbitrary origin. The credential is sent only to `huggingface.co` hosts and
- * never appears in an error or a progress event.
+ * Redirects are followed by hand and each hop must stay on a host the source
+ * allows (the API host or its CDN), so a resolve URL can never steer the fetch
+ * to an arbitrary origin. The credential is sent only to the source auth host
+ * and never appears in an error or a progress event.
  */
 
 import { createHash, randomUUID, } from "node:crypto";
@@ -20,7 +21,8 @@ import fs from "node:fs";
 import fsPromises from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, } from "node:path";
 import { type FetchResult, proxyForUrl, safeFetch, } from "../../utils/safe-fetch";
-import { assertHfRepoPath, hfAuthHeader, hfResolveUrl, isAllowedHfHost, normalizeHfRevision, } from "./hf-source";
+import { assertHfRepoPath, } from "./hf-source";
+import { getModelSource, type ModelSource, type ModelSourceId, } from "./source";
 
 /** Default per-file cap (32 GiB); callers may narrow it. */
 export const DEFAULT_MAX_FILE_BYTES = 32 * 1024 * 1024 * 1024;
@@ -58,17 +60,19 @@ export interface DirectDownloadProgress {
   totalBytes: number;
 }
 
-/** Options for {@link downloadHfFiles}. */
+/** Options for {@link downloadSourceFiles}. */
 export interface DirectDownloadOptions {
+  /** Model source id; defaults to `huggingface`. */
+  source?: ModelSourceId;
   /** `owner/name` repo id. */
   repo: string;
-  /** Branch, tag or commit; defaults to `main`. */
+  /** Branch, tag or commit; defaults to the source default revision (`main`). */
   revision?: string;
   /** The planned files, in download order. */
   files: readonly DirectDownloadFile[];
   /** Absolute destination directory (already resolved under the models root). */
   destinationDir: string;
-  /** HF credential from the environment; never echoed. */
+  /** Source credential from the environment; never echoed. */
   token?: string;
   /** Replace an existing destination file instead of failing on mismatch. */
   overwrite?: boolean;
@@ -99,6 +103,7 @@ export type DirectDownloadResult =
 
 /** Shared per-file context so the download loop stays one call. */
 interface DownloadContext {
+  source: ModelSource;
   repo: string;
   revision: string;
   destinationDir: string;
@@ -133,16 +138,18 @@ function isAbort(error: unknown, signal?: AbortSignal,): boolean {
 }
 
 /**
- * Stream one file from HuggingFace, following only same-provider redirects.
+ * Stream one file from a model source, following only same-provider redirects.
  * @param url - canonical resolve URL
- * @param token - HF credential (sent only to the API host)
+ * @param source - the model source (host policy and auth host)
+ * @param token - source credential (sent only to the auth host)
  * @param signal - cancellation
  * @param fetchImpl - transport seam
  * @returns the successful live response
- * @throws {Error} On a non-HuggingFace host, a non-OK status or too many redirects
+ * @throws {Error} On a disallowed host, a non-OK status or too many redirects
  */
-async function openHfStream(
+async function openSourceStream(
   url: string,
+  source: ModelSource,
   token: string | undefined,
   signal: AbortSignal | undefined,
   fetchImpl: typeof fetch | undefined,
@@ -150,8 +157,8 @@ async function openHfStream(
   let target = url;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const parsed = new URL(target,);
-    if (parsed.protocol !== "https:" || !isAllowedHfHost(parsed.hostname,)) {
-      throw new Error(`refusing non-HuggingFace host ${parsed.hostname}`,);
+    if (parsed.protocol !== "https:" || !source.isAllowedHost(parsed.hostname,)) {
+      throw new Error(`refusing non-${source.hostLabel} host ${parsed.hostname}`,);
     }
 
     const controller = new AbortController();
@@ -161,9 +168,9 @@ async function openHfStream(
     try {
       result = await safeFetch<Response>(target, {
         method: "GET",
-        // The credential belongs to the API host only; CDN hops carry
-        // their own signed URL and must never see it.
-        headers: hfAuthHeader(parsed.hostname === "huggingface.co" ? token : undefined,),
+        // The credential belongs to the source auth host only; CDN hops
+        // carry their own signed URL and must never see it.
+        headers: source.isAuthHost(parsed.hostname,) && token ? { authorization: `Bearer ${token}`, } : {},
         stream: true,
         redirect: "manual",
         handle401: false,
@@ -185,7 +192,7 @@ async function openHfStream(
       }
 
       if (result.status === undefined) { throw result.error; }
-      throw new Error(`HuggingFace download failed [${result.status}]`,);
+      throw new Error(`${source.hostLabel} download failed [${result.status}]`,);
     }
 
     return result.data;
@@ -247,8 +254,9 @@ async function downloadOne(
   const handle = await fsPromises.open(tempPath, "w",);
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   try {
-    const response = await openHfStream(
-      hfResolveUrl(ctx.repo, ctx.revision, safePath,),
+    const response = await openSourceStream(
+      ctx.source.resolveUrl(ctx.repo, ctx.revision, safePath,),
+      ctx.source,
       ctx.token,
       ctx.signal,
       ctx.fetchImpl,
@@ -311,13 +319,14 @@ async function downloadOne(
  * @param opts - repo coordinates, planned files, destination and caps
  * @returns the finished files, or a failure/cancellation value
  */
-export async function downloadHfFiles(opts: DirectDownloadOptions,): Promise<DirectDownloadResult> {
+export async function downloadSourceFiles(opts: DirectDownloadOptions,): Promise<DirectDownloadResult> {
   const destinationDir = resolve(opts.destinationDir,);
   await fsPromises.mkdir(destinationDir, { recursive: true, },);
 
+  const source = getModelSource(opts.source ?? "huggingface",);
   let revision: string;
   try {
-    revision = normalizeHfRevision(opts.revision,);
+    revision = source.normalizeRevision(opts.revision,);
   } catch (error) {
     return {
       ok: false,
@@ -329,6 +338,7 @@ export async function downloadHfFiles(opts: DirectDownloadOptions,): Promise<Dir
   }
 
   const ctx: DownloadContext = {
+    source,
     repo: opts.repo,
     revision,
     destinationDir,

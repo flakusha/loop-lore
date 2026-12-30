@@ -18,6 +18,7 @@ import { join, } from "node:path";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
+import { downloadSourceFiles, } from "./direct-download";
 import { assertHfRepoPath, } from "./hf-source";
 import {
   COMFYUI_MODELS_DIR_ENV,
@@ -27,6 +28,7 @@ import {
   type ModelDownloadService,
   resolveComfyUIDestination,
 } from "./service";
+import { getModelSource, isModelSourceId, MODEL_SOURCE_IDS, } from "./source";
 
 const TOKEN = "hf_unit_test_secret_value";
 const REPO = "owner/model";
@@ -75,7 +77,7 @@ async function waitForJob(service: ModelDownloadService, id: string,): Promise<M
 }
 
 /** @param tree - listing entries @returns the standard listing handler */
-function listing(tree: unknown[],) {
+function listing(tree: unknown,): () => Response {
   return () => jsonResponse(tree,);
 }
 
@@ -313,5 +315,118 @@ describe("model acquisition service", () => {
     expect(result.ok,).toBe(false,);
     if (result.ok) { return; }
     expect(result.code,).toBe("not-configured",);
+  });
+
+  test("plan and start acquire from ModelScope with its own revision and token", async () => {
+    const msList = `https://modelscope.cn/api/v1/models/${REPO}/repo/files?Revision=master&Recursive=true`;
+    const msFile = `https://modelscope.cn/api/v1/models/${REPO}/repo?Revision=master&FilePath=${FILE_PATH}`;
+    const msToken = "ms_unit_test_secret";
+    const base = makeFetch({
+      [msList]: listing({
+        Code: 200,
+        Data: { Files: [{ Type: "blob", Path: FILE_PATH, Size: BYTES.length, Sha256: SHA, },], },
+      },),
+      [msFile]: () => new Response(BYTES,),
+    },);
+
+    const seen: { host: string; auth: string | null }[] = [];
+    const recording: typeof fetch = Object.assign(
+      async (input: RequestInfo | URL, init?: RequestInit,): Promise<Response> => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        seen.push({ host: new URL(url,).hostname, auth: new Headers(init?.headers,).get("authorization",), },);
+        return await base(input, init,);
+      },
+      { preconnect: () => undefined, },
+    );
+
+    const service = createModelDownloadService({
+      database: db,
+      config,
+      env: { [COMFYUI_MODELS_DIR_ENV]: root, MODELSCOPE_TOKEN: msToken, },
+      fetchImpl: recording,
+      honkbox: false,
+      idFactory: () => "job-ms",
+      now: () => Date.now(),
+    },);
+
+    const planned = await service.plan({ repo: REPO, source: "modelscope", role: "checkpoint", },);
+    expect(planned.ok,).toBe(true,);
+    if (!planned.ok) { return; }
+    expect(planned.plan.source,).toBe("modelscope",);
+    expect(planned.plan.revision,).toBe("master",);
+    expect(planned.plan.files,).toEqual([{
+      path: FILE_PATH,
+      sizeBytes: BYTES.length,
+      sha256: SHA,
+      existing: false,
+    },],);
+
+    expect(JSON.stringify(planned.plan,),).not.toContain(msToken,);
+
+    const started = await service.start({ repo: REPO, source: "modelscope", role: "checkpoint", },);
+    expect(started.ok,).toBe(true,);
+    if (!started.ok) { return; }
+    const job = await waitForJob(service, started.job.id,);
+    expect(job.source,).toBe("modelscope",);
+    expect(job.state,).toBe("done",);
+    expect(await shaOf(join(root, "checkpoints", FILE_PATH,),),).toBe(SHA,);
+    expect(seen.length,).toBeGreaterThanOrEqual(2,);
+    for (const call of seen) {
+      expect(call.host,).toBe("modelscope.cn",);
+      expect(call.auth,).toBe(`Bearer ${msToken}`,);
+    }
+
+    expect(JSON.stringify(job,),).not.toContain(msToken,);
+  });
+
+  test("downloadSourceFiles defaults to HuggingFace and rejects a disallowed host", async () => {
+    const dest = join(root, "direct",);
+    const ok = await downloadSourceFiles({
+      repo: REPO,
+      files: [{ path: FILE_PATH, sha256: SHA, sizeBytes: BYTES.length, },],
+      destinationDir: dest,
+      fetchImpl: makeFetch({ [FILE_URL]: () => new Response(BYTES,), },),
+    },);
+
+    expect(ok.ok,).toBe(true,);
+
+    const msUrl = `https://modelscope.cn/api/v1/models/${REPO}/repo?Revision=master&FilePath=${FILE_PATH}`;
+    const refused = await downloadSourceFiles({
+      source: "modelscope",
+      repo: REPO,
+      files: [{ path: FILE_PATH, },],
+      destinationDir: join(root, "refused",),
+      fetchImpl: makeFetch({
+        [msUrl]: () => new Response(null, { status: 302, headers: { location: FILE_URL, }, },),
+      },),
+    },);
+
+    expect(refused.ok,).toBe(false,);
+    if (!refused.ok) { expect(refused.error,).toContain("refusing non-ModelScope host",); }
+  });
+
+  test("an unknown source is rejected as invalid", async () => {
+    const service = makeService(makeFetch({},),);
+    const result = await service.plan({
+      repo: REPO,
+      role: "checkpoint",
+      source: "bogus" as unknown as "huggingface",
+    },);
+
+    expect(result.ok,).toBe(false,);
+    if (result.ok) { return; }
+    expect(result.code,).toBe("invalid",);
+    expect(result.error,).toContain("unknown model source",);
+  });
+});
+
+describe("model source registry", () => {
+  test("resolves both sources and rejects unknown ids", () => {
+    expect(MODEL_SOURCE_IDS,).toEqual(["huggingface", "modelscope",],);
+    expect(isModelSourceId("huggingface",),).toBe(true,);
+    expect(isModelSourceId("modelscope",),).toBe(true,);
+    expect(isModelSourceId("bogus",),).toBe(false,);
+    expect(getModelSource("huggingface",).tokenEnv,).toBe(HF_TOKEN_ENV,);
+    expect(getModelSource("modelscope",).defaultRevision,).toBe("master",);
   });
 });

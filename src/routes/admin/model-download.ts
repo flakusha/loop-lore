@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Admin model-acquisition routes: plan a HuggingFace file set into a ComfyUI
- * model folder, then start, poll and cancel the download.
+ * Admin model-acquisition routes: plan a file set from a model source
+ * (HuggingFace or ModelScope) into a ComfyUI model folder, then start, poll
+ * and cancel the download.
  *
  * Mounted at `/api/v1` from `src/elysia-app.ts`; every handler carries the
  * `admin.system` guard itself. The v1 barrel's governance hooks are passed in
@@ -199,7 +200,7 @@ export function modelDownloadRoutes(opts: ModelDownloadRouteOpts, prefix = "/api
         detail: {
           summary: "Plan a model download into a ComfyUI folder",
           description:
-            "Dry run: resolves the ComfyUI folder for the role, lists the HuggingFace files with sizes and SHA-256, checks free disk space and attaches the cached llmfit verdict. honkbox's managed plan is preferred when honkbox hosts the repo.",
+            "Dry run: resolves the ComfyUI folder for the role, lists the repo files from the chosen source (huggingface default, or modelscope) with sizes and SHA-256, checks free disk space and attaches the cached llmfit verdict. honkbox's managed plan is preferred when honkbox hosts the repo.",
           tags: ["Admin", "Models",],
         },
         ...hooks,
