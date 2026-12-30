@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { describe, expect, test, } from "bun:test";
-import { clampInt, httpError, MAX_DOWNLOAD_BYTES, readCapped, TIMEOUT_MS, } from "./http";
+import { clampInt, fetchFailure, httpError, MAX_DOWNLOAD_BYTES, readCapped, TIMEOUT_MS, } from "./http";
 
 describe("clampInt", () => {
   test("falls back for undefined and non-finite values", () => {
@@ -54,5 +54,24 @@ describe("shared constants", () => {
   test("timeout and download cap are the house values", () => {
     expect(TIMEOUT_MS,).toBe(15_000,);
     expect(MAX_DOWNLOAD_BYTES,).toBe(16 * 1024 * 1024,);
+  });
+});
+
+describe("fetchFailure", () => {
+  test("returns original error when no status", () => {
+    const err = new Error("net",);
+    expect(fetchFailure({ error: err, },),).toBe(err,);
+  });
+
+  test("wraps http status and retry-after", () => {
+    const err = fetchFailure({
+      error: new Error("boom",),
+      status: 429,
+      headers: new Headers({ "retry-after": "1", },),
+    },);
+
+    expect(err.message,).toBe("boom",);
+    expect((err as Error & { status?: number; retryAfterMs?: number }).status,).toBe(429,);
+    expect((err as Error & { status?: number; retryAfterMs?: number }).retryAfterMs,).toBe(1000,);
   });
 });

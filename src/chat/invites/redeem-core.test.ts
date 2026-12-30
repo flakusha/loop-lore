@@ -3,7 +3,7 @@
 
 import { describe, expect, test, } from "bun:test";
 import { InviteStatus, } from "../../db/enums";
-import { InviteInactiveError, redeemInviteCode, } from "./redeem-core";
+import { assertInviteConsumed, inactiveInviteError, InviteInactiveError, redeemInviteCode, } from "./redeem-core";
 import type { RedeemableInvite, RedeemPortals, } from "./redeem-core";
 
 const invite: RedeemableInvite = {
@@ -72,5 +72,35 @@ describe("redeemInviteCode inactive portal signal", () => {
     const portals = portalsThrowing(new Error("db gone",), [],);
 
     expect(redeemInviteCode(portals, { code: "abc", actorId: "actor-1", },),).rejects.toThrow("db gone",);
+  });
+});
+
+describe("redeem-core helpers", () => {
+  test("inactiveInviteError classifies revoked/expired/exhausted", () => {
+    expect(inactiveInviteError({ status: InviteStatus.Revoked, expires_at: null, },).reason,).toBe(
+      InviteStatus.Revoked,
+    );
+
+    expect(inactiveInviteError({ status: InviteStatus.Active, expires_at: "2000-01-01T00:00:00Z", },).reason,)
+      .toBe(InviteStatus.Expired,);
+
+    expect(inactiveInviteError({ status: InviteStatus.Active, expires_at: null, },).reason,)
+      .toBe(InviteStatus.Exhausted,);
+  });
+
+  test("assertInviteConsumed throws on missed or expired consume", async () => {
+    await expect(
+      assertInviteConsumed(
+        { numUpdatedRows: 0n, },
+        async () => ({ status: InviteStatus.Revoked, expires_at: null, }),
+        null,
+      ),
+    ).rejects.toMatchObject({ name: "InviteInactiveError", reason: InviteStatus.Revoked, },);
+
+    await expect(
+      assertInviteConsumed({ numUpdatedRows: 1n, }, async () => undefined, "2000-01-01T00:00:00Z",),
+    ).rejects.toMatchObject({ name: "InviteInactiveError", reason: InviteStatus.Expired, },);
+
+    await expect(assertInviteConsumed({ numUpdatedRows: 1n, }, async () => undefined, null,),).resolves.toBeUndefined();
   });
 });

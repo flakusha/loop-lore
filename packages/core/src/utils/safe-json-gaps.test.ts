@@ -3,6 +3,7 @@
 
 import { describe, expect, test, } from "bun:test";
 import {
+  extractJsonObject,
   isJsonString,
   jsonParseOr,
   jsonStringifyOr,
@@ -114,5 +115,15 @@ describe("safe-json gaps — safeResponseJson", () => {
 
   test("returns null for a malformed body", async () => {
     await expect(safeResponseJson(new Response("{bad",),),).resolves.toBeNull();
+  });
+});
+
+describe("safe-json gaps — extractJsonObject", () => {
+  test("extracts first top-level object slice", () => {
+    expect(extractJsonObject('noise {"a":1} tail',),).toBe('{"a":1}',);
+  });
+
+  test("returns null when no object exists", () => {
+    expect(extractJsonObject("nope",),).toBeNull();
   });
 });

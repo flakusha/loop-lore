@@ -7,6 +7,7 @@ import "./i18n.test-helper";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import {
   bodyRecord,
+  bodyRecordFrom,
   errCode,
   errData,
   importSourceItem,
@@ -155,5 +156,14 @@ describe("importSourceItem", () => {
     const { state, item, } = itemState();
     await importSourceItem(state, item,);
     expect(item.importState,).toBe("already_imported",);
+  });
+});
+
+describe("bodyRecordFrom", () => {
+  test("normalizes string/object/other values", () => {
+    expect(bodyRecordFrom('{"a":1}',),).toEqual({ a: 1, },);
+    expect(bodyRecordFrom({ a: 1, },),).toEqual({ a: 1, },);
+    expect(bodyRecordFrom("nope",),).toEqual({},);
+    expect(bodyRecordFrom(null,),).toEqual({},);
   });
 });

@@ -5,6 +5,7 @@
 import { describe, expect, test, } from "bun:test";
 import { InviteStatus, } from "../../db/enums";
 import { toRow, } from "./to-row";
+import { toInviteBaseRow, } from "./to-row-core";
 
 describe("toRow", () => {
   test("maps snake_case columns to camelCase", () => {
@@ -49,5 +50,27 @@ describe("toRow", () => {
     expect(out.createdBy,).toBeNull();
     expect(out.expiresAt,).toBeNull();
     expect(out.maxUses,).toBeNull();
+  });
+
+  test("toInviteBaseRow maps common columns", () => {
+    expect(toInviteBaseRow({
+      id: "inv-3",
+      code: "C",
+      created_by: "u",
+      created_at: "2026-01-01",
+      expires_at: null,
+      max_uses: null,
+      uses: 0,
+      status: InviteStatus.Active,
+    },),).toEqual({
+      id: "inv-3",
+      code: "C",
+      createdBy: "u",
+      createdAt: "2026-01-01",
+      expiresAt: null,
+      maxUses: null,
+      uses: 0,
+      status: "active",
+    },);
   });
 });
