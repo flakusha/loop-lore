@@ -47,6 +47,13 @@ import {
   harnessProjectWorktree,
   harnessProjectWorktrees,
 } from "./harness-projects";
+import {
+  harnessTranscriptImport,
+  harnessTranscriptImportGet,
+  harnessTranscriptPreview,
+  harnessTranscriptSessions,
+  harnessTranscriptSources,
+} from "./harness-transcripts";
 
 createLogger({ level: "error", },);
 
@@ -477,5 +484,98 @@ describe("headless harness", () => {
       method: "GET",
       body: undefined,
     },);
+  });
+
+  it("targets admin transcript routes with encoding and omitted optional fields", async () => {
+    const calls: { url: string; method: string; body: unknown }[] = [];
+    const stub = Object.assign(
+      async (input: FetchInput, init?: FetchInit,): Promise<Response> => {
+        calls.push({
+          url: String(input,),
+          method: init?.method ?? "GET",
+          body: typeof init?.body === "string" ? JSON.parse(init.body,) : undefined,
+        },);
+
+        return Response.json({ ok: true, },);
+      },
+      { preconnect: fetch.preconnect, },
+    );
+
+    setHarnessFetch(stub as typeof fetch,);
+
+    await harnessTranscriptSources({ token: "tok", },);
+    await harnessTranscriptSessions({ token: "tok", source: "omp", limit: "5", cursor: "a/b c", },);
+    await harnessTranscriptSessions({ token: "tok", source: "omp", limit: "", cursor: "", },);
+    await harnessTranscriptPreview({
+      token: "tok",
+      source: "omp",
+      locator: "/tmp/a b.jsonl",
+      sessionId: "s/1",
+    },);
+
+    await harnessTranscriptPreview({
+      token: "tok",
+      source: "omp",
+      locator: "/tmp/x",
+      sessionId: "",
+    },);
+
+    await harnessTranscriptImport({
+      token: "tok",
+      source: "omp",
+      locator: "/tmp/x",
+      sessionId: "s-1",
+    },);
+
+    await harnessTranscriptImportGet({ token: "tok", id: "imp/1", },);
+
+    expect(calls[0],).toEqual({
+      url: `${BASE}/api/v1/harness/transcripts/sources`,
+      method: "GET",
+      body: undefined,
+    },);
+
+    expect(calls[1],).toEqual({
+      url: `${BASE}/api/v1/harness/transcripts/sessions?source=omp&limit=5&cursor=a%2Fb+c`,
+      method: "GET",
+      body: undefined,
+    },);
+
+    expect(calls[2],).toEqual({
+      url: `${BASE}/api/v1/harness/transcripts/sessions?source=omp`,
+      method: "GET",
+      body: undefined,
+    },);
+
+    expect(calls[3],).toEqual({
+      url: `${BASE}/api/v1/harness/transcripts/preview`,
+      method: "POST",
+      body: { source: "omp", locator: "/tmp/a b.jsonl", sessionId: "s/1", },
+    },);
+
+    expect(calls[4],).toEqual({
+      url: `${BASE}/api/v1/harness/transcripts/preview`,
+      method: "POST",
+      body: { source: "omp", locator: "/tmp/x", },
+    },);
+
+    expect(calls[5],).toEqual({
+      url: `${BASE}/api/v1/harness/transcripts/import`,
+      method: "POST",
+      body: { source: "omp", locator: "/tmp/x", sessionId: "s-1", },
+    },);
+
+    expect(calls[6],).toEqual({
+      url: `${BASE}/api/v1/harness/transcripts/imports/imp%2F1`,
+      method: "GET",
+      body: undefined,
+    },);
+  });
+
+  it("propagates transcript route errors", async () => {
+    stubFetch(() => Response.json({ error: "forbidden", }, { status: 403, },));
+    const res = await harnessTranscriptSources({ token: "tok", },);
+    expect(res,).toEqual({ ok: false, error: "forbidden", status: 403, },);
+    expect(calls[0]?.headers.get("authorization",),).toBe("Bearer tok",);
   });
 });

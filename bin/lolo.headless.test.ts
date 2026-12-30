@@ -1167,6 +1167,131 @@ describe("bin/lolo.ts admin/harness dispatch", () => {
     },
   );
 
+  test(
+    "harness transcripts reads, preview, import and import lookup reach their routes",
+    { timeout: 30_000, },
+    async () => {
+      const stub = operatorStub(() => Response.json({ ok: true, },));
+
+      try {
+        const sources = await runAsync(
+          ["harness", "transcripts", "sources", "--json", "--token", "tok",],
+          { env: stub.env, },
+        );
+
+        expect(sources.exitCode,).toBe(0,);
+        expect(stub.calls.at(-1,),).toEqual({
+          method: "GET",
+          path: "/api/v1/harness/transcripts/sources",
+          auth: "Bearer tok",
+        },);
+
+        const sessions = await runAsync([
+          "harness",
+          "transcripts",
+          "sessions",
+          "--source",
+          "omp",
+          "--limit",
+          "5",
+          "--cursor",
+          "a/b",
+          "--json",
+          "--token",
+          "tok",
+        ], { env: stub.env, },);
+
+        expect(sessions.exitCode,).toBe(0,);
+        expect(stub.calls.at(-1,)?.path,).toBe(
+          "/api/v1/harness/transcripts/sessions?source=omp&limit=5&cursor=a%2Fb",
+        );
+
+        const preview = await runAsync([
+          "harness",
+          "transcripts",
+          "preview",
+          "--source",
+          "omp",
+          "--locator",
+          "/tmp/x.jsonl",
+          "--session-id",
+          "s1",
+          "--json",
+          "--token",
+          "tok",
+        ], { env: stub.env, },);
+
+        expect(preview.exitCode,).toBe(0,);
+        expect(stub.calls.at(-1,),).toEqual({
+          method: "POST",
+          path: "/api/v1/harness/transcripts/preview",
+          auth: "Bearer tok",
+        },);
+
+        expect(stub.bodies.at(-1,),).toEqual({
+          source: "omp",
+          locator: "/tmp/x.jsonl",
+          sessionId: "s1",
+        },);
+
+        const readCount = stub.calls.length;
+        const noYes = await runAsync([
+          "harness",
+          "transcripts",
+          "import",
+          "--source",
+          "omp",
+          "--locator",
+          "/tmp/x.jsonl",
+          "--json",
+          "--token",
+          "tok",
+        ], { env: stub.env, },);
+
+        expect(noYes.exitCode,).toBe(2,);
+        expect(noYes.stderr,).toContain("--yes",);
+        expect(stub.calls,).toHaveLength(readCount,);
+
+        const imported = await runAsync([
+          "harness",
+          "transcripts",
+          "import",
+          "--source",
+          "omp",
+          "--locator",
+          "/tmp/x.jsonl",
+          "--yes",
+          "--json",
+          "--token",
+          "tok",
+        ], { env: stub.env, },);
+
+        expect(imported.exitCode,).toBe(0,);
+        expect(stub.calls.at(-1,),).toEqual({
+          method: "POST",
+          path: "/api/v1/harness/transcripts/import",
+          auth: "Bearer tok",
+        },);
+
+        expect(stub.bodies.at(-1,),).toEqual({ source: "omp", locator: "/tmp/x.jsonl", },);
+
+        const lookup = await runAsync(
+          ["harness", "transcripts", "imports", "imp/1", "--json", "--token", "tok",],
+          { env: stub.env, },
+        );
+
+        expect(lookup.exitCode,).toBe(0,);
+        expect(stub.calls.at(-1,),).toEqual({
+          method: "GET",
+          path: "/api/v1/harness/transcripts/imports/imp%2F1",
+          auth: "Bearer tok",
+        },);
+      } finally {
+        stub.stop();
+      }
+    },
+  );
+
   test("invalid P0 filter values and missing --yes exit 2 before any request", { timeout: 30_000, }, async () => {
     const stub = operatorStub(() => Response.json({ ok: true, },));
 

@@ -101,6 +101,13 @@ import {
   harnessMetrics,
   harnessUsageAggregate,
 } from "../src/cli/harness-telemetry";
+import {
+  harnessTranscriptImport,
+  harnessTranscriptImportGet,
+  harnessTranscriptPreview,
+  harnessTranscriptSessions,
+  harnessTranscriptSources,
+} from "../src/cli/harness-transcripts";
 
 /**
  * bin/lolo.ts — Loop Lore CLI: headless subcommands + TUI fallback.
@@ -260,6 +267,11 @@ const USAGE: Record<string, string> = {
     "  harness projects heartbeat <projectId> --instance-id ID --yes [--json]",
     "  harness projects delete <projectId> --instance-id ID --yes [--json]",
     "  harness projects instances <projectId> [--json]",
+    "  harness transcripts sources [--json]",
+    "  harness transcripts sessions --source S [--limit N] [--cursor C] [--json]",
+    "  harness transcripts preview --source S --locator L [--session-id ID] [--json]",
+    "  harness transcripts import --source S --locator L [--session-id ID] --yes [--json]",
+    "  harness transcripts imports <id> [--json]",
   ].join("\n",),
   state: [
     "  Snapshot and restore instance state dirs (local, no server).",
@@ -848,6 +860,50 @@ const loloParser = object({
                   command(
                     "instances",
                     object({ action: constant("instances",), projectId: argument(string(),), },),
+                  ),
+                ),
+              },),
+            ),
+            command(
+              "transcripts",
+              object({
+                action: constant("transcripts",),
+                sub: or(
+                  command("sources", object({ action: constant("sources",), },),),
+                  command(
+                    "sessions",
+                    object({
+                      action: constant("sessions",),
+                      source: option("--source", string(),),
+                      limit: optional(option("--limit", string(),),),
+                      cursor: optional(option("--cursor", string(),),),
+                    },),
+                  ),
+                  command(
+                    "preview",
+                    object({
+                      action: constant("preview",),
+                      source: option("--source", string(),),
+                      locator: option("--locator", string(),),
+                      sessionId: optional(option("--session-id", string(),),),
+                    },),
+                  ),
+                  command(
+                    "import",
+                    object({
+                      action: constant("import",),
+                      source: option("--source", string(),),
+                      locator: option("--locator", string(),),
+                      sessionId: optional(option("--session-id", string(),),),
+                      yes: withDefault(flag("--yes",), false,),
+                    },),
+                  ),
+                  command(
+                    "imports",
+                    object({
+                      action: constant("imports",),
+                      id: argument(string(),),
+                    },),
                   ),
                 ),
               },),
@@ -1647,6 +1703,52 @@ async function runHarness(
             json,
             await harnessProjectInstances({ token, projectId: projects.projectId, },),
           );
+      }
+    }
+
+    case "transcripts": {
+      const transcripts = sub.sub;
+      if (transcripts.action === "import" && !transcripts.yes) {
+        process.stderr.write("error: harness transcripts import needs --yes to confirm\n",);
+        process.exitCode = 2;
+        return;
+      }
+
+      switch (transcripts.action) {
+        case "sources":
+          return emit(json, await harnessTranscriptSources({ token, },),);
+        case "sessions":
+          return emit(
+            json,
+            await harnessTranscriptSessions({
+              token,
+              source: transcripts.source,
+              limit: transcripts.limit,
+              cursor: transcripts.cursor,
+            },),
+          );
+        case "preview":
+          return emit(
+            json,
+            await harnessTranscriptPreview({
+              token,
+              source: transcripts.source,
+              locator: transcripts.locator,
+              sessionId: transcripts.sessionId,
+            },),
+          );
+        case "import":
+          return emit(
+            json,
+            await harnessTranscriptImport({
+              token,
+              source: transcripts.source,
+              locator: transcripts.locator,
+              sessionId: transcripts.sessionId,
+            },),
+          );
+        case "imports":
+          return emit(json, await harnessTranscriptImportGet({ token, id: transcripts.id, },),);
       }
     }
 
