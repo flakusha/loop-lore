@@ -25,6 +25,8 @@ import {
   pinMessage,
   quickEmojis,
   setFetch,
+  targetMessageId,
+  targetUserId,
   toggleReaction,
   unpinMessage,
   votePoll,
@@ -252,4 +254,81 @@ it("covers reaction, poll, seen, pin and pending dispatch branches", async () =>
   expect(output,).toContain("Pending question: Ready?",);
   expect(output,).toContain("Pending question dismissed.",);
   expect(host.errors,).toEqual([],);
+});
+
+describe("selected message targets", () => {
+  const rows: ChatMessage[] = [
+    { id: "m-1", role: "user", content: "first", },
+    { id: "m-2", role: "assistant", content: "reply", },
+    { id: "m-3", role: "user", content: "second", },
+  ];
+
+  it("falls back to the last message / last user message with no selection", () => {
+    const host = makeHost(rows,);
+    expect(targetMessageId(host,),).toBe("m-3",);
+    expect(targetUserId(host,),).toBe("m-3",);
+    expect(targetMessageId(makeHost([{ id: "m-1", role: "assistant", content: "a", },],),),).toBe("m-1",);
+    expect(targetUserId(makeHost([{ id: "m-1", role: "assistant", content: "a", },],),),).toBeUndefined();
+  });
+
+  it("routes every message-tool command to the selected message", async () => {
+    stub({ ok: true, },);
+    const host = makeHost(rows,);
+    host.selectedMessageId = "m-2";
+    expect(targetMessageId(host,),).toBe("m-2",);
+
+    const fn = <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+      calls.push({ url, options: options ?? {}, },);
+      let data: unknown;
+      if (url.endsWith("/quick-emojis",)) { data = ["👍",]; }
+      else if (url.endsWith("/poll/close",)) { data = { question: "Lunch?", options: ["A", "B",], }; }
+      else if (url.endsWith("/poll/vote",)) { data = { question: "Lunch?", options: ["A", "B",], }; }
+      else if (url.endsWith("/poll",)) { data = { question: "Lunch?", options: ["A", "B",], }; }
+      else if (url.endsWith("/seen",) && (options?.method ?? "GET") === "GET") { data = []; }
+      else if (url.endsWith("/pins",)) { data = []; }
+      else { data = { ok: true, data: [], pagination: { totalPages: 1, }, }; }
+
+      return Promise.resolve({ ok: true, data: data as T, status: 200, headers: new Headers(), },);
+    };
+
+    setFetch(fn,);
+    setApiFetch(fn,);
+    for (
+      const command of [
+        "/react 👍",
+        "/clear-reactions",
+        "/poll Lunch? | A | B",
+        "/vote 1",
+        "/close-poll",
+        "/seen",
+        "/pin",
+      ]
+    ) {
+      expect(await dispatchMessageToolsCommand(host, command,), command,).toBe(true,);
+    }
+
+    const messageCalls = calls.filter((c,) =>
+      c.url.includes("/api/v1/messages/",) && !c.url.endsWith("/quick-emojis",)
+    );
+
+    expect(messageCalls.length,).toBeGreaterThan(0,);
+    expect(messageCalls.every((c,) => c.url.includes("/api/v1/messages/m-2/",)),).toBe(true,);
+    const pinCall = calls.find((c,) => c.url.endsWith("/api/v1/chats/chat-1/pins",));
+    expect(pinCall?.options.body,).toEqual({ messageId: "m-2", },);
+  });
+
+  it("routes /edit to a selected user message, else the last user message", async () => {
+    stub({ ok: true, },);
+    const host = makeHost(rows,);
+    host.selectedMessageId = "m-1";
+    expect(targetUserId(host,),).toBe("m-1",);
+    await dispatchMessageToolsCommand(host, "/edit fixed",);
+    expect(calls[0]!.url,).toEndWith("/api/v1/messages/m-1",);
+
+    calls.length = 0;
+    host.selectedMessageId = "m-2";
+    expect(targetUserId(host,),).toBe("m-3",);
+    await dispatchMessageToolsCommand(host, "/edit fixed",);
+    expect(calls[0]!.url,).toEndWith("/api/v1/messages/m-3",);
+  });
 });

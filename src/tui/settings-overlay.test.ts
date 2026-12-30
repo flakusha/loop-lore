@@ -6,8 +6,10 @@ import { afterEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../utils";
 import type { FetchResult, SafeFetchOptions, } from "../utils/safe-fetch/types";
 import { setFetch, } from "./account-api";
+import { setFetch as setConfigFetch, } from "./config-overlay-api";
 import { LOCAL_SERVER_STARTING, } from "./local-server";
 import { SettingsOverlay, } from "./settings-overlay";
+import { stripAnsi, } from "./test-support";
 
 const flush = (): Promise<void> => {
   const { promise, resolve, } = Promise.withResolvers<void>();
@@ -57,6 +59,7 @@ function makeOverlay(overrides: Partial<{
 
 afterEach(() => {
   setFetch(safeFetch,);
+  setConfigFetch(safeFetch,);
 },);
 
 describe("SettingsOverlay", () => {
@@ -317,5 +320,69 @@ describe("SettingsOverlay", () => {
     const rows = overlay.render(70,).join("\n",);
     expect(rows,).toContain("i: Sign in",); // fresh /auth/me after reopen
     expect(rows,).not.toContain("Signed out",);
+  });
+});
+
+describe("SettingsOverlay config filter", () => {
+  it("claims filter keys, clears on first Esc and lets the shell dismiss on the second", async () => {
+    stub((url,) =>
+      url.includes("/auth/me",)
+        ? Promise.resolve(meOk("alice", "Alice",),)
+        : Promise.resolve({ ok: true, data: {}, status: 200, headers: new Headers(), },)
+    );
+
+    setConfigFetch(
+      (async () => ({
+        ok: true,
+        data: {
+          role: "admin",
+          sections: [{
+            key: "app",
+            title: "Application",
+            scope: "user",
+            fields: [{
+              key: "app.name",
+              label: "App name",
+              type: "string",
+              default: "LoLore",
+              required: false,
+              secret: false,
+              restart: false,
+              perChat: false,
+              editable: true,
+              scope: "user",
+            },],
+          },],
+        },
+        status: 200,
+        headers: new Headers(),
+      })) as Parameters<typeof setConfigFetch>[0],
+    );
+
+    const { overlay, calls, } = makeOverlay();
+    overlay.show();
+    await flush();
+    overlay.handleInput("c",); // open the embedded config page
+    await flush();
+    expect(overlay.isTyping(),).toBe(false,);
+    expect(overlay.capturesInput("\x1b",),).toBe(false,);
+
+    overlay.handleInput("/",);
+    expect(overlay.isTyping(),).toBe(true,);
+    for (const key of ["\x1b", "q", "c", "a", "/",]) {
+      expect(overlay.capturesInput(key,),).toBe(true,);
+    }
+
+    expect(overlay.capturesInput("\x1bOP",),).toBe(false,); // F1 stays with the shell
+    for (const ch of "qc/a") {
+      overlay.handleInput(ch,);
+    }
+
+    expect(stripAnsi(overlay.render(80,).join("\n",),),).toContain("qc/a (0)",);
+    expect(calls,).toEqual([],);
+    overlay.handleInput("\x1b",); // first Esc clears filter
+    expect(overlay.isTyping(),).toBe(false,);
+    expect(overlay.capturesInput("\x1b",),).toBe(false,); // second Esc reaches the shell
+    expect(overlay.dismiss(),).toBe(true,);
   });
 });

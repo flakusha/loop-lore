@@ -5234,7 +5234,9 @@
         "battleLog": "Battle result log (when a battle ended)",
         "clearTranscript": "Clear the transcript display",
         "dismissOrQuit": "Dismiss the active overlay, then quit",
-        "pressTwiceToQuit": "Press twice to quit"
+        "pressTwiceToQuit": "Press twice to quit",
+        "search": "Search chats, messages, assets, characters",
+        "notifications": "Notifications"
       }
     }
   },

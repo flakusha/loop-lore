@@ -103,7 +103,11 @@ function buildHost(): { host: KeyBindingHost; log: HostLog } {
     search,
     notifications,
     isTyping: () => {
-      if (login.isTyping() || claimSolo.isTyping() || userKeys.isTyping() || search.isEditing()) { return true; }
+      if (
+        login.isTyping() || claimSolo.isTyping() || userKeys.isTyping() || search.isEditing() ||
+        settings.isTyping() || models.isTyping()
+      ) { return true; }
+
       if (chatPicker.isPromptOpen()) { return true; }
       if (
         settings.isVisible() || admin.isVisible() || models.isVisible() ||
@@ -443,6 +447,29 @@ describe("global key router", () => {
   });
 });
 
+it("models filter claims q and Esc before the shell, then lets a second Esc dismiss", () => {
+  setModelsFetch(<T,>(): Promise<{ ok: true; data: T; status: 200; headers: Headers }> =>
+    Promise.resolve({ ok: true, data: { roles: [], } as T, status: 200, headers: new Headers(), },)
+  );
+
+  const { host, log, } = buildHost();
+  bindGlobalKeys(host,);
+  host.models.show();
+  host.tui.setFocus(host.models,);
+  host.tui.injectDebugInput("/",);
+  expect(host.isTyping(),).toBe(true,);
+  expect(() => host.tui.injectDebugInput("q",)).not.toThrow();
+  expect(log.exits,).toBe(0,);
+  expect(host.models.isVisible(),).toBe(true,);
+  host.tui.injectDebugInput("\x1b",);
+  expect(host.isTyping(),).toBe(false,);
+  expect(host.models.isVisible(),).toBe(true,);
+  host.tui.injectDebugInput("\x1b",);
+  expect(host.models.isVisible(),).toBe(false,);
+  expect(log.exits,).toBe(0,);
+  host.tui.stop();
+});
+
 describe("AppShell layout", () => {
   it("renders body rows plus a full-width status bar that survives re-render", () => {
     const chat = new ChatWidget({},);
@@ -550,6 +577,24 @@ describe("theme following", () => {
       onTerminalAppearanceChange("dark",);
       await until(() => !theme.isLight);
     }
+  }, 15000,);
+});
+
+describe("TUIApp typing state with overlay filters", () => {
+  it("reports typing while the models filter is active", async () => {
+    setModelsFetch(<T,>(): Promise<{ ok: true; data: T; status: 200; headers: Headers }> =>
+      Promise.resolve({ ok: true, data: { roles: [], } as T, status: 200, headers: new Headers(), },)
+    );
+
+    const app = trackApp(createTUIApp({ startLocalServer: readyAutostart(), },),);
+    app.models.show();
+    app.tui.setFocus(app.models,);
+    expect(app.isTyping(),).toBe(false,); // overlay visible, not filtering
+    app.tui.injectDebugInput("/",);
+    expect(app.isTyping(),).toBe(true,);
+    app.tui.injectDebugInput("\x1b",);
+    expect(app.isTyping(),).toBe(false,);
+    app.tui.stop();
   }, 15000,);
 });
 

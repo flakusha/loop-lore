@@ -97,4 +97,148 @@ describe("SearchOverlay", () => {
     expect(overlay.hits,).toEqual([],);
     expect(overlay.isVisible(),).toBe(true,);
   });
+
+  const flush = (): Promise<void> => {
+    const { promise, resolve, } = Promise.withResolvers<void>();
+    setImmediate(resolve,);
+    return promise;
+  };
+
+  it("shows DSL counts/hasMore and loads the next offsets without duplicates", async () => {
+    let page = 0;
+    const first = {
+      query: "dragon",
+      chats: [{ chatId: "c-1", chatName: "Chat 1", },],
+      messages: Array.from({ length: 20, }, (_, index,) => ({
+        messageId: `m-${index}`,
+        chatId: "c-1",
+        snippet: `hit-${index}`,
+      }),),
+      assets: [],
+      characters: [],
+      counts: { chats: 2, messages: 23, assets: 0, characters: 0, },
+      hasMore: { chats: true, messages: true, assets: false, characters: false, },
+    };
+
+    const second = {
+      query: "dragon",
+      chats: [{ chatId: "c-2", chatName: "Chat 2", },],
+      messages: [
+        { messageId: "m-19", chatId: "c-1", snippet: "hit-19", },
+        { messageId: "m-20", chatId: "c-1", snippet: "hit-20", },
+        { messageId: "m-21", chatId: "c-1", snippet: "hit-21", },
+        { messageId: "m-22", chatId: "c-1", snippet: "hit-22", },
+      ],
+      assets: [],
+      characters: [],
+      counts: { chats: 2, messages: 23, assets: 0, characters: 0, },
+      hasMore: { chats: false, messages: false, assets: false, characters: false, },
+    };
+
+    const fn = <T,>(url: string,): Promise<FetchResult<T>> => {
+      calls.push({ url, options: {}, },);
+      const payload = page === 0 ? first : second;
+      page += 1;
+      return Promise.resolve({ ok: true, data: payload as T, status: 200, headers: new Headers(), },);
+    };
+
+    setFetch(fn,);
+    const overlay = new SearchOverlay({ sessionToken: "tok", },);
+    overlay.show();
+    overlay.query = "dragon";
+    await overlay.search();
+    expect(calls[0]!.url,).toEndWith("/api/v1/search?q=dragon&limit=20",);
+    expect(overlay.hits.length,).toBe(21,);
+    expect(overlay.status,).toContain("chats 2",);
+    expect(overlay.status,).toContain("messages 23",);
+    expect(overlay.status,).toContain("+ more",);
+
+    overlay.handleInput("\x1b[6~",); // PageDown
+    await flush();
+    expect(calls.length,).toBe(2,);
+    expect(calls[1]!.url,).toContain("q=dragon&limit=20",);
+    expect(calls[1]!.url,).toContain("offsetChats=1",);
+    expect(calls[1]!.url,).toContain("offsetMessages=20",);
+    expect(calls[1]!.url,).toContain("offsetAssets=0",);
+    expect(calls[1]!.url,).toContain("offsetCharacters=0",);
+    expect(overlay.hits.length,).toBe(25,);
+    expect(overlay.hits.filter((hit,) => hit.messageId === "m-19").length,).toBe(1,);
+    expect(overlay.status,).toContain("25 result(s)",);
+    expect(overlay.status,).not.toContain("+ more",);
+  });
+
+  it("keeps the selected hit visible in a 60-hit result list", async () => {
+    const payload = {
+      chats: Array.from({ length: 60, }, (_, index,) => ({
+        chatId: `c-${index}`,
+        chatName: `chat-${index}`,
+      }),),
+    };
+
+    const fn = <T,>(): Promise<FetchResult<T>> =>
+      Promise.resolve({ ok: true, data: payload as T, status: 200, headers: new Headers(), },);
+
+    setFetch(fn,);
+    const overlay = new SearchOverlay({ sessionToken: "tok", },);
+    overlay.show();
+    overlay.query = "chat";
+    await overlay.search();
+    for (let index = 0; index < 45; index += 1) { overlay.handleInput("\x1b[B",); }
+    expect(overlay.selected,).toBe(45,);
+    const rendered = overlay.render(120,).join("\n",);
+    expect(rendered,).toContain(">46. [chat] chat-45",);
+    expect(rendered,).not.toContain("chat-0 ",);
+  });
+
+  it("edits the query at the cursor with arrows, Home/End, Ctrl+U and Delete", () => {
+    const overlay = new SearchOverlay({ sessionToken: "tok", },);
+    overlay.show();
+    for (const ch of "hel") { overlay.handleInput(ch,); }
+    overlay.handleInput("\x1b[D",);
+    overlay.handleInput("\x1b[D",);
+    overlay.handleInput("E",);
+    expect(overlay.query,).toBe("hEel",);
+    overlay.handleInput("\x1b[H",);
+    overlay.handleInput(">",);
+    expect(overlay.query,).toBe(">hEel",);
+    overlay.handleInput("\x1b[F",);
+    overlay.handleInput("!",);
+    expect(overlay.query,).toBe(">hEel!",);
+    overlay.handleInput("\x7f",);
+    expect(overlay.query,).toBe(">hEel",);
+    overlay.handleInput("\x1b[H",);
+    overlay.handleInput("\x1b[3~",);
+    expect(overlay.query,).toBe("hEel",);
+    overlay.handleInput("\x1b[F",);
+    overlay.handleInput("\x15",);
+    expect(overlay.query,).toBe("",);
+    overlay.query = "x".repeat(500,);
+    overlay.cursor = 500;
+    overlay.handleInput("y",);
+    expect(overlay.query.length,).toBe(500,);
+  });
+
+  it("stays on a single request and hides pagination in plain mode", async () => {
+    const fn = <T,>(url: string,): Promise<FetchResult<T>> => {
+      calls.push({ url, options: {}, },);
+      const payload = {
+        chats: [{ chatId: "c-1", chatName: "Tavern", },],
+        messages: [{ messageId: "m-1", chatId: "c-1", snippet: "dragon", },],
+      };
+
+      return Promise.resolve({ ok: true, data: payload as T, status: 200, headers: new Headers(), },);
+    };
+
+    setFetch(fn,);
+    const overlay = new SearchOverlay({ sessionToken: "tok", },);
+    overlay.show();
+    overlay.query = "dragon";
+    await overlay.search();
+    expect(calls[0]!.url,).toEndWith("/api/v1/search?q=dragon&limit=20",);
+    expect(overlay.status,).toBe("2 result(s)",);
+    overlay.handleInput("\x1b[6~",);
+    await flush();
+    expect(calls.length,).toBe(1,);
+    expect(overlay.status,).toBe("2 result(s)",);
+  });
 });

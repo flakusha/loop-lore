@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
+//
 /**
  * Full-screen notifications list (F10) over the REST notification routes.
  * `a` marks all read, `e` marks the selected row read, `D` (capital, explicit)
- * deletes the selected row, `r` refreshes, Esc/q closes via the shell chain.
+ * arms a delete confirmation (`y`/Enter confirms, `n`/Esc cancels), `r`
+ * refreshes, Esc/q closes via the shell chain.
  */
 import { API_BASE, fetchJson, } from "./chat/api";
 import { renderFramed, } from "./frame";
 import { escapeMarkup, } from "./markup";
 import { type Component, type Focusable, matchesKey, } from "./pi";
 
-// size-allow: 270
+// size-allow: 320
 
 /** One notification row from GET /api/v1/notifications. */
 export interface NotificationRow {
@@ -94,6 +95,9 @@ export interface NotificationsOverlayOptions {
   onRequestRender?: () => void;
 }
 
+/** Rows rendered per viewport window; selected stays inside it. */
+const VIEWPORT_ROWS = 40;
+
 /** Full-screen notifications list; refreshes on every open. */
 export class NotificationsOverlay implements Component, Focusable {
   focused = false;
@@ -101,6 +105,7 @@ export class NotificationsOverlay implements Component, Focusable {
   unreadCount = 0;
   selected = 0;
   status = "";
+  pendingDeleteId: string | null = null;
   private visibleFlag = false;
   private sessionToken: string | undefined;
   private readonly requestRender: () => void;
@@ -124,12 +129,14 @@ export class NotificationsOverlay implements Component, Focusable {
   /** Open and refresh the list. */
   show(): void {
     this.visibleFlag = true;
+    this.pendingDeleteId = null;
     void this.refresh();
   }
 
   /** Close the overlay. */
   hide(): void {
     this.visibleFlag = false;
+    this.pendingDeleteId = null;
     this.requestRender();
   }
 
@@ -142,6 +149,7 @@ export class NotificationsOverlay implements Component, Focusable {
 
   /** Reload notifications and the unread counter. */
   async refresh(): Promise<void> {
+    this.pendingDeleteId = null;
     const list = await listNotifications(this.sessionToken,);
     const count = await getUnreadCount(this.sessionToken,);
 
@@ -174,18 +182,68 @@ export class NotificationsOverlay implements Component, Focusable {
     await this.refresh();
   }
 
-  /** Delete the highlighted notification (explicit `D` key only). */
-  async deleteSelected(): Promise<void> {
+  /** Arm delete confirmation for the highlighted notification. */
+  armDeleteSelected(): void {
     const item = this.items[this.selected];
     if (!item) { return; }
-    const result = await deleteNotification(item.id, this.sessionToken,);
-    this.status = result.ok ? "Notification deleted." : `Delete failed: ${result.error}`;
+    this.pendingDeleteId = item.id;
+    this.status = `Delete "${item.title}"? y: confirm | n/Esc: cancel`;
+    this.requestRender();
+  }
+
+  /** Cancel a pending delete confirmation. */
+  cancelPendingDelete(): void {
+    if (this.pendingDeleteId === null) { return; }
+    this.pendingDeleteId = null;
+    this.status = `${this.items.length} unread · total unread ${this.unreadCount}`;
+    this.requestRender();
+  }
+
+  /** Delete the armed notification exactly once. */
+  async confirmPendingDelete(): Promise<void> {
+    const id = this.pendingDeleteId;
+    if (id === null) { return; }
+    this.pendingDeleteId = null;
+    const result = await deleteNotification(id, this.sessionToken,);
+    if (!result.ok) {
+      this.status = `Delete failed: ${result.error}`;
+      this.requestRender();
+      return;
+    }
+
     await this.refresh();
+    this.status = "Notification deleted.";
+    this.requestRender();
+  }
+
+  /**
+   * While a delete is armed, claim only the confirm/cancel keys so Esc cancels
+   * the prompt instead of hitting the shell's dismiss chain.
+   * @param data - raw key data from pi-tui
+   * @returns whether this overlay claims the key
+   */
+  capturesInput(data: string,): boolean {
+    if (!this.visibleFlag || this.pendingDeleteId === null) { return false; }
+    return matchesKey(data, "escape",) || matchesKey(data, "enter",) || data === "y" || data === "n";
   }
 
   /** @param data - raw key data from pi-tui */
   handleInput(data: string,): void {
     if (!this.visibleFlag) { return; }
+
+    if (this.pendingDeleteId !== null) {
+      if (data === "y" || matchesKey(data, "enter",)) {
+        void this.confirmPendingDelete();
+        return;
+      }
+
+      if (data === "n" || matchesKey(data, "escape",)) {
+        this.cancelPendingDelete();
+        return;
+      }
+
+      return;
+    }
 
     if (matchesKey(data, "up",)) {
       this.selected = Math.max(0, this.selected - 1,);
@@ -210,7 +268,7 @@ export class NotificationsOverlay implements Component, Focusable {
     }
 
     if (data === "D") {
-      void this.deleteSelected();
+      this.armDeleteSelected();
       return;
     }
 
@@ -219,14 +277,22 @@ export class NotificationsOverlay implements Component, Focusable {
 
   /** @param width - terminal columns */
   render(width: number,): readonly string[] {
+    const total = this.items.length;
+    const start = Math.max(
+      0,
+      Math.min(this.selected - Math.floor(VIEWPORT_ROWS / 2,), total - VIEWPORT_ROWS,),
+    );
+
+    const visible = this.items.slice(start, start + VIEWPORT_ROWS,);
     const rows: string[] = [
-      ...this.items.slice(0, 40,).map((item, index,) => {
+      ...visible.map((item, offset,) => {
+        const index = start + offset;
         const marker = index === this.selected ? ">" : " ";
         return `${marker}${index + 1}. [${item.type}] ${escapeMarkup(item.title,)} ${
           item.body ? `— ${escapeMarkup(item.body.slice(0, 100,),)}` : ""
         }`;
       },),
-      ...(this.items.length === 0 ? ["(no unread notifications)",] : []),
+      ...(total === 0 ? ["(no unread notifications)",] : []),
       "",
       `{gray-fg}${
         escapeMarkup(this.status || "a: read all | e: mark read | D: delete | r: refresh | Esc: close",)

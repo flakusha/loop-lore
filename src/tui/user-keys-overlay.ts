@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
-// size-allow: 280
+//
+// size-allow: 330
 // Single cohesive overlay class (list + add form + delete); the stale-response
 // guards add the lines past the default budget.
 
@@ -58,6 +58,7 @@ export class UserKeysOverlay implements Component, Focusable {
   private loading = false;
   private status = HINT;
   private addOpen = false;
+  private pendingDeleteProvider: string | null = null;
   private field: "provider" | "key" = "provider";
   private readonly apiKey = new PiInput();
   private readonly menu: MenuList;
@@ -95,10 +96,23 @@ export class UserKeysOverlay implements Component, Focusable {
     return this.visibleFlag && this.addOpen;
   }
 
-  /** @param data - raw key data */
+  /**
+   * Claim the add-form keys, or only the delete-confirm keys while armed, so
+   * Esc cancels the prompt instead of hitting the shell's dismiss chain.
+   * @param data - raw key data
+   * @returns whether this overlay claims the key
+   */
   capturesInput(data: string,): boolean {
-    return this.visibleFlag && this.addOpen && !SHELL_KEYS.some((key,) => matchesKey(data, key,)) &&
-      !matchesKey(data, "ctrl+c",);
+    if (!this.visibleFlag) { return false; }
+    if (this.addOpen) {
+      return !SHELL_KEYS.some((key,) => matchesKey(data, key,)) && !matchesKey(data, "ctrl+c",);
+    }
+
+    if (this.pendingDeleteProvider !== null) {
+      return matchesKey(data, "escape",) || matchesKey(data, "enter",) || data === "y" || data === "n";
+    }
+
+    return false;
   }
 
   /** @param width */
@@ -166,13 +180,27 @@ export class UserKeysOverlay implements Component, Focusable {
       return;
     }
 
+    if (this.pendingDeleteProvider !== null) {
+      if (data === "y" || matchesKey(data, "enter",)) {
+        void this.confirmDelete();
+        return;
+      }
+
+      if (data === "n" || matchesKey(data, "escape",)) {
+        this.cancelPendingDelete();
+        return;
+      }
+
+      return;
+    }
+
     if (data === "a") {
       this.startAdd();
       return;
     }
 
     if (data === "d") {
-      void this.remove();
+      this.armDelete();
       return;
     }
 
@@ -189,6 +217,7 @@ export class UserKeysOverlay implements Component, Focusable {
   show(): void {
     this.visibleFlag = true;
     this.addOpen = false;
+    this.pendingDeleteProvider = null;
     void this.refresh();
   }
 
@@ -196,6 +225,7 @@ export class UserKeysOverlay implements Component, Focusable {
   hide(): void {
     this.visibleFlag = false;
     this.loading = false;
+    this.pendingDeleteProvider = null;
     // Drop any in-flight loader/mutation continuation so it cannot write
     // hidden state.
     this.loadSeq += 1;
@@ -218,6 +248,7 @@ export class UserKeysOverlay implements Component, Focusable {
 
   /** Load keys from the server. */
   async refresh(): Promise<void> {
+    this.pendingDeleteProvider = null;
     const seq = ++this.loadSeq;
     this.loading = true;
     this.requestRender();
@@ -258,6 +289,7 @@ export class UserKeysOverlay implements Component, Focusable {
 
   /** Open the add form with empty fields. */
   private startAdd(): void {
+    this.pendingDeleteProvider = null;
     this.addOpen = true;
     this.field = "provider";
     this.selectedProvider = "";
@@ -289,6 +321,31 @@ export class UserKeysOverlay implements Component, Focusable {
     this.requestRender();
   }
 
+  /** Arm delete confirmation for the highlighted key. */
+  private armDelete(): void {
+    const provider = this.keys[this.menu.getCursor()]?.provider_name;
+    if (!provider) { return; }
+    this.pendingDeleteProvider = provider;
+    this.status = `Delete key for ${escapeMarkup(provider,)}? y: confirm | n/Esc: cancel`;
+    this.requestRender();
+  }
+
+  /** Cancel a pending delete confirmation. */
+  private cancelPendingDelete(): void {
+    if (this.pendingDeleteProvider === null) { return; }
+    this.pendingDeleteProvider = null;
+    this.status = `${this.keys.length} keys | ${HINT}`;
+    this.requestRender();
+  }
+
+  /** Delete the armed provider key exactly once. */
+  private async confirmDelete(): Promise<void> {
+    const provider = this.pendingDeleteProvider;
+    if (!provider) { return; }
+    this.pendingDeleteProvider = null;
+    await this.remove(provider,);
+  }
+
   /** POST the masked key, then reload the list. */
   private async save(): Promise<void> {
     const openSeq = this.openSeq;
@@ -317,10 +374,9 @@ export class UserKeysOverlay implements Component, Focusable {
     this.requestRender();
   }
 
-  /** DELETE the highlighted provider's key. */
-  private async remove(): Promise<void> {
+  /** DELETE the armed provider's key. */
+  private async remove(provider: string,): Promise<void> {
     const openSeq = this.openSeq;
-    const provider = this.keys[this.menu.getCursor()]?.provider_name;
     if (!provider) { return; }
     const result = await deleteUserKey({ provider, sessionToken: this.sessionToken, },);
     if (!this.visibleFlag || openSeq !== this.openSeq) { return; }

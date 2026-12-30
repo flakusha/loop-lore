@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 290
+// size-allow: 350
 /**
  * TUI Global Keyboard Shortcuts (pi-tui)
  *
@@ -37,9 +37,68 @@ export function setTuiKeymap(overrides?: Readonly<Record<string, string>>,): voi
   keymapOverrides = (overrides ?? {}) as Readonly<Record<string, KeyId>>;
 }
 
+/** Shipped fallback keys for remappable global actions. */
+export const TUI_KEY_DEFAULTS = {
+  chatPicker: "f1",
+  assets: "f2",
+  harness: "f3",
+  refresh: "f5",
+  models: "f6",
+  settings: "f7",
+  admin: "f8",
+  search: "f9",
+  notifications: "f10",
+} as const satisfies Readonly<Record<string, KeyId>>;
+
+/** Global action ids recognized by `[tui].keymap` overrides. */
+export type TuiGlobalAction = keyof typeof TUI_KEY_DEFAULTS;
+
 /** Resolve a global action's key descriptor, falling back to the shipped binding. */
-function keyFor(action: string, fallback: KeyId,): KeyId {
+export function tuiKeyFor(
+  action: TuiGlobalAction,
+  fallback: KeyId = TUI_KEY_DEFAULTS[action],
+): KeyId {
   return keymapOverrides[action] ?? fallback;
+}
+
+const MODIFIER_LABELS: Readonly<Record<string, string>> = {
+  alt: "Alt",
+  ctrl: "Ctrl",
+  shift: "Shift",
+  super: "Super",
+};
+
+const NAMED_KEY_LABELS: Readonly<Record<string, string>> = {
+  backspace: "Backspace",
+  delete: "Delete",
+  down: "Down",
+  end: "End",
+  enter: "Enter",
+  esc: "Esc",
+  escape: "Esc",
+  home: "Home",
+  insert: "Insert",
+  left: "Left",
+  pageDown: "PageDown",
+  pageUp: "PageUp",
+  return: "Enter",
+  right: "Right",
+  space: "Space",
+  tab: "Tab",
+  up: "Up",
+};
+
+/** Format a key descriptor for help rows (F9, Ctrl+L, PageDown, ...). */
+export function formatTuiKey(key: KeyId,): string {
+  return String(key,).split("+",).map((part,) => {
+    const lower = part.toLowerCase();
+    const modifier = MODIFIER_LABELS[lower];
+    if (modifier) { return modifier; }
+    const named = NAMED_KEY_LABELS[lower];
+    if (named) { return named; }
+    if (lower.startsWith("f",) && /^\d+$/.test(lower.slice(1,),)) { return lower.toUpperCase(); }
+    return part.length === 1 ? part.toUpperCase() : part;
+  },).join("+",);
 }
 
 /** The slice of `TUIApp` the bindings need. */
@@ -223,7 +282,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
     }
 
     // F1 - toggle the chat picker. F2/F3 are the asset/harness toggles, F5 is refresh.
-    if (matchesKey(data, keyFor("chatPicker", "f1",),)) {
+    if (matchesKey(data, tuiKeyFor("chatPicker",),)) {
       if (chatPicker.isVisible()) {
         chatPicker.hide();
         chat.focusInput();
@@ -236,7 +295,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
     }
 
     // F2 - toggle asset sidebar
-    if (matchesKey(data, keyFor("assets", "f2",),)) {
+    if (matchesKey(data, tuiKeyFor("assets",),)) {
       if (overlayOpen()) { return undefined; }
       assets.toggle();
       host.updateStatus(tuiT(assets.isVisible() ? "tui.assetsVisible" : "tui.assetsHidden",),);
@@ -244,7 +303,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
     }
 
     // F3 - toggle harness view; refresh on every open
-    if (matchesKey(data, keyFor("harness", "f3",),)) {
+    if (matchesKey(data, tuiKeyFor("harness",),)) {
       if (harness.isVisible()) {
         harness.hide();
         chat.focusInput();
@@ -259,7 +318,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
     }
 
     // F6 - toggle the models overlay; F5 is refresh, so F6 is the next free key.
-    if (matchesKey(data, keyFor("models", "f6",),)) {
+    if (matchesKey(data, tuiKeyFor("models",),)) {
       if (models.isVisible()) {
         models.hide();
         chat.focusInput();
@@ -272,7 +331,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
     }
 
     // F7 - toggle settings; F8 - toggle the read-only admin dashboard.
-    if (matchesKey(data, keyFor("settings", "f7",),)) {
+    if (matchesKey(data, tuiKeyFor("settings",),)) {
       if (settings.isVisible()) {
         settings.hide();
         chat.focusInput();
@@ -284,7 +343,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
       return { consume: true, };
     }
 
-    if (matchesKey(data, keyFor("admin", "f8",),)) {
+    if (matchesKey(data, tuiKeyFor("admin",),)) {
       if (admin.isVisible()) {
         admin.hide();
         chat.focusInput();
@@ -297,7 +356,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
     }
 
     // F9 - cross-surface search; F10 - notifications.
-    if (matchesKey(data, keyFor("search", "f9",),)) {
+    if (matchesKey(data, tuiKeyFor("search",),)) {
       if (search.isVisible()) {
         search.hide();
         chat.focusInput();
@@ -309,7 +368,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
       return { consume: true, };
     }
 
-    if (matchesKey(data, keyFor("notifications", "f10",),)) {
+    if (matchesKey(data, tuiKeyFor("notifications",),)) {
       if (notifications.isVisible()) {
         notifications.hide();
         chat.focusInput();
@@ -322,7 +381,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
     }
 
     // F5 - refresh current chat messages + provider health
-    if (matchesKey(data, keyFor("refresh", "f5",),)) {
+    if (matchesKey(data, tuiKeyFor("refresh",),)) {
       if (overlayOpen()) { return undefined; }
       // Health is a second, independent thing F5 refreshes; a chat with no id
       // still gets fresh provider state.

@@ -5187,7 +5187,9 @@
         "battleLog": "Registro de resultados de combate (cuando termina uno)",
         "clearTranscript": "Borrar la vista de la transcripción",
         "dismissOrQuit": "Cerrar el panel activo y luego salir",
-        "pressTwiceToQuit": "Pulse dos veces para salir"
+        "pressTwiceToQuit": "Pulse dos veces para salir",
+        "search": "Buscar chats, mensajes, recursos y personajes",
+        "notifications": "Notificaciones"
       }
     }
   },

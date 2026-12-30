@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
+// size-allow: 348
 /**
  * Full-screen cross-surface search (F9) over GET /api/v1/search. Queries go
  * verbatim to the server, so its DSL (`field:value`, `surface:...`, ranges)
@@ -11,8 +11,6 @@ import { API_BASE, fetchJson, } from "./chat/api";
 import { renderFramed, } from "./frame";
 import { escapeMarkup, } from "./markup";
 import { type Component, type Focusable, matchesKey, } from "./pi";
-
-// size-allow: 270
 
 /** One flattened hit from the four OmniSearchResponse groups. */
 export interface SearchHit {
@@ -25,6 +23,22 @@ export interface SearchHit {
   characterId?: string;
 }
 
+/** Per-surface totals from DSL-mode responses. */
+export interface SearchSurfaceNumbers {
+  chats: number;
+  messages: number;
+  assets: number;
+  characters: number;
+}
+
+/** Per-surface pagination flags from DSL-mode responses. */
+export interface SearchSurfaceFlags {
+  chats: boolean;
+  messages: boolean;
+  assets: boolean;
+  characters: boolean;
+}
+
 /** Raw response shape narrowed to the fields this overlay reads. */
 export interface OmniSearchPayload {
   query?: string;
@@ -33,6 +47,9 @@ export interface OmniSearchPayload {
   assets?: Array<{ assetId: string; filename: string; matchScore?: number }>;
   characters?: Array<{ characterId: string; name: string }>;
   notices?: Array<{ code: string; field?: string; surface?: string }>;
+  counts?: SearchSurfaceNumbers;
+  hasMore?: SearchSurfaceFlags;
+  degraded?: string[];
 }
 
 /** Flatten the four response groups into one selectable list. */
@@ -76,10 +93,39 @@ export interface SearchOverlayOptions {
 /** DSL field hint, derived from the canonical registry (no duplicated list). */
 export const SEARCH_DSL_HINT = Object.keys(DSL_FIELDS,).slice(0, 12,).join(", ",);
 
+const SEARCH_LIMIT = 20;
+const VIEWPORT_ROWS = 30;
+const SURFACES = ["chats", "messages", "assets", "characters",] as const;
+
+function surfaceRowCounts(payload: OmniSearchPayload,): SearchSurfaceNumbers {
+  return {
+    chats: payload.chats?.length ?? 0,
+    messages: payload.messages?.length ?? 0,
+    assets: payload.assets?.length ?? 0,
+    characters: payload.characters?.length ?? 0,
+  };
+}
+
+function hitKey(hit: SearchHit,): string {
+  switch (hit.surface) {
+    case "chat":
+      return `chat:${hit.chatId ?? hit.title}`;
+    case "message":
+      return `message:${hit.messageId ?? `${hit.chatId}:${hit.title}`}`;
+    case "asset":
+      return `asset:${hit.assetId ?? hit.title}`;
+    case "character":
+      return `character:${hit.characterId ?? hit.title}`;
+  }
+
+  return `${hit.surface}:${hit.title}`;
+}
+
 /** Full-screen search overlay; Enter runs the query, `o` opens a hit. */
 export class SearchOverlay implements Component, Focusable {
   focused = false;
   query = "";
+  cursor = 0;
   hits: SearchHit[] = [];
   selected = 0;
   status = "";
@@ -87,6 +133,12 @@ export class SearchOverlay implements Component, Focusable {
   private sessionToken: string | undefined;
   private readonly onOpenHit?: (hit: SearchHit,) => void;
   private readonly requestRender: () => void;
+  private lastQuery = "";
+  private counts: SearchSurfaceNumbers | undefined;
+  private hasMore: SearchSurfaceFlags | undefined;
+  private offsets: SearchSurfaceNumbers = { chats: 0, messages: 0, assets: 0, characters: 0, };
+  private noticeCodes: string[] = [];
+  private loadingMore = false;
 
   /** @param options - token and optional hit-open / repaint hooks */
   constructor(options: SearchOverlayOptions,) {
@@ -113,6 +165,7 @@ export class SearchOverlay implements Component, Focusable {
   /** Open the overlay with the previous query intact. */
   show(): void {
     this.visibleFlag = true;
+    this.cursor = this.query.length;
     this.status = "";
     this.requestRender();
   }
@@ -135,15 +188,19 @@ export class SearchOverlay implements Component, Focusable {
     const q = this.query.trim();
     if (!q) {
       this.hits = [];
+      this.counts = undefined;
+      this.hasMore = undefined;
+      this.noticeCodes = [];
       this.status = "Enter a search term (field:value DSL supported).";
       this.requestRender();
       return;
     }
 
     this.status = "Searching...";
+    this.loadingMore = false;
     this.requestRender();
     const result = await fetchJson<OmniSearchPayload>(
-      `${API_BASE}/api/v1/search?q=${encodeURIComponent(q,)}&limit=20`,
+      `${API_BASE}/api/v1/search?q=${encodeURIComponent(q,)}&limit=${SEARCH_LIMIT}`,
       { auth: this.sessionToken ? { sessionToken: this.sessionToken, } : undefined, handle401: false, },
     );
 
@@ -153,24 +210,36 @@ export class SearchOverlay implements Component, Focusable {
         : `Search failed: ${result.error.message}`;
 
       this.hits = [];
+      this.counts = undefined;
+      this.hasMore = undefined;
+      this.noticeCodes = [];
       this.requestRender();
       return;
     }
 
-    this.hits = flattenSearchHits(result.data,);
+    const payload = result.data;
+    this.hits = flattenSearchHits(payload,);
     this.lastQuery = q;
     this.selected = 0;
-    const notices = result.data.notices ?? [];
-    this.status = `${this.hits.length} result(s)${
-      notices.length > 0 ? ` · ${notices.map((n,) => n.code).join(", ",)}` : ""
-    }`;
-
+    this.counts = payload.counts;
+    this.hasMore = payload.hasMore;
+    this.offsets = surfaceRowCounts(payload,);
+    this.noticeCodes = (payload.notices ?? []).map((notice,) => notice.code);
+    this.updateStatus();
     this.requestRender();
   }
 
   /** @param data - raw key data from pi-tui */
   handleInput(data: string,): void {
     if (!this.visibleFlag) { return; }
+
+    if (matchesKey(data, "pageDown",)) {
+      if (!this.loadingMore && this.hasMore && Object.values(this.hasMore,).some(Boolean,)) {
+        void this.loadMore();
+      }
+
+      return;
+    }
 
     if (matchesKey(data, "enter",)) {
       if (this.hits.length > 0 && this.query.trim() === this.lastQuery) {
@@ -201,20 +270,133 @@ export class SearchOverlay implements Component, Focusable {
       return;
     }
 
-    if (matchesKey(data, "backspace",) || matchesKey(data, "delete",)) {
-      this.query = this.query.slice(0, -1,);
+    this.editQuery(data,);
+  }
+
+  /** Fetch the next per-surface page and merge new hits. */
+  private async loadMore(): Promise<void> {
+    if (this.loadingMore || !this.lastQuery) { return; }
+    if (!this.hasMore || !Object.values(this.hasMore,).some(Boolean,)) { return; }
+    this.loadingMore = true;
+    const offsets = this.offsets;
+    const params = [
+      `q=${encodeURIComponent(this.lastQuery,)}`,
+      `limit=${SEARCH_LIMIT}`,
+      `offsetChats=${offsets.chats}`,
+      `offsetMessages=${offsets.messages}`,
+      `offsetAssets=${offsets.assets}`,
+      `offsetCharacters=${offsets.characters}`,
+    ].join("&",);
+
+    const result = await fetchJson<OmniSearchPayload>(
+      `${API_BASE}/api/v1/search?${params}`,
+      { auth: this.sessionToken ? { sessionToken: this.sessionToken, } : undefined, handle401: false, },
+    );
+
+    this.loadingMore = false;
+    if (!result.ok) {
+      this.status = result.status !== undefined
+        ? `Show more failed (HTTP ${result.status})`
+        : `Show more failed: ${result.error.message}`;
+
       this.requestRender();
       return;
     }
 
-    if (data.length === 1 && data >= " " && data !== "\x7f" && this.query.length < 500) {
-      this.query += data;
+    const payload = result.data;
+    const seen = new Set(this.hits.map((hit,) => hitKey(hit,)),);
+    for (const hit of flattenSearchHits(payload,)) {
+      const key = hitKey(hit,);
+      if (seen.has(key,)) { continue; }
+      seen.add(key,);
+      this.hits.push(hit,);
+    }
+
+    const added = surfaceRowCounts(payload,);
+    for (const surface of SURFACES) { this.offsets[surface] += added[surface]; }
+    if (payload.counts) { this.counts = payload.counts; }
+    this.hasMore = payload.hasMore;
+    for (const notice of payload.notices ?? []) {
+      if (!this.noticeCodes.includes(notice.code,)) { this.noticeCodes.push(notice.code,); }
+    }
+
+    this.selected = Math.min(this.selected, Math.max(0, this.hits.length - 1,),);
+    this.updateStatus();
+    this.requestRender();
+  }
+
+  /** Apply one editing key at the query cursor. */
+  private editQuery(data: string,): void {
+    const length = this.query.length;
+    const at = Math.max(0, Math.min(this.cursor, length,),);
+    if (matchesKey(data, "left",)) {
+      this.cursor = Math.max(0, at - 1,);
+      this.requestRender();
+      return;
+    }
+
+    if (matchesKey(data, "right",)) {
+      this.cursor = Math.min(length, at + 1,);
+      this.requestRender();
+      return;
+    }
+
+    if (matchesKey(data, "home",)) {
+      this.cursor = 0;
+      this.requestRender();
+      return;
+    }
+
+    if (matchesKey(data, "end",)) {
+      this.cursor = length;
+      this.requestRender();
+      return;
+    }
+
+    if (matchesKey(data, "ctrl+u",)) {
+      this.query = this.query.slice(at,);
+      this.cursor = 0;
+      this.requestRender();
+      return;
+    }
+
+    if (matchesKey(data, "backspace",)) {
+      if (at > 0) {
+        this.query = this.query.slice(0, at - 1,) + this.query.slice(at,);
+        this.cursor = at - 1;
+      }
+
+      this.requestRender();
+      return;
+    }
+
+    if (matchesKey(data, "delete",)) {
+      if (at < length) { this.query = this.query.slice(0, at,) + this.query.slice(at + 1,); }
+      this.cursor = Math.min(at, this.query.length,);
+      this.requestRender();
+      return;
+    }
+
+    if (data.length === 1 && data >= " " && data !== "\x7f" && length < 500) {
+      this.query = this.query.slice(0, at,) + data + this.query.slice(at,);
+      this.cursor = at + 1;
       this.requestRender();
     }
   }
 
-  /** Remember the query that produced the current result page. */
-  private lastQuery = "";
+  /** Rebuild the status line from counts, pagination and notices. */
+  private updateStatus(): void {
+    const parts = [`${this.hits.length} result(s)`,];
+    if (this.counts) {
+      parts.push(
+        `chats ${this.counts.chats} · messages ${this.counts.messages} · assets ${this.counts.assets} · characters ${this.counts.characters}`,
+      );
+    }
+
+    if (this.hasMore && Object.values(this.hasMore,).some(Boolean,)) { parts.push("+ more (PageDown)",); }
+    if (this.noticeCodes.length > 0) { parts.push(this.noticeCodes.join(", ",),); }
+    this.status = parts.join(" · ",);
+  }
 
   /** Open the highlighted hit through the host callback. */
   private openSelected(): void {
@@ -224,11 +406,19 @@ export class SearchOverlay implements Component, Focusable {
 
   /** @param width - terminal columns */
   render(width: number,): readonly string[] {
+    const total = this.hits.length;
+    const start = Math.max(
+      0,
+      Math.min(this.selected - Math.floor(VIEWPORT_ROWS / 2,), total - VIEWPORT_ROWS,),
+    );
+
+    const visible = this.hits.slice(start, start + VIEWPORT_ROWS,);
     const rows: string[] = [
       `{bold}Query:{/bold} ${escapeMarkup(this.query || "(type a query, Enter to search)",)}`,
       `{gray-fg}DSL: ${escapeMarkup(SEARCH_DSL_HINT,)}{/gray-fg}`,
       "",
-      ...this.hits.slice(0, 30,).map((hit, index,) => {
+      ...visible.map((hit, offset,) => {
+        const index = start + offset;
         const marker = index === this.selected ? ">" : " ";
         return `${marker}${index + 1}. [${hit.surface}] ${escapeMarkup(hit.title,)} — ${escapeMarkup(hit.detail,)}`;
       },),

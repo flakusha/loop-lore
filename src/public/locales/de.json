@@ -5187,7 +5187,9 @@
         "battleLog": "Kampfergebnisprotokoll (nach einem Kampf)",
         "clearTranscript": "Transkriptanzeige leeren",
         "dismissOrQuit": "Aktive Überlagerung schließen, dann beenden",
-        "pressTwiceToQuit": "Zweimal drücken zum Beenden"
+        "pressTwiceToQuit": "Zweimal drücken zum Beenden",
+        "search": "Chats, Nachrichten, Assets und Charaktere durchsuchen",
+        "notifications": "Benachrichtigungen"
       }
     }
   },

@@ -1,42 +1,49 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
+//
 /**
  * Full-screen keyboard help. The single status row holding `tui.helpMap`
  * truncates at ordinary widths, so `?` and F4 open this framed list instead.
  */
 
+import { formatTuiKey, type TuiGlobalAction, tuiKeyFor, } from "./app-keys";
 import { renderFramed, } from "./frame";
 import { tuiT, } from "./i18n";
 import type { Component, Focusable, } from "./pi";
 
 /** Key/label pairs, grouped by surface. */
-const BINDINGS: readonly (readonly [string, string,][])[] = [
-  [
-    ["F1", "tui.help.binding.chatPicker",],
-    ["F2", "tui.help.binding.toggleAssetSidebar",],
-    ["F3", "tui.help.binding.toggleHarnessPanel",],
-    ["F4 / ?", "tui.help.binding.thisHelp",],
-    ["F5", "tui.help.binding.reloadMessages",],
-    ["F6", "tui.help.binding.modelsOverlay",],
-    ["F7", "tui.help.binding.settingsOverlay",],
-    ["F8", "tui.help.binding.adminDashboard",],
-    ["F9", "Search (chats, messages, assets, characters)",],
-    ["F10", "Notifications",],
-  ],
-  [
-    ["Enter", "tui.help.binding.send",],
-    ["Shift+Enter", "tui.help.binding.newline",],
-    ["Up / Down", "tui.help.binding.promptHistory",],
-    ["Tab", "tui.help.binding.cycleCompletion",],
-    ["b", "tui.help.binding.battleLog",],
-    ["Ctrl+L", "tui.help.binding.clearTranscript",],
-  ],
-  [
-    ["Esc / q", "tui.help.binding.dismissOrQuit",],
-    ["Ctrl+C", "tui.help.binding.pressTwiceToQuit",],
-  ],
-];
+type BindingRow = readonly [key: string, label: string,];
+
+const remapped = (action: TuiGlobalAction,): string => formatTuiKey(tuiKeyFor(action,),);
+
+function bindingGroups(): readonly (readonly BindingRow[])[] {
+  return [
+    [
+      [remapped("chatPicker",), "tui.help.binding.chatPicker",],
+      [remapped("assets",), "tui.help.binding.toggleAssetSidebar",],
+      [remapped("harness",), "tui.help.binding.toggleHarnessPanel",],
+      ["F4 / ?", "tui.help.binding.thisHelp",],
+      [remapped("refresh",), "tui.help.binding.reloadMessages",],
+      [remapped("models",), "tui.help.binding.modelsOverlay",],
+      [remapped("settings",), "tui.help.binding.settingsOverlay",],
+      [remapped("admin",), "tui.help.binding.adminDashboard",],
+      [remapped("search",), "tui.help.binding.search",],
+      [remapped("notifications",), "tui.help.binding.notifications",],
+    ],
+    [
+      ["Enter", "tui.help.binding.send",],
+      ["Shift+Enter", "tui.help.binding.newline",],
+      ["Up / Down", "tui.help.binding.promptHistory",],
+      ["Tab", "tui.help.binding.cycleCompletion",],
+      ["b", "tui.help.binding.battleLog",],
+      ["Ctrl+L", "tui.help.binding.clearTranscript",],
+    ],
+    [
+      ["Esc / q", "tui.help.binding.dismissOrQuit",],
+      ["Ctrl+C", "tui.help.binding.pressTwiceToQuit",],
+    ],
+  ];
+}
 
 /** */
 export class HelpOverlay implements Component, Focusable {
@@ -76,9 +83,9 @@ export class HelpOverlay implements Component, Focusable {
   /** @param width - terminal columns */
   render(width: number,): readonly string[] {
     const rows: string[] = [];
-    for (const group of BINDINGS) {
+    for (const group of bindingGroups()) {
       for (const [key, label,] of group) {
-        rows.push(`{bold}${key.padEnd(12,)}{/bold} ${label.startsWith("tui.",) ? tuiT(label,) : label}`,);
+        rows.push(`{bold}${key.padEnd(12,)}{/bold} ${tuiT(label,)}`,);
       }
 
       rows.push("",);

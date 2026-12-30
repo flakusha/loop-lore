@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+/** Focused tests for the keymap-aware help overlay. */
+import { afterEach, describe, expect, it, } from "bun:test";
+import { setTuiKeymap, } from "./app-keys";
+import { HelpOverlay, } from "./help-overlay";
+
+afterEach(() => {
+  setTuiKeymap(undefined,);
+},);
+
+describe("HelpOverlay", () => {
+  it("shows global actions from the live keymap and includes search/notifications", () => {
+    const overlay = new HelpOverlay();
+    overlay.show();
+    const text = overlay.render(100,).join("\n",);
+    expect(text,).toContain("F1",);
+    expect(text,).toContain("F9",);
+    expect(text,).toContain("F10",);
+    expect(text,).toContain("Search chats, messages, assets, characters",);
+    expect(text,).toContain("Notifications",);
+    expect(text,).toContain("Enter",);
+    expect(text,).toContain("Tab",);
+    expect(text,).toContain("Esc / q",);
+    expect(text,).toContain("Ctrl+C",);
+  });
+
+  it("renders remapped keys from [tui].keymap instead of stale defaults", () => {
+    setTuiKeymap({ search: "f12", },);
+    const overlay = new HelpOverlay();
+    overlay.show();
+    const text = overlay.render(100,).join("\n",);
+    expect(text,).toContain("F12",);
+    expect(text,).not.toContain("F9",);
+    expect(text,).toContain("F1",);
+    expect(text,).toContain("F10",);
+    expect(text,).toContain("Esc / q",);
+  });
+
+  it("opens and closes through the existing overlay lifecycle", () => {
+    const overlay = new HelpOverlay();
+    expect(overlay.isVisible(),).toBe(false,);
+    overlay.show();
+    expect(overlay.isVisible(),).toBe(true,);
+    expect(overlay.dismiss(),).toBe(true,);
+    expect(overlay.isVisible(),).toBe(false,);
+  });
+});

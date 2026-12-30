@@ -5187,7 +5187,9 @@
         "battleLog": "战斗结果日志（战斗结束后）",
         "clearTranscript": "清除对话记录显示",
         "dismissOrQuit": "先关闭当前浮层，再退出",
-        "pressTwiceToQuit": "按两次退出"
+        "pressTwiceToQuit": "按两次退出",
+        "search": "搜索聊天、消息、资源和角色",
+        "notifications": "通知"
       }
     }
   },

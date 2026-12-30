@@ -61,8 +61,14 @@ describe("notification API wrappers", () => {
   });
 });
 
+const flush = (): Promise<void> => {
+  const { promise, resolve, } = Promise.withResolvers<void>();
+  setImmediate(resolve,);
+  return promise;
+};
+
 describe("NotificationsOverlay", () => {
-  it("loads items and gates destructive delete behind capital `D`", async () => {
+  it("loads items, arms delete behind D, and confirms only with y", async () => {
     const fn = <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
       calls.push({ url, options: options ?? {}, },);
       const payload = url.includes("unread-count",) ? { count: 1, } : { items: [ROW,], };
@@ -80,11 +86,80 @@ describe("NotificationsOverlay", () => {
     overlay.handleInput("d",); // lowercase is inert: destructive key must be explicit
     expect(calls.some((call,) => call.options.method === "DELETE"),).toBe(false,);
     overlay.handleInput("D",);
-    expect(calls.some((call,) => call.url.endsWith("/api/v1/notifications/n-1",) && call.options.method === "DELETE"),)
-      .toBe(true,);
+    expect(overlay.pendingDeleteId,).toBe("n-1",);
+    expect(overlay.status,).toContain("y: confirm",);
+    expect(calls.some((call,) => call.options.method === "DELETE"),).toBe(false,);
+    overlay.handleInput("y",);
+    await flush();
+    expect(
+      calls.filter((call,) => call.url.endsWith("/api/v1/notifications/n-1",) && call.options.method === "DELETE")
+        .length,
+    ).toBe(1,);
 
     expect(overlay.dismiss(),).toBe(true,);
     expect(overlay.isVisible(),).toBe(false,);
+  });
+
+  it("cancels an armed delete with n or Esc without mutating", async () => {
+    const fn = <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+      calls.push({ url, options: options ?? {}, },);
+      const payload = url.includes("unread-count",) ? { count: 1, } : { items: [ROW,], };
+      return Promise.resolve({ ok: true, data: payload as T, status: 200, headers: new Headers(), },);
+    };
+
+    setFetch(fn,);
+    const overlay = new NotificationsOverlay({ sessionToken: "tok", },);
+    overlay.show();
+    await overlay.refresh();
+
+    overlay.handleInput("D",);
+    expect(overlay.capturesInput("\x1b",),).toBe(true,);
+    overlay.handleInput("n",);
+    expect(overlay.pendingDeleteId,).toBeNull();
+    expect(overlay.status,).not.toContain("y: confirm",);
+
+    overlay.handleInput("D",);
+    overlay.handleInput("\x1b",);
+    expect(overlay.pendingDeleteId,).toBeNull();
+    expect(overlay.isVisible(),).toBe(true,);
+    expect(calls.some((call,) => call.options.method === "DELETE"),).toBe(false,);
+  });
+
+  it("leaves Esc with the shell dismiss chain when no delete is armed", async () => {
+    const fn = <T,>(url: string,): Promise<FetchResult<T>> => {
+      const payload = url.includes("unread-count",) ? { count: 0, } : { items: [], };
+      return Promise.resolve({ ok: true, data: payload as T, status: 200, headers: new Headers(), },);
+    };
+
+    setFetch(fn,);
+    const overlay = new NotificationsOverlay({ sessionToken: "tok", },);
+    overlay.show();
+    await overlay.refresh();
+    expect(overlay.capturesInput("\x1b",),).toBe(false,);
+    expect(overlay.dismiss(),).toBe(true,);
+  });
+
+  it("keeps the selected notification visible past row 40", async () => {
+    const rows = Array.from({ length: 60, }, (_, index,) => ({
+      ...ROW,
+      id: `n-${index}`,
+      title: `row-${index}`,
+    }),);
+
+    const fn = <T,>(url: string,): Promise<FetchResult<T>> => {
+      const payload = url.includes("unread-count",) ? { count: rows.length, } : { items: rows, };
+      return Promise.resolve({ ok: true, data: payload as T, status: 200, headers: new Headers(), },);
+    };
+
+    setFetch(fn,);
+    const overlay = new NotificationsOverlay({ sessionToken: "tok", },);
+    overlay.show();
+    await overlay.refresh();
+    for (let index = 0; index < 45; index += 1) { overlay.handleInput("\x1b[B",); }
+    expect(overlay.selected,).toBe(45,);
+    const rendered = overlay.render(100,).join("\n",);
+    expect(rendered,).toContain(">46. [quest] row-45",);
+    expect(rendered,).not.toContain("row-0 ",);
   });
 
   it("marks all read and deletes through the awaited mutations", async () => {

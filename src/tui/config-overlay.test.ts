@@ -14,6 +14,7 @@ import {
   patchConfigMenuValue,
   setFetch,
 } from "./config-overlay-api";
+import { stripAnsi, } from "./test-support";
 
 const FIELD: ConfigMenuField = {
   key: "app.name",
@@ -126,6 +127,85 @@ describe("ConfigOverlay", () => {
 
     expect(gets,).toBe(1,);
     expect(overlay.render(80,).join("\n",),).toContain("value must be a number",);
+  });
+});
+
+describe("ConfigOverlay / filter", () => {
+  const FIELDS: ConfigMenuField[] = [
+    { ...FIELD, key: "app.name", label: "App name", default: "LoLore", },
+    { ...FIELD, key: "server.port", label: "Server port", default: "4000", },
+    { ...FIELD, key: "app.theme", label: "Theme", default: "dark", },
+  ];
+
+  function stub(): { calls: { method: string; body?: unknown }[] } {
+    const calls: { method: string; body?: unknown }[] = [];
+    setFetch(
+      (async (_url: string, options?: { method?: string; body?: unknown },) => {
+        const method = options?.method ?? "GET";
+        calls.push({ method, body: options?.body, },);
+        if (method === "PATCH") {
+          return { ok: true, data: { ok: true, key: "server.port", }, status: 200, headers: new Headers(), };
+        }
+
+        return {
+          ok: true,
+          data: { role: "user", sections: [{ ...SECTION, fields: FIELDS, },], } as ConfigMenuPayload,
+          status: 200,
+          headers: new Headers(),
+        };
+      }) as Parameters<typeof setFetch>[0],
+    );
+
+    return { calls, };
+  }
+
+  it("filters rows and edits the original source field on Enter", async () => {
+    const { calls, } = stub();
+    const overlay = new ConfigOverlay({ sessionToken: "tok", },);
+    overlay.open();
+    await settle();
+    overlay.handleInput("/",);
+    expect(overlay.isFiltering(),).toBe(true,);
+    for (const ch of "port") {
+      overlay.handleInput(ch,);
+    }
+
+    expect(overlay.getFilter(),).toBe("port",);
+    expect(calls,).toHaveLength(1,); // r and c did not refresh or go back
+    const shown = stripAnsi(overlay.render(80,).join("\n",),);
+    expect(shown,).toContain("/ port (1)",);
+    expect(shown,).toContain("Server port",);
+    expect(shown,).not.toContain("App name",);
+    expect(shown,).not.toContain("/ Theme",);
+
+    overlay.handleInput("\r",); // edits source row 1 (server.port)
+    overlay.handleInput("9",);
+    overlay.handleInput("\r",);
+    await settle();
+    await settle();
+    expect(calls.filter((call,) => call.method === "PATCH"),).toEqual([
+      { method: "PATCH", body: { key: "server.port", value: "40009", }, },
+    ],);
+  });
+
+  it("treats c/r/q as filter text and Esc clears the filter without leaving the page", async () => {
+    stub();
+    const overlay = new ConfigOverlay({ sessionToken: "tok", },);
+    overlay.open();
+    await settle();
+    overlay.handleInput("/",);
+    for (const ch of "c/rq") {
+      overlay.handleInput(ch,);
+    }
+
+    expect(overlay.isFiltering(),).toBe(true,);
+    expect(overlay.getFilter(),).toBe("c/rq",);
+    expect(stripAnsi(overlay.render(80,).join("\n",),),).toContain("/ c/rq (0)",);
+    overlay.handleInput("\x1b",);
+    expect(overlay.isFiltering(),).toBe(false,);
+    expect(overlay.getFilter(),).toBe("",);
+    expect(overlay.isOpen(),).toBe(true,);
+    expect(overlay.render(80,).join("\n",),).toContain("App name",);
   });
 });
 

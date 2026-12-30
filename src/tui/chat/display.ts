@@ -3,6 +3,7 @@
 
 import { escapeMarkup, } from "../markup";
 import { visibleWidth, } from "../pi";
+import { formatMarkdown, } from "./markdown";
 import type { ChatMessage, } from "./types";
 
 /**
@@ -34,7 +35,7 @@ export function formatMessageLine(message: ChatMessage,): string {
     ? attachmentChip(message.attachments,)
     : "";
 
-  return prefix + escapeMarkup(message.content,) + chip;
+  return prefix + formatMarkdown(message.content,) + chip;
 }
 
 interface StyleTag {

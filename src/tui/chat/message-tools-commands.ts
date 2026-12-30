@@ -294,6 +294,14 @@ function lastMessageId(host: ChatHost,): string | undefined {
   return host.messages[host.messages.length - 1]?.id;
 }
 
+/**
+ * @returns the selected transcript message id, or the last message when there
+ * is no selection (preserving legacy last-message behavior).
+ */
+export function targetMessageId(host: ChatHost,): string | undefined {
+  return host.selectedMessageId ?? lastMessageId(host,);
+}
+
 /** @returns the id of the last user-authored message in the transcript. */
 function lastUserId(host: ChatHost,): string | undefined {
   for (let i = host.messages.length - 1; i >= 0; i--) {
@@ -301,6 +309,12 @@ function lastUserId(host: ChatHost,): string | undefined {
   }
 
   return undefined;
+}
+
+/** @returns the selected message when it is user-authored, else the last user message. */
+export function targetUserId(host: ChatHost,): string | undefined {
+  const selected = host.messages.find((message,) => message.id === host.selectedMessageId);
+  return selected?.role === "user" ? selected.id : lastUserId(host,);
 }
 
 /** Render results as numbered rows for stateless `<n>` selection. */
@@ -327,7 +341,7 @@ export async function dispatchMessageToolsCommand(host: ChatHost, text: string,)
         return true;
       }
 
-      const messageId = lastMessageId(host,);
+      const messageId = targetMessageId(host,);
       if (!messageId) {
         host.showError("No message in the transcript.",);
         return true;
@@ -352,7 +366,7 @@ export async function dispatchMessageToolsCommand(host: ChatHost, text: string,)
     }
 
     case "/clear-reactions": {
-      const messageId = lastMessageId(host,);
+      const messageId = targetMessageId(host,);
       if (!messageId) {
         host.showError("No message in the transcript.",);
         return true;
@@ -370,7 +384,7 @@ export async function dispatchMessageToolsCommand(host: ChatHost, text: string,)
     }
 
     case "/poll": {
-      const messageId = lastMessageId(host,);
+      const messageId = targetMessageId(host,);
       if (!messageId) {
         host.showError("No message in the transcript.",);
         return true;
@@ -412,7 +426,7 @@ export async function dispatchMessageToolsCommand(host: ChatHost, text: string,)
     }
 
     case "/vote": {
-      const messageId = lastMessageId(host,);
+      const messageId = targetMessageId(host,);
       if (!messageId) {
         host.showError("No message in the transcript.",);
         return true;
@@ -446,7 +460,7 @@ export async function dispatchMessageToolsCommand(host: ChatHost, text: string,)
     }
 
     case "/close-poll": {
-      const messageId = lastMessageId(host,);
+      const messageId = targetMessageId(host,);
       if (!messageId) {
         host.showError("No message in the transcript.",);
         return true;
@@ -463,7 +477,7 @@ export async function dispatchMessageToolsCommand(host: ChatHost, text: string,)
     }
 
     case "/seen": {
-      const messageId = lastMessageId(host,);
+      const messageId = targetMessageId(host,);
       if (!messageId) {
         host.showError("No message in the transcript.",);
         return true;
@@ -498,7 +512,7 @@ export async function dispatchMessageToolsCommand(host: ChatHost, text: string,)
     }
 
     case "/edit": {
-      const messageId = lastUserId(host,);
+      const messageId = targetUserId(host,);
       if (!messageId) {
         host.showError("No user message to edit.",);
         return true;
@@ -532,7 +546,7 @@ export async function dispatchMessageToolsCommand(host: ChatHost, text: string,)
     }
 
     case "/pin": {
-      const messageId = lastMessageId(host,);
+      const messageId = targetMessageId(host,);
       if (!messageId) {
         host.showError("No message in the transcript.",);
         return true;

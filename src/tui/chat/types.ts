@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import type { ClipboardWriter, } from "../clipboard";
 import type { Component, } from "../pi";
 import type { BattleActionPayload, } from "./battle-types";
 
@@ -35,6 +36,8 @@ export interface ChatWidgetOptions {
   onFocusRequest?: (target: Component,) => void;
   /** Repaint hook; the shell routes this to the pi-tui renderer. */
   onRequestRender?: () => void;
+  /** OSC 52 clipboard sink; defaults to `process.stdout.write`. */
+  clipboardWriter?: ClipboardWriter;
 }
 
 /** Paging cursor of the transcript window loaded into the widget. */
@@ -60,6 +63,8 @@ export interface ChatHost {
   requestRender(): void;
   chatId: string | null;
   messages: ChatMessage[];
+  /** Selected transcript message id; `null` / absent = legacy last-message tools. */
+  selectedMessageId?: string | null;
   isSending: boolean;
   /** Register the active send abort hook, or clear it when the send settles. */
   setActiveSend?(send: ActiveSend | null,): void;

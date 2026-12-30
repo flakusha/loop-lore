@@ -5187,7 +5187,9 @@
         "battleLog": "戦闘結果ログ（戦闘終了時）",
         "clearTranscript": "トランスクリプト表示を消去",
         "dismissOrQuit": "アクティブなオーバーレイを閉じてから終了",
-        "pressTwiceToQuit": "2回押して終了"
+        "pressTwiceToQuit": "2回押して終了",
+        "search": "チャット・メッセージ・アセット・キャラクターを検索",
+        "notifications": "通知"
       }
     }
   },

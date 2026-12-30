@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 610
+// size-allow: 611
 // One AppShell+TUIApp shell; the bounded autostart boot belongs to the shell, not a new module.
 /**
  * TUI App Shell (pi-tui)
@@ -712,7 +712,8 @@ export class TUIApp {
     // Forms and the picker prompt are text surfaces; a full-screen overlay
     // otherwise owns focus even when the chat input still looks focused.
     if (
-      this.login.isTyping() || this.claimSolo.isTyping() || this.userKeys.isTyping() || this.settings.isTyping()
+      this.login.isTyping() || this.claimSolo.isTyping() || this.userKeys.isTyping() ||
+      this.settings.isTyping() || this.models.isTyping()
     ) { return true; }
 
     if (this.search.isEditing()) { return true; }

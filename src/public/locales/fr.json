@@ -5187,7 +5187,9 @@
         "battleLog": "Journal des résultats de combat (après un combat)",
         "clearTranscript": "Effacer l'affichage de la transcription",
         "dismissOrQuit": "Fermer la fenêtre active, puis quitter",
-        "pressTwiceToQuit": "Appuyer deux fois pour quitter"
+        "pressTwiceToQuit": "Appuyer deux fois pour quitter",
+        "search": "Rechercher discussions, messages, ressources et personnages",
+        "notifications": "Notifications"
       }
     }
   },

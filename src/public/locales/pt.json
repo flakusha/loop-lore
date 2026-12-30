@@ -5187,7 +5187,9 @@
         "battleLog": "Registro de resultados de batalha (quando uma termina)",
         "clearTranscript": "Limpar a exibição da transcrição",
         "dismissOrQuit": "Fechar a sobreposição ativa e sair",
-        "pressTwiceToQuit": "Pressione duas vezes para sair"
+        "pressTwiceToQuit": "Pressione duas vezes para sair",
+        "search": "Pesquisar conversas, mensagens, recursos e personagens",
+        "notifications": "Notificações"
       }
     }
   },

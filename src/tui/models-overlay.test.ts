@@ -395,3 +395,75 @@ describe("ModelsOverlay", () => {
     expect(stripRows(overlay.render(70,),).join("\n",),).not.toContain("reachable 12ms",);
   });
 });
+
+describe("ModelsOverlay / filter", () => {
+  it("claims filter keys while filtering, leaving shell toggles and Ctrl+C alone", async () => {
+    route();
+    const overlay = build();
+    overlay.show();
+    await tick(2,);
+    expect(overlay.capturesInput("\x1b",),).toBe(false,);
+    overlay.handleInput("/",);
+    expect(overlay.isTyping(),).toBe(true,);
+    for (const key of ["\x1b", "q", "c", "r", "p", "a", "/",]) {
+      expect(overlay.capturesInput(key,),).toBe(true,);
+    }
+
+    expect(overlay.capturesInput("\x03",),).toBe(false,);
+    expect(overlay.capturesInput("\x1bOP",),).toBe(false,);
+  });
+
+  it("treats action letters as filter text, clears on first Esc and leaves dismiss to the shell", async () => {
+    route();
+    const overlay = build();
+    overlay.show();
+    await tick(2,);
+    const before = calls.length;
+    overlay.handleInput("/",);
+    for (const ch of "q/cpr") {
+      overlay.handleInput(ch,);
+    }
+
+    expect(stripRows(overlay.render(70,),).join("\n",),).toContain("q/cpr (0)",);
+    expect(calls,).toHaveLength(before,);
+    overlay.handleInput("\x1b",);
+    expect(overlay.isTyping(),).toBe(false,);
+    expect(overlay.isVisible(),).toBe(true,);
+    expect(overlay.dismiss(),).toBe(true,);
+    expect(overlay.isVisible(),).toBe(false,);
+  });
+
+  it("targets the original source row for overlay action keys after filtering", async () => {
+    route();
+    const overlay = build();
+    overlay.show();
+    await tick(2,);
+    overlay.handleInput("/",);
+    for (const ch of "aux") {
+      overlay.handleInput(ch,);
+    }
+
+    expect(stripRows(overlay.render(70,),).join("\n",),).toContain("aux (1)",);
+    overlay.handleInput("\x1b",);
+    overlay.handleInput("c",); // clear the highlighted role (source row 1 = aux)
+    await tick(2,);
+    expect(
+      calls.some((call,) => call.url.endsWith("/admin/model-roles/aux",) && call.options.method === "DELETE"),
+    ).toBe(true,);
+  });
+
+  it("Enter drills into the next level using the source row index", async () => {
+    route();
+    const overlay = build();
+    overlay.show();
+    await tick(2,);
+    overlay.handleInput("/",);
+    for (const ch of "aux") {
+      overlay.handleInput(ch,);
+    }
+
+    overlay.handleInput("\r",);
+    await tick(2,);
+    expect(stripRows(overlay.render(70,),).join("\n",),).toContain("OpenAI",);
+  });
+});

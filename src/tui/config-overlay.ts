@@ -64,6 +64,7 @@ export class ConfigOverlay {
       rows: () => this.rows,
       onSelect: (index,) => this.beginEdit(index,),
       vi: true,
+      filterable: true,
     },);
   }
 
@@ -80,6 +81,16 @@ export class ConfigOverlay {
   /** @returns whether a value editor currently owns the keyboard */
   isEditing(): boolean {
     return this.editing !== null;
+  }
+
+  /** @returns whether the config list is in `/` filter mode */
+  isFiltering(): boolean {
+    return this.menu.isFiltering();
+  }
+
+  /** @returns current config list filter query */
+  getFilter(): string {
+    return this.menu.getFilter();
   }
 
   /** Show the page and load the catalog. */
@@ -134,7 +145,7 @@ export class ConfigOverlay {
       return;
     }
 
-    if (data === "r") {
+    if (!this.menu.isFiltering() && data === "r") {
       void this.refresh();
       return;
     }

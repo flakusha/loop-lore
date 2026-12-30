@@ -397,7 +397,9 @@ describe("ChatWidget battle cards", () => {
     const chat = build();
     const active = "**Battle started!**\n\nCombatants: Hero, Ogre";
     chat.setMessages([{ id: "m-1", role: "system", content: active, },],);
-    expect(chat.transcriptLines,).toEqual([`{bold}system{/bold}: ${active}`,],);
+    expect(chat.transcriptLines,).toEqual([
+      `{bold}system{/bold}: {bold}Battle started!{/bold}\nCombatants: Hero, Ogre`,
+    ],);
   });
 
   it("keeps card rows attached when an older page is prepended", () => {
@@ -432,7 +434,9 @@ describe("ChatWidget battle cards", () => {
     for (const metadata of ["{not json", null,]) {
       const chat = build();
       chat.setMessages([{ id: "m-1", role: "system", content: summaryText, metadata, },],);
-      expect(chat.transcriptLines,).toEqual([`{bold}system{/bold}: ${summaryText}`,],);
+      expect(chat.transcriptLines,).toEqual([
+        `{bold}system{/bold}: {bold}Combat over - the party win!{/bold}\nRounds: 3 - Combatants: 2 - Survivors: 1`,
+      ],);
     }
   });
 
@@ -510,5 +514,130 @@ describe("ChatWidget battle cards", () => {
     chat.setChatId("chat-2",);
     await pending;
     expect(chat.battleHistory.state("battle-9",).status,).toBe("not-requested",);
+  });
+});
+
+describe("ChatWidget transcript copy + selection", () => {
+  const SEED = [
+    { id: "m1", role: "user", content: "hello", },
+    { id: "m2", role: "assistant", content: "**first reply**", },
+    { id: "m3", role: "user", actorName: "Alice", content: "follow up", },
+    { id: "m4", role: "assistant", content: "last answer", },
+  ];
+
+  function seeded(writer: (data: string,) => void,) {
+    let renders = 0;
+    const chat = build({
+      clipboardWriter: writer,
+      onRequestRender: () => renders++,
+    },);
+
+    chat.setMessages(SEED,);
+    const snapshot = structuredClone(chat.messages,);
+    return { chat, snapshot, renders: () => renders, };
+  }
+
+  function copiedText(sequences: string[],): string {
+    const match = /^\x1b\]52;c;([A-Za-z0-9+/=]+)\x07$/.exec(sequences.at(-1,) ?? "",);
+    expect(match,).not.toBeNull();
+    return Buffer.from(match![1]!, "base64",).toString("utf8",);
+  }
+
+  it("y copies the last assistant message without mutating messages", () => {
+    const sequences: string[] = [];
+    const { chat, snapshot, renders, } = seeded((data,) => {
+      sequences.push(data,);
+    },);
+
+    const before = renders();
+    chat.input.handleInput("y",); // input is focused: editor takes it, no copy
+    expect(sequences,).toHaveLength(0,);
+
+    chat.handleTab();
+    chat.transcript.handleInput("y",);
+    expect(copiedText(sequences,),).toBe("last answer",);
+    expect(chat.messages,).toEqual(snapshot,);
+    expect(stripRows(chat.render(60,),).join("\n",),).toContain("Copied message to clipboard.",);
+    expect(renders(),).toBeGreaterThan(before,);
+  });
+
+  it("Y copies the user-visible transcript text", () => {
+    const sequences: string[] = [];
+    const { chat, snapshot, } = seeded((data,) => {
+      sequences.push(data,);
+    },);
+
+    chat.handleTab();
+    chat.transcript.handleInput("Y",);
+    expect(copiedText(sequences,),).toBe(
+      "user: hello\nassistant: **first reply**\nAlice: follow up\nassistant: last answer",
+    );
+
+    expect(chat.messages,).toEqual(snapshot,);
+  });
+
+  it("reports clipboard failures in the strip", () => {
+    const { chat, } = seeded(() => {
+      throw new Error("broken pipe",);
+    },);
+
+    chat.handleTab();
+    chat.transcript.handleInput("y",);
+    expect(stripRows(chat.render(60,),).join("\n",),).toContain("Clipboard failed: broken pipe",);
+  });
+
+  it("copies the selected message after [/] navigation and shows a row marker", () => {
+    const sequences: string[] = [];
+    const { chat, } = seeded((data,) => {
+      sequences.push(data,);
+    },);
+
+    chat.handleTab();
+    chat.transcript.handleInput("[",);
+    expect(chat.selectedMessageId,).toBe("m3",);
+    expect(chat.render(60,).some((row,) => row.includes("▌",) && row.includes("follow up",)),).toBe(true,);
+
+    chat.transcript.handleInput("[",);
+    expect(chat.selectedMessageId,).toBe("m2",);
+    chat.transcript.handleInput("]",);
+    expect(chat.selectedMessageId,).toBe("m3",);
+    chat.transcript.handleInput("y",);
+    expect(copiedText(sequences,),).toBe("follow up",);
+    expect(chat.render(60,).filter((row,) => row.includes("▌",)),).toHaveLength(1,);
+  });
+
+  it("g/G select the first/latest messages and scroll them into view with chrome rows", () => {
+    const { chat, } = seeded(() => {},);
+    chat.addToolRow("tool summary",);
+    chat.showError("oops",);
+    chat.setBodyHeight(9,);
+    chat.render(40,);
+    chat.handleTab();
+    chat.transcript.handleInput("g",);
+    expect(chat.selectedMessageId,).toBe("m1",);
+    expect(chat.transcript.scroll.getScrollOffset(),).toBe(0,);
+    expect(chat.render(40,).some((row,) => row.includes("▌",) && row.includes("hello",)),).toBe(true,);
+
+    chat.transcript.handleInput("G",);
+    expect(chat.selectedMessageId,).toBe("m4",);
+    expect(chat.render(40,).some((row,) => row.includes("▌",) && row.includes("last answer",)),).toBe(true,);
+    // Chrome rows never become selectable messages.
+    for (let i = 0; i < 6; i++) { chat.transcript.handleInput("[",); }
+    expect(chat.selectedMessageId,).toBe("m1",);
+  });
+
+  it("clears selection on chat switch, clearMessages and setMessages", () => {
+    const { chat, } = seeded(() => {},);
+    chat.handleTab();
+    chat.transcript.handleInput("[",);
+    expect(chat.selectedMessageId,).toBe("m3",);
+
+    chat.setChatId("chat-2",);
+    expect(chat.selectedMessageId,).toBeNull();
+    chat.setMessages(SEED,);
+    chat.transcript.handleInput("[",);
+    expect(chat.selectedMessageId,).toBe("m3",);
+    chat.clearMessages();
+    expect(chat.selectedMessageId,).toBeNull();
   });
 });

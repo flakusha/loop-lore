@@ -106,6 +106,24 @@ describe("formatMessageLine", () => {
 
     expect(out,).toBe("{bold}user{/bold}: look {bold}[1:asset-{open}b]{/bold}",);
   });
+
+  it("formats markdown while preserving the actor prefix and attachment chip", () => {
+    const out = formatMessageLine(msg({
+      actorName: "Alice",
+      content: "**hi** and `code`",
+      attachments: [{ assetId: "asset-12345678", },],
+    },),);
+
+    expect(out,).toBe(
+      "{bold}Alice{/bold}: {bold}hi{/bold} and {magenta-fg}code{/magenta-fg} {bold}[1:asset-12]{/bold}",
+    );
+  });
+
+  it("never lets markdown escape blessed tags from model output", () => {
+    const out = formatMessageLine(msg({ content: "**{red-fg}evil{/red-fg}**", },),);
+    expect(out,).toBe("{bold}user{/bold}: {bold}{open}red-fg{close}evil{open}/red-fg{close}{/bold}",);
+    expect(stripStyle(out,),).toContain("{red-fg}evil{/red-fg}",);
+  });
 });
 
 describe("wrapTaggedLines", () => {

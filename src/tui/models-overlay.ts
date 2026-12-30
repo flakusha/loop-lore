@@ -67,6 +67,9 @@ const HINTS: Record<OverlayLevel, string> = {
   models: tuiT("tui.modelsHints.models",),
 };
 
+/** Keys the global shell owns even while the `/` filter is active. */
+const SHELL_KEYS = ["f1", "f2", "f3", "f5", "f6", "f7", "f8",] as const;
+
 /**
  * Full-screen admin overlay for model-role assignment and provider health.
  *
@@ -108,7 +111,8 @@ export class ModelsOverlay implements Component, Focusable {
     this.getViewportRows = options.getViewportRows ?? ((): number => 24);
     this.menu = new MenuList({
       rows: () => this.rows,
-      onSelect: () => undefined,
+      onSelect: (index,) => void this.onSelect(index,),
+      filterable: true,
     },);
   }
 
@@ -136,9 +140,31 @@ export class ModelsOverlay implements Component, Focusable {
     return [...framed, ` ${tagsToAnsi(this.statusText,)}`,];
   }
 
+  /** @returns true while the `/` filter owns the keyboard (typing surface). */
+  isTyping(): boolean {
+    return this.visibleFlag && this.menu.isFiltering();
+  }
+
+  /**
+   * While filtering, claim every key except the shell toggles and Ctrl+C so
+   * Esc clears the filter first and `q`/`c`/`r`/`p` become filter text.
+   * @param data - raw key data from pi-tui
+   * @returns whether this overlay claims the key
+   */
+  capturesInput(data: string,): boolean {
+    if (!this.isTyping() || matchesKey(data, "ctrl+c",)) { return false; }
+    return !SHELL_KEYS.some((key,) => matchesKey(data, key,));
+  }
+
   /** @param data - raw key data from pi-tui */
   handleInput(data: string,): void {
     if (!this.visibleFlag) { return; }
+
+    if (this.menu.isFiltering()) {
+      this.menu.handleInput(data,);
+      this.requestRender();
+      return;
+    }
 
     if (data === "c") {
       void this.onClear();
@@ -152,12 +178,6 @@ export class ModelsOverlay implements Component, Focusable {
 
     if (data === "p") {
       void this.onPing();
-      return;
-    }
-
-    if (matchesKey(data, "enter",)) {
-      void this.onSelect(this.menu.getCursor(),);
-      this.requestRender();
       return;
     }
 
@@ -183,6 +203,7 @@ export class ModelsOverlay implements Component, Focusable {
     this.visibleFlag = false;
     this.openSeq += 1;
     this.loadSeq += 1;
+    this.menu.resetCursor();
     this.requestRender();
   }
 

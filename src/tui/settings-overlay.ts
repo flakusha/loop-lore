@@ -124,9 +124,9 @@ export class SettingsOverlay implements Component, Focusable {
     this.config.setSessionToken(token,);
   }
 
-  /** @returns true while the config editor owns the keyboard (typing surface). */
+  /** @returns true while the config editor or its `/` filter owns the keyboard. */
   isTyping(): boolean {
-    return this.config.isOpen() && this.config.isEditing();
+    return this.config.isOpen() && (this.config.isEditing() || this.config.isFiltering());
   }
 
   /** @param data - raw key data from pi-tui */
@@ -154,7 +154,7 @@ export class SettingsOverlay implements Component, Focusable {
   handleInput(data: string,): void {
     if (!this.visibleFlag) { return; }
     if (this.config.isOpen()) {
-      if (!this.config.isEditing() && data === "c") {
+      if (!this.config.isEditing() && !this.config.isFiltering() && data === "c") {
         this.config.close();
         this.buildRows();
         this.requestRender();

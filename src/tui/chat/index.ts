@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 570
+// size-allow: 600
 /**
  * TUI Chat Widget (pi-tui)
  *
@@ -19,6 +19,7 @@ import { TUI_DEFAULTS, } from "../../config/sections/tui";
 import type { ImageGenOptions, } from "../../frontend/alpine/image-gen-options";
 import { asError, } from "../../utils";
 import { tagsToAnsi, } from "../ansi";
+import { type ClipboardWriter, writeClipboard, } from "../clipboard";
 import { renderFramed, } from "../frame";
 import { escapeMarkup, } from "../markup";
 import { type Component, truncateToWidth, } from "../pi";
@@ -85,8 +86,12 @@ export class ChatWidget implements Component, ChatHost {
   },);
   /** Rows currently in the transcript (blessed-tagged, pre-ANSI conversion). */
   transcriptLines: string[] = [];
+  /** Message id per `transcriptLines` entry; `null` for chrome rows. */
+  private sourceMessageIds: (string | null)[] = [];
   chatId: string | null = null;
   messages: ChatMessage[] = [];
+  /** Selected transcript message id; `null` = legacy last-message tools. */
+  selectedMessageId: string | null = null;
   /** Row the typing placeholder occupies, or null when none is showing.
    * `hideTyping` removes THIS row, not the tail — after a load or an error line
    * the tail is a real message, and popping it lost one per send. */
@@ -104,14 +109,18 @@ export class ChatWidget implements Component, ChatHost {
   sendTimeoutMs: number;
   private completer: CommandCompleter;
   private completionHint = "";
+  private hintTimer: ReturnType<typeof setTimeout> | null = null;
   private focus: "input" | "transcript" = "input";
   private readonly onFocusRequest?: (target: Component,) => void;
   private readonly requestRenderHook: () => void;
+  private readonly clipboardWriter?: ClipboardWriter;
   /** Total rows the widget may occupy; the shell updates it on resize. */
   private bodyHeight = 20;
   private renderWidth = 80;
   /** Wrapped tagged rows; ANSI conversion happens in applyTranscript each render. */
   private wrappedRows: string[] = [];
+  /** Source line index per `wrappedRows` entry, for scroll-into-view. */
+  private wrappedRowSource: number[] = [];
   private onChatChange?: (chatId: string,) => void;
   private onAssetsRefresh: () => void;
   private linkAsset?: (assetId: string,) => Promise<boolean>;
@@ -143,6 +152,7 @@ export class ChatWidget implements Component, ChatHost {
     });
 
     this.linkAsset = options.linkAsset;
+    this.clipboardWriter = options.clipboardWriter;
 
     this.completer = new CommandCompleter({
       loadRegistry: async () => {
@@ -169,6 +179,13 @@ export class ChatWidget implements Component, ChatHost {
     this.transcript.onReachTop = () => {
       void this.loadEarlierMessages();
     };
+
+    this.transcript.onCopyMessage = () => this.copyMessage();
+    this.transcript.onCopyTranscript = () => this.copyTranscript();
+    this.transcript.onSelectPrevious = () => this.moveSelection(-1,);
+    this.transcript.onSelectNext = () => this.moveSelection(1,);
+    this.transcript.onSelectFirst = () => this.selectMessage(0, false,);
+    this.transcript.onSelectLast = () => this.selectMessage(this.messages.length - 1, false,);
   }
 
   // ── Component ───────────────────────────────────────────────
@@ -271,10 +288,27 @@ export class ChatWidget implements Component, ChatHost {
 
   // ── Message display ─────────────────────────────────────────
 
+  /** Selected message carries a marker on its first source line. */
+  private displayLines(): string[] {
+    return this.transcriptLines.map((line, index,) =>
+      this.selectedMessageId !== null && this.sourceMessageIds[index] === this.selectedMessageId
+        ? `{cyan-fg}▌{/cyan-fg} ${line}`
+        : line
+    );
+  }
+
   /** Re-wrap tagged rows to `width`, keeping the tagged text until render. */
   private rewrapTranscript(width: number,): void {
     this.renderWidth = width;
-    this.wrappedRows = wrapTaggedLines(this.transcriptLines, Math.max(1, width - 1,),);
+    this.wrappedRows = [];
+    this.wrappedRowSource = [];
+    const lines = this.displayLines();
+    const limit = Math.max(1, width - 1,);
+    for (let i = 0; i < lines.length; i++) {
+      const rows = wrapTaggedLines([lines[i]!,], limit,);
+      this.wrappedRows.push(...rows,);
+      this.wrappedRowSource.push(...rows.map(() => i),);
+    }
   }
 
   /** Convert wrapped tagged rows with the current theme and hand them to scroll. */
@@ -289,12 +323,107 @@ export class ChatWidget implements Component, ChatHost {
     this.requestRender();
   }
 
+  /** Keep the first wrapped row of the selected message inside the viewport. */
+  private scrollSelectedIntoView(): void {
+    if (this.selectedMessageId === null) { return; }
+    const row = this.wrappedRowSource.findIndex((src,) => this.sourceMessageIds[src] === this.selectedMessageId);
+    if (row < 0) { return; }
+    const scroll = this.transcript.scroll;
+    const range = scroll.getVisibleRange();
+    const height = Math.max(1, range.end - range.start,);
+    if (row < range.start) { scroll.setScrollOffset(row,); }
+    else if (row >= range.end) { scroll.setScrollOffset(row - height + 1,); }
+  }
+
+  private setSelectedMessage(id: string | null, reveal = true,): void {
+    this.selectedMessageId = id !== null && this.messages.some((m,) => m.id === id) ? id : null;
+    this.syncTranscript();
+    if (reveal) { this.scrollSelectedIntoView(); }
+    this.requestRender();
+  }
+
+  /** Flash a one-line hint in the completion strip. */
+  private flashHint(text: string,): void {
+    if (this.hintTimer !== null) { clearTimeout(this.hintTimer,); }
+    this.completionHint = text;
+    const timer = setTimeout(() => {
+      if (this.completionHint === text) {
+        this.completionHint = "";
+        this.requestRender();
+      }
+
+      this.hintTimer = null;
+    }, 3000,);
+
+    // Bun/Node timers expose unref; DOM's don't.
+    const unrefTimer = timer as { unref?: () => void };
+    unrefTimer.unref?.();
+    this.hintTimer = timer;
+    this.requestRender();
+  }
+
+  private selectMessage(index: number, reveal = true,): void {
+    const clamped = Math.max(0, Math.min(index, this.messages.length - 1,),);
+    const target = this.messages[clamped];
+    if (!target) {
+      this.setSelectedMessage(null, false,);
+      return;
+    }
+
+    this.setSelectedMessage(target.id, reveal,);
+    this.flashHint(`Message ${clamped + 1}/${this.messages.length} selected — /react /edit /pin`,);
+  }
+
+  /** `delta < 0` moves to an older message, `delta > 0` to a newer one. */
+  private moveSelection(delta: -1 | 1,): void {
+    if (this.messages.length === 0) {
+      this.flashHint("No messages to select.",);
+      return;
+    }
+
+    const current = this.messages.findIndex((m,) => m.id === this.selectedMessageId);
+    const index = current < 0
+      ? this.messages.length + Math.min(0, delta,) - 1
+      : current + delta;
+
+    this.selectMessage(index,);
+  }
+
+  /** Copy the selected message, or the last assistant message when unselected. */
+  private copyMessage(): void {
+    const selected = this.messages.find((m,) => m.id === this.selectedMessageId);
+    const target = selected ?? [...this.messages,].reverse().find((m,) => m.role === "assistant");
+    if (!target) {
+      this.flashHint("No assistant message to copy.",);
+      return;
+    }
+
+    this.copyText(target.content, "message",);
+  }
+
+  /** Copy the user-visible transcript, with no markup or chrome rows. */
+  private copyTranscript(): void {
+    if (this.messages.length === 0) {
+      this.flashHint("No transcript to copy.",);
+      return;
+    }
+
+    const text = this.messages.map((m,) => `${m.actorName ?? m.role}: ${m.content}`).join("\n",);
+    this.copyText(text, "transcript",);
+  }
+
+  private copyText(text: string, label: string,): void {
+    const result = writeClipboard(text, this.clipboardWriter,);
+    this.flashHint(result.ok ? `Copied ${label} to clipboard.` : `Clipboard failed: ${result.error}`,);
+  }
+
   /**
    * @param message - chat message to append to the transcript
    */
   addMessage(message: ChatMessage,): void {
     this.messages.push(message,);
     this.transcriptLines.push(this.messageRows(message,),);
+    this.sourceMessageIds.push(message.id,);
     this.scrollToBottom();
   }
 
@@ -332,7 +461,7 @@ export class ChatWidget implements Component, ChatHost {
 
     this.messages = [...fresh, ...this.messages,];
     this.transcriptLines.unshift(...fresh.map((message,) => this.messageRows(message,)),);
-    if (this.typingRow !== null) { this.typingRow += fresh.length; }
+    this.sourceMessageIds.unshift(...fresh.map((message,) => message.id),);
     if (this.streamRow !== null) { this.streamRow += fresh.length; }
 
     const before = this.wrappedRows.length;
@@ -352,6 +481,7 @@ export class ChatWidget implements Component, ChatHost {
    */
   addToolRow(summary: string,): void {
     this.transcriptLines.push(`{gray}🛠 ${escapeMarkup(summary,)}{/gray}`,);
+    this.sourceMessageIds.push(null,);
     this.scrollToBottom();
   }
 
@@ -361,6 +491,7 @@ export class ChatWidget implements Component, ChatHost {
    */
   setMessages(messages: ChatMessage[],): void {
     this.messages = messages;
+    this.selectedMessageId = null;
     // A fresh transcript has no typing placeholder: whatever row one held is
     // gone with the old rows.
     this.working.stop();
@@ -368,12 +499,14 @@ export class ChatWidget implements Component, ChatHost {
     this.streamRow = null;
     this.vn.reset();
     this.transcriptLines = Array.from(messages, (msg,) => this.messageRows(msg,),);
+    this.sourceMessageIds = messages.map((msg,) => msg.id);
     this.scrollToBottom();
   }
 
   /** Clear the transcript rows and message list. */
   clearMessages(): void {
     this.messages = [];
+    this.selectedMessageId = null;
     this.battleCards.clear();
     this.battleHistory.clear();
     this.paging = undefined;
@@ -382,6 +515,7 @@ export class ChatWidget implements Component, ChatHost {
     this.streamRow = null;
     this.vn.reset();
     this.transcriptLines = [];
+    this.sourceMessageIds = [];
     this.syncTranscript();
   }
 
@@ -397,12 +531,21 @@ export class ChatWidget implements Component, ChatHost {
    * @param cancelable - whether Esc aborts the work behind the row
    */
   showTyping(cancelable = false,): void {
+    const before = this.transcriptLines.length;
     showWorkingRow(this, this.working, cancelable,);
+    for (let i = before; i < this.transcriptLines.length; i++) {
+      this.sourceMessageIds.push(null,);
+    }
   }
 
   /** Remove the working placeholder if present, then re-render. */
   hideTyping(): void {
+    const row = this.typingRow;
+    const before = this.transcriptLines.length;
     hideWorkingRow(this, this.working,);
+    if (row !== null && this.transcriptLines.length < before) {
+      this.sourceMessageIds.splice(row, 1,);
+    }
   }
 
   /**
@@ -411,7 +554,11 @@ export class ChatWidget implements Component, ChatHost {
    * @param content - plain text from the SSE stream, or null to clear
    */
   setStreamContent(content: string | null,): void {
-    this.streamRow = applyStreamRow(this.streamRow, this.transcriptLines, content,);
+    const previous = this.streamRow;
+    this.streamRow = applyStreamRow(previous, this.transcriptLines, content,);
+    if (content === null && previous !== null) { this.sourceMessageIds.splice(previous, 1,); }
+    else if (content !== null && previous === null) { this.sourceMessageIds.push(null,); }
+
     this.scrollToBottom();
   }
 
@@ -420,6 +567,7 @@ export class ChatWidget implements Component, ChatHost {
    */
   showError(message: string,): void {
     this.transcriptLines.push(`{red-fg}⚠ Error: ${escapeMarkup(message,)}{/red-fg}`,);
+    this.sourceMessageIds.push(null,);
     this.scrollToBottom();
   }
   /** Fetch pending cards once and render them; stale/changed chats are ignored. */

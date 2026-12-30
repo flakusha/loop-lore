@@ -64,6 +64,10 @@ describe("UserKeysOverlay", () => {
 
     overlay.handleInput("d",);
     await flush();
+    expect(calls.some((call,) => call.options.method === "DELETE"),).toBe(false,);
+    expect(overlay.render(70,).join("\n",),).toContain("Delete key for openai",);
+    overlay.handleInput("y",);
+    await flush();
     const deleted = calls.find((call,) => call.options.method === "DELETE")!;
     expect(deleted.url,).toContain("/user-api-keys/openai",);
     expect(overlay.render(70,).join("\n",),).not.toContain("api_key",);
@@ -278,6 +282,7 @@ describe("UserKeysOverlay", () => {
     overlay.handleInput("r",);
     await flush();
     overlay.handleInput("d",);
+    overlay.handleInput("y",);
     await flush();
     oldList.resolve({ ok: true, data: keys, status: 200, headers: new Headers(), },);
     await flush();
@@ -336,6 +341,7 @@ describe("UserKeysOverlay", () => {
     overlay.show();
     await flush();
     overlay.handleInput("d",);
+    overlay.handleInput("y",);
     await flush();
     // hide() lands while the post-delete refresh is still in flight.
     overlay.hide();
@@ -344,5 +350,69 @@ describe("UserKeysOverlay", () => {
 
     const statusLine = overlay.render(70,).at(-1,) ?? "";
     expect(statusLine,).not.toContain("Deleted",);
+  });
+
+  it("arms d behind y and cancels with n or Esc without deleting", async () => {
+    stub((_url, options,) =>
+      Promise.resolve({
+        ok: true,
+        data: options.method === "DELETE"
+          ? true
+          : [{ provider_name: "openai", created_at: "2026-01-01", },],
+        status: 200,
+        headers: new Headers(),
+      },)
+    );
+
+    const overlay = new UserKeysOverlay({ sessionToken: "tok", },);
+    overlay.show();
+    await flush();
+
+    overlay.handleInput("d",);
+    expect(calls.some((call,) => call.options.method === "DELETE"),).toBe(false,);
+    expect(overlay.render(70,).join("\n",),).toContain("Delete key for openai?",);
+    expect(overlay.capturesInput("\x1b",),).toBe(true,);
+
+    overlay.handleInput("n",);
+    expect(calls.some((call,) => call.options.method === "DELETE"),).toBe(false,);
+    expect(overlay.render(70,).join("\n",),).not.toContain("Delete key for openai?",);
+    expect(overlay.isVisible(),).toBe(true,);
+
+    overlay.handleInput("d",);
+    overlay.handleInput("\x1b",);
+    expect(calls.some((call,) => call.options.method === "DELETE"),).toBe(false,);
+    expect(overlay.isVisible(),).toBe(true,);
+
+    overlay.handleInput("d",);
+    overlay.handleInput("y",);
+    await flush();
+    expect(calls.filter((call,) => call.options.method === "DELETE").length,).toBe(1,);
+    overlay.handleInput("y",);
+    await flush();
+    expect(calls.filter((call,) => call.options.method === "DELETE").length,).toBe(1,);
+  });
+
+  it("leaves Esc with the shell when unarmed and cannot arm delete on an empty list", async () => {
+    stub((url,) =>
+      Promise.resolve({
+        ok: true,
+        data: url.includes("/providers",) ? { providers: [], } : [],
+        status: 200,
+        headers: new Headers(),
+      },)
+    );
+
+    const overlay = new UserKeysOverlay({ sessionToken: "tok", },);
+    overlay.show();
+    await flush();
+    expect(overlay.capturesInput("\x1b",),).toBe(false,);
+    overlay.handleInput("d",);
+    overlay.handleInput("y",);
+    await flush();
+    expect(calls.some((call,) => call.options.method === "DELETE"),).toBe(false,);
+    expect(overlay.render(70,).join("\n",),).not.toContain("Delete key for",);
+    overlay.handleInput("d",);
+    expect(overlay.capturesInput("\x1b",),).toBe(false,);
+    expect(overlay.dismiss(),).toBe(true,);
   });
 });

@@ -5187,7 +5187,9 @@
         "battleLog": "전투 결과 기록(전투 종료 시)",
         "clearTranscript": "대화 기록 표시 지우기",
         "dismissOrQuit": "활성 오버레이를 닫은 뒤 종료",
-        "pressTwiceToQuit": "두 번 눌러 종료"
+        "pressTwiceToQuit": "두 번 눌러 종료",
+        "search": "채팅, 메시지, 자산, 캐릭터 검색",
+        "notifications": "알림"
       }
     }
   },
