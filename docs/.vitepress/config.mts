@@ -91,6 +91,7 @@ export default withMermaid(defineConfig({
           items: [
             { text: 'Database Schema', link: '/spec/schema' },
             { text: 'Messages', link: '/spec/messages' },
+            { text: 'Group Chat', link: '/spec/group-chat' },
             { text: 'Users & Sessions', link: '/spec/users-sessions' },
             { text: 'Assets', link: '/spec/assets' },
             { text: 'Asset Attribution', link: '/spec/assets-attribution' },
@@ -133,6 +134,7 @@ export default withMermaid(defineConfig({
             { text: 'Plugin System', link: '/spec/plugin-system' },
             { text: 'Artifacts System', link: '/spec/artifacts-system' },
             { text: 'Logging', link: '/spec/logging' },
+            { text: 'Analytics & Observability', link: '/spec/analytics-observability' },
             { text: 'Testing', link: '/spec/testing' },
           ],
         },
