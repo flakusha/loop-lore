@@ -687,6 +687,54 @@ describe("rag query API (F6)", () => {
     expect(JSON.stringify(body.data,),).not.toContain("Foreign Asset",);
   });
 
+  async function seedDetailDoc(opts: {
+    scope_user_id?: string;
+    visibility?: "public" | "private";
+  } = {},): Promise<string> {
+    const docId = `ragdoc-${crypto.randomUUID()}`;
+    const now = Date.now();
+    await db.insertInto("rag_documents",).values({
+      id: docId,
+      source_kind: "manual",
+      source_id: `detail-${docId}`,
+      content_hash: "h",
+      status: "ready",
+      scope_user_id: opts.scope_user_id ?? null,
+      visibility: opts.visibility ?? "private",
+      created_at: now,
+      updated_at: now,
+    },).execute();
+
+    await db.insertInto("rag_chunks",).values({
+      id: `ragchunk-${crypto.randomUUID()}`,
+      document_id: docId,
+      chunk_index: 0,
+      content: "detail tide marker",
+      content_hash: "h",
+      token_estimate: 3,
+      created_at: now,
+    },).execute();
+
+    return docId;
+  }
+
+  test("GET /documents/:id returns chunks for a user-scoped doc owner, 404 for strangers", async () => {
+    const docId = await seedDetailDoc({ scope_user_id: ownerId, },);
+    expect((await send(appAs(otherId,), `/api/rag/documents/${docId}`,)).status,).toBe(404,);
+
+    const response = await send(appAs(ownerId,), `/api/rag/documents/${docId}`,);
+    expect(response.status,).toBe(200,);
+    const body = await response.json() as { chunks: Array<{ content: string }> };
+    expect(body.chunks.some((chunk,) => chunk.content === "detail tide marker"),).toBe(true,);
+  });
+
+  test("GET /documents/:id allows scope-less public docs and denies private ones", async () => {
+    const publicId = await seedDetailDoc({ visibility: "public", },);
+    const privateId = await seedDetailDoc();
+    expect((await send(appAs(otherId,), `/api/rag/documents/${publicId}`,)).status,).toBe(200,);
+    expect((await send(appAs(otherId,), `/api/rag/documents/${privateId}`,)).status,).toBe(404,);
+  });
+
   test("GET /config exposes surface defaults and the query budget", async () => {
     const response = await send(appAs(ownerId,), "/api/rag/config",);
     expect(response.status,).toBe(200,);

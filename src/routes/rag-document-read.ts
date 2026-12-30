@@ -68,8 +68,10 @@ export function ragDocumentReadRoutes(
           "title",
           "mime_type",
           "byte_size",
+          "scope_user_id",
           "scope_world_id",
           "scope_chat_id",
+          "visibility",
           "status",
           "chunk_count",
           "token_count",
@@ -90,6 +92,10 @@ export function ragDocumentReadRoutes(
       } else if (row.scope_world_id) {
         const denied = await requireWorldAccess(database, row.scope_world_id, userId, userRole,);
         if (denied) { return denied; }
+      } else if (row.scope_user_id === userId) {
+        // Scope-less user-stamped docs are readable by their owner (matches retrieve/manage).
+      } else if (row.visibility === "public") {
+        // Scope-less public docs are readable without a scope dimension.
       } else {
         return notFoundResponse("Document not found",);
       }
