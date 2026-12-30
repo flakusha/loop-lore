@@ -141,6 +141,25 @@ describe("ragPanel runQuery", () => {
     expect(s.chunks,).toHaveLength(0,);
   });
 
+  test("clearing the query invalidates an in-flight response", async () => {
+    const gate = Promise.withResolvers<Response>();
+    handler = async () => gate.promise;
+    const s = fresh();
+    s.worldId = "w1";
+    s.q = "tide";
+    const first = s.runQuery();
+
+    s.q = "";
+    await s.runQuery();
+    expect(s.chunks,).toHaveLength(0,);
+    expect(s.queried,).toBe("",);
+
+    gate.resolve(Response.json({ chunks: [chunk(),], },),);
+    await first;
+    expect(s.chunks,).toHaveLength(0,);
+    expect(s.queried,).toBe("",);
+  });
+
   test("noResultsLabel interpolates the queried text", () => {
     const s = fresh();
     s.queried = "tide";
