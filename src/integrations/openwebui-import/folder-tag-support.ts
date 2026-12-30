@@ -12,6 +12,11 @@ import type {
 } from "./folder-tag-types";
 import { asTrimmedString, } from "./value-helpers";
 
+import { tableColumns, } from "./sqlite-helpers";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 function asString(value: unknown,): string | null {
   return typeof value === "string" ? value : null;
 }
@@ -21,21 +26,6 @@ function parseJsonColumn(value: string | null | undefined,): unknown {
 
   return jsonParseOr<unknown>(value, null,);
 }
-
-function hasTable(db: Database, table: string,): boolean {
-  const row = db.query<{ name: string }, [string,]>(
-    "SELECT name FROM sqlite_master WHERE type='table' AND name = ? LIMIT 1",
-  ).get(table,);
-
-  return !!row;
-}
-
-function tableColumns(db: Database, table: string,): Set<string> {
-  if (!hasTable(db, table,)) { return new Set(); }
-  const rows = db.query<{ name: string }, []>(`PRAGMA table_info('${table.replaceAll("'", "''",)}')`,).all();
-  return new Set(rows.map((r,) => r.name),);
-}
-
 function normalizeTagKey(name: string,): string {
   return name.trim().toLowerCase();
 }

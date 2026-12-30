@@ -23,6 +23,7 @@ import {
   openReadOnlySqlite,
   snapshotOpenWebUiDb,
 } from "./source-reader";
+import { tableColumns, } from "./sqlite-helpers";
 import type { OpenWebUiSourceManifest, ReadOpenWebUiSourceOptions, } from "./types";
 
 const OPENWEBUI_UNSUPPORTED_BLOCK_WARNING = "OpenWebUI reasoning/function_call blocks were ignored.";
@@ -90,11 +91,6 @@ function parseJsonColumn(value: string | null | undefined,): unknown {
   if (parsed.ok) { return parsed.value; }
   // Legacy/plain-text fallback: treat as raw string content.
   return value;
-}
-
-function tableColumns(db: Database, table: string,): Set<string> {
-  const rows = db.query<{ name: string }, []>(`PRAGMA table_info("${table.replace(/"/g, '""',)}")`,).all();
-  return new Set(rows.map((r,) => r.name),);
 }
 
 function readChatRows(db: Database, chatIds?: readonly string[],): ChatRow[] {

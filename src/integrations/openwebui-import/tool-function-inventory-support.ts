@@ -10,6 +10,11 @@ import type {
 } from "./tool-function-inventory-types";
 import { asTrimmedString, } from "./value-helpers";
 
+import { tableColumns, } from "./sqlite-helpers";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 const SOURCE = "openwebui" as const;
 
 const TOOL_TABLES = ["tool", "tool_history",] as const;
@@ -32,11 +37,6 @@ function listAllTableNames(db: Database,): string[] {
     )
     .all()
     .map((r,) => r.name);
-}
-
-function tableColumns(db: Database, table: string,): Set<string> {
-  const rows = db.query<{ name: string }, []>(`PRAGMA table_info("${table.replace(/"/g, '""',)}")`,).all();
-  return new Set(rows.map((r,) => r.name.toLowerCase()),);
 }
 
 function normalizeEpoch(value: unknown,): number | null {

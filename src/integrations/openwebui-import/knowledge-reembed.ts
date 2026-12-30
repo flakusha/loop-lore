@@ -19,6 +19,13 @@ import { openReadOnlySqlite, readOpenWebUiSource, } from "./source-reader";
 import type { OpenWebUiSourceManifest, ReadOpenWebUiSourceOptions, } from "./types";
 import { asTrimmedString, } from "./value-helpers";
 
+import { hasTable, tableColumns, } from "./sqlite-helpers";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 735
+// Cohesive re-embed planner: vector inventory/disposition and source-record rewriting are one pass over the RAG extraction.
+
 const SOURCE = "openwebui" as const;
 
 export const KNOWLEDGE_REEMBED_OPT_IN_WARNING =
@@ -174,21 +181,6 @@ interface KnowledgeFileRow {
   knowledge_id: string | null;
   file_id: string | null;
   user_id: string | null;
-}
-
-function hasTable(db: Database, table: string,): boolean {
-  const row = db
-    .query<{ name: string }, [string,]>(
-      "SELECT name FROM sqlite_master WHERE type='table' AND name = ?",
-    )
-    .get(table,);
-
-  return row !== null;
-}
-
-function tableColumns(db: Database, table: string,): Set<string> {
-  const rows = db.query<{ name: string }, []>(`PRAGMA table_info("${table}")`,).all();
-  return new Set(rows.map((r,) => r.name.toLowerCase()),);
 }
 
 function colExpr(cols: Set<string>, name: string, alias: string,): string {

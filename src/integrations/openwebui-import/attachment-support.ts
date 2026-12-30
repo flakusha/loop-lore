@@ -4,8 +4,9 @@
 import type { Database, } from "bun:sqlite";
 import { Buffer, } from "node:buffer";
 import { mimeFromBytes, } from "../../assets/service/detect";
-import { jsonParseOr, safeJsonStringify, } from "../../utils";
+import { jsonParseOr, } from "../../utils";
 import type { ChatFileRow, ChatMessageRow, FileRow, InlineImage, } from "./attachment-types";
+import { hasTable, tableColumns as listTableColumns, } from "./sqlite-helpers";
 
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 export const MAX_INLINE_BASE64_BYTES = 10 * 1024 * 1024;
@@ -123,25 +124,6 @@ function readFileRowMeta(meta: string | null,): { contentType?: string; size?: n
   const name = typeof rec.name === "string" ? rec.name : undefined;
   const size = typeof rec.size === "number" && Number.isFinite(rec.size,) ? rec.size : undefined;
   return { contentType, size, name, };
-}
-
-function listTableColumns(db: Database, table: string,): Set<string> {
-  try {
-    const tableJson = safeJsonStringify(table,);
-    if (!tableJson.ok) { return new Set(); }
-    const rows = db.prepare(`PRAGMA table_info(${tableJson.value})`,).all() as Array<{ name: string }>;
-    return new Set(rows.map((r,) => r.name),);
-  } catch {
-    return new Set();
-  }
-}
-
-function hasTable(db: Database, table: string,): boolean {
-  const row = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=? LIMIT 1",).get(table,) as
-    | { 1: number }
-    | undefined;
-
-  return Boolean(row,);
 }
 
 function readChatFiles(db: Database, sourceChatId: string,): ChatFileRow[] {

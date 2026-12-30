@@ -1,29 +1,13 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
-import { Database, } from "bun:sqlite";
-import { jsonParseOr, } from "../../utils";
 import type { MemoryRow, NoteRow, } from "./memory-note-types";
-import { redactHomePath, } from "./redaction";
+import { Database, } from "bun:sqlite";
 import { asTrimmedString, } from "./value-helpers";
+import { hasTable, tableColumns, } from "./sqlite-helpers";
+import { jsonParseOr, } from "../../utils";
+import { redactHomePath, } from "./redaction";
 
 const SOURCE = "openwebui" as const;
-
-function hasTable(db: Database, table: string,): boolean {
-  const row = db
-    .query<{ name: string }, [string,]>(
-      "SELECT name FROM sqlite_master WHERE type='table' AND name = ?",
-    )
-    .get(table,);
-
-  return row !== null;
-}
-
-function tableColumns(db: Database, table: string,): Set<string> {
-  const rows = db.query<{ name: string }, []>(`PRAGMA table_info("${table}")`,).all();
-  return new Set(rows.map((r,) => r.name.toLowerCase()),);
-}
-
 function asString(value: unknown,): string | null {
   return typeof value === "string" ? value : null;
 }

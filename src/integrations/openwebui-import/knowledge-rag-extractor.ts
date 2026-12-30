@@ -17,6 +17,13 @@ import { openReadOnlySqlite, readOpenWebUiSource, } from "./source-reader";
 import type { OpenWebUiSourceManifest, ReadOpenWebUiSourceOptions, } from "./types";
 import { asTrimmedString, } from "./value-helpers";
 
+import { tableColumns, } from "./sqlite-helpers";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 780
+// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
+
 const SOURCE = "openwebui" as const;
 
 export const KNOWLEDGE_RAG_REBUILD_WARNING =
@@ -123,14 +130,6 @@ function tableExists(db: Database, table: string,): boolean {
     .get(table,);
 
   return row !== null;
-}
-
-function tableColumns(db: Database, table: string,): Set<string> {
-  const rows = db.query<{ name: string }, []>(
-    `PRAGMA table_info("${table.replace(/"/g, '""',)}")`,
-  ).all();
-
-  return new Set(rows.map((r,) => r.name.toLowerCase()),);
 }
 
 function normalizeSize(value: unknown,): number | null {

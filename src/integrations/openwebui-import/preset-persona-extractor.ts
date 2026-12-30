@@ -18,6 +18,7 @@ import {
   openReadOnlySqlite,
   snapshotOpenWebUiDb,
 } from "./source-reader";
+import { hasTable, tableColumns, } from "./sqlite-helpers";
 import type { OpenWebUiSourceManifest, ReadOpenWebUiSourceOptions, } from "./types";
 
 const SOURCE = "openwebui" as const;
@@ -132,19 +133,6 @@ export interface ExtractOpenWebUiPresetPersonaOptions {
   includePromptHistory?: boolean;
   /** Emit persona mapping candidate when a safe user profile exists. Default: true. */
   includePersonaCandidate?: boolean;
-}
-
-function tableColumns(db: Database, table: string,): Set<string> {
-  const rows = db.query<{ name: string }, []>(`PRAGMA table_info("${table.replace(/"/g, '""',)}")`,).all();
-  return new Set(rows.map((r,) => r.name),);
-}
-
-function hasTable(db: Database, table: string,): boolean {
-  const row = db
-    .query<{ name: string }, [string,]>("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",)
-    .get(table,);
-
-  return row?.name === table;
 }
 
 function isLocalModelPathId(id: string,): boolean {
