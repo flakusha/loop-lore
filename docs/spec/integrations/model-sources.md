@@ -10,23 +10,22 @@ source is HuggingFace; ModelScope and Hugging Bay are direct alternatives.
 OpenFace is a read-only manifest/catalog handoff only. `Civitai` has no client
 in loop-lore and is not an adapter.
 
-**Status:** Phases 1–2 (source abstraction, ModelScope, Hugging Bay) are
-implemented in `src/generation/model-acquisition/`. The OpenFace adapter is
-manifest-only (in-flight). Source enable/disable config + capability payload
-(phase 3) and browser catalog/wllama mapping (phase 5) are in-flight contract
-below, not yet on `dev`.
+**Status:** Phases 1–2 (source abstraction, ModelScope, Hugging Bay) and
+the manifest-only OpenFace adapter are implemented in
+`src/generation/model-acquisition/`. Source enable/disable config + capability
+payload (phase 3) shipped on `dev` (`b989833ba`); browser catalog/wllama
+mapping (phase 5) shipped on `dev` (`f344fc7cc`, `0501bce99`).
 
 > **Precedence:** `src/` code, `AGENTS.md` and generated schemas win over this
 > page. Section status markers below distinguish shipped adapters from
-> planned/in-flight contracts.
+> planned contracts.
 
 ## Source abstraction
 
 `src/generation/model-acquisition/source.ts` owns the registry contract; one
 adapter per host implements it.
 
-- `ModelSourceId` — `"huggingface" | "modelscope" | "huggingbay"` today;
-  `"openface"` is added by the OpenFace manifest-only adapter.
+- `ModelSourceId` — `"huggingface" | "modelscope" | "huggingbay" | "openface"`.
 - `MODEL_SOURCE_IDS` — registry order constant used for validation and
   advertised source ordering.
 - `isModelSourceId(value)` — type guard over `MODEL_SOURCE_IDS`.
@@ -38,7 +37,7 @@ adapter per host implements it.
 | --- | --- |
 | `id` | `ModelSourceId` |
 | `defaultRevision` | revision used when the request omits one |
-| `tokenEnv` | env var name holding this source's credential |
+| `tokenEnv` | env var name holding this source's credential, or `null` when unused |
 | `hostLabel` | human label used in error messages |
 | `assertRepo(repo)` | normalizes/validates `owner/name` |
 | `normalizeRevision(revision)` | validates/defaults branch, tag or commit |
@@ -50,8 +49,9 @@ adapter per host implements it.
 
 Data types:
 
-- `SourceFileEntry` — `{ path, sizeBytes?, sha256? }` (repo-relative POSIX
-  path; SHA-256 is lowercase hex when the source reports it).
+- `SourceFileEntry` — `{ path, sizeBytes?, sha256?, infohash? }` (repo-relative
+  POSIX path; SHA-256 is lowercase hex when the source reports it; `infohash`
+  is the BitTorrent v2 infohash when published, e.g. OpenFace manifests).
 - `SourceListOptions` — `{ repo, revision?, token?, fetchImpl?, signal? }`.
 - `SourceListResult` — `{ ok: true, files, revision }` (effective revision) or
   `{ ok: false, error, status? }`; listing failures are values, not throws.
@@ -62,9 +62,10 @@ Data types:
 
 `downloadSourceFiles` (`direct-download.ts`) takes an optional `source`
 (default `huggingface`) and drives `list`/`resolveUrl`/`openFile` with the
-host allowlist and credential-scoping policy. `service.ts` carries `source`
-on request, plan and job view; `planRequest` defaults to `huggingface` and
-rejects an unknown id with error code `invalid`.
+host allowlist and credential-scoping policy. OpenFace is rejected early with
+`ok: false` before any directory creation, listing or fetch. `service.ts`
+carries `source` on request, plan and job view; `planRequest` defaults to
+`huggingface` and rejects an unknown id with error code `invalid`.
 
 ## Supported sources
 
@@ -73,7 +74,7 @@ rejects an unknown id with error code `invalid`.
 | `huggingface` | Shipped (default) | `main` | HF API repo tree listing; `resolve/{revision}/{path}` canonical URL + same-provider CDN redirects | `HF_TOKEN` |
 | `modelscope` | Shipped | `master` | `/api/v1/models/{repo}/repo/files` listing (blob rows); download URL `/api/v1/models/{repo}/repo?Revision=&FilePath=` | `MODELSCOPE_TOKEN` |
 | `huggingbay` | Shipped | `main` | `/api/v1/resolve` → `/api/v1/artifacts/{id}/download-plan`; requires `serve.downloadReady` and per-file `downloadUrl`; 302 signed URL + completion report | `HUGGINGBAY_API_KEY` (optional) |
-| `openface` | In-flight (read-only handoff) | — | Manifest/catalog lookup only; no server HTTP byte transport, no external `openface` CLI invocation | none |
+| `openface` | Shipped (manifest-only handoff) | `main` | Manifest API `https://openface.co/api/v1/repos/{type}/{org}/{repo}` accepting root/nested `files` arrays; no server HTTP byte transport, no external `openface` CLI invocation | none |
 
 Notes:
 
@@ -93,9 +94,11 @@ Notes:
   as a job error; the verified local file stays in place.
 - **OpenFace** — permanent archive whose bytes move over BitTorrent/WebSeeds
   or the external `openface` CLI. Loop-lore treats it as catalog/manifest
-  lookup and handoff: plans list file paths/SHA-256 and mark bytes as external
-  handoff (e.g. torrent `infohash_v2` in notes). No HTTP byte stream is
-  served and no subprocess is spawned.
+  lookup and handoff: plans list file paths/SHA-256, emit the manifest-only and
+  handoff notes, and add per-file `sha256`/`infohash` facts. No HTTP byte
+  stream is served and no subprocess is spawned; service `start` rejects
+  `source: "openface"` with error code `invalid`, and direct
+  `downloadSourceFiles` rejects OpenFace before any side effect.
 
 ## Token environment variables
 
@@ -124,6 +127,8 @@ names; see `llm-serving.md` for the honkbox managed-download credential list.
   - `huggingbay`: `huggingbay.xyz` (the 302 signed CDN URL must be `https`
     but is not host-allowlisted by design — it carries a source-signed URL and
     receives no credential)
+  - `openface`: `openface.co` (manifest API only; redirects are not followed)
+  - `openface`: `openface.co` (manifest API only)
 - **Manual redirects** — `safeFetch` runs with `redirect: "manual"`; the
   downloader follows at most a bounded number of hops and re-checks the
   protocol + `isAllowedHost` on every hop, so a resolved URL cannot steer a
@@ -137,7 +142,7 @@ names; see `llm-serving.md` for the honkbox managed-download credential list.
   the ComfyUI models root; downloads write to a temp file and rename atomically
   after size/SHA-256 verification.
 
-## Config selection (phase 3, in-flight contract)
+## Config selection
 
 `generation.localModels.sources` in
 `packages/core/src/config/schema/generation.ts`:
@@ -156,10 +161,13 @@ generation:
 - Type: `ModelSourcesConfig = Partial<Record<ModelSourceId, ModelSourceToggle>> & { default?: ModelSourceId }`,
   where `ModelSourceToggle = boolean | { enabled?: boolean }`.
 - Absent `sources` (or absent field): `enabled = ["huggingface"]`,
-  `default = "huggingface"` — backward compatible.
+  `default = "huggingface"` — backward compatible even though the registry has
+  four ids; ModelScope, Hugging Bay and OpenFace are disabled by default.
 - Non-HuggingFace sources default off; opt in with `true` or
   `{ enabled: true }`.
-- `default` omitted → first enabled source in registry order.
+- `enabled` follows the four-id `MODEL_SOURCE_IDS` registry order.
+- `default` omitted → first enabled source in that registry order (`null` when
+  none is enabled).
 - Explicit `default` that is disabled or unknown → effective `default: null`
   (fail-closed; no silent switch to another source).
 - Request-time selection rejects an unknown or disabled source with error code
@@ -171,7 +179,7 @@ generation:
 - Boot-time schema validation does not reject an explicit `default` pointing
   at a disabled/unknown source; the resolver fails closed instead.
 
-### Capability payload (phase 3, in-flight contract)
+### Capability payload
 
 `GET /api/local-inference/capability` (and its `/api/v1` alias) adds:
 
@@ -186,7 +194,8 @@ generation:
 - `modelSources` is the canonical nested contract; `enabledSources` and
   `defaultSource` are flat aliases of the same values.
 - `enabled` follows `MODEL_SOURCE_IDS` registry order; `default` is the
-  effective default enabled source or `null` when none is enabled.
+  effective default enabled source or `null` when none is enabled (absent
+  config advertises `{ "enabled": ["huggingface"], "default": "huggingface" }`).
 - Existing fields (`optInSupported`, `defaultOptIn`, `downloadsAllowed`,
   `eligibleTasks`, `localOnlyLevels`) are unchanged. No tokens or env names
   are exposed.
@@ -208,39 +217,50 @@ Routes are mounted at `/api/v1`, guarded by `admin.system`:
 - Plan and start requests: optional `source` enum, default `huggingface`.
   Unknown/disabled sources fail with `invalid` → HTTP 400 (no fetch, no
   fallback).
-- Plan response: required `source` (`huggingface|modelscope|huggingbay` today;
-  `openface` joins the enum with its manifest-only adapter); `revision` is the
-  effective revision (`main`/`master`); `backend` stays `"direct" | "honkbox"`
-  (`direct` covers all non-honkbox sources).
+- Plan response: required `source`
+  (`huggingface|modelscope|huggingbay|openface`); `revision` is the effective
+  revision (`main`/`master`); `backend` stays `"direct" | "honkbox"` (`direct`
+  covers all non-honkbox sources).
 - Job view (`GET`/list/`DELETE`): carries `source` alongside state, files and
   byte counters.
-- **OpenFace handoff:** the plan lists manifest files/SHA-256 and surfaces
-  torrent/CLI handoff notes; there is no byte-download job (no HTTP stream, no
-  external CLI). Start requests for an OpenFace manifest-only target do not
-  stream weights.
+- **OpenFace handoff:** the plan lists manifest files/SHA-256 and emits the
+  manifest-only/handoff notes plus per-file `sha256`/`infohash`; there is no
+  byte-download job (no HTTP stream, no external CLI). Service `start` rejects
+  `source: "openface"` with error code `invalid` (HTTP 400); direct
+  `downloadSourceFiles` rejects OpenFace with `ok: false`, `cancelled: false`,
+  empty `files`/`totalBytes: 0`, and no destination directory or fetch.
 
 Honkbox managed downloads remain HuggingFace-only in this wave; a honkbox
 ModelScope provider pass-through is a follow-up, not part of direct routing.
 
-## Browser catalog / wllama source mapping (phase 5, in-flight plan)
+## Browser catalog / wllama source mapping
 
-Current browser-local downloads (`src/inference/manifest.ts`,
-`src/frontend/alpine/wllama-engine.worker.ts`, `model-catalog.ts`,
-`model-manager.ts`, `model-downloader.ts`) hardcode `huggingface.co` URLs.
-Phase 5 maps them onto the source selection contract:
+Browser-local downloads map onto the same source selection contract:
 
-- Manifest catalog entries carry optional per-source/alternate URL mapping
-  (ModelScope resolve / Hugging Bay hosted files where available), defaulting
-  to today's HuggingFace URLs.
-- Disabled sources hide or mark HF-only entries unavailable without breaking
-  existing catalog consumers.
-- `wllama-engine.worker.ts` builds its `directUrl` from a configurable source
-  base / catalog file URL instead of a hardcoded `https://huggingface.co/...`;
-  the default output stays byte-equivalent to today.
-- `model-catalog.ts` / `model-manager.ts` respect the advertised source gating
-  and show an unavailable / source-not-browser-hosted state (OpenFace,
-  metadata-only Hugging Bay) without injecting HTML or silently falling back
-  to HF.
+- **Manifest catalog** (`src/inference/manifest.ts`): `LocalModelFile` carries
+  optional `source` (default `huggingface`) and
+  `alternateUrls?: Record<string, string>` keyed by source id (ModelScope
+  resolve / Hugging Bay hosted files where available); `LocalModelDescriptor`
+  carries optional `source` and GGUF `{ repo, file, source?, alternateUrls?,
+  url? }`. Selection rewrites file/GGUF URLs to the chosen source only when
+  every browser-facing URL supports it; the default HuggingFace output is
+  byte-equivalent to before.
+- **wllama worker** (`src/frontend/alpine/wllama-engine.worker.ts`):
+  `resolveDirectUrl` prefers the injected `modelSource.url`, then the selected
+  source `alternateUrls` entry, then `sourceBase` (default
+  `https://huggingface.co`) `${base}/${repo}/resolve/main/${file}`.
+- **Capability parsing** (`src/frontend/alpine/model-catalog.ts`):
+  `fetchCapability` reads canonical `modelSources: { enabled, default }` plus
+  the flat `enabledSources`/`defaultSource` aliases (tolerant of an id array or
+  id→boolean map; absent means legacy HuggingFace behavior and capability
+  failures fail open).
+- **Catalog gating** (`model-catalog.ts` / `model-manager.ts`):
+  `filterCatalogBySources` keeps entries whose files are hosted by an enabled
+  source (`BROWSER_SOURCE_HOSTS`), rewrites URLs to an enabled alternate, and
+  never silently falls back to HuggingFace when it is disabled; OpenFace and
+  metadata-only Hugging Bay entries have no browser bytes and are dropped. The
+  manager shows the existing unavailable state (no HTML injection, no silent
+  fallback) and re-checks gating at download time.
 
 ## Known limitations
 
@@ -249,13 +269,16 @@ Phase 5 maps them onto the source selection contract:
   HuggingFace endpoints; disabling HuggingFace server downloads does not
   rewrite those reads.
 - **No OpenFace byte transport** — no BitTorrent dependency, no external
-  `openface` CLI subprocess; only manifest/catalog handoff.
+  `openface` CLI subprocess; only manifest/catalog handoff. Service `start` and
+  direct `downloadSourceFiles` both reject OpenFace.
 - **Hugging Bay resume** — the signed URL is refreshed once before streaming
   on 403/expiry; there is no mid-stream reopen/Range resume.
 - **No UI source selector** — acquisition is admin API/docs-only; no frontend
   component calls `/admin/model-downloads` yet.
-- **Browser downloads stay HF by default** — disabling a server source does
-  not migrate browser catalog URLs until phase 5.
+- **Browser downloads default to HuggingFace** — browser bytes are offered only
+  for sources with manifest `alternateUrls`/source gating that the capability
+  advertises; unmapped sources, OpenFace (no browser hosts) and metadata-only
+  Hugging Bay entries stay unavailable instead of falling back to HF.
 - **ModelScope listing cap** — no pagination beyond the upstream repo-files
   API limit.
 - **Civitai** — no client or adapter exists; only a future adapter behind the
@@ -265,9 +288,11 @@ Phase 5 maps them onto the source selection contract:
 
 - `src/generation/model-acquisition/source.ts` — `ModelSource`, `ModelSourceId`,
   registry helpers
-- `src/generation/model-acquisition/{hf-source,modelscope-source,huggingbay-source}.ts`
+- `src/generation/model-acquisition/{hf-source,modelscope-source,huggingbay-source,openface-source}.ts`
 - `src/generation/model-acquisition/{direct-download,huggingbay-download,service}.ts`
-- `src/config/model-sources.ts` (phase 3, in-flight)
+- `src/config/model-sources.ts`
+- `src/inference/manifest.ts`,
+  `src/frontend/alpine/{wllama-engine.worker,model-catalog,model-manager}.ts`
 - `src/inference/routes.ts`, `packages/core/src/config/schema/generation.ts`
 - `src/routes/admin/model-download.ts`,
   `src/validation/schemas/model-download.ts`
