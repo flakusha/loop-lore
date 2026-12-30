@@ -10,6 +10,7 @@
  */
 
 import { safeResponseJson, } from "../../../utils";
+import { getThrownErrorMessage, } from "../../fe-fetch";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
 import { jsonBody, } from "../json";
@@ -55,50 +56,48 @@ export async function dispatchGenerationAction(
       idempotencyKey: true,
     },);
 
-    if (res.ok) {
-      // Give the video status panel the job id so its cancel/delay controls
-      // can act on this render without a full page reload.
-      if (endpoint === "/api/v1/generation/video") {
-        const submitted = await safeResponseJson(res,) as { data?: { jobId?: string } };
-        if (submitted === null) {
-          throw new Error("Malformed JSON response",);
-        }
-
-        if (submitted.data?.jobId) {
-          ctx.$dispatch?.("video-job-created", { jobId: submitted.data.jobId, },);
-        }
+    // Give the video status panel the job id so its cancel/delay controls
+    // can act on this render without a full page reload.
+    if (endpoint === "/api/v1/generation/video") {
+      const submitted = await safeResponseJson(res,) as { data?: { jobId?: string } };
+      if (submitted === null) {
+        throw new Error("Malformed JSON response",);
       }
 
-      ctx.$dispatch?.("show-toast", { type: "info", message: t("toasts.actionStarted", { action: label, },), },);
-      // Image/caption POSTs never write the generation buffer — arming the
-      // LLM stream here ends in a terminal "No active generation". Only
-      // text-generation callers pass { stream: true }.
-      if (opts.stream === true) {
-        ctx.connectGenerationSSE(chatId,);
+      if (submitted.data?.jobId) {
+        ctx.$dispatch?.("video-job-created", { jobId: submitted.data.jobId, },);
       }
+    }
 
-      return true;
-    } else if (res.status === 501) {
+    ctx.$dispatch?.("show-toast", { type: "info", message: t("toasts.actionStarted", { action: label, },), },);
+    // Image/caption POSTs never write the generation buffer — arming the
+    // LLM stream here ends in a terminal "No active generation". Only
+    // text-generation callers pass { stream: true }.
+    if (opts.stream === true) {
+      ctx.connectGenerationSSE(chatId,);
+    }
+
+    return true;
+  } catch (error) {
+    const status = (error as { status?: number } | null)?.status;
+    if (status === 501) {
       ctx.$dispatch?.("show-toast", {
         type: "info",
         message: t("toasts.actionNotConfigured", { action: label, },),
       },);
 
       return false;
-    } else {
-      const err = await safeResponseJson(res,) as Record<string, any>;
-      if (err === null) {
-        throw new Error("Malformed JSON response",);
-      }
+    }
 
+    if (status) {
       ctx.$dispatch?.("show-toast", {
         type: "error",
-        message: err.error || t("toasts.actionFailed", { action: label.toLowerCase(), },),
+        message: getThrownErrorMessage(error, t("toasts.actionFailed", { action: label.toLowerCase(), },),),
       },);
 
       return false;
     }
-  } catch {
+
     ctx.$dispatch?.("show-toast", {
       type: "error",
       message: t("toasts.actionNetworkError", { action: label.toLowerCase(), },),
@@ -123,13 +122,23 @@ export async function dispatchQuestAction(ctx: DispatchCtx, description: string,
 
   try {
     // Fetch chat to get world_id (backend requires /api/v1/worlds/:worldId/quests)
-    const chatRes = await apiFetch(`/api/v1/chats/${chatId}`,);
-    if (!chatRes.ok) {
-      ctx.$dispatch?.("show-toast", { type: "error", message: t("toasts.failedLoadChatForQuest",), },);
-      return;
+    let chat: Record<string, any> | null;
+    try {
+      const chatRes = await apiFetch(`/api/v1/chats/${chatId}`,);
+      chat = await safeResponseJson(chatRes,) as Record<string, any>;
+    } catch (error) {
+      if ((error as { status?: number } | null)?.status) {
+        ctx.$dispatch?.("show-toast", {
+          type: "error",
+          message: getThrownErrorMessage(error, t("toasts.failedLoadChatForQuest",),),
+        },);
+
+        return;
+      }
+
+      throw error;
     }
 
-    const chat = await safeResponseJson(chatRes,) as Record<string, any>;
     if (chat === null) {
       throw new Error("Malformed JSON response",);
     }
@@ -144,27 +153,21 @@ export async function dispatchQuestAction(ctx: DispatchCtx, description: string,
       return;
     }
 
-    const res = await apiFetch(`/api/v1/worlds/${worldId}/quests`, {
+    await apiFetch(`/api/v1/worlds/${worldId}/quests`, {
       method: "POST",
       headers: { "Content-Type": "application/json", },
       body: jsonBody({ chatId, description, },),
       idempotencyKey: true,
     },);
 
-    if (res.ok) {
-      ctx.$dispatch?.("show-toast", { type: "info", message: t("toasts.questCreated",), },);
-    } else {
-      const err = await safeResponseJson(res,) as Record<string, any>;
-      if (err === null) {
-        throw new Error("Malformed JSON response",);
-      }
-
-      ctx.$dispatch?.("show-toast", {
-        type: "error",
-        message: err.error || t("toasts.failedCreateQuest",),
-      },);
-    }
-  } catch {
-    ctx.$dispatch?.("show-toast", { type: "error", message: t("toasts.networkErrorCreatingQuest",), },);
+    ctx.$dispatch?.("show-toast", { type: "info", message: t("toasts.questCreated",), },);
+  } catch (error) {
+    const status = (error as { status?: number } | null)?.status;
+    ctx.$dispatch?.("show-toast", {
+      type: "error",
+      message: status
+        ? getThrownErrorMessage(error, t("toasts.failedCreateQuest",),)
+        : t("toasts.networkErrorCreatingQuest",),
+    },);
   }
 }

@@ -274,8 +274,10 @@ describe("adminAnalytics.loadAnalytics", () => {
     const state = makeState();
     routeResponses();
     const base = handler;
-    const errBody = new Response("err", { status: 500, },);
-    handler = (url,) => (url === "/api/v1/analytics/quality" ? Promise.resolve(errBody,) : base(url,));
+    handler = (url,) =>
+      url === "/api/v1/analytics/quality"
+        ? Promise.reject(Object.assign(new Error("HTTP 500",), { status: 500, body: "err", },),)
+        : base(url,);
 
     await state.loadAnalytics();
 
@@ -335,7 +337,7 @@ describe("adminAnalytics.purgeAnalytics", () => {
     const base = handler;
     handler = async (url,) =>
       url.startsWith("/api/v1/telemetry/analytics/purge",)
-        ? Response.json({ message: "nope", }, { status: 500, },)
+        ? Promise.reject(Object.assign(new Error("HTTP 500",), { status: 500, body: { message: "nope", }, },),)
         : await base(url,);
 
     await state.purgeAnalytics();

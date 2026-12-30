@@ -13,7 +13,6 @@
  */
 import { safeResponseJson, } from "../../utils";
 import { getThrownErrorMessage, } from "../fe-fetch";
-import { getErrorMessage, } from "../pages/shared";
 import { buildDetailView, type HarnessDetailView, isStale, } from "./admin-harness-rows";
 import { HarnessRunDetailNullable, } from "./admin-harness-schema";
 import { t, } from "./i18n";
@@ -29,23 +28,6 @@ export const JSON_HEADERS = { headers: { Accept: "application/json", }, };
 
 /** Tab-scoped logger: every harness line is tagged `admin-harness` in the console. */
 export const log = rootLog.child({ module: "admin-harness", },);
-
-/**
- * Classify one harness response into "decode this" or "the tab shows this".
- *
- * All three endpoints are admin-gated, so 403 is a real user-facing state and
- * not an error path. Returns the translated message to display, or `null` when
- * the response is a 2xx the caller should decode.
- *
- * @param res - Fetch response from a harness endpoint
- * @param key - i18n key for the non-403 failure message
- * @returns {Promise<string|null>} the message to show, or null to proceed
- */
-export async function harnessFailure(res: Response, key: string,): Promise<string | null> {
-  if (res.status === 403) { return t("harness.errorForbidden",); }
-  if (!res.ok) { return await getErrorMessage(res, t(key,),); } // i18n-dynamic-key
-  return null;
-}
 
 /**
  * Classify a THROWN harness request failure into the message the tab shows.

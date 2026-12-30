@@ -121,7 +121,7 @@ describe("loadHarnessEscalations", () => {
   });
 
   test("a 403 renders the forbidden message instead of an empty table", async () => {
-    handler = async () => new Response("", { status: 403, },);
+    handler = async () => Promise.reject(Object.assign(new Error("HTTP 403",), { status: 403, },),);
 
     const state = emptyHarnessEscalationsState();
     await loadHarnessEscalations(state,);
@@ -171,7 +171,7 @@ describe("loadHarnessEscalations", () => {
   // The runtime is not composed: the queue is unreachable, NOT empty. An empty
   // list here would read as "nothing to approve".
   test("a 503 says the runtime is not composed instead of showing an empty queue", async () => {
-    handler = async () => new Response("", { status: 503, },);
+    handler = async () => Promise.reject(Object.assign(new Error("HTTP 503",), { status: 503, },),);
 
     const state = emptyHarnessEscalationsState();
     await loadHarnessEscalations(state,);
@@ -236,10 +236,10 @@ describe("decideHarnessEscalation", () => {
   test("a rejected decision surfaces the server's own message without hiding the queue", async () => {
     handler = async (url,) => {
       if (url === ESCALATIONS_URL) { return Response.json(PENDING,); }
-      return Response.json(
-        { message: 'escalation request "esc-1" was already decided', code: "conflict", },
-        { status: 409, },
-      );
+      return Promise.reject(Object.assign(new Error("HTTP 409",), {
+        status: 409,
+        body: { message: 'escalation request "esc-1" was already decided', code: "conflict", },
+      },),);
     };
 
     const state = emptyHarnessEscalationsState();

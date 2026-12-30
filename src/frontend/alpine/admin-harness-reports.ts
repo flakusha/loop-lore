@@ -8,7 +8,6 @@
  */
 import { safeResponseJson, } from "../../utils";
 import {
-  harnessFailure,
   harnessThrownMessage,
   JSON_HEADERS,
   log,
@@ -87,14 +86,6 @@ export const harnessReports = {
       }
 
       const res = await apiFetch(`${REPORTS_URL}?${queryParts.join("&",)}`, JSON_HEADERS,);
-      const failure = await harnessFailure(res, "harness.reports.loadFailed",);
-      if (failure !== null) {
-        this.harnessReportRows = [];
-        this.harnessReportsTotal = 0;
-        this.harnessReportsError = failure;
-        return;
-      }
-
       const data = parseOr(HarnessReportsNullable, await safeResponseJson(res,), null, () => {
         showToast("error", t("harness.errorShape",),);
       },);

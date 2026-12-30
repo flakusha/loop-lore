@@ -12,6 +12,7 @@
  * generic error path.
  */
 import { safeResponseJson, } from "../../utils";
+import { getThrownErrorMessage, } from "../fe-fetch";
 import { t, } from "./i18n";
 import { log as rootLog, } from "./logger";
 
@@ -46,22 +47,23 @@ export const adminCron = {
         headers: { Accept: "application/json", },
       },);
 
-      if (res.status === 503) {
+      const jobs = await safeResponseJson(res,);
+      if (jobs === null) { throw new Error("Malformed JSON response",); }
+      this.cronJobs = Array.isArray(jobs,) ? jobs as CronJobStatus[] : [];
+    } catch (error) {
+      const status = (error as { status?: number } | null)?.status;
+      if (status === 503) {
         // Distinct handling: not a load failure, the scheduler is not running.
         this.cronSchedulerUnavailable = true;
         this.cronJobs = [];
         return;
       }
 
-      if (!res.ok) {
-        this.cronError = t("toasts.failed",);
+      if (status) {
+        this.cronError = getThrownErrorMessage(error, t("toasts.failed",),);
         return;
       }
 
-      const jobs = await safeResponseJson(res,) as any;
-      if (jobs === null) { throw new Error("Malformed JSON response",); }
-      this.cronJobs = Array.isArray(jobs,) ? jobs : [];
-    } catch {
       log.warn("Network error loading cron jobs",);
       this.cronError = t("toasts.networkError",);
     } finally {
@@ -77,26 +79,26 @@ export const adminCron = {
     if (this.runningCronJob) { return; }
     this.runningCronJob = name;
     try {
-      const res = await apiFetch(
+      await apiFetch(
         `/api/v1/admin/cron/jobs/${encodeURIComponent(name,)}/run`,
         { method: "POST", },
       );
 
-      if (res.status === 503) {
+      showToast("success", t("toasts.cronJobTriggered", { name, },),);
+      await this.loadCronJobs();
+    } catch (error) {
+      const status = (error as { status?: number } | null)?.status;
+      if (status === 503) {
         this.cronSchedulerUnavailable = true;
         showToast("error", t("toasts.schedulerNotRunning",),);
         return;
       }
 
-      if (res.ok) {
-        showToast("success", t("toasts.cronJobTriggered", { name, },),);
-        await this.loadCronJobs();
-      } else {
-        const err = await safeResponseJson(res,) as any;
-        if (err === null) { throw new Error("Malformed JSON response",); }
-        showToast("error", err.error || err.message || t("toasts.failed",),);
+      if (status) {
+        showToast("error", getThrownErrorMessage(error, t("toasts.failed",),),);
+        return;
       }
-    } catch {
+
       showToast("error", t("toasts.networkError",),);
     } finally {
       this.runningCronJob = "";

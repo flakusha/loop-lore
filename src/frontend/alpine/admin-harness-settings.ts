@@ -16,7 +16,7 @@
  * shows the settings error inline without blanking the telemetry tables.
  */
 import { safeResponseJson, } from "../../utils";
-import { harnessFailure, harnessThrownMessage, JSON_HEADERS, log, SETTINGS_URL, } from "./admin-harness-detail";
+import { harnessThrownMessage, JSON_HEADERS, log, SETTINGS_URL, } from "./admin-harness-detail";
 import { applySettings, } from "./admin-harness-profile-crud";
 import {
   HarnessSettingsNullable,
@@ -55,15 +55,6 @@ export async function loadHarnessSettings(state: HarnessSettingsState,): Promise
   state.harnessSettingsError = "";
   try {
     const res = await apiFetch(SETTINGS_URL, JSON_HEADERS,);
-    const failure = await harnessFailure(res, "harness.errorLoadSettings",);
-    if (failure !== null) {
-      state.harnessProfileRows = [];
-      state.harnessSettingsEnabled = false;
-      state.harnessRepoAccessEnabled = false;
-      state.harnessSettingsError = failure;
-      return;
-    }
-
     const data = parseOr(HarnessSettingsNullable, await safeResponseJson(res,), null, () => {
       showToast("error", t("harness.errorShape",),);
     },);
@@ -77,6 +68,9 @@ export async function loadHarnessSettings(state: HarnessSettingsState,): Promise
     applySettings(state, data,);
   } catch (error) {
     log.warn("Harness settings request failed", { error: String(error,), },);
+    state.harnessProfileRows = [];
+    state.harnessSettingsEnabled = false;
+    state.harnessRepoAccessEnabled = false;
     state.harnessSettingsError = harnessThrownMessage(error, "harness.errorLoadSettings",);
   } finally {
     state.loadingHarnessSettings = false;
@@ -281,13 +275,6 @@ export async function applyHarnessSettings(
     const payload = safeJsonStringify(patch,);
     if (!payload.ok) { throw payload.error; }
     const res = await apiFetch(SETTINGS_URL, { ...JSON_HEADERS, method: "PUT", body: payload.value, },);
-    const failure = await harnessFailure(res, "harness.errorSaveSettings",);
-    if (failure !== null) {
-      state.harnessSettingsError = failure;
-      state.harnessSettingsEnabled = false;
-      return;
-    }
-
     const data = parseOr(HarnessSettingsNullable, await safeResponseJson(res,), null, () => {
       showToast("error", t("harness.errorShape",),);
     },);
@@ -301,6 +288,7 @@ export async function applyHarnessSettings(
   } catch (error) {
     log.warn("Harness settings save failed", { error: String(error,), },);
     state.harnessSettingsError = harnessThrownMessage(error, "harness.errorSaveSettings",);
+    state.harnessSettingsEnabled = false;
   } finally {
     state.savingHarnessSettings = false;
   }

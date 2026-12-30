@@ -127,7 +127,7 @@ describeOrSkip("worldLore.loadLore", () => {
   });
 
   test("flags the error on non-2xx", async () => {
-    handler = async () => Response.json({}, { status: 500, },);
+    handler = async () => Promise.reject(Object.assign(new Error("HTTP 500",), { status: 500, body: {}, },),);
     const ctx = loreCtx();
     await worldLore.loadLore!.call(ctx,);
     expect(ctx.loreError,).toBe(true,);

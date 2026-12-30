@@ -140,7 +140,7 @@ describe("loadHarnessSettings", () => {
   });
 
   test("a 403 is a rendered state, not a blank panel", async () => {
-    handler = async () => new Response("", { status: 403, },);
+    handler = async () => Promise.reject(Object.assign(new Error("HTTP 403",), { status: 403, },),);
     const state = emptyHarnessSettingsState();
     await loadHarnessSettings(state,);
 
@@ -177,7 +177,7 @@ describe("loadHarnessSettings", () => {
     await loadHarnessSettings(state,);
     expect(state.harnessRepoAccessEnabled,).toBe(true,);
 
-    handler = async () => new Response("", { status: 403, },);
+    handler = async () => Promise.reject(Object.assign(new Error("HTTP 403",), { status: 403, },),);
     await loadHarnessSettings(state,);
 
     expect(state.harnessRepoAccessEnabled,).toBe(false,);
@@ -368,7 +368,7 @@ describe("enable toggle + ToS modal", () => {
   test("a failed save surfaces the error and leaves the toggle off", async () => {
     const state = await loadedState();
     onHarnessToggle(state,);
-    handler = async () => new Response("", { status: 500, },);
+    handler = async () => Promise.reject(Object.assign(new Error("HTTP 500",), { status: 500, },),);
 
     await confirmHarnessAck(state,);
 
@@ -603,7 +603,7 @@ describe("repo-access toggle confirmation modal", () => {
     const state = emptyHarnessSettingsState();
     await loadHarnessSettings(state,);
     await onHarnessRepoAccessToggle(state,);
-    handler = async () => new Response("", { status: 500, },);
+    handler = async () => Promise.reject(Object.assign(new Error("HTTP 500",), { status: 500, },),);
 
     await confirmHarnessRepoAccess(state,);
 

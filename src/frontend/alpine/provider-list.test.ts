@@ -34,7 +34,7 @@ describe("fetchProviderList", () => {
   });
 
   test("treats a 403 as the admin-only refusal, not a failure", async () => {
-    handler = async () => new Response("forbidden", { status: 403, },);
+    handler = async () => Promise.reject(Object.assign(new Error("HTTP 403",), { status: 403, body: "forbidden", },),);
 
     const outcome = await fetchProviderList();
     expect(outcome.forbidden,).toBe(true,);
@@ -44,7 +44,7 @@ describe("fetchProviderList", () => {
   });
 
   test("treats a server error as a failure", async () => {
-    handler = async () => new Response("boom", { status: 500, },);
+    handler = async () => Promise.reject(Object.assign(new Error("HTTP 500",), { status: 500, body: "boom", },),);
 
     const outcome = await fetchProviderList();
     expect(outcome.forbidden,).toBe(false,);

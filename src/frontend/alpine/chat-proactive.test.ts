@@ -5,7 +5,7 @@ import { chatProactive, } from "./chat-proactive";
 
 // ── Mock apiFetch (must override the real one set by htmx.ts at import) ──
 let fetchCalls: { url: string; opts: RequestInit }[] = [];
-let fetchHandler: ((url: string, opts: RequestInit,) => Response) | null = null;
+let fetchHandler: ((url: string, opts: RequestInit,) => Response | Promise<Response>) | null = null;
 
 if (ISOLATED) {
   mock.module("./htmx", () => ({
@@ -23,7 +23,13 @@ if (ISOLATED) {
  * @param body
  */
 function mockFetch(status: number, body: unknown = {},) {
-  fetchHandler = (_url, _opts,) => Response.json(body, { status, },);
+  fetchHandler = (_url, _opts,) => {
+    if (status >= 400) {
+      return Promise.reject(Object.assign(new Error(`HTTP ${status}`,), { status, body, },),);
+    }
+
+    return Response.json(body, { status, },);
+  };
 }
 
 interface ProactiveCtx {

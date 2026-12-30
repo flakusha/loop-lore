@@ -18,7 +18,6 @@
  */
 import { escapeCellOrUnknown, } from "../html-escape";
 import {
-  harnessFailure,
   harnessTabLoadError,
   JSON_HEADERS,
   loadHarnessDetail,
@@ -82,6 +81,25 @@ import { parseOr, } from "./validation";
 import { safeResponseJson, } from "../../utils";
 
 import { harnessProjects, } from "./admin-harness-projects";
+
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 455
+/**
+ * Harness tab state (admin.html) — agent-harness run history + telemetry.
+ *
+ * `/api/v1/harness/stats`. All are admin-authenticated, so a 403 is a real
+ * outcome to render rather than an error to swallow — `harnessError` carries
+ * a translated message and the tab shows it instead of an empty table.
+ *
+ * State + fetch only; the row shaping lives in `./admin-harness-rows` so the
+ * template binds pre-formatted values and markup does no formatting.
+ *
+ * Growth rule: this module is at its `size-allow: 455` budget. Do not expand
+ * it. Further harness state belongs in `admin-harness-settings.ts` or a new
+ * `admin-harness-*.ts` slice module; split this module only if unavoidable.
+ */
 
 const STATS_URL = "/api/v1/harness/stats";
 /** Page size requested from `/runs`; the endpoint applies its own cap. */
@@ -336,15 +354,13 @@ export const adminHarness = {
     this.harnessGradingTruncated = false;
     try {
       const res = await apiFetch("/api/v1/admin/grading/runs?limit=50", JSON_HEADERS,);
-      if (res.ok) {
-        const body = await res.json() as {
-          rows?: HarnessGradingRunRow[];
-          truncated?: boolean;
-        };
+      const body = await res.json() as {
+        rows?: HarnessGradingRunRow[];
+        truncated?: boolean;
+      };
 
-        this.harnessGradingRuns = Array.isArray(body?.rows,) ? body.rows : [];
-        this.harnessGradingTruncated = body?.truncated === true;
-      }
+      this.harnessGradingRuns = Array.isArray(body?.rows,) ? body.rows : [];
+      this.harnessGradingTruncated = body?.truncated === true;
     } catch {
       // Malformed body or offline — leave the optional panel empty.
     }
@@ -359,13 +375,6 @@ export const adminHarness = {
   },
 
   async applyRuns(res: Response,) {
-    const failure = await harnessFailure(res, "harness.errorLoadRuns",);
-    if (failure !== null) {
-      this.harnessRunRows = [];
-      this.harnessError = failure;
-      return;
-    }
-
     const data = parseOr(
       HarnessRunsResponse,
       await safeResponseJson(res,),
@@ -384,12 +393,6 @@ export const adminHarness = {
    * @returns {Promise<void>}
    */
   async applyStats(res: Response,) {
-    const failure = await harnessFailure(res, "harness.errorLoadStats",);
-    if (failure !== null) {
-      this.harnessError = failure;
-      return;
-    }
-
     const data = parseOr(HarnessStatsSchema, await safeResponseJson(res,), EMPTY_STATS, () => {
       showToast("error", t("harness.errorShape",),);
     },);

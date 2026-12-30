@@ -16,14 +16,16 @@ const g = globalThis as unknown as {
 
 const originalApiFetch = g.apiFetch;
 let calls: { url: string; method: string }[] = [];
-let handler: ((url: string, opts?: RequestInit,) => Response) | null = null;
+let handler: ((url: string, opts?: RequestInit,) => Response | Promise<Response>) | null = null;
 
 beforeEach(() => {
   calls = [];
   handler = null;
   g.apiFetch = async (url, opts,) => {
     calls.push({ url: String(url,), method: opts?.method ?? "GET", },);
-    return handler ? handler(String(url,), opts,) : new Response("{}", { status: 500, },);
+    return handler
+      ? handler(String(url,), opts,)
+      : Promise.reject(Object.assign(new Error("HTTP 500",), { status: 500, },),);
   };
 },);
 
@@ -76,7 +78,7 @@ describe("sessionsPanel", () => {
   });
 
   test("load on 401 surfaces the error state without a retry loop", async () => {
-    handler = () => Response.json({ message: "Unauthorized", }, { status: 401, },);
+    handler = () => Promise.reject(Object.assign(new Error("Unauthorized",), { status: 401, },),);
 
     const state = sessionsPanel();
     await state.load();
@@ -130,7 +132,10 @@ describe("sessionsPanel", () => {
   test("revoke server rejection keeps the row and surfaces the message", async () => {
     handler = (_url, opts,) => {
       if (opts?.method === "DELETE") {
-        return Response.json({ message: "Cannot delete current session.", }, { status: 400, },);
+        return Promise.reject(Object.assign(new Error("HTTP 400",), {
+          status: 400,
+          body: { message: "Cannot delete current session.", },
+        },),);
       }
 
       return listResponse([row({ id: "cur-1", isCurrent: true, },), row({ id: "victim-1", },),],);
@@ -188,7 +193,10 @@ describe("sessionsPanel", () => {
     handler = (_url, opts,) => {
       if (opts?.method === "POST") {
         postSeen = true;
-        return Response.json({ message: "Session expired", }, { status: 410, },);
+        return Promise.reject(Object.assign(new Error("HTTP 410",), {
+          status: 410,
+          body: { message: "Session expired", },
+        },),);
       }
 
       // After a 410 the victim row is gone server-side.

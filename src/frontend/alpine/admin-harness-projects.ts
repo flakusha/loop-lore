@@ -11,7 +11,6 @@
  */
 import { safeResponseJson, } from "../../utils";
 import {
-  harnessFailure,
   harnessThrownMessage,
   JSON_HEADERS,
   log,
@@ -92,13 +91,6 @@ export const harnessProjects = {
     this.harnessProjectsUnavailable = false;
     try {
       const res = await apiFetch(PROJECTS_URL, JSON_HEADERS,);
-      const failure = await harnessFailure(res, "harness.projects.loadFailed",);
-      if (failure !== null) {
-        this.harnessProjects = [];
-        this.harnessProjectsError = failure;
-        return;
-      }
-
       const data = await safeResponseJson(res,);
       const projects = (data as { projects?: unknown } | null)?.projects;
       if (!Array.isArray(projects,)) {
@@ -142,15 +134,6 @@ export const harnessProjects = {
     this.harnessProjectInstancesError = "";
     try {
       const res = await apiFetch(`${PROJECTS_URL}/${encodeURIComponent(id,)}/instances`, JSON_HEADERS,);
-      const failure = await harnessFailure(res, "harness.projects.instancesLoadFailed",);
-      if (failure !== null) {
-        if (this.selectedHarnessProjectId === id || projectId !== undefined) {
-          this.harnessProjectInstancesError = failure;
-        }
-
-        return;
-      }
-
       const data = await safeResponseJson(res,);
       const instances = (data as { instances?: unknown } | null)?.instances;
       if (!Array.isArray(instances,)) {
@@ -175,12 +158,7 @@ export const harnessProjects = {
     if (projectId === "" || !confirm(t("harness.projects.revokeConfirm", { instanceId, },),)) { return; }
     const url = `${PROJECTS_URL}/${encodeURIComponent(projectId,)}/enrol?instanceId=${encodeURIComponent(instanceId,)}`;
     try {
-      const res = await apiFetch(url, { ...JSON_HEADERS, method: "DELETE", },);
-      const failure = await harnessFailure(res, "harness.projects.instancesLoadFailed",);
-      if (failure !== null) {
-        this.harnessProjectInstancesError = failure;
-        return;
-      }
+      await apiFetch(url, { ...JSON_HEADERS, method: "DELETE", },);
 
       await harnessProjects.loadHarnessProjectInstances.call(this, projectId,);
     } catch (error) {

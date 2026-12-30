@@ -16,7 +16,7 @@
  */
 import { safeResponseJson, } from "../../utils";
 import { toDate, } from "../../utils/date";
-import { harnessFailure, harnessThrownMessage, JSON_HEADERS, log, } from "./admin-harness-detail";
+import { harnessThrownMessage, JSON_HEADERS, log, } from "./admin-harness-detail";
 import { formatRunTs, textOrDash, } from "./admin-harness-format";
 import {
   type HarnessPendingPermission,
@@ -165,13 +165,6 @@ export async function loadHarnessPermissions(state: HarnessPermissionsState,): P
   state.harnessDecisionError = "";
   try {
     const res = await apiFetch(PERMISSIONS_URL, JSON_HEADERS,);
-    const failure = await harnessFailure(res, "harness.permissions.loadFailed",);
-    if (failure !== null) {
-      state.harnessPermissionRows = [];
-      state.harnessPermissionsError = failure;
-      return;
-    }
-
     const data = parseOr(
       HarnessPermissionsResponse,
       await safeResponseJson(res,),
@@ -209,18 +202,10 @@ export async function decideHarnessPermission(
   try {
     // The route is POST-only and `apiFetch` defaults to GET, so the method is
     // explicit here — a GET would 404 and the ask would never be decided.
-    const res = await apiFetch(`${PERMISSIONS_URL}/${encodeURIComponent(id,)}/${decision}`, {
+    await apiFetch(`${PERMISSIONS_URL}/${encodeURIComponent(id,)}/${decision}`, {
       ...JSON_HEADERS,
       method: "POST",
     },);
-
-    const failure = await harnessFailure(res, "harness.permissions.decideFailed",);
-    if (failure !== null) {
-      // The queue is untouched — the ask is still parked. Report the failure
-      // in its own field so the table keeps listing the pending asks.
-      state.harnessDecisionError = failure;
-      return;
-    }
 
     await loadHarnessPermissions(state,);
   } catch (error) {

@@ -29,7 +29,13 @@ function ctx(overrides?: Partial<WorldEditState>,): WorldEditState {
 }
 
 function mockFetch(status: number, body: unknown = {},): void {
-  fetchHandler = () => Response.json(body, { status, },);
+  fetchHandler = () => {
+    if (status >= 400) {
+      return Promise.reject(Object.assign(new Error(`HTTP ${status}`,), { status, body, },),);
+    }
+
+    return Response.json(body, { status, },);
+  };
 }
 
 beforeEach(() => {
@@ -38,7 +44,7 @@ beforeEach(() => {
   toasts = [];
   g.apiFetch = async (url: string | URL, opts?: RequestInit,) => {
     fetchCalls.push({ url: String(url,), opts, },);
-    if (!fetchHandler) { return new Response("{}", { status: 500, },); }
+    if (!fetchHandler) { return Promise.reject(Object.assign(new Error("HTTP 500",), { status: 500, },),); }
     return fetchHandler(String(url,), opts ?? {},);
   };
 

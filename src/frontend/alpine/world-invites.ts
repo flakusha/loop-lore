@@ -29,11 +29,6 @@ export const worldInvites: Partial<WorldEditState> & ThisType<WorldEditState> = 
     try {
       const res = await apiFetch(`/api/v1/worlds/${worldId}/invites`,);
       if (this.worldId !== worldId) { return; }
-      if (!res.ok) {
-        this.invitesError = t("errors.loadFailed",);
-        return;
-      }
-
       const body = await safeResponseJson(res,) as Record<string, any>;
       if (this.worldId !== worldId) { return; }
       if (body === null) {
@@ -71,27 +66,22 @@ export const worldInvites: Partial<WorldEditState> & ThisType<WorldEditState> = 
         body: jsonBody({ maxUses, },),
       },);
 
-      if (res.ok) {
-        const invite = (await safeResponseJson(res,)) as WorldInviteRow;
-        if (invite === null) {
-          throw new Error("Malformed JSON response",);
-        }
-
-        this.invites = [invite, ...this.invites,];
-        this.newInviteMaxUses = "";
-        this.showInviteForm = false;
-        await this.copyInviteCode(invite.code,);
-        showToast("success", t("toasts.inviteCreatedAndCopied", { code: invite.code, },),);
-      } else {
-        const err = await safeResponseJson(res,) as Record<string, any>;
-        if (err === null) {
-          throw new Error("Malformed JSON response",);
-        }
-
-        showToast("error", err.error || t("toasts.failedCreateInvite",),);
+      const invite = (await safeResponseJson(res,)) as WorldInviteRow;
+      if (invite === null) {
+        throw new Error("Malformed JSON response",);
       }
-    } catch {
-      showToast("error", t("toasts.networkError",),);
+
+      this.invites = [invite, ...this.invites,];
+      this.newInviteMaxUses = "";
+      this.showInviteForm = false;
+      await this.copyInviteCode(invite.code,);
+      showToast("success", t("toasts.inviteCreatedAndCopied", { code: invite.code, },),);
+    } catch (error) {
+      const status = (error as { status?: number } | null)?.status;
+      showToast(
+        "error",
+        status ? getThrownErrorMessage(error, t("toasts.failedCreateInvite",),) : t("toasts.networkError",),
+      );
     }
   },
 
@@ -118,28 +108,23 @@ export const worldInvites: Partial<WorldEditState> & ThisType<WorldEditState> = 
     if (!invite) { return; }
     if (!confirm(t("worlds.revokeInviteConfirm", { code: invite.code, },),)) { return; }
     try {
-      const res = await apiFetch(`/api/v1/worlds/${this.worldId}/invites/${inviteId}`, {
+      await apiFetch(`/api/v1/worlds/${this.worldId}/invites/${inviteId}`, {
         method: "DELETE",
       },);
 
-      if (res.ok) {
-        const remaining: WorldInviteRow[] = [];
-        for (const row of this.invites) {
-          if (row.id !== inviteId) { remaining.push(row,); }
-        }
-
-        this.invites = remaining;
-        showToast("success", t("toasts.inviteRevoked",),);
-      } else {
-        const err = await safeResponseJson(res,) as Record<string, any>;
-        if (err === null) {
-          throw new Error("Malformed JSON response",);
-        }
-
-        showToast("error", err.error || t("toasts.failedRevokeInvite",),);
+      const remaining: WorldInviteRow[] = [];
+      for (const row of this.invites) {
+        if (row.id !== inviteId) { remaining.push(row,); }
       }
-    } catch {
-      showToast("error", t("toasts.networkError",),);
+
+      this.invites = remaining;
+      showToast("success", t("toasts.inviteRevoked",),);
+    } catch (error) {
+      const status = (error as { status?: number } | null)?.status;
+      showToast(
+        "error",
+        status ? getThrownErrorMessage(error, t("toasts.failedRevokeInvite",),) : t("toasts.networkError",),
+      );
     }
   },
 };

@@ -44,15 +44,11 @@ export async function fetchProviderList(): Promise<ProviderListOutcome> {
   let res: Response;
   try {
     res = await apiFetch("/api/v1/providers", { headers: { Accept: "application/json", }, },);
-  } catch {
-    return { providers: [], forbidden: false, failed: true, notice: "common.providerListUnavailable", };
-  }
+  } catch (error) {
+    if ((error as { status?: number } | null)?.status === 403) {
+      return { providers: [], forbidden: true, failed: false, notice: "common.providerListAdminOnly", };
+    }
 
-  if (res.status === 403) {
-    return { providers: [], forbidden: true, failed: false, notice: "common.providerListAdminOnly", };
-  }
-
-  if (!res.ok) {
     return { providers: [], forbidden: false, failed: true, notice: "common.providerListUnavailable", };
   }
 

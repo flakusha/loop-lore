@@ -15,7 +15,7 @@ import { safeResponseJson, } from "../../utils";
 import { formatSize, } from "../../utils/format-size";
 import { getThrownErrorMessage, } from "../fe-fetch";
 import { editorUrl, joinEditorPath, } from "../open-in-editor";
-import { harnessFailure, harnessThrownMessage, JSON_HEADERS, log, RUNS_URL, } from "./admin-harness-detail";
+import { harnessThrownMessage, JSON_HEADERS, log, RUNS_URL, } from "./admin-harness-detail";
 import { HarnessSandboxFileReadNullable, HarnessSandboxFilesNullable, } from "./admin-harness-schema";
 import { t, } from "./i18n";
 import { parseOr, } from "./validation";
@@ -149,13 +149,6 @@ export async function loadHarnessFiles(state: HarnessFilesState, runId: string, 
     const query = relPath === "" ? "" : `?path=${encodeURIComponent(relPath,)}`;
     const res = await apiFetch(`${RUNS_URL}/${encodeURIComponent(runId,)}/files${query}`, JSON_HEADERS,);
     if (state.harnessRunId !== runId) { return; }
-    const failure = await harnessFailure(res, "harness.filesError",);
-    if (state.harnessRunId !== runId) { return; }
-    if (failure !== null) {
-      state.harnessFilesError = failure;
-      return;
-    }
-
     const data = parseOr(HarnessSandboxFilesNullable, await safeResponseJson(res,), null, () => {
       showToast("error", t("harness.errorShape",),);
     },);
@@ -211,15 +204,6 @@ export async function loadHarnessFile(state: HarnessFilesState, runId: string, r
     );
 
     if (stale()) { return; }
-    const failure = await harnessFailure(res, "harness.fileReadError",);
-    if (stale()) { return; }
-    if (failure !== null) {
-      const status = classifySandboxFileRead(res.status, failure,);
-      state.harnessFileViewStatus = status;
-      state.harnessFileViewError = t(sandboxFileViewErrorKey(status,),);
-      return;
-    }
-
     const data = parseOr(HarnessSandboxFileReadNullable, await safeResponseJson(res,), null, () => {
       showToast("error", t("harness.errorShape",),);
     },);

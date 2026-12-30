@@ -9,6 +9,7 @@
 // the Alpine factory there delegates to these functions and
 // re-exports the types.
 
+import { getThrownErrorMessage, } from "../fe-fetch";
 import { t, } from "./i18n";
 import { jsonBody, jsonParseOr, } from "./json";
 
@@ -111,6 +112,17 @@ export async function bodyRecord(res: Response,): Promise<Record<string, unknown
 }
 
 /**
+ * Parse a thrown error body (object or JSON string) into a plain record.
+ * @param value - error.body from a thrown fetch failure
+ * @returns Parsed body object, or an empty record.
+ */
+export function bodyRecordFrom(value: unknown,): Record<string, unknown> {
+  if (typeof value === "string") { return jsonParseOr<Record<string, unknown>>(value, {},); }
+  if (typeof value === "object" && value !== null) { return value as Record<string, unknown>; }
+  return {};
+}
+
+/**
  * Numeric field from an unknown body, else undefined.
  * @param body - Parsed body.
  * @param key - Field name.
@@ -151,7 +163,6 @@ export async function loadSourceActors(
 ): Promise<void> {
   try {
     const res = await apiFetch(`/api/v1/actors`,);
-    if (!res.ok) { return; }
     const body = jsonParseOr<unknown>(await res.text(), null,);
     const list = Array.isArray(body,) ? body : (body as { data?: unknown })?.data;
     state.actorsList = (Array.isArray(list,) ? list : [])
@@ -172,7 +183,6 @@ export async function loadSourceProviders(
 ): Promise<void> {
   try {
     const res = await apiFetch(`/api/v1/character-sources`,);
-    if (!res.ok) { throw new Error(`character-sources failed: ${String(res.status,)}`,); }
     const data = jsonParseOr<unknown[]>(await res.text(), [],);
     state.providers = (Array.isArray(data,) ? data : [])
       .filter((p,): p is CharacterSourceProvider => {
@@ -213,9 +223,8 @@ export async function importSourceItem(
       },
     );
 
-    const body = await bodyRecord(res,);
-    const code = errCode(body,);
     if (res.status === 201) {
+      const body = await bodyRecord(res,);
       item.importState = "imported";
       // House listeners live on document (htmx.ts toast + grid refresh)
       // and the spec asks for a window event; dispatch a fresh bubbling
@@ -232,27 +241,34 @@ export async function importSourceItem(
       return;
     }
 
-    if (res.status === 409 || code === "already_imported") {
+    item.importState = "";
+    showToast("error", t("characterSources.importFailed",),);
+  } catch (error) {
+    const status = (error as { status?: number } | null)?.status ?? 0;
+    const body = bodyRecordFrom((error as { body?: unknown } | null)?.body,);
+    const code = errCode(body,);
+
+    if (status === 409 || code === "already_imported") {
       item.importState = "already_imported";
       return;
     }
 
-    if (res.status === 429 || code === "rate_limited") {
+    if (status === 429 || code === "rate_limited") {
       item.importState = "";
       state.startRateLimit(numField(errData(body,), "retryAfterMs",) ?? numField(body, "retryAfterMs",) ?? 60_000,);
       return;
     }
 
-    if (res.status === 503 || code === "source_blocked") {
+    if (status === 503 || code === "source_blocked") {
       item.importState = "";
       state.blocked = true;
       return;
     }
 
     item.importState = "";
-    showToast("error", typeof body.message === "string" ? body.message : t("characterSources.importFailed",),);
-  } catch {
-    item.importState = "";
-    showToast("error", t("characterSources.importFailed",),);
+    showToast(
+      "error",
+      status ? getThrownErrorMessage(error, t("characterSources.importFailed",),) : t("characterSources.importFailed",),
+    );
   }
 }

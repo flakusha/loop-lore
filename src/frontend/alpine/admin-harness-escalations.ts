@@ -19,7 +19,7 @@
 import { type Static, } from "@sinclair/typebox";
 import { safeResponseJson, } from "../../utils";
 import { sqliteUtcToIso, } from "../../utils/date";
-import { harnessFailure, harnessThrownMessage, JSON_HEADERS, log, } from "./admin-harness-detail";
+import { harnessThrownMessage, JSON_HEADERS, log, } from "./admin-harness-detail";
 import { formatRunTs, textOrDash, } from "./admin-harness-format";
 import { HarnessEscalationsResponse, } from "./admin-harness-schema";
 import { t, } from "./i18n";
@@ -178,20 +178,6 @@ export async function loadHarnessEscalations(state: HarnessEscalationsState,): P
   state.harnessEscalationDecisionError = "";
   try {
     const res = await apiFetch(ESCALATIONS_URL, JSON_HEADERS,);
-    if (res.status === NOT_COMPOSED_STATUS) {
-      // The runtime is not composed: the queue is not empty, it is unreachable.
-      state.harnessEscalationRows = [];
-      state.harnessEscalationsUnavailable = t("harness.escalations.unavailable",);
-      return;
-    }
-
-    const failure = await harnessFailure(res, "harness.escalations.loadFailed",);
-    if (failure !== null) {
-      state.harnessEscalationRows = [];
-      state.harnessEscalationsError = failure;
-      return;
-    }
-
     const data = parseOr(
       HarnessEscalationsResponse,
       await safeResponseJson(res,),
@@ -236,19 +222,10 @@ export async function decideHarnessEscalation(
   try {
     // The route is POST-only and `apiFetch` defaults to GET, so the method is
     // explicit here — a GET would 404 and the request would never be decided.
-    const res = await apiFetch(`${ESCALATIONS_URL}/${encodeURIComponent(id,)}/${decision}`, {
+    await apiFetch(`${ESCALATIONS_URL}/${encodeURIComponent(id,)}/${decision}`, {
       ...JSON_HEADERS,
       method: "POST",
     },);
-
-    const failure = await harnessFailure(res, "harness.escalations.decideFailed",);
-    if (failure !== null) {
-      // The queue is untouched — the request is still parked. Report the
-      // failure in its own field so the table keeps listing the pending
-      // requests.
-      state.harnessEscalationDecisionError = failure;
-      return;
-    }
 
     await loadHarnessEscalations(state,);
   } catch (error) {

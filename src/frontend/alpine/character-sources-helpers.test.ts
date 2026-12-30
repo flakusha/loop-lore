@@ -146,7 +146,12 @@ describe("importSourceItem", () => {
   });
 
   test("409 marks the item already_imported", async () => {
-    handler = async () => Response.json({ data: { code: "already_imported", }, }, { status: 409, },);
+    handler = async () =>
+      Promise.reject(Object.assign(new Error("HTTP 409",), {
+        status: 409,
+        body: { data: { code: "already_imported", }, },
+      },),);
+
     const { state, item, } = itemState();
     await importSourceItem(state, item,);
     expect(item.importState,).toBe("already_imported",);

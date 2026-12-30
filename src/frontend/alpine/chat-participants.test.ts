@@ -27,7 +27,14 @@ if (ISOLATED) {
  * @param body
  */
 function mockFetch(status: number, body: unknown = {},) {
-  fetchHandler = (_url, _opts,) => Response.json(body, { status, },);
+  fetchHandler = (_url, _opts,) => {
+    if (status >= 400) {
+      return Promise.reject(Object.assign(new Error(`HTTP ${status}`,), { status, body, },),);
+    }
+
+    if (status === 204) { return new Response(null, { status, },); }
+    return Response.json(body, { status, },);
+  };
 }
 
 interface Toast {

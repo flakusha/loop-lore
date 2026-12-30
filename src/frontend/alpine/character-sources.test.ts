@@ -79,18 +79,20 @@ function route(
   return async (url: string,) => {
     if (url === "/api/v1/character-sources") { return providersBody(); }
     if (url.includes("/search?",)) {
-      return Response.json(opts.searchBody ?? { items: [item(),], total: 1, page: 1, }, {
-        status: opts.searchStatus ?? 200,
-      },);
+      const status = opts.searchStatus ?? 200;
+      const body = opts.searchBody ?? { items: [item(),], total: 1, page: 1, };
+      if (status >= 400) { throw Object.assign(new Error(`HTTP ${status}`,), { status, body, },); }
+      return Response.json(body, { status, },);
     }
 
     if (url === "/api/v1/actors/import-remote") {
-      return Response.json(opts.importBody ?? { id: "actor-1", name: "Ada Lovelace", }, {
-        status: opts.importStatus ?? 201,
-      },);
+      const status = opts.importStatus ?? 201;
+      const body = opts.importBody ?? { id: "actor-1", name: "Ada Lovelace", };
+      if (status >= 400) { throw Object.assign(new Error(`HTTP ${status}`,), { status, body, },); }
+      return Response.json(body, { status, },);
     }
 
-    return Response.json({}, { status: 404, },);
+    throw Object.assign(new Error("HTTP 404",), { status: 404, body: {}, },);
   };
 }
 
@@ -262,7 +264,7 @@ describe("characterSources lorebooks kind", () => {
         return Response.json({ imported: 2, warnings: [], }, { status: 201, },);
       }
 
-      return Response.json({}, { status: 404, },);
+      throw Object.assign(new Error("HTTP 404",), { status: 404, body: {}, },);
     };
   }
 

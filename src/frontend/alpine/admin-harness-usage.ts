@@ -42,7 +42,7 @@ export const harnessUsage = {
       apiFetch(METRICS_URL,),
     ],);
 
-    if (usageRes.status === "fulfilled" && usageRes.value.ok) {
+    if (usageRes.status === "fulfilled") {
       const data = parseOr(
         HarnessUsageResponse,
         await safeResponseJson(usageRes.value,),
@@ -65,7 +65,7 @@ export const harnessUsage = {
       this.harnessLedgerRows = [];
     }
 
-    if (metricsRes.status === "fulfilled" && metricsRes.value.ok) {
+    if (metricsRes.status === "fulfilled") {
       this.harnessAdminSignals = decodeHarnessAdminSignals(await metricsRes.value.text(),);
     } else {
       this.harnessAdminSignals = [];

@@ -18,6 +18,13 @@ import { t, } from "./i18n";
 
 import { safeResponseJson, } from "../../utils";
 
+import { getThrownErrorMessage, } from "../fe-fetch";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 370
+// ── Admin analytics tab (admin.html) — FEAT-059 dashboard charts ──
+
 interface ConversationOverview {
   totalMessages: number;
   totalTokens: number;
@@ -203,7 +210,7 @@ export const adminAnalytics = {
         throw new Error("analytics load failed",);
       }
 
-      if (summaryRes.value.ok) {
+      {
         const summary = await safeResponseJson(summaryRes.value,);
         if (summary === null) {
           throw new Error("Malformed JSON response",);
@@ -212,7 +219,7 @@ export const adminAnalytics = {
         this.analyticsSummary = summary as { total: number; distinct_sessions: number; distinct_users: number };
       }
 
-      if (dailyRes.value.ok) {
+      {
         const daily = await safeResponseJson(dailyRes.value,);
         if (daily === null) {
           throw new Error("Malformed JSON response",);
@@ -221,7 +228,7 @@ export const adminAnalytics = {
         this.dailyStats = Array.isArray(daily,) ? daily : [];
       }
 
-      if (errorsRes.value.ok) {
+      {
         const errors = await safeResponseJson(errorsRes.value,);
         if (errors === null) {
           throw new Error("Malformed JSON response",);
@@ -230,7 +237,7 @@ export const adminAnalytics = {
         this.errorEvents = Array.isArray(errors,) ? errors : [];
       }
 
-      if (conversationRes.value.ok) {
+      {
         const overview = await safeResponseJson(conversationRes.value,) as ConversationOverview;
         if (overview === null) {
           throw new Error("Malformed JSON response",);
@@ -271,7 +278,7 @@ export const adminAnalytics = {
         }));
       }
 
-      if (charactersRes.value.ok) {
+      {
         const chars = await safeResponseJson(charactersRes.value,) as { characters?: CharacterStat[] };
         if (chars === null) {
           throw new Error("Malformed JSON response",);
@@ -286,7 +293,7 @@ export const adminAnalytics = {
       this.analyticsQualityTrend = [];
       this.analyticsQualityModels = [];
       this.analyticsQualityFinishReasons = [];
-      if (qualityRes.status === "fulfilled" && qualityRes.value.ok) {
+      if (qualityRes.status === "fulfilled") {
         try {
           const quality = await safeResponseJson(qualityRes.value,) as QualityResponse;
           if (quality === null) {
@@ -304,7 +311,7 @@ export const adminAnalytics = {
 
       // Per-model usage is optional too: reset first, then fill on success.
       this.analyticsModelEvents = [];
-      if (modelsRes.status === "fulfilled" && modelsRes.value.ok) {
+      if (modelsRes.status === "fulfilled") {
         try {
           const rows = await safeResponseJson(modelsRes.value,);
           if (rows === null) {
@@ -321,7 +328,7 @@ export const adminAnalytics = {
       // widget empty instead of breaking the panel or toasting.
       this.analyticsLlmUsage = [];
       this.analyticsLlmUsageTruncated = false;
-      if (llmUsageRes.status === "fulfilled" && llmUsageRes.value.ok) {
+      if (llmUsageRes.status === "fulfilled") {
         try {
           const body = await safeResponseJson(llmUsageRes.value,) as {
             rollups?: LlmUsageRollupRow[];
@@ -362,7 +369,7 @@ export const adminAnalytics = {
     );
 
     const characteristics = responses[0];
-    if (characteristics?.status === "fulfilled" && characteristics.value.ok) {
+    if (characteristics?.status === "fulfilled") {
       try {
         const body = await characteristics.value.json() as {
           rows?: GradingCharacteristicRow[];
@@ -377,7 +384,7 @@ export const adminAnalytics = {
     }
 
     const decisions = responses[1];
-    if (decisions?.status === "fulfilled" && decisions.value.ok) {
+    if (decisions?.status === "fulfilled") {
       try {
         const body = await decisions.value.json() as { rows?: GradingDecisionRow[] };
         this.gradingDecisions = Array.isArray(body?.rows,) ? body.rows : [];
@@ -401,16 +408,12 @@ export const adminAnalytics = {
     if (this.purgingAnalytics) { return; }
     this.purgingAnalytics = true;
     try {
-      const res = await apiFetch("/api/v1/telemetry/analytics/purge?days=90&confirm=PURGE", { method: "DELETE", },);
-      if (res.ok) {
-        showToast("success", t("toasts.telemetryPurged",),);
-        await this.loadAnalytics();
-      } else {
-        const err = await safeResponseJson(res,) ?? ({});
-        showToast("error", (err as { message?: string })?.message || t("toasts.failed",),);
-      }
-    } catch {
-      showToast("error", t("toasts.networkError",),);
+      await apiFetch("/api/v1/telemetry/analytics/purge?days=90&confirm=PURGE", { method: "DELETE", },);
+      showToast("success", t("toasts.telemetryPurged",),);
+      await this.loadAnalytics();
+    } catch (error) {
+      const status = (error as { status?: number } | null)?.status;
+      showToast("error", status ? getThrownErrorMessage(error, t("toasts.failed",),) : t("toasts.networkError",),);
     } finally {
       this.purgingAnalytics = false;
     }

@@ -134,7 +134,7 @@ describeOrSkip("gifPicker.searchGifs", () => {
 
   test("501 surfaces the not-configured info toast", async () => {
     const ctx = buildCtx({ _gifQuery: "cats", },);
-    handler = async () => new Response("", { status: 501, },);
+    handler = async () => Promise.reject(Object.assign(new Error("HTTP 501",), { status: 501, },),);
     await gifPicker.searchGifs!.call(ctx as never,);
     expect(ctx.toasts,).toEqual([{ type: "info", message: "GIF search is not configured.", },],);
     expect(ctx._gifResults,).toEqual([],);
@@ -142,7 +142,7 @@ describeOrSkip("gifPicker.searchGifs", () => {
 
   test("429 surfaces the rate-limit error toast", async () => {
     const ctx = buildCtx({ _gifQuery: "cats", },);
-    handler = async () => new Response("", { status: 429, },);
+    handler = async () => Promise.reject(Object.assign(new Error("HTTP 429",), { status: 429, },),);
     await gifPicker.searchGifs!.call(ctx as never,);
     expect(ctx.toasts,).toEqual([{ type: "error", message: "GIF search is rate-limited. Try again shortly.", },],);
   });
@@ -214,7 +214,9 @@ describeOrSkip("gifPicker.insertGif", () => {
   test("failed upload surfaces the server error", async () => {
     const ctx = buildCtx({ _gifOpen: true, },);
     fetchHandler = async () => new Response(new Uint8Array([1,],),);
-    handler = async () => Response.json({ error: "quota exceeded", }, { status: 500, },);
+    handler = async () =>
+      Promise.reject(Object.assign(new Error("HTTP 500",), { status: 500, body: { error: "quota exceeded", }, },),);
+
     await gifPicker.insertGif!.call(ctx as never, gif("a",),);
     expect(ctx.toasts,).toEqual([{ type: "error", message: "quota exceeded", },],);
     expect(ctx.pendingAssets,).toEqual([],);

@@ -55,9 +55,12 @@ afterEach(() => {
 },);
 
 /** The discovered-models response the fake endpoint serves. */
-function modelsResponse(opts: { models?: unknown; modelsStatus?: number },): Response {
-  if (opts.modelsStatus) { return new Response("", { status: opts.modelsStatus, },); }
-  return Response.json(opts.models ?? { items: [], },);
+function modelsResponse(opts: { models?: unknown; modelsStatus?: number },): Promise<Response> {
+  if (opts.modelsStatus) {
+    return Promise.reject(Object.assign(new Error(`HTTP ${opts.modelsStatus}`,), { status: opts.modelsStatus, },),);
+  }
+
+  return Promise.resolve(Response.json(opts.models ?? { items: [], },),);
 }
 
 /** Route the harness endpoints; unknown URLs 404. */
@@ -88,13 +91,19 @@ function route(opts: {
 
     if (url.startsWith("/api/v1/harness/runs",)) {
       if (opts.rejectRuns) { throw new Error("offline",); }
-      if (opts.runsStatus) { return new Response("", { status: opts.runsStatus, },); }
+      if (opts.runsStatus) {
+        return Promise.reject(Object.assign(new Error(`HTTP ${opts.runsStatus}`,), { status: opts.runsStatus, },),);
+      }
+
       return Response.json(opts.runs ?? { items: [RUN,], },);
     }
 
     if (url.startsWith("/api/v1/harness/stats",)) {
       if (opts.rejectStats) { throw new Error("offline",); }
-      if (opts.statsStatus) { return new Response("", { status: opts.statsStatus, },); }
+      if (opts.statsStatus) {
+        return Promise.reject(Object.assign(new Error(`HTTP ${opts.statsStatus}`,), { status: opts.statsStatus, },),);
+      }
+
       return Response.json(opts.stats ?? STATS,);
     }
 
@@ -143,7 +152,7 @@ function route(opts: {
       },);
     }
 
-    return new Response("", { status: 404, },);
+    return Promise.reject(Object.assign(new Error("HTTP 404",), { status: 404, body: {}, },),);
   };
 }
 

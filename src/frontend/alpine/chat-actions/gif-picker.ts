@@ -15,6 +15,7 @@
  * composer button + `gifPicker.*` locale keys (see ticket).
  */
 import { safeResponseJson, } from "../../../utils";
+import { getThrownErrorMessage, } from "../../fe-fetch";
 import { formatMaxUploadMb, getChatCapabilities, } from "../chat-capabilities";
 import type { GifPickerState, GifResult, } from "../chat-types/gif-picker-state";
 import type { ScheduledState, } from "../chat-types/scheduled-state";
@@ -83,24 +84,20 @@ export const gifPicker: Partial<GifPickerState> & ThisType<GifCtx> = {
         `/api/v1/gifs/search?q=${encodeURIComponent(query,)}&limit=${GIF_SEARCH_LIMIT}`,
       );
 
-      if (!res.ok) {
-        const message = res.status === 501
-          ? t("gifPicker.notConfigured",)
-          : res.status === 429
-          ? t("gifPicker.rateLimited",)
-          : t("gifPicker.searchFailed",);
-
-        this.$dispatch?.("show-toast", { type: res.status === 501 ? "info" : "error", message, },);
-        return;
-      }
-
       const body = await safeResponseJson(res,) as { data?: GifResult[] };
       if (body === null) { throw new Error("Malformed JSON response",); }
       this._gifResults = Array.isArray(body.data,) ? body.data : [];
       this._gifActiveIndex = 0;
       log.info("GIF search", { query, resultCount: this._gifResults.length, },);
-    } catch {
-      this.$dispatch?.("show-toast", { type: "error", message: t("gifPicker.searchFailed",), },);
+    } catch (error) {
+      const status = (error as { status?: number } | null)?.status;
+      const message = status === 501
+        ? t("gifPicker.notConfigured",)
+        : status === 429
+        ? t("gifPicker.rateLimited",)
+        : t("gifPicker.searchFailed",);
+
+      this.$dispatch?.("show-toast", { type: status === 501 ? "info" : "error", message, },);
     } finally {
       this._gifLoading = false;
     }
@@ -205,16 +202,6 @@ export const gifPicker: Partial<GifPickerState> & ThisType<GifCtx> = {
       formData.append("file", new File([blob,], filename, { type: "image/gif", },),);
       formData.append("alt_text", result.title || filename,);
       const res = await apiFetch("/api/v1/assets", { method: "POST", body: formData, },);
-      if (!res.ok) {
-        const err = (await safeResponseJson(res,) ?? null) as { error?: string } | null;
-        this.$dispatch?.("show-toast", {
-          type: "error",
-          message: err?.error ?? t("gifPicker.attachFailed", { filename, },),
-        },);
-
-        return;
-      }
-
       const asset = await safeResponseJson(res,) as { id: string };
       if (asset === null) { throw new Error("Malformed JSON response",); }
       this.pendingAssets = [...this.pendingAssets, { assetId: asset.id, filename, },];
@@ -224,10 +211,13 @@ export const gifPicker: Partial<GifPickerState> & ThisType<GifCtx> = {
         type: "success",
         message: t("gifPicker.attached", { filename, },),
       },);
-    } catch {
+    } catch (error) {
+      const status = (error as { status?: number } | null)?.status;
       this.$dispatch?.("show-toast", {
         type: "error",
-        message: t("gifPicker.attachFailed", { filename, },),
+        message: status
+          ? getThrownErrorMessage(error, t("gifPicker.attachFailed", { filename, },),)
+          : t("gifPicker.attachFailed", { filename, },),
       },);
     }
   },

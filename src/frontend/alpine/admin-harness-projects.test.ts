@@ -207,7 +207,9 @@ describe("harness project instances", () => {
   });
 
   test("fetch failure sets the section error and keeps the projects list", async () => {
-    handler = async () => Response.json({ error: "boom", }, { status: 500, },);
+    handler = async () =>
+      Promise.reject(Object.assign(new Error("HTTP 500",), { status: 500, body: { error: "boom", }, },),);
+
     const s = state();
     s.harnessProjects = [PROJECT,];
     await harnessProjects.selectHarnessProject.call(s, "prj-1",);

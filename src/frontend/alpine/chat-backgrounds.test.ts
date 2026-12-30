@@ -116,7 +116,8 @@ const settle = async (): Promise<void> => {
 
 const okJson = (data: unknown,): Response => Response.json({ data, },);
 
-const errRes = (status = 500,): Response => Response.json({ error: "boom", }, { status, },);
+const errRes = (status = 500,): Promise<never> =>
+  Promise.reject(Object.assign(new Error(`HTTP ${status}`,), { status, body: { error: "boom", }, },),);
 
 const flush = (): Promise<void> =>
   new Promise<void>((resolve,) => {
@@ -521,7 +522,9 @@ describeOrSkip("chatBackgrounds.generateBackgroundFromPrompt", () => {
   });
 
   test("shows an info toast when image generation is not configured", async () => {
-    handler = async () => Response.json({ error: "nope", }, { status: 501, },);
+    handler = async () =>
+      Promise.reject(Object.assign(new Error("HTTP 501",), { status: 501, body: { error: "nope", }, },),);
+
     const ctx = buildCtx("chat-1",);
     ctx._backgroundPrompt = "a misty forest";
     const toasts = toastCtx(ctx,);

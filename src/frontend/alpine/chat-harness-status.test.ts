@@ -91,7 +91,13 @@ function escalation(id: string,): Record<string, string> {
 }
 
 function routeAll(status: number, body: unknown = {},): void {
-  handler = async () => jsonResponse(status, body,);
+  handler = async () => {
+    if (status >= 400) {
+      return Promise.reject(Object.assign(new Error(`HTTP ${status}`,), { status, body, },),);
+    }
+
+    return jsonResponse(status, body,);
+  };
 }
 
 const OWN_ASK = {
@@ -147,7 +153,7 @@ describeOrSkip("chat-harness-status", () => {
   test("any 403 drops admin data and falls back to the member view", async () => {
     handler = async (url,) => {
       if (url.includes("permissions",)) { return jsonResponse(200, { items: [], },); }
-      return jsonResponse(403, {},);
+      return Promise.reject(Object.assign(new Error("HTTP 403",), { status: 403, body: {}, },),);
     };
 
     const state = makeState();

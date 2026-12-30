@@ -187,7 +187,7 @@ describe("loadHarnessFiles", () => {
   });
 
   test("a 403 response says the caller lacks permission", async () => {
-    handler = async () => new Response("{}", { status: 403, },);
+    handler = async () => Promise.reject(Object.assign(new Error("HTTP 403",), { status: 403, },),);
 
     const state = filesState();
     await loadHarnessFiles(state, "run-1", "",);
@@ -290,10 +290,10 @@ describe("loadHarnessFile", () => {
 
   test("a binary refusal lands in the binary state, not the generic error", async () => {
     handler = async () =>
-      new Response(
-        JSON.stringify({ message: "Sandbox file read refused (binary)", },),
-        { status: 400, headers: { "Content-Type": "application/json", }, },
-      );
+      Promise.reject(Object.assign(new Error("HTTP 400",), {
+        status: 400,
+        body: { message: "Sandbox file read refused (binary)", },
+      },),);
 
     const state = filesState();
     await loadHarnessFile(state, "run-1", "blob.bin",);
@@ -305,10 +305,10 @@ describe("loadHarnessFile", () => {
 
   test("a 404 lands in the not-found state", async () => {
     handler = async () =>
-      new Response(
-        JSON.stringify({ message: "Sandbox file read refused (not-found)", },),
-        { status: 404, headers: { "Content-Type": "application/json", }, },
-      );
+      Promise.reject(Object.assign(new Error("HTTP 404",), {
+        status: 404,
+        body: { message: "Sandbox file read refused (not-found)", },
+      },),);
 
     const state = filesState();
     await loadHarnessFile(state, "run-1", "gone.txt",);

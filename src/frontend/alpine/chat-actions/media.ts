@@ -3,6 +3,7 @@
 // size-allow: 280
 
 import { safeResponseJson, } from "../../../utils";
+import { getThrownErrorMessage, } from "../../fe-fetch";
 import { requireActiveChat, } from "../chat-guards";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
@@ -139,7 +140,7 @@ async function requestImageDraft(deps: ImageDraftDeps, msgId: string,): Promise<
 
     const body = await safeResponseJson(res,) as { draft?: { prompt?: string } } | null;
     const draft = capImagePrompt(body?.draft?.prompt?.trim() ?? "",);
-    if (!res.ok || !draft) {
+    if (!draft) {
       deps.$dispatch?.("show-toast", { type: "error", message: t("toasts.failedGenerateImage",), },);
       return null;
     }
@@ -147,8 +148,13 @@ async function requestImageDraft(deps: ImageDraftDeps, msgId: string,): Promise<
     // Keep the draft visible/editable behind the modal: declining leaves it.
     deps._imagePromptText = draft;
     return confirm(t("toasts.confirmGenerateDraftPrompt", { draft, },),) ? draft : null;
-  } catch {
-    deps.$dispatch?.("show-toast", { type: "error", message: t("toasts.networkErrorGeneratingImage",), },);
+  } catch (error) {
+    const status = (error as { status?: number } | null)?.status;
+    deps.$dispatch?.("show-toast", {
+      type: "error",
+      message: status ? t("toasts.failedGenerateImage",) : t("toasts.networkErrorGeneratingImage",),
+    },);
+
     return null;
   }
 }
@@ -181,21 +187,30 @@ export const media: Partial<ChatState> & MediaState & ThisType<ChatState & Media
 
       const data = await safeResponseJson(res,) as { ok?: boolean; error?: string } | null;
       if (data === null) { throw new Error("Malformed JSON response",); }
-      if (res.ok && data.ok) {
+      if (data.ok) {
         this.$dispatch?.("show-toast", { type: "info", message: t("toasts.generationCancelled",), },);
       } else {
         // Nothing was cancelled (404 = nothing in flight): let the run's own
         // 409 notice through instead of suppressing it.
         delete this._imageCancelled[messageId];
-        if (res.status !== 404) {
-          this.$dispatch?.("show-toast", {
-            type: "error",
-            message: data.error ?? t("toasts.failedCancelGeneration",),
-          },);
-        }
+        this.$dispatch?.("show-toast", {
+          type: "error",
+          message: data.error ?? t("toasts.failedCancelGeneration",),
+        },);
       }
-    } catch {
-      this.$dispatch?.("show-toast", { type: "error", message: t("toasts.networkErrorCancellingGeneration",), },);
+    } catch (error) {
+      const status = (error as { status?: number } | null)?.status;
+      // Nothing was cancelled (404 = nothing in flight): let the run's own
+      // 409 notice through instead of suppressing it.
+      delete this._imageCancelled[messageId];
+      if (status === 404) { return; }
+
+      this.$dispatch?.("show-toast", {
+        type: "error",
+        message: status
+          ? getThrownErrorMessage(error, t("toasts.failedCancelGeneration",),)
+          : t("toasts.networkErrorCancellingGeneration",),
+      },);
     }
   },
 
@@ -244,35 +259,34 @@ export const media: Partial<ChatState> & MediaState & ThisType<ChatState & Media
         ),
       },);
 
-      if (res.ok) {
-        const body = await safeResponseJson(res,) as { data?: GeneratedImageAsset[] } | null;
-        if (body === null) { throw new Error("Malformed JSON response",); }
-        const appended = mergeGeneratedImages(this.messages, msgId, body.data ?? [],);
-        // Show the fresh variant immediately instead of the previous pick.
-        if (appended) { this.selectMessageImage(msgId, appended.assetId,); }
-        await refreshGalleryQuietly(this,);
-        this.$dispatch?.("show-toast", { type: "info", message: t("toasts.imageGenerationStarted",), },);
-      } else if (res.status === 409) {
+      const body = await safeResponseJson(res,) as { data?: GeneratedImageAsset[] } | null;
+      if (body === null) { throw new Error("Malformed JSON response",); }
+      const appended = mergeGeneratedImages(this.messages, msgId, body.data ?? [],);
+      // Show the fresh variant immediately instead of the previous pick.
+      if (appended) { this.selectMessageImage(msgId, appended.assetId,); }
+      await refreshGalleryQuietly(this,);
+      this.$dispatch?.("show-toast", { type: "info", message: t("toasts.imageGenerationStarted",), },);
+    } catch (error) {
+      const status = (error as { status?: number } | null)?.status;
+      if (status === 409) {
         // Cancelled runs discard their output server-side; not an error. A
         // user-requested cancel already toasted, so only report the rest.
         if (!this._imageCancelled[msgId]) {
           this.$dispatch?.("show-toast", { type: "info", message: t("toasts.generationCancelled",), },);
         }
-      } else if (res.status === 501) {
+      } else if (status === 501) {
         this.$dispatch?.("show-toast", {
           type: "info",
           message: t("toasts.imageGenerationNotConfigured",),
         },);
       } else {
-        const err = await safeResponseJson(res,) as { error?: string } | null;
-        if (err === null) { throw new Error("Malformed JSON response",); }
         this.$dispatch?.("show-toast", {
           type: "error",
-          message: err.error || t("toasts.failedGenerateImage",),
+          message: status
+            ? getThrownErrorMessage(error, t("toasts.failedGenerateImage",),)
+            : t("toasts.networkErrorGeneratingImage",),
         },);
       }
-    } catch {
-      this.$dispatch?.("show-toast", { type: "error", message: t("toasts.networkErrorGeneratingImage",), },);
     } finally {
       // Success, error, timeout, or abort all land here.
       this._imageGenerating[msgId] = false;
@@ -297,7 +311,7 @@ export const media: Partial<ChatState> & MediaState & ThisType<ChatState & Media
     }
 
     try {
-      const res = await apiFetch("/api/v1/generation/caption", {
+      await apiFetch("/api/v1/generation/caption", {
         method: "POST",
         headers: { "Content-Type": "application/json", },
         body: jsonBody({
@@ -307,18 +321,20 @@ export const media: Partial<ChatState> & MediaState & ThisType<ChatState & Media
         },),
       },);
 
-      if (res.ok) {
-        this.$dispatch?.("show-toast", { type: "info", message: t("toasts.captioningStarted",), },);
-      } else if (res.status === 501) {
+      this.$dispatch?.("show-toast", { type: "info", message: t("toasts.captioningStarted",), },);
+    } catch (error) {
+      const status = (error as { status?: number } | null)?.status;
+      if (status === 501) {
         this.$dispatch?.("show-toast", {
           type: "info",
           message: t("toasts.captioningNotConfigured",),
         },);
       } else {
-        this.$dispatch?.("show-toast", { type: "error", message: t("toasts.failedCaption",), },);
+        this.$dispatch?.("show-toast", {
+          type: "error",
+          message: status ? t("toasts.failedCaption",) : t("toasts.networkErrorCaptioning",),
+        },);
       }
-    } catch {
-      this.$dispatch?.("show-toast", { type: "error", message: t("toasts.networkErrorCaptioning",), },);
     }
   },
 };

@@ -34,10 +34,6 @@ export const chatInvites: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch(`/api/v1/chats/${chatId}/invites`,);
       if (this.activeChat !== chatId) { return; }
-      if (!res.ok) {
-        this._chatInvitesError = t("errors.loadFailed",);
-        return;
-      }
 
       const body = (await safeResponseJson(res,)) as ({ data?: ChatInviteRow[] }) | null;
       if (body === null) { throw new Error("Malformed JSON response",); }
@@ -74,28 +70,26 @@ export const chatInvites: Partial<ChatState> & ThisType<ChatState> = {
       },);
 
       if (this.activeChat !== chatId) { return; }
-      if (res.ok) {
-        const parsed = await safeResponseJson(res,) as any;
-        if (this.activeChat !== chatId) { return; }
-        if (parsed === null) { throw new Error("Malformed JSON response",); }
-        const invite = parsed as ChatInviteRow;
-        this._chatInvites = [invite, ...this._chatInvites,];
-        this._newChatInviteMaxUses = "";
-        this._showChatInviteForm = false;
-        await this.copyChatInviteCode(invite.code,);
-        this.$dispatch?.("show-toast", {
-          type: "success",
-          message: t("toasts.inviteCreatedAndCopied", { code: invite.code, },),
-        },);
-      } else {
-        const err = (await safeResponseJson(res,)) as ({ error?: string }) | null;
-        if (this.activeChat !== chatId) { return; }
-        if (err === null) { throw new Error("Malformed JSON response",); }
-        this.$dispatch?.("show-toast", { type: "error", message: err.error ?? t("toasts.failedCreateInvite",), },);
-      }
-    } catch {
+      const parsed = await safeResponseJson(res,);
       if (this.activeChat !== chatId) { return; }
-      this.$dispatch?.("show-toast", { type: "error", message: t("toasts.networkError",), },);
+      if (parsed === null) { throw new Error("Malformed JSON response",); }
+      const invite = parsed as ChatInviteRow;
+      this._chatInvites = [invite, ...this._chatInvites,];
+      this._newChatInviteMaxUses = "";
+      this._showChatInviteForm = false;
+      await this.copyChatInviteCode(invite.code,);
+      this.$dispatch?.("show-toast", {
+        type: "success",
+        message: t("toasts.inviteCreatedAndCopied", { code: invite.code, },),
+      },);
+    } catch (error) {
+      if (this.activeChat !== chatId) { return; }
+      const status = (error as { status?: number } | null)?.status;
+      const message = status
+        ? getThrownErrorMessage(error, t("toasts.failedCreateInvite",),)
+        : t("toasts.networkError",);
+
+      this.$dispatch?.("show-toast", { type: "error", message, },);
     }
   },
 
@@ -121,24 +115,22 @@ export const chatInvites: Partial<ChatState> & ThisType<ChatState> = {
     if (!invite) { return; }
     if (!confirm(t("worlds.revokeInviteConfirm", { code: invite.code, },),)) { return; }
     try {
-      const res = await apiFetch(`/api/v1/chats/${chatId}/invites/${inviteId}`, {
+      await apiFetch(`/api/v1/chats/${chatId}/invites/${inviteId}`, {
         method: "DELETE",
       },);
 
       if (this.activeChat !== chatId) { return; }
 
-      if (res.ok || res.status === 204) {
-        this._chatInvites = this._chatInvites.filter((row,) => row.id !== inviteId);
-        this.$dispatch?.("show-toast", { type: "success", message: t("toasts.inviteRevoked",), },);
-      } else {
-        const err = (await safeResponseJson(res,)) as ({ error?: string }) | null;
-        if (this.activeChat !== chatId) { return; }
-        if (err === null) { throw new Error("Malformed JSON response",); }
-        this.$dispatch?.("show-toast", { type: "error", message: err.error ?? t("toasts.failedRevokeInvite",), },);
-      }
-    } catch {
+      this._chatInvites = this._chatInvites.filter((row,) => row.id !== inviteId);
+      this.$dispatch?.("show-toast", { type: "success", message: t("toasts.inviteRevoked",), },);
+    } catch (error) {
       if (this.activeChat !== chatId) { return; }
-      this.$dispatch?.("show-toast", { type: "error", message: t("toasts.networkError",), },);
+      const status = (error as { status?: number } | null)?.status;
+      const message = status
+        ? getThrownErrorMessage(error, t("toasts.failedRevokeInvite",),)
+        : t("toasts.networkError",);
+
+      this.$dispatch?.("show-toast", { type: "error", message, },);
     }
   },
 
@@ -157,17 +149,6 @@ export const chatInvites: Partial<ChatState> & ThisType<ChatState> = {
         method: "POST",
       },);
 
-      if (!res.ok) {
-        const body = (await safeResponseJson(res,)) as ({ message?: string; error?: string }) | null;
-        if (body === null) { throw new Error("Malformed JSON response",); }
-        this.$dispatch?.("show-toast", {
-          type: "error",
-          message: body.message ?? body.error ?? t("toasts.couldNotJoinChat",),
-        },);
-
-        return;
-      }
-
       const outcome = (await safeResponseJson(res,)) as ({ chatId?: string; alreadyMember?: boolean }) | null;
       if (outcome === null) { throw new Error("Malformed JSON response",); }
       this._chatJoinCode = "";
@@ -180,8 +161,13 @@ export const chatInvites: Partial<ChatState> & ThisType<ChatState> = {
       if (typeof outcome.chatId === "string" && outcome.chatId) {
         await this.selectChat?.(outcome.chatId,);
       }
-    } catch {
-      this.$dispatch?.("show-toast", { type: "error", message: t("toasts.networkError",), },);
+    } catch (error) {
+      const status = (error as { status?: number } | null)?.status;
+      const message = status
+        ? getThrownErrorMessage(error, t("toasts.couldNotJoinChat",),)
+        : t("toasts.networkError",);
+
+      this.$dispatch?.("show-toast", { type: "error", message, },);
     }
   },
 };

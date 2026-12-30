@@ -8,7 +8,6 @@
  */
 import { safeResponseJson, } from "../../utils";
 import {
-  harnessFailure,
   harnessThrownMessage,
   JSON_HEADERS,
   log,
@@ -110,12 +109,6 @@ async function sendHarnessProfileCrud(
       method: options.method,
       ...(payload === null ? {} : { body: payload.value, }),
     },);
-
-    const failure = await harnessFailure(res, options.errorKey,);
-    if (failure !== null) {
-      state.harnessProfileFormError = failure;
-      return;
-    }
 
     const data = parseOr(HarnessSettingsNullable, await safeResponseJson(res,), null, () => {
       showToast("error", t("harness.errorShape",),);

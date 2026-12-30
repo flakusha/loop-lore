@@ -9,6 +9,7 @@
 // calling loadBackground() after a location change reflects the switch.
 import { safeResponseJson, } from "../../utils";
 import { prefersReducedMotion, } from "../effects/text-fx";
+import { getThrownErrorMessage, } from "../fe-fetch";
 import { preloadImage, } from "../vn/image-preloader";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
@@ -151,7 +152,6 @@ export const chatBackgrounds:
       if (!chatId) { return; }
       try {
         const res = await apiFetch(`/api/v1/chats/${chatId}/background`,);
-        if (!res.ok) { return; }
         const body = await safeResponseJson(res,) as any;
         if (body === null) { throw new Error("Malformed JSON response",); }
         // Stale-response guard: the user switched chats while this fetch was in flight.
@@ -176,15 +176,13 @@ export const chatBackgrounds:
       this._backgroundsLoading = true;
       try {
         const res = await apiFetch("/api/v1/backgrounds",);
-        if (res.ok) {
-          // Load the chat's assignment as well so a stale cached background is
-          // refreshed (important after a location change auto-sync).
-          const body = await safeResponseJson(res,) as any;
-          if (body === null) { throw new Error("Malformed JSON response",); }
-          // Stale-response guard: the user switched chats while this fetch was in flight.
-          if (this.activeChat !== chatId) { return; }
-          this._backgrounds = (body.data as ChatBackgroundRow[]) || [];
-        }
+        // Load the chat's assignment as well so a stale cached background is
+        // refreshed (important after a location change auto-sync).
+        const body = await safeResponseJson(res,) as any;
+        if (body === null) { throw new Error("Malformed JSON response",); }
+        // Stale-response guard: the user switched chats while this fetch was in flight.
+        if (this.activeChat !== chatId) { return; }
+        this._backgrounds = (body.data as ChatBackgroundRow[]) || [];
 
         if (this.activeChat !== chatId) { return; }
         await this.loadBackground();
@@ -210,16 +208,14 @@ export const chatBackgrounds:
           body: jsonBody({ backgroundId, },),
         },);
 
-        if (res.ok) {
-          const body = await safeResponseJson(res,) as any;
-          if (this.activeChat !== chatId) { return; }
-          if (body === null) { throw new Error("Malformed JSON response",); }
-          await swapBackground(
-            this,
-            (body.data as ChatBackgroundRow | null) ?? null,
-            () => this.activeChat === chatId,
-          );
-        }
+        const body = await safeResponseJson(res,) as any;
+        if (this.activeChat !== chatId) { return; }
+        if (body === null) { throw new Error("Malformed JSON response",); }
+        await swapBackground(
+          this,
+          (body.data as ChatBackgroundRow | null) ?? null,
+          () => this.activeChat === chatId,
+        );
       } catch (error) {
         if (this.activeChat !== chatId) { return; }
         log.warn("setBackground failed", { error: String(error,), },);
@@ -233,8 +229,8 @@ export const chatBackgrounds:
       const chatId = this.activeChat;
       if (!chatId) { return; }
       try {
-        const res = await apiFetch(`/api/v1/chats/${chatId}/background`, { method: "DELETE", },);
-        if (res.ok && this.activeChat === chatId) { this._background = null; }
+        await apiFetch(`/api/v1/chats/${chatId}/background`, { method: "DELETE", },);
+        if (this.activeChat === chatId) { this._background = null; }
       } catch (error) {
         if (this.activeChat !== chatId) { return; }
         log.warn("removeBackground failed", { error: String(error,), },);
@@ -263,7 +259,7 @@ export const chatBackgrounds:
 
       this._backgroundGenerating = true;
       try {
-        const res = await apiFetch("/api/v1/generation/image", {
+        await apiFetch("/api/v1/generation/image", {
           method: "POST",
           headers: { "Content-Type": "application/json", },
           body: jsonBody(
@@ -275,30 +271,30 @@ export const chatBackgrounds:
         },);
 
         if (this.activeChat !== chatId) { return; }
-        if (res.ok) {
-          this._backgroundPrompt = "";
-          await this.loadBackground();
-          if (this.activeChat !== chatId) { return; }
-          await this.loadBackgrounds();
-          if (this.activeChat !== chatId) { return; }
-          this.$dispatch?.("show-toast", { type: "info", message: t("toasts.backgroundGenerated",), },);
-        } else if (res.status === 501) {
+        this._backgroundPrompt = "";
+        await this.loadBackground();
+        if (this.activeChat !== chatId) { return; }
+        await this.loadBackgrounds();
+        if (this.activeChat !== chatId) { return; }
+        this.$dispatch?.("show-toast", { type: "info", message: t("toasts.backgroundGenerated",), },);
+      } catch (error) {
+        if (this.activeChat !== chatId) { return; }
+        const status = (error as { status?: number } | null)?.status;
+        if (status === 501) {
           this.$dispatch?.("show-toast", {
             type: "info",
             message: t("toasts.imageGenerationNotConfigured",),
           },);
-        } else {
-          const err = await safeResponseJson(res,) as any;
-          if (err === null) { throw new Error("Malformed JSON response",); }
-          if (this.activeChat !== chatId) { return; }
-          this.$dispatch?.("show-toast", {
-            type: "error",
-            message: err.error || t("toasts.failedGenerateBackground",),
-          },);
+
+          return;
         }
-      } catch {
-        if (this.activeChat !== chatId) { return; }
-        this.$dispatch?.("show-toast", { type: "error", message: t("toasts.networkError",), },);
+
+        this.$dispatch?.("show-toast", {
+          type: "error",
+          message: status
+            ? getThrownErrorMessage(error, t("toasts.failedGenerateBackground",),)
+            : t("toasts.networkError",),
+        },);
       } finally {
         if (this.activeChat === chatId) { this._backgroundGenerating = false; }
       }

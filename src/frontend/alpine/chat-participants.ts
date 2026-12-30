@@ -3,6 +3,7 @@
 
 import { safeResponseJson, } from "../../utils";
 import { filterActorsByKind, } from "../actor-kind";
+import { getThrownErrorMessage, } from "../fe-fetch";
 import { memoFor, } from "./chat-participants-memo";
 import type {
   AvailableActor,
@@ -95,7 +96,6 @@ export const chatParticipants: Partial<ChatParticipantsState> & ThisType<ChatSta
     if (!chatId) { return; }
     try {
       const res = await apiFetch(`/api/v1/chats/${chatId}/participants`,);
-      if (!res.ok) { return; }
       const participants = (await safeResponseJson(res,)) as ChatParticipant[];
       if (participants === null) { throw new Error("Malformed JSON response",); }
       // Stale-response guard: the user switched chats while this fetch was in flight.
@@ -123,7 +123,6 @@ export const chatParticipants: Partial<ChatParticipantsState> & ThisType<ChatSta
     if (!chatId || !this.isGroupChat) { return; }
     try {
       const res = await apiFetch(`/api/v1/chats/${chatId}/turn-order`,);
-      if (!res.ok) { return; }
       const body = (await safeResponseJson(res,)) as { turnOrder: GroupTurnOrder | null };
       if (body === null) { throw new Error("Malformed JSON response",); }
       // Stale-response guard: the user switched chats while this fetch was in flight.
@@ -141,7 +140,6 @@ export const chatParticipants: Partial<ChatParticipantsState> & ThisType<ChatSta
     if (!this.activeChat || !this.isGroupChat) { return; }
     try {
       const res = await apiFetch("/api/v1/actors",);
-      if (!res.ok) { return; }
       // GET /api/v1/actors answers with a { data: [...] } envelope.
       const body = (await safeResponseJson(res,)) as { data?: AvailableActor[] };
       if (body === null) { throw new Error("Malformed JSON response",); }
@@ -160,32 +158,24 @@ export const chatParticipants: Partial<ChatParticipantsState> & ThisType<ChatSta
     if (!actorId || !this.activeChat) { return; }
     this._participantsBusy = true;
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/participants`, {
+      await apiFetch(`/api/v1/chats/${this.activeChat}/participants`, {
         method: "POST",
         headers: { "Content-Type": "application/json", },
         body: jsonBody({ actorId, role, },),
       },);
 
-      if (res.ok) {
-        this._selectedAddActorId = null;
-        this._participantQuery = "";
-        await this.loadParticipants();
-        this.$dispatch?.("show-toast", { type: "success", message: t("participants.added",), },);
-      } else {
-        let errorMessage: string | undefined;
-        try {
-          const body = (await safeResponseJson(res,)) as { error?: string };
-          if (body === null) { throw new Error("Malformed JSON response",); }
-          errorMessage = body.error;
-        } catch { /* non-JSON error body */ }
-
-        this.$dispatch?.("show-toast", {
-          type: "error",
-          message: errorMessage || t("participants.failedAdd",),
-        },);
-      }
-    } catch {
-      this.$dispatch?.("show-toast", { type: "error", message: t("participants.failedAdd",), },);
+      this._selectedAddActorId = null;
+      this._participantQuery = "";
+      await this.loadParticipants();
+      this.$dispatch?.("show-toast", { type: "success", message: t("participants.added",), },);
+    } catch (error) {
+      const status = (error as { status?: number } | null)?.status;
+      this.$dispatch?.("show-toast", {
+        type: "error",
+        message: status
+          ? getThrownErrorMessage(error, t("participants.failedAdd",),)
+          : t("participants.failedAdd",),
+      },);
     } finally {
       this._participantsBusy = false;
     }
@@ -199,18 +189,20 @@ export const chatParticipants: Partial<ChatParticipantsState> & ThisType<ChatSta
     if (!actorId || !this.activeChat) { return; }
     this._participantsBusy = true;
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/participants/${actorId}`, {
+      await apiFetch(`/api/v1/chats/${this.activeChat}/participants/${actorId}`, {
         method: "DELETE",
       },);
 
-      if (res.ok || res.status === 204) {
-        await this.loadParticipants();
-        this.$dispatch?.("show-toast", { type: "success", message: t("participants.removed",), },);
-      } else {
-        this.$dispatch?.("show-toast", { type: "error", message: t("participants.failedRemove",), },);
-      }
-    } catch {
-      this.$dispatch?.("show-toast", { type: "error", message: t("participants.failedRemove",), },);
+      await this.loadParticipants();
+      this.$dispatch?.("show-toast", { type: "success", message: t("participants.removed",), },);
+    } catch (error) {
+      const status = (error as { status?: number } | null)?.status;
+      this.$dispatch?.("show-toast", {
+        type: "error",
+        message: status
+          ? getThrownErrorMessage(error, t("participants.failedRemove",),)
+          : t("participants.failedRemove",),
+      },);
     } finally {
       this._participantsBusy = false;
     }
@@ -224,16 +216,16 @@ export const chatParticipants: Partial<ChatParticipantsState> & ThisType<ChatSta
   async updateParticipantTalkativity(actorId: string, value: number,) {
     if (!actorId || !this.activeChat) { return; }
     const clamped = Math.min(10, Math.max(1, Math.round(value,),),);
-    const res = await apiFetch(`/api/v1/chats/${this.activeChat}/participants/${actorId}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json", },
-      body: jsonBody({ talkativity: clamped, },),
-    },);
+    try {
+      await apiFetch(`/api/v1/chats/${this.activeChat}/participants/${actorId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: jsonBody({ talkativity: clamped, },),
+      },);
 
-    if (res.ok) {
       const p = this._participants.find((x,) => x.actor_id === actorId);
       if (p) { p.talkativity = clamped; }
-    } else {
+    } catch {
       this.$dispatch?.("show-toast", { type: "error", message: t("participants.failedUpdate",), },);
     }
   },
@@ -245,16 +237,16 @@ export const chatParticipants: Partial<ChatParticipantsState> & ThisType<ChatSta
    */
   async updateParticipantInitiative(actorId: string, value: number,) {
     if (!actorId || !this.activeChat) { return; }
-    const res = await apiFetch(`/api/v1/chats/${this.activeChat}/participants/${actorId}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json", },
-      body: jsonBody({ initiative: value, },),
-    },);
+    try {
+      await apiFetch(`/api/v1/chats/${this.activeChat}/participants/${actorId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: jsonBody({ initiative: value, },),
+      },);
 
-    if (res.ok) {
       const p = this._participants.find((x,) => x.actor_id === actorId);
       if (p) { p.initiative = value; }
-    } else {
+    } catch {
       this.$dispatch?.("show-toast", { type: "error", message: t("participants.failedUpdate",), },);
     }
   },

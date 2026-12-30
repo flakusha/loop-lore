@@ -143,32 +143,15 @@ export const chatHarnessStatus: HarnessStatusSlice & ThisType<HarnessStatusSlice
         return;
       }
 
-      if (fetched.some((r,) => r.status === "rejected")) {
-        markUnavailable(this, t("harness.assistant.unavailable",),);
+      const rejected = fetched.find((r,): r is PromiseRejectedResult => r.status === "rejected");
+      if (rejected) {
+        markUnavailable(this, unavailable((rejected.reason as { status?: number } | null)?.status,),);
         return;
       }
 
       const [queueRes, permsRes, escRes, runsRes,] = fetched.map((r,) =>
         (r as PromiseFulfilledResult<Response>).value
       ) as [Response, Response, Response, Response,];
-
-      // Any 403 means the caller is not admin: drop admin-global data and
-      // fall back to member-safe permissions-only view.
-      if ([queueRes, permsRes, escRes, runsRes,].some((r,) => r.status === 403)) {
-        await this._loadMemberHarnessStatus();
-        return;
-      }
-
-      const statuses = [queueRes, permsRes, escRes, runsRes,].map((r,) => r.status);
-      if (statuses.some((s,) => s === 401)) {
-        markUnavailable(this, t("harness.assistant.unauthorized",),);
-        return;
-      }
-
-      if (statuses.some((s,) => s === 503 || s >= 500 || s < 200 || s >= 300)) {
-        markUnavailable(this, t("harness.assistant.unavailable",),);
-        return;
-      }
 
       const bodyResults = await Promise.allSettled([
         queueRes.json(),

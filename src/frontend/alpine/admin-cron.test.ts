@@ -62,7 +62,10 @@ test("loadCronJobs stores the job statuses", async () => {
 });
 
 test("a 503 marks the scheduler unavailable instead of an error", async () => {
-  handler = async () => Response.json({ message: "Scheduler not running", }, { status: 503, },);
+  handler = async () =>
+    Promise.reject(
+      Object.assign(new Error("HTTP 503",), { status: 503, body: { message: "Scheduler not running", }, },),
+    );
 
   await adminCron.loadCronJobs();
 
@@ -72,7 +75,8 @@ test("a 503 marks the scheduler unavailable instead of an error", async () => {
 });
 
 test("loadCronJobs surfaces a non-503 failure through the generic error", async () => {
-  handler = async () => Response.json({ message: "forbidden", }, { status: 403, },);
+  handler = async () =>
+    Promise.reject(Object.assign(new Error("HTTP 403",), { status: 403, body: { message: "forbidden", }, },),);
 
   await adminCron.loadCronJobs();
 
@@ -96,7 +100,10 @@ test("runCronJob POSTs the run route and reloads statuses", async () => {
 });
 
 test("runCronJob treats a 503 as scheduler-unavailable, not a generic failure", async () => {
-  handler = async () => Response.json({ message: "Scheduler not running", }, { status: 503, },);
+  handler = async () =>
+    Promise.reject(
+      Object.assign(new Error("HTTP 503",), { status: 503, body: { message: "Scheduler not running", }, },),
+    );
 
   await adminCron.runCronJob("memory.decay",);
 
@@ -105,7 +112,8 @@ test("runCronJob treats a 503 as scheduler-unavailable, not a generic failure", 
 });
 
 test("runCronJob surfaces a failed run with the server message", async () => {
-  handler = async () => Response.json({ message: "Unknown cron job x", }, { status: 404, },);
+  handler = async () =>
+    Promise.reject(Object.assign(new Error("HTTP 404",), { status: 404, body: { message: "Unknown cron job x", }, },),);
 
   await adminCron.runCronJob("memory.decay",);
 

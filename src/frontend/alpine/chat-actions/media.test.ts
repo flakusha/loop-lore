@@ -308,7 +308,12 @@ describeOrSkip("media.generateImageFromMessage", () => {
 
   test("treats a cancelled (409) run as informational and clears the busy flag", async () => {
     const ctx = buildCtx({ messages: [{ id: "m1", content: "paint", },], },);
-    handler = async () => Response.json({ error: "Generation cancelled", }, { status: 409, },);
+    handler = async () =>
+      Promise.reject(Object.assign(new Error("HTTP 409",), {
+        status: 409,
+        body: { error: "Generation cancelled", },
+      },),);
+
     await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
     expect(ctx.toasts,).toEqual([{ type: "info", message: expect.any(String,), },],);
     expect(ctx._imageGenerating.m1,).toBe(false,);
@@ -316,17 +321,21 @@ describeOrSkip("media.generateImageFromMessage", () => {
 
   test("suppresses the 409 notice when the user already cancelled", async () => {
     const ctx = buildCtx({ messages: [{ id: "m1", content: "paint", },], },);
-    let release: (value: Response,) => void = () => {};
+    let release: (error: unknown,) => void = () => {};
     handler = (url,) => {
       if (url === "/api/v1/generation/cancel") { return Promise.resolve(Response.json({ ok: true, },),); }
-      return new Promise<Response>((resolve,) => {
-        release = resolve;
+      return new Promise<Response>((_resolve, reject,) => {
+        release = reject;
       },);
     };
 
     const generating = media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
     await media.cancelImageGeneration!.call(ctx as never, "m1",);
-    release(Response.json({ error: "Generation cancelled", }, { status: 409, },),);
+    release(Object.assign(new Error("HTTP 409",), {
+      status: 409,
+      body: { error: "Generation cancelled", },
+    },),);
+
     await generating;
 
     expect(ctx.toasts,).toHaveLength(1,);
@@ -361,7 +370,7 @@ describeOrSkip("media.generateImageFromMessage", () => {
 
   test("reports unconfigured generation on 501", async () => {
     const ctx = buildCtx({ messages: [{ id: "m1", content: "paint", },], },);
-    handler = async () => new Response("", { status: 501, },);
+    handler = async () => Promise.reject(Object.assign(new Error("HTTP 501",), { status: 501, },),);
     await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
     expect(ctx.toasts[0]!.type,).toBe("info",);
     expect(ctx.toasts,).toHaveLength(1,);
@@ -369,14 +378,16 @@ describeOrSkip("media.generateImageFromMessage", () => {
 
   test("shows the server error on other failures", async () => {
     const ctx = buildCtx({ messages: [{ id: "m1", content: "paint", },], },);
-    handler = async () => Response.json({ error: "gpu busy", }, { status: 500, },);
+    handler = async () =>
+      Promise.reject(Object.assign(new Error("HTTP 500",), { status: 500, body: { error: "gpu busy", }, },),);
+
     await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
     expect(ctx.toasts,).toEqual([{ type: "error", message: "gpu busy", },],);
   });
 
   test("falls back to a generic message when the failure body is opaque", async () => {
     const ctx = buildCtx({ messages: [{ id: "m1", content: "paint", },], },);
-    handler = async () => Response.json({}, { status: 500, },);
+    handler = async () => Promise.reject(Object.assign(new Error("HTTP 500",), { status: 500, body: {}, },),);
     await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
     expect(ctx.toasts[0]!.type,).toBe("error",);
   });
@@ -437,7 +448,7 @@ describeOrSkip("media.captionMessage", () => {
 
   test("reports unconfigured captioning on 501", async () => {
     const ctx = buildCtx({ messages: [{ id: "m1", attachments: [{ type: "image", assetId: "i", },], },], },);
-    handler = async () => new Response("", { status: 501, },);
+    handler = async () => Promise.reject(Object.assign(new Error("HTTP 501",), { status: 501, },),);
     await media.captionMessage!.call(ctx as never, "m1",);
     expect(ctx.toasts,).toHaveLength(1,);
     expect(ctx.toasts[0]!.type,).toBe("info",);
@@ -445,7 +456,7 @@ describeOrSkip("media.captionMessage", () => {
 
   test("shows an error toast on other failures and network errors", async () => {
     const ctx = buildCtx({ messages: [{ id: "m1", attachments: [{ type: "image", assetId: "i", },], },], },);
-    handler = async () => Response.json({}, { status: 500, },);
+    handler = async () => Promise.reject(Object.assign(new Error("HTTP 500",), { status: 500, body: {}, },),);
     await media.captionMessage!.call(ctx as never, "m1",);
     expect(ctx.toasts[0]!.type,).toBe("error",);
     handler = async () => {

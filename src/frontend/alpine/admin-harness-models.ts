@@ -18,7 +18,7 @@
  * "nothing was discovered".
  */
 import { safeResponseJson, } from "../../utils";
-import { harnessFailure, harnessThrownMessage, JSON_HEADERS, log, } from "./admin-harness-detail";
+import { harnessThrownMessage, JSON_HEADERS, log, } from "./admin-harness-detail";
 import { buildDiscoveredModelRows, type HarnessDiscoveredModelRow, } from "./admin-harness-rows";
 import { type HarnessDiscoveredModel, HarnessModelsResponse, } from "./admin-harness-schema";
 import { t, } from "./i18n";
@@ -80,13 +80,6 @@ export async function loadHarnessModels(state: HarnessModelsState, res?: Respons
   state.harnessModelsError = "";
   try {
     const response = res ?? await apiFetch(MODELS_URL, JSON_HEADERS,);
-    const failure = await harnessFailure(response, "harness.errorLoadModels",);
-    if (failure !== null) {
-      state.harnessDiscoveredModels = [];
-      state.harnessModelsError = failure;
-      return;
-    }
-
     const body = await safeResponseJson(response,) ?? null;
     const data = parseOr(HarnessModelsResponse, body, { items: [] as HarnessDiscoveredModel[], }, () => {
       showToast("error", t("harness.errorShape",),);

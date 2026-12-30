@@ -26,7 +26,14 @@ interface Toast {
 }
 
 function mockFetch(status: number, body: unknown = {},) {
-  fetchHandler = (_url, _opts,) => Response.json(body, { status, },);
+  fetchHandler = (_url, _opts,) => {
+    if (status >= 400) {
+      return Promise.reject(Object.assign(new Error(`HTTP ${status}`,), { status, body, },),);
+    }
+
+    if (status === 204) { return new Response(null, { status, },); }
+    return Response.json(body, { status, },);
+  };
 }
 
 function buildCtx(
@@ -85,7 +92,7 @@ describeOrSkip("chatInvites", () => {
     });
 
     test("sets a visible error on a failed load and clears it on retry", async () => {
-      mockFetch(403, { error: "no access", },);
+      mockFetch(403, {},);
       const ctx = buildCtx();
       await chatInvites.loadChatInvites!.call(ctx,);
       expect(ctx._chatInvitesError,).toBe("Failed to load",);

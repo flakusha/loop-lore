@@ -13,7 +13,8 @@
 import { Type, } from "@sinclair/typebox";
 import { parseRevealCondition, } from "../../assistant/lore/reveal-condition";
 import { ItemRarity, } from "../../db/enums-story/items";
-import { jsonStringifyOr, parseJsonList, safeResponseJson, } from "../../utils";
+import { jsonStringifyOr, parseJsonList, } from "../../utils";
+import { getThrownErrorMessage, } from "../fe-fetch";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { parseOr, } from "./validation";
@@ -228,21 +229,19 @@ export const worldLore: Partial<WorldPageState> & ThisType<WorldPageState> = {
         ? `/api/v1/worlds/${this.worldId}/lore-entries/${this.loreEditingId}`
         : `/api/v1/worlds/${this.worldId}/lore-entries`;
 
-      const res = await apiFetch(url, {
+      await apiFetch(url, {
         method: this.loreEditingId ? "PUT" : "POST",
         headers: { "Content-Type": "application/json", },
         body: jsonStringifyOr(payload,),
       },);
 
-      if (res.ok) {
-        this.cancelLoreForm();
-        await this.loadLore();
-      } else {
-        const err = (await safeResponseJson(res,) ?? ({})) as { error?: string };
-        this.loreMessage = err.error ?? t("worlds.loreSaveFailed",);
-      }
-    } catch {
-      this.loreMessage = t("toasts.networkError",);
+      this.cancelLoreForm();
+      await this.loadLore();
+    } catch (error) {
+      const status = (error as { status?: number } | null)?.status;
+      this.loreMessage = status
+        ? (getThrownErrorMessage(error, "",) || t("worlds.loreSaveFailed",))
+        : t("toasts.networkError",);
     } finally {
       this.loreBusy = false;
     }
@@ -255,17 +254,14 @@ export const worldLore: Partial<WorldPageState> & ThisType<WorldPageState> = {
   async deleteLore(id: string,) {
     this.loreBusy = true;
     try {
-      const res = await apiFetch(`/api/v1/worlds/${this.worldId}/lore-entries/${id}`, {
+      await apiFetch(`/api/v1/worlds/${this.worldId}/lore-entries/${id}`, {
         method: "DELETE",
       },);
 
-      if (res.ok || res.status === 204) {
-        await this.loadLore();
-      } else {
-        this.loreMessage = t("worlds.loreDeleteFailed",);
-      }
-    } catch {
-      this.loreMessage = t("toasts.networkError",);
+      await this.loadLore();
+    } catch (error) {
+      const status = (error as { status?: number } | null)?.status;
+      this.loreMessage = status ? t("worlds.loreDeleteFailed",) : t("toasts.networkError",);
     } finally {
       this.loreBusy = false;
     }

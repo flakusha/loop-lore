@@ -11,7 +11,7 @@
 // exactly like the file import modal's hx-success-event.
 
 import {
-  bodyRecord,
+  bodyRecordFrom,
   errCode,
   errData,
   importSourceItem,
@@ -122,24 +122,6 @@ globalThis.characterSources = function(): CharacterSourcesState {
       try {
         const res = await apiFetch(url,);
         if (seq !== requestSeq) { return; }
-        if (res.status === 429 || res.status === 503) {
-          const body = await bodyRecord(res,);
-          const code = errCode(body,);
-          if (res.status === 429 || code === "rate_limited") {
-            this.startRateLimit(
-              numField(errData(body,), "retryAfterMs",) ?? numField(body, "retryAfterMs",) ?? 60_000,
-            );
-
-            return;
-          }
-
-          this.blocked = true;
-          this.items = [];
-          this.total = 0;
-          return;
-        }
-
-        if (!res.ok) { throw new Error(`character search failed: ${String(res.status,)}`,); }
         const data = jsonParseOr<{ items?: CharacterSourceItem[]; total?: number; page?: number }>(
           await res.text(),
           {},
@@ -157,8 +139,26 @@ globalThis.characterSources = function(): CharacterSourcesState {
         this.total = typeof data.total === "number" ? data.total : this.items.length;
         if (typeof data.page === "number") { this.page = data.page; }
         this.hasSearched = true;
-      } catch {
+      } catch (error) {
         if (seq !== requestSeq) { return; }
+        const status = (error as { status?: number } | null)?.status ?? 0;
+        if (status === 429 || status === 503) {
+          const body = bodyRecordFrom((error as { body?: unknown } | null)?.body,);
+          const code = errCode(body,);
+          if (status === 429 || code === "rate_limited") {
+            this.startRateLimit(
+              numField(errData(body,), "retryAfterMs",) ?? numField(body, "retryAfterMs",) ?? 60_000,
+            );
+
+            return;
+          }
+
+          this.blocked = true;
+          this.items = [];
+          this.total = 0;
+          return;
+        }
+
         this.error = true;
         this.items = [];
         this.total = 0;
