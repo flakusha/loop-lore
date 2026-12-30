@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 630
+// size-allow: 750
 
 /**
  * JSON dump/restore for recovery and checkpointing (SQLite-only, replace-only).
@@ -30,6 +30,7 @@ import path from "node:path";
 import { gunzipSync, gzipSync, } from "node:zlib";
 import { resolveInstanceSlug, } from "../config/state-dir";
 import { isRecord, safeJsonParse, safeJsonStringify, } from "../utils";
+import { toDate, } from "../utils/date";
 import { createDbBackup, dbBackupDir, type RawSqlite, } from "./backup-restore";
 import { createSqliteDialect, type DB, } from "./index";
 import { getMigrationFiles, runMigrations, } from "./migrate";
@@ -129,6 +130,7 @@ const EXCLUDED_DATA_TABLES: Record<string, true> = { migration_hashes: true, };
 interface TableColumn {
   name: string;
   type: string;
+  notnull: number;
   pk: number;
 }
 
@@ -147,11 +149,35 @@ interface ParsedRow {
   v: RestoreValue[];
 }
 
+type ColumnKind = "text" | "integer" | "real" | "blob" | "any";
+
 const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER,);
 const MIN_SAFE_BIGINT = BigInt(Number.MIN_SAFE_INTEGER,);
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
+const BLOB_BASE64_RE = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+const INT_STRING_RE = /^-?\d+$/;
 
 function escapeIdent(ident: string,): string {
   return ident.replaceAll('"', '""',);
+}
+
+function assertExactKeys(
+  value: Record<string, unknown>,
+  expected: readonly string[],
+  label: string,
+): void {
+  const keys = Object.keys(value,);
+  if (keys.length !== expected.length || expected.some((key,) => !Object.hasOwn(value, key,))) {
+    throw new InvalidJsonDumpError(`${label} has unexpected or missing keys`,);
+  }
+}
+
+function sentinelString(value: unknown, key: "$blob" | "$int" | "$real",): string | undefined {
+  if (!isRecord(value,)) { return undefined; }
+  const keys = Object.keys(value,);
+  if (keys.length !== 1 || keys[0] !== key) { return undefined; }
+  const field = value[key];
+  return typeof field === "string" ? field : undefined;
 }
 
 /**
@@ -233,8 +259,50 @@ function encodeInteger(value: bigint,): number | { readonly $int: string } {
     : { $int: value.toString(), };
 }
 
-function encodeValue(value: string | bigint | number | Uint8Array | null,): DumpValue {
-  if (value === null || typeof value === "string") { return value; }
+function encodeValue(value: unknown, column: TableColumn, table: string,): DumpValue {
+  if (value === null) {
+    if (column.notnull === 1) {
+      throw new InvalidJsonDumpError(`null value for NOT NULL column ${table}.${column.name}`,);
+    }
+
+    return null;
+  }
+
+  const type = column.type.trim().toLowerCase();
+  const kind: ColumnKind = type === "text" || type === "integer" || type === "real" || type === "blob"
+    ? type
+    : "any";
+
+  if (kind === "text") {
+    if (typeof value === "string") { return value; }
+    throw new InvalidJsonDumpError(`unsupported text value for ${table}.${column.name}`,);
+  }
+
+  if (kind === "blob") {
+    if (value instanceof Uint8Array) {
+      return { $blob: Buffer.from(value,).toString("base64",), };
+    }
+
+    throw new InvalidJsonDumpError(`unsupported blob value for ${table}.${column.name}`,);
+  }
+
+  if (kind === "integer") {
+    if (typeof value === "bigint") { return encodeInteger(value,); }
+    if (typeof value === "number" && Number.isInteger(value,)) { return encodeInteger(BigInt(value,),); }
+    throw new InvalidJsonDumpError(`unsupported integer value for ${table}.${column.name}`,);
+  }
+
+  if (kind === "real") {
+    if (typeof value === "number") {
+      if (Number.isFinite(value,)) { return value; }
+      return { $real: Number.isNaN(value,) ? "NaN" : value > 0 ? "Infinity" : "-Infinity", };
+    }
+
+    throw new InvalidJsonDumpError(`unsupported real value for ${table}.${column.name}`,);
+  }
+
+  // FTS5 columns carry no declared type; encode by runtime type.
+  if (typeof value === "string") { return value; }
   if (typeof value === "bigint") { return encodeInteger(value,); }
   if (typeof value === "number") {
     if (Number.isFinite(value,)) {
@@ -255,10 +323,11 @@ function encodeValue(value: string | bigint | number | Uint8Array | null,): Dump
 
 function encodeRow(
   row: Array<string | bigint | number | Uint8Array | null>,
-  columnCount: number,
+  columns: TableColumn[],
+  table: string,
 ): string {
   const [rawRowid, ...values] = row;
-  if (values.length !== columnCount) {
+  if (values.length !== columns.length) {
     throw new InvalidJsonDumpError("Source row does not match the table column count",);
   }
 
@@ -267,60 +336,95 @@ function encodeRow(
   }
 
   const rowid = typeof rawRowid === "bigint" ? encodeInteger(rawRowid,) : rawRowid;
-  const encoded = safeJsonStringify({ r: rowid, v: values.map((value,) => encodeValue(value,)), },);
+  const encoded = safeJsonStringify(
+    { r: rowid, v: values.map((value, index,) => encodeValue(value, columns[index]!, table,)), },
+  );
+
   if (!encoded.ok) { throw new InvalidJsonDumpError("Source row could not be serialized",); }
 
   return encoded.value;
 }
 
-function decodeValue(value: unknown,): RestoreValue {
-  if (value === null || typeof value === "string") { return value; }
-  if (typeof value === "number") {
-    if (!Number.isFinite(value,)) { throw new InvalidJsonDumpError("Dump row contains a non-finite number",); }
-    return value;
-  }
-
-  if (isRecord(value,)) {
-    if (typeof value.$blob === "string") {
-      return new Uint8Array(Buffer.from(value.$blob, "base64",),);
+function decodeValue(value: unknown, column: TableColumn, table: string,): RestoreValue {
+  if (value === null) {
+    if (column.notnull === 1) {
+      throw new InvalidJsonDumpError(`null value for NOT NULL column ${table}.${column.name}`,);
     }
 
-    if (typeof value.$int === "string" && /^-?\d+$/.test(value.$int,)) {
-      return BigInt(value.$int,);
-    }
-
-    if (value.$real === "NaN") { return Number.NaN; }
-    if (value.$real === "Infinity") { return Number.POSITIVE_INFINITY; }
-    if (value.$real === "-Infinity") { return Number.NEGATIVE_INFINITY; }
+    return null;
   }
 
-  throw new InvalidJsonDumpError("Dump row contains an unsupported or malformed value",);
+  const type = column.type.trim().toLowerCase();
+  const kind: ColumnKind = type === "text" || type === "integer" || type === "real" || type === "blob"
+    ? type
+    : "any";
+
+  if (kind === "text") {
+    if (typeof value === "string") { return value; }
+    throw new InvalidJsonDumpError(`expected text cell at ${table}.${column.name}`,);
+  }
+
+  const blob = sentinelString(value, "$blob",);
+  const int = sentinelString(value, "$int",);
+  const real = sentinelString(value, "$real",);
+  if (kind === "blob") {
+    if (blob !== undefined && BLOB_BASE64_RE.test(blob,)) {
+      return new Uint8Array(Buffer.from(blob, "base64",),);
+    }
+
+    throw new InvalidJsonDumpError(`expected base64 blob cell at ${table}.${column.name}`,);
+  }
+
+  if (kind === "integer") {
+    if (typeof value === "number" && Number.isSafeInteger(value,)) { return value; }
+    if (int !== undefined && INT_STRING_RE.test(int,)) { return BigInt(int,); }
+    throw new InvalidJsonDumpError(`expected integer cell at ${table}.${column.name}`,);
+  }
+
+  if (kind === "real") {
+    if (typeof value === "number" && Number.isFinite(value,)) { return value; }
+    if (real === "NaN") { return Number.NaN; }
+    if (real === "Infinity") { return Number.POSITIVE_INFINITY; }
+    if (real === "-Infinity") { return Number.NEGATIVE_INFINITY; }
+    throw new InvalidJsonDumpError(`expected real cell at ${table}.${column.name}`,);
+  }
+
+  if (typeof value === "string") { return value; }
+  if (typeof value === "number" && Number.isFinite(value,)) { return value; }
+  if (blob !== undefined && BLOB_BASE64_RE.test(blob,)) {
+    return new Uint8Array(Buffer.from(blob, "base64",),);
+  }
+
+  if (int !== undefined && INT_STRING_RE.test(int,)) { return BigInt(int,); }
+  if (real === "NaN") { return Number.NaN; }
+  if (real === "Infinity") { return Number.POSITIVE_INFINITY; }
+  if (real === "-Infinity") { return Number.NEGATIVE_INFINITY; }
+  throw new InvalidJsonDumpError(`malformed cell at ${table}.${column.name}`,);
 }
 
 function decodeRowid(value: unknown,): number | bigint {
-  const decoded = decodeValue(value,);
-  if (typeof decoded !== "number" && typeof decoded !== "bigint") {
-    throw new InvalidJsonDumpError("Dump row has an invalid rowid",);
-  }
-
-  if (typeof decoded === "number" && !Number.isInteger(decoded,)) {
-    throw new InvalidJsonDumpError("Dump row has a non-integer rowid",);
-  }
-
-  return decoded;
+  if (typeof value === "number" && Number.isSafeInteger(value,)) { return value; }
+  const int = sentinelString(value, "$int",);
+  if (int !== undefined && INT_STRING_RE.test(int,)) { return BigInt(int,); }
+  throw new InvalidJsonDumpError("Dump row has an invalid rowid",);
 }
 
-function parseRowLine(line: string, columnCount: number,): ParsedRow {
+function parseRowLine(line: string, columns: TableColumn[], table: string,): ParsedRow {
   const parsed = safeJsonParse<unknown>(line,);
-  if (
-    !parsed.ok || !isRecord(parsed.value,) || !Array.isArray(parsed.value.v,) ||
-    parsed.value.v.length !== columnCount
-  ) {
+  if (!parsed.ok || !isRecord(parsed.value,)) {
     throw new InvalidJsonDumpError("Dump table file contains a malformed row",);
   }
 
-  const values = parsed.value.v.map((entry,) => decodeValue(entry,));
-  return { r: decodeRowid(parsed.value.r,), v: values, };
+  assertExactKeys(parsed.value, ["r", "v",], "Dump row",);
+  const rawValues = parsed.value.v;
+  if (!Array.isArray(rawValues,) || rawValues.length !== columns.length) {
+    throw new InvalidJsonDumpError("Dump table file contains a malformed row",);
+  }
+
+  return {
+    r: decodeRowid(parsed.value.r,),
+    v: rawValues.map((entry, index,) => decodeValue(entry, columns[index]!, table,)),
+  };
 }
 
 function readMigrationFingerprint(sqlite: Database,): JsonDumpMigrationMeta {
@@ -370,7 +474,7 @@ function dumpTable(
   // without mutating the caller's shared Database handle.
   statement.safeIntegers(true,);
   const rows = statement.values();
-  const lines = rows.map((row,) => encodeRow(row, columns.length,));
+  const lines = rows.map((row,) => encodeRow(row, info, name,));
   const text = lines.length > 0 ? `${lines.join("\n",)}\n` : "";
   const raw = Buffer.from(text, "utf8",);
   const bytes = gzip ? gzipSync(raw,) : raw;
@@ -450,23 +554,49 @@ export async function dumpDatabaseToJson(
 
 function parseTableMeta(value: unknown,): JsonDumpTableMeta {
   if (!isRecord(value,)) { throw new InvalidJsonDumpError("Dump manifest table entry is malformed",); }
+  assertExactKeys(
+    value,
+    ["name", "kind", "columns", "rowidAlias", "rowCount", "sha256", "file",],
+    "Dump manifest table entry",
+  );
+
   const { name, kind, columns, rowidAlias, rowCount, sha256, file, } = value;
-  if (!Array.isArray(columns,)) {
+  if (typeof name !== "string" || name.length === 0) {
+    throw new InvalidJsonDumpError("Dump manifest table entry is malformed",);
+  }
+
+  if (kind !== "table" && kind !== "fts") {
+    throw new InvalidJsonDumpError("Dump manifest table entry is malformed",);
+  }
+
+  if (!Array.isArray(columns,) || columns.length === 0) {
     throw new InvalidJsonDumpError("Dump manifest columns are malformed",);
   }
 
   const columnNames: string[] = [];
+  const seen = new Set<string>();
   for (const entry of columns) {
-    if (typeof entry !== "string") { throw new InvalidJsonDumpError("Dump manifest columns are malformed",); }
+    if (typeof entry !== "string" || entry.length === 0 || seen.has(entry,)) {
+      throw new InvalidJsonDumpError("Dump manifest columns are malformed",);
+    }
+
+    seen.add(entry,);
     columnNames.push(entry,);
   }
 
-  if (
-    typeof name !== "string" || (kind !== "table" && kind !== "fts") ||
-    (rowidAlias !== null && typeof rowidAlias !== "string") ||
-    typeof rowCount !== "number" || !Number.isInteger(rowCount,) || rowCount < 0 ||
-    typeof sha256 !== "string" || typeof file !== "string"
-  ) {
+  if (rowidAlias !== null && (typeof rowidAlias !== "string" || rowidAlias.length === 0)) {
+    throw new InvalidJsonDumpError("Dump manifest table entry is malformed",);
+  }
+
+  if (typeof rowCount !== "number" || !Number.isInteger(rowCount,) || rowCount < 0) {
+    throw new InvalidJsonDumpError("Dump manifest table entry is malformed",);
+  }
+
+  if (typeof sha256 !== "string" || !SHA256_HEX_RE.test(sha256,)) {
+    throw new InvalidJsonDumpError("Dump manifest table entry is malformed",);
+  }
+
+  if (typeof file !== "string" || file.length === 0) {
     throw new InvalidJsonDumpError("Dump manifest table entry is malformed",);
   }
 
@@ -475,19 +605,28 @@ function parseTableMeta(value: unknown,): JsonDumpTableMeta {
 
 function parseMigrationMeta(value: unknown,): JsonDumpMigrationMeta {
   if (!isRecord(value,)) { throw new InvalidJsonDumpError("Dump manifest migrations are malformed",); }
+  assertExactKeys(value, ["names", "hashes",], "Dump manifest migrations",);
   if (!Array.isArray(value.names,) || !isRecord(value.hashes,)) {
     throw new InvalidJsonDumpError("Dump manifest migrations are malformed",);
   }
 
   const names: string[] = [];
+  const seen = new Set<string>();
   for (const entry of value.names) {
-    if (typeof entry !== "string") { throw new InvalidJsonDumpError("Dump manifest migration names are malformed",); }
+    if (typeof entry !== "string" || entry.length === 0 || seen.has(entry,)) {
+      throw new InvalidJsonDumpError("Dump manifest migration names are malformed",);
+    }
+
+    seen.add(entry,);
     names.push(entry,);
   }
 
   const hashes: Record<string, string> = {};
   for (const [name, hash,] of Object.entries(value.hashes,)) {
-    if (typeof hash !== "string") { throw new InvalidJsonDumpError("Dump manifest migration hashes are malformed",); }
+    if (typeof hash !== "string" || !SHA256_HEX_RE.test(hash,)) {
+      throw new InvalidJsonDumpError("Dump manifest migration hashes are malformed",);
+    }
+
     hashes[name] = hash;
   }
 
@@ -496,13 +635,20 @@ function parseMigrationMeta(value: unknown,): JsonDumpMigrationMeta {
 
 function parseManifest(raw: unknown,): JsonDumpManifest {
   if (!isRecord(raw,)) { throw new InvalidJsonDumpError("Dump manifest is not an object",); }
+  assertExactKeys(
+    raw,
+    ["format", "version", "createdAt", "instanceSlug", "compression", "migrations", "tables",],
+    "Dump manifest",
+  );
+
   if (raw.format !== JSON_DUMP_FORMAT) { throw new InvalidJsonDumpError("Unsupported dump format",); }
   if (raw.version !== JSON_DUMP_VERSION) {
     throw new InvalidJsonDumpError(`Unsupported dump version: ${String(raw.version,)}`,);
   }
 
   if (
-    typeof raw.createdAt !== "string" || typeof raw.instanceSlug !== "string" ||
+    typeof raw.createdAt !== "string" || Number.isNaN(toDate(raw.createdAt,).getTime(),) ||
+    typeof raw.instanceSlug !== "string" || raw.instanceSlug.length === 0 ||
     (raw.compression !== "none" && raw.compression !== "gzip") || !Array.isArray(raw.tables,)
   ) {
     throw new InvalidJsonDumpError("Dump manifest envelope is malformed",);
@@ -645,7 +791,7 @@ function loadTable(
   );
 
   for (const line of lines) {
-    const { r, v, } = parseRowLine(line, meta.columns.length,);
+    const { r, v, } = parseRowLine(line, info, meta.name,);
     const bindings: RestoreValue[] = alias ? v : [r, ...v,];
     statement.run(...bindings,);
   }
@@ -695,6 +841,13 @@ async function buildRestoredDatabase(
 
       for (const meta of ordered) {
         loadTable(db, meta, manifest.compression, dumpDir,);
+      }
+
+      const violations = db.query("PRAGMA foreign_key_check",).all();
+      if (violations.length > 0) {
+        throw new InvalidJsonDumpError(
+          `Restored dump violates ${violations.length} foreign key constraint(s)`,
+        );
       }
 
       db.run("COMMIT",);
