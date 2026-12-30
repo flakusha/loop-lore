@@ -11,8 +11,12 @@ import type { SdModelType, } from "../../../../../src/db/enums";
 export interface LlamaCppAutoStartConfig {
   /** Master toggle — false = external server expected */
   enabled: boolean;
-  /** Path to GGUF model OR HuggingFace identifier (org/repo:quant) */
-  modelPath: string;
+  /**
+   * Path to GGUF model OR HuggingFace identifier (org/repo:quant).
+   * Omitted/blank = router mode (no `-m`/`-hf`; llama-server serves cached
+   * model presets on demand).
+   */
+  modelPath?: string;
   /** Port for llama-server (default: 9011) */
   port: number;
   /** Explicit path to llama-server; wins over PATH discovery. Must exist. */

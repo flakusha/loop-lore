@@ -161,7 +161,7 @@
                 },
                 "modelPath": {
                   "type": "string",
-                  "description": "GGUF path or HF ref (org/repo:quant)"
+                  "description": "GGUF path or HF ref (org/repo:quant); omit for router mode (no model loaded at startup)"
                 },
                 "port": {
                   "type": "integer",
@@ -285,7 +285,6 @@
               },
               "required": [
                 "enabled",
-                "modelPath",
                 "port"
               ]
             },

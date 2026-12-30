@@ -79,6 +79,15 @@ describe("buildMultiBackendCoordinator", () => {
     ],);
   });
 
+  test("llama.cpp router instances with absent or blank modelPath carry no model ids", () => {
+    const composed = buildMultiBackendCoordinator([
+      instance("llama-cpp", 9014, { kind: "llama-cpp", opts: { enabled: true, port: 9014, }, },),
+      instance("llama-cpp", 9015, { kind: "llama-cpp", opts: { enabled: true, port: 9015, modelPath: "   ", }, },),
+    ],);
+
+    expect(composed.snapshot().map((record,) => record.modelIds),).toEqual([[], [],],);
+  });
+
   test("a shared ceiling defers later backends and is freed on release", () => {
     const budget = createSharedAdmissionBudget(1,);
     const composed = buildMultiBackendCoordinator(simultaneousInstances(), undefined, { budget, },);

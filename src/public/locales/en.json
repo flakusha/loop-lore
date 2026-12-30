@@ -1338,6 +1338,29 @@
         "saveFailed": "Failed to save llama-swap config",
         "saveDone": "llama-swap config saved",
         "invalidPort": "Listen port must be a number between 1 and 65535"
+      },
+      "llamaServer": {
+        "title": "llama-server",
+        "help": "Router mode runs llama-server without a model path; status shows the configured mode, binary introspection and the live router model list.",
+        "loadFailed": "Failed to load llama-server status",
+        "enabled": "Auto-start enabled",
+        "port": "Port",
+        "mode": "Mode",
+        "routerMode": "Router (no model path)",
+        "modelMode": "Single model",
+        "modelPath": "Model path",
+        "binaryPath": "Binary path",
+        "binaryOk": "Binary available",
+        "version": "Version",
+        "devices": "Devices",
+        "presets": "Cached presets",
+        "router": "Router",
+        "role": "Role",
+        "buildInfo": "Build",
+        "reason": "Reason",
+        "models": "Models",
+        "contextLength": "Context",
+        "noModels": "No models reported"
       }
     },
     "mfa": {

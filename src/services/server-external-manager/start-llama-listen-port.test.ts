@@ -77,6 +77,14 @@ test("startLlamaCpp starts and pushes the instance on success", async () => {
   inst?.process.kill();
 });
 
+test("startLlamaCpp runs router mode when modelPath is absent", async () => {
+  const inst = await startLlamaCpp(makeHost(), { enabled: true, port: 9323, } as LlamaCppOptions,);
+  expect(inst,).not.toBeNull();
+  expect(await getOk(9323,),).toBe(200,);
+  expect(warn.mock.calls.some((c,) => String(c[0],).includes("Starting llama.cpp router",)),).toBe(true,);
+  inst?.process.kill();
+});
+
 test("startLlamaCpp/Swap return null when the binary is missing", async () => {
   noBinary = "llama-swap";
   await expect(startLlamaSwap(makeHost(), { configPath: cfgA, } as LlamaSwapOptions,),).resolves.toBeNull();

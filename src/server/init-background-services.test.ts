@@ -18,6 +18,7 @@ import type { Db, } from "../db/index";
 import type { DB, } from "../db/schema";
 import { getProvider, listProviders, } from "../generation";
 import { unregisterProvider, } from "../generation/providers/registry";
+import { bootLlamaServerRouter, } from "../integrations/llama-server/boot";
 import {
   LLAMA_SWAP_AUTOSTART_CONFIG_PATH_KEY,
   LLAMA_SWAP_AUTOSTART_ENABLED_KEY,
@@ -397,6 +398,121 @@ describe("initBackgroundServices", () => {
     expect(getProvider("mymodel",),).toBeDefined();
     // ??= keeps the pre-existing model mapping.
     expect(config.generation.defaultModels["mymodel"],).toBe("preexisting",);
+  });
+
+  test("router-mode llama.cpp seeds capabilities and default model from discovery", async () => {
+    const { logger, } = makeLogger();
+    const stub = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch(req,) {
+        const pathname = new URL(req.url,).pathname;
+        if (pathname === "/props") {
+          return Response.json({ role: "router", build_info: "b2134-test", },);
+        }
+
+        if (pathname === "/v1/models") {
+          return Response.json({
+            data: [{
+              id: "org/router-model:Q4_K_M",
+              source: "cache",
+              status: { value: "unloaded", },
+              architecture: { input_modalities: ["text", "image",], output_modalities: ["text",], },
+              context_length: 8192,
+              owned_by: "llamacpp",
+            },],
+          },);
+        }
+
+        return new Response("not found", { status: 404, },);
+      },
+    },);
+
+    const port = stub.port;
+    if (port === undefined) { throw new Error("stub server missing port",); }
+
+    try {
+      const { manager, calls: managerCalls, } = makeManager({ llamaCpp: { port, pid: 42, }, },);
+      const config = makeConfig({
+        charactersEnabled: false,
+        autoStart: { llamaCpp: { enabled: true, port, alias: "router", }, },
+      },);
+
+      await initBackgroundServices(db, config, logger, manager,);
+
+      expect(managerCalls.llamaCpp,).toHaveLength(1,);
+      expect(getProvider("router",),).toBeDefined();
+      expect(config.generation.defaultProvider,).toBe("router",);
+      expect(config.generation.defaultModels["router"],).toBe("org/router-model:Q4_K_M",);
+
+      const rows = await db
+        .selectFrom("model_capabilities",)
+        .selectAll()
+        .where("provider_id", "=", "router",)
+        .execute();
+
+      expect(rows,).toHaveLength(1,);
+      expect(rows[0]?.model_id,).toBe("org/router-model:Q4_K_M",);
+      expect(rows[0]?.context_window,).toBe(8192,);
+      expect(rows[0]?.supports_vision,).toBe(1,);
+    } finally {
+      await stub.stop(true,);
+    }
+  });
+
+  test("bootLlamaServerRouter returns empty limits when discovery fails", async () => {
+    const { logger, } = makeLogger();
+    const stub = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: () => new Response("down", { status: 503, },),
+    },);
+
+    const port = stub.port;
+    if (port === undefined) { throw new Error("stub server missing port",); }
+
+    try {
+      const result = await bootLlamaServerRouter({
+        database: db,
+        logger,
+        providerName: "router-boot",
+        port,
+      },);
+
+      expect(result,).toEqual({ models: {}, firstModelId: null, },);
+    } finally {
+      await stub.stop(true,);
+    }
+  });
+
+  test("router-mode llama.cpp discovery failure warns and keeps the provider registered", async () => {
+    const { logger, calls, } = makeLogger();
+    const stub = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: () => new Response("down", { status: 503, },),
+    },);
+
+    const port = stub.port;
+    if (port === undefined) { throw new Error("stub server missing port",); }
+
+    try {
+      const { manager, } = makeManager({ llamaCpp: { port, pid: 42, }, },);
+      const config = makeConfig({
+        charactersEnabled: false,
+        autoStart: { llamaCpp: { enabled: true, port, alias: "router-down", }, },
+      },);
+
+      await initBackgroundServices(db, config, logger, manager,);
+
+      expect(getProvider("router-down",),).toBeDefined();
+      expect(config.generation.defaultModels["router-down"],).toBe("router-down",);
+      expect(
+        calls.some((c,) => c.level === "warn" && String(c.message,).includes("router model discovery failed",)),
+      ).toBe(true,);
+    } finally {
+      await stub.stop(true,);
+    }
   });
 
   test("logs llama-swap readiness and failure", async () => {

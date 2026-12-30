@@ -41,6 +41,7 @@ const ADMIN_GET_ENDPOINTS = [
   "/api/admin/stats",
   "/api/admin/cron/jobs",
   "/api/admin/blender-status",
+  "/api/admin/llama-server/status",
   "/api/admin/watchdog/events",
   "/api/admin/world-events?world_id=none",
   "/api/admin/telemetry/aux",

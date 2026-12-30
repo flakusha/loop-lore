@@ -21,6 +21,7 @@ import {
 } from "../integrations/honkbox/capabilities";
 import { resolveHonkboxEndpoint, } from "../integrations/honkbox/endpoint";
 import { discoverHonkboxModels, honkboxModelLimits, } from "../integrations/honkbox/models";
+import { bootLlamaServerRouter, } from "../integrations/llama-server/boot";
 import { readEffectiveLlamaSwapConfig, } from "../llm/llama-swap-effective-config";
 import type { Logger, } from "../logger/types";
 import type { ServerExternalManager, } from "../services/server-external-manager";
@@ -103,6 +104,12 @@ export async function initAutoStartServers(
         const instance = await serverManager.startLlamaCpp(llamaCppCfg,);
         if (instance) {
           const name = llamaCppCfg.alias || "llama";
+          // Router mode has no configured model: discovery supplies limits and
+          // capabilities; failures warn and keep the provider registered.
+          const routerBoot = llamaCppCfg.modelPath?.trim()
+            ? { models: {}, firstModelId: null, }
+            : await bootLlamaServerRouter({ database, logger, providerName: name, port: instance.port, },);
+
           registerProvider(
             name,
             new OpenAiCompatibleProvider({
@@ -113,7 +120,7 @@ export async function initAutoStartServers(
               timeout: 30_000,
               retries: 3,
               allowUserApiKey: false,
-              models: {},
+              models: routerBoot.models,
             },),
           );
 
@@ -123,7 +130,7 @@ export async function initAutoStartServers(
             config.generation.defaultProvider = name;
           }
 
-          config.generation.defaultModels[name] ??= name;
+          config.generation.defaultModels[name] ??= routerBoot.firstModelId ?? name;
         }
       })(),
     },);

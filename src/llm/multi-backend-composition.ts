@@ -66,8 +66,8 @@ function specFor(instance: ServerInstance, kind: BackendKind,): BackendInstanceS
 
   if (launch?.kind === "llama-cpp") {
     const alias = launch.opts.alias;
-    const path = launch.opts.modelPath;
-    modelIds = alias ? [alias,] : [path.split(/[\\/]/u,).pop() ?? path,];
+    const path = launch.opts.modelPath?.trim();
+    modelIds = alias ? [alias,] : path ? [path.split(/[\\/]/u,).pop() ?? path,] : [];
   } else if (launch?.kind === "honkbox") {
     // Honkbox has no single configured model alias; discovery seeding owns
     // the model list, so the honkbox spec carries no model ids here.

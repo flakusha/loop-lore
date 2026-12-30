@@ -138,15 +138,22 @@ export async function startLlamaCpp(
     return null;
   }
 
-  const isHF = isHuggingFaceRef(opts.modelPath,);
+  const modelPath = opts.modelPath?.trim() ?? "";
+  const routerMode = modelPath === "";
+  const isHF = !routerMode && isHuggingFaceRef(modelPath,);
   const modelFlag = isHF ? "-hf" : "-m";
-  const modelValue = isHF ? opts.modelPath : resolve(expandPath(opts.modelPath,),);
-  host.log.info("Starting llama.cpp", { binary, port: opts.port, model: modelValue, isHF, },);
+  const modelValue = routerMode ? "" : isHF ? modelPath : resolve(expandPath(modelPath,),);
+  host.log.info(
+    routerMode ? "Starting llama.cpp router (no model)" : "Starting llama.cpp",
+    {
+      binary,
+      port: opts.port,
+      ...(routerMode ? { routerMode, } : { model: modelValue, isHF, }),
+    },
+  );
 
   const args: string[] = [
     binary,
-    modelFlag,
-    modelValue,
     "--port",
     String(opts.port,),
     "--host",
@@ -154,12 +161,17 @@ export async function startLlamaCpp(
     "--no-ui",
   ];
 
-  appendLlamaHardwareArgs(args, opts,);
-  appendLlamaCacheArgs(args, opts,);
-  appendLlamaSamplerArgs(args, opts,);
-  appendLlamaAdvancedArgs(args, opts,);
-  const slotSavePath = resolveSlotSavePath(opts,);
-  if (slotSavePath) { args.push("--slot-save-path", slotSavePath,); }
+  if (!routerMode) {
+    args.splice(1, 0, modelFlag, modelValue,);
+    // Model-scoped flags apply only to the single model a non-router server
+    // loads at startup; router mode picks models per request.
+    appendLlamaHardwareArgs(args, opts,);
+    appendLlamaCacheArgs(args, opts,);
+    appendLlamaSamplerArgs(args, opts,);
+    appendLlamaAdvancedArgs(args, opts,);
+    const slotSavePath = resolveSlotSavePath(opts,);
+    if (slotSavePath) { args.push("--slot-save-path", slotSavePath,); }
+  }
 
   if (opts.extraArgs) { args.push(...opts.extraArgs,); }
 

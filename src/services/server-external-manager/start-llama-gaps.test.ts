@@ -171,6 +171,12 @@ if (scenario === "llama-missing") {
     await server.stop();
     fs.rmSync(dir, { recursive: true, force: true, },);
   }
+} else if (scenario === "llama-router") {
+  result = {
+    ...(await runStartSuccess("llama", { enabled: true, modelPath: "   ", extraArgs: ["--foo", "bar",], },)),
+    argv: readArgs("llama-server",),
+    logs: logCalls,
+  };
 }
 console.log(JSON.stringify(result,));
 `;
@@ -384,6 +390,49 @@ describe("start-llama child harness", () => {
     } finally {
       stub.cleanup();
       rmSync(stateDir, { recursive: true, force: true, },);
+    }
+  }, 15000,);
+
+  test("llama-router: blank modelPath omits model and model-scoped flags", async () => {
+    const stub = makeStubDir(["llama-server",],);
+    try {
+      const result = await runScenario(helperPath, modPath, "llama-router", {
+        path: `${stub.dir}:/usr/bin:/bin`,
+        stub: stub.dir,
+      },);
+
+      expect(result.null,).toBe(false,);
+      expect(result.type,).toBe("llama-cpp",);
+      expect(result.count,).toBe(1,);
+      const argv = result.argv as string;
+      const tokens = argv.trim().split(/\s+/u,);
+      for (
+        const flag of [
+          "-m",
+          "-hf",
+          "--ctx-size",
+          "-t",
+          "--gpu-layers",
+          "--alias",
+          "-ctk",
+          "--slot-save-path",
+          "--temp",
+          "--spec-type",
+          "--no-jinja",
+        ]
+      ) {
+        expect(tokens,).not.toContain(flag,);
+      }
+
+      expect(tokens,).toContain("--no-ui",);
+      expect(argv,).toContain("--host 127.0.0.1",);
+      expect(argv,).toContain("--foo bar",);
+      const logs = result.logs as { level: string; msg: string; meta?: Record<string, unknown> }[];
+      const started = logs.find((entry,) => entry.msg.includes("Starting llama.cpp router",));
+      expect(started?.meta?.routerMode,).toBe(true,);
+      expect(started?.meta?.model,).toBeUndefined();
+    } finally {
+      stub.cleanup();
     }
   }, 15000,);
 

@@ -21,6 +21,7 @@ import { integrationTokenRoutes, } from "./integration-tokens";
 import { integrityRoutes, } from "./integrity";
 import { itemPowerRoutes, } from "./item-power";
 import { keyRotationRoutes, } from "./key-rotation";
+import { llamaServerStatusRoutes, } from "./llama-server-status";
 import { llamaSwapRoutes, } from "./llama-swap";
 import { mfaConfigRoutes, } from "./mfa-config";
 import { modelCapabilitiesRoutes, } from "./model-capabilities";
@@ -58,6 +59,7 @@ import { worldsRoutes, } from "./worlds";
  *   POST /api/admin/setup/providers — create or update a provider instance
  *   DELETE /api/admin/setup/providers/:name — delete a provider instance
  *   GET  /api/admin/blender-status — cached local Blender capability verdict
+ *   GET  /api/admin/llama-server/status — llama.cpp mode, binary probe and router model list
  *   GET  /api/admin/sd-status/sdcpp — probe every sd.cpp instance (reachability, version, models)
  *   POST /api/admin/sd-status/sdcpp/setup — create or update an sd.cpp instance (probe-gated)
  *   DELETE /api/admin/sd-status/sdcpp/setup/:name — delete an sd.cpp instance
@@ -124,11 +126,14 @@ export function adminRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia {
     .use(auxTelemetryRoutes(opts, prefix,),)
     .use(federationAdminRoutes(opts, prefix,),)
     // Integration tokens (ADR credentials-issuer-model admin-scoped slice).
-    .use(integrationTokenRoutes(opts, prefix,),)
+    .use(integrationTokenRoutes(opts, prefix,),);
+
+  const tail: Elysia = routes
+    .use(llamaServerStatusRoutes(opts, prefix,),)
     .use(llamaSwapRoutes(opts, prefix,),)
     .use(mfaConfigRoutes(opts, prefix,),);
 
-  return routes
+  return tail
     .use(dbBrowserRoutes(opts, prefix,),)
     .use(watchdogRoutes(opts, prefix,),)
     .use(integrityRoutes(opts, prefix,),)

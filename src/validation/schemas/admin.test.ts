@@ -29,6 +29,7 @@ import {
   AdminSetupProvidersResponse,
   ServerProviderKindSchema,
 } from "./admin";
+import { AdminLlamaServerStatusResponse, } from "./admin-llama-server";
 
 /** A stored provider instance as the route returns it. */
 const descriptor = {
@@ -281,6 +282,32 @@ describe("bounded admin boundaries", () => {
     },),).toBe(true,);
 
     expect(Value.Check(AdminLlamaSwapStatusResponse, { configured: true, },),).toBe(false,);
+  });
+
+  test("llama-server status response accepts router and model-mode shapes", () => {
+    const base = {
+      config: { enabled: true, port: 9_011, modelPath: null, routerMode: true, },
+      binary: { path: null, ok: false, version: null, devices: [], presets: [], detail: "not found", },
+      router: {
+        baseUrl: "http://127.0.0.1:9011/v1",
+        ok: false,
+        role: null,
+        buildInfo: null,
+        models: [],
+        reason: "unreachable",
+        detail: "connect ECONNREFUSED",
+        httpStatus: null,
+      },
+    };
+
+    expect(Value.Check(AdminLlamaServerStatusResponse, base,),).toBe(true,);
+    expect(
+      Value.Check(AdminLlamaServerStatusResponse, {
+        ...base,
+        config: { ...base.config, modelPath: "/models/m.gguf", routerMode: false, },
+        router: { ...base.router, reason: "not-a-reason", },
+      },),
+    ).toBe(false,);
   });
 
   test("setup delete names use the same boundary as create names", () => {

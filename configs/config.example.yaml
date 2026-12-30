@@ -167,7 +167,7 @@ generation:
   # autoStart:
   #   llamaCpp:
   #     enabled: true
-  #     modelPath: "org/repo:Q4_K_M"
+  #     # modelPath: "org/repo:Q4_K_M"     # omit for router mode (cached presets on demand)
   #     port: 9011
   #     alias: my-model                    # model alias for API
   #     ctxSize: 8192

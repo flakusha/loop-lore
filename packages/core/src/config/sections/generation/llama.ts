@@ -9,7 +9,7 @@ export const llamaCppMeta = {
     enabled: { type: "boolean", description: "Enable auto-start", },
     modelPath: {
       type: "string",
-      description: "GGUF path or HF ref (org/repo:quant)",
+      description: "GGUF path or HF ref (org/repo:quant); omit for router mode (no model loaded at startup)",
     },
     port: { type: "integer", description: "llama-server port", },
     binaryPath: { type: "string", description: "Explicit path to llama-server; wins over PATH and must exist", },
@@ -99,5 +99,5 @@ export const llamaCppMeta = {
       description: "Extra CLI args",
     },
   },
-  required: ["enabled", "modelPath", "port",],
+  required: ["enabled", "port",],
 };

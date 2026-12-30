@@ -71,6 +71,7 @@ import * as routes_worlds_storageRouteSupport from "@/routes/worlds/storage-rout
 import * as validation_actors from "@/validation/schemas/actors";
 import * as validation_admin from "@/validation/schemas/admin";
 import * as validation_adminFederation from "@/validation/schemas/admin-federation";
+import * as validation_adminLlamaServer from "@/validation/schemas/admin-llama-server";
 import * as validation_adminTemplates from "@/validation/schemas/admin-templates";
 import * as validation_apiKeys from "@/validation/schemas/api-keys";
 import * as validation_assetTags from "@/validation/schemas/asset-tags";
@@ -587,6 +588,14 @@ describe("AdminInferenceResource [validation/responses-admin]", () => {
   test("accepts generated values", async () => checkAllValid(validation_responsesAdmin.AdminInferenceResource,));
 
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responsesAdmin.AdminInferenceResource,));
+});
+
+describe("AdminLlamaServerStatusResponse", () => {
+  test("accepts generated values", async () =>
+    checkAllValid(validation_adminLlamaServer.AdminLlamaServerStatusResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_adminLlamaServer.AdminLlamaServerStatusResponse,));
 });
 
 describe("AdminLlamaSwapConfigBody", () => {
@@ -3835,4 +3844,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 596 schemas discovered across 724 module(s).
+// 597 schemas discovered across 726 module(s).

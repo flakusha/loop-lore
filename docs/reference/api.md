@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-462 of 1240 operations have no `summary`/`description` in the spec; those rows render as `—`.
+462 of 1241 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -267,6 +267,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | DELETE | /api/v1/admin/integration-tokens/{id} | — |
 | POST | /api/v1/admin/integrity/recover | Acknowledge integrity recovery |
 | GET | /api/v1/admin/integrity/status | Integrity status |
+| GET | /api/v1/admin/llama-server/status | llama.cpp server config, binary probe and router model list |
 | PATCH | /api/v1/admin/llama-swap/config | — |
 | GET | /api/v1/admin/llama-swap/status | — |
 | GET | /api/v1/admin/mfa/config | — |
