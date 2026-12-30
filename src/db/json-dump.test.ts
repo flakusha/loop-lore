@@ -5,7 +5,7 @@ import { Database, } from "bun:sqlite";
 import { describe, expect, setDefaultTimeout, test, } from "bun:test";
 import { Kysely, } from "kysely";
 import { createHash, } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createLogger, } from "../logger";
@@ -13,8 +13,13 @@ import { createSqliteDialect, type DB, } from "./index";
 import {
   dumpDatabaseToJson,
   InvalidJsonDumpError,
+  JSON_DUMP_FORMAT,
+  JSON_DUMP_VERSION,
+  jsonDumpDir,
   type JsonDumpManifest,
+  resolveDumpDir,
   restoreDatabaseFromJson,
+  validateDumpName,
 } from "./json-dump";
 import { runMigrations, } from "./migrate";
 
@@ -607,6 +612,26 @@ describe("JSON database dump/restore", () => {
       }
     } finally {
       await disposeFixture(fixture,);
+    }
+  });
+
+  test("exposes format constants and contained dump directory helpers", () => {
+    expect(JSON_DUMP_FORMAT,).toBe("loop-lore-json-dump",);
+    expect(JSON_DUMP_VERSION,).toBe(1,);
+    expect(jsonDumpDir().endsWith(path.join("json",),),).toBe(true,);
+    expect(validateDumpName("snapshot-1",),).toBe("snapshot-1",);
+    expect(() => validateDumpName("../escape",)).toThrow(InvalidJsonDumpError,);
+
+    const scratch = path.resolve(import.meta.dir, "..", "..", ".tmp",);
+    mkdirSync(scratch, { recursive: true, },);
+    const root = mkdtempSync(path.join(scratch, "dump-dir-",),);
+    try {
+      const bundle = path.join(root, "snap",);
+      mkdirSync(bundle,);
+      expect(resolveDumpDir(root, "snap",),).toBe(bundle,);
+      expect(() => resolveDumpDir(root, "missing",)).toThrow(InvalidJsonDumpError,);
+    } finally {
+      rmSync(root, { recursive: true, force: true, },);
     }
   });
 });

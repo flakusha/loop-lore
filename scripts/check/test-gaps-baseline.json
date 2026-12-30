@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-30T02:26:19.534Z",
-  "count": 1276,
+  "generatedAt": "2026-12-30T02:07:59.567Z",
+  "count": 1270,
   "gaps": [
     "packages/assets/src/assets/controller-response-maps.ts#assetErrorResponses",
     "packages/assets/src/assets/controller-response-maps.ts#assetLinkCreatedResponse",
@@ -98,7 +98,6 @@
     "packages/core/src/config/sections/menu-data.ts#humanize",
     "packages/core/src/config/sections/messages.ts#MESSAGES_DEFAULTS",
     "packages/core/src/config/sections/messages.ts#MessagesSection",
-    "packages/core/src/config/sections/messages.ts#messagesMeta",
     "packages/core/src/config/sections/nsfw.ts#NSFW_DEFAULTS",
     "packages/core/src/config/sections/nsfw.ts#nsfwMeta",
     "packages/core/src/config/sections/server.ts#ServerSection",
@@ -618,6 +617,7 @@
     "src/generation/model-acquisition/service.ts#isComfyUIModelRole",
     "src/generation/model-acquisition/service.ts#resolveComfyUIModelsRoot",
     "src/generation/providers/comfyui-upload.ts#uploadImageToComfy",
+    "src/generation/providers/health-check.ts#makeHealthCheckDispatch",
     "src/generation/providers/ollama-native/http.ts#fetchRaw",
     "src/generation/providers/ollama-native/http.ts#handleErrorResponse",
     "src/generation/providers/ollama-native/http.ts#mapFinishReason",
