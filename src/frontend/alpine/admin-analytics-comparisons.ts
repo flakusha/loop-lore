@@ -51,7 +51,7 @@ export function renderComparisonsAnalyticsPanel(opts: {
     : `<table class="admin-table">
         <thead><tr><th>Reference model</th><th>Total</th><th>Better</th><th>Worse</th><th>Same</th><th>Avg confidence</th></tr></thead>
         <tbody>${
-      opts.leaderboard.slice(0, 20,).map((r,) =>
+      opts.leaderboard.map((r,) =>
         `<tr><td>${cell(r.reference_model,)}</td><td>${cell(r.totalComparisons,)}</td>` +
         `<td>${cell(r.betterCount,)}</td><td>${cell(r.worseCount,)}</td><td>${cell(r.sameCount,)}</td>` +
         `<td>${cell(r.avgConfidence,)}</td></tr>`
@@ -63,7 +63,7 @@ export function renderComparisonsAnalyticsPanel(opts: {
     : `<table class="admin-table">
         <thead><tr><th>Reference model</th><th>Preference</th><th>Confidence</th><th>Created</th></tr></thead>
         <tbody>${
-      opts.comparisons.slice(0, 20,).map((r,) =>
+      opts.comparisons.map((r,) =>
         `<tr><td>${cell(r.reference_model,)}</td><td>${cell(r.preference,)}</td>` +
         `<td>${cell(r.confidence,)}</td><td>${cell(r.created_at,)}</td></tr>`
       ).join("",)

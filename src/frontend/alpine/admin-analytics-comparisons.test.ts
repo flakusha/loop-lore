@@ -190,6 +190,26 @@ describe("renderComparisonsAnalyticsPanel", () => {
     expect(html,).not.toContain("No leaderboard rows recorded",);
     expect(html,).not.toContain("No comparisons recorded",);
   });
+
+  test("renders all 25 leaderboard and 25 comparison rows without truncation", () => {
+    const leaderboard = Array.from({ length: 25, }, (_, i,) => leaderboardRow({ reference_model: `leader-${i}`, },),);
+    const comparisons = Array.from(
+      { length: 25, },
+      (_, i,) => comparisonRow({ reference_model: `comparison-${i}`, },),
+    );
+
+    const html = renderComparisonsAnalyticsPanel({ leaderboard, comparisons, },);
+
+    const leaderboardSection = html.split('data-testid="analytics-comparisons-leaderboard"',)[1]
+      ?.split('data-testid="analytics-comparisons-table"',)[0] ?? "";
+
+    const comparisonsSection = html.split('data-testid="analytics-comparisons-table"',)[1] ?? "";
+
+    expect(leaderboardSection.match(/<tr>/g,)?.length,).toBe(26,);
+    expect(comparisonsSection.match(/<tr>/g,)?.length,).toBe(26,);
+    expect(leaderboardSection,).toContain("<td>leader-24</td>",);
+    expect(comparisonsSection,).toContain("<td>comparison-24</td>",);
+  });
 });
 
 describe("admin analytics comparisons wiring", () => {
