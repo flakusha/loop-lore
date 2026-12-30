@@ -91,9 +91,10 @@ and broader observability notes live in `observability.md`.
   `src/views/admin.html:162` and `adminAnalyticsComparisons` is imported in
   `src/frontend/alpine/admin.ts:8`. Behavior is pinned by
   `src/frontend/alpine/admin-analytics-comparisons.test.ts`.
-- Panel labels and empty/error messages are fixed English strings pending a
-  later locale wave (no i18n keys yet). SSE live push, Chart.js widgets, and
-  p50/p95/p99 percentiles remain open as noted below.
+- Panel labels and empty/error messages are localized through
+  `admin.analyticsPanel.*` keys via `t()` from `src/frontend/alpine/i18n.ts`.
+  SSE live push, Chart.js widgets, and p50/p95/p99 percentiles remain open as
+  noted below.
 
 ### Stale citation reconciliation
 

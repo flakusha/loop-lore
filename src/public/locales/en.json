@@ -1782,7 +1782,22 @@
       "recentErrors": "Recent Errors",
       "noErrors": "No errors recorded",
       "thTime": "Time",
-      "thType": "Type"
+      "thType": "Type",
+      "comparisonsTitle": "Model comparisons",
+      "leaderboardTitle": "Leaderboard",
+      "comparisonsSectionTitle": "Comparisons",
+      "comparisonsError": "Could not load comparisons",
+      "noLeaderboardRows": "No leaderboard rows recorded",
+      "noComparisons": "No comparisons recorded",
+      "thReferenceModel": "Reference model",
+      "thTotal": "Total",
+      "thBetter": "Better",
+      "thWorse": "Worse",
+      "thSame": "Same",
+      "thAvgConfidence": "Avg confidence",
+      "thPreference": "Preference",
+      "thConfidence": "Confidence",
+      "thCreated": "Created"
     },
     "agentActions": {
       "title": "Agent actions",
@@ -4316,7 +4331,11 @@
     "uploadError": "Upload failed. Add a world ID and document text, then try again.",
     "uploadDone": "Document indexed.",
     "history": "History",
-    "noHistory": "No query history is stored."
+    "noHistory": "No query history is stored.",
+    "delete": "Delete",
+    "reindex": "Reindex",
+    "docActionError": "Document action failed.",
+    "configHint": "Top K {topK} · {rateLimit} queries/min"
   },
   "reminders": {
     "menu": "Remind me",

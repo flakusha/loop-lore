@@ -301,11 +301,14 @@ globalThis.ragPanel = function(): RagPanelState {
     },
 
     /**
-     * Fixed English query-budget hint (pending i18n key `rag.configHint`).
+     * Localized query-budget hint.
      * @returns {string}
      */
     configLabel() {
-      return `Top K ${String(this.topKDefault,)} · ${String(this.rateLimitMax,)} queries/min`;
+      return t("rag.configHint", {
+        topK: String(this.topKDefault,),
+        rateLimit: String(this.rateLimitMax,),
+      },);
     },
 
     /**

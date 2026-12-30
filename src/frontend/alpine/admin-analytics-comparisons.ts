@@ -5,6 +5,7 @@
 
 import { safeResponseJson, } from "../../utils";
 import { escapeCellOrUnknown, } from "../html-escape";
+import { t, } from "./i18n";
 
 /** One aggregate row from `GET /api/v1/analytics/comparisons/leaderboard`. */
 export interface ComparisonLeaderboardRow {
@@ -38,13 +39,19 @@ export function renderComparisonsAnalyticsPanel(opts: {
   error?: boolean;
 },): string {
   const errorBanner = opts.error
-    ? '<div class="empty-state" data-testid="analytics-comparisons-error">Could not load comparisons</div>'
+    ? `<div class="empty-state" data-testid="analytics-comparisons-error">${
+      t("admin.analyticsPanel.comparisonsError",)
+    }</div>`
     : "";
 
   const leaderboard = opts.leaderboard.length === 0
-    ? (opts.error ? "" : '<div class="empty-state">No leaderboard rows recorded</div>')
+    ? (opts.error ? "" : `<div class="empty-state">${t("admin.analyticsPanel.noLeaderboardRows",)}</div>`)
     : `<table class="admin-table">
-        <thead><tr><th>Reference model</th><th>Total</th><th>Better</th><th>Worse</th><th>Same</th><th>Avg confidence</th></tr></thead>
+        <thead><tr><th>${t("admin.analyticsPanel.thReferenceModel",)}</th><th>${
+      t("admin.analyticsPanel.thTotal",)
+    }</th><th>${t("admin.analyticsPanel.thBetter",)}</th><th>${t("admin.analyticsPanel.thWorse",)}</th><th>${
+      t("admin.analyticsPanel.thSame",)
+    }</th><th>${t("admin.analyticsPanel.thAvgConfidence",)}</th></tr></thead>
         <tbody>${
       opts.leaderboard.map((r,) =>
         `<tr><td>${escapeCellOrUnknown(r.reference_model,)}</td><td>${escapeCellOrUnknown(r.totalComparisons,)}</td>` +
@@ -56,9 +63,13 @@ export function renderComparisonsAnalyticsPanel(opts: {
     }</tbody></table>`;
 
   const comparisons = opts.comparisons.length === 0
-    ? (opts.error ? "" : '<div class="empty-state">No comparisons recorded</div>')
+    ? (opts.error ? "" : `<div class="empty-state">${t("admin.analyticsPanel.noComparisons",)}</div>`)
     : `<table class="admin-table">
-        <thead><tr><th>Reference model</th><th>Preference</th><th>Confidence</th><th>Created</th></tr></thead>
+        <thead><tr><th>${t("admin.analyticsPanel.thReferenceModel",)}</th><th>${
+      t("admin.analyticsPanel.thPreference",)
+    }</th><th>${t("admin.analyticsPanel.thConfidence",)}</th><th>${
+      t("admin.analyticsPanel.thCreated",)
+    }</th></tr></thead>
         <tbody>${
       opts.comparisons.map((r,) =>
         `<tr><td>${escapeCellOrUnknown(r.reference_model,)}</td><td>${escapeCellOrUnknown(r.preference,)}</td>` +
@@ -67,14 +78,18 @@ export function renderComparisonsAnalyticsPanel(opts: {
     }</tbody></table>`;
 
   return `<div style="padding: var(--space-6)">
-    <h3 style="font-size: 16px; font-weight: 600">Model comparisons</h3>
+    <h3 style="font-size: 16px; font-weight: 600">${t("admin.analyticsPanel.comparisonsTitle",)}</h3>
     ${errorBanner}
     <section data-testid="analytics-comparisons-leaderboard">
-      <h4 style="font-size: 14px; font-weight: 600; margin-top: var(--space-4)">Leaderboard</h4>
+      <h4 style="font-size: 14px; font-weight: 600; margin-top: var(--space-4)">${
+    t("admin.analyticsPanel.leaderboardTitle",)
+  }</h4>
       ${leaderboard}
     </section>
     <section data-testid="analytics-comparisons-table">
-      <h4 style="font-size: 14px; font-weight: 600; margin-top: var(--space-6)">Comparisons</h4>
+      <h4 style="font-size: 14px; font-weight: 600; margin-top: var(--space-6)">${
+    t("admin.analyticsPanel.comparisonsSectionTitle",)
+  }</h4>
       ${comparisons}
     </section>
   </div>`;

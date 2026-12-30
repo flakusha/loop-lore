@@ -67,7 +67,7 @@
             data-testid="rag-doc-action-error"
           >
             <span class="icon">⚠️</span>
-            <div class="description">Document action failed.</div>
+            <div class="description">{{{t("rag.docActionError")}}}</div>
           </div>
 
           <div
@@ -90,7 +90,7 @@
                 x-on:click="reindexDocument(doc.id)"
                 data-testid="rag-doc-reindex"
               >
-                Reindex
+                {{{t("rag.reindex")}}}
               </button>
               <button
                 class="btn btn-secondary"
@@ -99,7 +99,7 @@
                 x-on:click="deleteDocument(doc.id)"
                 data-testid="rag-doc-delete"
               >
-                Delete
+                {{{t("rag.delete")}}}
               </button>
             </div>
           </template>
