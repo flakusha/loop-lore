@@ -47,3 +47,63 @@ describe("downloadSourceFiles openface guard", () => {
     expect(existsSync(destinationDir,),).toBe(false,);
   });
 });
+
+describe("downloadSourceFiles hfEndpoint guard", () => {
+  let root: string;
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), "direct-download-hf-",),);
+  },);
+
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true, },);
+  },);
+
+  it("allows configured loopback hfEndpoint origin", async () => {
+    const calls: string[] = [];
+    const body = new TextEncoder().encode("hello",);
+    const fetchImpl = (async (input: string | URL | Request,) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      calls.push(url,);
+      return new Response(body, { status: 200, headers: { "content-length": String(body.byteLength,), }, },);
+    }) as unknown as typeof fetch;
+
+    const result = await downloadSourceFiles({
+      source: "huggingface",
+      repo: "org/model",
+      revision: "main",
+      destinationDir: root,
+      files: [{ path: "file.bin", },],
+      fetchImpl,
+      hfEndpoint: "http://127.0.0.1:8080",
+    },);
+
+    expect(result.ok,).toBe(true,);
+    if (!result.ok) { return; }
+    expect(result.files[0]?.state,).toBe("downloaded",);
+    expect(calls[0],).toBe("http://127.0.0.1:8080/org/model/resolve/main/file.bin",);
+  });
+
+  it("rejects remote hfEndpoint origin", async () => {
+    const calls: string[] = [];
+    const fetchImpl = (async (input: string | URL | Request,) => {
+      calls.push(String(input,),);
+      return new Response("nope", { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    const result = await downloadSourceFiles({
+      source: "huggingface",
+      repo: "org/model",
+      revision: "main",
+      destinationDir: root,
+      files: [{ path: "file.bin", },],
+      fetchImpl,
+      hfEndpoint: "https://evil.example",
+    },);
+
+    expect(result.ok,).toBe(false,);
+    if (result.ok) { return; }
+    expect(result.error,).toContain("refusing non-HuggingFace host",);
+    expect(calls.length,).toBe(0,);
+  });
+});

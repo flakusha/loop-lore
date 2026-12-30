@@ -8,9 +8,11 @@
 
 import {
   assertHfRepo,
+  HF_API_ORIGIN,
   hfResolveUrl,
-  isAllowedHfHost,
+  isAllowedHfHostForEndpoint,
   listHfRepoFiles,
+  normalizeHfApiOrigin,
   normalizeHfRevision,
 } from "./hf-source";
 import { huggingBaySource, } from "./huggingbay-source";
@@ -60,6 +62,8 @@ export interface ModelSource {
   readonly defaultRevision: string;
   readonly tokenEnv: string | null;
   readonly hostLabel: string;
+  /** Configured API origin for this source instance (HF proxy endpoint). */
+  readonly endpoint?: string;
   assertRepo(repo: string,): string;
   normalizeRevision(revision: string | undefined,): string;
   resolveUrl(repo: string, revision: string, path: string,): string;
@@ -69,48 +73,60 @@ export interface ModelSource {
   openFile?(opts: SourceOpenOptions,): Promise<SourceOpenResult>;
 }
 
-const huggingFaceSource: ModelSource = {
-  id: "huggingface",
-  defaultRevision: "main",
-  tokenEnv: "HF_TOKEN",
-  hostLabel: "HuggingFace",
-  assertRepo: assertHfRepo,
-  normalizeRevision(revision,) {
-    return normalizeHfRevision(revision,);
-  },
-  resolveUrl: hfResolveUrl,
-  isAllowedHost: isAllowedHfHost,
-  isAuthHost(host,) {
-    return host.toLowerCase() === "huggingface.co";
-  },
-  async list(opts,) {
-    let revision: string;
-    try {
-      assertHfRepo(opts.repo,);
-      revision = normalizeHfRevision(opts.revision,);
-    } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : "invalid source coordinates", };
-    }
+/** @param opts - optional HF endpoint origin (validated loopback) @returns a HuggingFace model source */
+export function createHuggingFaceSource(opts?: { endpoint?: string },): ModelSource {
+  const endpoint = opts?.endpoint ? normalizeHfApiOrigin(opts.endpoint,) : undefined;
+  return {
+    id: "huggingface",
+    defaultRevision: "main",
+    tokenEnv: "HF_TOKEN",
+    hostLabel: "HuggingFace",
+    ...(endpoint ? { endpoint, } : {}),
+    assertRepo: assertHfRepo,
+    normalizeRevision(revision,) {
+      return normalizeHfRevision(revision,);
+    },
+    resolveUrl(repo, revision, path,) {
+      return hfResolveUrl(repo, revision, path, endpoint ?? HF_API_ORIGIN,);
+    },
+    isAllowedHost(host,) {
+      return isAllowedHfHostForEndpoint(host, endpoint,);
+    },
+    isAuthHost(host,) {
+      return host.toLowerCase() === "huggingface.co";
+    },
+    async list(listOpts,) {
+      let revision: string;
+      try {
+        assertHfRepo(listOpts.repo,);
+        revision = normalizeHfRevision(listOpts.revision,);
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : "invalid source coordinates", };
+      }
 
-    const result = await listHfRepoFiles({
-      repo: opts.repo,
-      revision,
-      ...(opts.token !== undefined ? { token: opts.token, } : {}),
-      ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl, } : {}),
-      ...(opts.signal ? { signal: opts.signal, } : {}),
-    },);
+      const result = await listHfRepoFiles({
+        repo: listOpts.repo,
+        revision,
+        ...(endpoint ? { endpoint, } : {}),
+        ...(listOpts.token !== undefined ? { token: listOpts.token, } : {}),
+        ...(listOpts.fetchImpl ? { fetchImpl: listOpts.fetchImpl, } : {}),
+        ...(listOpts.signal ? { signal: listOpts.signal, } : {}),
+      },);
 
-    if (!result.ok) {
-      return {
-        ok: false,
-        error: result.error,
-        ...(result.status !== undefined ? { status: result.status, } : {}),
-      };
-    }
+      if (!result.ok) {
+        return {
+          ok: false,
+          error: result.error,
+          ...(result.status !== undefined ? { status: result.status, } : {}),
+        };
+      }
 
-    return { ok: true, files: result.files, revision, };
-  },
-};
+      return { ok: true, files: result.files, revision, };
+    },
+  };
+}
+
+const huggingFaceSource: ModelSource = createHuggingFaceSource();
 
 /**
  * @param value - raw source id

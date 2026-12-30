@@ -28,7 +28,7 @@ import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
 import fsPromises from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, } from "node:path";
-import { assertSourceEnabled, } from "../../config/model-sources";
+import { assertLoopbackHfEndpoint, assertSourceEnabled, resolveHfEndpoint, } from "../../config/model-sources";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { getHonkboxCapabilities, type HonkboxCapabilities, } from "../../integrations/honkbox/capabilities";
@@ -51,7 +51,13 @@ import {
 import { cloneRecord, } from "./clone-record";
 import { type DirectDownloadFile, downloadSourceFiles, } from "./direct-download";
 import { OPENFACE_HANDOFF_NOTE, OPENFACE_MANIFEST_ONLY_NOTE, } from "./openface-source";
-import { getModelSource, type ModelSource, type ModelSourceId, type SourceFileEntry, } from "./source";
+import {
+  createHuggingFaceSource,
+  getModelSource,
+  type ModelSource,
+  type ModelSourceId,
+  type SourceFileEntry,
+} from "./source";
 
 /** Environment variable holding the local ComfyUI `models/` directory. */
 export const COMFYUI_MODELS_DIR_ENV = "LOOP_LORE_COMFYUI_MODELS_DIR";
@@ -177,6 +183,8 @@ export interface ModelDownloadServiceOptions {
   now?: () => number;
   /** Set false to skip the honkbox preference probe (tests without honkbox). */
   honkbox?: boolean;
+  /** HuggingFace endpoint origin override (validated loopback proxy). */
+  hfEndpoint?: string;
 }
 
 /** Resolved destination under the models root. */
@@ -226,6 +234,7 @@ interface ServiceState {
   env: Record<string, string | undefined>;
   jobs: Map<string, ActiveJob>;
   activeDestinations: Set<string>;
+  hfEndpoint?: string;
 }
 
 /**
@@ -625,7 +634,7 @@ async function planRequest(state: ServiceState, request: ModelDownloadRequest,):
     return { ok: false, code: "invalid", error: error instanceof Error ? error.message : "invalid model source", };
   }
 
-  const source = getModelSource(sourceId,);
+  const source = resolveServiceSource(state, sourceId,);
   let repo: string;
   try {
     repo = source.assertRepo(request.repo,);
@@ -702,7 +711,7 @@ async function runDirectJob(
       return;
     }
 
-    const source = getModelSource(plan.source,);
+    const source = resolveServiceSource(state, plan.source,);
     const sourceToken = source.tokenEnv ? state.env[source.tokenEnv] : undefined;
     const result = await downloadSourceFiles({
       source: plan.source,
@@ -712,6 +721,7 @@ async function runDirectJob(
       destinationDir: plan.directory,
       overwrite: request.overwrite ?? false,
       signal: controller.signal,
+      ...(state.hfEndpoint ? { hfEndpoint: state.hfEndpoint, } : {}),
       ...(sourceToken ? { token: sourceToken, } : {}),
       ...(state.opts.fetchImpl ? { fetchImpl: state.opts.fetchImpl, } : {}),
       ...(request.maxFileBytes !== undefined ? { maxFileBytes: request.maxFileBytes, } : {}),
@@ -801,8 +811,22 @@ async function runHonkboxJob(
  * @param opts - database, config and optional seams
  * @returns the service
  */
+function resolveServiceSource(state: ServiceState, sourceId: ModelSourceId,): ModelSource {
+  if (sourceId === "huggingface") {
+    return createHuggingFaceSource(state.hfEndpoint ? { endpoint: state.hfEndpoint, } : undefined,);
+  }
+  return getModelSource(sourceId,);
+}
+
 export function createModelDownloadService(opts: ModelDownloadServiceOptions,): ModelDownloadService {
-  const state: ServiceState = { opts, env: opts.env ?? process.env, jobs: new Map(), activeDestinations: new Set(), };
+  const hfEndpoint = opts.hfEndpoint ? assertLoopbackHfEndpoint(opts.hfEndpoint,) : resolveHfEndpoint(opts.config,);
+  const state: ServiceState = {
+    opts,
+    env: opts.env ?? process.env,
+    jobs: new Map(),
+    activeDestinations: new Set(),
+    ...(hfEndpoint ? { hfEndpoint, } : {}),
+  };
 
   const start = async (request: ModelDownloadRequest,): Promise<ModelDownloadJobResult> => {
     if (request.source === "openface") {

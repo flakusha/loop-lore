@@ -137,7 +137,8 @@ names; see `llm-serving.md` for the honkbox managed-download credential list.
   Hugging Bay signed-URL fetch both reject non-`https:` URLs).
 - **Per-source host allowlist** — exact host or subdomain of the allowed
   hosts:
-  - `huggingface`: `huggingface.co`, `hf.co`
+  - `huggingface`: `huggingface.co`, `hf.co` (or the configured loopback
+    `generation.localModels.hfEndpoint` origin only, when set)
   - `modelscope`: `modelscope.cn`, `modelscope.com`
   - `huggingbay`: `huggingbay.xyz` (the 302 signed CDN URL must be `https`
     but is not host-allowlisted by design — it carries a source-signed URL and
@@ -146,7 +147,9 @@ names; see `llm-serving.md` for the honkbox managed-download credential list.
 - **Manual redirects** — `safeFetch` runs with `redirect: "manual"`; the
   downloader follows at most a bounded number of hops and re-checks the
   protocol + `isAllowedHost` on every hop, so a resolved URL cannot steer a
-  fetch to an arbitrary origin (SSRF host guard).
+  fetch to an arbitrary origin (SSRF host guard). When `hfEndpoint` is
+  configured, HF downloads allow only that exact configured origin (same
+  scheme/host/port); `http` is permitted only for that loopback origin.
 - **Credential scoping** — the bearer token is attached only when the hop
   equals the source's `isAuthHost` (API host); cross-host CDN redirects drop
   the auth header and rely on the signed URL. Credentials never appear in
@@ -192,6 +195,29 @@ generation:
   `assertSourceEnabled`.
 - Boot-time schema validation does not reject an explicit `default` pointing
   at a disabled/unknown source; the resolver fails closed instead.
+
+
+### HuggingFace endpoint proxy (`hfEndpoint`)
+
+`generation.localModels.hfEndpoint` optionally points HuggingFace resolve/list
+requests at a local HF-shaped proxy (for example `openface serve` exposing an
+HF-compatible endpoint). When set:
+
+- HF resolve URL becomes `${hfEndpoint}/<repo>/resolve/<revision>/<file>`.
+- HF tree listing uses the same origin (`${hfEndpoint}/api/models/...`).
+- The value is validated as a URL origin with protocol `http:` or `https:` and
+  loopback hostname only (`localhost`, `127.0.0.1`, `::1`). Remote hosts are
+  rejected (no remote proxy / no SSRF widening).
+- Direct-download host/protocol guards allow only that exact configured
+  loopback origin for the HF source; default HuggingFace/CDN allowlist behavior
+  is unchanged when `hfEndpoint` is unset.
+- Default: unset (`https://huggingface.co`).
+
+```yaml
+generation:
+  localModels:
+    hfEndpoint: "http://127.0.0.1:8080" # loopback HF-shaped proxy only
+```
 
 ### Capability payload
 

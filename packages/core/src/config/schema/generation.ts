@@ -65,6 +65,13 @@ export interface LocalModelDownloadConfig {
   models?: Record<string, LocalModelDownloadModelConfig>;
   /** Model acquisition sources. Absent = huggingface enabled, all others disabled. */
   sources?: ModelSourcesConfig;
+  /**
+   * Optional HuggingFace resolve/list origin for a local HF-shaped proxy
+   * (e.g. `openface serve`). Loopback only (`localhost`/`127.0.0.1`/`::1`,
+   * `http:` or `https:`); remote hosts are rejected. Default: unset
+   * (`https://huggingface.co`).
+   */
+  hfEndpoint?: string;
 }
 
 /** Matting (background removal) backend selection. */

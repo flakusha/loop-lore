@@ -14,6 +14,59 @@ import {
 } from "../generation/model-acquisition/source";
 import type { Config, } from "./schema";
 
+/** Loopback hostnames allowed for hfEndpoint proxy. */
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]",],);
+
+/**
+ * Validate and normalize a configured HuggingFace endpoint origin.
+ * Loopback only (SSRF guard): remote hosts are rejected.
+ * @param value - raw config value
+ * @returns normalized origin (`protocol//host[:port]`) with no trailing slash
+ * @throws {Error} when the value is not a loopback http/https URL
+ */
+export function assertLoopbackHfEndpoint(value: string,): string {
+  let url: URL;
+  try {
+    url = new URL(value,);
+  } catch {
+    throw new Error("generation.localModels.hfEndpoint must be a valid http(s) URL",);
+  }
+
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new Error("generation.localModels.hfEndpoint must use http or https",);
+  }
+  if (url.username || url.password) {
+    throw new Error("generation.localModels.hfEndpoint must not include credentials",);
+  }
+  if (url.search || url.hash) {
+    throw new Error("generation.localModels.hfEndpoint must not include query or fragment",);
+  }
+  if (url.pathname !== "/" && url.pathname !== "") {
+    throw new Error("generation.localModels.hfEndpoint must be an origin without a path",);
+  }
+
+  const host = url.hostname.toLowerCase();
+  if (!LOOPBACK_HOSTS.has(host,)) {
+    throw new Error("generation.localModels.hfEndpoint must be loopback only (localhost, 127.0.0.1, or ::1)",);
+  }
+
+  return url.origin;
+}
+
+/**
+ * @param config - instance config
+ * @returns validated hfEndpoint origin, or undefined when unset
+ * @throws {Error} when configured but not a loopback http(s) origin
+ */
+export function resolveHfEndpoint(config: Config,): string | undefined {
+  const raw = config.generation?.localModels?.hfEndpoint;
+  if (raw === undefined) { return undefined; }
+  if (typeof raw !== "string" || raw.trim().length === 0) {
+    throw new Error("generation.localModels.hfEndpoint must be a non-empty string",);
+  }
+  return assertLoopbackHfEndpoint(raw.trim(),);
+}
+
 /** Enabled source ids in registry order plus the default (null when none). */
 export interface ModelSourceSelection {
   enabled: ModelSourceId[];

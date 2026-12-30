@@ -20,6 +20,31 @@ const HF_ALLOWED_HOSTS = ["huggingface.co", "hf.co",] as const;
 /** Canonical API origin; the only place listing reads start. */
 export const HF_API_ORIGIN = "https://huggingface.co";
 
+/** @param endpoint - configured HF endpoint origin @returns normalized origin with no trailing slash */
+export function normalizeHfApiOrigin(endpoint: string | undefined,): string {
+  if (!endpoint) { return HF_API_ORIGIN; }
+  return endpoint.replace(/\/+$/, "",);
+}
+
+function isLoopbackHostname(hostname: string,): boolean {
+  const value = hostname.toLowerCase();
+  return value === "localhost" || value === "127.0.0.1" || value === "::1" || value === "[::1]";
+}
+
+/** @param host - hostname @param endpoint - configured endpoint origin @returns whether the host is allowed for HF fetches */
+export function isAllowedHfHostForEndpoint(host: string, endpoint: string | undefined,): boolean {
+  if (endpoint) {
+    try {
+      const endpointUrl = new URL(endpoint,);
+      if (!isLoopbackHostname(endpointUrl.hostname,)) { return false; }
+      return host.toLowerCase() === endpointUrl.hostname.toLowerCase();
+    } catch {
+      return false;
+    }
+  }
+  return isAllowedHfHost(host,);
+}
+
 /** Listing deadline and cap; a repo tree is JSON, not weights. */
 const LIST_TIMEOUT_MS = 30_000;
 const LIST_MAX_BYTES = 64 * 1024 * 1024;
@@ -50,6 +75,8 @@ export interface HfListOptions {
   revision?: string;
   /** HF credential from the environment; never echoed. */
   token?: string;
+  /** Configured HF API origin (loopback proxy); defaults to huggingface.co. */
+  endpoint?: string;
   /** Transport seam for tests; defaults to the global fetch. */
   fetchImpl?: typeof fetch;
   /** Cancellation for the listing reads. */
@@ -132,12 +159,13 @@ export function hfAuthHeader(token: string | undefined,): Record<string, string>
  * @param repo - `owner/name`
  * @param revision - validated revision
  * @param path - validated repo-relative path
+ * @param origin - API origin (default HuggingFace); loopback proxy must be validated by caller
  * @returns the canonical resolve URL for one file
  */
-export function hfResolveUrl(repo: string, revision: string, path: string,): string {
+export function hfResolveUrl(repo: string, revision: string, path: string, origin = HF_API_ORIGIN,): string {
   const encodedPath = path.split("/",).map((segment,) => encodeURIComponent(segment,)).join("/",);
   const encodedRevision = revision.split("/",).map((segment,) => encodeURIComponent(segment,)).join("/",);
-  return `${HF_API_ORIGIN}/${repo}/resolve/${encodedRevision}/${encodedPath}`;
+  return `${normalizeHfApiOrigin(origin,)}/${repo}/resolve/${encodedRevision}/${encodedPath}`;
 }
 
 /** @param data - one parsed tree page @returns the page's file entries */
@@ -177,15 +205,20 @@ function parseTreePage(data: unknown,): { ok: true; files: HfFileEntry[] } | { o
   return { ok: true, files, };
 }
 
-/** @param header - the `Link` response header @returns the next page URL when same-host */
-function nextPageLink(header: string | null,): string | undefined {
+/** @param header - the `Link` response header @param endpoint - configured HF endpoint origin @returns the next page URL when same-host */
+function nextPageLink(header: string | null, endpoint?: string,): string | undefined {
   if (!header) { return undefined; }
   for (const part of header.split(",",)) {
     const match = part.match(/<([^>]+)>\s*;\s*rel="?next"?/,);
     const candidate = match?.[1];
     if (!candidate) { continue; }
     const url = new URL(candidate,);
-    if (url.protocol !== "https:" || !isAllowedHfHost(url.hostname,)) { return undefined; }
+    const origin = endpoint ? normalizeHfApiOrigin(endpoint,) : undefined;
+    const protocolOk = origin
+      ? url.origin === origin && (url.protocol === "http:" || url.protocol === "https:")
+      : url.protocol === "https:";
+    const allowed = isAllowedHfHostForEndpoint(url.hostname, endpoint,);
+    if (!protocolOk || !allowed) { return undefined; }
     return url.toString();
   }
 
@@ -212,7 +245,8 @@ export async function listHfRepoFiles(opts: HfListOptions,): Promise<HfListResul
   }
 
   const encodedRevision = revision.split("/",).map((segment,) => encodeURIComponent(segment,)).join("/",);
-  let url = `${HF_API_ORIGIN}/api/models/${opts.repo}/tree/${encodedRevision}?recursive=true`;
+  const origin = normalizeHfApiOrigin(opts.endpoint,);
+  let url = `${origin}/api/models/${opts.repo}/tree/${encodedRevision}?recursive=true`;
   const files: HfFileEntry[] = [];
 
   for (let page = 0; page < MAX_LIST_PAGES; page++) {
@@ -241,7 +275,7 @@ export async function listHfRepoFiles(opts: HfListOptions,): Promise<HfListResul
     if (!parsed.ok) { return parsed; }
     files.push(...parsed.files,);
 
-    const next = nextPageLink(result.headers.get("link",),);
+    const next = nextPageLink(result.headers.get("link",), opts.endpoint,);
     if (!next) { return { ok: true, files, }; }
     url = next;
   }

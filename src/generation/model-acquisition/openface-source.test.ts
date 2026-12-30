@@ -73,6 +73,35 @@ describe("openFaceSource.list", () => {
     expect(calls[0]!.headers.has("authorization",),).toBe(false,);
   });
 
+  it("reads real OpenFace snake_case size_bytes manifest shape", async () => {
+    const calls: FetchCall[] = [];
+    const result = await openFaceSource.list({
+      repo: REPO,
+      fetchImpl: makeFetch(calls, {
+        manifest: {
+          name: "DeepSeek-V4.1-Flash-1017-EXL3-EAQ-v1-2.9-bpw",
+          type: "model",
+          infohash_v2: INFO,
+          files: [
+            {
+              path: "model.safetensors",
+              size_bytes: 123456789,
+              sha256: SHA,
+              pieces_root: "abc123",
+              format: "safetensors",
+            },
+          ],
+        },
+      },),
+    },);
+
+    expect(result,).toEqual({
+      ok: true,
+      revision: "main",
+      files: [{ path: "model.safetensors", sizeBytes: 123456789, sha256: SHA, infohash: INFO, },],
+    },);
+  });
+
   it("reads a nested manifest and lets a per-file infohash override the root", async () => {
     const calls: FetchCall[] = [];
     const perFile = "f".repeat(64,);

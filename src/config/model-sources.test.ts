@@ -4,9 +4,11 @@
 /** Resolution of `generation.localModels.sources` enable/disable and default. */
 import { describe, expect, test, } from "bun:test";
 import {
+  assertLoopbackHfEndpoint,
   assertSourceEnabled,
   defaultModelSource,
   resolveEnabledSources,
+  resolveHfEndpoint,
   resolveModelSources,
 } from "./model-sources";
 import type { Config, } from "./schema";
@@ -63,5 +65,36 @@ describe("model source resolution", () => {
     const unknown = configWith({ sources: { default: "bogus" as never, }, },);
     expect(resolveModelSources(unknown,),).toEqual({ enabled: ["huggingface",], default: null, },);
     expect(() => assertSourceEnabled(unknown, undefined,)).toThrow("no model source is enabled",);
+  });
+});
+
+describe("hfEndpoint validation", () => {
+  test("accepts loopback http/https origins and normalizes", () => {
+    expect(assertLoopbackHfEndpoint("http://127.0.0.1:8080",),).toBe("http://127.0.0.1:8080",);
+    expect(assertLoopbackHfEndpoint("https://localhost:8443/",),).toBe("https://localhost:8443",);
+    expect(assertLoopbackHfEndpoint("http://[::1]:11434",),).toBe("http://[::1]:11434",);
+    expect(resolveHfEndpoint(configWith({ hfEndpoint: "http://localhost:8080", },) as Config,),)
+      .toBe("http://localhost:8080",);
+    expect(resolveHfEndpoint(configWith(),),).toBeUndefined();
+  });
+
+  test("rejects remote hosts, bad schemes, and malformed URLs", () => {
+    for (
+      const bad of [
+        "https://huggingface.co",
+        "http://example.com:8080",
+        "http://127.0.0.2:8080",
+        "ftp://localhost:8080",
+        "http://user:pass@localhost:8080",
+        "http://localhost:8080/path",
+        "http://localhost:8080?q=1",
+        "not-a-url",
+        "",
+      ]
+    ) {
+      expect(() => assertLoopbackHfEndpoint(bad,)).toThrow();
+    }
+    expect(() => resolveHfEndpoint(configWith({ hfEndpoint: "https://evil.example", },) as Config,))
+      .toThrow("loopback only",);
   });
 });

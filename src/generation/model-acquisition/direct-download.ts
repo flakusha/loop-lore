@@ -24,7 +24,7 @@ import { dirname, isAbsolute, relative, resolve, } from "node:path";
 import { type FetchResult, proxyForUrl, safeFetch, } from "../../utils/safe-fetch";
 import { assertHfRepoPath, } from "./hf-source";
 import { OPENFACE_HANDOFF_NOTE, OPENFACE_MANIFEST_ONLY_NOTE, } from "./openface-source";
-import { getModelSource, type ModelSource, type ModelSourceId, } from "./source";
+import { createHuggingFaceSource, getModelSource, type ModelSource, type ModelSourceId, } from "./source";
 
 /** Default per-file cap (32 GiB); callers may narrow it. */
 export const DEFAULT_MAX_FILE_BYTES = 32 * 1024 * 1024 * 1024;
@@ -86,6 +86,8 @@ export interface DirectDownloadOptions {
   maxFileBytes?: number;
   /** Whole-job cap; defaults to {@link DEFAULT_MAX_TOTAL_BYTES}. */
   maxTotalBytes?: number;
+  /** Optional HuggingFace endpoint origin (validated loopback proxy). */
+  hfEndpoint?: string;
   /** Progress sink; called per streamed chunk. */
   onProgress?: (progress: DirectDownloadProgress,) => void;
 }
@@ -139,6 +141,17 @@ function isAbort(error: unknown, signal?: AbortSignal,): boolean {
   return error instanceof Error && (error.name === "AbortError" || /abort/i.test(error.message,));
 }
 
+function isLoopbackOrigin(origin: string,): boolean {
+  try {
+    const url = new URL(origin,);
+    const host = url.hostname.toLowerCase();
+    return (url.protocol === "http:" || url.protocol === "https:") &&
+      (host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]");
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Stream one file from a model source, following only same-provider redirects.
  * @param url - canonical resolve URL
@@ -159,7 +172,13 @@ async function openSourceStream(
   let target = url;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const parsed = new URL(target,);
-    if (parsed.protocol !== "https:" || !source.isAllowedHost(parsed.hostname,)) {
+    const allowedOrigin = source.endpoint;
+    if (allowedOrigin !== undefined) {
+      const sameConfiguredOrigin = parsed.origin === allowedOrigin && isLoopbackOrigin(allowedOrigin,);
+      if (!sameConfiguredOrigin || !source.isAllowedHost(parsed.hostname,)) {
+        throw new Error(`refusing non-${source.hostLabel} host ${parsed.hostname}`,);
+      }
+    } else if (parsed.protocol !== "https:" || !source.isAllowedHost(parsed.hostname,)) {
       throw new Error(`refusing non-${source.hostLabel} host ${parsed.hostname}`,);
     }
 
@@ -339,7 +358,10 @@ async function downloadOne(
  * @returns the finished files, or a failure/cancellation value
  */
 export async function downloadSourceFiles(opts: DirectDownloadOptions,): Promise<DirectDownloadResult> {
-  const source = getModelSource(opts.source ?? "huggingface",);
+  const sourceId = opts.source ?? "huggingface";
+  const source = sourceId === "huggingface" && opts.hfEndpoint
+    ? createHuggingFaceSource({ endpoint: opts.hfEndpoint, },)
+    : getModelSource(sourceId,);
   if (source.id === "openface") {
     return {
       ok: false,

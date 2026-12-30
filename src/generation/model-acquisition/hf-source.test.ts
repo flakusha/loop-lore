@@ -7,6 +7,8 @@ import {
   hfAuthHeader,
   hfResolveUrl,
   isAllowedHfHost,
+  isAllowedHfHostForEndpoint,
+  listHfRepoFiles,
   normalizeHfRevision,
 } from "./hf-source";
 
@@ -110,5 +112,44 @@ describe("hfResolveUrl", () => {
       .toBe(
         "https://huggingface.co/org/model/resolve/refs/pr/12/weights/a%2Bb%3Fc%23d%25.safetensors",
       );
+  });
+
+  it("uses a configured loopback endpoint origin", () => {
+    expect(hfResolveUrl("org/model", "main", "dir/file.bin", "http://127.0.0.1:8080",),)
+      .toBe("http://127.0.0.1:8080/org/model/resolve/main/dir/file.bin",);
+  });
+});
+
+describe("hf endpoint host guard", () => {
+  it("allows only the configured endpoint host when endpoint is set", () => {
+    expect(isAllowedHfHostForEndpoint("127.0.0.1", "http://127.0.0.1:8080",),).toBe(true,);
+    expect(isAllowedHfHostForEndpoint("localhost", "http://127.0.0.1:8080",),).toBe(false,);
+    expect(isAllowedHfHostForEndpoint("huggingface.co", "http://127.0.0.1:8080",),).toBe(false,);
+    expect(isAllowedHfHostForEndpoint("evil.com", "http://127.0.0.1:8080",),).toBe(false,);
+  });
+
+  it("keeps default HF allowlist when endpoint is unset", () => {
+    expect(isAllowedHfHostForEndpoint("huggingface.co", undefined,),).toBe(true,);
+    expect(isAllowedHfHostForEndpoint("evil.com", undefined,),).toBe(false,);
+  });
+});
+
+describe("listHfRepoFiles endpoint", () => {
+  it("lists against a configured endpoint origin", async () => {
+    const calls: Array<{ url: string; headers: Headers }> = [];
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit,) => {
+      calls.push({
+        url: typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url,
+        headers: new Headers(init?.headers,),
+      },);
+      return new Response(JSON.stringify([{ type: "file", path: "a.bin", size: 1, },],), {
+        status: 200,
+        headers: { "content-type": "application/json", },
+      },);
+    }) as unknown as typeof fetch;
+
+    const result = await listHfRepoFiles({ repo: "org/model", endpoint: "http://localhost:8080", fetchImpl, },);
+    expect(result,).toEqual({ ok: true, files: [{ path: "a.bin", sizeBytes: 1, },], },);
+    expect(calls[0]?.url,).toBe("http://localhost:8080/api/models/org/model/tree/main?recursive=true",);
   });
 });

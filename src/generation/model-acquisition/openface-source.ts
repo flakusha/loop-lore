@@ -122,7 +122,7 @@ function parseManifest(
       return { ok: false, error: "OpenFace manifest entry carries an unsafe path", };
     }
 
-    const sizeBytes = asSize(row["sizeBytes"],) ?? asSize(row["size"],);
+    const sizeBytes = asSize(row["sizeBytes"],) ?? asSize(row["size_bytes"],) ?? asSize(row["size"],);
     const sha256 = asSha256(row["sha256"],) ?? asSha256(row["Sha256"],);
     const infohash = asInfohash(row["infohash_v2"],) ?? asInfohash(row["infohashV2"],) ??
       asInfohash(row["infohash"],) ?? rootInfohash;

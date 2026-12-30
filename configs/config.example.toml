@@ -115,6 +115,19 @@ defaultModels = {}
 [generation.providers]
 openaiCompatible = []
 
+# Model acquisition (downloads into ComfyUI models dir).
+# [generation.localModels]
+# allowDownloads = true
+# # Optional HF-shaped proxy origin for HuggingFace resolves/listing (e.g. openface serve).
+# # LOOPBACK ONLY (localhost/127.0.0.1/::1, http/https). Remote hosts are rejected.
+# # hfEndpoint = "http://127.0.0.1:8080"
+# [generation.localModels.sources]
+# huggingface = true
+# # modelscope = false
+# # huggingbay = false
+# # openface = false
+# # default = "huggingface"
+
 # Example provider:
 # [[generation.providers.openaiCompatible]]
 # name = "default"
