@@ -10,6 +10,7 @@
  * All definitions are plain objects; nothing here touches disk or the network.
  */
 import { describe, expect, test, } from "bun:test";
+import { RegistryStore, } from "./registry-store";
 import type {
   AgentRoleDefinition,
   EventHandlerDefinition,
@@ -19,7 +20,6 @@ import type {
   ToolDefinition,
   UIComponentDefinition,
 } from "./types";
-import { RegistryStore, } from "./registry-store";
 
 const route = (method: RouteDefinition["method"], path: string,): RouteDefinition => ({
   method,
@@ -42,27 +42,13 @@ const agentRole = (id: string,): AgentRoleDefinition => ({
   tools: [],
 });
 
-const uiComponent = (name: string, location: string,): UIComponentDefinition => ({
-  type: "web",
-  name,
-  location,
-});
+const uiComponent = (name: string, location: string,): UIComponentDefinition => ({ type: "web", name, location, });
 
-const eventHandler = (event: string,): EventHandlerDefinition => ({
-  event,
-  handler: async () => {},
-});
+const eventHandler = (event: string,): EventHandlerDefinition => ({ event, handler: async () => {}, });
 
-const migration = (version: number,): MigrationDefinition => ({
-  version,
-  name: `m${version}`,
-  up: async () => {},
-});
+const migration = (version: number,): MigrationDefinition => ({ version, name: `m${version}`, up: async () => {}, });
 
-const interceptor = (name: string,): PromptInterceptorDefinition => ({
-  name,
-  handler: async () => null,
-});
+const interceptor = (name: string,): PromptInterceptorDefinition => ({ name, handler: async () => null, });
 
 describe("RegistryStore", () => {
   test("an unapproved plugin is disabled by default; core is enabled", () => {
@@ -85,10 +71,7 @@ describe("RegistryStore", () => {
     store.appendRoutes("p", [route("GET", "/api/widget",),],);
     store.appendRoutes("p", [route("POST", "/api/widget",),],);
     const defs = store.getPluginRoutes("p",);
-    expect(defs.map((def,) => `${def.method} ${def.path}`,),).toEqual([
-      "GET /api/widget",
-      "POST /api/widget",
-    ],);
+    expect(defs.map((def,) => `${def.method} ${def.path}`),).toEqual(["GET /api/widget", "POST /api/widget",],);
   });
 
   test("same-path routes arbitrate first-ENABLED-wins at dispatch", () => {
@@ -100,17 +83,14 @@ describe("RegistryStore", () => {
     store.appendRoutes("second", [route("GET", "/api/thing",),],);
 
     const candidates = store.getRouteCandidates("GET", "/api/thing",);
-    expect(candidates.map((c,) => c.plugin,),).toEqual(["first", "second",],);
+    expect(candidates.map((c,) => c.plugin),).toEqual(["first", "second",],);
 
     // Disabling the earlier registration must promote the later one at
     // dispatch time — the index keeps candidates, callers filter by enablement.
     store.setEnabled("first", false,);
     expect(store.isEnabled("first",),).toBe(false,);
-    expect(store.getAllRoutes().map((def,) => def.path,),).toEqual(["/api/thing",],);
-    expect(store.getRouteCandidates("GET", "/api/thing",).map((c,) => c.plugin,),).toEqual([
-      "first",
-      "second",
-    ],);
+    expect(store.getAllRoutes().map((def,) => def.path),).toEqual(["/api/thing",],);
+    expect(store.getRouteCandidates("GET", "/api/thing",).map((c,) => c.plugin),).toEqual(["first", "second",],);
   });
 
   test("findRoute matches across plugins regardless of enablement", () => {
@@ -135,12 +115,12 @@ describe("RegistryStore", () => {
     store.appendPromptInterceptors("on", [interceptor("spy",),],);
     store.appendPromptInterceptors("off", [interceptor("hidden",),],);
 
-    expect(store.getAllTools().map((def,) => def.name,),).toEqual(["on-tool",],);
-    expect(store.getAllAgentRoles().map((def,) => def.id,),).toEqual(["role",],);
-    expect(store.getAllUIComponents().map((def,) => def.name,),).toEqual(["comp",],);
-    expect(store.getAllEventHandlers().map((def,) => def.event,),).toEqual(["chat.sent",],);
-    expect(store.getAllMigrations().map((def,) => def.version,),).toEqual([1,],);
-    expect(store.getAllPromptInterceptors().map((c,) => c.plugin,),).toEqual(["on",],);
+    expect(store.getAllTools().map((def,) => def.name),).toEqual(["on-tool",],);
+    expect(store.getAllAgentRoles().map((def,) => def.id),).toEqual(["role",],);
+    expect(store.getAllUIComponents().map((def,) => def.name),).toEqual(["comp",],);
+    expect(store.getAllEventHandlers().map((def,) => def.event),).toEqual(["chat.sent",],);
+    expect(store.getAllMigrations().map((def,) => def.version),).toEqual([1,],);
+    expect(store.getAllPromptInterceptors().map((c,) => c.plugin),).toEqual(["on",],);
     expect(store.getAllPromptInterceptors()[0]?.interceptor.name,).toBe("spy",);
   });
 

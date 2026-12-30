@@ -8,6 +8,6 @@
  * battle state machine, and action modifier resolution.
  */
 
-export { createDeck, shuffleDeck, initDeckState, drawCards, discardCards } from "./deck";
-export { compareCards, calculateDamage } from "./combat";
-export { initBattle, playBattleCard, cardToString } from "./battle";
+export { cardToString, initBattle, playBattleCard, } from "./battle";
+export { calculateDamage, compareCards, } from "./combat";
+export { createDeck, discardCards, drawCards, initDeckState, shuffleDeck, } from "./deck";

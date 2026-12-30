@@ -10,7 +10,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 
-import { createLogger, getLogger, setGlobalLogger, type Logger, } from "../../../../src/logger";
+import { createLogger, getLogger, type Logger, setGlobalLogger, } from "../../../../src/logger";
 import { emitPluginEvent, } from "./event-bus";
 import type { EventHandlerDefinition, } from "./types";
 
@@ -29,43 +29,46 @@ describe("FEAT-048: chat lifecycle plugin events", () => {
     const seen: unknown[] = [];
     liveHandlers.push({
       event: "chat.created",
-      handler: async (data: unknown) => { seen.push(data,); },
+      handler: async (data: unknown,) => {
+        seen.push(data,);
+      },
     },);
 
-    const invoked = await emitPluginEvent(
-      liveHandlers,
-      "chat.created",
-      { chatId: "abc", name: "Wired", createdBy: "u1", },
-    );
+    const invoked = await emitPluginEvent(liveHandlers, "chat.created", {
+      chatId: "abc",
+      name: "Wired",
+      createdBy: "u1",
+    },);
 
     expect(invoked,).toBe(1,);
     expect(seen,).toEqual([{ chatId: "abc", name: "Wired", createdBy: "u1", },],);
-  },);
+  });
 
   test("emitPluginEvent error isolation: throwing handler does not block later ones", async () => {
     const okSeen: string[] = [];
     liveHandlers.push({
       event: "chat.archived",
-      handler: async () => { throw new Error("plugin boom",); },
+      handler: async () => {
+        throw new Error("plugin boom",);
+      },
     },);
 
     liveHandlers.push({
       event: "chat.archived",
-      handler: async () => { okSeen.push("reached",); },
+      handler: async () => {
+        okSeen.push("reached",);
+      },
     },);
 
     const errors: unknown[] = [];
-    const invoked = await emitPluginEvent(
-      liveHandlers,
-      "chat.archived",
-      { chatId: "x", },
-      { onError: (e: unknown,) => errors.push(e,), },
-    );
+    const invoked = await emitPluginEvent(liveHandlers, "chat.archived", { chatId: "x", }, {
+      onError: (e: unknown,) => errors.push(e,),
+    },);
 
     expect(invoked,).toBe(2,);
     expect(okSeen,).toEqual(["reached",],);
     expect(errors,).toHaveLength(1,);
-  },);
+  });
 
   test("emitPluginEvent without onError reports the failure to the logger", async () => {
     const messages: string[] = [];
@@ -89,22 +92,22 @@ describe("FEAT-048: chat lifecycle plugin events", () => {
     try {
       liveHandlers.push({
         event: "chat.archived",
-        handler: async () => { throw new Error("plugin boom",); },
+        handler: async () => {
+          throw new Error("plugin boom",);
+        },
       },);
+
       expect(await emitPluginEvent(liveHandlers, "chat.archived",),).toBe(1,);
       await probe.flush();
       expect(messages,).toContain("plugin event handler failed",);
     } finally {
-      if (prior) { setGlobalLogger(prior,); }
+      if (prior) setGlobalLogger(prior,);
     }
-  },);
+  });
 
   test("emitPluginEvent returns 0 when no handlers match the event", async () => {
-    liveHandlers.push({
-      event: "other.event",
-      handler: async () => {},
-    },);
+    liveHandlers.push({ event: "other.event", handler: async () => {}, },);
 
     expect(await emitPluginEvent(liveHandlers, "chat.created", { chatId: "x", },),).toBe(0,);
-  },);
+  });
 });

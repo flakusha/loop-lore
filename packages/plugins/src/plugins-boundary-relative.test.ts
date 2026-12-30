@@ -107,11 +107,12 @@ const RELATIVE_IMPORT = /(?:from\s+|import\s*\(\s*|require\s*\(\s*)[\"'](\.{1,2}
 function sourceFiles(dir: string,): string[] {
   const found: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true, },)) {
-    if (entry.isSymbolicLink()) { continue; }
+    if (entry.isSymbolicLink()) continue;
     const path = join(dir, entry.name,);
-    if (entry.isDirectory()) { found.push(...sourceFiles(path,),); }
-    else if (/\.tsx?$/.test(entry.name,)) { found.push(path,); }
+    if (entry.isDirectory()) found.push(...sourceFiles(path,),);
+    else if (/\.tsx?$/.test(entry.name,)) found.push(path,);
   }
+
   return found;
 }
 
@@ -119,8 +120,9 @@ function relativeSpecs(text: string,): string[] {
   const specs: string[] = [];
   for (const match of text.matchAll(RELATIVE_IMPORT,)) {
     const spec = match[1];
-    if (spec) { specs.push(spec,); }
+    if (spec) specs.push(spec,);
   }
+
   return specs;
 }
 
@@ -132,7 +134,7 @@ function relativeSpecs(text: string,): string[] {
  */
 function escapeEntry(pluginsRoot: string, file: string, spec: string,): string | undefined {
   const target = resolve(dirname(file,), spec,);
-  if (target === pluginsRoot || target.startsWith(pluginsRoot + sep,)) { return undefined; }
+  if (target === pluginsRoot || target.startsWith(pluginsRoot + sep,)) return undefined;
   return `${relative(pluginsRoot, file,)} -> ${spec}`;
 }
 

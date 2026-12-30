@@ -10,8 +10,8 @@
  * skipped (with a warning), never fatal to plugin loading.
  */
 
-import type { McpConfig, } from "../../../../src/config/schema";
 import { loadConfig, } from "../../../../src/config/load";
+import type { McpConfig, } from "../../../../src/config/schema";
 import type { McpClientConfig, } from "../../../../src/integrations/mcp/client";
 import { McpClient, mcpErrorText, mcpToolToDefinition, } from "../../../../src/integrations/mcp/client";
 import { registry, } from "../../../../src/plugins/registry";
@@ -43,37 +43,42 @@ export function createMcpBridgePlugin(deps: McpBridgeDeps = {},): PluginManifest
           return;
         }
       }
-      if (!config?.enabled) { return; }
+
+      if (!config?.enabled) return;
 
       for (const [namespace, server,] of Object.entries(config.servers ?? {},)) {
-        if (server.enabled === false) { continue; }
+        if (server.enabled === false) continue;
         const allowlist = server.allowlist ?? [];
-        if (allowlist.length === 0) { continue; }
+        if (allowlist.length === 0) continue;
 
         let client: McpClient | undefined;
         try {
           client = deps.createClient
             ? deps.createClient({ namespace, server, },)
             : new McpClient({ namespace, server, },);
+
           await client.connect();
 
-          const taken = new Set(registry.getAllTools().map((tool,) => tool.name,),);
+          const taken = new Set(registry.getAllTools().map((tool,) => tool.name),);
           for (const tool of await client.listTools()) {
-            if (!allowlist.includes(tool.name,)) { continue; }
+            if (!allowlist.includes(tool.name,)) continue;
             const def = mcpToolToDefinition(client, tool, taken,);
             if (!def) {
               context.logger.warn("MCP tool name collides with a registered tool — skipped", {
                 namespace,
                 tool: tool.name,
               },);
+
               continue;
             }
+
             context.registerTool(def,);
             taken.add(def.name,);
           }
+
           clients.push(client,);
         } catch (error) {
-          if (client) { await client.close().catch(() => {}); }
+          if (client) await client.close().catch(() => {/* close failure is reported in the warning below */},);
           context.logger.warn("MCP server unavailable — no tools registered", {
             namespace,
             error: mcpErrorText(error,),
@@ -84,7 +89,7 @@ export function createMcpBridgePlugin(deps: McpBridgeDeps = {},): PluginManifest
 
     async onUnload() {
       // ponytail: allSettled so one broken transport cannot skip the others.
-      await Promise.allSettled(clients.map((client,) => client.close(),),);
+      await Promise.allSettled(clients.map((client,) => client.close()),);
       clients.length = 0;
     },
   };

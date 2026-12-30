@@ -54,7 +54,7 @@ export interface StrictCodegenOptions {
  */
 export function isStrictCodegenActive(options: StrictCodegenOptions = {},): boolean {
   const argv = options.execArgv ?? process.execArgv;
-  return argv.includes(STRICT_CODEGEN_FLAG);
+  return argv.includes(STRICT_CODEGEN_FLAG,);
 }
 
 /**
@@ -75,7 +75,7 @@ export class ToolPolicyError extends Error {
    * @param tag - Tag the tool declared.
    */
   constructor(toolName: string, tag: ToolPolicyTag,) {
-    super(`Tool "${toolName}" ${STRICT_CODEGEN_CLAIM}, but this process was not started with ${STRICT_CODEGEN_FLAG}`);
+    super(`Tool "${toolName}" ${STRICT_CODEGEN_CLAIM}, but this process was not started with ${STRICT_CODEGEN_FLAG}`,);
     this.name = "ToolPolicyError";
     this.toolName = toolName;
     this.tag = tag;
@@ -104,6 +104,7 @@ export function assertToolPolicySatisfied(tool: ToolPolicySubject,): void {
   if (tool.policy === "requires-strict-codegen" && !isStrictCodegenActive()) {
     throw new ToolPolicyError(tool.name, tool.policy,);
   }
+
   assertToolWriteAuthority(tool,);
 }
 
@@ -127,22 +128,26 @@ export function assertToolWriteAuthority(tool: ToolPolicySubject,): void {
 
   if (tool.origin !== undefined) {
     if (!(PLUGIN_ORIGIN_CAPABILITIES[tool.origin] as readonly string[]).includes(capability,)) {
-      throw new PluginTrustRefusal({
-        reason: "capability", pluginName: tool.name, origin: tool.origin, capability,
-      },);
+      throw new PluginTrustRefusal({ reason: "capability", pluginName: tool.name, origin: tool.origin, capability, },);
     }
 
     if (!isWriteAuthorityAllowed(tool.origin, authority,)) {
       throw new PluginTrustRefusal({
-        reason: "write-authority", pluginName: tool.name, origin: tool.origin, capability, authority,
+        reason: "write-authority",
+        pluginName: tool.name,
+        origin: tool.origin,
+        capability,
+        authority,
       },);
     }
   }
 
-  if (authority !== "delete") { return; }
+  if (authority !== "delete") return;
   const spec = tool.destructive;
-  if (spec === undefined || typeof spec.changeLog !== "string" || spec.changeLog.length === 0
-    || typeof spec.dryRun !== "function" || typeof spec.undo !== "function") {
+  if (
+    spec === undefined || typeof spec.changeLog !== "string" || spec.changeLog.length === 0 ||
+    typeof spec.dryRun !== "function" || typeof spec.undo !== "function"
+  ) {
     throw new DestructiveToolError(tool.name, "changeLog, dryRun and undo",);
   }
 }
@@ -166,9 +171,10 @@ export interface ToolIsolationSubject {
  * @throws {PluginTrustRefusal} When the origin is unknown or may not register tools
  */
 export function toolIsolationFor(subject: ToolIsolationSubject,): ToolIsolation {
-  const capabilities: readonly string[] | undefined = Object.hasOwn(PLUGIN_ORIGIN_CAPABILITIES, subject.origin)
+  const capabilities: readonly string[] | undefined = Object.hasOwn(PLUGIN_ORIGIN_CAPABILITIES, subject.origin,)
     ? PLUGIN_ORIGIN_CAPABILITIES[subject.origin]
     : undefined;
+
   if (!capabilities?.includes("tools",)) {
     throw new PluginTrustRefusal({
       reason: "capability",
@@ -177,6 +183,7 @@ export function toolIsolationFor(subject: ToolIsolationSubject,): ToolIsolation 
       capability: "tools",
     },);
   }
+
   return subject.origin === "community" || (subject.origin === "local" && subject.isolateTools === true)
     ? "worker"
     : "in-process";

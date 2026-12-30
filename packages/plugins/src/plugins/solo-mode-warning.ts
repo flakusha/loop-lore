@@ -37,20 +37,21 @@ export interface LoadAllPluginsOpts {
  * @returns How many enabled routes declared access fields (0 when nothing to say).
  */
 export function warnIfAccessFieldsAreInert(opts: LoadAllPluginsOpts = {},): number {
-  if (opts.authRequired === true) { return 0; }
+  if (opts.authRequired === true) return 0;
 
   const affected = registry.getEnabledRoutes().filter((route,) => {
     return route.requiresAuth === true || (route.permissions?.length ?? 0) > 0;
-  });
+  },);
 
-  if (affected.length === 0) { return 0; }
+  if (affected.length === 0) return 0;
 
   try {
     getLogger().warn("plugin route access fields cannot be enforced in solo mode", {
       module: "authz",
       routeCount: affected.length,
-      routes: affected.map((route,) => `${route.method} ${route.path}`,),
-      hint: "auth.required is false, so authenticate() resolves every request to the solo super-user (role `solo`, permissions `*`). requiresAuth and permissions cannot deny anything here. Set auth.required=true to enforce them, and do row-level authorization inside the handler using its `caller` argument.",
+      routes: affected.map((route,) => `${route.method} ${route.path}`),
+      hint:
+        "auth.required is false, so authenticate() resolves every request to the solo super-user (role `solo`, permissions `*`). requiresAuth and permissions cannot deny anything here. Set auth.required=true to enforce them, and do row-level authorization inside the handler using its `caller` argument.",
     },);
   } catch {
     // Logger not initialised at boot — swallow; the warning is advisory.

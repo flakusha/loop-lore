@@ -29,6 +29,7 @@ function collectRoutes(): RouteDefinition[] {
     registerAgentRole: () => {},
     logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, },
   } as unknown as PluginContext;
+
   void plugin.onLoad?.(ctx,);
   return routes;
 }
@@ -40,14 +41,15 @@ function collectTool(): ToolDefinition {
   let tool: ToolDefinition | undefined;
   const ctx = {
     registerApiRoute: () => {},
-    registerTool: (t: ToolDefinition) => {
+    registerTool: (t: ToolDefinition,) => {
       tool = t;
     },
     registerAgentRole: () => {},
-    logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
+    logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, },
   } as unknown as PluginContext;
+
   void plugin.onLoad?.(ctx,);
-  if (!tool) throw new Error("nsfw-cards registered no tool");
+  if (!tool) throw new Error("nsfw-cards registered no tool",);
   return tool;
 }
 
@@ -58,13 +60,14 @@ describe("nsfw-cards route gating", () => {
       origin: "community",
       directory: "test",
     },);
+
     registry.setEnabled("nsfw-cards", true,);
     registry.addRoutes("nsfw-cards", collectRoutes(),);
   },);
 
   afterEach(() => {
     registry.unregisterAll();
-  });
+  },);
 
   test("both registrations declare the gate (requiresAuth + nsfw permission)", () => {
     const routes = collectRoutes();
@@ -79,9 +82,8 @@ describe("nsfw-cards route gating", () => {
   });
 
   test("anonymous POST /start is denied by the registry gate", async () => {
-    const res = await dispatchPluginRoute({
-      request: new Request(START, { method: "POST", body: "{}", },),
-    },);
+    const res = await dispatchPluginRoute({ request: new Request(START, { method: "POST", body: "{}", },), },);
+
     expect(res?.status,).toBe(401,);
   });
 
@@ -90,6 +92,7 @@ describe("nsfw-cards route gating", () => {
       request: new Request(START, { method: "POST", body: "{}", },),
       caller: { userId: "u1", userRole: "user", },
     },);
+
     expect(res?.status,).toBe(403,);
   });
 
@@ -98,6 +101,7 @@ describe("nsfw-cards route gating", () => {
       request: new Request(START, { method: "POST", body: "{}", },),
       caller: { userId: "u1", userRole: "admin", },
     },);
+
     expect(res?.status,).toBe(200,);
   });
 
@@ -108,6 +112,7 @@ describe("nsfw-cards route gating", () => {
         body: JSON.stringify({ state: { difficulty: "easy", handSize: 3, }, cardIndex: 0, },),
       },),
     },);
+
     expect(res?.status,).toBe(401,);
   });
 
@@ -119,6 +124,7 @@ describe("nsfw-cards route gating", () => {
       },),
       caller: { userId: "u1", userRole: "user", },
     },);
+
     expect(res?.status,).toBe(403,);
   });
 
@@ -131,6 +137,7 @@ describe("nsfw-cards route gating", () => {
       method: "POST",
       body: JSON.stringify({ state: { difficulty: "easy", handSize: 3, }, cardIndex: 0, },),
     },);
+
     const resPlay = await handlePlay(reqPlay,);
     expect(resPlay?.status,).toBe(403,);
   });
@@ -140,9 +147,10 @@ describe("nsfw-cards input validation", () => {
   test("the route rejects a difficulty outside the advertised set", async () => {
     const caller = { userId: "u1", userRole: "admin", };
     const res = await handleStart(
-      new Request(START, { method: "POST", body: JSON.stringify({ difficulty: "impossible", }), },),
+      new Request(START, { method: "POST", body: JSON.stringify({ difficulty: "impossible", },), },),
       caller,
     );
+
     expect(res?.status,).toBe(400,);
     const body = (await res!.json()) as { error: string };
     expect(body.error,).toBe("difficulty must be one of: easy, medium, hard",);
@@ -151,9 +159,10 @@ describe("nsfw-cards input validation", () => {
   test("the route rejects a hand size outside 3-7", async () => {
     const caller = { userId: "u1", userRole: "admin", };
     const res = await handleStart(
-      new Request(START, { method: "POST", body: JSON.stringify({ handSize: 9, }), },),
+      new Request(START, { method: "POST", body: JSON.stringify({ handSize: 9, },), },),
       caller,
     );
+
     expect(res?.status,).toBe(400,);
     const body = (await res!.json()) as { error: string };
     expect(body.error,).toBe("handSize must be 3-7",);
@@ -183,6 +192,7 @@ describe("nsfw-cards input validation", () => {
         },),
         caller,
       );
+
       expect(res?.status,).toBe(400,);
       const body = (await res!.json()) as { error: string };
       expect(body.error,).toBe("cardIndex must be a non-negative integer",);
@@ -191,7 +201,7 @@ describe("nsfw-cards input validation", () => {
 
   test("the play schema rejects a non-finite card index", () => {
     for (const cardIndex of [Number.NaN, Number.POSITIVE_INFINITY,]) {
-      const parsed = parsePlayBody({ state: {}, cardIndex, });
+      const parsed = parsePlayBody({ state: {}, cardIndex, },);
       expect(parsed.ok,).toBe(false,);
     }
   });
@@ -206,6 +216,7 @@ describe("nsfw-cards tool state round trip", () => {
     for (let i = 0; i < 50 && first.isError; i++) {
       first = await tool.handler({ cardType: "kiss", cardPower: 4, },);
     }
+
     expect(first.isError,).toBeFalsy();
     const firstState = first.metadata?.state as SeductionState;
     expect(firstState.currentRound,).toBe(1,);
@@ -216,8 +227,9 @@ describe("nsfw-cards tool state round trip", () => {
     const second = await tool.handler({
       cardType: card.type,
       cardPower: card.power,
-      state: JSON.parse(JSON.stringify(firstState)) as unknown,
+      state: JSON.parse(JSON.stringify(firstState,),) as unknown,
     },);
+
     expect(second.isError,).toBeFalsy();
     const secondState = second.metadata?.state as SeductionState;
     expect(secondState.currentRound,).toBe(2,);
@@ -246,6 +258,7 @@ describe("nsfw-cards state round trip", () => {
       },),
       caller,
     );
+
     expect(playRes?.status,).toBe(200,);
     const played = (await playRes!.json()) as { round: SeductionRound };
     expect(played.round?.card,).toBeTruthy();

@@ -8,24 +8,14 @@
  * Question bank is embedded — extensible via config file in future.
  */
 
-import { QUESTIONS } from "./questions";
-import { TRIVIA_CATEGORIES } from "./types";
-import type {
-  TriviaQuestion,
-  TriviaAnswerResult,
-  TriviaSession,
-  TriviaDifficulty,
-  TriviaCategory,
-} from "./types";
+import { QUESTIONS, } from "./questions";
+import { TRIVIA_CATEGORIES, } from "./types";
+import type { TriviaAnswerResult, TriviaCategory, TriviaDifficulty, TriviaQuestion, TriviaSession, } from "./types";
 
 // ── Constants ─────────────────────────────────────────────────
 
 const STREAK_MULTIPLIER = 0.5;
-const BASE_POINTS: Record<TriviaDifficulty, number> = {
-  easy: 10,
-  medium: 20,
-  hard: 30,
-};
+const BASE_POINTS: Record<TriviaDifficulty, number> = { easy: 10, medium: 20, hard: 30, };
 
 /** Display name per category — keyed by the shared category list. */
 const CATEGORY_NAMES: Record<TriviaCategory, string> = {
@@ -39,27 +29,28 @@ const CATEGORY_NAMES: Record<TriviaCategory, string> = {
 
 // ── RNG ───────────────────────────────────────────────────────
 
-function cryptoRandom(max: number): number {
-  const buf = new Uint32Array(1);
-  crypto.getRandomValues(buf);
+function cryptoRandom(max: number,): number {
+  const buf = new Uint32Array(1,);
+  crypto.getRandomValues(buf,);
   return buf[0] % max;
 }
 
-function shuffleArray<T>(arr: T[]): T[] {
-  const out = [...arr];
+function shuffleArray<T,>(arr: T[],): T[] {
+  const out = [...arr,];
   for (let i = out.length - 1; i > 0; i--) {
-    const j = cryptoRandom(i + 1);
-    [out[i], out[j]] = [out[j], out[i]];
+    const j = cryptoRandom(i + 1,);
+    [out[i], out[j],] = [out[j], out[i],];
   }
+
   return out;
 }
 
 // ── ID generation ─────────────────────────────────────────────
 
 function generateId(): string {
-  const buf = new Uint8Array(8);
-  crypto.getRandomValues(buf);
-  return Array.from(buf, b => b.toString(16).padStart(2, "0")).join("");
+  const buf = new Uint8Array(8,);
+  crypto.getRandomValues(buf,);
+  return Array.from(buf, b => b.toString(16,).padStart(2, "0",),).join("",);
 }
 
 // ── Public API ────────────────────────────────────────────────
@@ -70,19 +61,17 @@ function generateId(): string {
 export function getCategories(): { id: TriviaCategory; name: string; count: number }[] {
   const counts = new Map<TriviaCategory, number>();
   for (const q of QUESTIONS) {
-    counts.set(q.category, (counts.get(q.category) || 0) + 1);
+    counts.set(q.category, (counts.get(q.category,) || 0) + 1,);
   }
-  return TRIVIA_CATEGORIES.map((id) => ({ id, name: CATEGORY_NAMES[id], count: counts.get(id) || 0 }));
+
+  return TRIVIA_CATEGORIES.map((id,) => ({ id, name: CATEGORY_NAMES[id], count: counts.get(id,) || 0, }));
 }
 
 /**
  * Filter question bank by category and difficulty.
  */
-export function filterQuestions(
-  category?: TriviaCategory,
-  difficulty?: TriviaDifficulty,
-): TriviaQuestion[] {
-  let filtered = [...QUESTIONS];
+export function filterQuestions(category?: TriviaCategory, difficulty?: TriviaDifficulty,): TriviaQuestion[] {
+  let filtered = [...QUESTIONS,];
   if (category) filtered = filtered.filter(q => q.category === category);
   if (difficulty) filtered = filtered.filter(q => q.difficulty === difficulty);
   return filtered;
@@ -95,21 +84,17 @@ export function filterQuestions(
  * @param difficulty Optional difficulty filter
  * @param count      Number of questions (default: 5)
  */
-export function startSession(
-  category?: TriviaCategory,
-  difficulty?: TriviaDifficulty,
-  count = 5,
-): TriviaSession {
-  const pool = filterQuestions(category, difficulty);
-  if (pool.length === 0) throw new Error("No questions match your filters");
+export function startSession(category?: TriviaCategory, difficulty?: TriviaDifficulty, count = 5,): TriviaSession {
+  const pool = filterQuestions(category, difficulty,);
+  if (pool.length === 0) throw new Error("No questions match your filters",);
 
-  const selected = shuffleArray(pool).slice(0, Math.min(count, pool.length));
+  const selected = shuffleArray(pool,).slice(0, Math.min(count, pool.length,),);
 
   return {
     id: generateId(),
     questions: selected,
     currentIndex: 0,
-    answers: new Array(selected.length).fill(null),
+    answers: new Array(selected.length,).fill(null,),
     score: 0,
     streak: 0,
     bestStreak: 0,
@@ -124,12 +109,9 @@ export function startSession(
  * @param session     The trivia session (mutated)
  * @param answerIndex Index of the chosen answer
  */
-export function answerQuestion(
-  session: TriviaSession,
-  answerIndex: number,
-): TriviaAnswerResult {
-  if (session.finished) throw new Error("Session is already finished");
-  if (session.currentIndex >= session.questions.length) throw new Error("No more questions");
+export function answerQuestion(session: TriviaSession, answerIndex: number,): TriviaAnswerResult {
+  if (session.finished) throw new Error("Session is already finished",);
+  if (session.currentIndex >= session.questions.length) throw new Error("No more questions",);
 
   const question = session.questions[session.currentIndex];
   const correct = answerIndex === question.correctIndex;
@@ -137,7 +119,7 @@ export function answerQuestion(
   let points = 0;
   if (correct) {
     points = BASE_POINTS[question.difficulty];
-    points += Math.floor(points * session.streak * STREAK_MULTIPLIER);
+    points += Math.floor(points * session.streak * STREAK_MULTIPLIER,);
     session.streak++;
     if (session.streak > session.bestStreak) session.bestStreak = session.streak;
   } else {
@@ -165,7 +147,7 @@ export function answerQuestion(
 /**
  * Get the current question (without revealing the answer).
  */
-export function getCurrentQuestion(session: TriviaSession): Omit<TriviaQuestion, "correctIndex"> | null {
+export function getCurrentQuestion(session: TriviaSession,): Omit<TriviaQuestion, "correctIndex"> | null {
   if (session.finished || session.currentIndex >= session.questions.length) return null;
 
   const q = session.questions[session.currentIndex];

@@ -14,9 +14,9 @@
  * ops are validated host-side by an explicit allowlist (default deny).
  */
 
+import { jsonStringifyOr, safeJsonParse, } from "@loop-lore/core/utils/safe-json";
 import { join, } from "node:path";
 import { asSandboxDeclaredToolIds, } from "./manifest-records";
-import type { ToolDefinition, ToolExecutionContext, ToolResult, } from "./types";
 import {
   asSandboxRpcResponse,
   SANDBOX_RPC_VERSION,
@@ -25,6 +25,7 @@ import {
   type SandboxRpcCall,
   type SandboxRpcOp,
 } from "./sandbox-rpc";
+import type { ToolDefinition, ToolExecutionContext, ToolResult, } from "./types";
 
 interface SandboxToolRequest {
   v?: number;
@@ -32,41 +33,47 @@ interface SandboxToolRequest {
   toolName: string;
   directory: string;
   params: Record<string, unknown>;
-  context: { actorId: string; chatId: string; };
+  context: { actorId: string; chatId: string };
   declaredToolIds?: readonly string[];
 }
 
-type SandboxResponse =
-  | { v: 1; ok: true; result: ToolResult; }
-  | { v: 1; ok: false; error: string; };
+type SandboxResponse = { v: 1; ok: true; result: ToolResult } | { v: 1; ok: false; error: string };
 
 function asMessage(error: unknown,): string {
   return error instanceof Error ? error.message : String(error,);
 }
 
 function cleanResult(value: unknown,): ToolResult | undefined {
-  if (typeof value !== "object" || value === null || Array.isArray(value,)) { return undefined; }
+  if (typeof value !== "object" || value === null || Array.isArray(value,)) return undefined;
   const candidate = value as Partial<ToolResult>;
-  if (typeof candidate.content !== "string") { return undefined; }
+  if (typeof candidate.content !== "string") return undefined;
   const result: ToolResult = { content: candidate.content, };
-  if (candidate.isError === true) { result.isError = true; }
+  if (candidate.isError === true) result.isError = true;
   if (typeof candidate.metadata === "object" && candidate.metadata !== null && !Array.isArray(candidate.metadata,)) {
     result.metadata = candidate.metadata as Record<string, unknown>;
   }
+
   return result;
 }
 
 function asRequest(value: unknown,): SandboxToolRequest | undefined {
-  if (typeof value !== "object" || value === null || Array.isArray(value,)) { return undefined; }
+  if (typeof value !== "object" || value === null || Array.isArray(value,)) return undefined;
   const candidate = value as Partial<SandboxToolRequest>;
   const context = candidate.context as Partial<SandboxToolRequest["context"]> | undefined;
-  if (candidate.kind !== "tool") { return undefined; }
-  if (typeof candidate.toolName !== "string" || typeof candidate.directory !== "string") { return undefined; }
+  if (candidate.kind !== "tool") return undefined;
+  if (typeof candidate.toolName !== "string" || typeof candidate.directory !== "string") return undefined;
   const declaredToolIds = asSandboxDeclaredToolIds(candidate.declaredToolIds,);
-  if (typeof candidate.params !== "object" || candidate.params === null || Array.isArray(candidate.params,)) { return undefined; }
-  if (typeof context !== "object" || context === null || typeof context.actorId !== "string" || typeof context.chatId !== "string") {
+  if (typeof candidate.params !== "object" || candidate.params === null || Array.isArray(candidate.params,)) {
     return undefined;
   }
+
+  if (
+    typeof context !== "object" || context === null || typeof context.actorId !== "string" ||
+    typeof context.chatId !== "string"
+  ) {
+    return undefined;
+  }
+
   return {
     v: 1,
     kind: "tool",
@@ -85,7 +92,7 @@ async function* readLines(stream: ReadableStream<Uint8Array>,): AsyncGenerator<s
   try {
     while (true) {
       const { value, done, } = await reader.read();
-      if (done) { break; }
+      if (done) break;
       buf += decoder.decode(value, { stream: true, },);
       let idx = buf.indexOf("\n",);
       while (idx >= 0) {
@@ -95,32 +102,30 @@ async function* readLines(stream: ReadableStream<Uint8Array>,): AsyncGenerator<s
         idx = buf.indexOf("\n",);
       }
     }
+
     buf += decoder.decode();
-    if (buf.length > 0) { yield buf; }
+    if (buf.length > 0) yield buf;
   } finally {
     reader.releaseLock();
   }
 }
 
-function createSandboxRpcClient(lines: AsyncGenerator<string>,): { capabilities: SandboxCapabilities; } {
+function createSandboxRpcClient(lines: AsyncGenerator<string>,): { capabilities: SandboxCapabilities } {
   const call = async (op: SandboxRpcOp, args: unknown,): Promise<unknown> => {
     const id = crypto.randomUUID();
     const req: SandboxRpcCall = { v: SANDBOX_RPC_VERSION, type: "rpc", id, op, args, };
-    process.stdout.write(JSON.stringify(req,) + "\n",);
+    process.stdout.write(jsonStringifyOr(req,) + "\n",);
     for (;;) {
       const next = await lines.next();
-      if (next.done) { throw new Error("sandbox rpc: host closed connection",); }
+      if (next.done) throw new Error("sandbox rpc: host closed connection",);
       const line = next.value.trim();
-      if (!line) { continue; }
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(line,);
-      } catch {
-        continue;
-      }
-      const res = asSandboxRpcResponse(parsed,);
-      if (!res || res.id !== id) { continue; }
-      if (!res.ok) { throw new Error(res.error,); }
+      if (!line) continue;
+      const parsed = safeJsonParse(line,);
+      if (!parsed.ok) continue;
+
+      const res = asSandboxRpcResponse(parsed.value,);
+      if (!res || res.id !== id) continue;
+      if (!res.ok) throw new Error(res.error,);
       return res.value;
     }
   };
@@ -129,8 +134,9 @@ function createSandboxRpcClient(lines: AsyncGenerator<string>,): { capabilities:
     log: async (level: SandboxLogLevel, message: string, meta?: Record<string, unknown>,): Promise<void> => {
       await call("log", { level, message, ...(meta ? { meta, } : {}), },);
     },
-    ping: async (): Promise<{ pong: true; }> => (await call("ping", {},)) as { pong: true; },
+    ping: async (): Promise<{ pong: true }> => (await call("ping", {},)) as { pong: true },
   };
+
   return { capabilities, };
 }
 
@@ -139,18 +145,18 @@ async function loadHandler(request: SandboxToolRequest,): Promise<ToolDefinition
   if (!declared || !declared.includes(request.toolName,)) {
     throw new Error(`Tool "${request.toolName}" is not declared in sandbox manifest`,);
   }
+
   // Runtime-selected plugin entry point: no static specifier exists here.
   const entry = join(request.directory, "plugin.ts",);
-  const mod = (await import(/* @vite-ignore */ entry,)) as {
-    plugin?: { tools?: ToolDefinition[]; };
-  };
-  const tool = mod.plugin?.tools?.find((def,) => def.name === request.toolName,);
-  if (!tool) { throw new Error(`Tool "${request.toolName}" not found in sandboxed plugin`,); }
+  const mod = (await import(/* @vite-ignore */ entry)) as { plugin?: { tools?: ToolDefinition[] } };
+
+  const tool = mod.plugin?.tools?.find((def,) => def.name === request.toolName);
+  if (!tool) throw new Error(`Tool "${request.toolName}" not found in sandboxed plugin`,);
   return tool.handler;
 }
 
 function respond(response: SandboxResponse,): void {
-  process.stdout.write(JSON.stringify(response,) + "\n",);
+  process.stdout.write(jsonStringifyOr(response,) + "\n",);
 }
 
 async function main(): Promise<void> {
@@ -161,15 +167,13 @@ async function main(): Promise<void> {
     return;
   }
 
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(first.value,);
-  } catch (error) {
-    respond({ v: 1, ok: false, error: `invalid request JSON: ${asMessage(error,)}`, },);
+  const parsed = safeJsonParse(first.value,);
+  if (!parsed.ok) {
+    respond({ v: 1, ok: false, error: `invalid request JSON: ${parsed.error.message}`, },);
     return;
   }
 
-  const request = asRequest(parsed,);
+  const request = asRequest(parsed.value,);
   if (!request) {
     respond({ v: 1, ok: false, error: "invalid sandbox request", },);
     return;
@@ -185,15 +189,16 @@ async function main(): Promise<void> {
       chatId: request.context.chatId,
       capabilities,
     } as ToolExecutionContext;
+
     const result = cleanResult(await handler(request.params, bridge,),);
-    if (!result) { throw new Error("tool returned an invalid result",); }
+    if (!result) throw new Error("tool returned an invalid result",);
     respond({ v: 1, ok: true, result, },);
   } catch (error) {
-    respond({ v: 1, ok: false, error: asMessage(error,) },);
+    respond({ v: 1, ok: false, error: asMessage(error,), },);
   }
 }
 
 void main().finally(() => {
   // Ensure the throwaway process exits even if handler left handles behind.
-  process.exit(0);
-});
+  process.exit(0,);
+},);

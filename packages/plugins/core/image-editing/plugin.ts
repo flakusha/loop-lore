@@ -17,10 +17,10 @@
  * License: Apache-2.0 OR MIT
  */
 
-import type { PluginManifest } from "../../../../src/plugins/types";
-import { templateRegistry, registerConfigWorkflows } from "../../../../src/image-edit/template-registry";
-import { builtinTemplates } from "../../../../src/image-edit/templates/builtin";
-import { loadTemplateConfig } from "../../../../src/config/templates-loader";
+import { loadTemplateConfig, } from "../../../../src/config/templates-loader";
+import { registerConfigWorkflows, templateRegistry, } from "../../../../src/image-edit/template-registry";
+import { builtinTemplates, } from "../../../../src/image-edit/templates/builtin";
+import type { PluginManifest, } from "../../../../src/plugins/types";
 
 export const plugin: PluginManifest = {
   name: "image-editing",
@@ -30,19 +30,21 @@ export const plugin: PluginManifest = {
   author: "loop-lore team",
   license: "Apache-2.0 OR MIT",
 
-  async onLoad(context) {
+  async onLoad(context,) {
     // Register built-in templates
     for (const template of builtinTemplates) {
-      templateRegistry.register(template);
+      templateRegistry.register(template,);
     }
 
     // Register config-defined workflows
     const templateConfig = loadTemplateConfig();
-    registerConfigWorkflows(templateConfig.imageEdit);
+    registerConfigWorkflows(templateConfig.imageEdit,);
 
-    const configCount = Object.keys(templateConfig.imageEdit.workflows).length;
+    const configCount = Object.keys(templateConfig.imageEdit.workflows,).length;
     context.logger.info(
-      `Loaded ${builtinTemplates.length + configCount} image editing templates (${builtinTemplates.length} built-in, ${configCount} config)`,
+      `Loaded ${
+        builtinTemplates.length + configCount
+      } image editing templates (${builtinTemplates.length} built-in, ${configCount} config)`,
     );
   },
 

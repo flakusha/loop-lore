@@ -14,9 +14,14 @@
 import type { Kysely, } from "kysely";
 import { PluginStatus, } from "../../../../src/db/enums";
 import type { DB, } from "../../../../src/db/schema";
-import { getLogger, } from "../../../../src/logger";
 import type { CredentialKeySource, } from "../../../../src/integrations/secrets";
-import { REDACTED_MARKER, resolveCredential, sealCredential, SECRET_REF_PREFIX, } from "../../../../src/integrations/secrets";
+import {
+  REDACTED_MARKER,
+  resolveCredential,
+  sealCredential,
+  SECRET_REF_PREFIX,
+} from "../../../../src/integrations/secrets";
+import { getLogger, } from "../../../../src/logger";
 import { jsonStringifyOr, } from "../../../../src/utils";
 import { parseStoredPluginConfig, } from "./config-merge";
 import { buildConfigForm, } from "./manifest-validator";
@@ -35,12 +40,11 @@ export async function readStoredPluginConfig(
   origin: PluginOrigin,
 ): Promise<Record<string, unknown>> {
   try {
-    const row = await db
-      .selectFrom("plugin_state",)
-      .select(["config_json",],)
-      .where("name", "=", name,)
-      .where("origin", "=", origin,)
-      .executeTakeFirst();
+    const row = await db.selectFrom("plugin_state",).select(["config_json",],).where("name", "=", name,).where(
+      "origin",
+      "=",
+      origin,
+    ).executeTakeFirst();
 
     return parseStoredPluginConfig(row?.config_json,);
   } catch (error) {
@@ -82,6 +86,7 @@ export async function resolveStoredPluginConfig(
   for (const [key, value,] of Object.entries(config,)) {
     out[key] = typeof value === "string" ? await resolveCredential(value, opts,) : value;
   }
+
   return out;
 }
 
@@ -93,12 +98,13 @@ export async function sealSecretConfigValues(
 ): Promise<Record<string, unknown>> {
   const out = { ...config, };
   for (const field of buildConfigForm(schema,)) {
-    if (!field.writeOnly) { continue; }
+    if (!field.writeOnly) continue;
     const value = out[field.key];
     if (typeof value === "string" && !value.startsWith(SECRET_REF_PREFIX,)) {
       out[field.key] = await sealCredential(value, opts,);
     }
   }
+
   return out;
 }
 
@@ -109,18 +115,20 @@ export function redactSecretConfigValues(
 ): Record<string, unknown> {
   const out = { ...config, };
   for (const field of buildConfigForm(schema,)) {
-    if (field.writeOnly && out[field.key] !== undefined) { out[field.key] = REDACTED_MARKER; }
+    if (field.writeOnly && out[field.key] !== undefined) out[field.key] = REDACTED_MARKER;
   }
+
   return out;
 }
 
 /** Whether a value carries the redaction marker at any depth. */
 function containsRedactedMarker(value: unknown,): boolean {
-  if (value === REDACTED_MARKER) { return true; }
-  if (Array.isArray(value,)) { return value.some(containsRedactedMarker,); }
+  if (value === REDACTED_MARKER) return true;
+  if (Array.isArray(value,)) return value.some(containsRedactedMarker,);
   if (typeof value === "object" && value !== null) {
     return Object.values(value,).some(containsRedactedMarker,);
   }
+
   return false;
 }
 
@@ -144,14 +152,14 @@ export function preserveStoredWriteOnlyConfig(
   schema?: PluginConfigSchema,
 ): Record<string, unknown> {
   const effective: Record<string, unknown> = { ...submitted, };
-  if (schema === undefined) { return effective; }
+  if (schema === undefined) return effective;
 
   for (const field of buildConfigForm(schema,)) {
-    if (!field.writeOnly) { continue; }
-    if (containsRedactedMarker(effective[field.key],)) { delete effective[field.key]; }
-    if (Object.hasOwn(effective, field.key,) && effective[field.key] !== undefined) { continue; }
+    if (!field.writeOnly) continue;
+    if (containsRedactedMarker(effective[field.key],)) delete effective[field.key];
+    if (Object.hasOwn(effective, field.key,) && effective[field.key] !== undefined) continue;
     const stored = existing[field.key];
-    if (stored !== undefined && !containsRedactedMarker(stored,)) { effective[field.key] = stored; }
+    if (stored !== undefined && !containsRedactedMarker(stored,)) effective[field.key] = stored;
   }
 
   return effective;
@@ -184,17 +192,11 @@ export async function writeStoredPluginConfig(
   const configJson = jsonStringifyOr(toStore,);
   const status = defaultPluginStatus(origin,);
   const enabledAt = status === PluginStatus.Active ? new Date().toISOString() : null;
-  await db
-    .insertInto("plugin_state",)
-    .values({
-      name,
-      origin,
-      status,
-      enabled_at: enabledAt,
-      config_json: configJson,
-    },)
-    .onConflict((oc,) =>
-      oc.columns(["name", "origin",],).doUpdateSet({ config_json: configJson, },),
-    )
-    .execute();
+  await db.insertInto("plugin_state",).values({
+    name,
+    origin,
+    status,
+    enabled_at: enabledAt,
+    config_json: configJson,
+  },).onConflict((oc,) => oc.columns(["name", "origin",],).doUpdateSet({ config_json: configJson, },)).execute();
 }

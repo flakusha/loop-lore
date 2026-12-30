@@ -42,9 +42,13 @@ export interface SandboxRpcCall {
 }
 
 /** RPC response line sent from host -> child over stdin. */
-export type SandboxRpcResponse =
-  | { readonly v: 1; readonly type: "rpc_result"; readonly id: string; readonly ok: true; readonly value: unknown; }
-  | { readonly v: 1; readonly type: "rpc_result"; readonly id: string; readonly ok: false; readonly error: string; };
+export type SandboxRpcResponse = {
+  readonly v: 1;
+  readonly type: "rpc_result";
+  readonly id: string;
+  readonly ok: true;
+  readonly value: unknown;
+} | { readonly v: 1; readonly type: "rpc_result"; readonly id: string; readonly ok: false; readonly error: string };
 
 /** Minimal audit context for dispatch (no secrets). */
 export interface SandboxRpcDispatchContext {
@@ -58,7 +62,7 @@ export interface SandboxRpcDispatchContext {
  */
 export interface SandboxCapabilities {
   log(level: SandboxLogLevel, message: string, meta?: Record<string, unknown>,): Promise<void>;
-  ping(): Promise<{ pong: true; }>;
+  ping(): Promise<{ pong: true }>;
 }
 
 /** True when `op` is in the explicit allowlist. */
@@ -68,47 +72,53 @@ export function isSandboxRpcOp(op: string,): op is SandboxRpcOp {
 
 /** Parse a stdout line as an RPC call; returns undefined for non-RPC lines. */
 export function asSandboxRpcCall(value: unknown,): SandboxRpcCall | undefined {
-  if (typeof value !== "object" || value === null || Array.isArray(value,)) { return undefined; }
-  const v = value as { v?: unknown; type?: unknown; id?: unknown; op?: unknown; args?: unknown; };
-  if (v.v !== SANDBOX_RPC_VERSION || v.type !== "rpc") { return undefined; }
-  if (typeof v.id !== "string" || v.id.length === 0) { return undefined; }
-  if (typeof v.op !== "string" || v.op.length === 0) { return undefined; }
+  if (typeof value !== "object" || value === null || Array.isArray(value,)) return undefined;
+  const v = value as { v?: unknown; type?: unknown; id?: unknown; op?: unknown; args?: unknown };
+  if (v.v !== SANDBOX_RPC_VERSION || v.type !== "rpc") return undefined;
+  if (typeof v.id !== "string" || v.id.length === 0) return undefined;
+  if (typeof v.op !== "string" || v.op.length === 0) return undefined;
   return { v: SANDBOX_RPC_VERSION, type: "rpc", id: v.id, op: v.op, args: v.args, };
 }
 
 /** Parse an stdin line as an RPC response; returns undefined for non-matching lines. */
 export function asSandboxRpcResponse(value: unknown,): SandboxRpcResponse | undefined {
-  if (typeof value !== "object" || value === null || Array.isArray(value,)) { return undefined; }
-  const v = value as { v?: unknown; type?: unknown; id?: unknown; ok?: unknown; error?: unknown; value?: unknown; };
-  if (v.v !== SANDBOX_RPC_VERSION || v.type !== "rpc_result") { return undefined; }
-  if (typeof v.id !== "string" || v.id.length === 0) { return undefined; }
+  if (typeof value !== "object" || value === null || Array.isArray(value,)) return undefined;
+  const v = value as { v?: unknown; type?: unknown; id?: unknown; ok?: unknown; error?: unknown; value?: unknown };
+  if (v.v !== SANDBOX_RPC_VERSION || v.type !== "rpc_result") return undefined;
+  if (typeof v.id !== "string" || v.id.length === 0) return undefined;
   if (v.ok === false && typeof v.error === "string") {
     return { v: SANDBOX_RPC_VERSION, type: "rpc_result", id: v.id, ok: false, error: v.error, };
   }
+
   if (v.ok === true) {
     return { v: SANDBOX_RPC_VERSION, type: "rpc_result", id: v.id, ok: true, value: v.value, };
   }
+
   return undefined;
 }
 
 function asLogArgs(value: unknown,): SandboxRpcLogArgs | undefined {
-  if (typeof value !== "object" || value === null || Array.isArray(value,)) { return undefined; }
-  const v = value as { level?: unknown; message?: unknown; meta?: unknown; };
-  if (typeof v.level !== "string" || !Object.hasOwn(LOG_LEVELS, v.level,)) { return undefined; }
-  if (typeof v.message !== "string") { return undefined; }
+  if (typeof value !== "object" || value === null || Array.isArray(value,)) return undefined;
+  const v = value as { level?: unknown; message?: unknown; meta?: unknown };
+  if (typeof v.level !== "string" || !Object.hasOwn(LOG_LEVELS, v.level,)) return undefined;
+  if (typeof v.message !== "string") return undefined;
   if (v.meta !== undefined) {
-    if (typeof v.meta !== "object" || v.meta === null || Array.isArray(v.meta,)) { return undefined; }
+    if (typeof v.meta !== "object" || v.meta === null || Array.isArray(v.meta,)) return undefined;
     return { level: v.level as SandboxLogLevel, message: v.message, meta: v.meta as Record<string, unknown>, };
   }
+
   return { level: v.level as SandboxLogLevel, message: v.message, };
 }
 
-function dispatchLog(args: unknown, ctx: SandboxRpcDispatchContext,): { ok: true; value: { logged: true; }; } | { ok: false; error: string; } {
+function dispatchLog(
+  args: unknown,
+  ctx: SandboxRpcDispatchContext,
+): { ok: true; value: { logged: true } } | { ok: false; error: string } {
   const parsed = asLogArgs(args,);
-  if (!parsed) { return { ok: false, error: "invalid log args", }; }
+  if (!parsed) return { ok: false, error: "invalid log args", };
   const logger = getChildLogger("plugin-sandbox-rpc",);
   if (logger) {
-    const payload = { plugin: ctx.pluginName, tool: ctx.toolName, ...(parsed.meta ? { meta: parsed.meta } : {}) };
+    const payload = { plugin: ctx.pluginName, tool: ctx.toolName, ...(parsed.meta ? { meta: parsed.meta, } : {}), };
     switch (parsed.level) {
       case "debug":
         logger.debug(parsed.message, payload,);
@@ -124,6 +134,7 @@ function dispatchLog(args: unknown, ctx: SandboxRpcDispatchContext,): { ok: true
         break;
     }
   }
+
   return { ok: true, value: { logged: true, }, };
 }
 
@@ -138,6 +149,7 @@ export async function dispatchSandboxRpc(
   if (!isSandboxRpcOp(call.op,)) {
     return { v: SANDBOX_RPC_VERSION, type: "rpc_result", id: call.id, ok: false, error: `denied rpc op: ${call.op}`, };
   }
+
   switch (call.op) {
     case "log": {
       const result = dispatchLog(call.args, ctx,);
@@ -145,12 +157,19 @@ export async function dispatchSandboxRpc(
         ? { v: SANDBOX_RPC_VERSION, type: "rpc_result", id: call.id, ok: true, value: result.value, }
         : { v: SANDBOX_RPC_VERSION, type: "rpc_result", id: call.id, ok: false, error: result.error, };
     }
+
     case "ping":
       return { v: SANDBOX_RPC_VERSION, type: "rpc_result", id: call.id, ok: true, value: { pong: true, }, };
     default: {
       // Exhaustiveness guard: allowlist/op union must stay in sync.
       const _never: never = call.op;
-      return { v: SANDBOX_RPC_VERSION, type: "rpc_result", id: call.id, ok: false, error: `denied rpc op: ${String(_never,)}`, };
+      return {
+        v: SANDBOX_RPC_VERSION,
+        type: "rpc_result",
+        id: call.id,
+        ok: false,
+        error: `denied rpc op: ${String(_never,)}`,
+      };
     }
   }
 }

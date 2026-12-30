@@ -43,18 +43,21 @@ describe("gatherExportModel", () => {
     await insertUsers(db, `outsider-${outsiderId}`, "Outsider", { id: outsiderId, } as never,);
 
     chatId = randomUUID();
-    await insertChats(db, "Tavern Night", ownerId, {
-      id: chatId,
-      type: "group",
-      mode: "group",
-    } as never,);
+    await insertChats(db, "Tavern Night", ownerId, { id: chatId, type: "group", mode: "group", } as never,);
+
     await insertChatParticipants(db, chatId, ownerId, { role_in_chat: ChatParticipantRole.Owner, } as never,);
     await insertChatParticipants(db, chatId, aliceId, { role_in_chat: ChatParticipantRole.Member, } as never,);
 
     const root = await insertMessages(db, chatId, ownerId, MessageRole.User, "We enter.",);
-    const mid = await insertMessages(db, chatId, aliceId, MessageRole.Assistant, "Welcome in.", {
-      parent_id: root,
-    } as never,);
+    const mid = await insertMessages(
+      db,
+      chatId,
+      aliceId,
+      MessageRole.Assistant,
+      "Welcome in.",
+      { parent_id: root, } as never,
+    );
+
     await insertMessages(db, chatId, ownerId, MessageRole.User, "We sit.", { parent_id: mid, } as never,);
     await insertChatBranches(db, chatId, mid, "Sneak past",);
   },);
@@ -68,13 +71,10 @@ describe("gatherExportModel", () => {
     expect(model.chats,).toHaveLength(1,);
     const chat = model.chats[0]!;
     expect(chat.label,).toBe("chat_tavern_night",);
-    expect(chat.messages.map((m,) => m.text,),).toEqual([
-      "We enter.",
-      "Welcome in.",
-      "We sit.",
-    ],);
+    expect(chat.messages.map((m,) => m.text),).toEqual(["We enter.", "Welcome in.", "We sit.",],);
+
     expect(chat.messages[1]?.speaker,).toBe("alice",);
-  },);
+  });
 
   test("sibling branches surface as menu stubs", async () => {
     const model = await gatherExportModel(tdb.db, { chatIds: [chatId,], callerUserId: ownerId, },);
@@ -82,14 +82,14 @@ describe("gatherExportModel", () => {
     expect(stubs,).toHaveLength(1,);
     expect(stubs[0]?.label,).toBe("Sneak past",);
     expect(stubs[0]?.target,).toMatch(/^chat_/,);
-  },);
+  });
 
   test("participant actors resolve as characters", async () => {
     const model = await gatherExportModel(tdb.db, { chatIds: [chatId,], callerUserId: ownerId, },);
-    const slugs = model.characters.map((c,) => c.slug,);
+    const slugs = model.characters.map((c,) => c.slug);
     expect(slugs,).toContain("alice",);
     expect(slugs,).toContain("owner",);
-  },);
+  });
 
   test("public avatars ride along as image bytes", async () => {
     const assetId = randomUUID();
@@ -97,16 +97,21 @@ describe("gatherExportModel", () => {
       id: assetId,
       visibility: "public" as never,
     },);
+
     await tdb.db.updateTable("actors",).set({ avatar_asset_id: assetId, },).where("id", "=", aliceId,).execute();
     const before = await gatherExportModel(tdb.db, { chatIds: [chatId,], callerUserId: ownerId, },);
     expect(before.images.size,).toBe(0,);
-  },);
+  });
 
   test("unknown chat throws", async () => {
-    await expect(gatherExportModel(tdb.db, { chatIds: [randomUUID(),], callerUserId: ownerId, },),).rejects.toThrow("chat not found",);
-  },);
+    await expect(gatherExportModel(tdb.db, { chatIds: [randomUUID(),], callerUserId: ownerId, },),).rejects.toThrow(
+      "chat not found",
+    );
+  });
 
   test("rejects chats the caller does not own", async () => {
-    await expect(gatherExportModel(tdb.db, { chatIds: [chatId,], callerUserId: outsiderId, },),).rejects.toThrow("chat not found",);
-  },);
-},);
+    await expect(gatherExportModel(tdb.db, { chatIds: [chatId,], callerUserId: outsiderId, },),).rejects.toThrow(
+      "chat not found",
+    );
+  });
+});

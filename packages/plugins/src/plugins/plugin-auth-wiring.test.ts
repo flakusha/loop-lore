@@ -21,9 +21,9 @@ import { loadConfig, } from "../../../../src/config/load";
 import type { Config, } from "../../../../src/config/schema";
 import type { DB, } from "../../../../src/db/schema";
 import { createApp, } from "../../../../src/elysia-app";
-import { registry, } from "./index";
 import { handleApiRequest, } from "../../../../src/server";
 import { createTestDb, } from "../../../../src/test-utils/create-test-db";
+import { registry, } from "./index";
 
 /** Registered versioned plugin path served directly by dispatch. */
 const SECRET_PATH = "/api/v1/plugin-wiring/secret";
@@ -48,25 +48,30 @@ beforeAll(async () => {
     directory: "test",
   },);
 
-  registry.addRoutes("wiring-fixture", [
-    {
-      method: "GET",
-      path: SECRET_PATH,
-      handler: async () => { calls += 1; return new Response("secret",); },
-      requiresAuth: true,
+  registry.addRoutes("wiring-fixture", [{
+    method: "GET",
+    path: SECRET_PATH,
+    handler: async () => {
+      calls += 1;
+      return new Response("secret",);
     },
-    {
-      method: "GET",
-      path: OPEN_PATH,
-      handler: async () => { calls += 1; return new Response("open",); },
+    requiresAuth: true,
+  }, {
+    method: "GET",
+    path: OPEN_PATH,
+    handler: async () => {
+      calls += 1;
+      return new Response("open",);
     },
-    {
-      method: "GET",
-      path: UNVERSIONED_PATH,
-      handler: async () => { calls += 1; return new Response("unversioned",); },
-      requiresAuth: true,
+  }, {
+    method: "GET",
+    path: UNVERSIONED_PATH,
+    handler: async () => {
+      calls += 1;
+      return new Response("unversioned",);
     },
-  ],);
+    requiresAuth: true,
+  },],);
 
   app = createApp({
     database: db,
@@ -100,14 +105,14 @@ describe("auth required, no token", () => {
     const res = await get(SECRET_PATH,);
     expect(res.status,).toBe(401,);
     expect(calls,).toBe(0,);
-  },);
+  });
 
   test("a route with no access fields is still served (backward compat)", async () => {
     const res = await get(OPEN_PATH,);
     expect(res.status,).toBe(200,);
-    expect(await res.text(),).toBe("open");
+    expect(await res.text(),).toBe("open",);
     expect(calls,).toBe(1,);
-  },);
+  });
 });
 
 describe("authenticated caller (solo mode)", () => {
@@ -118,16 +123,16 @@ describe("authenticated caller (solo mode)", () => {
   test("requiresAuth plugin route is served and its handler runs", async () => {
     const res = await get(SECRET_PATH,);
     expect(res.status,).toBe(200,);
-    expect(await res.text(),).toBe("secret");
+    expect(await res.text(),).toBe("secret",);
     expect(calls,).toBe(1,);
-  },);
+  });
 
   test("an unversioned plugin route dispatches at its registered path, not a 308", async () => {
     const res = await get(UNVERSIONED_PATH,);
     expect(res.status,).toBe(200,);
-    expect(await res.text(),).toBe("unversioned");
+    expect(await res.text(),).toBe("unversioned",);
     expect(calls,).toBe(1,);
-  },);
+  });
 
   test("the exact identity the derive produced crosses into handleApiRequest", async () => {
     const seen: { userId: string | null; userRole: string | null }[] = [];
@@ -135,8 +140,8 @@ describe("authenticated caller (solo mode)", () => {
       database: db,
       config,
       handleNonApiRequest: async () => new Response("nf", { status: 404, },),
-      handleApiRequest: async (opts) => {
-        seen.push({ userId: opts.caller?.userId ?? null, userRole: opts.caller?.userRole ?? null, });
+      handleApiRequest: async (opts,) => {
+        seen.push({ userId: opts.caller?.userId ?? null, userRole: opts.caller?.userRole ?? null, },);
         return new Response("ok",);
       },
     },);
@@ -144,10 +149,10 @@ describe("authenticated caller (solo mode)", () => {
     await spyApp.handle(new Request(`http://localhost/api/v1${OPEN_PATH}`,),);
 
     expect(seen,).toHaveLength(1,);
-    const row = await db.selectFrom("users",).select(["id", "role",]).executeTakeFirst();
+    const row = await db.selectFrom("users",).select(["id", "role",],).executeTakeFirst();
     expect(seen[0]?.userId,).toBe(row?.id,);
     expect(seen[0]?.userRole,).toBe(row?.role,);
-  },);
+  });
 });
 
 describe("unauthenticated request", () => {
@@ -158,8 +163,8 @@ describe("unauthenticated request", () => {
       database: db,
       config,
       handleNonApiRequest: async () => new Response("nf", { status: 404, },),
-      handleApiRequest: async (opts) => {
-        seen.push(opts.caller);
+      handleApiRequest: async (opts,) => {
+        seen.push(opts.caller,);
         return new Response("ok",);
       },
     },);
@@ -168,9 +173,8 @@ describe("unauthenticated request", () => {
 
     expect(seen,).toHaveLength(1,);
     expect(seen[0],).toEqual({ userId: null, userRole: null, },);
-  },);
+  });
 });
-
 
 /**
  * GET /api/v1/chats/activity is a real, non-plugin route whose first statement
@@ -186,19 +190,15 @@ describe("the userId: null contract reaches real route handlers", () => {
 
     // No token is sent, so `authenticate` fails and the derive returns
     // userId: null instead of rejecting the request (src/elysia-app.ts).
-    const res = await app.handle(
-      new Request(`http://localhost/api/v1${REAL_GUARDED_ROUTE}`,),
-    );
+    const res = await app.handle(new Request(`http://localhost/api/v1${REAL_GUARDED_ROUTE}`,),);
 
     expect(res.status,).toBe(401,);
-  },);
+  });
 
   test("that 401 body is the unauthorized error, not an empty or chat payload", async () => {
     config.auth.required = true;
 
-    const res = await app.handle(
-      new Request(`http://localhost/api/v1${REAL_GUARDED_ROUTE}`,),
-    );
+    const res = await app.handle(new Request(`http://localhost/api/v1${REAL_GUARDED_ROUTE}`,),);
 
     expect(res.status,).toBe(401,);
 
@@ -207,29 +207,26 @@ describe("the userId: null contract reaches real route handlers", () => {
     const body = await res.json() as Record<string, unknown>;
     expect(Object.keys(body,),).toContain("error",);
     expect(body["chats"],).toBeUndefined();
-  },);
+  });
 
   test("a client-supplied x-user-id cannot stand in for a failed auth", async () => {
     config.auth.required = true;
 
     // The derive deletes a spoofable x-user-id on the auth-failure path
     // (src/elysia-app.ts) so the spoofed id cannot reach requireUserId.
-    const res = await app.handle(new Request(
-      `http://localhost/api/v1${REAL_GUARDED_ROUTE}`,
-      { headers: { "x-user-id": "forged-user", }, },
-    ),);
+    const res = await app.handle(
+      new Request(`http://localhost/api/v1${REAL_GUARDED_ROUTE}`, { headers: { "x-user-id": "forged-user", }, },),
+    );
 
     expect(res.status,).toBe(401,);
-  },);
+  });
 
   test("the same route is served once authentication resolves an identity", async () => {
     // Solo mode authenticates the seeded instance user, so requireUserId
     // returns a string and the handler runs instead of short-circuiting.
     config.auth.required = false;
 
-    const res = await app.handle(
-      new Request(`http://localhost/api/v1${REAL_GUARDED_ROUTE}`,),
-    );
+    const res = await app.handle(new Request(`http://localhost/api/v1${REAL_GUARDED_ROUTE}`,),);
 
     // Proves the 401 above comes from the null userId, not from the route
     // being permanently unavailable.
@@ -239,5 +236,5 @@ describe("the userId: null contract reaches real route handlers", () => {
     const body = await res.json() as { chats: Record<string, unknown> };
     expect(body.chats,).toBeDefined();
     expect(typeof body.chats,).toBe("object",);
-  },);
+  });
 });

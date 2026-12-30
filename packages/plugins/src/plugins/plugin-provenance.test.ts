@@ -2,9 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { afterEach, describe, expect, test, } from "bun:test";
-import { generateKeyPairSync, createHash, sign, type KeyObject, } from "node:crypto";
+import { createHash, generateKeyPairSync, type KeyObject, sign, } from "node:crypto";
 import { rmSync, } from "node:fs";
-import { registry, } from "./registry";
 import {
   canEnablePlugin,
   getPluginTrustConfig,
@@ -12,8 +11,8 @@ import {
   setPluginTrustConfig,
   verifyPluginProvenance,
 } from "./plugin-provenance";
+import { registry, } from "./registry";
 import type { LoadedPlugin, PluginProvenance, } from "./types";
-
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
@@ -23,8 +22,8 @@ const plugins: string[] = [];
 
 afterEach(() => {
   setPluginTrustConfig({ mode: "permissive", publishers: {}, },);
-  for (const name of plugins.splice(0,)) { registry.unregister(name,); }
-  for (const dir of dirs.splice(0,)) { rmSync(dir, { recursive: true, force: true, },); }
+  for (const name of plugins.splice(0,)) registry.unregister(name,);
+  for (const dir of dirs.splice(0,)) rmSync(dir, { recursive: true, force: true, },);
 },);
 
 function makeKeypair() {
@@ -47,7 +46,7 @@ describe("plugin-provenance (P2.5)", () => {
     const v = verifyPluginProvenance(prov as unknown as PluginProvenance,);
     expect(v.ok,).toBe(true,);
     expect(v.tier,).toBe("catalog-signed",);
-  },);
+  });
 
   test("tampered hash rejected", () => {
     const kp = makeKeypair();
@@ -56,7 +55,7 @@ describe("plugin-provenance (P2.5)", () => {
     setPluginTrustConfig({ mode: "strict", publishers: { pub1: kp.publicKey, }, },);
     const v = verifyPluginProvenance(prov as unknown as PluginProvenance,);
     expect(v.ok,).toBe(false,);
-  },);
+  });
 
   test("missing signature rejected", () => {
     const kp = makeKeypair();
@@ -66,7 +65,7 @@ describe("plugin-provenance (P2.5)", () => {
     const v = verifyPluginProvenance(prov as unknown as PluginProvenance,);
     expect(v.ok,).toBe(false,);
     expect(v.reason,).toBe("missing_signature",);
-  },);
+  });
 
   test("unknown publisher rejected", () => {
     const kp = makeKeypair();
@@ -75,7 +74,7 @@ describe("plugin-provenance (P2.5)", () => {
     const v = verifyPluginProvenance(prov as unknown as PluginProvenance,);
     expect(v.ok,).toBe(false,);
     expect(v.reason,).toBe("unknown_publisher",);
-  },);
+  });
 
   test("keyring misconfig rejected", () => {
     const kp = makeKeypair();
@@ -84,59 +83,95 @@ describe("plugin-provenance (P2.5)", () => {
     const v = verifyPluginProvenance(prov as unknown as PluginProvenance,);
     expect(v.ok,).toBe(false,);
     expect(v.reason,).toBe("keyring_misconfig",);
-  },);
+  });
 
   test("local-unsigned unaffected in strict mode", () => {
-    const plugin = { manifest: { name: "l", version: "1", description: "d", author: "a", }, origin: "local", directory: "/tmp", } as LoadedPlugin;
+    const plugin = {
+      manifest: { name: "l", version: "1", description: "d", author: "a", },
+      origin: "local",
+      directory: "/tmp",
+    } as LoadedPlugin;
+
     setPluginTrustConfig({ mode: "strict", publishers: {}, },);
     const g = canEnablePlugin(plugin,);
     expect(g.allowed,).toBe(true,);
     expect(g.tier,).toBe("local-unsigned",);
-  },);
+  });
 
   test("core unaffected in strict mode", () => {
-    const plugin = { manifest: { name: "c", version: "1", description: "d", author: "a", }, origin: "core", directory: "/tmp", } as LoadedPlugin;
+    const plugin = {
+      manifest: { name: "c", version: "1", description: "d", author: "a", },
+      origin: "core",
+      directory: "/tmp",
+    } as LoadedPlugin;
+
     setPluginTrustConfig({ mode: "strict", publishers: {}, },);
     const g = canEnablePlugin(plugin,);
     expect(g.allowed,).toBe(true,);
     expect(g.tier,).toBe("core",);
-  },);
+  });
 
   test("strict mode denies at registration boundary", () => {
-    const plugin = { manifest: { name: "comm", version: "1", description: "d", author: "a", }, origin: "community", directory: "/tmp", provenance: { publisher: "nope", artifactHash: "0".repeat(64,), signature: "AAAA", }, } as LoadedPlugin;
+    const plugin = {
+      manifest: { name: "comm", version: "1", description: "d", author: "a", },
+      origin: "community",
+      directory: "/tmp",
+      provenance: { publisher: "nope", artifactHash: "0".repeat(64,), signature: "AAAA", },
+    } as LoadedPlugin;
+
     setPluginTrustConfig({ mode: "strict", publishers: {}, },);
-    expect(() => registry.register(plugin,),).toThrow(/plugin trust denied/);
-  },);
+    expect(() => registry.register(plugin,)).toThrow(/plugin trust denied/,);
+  });
 
   test("signatureStatus populated on registered signed community plugin", () => {
     const kp = makeKeypair();
     const artifact = "artifact-bytes";
     const prov = signProvenance(artifact, "pub1", kp.privateKey,);
     setPluginTrustConfig({ mode: "strict", publishers: { pub1: kp.publicKey, }, },);
-    const plugin = { manifest: { name: "signed-comm", version: "1", description: "d", author: "a", provenance: prov, }, origin: "community", directory: "/tmp", provenance: prov, } as LoadedPlugin;
+    const plugin = {
+      manifest: { name: "signed-comm", version: "1", description: "d", author: "a", provenance: prov, },
+      origin: "community",
+      directory: "/tmp",
+      provenance: prov,
+    } as LoadedPlugin;
+
     registry.register(plugin,);
     expect(plugin.trustTier,).toBe("catalog-signed",);
     expect(plugin.provenance?.signatureStatus,).toBe("valid",);
     // manifest provenance not mutated
     expect((plugin.manifest.provenance as unknown as Record<string, unknown>)?.signatureStatus,).toBeUndefined();
-  },);
+  });
 
   test("denied unsigned plugin provenance not mutated", () => {
     const prov = { publisher: "nope", artifactHash: "0".repeat(64,), signature: "AAAA", };
-    const plugin = { manifest: { name: "unsigned-comm", version: "1", description: "d", author: "a", provenance: prov, }, origin: "community", directory: "/tmp", provenance: prov, } as LoadedPlugin;
+    const plugin = {
+      manifest: { name: "unsigned-comm", version: "1", description: "d", author: "a", provenance: prov, },
+      origin: "community",
+      directory: "/tmp",
+      provenance: prov,
+    } as LoadedPlugin;
+
     setPluginTrustConfig({ mode: "strict", publishers: {}, },);
     const before = JSON.stringify(plugin.provenance,);
-    try { registry.register(plugin,); } catch { /* expected */ }
+    try {
+      registry.register(plugin,);
+    } catch { /* expected */ }
+
     expect(JSON.stringify(plugin.provenance,),).toBe(before,);
-  },);
+  });
 
   test("permissive mode unchanged", () => {
-    const plugin = { manifest: { name: "comm2", version: "1", description: "d", author: "a", }, origin: "community", directory: "/tmp", } as LoadedPlugin;
+    const plugin = {
+      manifest: { name: "comm2", version: "1", description: "d", author: "a", },
+      origin: "community",
+      directory: "/tmp",
+    } as LoadedPlugin;
+
     setPluginTrustConfig({ mode: "permissive", publishers: {}, },);
     registry.register(plugin,);
     expect(registry.getPlugin("comm2",),).toBeDefined();
-  },);
-},);
+  });
+});
 
 describe("getPluginTrustConfig", () => {
   test("returns the permissive default config", () => {
@@ -198,6 +233,7 @@ describe("resolveTrustTier", () => {
       { ...prov, signature: Buffer.from("bad-signature",).toString("base64",), },
       { publisher: "pub1", artifactHash: prov.artifactHash, },
     ];
+
     for (const bad of cases) {
       expect(resolveTrustTier("community", bad,),).toBe("local-unsigned",);
     }

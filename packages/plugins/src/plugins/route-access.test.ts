@@ -23,11 +23,11 @@ beforeEach(() => {
     origin: "local",
     directory: "test",
   },);
-});
+},);
 
 afterEach(() => {
   registry.unregisterAll();
-});
+},);
 
 /** Handler that records invocation and answers 200. */
 function okHandler(body: string,) {
@@ -39,10 +39,13 @@ function okHandler(body: string,) {
 
 describe("requiresAuth", () => {
   beforeEach(() => {
-    registry.addRoutes("demo", [
-      { method: "GET", path: "/secret", handler: okHandler("secret"), requiresAuth: true, },
-    ],);
-  });
+    registry.addRoutes("demo", [{
+      method: "GET",
+      path: "/secret",
+      handler: okHandler("secret",),
+      requiresAuth: true,
+    },],);
+  },);
 
   test("401s an anonymous caller and never invokes the handler", async () => {
     const res = await dispatchPluginRoute({ request: new Request("http://x/secret",), },);
@@ -85,15 +88,13 @@ describe("requiresAuth", () => {
 
 describe("permissions", () => {
   beforeEach(() => {
-    registry.addRoutes("demo", [
-      {
-        method: "GET",
-        path: "/admin-only",
-        handler: okHandler("admin data"),
-        permissions: ["admin.settings",],
-      },
-    ],);
-  });
+    registry.addRoutes("demo", [{
+      method: "GET",
+      path: "/admin-only",
+      handler: okHandler("admin data",),
+      permissions: ["admin.settings",],
+    },],);
+  },);
 
   test("403s an unauthorized authenticated caller and never invokes the handler", async () => {
     const res = await dispatchPluginRoute({
@@ -106,9 +107,7 @@ describe("permissions", () => {
   });
 
   test("403s an anonymous caller", async () => {
-    const res = await dispatchPluginRoute({
-      request: new Request("http://x/admin-only",),
-    },);
+    const res = await dispatchPluginRoute({ request: new Request("http://x/admin-only",), },);
 
     expect(res?.status,).toBe(403,);
     expect(calls,).toBe(0,);
@@ -133,14 +132,12 @@ describe("permissions", () => {
       directory: "test",
     },);
 
-    registry.addRoutes("demo", [
-      {
-        method: "GET",
-        path: "/two-perms",
-        handler: okHandler("nope"),
-        permissions: ["moderation.review", "admin.settings",],
-      },
-    ],);
+    registry.addRoutes("demo", [{
+      method: "GET",
+      path: "/two-perms",
+      handler: okHandler("nope",),
+      permissions: ["moderation.review", "admin.settings",],
+    },],);
 
     const moderator = await dispatchPluginRoute({
       request: new Request("http://x/two-perms",),
@@ -162,9 +159,7 @@ describe("permissions", () => {
 
 describe("routes declaring neither field stay public", () => {
   test("serves an anonymous caller", async () => {
-    registry.addRoutes("demo", [
-      { method: "GET", path: "/public", handler: okHandler("open"), },
-    ],);
+    registry.addRoutes("demo", [{ method: "GET", path: "/public", handler: okHandler("open",), },],);
 
     const res = await dispatchPluginRoute({ request: new Request("http://x/public",), },);
 
@@ -174,9 +169,12 @@ describe("routes declaring neither field stay public", () => {
   });
 
   test("an explicit requiresAuth:false stays public", async () => {
-    registry.addRoutes("demo", [
-      { method: "GET", path: "/open2", handler: okHandler("open2"), requiresAuth: false, },
-    ],);
+    registry.addRoutes("demo", [{
+      method: "GET",
+      path: "/open2",
+      handler: okHandler("open2",),
+      requiresAuth: false,
+    },],);
 
     const res = await dispatchPluginRoute({ request: new Request("http://x/open2",), },);
 
@@ -185,9 +183,7 @@ describe("routes declaring neither field stay public", () => {
   });
 
   test("an empty permissions array does not lock the route", async () => {
-    registry.addRoutes("demo", [
-      { method: "GET", path: "/open3", handler: okHandler("open3"), permissions: [], },
-    ],);
+    registry.addRoutes("demo", [{ method: "GET", path: "/open3", handler: okHandler("open3",), permissions: [], },],);
 
     const res = await dispatchPluginRoute({ request: new Request("http://x/open3",), },);
 
@@ -204,14 +200,15 @@ describe("routes declaring neither field stay public", () => {
 describe("handler receives the resolved caller", () => {
   test("forwards the identity to a two-argument handler", async () => {
     const seen: unknown[] = [];
-    registry.addRoutes("demo", [
-      {
-        method: "GET",
-        path: "/me",
-        handler: async (_req, caller) => { seen.push(caller,); return new Response("ok",); },
-        requiresAuth: true,
+    registry.addRoutes("demo", [{
+      method: "GET",
+      path: "/me",
+      handler: async (_req, caller,) => {
+        seen.push(caller,);
+        return new Response("ok",);
       },
-    ],);
+      requiresAuth: true,
+    },],);
 
     const res = await dispatchPluginRoute({
       request: new Request("http://x/me",),
@@ -220,22 +217,25 @@ describe("handler receives the resolved caller", () => {
 
     expect(res?.status,).toBe(200,);
     expect(seen,).toEqual([{ userId: "u-42", userRole: "user", },],);
-  },);
+  });
 
   test("an anonymous request reaches a one-arg handler unchanged", async () => {
     const seen: unknown[] = [];
-    registry.addRoutes("demo", [
-      {
-        method: "GET",
-        path: "/anon",
-        handler: async () => { seen.push("legacy-one-arg",); return new Response("ok",); },
+    registry.addRoutes("demo", [{
+      method: "GET",
+      path: "/anon",
+      handler: async () => {
+        seen.push("legacy-one-arg",);
+        return new Response("ok",);
       },
-      {
-        method: "GET",
-        path: "/anon2",
-        handler: async (_req, caller) => { seen.push(caller,); return new Response("ok",); },
+    }, {
+      method: "GET",
+      path: "/anon2",
+      handler: async (_req, caller,) => {
+        seen.push(caller,);
+        return new Response("ok",);
       },
-    ],);
+    },],);
 
     const legacy = await dispatchPluginRoute({ request: new Request("http://x/anon",), },);
     const twoArg = await dispatchPluginRoute({ request: new Request("http://x/anon2",), },);
@@ -244,7 +244,7 @@ describe("handler receives the resolved caller", () => {
     expect(twoArg?.status,).toBe(200,);
     // One-arg handlers stay valid; `caller` is undefined when none was threaded.
     expect(seen,).toEqual(["legacy-one-arg", undefined,],);
-  },);
+  });
 });
 
 /**
@@ -259,9 +259,12 @@ describe("denial bodies are localised", () => {
   };
 
   test("401 body uses the translator", async () => {
-    registry.addRoutes("demo", [
-      { method: "GET", path: "/priv", handler: async () => new Response("x"), requiresAuth: true, },
-    ],);
+    registry.addRoutes("demo", [{
+      method: "GET",
+      path: "/priv",
+      handler: async () => new Response("x",),
+      requiresAuth: true,
+    },],);
 
     const res = await dispatchPluginRoute({
       request: new Request("http://x/priv",),
@@ -271,17 +274,15 @@ describe("denial bodies are localised", () => {
 
     expect(res?.status,).toBe(401,);
     expect(await res?.json(),).toMatchObject({ error: "de:errors.unauthorized:", },);
-  },);
+  });
 
   test("403 body uses the translator", async () => {
-    registry.addRoutes("demo", [
-      {
-        method: "GET",
-        path: "/admin",
-        handler: async () => new Response("x"),
-        permissions: ["admin.settings",],
-      },
-    ],);
+    registry.addRoutes("demo", [{
+      method: "GET",
+      path: "/admin",
+      handler: async () => new Response("x",),
+      permissions: ["admin.settings",],
+    },],);
 
     const res = await dispatchPluginRoute({
       request: new Request("http://x/admin",),
@@ -291,31 +292,30 @@ describe("denial bodies are localised", () => {
 
     expect(res?.status,).toBe(403,);
     expect(await res?.json(),).toMatchObject({ error: "de:errors.forbidden:", },);
-  },);
+  });
 
   test("falls back to English when no translator is threaded", async () => {
-    registry.addRoutes("demo", [
-      { method: "GET", path: "/priv", handler: async () => new Response("x"), requiresAuth: true, },
-    ],);
+    registry.addRoutes("demo", [{
+      method: "GET",
+      path: "/priv",
+      handler: async () => new Response("x",),
+      requiresAuth: true,
+    },],);
 
     const res = await dispatchPluginRoute({ request: new Request("http://x/priv",), },);
 
     expect(await res?.json(),).toMatchObject({ error: "Unauthorized", },);
-  },);
+  });
 });
 
 describe("unloadAllPlugins", () => {
   test("clears registrations", async () => {
-    registry.addRoutes("demo", [
-      { method: "GET", path: "/x", handler: okHandler("x"), },
-    ],);
+    registry.addRoutes("demo", [{ method: "GET", path: "/x", handler: okHandler("x",), },],);
 
     await unloadAllPlugins();
     expect(registry.getAllRoutes(),).toEqual([],);
-    expect(
-      await dispatchPluginRoute({ request: new Request("http://x/x",), },),
-    ).toBeNull();
-  },);
+    expect(await dispatchPluginRoute({ request: new Request("http://x/x",), },),).toBeNull();
+  });
 });
 
 /**
@@ -328,19 +328,14 @@ describe("unloadAllPlugins", () => {
  */
 describe("checkRouteAccess", () => {
   /** Minimal route definition — only the access fields vary per test. */
-  function route(access: { requiresAuth?: boolean; permissions?: string[]; }) {
-    return {
-      method: "GET" as const,
-      path: "/direct",
-      handler: okHandler("direct"),
-      ...access,
-    };
+  function route(access: { requiresAuth?: boolean; permissions?: string[] },) {
+    return { method: "GET" as const, path: "/direct", handler: okHandler("direct",), ...access, };
   }
 
   const req = () => new Request("http://x/direct",);
 
   test("returns null — not a Response — when the route declares neither field", () => {
-    const denial = checkRouteAccess({ route: route({}), request: req(), },);
+    const denial = checkRouteAccess({ route: route({},), request: req(), },);
 
     expect(denial,).toBeNull();
   });
@@ -356,10 +351,7 @@ describe("checkRouteAccess", () => {
   });
 
   test("returns a 401 Response when `caller` is omitted entirely", () => {
-    const denial = checkRouteAccess({
-      route: route({ requiresAuth: true, },),
-      request: req(),
-    },);
+    const denial = checkRouteAccess({ route: route({ requiresAuth: true, },), request: req(), },);
 
     expect(denial,).toBeInstanceOf(Response,);
     expect(denial?.status,).toBe(401,);
@@ -440,9 +432,11 @@ describe("ownershipDenial — row-level ownership check", () => {
    * A user-scoped row store standing in for the DB reads a real plugin route
    * would do; the handler is the copy-paste shape the helper documents.
    */
-  const rows = new Map<string, { id: string; user_id: string | null; secret: string; }>([
-    ["row-1", { id: "row-1", user_id: "user-a", secret: "a-private-data", },],
-  ]);
+  const rows = new Map<string, { id: string; user_id: string | null; secret: string }>([["row-1", {
+    id: "row-1",
+    user_id: "user-a",
+    secret: "a-private-data",
+  },],],);
 
   function rowHandler(): (request: Request, caller?: PluginCaller,) => Promise<Response | null> {
     return async (request, caller,) => {
@@ -453,16 +447,14 @@ describe("ownershipDenial — row-level ownership check", () => {
       }
 
       const denial = ownershipDenial({ caller, ownerUserId: row.user_id, },);
-      if (denial) { return denial; }
+      if (denial) return denial;
       return Response.json(row,);
     };
   }
 
   beforeEach(() => {
-    registry.addRoutes("demo", [
-      { method: "GET", path: "/row", handler: rowHandler(), requiresAuth: true, },
-    ],);
-  });
+    registry.addRoutes("demo", [{ method: "GET", path: "/row", handler: rowHandler(), requiresAuth: true, },],);
+  },);
 
   test("user B cannot read user A's row via a direct id", async () => {
     const res = await dispatchPluginRoute({
@@ -517,12 +509,7 @@ describe("ownershipDenial — row-level ownership check", () => {
 
 describe("write-authority ladder on plugin routes", () => {
   function deleteRoute() {
-    return {
-      method: "DELETE",
-      path: "/record",
-      handler: async () => null,
-      writeAuthority: "delete",
-    } as const;
+    return { method: "DELETE", path: "/record", handler: async () => null, writeAuthority: "delete", } as const;
   }
 
   function denialFor(origin: PluginOrigin,) {

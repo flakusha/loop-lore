@@ -16,8 +16,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import { resetScopeRootForTests, setScopeRootDetectorForTests, } from "../../../../src/harness/worktree-scope";
-import { createTestDb, type TestDb, } from "../../../../src/test-utils/create-test-db";
 import { principalKind, } from "../../../../src/middleware/principal-kind";
+import { createTestDb, type TestDb, } from "../../../../src/test-utils/create-test-db";
 import { executePluginTool, } from "./tool-executor";
 import type { ToolDefinition, ToolExecutionContext, } from "./types";
 
@@ -34,7 +34,7 @@ describe("executePluginTool worktree scope guard", () => {
   afterEach(async () => {
     // Destroy the fixture DB before dropping the reference — a leaked
     // in-memory handle otherwise survives the test on failure paths too.
-    if (fixture) { await fixture.db.destroy(); }
+    if (fixture) await fixture.db.destroy();
     fixture = null;
     rmSync(root, { recursive: true, force: true, },);
     rmSync(outside, { recursive: true, force: true, },);
@@ -59,7 +59,7 @@ describe("executePluginTool worktree scope guard", () => {
     expect(result.content,).toContain("resolves outside the worktree scope root",);
     expect(result.content,).toContain("requestRootChange",);
     expect(handlerRan,).toBe(false,);
-  },);
+  });
 
   test("an outside path under a non-path key is refused before the handler runs", async () => {
     const outsideFile = join(outside, "nested.txt",);
@@ -88,7 +88,7 @@ describe("executePluginTool worktree scope guard", () => {
       name: "reader",
       description: "d",
       parameters: {},
-      handler: async (params) => {
+      handler: async (params,) => {
         Object.assign(seen, params,);
         return { content: "ran", };
       },
@@ -98,7 +98,7 @@ describe("executePluginTool worktree scope guard", () => {
 
     expect(result.isError,).toBeUndefined();
     expect(seen["path"],).toBe(join(root, "in.txt",),);
-  },);
+  });
 
   test("requestRootChange escalation lets the handler run and logs", async () => {
     const outsideFile = join(outside, "escalated.txt",);
@@ -125,7 +125,7 @@ describe("executePluginTool worktree scope guard", () => {
 
     expect(result.isError,).toBeUndefined();
     expect(handlerRan,).toBe(true,);
-  },);
+  });
 
   test("a server-resolved principal confines paths to its root", async () => {
     const outsideFile = join(outside, "principal.txt",);
@@ -139,6 +139,7 @@ describe("executePluginTool worktree scope guard", () => {
         return { content: "ran", };
       },
     };
+
     fixture = await createTestDb();
     const ctx: ToolExecutionContext = {
       db: fixture.db,
@@ -158,7 +159,7 @@ describe("executePluginTool worktree scope guard", () => {
     expect(result.isError,).toBe(true,);
     expect(result.content,).toContain("resolves outside the worktree scope root",);
     expect(handlerRan,).toBe(false,);
-  },);
+  });
 
   test("a principal admitting an inside path reaches the handler", async () => {
     writeFileSync(join(root, "principal-in.txt",), "x",);
@@ -172,6 +173,7 @@ describe("executePluginTool worktree scope guard", () => {
         return { content: "ran", };
       },
     };
+
     fixture = await createTestDb();
     const ctx: ToolExecutionContext = {
       db: fixture.db,
@@ -185,7 +187,7 @@ describe("executePluginTool worktree scope guard", () => {
 
     expect(result.isError,).toBeUndefined();
     expect(handlerRan,).toBe(true,);
-  },);
+  });
 });
 
 describe("executePluginTool scope root", () => {
@@ -198,7 +200,7 @@ describe("executePluginTool scope root", () => {
     writeFileSync(join(base, "tree", "b", "x",), "secret",);
     // The detected root stands in for the checkout that HOLDS every
     // worktree; the caller own root is one worktree inside it.
-    setScopeRootDetectorForTests(() => base,);
+    setScopeRootDetectorForTests(() => base);
     // Drop any memoized detection so the seam above is the one that answers.
     resetScopeRootForTests();
   },);
@@ -209,7 +211,7 @@ describe("executePluginTool scope root", () => {
     rmSync(base, { recursive: true, force: true, },);
   },);
 
-  const scopedReader = (): { tool: ToolDefinition; ran: () => boolean; } => {
+  const scopedReader = (): { tool: ToolDefinition; ran: () => boolean } => {
     let ran = false;
     const tool: ToolDefinition = {
       name: "scoped-reader",
@@ -234,7 +236,7 @@ describe("executePluginTool scope root", () => {
     expect(result.isError,).toBe(true,);
     expect(result.content,).toContain("outside the worktree scope root",);
     expect(ran(),).toBe(false,);
-  },);
+  });
 
   test("a sibling path inside the detected root but outside the scope root is refused", async () => {
     const scope = { cwd: join(base, "tree", "a",), root: join(base, "tree", "a",), env: {}, };
@@ -246,5 +248,5 @@ describe("executePluginTool scope root", () => {
     expect(result.isError,).toBe(true,);
     expect(result.content,).toContain("outside the worktree scope root",);
     expect(ran(),).toBe(false,);
-  },);
+  });
 });

@@ -216,7 +216,7 @@ export default [
       ".vitepress/",
       "docs/research/",
       "migrations/",
-      "plugins/",
+      "/plugins/",
       "tree/",
       "bun.lock",
       "*.har",
@@ -295,6 +295,46 @@ export default [
       parser: tseslint.parser,
       parserOptions: {
         project: "packages/assets/tsconfig.json",
+        tsconfigRootDir: projectRoot,
+      },
+      globals: {
+        ...globals.bun,
+        ...globals.node,
+        Atomics: "readonly",
+        SharedArrayBuffer: "readonly",
+      },
+    },
+    plugins: tsPlugins,
+    rules: {
+      ...tsRules,
+      "local/options-object-params": "warn",
+      "local/no-extensionless-require": "error",
+      "unicorn/prefer-node-protocol": "off",
+      "unicorn/no-process-exit": "off",
+      "unicorn/no-this-outside-of-class": "off",
+      "unicorn/no-global-object-property-assignment": "off",
+      "@typescript-eslint/restrict-template-expressions": "off",
+      "@typescript-eslint/restrict-plus-operands": "off",
+      "@typescript-eslint/no-dynamic-delete": "off",
+      "@typescript-eslint/no-misused-promises": "off",
+      "@typescript-eslint/consistent-type-definitions": "off",
+      "@typescript-eslint/no-unnecessary-type-assertion": "off",
+      "@typescript-eslint/array-type": "off",
+      "@typescript-eslint/prefer-regexp-exec": "off",
+      "@typescript-eslint/no-unnecessary-template-expression": "off",
+      "no-restricted-globals": "off",
+      "no-console": "error",
+    },
+  },
+  // packages/plugins TypeScript -- mirrors the src/server block above with the
+  // plugins ESLint tsconfig (covers all plugin sources; typecheck:plugins keeps
+  // its narrower src/core/renpy-export include).
+  {
+    files: ["packages/plugins/**/*.ts"],
+    languageOptions: {
+      parser: tseslint.parser,
+      parserOptions: {
+        project: "packages/plugins/tsconfig.eslint.json",
         tsconfigRootDir: projectRoot,
       },
       globals: {
@@ -437,7 +477,7 @@ export default [
   },
   // Test files: disable all restrictions + JSDoc
   {
-    files: ["src/**/*.test.ts", "src/**/*.integration.test.ts", "packages/assets/**/*.test.ts", "packages/assets/**/*.integration.test.ts"],
+    files: ["src/**/*.test.ts", "src/**/*.integration.test.ts", "packages/assets/**/*.test.ts", "packages/assets/**/*.integration.test.ts", "packages/plugins/**/*.test.ts"],
     rules: {
       // Tests print diagnostic output to the runner's stdout on purpose; there is
       // no server process and no structured-log contract to route it through.
@@ -566,7 +606,7 @@ export default [
   // e2e and scripts; every other custom ban is off there (see the blocks
   // above).
   {
-    files: ["src/**/*.test.ts", "packages/assets/**/*.test.ts", "packages/assets/**/*.integration.test.ts", "tests/e2e/**/*.ts", "scripts/**/*.ts"],
+    files: ["src/**/*.test.ts", "packages/assets/**/*.test.ts", "packages/assets/**/*.integration.test.ts", "packages/plugins/**/*.test.ts", "tests/e2e/**/*.ts", "scripts/**/*.ts"],
     rules: {
       "no-restricted-syntax": ["error", ...parseNumberSelectors],
     },

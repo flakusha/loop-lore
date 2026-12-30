@@ -5,7 +5,7 @@
  * Card comparison and damage calculation.
  */
 
-import type { Card, Suit, CombatCardAction, CardOutcome } from "./types";
+import type { Card, CardOutcome, CombatCardAction, Suit, } from "./types";
 
 /** Action modifiers affect effective card value */
 export const ACTION_MODIFIERS: Record<CombatCardAction, {
@@ -16,11 +16,11 @@ export const ACTION_MODIFIERS: Record<CombatCardAction, {
   /** Description for narrative */
   desc: string;
 }> = {
-  attack:  { valueMod: 0,  effectMod: 1.5, desc: "slashes with" },
-  defend:  { valueMod: 3,  effectMod: 0.5, desc: "blocks with" },
-  feint:   { valueMod: -2, effectMod: 2.0, desc: "feints with" },
-  bluff:   { valueMod: 0,  effectMod: 1.0, desc: "bluffs with" },
-  charm:   { valueMod: 1,  effectMod: 0.8, desc: "charms with" },
+  attack: { valueMod: 0, effectMod: 1.5, desc: "slashes with", },
+  defend: { valueMod: 3, effectMod: 0.5, desc: "blocks with", },
+  feint: { valueMod: -2, effectMod: 2.0, desc: "feints with", },
+  bluff: { valueMod: 0, effectMod: 1.0, desc: "bluffs with", },
+  charm: { valueMod: 1, effectMod: 0.8, desc: "charms with", },
 };
 
 // ── Card Comparison ───────────────────────────────────────────
@@ -29,11 +29,9 @@ export const ACTION_MODIFIERS: Record<CombatCardAction, {
  * Compare two cards. Returns base outcome before action modifiers.
  * Higher card value wins; ties go to suit order (spades > hearts > diamonds > clubs).
  */
-const SUIT_ORDER: Record<Suit, number> = {
-  spades: 4, hearts: 3, diamonds: 2, clubs: 1,
-};
+const SUIT_ORDER: Record<Suit, number> = { spades: 4, hearts: 3, diamonds: 2, clubs: 1, };
 
-export function compareCards(playerCard: Card, opponentCard: Card): CardOutcome {
+export function compareCards(playerCard: Card, opponentCard: Card,): CardOutcome {
   if (playerCard.value > opponentCard.value) return "win";
   if (playerCard.value < opponentCard.value) return "lose";
 
@@ -67,7 +65,7 @@ export function calculateDamage(
   let base = cardValue * mod.effectMod;
 
   if (critical) base *= 2;
-  if (outcome === "win") return Math.max(1, Math.round(base));
-  if (outcome === "critical_win") return Math.max(1, Math.round(base * 1.5));
+  if (outcome === "win") return Math.max(1, Math.round(base,),);
+  if (outcome === "critical_win") return Math.max(1, Math.round(base * 1.5,),);
   return 0;
 }

@@ -28,14 +28,12 @@ export interface SandboxToolRequest {
   toolName: string;
   directory: string;
   params: Record<string, unknown>;
-  context: { actorId: string; chatId: string; };
+  context: { actorId: string; chatId: string };
   declaredToolIds: readonly string[];
 }
 
 /** JSON-safe subprocess response. */
-export type SandboxToolResponse =
-  | { v: 1; ok: true; result: ToolResult; }
-  | { v: 1; ok: false; error: string; };
+export type SandboxToolResponse = { v: 1; ok: true; result: ToolResult } | { v: 1; ok: false; error: string };
 
 /** Inputs for {@link runSandboxedTool}. Same shape as worker-host for drop-in use. */
 export interface RunSandboxedToolOptions {

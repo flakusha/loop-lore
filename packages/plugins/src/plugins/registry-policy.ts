@@ -7,9 +7,9 @@ import type { LoadedPlugin, PluginCapability, PluginOrigin, RouteDefinition, Wri
 export const PLUGIN_ORIGIN_CAPABILITIES = {
   // Prompt interceptors write into every prompt, so community plugins are
   // denied exactly like migrations until a worker bridge can isolate them.
-  core: ["routes", "tools", "agentRoles", "uiComponents", "eventHandlers", "migrations", "promptInterceptors"],
-  community: ["routes", "tools", "agentRoles", "uiComponents", "eventHandlers"],
-  local: ["routes", "tools", "agentRoles", "uiComponents", "eventHandlers", "migrations", "promptInterceptors"],
+  core: ["routes", "tools", "agentRoles", "uiComponents", "eventHandlers", "migrations", "promptInterceptors",],
+  community: ["routes", "tools", "agentRoles", "uiComponents", "eventHandlers",],
+  local: ["routes", "tools", "agentRoles", "uiComponents", "eventHandlers", "migrations", "promptInterceptors",],
 } as const satisfies Record<PluginOrigin, readonly PluginCapability[]>;
 
 /**
@@ -88,16 +88,16 @@ export function assertCommunityRouteAccess(
   pluginName: string,
   defs: readonly RouteDefinition[],
 ): void {
-  const plugin = plugins.get(pluginName);
-  if (plugin?.origin !== "community") { return; }
-  const open = defs.find((def,) => def.requiresAuth === undefined && !def.permissions?.length,);
-  if (!open) { return; }
+  const plugin = plugins.get(pluginName,);
+  if (plugin?.origin !== "community") return;
+  const open = defs.find((def,) => def.requiresAuth === undefined && !def.permissions?.length);
+  if (!open) return;
   throw new PluginTrustRefusal({
     reason: "public-route",
     pluginName,
     origin: plugin.origin,
     route: `${open.method} ${normalizePluginRoutePath(open.path,)}`,
-  });
+  },);
 }
 
 /**
@@ -108,7 +108,7 @@ export function assertCommunityRouteAccess(
  * @returns the normalized path (root "/" is preserved)
  */
 export function normalizePluginRoutePath(path: string,): string {
-  if (path.length > 1 && path.endsWith("/",)) { return path.slice(0, -1,); }
+  if (path.length > 1 && path.endsWith("/",)) return path.slice(0, -1,);
   return path;
 }
 
@@ -124,7 +124,7 @@ export function normalizePluginRoutePath(path: string,): string {
  * @returns {void}
  */
 export function assertPluginRoutePath(pluginName: string, path: string,): void {
-  const parameterized = path.split("/",).some((segment,) => segment.startsWith(":",),);
+  const parameterized = path.split("/",).some((segment,) => segment.startsWith(":",));
   if (parameterized) {
     throw new Error(
       `Plugin "${pluginName}" route path "${path}" contains a :param segment. ` +
@@ -148,13 +148,13 @@ export function assertPluginCanRegister(
   pluginName: string,
   capability: PluginCapability,
 ): void {
-  const plugin = plugins.get(pluginName);
+  const plugin = plugins.get(pluginName,);
   if (!plugin && pluginName !== "core") {
-    throw new Error(`Cannot register ${capability} for unregistered plugin "${pluginName}"`);
+    throw new Error(`Cannot register ${capability} for unregistered plugin "${pluginName}"`,);
   }
 
   const origin = plugin?.origin ?? "core";
-  if (!PLUGIN_ORIGIN_CAPABILITIES[origin].some((allowed) => allowed === capability)) {
-    throw new PluginTrustRefusal({ reason: "capability", pluginName, origin, capability, });
+  if (!PLUGIN_ORIGIN_CAPABILITIES[origin].some((allowed,) => allowed === capability)) {
+    throw new PluginTrustRefusal({ reason: "capability", pluginName, origin, capability, },);
   }
 }

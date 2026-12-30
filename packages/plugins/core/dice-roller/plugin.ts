@@ -10,8 +10,8 @@
  * License: Apache-2.0 OR MIT
  */
 
-import type { PluginManifest } from "../../../../src/plugins/types";
-import { handleRoll } from "./routes";
+import type { PluginManifest, } from "../../../../src/plugins/types";
+import { handleRoll, } from "./routes";
 
 export const plugin: PluginManifest = {
   name: "dice-roller",
@@ -20,11 +20,7 @@ export const plugin: PluginManifest = {
   author: "loop-lore team",
   license: "Apache-2.0 OR MIT",
 
-  async onLoad(context) {
-    context.registerApiRoute({
-      method: "POST",
-      path: "/api/v1/dice/roll",
-      handler: handleRoll,
-    });
+  async onLoad(context,) {
+    context.registerApiRoute({ method: "POST", path: "/api/v1/dice/roll", handler: handleRoll, },);
   },
 };

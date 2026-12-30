@@ -5,33 +5,22 @@
  * Battle state machine: initialization and round resolution.
  */
 
-import type {
-  Card,
-  CardBattleState,
-  CardBattleRound,
-  CombatCardAction,
-  CardOutcome,
-  BattleDifficulty,
-} from "./types";
-import { initDeckState, drawCards, discardCards } from "./deck";
-import { ACTION_MODIFIERS, calculateDamage } from "./combat";
-import { pickOpponentName, buildRoundNarrative } from "./narrative";
+import { ACTION_MODIFIERS, calculateDamage, } from "./combat";
+import { discardCards, drawCards, initDeckState, } from "./deck";
+import { buildRoundNarrative, pickOpponentName, } from "./narrative";
+import type { BattleDifficulty, Card, CardBattleRound, CardBattleState, CardOutcome, CombatCardAction, } from "./types";
 
 // ── Battle State Machine ──────────────────────────────────────
 
 /** Difficulty → opponent hand size and card value boost */
 const DIFFICULTY_CONFIG: Record<BattleDifficulty, { handSize: number; valueBoost: number }> = {
-  easy:   { handSize: 3, valueBoost: 0 },
-  medium: { handSize: 4, valueBoost: 1 },
-  hard:   { handSize: 5, valueBoost: 2 },
+  easy: { handSize: 3, valueBoost: 0, },
+  medium: { handSize: 4, valueBoost: 1, },
+  hard: { handSize: 5, valueBoost: 2, },
 };
 
 /** Initialize a new card battle */
-export function initBattle(
-  playerHp = 100,
-  difficulty: BattleDifficulty = "medium",
-  handSize = 5,
-): CardBattleState {
+export function initBattle(playerHp = 100, difficulty: BattleDifficulty = "medium", handSize = 5,): CardBattleState {
   const deck = initDeckState();
   const config = DIFFICULTY_CONFIG[difficulty];
 
@@ -40,7 +29,7 @@ export function initBattle(
     playerMaxHp: playerHp,
     opponentHp: playerHp,
     opponentMaxHp: playerHp,
-    playerHand: drawCards(deck, handSize),
+    playerHand: drawCards(deck, handSize,),
     opponentHandSize: config.handSize,
     deck,
     rounds: [],
@@ -55,22 +44,18 @@ export function initBattle(
  * Opponent plays the highest card in their hand (simple AI).
  * @throws When battle finished or card index invalid
  */
-export function playBattleCard(
-  state: CardBattleState,
-  cardIndex: number,
-  action: CombatCardAction,
-): CardBattleRound {
-  if (state.finished) throw new Error("Battle is already finished");
+export function playBattleCard(state: CardBattleState, cardIndex: number, action: CombatCardAction,): CardBattleRound {
+  if (state.finished) throw new Error("Battle is already finished",);
   if (cardIndex < 0 || cardIndex >= state.playerHand.length) {
-    throw new Error(`Invalid card index ${cardIndex}. Hand has ${state.playerHand.length} cards.`);
+    throw new Error(`Invalid card index ${cardIndex}. Hand has ${state.playerHand.length} cards.`,);
   }
 
   // Player plays chosen card
-  const playerCard = state.playerHand.splice(cardIndex, 1)[0];
+  const playerCard = state.playerHand.splice(cardIndex, 1,)[0];
 
   // Opponent draws and plays the highest card
   if (state.deck.remaining.length + state.deck.discarded.length > 0) {
-    const opponentDraw = drawCards(state.deck, 1);
+    const opponentDraw = drawCards(state.deck, 1,);
     if (opponentDraw.length > 0) {
       const opponentCard = opponentDraw[0];
 
@@ -82,35 +67,31 @@ export function playBattleCard(
       let outcome: CardOutcome;
       if (effectiveValue > opponentCard.value) {
         // Critical win: natural high card + offensive action
-        outcome = playerCard.value >= 12 && (action === "attack" || action === "feint")
-          ? "critical_win"
-          : "win";
+        outcome = playerCard.value >= 12 && (action === "attack" || action === "feint") ? "critical_win" : "win";
       } else if (effectiveValue < opponentCard.value) {
-        outcome = opponentCard.value >= 12 && action !== "defend"
-          ? "critical_lose"
-          : "lose";
+        outcome = opponentCard.value >= 12 && action !== "defend" ? "critical_lose" : "lose";
       } else {
         outcome = "draw";
       }
 
       // Calculate damage
       const isCritical = outcome === "critical_win" || outcome === "critical_lose";
-      const winnerValue = outcome.includes("win") ? playerCard.value : opponentCard.value;
-      const damage = calculateDamage(winnerValue, action, outcome, isCritical);
+      const winnerValue = outcome.includes("win",) ? playerCard.value : opponentCard.value;
+      const damage = calculateDamage(winnerValue, action, outcome, isCritical,);
 
       // Apply damage
       if (outcome === "win" || outcome === "critical_win") {
-        state.opponentHp = Math.max(0, state.opponentHp - damage);
+        state.opponentHp = Math.max(0, state.opponentHp - damage,);
       } else if (outcome === "lose" || outcome === "critical_lose") {
-        state.playerHp = Math.max(0, state.playerHp - damage);
+        state.playerHp = Math.max(0, state.playerHp - damage,);
       }
 
       // Discard both cards
-      discardCards(state.deck, [playerCard, opponentCard]);
+      discardCards(state.deck, [playerCard, opponentCard,],);
 
       // Draw a replacement card for the player
-      const [newCard] = drawCards(state.deck, 1);
-      if (newCard) state.playerHand.push(newCard);
+      const [newCard,] = drawCards(state.deck, 1,);
+      if (newCard) state.playerHand.push(newCard,);
 
       // Build round
       state.currentRound++;
@@ -122,9 +103,10 @@ export function playBattleCard(
         action,
         outcome,
         effectValue: damage,
-        narrative: buildRoundNarrative(playerCard, opponentCard, action, outcome, damage, opponentName),
+        narrative: buildRoundNarrative(playerCard, opponentCard, action, outcome, damage, opponentName,),
       };
-      state.rounds.push(round);
+
+      state.rounds.push(round,);
 
       // Check win conditions
       if (state.playerHp <= 0 && state.opponentHp <= 0) {
@@ -142,8 +124,8 @@ export function playBattleCard(
         state.winner = state.playerHp > state.opponentHp
           ? "player"
           : state.playerHp < state.opponentHp
-            ? "opponent"
-            : "draw";
+          ? "opponent"
+          : "draw";
       }
 
       return round;
@@ -153,12 +135,12 @@ export function playBattleCard(
   // No cards left to draw — shouldn't happen with standard deck
   state.finished = true;
   state.winner = state.playerHp > state.opponentHp ? "player" : "draw";
-  discardCards(state.deck, [playerCard]);
+  discardCards(state.deck, [playerCard,],);
   state.currentRound++;
   return {
     round: state.currentRound,
     playerCard,
-    opponentCard: { suit: "clubs", rank: "2", value: 2 },
+    opponentCard: { suit: "clubs", rank: "2", value: 2, },
     action,
     outcome: "draw",
     effectValue: 0,
@@ -167,10 +149,8 @@ export function playBattleCard(
 }
 
 /** Card display helper */
-export function cardToString(card: Card): string {
-  const suitSymbol = card.suit === "hearts" ? "♥"
-    : card.suit === "diamonds" ? "♦"
-    : card.suit === "clubs" ? "♣"
-    : "♠";
+export function cardToString(card: Card,): string {
+  const suitSymbol = card.suit === "hearts" ? "♥" : card.suit === "diamonds" ? "♦" : card.suit === "clubs" ? "♣" : "♠";
+
   return `${card.rank}${suitSymbol}`;
 }

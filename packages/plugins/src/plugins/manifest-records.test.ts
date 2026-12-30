@@ -48,10 +48,8 @@ describe("checkEntrypoints", () => {
 
   test("accepts every known capability with a non-empty path", () => {
     const errors: string[] = [];
-    checkEntrypoints(
-      PLUGIN_CAPABILITIES.map((capability,) => ({ capability, path: `./${capability}.ts`, }),),
-      errors,
-    );
+    checkEntrypoints(PLUGIN_CAPABILITIES.map((capability,) => ({ capability, path: `./${capability}.ts`, })), errors,);
+
     expect(errors,).toEqual([],);
   });
 
@@ -77,9 +75,7 @@ describe("checkEntrypoints", () => {
   test("rejects an unknown capability with the exact message", () => {
     const errors: string[] = [];
     checkEntrypoints([{ capability: "unknownCapability", path: "./migrate.ts", },], errors,);
-    expect(errors,).toEqual([
-      "entrypoints[0].capability must be a known PluginCapability",
-    ],);
+    expect(errors,).toEqual(["entrypoints[0].capability must be a known PluginCapability",],);
   });
 
   test("rejects missing, empty and non-string paths", () => {
@@ -90,6 +86,7 @@ describe("checkEntrypoints", () => {
       { capability: "tools", path: 42, },
       { capability: "tools", path: "./ok.ts", },
     ], errors,);
+
     expect(errors,).toEqual([
       "entrypoints[0].path must be a non-empty string",
       "entrypoints[1].path must be a non-empty string",
@@ -99,12 +96,10 @@ describe("checkEntrypoints", () => {
 
   test("aggregates capability, path and item errors in order", () => {
     const errors: string[] = [];
-    checkEntrypoints([
-      { capability: "unknown", path: "", },
-      null,
-      { capability: "routes", path: "./route.ts", },
-      { capability: "promptInterceptors", },
-    ], errors,);
+    checkEntrypoints([{ capability: "unknown", path: "", }, null, { capability: "routes", path: "./route.ts", }, {
+      capability: "promptInterceptors",
+    },], errors,);
+
     expect(errors,).toEqual([
       "entrypoints[0].capability must be a known PluginCapability",
       "entrypoints[0].path must be a non-empty string",
@@ -126,6 +121,7 @@ describe("checkInstallSource", () => {
     for (const origin of KNOWN_ORIGINS) {
       checkInstallSource({ origin, source: "marketplace:demo", }, errors,);
     }
+
     expect(errors,).toEqual([],);
   });
 
@@ -222,15 +218,7 @@ describe("asSandboxDeclaredToolIds", () => {
   });
 
   test("rejects empty strings and non-string items", () => {
-    for (const value of [
-      ["",],
-      ["ok", "",],
-      ["ok", null,],
-      ["ok", 7,],
-      [undefined,],
-      [{},],
-      [["nested",],],
-    ]) {
+    for (const value of [["",], ["ok", "",], ["ok", null,], ["ok", 7,], [undefined,], [{},], [["nested",],],]) {
       expect(asSandboxDeclaredToolIds(value,),).toBeUndefined();
     }
   });
@@ -267,17 +255,7 @@ describe("checkSandboxDeclarations", () => {
   });
 
   test("rejects malformed tools with the exact error", () => {
-    for (const tools of [
-      [],
-      [""],
-      ["a", "a",],
-      ["a", 1,],
-      [null,],
-      "alpha",
-      { alpha: true, },
-      null,
-      12,
-    ]) {
+    for (const tools of [[], ["",], ["a", "a",], ["a", 1,], [null,], "alpha", { alpha: true, }, null, 12,]) {
       const errors: string[] = [];
       checkSandboxDeclarations({ tools, }, errors,);
       expect(errors,).toEqual([TOOLS_ERROR,],);

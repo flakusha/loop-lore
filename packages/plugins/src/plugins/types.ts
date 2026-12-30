@@ -10,12 +10,12 @@
  * @module plugin-types
  */
 
-import type { Kysely } from "kysely";
-import type { DB } from "../../../../src/db/schema";
-import type { RepoAccessPrincipal } from "../../../../src/integrations/harness/repo-access/principal-scope";
-import type { ToolPolicyTag } from "./tool-policy";
-import type { SandboxCapabilities, } from "./sandbox-rpc";
+import type { Kysely, } from "kysely";
 import type { ContentProvenance, } from "../../../../src/characters/spec/character";
+import type { DB, } from "../../../../src/db/schema";
+import type { RepoAccessPrincipal, } from "../../../../src/integrations/harness/repo-access/principal-scope";
+import type { SandboxCapabilities, } from "./sandbox-rpc";
+import type { ToolPolicyTag, } from "./tool-policy";
 
 export type { ContentProvenance, } from "../../../../src/characters/spec/character";
 
@@ -105,7 +105,7 @@ export interface PluginManifest {
   author: string;
   homepage?: string;
   license?: string;
-  onLoad?(context: PluginContext): Promise<void>;
+  onLoad?(context: PluginContext,): Promise<void>;
   onUnload?(): Promise<void>;
   tools?: ToolDefinition[];
   agentRoles?: AgentRoleDefinition[];
@@ -168,12 +168,12 @@ export interface PluginContext {
   db: Kysely<DB>;
   config: Record<string, unknown>;
   logger: PluginLogger;
-  registerTool(tool: ToolDefinition): void;
-  registerAgentRole(role: AgentRoleDefinition): void;
-  registerApiRoute(route: RouteDefinition): void;
-  registerUiComponent(component: UIComponentDefinition): void;
-  registerEventHandler(handler: EventHandlerDefinition): void;
-  registerPromptInterceptor(interceptor: PromptInterceptorDefinition): void;
+  registerTool(tool: ToolDefinition,): void;
+  registerAgentRole(role: AgentRoleDefinition,): void;
+  registerApiRoute(route: RouteDefinition,): void;
+  registerUiComponent(component: UIComponentDefinition,): void;
+  registerEventHandler(handler: EventHandlerDefinition,): void;
+  registerPromptInterceptor(interceptor: PromptInterceptorDefinition,): void;
 }
 
 // ── Extension Points ─────────────────────────────────────────
@@ -245,10 +245,7 @@ export interface ToolDefinition {
   name: string;
   description: string;
   parameters: Record<string, unknown>; // JSON Schema
-  handler: (
-    params: Record<string, unknown>,
-    ctx?: ToolExecutionContext,
-  ) => Promise<ToolResult> | ToolResult;
+  handler: (params: Record<string, unknown>, ctx?: ToolExecutionContext,) => Promise<ToolResult> | ToolResult;
   timeoutMs?: number;
   /** Process requirement; see {@link ToolPolicyTag}. Never a sandbox. */
   policy?: ToolPolicyTag;
@@ -265,14 +262,12 @@ export interface DestructiveToolSpec {
   /** Change-log entry describing the mutation. */
   changeLog: string;
   /** Preview a call; the handler runs only when `confirmed` is true. */
-  dryRun: (params: Record<string, unknown>,) => Promise<{ confirmed: boolean; }>;
+  dryRun: (params: Record<string, unknown>,) => Promise<{ confirmed: boolean }>;
   /** Reverse one applied call, keyed by the receipt returned to the caller. */
   undo: (receipt: string,) => Promise<void>;
 }
 
-/**
- *
- */
+/** */
 export interface ToolResult {
   content: string;
   metadata?: Record<string, unknown>;
@@ -360,7 +355,7 @@ export interface RouteDefinition {
    * anonymous). One-argument handlers stay valid — the second parameter is
    * additive.
    */
-  handler: (request: Request, caller?: PluginCaller) => Promise<Response | null>;
+  handler: (request: Request, caller?: PluginCaller,) => Promise<Response | null>;
   description?: string;
   /** Require a resolved session. See the solo-mode caveat above. */
   requiresAuth?: boolean;
@@ -370,9 +365,7 @@ export interface RouteDefinition {
   writeAuthority?: WriteAuthority;
 }
 
-/**
- *
- */
+/** */
 export interface UIComponentDefinition {
   type: "web" | "tui" | "both";
   name: string;
@@ -380,12 +373,10 @@ export interface UIComponentDefinition {
   props?: Record<string, unknown>;
 }
 
-/**
- *
- */
+/** */
 export interface EventHandlerDefinition {
   event: string;
-  handler: (data: unknown) => Promise<void>;
+  handler: (data: unknown,) => Promise<void>;
   description?: string;
 }
 
@@ -417,22 +408,18 @@ export interface PromptInterceptContext {
 export interface PromptInterceptorDefinition {
   /** Unique per plugin; used in logs and the debug report. */
   name: string;
-  handler: (ctx: PromptInterceptContext) => Promise<PromptContribution[] | PromptContribution | null>;
+  handler: (ctx: PromptInterceptContext,) => Promise<PromptContribution[] | PromptContribution | null>;
 }
 
-/**
- *
- */
+/** */
 export interface MigrationDefinition {
   version: number;
   name: string;
-  up: (db: Kysely<DB>) => Promise<void>;
-  down?: (db: Kysely<DB>) => Promise<void>;
+  up: (db: Kysely<DB>,) => Promise<void>;
+  down?: (db: Kysely<DB>,) => Promise<void>;
 }
 
-/**
- *
- */
+/** */
 export interface PluginConfigSchema {
   type: "object";
   properties: Record<string, unknown>;
@@ -452,12 +439,10 @@ export interface ConfigField {
 
 // ── Logger subset for plugins ────────────────────────────────
 
-/**
- *
- */
+/** */
 export interface PluginLogger {
-  info(msg: string, meta?: Record<string, unknown>): void;
-  warn(msg: string, meta?: Record<string, unknown>): void;
-  error(msg: string, meta?: Record<string, unknown>): void;
-  debug(msg: string, meta?: Record<string, unknown>): void;
+  info(msg: string, meta?: Record<string, unknown>,): void;
+  warn(msg: string, meta?: Record<string, unknown>,): void;
+  error(msg: string, meta?: Record<string, unknown>,): void;
+  debug(msg: string, meta?: Record<string, unknown>,): void;
 }

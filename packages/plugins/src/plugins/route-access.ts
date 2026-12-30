@@ -39,9 +39,9 @@
  * @module plugin-route-access
  */
 
+import type { TranslatorFn, } from "../../../../src/i18n/types";
 import { getLogger, } from "../../../../src/logger";
 import { forbiddenResponse, unauthorizedResponse, } from "../../../../src/routes/http-utils";
-import type { TranslatorFn, } from "../../../../src/i18n/types";
 import { hasAll, } from "../../../../src/users/permissions";
 import type { PluginCaller, PluginOrigin, RouteDefinition, } from "./types";
 
@@ -135,7 +135,7 @@ export interface OwnershipOpts {
  */
 export function ownershipDenial(opts: OwnershipOpts,): Response | null {
   const { caller, ownerUserId, t, } = opts;
-  if (!caller) { return unauthorizedResponse(undefined, t,); }
+  if (!caller) return unauthorizedResponse(undefined, t,);
 
   if (ownerUserId != null && caller.userId !== ownerUserId) {
     return forbiddenResponse(undefined, t,);

@@ -43,20 +43,20 @@ export function validateCharacterForBundle(
   // Required key presence (not emptiness — drafts are allowed).
   for (const key of requirements?.required ?? []) {
     if (ext[key] === undefined) {
-      missing.push(`required: ${key}`);
+      missing.push(`required: ${key}`,);
     }
   }
 
   // Optional minimum length for known-array keys.
-  for (const [key, min] of Object.entries(requirements?.minLength ?? {})) {
+  for (const [key, min,] of Object.entries(requirements?.minLength ?? {},)) {
     const v = ext[key];
-    if (!Array.isArray(v)) {
-      missing.push(`minLength: ${key} (not an array)`);
+    if (!Array.isArray(v,)) {
+      missing.push(`minLength: ${key} (not an array)`,);
       continue;
     }
 
     if (v.length < min) {
-      missing.push(`minLength: ${key} < ${min}`);
+      missing.push(`minLength: ${key} < ${min}`,);
     }
   }
 
@@ -81,12 +81,10 @@ export const FANTASY_RPG_REQUIREMENTS: BundleCharacterRequirements = {
 /**
  * Convenience lookup. Returns undefined when no requirements are registered
  * for the given bundle id (callers should treat undefined as "no enforcement").
-  * @param {string | undefined} bundleId
+ * @param {string | undefined} bundleId
  * @returns {BundleCharacterRequirements | undefined}
-*/
-export function getRequirementsForBundle(
-  bundleId: string | undefined,
-): BundleCharacterRequirements | undefined {
+ */
+export function getRequirementsForBundle(bundleId: string | undefined,): BundleCharacterRequirements | undefined {
   if (!bundleId) return undefined;
   if (bundleId === "fantasy-rpg") return FANTASY_RPG_REQUIREMENTS;
   return undefined;

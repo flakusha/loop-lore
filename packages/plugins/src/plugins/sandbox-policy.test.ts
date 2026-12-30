@@ -28,6 +28,7 @@ describe("resolveSandboxCallLimits", () => {
       quotas: DEFAULT_SANDBOX_QUOTAS,
       timeoutMs: DEFAULT_SANDBOX_QUOTAS.maxTimeoutMs,
     },);
+
     expect(resolveSandboxCallLimits(undefined, 30_000,).timeoutMs,).toBe(30_000,);
     expect(resolveSandboxCallLimits(undefined, 1,).timeoutMs,).toBe(1,);
   });
@@ -52,11 +53,11 @@ describe("resolveSandboxCallLimits", () => {
 
   test("falls back to active quotas for non-positive and non-finite overrides", () => {
     setSandboxQuotas({ maxRpcCalls: 10, maxConcurrentCalls: 3, maxTimeoutMs: 7_000, },);
-    const limits = resolveSandboxCallLimits({
-      maxRpcCalls: 0,
-      maxConcurrentCalls: -2,
-      maxTimeoutMs: Number.NaN,
-    }, 5_000,);
+    const limits = resolveSandboxCallLimits(
+      { maxRpcCalls: 0, maxConcurrentCalls: -2, maxTimeoutMs: Number.NaN, },
+      5_000,
+    );
+
     expect(limits.quotas,).toEqual(getSandboxQuotas(),);
     expect(limits.timeoutMs,).toBe(5_000,);
   });

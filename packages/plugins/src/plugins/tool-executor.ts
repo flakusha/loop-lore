@@ -22,18 +22,13 @@
  * they run behind `./worker-host` with an allowlisted context bridge.
  */
 
-import type {
-  DestructiveToolSpec,
-  ToolDefinition,
-  ToolExecutionContext,
-  ToolResult,
-} from "./types";
-import { assertToolPolicySatisfied } from "./tool-policy";
-import { getToolOwner, installToolOriginTracking, needsWorker, runIsolatedTool, } from "./worker-host";
-import { communitySandboxUsesSubprocess, runSandboxedTool, } from "./sandbox-runner";
-import { assertParamsWithinScope } from "../../../../src/harness/worktree-scope";
+import { assertParamsWithinScope, } from "../../../../src/harness/worktree-scope";
 import { assertParamsWithinPrincipalScope, } from "../../../../src/integrations/harness/repo-access/principal-guard";
 import { jsonStringifyOr, } from "../../../../src/utils";
+import { communitySandboxUsesSubprocess, runSandboxedTool, } from "./sandbox-runner";
+import { assertToolPolicySatisfied, } from "./tool-policy";
+import type { DestructiveToolSpec, ToolDefinition, ToolExecutionContext, ToolResult, } from "./types";
+import { getToolOwner, installToolOriginTracking, needsWorker, runIsolatedTool, } from "./worker-host";
 
 /** Default handler timeout when `tool.timeoutMs` is unset. */
 export const DEFAULT_TOOL_TIMEOUT_MS = 30_000;
@@ -46,7 +41,7 @@ export const DEFAULT_TOOL_TIMEOUT_MS = 30_000;
  */
 function attachInstruction(result: ToolResult,): ToolResult {
   const instruction = result.instruction?.trim();
-  if (!instruction) { return result; }
+  if (!instruction) return result;
   return { ...result, content: result.content + "\n_instruction: " + instruction, };
 }
 
@@ -57,21 +52,18 @@ const undoTickets = new Map<string, () => Promise<void>>();
 /** Reverse one destructive call. False for an unknown or already-used receipt. */
 export async function undoPluginTool(receipt: string,): Promise<boolean> {
   const undo = undoTickets.get(receipt,);
-  if (undo === undefined) { return false; }
+  if (undo === undefined) return false;
   undoTickets.delete(receipt,);
   await undo();
   return true;
 }
 
 /** Apply instruction carriage and retain an undo ticket for destructive calls. */
-function withReceipt(
-  result: ToolResult,
-  destructive: DestructiveToolSpec | undefined,
-): ToolResult {
+function withReceipt(result: ToolResult, destructive: DestructiveToolSpec | undefined,): ToolResult {
   const attached = attachInstruction(result,);
-  if (destructive === undefined) { return attached; }
+  if (destructive === undefined) return attached;
   const receipt = crypto.randomUUID();
-  undoTickets.set(receipt, () => destructive.undo(receipt,));
+  undoTickets.set(receipt, () => destructive.undo(receipt,),);
   return { ...attached, metadata: { ...attached.metadata, receipt, }, };
 }
 
@@ -97,6 +89,7 @@ async function assertParamsInScope(
       params,
       explicitRoot: ctx.scope?.root,
     },);
+
     if (!resolution.ok) {
       throw new Error(`principal scope refused (${resolution.code}): ${resolution.message}`,);
     }
@@ -130,6 +123,7 @@ export async function executePluginTool(
   const handlerCtx: ToolExecutionContext | undefined = ctx === undefined
     ? undefined
     : { ...ctx, signal: controller.signal, };
+
   try {
     const owner = getToolOwner(tool,);
     assertToolPolicySatisfied({ ...tool, origin: owner?.origin, },);
@@ -140,13 +134,16 @@ export async function executePluginTool(
         return { content: `Tool "${tool.name}" cancelled: dry-run was not confirmed`, isError: true, };
       }
     }
+
     if (owner && needsWorker(owner,)) {
       await assertParamsInScope(tool, params, ctx,);
       const isolated = owner.origin === "community" && communitySandboxUsesSubprocess()
         ? runSandboxedTool({ tool, owner, params, ctx, timeoutMs, },)
         : runIsolatedTool({ tool, owner, params, ctx, timeoutMs, },);
+
       return withReceipt(await isolated, destructive,);
     }
+
     // Residual TOCTOU (accepted): the guard validates the params as passed,
     // but the handler below receives the same original (unresolved) params
     // and opens paths itself — a path component swapped between this check
@@ -155,26 +152,27 @@ export async function executePluginTool(
     // realpath'd targets to the handler.
     await assertParamsInScope(tool, params, ctx,);
 
-    const handler = Promise.resolve(tool.handler(params, handlerCtx));
-    return await new Promise<ToolResult>((resolve, reject) => {
+    const handler = Promise.resolve(tool.handler(params, handlerCtx,),);
+    return await new Promise<ToolResult>((resolve, reject,) => {
       const timer = setTimeout(() => {
         controller.abort();
-        reject(new Error(`Tool "${tool.name}" timed out after ${timeoutMs}ms`));
-      }, timeoutMs);
+        reject(new Error(`Tool "${tool.name}" timed out after ${timeoutMs}ms`,),);
+      }, timeoutMs,);
+
       // A pending timeout must not hold the event loop open on its own.
       timer.unref?.();
 
-      handler.then(
-        (result) => { clearTimeout(timer); resolve(withReceipt(result, destructive,),); },
-        (error: unknown) => {
-          clearTimeout(timer);
-          reject(error instanceof Error ? error : new Error(String(error)));
-        },
-      );
-    });
+      handler.then((result,) => {
+        clearTimeout(timer,);
+        resolve(withReceipt(result, destructive,),);
+      }, (error: unknown,) => {
+        clearTimeout(timer,);
+        reject(error instanceof Error ? error : new Error(String(error,),),);
+      },);
+    },);
   } catch (error) {
     return {
-      content: jsonStringifyOr({ error: error instanceof Error ? error.message : String(error), }),
+      content: jsonStringifyOr({ error: error instanceof Error ? error.message : String(error,), },),
       isError: true,
     };
   }

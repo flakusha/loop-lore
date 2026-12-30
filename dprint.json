@@ -14,7 +14,9 @@
     "**/docs/**",
     "configs/workflows/originals/**",
     "src/generation/comfyui-converter/fixtures/object-info.json",
-    "**/plugins",
+    "/plugins",
+    "src/plugins",
+    "src/routes/plugins",
     "**/tree/",
     "**/schemas/",
     "bun.lock",
@@ -50,7 +52,14 @@
     "binaryExpression.operatorPosition": "sameLine",
     "nextControlFlowPosition": "sameLine",
     "preferHanging": false,
-    "preferSingleLine": false
+    "preferSingleLine": false,
+    "overrides": [
+      {
+        "files": ["packages/plugins/**/*.ts"],
+        "useBraces": "whenNotSingleLine",
+        "preferSingleLine": true
+      }
+    ]
   },
   "json": {
     "indentWidth": 2

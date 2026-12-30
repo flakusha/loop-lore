@@ -11,7 +11,7 @@
  * @module native-blake3-routes
  */
 
-import { getBlake3Status } from "../../../../src/native";
+import { getBlake3Status, } from "../../../../src/native";
 
 /**
  * GET /api/v1/native/blake3/health
@@ -20,5 +20,5 @@ import { getBlake3Status } from "../../../../src/native";
  *   version, binary path, platform.
  */
 export function handleBlake3Health(): Response {
-  return Response.json(getBlake3Status());
+  return Response.json(getBlake3Status(),);
 }

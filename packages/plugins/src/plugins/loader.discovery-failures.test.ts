@@ -7,16 +7,16 @@
  * while loading (with its stack preserved).
  */
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
+import type { Kysely, } from "kysely";
 import { mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
-import type { Kysely, } from "kysely";
 import type { DB, } from "../../../../src/db/schema";
 import type { LogEntry, Logger, } from "../../../../src/logger";
 import { createLogger, getLogger, } from "../../../../src/logger";
 import { createTestDb, } from "../../../../src/test-utils/create-test-db";
-import { registry, } from "./registry";
 import { loadSinglePlugin, } from "./loader";
+import { registry, } from "./registry";
 
 const tempDirs: string[] = [];
 
@@ -27,7 +27,7 @@ const tempDirs: string[] = [];
 function makePluginDir(files: Record<string, string>,): string {
   const dir = mkdtempSync(join(tmpdir(), "loop-lore-plugin-failure-",),);
   tempDirs.push(dir,);
-  for (const [name, content] of Object.entries(files,)) {
+  for (const [name, content,] of Object.entries(files,)) {
     writeFileSync(join(dir, name,), content,);
   }
 
@@ -72,10 +72,10 @@ describe("plugin discovery failures are logged", () => {
     await loadSinglePlugin(db, "fixture-missing-entry", dir, "local",);
     await root.flush();
 
-    const warnings = entries.filter((entry,) => entry.level === 30,);
+    const warnings = entries.filter((entry,) => entry.level === 30);
     expect(warnings.length,).toBeGreaterThan(0,);
     expect(JSON.stringify(warnings,),).toContain("fixture-missing-entry",);
-  },);
+  });
 
   test("a plugin with an invalid manifest is logged with its name", async () => {
     entries.length = 0;
@@ -84,10 +84,10 @@ describe("plugin discovery failures are logged", () => {
     await loadSinglePlugin(db, "fixture-invalid-manifest", dir, "local",);
     await root.flush();
 
-    const warnings = entries.filter((entry,) => entry.level === 30,);
+    const warnings = entries.filter((entry,) => entry.level === 30);
     expect(warnings.length,).toBeGreaterThan(0,);
     expect(JSON.stringify(warnings,),).toContain("fixture-invalid-manifest",);
-  },);
+  });
 
   test("a plugin that throws while loading is logged with its stack", async () => {
     entries.length = 0;
@@ -96,13 +96,13 @@ describe("plugin discovery failures are logged", () => {
     await loadSinglePlugin(db, "fixture-load-boom", dir, "local",);
     await root.flush();
 
-    const errors = entries.filter((entry,) => entry.level === 40,);
+    const errors = entries.filter((entry,) => entry.level === 40);
     expect(errors.length,).toBeGreaterThan(0,);
     const logged = errors[0]!.error ?? "";
     expect(logged,).toContain("fixture-load-boom",);
     // The stack survives — String(error) used to drop it.
     expect(logged,).toContain("at ",);
-  },);
+  });
 });
 
 /**
@@ -175,25 +175,27 @@ describe("plugin_state read failures fail closed", () => {
   test("a transient plugin_state read failure disables a core plugin", async () => {
     entries.length = 0;
     const dir = makePluginDir({
-      "plugin.ts": `export const plugin = { name: "fixture-core-locked", version: "1.0.0", description: "locked fixture", author: "test", };`,
+      "plugin.ts":
+        `export const plugin = { name: "fixture-core-locked", version: "1.0.0", description: "locked fixture", author: "test", };`,
     },);
 
     await loadSinglePlugin(lockedStateDb(), "fixture-core-locked", dir, "core",);
     await root.flush();
 
     expect(registry.isEnabled("fixture-core-locked",),).toBe(false,);
-    const errors = entries.filter((entry,) => entry.level === 40,);
+    const errors = entries.filter((entry,) => entry.level === 40);
     expect(JSON.stringify(errors,),).toContain("failing closed",);
     expect(JSON.stringify(errors,),).toContain("fixture-core-locked",);
-  },);
+  });
 
   test("a missing plugin_state table still falls back to the origin default", async () => {
     const dir = makePluginDir({
-      "plugin.ts": `export const plugin = { name: "fixture-core-firstboot", version: "1.0.0", description: "firstboot fixture", author: "test", };`,
+      "plugin.ts":
+        `export const plugin = { name: "fixture-core-firstboot", version: "1.0.0", description: "firstboot fixture", author: "test", };`,
     },);
 
     await loadSinglePlugin(noSuchTableDb(), "fixture-core-firstboot", dir, "core",);
 
     expect(registry.isEnabled("fixture-core-firstboot",),).toBe(true,);
-  },);
+  });
 });

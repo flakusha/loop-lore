@@ -8,18 +8,14 @@
  * Uses crypto.getRandomValues for fair opponent choices.
  */
 
-import type { RPSChoice, RPSOutcome, RPSRoundResult, RPSGameState, RPSPlayResult } from "./types";
+import type { RPSChoice, RPSGameState, RPSOutcome, RPSPlayResult, RPSRoundResult, } from "./types";
 
 // ── Constants ─────────────────────────────────────────────────
 
-const ALL_CHOICES: readonly RPSChoice[] = ["rock", "paper", "scissors"] as const;
+const ALL_CHOICES: readonly RPSChoice[] = ["rock", "paper", "scissors",] as const;
 
 /** Choice beats lookup: choice → it beats this */
-const BEATS: Record<RPSChoice, RPSChoice> = {
-  rock: "scissors",
-  paper: "rock",
-  scissors: "paper",
-};
+const BEATS: Record<RPSChoice, RPSChoice> = { rock: "scissors", paper: "rock", scissors: "paper", };
 
 /** Narrative templates */
 const WIN_TEMPLATES: Record<RPSChoice, string> = {
@@ -33,26 +29,23 @@ const WIN_TEMPLATES: Record<RPSChoice, string> = {
 /**
  * Validate a player choice string.
  */
-export function isValidChoice(value: unknown): value is RPSChoice {
-  return typeof value === "string" && ALL_CHOICES.includes(value as RPSChoice);
+export function isValidChoice(value: unknown,): value is RPSChoice {
+  return typeof value === "string" && ALL_CHOICES.includes(value as RPSChoice,);
 }
 
 /**
  * Generate a random opponent choice using crypto RNG.
  */
 export function generateOpponentChoice(): RPSChoice {
-  const buf = new Uint32Array(1);
-  crypto.getRandomValues(buf);
+  const buf = new Uint32Array(1,);
+  crypto.getRandomValues(buf,);
   return ALL_CHOICES[buf[0] % 3];
 }
 
 /**
  * Determine the outcome of a round from the player's perspective.
  */
-export function resolveRound(
-  playerChoice: RPSChoice,
-  opponentChoice: RPSChoice,
-): RPSOutcome {
+export function resolveRound(playerChoice: RPSChoice, opponentChoice: RPSChoice,): RPSOutcome {
   if (playerChoice === opponentChoice) return "draw";
   return BEATS[playerChoice] === opponentChoice ? "win" : "lose";
 }
@@ -60,36 +53,32 @@ export function resolveRound(
 /**
  * Build a narrative description for a round result.
  */
-export function buildNarrative(
-  playerChoice: RPSChoice,
-  opponentChoice: RPSChoice,
-  outcome: RPSOutcome,
-): string {
+export function buildNarrative(playerChoice: RPSChoice, opponentChoice: RPSChoice, outcome: RPSOutcome,): string {
   if (outcome === "draw") {
     return `Both chose ${playerChoice}. It's a draw!`;
   }
-  const action = outcome === "win"
-    ? WIN_TEMPLATES[playerChoice]
-    : WIN_TEMPLATES[opponentChoice];
+
+  const action = outcome === "win" ? WIN_TEMPLATES[playerChoice] : WIN_TEMPLATES[opponentChoice];
+
   return `${action} ${outcome === "win" ? "You win!" : "You lose!"}`;
 }
 
 /**
  * Play a single round of RPS.
  */
-export function playSingleRound(playerChoice: RPSChoice): RPSRoundResult {
+export function playSingleRound(playerChoice: RPSChoice,): RPSRoundResult {
   const opponentChoice = generateOpponentChoice();
-  const outcome = resolveRound(playerChoice, opponentChoice);
-  const narrative = buildNarrative(playerChoice, opponentChoice, outcome);
+  const outcome = resolveRound(playerChoice, opponentChoice,);
+  const narrative = buildNarrative(playerChoice, opponentChoice, outcome,);
 
-  return { playerChoice, opponentChoice, outcome, narrative };
+  return { playerChoice, opponentChoice, outcome, narrative, };
 }
 
 /**
  * Initialize a best-of-N game state.
  */
-export function initGameState(bestOf: number): RPSGameState {
-  const winsNeeded = Math.ceil(bestOf / 2);
+export function initGameState(bestOf: number,): RPSGameState {
+  const winsNeeded = Math.ceil(bestOf / 2,);
   return {
     playerWins: 0,
     opponentWins: 0,
@@ -106,16 +95,13 @@ export function initGameState(bestOf: number): RPSGameState {
 /**
  * Play a round within a best-of-N game. Mutates and returns the updated state.
  */
-export function playGameRound(
-  state: RPSGameState,
-  playerChoice: RPSChoice,
-): RPSPlayResult {
+export function playGameRound(state: RPSGameState, playerChoice: RPSChoice,): RPSPlayResult {
   if (state.finished) {
-    throw new Error("Game is already finished");
+    throw new Error("Game is already finished",);
   }
 
-  const round = playSingleRound(playerChoice);
-  state.history.push(round);
+  const round = playSingleRound(playerChoice,);
+  state.history.push(round,);
   state.roundsPlayed++;
 
   switch (round.outcome) {
@@ -149,5 +135,5 @@ export function playGameRound(
     }
   }
 
-  return { round, state };
+  return { round, state, };
 }

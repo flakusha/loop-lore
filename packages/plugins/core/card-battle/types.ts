@@ -28,7 +28,7 @@ export interface Card {
  * Combat actions the API accepts — the single source for the route validator,
  * the tool schema and the engine modifiers.
  */
-export const COMBAT_ACTIONS = ["attack", "defend", "feint", "bluff", "charm"] as const;
+export const COMBAT_ACTIONS = ["attack", "defend", "feint", "bluff", "charm",] as const;
 
 /** Combat action mapped to card play */
 export type CombatCardAction = (typeof COMBAT_ACTIONS)[number];
@@ -37,7 +37,7 @@ export type CombatCardAction = (typeof COMBAT_ACTIONS)[number];
  * Opponent difficulties — the single source for the route validator, the tool
  * schema and the engine configuration.
  */
-export const DIFFICULTIES = ["easy", "medium", "hard"] as const;
+export const DIFFICULTIES = ["easy", "medium", "hard",] as const;
 
 /** Opponent difficulty */
 export type BattleDifficulty = (typeof DIFFICULTIES)[number];

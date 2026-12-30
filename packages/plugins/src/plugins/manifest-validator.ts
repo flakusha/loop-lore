@@ -13,12 +13,18 @@
  */
 
 import { isSensitiveKey, } from "../../../../src/integrations/secrets";
-import { checkEntrypoints, checkInstallSource, checkSandboxDeclarations, checkUpdateNotice, isOneOf, } from "./manifest-records";
+import {
+  checkEntrypoints,
+  checkInstallSource,
+  checkSandboxDeclarations,
+  checkUpdateNotice,
+  isOneOf,
+} from "./manifest-records";
 import { TOOL_GROUPS, WRITE_AUTHORITIES, } from "./types";
 import type { ConfigField, PluginConfigSchema, } from "./types";
 
 /** Warn callback shape shared by the global and per-plugin loggers. */
-export type WarnFn = (msg: string, meta?: Record<string, unknown>) => void;
+export type WarnFn = (msg: string, meta?: Record<string, unknown>,) => void;
 
 /**
  * Validate a manifest, warning once when it must be skipped.
@@ -28,14 +34,10 @@ export type WarnFn = (msg: string, meta?: Record<string, unknown>) => void;
  * @param extra - extra log fields (origin, directory, …)
  * @returns true when the caller must skip this manifest.
  */
-export function warnOnInvalidManifest(
-  manifest: unknown,
-  warn: WarnFn,
-  extra?: Record<string, unknown>,
-): boolean {
+export function warnOnInvalidManifest(manifest: unknown, warn: WarnFn, extra?: Record<string, unknown>,): boolean {
   const errors = validatePluginManifest(manifest,);
 
-  if (errors.length === 0) { return false; }
+  if (errors.length === 0) return false;
 
   const name = typeof manifest === "object" && manifest !== null
     ? (manifest as Record<string, unknown>).name
@@ -79,7 +81,10 @@ export function validatePluginManifest(manifest: unknown,): string[] {
     errors.push("config must be an object",);
   }
 
-  if (m.characterRequirements !== undefined && (typeof m.characterRequirements !== "object" || m.characterRequirements === null)) {
+  if (
+    m.characterRequirements !== undefined &&
+    (typeof m.characterRequirements !== "object" || m.characterRequirements === null)
+  ) {
     errors.push("characterRequirements must be an object",);
   }
 
@@ -92,15 +97,10 @@ export function validatePluginManifest(manifest: unknown,): string[] {
   return errors;
 }
 
-function checkString(
-  m: Record<string, unknown>,
-  key: string,
-  errors: string[],
-  required: boolean,
-): void {
+function checkString(m: Record<string, unknown>, key: string, errors: string[], required: boolean,): void {
   const value = m[key];
   if (value === undefined) {
-    if (required) { errors.push(`${key} is required`,); }
+    if (required) errors.push(`${key} is required`,);
     return;
   }
 
@@ -110,15 +110,23 @@ function checkString(
 }
 
 function asArray(value: unknown,): Record<string, unknown>[] | null | undefined {
-  if (value === undefined) { return undefined; }
-  return Array.isArray(value) ? value as Record<string, unknown>[] : null;
+  if (value === undefined) return undefined;
+  return Array.isArray(value,) ? value as Record<string, unknown>[] : null;
 }
 
 function checkTools(tools: unknown, errors: string[],): void {
   const list = asArray(tools,);
-  if (list === null) { errors.push("tools must be an array",); return; }
-  for (const [i, tool] of (list ?? []).entries()) {
-    if (typeof tool !== "object" || tool === null) { errors.push(`tools[${i}] must be an object`,); continue; }
+  if (list === null) {
+    errors.push("tools must be an array",);
+    return;
+  }
+
+  for (const [i, tool,] of (list ?? []).entries()) {
+    if (typeof tool !== "object" || tool === null) {
+      errors.push(`tools[${i}] must be an object`,);
+      continue;
+    }
+
     if (typeof tool.name !== "string" || tool.name.length === 0) {
       errors.push(`tools[${i}].name must be a non-empty string`,);
     }
@@ -149,9 +157,11 @@ function checkTools(tools: unknown, errors: string[],): void {
 
     if (tool.writeAuthority === "delete") {
       const spec = tool.destructive as Record<string, unknown> | undefined;
-      if (typeof spec !== "object" || spec === null
-        || typeof spec.changeLog !== "string" || spec.changeLog.length === 0
-        || typeof spec.dryRun !== "function" || typeof spec.undo !== "function") {
+      if (
+        typeof spec !== "object" || spec === null ||
+        typeof spec.changeLog !== "string" || spec.changeLog.length === 0 ||
+        typeof spec.dryRun !== "function" || typeof spec.undo !== "function"
+      ) {
         errors.push(`tools[${i}].destructive needs changeLog, dryRun and undo for delete authority`,);
       }
     }
@@ -160,16 +170,24 @@ function checkTools(tools: unknown, errors: string[],): void {
 
 function checkAgentRoles(roles: unknown, errors: string[],): void {
   const list = asArray(roles,);
-  if (list === null) { errors.push("agentRoles must be an array",); return; }
-  for (const [i, role] of (list ?? []).entries()) {
-    if (typeof role !== "object" || role === null) { errors.push(`agentRoles[${i}] must be an object`,); continue; }
+  if (list === null) {
+    errors.push("agentRoles must be an array",);
+    return;
+  }
+
+  for (const [i, role,] of (list ?? []).entries()) {
+    if (typeof role !== "object" || role === null) {
+      errors.push(`agentRoles[${i}] must be an object`,);
+      continue;
+    }
+
     for (const key of ["id", "name", "description", "systemPrompt",] as const) {
       if (typeof role[key] !== "string" || (role[key] as string).length === 0) {
         errors.push(`agentRoles[${i}].${key} must be a non-empty string`,);
       }
     }
 
-    if (!Array.isArray(role.tools)) {
+    if (!Array.isArray(role.tools,)) {
       errors.push(`agentRoles[${i}].tools must be an array`,);
     }
   }
@@ -177,10 +195,18 @@ function checkAgentRoles(roles: unknown, errors: string[],): void {
 
 function checkRoutes(routes: unknown, errors: string[],): void {
   const list = asArray(routes,);
-  if (list === null) { errors.push("apiRoutes must be an array",); return; }
-  for (const [i, route] of (list ?? []).entries()) {
-    if (typeof route !== "object" || route === null) { errors.push(`apiRoutes[${i}] must be an object`,); continue; }
-    if (!["GET", "POST", "PUT", "PATCH", "DELETE",].includes(route.method as string)) {
+  if (list === null) {
+    errors.push("apiRoutes must be an array",);
+    return;
+  }
+
+  for (const [i, route,] of (list ?? []).entries()) {
+    if (typeof route !== "object" || route === null) {
+      errors.push(`apiRoutes[${i}] must be an object`,);
+      continue;
+    }
+
+    if (!["GET", "POST", "PUT", "PATCH", "DELETE",].includes(route.method as string,)) {
       errors.push(`apiRoutes[${i}].method must be a valid HTTP method`,);
     }
 
@@ -193,7 +219,9 @@ function checkRoutes(routes: unknown, errors: string[],): void {
     }
 
     if (route.permissions !== undefined) {
-      if (!Array.isArray(route.permissions) || !(route.permissions as unknown[]).every((p,) => typeof p === "string")) {
+      if (
+        !Array.isArray(route.permissions,) || !(route.permissions as unknown[]).every((p,) => typeof p === "string")
+      ) {
         errors.push(`apiRoutes[${i}].permissions must be an array of strings`,);
       }
     }
@@ -212,9 +240,17 @@ function checkNamedHandlers(
   requireHandler: boolean,
 ): void {
   const arr = asArray(list,);
-  if (arr === null) { errors.push(`${key} must be an array`,); return; }
-  for (const [i, entry] of (arr ?? []).entries()) {
-    if (typeof entry !== "object" || entry === null) { errors.push(`${key}[${i}] must be an object`,); continue; }
+  if (arr === null) {
+    errors.push(`${key} must be an array`,);
+    return;
+  }
+
+  for (const [i, entry,] of (arr ?? []).entries()) {
+    if (typeof entry !== "object" || entry === null) {
+      errors.push(`${key}[${i}] must be an object`,);
+      continue;
+    }
+
     if (typeof entry[nameKey] !== "string" || (entry[nameKey] as string).length === 0) {
       errors.push(`${key}[${i}].${nameKey} must be a non-empty string`,);
     }
@@ -228,24 +264,14 @@ function checkNamedHandlers(
 }
 
 /** An event handler must be callable: `emitPluginEvent` invokes it directly. */
-function checkEventHandlerEntry(
-  entry: Record<string, unknown>,
-  key: string,
-  i: number,
-  errors: string[],
-): void {
+function checkEventHandlerEntry(entry: Record<string, unknown>, key: string, i: number, errors: string[],): void {
   if (typeof entry.handler !== "function") {
     errors.push(`${key}[${i}].handler must be a function`,);
   }
 }
 
 /** A UI component is identified by name and rendered for a known surface. */
-function checkUiComponentEntry(
-  entry: Record<string, unknown>,
-  key: string,
-  i: number,
-  errors: string[],
-): void {
+function checkUiComponentEntry(entry: Record<string, unknown>, key: string, i: number, errors: string[],): void {
   if (typeof entry.name !== "string" || entry.name.length === 0) {
     errors.push(`${key}[${i}].name must be a non-empty string`,);
   }
@@ -257,8 +283,12 @@ function checkUiComponentEntry(
 
 function checkMigrations(migrations: unknown, errors: string[],): void {
   const list = asArray(migrations,);
-  if (list === null) { errors.push("migrations must be an array",); return; }
-  for (const [i, migration] of (list ?? []).entries()) {
+  if (list === null) {
+    errors.push("migrations must be an array",);
+    return;
+  }
+
+  for (const [i, migration,] of (list ?? []).entries()) {
     if (typeof migration !== "object" || migration === null) {
       errors.push(`migrations[${i}] must be an object`,);
       continue;
@@ -284,15 +314,11 @@ function checkMigrations(migrations: unknown, errors: string[],): void {
  * @param defaults - Manifest config defaults; only key presence is exposed
  * (never the default value, so secret defaults cannot leak).
  */
-export function buildConfigForm(
-  schema: PluginConfigSchema,
-  defaults: Record<string, unknown> = {},
-): ConfigField[] {
+export function buildConfigForm(schema: PluginConfigSchema, defaults: Record<string, unknown> = {},): ConfigField[] {
   return Object.entries(schema.properties,).map(([key, raw,],) => {
     const property = typeof raw === "object" && raw !== null ? raw as Record<string, unknown> : {};
-    const writeOnly = property.writeOnly === true
-      || property.format === "password"
-      || isSensitiveKey(key,);
+    const writeOnly = property.writeOnly === true || property.format === "password" || isSensitiveKey(key,);
+
     const hasDefault = Object.hasOwn(defaults, key,) && defaults[key] !== undefined;
     return {
       key,

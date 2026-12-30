@@ -37,9 +37,7 @@ export const DEFAULT_SANDBOX_QUOTAS: Readonly<SandboxQuotas> = {
 let activeQuotas: SandboxQuotas = DEFAULT_SANDBOX_QUOTAS;
 
 function positiveInt(value: number | undefined, fallback: number,): number {
-  return typeof value === "number" && Number.isFinite(value,) && value >= 1
-    ? Math.floor(value,)
-    : fallback;
+  return typeof value === "number" && Number.isFinite(value,) && value >= 1 ? Math.floor(value,) : fallback;
 }
 
 function resolveSandboxQuotas(
@@ -70,6 +68,7 @@ function clampSandboxTimeout(timeoutMs: number, maxTimeoutMs: number,): number {
   const requested = Number.isFinite(timeoutMs,) && timeoutMs >= 1
     ? Math.floor(timeoutMs,)
     : DEFAULT_SANDBOX_QUOTAS.maxTimeoutMs;
+
   return Math.min(requested, maxTimeoutMs,);
 }
 
@@ -77,7 +76,7 @@ function clampSandboxTimeout(timeoutMs: number, maxTimeoutMs: number,): number {
 export function resolveSandboxCallLimits(
   override: Partial<SandboxQuotas> | undefined,
   timeoutMs: number,
-): { quotas: SandboxQuotas; timeoutMs: number; } {
+): { quotas: SandboxQuotas; timeoutMs: number } {
   const quotas = resolveSandboxQuotas(override, activeQuotas,);
   return { quotas, timeoutMs: clampSandboxTimeout(timeoutMs, quotas.maxTimeoutMs,), };
 }

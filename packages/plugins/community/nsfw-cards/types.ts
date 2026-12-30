@@ -12,7 +12,7 @@
  * Seduction card types — the single source for the route validator, the tool
  * schema and the card templates.
  */
-export const SEDUCTION_CARD_TYPES = ["flirt", "charm", "tease", "compliment", "touch", "kiss"] as const;
+export const SEDUCTION_CARD_TYPES = ["flirt", "charm", "tease", "compliment", "touch", "kiss",] as const;
 
 /** Seduction card type */
 export type SeductionCardType = (typeof SEDUCTION_CARD_TYPES)[number];
@@ -21,7 +21,7 @@ export type SeductionCardType = (typeof SEDUCTION_CARD_TYPES)[number];
  * Seduction difficulties — the single source for the route validator, the tool
  * schema and the engine configuration.
  */
-export const SEDUCTION_DIFFICULTIES = ["easy", "medium", "hard"] as const;
+export const SEDUCTION_DIFFICULTIES = ["easy", "medium", "hard",] as const;
 
 /** Seduction difficulty */
 export type SeductionDifficulty = (typeof SEDUCTION_DIFFICULTIES)[number];

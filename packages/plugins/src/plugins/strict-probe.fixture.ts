@@ -18,11 +18,11 @@
 import * as vm from "node:vm";
 import { jsonStringifyOr, } from "../../../../src/utils";
 import { executePluginTool, } from "./tool-executor";
-import { ToolPolicyError, assertToolPolicySatisfied, isStrictCodegenActive, } from "./tool-policy";
+import { assertToolPolicySatisfied, isStrictCodegenActive, ToolPolicyError, } from "./tool-policy";
 import type { ToolDefinition, ToolResult, } from "./types";
 
 /** A `data:` URL assembled at run time. A literal resolves at parse time. */
-const runtimeDataUrl = ["data:text/javascript", "export default 1"].join(",");
+const runtimeDataUrl = ["data:text/javascript", "export default 1",].join(",",);
 
 const taggedTool: ToolDefinition = {
   name: "probe-tagged",
@@ -43,7 +43,7 @@ const untaggedTool: ToolDefinition = {
  * Run one escape attempt and report what the runtime did with it.
  * @param run - The escape to attempt.
  */
-const attempt = (run: () => unknown): "allowed" | "refused" => {
+const attempt = (run: () => unknown,): "allowed" | "refused" => {
   try {
     run();
     return "allowed";
@@ -57,10 +57,7 @@ const attempt = (run: () => unknown): "allowed" | "refused" => {
  * @param specifier - The module specifier to import.
  */
 const importOutcome = (specifier: string,): Promise<"allowed" | "refused"> => {
-  return import(specifier).then(
-    () => "allowed" as const,
-    () => "refused" as const,
-  );
+  return import(specifier).then(() => "allowed" as const, () => "refused" as const,);
 };
 
 /**
@@ -72,7 +69,7 @@ function describeRefusal(tool: ToolDefinition,): Record<string, unknown> | null 
     assertToolPolicySatisfied(tool,);
     return null;
   } catch (error) {
-    if (!(error instanceof ToolPolicyError)) { return { unexpected: String(error), }; }
+    if (!(error instanceof ToolPolicyError)) return { unexpected: String(error,), };
     return { name: error.name, toolName: error.toolName, tag: error.tag, missingFlag: error.missingFlag, };
   }
 }
@@ -92,7 +89,7 @@ const scenarioNested = async (): Promise<Record<string, unknown>> => {
     description: "invokes the tagged tool from its handler",
     parameters: {},
     handler: () => inner,
-  }, {});
+  }, {},);
 
   return { inner, outer, };
 };
@@ -111,11 +108,12 @@ const scenarioMutate = async (): Promise<Record<string, unknown>> => {
 const scenarioCoverage = async (): Promise<Record<string, unknown>> => ({
   // oxlint-disable-next-line no-eval — this fixture explicitly probes eval() sandboxing
   // oxlint-disable-next-line no-eval — this fixture explicitly probes eval() sandboxing
-  eval: attempt(() => globalThis.eval("1+1")),
+  // eslint-disable-next-line no-eval -- this fixture explicitly probes eval() sandboxing
+  eval: attempt(() => globalThis.eval("1+1",)),
   // oxlint-disable-next-line typescript/no-implied-eval -- fixture probes whether Function() is sandboxed
-  newFunction: attempt(() => new Function("return 1")()),
-  vmScript: attempt(() => new vm.Script("1+1")),
-  dataUrlImport: await importOutcome(runtimeDataUrl),
+  newFunction: attempt(() => new Function("return 1",)()),
+  vmScript: attempt(() => new vm.Script("1+1",)),
+  dataUrlImport: await importOutcome(runtimeDataUrl,),
 });
 
 const scenarios: Record<string, () => Promise<Record<string, unknown>> | Record<string, unknown>> = {
@@ -128,8 +126,8 @@ const scenarios: Record<string, () => Promise<Record<string, unknown>> | Record<
 const scenario = process.argv[2] ?? "gate";
 const run = scenarios[scenario];
 if (!run) {
-  process.stderr.write(`unknown scenario: ${scenario}\n`);
-  process.exit(2);
+  process.stderr.write(`unknown scenario: ${scenario}\n`,);
+  process.exit(2,);
 }
 
 process.stdout.write(

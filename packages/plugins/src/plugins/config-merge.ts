@@ -10,9 +10,9 @@
  */
 
 import { isRecord, jsonParseOr, } from "../../../../src/utils";
-import type { PluginConfigSchema } from "./types";
+import type { PluginConfigSchema, } from "./types";
 
-const DANGEROUS_KEYS = ["__proto__", "constructor", "hasOwnProperty"];
+const DANGEROUS_KEYS = ["__proto__", "constructor", "hasOwnProperty",];
 
 /**
  * Deep-merge stored config over defaults.
@@ -28,20 +28,18 @@ export function mergePluginConfig(
   stored: Record<string, unknown>,
   schema?: PluginConfigSchema,
 ): Record<string, unknown> {
-  const merged: Record<string, unknown> = Object.assign(Object.create(null), defaults,);
-  for (const [key, value] of Object.entries(stored)) {
+  const merged: Record<string, unknown> = Object.assign(Object.create(null,), defaults,);
+  for (const [key, value,] of Object.entries(stored,)) {
     // Prototype-pollution guard: mirror parseStoredPluginConfig's trust
     // boundary — dangerous own keys are skipped, never merged.
-    if (DANGEROUS_KEYS.includes(key)) { continue; }
+    if (DANGEROUS_KEYS.includes(key,)) continue;
     const base = merged[key];
-    merged[key] = isRecord(base) && isRecord(value)
-      ? mergePluginConfig(base, value)
-      : value;
+    merged[key] = isRecord(base,) && isRecord(value,) ? mergePluginConfig(base, value,) : value;
   }
 
   for (const key of schema?.required ?? []) {
     if (merged[key] === undefined) {
-      throw new Error(`Plugin config missing required key: "${key}"`);
+      throw new Error(`Plugin config missing required key: "${key}"`,);
     }
   }
 
@@ -55,7 +53,7 @@ export function mergePluginConfig(
  * @throws When the value is not a JSON object (caller decides the fallback).
  */
 export function parseStoredPluginConfig(raw: string | null | undefined,): Record<string, unknown> {
-  if (raw === null || raw === undefined || raw.trim() === "") { return {}; }
+  if (raw === null || raw === undefined || raw.trim() === "") return {};
   const parsed = jsonParseOr<unknown>(raw, undefined,);
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed,)) {
     throw new Error("stored plugin config must be a JSON object",);
@@ -64,9 +62,9 @@ export function parseStoredPluginConfig(raw: string | null | undefined,): Record
   // Prototype-pollution guard: same trust boundary as mergePluginConfig —
   // dangerous top-level keys are dropped, never surfaced to plugin loaders.
   const source = parsed as Record<string, unknown>;
-  const clean: Record<string, unknown> = Object.create(null);
-  for (const [key, value] of Object.entries(source,)) {
-    if (DANGEROUS_KEYS.includes(key)) { continue; }
+  const clean: Record<string, unknown> = Object.create(null,);
+  for (const [key, value,] of Object.entries(source,)) {
+    if (DANGEROUS_KEYS.includes(key,)) continue;
     clean[key] = value;
   }
 

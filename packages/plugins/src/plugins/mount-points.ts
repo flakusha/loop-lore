@@ -9,15 +9,10 @@
  * {@link getComponentsForMountPoint} per location when building pages.
  */
 
-import type { UIComponentDefinition } from "./types";
+import type { UIComponentDefinition, } from "./types";
 
 /** Known UI mount-point locations. */
-export const KNOWN_MOUNT_POINTS = [
-  "chat.header",
-  "chat.sidebar",
-  "chat.composer",
-  "admin.dashboard",
-] as const;
+export const KNOWN_MOUNT_POINTS = ["chat.header", "chat.sidebar", "chat.composer", "admin.dashboard",] as const;
 
 /** A mount-point location id. */
 export type MountPointLocation = (typeof KNOWN_MOUNT_POINTS)[number] | string;
@@ -32,5 +27,5 @@ export function getComponentsForMountPoint(
   components: UIComponentDefinition[],
   location: MountPointLocation,
 ): UIComponentDefinition[] {
-  return components.filter((c,) => c.location === location,);
+  return components.filter((c,) => c.location === location);
 }

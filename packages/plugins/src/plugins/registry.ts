@@ -8,25 +8,30 @@
  * @module plugin-registry
  */
 
-import { assertCommunityRouteAccess, assertPluginCanRegister, assertPluginRoutePath, normalizePluginRoutePath } from "./registry-policy";
-import { RegistryStore } from "./registry-store";
-import type { RouteCandidate } from "./registry-store";
+import { getChildLogger, } from "../../../../src/logger";
+import { canEnablePlugin, } from "./plugin-provenance";
+import {
+  assertCommunityRouteAccess,
+  assertPluginCanRegister,
+  assertPluginRoutePath,
+  normalizePluginRoutePath,
+} from "./registry-policy";
+import { RegistryStore, } from "./registry-store";
+import type { RouteCandidate, } from "./registry-store";
 import type {
+  AgentRoleDefinition,
+  EventHandlerDefinition,
   LoadedPlugin,
-  PluginOrigin,
+  MigrationDefinition,
   PluginCapability,
+  PluginOrigin,
+  PromptInterceptorDefinition,
   RouteDefinition,
   ToolDefinition,
-  AgentRoleDefinition,
   UIComponentDefinition,
-  EventHandlerDefinition,
-  MigrationDefinition,
-  PromptInterceptorDefinition,
 } from "./types";
-import { getChildLogger } from "../../../../src/logger";
-import { canEnablePlugin, } from "./plugin-provenance";
 
-export { PLUGIN_ORIGIN_CAPABILITIES } from "./registry-policy";
+export { PLUGIN_ORIGIN_CAPABILITIES, } from "./registry-policy";
 
 class PluginRegistry {
   private plugins = new Map<string, LoadedPlugin>();
@@ -34,7 +39,7 @@ class PluginRegistry {
 
   // ── Registration ──────────────────────────────────────────
 
-  register(plugin: LoadedPlugin): void {
+  register(plugin: LoadedPlugin,): void {
     const name = plugin.manifest.name;
     const gate = canEnablePlugin(plugin,);
     if (!gate.allowed) {
@@ -43,24 +48,33 @@ class PluginRegistry {
         origin: plugin.origin,
         reason: gate.reason ?? "untrusted",
       },);
+
       throw new Error(`plugin trust denied: ${gate.reason ?? "untrusted"}`,);
     }
+
     plugin.trustTier = gate.tier;
     const baseProvenance = plugin.provenance ?? plugin.manifest.provenance;
-    const status =
-      gate.tier === "catalog-signed" ? "valid" :
-      gate.reason === "missing_or_invalid_hash" ? "missing" :
-      gate.reason === "missing_signature" ? "missing" :
-      gate.reason === "unknown_publisher" ? "untrusted" :
-      gate.reason === "keyring_misconfig" ? "untrusted" :
-      gate.reason === "invalid_signature" ? "invalid" : "missing";
+    const status = gate.tier === "catalog-signed"
+      ? "valid"
+      : gate.reason === "missing_or_invalid_hash"
+      ? "missing"
+      : gate.reason === "missing_signature"
+      ? "missing"
+      : gate.reason === "unknown_publisher"
+      ? "untrusted"
+      : gate.reason === "keyring_misconfig"
+      ? "untrusted"
+      : gate.reason === "invalid_signature"
+      ? "invalid"
+      : "missing";
+
     plugin.provenance = Object.freeze({ ...(baseProvenance ?? {}), signatureStatus: status, },);
-    this.plugins.set(name, plugin);
-    this.store.enable(name);
+    this.plugins.set(name, plugin,);
+    this.store.enable(name,);
   }
 
-  private assertCanRegister(pluginName: string, capability: PluginCapability): void {
-    assertPluginCanRegister(this.plugins, pluginName, capability);
+  private assertCanRegister(pluginName: string, capability: PluginCapability,): void {
+    assertPluginCanRegister(this.plugins, pluginName, capability,);
   }
 
   /**
@@ -81,10 +95,7 @@ class PluginRegistry {
     }
 
     this.warnDuplicateRoutes(pluginName, defs,);
-    this.store.appendRoutes(
-      pluginName,
-      defs.map((def,) => ({ ...def, path: normalizePluginRoutePath(def.path,), })),
-    );
+    this.store.appendRoutes(pluginName, defs.map((def,) => ({ ...def, path: normalizePluginRoutePath(def.path,), })),);
   }
 
   /**
@@ -96,10 +107,10 @@ class PluginRegistry {
    * @param defs
    */
   private warnDuplicateRoutes(pluginName: string, defs: RouteDefinition[],): void {
-    if (defs.length === 0) { return; }
+    if (defs.length === 0) return;
 
     const log = getChildLogger("plugin-registry",);
-    if (!log) { return; }
+    if (!log) return;
 
     for (const def of defs) {
       const normalized = normalizePluginRoutePath(def.path,);
@@ -118,9 +129,9 @@ class PluginRegistry {
    * @param defs
    * @throws When the plugin is unknown or cannot register tools.
    */
-  addTools(pluginName: string, defs: ToolDefinition[]): void {
-    this.assertCanRegister(pluginName, "tools");
-    this.store.appendTools(pluginName, defs);
+  addTools(pluginName: string, defs: ToolDefinition[],): void {
+    this.assertCanRegister(pluginName, "tools",);
+    this.store.appendTools(pluginName, defs,);
   }
 
   /**
@@ -128,9 +139,9 @@ class PluginRegistry {
    * @param defs
    * @throws When the plugin is unknown or cannot register agent roles.
    */
-  addAgentRoles(pluginName: string, defs: AgentRoleDefinition[]): void {
-    this.assertCanRegister(pluginName, "agentRoles");
-    this.store.appendAgentRoles(pluginName, defs);
+  addAgentRoles(pluginName: string, defs: AgentRoleDefinition[],): void {
+    this.assertCanRegister(pluginName, "agentRoles",);
+    this.store.appendAgentRoles(pluginName, defs,);
   }
 
   /**
@@ -138,9 +149,9 @@ class PluginRegistry {
    * @param defs
    * @throws When the plugin is unknown or cannot register UI components.
    */
-  addUIComponents(pluginName: string, defs: UIComponentDefinition[]): void {
-    this.assertCanRegister(pluginName, "uiComponents");
-    this.store.appendUIComponents(pluginName, defs);
+  addUIComponents(pluginName: string, defs: UIComponentDefinition[],): void {
+    this.assertCanRegister(pluginName, "uiComponents",);
+    this.store.appendUIComponents(pluginName, defs,);
   }
 
   /**
@@ -148,9 +159,9 @@ class PluginRegistry {
    * @param defs
    * @throws When the plugin is unknown or cannot register event handlers.
    */
-  addEventHandlers(pluginName: string, defs: EventHandlerDefinition[]): void {
-    this.assertCanRegister(pluginName, "eventHandlers");
-    this.store.appendEventHandlers(pluginName, defs);
+  addEventHandlers(pluginName: string, defs: EventHandlerDefinition[],): void {
+    this.assertCanRegister(pluginName, "eventHandlers",);
+    this.store.appendEventHandlers(pluginName, defs,);
   }
 
   /**
@@ -168,9 +179,9 @@ class PluginRegistry {
    * @param defs
    * @throws When the plugin is unknown or cannot register migrations.
    */
-  addMigrations(pluginName: string, defs: MigrationDefinition[]): void {
-    this.assertCanRegister(pluginName, "migrations");
-    this.store.appendMigrations(pluginName, defs);
+  addMigrations(pluginName: string, defs: MigrationDefinition[],): void {
+    this.assertCanRegister(pluginName, "migrations",);
+    this.store.appendMigrations(pluginName, defs,);
   }
 
   // ── Accessors ─────────────────────────────────────────────
@@ -179,23 +190,23 @@ class PluginRegistry {
    * The loaded plugin, if found.
    * @param name
    */
-  getPlugin(name: string): LoadedPlugin | undefined {
-    return this.plugins.get(name);
+  getPlugin(name: string,): LoadedPlugin | undefined {
+    return this.plugins.get(name,);
   }
 
   /** All loaded plugins. */
   listPlugins(): LoadedPlugin[] {
-    return [...this.plugins.values()];
+    return [...this.plugins.values(),];
   }
 
   /**
    * Plugins matching the origin.
    * @param origin
    */
-  getPluginsByOrigin(origin: PluginOrigin): LoadedPlugin[] {
+  getPluginsByOrigin(origin: PluginOrigin,): LoadedPlugin[] {
     const out: LoadedPlugin[] = [];
     for (const plugin of this.plugins.values()) {
-      if (plugin.origin === origin) { out.push(plugin); }
+      if (plugin.origin === origin) out.push(plugin,);
     }
 
     return out;
@@ -227,8 +238,8 @@ class PluginRegistry {
    * Raw routes for a plugin, including disabled registrations.
    * @param pluginName
    */
-  getPluginRoutes(pluginName: string): RouteDefinition[] {
-    return this.store.getPluginRoutes(pluginName);
+  getPluginRoutes(pluginName: string,): RouteDefinition[] {
+    return this.store.getPluginRoutes(pluginName,);
   }
 
   /** Tools from enabled plugins in registration order. */
@@ -245,8 +256,8 @@ class PluginRegistry {
    * Look up an enabled plugin agent role by id.
    * @param id
    */
-  getAgentRole(id: string): AgentRoleDefinition | undefined {
-    return this.getAllAgentRoles().find((role) => role.id === id);
+  getAgentRole(id: string,): AgentRoleDefinition | undefined {
+    return this.getAllAgentRoles().find((role,) => role.id === id);
   }
 
   /** UI components from enabled plugins in registration order. */
@@ -276,9 +287,9 @@ class PluginRegistry {
    * other plugins untouched. Used to roll back a failed load.
    * @param name
    */
-  unregister(name: string): void {
-    this.plugins.delete(name);
-    this.store.removePlugin(name);
+  unregister(name: string,): void {
+    this.plugins.delete(name,);
+    this.store.removePlugin(name,);
   }
 
   unregisterAll(): void {
@@ -290,19 +301,16 @@ class PluginRegistry {
    * Whether the plugin is enabled.
    * @param name
    */
-  isEnabled(name: string): boolean {
-    return this.store.isEnabled(name);
+  isEnabled(name: string,): boolean {
+    return this.store.isEnabled(name,);
   }
 
-  setEnabled(name: string, enabled: boolean): void {
-    this.store.setEnabled(name, enabled);
+  setEnabled(name: string, enabled: boolean,): void {
+    this.store.setEnabled(name, enabled,);
   }
 
   listPluginStates(): { name: string; enabled: boolean }[] {
-    return Array.from(this.plugins.keys(), (name) => ({
-      name,
-      enabled: this.isEnabled(name),
-    }));
+    return Array.from(this.plugins.keys(), (name,) => ({ name, enabled: this.isEnabled(name,), }),);
   }
 }
 

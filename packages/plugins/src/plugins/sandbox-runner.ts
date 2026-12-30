@@ -25,9 +25,9 @@
  * existing worker-thread path; switch with {@link setCommunitySandboxMode}.
  */
 
-import { basename, } from "node:path";
 import { getChildLogger, } from "@loop-lore/core/logger";
-import { jsonStringifyOr, } from "@loop-lore/core/utils/safe-json";
+import { jsonStringifyOr, safeJsonParse, } from "@loop-lore/core/utils/safe-json";
+import { basename, } from "node:path";
 import { asSandboxDeclaredToolIds, } from "./manifest-records";
 import { resolveSandboxCallLimits, } from "./sandbox-policy";
 import { asSandboxRpcCall, dispatchSandboxRpc, } from "./sandbox-rpc";
@@ -52,12 +52,8 @@ export type {
 
 let activeCalls = 0;
 
-
 function errorResult(toolName: string, reason: string,): ToolResult {
-  return {
-    content: jsonStringifyOr({ error: `Tool "${toolName}" ${reason}`, },),
-    isError: true,
-  };
+  return { content: jsonStringifyOr({ error: `Tool "${toolName}" ${reason}`, },), isError: true, };
 }
 
 function asMessage(error: unknown,): string {
@@ -65,29 +61,32 @@ function asMessage(error: unknown,): string {
 }
 
 function cleanResult(value: unknown,): ToolResult | undefined {
-  if (typeof value !== "object" || value === null || Array.isArray(value,)) { return undefined; }
+  if (typeof value !== "object" || value === null || Array.isArray(value,)) return undefined;
   const candidate = value as Partial<ToolResult>;
-  if (typeof candidate.content !== "string") { return undefined; }
+  if (typeof candidate.content !== "string") return undefined;
   const result: ToolResult = { content: candidate.content, };
-  if (candidate.isError === true) { result.isError = true; }
+  if (candidate.isError === true) result.isError = true;
   if (typeof candidate.metadata === "object" && candidate.metadata !== null && !Array.isArray(candidate.metadata,)) {
     result.metadata = candidate.metadata as Record<string, unknown>;
   }
+
   return result;
 }
 
 function asResponse(value: unknown,): SandboxToolResponse | undefined {
-  if (typeof value !== "object" || value === null || Array.isArray(value,)) { return undefined; }
-  const candidate = value as { ok?: unknown; error?: unknown; result?: unknown; type?: unknown; };
+  if (typeof value !== "object" || value === null || Array.isArray(value,)) return undefined;
+  const candidate = value as { ok?: unknown; error?: unknown; result?: unknown; type?: unknown };
   // RPC calls are handled separately; never treat them as final responses.
-  if (candidate.type === "rpc") { return undefined; }
+  if (candidate.type === "rpc") return undefined;
   if (candidate.ok === false && typeof candidate.error === "string") {
     return { v: 1, ok: false, error: candidate.error, };
   }
+
   if (candidate.ok === true) {
     const result = cleanResult(candidate.result,);
-    if (result) { return { v: 1, ok: true, result, }; }
+    if (result) return { v: 1, ok: true, result, };
   }
+
   return undefined;
 }
 
@@ -104,13 +103,19 @@ async function drainBounded(
   try {
     while (!isSettled()) {
       const { value, done, } = await reader.read();
-      if (done) { break; }
+      if (done) break;
       total += value.byteLength;
-      if (total > maxBytes) { onBreach(); return; }
+      if (total > maxBytes) {
+        onBreach();
+        return;
+      }
+
       onChunk(value,);
     }
   } finally {
-    try { reader.releaseLock(); } catch { /* stream already cancelled */ }
+    try {
+      reader.releaseLock();
+    } catch { /* stream already cancelled */ }
   }
 }
 
@@ -128,12 +133,7 @@ export async function runSandboxedTool(options: RunSandboxedToolOptions,): Promi
   const { quotas, timeoutMs, } = resolveSandboxCallLimits(options.quotas, options.timeoutMs,);
   const pluginName = basename(owner.directory,);
   const audit = (message: string, reason: string, limit: number,): void => {
-    getChildLogger("plugin-sandbox",)?.warn(message, {
-      tool: tool.name,
-      plugin: pluginName,
-      reason,
-      limit,
-    },);
+    getChildLogger("plugin-sandbox",)?.warn(message, { tool: tool.name, plugin: pluginName, reason, limit, },);
   };
 
   const declaredIds = asSandboxDeclaredToolIds(options.declaredToolIds ?? owner.declaredToolIds,);
@@ -146,6 +146,7 @@ export async function runSandboxedTool(options: RunSandboxedToolOptions,): Promi
     audit("sandbox quota breach", "concurrency_limit", quotas.maxConcurrentCalls,);
     return errorResult(tool.name, `sandbox concurrency limit reached (${quotas.maxConcurrentCalls})`,);
   }
+
   activeCalls += 1;
 
   const request: SandboxToolRequest = {
@@ -175,14 +176,25 @@ export async function runSandboxedTool(options: RunSandboxedToolOptions,): Promi
   let settled = false;
   let permitHeld = true;
   const finish = (result: ToolResult,): void => {
-    if (settled) { return; }
+    if (settled) return;
     settled = true;
-    if (permitHeld) { permitHeld = false; activeCalls -= 1; }
+    if (permitHeld) {
+      permitHeld = false;
+      activeCalls -= 1;
+    }
+
     clearTimeout(timer,);
-    try { proc.stdin.end(); } catch { /* already closed */ }
-    try { proc.kill("SIGKILL",); } catch { /* already exited */ }
+    try {
+      proc.stdin.end();
+    } catch { /* already closed */ }
+
+    try {
+      proc.kill("SIGKILL",);
+    } catch { /* already exited */ }
+
     resolve(result,);
   };
+
   const killForQuota = (reason: string, limit: number, message: string,): void => {
     audit("sandbox quota breach", reason, limit,);
     finish(errorResult(tool.name, message,),);
@@ -192,72 +204,72 @@ export async function runSandboxedTool(options: RunSandboxedToolOptions,): Promi
     audit("sandboxed tool timed out", "timeout", timeoutMs,);
     finish(errorResult(tool.name, `timed out after ${timeoutMs}ms`,),);
   }, timeoutMs,);
+
   timer.unref?.();
 
   // Drain stderr up to the cap so a noisy child cannot block on a full pipe.
   void drainBounded(
     proc.stderr,
     quotas.maxStderrBytes,
-    () => {},
-    () => killForQuota(
-      "stderr_limit",
-      quotas.maxStderrBytes,
-      `sandbox stderr exceeded ${quotas.maxStderrBytes} bytes`,
-    ),
+    () => {/* stderr drained up to cap; breach handled by onBreach */},
+    () =>
+      killForQuota("stderr_limit", quotas.maxStderrBytes, `sandbox stderr exceeded ${quotas.maxStderrBytes} bytes`,),
     () => settled,
-  ).catch(() => undefined,);
+  ).catch(() => undefined);
 
   let rpcCalls = 0;
   const handleLine = (line: string,): void => {
-    if (settled) { return; }
+    if (settled) return;
     if (Buffer.byteLength(line, "utf8",) > quotas.maxRpcLineBytes) {
       killForQuota(
         "rpc_line_limit",
         quotas.maxRpcLineBytes,
         `sandbox output line exceeded ${quotas.maxRpcLineBytes} bytes`,
       );
-      return;
-    }
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(line,);
-    } catch (error) {
-      finish(errorResult(tool.name, `invalid sandbox response: ${asMessage(error,)}`,),);
+
       return;
     }
 
-    const rpc = asSandboxRpcCall(parsed,);
+    const parsed = safeJsonParse(line,);
+    if (!parsed.ok) {
+      finish(errorResult(tool.name, `invalid sandbox response: ${parsed.error.message}`,),);
+      return;
+    }
+
+    const rpc = asSandboxRpcCall(parsed.value,);
     if (rpc) {
       rpcCalls += 1;
       if (rpcCalls > quotas.maxRpcCalls) {
-        killForQuota(
-          "rpc_call_limit",
-          quotas.maxRpcCalls,
-          `sandbox rpc call limit exceeded (${quotas.maxRpcCalls})`,
-        );
+        killForQuota("rpc_call_limit", quotas.maxRpcCalls, `sandbox rpc call limit exceeded (${quotas.maxRpcCalls})`,);
+
         return;
       }
+
       void dispatchSandboxRpc(rpc, { pluginName, toolName: tool.name, },).then((res,) => {
-        if (settled) { return; }
+        if (settled) return;
         try {
-          proc.stdin.write(JSON.stringify(res,) + "\n",);
+          proc.stdin.write(jsonStringifyOr(res,) + "\n",);
         } catch {
           // Child gone; exit handler will settle if needed.
         }
       },).catch(() => {
         // Dispatcher should not throw, but never crash the host.
       },);
+
       return;
     }
 
-    const response = asResponse(parsed,);
+    const response = asResponse(parsed.value,);
     if (!response) {
       // Ignore unknown non-final lines rather than killing the tool mid-flight.
       return;
     }
-    finish(response.ok
-      ? cleanResult(response.result,) ?? errorResult(tool.name, "invalid sandbox result",)
-      : errorResult(tool.name, response.error,),);
+
+    finish(
+      response.ok
+        ? cleanResult(response.result,) ?? errorResult(tool.name, "invalid sandbox result",)
+        : errorResult(tool.name, response.error,),
+    );
   };
 
   const pumpStdout = async (): Promise<void> => {
@@ -269,25 +281,24 @@ export async function runSandboxedTool(options: RunSandboxedToolOptions,): Promi
       while (idx >= 0) {
         const line = buf.slice(0, idx,).trim();
         buf = buf.slice(idx + 1,);
-        if (line) { handleLine(line,); }
-        if (settled) { return; }
+        if (line) handleLine(line,);
+        if (settled) return;
         idx = buf.indexOf("\n",);
       }
     };
+
     await drainBounded(
       proc.stdout,
       quotas.maxStdoutBytes,
       onChunk,
-      () => killForQuota(
-        "stdout_limit",
-        quotas.maxStdoutBytes,
-        `sandbox stdout exceeded ${quotas.maxStdoutBytes} bytes`,
-      ),
+      () =>
+        killForQuota("stdout_limit", quotas.maxStdoutBytes, `sandbox stdout exceeded ${quotas.maxStdoutBytes} bytes`,),
       () => settled,
     );
+
     buf += decoder.decode();
     const tail = buf.trim();
-    if (tail && !settled) { handleLine(tail,); }
+    if (tail && !settled) handleLine(tail,);
   };
 
   void pumpStdout().catch((error: unknown,) => {
@@ -296,11 +307,11 @@ export async function runSandboxedTool(options: RunSandboxedToolOptions,): Promi
 
   void proc.exited.then(() => {
     finish(errorResult(tool.name, "sandbox exited before returning a result",),);
-  },).catch(() => undefined,);
+  },).catch(() => undefined);
 
   try {
     // Keep stdin open so the host can send RPC responses while the tool runs.
-    proc.stdin.write(JSON.stringify(request,) + "\n",);
+    proc.stdin.write(jsonStringifyOr(request,) + "\n",);
   } catch (error) {
     finish(errorResult(tool.name, `sandbox request failed: ${asMessage(error,)}`,),);
   }

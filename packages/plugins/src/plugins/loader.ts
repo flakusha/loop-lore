@@ -10,31 +10,31 @@
  * Shutdown: reverse order (local → community → core).
  * @module plugin-loader
  */
-import type { DB, } from "../../../../src/db/schema";
 import type { Kysely, } from "kysely";
-import type { PluginLogger, PluginManifest, PluginOrigin } from "./types";
-import type { TranslatorFn, } from "../../../../src/i18n/types";
-import { PluginStatus } from "../../../../src/db/enums";
-import { askUserTool, } from "../../../../src/harness/ask-user-tool";
-import { characterCreationTool, } from "../../../../src/generation/tools/create-character";
-import { checkRouteAccess, type PluginCaller, } from "./route-access";
-import { defaultPluginStatus, readStoredPluginConfig, resolveStoredPluginConfig, } from "./config-store";
-import { getLogger } from "../../../../src/logger";
-import { isAbsolute, join } from "node:path";
-import { giveItemTool, } from "../../../../src/generation/tools/give-item";
-import { itemCreationTool, } from "../../../../src/generation/tools/create-item";
-import { placeItemTool, } from "../../../../src/generation/tools/place-item";
-import { locationCreationTool, } from "../../../../src/generation/tools/create-location";
-import { mergePluginConfig } from "./config-merge";
-import { normalizePluginRoutePath, } from "./registry-policy";
-import { optInExternalTools, } from "../../../../src/harness/web-tools";
-import { readdirSync, existsSync } from "node:fs";
-import { registry } from "./registry";
+import { existsSync, readdirSync, } from "node:fs";
+import { isAbsolute, join, } from "node:path";
 import { skillsTool, } from "../../../../src/agents/skills/tool";
-import { warnIfAccessFieldsAreInert, type LoadAllPluginsOpts, } from "./solo-mode-warning";
-import { warnOnInvalidManifest, } from "./manifest-validator";
+import { PluginStatus, } from "../../../../src/db/enums";
+import type { DB, } from "../../../../src/db/schema";
+import { characterCreationTool, } from "../../../../src/generation/tools/create-character";
+import { itemCreationTool, } from "../../../../src/generation/tools/create-item";
+import { locationCreationTool, } from "../../../../src/generation/tools/create-location";
 import { worldCreationTool, } from "../../../../src/generation/tools/create-world";
+import { giveItemTool, } from "../../../../src/generation/tools/give-item";
+import { placeItemTool, } from "../../../../src/generation/tools/place-item";
 import { writeMemoryNoteTool, } from "../../../../src/generation/tools/write-memory-note";
+import { askUserTool, } from "../../../../src/harness/ask-user-tool";
+import { optInExternalTools, } from "../../../../src/harness/web-tools";
+import type { TranslatorFn, } from "../../../../src/i18n/types";
+import { getLogger, } from "../../../../src/logger";
+import { mergePluginConfig, } from "./config-merge";
+import { defaultPluginStatus, readStoredPluginConfig, resolveStoredPluginConfig, } from "./config-store";
+import { warnOnInvalidManifest, } from "./manifest-validator";
+import { registry, } from "./registry";
+import { normalizePluginRoutePath, } from "./registry-policy";
+import { checkRouteAccess, type PluginCaller, } from "./route-access";
+import { type LoadAllPluginsOpts, warnIfAccessFieldsAreInert, } from "./solo-mode-warning";
+import type { PluginLogger, PluginManifest, PluginOrigin, } from "./types";
 
 /** Ordered list of plugin names for shutdown (reverse) */
 const loadOrder: string[] = [];
@@ -44,30 +44,28 @@ let allPluginsLoaded = false;
 /** Names whose `onLoad` has already run, so deferred init stays one-shot. */
 const initializedPlugins = new Set<string>();
 
-const PLUGIN_DIRS: { origin: PluginOrigin; dir: string }[] = [
-  { origin: "core", dir: "plugins/core" },
-  { origin: "community", dir: "plugins/community" },
-  { origin: "local", dir: "plugins/local" },
-];
+const PLUGIN_DIRS: { origin: PluginOrigin; dir: string }[] = [{ origin: "core", dir: "plugins/core", }, {
+  origin: "community",
+  dir: "plugins/community",
+}, { origin: "local", dir: "plugins/local", },];
 
 /**
- *
  * @param pluginName
  */
-function makeLogger(pluginName: string): PluginLogger {
+function makeLogger(pluginName: string,): PluginLogger {
   const log = getLogger();
   return {
-    info: (msg, meta) => {
-      log.info({ ...meta, plugin: pluginName, message: msg });
+    info: (msg, meta,) => {
+      log.info({ ...meta, plugin: pluginName, message: msg, },);
     },
-    warn: (msg, meta) => {
-      log.warn({ ...meta, plugin: pluginName, message: msg });
+    warn: (msg, meta,) => {
+      log.warn({ ...meta, plugin: pluginName, message: msg, },);
     },
-    error: (msg, meta) => {
-      log.error({ ...meta, plugin: pluginName, message: msg });
+    error: (msg, meta,) => {
+      log.error({ ...meta, plugin: pluginName, message: msg, },);
     },
-    debug: (msg, meta) => {
-      log.debug({ ...meta, plugin: pluginName, message: msg });
+    debug: (msg, meta,) => {
+      log.debug({ ...meta, plugin: pluginName, message: msg, },);
     },
   };
 }
@@ -81,25 +79,22 @@ function makeLogger(pluginName: string): PluginLogger {
  * @param opts - load options (see {@link LoadAllPluginsOpts})
  * @returns Nothing.
  */
-export async function loadAllPlugins(
-  db: Kysely<DB>,
-  opts: LoadAllPluginsOpts = {},
-): Promise<void> {
+export async function loadAllPlugins(db: Kysely<DB>, opts: LoadAllPluginsOpts = {},): Promise<void> {
   const log = getLogger();
   // Boot-time entry point: a second call would append every manifest
   // extension and core tool again (the registry only appends).
-  if (allPluginsLoaded) { return; }
+  if (allPluginsLoaded) return;
   loadOrder.length = 0;
 
-  for (const { origin, dir } of PLUGIN_DIRS) {
-    const fullDir = join(import.meta.dir, "..", "..", "..", "..", dir);
-    if (!existsSync(fullDir)) {
-      log.debug({ message: `Plugin dir not found — skipping`, dir });
+  for (const { origin, dir, } of PLUGIN_DIRS) {
+    const fullDir = join(import.meta.dir, "..", "..", "..", "..", dir,);
+    if (!existsSync(fullDir,)) {
+      log.debug({ message: `Plugin dir not found — skipping`, dir, },);
       continue;
     }
 
     for (const pluginName of pluginDirNames(fullDir,)) {
-      await loadSinglePlugin(db, pluginName, join(fullDir, pluginName), origin,);
+      await loadSinglePlugin(db, pluginName, join(fullDir, pluginName,), origin,);
     }
   }
 
@@ -115,6 +110,7 @@ export async function loadAllPlugins(
     skillsTool,
     askUserTool,
   ];
+
   coreTools.push(...optInExternalTools(),);
   registry.addTools("core", coreTools,);
 
@@ -131,11 +127,11 @@ export async function loadAllPlugins(
  * @returns Directory names in deterministic code-point order.
  */
 function pluginDirNames(fullDir: string,): string[] {
-  const entries = readdirSync(fullDir, { withFileTypes: true },);
-  const names = entries.filter((e) => e.isDirectory(),).map((e,) => e.name,);
+  const entries = readdirSync(fullDir, { withFileTypes: true, },);
+  const names = entries.filter((e,) => e.isDirectory()).map((e,) => e.name);
   // localeCompare picks different winners under tr-TR; migration discovery
   // uses the same code-point ordering.
-  names.sort((a, b,) => a < b ? -1 : a > b ? 1 : 0,);
+  names.sort((a, b,) => a < b ? -1 : a > b ? 1 : 0);
   return names;
 }
 
@@ -168,12 +164,10 @@ export interface ScanAvailablePluginsOpts {
  * @param opts - Scan options (root override, see {@link ScanAvailablePluginsOpts})
  * @returns One entry per distinct manifest name; first dir on disk wins.
  */
-export async function scanAvailablePlugins(
-  opts: ScanAvailablePluginsOpts = {},
-): Promise<AvailablePlugin[]> {
+export async function scanAvailablePlugins(opts: ScanAvailablePluginsOpts = {},): Promise<AvailablePlugin[]> {
   const available = new Map<string, AvailablePlugin>();
 
-  for (const { origin, dir } of opts.roots ?? PLUGIN_DIRS) {
+  for (const { origin, dir, } of opts.roots ?? PLUGIN_DIRS) {
     await scanPluginRoot({ origin, dir, available, },);
   }
 
@@ -196,7 +190,7 @@ async function scanPluginRoot({ origin, dir, available, }: ScanPluginRootOpts,):
   const log = getLogger();
   const fullDir = isAbsolute(dir,) ? dir : join(import.meta.dir, "..", "..", "..", "..", dir,);
   if (!existsSync(fullDir,)) {
-    log.debug({ message: `Plugin dir not found — skipping`, dir },);
+    log.debug({ message: `Plugin dir not found — skipping`, dir, },);
     return;
   }
 
@@ -204,7 +198,7 @@ async function scanPluginRoot({ origin, dir, available, }: ScanPluginRootOpts,):
     const found = await readPluginManifest(join(fullDir, pluginName,), origin,);
     // The registry keys by manifest name, so a second dir with the same
     // name is unreachable — first dir on disk wins.
-    if (!found || available.has(found.manifest.name,)) { continue; }
+    if (!found || available.has(found.manifest.name,)) continue;
 
     available.set(found.manifest.name, found,);
   }
@@ -217,29 +211,22 @@ async function scanPluginRoot({ origin, dir, available, }: ScanPluginRootOpts,):
  * @param origin - Origin recorded on the result
  * @returns The available-plugin record, or undefined to skip the directory.
  */
-async function readPluginManifest(
-  directory: string,
-  origin: PluginOrigin,
-): Promise<AvailablePlugin | undefined> {
+async function readPluginManifest(directory: string, origin: PluginOrigin,): Promise<AvailablePlugin | undefined> {
   const pluginFile = join(directory, "plugin.ts",);
-  if (!existsSync(pluginFile,)) { return undefined; }
+  if (!existsSync(pluginFile,)) return undefined;
 
   try {
-    const mod = (await import(/* @vite-ignore */ pluginFile,)) as Record<string, unknown>;
+    const mod = (await import(/* @vite-ignore */ pluginFile)) as Record<string, unknown>;
     const manifest = mod.plugin as PluginManifest | undefined;
-    if (!manifest?.name) { return undefined; }
+    if (!manifest?.name) return undefined;
     const warn = (msg: string, meta?: Record<string, unknown>,): void => getLogger().warn(msg, meta,);
-    if (warnOnInvalidManifest(manifest, warn, { origin, },)) { return undefined; }
+    if (warnOnInvalidManifest(manifest, warn, { origin, },)) return undefined;
 
     return { manifest, origin, directory, };
   } catch (error) {
     // A directory whose entry point throws cannot be discovered — the
     // loader would refuse it too. Name it, then skip.
-    getLogger().warn(`Failed to import plugin for discovery`, {
-      plugin: pluginFile,
-      origin,
-      error: String(error,),
-    },);
+    getLogger().warn(`Failed to import plugin for discovery`, { plugin: pluginFile, origin, error: String(error,), },);
 
     return undefined;
   }
@@ -250,7 +237,7 @@ async function readPluginManifest(
  * @param error
  * @returns the error, with the original stack preserved
  */
-function asError(error: unknown): Error {
+function asError(error: unknown,): Error {
   return error instanceof Error ? error : new Error(String(error,),);
 }
 
@@ -270,14 +257,11 @@ export async function loadSinglePlugin(
   origin: PluginOrigin,
 ): Promise<void> {
   const log = getLogger();
-  const pluginFile = join(pluginDir, "plugin.ts");
-  if (!existsSync(pluginFile)) {
+  const pluginFile = join(pluginDir, "plugin.ts",);
+  if (!existsSync(pluginFile,)) {
     // A plugin directory without an entry point is a broken plugin, not a
     // directory to skip silently — name it so the operator sees it.
-    log.warn(
-      `Plugin directory has no plugin.ts — skipping`,
-      { plugin: pluginName, origin, directory: pluginDir, },
-    );
+    log.warn(`Plugin directory has no plugin.ts — skipping`, { plugin: pluginName, origin, directory: pluginDir, },);
 
     return;
   }
@@ -289,10 +273,11 @@ export async function loadSinglePlugin(
     const mod = (await import(/* @vite-ignore */ pluginFile)) as Record<string, unknown>;
     const manifest = mod.plugin as PluginManifest | undefined;
     if (!manifest?.name) {
-      log.warn(
-        `Invalid plugin manifest — no plugin manifest with a name was exported`,
-        { plugin: pluginName, origin, directory: pluginDir, },
-      );
+      log.warn(`Invalid plugin manifest — no plugin manifest with a name was exported`, {
+        plugin: pluginName,
+        origin,
+        directory: pluginDir,
+      },);
 
       return;
     }
@@ -305,7 +290,7 @@ export async function loadSinglePlugin(
     // Reserved built-in namespaces (e.g. "core") must not be claimed by a
     // community/local plugin — doing so overwrites the built-in definitions.
     if (origin !== "core" && manifest.name === "core") {
-      log.warn({ message: `Plugin name "core" is reserved for built-ins`, pluginName, origin });
+      log.warn({ message: `Plugin name "core" is reserved for built-ins`, pluginName, origin, },);
       return;
     }
 
@@ -317,14 +302,17 @@ export async function loadSinglePlugin(
     if (existing && existing.origin !== origin) {
       log.warn({
         message: `Plugin name already registered by another origin — skipping`,
-        plugin: manifest.name, origin, existingOrigin: existing.origin, directory: pluginDir,
+        plugin: manifest.name,
+        origin,
+        existingOrigin: existing.origin,
+        directory: pluginDir,
       },);
 
       return;
     }
 
     registeredName = manifest.name;
-    registry.register({ manifest, origin, directory: pluginDir, });
+    registry.register({ manifest, origin, directory: pluginDir, },);
     // Approval is origin-scoped: a community/local plugin only runs once
     // plugin_state says so (see persistPluginState / isPluginActive).
     const approved = await isPluginActive({ db, name: manifest.name, origin, },);
@@ -337,11 +325,11 @@ export async function loadSinglePlugin(
     if (approved) {
       await initializePlugin({ db, manifest, origin, },);
     } else {
-      log.warn({ message: `Plugin is not approved — onLoad deferred until enabled`, plugin: manifest.name, origin });
+      log.warn({ message: `Plugin is not approved — onLoad deferred until enabled`, plugin: manifest.name, origin, },);
     }
 
-    loadOrder.push(manifest.name);
-    log.info({ message: `Loaded plugin`, plugin: manifest.name, origin });
+    loadOrder.push(manifest.name,);
+    log.info({ message: `Loaded plugin`, plugin: manifest.name, origin, },);
     await persistPluginState({ db, name: manifest.name, origin, },);
   } catch (error) {
     // RegistryStore keys every definition Map by plugin name, so removing the
@@ -349,16 +337,12 @@ export async function loadSinglePlugin(
     // registered before it threw. `onUnload` is deliberately NOT called: the
     // plugin never finished loading, so its teardown state is undefined.
     if (registeredName) {
-      initializedPlugins.delete(registeredName);
-      registry.unregister(registeredName);
+      initializedPlugins.delete(registeredName,);
+      registry.unregister(registeredName,);
     }
 
     // The error object carries the stack — String(error) drops it.
-    log.error(
-      `Failed to load plugin`,
-      asError(error,),
-      { plugin: pluginName, origin, directory: pluginDir, },
-    );
+    log.error(`Failed to load plugin`, asError(error,), { plugin: pluginName, origin, directory: pluginDir, },);
   }
 }
 
@@ -382,25 +366,35 @@ export interface InitializePluginOpts {
  * @param opts.origin - Origin whose stored config may be read
  */
 export async function initializePlugin({ db, manifest, origin, }: InitializePluginOpts,): Promise<void> {
-  if (initializedPlugins.has(manifest.name,) || typeof manifest.onLoad !== "function") { return; }
+  if (initializedPlugins.has(manifest.name,) || typeof manifest.onLoad !== "function") return;
 
   // FEAT-051: merge any admin-stored config over manifest defaults so the
   // hook (and required-key enforcement) sees the effective config.
-  const storedConfig = await resolveStoredPluginConfig(
-    await readStoredPluginConfig(db, manifest.name, origin,),
-  );
+  const storedConfig = await resolveStoredPluginConfig(await readStoredPluginConfig(db, manifest.name, origin,),);
 
   try {
     await manifest.onLoad({
       db,
-      config: mergePluginConfig(manifest.config ?? {}, storedConfig, manifest.configSchema),
+      config: mergePluginConfig(manifest.config ?? {}, storedConfig, manifest.configSchema,),
       logger: makeLogger(manifest.name,),
-      registerTool: (def) => { registry.addTools(manifest.name, [def,],); },
-      registerAgentRole: (def) => { registry.addAgentRoles(manifest.name, [def,],); },
-      registerApiRoute: (def) => { registry.addRoutes(manifest.name, [def,],); },
-      registerUiComponent: (def) => { registry.addUIComponents(manifest.name, [def,],); },
-      registerEventHandler: (def) => { registry.addEventHandlers(manifest.name, [def,],); },
-      registerPromptInterceptor: (def) => { registry.addPromptInterceptors(manifest.name, [def,],); },
+      registerTool: (def,) => {
+        registry.addTools(manifest.name, [def,],);
+      },
+      registerAgentRole: (def,) => {
+        registry.addAgentRoles(manifest.name, [def,],);
+      },
+      registerApiRoute: (def,) => {
+        registry.addRoutes(manifest.name, [def,],);
+      },
+      registerUiComponent: (def,) => {
+        registry.addUIComponents(manifest.name, [def,],);
+      },
+      registerEventHandler: (def,) => {
+        registry.addEventHandlers(manifest.name, [def,],);
+      },
+      registerPromptInterceptor: (def,) => {
+        registry.addPromptInterceptors(manifest.name, [def,],);
+      },
     },);
   } catch (error) {
     // Roll back the definitions the failed onLoad appended: `unregister`
@@ -410,7 +404,12 @@ export async function initializePlugin({ db, manifest, origin, }: InitializePlug
     const registered = registry.getPlugin(manifest.name,);
     registry.unregister(manifest.name,);
     if (registered) {
-      registry.register({ manifest: registered.manifest, origin: registered.origin, directory: registered.directory, },);
+      registry.register({
+        manifest: registered.manifest,
+        origin: registered.origin,
+        directory: registered.directory,
+      },);
+
       registry.setEnabled(manifest.name, true,);
       registerManifestExtensions(registered.manifest,);
     }
@@ -447,7 +446,7 @@ export function isPluginInitialized(name: string,): boolean {
  */
 export function forgetLoadedPlugin(name: string,): void {
   const at = loadOrder.indexOf(name,);
-  if (at >= 0) { loadOrder.splice(at, 1,); }
+  if (at >= 0) loadOrder.splice(at, 1,);
   initializedPlugins.delete(name,);
 }
 
@@ -457,13 +456,15 @@ export function forgetLoadedPlugin(name: string,): void {
  * @throws When the plugin origin cannot register a declared extension point.
  */
 function registerManifestExtensions(manifest: PluginManifest,): void {
-  if (manifest.migrations?.length) { registry.addMigrations(manifest.name, manifest.migrations,); }
-  if (manifest.apiRoutes?.length) { registry.addRoutes(manifest.name, manifest.apiRoutes,); }
-  if (manifest.tools?.length) { registry.addTools(manifest.name, manifest.tools,); }
-  if (manifest.agentRoles?.length) { registry.addAgentRoles(manifest.name, manifest.agentRoles,); }
-  if (manifest.uiComponents?.length) { registry.addUIComponents(manifest.name, manifest.uiComponents,); }
-  if (manifest.eventHandlers?.length) { registry.addEventHandlers(manifest.name, manifest.eventHandlers,); }
-  if (manifest.promptInterceptors?.length) { registry.addPromptInterceptors(manifest.name, manifest.promptInterceptors,); }
+  if (manifest.migrations?.length) registry.addMigrations(manifest.name, manifest.migrations,);
+  if (manifest.apiRoutes?.length) registry.addRoutes(manifest.name, manifest.apiRoutes,);
+  if (manifest.tools?.length) registry.addTools(manifest.name, manifest.tools,);
+  if (manifest.agentRoles?.length) registry.addAgentRoles(manifest.name, manifest.agentRoles,);
+  if (manifest.uiComponents?.length) registry.addUIComponents(manifest.name, manifest.uiComponents,);
+  if (manifest.eventHandlers?.length) registry.addEventHandlers(manifest.name, manifest.eventHandlers,);
+  if (manifest.promptInterceptors?.length) {
+    registry.addPromptInterceptors(manifest.name, manifest.promptInterceptors,);
+  }
 }
 
 /** Inputs for the plugin_state approval read/write pair. */
@@ -482,27 +483,24 @@ interface PluginApprovalOpts {
  * @param opts.name
  * @param opts.origin
  */
-async function persistPluginState({ db, name, origin, }: PluginApprovalOpts): Promise<void> {
+async function persistPluginState({ db, name, origin, }: PluginApprovalOpts,): Promise<void> {
   // Same origin rule the config route's own insert uses (defaultPluginStatus),
   // so a plugin row written by either path lands in the same state.
   const status = defaultPluginStatus(origin,);
   const selfApproved = status === PluginStatus.Active;
   try {
-    await db
-      .insertInto("plugin_state")
-      .values({ name, origin, status, enabled_at: selfApproved ? new Date().toISOString() : null, })
-      // Rows are keyed by (name, origin): a same-named plugin from another
+    await db.insertInto("plugin_state",).values({
+      name,
+      origin,
+      status,
+      enabled_at: selfApproved ? new Date().toISOString() : null,
+    },) // Rows are keyed by (name, origin): a same-named plugin from another
       // origin has its own row and its own admin decision.
-      .onConflict((oc) => oc.columns(["name", "origin",],).doNothing(),)
-      .execute();
+      .onConflict((oc,) => oc.columns(["name", "origin",],).doNothing()).execute();
   } catch (error) {
     // Best-effort, but never silent: a caller that assumes the row landed
     // would otherwise run a plugin whose approval state it never learned.
-    getLogger().error(
-      `Failed to persist plugin state`,
-      asError(error,),
-      { plugin: name, origin, },
-    );
+    getLogger().error(`Failed to persist plugin state`, asError(error,), { plugin: name, origin, },);
   }
 }
 
@@ -535,23 +533,18 @@ function isMissingPluginStateTable(error: unknown,): boolean {
  * @param opts.name
  * @param opts.origin
  */
-async function isPluginActive({ db, name, origin, }: PluginApprovalOpts): Promise<boolean> {
+async function isPluginActive({ db, name, origin, }: PluginApprovalOpts,): Promise<boolean> {
   try {
-    const row = await db
-      .selectFrom("plugin_state",)
-      .select("status",)
-      .where("name", "=", name,)
-      .where("origin", "=", origin,)
-      .executeTakeFirst();
+    const row = await db.selectFrom("plugin_state",).select("status",).where("name", "=", name,).where(
+      "origin",
+      "=",
+      origin,
+    ).executeTakeFirst();
 
-    if (row) { return row.status === PluginStatus.Active; }
+    if (row) return row.status === PluginStatus.Active;
   } catch (error) {
     if (!isMissingPluginStateTable(error,)) {
-      getLogger().error(
-        "plugin_state read failed — failing closed",
-        asError(error,),
-        { plugin: name, origin, },
-      );
+      getLogger().error("plugin_state read failed — failing closed", asError(error,), { plugin: name, origin, },);
 
       return false;
     }
@@ -585,11 +578,9 @@ export interface DispatchPluginRouteOpts {
  * @param opts.caller - identity used to enforce `requiresAuth` / `permissions`
  * @param opts.t - translator used to localise the denial response
  * @returns {Promise<Response | null>}
-*/
-export async function dispatchPluginRoute(
-  { request, caller, t, }: DispatchPluginRouteOpts,
-): Promise<Response | null> {
-  const url = new URL(request.url);
+ */
+export async function dispatchPluginRoute({ request, caller, t, }: DispatchPluginRouteOpts,): Promise<Response | null> {
+  const url = new URL(request.url,);
   // Routes are registered normalized (trailing slash collapsed), so the
   // incoming path is normalized the same way before the exact compare
   // (BUG-fix-plugins-define-plugin-route-matching-semantics).
@@ -600,17 +591,16 @@ export async function dispatchPluginRoute(
   // the first-ENABLED-wins semantics of the linear `getEnabledRoutes()` scan
   // are preserved exactly and runtime `setEnabled` flips stay visible at
   // dispatch time.
-  for (const { plugin, route } of registry.getRouteCandidates(request.method, pathname,)) {
-    if (!registry.isEnabled(plugin,)) { continue; }
+  for (const { plugin, route, } of registry.getRouteCandidates(request.method, pathname,)) {
+    if (!registry.isEnabled(plugin,)) continue;
 
-    const denial = checkRouteAccess({
-      route, request, caller, t, origin: registry.getPlugin(plugin,)?.origin,
-    },);
-    if (denial) { return denial; }
+    const denial = checkRouteAccess({ route, request, caller, t, origin: registry.getPlugin(plugin,)?.origin, },);
+
+    if (denial) return denial;
 
     // `caller` is what lets a handler do row-level authorization; route-level
     // gating alone cannot tell it whose data it is allowed to touch.
-    const result = await route.handler(request, caller);
+    const result = await route.handler(request, caller,);
     if (result) return result;
   }
 
@@ -623,7 +613,7 @@ export async function dispatchPluginRoute(
  */
 export async function unloadAllPlugins(): Promise<void> {
   for (const name of loadOrder.reverse()) {
-    const plugin = registry.getPlugin(name);
+    const plugin = registry.getPlugin(name,);
     // A deferred (unapproved) plugin never ran onLoad, so running its
     // onUnload would be teardown without setup. A plugin without onLoad
     // keeps the legacy path.
@@ -634,11 +624,7 @@ export async function unloadAllPlugins(): Promise<void> {
       } catch (error) {
         // Best-effort shutdown: one plugin's teardown failure must not stop
         // the rest — but it must be visible.
-        getLogger().error(
-          `Plugin onUnload failed — continuing shutdown`,
-          asError(error,),
-          { plugin: name, },
-        );
+        getLogger().error(`Plugin onUnload failed — continuing shutdown`, asError(error,), { plugin: name, },);
       }
     }
   }
@@ -651,4 +637,4 @@ export async function unloadAllPlugins(): Promise<void> {
 
 /** List all loaded plugins (for registry API routes) */
 
-export { registry } from "./registry";
+export { registry, } from "./registry";

@@ -9,13 +9,13 @@
  * not prevent later handlers from running.
  */
 
-import { getLogger } from "../../../../src/logger";
-import type { EventHandlerDefinition } from "./types";
+import { getLogger, } from "../../../../src/logger";
+import type { EventHandlerDefinition, } from "./types";
 
 /** Options for {@link emitPluginEvent}. */
 export interface EmitOptions {
   /** Called for each handler that throws; defaults to a logged warning. */
-  onError?: (error: unknown, handler: EventHandlerDefinition) => void;
+  onError?: (error: unknown, handler: EventHandlerDefinition,) => void;
 }
 
 /**
@@ -37,9 +37,9 @@ export async function emitPluginEvent(
     if (handler.event !== event) continue;
     invoked += 1;
     try {
-      await handler.handler(data);
+      await handler.handler(data,);
     } catch (error) {
-      reportHandlerError(error, handler, event, opts?.onError);
+      reportHandlerError(error, handler, event, opts?.onError,);
     }
   }
 
@@ -56,7 +56,7 @@ function reportHandlerError(
   onError: EmitOptions["onError"],
 ): void {
   if (onError) {
-    onError(error, handler);
+    onError(error, handler,);
     return;
   }
 
@@ -64,7 +64,7 @@ function reportHandlerError(
     getLogger().warn("plugin event handler failed", {
       module: "plugins",
       event,
-      error: error instanceof Error ? error.message : String(error),
+      error: error instanceof Error ? error.message : String(error,),
     },);
   } catch {
     // An uninitialised logger must never turn a handler failure into a crash.

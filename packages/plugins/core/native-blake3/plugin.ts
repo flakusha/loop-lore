@@ -15,8 +15,8 @@
  * License: Apache-2.0 OR MIT (mirrors the Rust crate)
  */
 
-import type { PluginManifest } from "../../../../src/plugins/types";
-import { handleBlake3Health } from "./routes";
+import type { PluginManifest, } from "../../../../src/plugins/types";
+import { handleBlake3Health, } from "./routes";
 
 export const plugin: PluginManifest = {
   name: "native-blake3",
@@ -25,11 +25,7 @@ export const plugin: PluginManifest = {
   author: "loop-lore team",
   license: "Apache-2.0 OR MIT",
 
-  async onLoad(context) {
-    context.registerApiRoute({
-      method: "GET",
-      path: "/api/v1/native/blake3/health",
-      handler: handleBlake3Health,
-    });
+  async onLoad(context,) {
+    context.registerApiRoute({ method: "GET", path: "/api/v1/native/blake3/health", handler: handleBlake3Health, },);
   },
 };

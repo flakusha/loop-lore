@@ -13,13 +13,10 @@
  */
 
 import { join, } from "node:path";
-import type { PluginManifest, } from "../../../../src/plugins/types";
 import { loadConfig, } from "../../../../src/config/load";
-import {
-  registerBlenderBackend,
-  unregisterBlenderBackend,
-} from "../../../../src/generation/blender-backend";
+import { registerBlenderBackend, unregisterBlenderBackend, } from "../../../../src/generation/blender-backend";
 import { LocalBlenderBackend, } from "../../../../src/generation/local-blender-backend";
+import type { PluginManifest, } from "../../../../src/plugins/types";
 
 export const plugin: PluginManifest = {
   name: "blender-local",
@@ -28,7 +25,7 @@ export const plugin: PluginManifest = {
   author: "loop-lore team",
   license: "LGPL-3.0-or-later",
 
-  async onLoad(context) {
+  async onLoad(context,) {
     const config = loadConfig();
     const selected = config.integrations.blender.backend;
     // Only the selected backend is registered: no silent failover, and an
@@ -39,11 +36,9 @@ export const plugin: PluginManifest = {
     }
 
     registerBlenderBackend(
-      new LocalBlenderBackend({
-        config,
-        scriptPath: join(import.meta.dir, "scripts", "blender_job.py",),
-      },),
+      new LocalBlenderBackend({ config, scriptPath: join(import.meta.dir, "scripts", "blender_job.py",), },),
     );
+
     context.logger.info("Registered local Blender backend",);
   },
 
