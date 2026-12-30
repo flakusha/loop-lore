@@ -6,7 +6,7 @@ import { notFound, } from "../../validation/middleware";
 import { ErrorResponse, } from "../../validation/schemas";
 import { jsonResponse, } from "../http-utils";
 import type { ConfigHandlerOpts, } from "../http-utils/handler-context";
-import { checkOwnership, entityDb, entityPaths, readEntityAuth, readEntityParams, } from "./context";
+import { entityPaths, resolveEntityRequest, } from "./context";
 import { applyResponseTransforms, } from "./helpers";
 import type { EntityConfig, } from "./types";
 
@@ -23,25 +23,14 @@ export function getRoutes(config: EntityConfig, opts: ConfigHandlerOpts, prefix 
 
   return new Elysia({ name: `${config.entityPath}-get`, },)
     .get(withIdPath, async (ctx,) => {
-      const db = entityDb(opts.database,);
-      const params = readEntityParams(ctx.params,);
-      const parentId = params[parentParam];
-      const entityId = params.entityId;
-      const { userId, userRole, } = readEntityAuth(ctx,);
-      if (!parentId || !entityId) {
-        return notFound(`${config.entityName} not found`,);
-      }
+      const req = await resolveEntityRequest(config, opts, ctx, parentParam,);
+      if (!req) { return notFound(`${config.entityName} not found`,); }
 
-      const ownershipOk = await checkOwnership(opts.database, config, parentId, userId, userRole,);
-      if (!ownershipOk) {
-        return notFound(`${config.entityName} not found`,);
-      }
-
-      const entity = await db
+      const entity = await req.db
         .selectFrom(config.tableName,)
         .selectAll()
-        .where("id", "=", entityId,)
-        .where(config.parentFk, "=", parentId,)
+        .where("id", "=", req.entityId,)
+        .where(config.parentFk, "=", req.parentId,)
         .executeTakeFirst();
 
       if (!entity) { return notFound(`${config.entityName} not found`,); }
