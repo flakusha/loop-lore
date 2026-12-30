@@ -35,6 +35,38 @@ Behavior:
 - The policy resolves once at route mount time: **config edits take effect
   on restart**.
 
+### Model sources (`generation.localModels.sources`)
+
+The same config gates server-side model acquisition and the browser catalog.
+Absent `sources` means HuggingFace-only (`assertSourceEnabled` in
+`src/config/model-sources.ts` defaults to `huggingface`; ModelScope, Hugging
+Bay and OpenFace are off):
+
+```yaml
+generation:
+  localModels:
+    sources:
+      huggingface: false
+      modelscope: { enabled: true }
+      huggingbay: { enabled: true }
+      default: modelscope
+```
+
+`enabled` follows registry order (`huggingface`, `modelscope`, `huggingbay`,
+`openface`); an explicit `default` that is disabled or unknown fails closed
+(`default: null`). Request-time selection rejects disabled/unknown ids with
+`invalid` (HTTP 400) rather than falling back to HuggingFace.
+`GET /api/local-inference/capability` advertises the enabled set and default
+as `modelSources` (with `enabledSources`/`defaultSource` aliases).
+
+The browser manager (`src/frontend/alpine/model-manager.ts`) filters the
+manifest catalog with `filterCatalogBySources` against those advertised sources
+and `BROWSER_SOURCE_HOSTS` (`src/frontend/alpine/model-catalog.ts`), rewriting
+file URLs to an enabled alternate where available. OpenFace (no browser HTTP
+weights) and metadata-only Hugging Bay entries are dropped, never silently
+redirected to HuggingFace. Full contract:
+[`docs/spec/integrations/model-sources.md`](../spec/integrations/model-sources.md).
+
 ## Publishing GGUF splits (host guide)
 
 Browsers cannot load files over the ~2GB `ArrayBuffer` cap, so large GGUF
@@ -110,6 +142,24 @@ the network as usual. Each instance also holds an exclusive
 `<instance-state-dir>/instance.lock` from boot to graceful shutdown, so
 two processes accidentally deriving the same slug fail loud naming the
 live holder pid instead of racing one database.
+
+## llama-server router mode (auto-start without a model path)
+
+`generation.autoStart.llamaCpp.modelPath` is optional. When it is omitted or
+blank, auto-start launches `llama-server` in router mode (no `-m`/`-hf`),
+serving cached model presets on demand; boot discovery
+(`src/integrations/llama-server/{boot,discovery,binary-probe}.ts`) seeds model
+capabilities and provider model limits from the running router, and a failed
+probe warns without blocking provider registration. A non-blank `modelPath`
+still selects one model (local GGUF path or `org/repo:quant` HuggingFace
+reference).
+
+`GET /api/admin/llama-server/status` (also mounted at `/api/v1`; `admin.system`)
+reports `{ config: { enabled, port, modelPath, routerMode }, binary, router }`
+— the configured mode, resolved binary introspection, and the live `/props` +
+`/v1/models` router probe. The Local Models admin panel shows the mode, binary
+details and discovered router models. The route is read-only: binary paths and
+flags come from config, never HTTP input.
 
 ## llama-server slot persistence (auto-start)
 

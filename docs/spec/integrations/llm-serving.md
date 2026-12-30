@@ -205,7 +205,7 @@ AWS Bedrock remains a schema-only item awaiting TASK-native-aws-bedrock-adapter.
 
 Env vars (`src/config/load/env.ts` — `LLAMACPP_*` does not exist in code): `LLM_PROVIDER_BASE_URL` (creates a `default` provider entry when set), `LLM_PROVIDER_NAME`/`LLM_PROVIDER_LABEL`/`LLM_PROVIDER_API_KEY`/`LLM_PROVIDER_MODEL`, `LLM_PROVIDER_TIMEOUT` (default 30000ms), `LLM_PROVIDER_RETRIES` (default 3), `LLM_PROVIDER_ALLOW_USER_KEY` (unset → true; enabled only by `true`/`1`/`on`/`yes` — every other present value, including `false`/`0`/`off`/`no` and unrecognised input, denies user keys), `LLM_DEFAULT_PROVIDER`.
 
-Server lifecycle NOT managed by loop-lore — run separately via a llama-server start script, systemd, or container.
+Server lifecycle is external by default (llama-server start script, systemd or container). Optionally `generation.autoStart.llamaCpp` spawns a managed local llama-server; omitting `modelPath` launches router mode serving cached presets on demand, with `GET /api/admin/llama-server/status` reporting mode, binary and live router models. See [local-models guide](../../guide/local-models.md).
 
 ### Model Roles
 

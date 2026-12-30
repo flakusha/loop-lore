@@ -401,6 +401,15 @@ Click a log row to expand details:
 └──────────────────────────────────────────────────────┘
 ```
 
+### Export
+
+The Audit Log panel offers JSON and CSV downloads via
+`GET /api/admin/audit/export?format=json|csv` with the active filters applied,
+plus a row-level Details action reading `GET /api/admin/audit/:id` through
+`x-text` only. Exports require `admin.system` (and the NSFW capability for
+`nsfw.gate.*` filters); the field allowlist scrubs inline secrets/PII and never
+selects raw payload columns.
+
 ### Log Retention
 
 - Default: 90 days
@@ -626,6 +635,21 @@ Read endpoints served from the append-only exec log (`<state>/<instance>/harness
 | `GET /api/v1/harness/stats`              | Per-model / task-type / pattern rollups  |
 | `GET /api/v1/harness/settings`           | Effective view + ToS matrix + availability (`?refresh=1` re-probes binaries) |
 | `PUT /api/v1/harness/settings`           | Save enable flag + acknowledgements (validated before persist; rejects unknown profile, non-boolean ack) |
+
+---
+
+## Local Models and Resources
+
+Shipped operator panels alongside the System and Audit sections:
+
+- **Local Models** — llama-server auto-start status (mode, binary probe, live
+  router model list; see [`docs/guide/local-models.md`](../guide/local-models.md))
+  and the Model News feed with Dismiss/Restore triage
+  (`POST /api/v1/admin/model-news/triage`) and weight-change checks
+  (`GET /api/v1/admin/model-news/weight-change/{modelId}`).
+- **Resources** — inference and storage resource management (list, create,
+  delete, connection test) plus backup trigger/verify over
+  `/api/v1/admin/resources/*`.
 
 ---
 
