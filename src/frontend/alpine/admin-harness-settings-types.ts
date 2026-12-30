@@ -59,6 +59,12 @@ export interface HarnessProfileRow {
 /** Settings state the tab owns inside `adminHarness`. */
 export interface HarnessSettingsState {
   harnessSettingsEnabled: boolean;
+  /** Boot-time file-config enable flag (distinct from the live admin override). */
+  harnessBootEnabled: boolean;
+  /** Whether boot composed a runtime; false means registering enable needs restart. */
+  harnessRuntimeComposed: boolean;
+  /** Effective enable is on but no boot-composed runtime exists yet. */
+  harnessRestartRequired: boolean;
   /** Canonical wire field for the repo-access tier (written via the PUT in `admin-harness-settings.ts`). */
   harnessRepoAccessEnabled: boolean;
   /** Whether the dangerous repo-access confirmation modal is visible. */
@@ -94,6 +100,9 @@ export interface HarnessSettingsState {
 export function emptyHarnessSettingsState(): HarnessSettingsState {
   return {
     harnessSettingsEnabled: false,
+    harnessBootEnabled: false,
+    harnessRuntimeComposed: false,
+    harnessRestartRequired: false,
     harnessRepoAccessEnabled: false,
     harnessRepoAccessModalOpen: false,
     harnessRepoAccessIntent: false,

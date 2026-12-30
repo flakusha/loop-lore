@@ -61,6 +61,7 @@ export async function loadHarnessSettings(state: HarnessSettingsState,): Promise
 
     if (data === null) {
       state.harnessRepoAccessEnabled = false;
+      state.harnessRestartRequired = false;
       state.harnessSettingsError = t("harness.errorShape",);
       return;
     }
@@ -70,6 +71,9 @@ export async function loadHarnessSettings(state: HarnessSettingsState,): Promise
     log.warn("Harness settings request failed", { error: String(error,), },);
     state.harnessProfileRows = [];
     state.harnessSettingsEnabled = false;
+    state.harnessBootEnabled = false;
+    state.harnessRuntimeComposed = false;
+    state.harnessRestartRequired = false;
     state.harnessRepoAccessEnabled = false;
     state.harnessSettingsError = harnessThrownMessage(error, "harness.errorLoadSettings",);
   } finally {
@@ -289,6 +293,7 @@ export async function applyHarnessSettings(
     log.warn("Harness settings save failed", { error: String(error,), },);
     state.harnessSettingsError = harnessThrownMessage(error, "harness.errorSaveSettings",);
     state.harnessSettingsEnabled = false;
+    state.harnessRestartRequired = false;
   } finally {
     state.savingHarnessSettings = false;
   }

@@ -33,6 +33,7 @@ import { serializeRun, toSummary, } from "../../harness/types";
 import {
   getHarnessAdminSettings,
   HARNESS_SETTINGS_ACKS_KEY,
+  HARNESS_SETTINGS_ENABLED_KEY,
   HARNESS_SETTINGS_NONPROGRAMMING_ACKS_KEY,
   HARNESS_SETTINGS_PROFILES_KEY,
   initHarnessAdminSettings,
@@ -1033,6 +1034,76 @@ describe("harnessRoutes", () => {
       ) {
         const res = await send("admin", "/api/v1/harness/settings/nonprogramming-ack", body,);
         expect(res.status,).toBe(400,);
+      }
+    });
+
+    it("enabling from a boot-disabled file reports restart required without composing", async () => {
+      resetHarnessAdminSettings();
+      resetHarnessRuntime();
+      const acp: HarnessAcpConfig = { enabled: false, profiles: [], };
+      initHarnessAdminSettings(acp,);
+      initHarnessRuntime(acp,);
+      try {
+        const res = await send("admin", "/api/v1/harness/settings", { enabled: true, },);
+        expect(res.status,).toBe(200,);
+        const body = await res.json() as {
+          enabled: boolean;
+          bootEnabled: boolean;
+          runtimeComposed: boolean;
+          restartRequired: boolean;
+        };
+
+        expect(body.enabled,).toBe(true,);
+        expect(body.bootEnabled,).toBe(false,);
+        expect(body.runtimeComposed,).toBe(false,);
+        expect(body.restartRequired,).toBe(true,);
+        expect(getHarnessRuntime(),).toBeNull();
+        const stored = await db.selectFrom("system_config",).select("value",).where(
+          "key",
+          "=",
+          HARNESS_SETTINGS_ENABLED_KEY,
+        ).executeTakeFirst();
+
+        expect(stored?.value,).toBe("true",);
+      } finally {
+        await deleteConfig(db, HARNESS_SETTINGS_ENABLED_KEY,);
+        resetHarnessAdminSettings();
+        resetHarnessRuntime();
+      }
+    });
+
+    it("disabling a boot-composed runtime is live and needs no restart", async () => {
+      resetHarnessAdminSettings();
+      resetHarnessRuntime();
+      const acp: HarnessAcpConfig = { enabled: true, profiles: [], };
+      initHarnessAdminSettings(acp,);
+      initHarnessRuntime(acp,);
+      try {
+        const res = await send("admin", "/api/v1/harness/settings", { enabled: false, },);
+        expect(res.status,).toBe(200,);
+        const body = await res.json() as {
+          enabled: boolean;
+          bootEnabled: boolean;
+          runtimeComposed: boolean;
+          restartRequired: boolean;
+        };
+
+        expect(body.enabled,).toBe(false,);
+        expect(body.bootEnabled,).toBe(true,);
+        expect(body.runtimeComposed,).toBe(true,);
+        expect(body.restartRequired,).toBe(false,);
+        expect(getHarnessRuntime(),).not.toBeNull();
+        const stored = await db.selectFrom("system_config",).select("value",).where(
+          "key",
+          "=",
+          HARNESS_SETTINGS_ENABLED_KEY,
+        ).executeTakeFirst();
+
+        expect(stored?.value,).toBe("false",);
+      } finally {
+        await deleteConfig(db, HARNESS_SETTINGS_ENABLED_KEY,);
+        resetHarnessAdminSettings();
+        resetHarnessRuntime();
       }
     });
   });

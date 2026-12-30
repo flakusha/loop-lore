@@ -28,6 +28,7 @@ import {
   saveNonprogrammingTosAcks,
 } from "../../integrations/harness/admin-settings";
 import { saveRepoAccessSettings, } from "../../integrations/harness/repo-access";
+import { isHarnessRuntimeComposed, } from "../../integrations/harness/runtime";
 import { getChildLogger, } from "../../logger";
 import { requirePermission, } from "../../middleware/permissions";
 import { asError, } from "../../utils";
@@ -108,6 +109,13 @@ export function harnessSettingsRoutes({ database, }: { database: Kysely<DB> }, p
             await saveRepoAccessSettings(database, {
               enabled: body.repoAccessEnabled,
             },);
+
+            if (body.enabled === true && !isHarnessRuntimeComposed()) {
+              getChildLogger("routes.harness",)?.warn(
+                "Harness enabled via admin without a boot-composed runtime; restart required",
+                { restartRequired: true, },
+              );
+            }
 
             return jsonResponse(await settingsWithAvailability(false,),);
           } catch (error) {

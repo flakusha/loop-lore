@@ -182,6 +182,25 @@ describe("loadHarnessSettings", () => {
 
     expect(state.harnessRepoAccessEnabled,).toBe(false,);
   });
+
+  test("surfaces boot/runtime state and the restart requirement", async () => {
+    handler = async () =>
+      Response.json({
+        ...SETTINGS,
+        enabled: true,
+        bootEnabled: false,
+        runtimeComposed: false,
+        restartRequired: true,
+      },);
+
+    const state = emptyHarnessSettingsState();
+    await loadHarnessSettings(state,);
+
+    expect(state.harnessSettingsEnabled,).toBe(true,);
+    expect(state.harnessBootEnabled,).toBe(false,);
+    expect(state.harnessRuntimeComposed,).toBe(false,);
+    expect(state.harnessRestartRequired,).toBe(true,);
+  });
 });
 
 describe("buildProfileRows", () => {
@@ -363,6 +382,26 @@ describe("enable toggle + ToS modal", () => {
     expect(state.harnessAckModalOpen,).toBe(false,);
     expect(seenBody,).toEqual({ enabled: true, },);
     expect(state.harnessSettingsEnabled,).toBe(true,);
+  });
+
+  test("enabling without a composed runtime keeps the restart warning state", async () => {
+    handler = async () => Response.json({ ...SETTINGS, profiles: [SETTINGS.profiles[0] as never,], },);
+    const state = emptyHarnessSettingsState();
+    await loadHarnessSettings(state,);
+    handler = async () =>
+      Response.json({
+        ...SETTINGS,
+        enabled: true,
+        bootEnabled: false,
+        runtimeComposed: false,
+        restartRequired: true,
+        profiles: [SETTINGS.profiles[0] as never,],
+      },);
+
+    await onHarnessToggle(state,);
+
+    expect(state.harnessSettingsEnabled,).toBe(true,);
+    expect(state.harnessRestartRequired,).toBe(true,);
   });
 
   test("a failed save surfaces the error and leaves the toggle off", async () => {

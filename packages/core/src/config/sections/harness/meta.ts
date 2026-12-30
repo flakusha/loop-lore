@@ -14,10 +14,16 @@ export const harnessMeta = {
       type: "object",
       description: "ACP harness profiles (per-process stdio JSON-RPC agents)",
       properties: {
-        enabled: { type: "boolean", default: false, description: "Enable the ACP harness integration", },
+        enabled: {
+          type: "boolean",
+          default: false,
+          description:
+            "Enable the ACP harness integration at boot. Changing this file setting requires a server restart; the admin harness toggle persists a live override but cannot compose a runtime that boot disabled",
+        },
         profiles: {
           type: "array",
-          description: "External harness profiles in failover preference order",
+          description:
+            "External harness profiles in failover preference order. File-config edits to profile fields (command, tiers, sandboxRoot, MCP servers, etc.) take effect on the next server restart",
           items: {
             type: "object",
             properties: {

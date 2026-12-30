@@ -282,6 +282,12 @@ export const HarnessProfileSettingsSchema = Type.Object({
 /** `GET /api/v1/harness/settings` body (also the PUT/CRUD response shape). */
 export const HarnessSettingsResponse = Type.Object({
   enabled: Type.Boolean(),
+  /** `harness.acp.enabled` from the boot-time file config snapshot. */
+  bootEnabled: Type.Optional(Type.Boolean(),),
+  /** Whether boot composed a runtime (false when file config disabled it). */
+  runtimeComposed: Type.Optional(Type.Boolean(),),
+  /** Effective enable is on but no runtime exists until a server restart. */
+  restartRequired: Type.Optional(Type.Boolean(),),
   profiles: Type.Array(HarnessProfileSettingsSchema,),
   /**
    * RSI repo-access tier master switch (DANGEROUS, default off). Optional in

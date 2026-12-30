@@ -36,6 +36,7 @@ import {
   createHarnessRuntime,
   getHarnessRuntime,
   initHarnessRuntime,
+  isHarnessRuntimeComposed,
   refreshHarnessGradingScores,
   resetHarnessRuntime,
 } from "./runtime";
@@ -239,15 +240,25 @@ describe("initHarnessRuntime", () => {
     expect(first,).toBeDefined();
     expect(getHarnessRuntime(),).toBe(first,);
     expect(first?.acp,).toBe(acp,);
+    expect(isHarnessRuntimeComposed(),).toBe(true,);
 
     // A later init replaces the composition (boot calls init exactly once).
     initHarnessRuntime(acp,);
     expect(getHarnessRuntime(),).not.toBe(first,);
+    expect(isHarnessRuntimeComposed(),).toBe(true,);
   });
 
   it("a disabled config composes nothing", () => {
     initHarnessRuntime({ enabled: false, profiles: [], },);
     expect(getHarnessRuntime(),).toBeNull();
+    expect(isHarnessRuntimeComposed(),).toBe(false,);
+  });
+
+  it("reset clears the composition state", () => {
+    initHarnessRuntime({ enabled: true, profiles: [], },);
+    expect(isHarnessRuntimeComposed(),).toBe(true,);
+    resetHarnessRuntime();
+    expect(isHarnessRuntimeComposed(),).toBe(false,);
   });
 });
 

@@ -608,6 +608,16 @@ export function getHarnessRuntime(): HarnessRuntime | null {
 }
 
 /**
+ * Whether boot composed a runtime. Stays false when the boot-time file config
+ * had `harness.acp.enabled = false`; the admin settings override cannot revive
+ * it without a restart.
+ * @returns true when a runtime instance exists for this process.
+ */
+export function isHarnessRuntimeComposed(): boolean {
+  return runtime !== null;
+}
+
+/**
  * Refresh measured grading board scores into the live selector (no-op when
  * the harness runtime is not initialized).
  * @param db - read-only query handle

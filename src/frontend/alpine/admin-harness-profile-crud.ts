@@ -33,6 +33,9 @@ import { parseOr, } from "./validation";
  */
 export function applySettings(state: HarnessSettingsState, data: HarnessSettingsView,): void {
   state.harnessSettingsEnabled = data.enabled;
+  state.harnessBootEnabled = data.bootEnabled ?? false;
+  state.harnessRuntimeComposed = data.runtimeComposed ?? false;
+  state.harnessRestartRequired = data.restartRequired ?? false;
   // Optional wire field: absent means off, never silently enable a dangerous tier.
   state.harnessRepoAccessEnabled = data.repoAccessEnabled ?? false;
   state.harnessProfileRows = buildProfileRows(data.profiles,);

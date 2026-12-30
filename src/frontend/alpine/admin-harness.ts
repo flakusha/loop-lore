@@ -214,6 +214,9 @@ export const adminHarness = {
   // Settings/profiles slice (state owned by ./admin-harness-settings).
   ...repoAccessAdminSlice,
   harnessSettingsEnabled: false,
+  harnessBootEnabled: false,
+  harnessRuntimeComposed: false,
+  harnessRestartRequired: false,
   harnessRepoAccessEnabled: false,
   harnessProfileRows: [] as HarnessProfileRow[],
   loadingHarnessSettings: false,

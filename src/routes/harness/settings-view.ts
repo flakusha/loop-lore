@@ -30,6 +30,7 @@ import {
   TOS_MATRIX_VERSION,
 } from "../../integrations/harness/provider-tos";
 import { getRepoAccessSettings, } from "../../integrations/harness/repo-access";
+import { isHarnessRuntimeComposed, } from "../../integrations/harness/runtime";
 
 /**
  * Decorate one configured profile with the static provider ToS matrix from
@@ -126,8 +127,14 @@ export async function settingsWithAvailability(refresh: boolean,): Promise<Harne
     profiles.push({ ...decorateProfile(p,), availability: await availabilityForProfile(p.name, refresh,), },);
   }
 
+  const bootEnabled = getHarnessAdminFileConfig().enabled;
+  const runtimeComposed = isHarnessRuntimeComposed();
+
   return {
     enabled: view.enabled,
+    bootEnabled,
+    runtimeComposed,
+    restartRequired: view.enabled && !runtimeComposed,
     profiles,
     // RSI repo-access tier switch — a separate store from the ACP master
     // switch (repo-access/settings.ts), same override-wins layering.

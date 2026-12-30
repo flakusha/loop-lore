@@ -14,16 +14,19 @@
 import { afterEach, describe, expect, it, mock, } from "bun:test";
 import type { HarnessAcpConfig, } from "../../config/schema/harness";
 import {
+  harnessAdminSettings,
   initHarnessAdminSettings,
   resetHarnessAdminSettings,
 } from "../../integrations/harness/admin-settings";
 import * as realAvailability from "../../integrations/harness/availability";
+import { initHarnessRuntime, resetHarnessRuntime, } from "../../integrations/harness/runtime";
 import { settingsWithAvailability, unknownFlavor, } from "./settings-view";
 
 const REAL_AVAILABILITY: Record<string, unknown> = { ...realAvailability, };
 
 afterEach(() => {
   resetHarnessAdminSettings();
+  resetHarnessRuntime();
   mock.module("../../integrations/harness/availability", () => REAL_AVAILABILITY,);
 },);
 
@@ -98,6 +101,32 @@ describe("settingsWithAvailability", () => {
     const view = await settingsWithAvailability(false,);
     expect(view.profiles.map((p,) => p.name),).toEqual(["omp-main", "codex-sub",],);
     expect(view.profiles.every((p,) => p.dataUse?.regionNoteKey === "harness.tos.dataUse.regionNote"),).toBe(true,);
+  });
+
+  it("file-off + admin-on surfaces the missing runtime as restart-required", async () => {
+    const acp: HarnessAcpConfig = { enabled: false, profiles: [], };
+    initHarnessAdminSettings(acp,);
+    initHarnessRuntime(acp,);
+    harnessAdminSettings.update({ enabled: true, },);
+
+    const view = await settingsWithAvailability(false,);
+    expect(view.enabled,).toBe(true,);
+    expect(view.bootEnabled,).toBe(false,);
+    expect(view.runtimeComposed,).toBe(false,);
+    expect(view.restartRequired,).toBe(true,);
+  });
+
+  it("file-on + admin-off stays live without a restart requirement", async () => {
+    const acp: HarnessAcpConfig = { enabled: true, profiles: [], };
+    initHarnessAdminSettings(acp,);
+    initHarnessRuntime(acp,);
+    harnessAdminSettings.update({ enabled: false, },);
+
+    const view = await settingsWithAvailability(false,);
+    expect(view.enabled,).toBe(false,);
+    expect(view.bootEnabled,).toBe(true,);
+    expect(view.runtimeComposed,).toBe(true,);
+    expect(view.restartRequired,).toBe(false,);
   });
 });
 
