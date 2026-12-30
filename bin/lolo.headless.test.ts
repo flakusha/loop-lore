@@ -548,7 +548,9 @@ describe("bin/lolo.ts dispatch", () => {
     delete env.LOOP_LORE_INSTANCE;
     delete env.PORT;
     delete env.HOST;
-    writeFileSync(join(dir, "config.toml",), "",);
+    // Unterminated table header is invalid TOML; empty TOML is valid and would
+    // exercise the happy path instead of the broken-config fallback.
+    writeFileSync(join(dir, "config.toml",), "[server\n",);
 
     try {
       const result = await runAsync(["uninstall", "--dry-run",], { cwd: dir, env, },);
