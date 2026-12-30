@@ -3,56 +3,40 @@
 
 /**
  * Performed-history ordering for generation failover candidates
- * (autorouting Slice 6 priors).
+ * (autorouting Slice 6 priors). This is *local performed* history, not a
+ * remote-provider health probe: only outcomes this process actually observed
+ * count, so it carries no cross-user/silent-background-probe privacy
+ * semantics and no latency/auth-shape signal. A generation entry is a
+ * (provider, model?) pair — model matters because one provider can serve
+ * both healthy and broken models, but a failed entry is never excluded, only
+ * demoted behind clean alternatives (and an all-unhealthy set keeps the
+ * caller's original order, so failover is never empty).
  *
- * Mirrors `media-history.ts`: bounded in-memory store, lazy window
- * expiry, injected clock for tests, failure-stable-partition BEFORE
- * success within the window, never excludes a candidate, and the
- * all-unhealthy case keeps the caller's original order. Keyed by
- * (provider, entry model) exactly like the circuit breaker in
- * `call-with-failover.ts`: the instance-default entry keys on the
- * plain provider name, per-model entries on `provider|model`.
+ * State is in-memory and rolling-windowed (lazy expiry, mirroring the
+ * usage-ledger). It is consulted only by `buildFailoverList`, never by a
+ * pinned/cached `routing.selected`, so a user-pinned route is unaffected.
+ * The counters are intentionally coarse (a success/failure tally, not
+ * quality/cost/latency) — exactly the input stable-partition ordering needs.
  *
- * Why a new store rather than reuse: the circuit breaker keeps only
- * consecutive-failure/cooldown state (no windowed success/failure
- * ratio, and its semantics are exclusion, not ordering), and routing
- * decision records capture candidate order/winner only — neither
- * carries per-attempt performed outcomes at this seam. Outcomes are
- * recorded by `callWithFailover` on each finished attempt.
- *
- * Precedence (enforced by `buildFailoverList` in providers/registry.ts):
- * hard filters first (ToS pool, shared-ledger exhaustion, router
- * capability eligibility), then this performed prior, then the
- * router's cost/scenario/advisory ordering within each partition.
+ * Shared surface with media-history.ts: the core rolling-window store lives
+ * in performed-history.ts; this file keeps the generation-specific key shape
+ * and public API.
  */
 import { type LedgerClock, realClock, } from "../../integrations/harness/usage-ledger";
-
-/** Rolling performed-history window (lazy expiry, `UsageLedger` parity). */
-const WINDOW_MS = 600_000;
-/** Bounded map + per-entry event cap (media-history parity). */
-const ENTRY_CAP = 256;
-const EVENTS_PER_ENTRY_CAP = 32;
-
-interface GenerationEntry {
-  events: Array<[number, boolean,]>;
-}
+import { type PerformedHealth, StringKeyedPerformedHistory, } from "./performed-history";
 
 /** Recent success/failure counts for one (provider, model) key. */
-export interface GenerationHealth {
-  successes: number;
-  failures: number;
-}
+export type GenerationHealth = PerformedHealth;
 
 /** In-memory performed-history store for generation providers. */
 export class GenerationPerformedHistory {
-  private readonly entries = new Map<string, GenerationEntry>();
-  private readonly clock: LedgerClock;
+  private readonly inner: StringKeyedPerformedHistory;
 
   /**
    * @param clock - time source; defaults to wall clock
    */
   constructor(clock: LedgerClock = realClock,) {
-    this.clock = clock;
+    this.inner = new StringKeyedPerformedHistory(clock,);
   }
 
   /**
@@ -60,20 +44,7 @@ export class GenerationPerformedHistory {
    * @param opts - provider name, optional entry model, outcome
    */
   record(opts: { provider: string; model?: string; ok: boolean },): void {
-    const key = keyOf(opts.provider, opts.model,);
-    let entry = this.entries.get(key,);
-    if (!entry) {
-      if (this.entries.size >= ENTRY_CAP) { return; }
-      entry = { events: [], };
-      this.entries.set(key, entry,);
-    }
-
-    const now = this.clock();
-    entry.events = entry.events.filter(([t,],) => now - t < WINDOW_MS);
-    entry.events.push([now, opts.ok,],);
-    if (entry.events.length > EVENTS_PER_ENTRY_CAP) {
-      entry.events.splice(0, entry.events.length - EVENTS_PER_ENTRY_CAP,);
-    }
+    this.inner.record(keyOf(opts.provider, opts.model,), opts.ok,);
   }
 
   /**
@@ -83,19 +54,7 @@ export class GenerationPerformedHistory {
    * @returns success/failure counts inside the rolling window
    */
   health(opts: { provider: string; model?: string },): GenerationHealth {
-    const entry = this.entries.get(keyOf(opts.provider, opts.model,),);
-    if (!entry) { return { successes: 0, failures: 0, }; }
-    const now = this.clock();
-    entry.events = entry.events.filter(([t,],) => now - t < WINDOW_MS);
-
-    let successes = 0;
-    let failures = 0;
-    for (const [, ok,] of entry.events) {
-      if (ok) { successes++; }
-      else { failures++; }
-    }
-
-    return { successes, failures, };
+    return this.inner.health(keyOf(opts.provider, opts.model,),);
   }
 
   /**
@@ -111,24 +70,15 @@ export class GenerationPerformedHistory {
     candidates: readonly T[],
     keyOfCandidate: (candidate: T,) => { provider: string; model?: string },
   ): T[] {
-    const healthy: T[] = [];
-    const unhealthy: T[] = [];
-    for (const candidate of candidates) {
+    return this.inner.order(candidates, (candidate,) => {
       const { provider, model, } = keyOfCandidate(candidate,);
-      const { successes, failures, } = this.health({ provider, model, },);
-      if (failures > successes) {
-        unhealthy.push(candidate,);
-      } else {
-        healthy.push(candidate,);
-      }
-    }
-
-    return healthy.length === 0 ? [...candidates,] : [...healthy, ...unhealthy,];
+      return keyOf(provider, model,);
+    },);
   }
 
   /** Drop all recorded history. Test seam for isolated suites. */
   clear(): void {
-    this.entries.clear();
+    this.inner.clear();
   }
 }
 

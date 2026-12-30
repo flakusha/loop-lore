@@ -3,51 +3,41 @@
 
 /**
  * Performed-history ordering for media failover (autorouting Slice 11).
+ * This is *local performed* history, not a remote-provider health probe: only
+ * outcomes this process actually observed count, so it carries no
+ * cross-user/silent-background-probe privacy semantics and no latency signal.
+ * A media entry is a (kind, provider, model?) triple — kind matters because
+ * image and video are independent surfaces, and model matters because one
+ * provider can serve both healthy and broken models. A failed provider is
+ * never excluded, only demoted behind clean alternatives (and an all-unhealthy
+ * set keeps the caller's original order, so failover is never empty).
  *
- * Image/video failover attempts were per-request only (`FailoverAttempt[]`
- * on the failure outcome, never persisted), so every request re-tried
- * providers that had just failed. This is the smallest persisted seam,
- * mirroring `TokenLedger`/`UsageLedger`: an in-memory module singleton,
- * bounded map, rolling window, lazy expiry — no DB migration. Restart
- * resets history (failures re-fold on the next attempts), same parity
- * as the token ledger.
+ * State is in-memory and rolling-windowed (lazy expiry, mirroring the
+ * usage-ledger / generation-history). The counters are intentionally coarse
+ * (a success/failure tally) — exactly the input stable-partition ordering needs.
  *
- * Ordering rule: a candidate whose recent window has more failures than
- * successes is deprioritized behind the rest. Candidates are NEVER
- * excluded — a pinned/explicit choice and the all-unhealthy case both
- * still dispatch in (stable) original order.
+ * Shared surface with generation-history.ts: the core rolling-window store
+ * lives in performed-history.ts; this file keeps the media-specific key shape
+ * and public API.
  */
 import { type LedgerClock, realClock, } from "../../integrations/harness/usage-ledger";
+import { type PerformedHealth, StringKeyedPerformedHistory, } from "./performed-history";
 
 /** Media surface a performed outcome belongs to. */
 export type MediaKind = "image" | "video";
 
-/** Rolling performed-history window (lazy expiry, `UsageLedger` parity). */
-const WINDOW_MS = 600_000;
-/** Bounded map + per-entry event cap (cache-hint parity). */
-const ENTRY_CAP = 256;
-const EVENTS_PER_ENTRY_CAP = 32;
-
-interface MediaEntry {
-  events: Array<[number, boolean,]>;
-}
-
 /** Recent success/failure counts for one (kind, provider, model) key. */
-export interface MediaHealth {
-  successes: number;
-  failures: number;
-}
+export type MediaHealth = PerformedHealth;
 
 /** In-memory performed-history store for media providers. */
 export class MediaPerformedHistory {
-  private readonly entries = new Map<string, MediaEntry>();
-  private readonly clock: LedgerClock;
+  private readonly inner: StringKeyedPerformedHistory;
 
   /**
    * @param clock - time source; defaults to wall clock
    */
   constructor(clock: LedgerClock = realClock,) {
-    this.clock = clock;
+    this.inner = new StringKeyedPerformedHistory(clock,);
   }
 
   /**
@@ -55,20 +45,7 @@ export class MediaPerformedHistory {
    * @param opts - surface kind, provider name, optional model id, outcome
    */
   record(opts: { kind: MediaKind; provider: string; model?: string; ok: boolean },): void {
-    const key = keyOf(opts.kind, opts.provider, opts.model,);
-    let entry = this.entries.get(key,);
-    if (!entry) {
-      if (this.entries.size >= ENTRY_CAP) { return; }
-      entry = { events: [], };
-      this.entries.set(key, entry,);
-    }
-
-    const now = this.clock();
-    entry.events = entry.events.filter(([t,],) => now - t < WINDOW_MS);
-    entry.events.push([now, opts.ok,],);
-    if (entry.events.length > EVENTS_PER_ENTRY_CAP) {
-      entry.events.splice(0, entry.events.length - EVENTS_PER_ENTRY_CAP,);
-    }
+    this.inner.record(keyOf(opts.kind, opts.provider, opts.model,), opts.ok,);
   }
 
   /**
@@ -78,19 +55,7 @@ export class MediaPerformedHistory {
    * @returns success/failure counts inside the rolling window
    */
   health(opts: { kind: MediaKind; provider: string; model?: string },): MediaHealth {
-    const entry = this.entries.get(keyOf(opts.kind, opts.provider, opts.model,),);
-    if (!entry) { return { successes: 0, failures: 0, }; }
-    const now = this.clock();
-    entry.events = entry.events.filter(([t,],) => now - t < WINDOW_MS);
-
-    let successes = 0;
-    let failures = 0;
-    for (const [, ok,] of entry.events) {
-      if (ok) { successes++; }
-      else { failures++; }
-    }
-
-    return { successes, failures, };
+    return this.inner.health(keyOf(opts.kind, opts.provider, opts.model,),);
   }
 
   /**
@@ -108,24 +73,15 @@ export class MediaPerformedHistory {
     kind: MediaKind,
     keyOfCandidate: (candidate: T,) => { provider: string; model?: string },
   ): T[] {
-    const healthy: T[] = [];
-    const unhealthy: T[] = [];
-    for (const candidate of candidates) {
+    return this.inner.order(candidates, (candidate,) => {
       const { provider, model, } = keyOfCandidate(candidate,);
-      const { successes, failures, } = this.health({ kind, provider, model, },);
-      if (failures > successes) {
-        unhealthy.push(candidate,);
-      } else {
-        healthy.push(candidate,);
-      }
-    }
-
-    return healthy.length === 0 ? [...candidates,] : [...healthy, ...unhealthy,];
+      return keyOf(kind, provider, model,);
+    },);
   }
 
   /** Drop all recorded history. Test seam for isolated suites. */
   clear(): void {
-    this.entries.clear();
+    this.inner.clear();
   }
 }
 
