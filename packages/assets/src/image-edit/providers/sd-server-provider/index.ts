@@ -25,7 +25,7 @@ import { safeFetch, } from "../../../../../../src/utils";
 import { mustFromBase64, } from "../../../../../../src/utils/safe-buffer";
 import { validateProviderUrl, } from "../../../../../../src/utils/url-validation";
 import { extractImageMetadata, } from "../../../assets/metadata";
-import { createAsset, linkAsset, } from "../../../assets/service";
+import { persistGeneratedImages, } from "../../../assets/service";
 import type {
   ImageEditBackend,
   ImageEditCategory,
@@ -239,45 +239,37 @@ export class SDServerEditProvider implements ImageEditProvider, SDServerHost {
     onProgress?.({ status: "running", progress: 0.9, message: "Persisting images...", },);
 
     const results: ImageEditResult[] = [];
+    const links = [
+      ...(request.chatId
+        ? [{ entityType: "chat" as const, entityId: request.chatId, label: template.name, },]
+        : []),
+      ...(request.messageId
+        ? [{ entityType: "message" as const, entityId: request.messageId, label: template.name, },]
+        : []),
+    ];
+
     for (const [i, raw,] of rawImages.entries()) {
       const buffer = mustFromBase64(raw.b64,);
       const ext = (raw.mimeType.split("/",)[1] ?? "png").toLowerCase();
       const meta = extractImageMetadata(buffer,);
       const filename = `sdserver-${template.id}-${Date.now()}-${i}.${ext === "jpeg" ? "jpg" : ext}`;
 
-      const { asset, } = await createAsset({
+      // Each sd-server run is a new item; makeFilename disables dedupe so
+      // identical bytes never collapse onto an earlier row (ComfyUI parity).
+      // One call per image keeps each raw.mimeType intact.
+      const [persisted,] = await persistGeneratedImages({
         database,
-        input: {
-          ownerId: opts.ownerId,
-          filename,
-          mimeType: raw.mimeType,
-          assetType: "image",
-          sizeBytes: buffer.length,
-          buffer,
-          altText: `sd-server ${template.name}: ${meta.width}x${meta.height} ${meta.format}`,
-          // Each sd-server run is a new item; identical bytes must not
-          // collapse onto an earlier asset row (ComfyUI provider parity).
-          dedupe: false,
-        },
         uploadDir,
+        images: [buffer,],
+        mimeType: raw.mimeType,
+        ownerId: opts.ownerId,
+        makeFilename: () => filename,
+        altText: `sd-server ${template.name}: ${meta.width}x${meta.height} ${meta.format}`,
+        links,
         perceptualHash: config.assets.perceptualHash,
       },);
 
-      if (request.chatId) {
-        await linkAsset({
-          database,
-          assetId: asset.id,
-          link: { entityType: "chat", entityId: request.chatId, label: template.name, },
-        },);
-      }
-
-      if (request.messageId) {
-        await linkAsset({
-          database,
-          assetId: asset.id,
-          link: { entityType: "message", entityId: request.messageId, label: template.name, },
-        },);
-      }
+      const { asset, } = persisted!;
 
       results.push({
         id: asset.id,

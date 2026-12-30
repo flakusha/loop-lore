@@ -19,7 +19,7 @@ import { ComfyUIClient, type ComfyUIWorkflow, } from "../../../../../src/generat
 import type { ComfyUIProgressEvent, } from "../../../../../src/generation/providers/comfyui-progress";
 import { getLogger, } from "../../../../../src/logger";
 import { extractImageMetadata, } from "../../assets/metadata";
-import { createAsset, linkAsset, } from "../../assets/service";
+import { persistGeneratedImages, } from "../../assets/service";
 import type { NodeDiscovery, } from "../node-availability";
 import type {
   ImageEditBackend,
@@ -262,46 +262,36 @@ export class ComfyUIEditProvider implements ImageEditProvider {
     onProgress?.({ status: "running", progress: 0.9, message: "Downloading images...", },);
 
     const results: ImageEditResult[] = [];
+    const links = [
+      ...(request.chatId
+        ? [{ entityType: "chat" as const, entityId: request.chatId, label: template.name, },]
+        : []),
+      ...(request.messageId
+        ? [{ entityType: "message" as const, entityId: request.messageId, label: template.name, },]
+        : []),
+    ];
 
     for (const filename of filenames) {
       const buffer = await client.downloadImage(filename,);
       const ext = (filename.split(".",).pop() ?? "png").toLowerCase();
       const meta = extractImageMetadata(buffer,);
 
-      const { asset, } = await createAsset({
+      // Each ComfyUI run is a new item. makeFilename disables dedupe, so a run
+      // returning bytes matching an earlier one does not collapse onto that row
+      // and inherit its id, visibility and shares.
+      const [persisted,] = await persistGeneratedImages({
         database,
-        input: {
-          ownerId: opts.ownerId,
-          filename,
-          mimeType: `image/${ext === "jpg" ? "jpeg" : ext}`,
-          assetType: "image",
-          sizeBytes: buffer.length,
-          buffer,
-          altText: `ComfyUI ${template.name}: ${meta.width}x${meta.height} ${meta.format}`,
-          // Each ComfyUI run is a new item. Without this, a run that returns
-          // bytes matching an earlier one collapses onto that row and inherits
-          // its id, visibility and shares.
-          dedupe: false,
-        },
         uploadDir,
+        images: [buffer,],
+        mimeType: `image/${ext === "jpg" ? "jpeg" : ext}`,
+        ownerId: opts.ownerId,
+        makeFilename: () => filename,
+        altText: `ComfyUI ${template.name}: ${meta.width}x${meta.height} ${meta.format}`,
+        links,
         perceptualHash: config.assets.perceptualHash,
       },);
 
-      if (request.chatId) {
-        await linkAsset({
-          database,
-          assetId: asset.id,
-          link: { entityType: "chat", entityId: request.chatId, label: template.name, },
-        },);
-      }
-
-      if (request.messageId) {
-        await linkAsset({
-          database,
-          assetId: asset.id,
-          link: { entityType: "message", entityId: request.messageId, label: template.name, },
-        },);
-      }
+      const { asset, } = persisted!;
 
       results.push({
         id: asset.id,

@@ -25,7 +25,7 @@ import {
 import { honkboxImageBaseUrl, } from "../../../../../src/integrations/honkbox/provider-config";
 import { safeFetch, safeJsonStringify, } from "../../../../../src/utils";
 import { extractImageMetadata, } from "../../assets/metadata";
-import { createAsset, getAssetData, getOwnedAsset, linkAsset, } from "../../assets/service";
+import { getAssetData, getOwnedAsset, persistGeneratedImages, } from "../../assets/service";
 import type {
   ImageEditBackend,
   ImageEditCategory,
@@ -247,41 +247,33 @@ export class HonkboxEditProvider implements ImageEditProvider {
     if (encoded.length === 0) { throw new Error("honkbox image edit returned no images",); }
 
     const results: ImageEditResult[] = [];
+    const links = [
+      ...(request.chatId
+        ? [{ entityType: "chat" as const, entityId: request.chatId, label: template.name, },]
+        : []),
+      ...(request.messageId
+        ? [{ entityType: "message" as const, entityId: request.messageId, label: template.name, },]
+        : []),
+    ];
+
     for (const [index, b64,] of encoded.entries()) {
       const buffer = Buffer.from(b64, "base64",);
       const ext = extractImageMetadata(buffer,).format.toLowerCase();
       const filename = `honkbox-edit-${crypto.randomUUID()}-${index}.${ext === "jpeg" ? "jpg" : ext}`;
-      const { asset, } = await createAsset({
+      // makeFilename disables dedupe so each honkbox edit stays a distinct item.
+      const [persisted,] = await persistGeneratedImages({
         database,
-        input: {
-          ownerId: opts.ownerId,
-          filename,
-          mimeType: `image/${ext === "jpeg" ? "jpeg" : ext}`,
-          assetType: "image",
-          sizeBytes: buffer.length,
-          buffer,
-          altText: `Honkbox ${template.name}`,
-          dedupe: false,
-        },
         uploadDir,
+        images: [buffer,],
+        mimeType: `image/${ext === "jpeg" ? "jpeg" : ext}`,
+        ownerId: opts.ownerId,
+        makeFilename: () => filename,
+        altText: `Honkbox ${template.name}`,
+        links,
         perceptualHash: config.assets.perceptualHash,
       },);
 
-      if (request.chatId) {
-        await linkAsset({
-          database,
-          assetId: asset.id,
-          link: { entityType: "chat", entityId: request.chatId, label: template.name, },
-        },);
-      }
-
-      if (request.messageId) {
-        await linkAsset({
-          database,
-          assetId: asset.id,
-          link: { entityType: "message", entityId: request.messageId, label: template.name, },
-        },);
-      }
+      const { asset, } = persisted!;
 
       results.push({
         id: asset.id,
