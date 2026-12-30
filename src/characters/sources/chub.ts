@@ -12,7 +12,7 @@ import { asNumber, asRecord, safeFetch, safeJsonStringify, } from "../../utils";
 import type { LorebookData, } from "../spec";
 import { assertValidLorebookRemoteId, LOREBOOK_API_BASE, toLorebookData, toSourceLorebook, } from "./chub-lorebook";
 import { AVATAR_BASE, normalizeQuery, toSourceCharacter, } from "./chub-search";
-import { httpError, PNG_MAGIC, readCapped, TIMEOUT_MS, } from "./http";
+import { fetchFailure, PNG_MAGIC, readCapped, TIMEOUT_MS, } from "./http";
 import { ProviderRateLimiter, } from "./rate-limiter";
 import type {
   CharacterSource,
@@ -127,9 +127,7 @@ export class ChubSource implements CharacterSource, LorebookSource {
 
       if (!result.ok) {
         if (result.status === 401) { this.#needsKey = true; }
-        throw result.status === undefined
-          ? result.error
-          : httpError(result.error.message, result.status, result.headers,);
+        throw fetchFailure(result,);
       }
 
       const data = asRecord(result.data,);
@@ -185,9 +183,7 @@ export class ChubSource implements CharacterSource, LorebookSource {
 
       if (!result.ok) {
         if (result.status === 401) { this.#needsKey = true; }
-        throw result.status === undefined
-          ? result.error
-          : httpError(result.error.message, result.status, result.headers,);
+        throw fetchFailure(result,);
       }
 
       const data = asRecord(result.data,);
@@ -232,9 +228,7 @@ export class ChubSource implements CharacterSource, LorebookSource {
       },);
 
       if (!result.ok) {
-        throw result.status === undefined
-          ? result.error
-          : httpError(result.error.message, result.status, result.headers,);
+        throw fetchFailure(result,);
       }
 
       return toLorebookData(result.data,);
@@ -258,9 +252,7 @@ export class ChubSource implements CharacterSource, LorebookSource {
       },);
 
       if (!result.ok) {
-        throw result.status === undefined
-          ? result.error
-          : httpError(result.error.message, result.status, result.headers,);
+        throw fetchFailure(result,);
       }
 
       const bytes = await readCapped(result.data, remoteId, "chub",);

@@ -14,7 +14,7 @@
 
 import { asNumber, asRecord, asString, safeFetch, safeJsonStringify, } from "../../utils";
 import { toDate, } from "../../utils/date";
-import { httpError, PNG_MAGIC, readCapped, TIMEOUT_MS, } from "./http";
+import { fetchFailure, httpError, PNG_MAGIC, readCapped, TIMEOUT_MS, } from "./http";
 import { normalizeSourceQuery, } from "./normalize-query";
 import { ProviderRateLimiter, } from "./rate-limiter";
 import type {
@@ -213,9 +213,7 @@ export class CharaVaultSource implements CharacterSource {
 
       if (!result.ok) {
         if (result.status === 401) { this.#needsKey = true; }
-        throw result.status === undefined
-          ? result.error
-          : httpError(result.error.message, result.status, result.headers,);
+        throw fetchFailure(result,);
       }
 
       const payload = asRecord(result.data,);
@@ -261,9 +259,7 @@ export class CharaVaultSource implements CharacterSource {
       },);
 
       if (!result.ok) {
-        throw result.status === undefined
-          ? result.error
-          : httpError(result.error.message, result.status, result.headers,);
+        throw fetchFailure(result,);
       }
 
       const bytes = await readCapped(result.data, remoteId, "charavault",);

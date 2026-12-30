@@ -38,6 +38,15 @@ export function httpError(message: string, status: number | undefined, headers: 
   return error;
 }
 
+type FetchFailureLike = { error: Error; status?: number; headers?: Headers };
+
+/** Build the right error for a failed safeFetch result (status-carrying when HTTP). */
+export function fetchFailure(result: FetchFailureLike,): Error {
+  return result.status === undefined
+    ? result.error
+    : httpError(result.error.message, result.status, result.headers,);
+}
+
 export function clampInt(value: number | undefined, fallback: number, min: number, max: number,): number {
   if (value === undefined || !Number.isFinite(value,)) { return fallback; }
   return Math.min(max, Math.max(min, Math.floor(value,),),);
