@@ -14,6 +14,7 @@ import {
   OPENFACE_API_ORIGIN,
   OPENFACE_HANDOFF_NOTE,
   OPENFACE_MANIFEST_ONLY_NOTE,
+  openFaceManifestUrl,
   openFaceSource,
 } from "./openface-source";
 import { COMFYUI_MODELS_DIR_ENV, createModelDownloadService, } from "./service";
@@ -56,6 +57,7 @@ const MANIFEST = {
 describe("openFaceSource.list", () => {
   it("maps manifest paths, sizes, sha256 and infohash with the main default revision", async () => {
     const calls: FetchCall[] = [];
+    expect(openFaceManifestUrl(REPO,),).toBe(MANIFEST_URL,);
     const result = await openFaceSource.list({ repo: REPO, fetchImpl: makeFetch(calls, MANIFEST,), },);
 
     expect(result,).toEqual({
