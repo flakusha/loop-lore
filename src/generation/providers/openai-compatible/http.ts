@@ -10,7 +10,7 @@
 
 import { safeFetch, safeJsonStringify, safeResponseJson, } from "../../../utils";
 import type { GenerationMessage, } from "../../gen-types-options";
-import { harvestRateLimitHeaders, } from "../http-shared";
+import { combineAbortSignals, harvestRateLimitHeaders, } from "../http-shared";
 import { withProviderRetry, } from "../retry";
 import type { GenerateRequest, } from "../types";
 import { ProviderAuthError, ProviderError, ProviderRateLimitError, } from "../types";
@@ -140,30 +140,6 @@ export function buildBody(
   }
 
   return body;
-}
-
-/**
- * @param signals
- * @returns {AbortSignal}
- */
-export function combineAbortSignals(...signals: AbortSignal[]): AbortSignal {
-  const controller = new AbortController();
-  for (const signal of signals) {
-    if (signal.aborted) {
-      controller.abort(signal.reason,);
-      return controller.signal;
-    }
-
-    signal.addEventListener(
-      "abort",
-      () => {
-        controller.abort(signal.reason,);
-      },
-      { once: true, },
-    );
-  }
-
-  return controller.signal;
 }
 
 /**

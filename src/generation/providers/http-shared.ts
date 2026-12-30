@@ -3,10 +3,12 @@
 
 /**
  * Shared plumbing for the text-provider HTTP clients (anthropic, deepl,
- * google-translate, libretranslate, ollama-native). Each provider keeps its
- * own auth headers, error-body shape and quota statuses; only the transport
- * skeleton is shared here. `openai-compatible/http.ts` still carries its own
- * copies (sibling-owned file) and is not migrated.
+ * google-translate, libretranslate, ollama-native, openai-compatible). Each
+ * provider keeps its own auth headers, error-body shape and quota statuses;
+ * only the transport skeleton is shared here. `openai-compatible/http.ts`
+ * keeps its own `handleErrorResponse` because its `ProviderAuthError`/
+ * `ProviderRateLimitError` subclasses and 409/501 retry semantics do not
+ * match `makeHandleErrorResponse`.
  */
 
 import { safeResponseJson, } from "../../utils";

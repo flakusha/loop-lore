@@ -3,6 +3,7 @@
  * abort-signal combination, and retry behavior.
  */
 import { describe, expect, test, } from "bun:test";
+import { combineAbortSignals, } from "../http-shared";
 import type { GenerateRequest, ToolDef, } from "../types";
 import {
   ProviderAuthError,
@@ -11,7 +12,6 @@ import {
 } from "../types";
 import {
   buildBody,
-  combineAbortSignals,
   fetchRaw,
   fetchWithRetry,
   handleErrorResponse,
@@ -332,25 +332,25 @@ describe("combineAbortSignals", () => {
     const a = new AbortController();
     const b = new AbortController();
     const combined = combineAbortSignals(a.signal, b.signal,);
-    expect(combined.aborted,).toBe(false,);
+    expect(combined?.aborted,).toBe(false,);
 
     b.abort("reason-b",);
-    expect(combined.aborted,).toBe(true,);
-    expect(combined.reason,).toBe("reason-b",);
+    expect(combined?.aborted,).toBe(true,);
+    expect(combined?.reason,).toBe("reason-b",);
   });
 
   test("returns an already-aborted signal immediately", () => {
     const aborted = new AbortController();
     aborted.abort("pre",);
     const combined = combineAbortSignals(aborted.signal,);
-    expect(combined.aborted,).toBe(true,);
-    expect(combined.reason,).toBe("pre",);
+    expect(combined?.aborted,).toBe(true,);
+    expect(combined?.reason,).toBe("pre",);
   });
 
   test("returns a non-aborted signal when no source aborts", () => {
     const a = new AbortController();
     const combined = combineAbortSignals(a.signal,);
-    expect(combined.aborted,).toBe(false,);
+    expect(combined?.aborted,).toBe(false,);
   });
 });
 
