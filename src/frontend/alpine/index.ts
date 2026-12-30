@@ -24,6 +24,7 @@ import "./admin-llama-server";
 import "./admin-llama-swap";
 import "./admin-mfa";
 import "./admin-owner-sweep";
+import "./admin-resources";
 import "./admin-watchdog";
 import "./admin-worktree-grants";
 import "./age-gate";

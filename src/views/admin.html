@@ -146,6 +146,14 @@
         >
           {{{t("admin.mfa.tab")}}}
         </button>
+        <button
+          class="world-edit-tab"
+          :class="{ active: activeTab === 'resources' }"
+          @click="showTab('resources')"
+          data-testid="admin-tab-resources"
+        >
+          {{{t("admin.resources.tab")}}}
+        </button>
       </div>
 
       {{> admin/overview-panel.html }} {{> admin/users-panel.html }} {{> admin/worlds-panel.html }} {{>
@@ -191,6 +199,11 @@
       <!-- MFA Tab -->
       <div x-show="activeTab === 'mfa'">
         {{> admin/mfa-panel.html }}
+      </div>
+
+      <!-- Provisioned Resources Tab -->
+      <div x-show="activeTab === 'resources'">
+        {{> admin/resources-panel.html }}
       </div>
     </div>
 
