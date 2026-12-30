@@ -62,6 +62,16 @@
 
           <div
             class="empty-state"
+            role="alert"
+            x-show="docActionError"
+            data-testid="rag-doc-action-error"
+          >
+            <span class="icon">⚠️</span>
+            <div class="description">Document action failed.</div>
+          </div>
+
+          <div
+            class="empty-state"
             x-show="docsLoaded && !docsLoading && !docsError && documents.length === 0"
             data-testid="rag-documents-empty"
           >
@@ -73,6 +83,24 @@
             <div class="list-item" data-testid="rag-document-row">
               <span x-text="doc.title ?? doc.sourceId"></span>
               <span x-text="`(${doc.status} · ${doc.chunkCount})`"></span>
+              <button
+                class="btn btn-secondary"
+                type="button"
+                x-bind:disabled="docActionBusy !== null"
+                x-on:click="reindexDocument(doc.id)"
+                data-testid="rag-doc-reindex"
+              >
+                Reindex
+              </button>
+              <button
+                class="btn btn-secondary"
+                type="button"
+                x-bind:disabled="docActionBusy !== null"
+                x-on:click="deleteDocument(doc.id)"
+                data-testid="rag-doc-delete"
+              >
+                Delete
+              </button>
             </div>
           </template>
 

@@ -32,6 +32,7 @@ globalThis.ragPanel = function(): RagPanelState {
   // newer one (mirrors omni-search).
   let docsSeq = 0;
   let querySeq = 0;
+  let actionSeq = 0;
 
   // Picked file input (not reactive state: the byte payload never needs to
   // re-render anything; extension pre-check runs at pick time).
@@ -45,6 +46,8 @@ globalThis.ragPanel = function(): RagPanelState {
     docsLoading: false,
     docsError: false,
     docsLoaded: false,
+    docActionBusy: null,
+    docActionError: false,
 
     q: "",
     queryLoading: false,
@@ -119,6 +122,63 @@ globalThis.ragPanel = function(): RagPanelState {
         this.docsLoaded = true;
       } finally {
         if (seq === docsSeq) { this.docsLoading = false; }
+      }
+    },
+
+    /**
+     * Delete one document in the current scope, then refresh the page.
+     * @param id - document id from the loaded list
+     */
+    async deleteDocument(id: string,) {
+      if (this.docActionBusy !== null) { return; }
+      const seq = actionSeq + 1;
+      actionSeq = seq;
+      this.docActionBusy = id;
+      this.docActionError = false;
+      try {
+        const res = await apiFetch(
+          `/api/v1/rag/documents/${encodeURIComponent(id,)}`,
+          { method: "DELETE", },
+        );
+
+        if (seq !== actionSeq) { return; }
+        if (!res.ok) { throw new Error(`rag delete failed: ${String(res.status,)}`,); }
+        jsonParseOr<{ status?: string }>(await res.text(), {},);
+        await this.loadDocuments(this.page,);
+      } catch {
+        if (seq !== actionSeq) { return; }
+        this.docActionError = true;
+      } finally {
+        if (seq === actionSeq) { this.docActionBusy = null; }
+      }
+    },
+
+    /**
+     * Re-embed one document with the current embedding model, then refresh
+     * the page so the updated status/chunk count is visible.
+     * @param id - document id from the loaded list
+     */
+    async reindexDocument(id: string,) {
+      if (this.docActionBusy !== null) { return; }
+      const seq = actionSeq + 1;
+      actionSeq = seq;
+      this.docActionBusy = id;
+      this.docActionError = false;
+      try {
+        const res = await apiFetch(
+          `/api/v1/rag/documents/${encodeURIComponent(id,)}/reindex`,
+          { method: "POST", },
+        );
+
+        if (seq !== actionSeq) { return; }
+        if (!res.ok) { throw new Error(`rag reindex failed: ${String(res.status,)}`,); }
+        jsonParseOr<{ status?: string }>(await res.text(), {},);
+        await this.loadDocuments(this.page,);
+      } catch {
+        if (seq !== actionSeq) { return; }
+        this.docActionError = true;
+      } finally {
+        if (seq === actionSeq) { this.docActionBusy = null; }
       }
     },
 

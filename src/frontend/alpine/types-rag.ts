@@ -45,6 +45,9 @@ export interface RagPanelState {
   docsLoading: boolean;
   docsError: boolean;
   docsLoaded: boolean;
+  /** Document id of an in-flight delete/reindex action, or null when idle. */
+  docActionBusy: string | null;
+  docActionError: boolean;
   q: string;
   queryLoading: boolean;
   queryError: boolean;
@@ -73,4 +76,8 @@ export interface RagPanelState {
   onFileChosen: (file?: File | null,) => void;
   /** Multipart upload of the picked file (POST /rag/documents). */
   uploadFileDoc: () => Promise<void>;
+  /** Scope-gated delete (DELETE /rag/documents/:id), then refresh the page. */
+  deleteDocument: (id: string,) => Promise<void>;
+  /** Re-embed a document (POST /rag/documents/:id/reindex), then refresh. */
+  reindexDocument: (id: string,) => Promise<void>;
 }

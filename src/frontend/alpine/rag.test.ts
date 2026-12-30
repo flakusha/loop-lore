@@ -291,6 +291,76 @@ describe("ragPanel file upload", () => {
   });
 });
 
+describe("ragPanel document actions", () => {
+  test("deleteDocument sends DELETE and refreshes the current page", async () => {
+    handler = async (url,) =>
+      url.includes("?",)
+        ? Response.json(listBody([doc({ id: "d2", title: "Lore", },),], 2,),)
+        : new Response(null, { status: 204, },);
+
+    const s = fresh();
+    s.worldId = "w1";
+    s.page = 2;
+    await s.deleteDocument("d1/a",);
+    expect(calls.map((c,) => c.url),).toEqual([
+      "/api/v1/rag/documents/d1%2Fa",
+      "/api/v1/rag/documents?worldId=w1&page=2&pageSize=20",
+    ],);
+
+    expect(calls[0]?.opts?.method,).toBe("DELETE",);
+    expect(s.documents.map((d,) => d.id),).toEqual(["d2",],);
+    expect(s.docActionBusy,).toBeNull();
+    expect(s.docActionError,).toBe(false,);
+  });
+
+  test("reindexDocument posts reindex, refreshes, and clears a prior error", async () => {
+    handler = async (url,) =>
+      url.includes("?",)
+        ? Response.json(listBody([doc({ status: "ready", chunkCount: 5, },),],),)
+        : Response.json({ documentId: "d1", status: "ready", chunks: 5, embeddingIds: ["e1",], },);
+
+    const s = fresh();
+    s.worldId = "w1";
+    s.docActionError = true;
+    await s.reindexDocument("d1",);
+    expect(calls[0]?.url,).toBe("/api/v1/rag/documents/d1/reindex",);
+    expect(calls[0]?.opts?.method,).toBe("POST",);
+    expect(s.documents[0]?.chunkCount,).toBe(5,);
+    expect(s.docActionBusy,).toBeNull();
+    expect(s.docActionError,).toBe(false,);
+  });
+
+  test("failed action response sets docActionError without refreshing", async () => {
+    handler = async () => new Response('{"message":"denied"}', { status: 404, },);
+    const s = fresh();
+    s.worldId = "w1";
+    await s.deleteDocument("d1",);
+    expect(calls,).toHaveLength(1,);
+    expect(s.docActionError,).toBe(true,);
+    expect(s.docActionBusy,).toBeNull();
+  });
+
+  test("blocks overlapping actions while one is busy", async () => {
+    let release!: () => void;
+    handler = async (url,) =>
+      url.includes("?",)
+        ? Response.json(listBody([],),)
+        : new Promise<Response>((resolve,) => {
+          release = () => resolve(new Response(null, { status: 204, },),);
+        },);
+
+    const s = fresh();
+    s.worldId = "w1";
+    const first = s.deleteDocument("d1",);
+    expect(s.docActionBusy,).toBe("d1",);
+    await s.reindexDocument("d2",);
+    expect(calls,).toHaveLength(1,);
+    release();
+    await first;
+    expect(s.docActionBusy,).toBeNull();
+  });
+});
+
 describe("ragPanel init", () => {
   test("seeds worldId from the URL and loads the first page", async () => {
     g.location = { search: "?worldId=w9", assign: () => {}, };
