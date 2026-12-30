@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 261
+// Cohesive single-purpose NPC viewer root; splitting its fetch/render helpers
+// would fragment one Alpine component for a gate unblock.
 
 /**
  * NPC Management UI — Alpine.js Component
