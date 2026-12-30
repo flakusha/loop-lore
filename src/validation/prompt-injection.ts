@@ -15,7 +15,7 @@ import type { Config, } from "../config/schema";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
 import { resolveSystemPrompt, } from "../prompts";
-import { clamp01, safeJsonParse, } from "../utils";
+import { clamp01, extractJsonObject, safeJsonParse, } from "../utils";
 
 /** Injection categories, matching the LLM classifier taxonomy. */
 export type InjectionCategory =
@@ -220,10 +220,9 @@ export async function checkPromptInjection(
 export function parseInjectionVerdict(
   raw: string,
 ): { injected: boolean; confidence: number; category: InjectionCategory | "none" } | null {
-  const start = raw.indexOf("{",);
-  const end = raw.lastIndexOf("}",);
-  if (start < 0 || end <= start) { return null; }
-  const parsed = safeJsonParse(raw.slice(start, end + 1,),);
+  const slice = extractJsonObject(raw,);
+  if (!slice) { return null; }
+  const parsed = safeJsonParse(slice,);
   if (!parsed.ok) { return null; }
   const value = parsed.value;
   if (typeof value !== "object" || value === null) { return null; }

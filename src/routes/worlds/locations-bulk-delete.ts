@@ -7,26 +7,16 @@ import { withTransaction, } from "../../db/transaction";
 import { getLogger, } from "../../logger";
 import { jsonResponse, } from "../http-utils";
 
+import { chunkIds, } from "../../utils/chunk-ids";
+
+export { chunkIds, } from "../../utils/chunk-ids";
+
 /**
  * SQLITE variable-limit headroom: the route caps `ids` at 200, so one chunk
  * is the common case, but the batch is still issued chunk-wise so unbounded
  * callers can never trip `SQLITE_MAX_VARIABLE_NUMBER`.
  */
 const DELETE_CHUNK_SIZE = 100;
-
-/**
- * @param ids
- * @param size
- * @returns {string[][]}
- */
-export function chunkIds(ids: readonly string[], size: number,): string[][] {
-  const chunks: string[][] = [];
-  for (let i = 0; i < ids.length; i += size) {
-    chunks.push(ids.slice(i, i + size,),);
-  }
-
-  return chunks;
-}
 
 /**
  * Deletes every id that exists in this world in a constant number of

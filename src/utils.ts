@@ -13,6 +13,7 @@ import { randomBytes, randomUUID, } from "node:crypto";
 
 export type { JsonResult, SafeJsonStringifyOptions, } from "./utils/safe-json";
 export {
+  extractJsonObject,
   isJsonString,
   jsonParseOr,
   jsonStringifyOr,

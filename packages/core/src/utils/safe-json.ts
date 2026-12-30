@@ -159,3 +159,16 @@ export function isJsonString(value: unknown,): value is string {
     return false;
   }
 }
+
+/**
+ * Extract the first top-level `{...}` JSON object slice from raw text.
+ * Returns the slice (including braces) or `null` when none is present.
+ * @param raw - raw text possibly containing JSON
+ * @returns JSON substring, or `null`.
+ */
+export function extractJsonObject(raw: string,): string | null {
+  const start = raw.indexOf("{",);
+  const end = raw.lastIndexOf("}",);
+  if (start < 0 || end <= start) { return null; }
+  return raw.slice(start, end + 1,);
+}

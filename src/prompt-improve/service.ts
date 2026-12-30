@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { clamp01, safeJsonParse, } from "../utils";
+import { clamp01, extractJsonObject, safeJsonParse, } from "../utils";
 
 /**
  * Prompt Improve — Service
@@ -146,10 +146,9 @@ export async function analyzePrompt(
  * @returns parsed `PromptAnalysis`, or `null` when the payload is invalid.
  */
 export function parseAnalysis(raw: string,): PromptAnalysis | null {
-  const start = raw.indexOf("{",);
-  const end = raw.lastIndexOf("}",);
-  if (start < 0 || end <= start) { return null; }
-  const parsed = safeJsonParse(raw.slice(start, end + 1,),);
+  const slice = extractJsonObject(raw,);
+  if (!slice) { return null; }
+  const parsed = safeJsonParse(slice,);
   if (!parsed.ok) { return null; }
   const value = parsed.value;
   if (typeof value !== "object" || value === null) { return null; }

@@ -6,7 +6,7 @@
 /** OMP JSONL transcript adapter (read-only, bounded). */
 import fs from "node:fs";
 import { join, } from "node:path";
-import { safeJsonParse, safeJsonStringify, } from "../../../../utils";
+import { safeJsonStringify, } from "../../../../utils";
 import { isSecretBasename, } from "../../env-scrub";
 import {
   clampLimits,
@@ -24,24 +24,7 @@ import type {
   NormalizedExternalTurn,
 } from "../types";
 
-type JsonObj = Record<string, unknown>;
-
-function asObj(v: unknown,): JsonObj | null {
-  return typeof v === "object" && v !== null && !Array.isArray(v,) ? v as JsonObj : null;
-}
-
-function asStr(v: unknown,): string | undefined {
-  return typeof v === "string" ? v : undefined;
-}
-
-function asArr(v: unknown,): unknown[] {
-  return Array.isArray(v,) ? v : [];
-}
-
-function safeJson(line: string,): unknown {
-  const parsed = safeJsonParse<unknown>(line,);
-  return parsed.ok ? parsed.value : null;
-}
+import { asArr, asObj, asStr, safeJson, } from "./json-helpers";
 
 function collectJsonlFiles(root: string, limit: number,): string[] {
   const out: string[] = [];

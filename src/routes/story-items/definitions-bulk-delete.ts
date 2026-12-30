@@ -5,8 +5,8 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { withTransaction, } from "../../db/transaction";
 import { getLogger, } from "../../logger";
+import { chunkIds, } from "../../utils/chunk-ids";
 import { jsonResponse, } from "../http-utils";
-import { chunkIds, } from "../worlds/locations-bulk-delete";
 
 /**
  * SQLITE variable-limit headroom: the route caps `ids` at 200, so one chunk

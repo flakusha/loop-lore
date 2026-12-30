@@ -7,7 +7,7 @@
 import { Database, } from "bun:sqlite";
 import fs from "node:fs";
 import { join, } from "node:path";
-import { safeJsonParse, safeJsonStringify, } from "../../../../utils";
+import { safeJsonStringify, } from "../../../../utils";
 import {
   clampLimits,
   hashLocator,
@@ -24,19 +24,8 @@ import type {
   NormalizedExternalTurn,
 } from "../types";
 
-type JsonObj = Record<string, unknown>;
-function asObj(v: unknown,): JsonObj | null {
-  return typeof v === "object" && v !== null && !Array.isArray(v,) ? v as JsonObj : null;
-}
-
-function asStr(v: unknown,): string | undefined {
-  return typeof v === "string" ? v : undefined;
-}
-
-function safeJson(text: string,): unknown {
-  const parsed = safeJsonParse<unknown>(text,);
-  return parsed.ok ? parsed.value : null;
-}
+import { asObj, asStr, safeJson, } from "./json-helpers";
+import type { JsonObj, } from "./json-helpers";
 
 const REDACT = { redactSecrets: true, redactAbsoluteHomePaths: true, } as const;
 const r = (v: unknown,): string => typeof v === "string" ? redactText(v, REDACT,) : "";
