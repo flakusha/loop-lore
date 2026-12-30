@@ -38,6 +38,8 @@ const ALLOWLIST: Record<string, true> = {
   svgInner: true,
   kgGraphSvg: true,
   gradingAnalyticsMarkup: true,
+  // Audited: renderComparisonsAnalyticsPanel in src/frontend/alpine/admin-analytics-comparisons.ts:40-84 (escapeHtml on every cell).
+  comparisonsAnalyticsMarkup: true,
   harnessGradingMarkup: true,
   renderBody: true,
 };

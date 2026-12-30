@@ -31,8 +31,6 @@ import {
 } from "./harness";
 import { callText, } from "./harness-client";
 
-createLogger({ level: "error", },);
-
 import {
   harnessNonprogrammingAck,
   harnessProfileAdd,
@@ -50,8 +48,6 @@ import {
   harnessProjectWorktrees,
 } from "./harness-projects";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 createLogger({ level: "error", },);
 
 const BASE = "http://harness.test";
