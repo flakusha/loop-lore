@@ -2,10 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { type Kysely, type Selectable, sql, } from "kysely";
-import { InviteStatus, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
-import { parseExpiryMs, } from "../../utils/date";
-import { inactiveInviteError, InviteInactiveError, redeemInviteCode, type RedeemPortals, } from "./redeem-core";
+import { assertInviteConsumed, redeemInviteCode, type RedeemPortals, } from "./redeem-core";
 import type { RedeemOutcome, } from "./types";
 
 /**
@@ -76,17 +74,13 @@ export async function redeemInvite(
             .where("uses", "<", invite.max_uses ?? Number.MAX_SAFE_INTEGER,)
             .executeTakeFirst();
 
-          if (Number(consumed.numUpdatedRows ?? 0,) === 0) {
-            const current = await trx.selectFrom("chat_invites",).select(["status", "expires_at",],)
-              .where("id", "=", invite.id,).executeTakeFirst();
-
-            throw inactiveInviteError(current,);
-          }
-
-          const expiresMs = parseExpiryMs(invite.expires_at,);
-          if (expiresMs !== null && expiresMs <= Date.now()) {
-            throw new InviteInactiveError(InviteStatus.Expired,);
-          }
+          await assertInviteConsumed(
+            consumed,
+            () =>
+              trx.selectFrom("chat_invites",).select(["status", "expires_at",],)
+                .where("id", "=", invite.id,).executeTakeFirst(),
+            invite.expires_at,
+          );
 
           await trx
             .insertInto("chat_participants",)

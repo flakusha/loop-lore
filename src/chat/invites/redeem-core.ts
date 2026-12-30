@@ -86,6 +86,27 @@ export function inactiveInviteError(
   );
 }
 
+/**
+ * Enforce the post-consume invite guard: a missed atomic consume means a
+ * concurrent redemption won the race, so classify the current row and throw;
+ * an expired invite that slipped past the pre-flight read also throws. Shared
+ * by chat/world redeem portals.
+ */
+export async function assertInviteConsumed(
+  consumed: { numUpdatedRows?: bigint | number | string | null },
+  fetchCurrent: () => Promise<{ status?: string | null; expires_at?: unknown } | undefined>,
+  inviteExpiresAt: unknown,
+): Promise<void> {
+  if (Number(consumed.numUpdatedRows ?? 0,) === 0) {
+    throw inactiveInviteError(await fetchCurrent(),);
+  }
+
+  const expiresMs = parseExpiryMs(inviteExpiresAt,);
+  if (expiresMs !== null && expiresMs <= Date.now()) {
+    throw new InviteInactiveError(InviteStatus.Expired,);
+  }
+}
+
 /** Map an inactive-invite race to its public error, or null when still capped. */
 function inactiveOutcome(error: InviteInactiveError,): { ok: false; error: InviteError } | null {
   if (error.reason === InviteStatus.Revoked) { return { ok: false, error: revokedError(), }; }
