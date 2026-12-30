@@ -376,3 +376,40 @@ describe("ragPanel init", () => {
     expect(s.historyLoaded,).toBe(true,);
   });
 });
+
+describe("ragPanel config hint", () => {
+  test("loads query budget and formats the label", async () => {
+    handler = async () =>
+      Response.json({
+        topK: { default: 8, max: 20, },
+        queryRateLimit: { windowMs: 60000, maxRequests: 30, },
+      },);
+
+    const s = fresh();
+    await s.loadConfig();
+    expect(calls[0]?.url,).toBe("/api/v1/rag/config",);
+    expect(s.configLoaded,).toBe(true,);
+    expect(s.topKDefault,).toBe(8,);
+    expect(s.rateLimitMax,).toBe(30,);
+    expect(s.configLabel(),).toBe("Top K 8 · 30 queries/min",);
+  });
+
+  test("failed config keeps the hint hidden without breaking search", async () => {
+    handler = async (url,) =>
+      url === "/api/v1/rag/config"
+        ? new Response("nope", { status: 503, },)
+        : url.includes("/history",)
+        ? Response.json({ items: [], },)
+        : Response.json({ chunks: [chunk(),], },);
+
+    const s = fresh();
+    s.worldId = "w1";
+    s.q = "tide gate";
+    await s.init();
+    expect(s.configLoaded,).toBe(false,);
+    expect(s.historyLoaded,).toBe(true,);
+    await s.runQuery();
+    expect(s.queryError,).toBe(false,);
+    expect(s.chunks,).toHaveLength(1,);
+  });
+});

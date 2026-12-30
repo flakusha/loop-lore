@@ -58,6 +58,10 @@ globalThis.ragPanel = function(): RagPanelState {
     history: [...EMPTY_HISTORY,],
     historyLoaded: false,
 
+    configLoaded: false,
+    topKDefault: 0,
+    rateLimitMax: 0,
+
     uploadTitle: "",
     uploadText: "",
     uploading: false,
@@ -66,13 +70,14 @@ globalThis.ragPanel = function(): RagPanelState {
     uploadDone: false,
 
     /**
-     * Seed scope from ?worldId= when present, then load history (always)
-     * and the first document page (only with a scope).
+     * Seed scope from ?worldId= when present, then load config and history
+     * (always) and the first document page (only with a scope).
      * @returns {Promise<void>}
      */
     async init() {
       const fromUrl = new URLSearchParams(globalThis.location.search,).get("worldId",);
       if (fromUrl) { this.worldId = fromUrl; }
+      await this.loadConfig();
       await this.loadHistory();
       if (this.worldId.trim() !== "") { await this.loadDocuments(1,); }
     },
@@ -272,6 +277,35 @@ globalThis.ragPanel = function(): RagPanelState {
       } finally {
         this.historyLoaded = true;
       }
+    },
+
+    /**
+     * Load the query-budget hint from GET /rag/config. Failure is non-fatal:
+     * the hint stays hidden and search still works.
+     * @returns {Promise<void>}
+     */
+    async loadConfig() {
+      try {
+        const res = await apiFetch("/api/v1/rag/config",);
+        if (!res.ok) { throw new Error(`rag config failed: ${String(res.status,)}`,); }
+        const data = jsonParseOr<
+          { topK?: { default?: number }; queryRateLimit?: { maxRequests?: number } }
+        >(await res.text(), {},);
+
+        this.topKDefault = data.topK?.default ?? this.topKDefault;
+        this.rateLimitMax = data.queryRateLimit?.maxRequests ?? this.rateLimitMax;
+        this.configLoaded = true;
+      } catch {
+        this.configLoaded = false;
+      }
+    },
+
+    /**
+     * Fixed English query-budget hint (pending i18n key `rag.configHint`).
+     * @returns {string}
+     */
+    configLabel() {
+      return `Top K ${String(this.topKDefault,)} · ${String(this.rateLimitMax,)} queries/min`;
     },
 
     /**

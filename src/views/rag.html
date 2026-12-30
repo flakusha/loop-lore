@@ -158,6 +158,8 @@
             </button>
           </div>
 
+          <div class="description" x-show="configLoaded" data-testid="rag-query-config" x-text="configLabel()"></div>
+
           <div class="empty-state" x-show="queryLoading" data-testid="rag-query-loading">
             <span class="icon">⌛</span>
             <div class="description">{{{t("rag.searching")}}}</div>

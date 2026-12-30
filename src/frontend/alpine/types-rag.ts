@@ -56,6 +56,10 @@ export interface RagPanelState {
   chunks: RagChunkHit[];
   history: RagHistoryItem[];
   historyLoaded: boolean;
+  /** Query-budget hint from GET /rag/config (hidden until loaded). */
+  configLoaded: boolean;
+  topKDefault: number;
+  rateLimitMax: number;
   uploadTitle: string;
   uploadText: string;
   uploading: boolean;
@@ -71,6 +75,8 @@ export interface RagPanelState {
   runQuery: () => Promise<void>;
   noResultsLabel: () => string;
   loadHistory: () => Promise<void>;
+  loadConfig: () => Promise<void>;
+  configLabel: () => string;
   upload: () => Promise<void>;
   /** File-picker change handler: pre-checks the extension, arms the pick. */
   onFileChosen: (file?: File | null,) => void;
