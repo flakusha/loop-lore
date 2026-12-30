@@ -128,7 +128,6 @@ names; see `llm-serving.md` for the honkbox managed-download credential list.
     but is not host-allowlisted by design — it carries a source-signed URL and
     receives no credential)
   - `openface`: `openface.co` (manifest API only; redirects are not followed)
-  - `openface`: `openface.co` (manifest API only)
 - **Manual redirects** — `safeFetch` runs with `redirect: "manual"`; the
   downloader follows at most a bounded number of hops and re-checks the
   protocol + `isAllowedHost` on every hop, so a resolved URL cannot steer a
