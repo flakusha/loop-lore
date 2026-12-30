@@ -12,6 +12,7 @@
  */
 
 import { proxyForUrl, safeFetch, } from "../../utils/safe-fetch";
+import { cloneRecord, } from "./clone-record";
 
 /** Hosts a HuggingFace leg may touch: the API host plus its CDN redirects. */
 const HF_ALLOWED_HOSTS = ["huggingface.co", "hf.co",] as const;
@@ -138,21 +139,12 @@ export function hfResolveUrl(repo: string, revision: string, path: string,): str
   return `${HF_API_ORIGIN}/${repo}/resolve/${encodedRevision}/${encodedPath}`;
 }
 
-/**
- * @param value - unknown JSON value
- * @returns a plain-object view without asserting a shape
- */
-function asRecord(value: unknown,): Record<string, unknown> | undefined {
-  if (value === null || typeof value !== "object" || Array.isArray(value,)) { return undefined; }
-  return Object.fromEntries(Object.entries(value,),);
-}
-
 /** @param data - one parsed tree page @returns the page's file entries */
 function parseTreePage(data: unknown,): { ok: true; files: HfFileEntry[] } | { ok: false; error: string } {
   if (!Array.isArray(data,)) { return { ok: false, error: "malformed tree response", }; }
   const files: HfFileEntry[] = [];
   for (const entry of data) {
-    const row = asRecord(entry,);
+    const row = cloneRecord(entry,);
     if (!row) { return { ok: false, error: "malformed tree entry", }; }
     if (row["type"] !== "file") { continue; }
     const path = row["path"];
@@ -164,7 +156,7 @@ function parseTreePage(data: unknown,): { ok: true; files: HfFileEntry[] } | { o
     }
 
     const size = typeof row["size"] === "number" ? row["size"] : undefined;
-    const lfs = asRecord(row["lfs"],);
+    const lfs = cloneRecord(row["lfs"],);
     let sha256: string | undefined;
     let sizeBytes = size;
     if (lfs) {

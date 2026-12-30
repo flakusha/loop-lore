@@ -45,6 +45,7 @@ import {
   COMFYUI_MODEL_ROLES,
   type ComfyUIModelRole,
 } from "../providers/comfyui-model-discovery";
+import { cloneRecord, } from "./clone-record";
 import { type DirectDownloadFile, downloadHfFiles, } from "./direct-download";
 import { assertHfRepo, type HfFileEntry, listHfRepoFiles, normalizeHfRevision, } from "./hf-source";
 
@@ -356,15 +357,6 @@ function selectHfFiles(
 async function freeBytes(path: string,): Promise<number | undefined> {
   const stats = await fsPromises.statfs(path,).catch(() => undefined);
   return stats ? Number(stats.bavail,) * Number(stats.bsize,) : undefined;
-}
-
-/**
- * @param value - unknown JSON value
- * @returns a plain-object view without asserting a shape
- */
-function asRecord(value: unknown,): Record<string, unknown> | undefined {
-  if (value === null || typeof value !== "object" || Array.isArray(value,)) { return undefined; }
-  return Object.fromEntries(Object.entries(value,),);
 }
 
 /**
@@ -807,7 +799,7 @@ export function createModelDownloadService(opts: ModelDownloadServiceOptions,): 
 
     if (job.honkbox && job.view.state === "running") {
       const read = await job.honkbox.bridge.getDownload(job.honkbox.id,);
-      const row = read.ok ? asRecord(read.data,) : undefined;
+      const row = read.ok ? cloneRecord(read.data,) : undefined;
       const upstreamState = typeof row?.["state"] === "string" ? row["state"] : undefined;
       if (upstreamState !== undefined) {
         job.view.upstreamState = upstreamState;
