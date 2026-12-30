@@ -9,31 +9,14 @@
 
 import { asNumber, asRecord, asString, } from "../../utils";
 import { toDate, } from "../../utils/date";
-import { clampInt, } from "./http";
+import { normalizeSourceQuery, } from "./normalize-query";
+import type { NormalizedSourceQuery, } from "./normalize-query";
 import type { SourceCharacter, SourceSearchQuery, } from "./types";
 
 export const AVATAR_BASE = "https://avatars.charhub.io/avatars";
 
-interface NormalizedQuery {
-  q?: string;
-  page: number;
-  pageSize: number;
-  nsfw: boolean;
-  tags: string[];
-  excludeTags: string[];
-  sort?: string;
-}
-
-export function normalizeQuery(query: SourceSearchQuery,): NormalizedQuery {
-  return {
-    q: query.q,
-    page: clampInt(query.page, 1, 1, Number.MAX_SAFE_INTEGER,),
-    pageSize: clampInt(query.pageSize, 24, 1, 48,),
-    nsfw: query.nsfw ?? false,
-    tags: [...(query.tags ?? []),],
-    excludeTags: [...(query.excludeTags ?? []),],
-    sort: query.sort,
-  };
+export function normalizeQuery(query: SourceSearchQuery,): NormalizedSourceQuery {
+  return normalizeSourceQuery(query, "passthrough",);
 }
 
 function updatedAtOf(node: Record<string, unknown>,): string | undefined {

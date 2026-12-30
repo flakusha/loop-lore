@@ -14,7 +14,8 @@
 
 import { asNumber, asRecord, asString, safeFetch, safeJsonStringify, } from "../../utils";
 import { toDate, } from "../../utils/date";
-import { clampInt, httpError, PNG_MAGIC, readCapped, TIMEOUT_MS, } from "./http";
+import { httpError, PNG_MAGIC, readCapped, TIMEOUT_MS, } from "./http";
+import { normalizeSourceQuery, } from "./normalize-query";
 import { ProviderRateLimiter, } from "./rate-limiter";
 import type {
   CharacterSource,
@@ -51,28 +52,6 @@ const SORTS: Record<string, true> = {
   token_count_asc: true,
   most_commented: true,
 };
-
-interface NormalizedQuery {
-  q?: string;
-  page: number;
-  pageSize: number;
-  nsfw: boolean;
-  tags: string[];
-  excludeTags: string[];
-  sort?: string;
-}
-
-function normalizeQuery(query: SourceSearchQuery,): NormalizedQuery {
-  return {
-    q: query.q?.trim() ? query.q : undefined,
-    page: clampInt(query.page, 1, 1, Number.MAX_SAFE_INTEGER,),
-    pageSize: clampInt(query.pageSize, 24, 1, 48,),
-    nsfw: query.nsfw ?? false,
-    tags: [...(query.tags ?? []),],
-    excludeTags: [...(query.excludeTags ?? []),],
-    sort: query.sort,
-  };
-}
 
 /** One upstream path segment: non-empty, no traversal, separators, or NUL. */
 function validSegment(raw: string,): string | undefined {
@@ -209,7 +188,7 @@ export class CharaVaultSource implements CharacterSource {
    * @throws {Error} HTTP failure carrying `status` (and `retryAfterMs` when hinted); 401 also flips health to needs_key.
    */
   async search(query: SourceSearchQuery,): Promise<SourcePage> {
-    const normalized = normalizeQuery(query,);
+    const normalized = normalizeSourceQuery(query, "trim-empty",);
     const keyJson = safeJsonStringify(normalized,);
     const cacheKey = `charavault:search:${keyJson.ok ? keyJson.value : "?"}`;
     const cached = this.#limiter.cacheGet<SourcePage>(cacheKey,);
