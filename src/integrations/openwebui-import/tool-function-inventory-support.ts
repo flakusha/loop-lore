@@ -15,6 +15,13 @@ import { tableColumns, } from "./sqlite-helpers";
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { normalizeEpoch, } from "./normalize-epoch";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 const SOURCE = "openwebui" as const;
 
 const TOOL_TABLES = ["tool", "tool_history",] as const;
@@ -37,17 +44,6 @@ function listAllTableNames(db: Database,): string[] {
     )
     .all()
     .map((r,) => r.name);
-}
-
-function normalizeEpoch(value: unknown,): number | null {
-  if (typeof value === "number" && Number.isFinite(value,)) { return Math.trunc(value,); }
-  if (typeof value === "bigint") { return Number(value,); }
-  if (typeof value === "string" && value.trim() !== "") {
-    const n = Number(value,);
-    if (Number.isFinite(n,)) { return Math.trunc(n,); }
-  }
-
-  return null;
 }
 
 function normalizeBool(value: unknown,): boolean | null {

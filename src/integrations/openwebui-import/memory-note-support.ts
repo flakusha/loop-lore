@@ -5,21 +5,12 @@ import { Database, } from "bun:sqlite";
 import { asTrimmedString, } from "./value-helpers";
 import { hasTable, tableColumns, } from "./sqlite-helpers";
 import { jsonParseOr, } from "../../utils";
+import { normalizeEpoch, } from "./normalize-epoch";
 import { redactHomePath, } from "./redaction";
 
 const SOURCE = "openwebui" as const;
 function asString(value: unknown,): string | null {
   return typeof value === "string" ? value : null;
-}
-
-function normalizeEpoch(value: unknown,): number | null {
-  if (typeof value === "number" && Number.isFinite(value,)) {
-    // OpenWebUI stores epoch seconds; preserve integer value.
-    return Math.trunc(value,);
-  }
-
-  if (typeof value === "bigint") { return Number(value,); }
-  return null;
 }
 
 function parseJsonColumn(value: string | null | undefined,): unknown {
