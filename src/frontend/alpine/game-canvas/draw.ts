@@ -8,6 +8,7 @@
  */
 import type { GridTransform, } from "../../../game-state/grid-transform";
 import { worldToCell, } from "../../../game-state/grid-transform";
+import { clampCell, } from "./a11y";
 import type { CanvasZone, } from "./zones";
 
 /** Entity token rendered on the grid. */
@@ -218,8 +219,8 @@ export function drawScene(
   // Items: small diamond markers.
   ctx.fillStyle = "#f59e0b";
   for (const item of items ?? []) {
-    const ix = Math.min(Math.max(item.x, 0,), cols - 1,);
-    const iy = Math.min(Math.max(item.y, 0,), rows - 1,);
+    const ix = clampCell(item.x, cols,);
+    const iy = clampCell(item.y, rows,);
     const px = (ix + 0.5) * cell;
     const py = (iy + 0.5) * cell;
     const r = Math.max(cell * 0.18, 3,);
@@ -236,8 +237,8 @@ export function drawScene(
   ctx.font = "11px sans-serif";
   ctx.textAlign = "center";
   for (const e of entities) {
-    const ex = Math.min(Math.max(e.x, 0,), cols - 1,);
-    const ey = Math.min(Math.max(e.y, 0,), rows - 1,);
+    const ex = clampCell(e.x, cols,);
+    const ey = clampCell(e.y, rows,);
     const px = (ex + 0.5) * cell;
     const py = (ey + 0.5) * cell;
     const r = Math.max(cell * 0.3, 5,);

@@ -5,6 +5,7 @@
  * Canvas hit-testing: turns a pointer event into the token it hit (if any)
  * and the grid cell under the pointer.
  */
+import { clampCell, } from "./a11y";
 import type { GameCanvasEntity, GameStateBody, } from "./draw";
 import { canvasBorders, MAX_RENDER_CELLS, } from "./render";
 
@@ -69,8 +70,8 @@ export function resolveAt(
   let best: GameCanvasEntity | null = null;
   let bestDist = Infinity;
   for (const e of state.entities) {
-    const ex = Math.min(Math.max(e.x, 0,), cols - 1,);
-    const ey = Math.min(Math.max(e.y, 0,), rows - 1,);
+    const ex = clampCell(e.x, cols,);
+    const ey = clampCell(e.y, rows,);
     const dist = Math.hypot((ex + 0.5) * cell - px, (ey + 0.5) * cell - py,);
     if (dist < cell / 2 && dist < bestDist) {
       bestDist = dist;
@@ -80,7 +81,7 @@ export function resolveAt(
 
   return {
     entity: best,
-    cellX: best ? best.x : Math.min(Math.max(Math.floor(px / cell,), 0,), cols - 1,),
-    cellY: best ? best.y : Math.min(Math.max(Math.floor(py / cell,), 0,), rows - 1,),
+    cellX: best ? best.x : clampCell(Math.floor(px / cell,), cols,),
+    cellY: best ? best.y : clampCell(Math.floor(py / cell,), rows,),
   };
 }
