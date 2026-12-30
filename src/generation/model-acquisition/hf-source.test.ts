@@ -9,6 +9,7 @@ import {
   isAllowedHfHost,
   isAllowedHfHostForEndpoint,
   listHfRepoFiles,
+  normalizeHfApiOrigin,
   normalizeHfRevision,
 } from "./hf-source";
 
@@ -131,6 +132,13 @@ describe("hf endpoint host guard", () => {
   it("keeps default HF allowlist when endpoint is unset", () => {
     expect(isAllowedHfHostForEndpoint("huggingface.co", undefined,),).toBe(true,);
     expect(isAllowedHfHostForEndpoint("evil.com", undefined,),).toBe(false,);
+  });
+});
+
+describe("normalizeHfApiOrigin", () => {
+  it("falls back to the canonical HF origin and strips trailing slashes", () => {
+    expect(normalizeHfApiOrigin(undefined,),).toBe("https://huggingface.co",);
+    expect(normalizeHfApiOrigin("http://127.0.0.1:8080///",),).toBe("http://127.0.0.1:8080",);
   });
 });
 

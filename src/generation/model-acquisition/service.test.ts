@@ -29,7 +29,18 @@ import {
   type ModelDownloadService,
   resolveComfyUIDestination,
 } from "./service";
-import { getModelSource, isModelSourceId, MODEL_SOURCE_IDS, } from "./source";
+
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Tests for the model-acquisition service and the direct HF downloader.
+ *
+ * Stubbed fetch + a temp models root: plan resolves the ComfyUI folder and
+ * file facts, start writes through a temp file, a SHA-256 mismatch and a
+ * cross-host redirect fail the job, cancel removes the partial file, unsafe
+ * repo paths are rejected, and the HF token never reaches a job view.
+ */
 
 const TOKEN = "hf_unit_test_secret_value";
 const REPO = "owner/model";
@@ -1081,4 +1092,21 @@ describe("model source registry", () => {
     expect(getModelSource("openface",).defaultRevision,).toBe("main",);
     expect(getModelSource("openface",).tokenEnv,).toBeNull();
   });
+});
+
+test("createHuggingFaceSource binds a configured loopback endpoint and keeps default host guard", () => {
+  const defaultSource = createHuggingFaceSource();
+  expect(defaultSource.id,).toBe("huggingface",);
+  expect(defaultSource.endpoint,).toBeUndefined();
+  expect(defaultSource.resolveUrl("org/model", "main", "a.bin",),).toBe(
+    "https://huggingface.co/org/model/resolve/main/a.bin",
+  );
+
+  const proxied = createHuggingFaceSource({ endpoint: "http://127.0.0.1:8080/", },);
+  expect(proxied.endpoint,).toBe("http://127.0.0.1:8080",);
+  expect(proxied.resolveUrl("org/model", "main", "a.bin",),).toBe(
+    "http://127.0.0.1:8080/org/model/resolve/main/a.bin",
+  );
+  expect(proxied.isAllowedHost("127.0.0.1",),).toBe(true,);
+  expect(proxied.isAllowedHost("huggingface.co",),).toBe(false,);
 });

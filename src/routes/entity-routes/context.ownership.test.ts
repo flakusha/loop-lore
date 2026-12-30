@@ -21,7 +21,7 @@ import {
 } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
 import { actorItemsRoutes, } from "../actor-items";
-import { checkOwnership, } from "./context";
+import { checkOwnership, resolveEntityRequest, } from "./context";
 
 let db: Kysely<DB>;
 let npcActor: string; // actors.user_id IS NULL, actors.owner_id IS NULL
@@ -120,5 +120,39 @@ describe("SW-1 — nullable ownership column must not authenticate an anonymous 
     );
 
     expect(granted,).toBe(false,);
+  });
+});
+
+describe("resolveEntityRequest", () => {
+  test("resolves params/auth only for an owned parent", async () => {
+    const opts = { database: db, config: CONFIG, };
+    const owned = await resolveEntityRequest(
+      CONFIG as never,
+      opts as never,
+      { params: { actorId: ownedNpcActor, entityId: "item-owned-1", }, userId: ownerId, userRole: "user", },
+      "actorId",
+    );
+    expect(owned,).toMatchObject({
+      parentId: ownedNpcActor,
+      entityId: "item-owned-1",
+      userId: ownerId,
+      userRole: "user",
+    },);
+
+    const denied = await resolveEntityRequest(
+      CONFIG as never,
+      opts as never,
+      { params: { actorId: npcActor, entityId: "item-npc-1", }, userId: null, userRole: null, },
+      "actorId",
+    );
+    expect(denied,).toBeNull();
+
+    const missing = await resolveEntityRequest(
+      CONFIG as never,
+      opts as never,
+      { params: { actorId: ownedNpcActor, }, userId: ownerId, userRole: "user", },
+      "actorId",
+    );
+    expect(missing,).toBeNull();
   });
 });

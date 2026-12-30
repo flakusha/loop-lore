@@ -7,6 +7,7 @@
 
 import { describe, expect, test, } from "bun:test";
 import {
+  browserSourceOptions,
   type CatalogModel,
   catalogTotalBytes,
   fetchCapability,
@@ -289,5 +290,20 @@ describe("gguf split-chunk contract", () => {
     expect(isGgufMagic(new Uint8Array([0x47, 0x47, 0x55, 0x00,],),),).toBe(false,);
     expect(isGgufMagic(new Uint8Array([0x47, 0x47,],),),).toBe(false,);
     expect(isGgufMagic(new Uint8Array(0,),),).toBe(false,);
+  });
+});
+
+describe("browserSourceOptions", () => {
+  test("defaults to HF and filters out sources without browser HTTP weights", () => {
+    expect(browserSourceOptions(),).toEqual(["huggingface",],);
+    expect(browserSourceOptions(["openface", "modelscope", "huggingbay", "unknown",],),).toEqual([
+      "modelscope",
+      "huggingbay",
+    ],);
+    expect(browserSourceOptions({
+      openface: true,
+      huggingface: false,
+      modelscope: true,
+    },),).toEqual(["modelscope",],);
   });
 });
