@@ -19,7 +19,7 @@ const DELETE_CHUNK_SIZE = 100;
  * @param size
  * @returns {string[][]}
  */
-function chunkIds(ids: readonly string[], size: number,): string[][] {
+export function chunkIds(ids: readonly string[], size: number,): string[][] {
   const chunks: string[][] = [];
   for (let i = 0; i < ids.length; i += size) {
     chunks.push(ids.slice(i, i + size,),);
