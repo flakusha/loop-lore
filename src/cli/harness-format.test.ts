@@ -101,6 +101,35 @@ describe("formatHarnessHuman", () => {
     expect(out,).not.toContain("secret prompt",);
   });
 
+  it("appends queue occupancy summary lines and tolerates empty occupancy", () => {
+    const base = {
+      items: [{ id: "t1", profile: "p", status: "running", priority: 1, chatId: "c1", },],
+    };
+
+    const withOccupancy = {
+      ...base,
+      occupancy: [
+        { profile: "omp", queued: 2, running: 1, },
+        { profile: "codex", queued: 0, running: 3, },
+      ],
+    };
+
+    const out = formatHarnessHuman("queue", withOccupancy, "utf",);
+    expect(out,).toBe(
+      [
+        "▸ t1  p  running  prio 1  c1",
+        "• omp  queued 2  running 1",
+        "• codex  queued 0  running 3",
+      ].join("\n",),
+    );
+
+    expect(formatHarnessHuman("queue", { ...base, occupancy: [], }, "utf",),).toBe(
+      formatHarnessHuman("queue", base, "utf",),
+    );
+
+    expect(formatHarnessHuman("queue", base, "utf",),).toBe("▸ t1  p  running  prio 1  c1",);
+  });
+
   it("renders escalations with warnings and reports with bullets", () => {
     const escalations = {
       items: [{

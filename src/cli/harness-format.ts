@@ -99,6 +99,18 @@ function formatQueueRow(row: Row, tier: SymbolTier | undefined,): string {
   }`;
 }
 
+function formatQueueOccupancy(data: unknown, tier: SymbolTier | undefined,): string[] {
+  if (!isRecord(data,) || !Array.isArray(data.occupancy,) || !data.occupancy.every(isRecord,)) {
+    return [];
+  }
+
+  return data.occupancy.map((row,) =>
+    `${glyph("bullet", tier,)} ${field(row.profile,)}  queued ${numberOr(row.queued, 0,)}  running ${
+      numberOr(row.running, 0,)
+    }`
+  );
+}
+
 function formatEscalationRow(row: Row, tier: SymbolTier | undefined,): string {
   return `${glyph("warning", tier,)} ${field(row.id,)}  ${field(row.kind,)}  ${field(row.subjectId,)}  ${
     field(row.targetPath,)
@@ -260,10 +272,14 @@ export function formatHarnessHuman(
       return rows.length === 0
         ? emptyRow("runs", tier,)
         : rows.map((row,) => formatRunRow(row, tier,)).join("\n",);
-    case "queue":
-      return rows.length === 0
+    case "queue": {
+      const rowsText = rows.length === 0
         ? emptyRow("queue turns", tier,)
         : rows.map((row,) => formatQueueRow(row, tier,)).join("\n",);
+
+      return [rowsText, ...formatQueueOccupancy(data, tier,),].join("\n",);
+    }
+
     case "escalations":
       return rows.length === 0
         ? emptyRow("escalations", tier,)

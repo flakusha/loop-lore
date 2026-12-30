@@ -1331,7 +1331,7 @@ describe("bin/lolo.ts admin/harness dispatch", () => {
     }
   },);
 
-  test("mutations without --yes exit 2 before any request", async () => {
+  test("mutations without --yes exit 2 before any request", { timeout: 30_000, }, async () => {
     const stub = operatorStub(() => Response.json({ ok: true, },));
 
     try {
@@ -1368,7 +1368,7 @@ describe("bin/lolo.ts admin/harness dispatch", () => {
     } finally {
       stub.stop();
     }
-  });
+  },);
 
   test("API errors keep the JSON envelope, human errors go to stderr", async () => {
     const stub = operatorStub(() => Response.json({ error: "forbidden", }, { status: 403, },));
@@ -1606,6 +1606,357 @@ describe("bin/lolo.ts admin/harness dispatch", () => {
 
         expect(jsonSettings.exitCode,).toBe(0,);
         expect(jsonSettings.stdout,).not.toMatch(/[\uE000-\uF8FF]/,);
+      } finally {
+        stub.stop();
+      }
+    },
+  );
+
+  test(
+    "harness turn cancel metadata and reports post flags build exact bodies",
+    { timeout: 30_000, },
+    async () => {
+      const stub = operatorStub(() => Response.json({ ok: true, },));
+
+      try {
+        const cancel = await runAsync(
+          [
+            "harness",
+            "turn",
+            "cancel",
+            "turn/1",
+            "--chat-id",
+            "chat-1",
+            "--reason",
+            "stop",
+            "--source",
+            "cli",
+            "--detail",
+            "context",
+            "--yes",
+            "--json",
+            "--token",
+            "tok",
+          ],
+          { env: stub.env, },
+        );
+
+        expect(cancel.exitCode,).toBe(0,);
+        expect(stub.calls[0],).toEqual({
+          method: "POST",
+          path: "/api/v1/harness/turns/turn%2F1/cancel",
+          auth: "Bearer tok",
+        },);
+
+        expect(stub.bodies[0],).toEqual({
+          chatId: "chat-1",
+          reason: "stop",
+          source: "cli",
+          detail: "context",
+        },);
+
+        const posted = await runAsync(
+          [
+            "harness",
+            "reports",
+            "post",
+            "--body",
+            jsonStringifyOr({
+              source: "check",
+              category: "tooling_failure",
+              tool: "old",
+              detail: "from body",
+              attempt: 1,
+            },),
+            "--source",
+            "harness",
+            "--tool",
+            "new",
+            "--attempt",
+            "2",
+            "--max-attempts",
+            "3",
+            "--duration-ms",
+            "15",
+            "--profile",
+            "omp",
+            "--branch",
+            "dev",
+            "--git-sha",
+            "abc123",
+            "--dedupe-key",
+            "k1",
+            "--yes",
+            "--json",
+            "--token",
+            "tok",
+          ],
+          { env: stub.env, },
+        );
+
+        expect(posted.exitCode,).toBe(0,);
+        expect(stub.calls[1],).toEqual({
+          method: "POST",
+          path: "/api/v1/harness/reports",
+          auth: "Bearer tok",
+        },);
+
+        expect(stub.bodies[1],).toEqual({
+          source: "harness",
+          category: "tooling_failure",
+          tool: "new",
+          detail: "from body",
+          attempt: 2,
+          max_attempts: 3,
+          duration_ms: 15,
+          profile: "omp",
+          branch: "dev",
+          git_sha: "abc123",
+          dedupe_key: "k1",
+        },);
+
+        const flagOnly = await runAsync(
+          [
+            "harness",
+            "reports",
+            "post",
+            "--source",
+            "harness",
+            "--category",
+            "retry_exhausted",
+            "--tool",
+            "bun",
+            "--detail",
+            "boom",
+            "--yes",
+            "--json",
+            "--token",
+            "tok",
+          ],
+          { env: stub.env, },
+        );
+
+        expect(flagOnly.exitCode,).toBe(0,);
+        expect(stub.bodies[2],).toEqual({
+          source: "harness",
+          category: "retry_exhausted",
+          tool: "bun",
+          detail: "boom",
+        },);
+      } finally {
+        stub.stop();
+      }
+    },
+  );
+
+  test(
+    "harness reports post rejects missing fields, bad integers and missing --yes before HTTP",
+    { timeout: 30_000, },
+    async () => {
+      const stub = operatorStub(() => Response.json({ ok: true, },));
+
+      try {
+        const cases = [
+          {
+            args: [
+              "harness",
+              "reports",
+              "post",
+              "--source",
+              "harness",
+              "--yes",
+              "--json",
+              "--token",
+              "tok",
+            ],
+            stderr: "reports post needs --body or --source/--category/--tool/--detail",
+          },
+          {
+            args: [
+              "harness",
+              "reports",
+              "post",
+              "--body",
+              jsonStringifyOr({
+                source: "harness",
+                category: "tooling_failure",
+                tool: "bun",
+                detail: "",
+              },),
+              "--yes",
+              "--json",
+              "--token",
+              "tok",
+            ],
+            stderr: "reports post needs --body or --source/--category/--tool/--detail",
+          },
+          {
+            args: [
+              "harness",
+              "reports",
+              "post",
+              "--source",
+              "harness",
+              "--category",
+              "tooling_failure",
+              "--tool",
+              "bun",
+              "--detail",
+              "boom",
+              "--attempt",
+              "one",
+              "--yes",
+              "--json",
+              "--token",
+              "tok",
+            ],
+            stderr: "--attempt must be an integer",
+          },
+          {
+            args: [
+              "harness",
+              "reports",
+              "post",
+              "--source",
+              "harness",
+              "--category",
+              "tooling_failure",
+              "--tool",
+              "bun",
+              "--detail",
+              "boom",
+              "--duration-ms",
+              "1.5",
+              "--yes",
+              "--json",
+              "--token",
+              "tok",
+            ],
+            stderr: "--duration-ms must be an integer",
+          },
+          {
+            args: [
+              "harness",
+              "reports",
+              "post",
+              "--source",
+              "harness",
+              "--category",
+              "tooling_failure",
+              "--tool",
+              "bun",
+              "--detail",
+              "boom",
+              "--json",
+              "--token",
+              "tok",
+            ],
+            stderr: "--yes",
+          },
+        ];
+
+        for (const testCase of cases) {
+          const result = await runAsync(testCase.args, { env: stub.env, },);
+          expect(result.exitCode,).toBe(2,);
+          expect(result.stderr,).toContain(testCase.stderr,);
+        }
+
+        expect(stub.calls,).toHaveLength(0,);
+      } finally {
+        stub.stop();
+      }
+    },
+  );
+
+  test(
+    "harness stream prints one JSON line per frame and validates bounds before HTTP",
+    { timeout: 30_000, },
+    async () => {
+      const frames = [
+        'event: jobs\ndata: {"items":[]}\n\n',
+        'event: run\ndata: {"runId":"r1"}\n\n',
+        'event: ping\ndata: {"t":1}\n\n',
+      ].join("",);
+
+      const stub = operatorStub((request,) => {
+        const path = new URL(request.url,).pathname;
+        if (path === "/api/v1/harness/stream") {
+          return new Response(frames, {
+            status: 200,
+            headers: { "Content-Type": "text/event-stream", },
+          },);
+        }
+
+        return Response.json({ ok: true, },);
+      },);
+
+      try {
+        const streamed = await runAsync(
+          ["harness", "stream", "--json", "--token", "tok",],
+          { env: stub.env, },
+        );
+
+        expect(streamed.exitCode,).toBe(0,);
+        expect(streamed.stdout,).not.toContain("Show the full key map",);
+        const lines = streamed.stdout.trim().split("\n",);
+        expect(lines,).toHaveLength(3,);
+        const parsedLines = lines.map((line,) => safeJsonParse<unknown>(line,));
+        expect(parsedLines.every((line,) => line.ok),).toBe(true,);
+        expect(parsedLines.map((line,) => line.ok ? line.value : undefined),).toEqual([
+          { event: "jobs", data: { items: [], }, },
+          { event: "run", data: { runId: "r1", }, },
+          { event: "ping", data: { t: 1, }, },
+        ],);
+
+        expect(stub.calls[0]?.path,).toBe("/api/v1/harness/stream",);
+        expect(stub.calls[0]?.auth,).toBe("Bearer tok",);
+
+        const bounded = await runAsync(
+          ["harness", "stream", "--max-frames", "2", "--json", "--token", "tok",],
+          { env: stub.env, },
+        );
+
+        expect(bounded.exitCode,).toBe(0,);
+        const boundedLines = bounded.stdout.trim().split("\n",);
+        expect(boundedLines,).toHaveLength(2,);
+        const boundedParsed = safeJsonParse<unknown>(boundedLines[0]!,);
+        expect(boundedParsed.ok && boundedParsed.value,).toEqual({ event: "jobs", data: { items: [], }, },);
+
+        const human = await runAsync(
+          ["harness", "stream", "--max-frames", "1", "--token", "tok",],
+          { env: stub.env, },
+        );
+
+        expect(human.exitCode,).toBe(0,);
+        expect(human.stdout,).toBe('jobs: {"items":[]}\n',);
+
+        const requestCount = stub.calls.length;
+        for (
+          const testCase of [
+            {
+              args: ["harness", "stream", "--max-frames", "0", "--json", "--token", "tok",],
+              error: "error: --max-frames must be a positive integer",
+            },
+            {
+              args: ["harness", "stream", "--max-frames", "abc", "--json", "--token", "tok",],
+              error: "error: --max-frames must be a positive integer",
+            },
+            {
+              args: ["harness", "stream", "--timeout", "0", "--json", "--token", "tok",],
+              error: "error: --timeout must be a positive integer",
+            },
+            {
+              args: ["harness", "stream", "--timeout", "nope", "--json", "--token", "tok",],
+              error: "error: --timeout must be a positive integer",
+            },
+          ]
+        ) {
+          const invalid = await runAsync(testCase.args, { env: stub.env, },);
+          expect(invalid.exitCode,).toBe(2,);
+          expect(invalid.stderr,).toContain(testCase.error,);
+        }
+
+        expect(stub.calls,).toHaveLength(requestCount,);
       } finally {
         stub.stop();
       }

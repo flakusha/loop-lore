@@ -338,6 +338,36 @@ describe("headless harness", () => {
     expect(bodies[6],).toEqual({ source: "check", category: "tooling_failure", tool: "bun", detail: "boom", },);
   });
 
+  it("POSTs turn cancel with only the supplied metadata fields", async () => {
+    const bodies: unknown[] = [];
+    const stub = Object.assign(
+      async (input: FetchInput, init?: FetchInit,): Promise<Response> => {
+        calls.push({ url: String(input,), method: init?.method ?? "GET", headers: new Headers(init?.headers,), },);
+        bodies.push(typeof init?.body === "string" ? JSON.parse(init.body,) : undefined,);
+        return Response.json({ ok: true, },);
+      },
+      { preconnect: fetch.preconnect, },
+    );
+
+    setHarnessFetch(stub as typeof fetch,);
+
+    await cancelHarnessTurn({
+      token: "tok",
+      id: "t1",
+      reason: "stop",
+      source: "cli",
+      detail: "ctx",
+    },);
+
+    await cancelHarnessTurn({ token: "tok", id: "t2", reason: "only", },);
+    await cancelHarnessTurn({ token: "tok", id: "t3", },);
+
+    expect(calls[0]?.url,).toBe(`${BASE}/api/v1/harness/turns/t1/cancel`,);
+    expect(bodies[0],).toEqual({ reason: "stop", source: "cli", detail: "ctx", },);
+    expect(bodies[1],).toEqual({ reason: "only", },);
+    expect(bodies[2],).toEqual({},);
+  });
+
   it("callText returns raw response text and sends the bearer token", async () => {
     const metrics = "# TYPE up gauge\nup 1\n";
     stubFetch(() => new Response(metrics, { status: 200, },));

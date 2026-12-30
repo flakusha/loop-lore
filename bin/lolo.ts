@@ -96,6 +96,7 @@ import {
   harnessProjectWorktree,
   harnessProjectWorktrees,
 } from "../src/cli/harness-projects";
+import { harnessStream, } from "../src/cli/harness-stream";
 import {
   harnessLedger,
   harnessMetrics,
@@ -247,7 +248,8 @@ const USAGE: Record<string, string> = {
     "  harness queue priority <id> --priority N --yes [--json]",
     "  harness queue interrupt <id> [--reason TEXT] --yes [--json]",
     "  harness queue cancel <id> --yes [--json]",
-    "  harness turn cancel <turnId> [--chat-id C] --yes [--json]",
+    "  harness stream [--max-frames N] [--timeout MS] [--json]",
+    "  harness turn cancel <turnId> [--chat-id C] [--reason TEXT] [--source TEXT] [--detail TEXT] --yes [--json]",
     "  harness settings get [--refresh] [--json]",
     "  harness settings set [--enabled true|false] [--repo-access-enabled true|false] [--body JSON] --yes [--json]",
     "  harness settings profiles add --name N [--changes JSON] --yes [--json]",
@@ -255,7 +257,7 @@ const USAGE: Record<string, string> = {
     "  harness settings profiles delete <name> --yes [--json]",
     "  harness settings nonprogramming-ack --profile P --use U --acknowledged true|false --yes [--json]",
     "  harness reports list [--limit N] [--offset N] [--source S] [--category C] [--tool T] [--dedupe-key K] [--json]",
-    "  harness reports post --body JSON --yes [--json]",
+    "  harness reports post [--body JSON] [--source S] [--category C] [--tool T] [--detail D] [--attempt N] [--max-attempts N] [--duration-ms N] [--profile P] [--branch B] [--git-sha SHA] [--dedupe-key K] --yes [--json]",
     "  harness escalations [--json]",
     "  harness escalations approve|deny <id> --yes [--json]",
     "  harness permissions approve|deny <id> --yes [--json]",
@@ -679,6 +681,9 @@ const loloParser = object({
                         action: constant("cancel",),
                         id: argument(string(),),
                         chatId: optional(option("--chat-id", string(),),),
+                        reason: optional(option("--reason", string(),),),
+                        source: optional(option("--source", string(),),),
+                        detail: optional(option("--detail", string(),),),
                         yes: withDefault(flag("--yes",), false,),
                       },),
                     ),
@@ -775,7 +780,18 @@ const loloParser = object({
                       "post",
                       object({
                         action: constant("post",),
-                        body: option("--body", string(),),
+                        body: optional(option("--body", string(),),),
+                        source: optional(option("--source", string(),),),
+                        category: optional(option("--category", string(),),),
+                        tool: optional(option("--tool", string(),),),
+                        detail: optional(option("--detail", string(),),),
+                        attempt: optional(option("--attempt", string(),),),
+                        maxAttempts: optional(option("--max-attempts", string(),),),
+                        durationMs: optional(option("--duration-ms", string(),),),
+                        profile: optional(option("--profile", string(),),),
+                        branch: optional(option("--branch", string(),),),
+                        gitSha: optional(option("--git-sha", string(),),),
+                        dedupeKey: optional(option("--dedupe-key", string(),),),
                         yes: withDefault(flag("--yes",), false,),
                       },),
                     ),
@@ -906,6 +922,14 @@ const loloParser = object({
                     },),
                   ),
                 ),
+              },),
+            ),
+            command(
+              "stream",
+              object({
+                action: constant("stream",),
+                maxFrames: optional(option("--max-frames", string(),),),
+                timeout: optional(option("--timeout", string(),),),
               },),
             ),
           ),
@@ -1444,6 +1468,50 @@ async function runHarness(
 
     case "models":
       return emit(json, await harnessModels({ token, },), "models",);
+    case "stream": {
+      const maxFrames = sub.maxFrames === undefined ? undefined : Number(sub.maxFrames,);
+      if (maxFrames !== undefined && (!Number.isInteger(maxFrames,) || maxFrames < 1)) {
+        process.stderr.write("error: --max-frames must be a positive integer\n",);
+        process.exitCode = 2;
+        return;
+      }
+
+      const timeoutMs = sub.timeout === undefined ? undefined : Number(sub.timeout,);
+      if (timeoutMs !== undefined && (!Number.isInteger(timeoutMs,) || timeoutMs < 1)) {
+        process.stderr.write("error: --timeout must be a positive integer\n",);
+        process.exitCode = 2;
+        return;
+      }
+
+      const result = await harnessStream({
+        token,
+        maxFrames,
+        timeoutMs,
+        onFrame: (event, data,) => {
+          if (json) {
+            process.stdout.write(`${jsonStringifyOr({ event, data, },)}\n`,);
+          } else {
+            const rendered = typeof data === "string" ? data : jsonStringifyOr(data,);
+            process.stdout.write(`${event}: ${rendered}\n`,);
+          }
+        },
+      },);
+
+      if (!result.ok) {
+        if (json) {
+          process.stdout.write(`${jsonStringifyOr({ error: providerHint(result.error,), },)}\n`,);
+        } else {
+          process.stderr.write(`error: ${providerHint(result.error,)}\n`,);
+        }
+
+        process.exitCode = 1;
+        return;
+      }
+
+      process.exitCode = 0;
+      return;
+    }
+
     case "queue": {
       if (sub.sub === undefined) {
         if (sub.status !== undefined && !(QUEUE_STATUSES as readonly string[]).includes(sub.status,)) {
@@ -1534,7 +1602,17 @@ async function runHarness(
         return;
       }
 
-      return emit(json, await cancelHarnessTurn({ token, id: sub.sub.id, chatId: sub.sub.chatId, },),);
+      return emit(
+        json,
+        await cancelHarnessTurn({
+          token,
+          id: sub.sub.id,
+          chatId: sub.sub.chatId,
+          reason: sub.sub.reason,
+          source: sub.sub.source,
+          detail: sub.sub.detail,
+        },),
+      );
     }
 
     case "settings": {
@@ -1775,9 +1853,55 @@ async function runHarness(
         return;
       }
 
-      const body = parseJsonBody(sub.sub.body,);
+      const body = sub.sub.body === undefined ? {} : parseJsonBody(sub.sub.body,);
       if (body === undefined) { return; }
-      return emit(json, await harnessReportPost({ token, body, },),);
+      const merged: Record<string, unknown> = { ...body, };
+      for (
+        const [key, value,] of [
+          ["source", sub.sub.source,],
+          ["category", sub.sub.category,],
+          ["tool", sub.sub.tool,],
+          ["detail", sub.sub.detail,],
+          ["profile", sub.sub.profile,],
+          ["branch", sub.sub.branch,],
+          ["git_sha", sub.sub.gitSha,],
+          ["dedupe_key", sub.sub.dedupeKey,],
+        ] as const
+      ) {
+        if (value !== undefined) { merged[key] = value; }
+      }
+
+      for (
+        const [flag, key, value,] of [
+          ["--attempt", "attempt", sub.sub.attempt,],
+          ["--max-attempts", "max_attempts", sub.sub.maxAttempts,],
+          ["--duration-ms", "duration_ms", sub.sub.durationMs,],
+        ] as const
+      ) {
+        if (value === undefined) { continue; }
+        const parsedInteger = Number(value,);
+        if (!Number.isInteger(parsedInteger,)) {
+          process.stderr.write(`error: ${flag} must be an integer\n`,);
+          process.exitCode = 2;
+          return;
+        }
+
+        merged[key] = parsedInteger;
+      }
+
+      for (const key of ["source", "category", "tool", "detail",] as const) {
+        const value = merged[key];
+        if (typeof value !== "string" || value.trim() === "") {
+          process.stderr.write(
+            "error: reports post needs --body or --source/--category/--tool/--detail\n",
+          );
+
+          process.exitCode = 2;
+          return;
+        }
+      }
+
+      return emit(json, await harnessReportPost({ token, body: merged, },),);
     }
 
     case "escalations": {

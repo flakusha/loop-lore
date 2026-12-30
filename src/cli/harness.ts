@@ -187,13 +187,29 @@ export function interruptQueueTurn(
 }
 
 /**
- * @param options - token/base resolution and live/queued turn id to cancel directly.
+ * @param options - token/base resolution, turn id and optional cancel metadata.
  * @returns the server's cancel outcome.
  */
 export function cancelHarnessTurn(
-  options: HarnessTargetOptions & { chatId?: string },
+  options: HarnessTargetOptions & {
+    chatId?: string;
+    reason?: string;
+    source?: string;
+    detail?: string;
+  },
 ): Promise<HeadlessResult<unknown>> {
-  const body = options.chatId === undefined ? {} : { chatId: options.chatId, };
+  const body: Record<string, unknown> = {};
+  for (
+    const [key, value,] of [
+      ["chatId", options.chatId,],
+      ["reason", options.reason,],
+      ["source", options.source,],
+      ["detail", options.detail,],
+    ] as const
+  ) {
+    if (value !== undefined) { body[key] = value; }
+  }
+
   return call(
     `/api/v1/harness/turns/${encodeURIComponent(options.id,)}/cancel`,
     options,
