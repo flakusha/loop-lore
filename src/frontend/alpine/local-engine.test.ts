@@ -228,7 +228,15 @@ describe("createLocalEngine wllama routing", () => {
     expect(first.kind,).toBe("load",);
     expect(first.cdn,).toBe(WLLAMA_CDN,);
     expect(first.wasmUrl,).toBe(WLLAMA_WASM_URL,);
-    expect(first.modelSource,).toEqual({ repo: "ggml-org/models", file: "tinyllamas/stories260K.gguf", },);
+    expect(first.modelSource,).toEqual({
+      repo: "ggml-org/models",
+      file: "tinyllamas/stories260K.gguf",
+      alternateUrls: {
+        modelscope:
+          "https://modelscope.cn/api/v1/models/ggml-org/models/repo?Revision=master&FilePath=tinyllamas%2Fstories260K.gguf",
+      },
+    },);
+
     fake.respond({ kind: "ready", id: first.id, engine: "wllama-webgpu", },);
     await expect(pending,).resolves.toBe("wllama-webgpu",);
     expect(engine.loadedModel(),).toBe("stories260K-GGUF",);

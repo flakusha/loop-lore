@@ -4,7 +4,6 @@
 // src/config/schema/generation.ts — Generation config type
 
 import type { OutputStylePreset, } from "../../../../../src/chat/output-style";
-import type { ModelSourceId, } from "../../../../../src/generation/model-acquisition/source";
 import type { GenerationRoutingConfig, } from "../../../../../src/generation/routing/routing-config";
 import type { AutoStartConfig, } from "./auto-start";
 import type { GenerationProvidersConfig, } from "./providers";
@@ -45,6 +44,9 @@ export interface LocalModelDownloadModelConfig {
   /** False blocks this model even when downloads are allowed by default. */
   allowDownload?: boolean;
 }
+
+/** Supported model source ids (runtime adapter registry in `src/generation/model-acquisition/source.ts`). */
+export type ModelSourceId = "huggingface" | "modelscope" | "huggingbay" | "openface";
 
 /** Enable/disable one model source; boolean shorthand for `{ enabled }`. */
 export type ModelSourceToggle = boolean | { enabled?: boolean };

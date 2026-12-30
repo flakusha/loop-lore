@@ -17,7 +17,8 @@ import { huggingBaySource, } from "./huggingbay-source";
 import { modelScopeSource, } from "./modelscope-source";
 import { openFaceSource, } from "./openface-source";
 
-export type ModelSourceId = "huggingface" | "modelscope" | "huggingbay" | "openface";
+import type { ModelSourceId, } from "../../../packages/core/src/config/schema/generation";
+export type { ModelSourceId, };
 export const MODEL_SOURCE_IDS = ["huggingface", "modelscope", "huggingbay", "openface",] as const;
 
 export interface SourceFileEntry {
