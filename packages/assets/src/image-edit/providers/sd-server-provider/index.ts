@@ -25,7 +25,7 @@ import { safeFetch, } from "../../../../../../src/utils";
 import { mustFromBase64, } from "../../../../../../src/utils/safe-buffer";
 import { validateProviderUrl, } from "../../../../../../src/utils/url-validation";
 import { extractImageMetadata, } from "../../../assets/metadata";
-import { persistGeneratedImages, } from "../../../assets/service";
+import { registerGeneratedImageAsset, } from "../../register-generated-image-asset";
 import type {
   ImageEditBackend,
   ImageEditCategory,
@@ -254,29 +254,19 @@ export class SDServerEditProvider implements ImageEditProvider, SDServerHost {
       const meta = extractImageMetadata(buffer,);
       const filename = `sdserver-${template.id}-${Date.now()}-${i}.${ext === "jpeg" ? "jpg" : ext}`;
 
-      // Each sd-server run is a new item; makeFilename disables dedupe so
-      // identical bytes never collapse onto an earlier row (ComfyUI parity).
-      // One call per image keeps each raw.mimeType intact.
-      const [persisted,] = await persistGeneratedImages({
-        database,
-        uploadDir,
-        images: [buffer,],
-        mimeType: raw.mimeType,
-        ownerId: opts.ownerId,
-        makeFilename: () => filename,
-        altText: `sd-server ${template.name}: ${meta.width}x${meta.height} ${meta.format}`,
-        links,
-        perceptualHash: config.assets.perceptualHash,
-      },);
-
-      const { asset, } = persisted!;
-
-      results.push({
-        id: asset.id,
-        filename: asset.filename,
-        url: `/api/v1/assets/${asset.id}/raw`,
-        mimeType: asset.mime_type,
-      },);
+      results.push(
+        await registerGeneratedImageAsset({
+          database,
+          uploadDir,
+          buffer,
+          ownerId: opts.ownerId,
+          mimeType: raw.mimeType,
+          filename,
+          altText: `sd-server ${template.name}: ${meta.width}x${meta.height} ${meta.format}`,
+          links,
+          perceptualHash: config.assets.perceptualHash,
+        },),
+      );
     }
 
     return results;

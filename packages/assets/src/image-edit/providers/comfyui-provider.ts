@@ -19,8 +19,8 @@ import { ComfyUIClient, type ComfyUIWorkflow, } from "../../../../../src/generat
 import type { ComfyUIProgressEvent, } from "../../../../../src/generation/providers/comfyui-progress";
 import { getLogger, } from "../../../../../src/logger";
 import { extractImageMetadata, } from "../../assets/metadata";
-import { persistGeneratedImages, } from "../../assets/service";
 import type { NodeDiscovery, } from "../node-availability";
+import { registerGeneratedImageAsset, } from "../register-generated-image-asset";
 import type {
   ImageEditBackend,
   ImageEditCategory,
@@ -276,29 +276,19 @@ export class ComfyUIEditProvider implements ImageEditProvider {
       const ext = (filename.split(".",).pop() ?? "png").toLowerCase();
       const meta = extractImageMetadata(buffer,);
 
-      // Each ComfyUI run is a new item. makeFilename disables dedupe, so a run
-      // returning bytes matching an earlier one does not collapse onto that row
-      // and inherit its id, visibility and shares.
-      const [persisted,] = await persistGeneratedImages({
-        database,
-        uploadDir,
-        images: [buffer,],
-        mimeType: `image/${ext === "jpg" ? "jpeg" : ext}`,
-        ownerId: opts.ownerId,
-        makeFilename: () => filename,
-        altText: `ComfyUI ${template.name}: ${meta.width}x${meta.height} ${meta.format}`,
-        links,
-        perceptualHash: config.assets.perceptualHash,
-      },);
-
-      const { asset, } = persisted!;
-
-      results.push({
-        id: asset.id,
-        filename: asset.filename,
-        url: `/api/v1/assets/${asset.id}/raw`,
-        mimeType: asset.mime_type,
-      },);
+      results.push(
+        await registerGeneratedImageAsset({
+          database,
+          uploadDir,
+          buffer,
+          ownerId: opts.ownerId,
+          mimeType: `image/${ext === "jpg" ? "jpeg" : ext}`,
+          filename,
+          altText: `ComfyUI ${template.name}: ${meta.width}x${meta.height} ${meta.format}`,
+          links,
+          perceptualHash: config.assets.perceptualHash,
+        },),
+      );
     }
 
     onProgress?.({ status: "completed", progress: 1, },);

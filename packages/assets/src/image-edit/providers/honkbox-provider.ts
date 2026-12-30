@@ -25,7 +25,8 @@ import {
 import { honkboxImageBaseUrl, } from "../../../../../src/integrations/honkbox/provider-config";
 import { safeFetch, safeJsonStringify, } from "../../../../../src/utils";
 import { extractImageMetadata, } from "../../assets/metadata";
-import { getAssetData, getOwnedAsset, persistGeneratedImages, } from "../../assets/service";
+import { getAssetData, getOwnedAsset, } from "../../assets/service";
+import { registerGeneratedImageAsset, } from "../register-generated-image-asset";
 import type {
   ImageEditBackend,
   ImageEditCategory,
@@ -260,27 +261,19 @@ export class HonkboxEditProvider implements ImageEditProvider {
       const buffer = Buffer.from(b64, "base64",);
       const ext = extractImageMetadata(buffer,).format.toLowerCase();
       const filename = `honkbox-edit-${crypto.randomUUID()}-${index}.${ext === "jpeg" ? "jpg" : ext}`;
-      // makeFilename disables dedupe so each honkbox edit stays a distinct item.
-      const [persisted,] = await persistGeneratedImages({
-        database,
-        uploadDir,
-        images: [buffer,],
-        mimeType: `image/${ext === "jpeg" ? "jpeg" : ext}`,
-        ownerId: opts.ownerId,
-        makeFilename: () => filename,
-        altText: `Honkbox ${template.name}`,
-        links,
-        perceptualHash: config.assets.perceptualHash,
-      },);
-
-      const { asset, } = persisted!;
-
-      results.push({
-        id: asset.id,
-        filename: asset.filename,
-        url: `/api/v1/assets/${asset.id}/raw`,
-        mimeType: asset.mime_type,
-      },);
+      results.push(
+        await registerGeneratedImageAsset({
+          database,
+          uploadDir,
+          buffer,
+          ownerId: opts.ownerId,
+          mimeType: `image/${ext === "jpeg" ? "jpeg" : ext}`,
+          filename,
+          altText: `Honkbox ${template.name}`,
+          links,
+          perceptualHash: config.assets.perceptualHash,
+        },),
+      );
     }
 
     opts.onProgress?.({ status: "completed", progress: 1, },);
