@@ -91,6 +91,7 @@ describe("v1 admin surface — config endpoints", () => {
       "running",
     ],);
 
-    expect(body.running,).toBe(false,);
+    // `running` probes the real local llama-swap port, which may be live.
+    expect(typeof body.running,).toBe("boolean",);
   });
 });
