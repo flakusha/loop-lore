@@ -129,3 +129,89 @@ test("loadAudit drops a stale response that resolves after a newer search", asyn
   expect(host.auditTotal,).toBe(2,);
   expect(host.loadingAudit,).toBe(false,);
 });
+
+test("loadAuditDetail fetches one row and clears it on close", async () => {
+  handler = async () => Response.json(ENTRY,);
+  const host = freshHost();
+
+  await host.loadAuditDetail("a-1",);
+
+  expect(calls[0]?.url,).toBe("/api/v1/admin/audit/a-1",);
+  expect(host.auditDetail?.id,).toBe("a-1",);
+  expect(host.loadingAuditDetail,).toBe(false,);
+  expect(host.auditError,).toBe("",);
+
+  host.closeAuditDetail();
+  expect(host.auditDetail,).toBeNull();
+  expect(host.auditDetailId,).toBe("",);
+});
+
+test("loadAuditDetail surfaces a server error and clears the detail", async () => {
+  handler = async () => Response.json({ message: "Log entry not found", }, { status: 404, },);
+  const host = freshHost();
+
+  await host.loadAuditDetail("missing",);
+
+  expect(host.auditDetail,).toBeNull();
+  expect(host.auditError,).toBe("Failed to load",);
+  expect(host.loadingAuditDetail,).toBe(false,);
+});
+
+test("exportAudit passes the active filters and triggers a blob download", async () => {
+  const originalCreate = URL.createObjectURL;
+  const originalRevoke = URL.revokeObjectURL;
+  const originalDocument = (globalThis as Record<string, unknown>).document;
+  const clicked: string[] = [];
+  const revoked: string[] = [];
+  let downloadName = "";
+  URL.createObjectURL = ((_blob: Blob,) => "blob:audit") as typeof URL.createObjectURL;
+  URL.revokeObjectURL = ((url: string,) => {
+    revoked.push(url,);
+  }) as typeof URL.revokeObjectURL;
+
+  (globalThis as Record<string, unknown>).document = {
+    createElement: () => ({
+      href: "",
+      download: "",
+      click(this: { href: string; download: string },) {
+        clicked.push(this.href,);
+        downloadName = this.download;
+      },
+      remove() {},
+    }),
+    body: { appendChild() {}, },
+  };
+
+  handler = async () => new Response(new Blob(["[]",],), { status: 200, },);
+  const host = freshHost();
+  host.auditEventType = "login";
+  host.auditEntityType = "user";
+  host.auditUserId = "u 1";
+
+  try {
+    await host.exportAudit("csv",);
+  } finally {
+    URL.createObjectURL = originalCreate;
+    URL.revokeObjectURL = originalRevoke;
+    (globalThis as Record<string, unknown>).document = originalDocument;
+  }
+
+  expect(calls[0]?.url,).toBe(
+    "/api/v1/admin/audit/export?format=csv&event_type=login&entity_type=user&user_id=u%201",
+  );
+
+  expect(clicked,).toEqual(["blob:audit",],);
+  expect(downloadName,).toBe("audit-log.csv",);
+  expect(revoked,).toEqual(["blob:audit",],);
+  expect(host.exportingAudit,).toBe(false,);
+});
+
+test("exportAudit reports a failed export without downloading", async () => {
+  handler = async () => Response.json({ message: "Forbidden", }, { status: 403, },);
+  const host = freshHost();
+
+  await host.exportAudit("json",);
+
+  expect(host.auditError,).toBe("Failed to load",);
+  expect(host.exportingAudit,).toBe(false,);
+});

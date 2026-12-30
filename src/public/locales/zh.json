@@ -1752,7 +1752,19 @@
       "thResult": "结果",
       "thDuration": "耗时"
     },
-    "filterByUserId": "Filter by user ID..."
+    "filterByUserId": "Filter by user ID...",
+    "auditExportJson": "Export JSON",
+    "auditExportCsv": "Export CSV",
+    "auditDetailTitle": "Audit entry details",
+    "auditClose": "Close",
+    "auditLevel": "Level",
+    "auditEntityType": "Entity type",
+    "auditEntityId": "Entity ID",
+    "auditUserId": "User ID",
+    "auditSessionId": "Session ID",
+    "auditRequestId": "Request ID",
+    "auditAction": "Action",
+    "auditMeta": "Metadata"
   },
   "errors": {
     "notFound": "Not found",
