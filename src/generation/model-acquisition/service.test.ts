@@ -729,6 +729,25 @@ describe("model acquisition service", () => {
       // ModelScope revision is passed through as-is (builder allows non-HF).
       expect(body.revision,).toBe("master",);
       expect(JSON.stringify(planned.plan,),).not.toContain(msToken,);
+
+      const started = await service.start({
+        repo: REPO,
+        source: "modelscope",
+        role: "checkpoint",
+        files: [FILE_PATH,],
+      },);
+      expect(started.ok,).toBe(true,);
+      if (!started.ok) { return; }
+      expect(started.job.backend,).toBe("honkbox",);
+      expect(started.job.source,).toBe("modelscope",);
+      // start() launches runHonkboxJob in the background; wait for its /downloads call.
+      await new Promise((resolve,) => setTimeout(resolve, 0,));
+      expect(bodies.length,).toBe(3,);
+      const runBody = bodies[2] as Record<string, unknown>;
+      expect(runBody.provider,).toBe("model_scope",);
+      expect(runBody.token_env,).toBe("MODELSCOPE_TOKEN",);
+      expect(runBody.revision,).toBe("master",);
+      expect(runBody.dry_run,).toBeUndefined();
     } finally {
       globalThis.fetch = originalFetch;
       clearHonkboxCapabilitiesCache();
