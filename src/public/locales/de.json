@@ -5107,7 +5107,14 @@
     "delete": "Delete",
     "reindex": "Reindex",
     "docActionError": "Document action failed.",
-    "configHint": "Top K {topK} · {rateLimit} queries/min"
+    "configHint": "Top K {topK} · {rateLimit} queries/min",
+    "detail": "Details",
+    "detailTitle": "Document details",
+    "detailLoading": "Loading document…",
+    "detailError": "Could not load document details.",
+    "detailEmpty": "No chunks indexed for this document.",
+    "detailClose": "Close",
+    "detailChunk": "Chunk {index}"
   },
   "config": {
     "saved": "Saved",

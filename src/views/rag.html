@@ -86,6 +86,14 @@
               <button
                 class="btn btn-secondary"
                 type="button"
+                x-on:click="$dispatch('rag-document-selected', doc.id)"
+                data-testid="rag-doc-details"
+              >
+                {{{t("rag.detail")}}}
+              </button>
+              <button
+                class="btn btn-secondary"
+                type="button"
                 x-bind:disabled="docActionBusy !== null"
                 x-on:click="reindexDocument(doc.id)"
                 data-testid="rag-doc-reindex"
@@ -279,3 +287,49 @@
     </main>
   </div>
 </div>
+
+<!-- Document detail viewer (S-4): listens for row selection anywhere on the page -->
+<section
+  x-data="ragDocumentDetail()"
+  x-on:rag-document-selected.window="show($event.detail)"
+  x-show="visible"
+  data-testid="rag-document-detail"
+>
+  <div class="list-toolbar">
+    <h2 class="section-title">{{{t("rag.detailTitle")}}}</h2>
+    <button
+      class="btn btn-secondary"
+      type="button"
+      x-on:click="close()"
+      data-testid="rag-detail-close"
+    >
+      {{{t("rag.detailClose")}}}
+    </button>
+  </div>
+
+  <div class="empty-state" x-show="loading" data-testid="rag-detail-loading">
+    <span class="icon">⌛</span>
+    <div class="description">{{{t("rag.detailLoading")}}}</div>
+  </div>
+
+  <div class="empty-state" role="alert" x-show="error" data-testid="rag-detail-error">
+    <span class="icon">⚠️</span>
+    <div class="description">{{{t("rag.detailError")}}}</div>
+  </div>
+
+  <div x-show="!loading && !error && document !== null" data-testid="rag-detail-body">
+    <div class="list-item" data-testid="rag-detail-meta">
+      <span x-text="document?.title ?? document?.sourceId"></span>
+      <span x-text="document ? `(${document.status} · ${document.chunkCount} · ${document.tokenCount})` : ''"></span>
+    </div>
+    <div class="empty-state" x-show="chunks.length === 0" data-testid="rag-detail-empty">
+      <div class="description">{{{t("rag.detailEmpty")}}}</div>
+    </div>
+    <template x-for="chunk in chunks" :key="chunk.id">
+      <div class="list-item" data-testid="rag-detail-chunk">
+        <span x-text="chunkLabel(chunk.index)"></span>
+        <span x-text="chunk.content"></span>
+      </div>
+    </template>
+  </div>
+</section>
