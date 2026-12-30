@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-import type { MemoryRow, NoteRow, } from "./memory-note-types";
 import { Database, } from "bun:sqlite";
-import { asString, asTrimmedString, } from "./value-helpers";
-import { asTrimmedString, } from "./value-helpers";
-import { hasTable, tableColumns, } from "./sqlite-helpers";
 import { isRecord as isPlainObject, } from "../../utils";
-import { normalizeEpoch, } from "./normalize-epoch";
 import { parseJsonColumn, } from "./json-column";
+import type { MemoryRow, NoteRow, } from "./memory-note-types";
+import { normalizeEpoch, } from "./normalize-epoch";
 import { redactHomePath, } from "./redaction";
-
+import { hasTable, tableColumns, } from "./sqlite-helpers";
+import { asString, asTrimmedString, } from "./value-helpers";
 const SOURCE = "openwebui" as const;
 function redactRecordStrings(value: unknown, homePath: string | null | undefined, depth = 0,): unknown {
   if (depth > 8) { return null; }
@@ -90,6 +88,7 @@ function readNoteRows(db: Database, userId?: string,): NoteRow[] {
   const q = db.query<NoteRow, [string,] | []>(sql,);
   return userId && cols.has("user_id",) ? q.all(userId,) : q.all();
 }
+
 function collectTextLeaves(value: unknown, out: string[], depth = 0,): void {
   if (depth > 12 || value === null || value === undefined) { return; }
   if (typeof value === "string") {

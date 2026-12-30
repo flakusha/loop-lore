@@ -6,6 +6,8 @@
 import { Database, } from "bun:sqlite";
 import fs from "node:fs";
 import path from "node:path";
+import { isRecord, } from "../../utils";
+import { parseJsonColumn, } from "./json-column";
 import {
   defaultRedactHomePath,
   redactHomePath,
@@ -13,79 +15,9 @@ import {
   resolveSourceRoot,
 } from "./redaction";
 import { openReadOnlySqlite, readOpenWebUiSource, } from "./source-reader";
+import { hasTable, tableColumns, } from "./sqlite-helpers";
 import type { OpenWebUiSourceManifest, ReadOpenWebUiSourceOptions, } from "./types";
 import { asTrimmedString, } from "./value-helpers";
-
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 780
-// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
-
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 780
-// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 780
-// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
-
-import { parseJsonColumn, } from "./json-column";
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 780
-// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 780
-// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 780
-// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 780
-// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
-
-import { isRecord, } from "../../utils";
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 780
-// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 780
-// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 780
-// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 780
-// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 780
-// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 780
-// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 780
-// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 780
-// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
-
 const SOURCE = "openwebui" as const;
 
 export const KNOWLEDGE_RAG_REBUILD_WARNING =
@@ -195,6 +127,7 @@ function normalizeSize(value: unknown,): number | null {
 
   return null;
 }
+
 function redactStr(value: unknown, homePath: string | null | undefined,): string | null {
   const s = asTrimmedString(value,);
   if (s === null) { return null; }
@@ -289,7 +222,7 @@ function readGenericRows(
   table: string,
   wanted: readonly string[],
 ): { rows: Record<string, unknown>[]; warnings: string[] } {
-  if (!tableExists(db, table,)) { return { rows: [], warnings: [], }; }
+  if (!hasTable(db, table,)) { return { rows: [], warnings: [], }; }
   const cols = tableColumns(db, table,);
   const sql = buildSelectAll(table, cols, wanted,);
   try {
@@ -358,7 +291,7 @@ function extractKnowledgeRecords(
     };
   },);
 
-  if (tableExists(db, "knowledge",) && read.rows.length === 0 && read.warnings.length === 0) {
+  if (hasTable(db, "knowledge",) && read.rows.length === 0 && read.warnings.length === 0) {
     warnings.push("knowledge table present but empty (0 rows)",);
   }
 
@@ -419,7 +352,7 @@ function extractKnowledgeFileRecords(
     };
   },);
 
-  if (tableExists(db, "knowledge_file",) && read.rows.length === 0 && read.warnings.length === 0) {
+  if (hasTable(db, "knowledge_file",) && read.rows.length === 0 && read.warnings.length === 0) {
     warnings.push("knowledge_file table present but empty (0 rows)",);
   }
 
@@ -461,7 +394,7 @@ function extractKnowledgeDirectoryRecords(
     };
   },);
 
-  if (tableExists(db, "knowledge_directory",) && read.rows.length === 0 && read.warnings.length === 0) {
+  if (hasTable(db, "knowledge_directory",) && read.rows.length === 0 && read.warnings.length === 0) {
     warnings.push("knowledge_directory table present but empty (0 rows)",);
   }
 
@@ -520,7 +453,7 @@ function extractDocumentRecords(
     };
   },);
 
-  if (tableExists(db, "document",) && read.rows.length === 0 && read.warnings.length === 0) {
+  if (hasTable(db, "document",) && read.rows.length === 0 && read.warnings.length === 0) {
     warnings.push("document table present but empty (0 rows)",);
   }
 
@@ -533,7 +466,7 @@ function extractFileLinkRecords(
   linkedFileIds: ReadonlySet<string>,
 ): { records: OpenWebUiKnowledgeSourceRecord[]; count: number; warnings: string[] } {
   const warnings: string[] = [];
-  if (!tableExists(db, "file",)) {
+  if (!hasTable(db, "file",)) {
     return { records: [], count: 0, warnings, };
   }
 
@@ -638,7 +571,7 @@ function readChromaCollections(chromaDbPath: string,): {
   const warnings: string[] = [];
   const db = openReadOnlySqlite(chromaDbPath,);
   try {
-    const hasCollections = tableExists(db, "collections",);
+    const hasCollections = hasTable(db, "collections",);
     if (!hasCollections) {
       warnings.push("vector_db/chroma.sqlite3 has no collections table; cannot inventory collection names",);
       return { items: [], warnings, };
@@ -649,7 +582,7 @@ function readChromaCollections(chromaDbPath: string,): {
     ).all();
 
     const spaceByCollection = new Map<string, string>();
-    if (tableExists(db, "collection_metadata",)) {
+    if (hasTable(db, "collection_metadata",)) {
       try {
         const metaRows = db.query<{ collection_id: unknown; key: unknown; string_value: unknown }, []>(
           "SELECT collection_id, key, string_value FROM collection_metadata WHERE key = 'hnsw:space' ORDER BY collection_id ASC",

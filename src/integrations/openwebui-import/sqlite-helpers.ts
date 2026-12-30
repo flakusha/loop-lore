@@ -16,6 +16,7 @@ export function hasTable(db: Database, table: string,): boolean {
   const row = db.query<{ name: string }, [string,]>(
     "SELECT name FROM sqlite_master WHERE type='table' AND name = ? LIMIT 1",
   ).get(table,);
+
   return row != null;
 }
 
@@ -28,6 +29,7 @@ export function tableColumns(db: Database, table: string,): Set<string> {
     const rows = db.query<{ name: string }, []>(
       `PRAGMA table_info("${table.replaceAll('"', '""',)}")`,
     ).all();
+
     return new Set(rows.map((r,) => r.name.toLowerCase()),);
   } catch {
     return new Set();

@@ -9,30 +9,9 @@ import type {
   ResourceTagRow,
   TagRow,
 } from "./folder-tag-types";
-import { asTrimmedString, } from "./value-helpers";
-
-import { tableColumns, } from "./sqlite-helpers";
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 import { parseJsonColumn, } from "./json-column";
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
+import { tableColumns, } from "./sqlite-helpers";
+import { asString, asTrimmedString, } from "./value-helpers";
 function normalizeTagKey(name: string,): string {
   return name.trim().toLowerCase();
 }

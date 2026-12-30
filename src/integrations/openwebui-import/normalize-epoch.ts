@@ -25,10 +25,12 @@ export function normalizeEpoch(
   if (typeof value === "number" && Number.isFinite(value,)) {
     return truncate ? Math.trunc(value,) : value;
   }
+
   if (acceptBigint && typeof value === "bigint") { return Number(value,); }
   if (typeof value === "string" && value.trim() !== "") {
     const n = Number(value,);
     if (Number.isFinite(n,)) { return truncate ? Math.trunc(n,) : n; }
   }
+
   return null;
 }

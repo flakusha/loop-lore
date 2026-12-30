@@ -16,26 +16,9 @@ import {
   resolveSourceRoot,
 } from "./redaction";
 import { openReadOnlySqlite, readOpenWebUiSource, } from "./source-reader";
+import { hasTable, tableColumns, } from "./sqlite-helpers";
 import type { OpenWebUiSourceManifest, ReadOpenWebUiSourceOptions, } from "./types";
 import { asTrimmedString, } from "./value-helpers";
-
-import { hasTable, tableColumns, } from "./sqlite-helpers";
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 735
-// Cohesive re-embed planner: vector inventory/disposition and source-record rewriting are one pass over the RAG extraction.
-
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 735
-// Cohesive re-embed planner: vector inventory/disposition and source-record rewriting are one pass over the RAG extraction.
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 735
-// Cohesive re-embed planner: vector inventory/disposition and source-record rewriting are one pass over the RAG extraction.
-
 const SOURCE = "openwebui" as const;
 
 export const KNOWLEDGE_REEMBED_OPT_IN_WARNING =

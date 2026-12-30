@@ -60,12 +60,15 @@ globalThis.ragQueryStream = function(): RagQueryStreamState {
       this.error = false;
       this.query = q;
       try {
-        const res = await apiFetch("/api/v1/rag/query/stream", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", },
-          body: jsonBody({ query: q, scope: { worldId: w, }, },),
-          stream: true,
-        },);
+        const res = await apiFetch(
+          "/api/v1/rag/query/stream",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json", },
+            body: jsonBody({ query: q, scope: { worldId: w, }, },),
+            stream: true,
+          } as RequestInit & { stream?: boolean },
+        );
 
         if (requestSeq !== seq) {
           await res.body?.cancel();
