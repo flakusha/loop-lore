@@ -5,7 +5,7 @@ import { Database, } from "bun:sqlite";
 import { asString, asTrimmedString, } from "./value-helpers";
 import { asTrimmedString, } from "./value-helpers";
 import { hasTable, tableColumns, } from "./sqlite-helpers";
-import { jsonParseOr, } from "../../utils";
+import { isRecord as isPlainObject, jsonParseOr, } from "../../utils";
 import { normalizeEpoch, } from "./normalize-epoch";
 import { redactHomePath, } from "./redaction";
 
@@ -95,11 +95,6 @@ function readNoteRows(db: Database, userId?: string,): NoteRow[] {
   const q = db.query<NoteRow, [string,] | []>(sql,);
   return userId && cols.has("user_id",) ? q.all(userId,) : q.all();
 }
-
-function isPlainObject(value: unknown,): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value,);
-}
-
 function collectTextLeaves(value: unknown, out: string[], depth = 0,): void {
   if (depth > 12 || value === null || value === undefined) { return; }
   if (typeof value === "string") {

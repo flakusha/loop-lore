@@ -13,7 +13,7 @@
  * @see .plan/tickets/TASK-harness-lenient-json-healing-in-ctx-call-args-validation.md
  */
 
-import { safeJsonParse, } from "../../utils";
+import { isRecord as isPlainObject, safeJsonParse, } from "../../utils";
 
 /** Outcome of an attempt to parse (and, if needed, heal) a tool-call arguments string. */
 export type HealedToolArgs =
@@ -135,11 +135,6 @@ function repairShape(text: string,): string | null {
   }
 
   return out;
-}
-
-/** Plain non-null, non-array object guard. */
-function isPlainObject(value: unknown,): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value,);
 }
 
 /** Failure verdict for valid JSON that is not a plain object. */
