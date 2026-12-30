@@ -21,7 +21,7 @@ import { createInFlightEntry, registerChild, } from "../../async/in-flight-regis
 import { type InFlightEntry, } from "../../async/in-flight-registry";
 import { type UserRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
-import { registerLiveHarnessTurn, } from "../../integrations/harness/live-turns";
+import { liveTurnCancelMeta, registerLiveHarnessTurn, } from "../../integrations/harness/live-turns";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { harnessTurnCancelRoutes, } from "./turn-cancel";
 
@@ -94,13 +94,21 @@ async function cancel(input: {
   role?: string | null;
   turnId: string;
   chatId?: string;
+  reason?: string;
+  source?: string;
+  detail?: string;
 },): Promise<{ status: number; body: Record<string, unknown> }> {
   const caller = input.userId === undefined ? `caller-${tag}` : input.userId;
+  const body: Record<string, unknown> = {};
+  if (input.chatId !== undefined) { body.chatId = input.chatId; }
+  if (input.reason !== undefined) { body.reason = input.reason; }
+  if (input.source !== undefined) { body.source = input.source; }
+  if (input.detail !== undefined) { body.detail = input.detail; }
   const response = await app(caller, input.role ?? "solo",).handle(
     new Request(`http://localhost/api/v1/harness/turns/${input.turnId}/cancel`, {
       method: "POST",
       headers: { "content-type": "application/json", },
-      body: JSON.stringify(input.chatId === undefined ? {} : { chatId: input.chatId, },),
+      body: JSON.stringify(body,),
     },),
   );
 
@@ -148,6 +156,33 @@ describe("harnessTurnCancelRoutes", () => {
     // No factory child and no resolved profile yet: the abort flag is the
     // signal the turn stops on at its candidate gate.
     expect(entry.abortController.signal.aborted,).toBe(true,);
+    expect(entry.abortController.signal.reason,).toBe("cancelled by caller",);
+    expect(liveTurnCancelMeta("turn-live",),).toBeUndefined();
+  });
+
+  it("forwards reason, source and detail to the live turn", async () => {
+    const userId = uid("user",);
+    await insertUser(userId, "solo",);
+    const turnId = "turn-meta";
+    const entry = registerTurn({ turnId, chatId: uid("chat",), userId, },);
+
+    const { status, body, } = await cancel({
+      userId,
+      role: "solo",
+      turnId,
+      reason: "user_cancel",
+      source: "user",
+      detail: "User cancelled generation",
+    },);
+
+    expect(status,).toBe(200,);
+    expect(body,).toMatchObject({ ok: true, turnId, state: "cancelled", },);
+    expect(entry.abortController.signal.reason,).toBe("user_cancel",);
+    expect(liveTurnCancelMeta(turnId,),).toEqual({
+      reason: "user_cancel",
+      source: "user",
+      detail: "User cancelled generation",
+    },);
   });
 
   it("reads an unknown turn id as 404 not-found with the shared body shape", async () => {

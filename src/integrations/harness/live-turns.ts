@@ -48,6 +48,15 @@ export interface LiveHarnessTurn {
   entry: InFlightEntry;
   /** Cancel the shared per-profile connection (no factory child registered). */
   cancelShared: () => Promise<void> | void;
+  /** Bounded cancel metadata stored by the accepted cancel, when supplied. */
+  cancelMeta?: HarnessTurnCancelMeta;
+}
+
+/** Bounded cancel metadata forwarded from the cancel route (128 chars/field). */
+export interface HarnessTurnCancelMeta {
+  reason?: string;
+  source?: string;
+  detail?: string;
 }
 
 /** The outcome of a direct-turn cancel attempt — a Result, not a throw. */
@@ -59,6 +68,30 @@ export type HarnessTurnCancelOutcome =
   | { ok: false; state: "not-cancellable"; reason: string };
 
 const liveTurns = new Map<string, LiveHarnessTurn>();
+const DEFAULT_CANCEL_REASON = "cancelled by caller";
+const CANCEL_META_MAX_CHARS = 128;
+
+/** Truncate one cancel metadata field; empty/missing values stay absent. */
+function boundCancelText(value: string | undefined,): string | undefined {
+  if (typeof value !== "string" || value.trim().length === 0) { return undefined; }
+  return value.slice(0, CANCEL_META_MAX_CHARS,);
+}
+
+/** Collect bounded cancel metadata; undefined when no field was supplied. */
+function cancelMetaFromInput(input: {
+  reason?: string;
+  source?: string;
+  detail?: string;
+},): HarnessTurnCancelMeta | undefined {
+  const meta: HarnessTurnCancelMeta = {};
+  const reason = boundCancelText(input.reason,);
+  const source = boundCancelText(input.source,);
+  const detail = boundCancelText(input.detail,);
+  if (reason !== undefined) { meta.reason = reason; }
+  if (source !== undefined) { meta.source = source; }
+  if (detail !== undefined) { meta.detail = detail; }
+  return Object.keys(meta,).length > 0 ? meta : undefined;
+}
 
 /**
  * Register one in-flight direct turn.
@@ -105,6 +138,16 @@ export function noteLiveTurnProfile(turnId: string, profile: string,): void {
  */
 export function liveTurnAborted(turnId: string,): boolean {
   return liveTurns.get(turnId,)?.entry.abortController.signal.aborted ?? false;
+}
+
+/**
+ * Bounded cancel metadata stored for a live turn by its accepted cancel.
+ * @param turnId - the live turn
+ * @returns the metadata when the turn is live and the cancel carried fields
+ */
+export function liveTurnCancelMeta(turnId: string,): HarnessTurnCancelMeta | undefined {
+  const meta = liveTurns.get(turnId,)?.cancelMeta;
+  return meta === undefined ? undefined : { ...meta, };
 }
 
 /**
@@ -184,6 +227,9 @@ export async function cancelLiveHarnessTurn(input: {
   turnId: string;
   chatId?: string;
   userId: string;
+  reason?: string;
+  source?: string;
+  detail?: string;
 },): Promise<HarnessTurnCancelOutcome> {
   const { database, turnId, userId, } = input;
   const turn = liveTurns.get(turnId,);
@@ -221,13 +267,16 @@ export async function cancelLiveHarnessTurn(input: {
     return { ok: false, state: "forbidden", reason: gateRefusal, };
   }
 
+  const reason = boundCancelText(input.reason,) ?? DEFAULT_CANCEL_REASON;
+  turn.cancelMeta = cancelMetaFromInput(input,);
+
   // Signal: factory children first (the exact sessions behind this turn);
   // the shared connection only once the selector named its profile — before
   // that there is no adapter to reach, and the abort flag alone stops the
   // turn at its candidate gate.
   if (turn.entry.children.size > 0) {
     const failures: string[] = [];
-    await interruptEntry(turn.entry, "cancelled by caller", (child, error,) => {
+    await interruptEntry(turn.entry, reason, (child, error,) => {
       failures.push(`${child.id}: ${asError(error,).message}`,);
     },);
 
@@ -239,7 +288,7 @@ export async function cancelLiveHarnessTurn(input: {
       };
     }
   } else {
-    turn.entry.abortController.abort("cancelled by caller",);
+    turn.entry.abortController.abort(reason,);
     if (turn.resolvedProfile !== undefined) {
       try {
         await turn.cancelShared();

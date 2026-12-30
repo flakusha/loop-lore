@@ -41,6 +41,7 @@ import { dispatchHarnessTurn, HarnessDispatchError, toHarnessDispatchError, } fr
 
 import { fakeFactory, } from "./fakes";
 import { resolveHarnessAuthScope, } from "./harness-auth-scope";
+import { cancelLiveHarnessTurn, } from "./live-turns";
 import { saveHarnessProfile, } from "./profile-crud";
 import { createHarnessRuntime, } from "./runtime";
 import { HARNESS_THREAD_ID_ENV, harnessThreadId, threadDirFor, } from "./thread-principal";
@@ -1451,6 +1452,74 @@ describeTelemetry("dispatch turn telemetry", () => {
 
     const rows = await turnEvents();
     expect(rows.map((row,) => row.event_type),).toEqual(["harness.turn.started", "harness.turn.cancelled",],);
+  });
+
+  it("records cancel metadata on a cancelled finish", async () => {
+    const started = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
+    const { factory: base, } = fakeFactory({ omp: { models: ["zai/flash",], reply: "ok", }, },);
+    const factory: HarnessAdapterFactory = async (profile, command, options,) => {
+      const adapter = await base(profile, command, options,);
+      return {
+        ...adapter,
+        prompt: async (input: HarnessPromptInput,) => {
+          started.resolve();
+          await released.promise;
+          return { ...(await adapter.prompt(input as string,)), stopReason: "cancelled", };
+        },
+        cancel: async () => {
+          released.resolve();
+        },
+      };
+    };
+
+    const runtime = createHarnessRuntime({ acp: acpConfig(), factory, },);
+    const pending = dispatchHarnessTurn({
+      runtime,
+      role: "solo",
+      userId,
+      profile: "omp",
+      prompt: "cancel with metadata",
+      database: fixture.db,
+      chatId,
+      actorId,
+      turnKey: "telemetry-turn-cancel-meta",
+    },);
+
+    try {
+      await started.promise;
+      const outcome = await cancelLiveHarnessTurn({
+        database: fixture.db,
+        turnId: "telemetry-turn-cancel-meta",
+        chatId,
+        userId,
+        reason: "user_cancel",
+        source: "user",
+        detail: "User cancelled generation",
+      },);
+
+      expect(outcome,).toEqual({ ok: true, state: "cancelled", },);
+      await pending;
+    } finally {
+      released.resolve();
+      await pending.catch(() => undefined);
+    }
+
+    const rows = await turnEvents();
+    expect(rows.map((row,) => row.event_type).sort(),).toEqual([
+      "harness.turn.cancelled",
+      "harness.turn.started",
+    ],);
+
+    const cancelled = JSON.parse(
+      rows.find((row,) => row.event_type === "harness.turn.cancelled")?.event_data ?? "{}",
+    ) as Record<string, unknown>;
+
+    expect(cancelled,).toMatchObject({
+      cancelReason: "user_cancel",
+      cancelSource: "user",
+      cancelDetail: "User cancelled generation",
+    },);
   });
 },);
 

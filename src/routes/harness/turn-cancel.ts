@@ -62,12 +62,21 @@ export function harnessTurnCancelRoutes(
           if (typeof userId !== "string") { return userId; }
 
           const { turnId, } = ctx.params as { turnId: string };
-          const body = (ctx.body ?? {}) as { chatId?: string };
+          const body = (ctx.body ?? {}) as {
+            chatId?: string;
+            reason?: string;
+            source?: string;
+            detail?: string;
+          };
+
           const outcome = await cancelLiveHarnessTurn({
             database,
             turnId,
             chatId: body.chatId,
             userId,
+            reason: body.reason,
+            source: body.source,
+            detail: body.detail,
           },);
 
           if (outcome.ok) {

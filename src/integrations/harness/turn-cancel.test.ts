@@ -27,7 +27,7 @@ import { type HarnessAdapterFactory, } from "./adapter-types";
 import { initHarnessAdminSettings, resetHarnessAdminSettings, } from "./admin-settings";
 import { dispatchHarnessTurn, } from "./dispatch";
 import { fakeAdapter, } from "./fakes";
-import { cancelLiveHarnessTurn, } from "./live-turns";
+import { cancelLiveHarnessTurn, liveTurnCancelMeta, registerLiveHarnessTurn, } from "./live-turns";
 import { createHarnessRuntime, } from "./runtime";
 
 let userId: string;
@@ -292,5 +292,102 @@ describe("direct harness turn cancel", () => {
 
     expect(outcome.ok,).toBe(false,);
     expect(outcome.state,).toBe("not-found",);
+  });
+
+  it("stores cancel metadata and uses the reason as the abort reason", async () => {
+    const turnId = `cancel-turn-meta-${tag}`;
+    const { turn, unregister, } = registerLiveHarnessTurn({
+      turnId,
+      chatId,
+      userId,
+      actorId,
+      profile: "omp",
+      cancelShared: () => undefined,
+    },);
+
+    try {
+      const outcome = await cancelLiveHarnessTurn({
+        database: fixture.db,
+        turnId,
+        chatId,
+        userId,
+        reason: "user_cancel",
+        source: "user",
+        detail: "User cancelled generation",
+      },);
+
+      expect(outcome,).toEqual({ ok: true, state: "cancelled", },);
+      expect(turn.entry.abortController.signal.reason,).toBe("user_cancel",);
+      expect(liveTurnCancelMeta(turnId,),).toEqual({
+        reason: "user_cancel",
+        source: "user",
+        detail: "User cancelled generation",
+      },);
+    } finally {
+      unregister();
+    }
+  });
+
+  it("bounds cancel metadata fields to 128 characters", async () => {
+    const turnId = `cancel-turn-meta-bounds-${tag}`;
+    const { turn, unregister, } = registerLiveHarnessTurn({
+      turnId,
+      chatId,
+      userId,
+      actorId,
+      profile: "omp",
+      cancelShared: () => undefined,
+    },);
+
+    try {
+      const outcome = await cancelLiveHarnessTurn({
+        database: fixture.db,
+        turnId,
+        chatId,
+        userId,
+        reason: "r".repeat(200,),
+        source: "s".repeat(200,),
+        detail: "d".repeat(400,),
+      },);
+
+      expect(outcome,).toEqual({ ok: true, state: "cancelled", },);
+      expect(turn.entry.abortController.signal.reason,).toBe("r".repeat(128,),);
+      expect(liveTurnCancelMeta(turnId,),).toEqual({
+        reason: "r".repeat(128,),
+        source: "s".repeat(128,),
+        detail: "d".repeat(128,),
+      },);
+    } finally {
+      unregister();
+    }
+  });
+
+  it("uses the default reason and stores no metadata when fields are blank", async () => {
+    const turnId = `cancel-turn-meta-empty-${tag}`;
+    const { turn, unregister, } = registerLiveHarnessTurn({
+      turnId,
+      chatId,
+      userId,
+      actorId,
+      profile: "omp",
+      cancelShared: () => undefined,
+    },);
+
+    try {
+      const outcome = await cancelLiveHarnessTurn({
+        database: fixture.db,
+        turnId,
+        chatId,
+        userId,
+        reason: "   ",
+        source: "",
+      },);
+
+      expect(outcome,).toEqual({ ok: true, state: "cancelled", },);
+      expect(turn.entry.abortController.signal.reason,).toBe("cancelled by caller",);
+      expect(liveTurnCancelMeta(turnId,),).toBeUndefined();
+    } finally {
+      unregister();
+    }
   });
 });

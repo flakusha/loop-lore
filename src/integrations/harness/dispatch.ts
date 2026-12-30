@@ -64,6 +64,7 @@ import { assertHarnessExecution, type HarnessIsolationVerdict, } from "./isolati
 import {
   type LiveHarnessTurn,
   liveTurnAborted,
+  liveTurnCancelMeta,
   noteLiveTurnProfile,
   registerLiveHarnessTurn,
   wrapFactoryForLiveTurn,
@@ -714,6 +715,7 @@ async function runHarnessDispatch(
   // caller's name (which may be the `default` alias).
   const { result, } = attributed;
   const durationMs = Date.now() - startedAt;
+  const cancelMeta = result.stopReason === "cancelled" ? liveTurnCancelMeta(turnKey,) : undefined;
   void record(options.database, {
     eventType: result.stopReason === "cancelled" ? "harness.turn.cancelled" : "harness.turn.completed",
     sessionId: turnKey,
@@ -730,6 +732,9 @@ async function runHarnessDispatch(
       totalTokens: result.usage?.totalTokens ?? 0,
       costUsd: result.costUsd,
       acpSessionId: hashId(result.acpSessionId,),
+      ...(cancelMeta?.reason !== undefined ? { cancelReason: cancelMeta.reason, } : {}),
+      ...(cancelMeta?.source !== undefined ? { cancelSource: cancelMeta.source, } : {}),
+      ...(cancelMeta?.detail !== undefined ? { cancelDetail: cancelMeta.detail, } : {}),
     },
   },);
 
