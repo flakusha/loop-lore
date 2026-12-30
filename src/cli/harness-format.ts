@@ -9,6 +9,7 @@
  * exactly like the TUI. Unknown shapes return undefined so `emit` falls back
  * to the existing `formatHuman` renderer.
  */
+import { isRecord, } from "../utils.ts";
 import { symbol, symbolFor, type SymbolName, type SymbolTier, } from "../utils/symbols";
 
 /** Harness read shapes that get structured human output. */
@@ -25,10 +26,6 @@ export type HarnessHumanKind =
   | "settings";
 
 type Row = Record<string, unknown>;
-
-function isRecord(value: unknown,): value is Row {
-  return value !== null && typeof value === "object" && !Array.isArray(value,);
-}
 
 function field(value: unknown, fallback = "",): string {
   if (value === null || value === undefined) { return fallback; }
