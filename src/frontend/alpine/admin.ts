@@ -5,6 +5,7 @@
 
 import { safeResponseJson, } from "../../utils";
 import { adminAnalytics, } from "./admin-analytics";
+import { adminAnalyticsComparisons, } from "./admin-analytics-comparisons";
 import { adminApprovals, } from "./admin-approvals";
 import { adminAudit, } from "./admin-audit";
 import { adminChats, } from "./admin-chats";
@@ -86,6 +87,7 @@ adminGlobals.adminPage = function() {
     ...adminTemplates,
     ...adminWorkflows,
     ...adminAnalytics,
+    ...adminAnalyticsComparisons,
     ...adminKnowledgeGraph,
     ...adminFederation,
     ...createProviderWizard(),
@@ -215,6 +217,7 @@ adminGlobals.adminPage = function() {
 
         case "analytics": {
           this.loadAnalytics();
+          this.loadComparisons();
           this.loadKnowledgeGraph();
           break;
         }

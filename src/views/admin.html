@@ -157,6 +157,12 @@
       admin/watchdog-panel.html }} {{> admin/agent-actions-panel.html }}
       <div x-show="activeTab === 'analytics'" x-html="gradingAnalyticsMarkup()" data-testid="analytics-grading-panel">
       </div>
+      <div
+        x-show="activeTab === 'analytics'"
+        x-html="comparisonsAnalyticsMarkup()"
+        data-testid="analytics-comparisons-panel"
+      >
+      </div>
 
       <!--
         FE-017/FE-021: Harness and Local Models belong inside .chat-area
