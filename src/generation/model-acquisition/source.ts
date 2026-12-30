@@ -3,7 +3,7 @@
 
 /**
  * Model source registry: one structural contract over the supported weight hosts
- * (HuggingFace, ModelScope, Hugging Bay), with a small adapter per host.
+ * (HuggingFace, ModelScope, Hugging Bay, OpenFace), with a small adapter per host.
  */
 
 import {
@@ -15,14 +15,17 @@ import {
 } from "./hf-source";
 import { huggingBaySource, } from "./huggingbay-source";
 import { modelScopeSource, } from "./modelscope-source";
+import { openFaceSource, } from "./openface-source";
 
-export type ModelSourceId = "huggingface" | "modelscope" | "huggingbay";
-export const MODEL_SOURCE_IDS = ["huggingface", "modelscope", "huggingbay",] as const;
+export type ModelSourceId = "huggingface" | "modelscope" | "huggingbay" | "openface";
+export const MODEL_SOURCE_IDS = ["huggingface", "modelscope", "huggingbay", "openface",] as const;
 
 export interface SourceFileEntry {
   path: string;
   sizeBytes?: number;
   sha256?: string;
+  /** BitTorrent v2 infohash when the source publishes one (OpenFace manifests). */
+  infohash?: string;
 }
 
 export interface SourceListOptions {
@@ -54,7 +57,7 @@ export interface SourceOpenResult {
 export interface ModelSource {
   readonly id: ModelSourceId;
   readonly defaultRevision: string;
-  readonly tokenEnv: string;
+  readonly tokenEnv: string | null;
   readonly hostLabel: string;
   assertRepo(repo: string,): string;
   normalizeRevision(revision: string | undefined,): string;
@@ -123,5 +126,6 @@ export function isModelSourceId(value: string,): value is ModelSourceId {
 export function getModelSource(id: ModelSourceId,): ModelSource {
   if (id === "huggingface") { return huggingFaceSource; }
   if (id === "modelscope") { return modelScopeSource; }
-  return huggingBaySource;
+  if (id === "huggingbay") { return huggingBaySource; }
+  return openFaceSource;
 }

@@ -52,6 +52,30 @@ import { cloneRecord, } from "./clone-record";
 import { type DirectDownloadFile, downloadSourceFiles, } from "./direct-download";
 import { getModelSource, type ModelSource, type ModelSourceId, type SourceFileEntry, } from "./source";
 
+import { OPENFACE_HANDOFF_NOTE, OPENFACE_MANIFEST_ONLY_NOTE, } from "./openface-source";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 690
+// Cohesive acquisition service: destination resolution, HF planning, one job
+// registry and the honkbox-preference bridge share one request contract.
+/**
+ * Model acquisition service for ComfyUI model folders.
+ *
+ * Plans and runs a download from a model source (`huggingface` by default, or
+ * with an optional SHA-256 and size caps enforced by {@link downloadSourceFiles}.
+ * the managed honkbox download is preferred and this service only tracks the
+ * upstream job.
+ *
+ * The models root comes from `LOOP_LORE_COMFYUI_MODELS_DIR` (the ComfyUI
+ * install's `models/` directory); nothing here hardcodes a folder name. Each
+ * `MODELSCOPE_TOKEN`) and is never echoed.
+ *
+ * ponytail: the job registry is in-memory, so a restart forgets jobs (a
+ * honkbox job keeps running upstream and is visible on the honkbox panel);
+ * persist it only if operators need cross-restart progress.
+ */
+
 /** Environment variable holding the local ComfyUI `models/` directory. */
 export const COMFYUI_MODELS_DIR_ENV = "LOOP_LORE_COMFYUI_MODELS_DIR";
 
@@ -458,7 +482,7 @@ async function planDirect(
 
   if (!destination.ok) { return { ok: false, code: "invalid", error: destination.error, }; }
 
-  const token = state.env[source.tokenEnv];
+  const token = source.tokenEnv ? state.env[source.tokenEnv] : undefined;
   const listing = await source.list({
     repo: request.repo,
     revision,
@@ -495,9 +519,19 @@ async function planDirect(
   const totalBytes = files.reduce((sum, file,) => sum + (file.sizeBytes ?? 0), 0,);
   const diskFreeBytes = await freeBytes(modelsRoot,);
   const notes: string[] = [];
-  if (!token) { notes.push(`${source.tokenEnv} is not set; gated repos will fail`,); }
-  if (files.some((file,) => file.sha256 === undefined)) {
-    notes.push("repo tree publishes no sha256 for non-LFS files; size is the only check there",);
+  if (source.id === "openface") {
+    notes.push(OPENFACE_MANIFEST_ONLY_NOTE, OPENFACE_HANDOFF_NOTE,);
+    for (const entry of selected.files) {
+      const facts = [entry.path,];
+      if (entry.sha256 !== undefined) { facts.push(`sha256=${entry.sha256}`,); }
+      if (entry.infohash !== undefined) { facts.push(`infohash=${entry.infohash}`,); }
+      notes.push(`file: ${facts.join(" ",)}`,);
+    }
+  } else {
+    if (!token && source.tokenEnv) { notes.push(`${source.tokenEnv} is not set; gated repos will fail`,); }
+    if (files.some((file,) => file.sha256 === undefined)) {
+      notes.push("repo tree publishes no sha256 for non-LFS files; size is the only check there",);
+    }
   }
 
   return {
@@ -684,7 +718,7 @@ async function runDirectJob(
     }
 
     const source = getModelSource(plan.source,);
-    const sourceToken = state.env[source.tokenEnv];
+    const sourceToken = source.tokenEnv ? state.env[source.tokenEnv] : undefined;
     const result = await downloadSourceFiles({
       source: plan.source,
       repo: plan.repo,
@@ -777,6 +811,10 @@ export function createModelDownloadService(opts: ModelDownloadServiceOptions,): 
   const state: ServiceState = { opts, env: opts.env ?? process.env, jobs: new Map(), activeDestinations: new Set(), };
 
   const start = async (request: ModelDownloadRequest,): Promise<ModelDownloadJobResult> => {
+    if (request.source === "openface") {
+      return { ok: false, code: "invalid", error: `${OPENFACE_MANIFEST_ONLY_NOTE}; ${OPENFACE_HANDOFF_NOTE}`, };
+    }
+
     const planned = await planRequest(state, request,);
     if (!planned.ok) { return planned; }
     const plan = planned.plan;

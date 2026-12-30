@@ -600,14 +600,17 @@ describe("model acquisition service", () => {
 
 describe("model source registry", () => {
   test("resolves all sources and rejects unknown ids", () => {
-    expect(MODEL_SOURCE_IDS,).toEqual(["huggingface", "modelscope", "huggingbay",],);
+    expect(MODEL_SOURCE_IDS,).toEqual(["huggingface", "modelscope", "huggingbay", "openface",],);
     expect(isModelSourceId("huggingface",),).toBe(true,);
     expect(isModelSourceId("modelscope",),).toBe(true,);
     expect(isModelSourceId("huggingbay",),).toBe(true,);
+    expect(isModelSourceId("openface",),).toBe(true,);
     expect(isModelSourceId("bogus",),).toBe(false,);
     expect(getModelSource("huggingface",).tokenEnv,).toBe(HF_TOKEN_ENV,);
     expect(getModelSource("modelscope",).defaultRevision,).toBe("master",);
     expect(getModelSource("huggingbay",).defaultRevision,).toBe("main",);
     expect(getModelSource("huggingbay",).tokenEnv,).toBe("HUGGINGBAY_API_KEY",);
+    expect(getModelSource("openface",).defaultRevision,).toBe("main",);
+    expect(getModelSource("openface",).tokenEnv,).toBeNull();
   });
 });
