@@ -8,7 +8,7 @@
  * row (075) in review_queue worlds — the 073 default).
  */
 import { ItemGenerationApproval, ItemPlacementKind, } from "../../db/enums";
-import type { ToolExecutionContext, } from "../../plugins/types";
+import type { ToolExecutionContext, ToolResult, } from "../../plugins/types";
 import { UniqueItemAlreadyExistsError, } from "../../story/items";
 import { giveToNpc, placeInLocation, } from "../../story/items/placement";
 import {
@@ -71,6 +71,65 @@ export async function resolvePlacementWorld(
 export function resolvePlacementDefinition(world: PlacementWorld & { ok: true }, itemRef: string,) {
   const state: ItemState = { db: world.db, };
   return resolveItemDefinition(state, world.worldId, itemRef,);
+}
+
+/** Definition row resolved for a placement tool. */
+export interface PlacementDefinition {
+  id: string;
+  name: string;
+  approved_at: string | null;
+}
+
+/** Resolved world+definition, or a tool error ready to return. */
+export type ApprovedPlacementTarget =
+  | { ok: false; result: ToolResult }
+  | { ok: true; world: PlacementWorld; definition: PlacementDefinition };
+
+/**
+ * Resolve world + definition and refuse pending/unapproved definitions.
+ * Shared tail for place_item / give_item after param validation.
+ * @param ctx
+ * @param itemRef - trimmed definition id or exact name
+ * @param pendingVerb - action word used in the pending-review error
+ */
+export async function resolveApprovedPlacementTarget(
+  ctx: ToolExecutionContext,
+  itemRef: string,
+  pendingVerb: "given" | "placed",
+): Promise<ApprovedPlacementTarget> {
+  const world = await resolvePlacementWorld(ctx,);
+  if (!world.ok) {
+    return { ok: false, result: { content: jsonStringifyOr({ error: world.message, },), isError: true, }, };
+  }
+
+  const definition = await resolvePlacementDefinition(world, itemRef,);
+  if (!definition) {
+    return {
+      ok: false,
+      result: {
+        content: jsonStringifyOr({
+          error: `unknown item "${itemRef}" in this world — reference a definition id or exact name`,
+        },),
+        isError: true,
+      },
+    };
+  }
+
+  if (definition.approved_at == null) {
+    return {
+      ok: false,
+      result: {
+        content: jsonStringifyOr({
+          error:
+            `this item definition is still pending review — the world owner must approve it before it can be ${pendingVerb}`,
+          itemId: definition.id,
+        },),
+        isError: true,
+      },
+    };
+  }
+
+  return { ok: true, world, definition, };
 }
 
 /**

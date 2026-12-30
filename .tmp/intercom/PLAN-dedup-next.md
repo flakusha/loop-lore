@@ -1,0 +1,19 @@
+# Dedup next candidates (ranked)
+
+Smallest/safest first (by clone size and coupling):
+
+1. JSON-object slice extraction in `parseAnalysis` / `parseInjectionVerdict` — DONE this slice (extracted `extractJsonObject` into core safe-json).
+2. `src/chat/invites/redeem.ts` vs `src/chat/world-invites/redeem.ts` (20 lines) — identical redeem tail; candidate for shared helper.
+3. `src/generation/tools/give-item.ts` vs `place-item.ts` (22 lines) — shared item-resolution tail; partially shared via placement-shared. DONE (shared resolveApprovedPlacementTarget).
+4. `src/generation/routing/generation-history.ts` vs `media-history.ts` (23+26 lines) — generic performed-history class extraction.
+5. `src/story/items/actor-inventory.ts` vs `npc-inventory.ts` (21+17 lines) — shared inventory helpers. DONE (shared select + row mapper).
+6. Provider http.ts clones (anthropic/deepl/libretranslate/google/ollama/openai) — large; defer.
+7. Route boilerplate clones (agency, nsfw, story-items, etc.) — many; defer to route helper refactor.
+8. Job-store prune logic (emotion-avatar/matting/export-sse) — generic store; defer.
+
+Applied this slice: only #1.
+Applied this slice: candidate #1 (extractJsonObject into core safe-json; used by parseAnalysis + parseInjectionVerdict). Targeted tests: 30 pass.
+Applied this slice: #5 partial (shared toItemInstance row mapper in actor-inventory). Targeted tests: not run.
+Applied this slice: #2 partial (extracted inactiveInviteError helper shared by chat/world redeem portals). Targeted tests: 56 pass, typecheck clean. Commit 6ba1eaa1c.
+Applied this slice: #5 (extracted shared `WORLD_ITEM_INSTANCE_SELECT` + `toItemInstance` into `inventory-shared.ts`; used by actor-inventory and npc-inventory incl. batch). Targeted tests: 40 pass (actor-inventory + instances). typecheck:backend PASS. dprint fmt clean.
+Applied this slice: #3 (extracted `resolveApprovedPlacementTarget` into placement-shared; give-item/place-item now share world+definition+approved-check tail). Targeted tests: 14 pass (give-item + place-item). typecheck:backend PASS. dprint fmt clean.

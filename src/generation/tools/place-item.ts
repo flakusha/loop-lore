@@ -24,8 +24,7 @@ import { jsonStringifyOr, } from "../../utils";
 import {
   approveDirectPlacement,
   placementIntParam,
-  resolvePlacementDefinition,
-  resolvePlacementWorld,
+  resolveApprovedPlacementTarget,
 } from "./placement-shared";
 
 /** Canonical tool name. */
@@ -75,31 +74,9 @@ export const placeItemTool: ToolDefinition = {
       return { content: '{"error":"item is required and must be a definition id or exact name"}', isError: true, };
     }
 
-    const world = await resolvePlacementWorld(ctx,);
-    if (!world.ok) {
-      return { content: jsonStringifyOr({ error: world.message, },), isError: true, };
-    }
-
-    const definition = await resolvePlacementDefinition(world, item.trim(),);
-    if (!definition) {
-      return {
-        content: jsonStringifyOr({
-          error: `unknown item "${item.trim()}" in this world — reference a definition id or exact name`,
-        },),
-        isError: true,
-      };
-    }
-
-    if (definition.approved_at == null) {
-      return {
-        content: jsonStringifyOr({
-          error:
-            "this item definition is still pending review — the world owner must approve it before it can be placed",
-          itemId: definition.id,
-        },),
-        isError: true,
-      };
-    }
+    const resolved = await resolveApprovedPlacementTarget(ctx, item.trim(), "placed",);
+    if (!resolved.ok) { return resolved.result; }
+    const { world, definition, } = resolved;
 
     const quantity = placementIntParam(params, "quantity",);
     const hidden = params.hidden === true;
