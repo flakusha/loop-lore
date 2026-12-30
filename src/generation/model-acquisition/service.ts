@@ -50,31 +50,8 @@ import {
 } from "../providers/comfyui-model-discovery";
 import { cloneRecord, } from "./clone-record";
 import { type DirectDownloadFile, downloadSourceFiles, } from "./direct-download";
-import { getModelSource, type ModelSource, type ModelSourceId, type SourceFileEntry, } from "./source";
-
 import { OPENFACE_HANDOFF_NOTE, OPENFACE_MANIFEST_ONLY_NOTE, } from "./openface-source";
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 690
-// Cohesive acquisition service: destination resolution, HF planning, one job
-// registry and the honkbox-preference bridge share one request contract.
-/**
- * Model acquisition service for ComfyUI model folders.
- *
- * Plans and runs a download from a model source (`huggingface` by default, or
- * with an optional SHA-256 and size caps enforced by {@link downloadSourceFiles}.
- * the managed honkbox download is preferred and this service only tracks the
- * upstream job.
- *
- * The models root comes from `LOOP_LORE_COMFYUI_MODELS_DIR` (the ComfyUI
- * install's `models/` directory); nothing here hardcodes a folder name. Each
- * `MODELSCOPE_TOKEN`) and is never echoed.
- *
- * ponytail: the job registry is in-memory, so a restart forgets jobs (a
- * honkbox job keeps running upstream and is visible on the honkbox panel);
- * persist it only if operators need cross-restart progress.
- */
+import { getModelSource, type ModelSource, type ModelSourceId, type SourceFileEntry, } from "./source";
 
 /** Environment variable holding the local ComfyUI `models/` directory. */
 export const COMFYUI_MODELS_DIR_ENV = "LOOP_LORE_COMFYUI_MODELS_DIR";

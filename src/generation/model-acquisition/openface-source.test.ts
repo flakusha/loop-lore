@@ -176,7 +176,7 @@ describe("openFaceSource coordinates and hosts", () => {
 describe("openface service manifest-only handoff", () => {
   let db: Kysely<DB>;
   let root: string;
-  const config = {} as Config;
+  const config = { generation: { localModels: { sources: { openface: true, }, }, }, } as Config;
 
   beforeAll(async () => {
     ({ db, } = await createTestDb());
@@ -234,5 +234,20 @@ describe("openface service manifest-only handoff", () => {
     expect(started.error,).toContain("openface CLI",);
     expect(started.error,).toContain("BitTorrent",);
     expect(calls.length,).toBe(1,);
+  });
+
+  it("rejects openface planning when disabled by config", async () => {
+    const service = createModelDownloadService({
+      database: db,
+      config: {} as Config,
+      env: { [COMFYUI_MODELS_DIR_ENV]: root, },
+      honkbox: false,
+    },);
+
+    const planned = await service.plan({ repo: REPO, source: "openface", role: "checkpoint", },);
+    expect(planned.ok,).toBe(false,);
+    if (planned.ok) { return; }
+    expect(planned.code,).toBe("invalid",);
+    expect(planned.error,).toContain("disabled",);
   });
 });
