@@ -272,84 +272,93 @@ async function downloadOne(
 
   await fsPromises.mkdir(dirname(finalPath,), { recursive: true, },);
   const tempPath = `${finalPath}.part-${randomUUID()}`;
-  const handle = await fsPromises.open(tempPath, "w",);
-  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
-  try {
-    let response: Response;
-    let onVerified: (() => Promise<void>) | undefined;
-    if (ctx.source.openFile) {
-      const opened = await ctx.source.openFile({
-        repo: ctx.repo,
-        revision: ctx.revision,
-        path: safePath,
-        ...(ctx.token !== undefined ? { token: ctx.token, } : {}),
-        ...(ctx.signal !== undefined ? { signal: ctx.signal, } : {}),
-        ...(ctx.fetchImpl !== undefined ? { fetchImpl: ctx.fetchImpl, } : {}),
-      },);
 
-      response = opened.response;
-      onVerified = opened.onVerified;
-    } else {
-      response = await openSourceStream(
-        ctx.source.resolveUrl(ctx.repo, ctx.revision, safePath,),
-        ctx.source,
-        ctx.token,
-        ctx.signal,
-        ctx.fetchImpl,
-      );
-    }
+  const maxAttempts = ctx.source.openFile ? 2 : 1; // ponytail: reopen once for signed-URL expiry (e.g. HB 403 mid-stream)
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const handle = await fsPromises.open(tempPath, "w",);
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+    try {
+      let response: Response;
+      let onVerified: (() => Promise<void>) | undefined;
+      if (ctx.source.openFile) {
+        const opened = await ctx.source.openFile({
+          repo: ctx.repo,
+          revision: ctx.revision,
+          path: safePath,
+          ...(ctx.token !== undefined ? { token: ctx.token, } : {}),
+          ...(ctx.signal !== undefined ? { signal: ctx.signal, } : {}),
+          ...(ctx.fetchImpl !== undefined ? { fetchImpl: ctx.fetchImpl, } : {}),
+        },);
 
-    reader = response.body?.getReader();
-    if (!reader) { throw new Error("response has no body",); }
-
-    const hash = createHash("sha256",);
-    let bytes = 0;
-    while (true) {
-      if (ctx.signal?.aborted) { throw new DOMException("Aborted", "AbortError",); }
-      const { done, value, } = await reader.read();
-      if (done) { break; }
-      bytes += value.byteLength;
-      if (bytes > ctx.maxFileBytes) { throw new Error(`file exceeds the size limit: ${safePath}`,); }
-      if (bytesBefore + bytes > ctx.maxTotalBytes) {
-        throw new Error(`job exceeds the total size limit: ${safePath}`,);
+        response = opened.response;
+        onVerified = opened.onVerified;
+      } else {
+        response = await openSourceStream(
+          ctx.source.resolveUrl(ctx.repo, ctx.revision, safePath,),
+          ctx.source,
+          ctx.token,
+          ctx.signal,
+          ctx.fetchImpl,
+        );
       }
 
-      hash.update(value,);
-      await handle.write(value,);
-      ctx.onProgress?.({
-        file: safePath,
-        fileBytes: bytes,
-        ...(file.sizeBytes !== undefined ? { fileTotalBytes: file.sizeBytes, } : {}),
-        completedFiles,
-        totalFiles: ctx.totalFiles,
-        totalBytes: bytesBefore + bytes,
-      },);
-    }
+      reader = response.body?.getReader();
+      if (!reader) { throw new Error("response has no body",); }
 
-    await handle.close();
-    const digest = hash.digest("hex",);
-    if (file.sizeBytes !== undefined && bytes !== file.sizeBytes) {
-      throw new Error(`size mismatch for ${safePath}: expected ${file.sizeBytes}, got ${bytes}`,);
-    }
+      const hash = createHash("sha256",);
+      let bytes = 0;
+      while (true) {
+        if (ctx.signal?.aborted) { throw new DOMException("Aborted", "AbortError",); }
+        const { done, value, } = await reader.read();
+        if (done) { break; }
+        bytes += value.byteLength;
+        if (bytes > ctx.maxFileBytes) { throw new Error(`file exceeds the size limit: ${safePath}`,); }
+        if (bytesBefore + bytes > ctx.maxTotalBytes) {
+          throw new Error(`job exceeds the total size limit: ${safePath}`,);
+        }
 
-    if (file.sha256 !== undefined && digest !== file.sha256) {
-      throw new Error(`sha256 mismatch for ${safePath}: expected ${file.sha256}, got ${digest}`,);
-    }
+        hash.update(value,);
+        await handle.write(value,);
+        ctx.onProgress?.({
+          file: safePath,
+          fileBytes: bytes,
+          ...(file.sizeBytes !== undefined ? { fileTotalBytes: file.sizeBytes, } : {}),
+          completedFiles,
+          totalFiles: ctx.totalFiles,
+          totalBytes: bytesBefore + bytes,
+        },);
+      }
 
-    await fsPromises.rename(tempPath, finalPath,);
-    if (onVerified) { await onVerified(); }
-    return { ok: true, outcome: { path: safePath, state: "downloaded", bytes, sha256: digest, }, };
-  } catch (error) {
-    await reader?.cancel().catch(() => undefined);
-    await handle.close().catch(() => undefined);
-    await fsPromises.rm(tempPath, { force: true, },);
-    const cancelled = isAbort(error, ctx.signal,);
-    return {
-      ok: false,
-      error: cancelled ? "cancelled" : (error instanceof Error ? error.message : String(error,)),
-      cancelled,
-    };
+      await handle.close();
+      const digest = hash.digest("hex",);
+      if (file.sizeBytes !== undefined && bytes !== file.sizeBytes) {
+        throw new Error(`size mismatch for ${safePath}: expected ${file.sizeBytes}, got ${bytes}`,);
+      }
+
+      if (file.sha256 !== undefined && digest !== file.sha256) {
+        throw new Error(`sha256 mismatch for ${safePath}: expected ${file.sha256}, got ${digest}`,);
+      }
+
+      await fsPromises.rename(tempPath, finalPath,);
+      if (onVerified) { await onVerified(); }
+      return { ok: true, outcome: { path: safePath, state: "downloaded", bytes, sha256: digest, }, };
+    } catch (error) {
+      await reader?.cancel().catch(() => undefined);
+      await handle.close().catch(() => undefined);
+      const cancelled = isAbort(error, ctx.signal,);
+      const retriable = !cancelled && attempt + 1 < maxAttempts;
+      await fsPromises.rm(tempPath, { force: true, },);
+      if (retriable) { continue; }
+      return {
+        ok: false,
+        error: cancelled ? "cancelled" : (error instanceof Error ? error.message : String(error,)),
+        cancelled,
+      };
+    }
   }
+
+  await fsPromises.rm(tempPath, { force: true, },);
+  return { ok: false, error: "download failed", cancelled: false, };
 }
 
 /**
