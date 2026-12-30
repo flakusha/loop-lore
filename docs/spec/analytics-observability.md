@@ -3,7 +3,7 @@
 
 # Analytics & Observability Routes
 
-Status: Shipped route surface; open feature items are tracked below.
+Status: Shipped route surface and shipped admin comparisons/leaderboard panel; open feature items are tracked below.
 
 This spec covers the conversation analytics and model-comparison route
 handlers and their `/api/v1` mounts. Telemetry storage, structured logging,
@@ -76,6 +76,25 @@ and broader observability notes live in `observability.md`.
   `/api/v1/analytics/comparisons/leaderboard`.
 - Comparison route tests live in `src/routes/model-comparisons.test.ts`.
 
+### Admin comparisons panel
+
+- The admin Analytics tab renders a static, escape-safe model-comparisons
+  panel from `src/frontend/alpine/admin-analytics-comparisons.ts`:
+  `renderComparisonsAnalyticsPanel` (:40) and `comparisonsAnalyticsMarkup`
+  (:150) build the leaderboard and comparisons tables with HTML escaping on
+  every cell; `adminAnalyticsComparisons.loadComparisons` (:98) fetches both
+  cuts with `Promise.allSettled` and clears stale rows when a request fails.
+  Full server-bounded rows (the complete leaderboard plus up to 200
+  comparisons) are available after 1230g G1 (`8a9574f6a`); backend bounds
+  live at `src/routes/model-comparisons-analytics.ts:118-166`.
+- The panel is mounted via `x-html="comparisonsAnalyticsMarkup()"` in
+  `src/views/admin.html:162` and `adminAnalyticsComparisons` is imported in
+  `src/frontend/alpine/admin.ts:8`. Behavior is pinned by
+  `src/frontend/alpine/admin-analytics-comparisons.test.ts`.
+- Panel labels and empty/error messages are fixed English strings pending a
+  later locale wave (no i18n keys yet). SSE live push, Chart.js widgets, and
+  p50/p95/p99 percentiles remain open as noted below.
+
 ### Stale citation reconciliation
 
 Older tickets and `epic-analytics-observability.md` describe analytics as a
@@ -94,7 +113,8 @@ the current route references.
   keeps the memory-visualizer feature open.
 - Admin analytics latency/SSE/Chart.js gap (gap-audit E10) — partially
   addressed by FEAT-062 (quality trends and per-model comparison exposed via
-  `GET /api/v1/analytics/quality`); still open: SSE live push, Chart.js
+  `GET /api/v1/analytics/quality`) and by the static admin comparisons /
+  leaderboard panel described above; still open: SSE live push, Chart.js
   widgets, and p50/p95/p99 latency percentiles (`quality` reports averages).
 - Error monitoring alert rules CRUD, webhook notifications, and error grouping
   (gap-audit E11) — tracked by
