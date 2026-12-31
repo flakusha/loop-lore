@@ -28,7 +28,7 @@
  */
 import { Elysia, } from "elysia";
 import { CraftValidationError, ProfessionsService, } from "../../rpg/crafting/professions";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, } from "../../validation/schemas";
 import { checkActorOwnership, } from "../actor-auth";
 import { internalError, jsonError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
@@ -83,7 +83,6 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
     }, {
       body: createProfessionBody,
       response: {
-        201: SuccessResponse,
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,
@@ -116,7 +115,6 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
       params: actorIdParams,
       query: professionsQuery,
       response: {
-        200: SuccessResponse,
         401: ErrorResponse,
         403: ErrorResponse,
         422: ErrorResponse,
@@ -148,7 +146,6 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
     }, {
       params: professionIdParams,
       response: {
-        200: SuccessResponse,
         401: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,
@@ -183,7 +180,6 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
       params: professionIdParams,
       body: professionXpBody,
       response: {
-        200: SuccessResponse,
         400: ErrorResponse,
         401: ErrorResponse,
         404: ErrorResponse,
@@ -218,7 +214,6 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
       params: professionIdParams,
       body: professionSpecializeBody,
       response: {
-        201: SuccessResponse,
         400: ErrorResponse,
         401: ErrorResponse,
         404: ErrorResponse,
