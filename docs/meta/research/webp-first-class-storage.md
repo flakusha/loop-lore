@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
 # WebP as a first-class stored format, and format-converting downloads
 
 Research note for the asset platform. Goal: establish what "WebP first-class

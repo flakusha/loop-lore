@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
 # Work credentials
 
 Per-user credentials for giwt/assistant-harness work (GPG key id, passphrase reference, author identity, co-authors).
