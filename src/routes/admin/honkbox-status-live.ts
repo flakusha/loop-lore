@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 // size-allow: 353
 // Cohesive live-reads bridge: queue/warnings/memory projections share the scrubbed status view and per-section degrade handling.
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 // size-allow: 276
 // Cohesive auto-start scheduling: every external-server job is pushed onto the shared initJobs list in one place.
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 // src/routes/messages/list-page.ts — the GET /chats/:id/messages handler body
 // as a callable service.
 //

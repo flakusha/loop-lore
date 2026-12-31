@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 /**
  * One shared report for every startup activity. `bun run doctor` and
  * `/health/ready` both consume it, so a check cannot drift between them.

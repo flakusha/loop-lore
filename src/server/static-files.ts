@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 import { existsSync, readFileSync, statSync, } from "node:fs";
 import { basename, join, normalize, } from "node:path";
 import { HASHED_ASSET_PATTERN, } from "../content/hash-injection";
