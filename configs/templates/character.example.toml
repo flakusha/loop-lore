@@ -121,6 +121,27 @@ merge = "extend" # extend | override | replace
 # growth_mode = "dynamic"         # dynamic | static
 # llm_assist_enabled = false      # opt into LLM growth assist
 
+# ── Lorebook (seeded on creation only, idempotent) ──────────
+# Canonical LorebookData shape (src/characters/spec/lorebook.ts); persisted
+# to actor_lore_entries via the card-import mapping (importLorebook).
+#
+# [templates.lorebook]
+# name = "Hero Lorebook"
+#
+# [[templates.lorebook.entries]]
+# keys = ["kingdom", "realm"]
+# content = "A kingdom of glass towers."
+# enabled = true
+# insertion_order = 1
+# case_sensitive = false
+# name = "Kingdom"
+# priority = 5
+# id = 0
+# comment = "world primer"
+# selective = false
+# constant = false
+# position = "before_char"   # before_char | after_char
+
 # ── Adding wardrobe to a BUILT-IN character (Elara, ARIA-7, Morgan) ──
 # IMPORTANT: the default merge strategy `extend` keeps the base template
 # on name collisions, so your wardrobe fields are silently dropped. To

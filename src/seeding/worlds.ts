@@ -11,12 +11,13 @@
 // creators are skipped with a warning.
 
 import type { Kysely, } from "kysely";
+import type { LorebookData, } from "../characters/spec/lorebook";
 import type { SeedItem, SeedQuest, SeedWorld, } from "../config/schema";
-import { ItemCategory, ItemRarity, StackableState, } from "../db/enums";
+import { ItemCategory, ItemRarity, LoreEntryStatus, StackableState, } from "../db/enums";
 import { QuestCategory, QuestStatus, QuestType, } from "../db/enums-story/quests";
 import type { DB, } from "../db/schema";
 import type { Logger, } from "../logger";
-import { uid, } from "../utils";
+import { safeJsonStringify, uid, } from "../utils";
 import { recordSeedAudit, } from "./audit";
 
 /**
@@ -92,6 +93,9 @@ export async function seedWorlds(
     // scope as locations) so re-runs never duplicate definitions.
     await seedWorldItems(database, worldId, world.items ?? [],);
     await seedWorldQuests(database, worldId, ownerId, world.quests ?? [],);
+    // Lorebook seeds on world creation only (existing worlds skip above),
+    // mirroring importLorebook's field mapping onto world_lore_entries.
+    await seedWorldLore(database, worldId, world.lorebook,);
 
     log.info(`Seeded world "${world.name}" (creator ${world.creator})`,);
   }
@@ -159,4 +163,53 @@ async function seedWorldQuests(
       target: Math.max(1, quest.target ?? 1,),
     })),)
     .execute();
+}
+
+/**
+ * Seed lorebook entries inside a freshly created world.
+ * ponytail: field mapping mirrors `importLorebook` (actor table) and the
+ * world-import bundle mapping (world_lore_entries); `importLorebook` itself
+ * only writes `actor_lore_entries`, so a world variant is required. Unify
+ * if/when a shared lore-row builder is extracted.
+ * @param database - Kysely instance
+ * @param worldId - Target world id
+ * @param lorebook - Optional canonical LorebookData from config
+ */
+async function seedWorldLore(
+  database: Kysely<DB>,
+  worldId: string,
+  lorebook: LorebookData | undefined,
+): Promise<void> {
+  if (!lorebook || lorebook.entries.length === 0) { return; }
+  const jsonList = (value: unknown,): string => {
+    const result = safeJsonStringify(value ?? [],);
+    return result.ok ? result.value : "[]";
+  };
+
+  for (const [index, entry,] of lorebook.entries.entries()) {
+    await database
+      .insertInto("world_lore_entries",)
+      .values({
+        id: uid(),
+        world_id: worldId,
+        name: entry.name || null,
+        content: entry.content,
+        keys: jsonList(entry.keys,),
+        secondary_keys: "[]",
+        selective: entry.selective ? 1 : 0,
+        case_sensitive: entry.case_sensitive ? 1 : 0,
+        enabled: entry.enabled ? LoreEntryStatus.Enabled : LoreEntryStatus.Disabled,
+        constant: entry.constant ? 1 : 0,
+        position: entry.position,
+        insertion_order: entry.insertion_order,
+        priority: entry.priority,
+        comment: entry.comment ?? null,
+        sort_order: entry.id ?? index,
+        key_type: entry.key_type ?? (entry.use_regex ? "regex" : "keyword"),
+        key_groups: jsonList(entry.key_groups,),
+        scan_depth: entry.scan_depth ?? null,
+        activation_chance: entry.activation_chance ?? null,
+      },)
+      .execute();
+  }
 }

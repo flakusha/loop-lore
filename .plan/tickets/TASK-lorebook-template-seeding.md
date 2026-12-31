@@ -66,6 +66,40 @@ seeding — this task makes it concrete and cross-cutting.
 - `src/characters/exporters/shared.ts` (`LorebookEntry`)
 - `configs/templates/character.example.yaml`, `configs/templates/world.example.yaml`
 
+## Resolution
+
+Implemented in wave `next-0101c` Lane C (uncommitted in worktree
+`tree/next-0101c`; evidence `.tmp/intercom/FIXED-next-0101c-C-lorebook-seed.md`).
+
+- **Character template type:** `lorebook?: LorebookData` added to
+  `CharacterTemplate` (`packages/core/src/config/sections/characters/types.ts:92`,
+  import at `:5`), reusing the canonical `LorebookData`
+  (`src/characters/spec/lorebook.ts:10`) — no third entry type.
+- **World seed type:** `lorebook?: LorebookData` added to `SeedWorld`
+  (`packages/core/src/config/schema/seeding.ts:89`, import at `:23`).
+- **Character seeding:** on creation only (existing actors return early),
+  `seedTemplate` calls the existing `importLorebook`
+  (`src/characters/seed/templates.ts:163`, import at `:13`) so entries land
+  in `actor_lore_entries` through the card-import mapping.
+- **World seeding:** on world creation only, `seedWorlds` calls
+  `seedWorldLore` (`src/seeding/worlds.ts:98`, helper at `:178`) which
+  mirrors `importLorebook`'s field mapping onto `world_lore_entries`
+  (the world-import bundle mapping); `importLorebook` itself only writes
+  the actor table, so a world variant is required.
+- **Example configs:** lorebook sections added to
+  `configs/templates/character.example.yaml` and `.toml`; new
+  `configs/templates/world.example.yaml` and `.toml` demonstrate the
+  `lorebook` block for `SeedWorld`.
+- **Tests:** `src/characters/seed/templates-lorebook.test.ts` (seed →
+  read rows → `exportActorLorebook` round-trip; re-seed idempotent) and
+  `src/seeding/worlds-lorebook.test.ts` (seed into `world_lore_entries`;
+  re-seed idempotent) — 3 pass / 0 fail.
+- **Schemas:** `bun run schemas:check` green with no regeneration needed
+  (generated JSON schemas do not embed these interface fields).
+
+Residual: `SeedLocation` lorebook was out of brief scope (world-level
+only); per-location lore can reuse `seedWorldLore` when filed.
+
 ## Notes
 
 - Cross-cutting: coordinate with both character + world coverage tickets; do not duplicate

@@ -10,6 +10,7 @@ import type { CharacterTemplate, } from "../../config/sections/characters/types"
 import { TraitCategory, } from "../../db/enums-character";
 import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
+import { importLorebook, } from "../../routes/import/lorebook";
 import { safeJsonStringify, } from "../../utils";
 import { AvatarService, } from "../services/avatar-service";
 import { TraitsService, } from "../services/traits-service";
@@ -155,6 +156,19 @@ async function seedTemplate(
     await persistIdentityTraits(traits, id, template,);
     await linkTemplateAvatar(database, uploadDir, ownerId, template, id, avatars,);
     await persistTemplateRpgSheets(database, id, template,);
+    // Lorebook seeds on creation only (existing actors return above), reusing
+    // the card-import mapping so template lore round-trips through export.
+    if (template.lorebook && template.lorebook.entries.length > 0) {
+      const warnings: string[] = [];
+      await importLorebook(database, id, template.lorebook, warnings,);
+      for (const warning of warnings) {
+        logger.warn("seeded character lorebook entry skipped", {
+          module: "characters",
+          name: template.name,
+          warning,
+        },);
+      }
+    }
 
     result.created++;
     logger.info("seeded character template", { module: "characters", name: template.name, id, },);

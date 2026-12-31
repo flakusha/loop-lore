@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { GrowthMode, } from "../../../../../../src/characters/spec/growth";
+import type { LorebookData, } from "../../../../../../src/characters/spec/lorebook";
 import type { ActorVisibility, ContentRating, UserRole, } from "../../../../../../src/db/enums";
 
 /** */
@@ -83,6 +84,12 @@ export interface CharacterTemplate {
   skills?: SkillTemplate[];
   /** Config-seeded starting professions (crafting disciplines), seeded at start. */
   professions?: ProfessionTemplate[];
+  /**
+   * Config-seeded lorebook (TASK-lorebook-template-seeding). Reuses the
+   * canonical `LorebookData` (src/characters/spec/lorebook); seeded into
+   * `actor_lore_entries` on creation only via `importLorebook`.
+   */
+  lorebook?: LorebookData;
 }
 
 /** Wardrobe outfit descriptor for a character template. */
