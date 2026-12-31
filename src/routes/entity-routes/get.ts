@@ -37,7 +37,7 @@ export function getRoutes(config: EntityConfig, opts: ConfigHandlerOpts, prefix 
       if (!entity) { return notFound(`${config.entityName} not found`,); }
 
       if (config.markdown && wantsMarkdown(ctx.request, (ctx.query as { format?: string } | undefined)?.format,)) {
-        return markdownResponse(config.markdown(entity as Record<string, unknown>,),);
+        return markdownResponse(config.markdown(entity as Record<string, unknown>,), { request: ctx.request, },);
       }
 
       return jsonResponse(applyResponseTransforms(config, entity,),);

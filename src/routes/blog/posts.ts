@@ -75,7 +75,11 @@ export function blogPostRoutes(opts: HandlerOpts, prefix = "/api",) {
         const { userRole, } = extractAuth(ctx,);
         const t = requestAuth(ctx,).t;
 
-        const post = await svc.getPost(ctx.params.id,);
+        // `.md` suffix alias: /blog/posts/:id.md is the markdown
+        // representation of the same post (no separate route).
+        const mdSuffix = ctx.params.id.endsWith(".md",);
+        const postId = mdSuffix ? ctx.params.id.slice(0, -3,) : ctx.params.id;
+        const post = await svc.getPost(postId,);
         if (post === undefined) {
           return jsonError({ message: "errors.notFound", status: HttpStatus.NotFound, t, },);
         }
@@ -92,8 +96,8 @@ export function blogPostRoutes(opts: HandlerOpts, prefix = "/api",) {
         // Markdown negotiation (PLAN-markdown-negotiation-p4p5): same read
         // policy + view-count side effect; only serialization differs.
         // Errors above stay in the JSON envelope regardless of Accept.
-        if (wantsMarkdown(ctx.request, (ctx.query as Record<string, string> | undefined)?.format,)) {
-          return markdownResponse(`# ${post.title}\n\n${post.body}`,);
+        if (mdSuffix || wantsMarkdown(ctx.request, (ctx.query as Record<string, string> | undefined)?.format,)) {
+          return markdownResponse(`# ${post.title}\n\n${post.body}`, { request: ctx.request, },);
         }
 
         return jsonResponse({ success: true, post, },);

@@ -163,7 +163,7 @@ export async function listChatMessagesPage(
       token_count_total: null,
     }));
 
-    return markdownResponse(formatMessagesMarkdown(mdMessages,),);
+    return markdownResponse(formatMessagesMarkdown(mdMessages,), { request, },);
   }
 
   return jsonPaginated({ data: enriched, total, page, pageSize, },);

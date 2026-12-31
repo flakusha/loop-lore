@@ -101,7 +101,7 @@ export async function getMessageHandler(deps: ReadHandlerDeps, ctx: ReadRouteCtx
       token_count_total: null,
     };
 
-    return markdownResponse(formatMessagesMarkdown([mdMessage,],),);
+    return markdownResponse(formatMessagesMarkdown([mdMessage,],), { request: ctx.request as Request, },);
   }
 
   return jsonResponse({

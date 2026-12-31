@@ -124,7 +124,9 @@ export function ragDocumentReadRoutes(
         const heading = row.title ?? row.source_id ?? "RAG document";
         const body = chunks.map((chunk,) => chunk.content).join("\n\n",);
 
-        return markdownResponse(body.length > 0 ? `# ${heading}\n\n${body}\n` : `# ${heading}\n`,);
+        return markdownResponse(body.length > 0 ? `# ${heading}\n\n${body}\n` : `# ${heading}\n`, {
+          request: ctx.request,
+        },);
       }
 
       return jsonResponse({

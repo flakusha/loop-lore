@@ -80,7 +80,9 @@ export function listRoutes(config: EntityConfig, opts: ConfigHandlerOpts, prefix
       if (config.markdown && wantsMarkdown(ctx.request, searchParams.get("format",),)) {
         const formatRow = config.markdown;
 
-        return markdownResponse(Array.from(entities, (e,) => formatRow(e as Record<string, unknown>,),).join("\n\n",),);
+        return markdownResponse(Array.from(entities, (e,) => formatRow(e as Record<string, unknown>,),).join("\n\n",), {
+          request: ctx.request,
+        },);
       }
 
       return jsonPaginated({ data: mapped, total, page, pageSize, },);

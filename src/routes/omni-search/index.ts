@@ -527,6 +527,7 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
             if (wantMarkdown) {
               return markdownResponse(
                 omniMarkdown({ query: q, chats: [], messages: [], assets: [], characters: [], },),
+                { request: ctx.request, },
               );
             }
 
@@ -627,7 +628,7 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
               ...(parsed.notices.length > 0 ? { notices: parsed.notices, } : {}),
             };
 
-            if (wantMarkdown) { return markdownResponse(omniMarkdown(plainInput,),); }
+            if (wantMarkdown) { return markdownResponse(omniMarkdown(plainInput,), { request: ctx.request, },); }
 
             return jsonResponse(buildResponse(plainInput,),);
           }
@@ -883,7 +884,7 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
             degraded,
           };
 
-          if (wantMarkdown) { return markdownResponse(omniMarkdown(dslInput,),); }
+          if (wantMarkdown) { return markdownResponse(omniMarkdown(dslInput,), { request: ctx.request, },); }
 
           return jsonResponse(buildResponse(dslInput,),);
         },

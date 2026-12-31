@@ -150,6 +150,28 @@ describe("GET /api/blog/posts/:id (BUG-blog-post-get-bypasses-visibility-policy)
     expect(((await json.json()) as { post?: { id: string } }).post?.id,).toBe(id,);
   });
 
+  test(".md suffix alias returns markdown without Accept; If-None-Match round-trips to 304", async () => {
+    const id = await seedPost("public", "published",);
+    const res = await makeApp(READER, "user",).handle(
+      new Request(`http://localhost/api/blog/posts/${id}.md`,),
+    );
+
+    expect(res.status,).toBe(200,);
+    expect(res.headers.get("content-type",),).toContain("text/markdown",);
+    expect(await res.text(),).toBe("# Route seed\n\nRoute seed body",);
+
+    const etag = res.headers.get("etag",);
+
+    expect(etag,).toMatch(/^W\/"[0-9a-f]{32}"$/,);
+
+    const conditional = await makeApp(READER, "user",).handle(
+      new Request(`http://localhost/api/blog/posts/${id}.md`, { headers: { "If-None-Match": etag ?? "", }, },),
+    );
+
+    expect(conditional.status,).toBe(304,);
+    expect(await conditional.text(),).toBe("",);
+  });
+
   test("markdown negotiation does not leak denied posts (404 stays JSON)", async () => {
     const id = await seedPost("private", "published",);
     const res = await makeApp(READER, "user",).handle(

@@ -6,7 +6,7 @@
 
 import { describe, expect, test, } from "bun:test";
 
-import { htmlResponse, markdownResponse, wantsHtml, wantsJson, wantsMarkdown, } from "./markdown-negotiation";
+import { htmlResponse, markdownResponse, wantsHtml, wantsJson, wantsMarkdown, weakEtag, } from "./markdown-negotiation";
 
 function req(accept?: string,): Request {
   return new Request("https://localhost/api/blog/posts/1", {
@@ -110,5 +110,36 @@ describe("htmlResponse", () => {
     expect(res.headers.get("Content-Type",),).toBe("text/html; charset=utf-8",);
     expect(res.headers.get("Vary",),).toBe("Accept",);
     expect(res.headers.get("Content-Disposition",),).toContain("chat.html",);
+  });
+});
+
+describe("weakEtag + conditional markdown responses", () => {
+  test("stable per body, distinct across bodies", () => {
+    expect(weakEtag("same",),).toBe(weakEtag("same",),);
+    expect(weakEtag("same",),).not.toBe(weakEtag("different",),);
+    expect(weakEtag("same",),).toMatch(/^W\/"[0-9a-f]{32}"$/,);
+  });
+
+  test("matching If-None-Match yields 304 empty; mismatch yields 200 body", async () => {
+    const first = markdownResponse("# Title",);
+
+    expect(first.status,).toBe(200,);
+    const etag = first.headers.get("ETag",);
+
+    expect(etag,).not.toBeNull();
+
+    const match = markdownResponse("# Title", {
+      request: new Request("http://localhost/x", { headers: { "If-None-Match": etag ?? "", }, },),
+    },);
+
+    expect(match.status,).toBe(304,);
+    expect(await match.text(),).toBe("",);
+
+    const stale = markdownResponse("# Title", {
+      request: new Request("http://localhost/x", { headers: { "If-None-Match": 'W/"deadbeef"', }, },),
+    },);
+
+    expect(stale.status,).toBe(200,);
+    expect(await stale.text(),).toBe("# Title",);
   });
 });

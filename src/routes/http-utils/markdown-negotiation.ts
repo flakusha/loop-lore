@@ -4,7 +4,48 @@
 // src/routes/http-utils/markdown-negotiation.ts — Accept-driven markdown
 // representation selection for read APIs (PLAN-markdown-negotiation-p4p5).
 
+import { blake3Hash, } from "../../native/blake3";
 import { mediaRangeQuality, mediaSubtypeQuality, } from "../../transport/negotiation-parsers";
+
+const encoder = new TextEncoder();
+
+/**
+ * Weak ETag for a representation body: BLAKE3 (native with TS fallback via
+ * the core wrapper) over the UTF-8 bytes, hex-truncated. Changes only when
+ * the body changes, per representation.
+ * @param body - the exact response body bytes as text
+ * @returns weak validator `W/"…"`
+ */
+export function weakEtag(body: string,): string {
+  let hex = "";
+
+  for (const byte of blake3Hash(encoder.encode(body,),)) {
+    hex += byte.toString(16,).padStart(2, "0",);
+  }
+
+  return `W/"${hex.slice(0, 32,)}"`;
+}
+
+/**
+ * Conditional-request check: when `If-None-Match` matches the current weak
+ * ETag (or `*`), the representation is unchanged.
+ * @param request - the original request (when the caller supplied one)
+ * @param etag - current representation ETag from {@link weakEtag}
+ * @returns a 304 Response to return verbatim, or null to send the body
+ */
+function notModified(request: Request | undefined, etag: string,): Response | null {
+  const header = request?.headers.get("If-None-Match",);
+
+  if (!header) { return null; }
+
+  const matched = header.split(",",).some((candidate,) => {
+    const trimmed = candidate.trim();
+
+    return trimmed === "*" || trimmed === etag;
+  },);
+
+  return matched ? new Response(null, { status: 304, headers: { ETag: etag, Vary: "Accept", }, },) : null;
+}
 
 /**
  * Whether the requester explicitly asked for a markdown representation.
@@ -76,10 +117,16 @@ export function wantsHtml(request: Request, explicitFormat?: string | null,): bo
  * @param opts.filename when set, sent as an attachment download
  * @returns {Response}
  */
-export function markdownResponse(body: string, opts?: { filename?: string },): Response {
+export function markdownResponse(body: string, opts?: { filename?: string; request?: Request },): Response {
+  const etag = weakEtag(body,);
+  const cached = notModified(opts?.request, etag,);
+
+  if (cached) { return cached; }
+
   const headers: Record<string, string> = {
     "Content-Type": "text/markdown; charset=utf-8",
     Vary: "Accept",
+    ETag: etag,
   };
 
   if (opts?.filename) {
@@ -97,10 +144,16 @@ export function markdownResponse(body: string, opts?: { filename?: string },): R
  * @param opts.filename when set, sent as an attachment download
  * @returns {Response}
  */
-export function htmlResponse(body: string, opts?: { filename?: string },): Response {
+export function htmlResponse(body: string, opts?: { filename?: string; request?: Request },): Response {
+  const etag = weakEtag(body,);
+  const cached = notModified(opts?.request, etag,);
+
+  if (cached) { return cached; }
+
   const headers: Record<string, string> = {
     "Content-Type": "text/html; charset=utf-8",
     Vary: "Accept",
+    ETag: etag,
   };
 
   if (opts?.filename) {
