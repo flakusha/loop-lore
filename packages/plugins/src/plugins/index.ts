@@ -4,7 +4,7 @@
 /**
  * Plugin System — Barrel exports
  */
-export { type EmitOptions, emitPluginEvent, } from "./event-bus";
+export { dispatchPluginEvent, type EmitOptions, emitPluginEvent, type PluginEventDispatchResult, } from "./event-bus";
 export { dispatchPluginRoute, loadAllPlugins, registry, unloadAllPlugins, } from "./loader";
 export { PLUGIN_ORIGIN_CAPABILITIES, } from "./registry";
 export {
@@ -52,6 +52,9 @@ export type {
   ContentProvenance,
   DestructiveToolSpec,
   EventHandlerDefinition,
+  HookMatcher,
+  HookPhase,
+  HookResult,
   InstallSourceRecord,
   LoadedPlugin,
   MarketplaceEntry,

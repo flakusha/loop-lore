@@ -373,10 +373,43 @@ export interface UIComponentDefinition {
   props?: Record<string, unknown>;
 }
 
+/** Hook phase: `pre` may veto; `post` is notify-only (the default). */
+export type HookPhase = "pre" | "post";
+
+/** Narrow a hook handler to matching tool calls; absent matches all. */
+export interface HookMatcher {
+  /** Exact tool name, or `"*"` to match every tool. */
+  tool?: string;
+  /** Regex tested against the tool name, or `"*"` to match every tool. */
+  toolPattern?: string;
+}
+
+/**
+ * Result returned by a plugin event handler. Pre-phase handlers may veto;
+ * post-phase handlers notify only. `updatedInput`/`updatedOutput` are
+ * reserved contract fields: v1 dispatchers do not act on them yet.
+ */
+export interface HookResult {
+  /** Pre phase only: veto the pending action. */
+  veto?: boolean;
+  /** Human-readable reason attached to a veto or notification. */
+  reason?: string;
+  /** Extra context for post-phase notifications. */
+  additionalContext?: string;
+  /** Reserved for pre `tool.call` input rewrites (not v1). */
+  updatedInput?: Record<string, unknown>;
+  /** Reserved for post tool-result rewrites (not v1). */
+  updatedOutput?: { content: string };
+}
+
 /** */
 export interface EventHandlerDefinition {
   event: string;
-  handler: (data: unknown,) => Promise<void>;
+  /** Optional tool matcher; absent matches every event payload. */
+  matcher?: HookMatcher;
+  /** Hook phase; defaults to `"post"` (notify-only, pre-widen behavior). */
+  phase?: HookPhase;
+  handler: (data: unknown,) => HookResult | void | Promise<HookResult | void>;
   description?: string;
 }
 

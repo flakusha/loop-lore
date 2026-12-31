@@ -1029,3 +1029,117 @@ describeReal("executeToolCalls advertised-set gate", () => {
     expect(results[1]?.content,).toContain("Tool not found",);
   });
 },);
+
+describeReal("TASK-harness-hook-contract: tool.call pre-veto and tool.batch", () => {
+  const ctx = { db: {} as never, actorId: "actor-1", chatId: "chat-1", };
+
+  afterEach(() => {
+    registry.unregisterAll();
+  },);
+
+  test("a pre tool.call veto blocks execution and returns the error-result shape", async () => {
+    let invoked = false;
+    registry.addTools("test-plugin", [{
+      name: "guarded_tool",
+      description: "guarded",
+      parameters: {},
+      handler: async () => {
+        invoked = true;
+        return { content: "ok", };
+      },
+    },],);
+
+    registry.addEventHandlers("test-plugin", [{
+      event: "tool.call",
+      phase: "pre",
+      matcher: { tool: "guarded_tool", },
+      handler: async () => ({ veto: true, reason: "blocked by policy", }),
+    },],);
+
+    const results = await executeToolCalls([
+      { id: "call-veto", function: { name: "guarded_tool", arguments: "{}", }, },
+    ], ctx,);
+
+    expect(invoked,).toBe(false,);
+    expect(results,).toHaveLength(1,);
+    expect(results[0]?.role,).toBe("tool",);
+    expect(results[0]?.tool_call_id,).toBe("call-veto",);
+    const parsed = JSON.parse(results[0]?.content ?? "{}",) as { code: string; error: string; tool: string };
+    expect(parsed.code,).toBe("hook_vetoed",);
+    expect(parsed.error,).toBe("blocked by policy",);
+    expect(parsed.tool,).toBe("guarded_tool",);
+  });
+
+  test("non-matching matcher and throwing pre hook leave the tool call allowed", async () => {
+    let invoked = false;
+    registry.addTools("test-plugin", [{
+      name: "open_tool",
+      description: "open",
+      parameters: {},
+      handler: async () => {
+        invoked = true;
+        return { content: "ok", };
+      },
+    },],);
+
+    registry.addEventHandlers("test-plugin", [
+      {
+        event: "tool.call",
+        phase: "pre",
+        matcher: { tool: "other_tool", },
+        handler: async () => ({ veto: true, reason: "must not match", }),
+      },
+      {
+        event: "tool.call",
+        phase: "pre",
+        handler: async () => {
+          throw new Error("hook exploded",);
+        },
+      },
+    ],);
+
+    const results = await executeToolCalls([
+      { id: "call-open", function: { name: "open_tool", arguments: "{}", }, },
+    ], ctx,);
+
+    expect(invoked,).toBe(true,);
+    expect(results[0]?.content,).toBe("ok",);
+  });
+
+  test("tool.batch fires exactly once per resolved batch with the batch summary", async () => {
+    const batches: unknown[] = [];
+    registry.addTools("test-plugin", [{
+      name: "echo_tool",
+      description: "echo",
+      parameters: {},
+      handler: async () => ({ content: "ok", }),
+    },],);
+
+    registry.addEventHandlers("test-plugin", [{
+      event: "tool.batch",
+      phase: "post",
+      handler: async (data: unknown,) => {
+        batches.push(data,);
+      },
+    },],);
+
+    await executeToolCalls([
+      { id: "call-1", function: { name: "echo_tool", arguments: "{}", }, },
+      { id: "call-2", function: { name: "echo_tool", arguments: "{}", }, },
+    ], ctx,);
+
+    expect(batches,).toHaveLength(1,);
+    const batch = batches[0] as {
+      toolCalls: Array<{ id: string; tool: string }>;
+      results: Array<{ toolCallId?: string; isError: boolean }>;
+    };
+
+    expect(batch.toolCalls,).toEqual([
+      { id: "call-1", tool: "echo_tool", },
+      { id: "call-2", tool: "echo_tool", },
+    ],);
+
+    expect(batch.results,).toHaveLength(2,);
+    expect(batch.results[0]?.isError,).toBe(false,);
+  });
+},);

@@ -16,6 +16,8 @@ import type { Kysely, } from "kysely";
 import type { AssembledPrompt, CompressionMetadata, } from "../../assistant/prompt/types";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
+import { registry, } from "../../plugins/registry";
+import type { EventHandlerDefinition, } from "../../plugins/types";
 import { describeOrSkipStrict, STRICTLY_ISOLATED, } from "../../test-utils/isolate-only";
 import type { GenerationMessage, } from "../types";
 import type { GenerateRequest, } from "./types";
@@ -37,6 +39,7 @@ const compactCalls: { messages: GenerationMessage[]; budget: number; branchId?: 
 let compactResult: {
   messages: GenerationMessage[];
   compacted: boolean;
+  summary?: string;
   droppedTokens: number;
 } = {
   messages: [{ role: "system", content: "[Conversation Summary]\nsum", },],
@@ -125,8 +128,22 @@ const compactorSelfOk = await probe(async () => {
 const buildPromptSelfOk = promptsSelfOk && assemblerSelfOk && compactorSelfOk;
 const describeSelf = buildPromptSelfOk ? describeOrSkipStrict : describe.skip;
 
+const HOOK_PLUGIN = "build-prompt-hook-test";
+
+/** Register local event handlers for the compaction-hook tests. */
+function installHookHandlers(handlers: EventHandlerDefinition[],): void {
+  registry.register({
+    manifest: { name: HOOK_PLUGIN, version: "1.0.0", description: "", author: "t", },
+    origin: "local",
+    directory: "/tmp/build-prompt-hook-test",
+  },);
+
+  registry.addEventHandlers(HOOK_PLUGIN, handlers,);
+}
+
 afterEach(() => {
   compactThrows = false;
+  registry.unregister(HOOK_PLUGIN,);
 },);
 
 // ── Harness ────────────────────────────────────────────────
@@ -282,5 +299,62 @@ describeSelf("buildPrompt — assembler wiring", () => {
     expect(params.config,).toBe(mockConfig,);
     expect(params.groupParticipantIds,).toEqual(["a", "b",],);
     expect(params.task,).toBe("chat-reply",);
+  });
+},);
+
+describeSelf("buildPrompt — compaction hook brackets", () => {
+  test("compact.before veto skips compaction and the compact.after bracket", async () => {
+    compactCalls.length = 0;
+    const afterPayloads: unknown[] = [];
+    installHookHandlers([
+      {
+        event: "compact.before",
+        phase: "pre",
+        handler: async () => ({ veto: true, reason: "keep full", }),
+      },
+      {
+        event: "compact.after",
+        phase: "post",
+        handler: async (data: unknown,) => {
+          afterPayloads.push(data,);
+        },
+      },
+    ],);
+
+    assembleResult = { ...assembleResult, tokenCount: 900, tokenBudget: 1000, };
+
+    const { messages, compression, } = await run({}, {},);
+
+    expect(compactCalls.length,).toBe(0,);
+    expect(messages,).toBe(assembleResult.messages,);
+    expect(compression.compacted,).toBe(false,);
+    expect(afterPayloads,).toEqual([],);
+  });
+
+  test("compact.after fires with {trigger, summary} and its result is ignored", async () => {
+    compactCalls.length = 0;
+    const afterPayloads: unknown[] = [];
+    installHookHandlers([{
+      event: "compact.after",
+      phase: "post",
+      handler: async (data: unknown,) => {
+        afterPayloads.push(data,);
+        return { veto: true, reason: "too late", };
+      },
+    },],);
+
+    compactResult = {
+      messages: [{ role: "system", content: "[Conversation Summary]\\nsum", },],
+      compacted: true,
+      summary: "digest-1",
+      droppedTokens: 40,
+    };
+
+    const { messages, compression, } = await run({}, {},);
+
+    expect(compactCalls.length,).toBe(1,);
+    expect(messages,).toBe(compactResult.messages,);
+    expect(compression.compacted,).toBe(true,);
+    expect(afterPayloads,).toEqual([{ trigger: "auto", summary: "digest-1", },],);
   });
 },);

@@ -29,6 +29,7 @@ import {
 } from "../../harness/external-tools";
 import { capabilityName, structureFirstRefusal, TOOL_REGISTRY, type TurnToolState, } from "../../harness/tool-registry";
 import { getLogger, type Logger, } from "../../logger";
+import { dispatchPluginEvent, emitPluginEvent, } from "../../plugins/event-bus";
 import { registry, } from "../../plugins/registry";
 import { executePluginTool, } from "../../plugins/tool-executor";
 import type { ToolDefinition, ToolExecutionContext, ToolResult, } from "../../plugins/types";
@@ -252,6 +253,33 @@ export async function executeToolCalls(
     }
 
     const params = parsed.value;
+    // TASK-harness-hook-contract: pre-tool hooks may veto this call. Veto
+    // aggregation lives here (the caller), not in the event bus; a veto is
+    // returned as the existing tool-error result shape and never throws.
+    const preHook = await dispatchPluginEvent(
+      registry.getAllEventHandlers(),
+      "tool.call",
+      { tool: tc.function.name, args: params, toolCallId: tc.id, },
+      { phase: "pre", tool: tc.function.name, stopOnVeto: true, },
+    );
+
+    const hookVeto = preHook.results.find((result,) => result.veto === true);
+    if (hookVeto) {
+      results.push({
+        role: "tool",
+        content: sanitizeToolOutput(jsonStringifyOr({
+          code: "hook_vetoed",
+          error: hookVeto.reason ?? `Tool call vetoed: ${tc.function.name}`,
+          tool: tc.function.name,
+        },),),
+        tool_call_id: tc.id,
+        toolName: tc.function.name,
+        toolError: true,
+      },);
+
+      continue;
+    }
+
     const capability = capabilityName(tc.function.name, params,);
     const structureRefusal = ctx?.turnState
       ? structureFirstRefusal(capability, ctx.turnState.used,)
@@ -325,6 +353,25 @@ export async function executeToolCalls(
         },
       );
     }
+  }
+
+  // TASK-harness-hook-contract: PostToolBatch join point - fires exactly once
+  // per resolved batch, before the caller starts the next provider round.
+  // Notify-only (no matcher, post phase); results are ignored.
+  if (toolCalls.length > 0) {
+    await emitPluginEvent(
+      registry.getAllEventHandlers(),
+      "tool.batch",
+      {
+        toolCalls: toolCalls.map((tc,) => ({ id: tc.id, tool: tc.function.name, })),
+        results: results.map((result,) => ({
+          toolCallId: result.tool_call_id,
+          toolName: result.toolName,
+          isError: result.toolError === true,
+        })),
+      },
+      { phase: "post", },
+    );
   }
 
   // Bubble-only fields (toolName/toolError) live in `messages.metadata`, not

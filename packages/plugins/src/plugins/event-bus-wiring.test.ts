@@ -11,7 +11,7 @@
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 
 import { createLogger, getLogger, type Logger, setGlobalLogger, } from "../../../../src/logger";
-import { emitPluginEvent, } from "./event-bus";
+import { dispatchPluginEvent, emitPluginEvent, } from "./event-bus";
 import type { EventHandlerDefinition, } from "./types";
 
 describe("FEAT-048: chat lifecycle plugin events", () => {
@@ -109,5 +109,114 @@ describe("FEAT-048: chat lifecycle plugin events", () => {
     liveHandlers.push({ event: "other.event", handler: async () => {}, },);
 
     expect(await emitPluginEvent(liveHandlers, "chat.created", { chatId: "x", },),).toBe(0,);
+  });
+});
+
+describe("TASK-harness-hook-contract: matcher, phase and result dispatch", () => {
+  test("filters by exact tool, toolPattern, and phase", async () => {
+    const seen: string[] = [];
+    const handlers: EventHandlerDefinition[] = [{
+      event: "tool.call",
+      phase: "pre",
+      matcher: { tool: "bash", },
+      handler: async () => {
+        seen.push("exact",);
+      },
+    }, {
+      event: "tool.call",
+      phase: "pre",
+      matcher: { toolPattern: "^rtk_", },
+      handler: async () => {
+        seen.push("pattern",);
+      },
+    }, {
+      event: "tool.call",
+      phase: "pre",
+      matcher: { tool: "read", },
+      handler: async () => {
+        seen.push("wrong-tool",);
+      },
+    }, {
+      event: "tool.call",
+      phase: "post",
+      handler: async () => {
+        seen.push("wrong-phase",);
+      },
+    }, {
+      event: "tool.call",
+      handler: async () => {
+        seen.push("default-post",);
+      },
+    },];
+
+    expect(await emitPluginEvent(handlers, "tool.call", {}, { phase: "pre", tool: "bash", },),).toBe(1,);
+    expect(seen,).toEqual(["exact",],);
+
+    expect(await emitPluginEvent(handlers, "tool.call", {}, { phase: "pre", tool: "rtk_run", },),).toBe(1,);
+    expect(seen,).toEqual(["exact", "pattern",],);
+
+    // Default phase is post and an absent matcher matches every dispatch.
+    expect(await emitPluginEvent(handlers, "tool.call", {}, { tool: "bash", },),).toBe(2,);
+    expect(seen,).toEqual(["exact", "pattern", "wrong-phase", "default-post",],);
+  });
+
+  test("collects results in order while isolating a throwing handler", async () => {
+    const errors: unknown[] = [];
+    const handlers: EventHandlerDefinition[] = [{ event: "e", handler: async () => ({ additionalContext: "one", }), }, {
+      event: "e",
+      handler: async () => {
+        throw new Error("boom",);
+      },
+    }, { event: "e", handler: async () => ({ veto: true, reason: "no", }), },];
+
+    const outcome = await dispatchPluginEvent(handlers, "e", undefined, {
+      onError: (error: unknown,) => errors.push(error,),
+    },);
+
+    expect(outcome.invoked,).toBe(3,);
+    expect(outcome.results,).toEqual([{ additionalContext: "one", }, { veto: true, reason: "no", },],);
+    expect(errors,).toHaveLength(1,);
+  });
+
+  test("pre stopOnVeto short-circuits while post fans out to every handler", async () => {
+    const preSeen: string[] = [];
+    const preHandlers: EventHandlerDefinition[] = [{
+      event: "tool.call",
+      phase: "pre",
+      handler: async () => {
+        preSeen.push("veto",);
+        return { veto: true, reason: "blocked", };
+      },
+    }, {
+      event: "tool.call",
+      phase: "pre",
+      handler: async () => {
+        preSeen.push("after",);
+      },
+    },];
+
+    const pre = await dispatchPluginEvent(preHandlers, "tool.call", {}, { phase: "pre", stopOnVeto: true, },);
+    expect(pre.invoked,).toBe(1,);
+    expect(pre.results,).toHaveLength(1,);
+    expect(preSeen,).toEqual(["veto",],);
+
+    const postSeen: string[] = [];
+    const postHandlers: EventHandlerDefinition[] = [{
+      event: "tool.batch",
+      handler: async () => {
+        postSeen.push("first",);
+        return { veto: true, };
+      },
+    }, {
+      event: "tool.batch",
+      handler: async () => {
+        postSeen.push("second",);
+      },
+    },];
+
+    const post = await dispatchPluginEvent(postHandlers, "tool.batch", {}, { phase: "post", },);
+    expect(post.invoked,).toBe(2,);
+    expect(post.results,).toHaveLength(1,);
+    expect(postSeen,).toEqual(["first", "second",],);
   });
 });

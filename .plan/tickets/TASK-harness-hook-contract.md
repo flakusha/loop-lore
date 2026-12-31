@@ -3,7 +3,7 @@
 
 # TASK: Harness hook contract (event→matcher→handler)
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-harness-integration
@@ -19,11 +19,17 @@ Today the contract is name-only, notify-only, no matcher, no result (`src/plugin
 
 **Acceptance Criteria:**
 
-- [ ] `EventHandlerDefinition` gains optional `matcher {tool?, toolPattern?}` + `phase: "pre"|"post"` (default post = today's behavior); handler return widens to `HookResult | void`; the 5 existing emitters compile unchanged
-- [ ] `emitPluginEvent` applies matcher filter + collects results; sequential + error-isolated preserved (a throwing handler never blocks later handlers)
-- [ ] `tool.call` pre-veto fires per tool in `executeToolCalls` (tool-execution.ts:158-203); veto produces the existing error-result shape, never a throw; `tool.batch` fires exactly once per resolved batch before the next provider round
-- [ ] `compact.before` veto skips compaction at build-prompt.ts:96-109; `compact.after` notify-only with `{trigger, summary}`
+- [x] `EventHandlerDefinition` gains optional `matcher {tool?, toolPattern?}` + `phase: "pre"|"post"` (default post = today's behavior); handler return widens to `HookResult | void`; the 5 existing emitters compile unchanged
+- [x] `emitPluginEvent` applies matcher filter + collects results; sequential + error-isolated preserved (a throwing handler never blocks later handlers)
+- [x] `tool.call` pre-veto fires per tool in `executeToolCalls` (tool-execution.ts:158-203); veto produces the existing error-result shape, never a throw; `tool.batch` fires exactly once per resolved batch before the next provider round
+- [x] `compact.before` veto skips compaction at build-prompt.ts:96-109; `compact.after` notify-only with `{trigger, summary}`
 - [ ] Unit tests: matcher filtering, veto short-circuit vs post fan-out, batch fired once, veto blocks compaction; `bun run check` green incl. 80% per-module floor
+
+## Resolution
+
+v1 contract implemented additively: `HookPhase`/`HookMatcher`/`HookResult` declared in `packages/plugins/src/plugins/types.ts`; `dispatchPluginEvent` in `event-bus.ts` adds phase/tool matcher filtering, sequential result collection, error isolation and optional `stopOnVeto` short-circuit while `emitPluginEvent` keeps its numeric return; `tool.call` pre-veto (with `hook_vetoed` error result) and `tool.batch` (once per batch) fire in `executeToolCalls`; `compact.before`/`compact.after` bracket `build-prompt.ts` compaction. Harness call sites own veto aggregation. Unit tests added in the plugin event-bus wiring tests, `tool-execution.test.ts` and `build-prompt.test.ts`.
+
+Deferred: input rewrite (`updatedInput`) and item 7 rewrite/hint pack are out of v1; the final `bun run check` / 80% floor checkbox stays open for the finalize gate run.
 
 ## Technical Notes
 

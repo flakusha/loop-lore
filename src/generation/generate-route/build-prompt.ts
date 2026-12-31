@@ -17,6 +17,8 @@ import type { CompressionMetadata, PromptSectionReport, } from "../../assistant/
 import { activeBranchId, } from "../../chat/service/branch-helpers";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
+import { dispatchPluginEvent, emitPluginEvent, } from "../../plugins/event-bus";
+import { registry, } from "../../plugins/registry";
 import { resolveSystemPrompt, } from "../../prompts";
 import { attachHistoryImages, resolveSupportsVision, } from "../attachment-images";
 import { emitPromptAssembled, } from "../prompt-events";
@@ -117,24 +119,49 @@ export async function buildPrompt({
   const compression: CompressionMetadata = assembled.compression ??
     { droppedTokens: 0, droppedSections: [], compacted: false, compactedTokens: 0, };
 
-  try {
-    const { messages: compacted, compacted: didCompact, droppedTokens, summary, } = await compactWithCheckpoint({
-      database,
-      messages,
+  // TASK-harness-hook-contract: compact.before veto skips compaction (proceed
+  // with full context); compact.after is notify-only with { trigger, summary }.
+  const compactBefore = await dispatchPluginEvent(
+    registry.getAllEventHandlers(),
+    "compact.before",
+    {
+      trigger: "auto",
+      chatId: input.chatId,
+      tokenCount: assembled.tokenCount,
       tokenBudget: assembled.tokenBudget,
-      branchId: (await activeBranchId(database, input.chatId,)) ?? undefined,
-      config: cfg,
-    },);
+    },
+    { phase: "pre", stopOnVeto: true, },
+  );
 
-    if (didCompact) {
-      sections = reconcileSectionsAfterCompaction(messages, sections, compacted,);
-      messages = compacted;
-      compression.compacted = true;
-      compression.compactedTokens = droppedTokens;
-      if (summary !== undefined) { compression.summary = summary; }
+  const compactVeto = compactBefore.results.find((result,) => result.veto === true);
+
+  if (!compactVeto) {
+    try {
+      const { messages: compacted, compacted: didCompact, droppedTokens, summary, } = await compactWithCheckpoint({
+        database,
+        messages,
+        tokenBudget: assembled.tokenBudget,
+        branchId: (await activeBranchId(database, input.chatId,)) ?? undefined,
+        config: cfg,
+      },);
+
+      if (didCompact) {
+        sections = reconcileSectionsAfterCompaction(messages, sections, compacted,);
+        messages = compacted;
+        compression.compacted = true;
+        compression.compactedTokens = droppedTokens;
+        if (summary !== undefined) { compression.summary = summary; }
+      }
+
+      await emitPluginEvent(
+        registry.getAllEventHandlers(),
+        "compact.after",
+        { trigger: "auto", summary, },
+        { phase: "post", },
+      );
+    } catch {
+      /* compaction is best-effort; proceed with full context on failure */
     }
-  } catch {
-    /* compaction is best-effort; proceed with full context on failure */
   }
 
   // Chat image attachments → provider inline `images` (vision models only;
