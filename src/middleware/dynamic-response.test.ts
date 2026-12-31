@@ -332,3 +332,25 @@ describe("DynamicResponsePolicy — statusText preservation", () => {
     expect(out.statusText,).toBe("Not Found",);
   });
 });
+
+describe("DynamicResponsePolicy — Accept-Encoding wildcard", () => {
+  test("Accept-Encoding * enables compression; *;q=0 disables it", async () => {
+    const { logger, } = makeLogger();
+
+    const policy = new DynamicResponsePolicy(makeConfig({ compress: true, },), logger,);
+
+    const star = await policy.apply({
+      request: req("*",),
+      response: htmlResponse("x".repeat(2048,),),
+    },);
+
+    expect(star.headers.get("content-encoding",),).toBe("br",);
+
+    const refused = await policy.apply({
+      request: req("*;q=0",),
+      response: htmlResponse("x".repeat(2048,),),
+    },);
+
+    expect(refused.headers.get("content-encoding",),).toBeNull();
+  });
+});

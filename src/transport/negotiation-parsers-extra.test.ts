@@ -60,7 +60,21 @@ describe("transport/negotiation-parsers (real logic)", () => {
     expect(mediaRangeQuality("*/*;q=0.9, application/*;q=0.4, application/json;q=0.7", "application/json",),).toBe(
       0.7,
     );
+
     expect(mediaRangeQuality("application/*;q=0.4, */*;q=0.9", "application/json",),).toBe(0.4,);
     expect(mediaRangeQuality("APPLICATION/JSON;Q=0.3", "application/json",),).toBe(0.3,);
+  });
+
+  it("parseAcceptEncoding expands * to unmentioned algorithms only", () => {
+    expect(parseAcceptEncoding("*",),).toContain(CompressionAlgorithm.Brotli,);
+    expect(parseAcceptEncoding("*",),).toContain(CompressionAlgorithm.Gzip,);
+    expect(parseAcceptEncoding("*;q=0",),).not.toContain(CompressionAlgorithm.Brotli,);
+
+    // explicit q=0 refusal survives the wildcard
+    expect(parseAcceptEncoding("br;q=0, *;q=0.5",),).not.toContain(CompressionAlgorithm.Brotli,);
+    expect(parseAcceptEncoding("br;q=0, *;q=0.5",),).toContain(CompressionAlgorithm.Gzip,);
+
+    // explicit acceptance keeps its own q rank via sort order
+    expect(parseAcceptEncoding("gzip;q=0.9, *;q=0.1",)[0],).toBe(CompressionAlgorithm.Gzip,);
   });
 });

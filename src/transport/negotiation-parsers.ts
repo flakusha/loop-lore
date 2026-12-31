@@ -69,16 +69,38 @@ export function parseAcceptEncoding(acceptEncoding: string | null,): Compression
   };
 
   const parsed: { algorithm: CompressionAlgorithm; q: number }[] = [];
+
+  const mentioned = new Set<string>();
+
+  let wildcardQuality = 0;
+
   for (const part of acceptEncoding.split(",", 100,)) {
     const key = part.split(";", 1,)[0]!.trim().toLowerCase();
     const q = parseQuality(part,);
+
+    // RFC 9110 §12.5.3: "*" matches any encoding not explicitly listed.
+    if (key === "*") {
+      wildcardQuality = q;
+      continue;
+    }
+
     if (!Object.hasOwn(map, key,)) {
       continue;
     }
 
-    // q<=0 means "not acceptable" (RFC 7231) — exclude from negotiation.
+    mentioned.add(key,);
+
+    // q<=0 means "not acceptable" (RFC 9110) — exclude from negotiation.
     if (q <= 0) { continue; }
     parsed.push({ algorithm: map[key]!, q, },);
+  }
+
+  // Wildcard fills in every compression algorithm the client neither
+  // accepted explicitly nor refused (mentioned covers q=0 refusals too).
+  if (wildcardQuality > 0) {
+    for (const key of ["br", "gzip", "zstd",]) {
+      if (!mentioned.has(key,)) { parsed.push({ algorithm: map[key]!, q: wildcardQuality, },); }
+    }
   }
 
   const sorted = parsed.toSorted((a, b,) => b.q - a.q);
