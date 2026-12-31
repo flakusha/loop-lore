@@ -3,7 +3,7 @@
 
 # BUG: Travel dedupe key uses wall-clock ms
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 
@@ -26,3 +26,20 @@
 **Related:** .plan/tickets/TASK-travel-scheduler-tick.md, .plan/tickets/TASK-publish-travel-tick-arrival-events-to-world-stream.md, .plan/tickets/TASK-2d-world-review-world-scoped-snapshot-and-event-sse-feed.md
 **Caveats:** stale state, idempotency, parallelism, partial failure, replay safety. Travel cadence may differ from autonomy cadence; if so, persist a dedicated integer cursor rather than reusing tick_count blindly.
 **Evidence:** src/cron/jobs.ts:282; src/locations/travel-engine.ts:223-231; src/rpg/world-discovery/events.ts:41-45; src/autonomy/scheduler/tick.ts:110; src/locations/travel-engine.test.ts:383-385; .tmp/research/inchat-canvas-extra-gaps-backend-2026-12-05.md §1.
+
+## Resolution (2027-01-01)
+
+Re-verified on the current tree; the wall-clock key is gone.
+
+- `nextTravelTickIndex` derives a monotonic integer cursor as `MAX(tick_index)+1` over the travel event family (`src/locations/travel-engine.ts:28-45`); `locations.tick` uses `opts.tickIndex ?? await nextTravelTickIndex(...)` (`:114-119`), and the dedupe key is `${eventType}:${transportId}:${stopId}:${tickIndex}` with `onConflict().doNothing()` (`:259-261`).
+- Cron passes that integer cursor (`src/cron/jobs.ts:267-272`); no `Date.now()` feeds `tick_index` or the key anymore.
+- Invariant in `src/rpg/world-discovery/events.ts:53-55` (no timestamp/random id in tick-replayable keys) is satisfied by the travel engine; the ticket replay/loop tests pass (`src/locations/travel-engine.test.ts:364-435`, covering identical-tick replay, monotonic 1..3, and fixed-index loop replay) and cron coverage is `src/cron/jobs.test.ts:302-380`.
+- Residual note: `src/locations/edge-discovery.ts:136` still writes `edge-travel:${randomUUID()}` for distinct player hops (`location:travel`/`location:free_jump`, `tick_index: 0`). That path has no same-tick replay loop and deliberately gives each hop its own unique key; it is not a tick-replayable writer, so AC3 holds for replayable writers only.
+
+## Resolution (2027-01-01)
+
+Premise is dead on the current tree; the writer now uses the persisted integer cursor.
+
+- Cron writer passes `tickIndex: await nextTravelTickIndex(database)` (`src/cron/jobs.ts:270-272`, with a comment rejecting `Date.now()` keys); no `Date.now()` remains in that call.
+- Engine defaults an omitted `tickIndex` to the same persisted cursor, never the wall clock (`src/locations/travel-engine.ts:115-119`), and builds `dedupe_key` as `${eventType}:${transportId}:${stopId}:${tickIndex}` with `onConflict doNothing` (`src/locations/travel-engine.ts:259-261`).
+- A replay of the same logical tick therefore reuses the same key and inserts zero new `world_event_log` rows.

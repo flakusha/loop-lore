@@ -8,7 +8,7 @@
 **Acceptance Criteria:** (none captured)
 
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** P0
 **Effort:** High
 **Epic:** epic-frontend-backend-integration
@@ -92,3 +92,13 @@ Create the full battle interface for turn-based combat. Backend routes exist at 
 - `TASK-battle-action-selector.md` — Existing task
 - `TASK-battle-log.md` — Existing task
 - `TASK-skill-check.md` — Existing task
+
+## Resolution (2027-01-01)
+
+The battle UI shipped as the chat-embedded panel rather than a standalone page; the stale Current State section above predates that landing.
+
+- Full panel surface: `src/frontend/battle/panel.ts`, `render.ts`, `commands.ts`, `target-selection.ts`, `action-cost.ts`, `health-bar.ts`, `status-effects.ts`, `environmental-effects.ts`, `turn-order.ts`, `battle-log.ts`, `end-card.ts`, `panel-live.ts`, `panel-focus.ts`, `api.ts`; mounted via `src/frontend/alpine/chat-battle.ts:27-65` and updated through `battle-*` actions in `src/frontend/alpine/chat-actions/battle.ts:214-231`; shortcuts `src/frontend/alpine/shortcuts.ts:48-56`.
+- Skill-check UI with dice animation: `src/frontend/battle/skill-check-display.ts` (chip) and `src/frontend/battle/skill-check.ts:15-52` (`animateDiceRoll`, reduced-motion aware), tested in `skill-check-animation.test.ts`, `battle-log.test.ts`.
+- CSS/layout: `src/public/css/vn.css:961-1310`; end-of-battle overlay `src/frontend/vn/battle-result-overlay.ts`.
+- Tests: `src/frontend/battle/panel.test.ts`, `panel-actions.test.ts`, `panel-live.test.ts`, `panel-focus.test.ts`, `commands.test.ts`, `target-selection.test.ts`, `action-cost.test.ts`, `health-bar.test.ts`, `turn-order.test.ts`, `battle-log.test.ts`, `status-effects.test.ts`, `environmental-effects.test.ts`, `skill-check-animation.test.ts`.
+- Deviation: real-time updates use refresh-driven command-action rerenders, not a dedicated SSE channel; backend lacks area-target multi-select verbs and cooldown/mana/stamina/position/phase payloads, so those AC items remain unfunded rather than unimplemented.

@@ -48,3 +48,7 @@ would need to be wired into a receive path that does not yet exist.
 
 Wontfix: recording the real work as a federation FEAT is the right home for
 this, not a BUG closure.
+
+## Addendum (2027-01-01, lane A hardening)
+
+Wontfix rationale unchanged: there is still no payload column or display surface for inbound content, so this remains a future FEAT, not a missing control. Defense-in-depth landed anyway in lane A: `receiveDelivery` (`src/federation/delivery.ts`) now runs the shared `ModerationHook` keyword verdict on the decrypted plaintext, and a severe verdict returns `rejected` before the `mesh_deliveries` metadata insert and the reservation/clock advance, so flagged inbound content never enters the delivery ledger. Tests: `src/federation/sharing.test.ts`. Evidence: `.tmp/intercom/FIXED-beyond-0101-A-federation-moderation.md`. Status stays Wontfix.

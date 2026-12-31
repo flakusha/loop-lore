@@ -8,7 +8,7 @@
 **Acceptance Criteria:** (none captured)
 
 
-**Status:** In Progress
+**Status:** Done
 **Priority:** critical
 **Effort:** Medium
 **Epic:** epic-auth-access
@@ -26,3 +26,11 @@ Archived premise is already fixed on live dev: `verifyJwt` rejects malformed pay
 - [x] Callers reviewed — `src/middleware/auth/authenticate.ts:66-70,72-138`, `src/middleware/auth/token.ts:154-172`, `src/routes/auth/verify.test.ts:118-125`, `src/routes/sessions.test.ts:473-475`; all use real issued claims, none rely on claimless acceptance.
 - [x] Fully valid token coverage — `src/auth/jwt.test.ts:70-81`; new tests are deterministic (fixed secrets, future `exp`, raw signed payloads).
 - [ ] Full `bun run check`, coverage and e2e deferred to the finalizer; dev finalize pending (this branch carries the extra tests).
+
+## Resolution (2027-01-01)
+
+Re-verified on the current tree; the archived premise is dead and the remaining regression tests are present.
+
+- `verifyJwt` enforces token format, HMAC signature, JOSE header (`HS256`/`JWT`), payload object shape, non-empty string `sub`/`role`/`sid`, optional issuer, and finite future `exp` in `src/auth/jwt.ts:173-255` (`Invalid token format` :175-177, signature :181-196, header :198-209, payload :211-221, claims :225-232, issuer :234-239, exp :241-253).
+- Regression tests cover malformed/array/claimless payloads, missing `sub`/`sid`/`role`, wrong-type and empty-string claims, `exp` missing/string/past/non-finite, forged headers and issuer mode in `src/auth/jwt.test.ts:125-302,321-449`.
+- Callers (`src/middleware/auth/authenticate.ts`, `src/middleware/auth/token.ts`) rely only on real issued claims.

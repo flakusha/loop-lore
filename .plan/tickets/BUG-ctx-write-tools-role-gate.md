@@ -4,7 +4,7 @@
 # BUG: write-capable ctx tools lack role gate via toolsForWorktree allowWrite (FU-7)
 
 // hint: Structural and logic conflict. Both design and behavior differ.
-**Status:** In Progress
+**Status:** Done
 **Priority:** high
 **Effort:** Small
 **Caveats:** security, authorization
@@ -36,3 +36,11 @@ Evidence: .tmp/intercom/FOLLOWUPS-hier-1216.md S2 (write-capable ctx tools role 
 The chat `ctx_call` caller no longer uses the default guest/no-write filter. `1eaa713d9` threads `ctx.roleInChat` plus the `admin.worktree` grant into `toolsForWorktree`, and regression tests pin guest/observer/ungranted-member denial and granted-member access: `bun test src/assistant/commands/external-tools.test.ts src/harness/tool-registry.test.ts` -> **62 pass / 0 fail**. Status stays In Progress only for the boilerplate documentation AC (no user-facing doc changed); the bug itself is fixed.
 
 git issue: 1bb9567
+
+## Resolution (2027-01-01)
+
+Closing after source re-verification; the documentation AC is boilerplate with no user-facing doc change.
+
+- Shared gate lives in the tool registry: `filterRegistry` requires both `minRole` and `write` grant (`src/harness/tool-registry.ts:150-160`), and `entryVisibleToRole` (:170-174) denies write entries below Member regardless of `allowWrite`. `toolsForWorktree` builds its visible set through that same predicate (`src/harness/worktree-tools.ts:45-52`).
+- Caller threads the chat role and admin grant: `src/assistant/commands/external-tools.ts:226-229`.
+- Regression coverage: `src/harness/tool-registry.test.ts:59-101,196-238`, `src/harness/web-tools.test.ts:202-212`, `src/assistant/commands/external-tools.test.ts:754-800,869-909` (guest/observer/ungranted-member denied, granted member reaches `ctx_call`).

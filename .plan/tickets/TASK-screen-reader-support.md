@@ -9,6 +9,7 @@
 
 
 **Status:** In Progress
+**Status Note:** re-scoped 2027-01-01 — core screen-reader slice is landed (`src/frontend/battle/panel-live.ts:23-43`, `src/frontend/vn/choice-cards-render.ts:44-45`, `src/frontend/alpine/game-canvas/a11y.ts:16-24`, `src/views/layout.html:79,93-104,116`, `src/views/search.html:20,206-207`); only the heading-hierarchy AC remains open.
 **Priority:** P0 — Critical
 **Effort:** Medium
 **Epic:** epic-accessibility-input
@@ -24,7 +25,7 @@ Implement screen reader support with ARIA labels, live regions, semantic HTML, a
 - [x] Semantic HTML structure
 - [x] Alt text for images/icons
 - [x] Screen reader announcements for state changes
-- [ ] Proper heading hierarchy
+- [ ] Heading hierarchy in settings/admin sections: page views use one `<h1>` (`src/views/settings.html:23`, `src/views/admin.html:14`) while panels start at `<h3>` (`src/components/settings/keys-panel.html:80,119,148`, `src/components/settings/notifications-panel.html:10,18`, `src/components/admin/health-panel.html:14`), skipping `<h2>`.
 - [x] Landmark regions
 
 ## Implementation Details
@@ -250,6 +251,12 @@ live-region persistence), `inventory.test.ts` (`moveSelection`). Gates:
 `bun run typecheck:frontend`, scoped `eslint`/`dprint`, `lint:css`,
 `markuplint`, `bun run i18n:check` (9/9 locales), battle + shortcuts +
 inventory + world suites — all green.
+
+## Reconciliation (2027-01-01)
+
+Partly landed — this ticket stays open, re-scoped to the remainder only. Re-verified on the current tree: the persistent `aria-live` battle announcer (`src/frontend/battle/panel-live.ts:23-39`), per-page `<h1>` titles, landmarks, and icon-button accessible names from the Implementation Notes below are present, and every AC above is checked except heading hierarchy.
+
+Remaining scope (only open AC): proper heading hierarchy — settings/admin sections still start at `h3` under the page `h1` (h2 level skipped, per the Implementation Notes); `<h3>` elements remain in shipped views (e.g. `src/views/blog.html`, `src/views/notifications.html`, `src/views/world-detail.html`). Audit each view heading outline, fix skipped levels, and check the box with the owning change.
 
 ## Related Tasks
 

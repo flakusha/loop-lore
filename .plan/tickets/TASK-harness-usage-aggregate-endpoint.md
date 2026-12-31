@@ -4,7 +4,7 @@
 # TASK: harness usage aggregate endpoint
 
 **Type:** TASK
-**Status:** In Progress
+**Status:** Done
 **Priority:** P0
 **Effort:** Medium
 **Tags:** harness, usage, admin, analytics
@@ -38,3 +38,12 @@ git issue: 495e7be
 ## Caveats
 
 A1 (`TASK-harness-usage-flavor-discriminator`) is a prerequisite for per-flavor rows; until it lands, aggregate per profile and map flavor from config.
+
+## Resolution (2027-01-01)
+
+All AC are met on the current tree.
+
+- Endpoint `GET /api/v1/harness/usage/aggregate` is admin-gated with `requirePermission("admin.system")` (`src/routes/harness/usage-aggregate.ts:199-217`, guard at :203) and mounted on the admin surface (`src/routes/v1/admin-surface.ts:102`). Response rows carry `profile`, `flavor`, `runs`, `turns`, `sessions`, `tokensIn`, `tokensOut`, `costUsd`, `wallTimeMs`, `queueWaitMs`, `errors`, `lastUsedAt` (`usage-aggregate.ts:23-36`); CLI caller `src/cli/harness-telemetry.ts:20`.
+- SQL-backed over durable `harness_runs` (`usage-aggregate.ts:129-146`) and `harness_queue_turns` (`:161-172`); no in-memory ledger read.
+- Queue wait is aggregated from `harness_queue_turns` timestamps (`:165`); local-instance scoping filters `harness_runs.instance_id` (`:144`) and `harness_queue_turns.owner_slug` (`:169`); no federation peer read.
+- Targeted tests cover aggregation, mixed NULL/persisted flavor, queue wait, and peer-instance exclusion (`src/routes/harness/usage-aggregate.test.ts:244-331`, plus admin/auth cases in `:228-243`).

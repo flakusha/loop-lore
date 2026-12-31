@@ -3,7 +3,7 @@
 
 # TASK: Harness: XML tool-call fallback parser for non-OpenAI formats
 
-**Status:** In Progress
+**Status:** Done
 **Priority:** High
 **Effort:** Small
 **Epic:** epic-harness-integration
@@ -34,3 +34,12 @@ Shipped providers parse only their native shapes into the shared `ToolCall` type
 - `src/generation/generate-route/tool-execution.ts` (sanitization seam the recovered calls flow through)
 
 **Related:** `.tmp/research/harness-toolcall-improvement-review-2026-12-03.md` (§1, §7.1), `epic-harness-integration.md` (§13 production tool-call posture), `TASK-harness-dsml-tool-call-leakage-recovery-for-deepseek-promote`
+
+## Resolution (2027-01-01)
+
+All AC re-verified on the current tree.
+
+- `parseXmlToolCalls` (`src/generation/providers/xml-tool-call-fallback.ts:53-89`) parses `<tool_call>{JSON}</tool_call>` (:57-63), legacy `<function_calls><invoke ...>` (:65-69, parameters :141-149) and qwen `<function=...>` XML (:71-74), emitting shared `ToolCall` objects with deterministic ids through `makeCall` (:131-138: `{ id, type: "function", function: { name, arguments } }`).
+- Fails closed: malformed or unparsable input returns `{ ok: false, reason: "malformed" | "unparsable-args" }` (:76-86); `recoverXmlToolCalls` returns the original response by identity when native `toolCalls` exist (:100-102), when the response was cancelled (:104-106), or when parsing fails (:108-113); neither function throws (JSDoc `:51,97`).
+- Wired at the zero-native-calls seam in both loops: `src/generation/generate-route/non-stream.ts:87` and `src/generation/generate-route/stream-to-client.ts:225` (imports `:34` / `:31`); streamed prose strips recovered XML via `stripXmlToolCalls` (:123-129).
+- Test suite: `src/generation/providers/xml-tool-call-fallback.test.ts` covers DeepSeek/qwen/legacy XML variants, native-preferred reference equality, cancellation, and malformed/unparsable-input fail-closed cases.

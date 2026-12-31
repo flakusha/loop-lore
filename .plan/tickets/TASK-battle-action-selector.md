@@ -8,7 +8,7 @@
 **Acceptance Criteria:** (none captured)
 
 
-**Status:** Wontfix
+**Status:** Done
 **Status Note:** superseded as a standalone component — the action bar shipped inside the chat battle panel (`src/frontend/battle/commands.ts:109` `ACTIONS`, `render.ts:138` `renderActions`: attack/heal/end plus the item-use menu and social verbs incl. negotiate). The two gaps that were open then are now closed in `epic-battle-ui.md` (verified 2026-11-07): target selection (`renderTargetSelector` in `src/frontend/battle/target-selection.ts:14`, mounted at `src/frontend/battle/panel.ts:228`) and action cost display (`renderActionCost` in `src/frontend/battle/action-cost.ts:13`) — both widgets are wired into the panel. What stays open: area targeting (no multi-target backend verb) and cooldown display (no cooldown data source).
 **Priority:** P0 — Critical
 **Caveats:** superseded — no new code; stale-state risk if the battle action bar regresses
@@ -324,3 +324,14 @@ export interface TargetSelection {
 - TASK-battle-state-display.md
 - TASK-battle-turn-order.md
 - TASK-battle-log.md
+
+## Resolution (2027-01-01)
+
+Superseded standalone selector shipped inside the chat-embedded battle panel (see Status Note).
+
+- Action bar + enabled/disabled state: `src/frontend/battle/render.ts:167-215` (`renderActions`, cost badge); action catalog and social actions in `src/frontend/battle/commands.ts:128-139`; action cost badges in `src/frontend/battle/action-cost.ts:13-25`.
+- Target picker: `src/frontend/battle/target-selection.ts:16-49,58-64` (`renderTargetSelector`, `battleTargetOptions`), assembled in `src/frontend/battle/panel.ts:230-241`.
+- Keyboard slots and announcements: `src/frontend/battle/panel-live.ts:18-43,72-104`; `src/frontend/alpine/shortcuts.ts:48-56`.
+- Layout/mobile CSS: `src/public/css/vn.css:1264,1272,1284,1310`.
+- Tests: `src/frontend/battle/commands.test.ts`, `target-selection.test.ts`, `action-cost.test.ts`, `panel-actions.test.ts`.
+- Residuals (already noted in Status Note): area targeting has no multi-target backend verb, and cooldowns render only when the payload supplies a value (no cooldown data source today).
