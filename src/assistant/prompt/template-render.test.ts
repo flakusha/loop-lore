@@ -8,10 +8,18 @@
 import { describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { MessageRole, MessageStatus, MessageVisibility, } from "../../db/enums";
+import { LoreEntryStatus, LorePosition, } from "../../db/enums-story";
 import type { DB, } from "../../db/schema";
 import type { LlmTemplatePayload, } from "../../generation/template-types";
 import { createTestDb, } from "../../test-utils/create-test-db";
-import { insertActors, insertChats, insertMessages, insertUsers, } from "../../test-utils/insert-helpers";
+import {
+  insertActors,
+  insertChats,
+  insertMessages,
+  insertUsers,
+  insertWorldLoreEntries,
+  insertWorlds,
+} from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
 import { createAssemblyGate, } from "./carriage-isolation";
 import { findLlmTemplatePreset, } from "./presets";
@@ -304,6 +312,57 @@ describe("assembleFromTemplate", () => {
     for (const identifier of ["dynamicContext", "recentEvents",]) {
       expect(identifiers.indexOf(identifier,),).toBeGreaterThan(historyIndex,);
       expect(sections.find((section,) => section.identifier === identifier)?.role,).toBe("user",);
+    }
+  });
+
+  test("Story GM (RPG) preset injects seeded world bible + lore, audience-gated", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      const userId = uid();
+      const actorId = uid();
+      const chatId = uid();
+      await insertUsers(db, `u-${userId}`, "U", { id: userId, } as never,);
+      await insertActors(db, "Hero", { id: actorId as never, },);
+      await insertWorlds(db, userId, "Bible World",);
+      const world = await db.selectFrom("worlds",).select(["id",],).limit(1,).executeTakeFirstOrThrow();
+      await db.updateTable("worlds",).set({ description: "WORLD_DESC_SENTINEL", lore: "WORLD_LORE_SENTINEL", },)
+        .where("id", "=", world.id,).execute();
+
+      await insertWorldLoreEntries(db, world.id, "PUBLIC_LORE_SENTINEL", {
+        enabled: LoreEntryStatus.Enabled,
+        constant: 1,
+        position: LorePosition.BeforeChar,
+        cooldown_seconds: 0,
+      },);
+
+      await insertWorldLoreEntries(db, world.id, "DARK_ELF_ONLY_SENTINEL", {
+        audience_scope: JSON.stringify({ subject: { kind: "race", race: "dark elf", }, },),
+        enabled: LoreEntryStatus.Enabled,
+        constant: 1,
+        position: LorePosition.BeforeChar,
+        cooldown_seconds: 0,
+      },);
+
+      const preset = findLlmTemplatePreset("preset-story-gm",)!;
+      const ctx = makeCtx(10_000,);
+      ctx.db = db;
+      ctx.actor.id = actorId;
+      ctx.chat.id = chatId;
+      ctx.chat.world_id = world.id;
+      ctx.isStory = true;
+      ctx.params.actorId = actorId;
+      ctx.params.chatId = chatId;
+      ctx.params.selectiveKeys = [];
+
+      const res = await assembleFromTemplate(ctx, { sections: preset.sections, },);
+      const text = res.messages.map((m,) => m.content).join("\n",);
+      expect(text,).toContain("WORLD_DESC_SENTINEL",);
+      expect(text,).toContain("WORLD_LORE_SENTINEL",);
+      expect(text,).toContain("PUBLIC_LORE_SENTINEL",);
+      // Human speaker (no species trait): race-scoped entry stays out.
+      expect(text,).not.toContain("DARK_ELF_ONLY_SENTINEL",);
+    } finally {
+      sqlite.close();
     }
   });
 
