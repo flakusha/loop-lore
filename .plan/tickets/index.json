@@ -38469,7 +38469,7 @@
     "label": "task",
     "priority": "high",
     "source": ".plan/tickets/TASK-comfyui-first-class-standalone-auto-start-config-lifecycle.md",
-    "status": "open",
+    "status": "done",
     "tags": [
       "comfyui",
       "standalone",
@@ -50384,6 +50384,19 @@
     "epic": "epic-external-harness-acp",
     "tags": [],
     "source": ".plan/tickets/TASK-harness-tos-acknowledgement-frontend-confirmation.md",
+    "status": "done"
+  },
+  "TASK-HARNESS-TRANSCRIPTS-SEARCH-EXPORT": {
+    "hash": "pending",
+    "extid": "TASK-HARNESS-TRANSCRIPTS-SEARCH-EXPORT",
+    "type": "TASK",
+    "title": "Harness transcripts search/export + admin panel",
+    "label": "task",
+    "priority": "High",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-harness-transcripts-search-export.md",
     "status": "done"
   },
   "TASK-HARNESS-TRANSPARENT-NATIVE-TO-LEAN-CTX-ADAPTER-FOR-FILE-OPS": {
@@ -63485,6 +63498,19 @@
     "title": "Reconcile epic-frontend-settings: verify settings UI, capture gaps",
     "type": "TASK"
   },
+  "TASK-RECONCILE-FULL-1231-LANDING-ACTUALIZATION": {
+    "hash": "pending",
+    "extid": "TASK-RECONCILE-FULL-1231-LANDING-ACTUALIZATION",
+    "type": "TASK",
+    "title": "2026-12-31 full post-landing actualization record",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-reconcile-full-1231-landing-actualization.md",
+    "status": "done"
+  },
   "TASK-RECONCILE-GRADING-OBSERVATIONS-SHADOW-READ-API": {
     "hash": "cb07445",
     "extid": "TASK-RECONCILE-GRADING-OBSERVATIONS-SHADOW-READ-API",
@@ -71168,7 +71194,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-tts-input-length-cap-reject-over-long-tts-input-with-400.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-TTS-STT-BACKENDS-CHATTERBOX-SERVER-TTS-AUDIO-SUITE-PARAKEET-": {
     "hash": "0c2ed43",
