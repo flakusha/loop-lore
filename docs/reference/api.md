@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-462 of 1242 operations have no `summary`/`description` in the spec; those rows render as `—`.
+462 of 1244 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -120,10 +120,12 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/actors/{actorId}/memories/{entityId} | Get Memory |
 | PUT | /api/v1/actors/{actorId}/memories/{entityId} | Update Memory |
 | POST | /api/v1/actors/{actorId}/memories/{entityId}/carry | Carry Memory into chat |
+| POST | /api/v1/actors/{actorId}/memories/{entityId}/citation-feedback | Record memory citation feedback |
 | GET | /api/v1/actors/{actorId}/memories/{entityId}/expand | Expand Memory source chain |
 | GET | /api/v1/actors/{actorId}/memories/audit | List memory audit log |
 | POST | /api/v1/actors/{actorId}/memories/batch/delete | Batch delete Memory |
 | POST | /api/v1/actors/{actorId}/memories/carry-except | Carry all Memories except one |
+| GET | /api/v1/actors/{actorId}/memories/citations | List actor memory citations |
 | GET | /api/v1/actors/{actorId}/mood | Get actor mood |
 | POST | /api/v1/actors/{actorId}/mood | Create actor mood |
 | PUT | /api/v1/actors/{actorId}/mood | Update actor mood |
