@@ -111,14 +111,14 @@ export class DynamicResponsePolicy {
     const cap = Math.min(this.config.maxBytes ?? MAX_DYNAMIC_BODY_BYTES, MAX_DYNAMIC_BODY_BYTES,);
     if (Number.isFinite(declared,) && declared > cap) { return response; }
 
-    const original = await response.text();
-    if (Buffer.byteLength(original, "utf8",) > cap) {
-      return new Response(original, {
-        status: response.status,
-        statusText: response.statusText,
-        headers: new Headers(response.headers,),
-      },);
-    }
+    // Bounded read: a chunked body with no declared length must not be
+    // fully buffered before the cap check. Over-cap ⇒ rebuilt passthrough
+    // response (buffered prefix + unread remainder chained), body intact.
+    const read = await this.readCapped(response, cap,);
+
+    if (read instanceof Response) { return read; }
+
+    const original = read;
 
     // ── Validate + minify ──────────────────────────────────
     const body = this.config.minify || this.config.validate
@@ -149,6 +149,67 @@ export class DynamicResponsePolicy {
     }
 
     return new Response(payload, { status: response.status, statusText: response.statusText, headers, },);
+  }
+
+  /**
+   * Read a response body up to `cap` bytes. Returns the decoded text when
+   * the body fits; on overflow returns a rebuilt passthrough Response
+   * chaining the buffered prefix to the unread remainder, so the caller
+   * serves the original bytes without ever materializing the whole body.
+   * @param response
+   * @param cap
+   */
+  private async readCapped(response: Response, cap: number,): Promise<string | Response> {
+    const reader = response.body!.getReader();
+
+    const chunks: Uint8Array[] = [];
+
+    let total = 0;
+
+    for (;;) {
+      const { done, value, } = await reader.read();
+
+      if (done) { break; }
+
+      total += value.byteLength;
+
+      if (total > cap) {
+        chunks.push(value,);
+
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller,) {
+            for (const chunk of chunks) { controller.enqueue(chunk,); }
+          },
+          async pull(controller,) {
+            const next = await reader.read();
+
+            if (next.done) {
+              controller.close();
+              return;
+            }
+
+            controller.enqueue(next.value,);
+          },
+          cancel(reason,) {
+            return reader.cancel(reason,);
+          },
+        },);
+
+        const headers = new Headers(response.headers,);
+
+        headers.delete("Content-Length",);
+
+        return new Response(stream, {
+          status: response.status,
+          statusText: response.statusText,
+          headers,
+        },);
+      }
+
+      chunks.push(value,);
+    }
+
+    return Buffer.concat(chunks,).toString("utf8",);
   }
 
   /**

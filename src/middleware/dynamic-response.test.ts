@@ -220,6 +220,37 @@ describe("DynamicResponsePolicy — maxBytes", () => {
     expect(await result.text(),).toBe(body,);
   });
 
+  test("stops buffering at the cap on a chunked stream and streams the rest", async () => {
+    const { logger, } = makeLogger();
+
+    const policy = new DynamicResponsePolicy(makeConfig({ maxBytes: 1024, },), logger,);
+    const parts = ["a".repeat(2048,), "b".repeat(2048,), "c".repeat(2048,),];
+
+    let pulls = 0;
+
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller,) {
+        const part = parts[pulls];
+
+        if (part === undefined) {
+          controller.close();
+          return;
+        }
+
+        pulls += 1;
+        controller.enqueue(new TextEncoder().encode(part,),);
+      },
+    }, { highWaterMark: 0, },);
+
+    const res = new Response(stream, { headers: { "Content-Type": "text/html", }, },);
+
+    const result = await policy.apply({ request: req("br",), response: res, },);
+
+    expect(result.headers.has("Content-Encoding",),).toBe(false,);
+    expect(pulls,).toBeLessThan(parts.length,);
+    expect(await result.text(),).toBe(parts.join("",),);
+  });
+
   test("a body under the cap is still compressed", async () => {
     const { logger, } = makeLogger();
     const policy = new DynamicResponsePolicy(makeConfig({ minify: false, maxBytes: 1024 * 1024, },), logger,);
