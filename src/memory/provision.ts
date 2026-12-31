@@ -10,6 +10,7 @@
  *
  * Pure functions for the filtering logic; DB queries are in the service layer.
  */
+import { spoilerMemoryRejection, type SpoilerScope, } from "../chat/spoiler-free";
 import { estimateTokens, } from "../chat/token-utils";
 import { PROMPT_DEFAULTS, } from "../config/sections/prompt";
 import { NSFW_RATING_SEVERITY, type NSFWContentRating, } from "../schemas";
@@ -39,6 +40,8 @@ export interface ProvisionContext {
   /** Viewer's replay/swipe branch. Branch-bound memories from other branches
    * are withheld; branch-agnostic memories stay visible. */
   branchId?: string;
+  /** Resolved spoiler-free branch scope (XG-36); absent/off = legacy behavior. */
+  spoilerScope?: SpoilerScope;
   /** Party lineage of the consuming chat (chat + ancestor chain via
    * `chats.parent_chat_id`). Party-scoped memories must originate in one of
    * these chats. Omitted — party scope rejects without a lineage. */
@@ -145,6 +148,11 @@ function evaluateMemory(
   if (ctx.branchId !== undefined && memory.branchId !== undefined && memory.branchId !== ctx.branchId) {
     return "snapshot:branch_mismatch";
   }
+
+  // Spoiler-free read rule (XG-36): active-branch-only evidence wins over the
+  // legacy snapshot branch check when enabled; reasons stay explicit.
+  const spoilerRejection = spoilerMemoryRejection(memory, ctx.spoilerScope,);
+  if (spoilerRejection) { return spoilerRejection; }
 
   // Rating isolation: a memory formed in an NSFW chat never injects into an
   // SFW one, and the source rating may not exceed the consuming ceiling.

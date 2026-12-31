@@ -12,6 +12,7 @@
  * re-ranked by cosine similarity against recent conversation context after
  * privacy/provision filtering but before injection filtering.
  */
+import { isSpoilerScopeActive, resolveSpoilerScope, UNRESTRICTED_SPOILER_SCOPE, } from "../../../chat/spoiler-free";
 import { estimateTokens, } from "../../../chat/token-utils";
 import { PROMPT_DEFAULTS, } from "../../../config/sections/prompt";
 import { getLogger, } from "../../../logger";
@@ -50,11 +51,21 @@ export const memorySection: SectionBuilder = {
   name: "memories",
   enabled: () => true,
   build: async (ctx,) => {
+    const spoilerScope = ctx.params.spoilerFree === true
+      ? await resolveSpoilerScope(ctx.db, ctx.chat.id, { spoilerFree: true, },)
+      : UNRESTRICTED_SPOILER_SCOPE;
+
+    const allowedMessageIds = isSpoilerScopeActive(spoilerScope,)
+      ? spoilerScope.allowedMessageIds
+      : null;
+
     const baseCtx = await buildProvisionContext(
       ctx.db,
       ctx.actor.id,
       ctx.chat.id,
       ctx.chat.world_id,
+      ctx.actor.id,
+      { spoilerFree: ctx.params.spoilerFree === true, spoilerScope, },
     );
 
     const participantIds = baseCtx.participantIds;
@@ -129,13 +140,18 @@ export const memorySection: SectionBuilder = {
     const cosineScoreMap = new Map<string, number>();
     if (mutable.length > 0) {
       try {
-        const recent = await ctx.db
+        const recentQuery = ctx.db
           .selectFrom("messages",)
           .select("content",)
           .where("chat_id", "=", ctx.chat.id,)
           .orderBy("created_at", "desc",)
-          .limit(promptCfg?.memorySemanticWindowMessages ?? PROMPT_DEFAULTS.memorySemanticWindowMessages,)
-          .execute();
+          .limit(promptCfg?.memorySemanticWindowMessages ?? PROMPT_DEFAULTS.memorySemanticWindowMessages,);
+
+        const recent = allowedMessageIds === null
+          ? await recentQuery.execute()
+          : allowedMessageIds.size === 0
+          ? []
+          : await recentQuery.where("id", "in", [...allowedMessageIds,],).execute();
 
         if (recent.length > 0) {
           const queryText = recent.map((r,) => r.content ?? "").join(" ",);
@@ -181,14 +197,19 @@ export const memorySection: SectionBuilder = {
     // ── Phase 2: Injection filter ──────────────────────────────────────────
     let currentKeywords: string[] = [];
     try {
-      const latestUserMessage = await ctx.db
+      const latestUserQuery = ctx.db
         .selectFrom("messages",)
         .select("content",)
         .where("chat_id", "=", ctx.chat.id,)
         .where("role", "=", "user",)
         .orderBy("created_at", "desc",)
-        .limit(1,)
-        .executeTakeFirst();
+        .limit(1,);
+
+      const latestUserMessage = allowedMessageIds === null
+        ? await latestUserQuery.executeTakeFirst()
+        : allowedMessageIds.size === 0
+        ? undefined
+        : await latestUserQuery.where("id", "in", [...allowedMessageIds,],).executeTakeFirst();
 
       if (latestUserMessage) {
         currentKeywords = extractMessageKeywords(latestUserMessage.content,);

@@ -22,6 +22,17 @@ import type { MessageListQuery, } from "./list-page";
 import { resolveMessageContentForRender, } from "./render-message-content";
 import type { HandlerOpts, } from "./types";
 
+import {
+  filterMessagesBySpoilerScope,
+  resolveSpoilerScope,
+  type SpoilerScope,
+  UNRESTRICTED_SPOILER_SCOPE,
+} from "../../chat/spoiler-free";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 286
+
 export interface ReadHandlerDeps {
   database: HandlerOpts["database"];
   config: HandlerOpts["config"];
@@ -35,6 +46,25 @@ interface ReadRouteCtx {
   request: Request;
 }
 
+function requestSpoilerFree(query: unknown,): boolean {
+  return (query as { spoilerFree?: boolean } | null | undefined)?.spoilerFree === true;
+}
+
+async function resolveReadSpoilerScope(
+  database: ReadHandlerDeps["database"],
+  chatId: string,
+  spoilerFree: boolean,
+): Promise<SpoilerScope> {
+  return spoilerFree ? resolveSpoilerScope(database, chatId, { spoilerFree: true, },) : UNRESTRICTED_SPOILER_SCOPE;
+}
+
+function isMessageInScope(scope: SpoilerScope, id: string,): boolean {
+  return filterMessagesBySpoilerScope([{ id, },], scope,).length > 0;
+}
+
+function spoilerHiddenResponse(): Response {
+  return jsonError({ message: "Message not found", status: HttpStatus.NotFound, },);
+}
 export async function listMessagesHandler(deps: ReadHandlerDeps, ctx: ReadRouteCtx,): Promise<Response> {
   const { database, config, regexTransforms, } = deps;
   // Guest-open read: public chats admit the synthetic guest tier.
@@ -69,6 +99,14 @@ export async function getMessageHandler(deps: ReadHandlerDeps, ctx: ReadRouteCtx
 
   if (isServiceError(msgResult,)) { return serviceErrorToResponse(msgResult,); }
   const message = msgResult;
+
+  const spoilerScope = await resolveReadSpoilerScope(
+    database,
+    message.chat_id as string,
+    requestSpoilerFree(ctx.query,),
+  );
+
+  if (!isMessageInScope(spoilerScope, id,)) { return spoilerHiddenResponse(); }
 
   const attachments = await enrichAttachments(database, message.attachments as string | null,);
   const toolCalls = parseToolCalls(message.tool_calls as string | null,);
@@ -129,6 +167,13 @@ export async function getMessageVariantsHandler(deps: ReadHandlerDeps, ctx: Read
 
   if (isServiceError(msgResult,)) { return serviceErrorToResponse(msgResult,); }
   const message = msgResult;
+  const spoilerScope = await resolveReadSpoilerScope(
+    database,
+    message.chat_id as string,
+    requestSpoilerFree(ctx.query,),
+  );
+
+  if (!isMessageInScope(spoilerScope, id,)) { return spoilerHiddenResponse(); }
   const parentId = message.parent_id as string | null;
 
   // BUG-get-messages-id-variants-toctou: re-authorize the parent's
@@ -153,15 +198,18 @@ export async function getMessageVariantsHandler(deps: ReadHandlerDeps, ctx: Read
   // Variants are identified by parent_id alone — they live alongside
   // their parent, so chat_id filtering is redundant once the parent
   // itself has been re-authorized above.
-  const variants = await database
-    .selectFrom("messages",)
-    .selectAll()
-    .where("parent_id", "=", parentId,)
-    // BUG-moderator-hidden-message: hidden siblings are not public.
-    .where("visibility", "=", "visible",)
-    .orderBy("swipe_index", "asc",)
-    .orderBy("created_at", "asc",)
-    .execute();
+  const variants = filterMessagesBySpoilerScope(
+    await database
+      .selectFrom("messages",)
+      .selectAll()
+      .where("parent_id", "=", parentId,)
+      // BUG-moderator-hidden-message: hidden siblings are not public.
+      .where("visibility", "=", "visible",)
+      .orderBy("swipe_index", "asc",)
+      .orderBy("created_at", "asc",)
+      .execute(),
+    spoilerScope,
+  );
 
   const variantPromises: Promise<Record<string, unknown>>[] = [];
   for (const v of variants) {
@@ -203,6 +251,13 @@ export async function getMessageVariantHandler(deps: ReadHandlerDeps, ctx: ReadR
 
   if (isServiceError(msgResult,)) { return serviceErrorToResponse(msgResult,); }
   const message = msgResult;
+  const spoilerScope = await resolveReadSpoilerScope(
+    database,
+    message.chat_id as string,
+    requestSpoilerFree(ctx.query,),
+  );
+
+  if (!isMessageInScope(spoilerScope, id,)) { return spoilerHiddenResponse(); }
   const parentId = message.parent_id as string | null;
 
   // BUG-get-messages-id-variants-toctou: re-authorize the parent's
@@ -212,16 +267,19 @@ export async function getMessageVariantHandler(deps: ReadHandlerDeps, ctx: ReadR
     if (isServiceError(recheck,)) { return serviceErrorToResponse(recheck,); }
   }
 
-  const variants = await database
-    .selectFrom("messages",)
-    .selectAll()
-    .where("parent_id", "=", message.parent_id as string,)
-    .where("chat_id", "=", message.chat_id as string,)
-    // BUG-moderator-hidden-message: hidden siblings are not selectable.
-    .where("visibility", "=", "visible",)
-    .orderBy("swipe_index", "asc",)
-    .orderBy("created_at", "asc",)
-    .execute();
+  const variants = filterMessagesBySpoilerScope(
+    await database
+      .selectFrom("messages",)
+      .selectAll()
+      .where("parent_id", "=", message.parent_id as string,)
+      .where("chat_id", "=", message.chat_id as string,)
+      // BUG-moderator-hidden-message: hidden siblings are not selectable.
+      .where("visibility", "=", "visible",)
+      .orderBy("swipe_index", "asc",)
+      .orderBy("created_at", "asc",)
+      .execute(),
+    spoilerScope,
+  );
 
   const selected = variants[variantIndex];
   if (!selected) {

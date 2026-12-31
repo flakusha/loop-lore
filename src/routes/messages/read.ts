@@ -10,6 +10,7 @@ import {
   MessagesQuery,
   MessageVariantItemSchema,
   MessageVariantQuery,
+  MessageReadQuery,
 } from "../../validation/schemas";
 import type { HandlerOpts, } from "./types";
 
@@ -22,6 +23,11 @@ import {
   patchMessageVariantHandler,
   type ReadHandlerDeps,
 } from "./read-handlers";
+
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 276
 
 /**
  * @param opts
@@ -53,7 +59,8 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
         },
         detail: {
           summary: "List messages",
-          description: "List messages in a chat. Supports pagination and parent filtering for branching.",
+          description:
+            "List messages in a chat. Supports pagination and parent filtering for branching. spoilerFree=true restricts reads to the active branch chain.",
           tags: ["Messages",],
         },
       },
@@ -63,6 +70,7 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
       async (ctx,) => getMessageHandler(deps, ctx,),
       {
         params: MessageIdParams,
+        query: MessageReadQuery,
         response: {
           // t.Any(): negotiated markdown reads return text/markdown, not the JSON item.
           200: t.Any(),
@@ -78,6 +86,7 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
       async (ctx,) => getMessageVariantsHandler(deps, ctx,),
       {
         params: MessageIdParams,
+        query: MessageReadQuery,
         response: {
           200: t.Array(MessageVariantItemSchema,),
           401: ErrorResponse,

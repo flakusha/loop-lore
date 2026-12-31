@@ -13,6 +13,7 @@
  * Decrypts encrypted message bodies before feeding them to the LLM so prior
  * turns never reach the prompt as ciphertext (a data-leak + prompt-quality bug).
  */
+import { isSpoilerScopeActive, resolveSpoilerScope, UNRESTRICTED_SPOILER_SCOPE, } from "../../../chat/spoiler-free";
 import { estimateTokens, } from "../../../chat/token-utils";
 import { MessageContentType, MessageRole, MessageStatus, MessageVisibility, } from "../../../db/enums";
 import type { GenerationMessage, } from "../../../generation/gen-types-options";
@@ -102,9 +103,18 @@ export const chatHistorySection: SectionBuilder = {
     const maxMessages = Math.floor(ctx.tokenBudget / 4,);
     const includeThinking = ctx.params.includeThinking === true;
     const chatId = ctx.params.chatId;
+    const spoilerScope = ctx.params.spoilerFree === true
+      ? await resolveSpoilerScope(ctx.db, chatId, { spoilerFree: true, },)
+      : UNRESTRICTED_SPOILER_SCOPE;
+
+    const allowedMessageIds = isSpoilerScopeActive(spoilerScope,)
+      ? spoilerScope.allowedMessageIds
+      : null;
+
     const entries = await collectHistoryWithinBudget(
-      (offset, limit,) =>
-        ctx.db
+      (offset, limit,) => {
+        if (allowedMessageIds !== null && allowedMessageIds.size === 0) { return Promise.resolve([],); }
+        let query = ctx.db
           .selectFrom("messages",)
           // Reasoning-return (wave2 #4) conditional select: see includeThinking above.
           // Default OFF: thinking is excluded (column not even selected) — LLM
@@ -136,8 +146,14 @@ export const chatHistorySection: SectionBuilder = {
           .orderBy("created_at", "desc",)
           .orderBy("id", "desc",)
           .limit(limit,)
-          .offset(offset,)
-          .execute(),
+          .offset(offset,);
+
+        if (allowedMessageIds !== null) {
+          query = query.where("id", "in", [...allowedMessageIds,],);
+        }
+
+        return query.execute();
+      },
       async (row,) => {
         try {
           // resolveMessageContent handles three cases that prior code missed:

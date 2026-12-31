@@ -586,4 +586,42 @@ describe("readRoutes hidden-message visibility", () => {
 
     expect(res.status,).toBe(404,);
   });
+
+  test("spoilerFree query is optional boolean on read routes", async () => {
+    const app = makeApp(db, owner, "user",);
+    const listOff = await app.handle(
+      new Request(`http://localhost/api/chats/${chatId}/messages`,),
+    );
+
+    const listOn = await app.handle(
+      new Request(`http://localhost/api/chats/${chatId}/messages?spoilerFree=true`,),
+    );
+
+    expect(listOff.status,).toBe(200,);
+    expect(listOn.status,).toBe(200,);
+    expect(await listOn.clone().json(),).toEqual(await listOff.json(),);
+
+    const listInvalid = await app.handle(
+      new Request(`http://localhost/api/chats/${chatId}/messages?spoilerFree=1`,),
+    );
+
+    expect(listInvalid.status,).toBe(422,);
+
+    const detailOn = await app.handle(
+      new Request(`http://localhost/api/messages/${parentId}?spoilerFree=true`,),
+    );
+
+    expect(detailOn.status,).toBe(200,);
+    const detailInvalid = await app.handle(
+      new Request(`http://localhost/api/messages/${parentId}?spoilerFree=1`,),
+    );
+
+    expect(detailInvalid.status,).toBe(422,);
+
+    const variantInvalid = await app.handle(
+      new Request(`http://localhost/api/messages/${swipeA}/variant?variantIndex=0&spoilerFree=1`,),
+    );
+
+    expect(variantInvalid.status,).toBe(422,);
+  });
 });

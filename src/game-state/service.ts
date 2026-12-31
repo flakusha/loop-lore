@@ -12,6 +12,7 @@
 
 import { Value, } from "@sinclair/typebox/value";
 import { type Kysely, sql, } from "kysely";
+import { isSpoilerScopeActive, type SpoilerScope, } from "../chat/spoiler-free";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
 import { recordGameStateBlock, } from "../observability/canvas-counters";
@@ -62,6 +63,8 @@ export interface ChatQueryArgs extends DbOptions {
   locationId?: string | null;
   /** Restrict the lookup to one replay/swipe branch; omitted = all branches. */
   branchId?: string | null;
+  /** Active-branch spoiler scope (XG-36); omitted/off preserves legacy behavior. */
+  spoilerScope?: SpoilerScope;
 }
 
 /** Latest snapshot with its diff against the previous persisted state. */
@@ -172,6 +175,18 @@ export async function getLatestGameState(
     query = query.where("branch_id", "=", args.branchId,);
   }
 
+  if (isSpoilerScopeActive(args.spoilerScope,)) {
+    const scope = args.spoilerScope;
+    query = query.where("branch_id", "=", scope.branchId,);
+    const allowedMessageIds = [...scope.allowedMessageIds,];
+    query = query.where((eb,) =>
+      eb.or([
+        eb("message_id", "is", null,),
+        ...(allowedMessageIds.length > 0 ? [eb("message_id", "in", allowedMessageIds,),] : []),
+      ],)
+    );
+  }
+
   const locationId = args.locationId;
   if (locationId != null) {
     // Scoped to the chat's current location: ignore rows from any other
@@ -222,11 +237,25 @@ export async function getLatestGameState(
 export async function getGameStateHistory(
   args: ChatQueryArgs & { limit?: number },
 ): Promise<GameStateHistoryRow[]> {
-  const rows = await args.database
+  let query = args.database
     .selectFrom("game_states",)
     .select(["id", "message_id", "created_at",],)
     .where("chat_id", "=", args.chatId,)
-    .$if(args.branchId != null, (qb,) => qb.where("branch_id", "=", args.branchId as string,),)
+    .$if(args.branchId != null, (qb,) => qb.where("branch_id", "=", args.branchId as string,),);
+
+  if (isSpoilerScopeActive(args.spoilerScope,)) {
+    const scope = args.spoilerScope;
+    query = query.where("branch_id", "=", scope.branchId,);
+    const allowedMessageIds = [...scope.allowedMessageIds,];
+    query = query.where((eb,) =>
+      eb.or([
+        eb("message_id", "is", null,),
+        ...(allowedMessageIds.length > 0 ? [eb("message_id", "in", allowedMessageIds,),] : []),
+      ],)
+    );
+  }
+
+  const rows = await query
     .orderBy("created_at", "desc",)
     .orderBy(sql`rowid`, "desc",)
     .limit(args.limit ?? 20,)

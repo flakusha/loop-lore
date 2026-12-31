@@ -88,6 +88,8 @@ export const MessageStatusUpdateBody = t.Object({
 // endpoint is a GET with the index as a query param, not a PUT body.
 export const MessageVariantQuery = t.Object({
   variantIndex: t.Numeric({ minimum: 0, },),
+  /** Spoiler-free branch scoping (XG-36); default off preserves legacy reads. */
+  spoilerFree: t.Optional(t.Boolean(),),
 },);
 
 // Message translations (FEAT-message-translations-chat-first): the locale
@@ -108,15 +110,14 @@ export const MessageIdParams = t.Object({
 },);
 
 export const MessagesQuery = t.Object({
-  page: t.Optional(t.Numeric({ minimum: 1, default: 1, },),),
-  pageSize: t.Optional(t.Numeric({ minimum: 1, maximum: 200, default: 20, },),),
-  parentId: t.Optional(t.String(),),
-  /** Opt-in read-time translation negotiation (locale or "auto"). */
-  translateLocale: t.Optional(t.String({ minLength: 1, maxLength: 35, },),),
-  /** Explicit representation selector; "markdown"/"md" returns text/markdown. */
   format: t.Optional(t.String(),),
+  spoilerFree: t.Optional(t.Boolean(),),
 },);
 
+/** Query for single-message and variant reads: explicit spoiler-free opt-in. */
+export const MessageReadQuery = t.Object({
+  spoilerFree: t.Optional(t.Boolean(),),
+},);
 /**
  * One enriched attachment on a message item — mirrors the object
  * enrichAttachments() builds in src/routes/messages/helpers.ts. All fields

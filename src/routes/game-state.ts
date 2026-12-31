@@ -15,6 +15,7 @@
 
 import { Elysia, t, } from "elysia";
 import { checkChatAccess, } from "../chat/service";
+import { resolveSpoilerScope, UNRESTRICTED_SPOILER_SCOPE, } from "../chat/spoiler-free";
 import { getGameStateHistory, getLatestGameState, } from "../game-state";
 import { resolveChatGridBinding, } from "../game-state/grid-binding";
 import { notFound, } from "../validation/middleware";
@@ -39,6 +40,7 @@ const GameStateRowSchema = t.Object({
 
 interface RouteCtx {
   params: { id: string };
+  query?: { spoilerFree?: boolean; limit?: number };
   request: Request;
   userRole?: string | null;
 }
@@ -79,10 +81,15 @@ export function gameStateRoutes(opts: HandleOpts, prefix = "/api/v1",): Elysia {
             .where("id", "=", chatId,)
             .executeTakeFirst();
 
+          const spoilerScope = ctx.query?.spoilerFree === true
+            ? await resolveSpoilerScope(database, chatId, { spoilerFree: true, },)
+            : UNRESTRICTED_SPOILER_SCOPE;
+
           const latest = await getLatestGameState({
             database,
             chatId,
             locationId: chat?.current_location_id ?? null,
+            spoilerScope,
           },);
 
           if (!latest) { return notFound("Game state not found",); }
@@ -100,6 +107,7 @@ export function gameStateRoutes(opts: HandleOpts, prefix = "/api/v1",): Elysia {
         },
         {
           params: t.Object({ id: t.String(), },),
+          query: t.Object({ spoilerFree: t.Optional(t.Boolean(),), },),
           response: {
             200: t.Object({
               data: t.Object({
@@ -117,7 +125,7 @@ export function gameStateRoutes(opts: HandleOpts, prefix = "/api/v1",): Elysia {
           detail: {
             summary: "Get latest game state",
             description:
-              "Latest persisted game state for the chat, with a movement diff against the previous persisted state. 404 when the chat does not exist, is not accessible, or has no persisted game state.",
+              "Latest persisted game state for the chat, with a movement diff against the previous persisted state. spoilerFree=true scopes reads to the active branch chain. 404 when the chat does not exist, is not accessible, or has no persisted game state.",
             tags: ["Game State",],
           },
         },
@@ -145,12 +153,19 @@ export function gameStateRoutes(opts: HandleOpts, prefix = "/api/v1",): Elysia {
             ? Math.min(100, Math.max(1, Math.trunc(rawLimit,),),)
             : 20;
 
-          const rows = await getGameStateHistory({ database, chatId, limit, },);
+          const spoilerScope = ctx.query?.spoilerFree === true
+            ? await resolveSpoilerScope(database, chatId, { spoilerFree: true, },)
+            : UNRESTRICTED_SPOILER_SCOPE;
+
+          const rows = await getGameStateHistory({ database, chatId, limit, spoilerScope, },);
           return jsonResponse({ data: rows, },);
         },
         {
           params: t.Object({ id: t.String(), },),
-          query: t.Object({ limit: t.Optional(t.Numeric(),), },),
+          query: t.Object({
+            limit: t.Optional(t.Numeric(),),
+            spoilerFree: t.Optional(t.Boolean(),),
+          },),
           response: {
             200: t.Object({
               data: t.Array(GameStateRowSchema,),
@@ -162,7 +177,7 @@ export function gameStateRoutes(opts: HandleOpts, prefix = "/api/v1",): Elysia {
           detail: {
             summary: "List game states",
             description:
-              "Persisted game-state history for the chat, newest first. `limit` is clamped to 1..100 and defaults to 20.",
+              "Persisted game-state history for the chat, newest first. `limit` is clamped to 1..100 and defaults to 20. spoilerFree=true scopes reads to the active branch chain.",
             tags: ["Game State",],
           },
         },

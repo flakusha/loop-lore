@@ -107,6 +107,7 @@ export async function buildPrompt({
     config: cfg,
     groupParticipantIds,
     includeExamples: wantsExamples,
+    spoilerFree: input.spoilerFree,
     parentMessageId: input.parentMessageId,
     task: "chat-reply",
   },);

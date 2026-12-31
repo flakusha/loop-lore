@@ -3,7 +3,7 @@
 
 # TASK: Spoiler free branch reads
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-conversation-branching
@@ -22,10 +22,14 @@ Under epic-conversation-branching. No decision gate recorded.
 
 ## Acceptance Criteria
 
-- [ ] Read semantics over branches hide future/unseen content.
-- [ ] Memory and game-state reads apply the same spoiler rule.
-- [ ] Explicit spoiler flag, default off.
-- [ ] Branching already covered; no refile.
+- [x] Read semantics over branches hide future/unseen content.
+- [x] Memory and game-state reads apply the same spoiler rule.
+- [x] Explicit spoiler flag, default off.
+- [x] Branching already covered; no refile.
+
+## Resolution
+
+Implemented the shared pure spoiler scope (`src/chat/spoiler-free.ts`) keyed on `chats.active_branch_id` + root-to-fork chain, wired as explicit `spoilerFree=true` through messages list/detail/variants routes, game-state latest/history routes, and the generation/prompt path (`GenerateRequest.spoilerFree` -> `PromptAssembler` prompt chat-history/memories/game-state sections), plus memory provisioning. Flag off preserves legacy bytes; filters are pure/idempotent and branch rows are never written. Branching was not refiled.
 
 ## Cross-links
 

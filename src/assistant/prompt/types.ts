@@ -119,6 +119,12 @@ export interface PromptParams {
    * preview. Threaded to plugin prompt interceptors.
    */
   parentMessageId?: string | null;
+  /**
+   * Spoiler-free branch reads (XG-36): when explicitly true, prompt sections
+   * scope message history, memories and game state to the chat active-branch
+   * chain. Default false - existing assembly is byte-identical.
+   */
+  spoilerFree?: boolean;
 }
 
 /** Why one scanned lore entry did or did not fire in one assembly. */

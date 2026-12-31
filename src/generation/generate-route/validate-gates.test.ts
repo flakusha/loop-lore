@@ -168,4 +168,26 @@ describe("validateGenerateRequest - age & NSFW consent gates", () => {
 
     expect(allowed,).toBeNull();
   });
+
+  test("rejects non-boolean spoilerFree and accepts boolean", async () => {
+    const rejected = await validateGenerateRequest({
+      input: makeInput({ spoilerFree: "yes" as never, },),
+      database: testDb,
+      userId: USER,
+      config: testConfig,
+    },);
+
+    expect(rejected,).not.toBeNull();
+    expect(rejected!.status,).toBe(400,);
+    expect((await rejected!.json() as { error: string }).error,).toBe("spoilerFree must be a boolean",);
+
+    const allowed = await validateGenerateRequest({
+      input: makeInput({ spoilerFree: true, },),
+      database: testDb,
+      userId: USER,
+      config: testConfig,
+    },);
+
+    expect(allowed,).toBeNull();
+  });
 });

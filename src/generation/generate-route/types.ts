@@ -28,6 +28,8 @@ export interface GenerateRequest {
   prompt?: GenerationMessage[];
   /** Inject actor `mes_example` few-shot pairs into the prompt (default: true for chat-reply). */
   includeExamples?: boolean;
+  /** Scope prompt history/memories/game state to the active branch chain (XG-36). */
+  spoilerFree?: boolean;
   /** System prompt override */
   systemPrompt?: string;
   /** Generation params */

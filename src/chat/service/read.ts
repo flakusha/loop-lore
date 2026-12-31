@@ -8,6 +8,7 @@ import { type Kysely, sql, } from "kysely";
 import { ChatVisibility, MessageVisibility, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { can, } from "../../users/permissions";
+import { isSpoilerScopeActive, resolveSpoilerScope, UNRESTRICTED_SPOILER_SCOPE, } from "../spoiler-free";
 import { getModerationBlock, } from "./access";
 import { messagePathChain, } from "./branch-helpers";
 import { isChatOwner, } from "./owners-core";
@@ -152,6 +153,17 @@ export async function listMessages(
     if (branchList) { return branchList; }
   }
 
+  // Explicit spoiler-free scope (XG-36): the parent-filtered listing is
+  // restricted to the active branch chain; default off stays untouched.
+  const spoilerScope = params.spoilerFree === true
+    ? await resolveSpoilerScope(database, params.chatId, { spoilerFree: true, },)
+    : UNRESTRICTED_SPOILER_SCOPE;
+
+  const allowedMessageIds = isSpoilerScopeActive(spoilerScope,) ? spoilerScope.allowedMessageIds : null;
+  if (allowedMessageIds !== null && allowedMessageIds.size === 0) {
+    return { data: [], total: 0, };
+  }
+
   let countQuery = database
     .selectFrom("messages",)
     .select(database.fn.countAll<number>().as("total",),)
@@ -160,6 +172,10 @@ export async function listMessages(
 
   if (params.parentId !== undefined) {
     countQuery = countQuery.where("parent_id", "=", params.parentId,);
+  }
+
+  if (allowedMessageIds !== null) {
+    countQuery = countQuery.where("id", "in", [...allowedMessageIds,],);
   }
 
   const countResult = await countQuery.executeTakeFirst();
@@ -173,6 +189,10 @@ export async function listMessages(
 
   if (params.parentId !== undefined) {
     listQuery = listQuery.where("parent_id", "=", params.parentId,);
+  }
+
+  if (allowedMessageIds !== null) {
+    listQuery = listQuery.where("id", "in", [...allowedMessageIds,],);
   }
 
   if (offset > MAX_MESSAGE_LIST_OFFSET) {

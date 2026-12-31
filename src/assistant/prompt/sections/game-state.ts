@@ -8,6 +8,7 @@
  *
  * Absent state → renders the emission instruction only.
  */
+import { isSpoilerScopeActive, resolveSpoilerScope, UNRESTRICTED_SPOILER_SCOPE, } from "../../../chat/spoiler-free";
 import { type GameState, type GameStateAnalysis, getLatestGameState, } from "../../../game-state";
 import { wrapSection, } from "../../xml-utils";
 import type { SectionBuilder, } from "../types";
@@ -78,10 +79,15 @@ export const gameStateSection: SectionBuilder = {
   enabled: () => true,
 
   build: async (ctx,) => {
+    const spoilerScope = ctx.params?.spoilerFree === true
+      ? await resolveSpoilerScope(ctx.db, ctx.chat.id, { spoilerFree: true, },)
+      : UNRESTRICTED_SPOILER_SCOPE;
+
     const latest = await getLatestGameState({
       database: ctx.db,
       chatId: ctx.chat.id,
       locationId: ctx.chat.current_location_id ?? null,
+      ...(isSpoilerScopeActive(spoilerScope,) ? { spoilerScope, } : {}),
     },);
 
     if (!latest) {

@@ -32,6 +32,8 @@ export interface MessageListQuery {
   translateLocale?: string;
   /** Explicit representation selector (`?format=markdown`); beats Accept. */
   format?: string;
+  /** Explicit spoiler-free branch scoping (XG-36); default off. */
+  spoilerFree?: boolean;
 }
 
 /** Everything the list pipeline needs; identity arrives pre-extracted. */
@@ -77,6 +79,7 @@ export async function listChatMessagesPage(
     page,
     pageSize,
     parentId: query.parentId,
+    spoilerFree: query.spoilerFree,
   },);
 
   const enrichResults = await Promise.allSettled(

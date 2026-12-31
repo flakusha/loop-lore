@@ -3,52 +3,14 @@
 
 /** Memory section helpers — trust modifier, provision context, memory fetching. */
 import { type Kysely, sql, } from "kysely";
-import { RelationshipsService, } from "../../../characters/services/relationships-service";
+import { isSpoilerScopeActive, type SpoilerScope, } from "../../../chat/spoiler-free";
 import type { DB, } from "../../../db/schema";
 import { parseEmotionImpact, } from "../../../memory/emotion-impact";
 import type { ProvisionContext, } from "../../../memory/provision";
 import type { MemoryEntry, } from "../../../memory/types";
 import { NSFW_RATING_HIERARCHY, NSFWContentRating, } from "../../../schemas";
 import { safeJsonParse, } from "../../../utils";
-
-/**
- * Compute the trust modifier for a viewer based on average trust
- * across all chat participants.
- * @param db
- * @param viewerId
- * @param participantIds
- * @param worldId
- * @returns void
- */
-async function computeTrustModifier(
-  db: Kysely<DB>,
-  viewerId: string,
-  participantIds: string[],
-  worldId: string | null,
-): Promise<number> {
-  if (participantIds.length === 0) { return 0; }
-
-  const relationshipsService = RelationshipsService(db,);
-  let totalTrust = 0;
-  let count = 0;
-
-  for (const participantId of participantIds) {
-    if (participantId === viewerId) { continue; }
-    const rel = await relationshipsService.getRelationship(
-      viewerId,
-      participantId,
-      worldId ?? undefined,
-    );
-
-    if (rel) {
-      totalTrust += rel.trust;
-      count++;
-    }
-  }
-
-  if (count === 0) { return 0; }
-  return Math.max(-1, Math.min(1, (totalTrust / count) / 100,),);
-}
+import { computeTrustModifier, } from "./memories-trust";
 
 /**
  * Build a ProvisionContext from the prompt assembly context.
@@ -57,6 +19,7 @@ async function computeTrustModifier(
  * @param chatId
  * @param worldId
  * @param ownerId
+ * @param opts - optional spoiler-free branch scope (XG-36)
  * @returns void
  */
 export async function buildProvisionContext(
@@ -65,6 +28,7 @@ export async function buildProvisionContext(
   chatId: string,
   worldId: string | null,
   ownerId: string = actorId,
+  opts?: { spoilerFree?: boolean; spoilerScope?: SpoilerScope },
 ): Promise<ProvisionContext> {
   const participants = await db
     .selectFrom("chat_participants",)
@@ -75,6 +39,7 @@ export async function buildProvisionContext(
   const participantIds = Array.from(participants, (p,) => p.actor_id,);
   const trustModifier = await computeTrustModifier(db, actorId, participantIds, worldId,);
   const scopeCtx = await resolveChatScopeContext(db, chatId,);
+  const activeSpoilerScope = isSpoilerScopeActive(opts?.spoilerScope,) ? opts?.spoilerScope : null;
 
   // Snapshot key for memory restore: one world version per stored game-state
   // block, and the branch that wrote the latest one.
@@ -88,11 +53,27 @@ export async function buildProvisionContext(
     .limit(1,)
     .executeTakeFirst();
 
-  const version = await db
-    .selectFrom("game_states",)
-    .select(db.fn.count<number>("id",).as("n",),)
-    .where("chat_id", "=", chatId,)
-    .executeTakeFirst();
+  const allowedSpoilerMessageIds = activeSpoilerScope ? [...activeSpoilerScope.allowedMessageIds,] : [];
+  const version = activeSpoilerScope
+    ? await db
+      .selectFrom("game_states",)
+      .select(db.fn.count<number>("id",).as("n",),)
+      .where("chat_id", "=", chatId,)
+      .where("branch_id", "=", activeSpoilerScope.branchId,)
+      .where((eb,) =>
+        eb.or([
+          eb("message_id", "is", null,),
+          ...(allowedSpoilerMessageIds.length > 0
+            ? [eb("message_id", "in", allowedSpoilerMessageIds,),]
+            : []),
+        ],)
+      )
+      .executeTakeFirst()
+    : await db
+      .selectFrom("game_states",)
+      .select(db.fn.count<number>("id",).as("n",),)
+      .where("chat_id", "=", chatId,)
+      .executeTakeFirst();
 
   // Consuming-chat rating ceiling for memory isolation: chat override wins
   // over world override; "disabled" means SFW. User preference is not
@@ -131,7 +112,10 @@ export async function buildProvisionContext(
     partyChatIds: scopeCtx.partyChatIds,
     trustModifier,
     worldVersion: version?.n ?? 0,
-    branchId: snapshot?.branch_id ?? undefined,
+    // Spoiler-free reads scope memories to the active branch chain, never a
+    // latest snapshot written by another branch (no active branch keeps legacy).
+    branchId: activeSpoilerScope ? activeSpoilerScope.branchId : snapshot?.branch_id ?? undefined,
+    spoilerScope: opts?.spoilerScope,
   };
 }
 

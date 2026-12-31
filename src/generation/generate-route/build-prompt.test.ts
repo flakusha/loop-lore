@@ -70,6 +70,8 @@ if (STRICTLY_ISOLATED) {
   mock.module("../summary-checkpoint", () => ({
     compactWithCheckpoint: async (
       opts: { messages: GenerationMessage[]; tokenBudget: number; branchId?: string },
+      opts: { messages: GenerationMessage[]; tokenBudget: number; branchId?: string },
+      opts: { messages: GenerationMessage[]; tokenBudget: number; branchId?: string },
     ): Promise<typeof compactResult> => {
       compactCalls.push({ messages: opts.messages, budget: opts.tokenBudget, branchId: opts.branchId, },);
       if (compactThrows) { throw new Error("compactor down",); }
@@ -287,9 +289,14 @@ describeSelf("buildPrompt — checkpoint compaction wiring", () => {
 describeSelf("buildPrompt — assembler wiring", () => {
   test("passes resolved ids, user, group participants, and system prompt fallback", async () => {
     assembleCalls.length = 0;
-    await run({ systemPrompt: "override sys", }, { userId: "user-9", groupParticipantIds: ["a", "b",], },);
+    await run({ systemPrompt: "override sys", spoilerFree: true, }, {
+      userId: "user-9",
+      groupParticipantIds: ["a", "b",],
+    },);
+
     const params = assembleCalls[0]!;
     expect(params.actorId,).toBe("actor-1",);
+    expect(params.spoilerFree,).toBe(true,);
     expect(params.chatId,).toBe("chat-1",);
     expect(params.modelId,).toBe("model-x",);
     expect(params.providerId,).toBe("provider-x",);

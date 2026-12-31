@@ -173,6 +173,8 @@ export interface ListMessagesParams {
   page?: number;
   pageSize?: number;
   parentId?: string;
+  /** Explicit spoiler-free branch scoping; omitted/false keeps legacy behavior. */
+  spoilerFree?: boolean;
 }
 
 /** */
