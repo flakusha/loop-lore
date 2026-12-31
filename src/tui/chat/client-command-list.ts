@@ -3,6 +3,7 @@
 /** Local slash-command descriptors advertised alongside server commands. */
 import { SESSIONS_COMMANDS, } from "../sessions-commands";
 import type { CommandDescriptor, } from "./api";
+import { GAME_STATE_COMMANDS, } from "./game-state-commands";
 import { GROUP_COMMANDS, } from "./group-commands";
 import { INSPECT_COMMANDS, } from "./inspect-commands";
 import { LIFECYCLE_COMMANDS, } from "./lifecycle-commands";
@@ -46,4 +47,5 @@ export const CLIENT_COMMANDS: CommandDescriptor[] = [
   ...TRANSLATE_COMMANDS,
   ...VOICE_NOTE_COMMANDS,
   ...RAG_COMMANDS,
+  ...GAME_STATE_COMMANDS,
 ];

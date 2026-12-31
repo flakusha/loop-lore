@@ -4221,7 +4221,9 @@
     "rag-docs": "List RAG documents (/rag-docs [worldId])",
     "rag-reindex": "Re-embed a RAG document (/rag-reindex <document-id>)",
     "transcribe": "Transcribe a local WAV voice file (/transcribe <path>)",
-    "voice-note": "Upload a local audio file as a chat voice note (/voice-note <path>)"
+    "voice-note": "Upload a local audio file as a chat voice note (/voice-note <path>)",
+    "gameState": "Show story game-state overrides (/game-state [history])",
+    "locationState": "Show or set location state (/location-state <id> [set key=value])"
   },
   "participants": {
     "title": "Participants",
