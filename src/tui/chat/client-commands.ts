@@ -5,6 +5,7 @@ import { dispatchBranchCommand, } from "./branch-commands";
 import { dispatchCharacterCommand, } from "./characters-commands";
 import { dispatchChatSettingsCommand, } from "./chat-settings-commands";
 import { dispatchContentCommand, } from "./content-commands";
+import { dispatchGameLocationCommand, } from "./game-location-commands";
 import { dispatchGameStateCommand, } from "./game-state-commands";
 import { dispatchInspectCommand, } from "./inspect-commands";
 import { dispatchLifecycleCommand, } from "./lifecycle-commands";
@@ -69,5 +70,6 @@ export async function routeClientCommand(host: ChatHost, text: string,): Promise
   if (await dispatchRpgWorldCommand(host, text,)) { return true; }
   if (await dispatchPlanningIvssCommand(host, text,)) { return true; }
   if (await dispatchStoryCommand(host, text,)) { return true; }
+  if (await dispatchGameLocationCommand(host, text,)) { return true; }
   return dispatchBranchCommand(host, text,);
 }

@@ -33,12 +33,14 @@ import {
   loadEarlierMessages as loadEarlierMessagesDispatch,
   loadMessages as loadMessagesDispatch,
   uploadAsset as uploadAssetDispatch,
+  uploadVoiceNote as uploadVoiceNoteDispatch,
 } from "./api";
 import type {
   ImageGenCommandOptions,
   ImageGenResult,
   MessageAttachment,
   UploadResult,
+  uploadVoiceNote as uploadVoiceNoteDispatch,
 } from "./api";
 import { loadArgCandidates, } from "./arg-candidates";
 import { listAssetsFlow, tryHandleAssetDeleteCommand, } from "./assets-commands";
@@ -62,6 +64,23 @@ import { VnPromptRow, } from "./vn-prompt-row";
 
 import { parseImageOptions, } from "./image-options";
 import { refreshPendingHint, } from "./pending-message";
+
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 600
+/**
+ * TUI Chat Widget (pi-tui)
+ *
+ * Message transcript (follow-tail ScrollView), slash-command completion strip
+ * and a single-line input framed at the bottom. The API wiring (send / load /
+ * auth headers) and the message line formatting live in sibling dispatcher
+ * modules (api / display) threaded with an explicit `ChatHost` handle.
+ *
+ * `transcript`) and asks the host to move the keyboard between them through
+ * `options.onFocusRequest`; Tab cycling lives in `handleTab`, invoked by the
+ * shell's global key router.
+ */
 
 export { API_BASE, } from "./api";
 export type { ChatMessage, ChatWidgetOptions, } from "./types";
@@ -766,6 +785,12 @@ export class ChatWidget implements Component, ChatHost {
       return;
     }
 
+    if (trimmed === "/voice-note" || trimmed.startsWith("/voice-note ",)) {
+      this.input.setValue("",);
+      void this.voiceNoteFlow(trimmed.slice("/voice-note".length,).trim(),);
+      return;
+    }
+
     if (trimmed && !this.isSending) {
       void this.handleSend(trimmed,);
       // Clear only what was actually dispatched. A send already in flight can
@@ -832,6 +857,16 @@ export class ChatWidget implements Component, ChatHost {
 
   async uploadAsset(filePath: string,): Promise<UploadResult> {
     return uploadAssetDispatch(this, filePath,);
+  }
+
+  /**
+   * Upload a local audio file as a voice note for the active chat.
+   * @param filePath - local path to upload
+   * @returns the upload result
+   */
+
+  async uploadVoiceNote(filePath: string,): Promise<UploadResult> {
+    return uploadVoiceNoteDispatch(this, filePath,);
   }
 
   /**
@@ -954,6 +989,32 @@ export class ChatWidget implements Component, ChatHost {
           ? `Uploaded ${result.assetId} — Enter in the F2 sidebar attaches it to this chat.`
           : `Uploaded ${result.assetId} but linking to this chat failed — attach it from the Web UI.`,
       },);
+    } catch (error) {
+      this.hideTyping();
+      this.showError(`Network error: ${asError(error,).message}`,);
+    }
+  }
+
+  /**
+   * `/voice-note <path>` submit flow: upload the audio file, then send it
+   * as a mic message (web shape) through the normal send path.
+   *
+   * Transcription is deferred: no WAV transcode (web `blobToWav`) or ffmpeg
+   * step runs in the TUI — the note sends as an attachment only.
+   * @param filePath - local path to upload (path argument only, parity with `/upload`)
+   */
+
+  private async voiceNoteFlow(filePath: string,): Promise<void> {
+    this.showTyping();
+    try {
+      const result = await this.uploadVoiceNote(filePath,);
+      this.hideTyping();
+      if (!result.ok) {
+        this.showError(result.error,);
+        return;
+      }
+
+      await this.handleSend("🎙", [{ assetId: result.assetId, label: "voice-note", order: 0, },],);
     } catch (error) {
       this.hideTyping();
       this.showError(`Network error: ${asError(error,).message}`,);

@@ -26,6 +26,8 @@ export interface ConfigOverlayOptions {
   sessionToken?: string;
   requestRender?: () => void;
   getViewportRows?: () => number;
+  /** Fired once after a successful PATCH, before the catalog re-read. */
+  onConfigApplied?: (key: string, value: unknown,) => void;
 }
 
 interface ConfigEntry {
@@ -54,12 +56,14 @@ export class ConfigOverlay {
   private readonly menu: MenuList;
   private readonly requestRender: () => void;
   private readonly getViewportRows: () => number;
+  private readonly onConfigApplied: ((key: string, value: unknown,) => void) | undefined;
 
   /** @param options - session token and repaint hooks */
   constructor(options: ConfigOverlayOptions = {},) {
     this.sessionToken = options.sessionToken === "" ? undefined : options.sessionToken;
     this.requestRender = options.requestRender ?? noop;
     this.getViewportRows = options.getViewportRows ?? ((): number => 24);
+    this.onConfigApplied = options.onConfigApplied;
     this.menu = new MenuList({
       rows: () => this.rows,
       onSelect: (index,) => this.beginEdit(index,),
@@ -281,6 +285,7 @@ export class ConfigOverlay {
     }
 
     this.editing = null;
+    this.onConfigApplied?.(field.key, value,);
     await this.refresh(this.menu.getCursor(),);
   }
 }

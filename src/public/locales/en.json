@@ -2908,7 +2908,16 @@
     "followers": "Followers",
     "sources": "Sources",
     "tags": "Tags",
-    "visibility": "Visibility"
+    "visibility": "Visibility",
+    "author": "Author",
+    "clearAuthorFilter": "Clear author filter",
+    "moderate": "Moderate",
+    "statusVisible": "Visible",
+    "statusHidden": "Hidden",
+    "statusDeleted": "Deleted",
+    "statusDraft": "Draft",
+    "statusPublished": "Published",
+    "statusDisabled": "Disabled"
   },
   "navigation": {
     "chat": "Chat",
@@ -4747,6 +4756,10 @@
     "story": "Show or control story state (/story [state|pause|resume|step|escalate])",
     "storyNarrate": "Inject a narration beat (/story-narrate <text>)",
     "storyConfigure": "Show or update story configuration (/story-configure [strategy max-turns])",
+    "scene": "Show the current scene grid for this chat (/scene [history])",
+    "locate": "Browse world locations, details and edges (/locate [id|edges])",
+    "travel": "Travel to another location (/travel <to-id> <mode> confirm)",
+    "voice-note": "Upload a local audio file as a voice note and send it (/voice-note <path>)",
     "caption": "Caption the last image",
     "char": "Play as a character (/char <name>; /char off stops) — alias for /impersonate",
     "chars": "List or create characters (/chars [create])",

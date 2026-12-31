@@ -401,3 +401,87 @@ describe("blogStore — out-of-order detail reads", () => {
     expect(blogStore._blogComments.map((c,) => c.id),).toEqual(["/api/v1/blog/posts/p2/comments-c",],);
   });
 });
+
+describe("blogStore — author filter and moderation", () => {
+  afterEach(() => {
+    fetchHandler = null;
+    dispatched.length = 0;
+    blogStore._blogPosts = [];
+    blogStore._blogPost = null;
+    blogStore._blogComments = [];
+    blogStore._blogAuthor = null;
+    blogStore._blogError = "";
+  },);
+
+  test("loadPosts(authorId) queries ?author_id= and visiblePosts filters by author", async () => {
+    const urls: string[] = [];
+    fetchHandler = (url,) => {
+      urls.push(url,);
+      return Response.json({
+        posts: [makePost({ id: "p1", author_id: "a1", },), makePost({ id: "p2", author_id: "a2", },),],
+      }, { status: 200, },);
+    };
+
+    await blogStore.loadPosts("a1",);
+    expect(urls,).toEqual(["/api/v1/blog/posts?author_id=a1",],);
+    expect(blogStore.visiblePosts().map((p,) => p.id),).toEqual(["p1",],);
+    await blogStore.loadPosts(null,);
+    expect(urls[1],).toBe("/api/v1/blog/posts",);
+    expect(blogStore.visiblePosts().map((p,) => p.id),).toEqual(["p1", "p2",],);
+  });
+
+  test("moderateComment PATCHes the status and mirrors it locally (incl. children)", async () => {
+    const calls: { url: string; opts: RequestInit }[] = [];
+    fetchHandler = (url, opts,) => {
+      calls.push({ url, opts, },);
+      return Response.json({ success: true, }, { status: 200, },);
+    };
+
+    blogStore._blogComments = [{
+      id: "c1",
+      post_id: "p1",
+      author_id: "a1",
+      body: "hi",
+      status: "visible",
+      parent_comment_id: null,
+      created_at: "2026-01-01",
+      children: [{
+        id: "c2",
+        post_id: "p1",
+        author_id: "a2",
+        body: "re",
+        status: "visible",
+        parent_comment_id: "c1",
+        created_at: "2026-01-01",
+      },],
+    },];
+
+    await blogStore.moderateComment("c2", "hidden",);
+    expect(calls.length,).toBe(1,);
+    expect(calls[0]!.url,).toBe("/api/v1/blog/comments/c2/moderate",);
+    expect(calls[0]!.opts.method,).toBe("PATCH",);
+    expect(JSON.parse(String(calls[0]!.opts.body,),),).toEqual({ status: "hidden", },);
+    expect(blogStore._blogComments[0]!.children![0]!.status,).toBe("hidden",);
+    expect(blogStore._blogError,).toBe("",);
+  });
+
+  test("moderatePost PATCHes the status, updates the listed post, and surfaces 403", async () => {
+    const calls: { url: string; opts: RequestInit }[] = [];
+    fetchHandler = (url, opts,) => {
+      calls.push({ url, opts, },);
+      return Response.json({ success: true, }, { status: 200, },);
+    };
+
+    blogStore._blogPosts = [makePost(),];
+    await blogStore.moderatePost("p1", "disabled",);
+    expect(calls[0]!.url,).toBe("/api/v1/blog/posts/p1/moderate",);
+    expect(calls[0]!.opts.method,).toBe("PATCH",);
+    expect(JSON.parse(String(calls[0]!.opts.body,),),).toEqual({ status: "disabled", },);
+    expect(blogStore._blogPosts[0]!.status,).toBe("disabled",);
+
+    mockFetch(403, {},);
+    await blogStore.moderatePost("p1", "published",);
+    expect(blogStore._blogPosts[0]!.status,).toBe("disabled",);
+    expect(blogStore._blogError,).not.toBe("",);
+  });
+});

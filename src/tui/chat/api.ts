@@ -63,6 +63,10 @@ export function fetchJson<T,>(url: string, options?: SafeFetchOptions,): Promise
 /** Attachment descriptor for a message send, mirroring `MessageCreateBody`. */
 export interface MessageAttachment {
   assetId: string;
+  /** Optional display label (e.g. `voice-note`); the server echoes it on the attachment. */
+  label?: string;
+  /** Optional send order within the message's attachments. */
+  order?: number;
 }
 
 /** Pull the stable reason out of an error envelope (any carrier). */
@@ -528,14 +532,46 @@ export function getVideoJobStatus(
   return getGeneration(`/api/v1/generation/video/status/${encodeURIComponent(jobId,)}`, sessionToken,);
 }
 
+/** Extension -> audio mime fallback when `Bun.file().type` is empty/non-audio. */
+const AUDIO_MIME_BY_EXT: Readonly<Record<string, string>> = {
+  aac: "audio/aac",
+  flac: "audio/flac",
+  m4a: "audio/m4a",
+  mp3: "audio/mpeg",
+  mp4: "audio/mp4",
+  oga: "audio/ogg",
+  ogg: "audio/ogg",
+  opus: "audio/opus",
+  wav: "audio/wav",
+  webm: "audio/webm",
+};
+
+/** Explicit audio mime for a voice-note upload; never empty (backend 422s on empty). */
+function voiceNoteMime(filePath: string,): string {
+  const bunType = Bun.file(filePath,).type;
+  if (bunType.startsWith("audio/",)) {
+    return bunType;
+  }
+
+  const dot = filePath.lastIndexOf(".",);
+  const byExt = dot >= 0 ? AUDIO_MIME_BY_EXT[filePath.slice(dot + 1,).toLowerCase()] : undefined;
+  return byExt ?? (bunType || "application/octet-stream");
+}
 /** Read a local path into an uploadable `File`, or the error line to render. */
-async function readUploadFile(filePath: string,): Promise<{ ok: true; file: File } | { ok: false; error: string }> {
+async function readUploadFile(
+  filePath: string,
+  mime?: string,
+): Promise<{ ok: true; file: File } | { ok: false; error: string }> {
   try {
     const buf = await Bun.file(filePath,).arrayBuffer();
     const slash = filePath.lastIndexOf("/",);
     return {
       ok: true,
-      file: new File([buf,], slash >= 0 ? filePath.slice(slash + 1,) : filePath,),
+      file: new File(
+        [buf,],
+        slash >= 0 ? filePath.slice(slash + 1,) : filePath,
+        mime ? { type: mime, } : undefined,
+      ),
     };
   } catch (error) {
     return { ok: false, error: `Cannot read ${filePath}: ${asError(error,).message}`, };
@@ -590,6 +626,68 @@ export async function uploadAsset(host: ChatHost, filePath: string,): Promise<Up
     return { ok: true, assetId: result.data.id, };
   } catch (error) {
     return { ok: false, error: `Network error uploading: ${asError(error,).message}`, };
+  }
+}
+
+/**
+ * Upload a local audio file as a chat voice note via multipart
+ * POST /api/v1/chats/:id/voice-notes (audio-mime allowlist; an explicit
+ * mime is required — the backend 422s an empty/unknown type, which is why
+ * `readUploadFile` receives `voiceNoteMime(trimmed)` here).
+ *
+ * ponytail: transcription deferred — no WAV transcode (web `blobToWav`) or
+ * ffmpeg step in the TUI; the file uploads as-is and the caller sends it as
+ * a mic attachment. Add a transcode only if non-WAV sources must transcribe.
+ * @param host - the chat widget (for its chat id + token)
+ * @param filePath - local path to upload (path argument only; no picker or
+ *   `~` expansion, parity with `/upload`)
+ * @returns the new asset id, or the error line to render
+ */
+export async function uploadVoiceNote(host: ChatHost, filePath: string,): Promise<UploadResult> {
+  const trimmed = filePath.trim();
+  if (!trimmed) {
+    return { ok: false, error: "Usage: /voice-note <path> — upload a local audio file as a voice note.", };
+  }
+
+  if (!host.chatId) {
+    return { ok: false, error: "No active chat. Create or select a chat first.", };
+  }
+
+  const read = await readUploadFile(trimmed, voiceNoteMime(trimmed,),);
+  if (!read.ok) {
+    return read;
+  }
+
+  try {
+    const form = new FormData();
+    form.append("file", read.file,);
+    const result = await _fetch<{ id: string }>(
+      `${resolveApiBase(API_BASE,)}/api/v1/chats/${encodeURIComponent(host.chatId,)}/voice-notes`,
+      {
+        method: "POST",
+        auth: host.sessionToken ? { sessionToken: host.sessionToken, } : undefined,
+        body: form,
+        handle401: false,
+        timeout: host.sendTimeoutMs,
+      },
+    );
+
+    if (!result.ok) {
+      return {
+        ok: false,
+        error: result.status !== undefined
+          ? `Voice-note upload failed (HTTP ${result.status})`
+          : `Network error uploading voice note: ${result.error.message}`,
+      };
+    }
+
+    if (!result.data.id) {
+      return { ok: false, error: "Voice-note upload succeeded but returned no asset id", };
+    }
+
+    return { ok: true, assetId: result.data.id, };
+  } catch (error) {
+    return { ok: false, error: `Network error uploading voice note: ${asError(error,).message}`, };
   }
 }
 

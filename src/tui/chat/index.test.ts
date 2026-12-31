@@ -47,6 +47,10 @@ function route(): void {
         return ok({ id: "up-1", } as T,);
       }
 
+      if (url.includes("/voice-notes",) && options?.method === "POST") {
+        return ok({ id: "vn-1", } as T,);
+      }
+
       return ok({} as T,);
     },
   );
@@ -326,6 +330,36 @@ describe("ChatWidget submission", () => {
 
     expect(linked,).toEqual(["up-1",],);
     expect(chat.transcriptLines.some((row,) => row.includes("Uploaded up-1",)),).toBe(true,);
+  });
+
+  it("/voice-note uploads then sends a mic message with the voice-note attachment", async () => {
+    const chat = build({ sessionToken: "tok", },);
+    chat.setChatId("chat-1",);
+    await tick();
+
+    const notePath = join(
+      import.meta.dir,
+      `../../.tmp/voice-note-fixture-${process.pid}-${Date.now()}.wav`,
+    );
+
+    try {
+      await Bun.write(notePath, "RIFFpayload",);
+      chat.input.setValue(`/voice-note ${notePath}`,);
+      chat.input.submit();
+      await until(() => chat.messages.some((m,) => m.content === "🎙"));
+    } finally {
+      rmSync(notePath, { force: true, },);
+    }
+
+    const upload = calls.find((c,) => c.url.includes("/voice-notes",));
+    expect(upload?.options.method,).toBe("POST",);
+    expect(upload?.url,).toContain("/api/v1/chats/chat-1/voice-notes",);
+
+    const sent = calls.find((c,) => c.url.endsWith("/chat-1/messages",) && c.options.method === "POST");
+    const body = JSON.stringify(sent?.options.body ?? "",);
+    expect(body,).toContain("🎙",);
+    expect(body,).toContain("vn-1",);
+    expect(body,).toContain("voice-note",);
   });
 });
 

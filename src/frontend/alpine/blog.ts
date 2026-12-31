@@ -2,7 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { asError, safeResponseJson, } from "../../utils";
-import { type BlogComment, type BlogPost, type BlogSource, type BlogState, } from "./blog-types";
+import {
+  type BlogComment,
+  type BlogCommentModerationStatus,
+  type BlogPost,
+  type BlogPostModerationStatus,
+  type BlogSource,
+  type BlogState,
+} from "./blog-types";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
@@ -11,7 +18,14 @@ import { log as rootLog, } from "./logger";
 
 const log = rootLog.child({ module: "blog", },);
 
-export type { BlogComment, BlogPost, BlogSource, BlogState, } from "./blog-types";
+export type {
+  BlogComment,
+  BlogCommentModerationStatus,
+  BlogPost,
+  BlogPostModerationStatus,
+  BlogSource,
+  BlogState,
+} from "./blog-types";
 
 /**
  * Monotonic detail guard: the newest post-detail read wins, so a slow earlier
@@ -30,6 +44,7 @@ export const blogStore: BlogState = {
   _blogSources: [],
   _blogFilter: "",
   _blogTag: null,
+  _blogAuthor: null,
   _blogFollowStatus: {},
   _blogLoading: false,
   _blogError: "",
@@ -37,14 +52,18 @@ export const blogStore: BlogState = {
   $dispatch: dispatch,
 
   /**
+   * @param {string | null} authorId - when provided (null clears), filters
+   *   the server list via its existing ?author_id= branch.
    * @throws {Error}
    * @returns {Promise<void>}
    */
-  async loadPosts() {
+  async loadPosts(authorId?: string | null,) {
+    if (authorId !== undefined) { this._blogAuthor = authorId; }
     this._blogLoading = true;
     this._blogError = "";
     try {
-      const res = await apiFetch("/api/v1/blog/posts",);
+      const qs = this._blogAuthor !== null ? `?author_id=${encodeURIComponent(this._blogAuthor,)}` : "";
+      const res = await apiFetch(`/api/v1/blog/posts${qs}`,);
       if (!res.ok) { throw new Error(t("errors.loadFailed",),); }
       const data: unknown = await safeResponseJson(res,) as any;
       if (data === null) { throw new Error("Malformed JSON response",); }
@@ -77,6 +96,7 @@ export const blogStore: BlogState = {
   visiblePosts() {
     const q = this._blogFilter.trim().toLowerCase();
     return this._blogPosts.filter((p,) => {
+      if (this._blogAuthor !== null && p.author_id !== this._blogAuthor) { return false; }
       if (this._blogTag !== null && !(p.tags ?? []).includes(this._blogTag,)) { return false; }
       if (q === "") { return true; }
       return p.title.toLowerCase().includes(q,) || p.body.toLowerCase().includes(q,);
@@ -232,6 +252,62 @@ export const blogStore: BlogState = {
       return following;
     } catch {
       return this._blogFollowStatus[authorId] ?? false;
+    }
+  },
+
+  /**
+   * Admin moderation: PATCH the comment status and mirror it locally.
+   * @param {string} id
+   * @param {BlogCommentModerationStatus} status
+   * @throws {Error}
+   * @returns {Promise<void>}
+   */
+  async moderateComment(id: string, status: BlogCommentModerationStatus,) {
+    this._blogError = "";
+    try {
+      const res = await apiFetch(`/api/v1/blog/comments/${encodeURIComponent(id,)}/moderate`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", },
+        body: jsonBody({ status, },),
+      },);
+
+      if (!res.ok) { throw new Error(t(res.status === 403 ? "errors.forbidden" : "errors.createFailed",),); }
+      const walk = (list: BlogComment[],): void => {
+        for (const c of list) {
+          if (c.id === id) { c.status = status; }
+          if (c.children !== undefined) { walk(c.children,); }
+        }
+      };
+
+      walk(this._blogComments,);
+      this.$dispatch("blog-comment-moderated", { id, status, },);
+    } catch (e) {
+      this._blogError = asError(e,).message;
+    }
+  },
+
+  /**
+   * Admin moderation: PATCH the post status and mirror it locally.
+   * @param {string} id
+   * @param {BlogPostModerationStatus} status
+   * @throws {Error}
+   * @returns {Promise<void>}
+   */
+  async moderatePost(id: string, status: BlogPostModerationStatus,) {
+    this._blogError = "";
+    try {
+      const res = await apiFetch(`/api/v1/blog/posts/${encodeURIComponent(id,)}/moderate`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", },
+        body: jsonBody({ status, },),
+      },);
+
+      if (!res.ok) { throw new Error(t(res.status === 403 ? "errors.forbidden" : "errors.createFailed",),); }
+      const post = this._blogPosts.find((p,) => p.id === id) ?? (this._blogPost?.id === id ? this._blogPost : null);
+      if (post !== null) { post.status = status; }
+      this.$dispatch("blog-post-moderated", { id, status, },);
+    } catch (e) {
+      this._blogError = asError(e,).message;
     }
   },
 

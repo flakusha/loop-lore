@@ -47,6 +47,8 @@ export interface SettingsOverlayOptions {
   whenServerReady?: () => Promise<unknown>;
   /** Local diagnostics snapshot (no server calls, no secrets). */
   getDiagnostics?: () => TuiDiagnosticsSnapshot;
+  /** Forwarded to the embedded config page after a successful PATCH. */
+  onConfigApplied?: (key: string, value: unknown,) => void;
 }
 
 /** Repaint no-op when the host supplies no hook. */
@@ -98,6 +100,7 @@ export class SettingsOverlay implements Component, Focusable {
       sessionToken: this.sessionToken,
       requestRender: this.requestRender,
       getViewportRows: this.getViewportRows,
+      onConfigApplied: options.onConfigApplied,
     },);
 
     this.diagnostics = new DiagnosticsOverlay({

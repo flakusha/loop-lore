@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { autoResize as autoResizeImpl, } from "../alpine/auto-resize";
-import { type BlogComment, type BlogPost, type BlogState, blogStore, } from "../alpine/blog";
+import {
+  type BlogComment,
+  type BlogCommentModerationStatus,
+  type BlogPost,
+  type BlogPostModerationStatus,
+  type BlogState,
+  blogStore,
+} from "../alpine/blog";
 import { chatUtilsRender, } from "../alpine/chat-utils/render";
+import { apiFetch, } from "../alpine/htmx";
 import { log, } from "../alpine/logger";
 import { escapeHtml, } from "../html-escape";
 
@@ -48,12 +57,18 @@ interface BlogPageState {
   formCharacterId: string;
   formError: string;
   following: boolean;
+  /** True when /auth/me reports an admin-capable role (admin/solo/tester). */
+  isAdmin: boolean;
   readonly posts: BlogPost[];
   readonly selected: BlogPost | null;
   init(): void;
+  loadRole(): Promise<void>;
   selectPost(id: string,): Promise<void>;
   backToList(): void;
   setTag(tag: string | null,): void;
+  setAuthor(authorId: string | null,): Promise<void>;
+  moderateComment(id: string, status: BlogCommentModerationStatus,): Promise<void>;
+  moderatePost(id: string, status: BlogPostModerationStatus,): Promise<void>;
   excerpt(body: string,): string;
   renderBody(body: string,): string;
   flatComments(): FlatComment[];
@@ -83,6 +98,7 @@ globalThis.blogPage = function(): BlogPageState {
     formCharacterId: "",
     formError: "",
     following: false,
+    isAdmin: false,
 
     get posts() {
       return this.store.visiblePosts();
@@ -98,6 +114,21 @@ globalThis.blogPage = function(): BlogPageState {
      */
     init() {
       initBlogPage();
+      void this.loadRole();
+    },
+
+    /**
+     * Resolve the admin flag from the existing /auth/me seam (same endpoint
+     * user-info.ts uses); failure leaves moderation buttons hidden.
+     * @returns {Promise<void>}
+     */
+    async loadRole() {
+      try {
+        const res = await apiFetch("/api/v1/auth/me",);
+        if (!res.ok) { return; }
+        const user = await safeResponseJson(res,) as { role?: string } | null;
+        this.isAdmin = user?.role === "admin" || user?.role === "solo" || user?.role === "tester";
+      } catch { /* keep buttons hidden */ }
     },
 
     /**
@@ -141,6 +172,39 @@ globalThis.blogPage = function(): BlogPageState {
      */
     setTag(tag: string | null,) {
       this.store._blogTag = tag;
+    },
+
+    /**
+     * @param {string | null} authorId
+     * @returns {Promise<void>}
+     */
+    async setAuthor(authorId: string | null,) {
+      this.selectedPostId = null;
+      await this.store.loadPosts(authorId,);
+    },
+
+    /**
+     * @param {string} id
+     * @param {BlogCommentModerationStatus} status
+     * @returns {Promise<void>}
+     */
+    async moderateComment(id: string, status: BlogCommentModerationStatus,) {
+      await this.store.moderateComment(id, status,);
+      if (this.selectedPostId !== null && (this.store._blogError === "" || this.store._blogError === null)) {
+        await this.store.listComments(this.selectedPostId,);
+      }
+    },
+
+    /**
+     * @param {string} id
+     * @param {BlogPostModerationStatus} status
+     * @returns {Promise<void>}
+     */
+    async moderatePost(id: string, status: BlogPostModerationStatus,) {
+      await this.store.moderatePost(id, status,);
+      if (this.store._blogError === "" || this.store._blogError === null) {
+        await this.store.loadPosts();
+      }
     },
 
     /**

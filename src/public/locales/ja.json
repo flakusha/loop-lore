@@ -2812,7 +2812,16 @@
     "followers": "フォロワー",
     "sources": "情報源",
     "tags": "タグ",
-    "visibility": "公開範囲"
+    "visibility": "公開範囲",
+    "author": "Author",
+    "clearAuthorFilter": "Clear author filter",
+    "moderate": "Moderate",
+    "statusVisible": "Visible",
+    "statusHidden": "Hidden",
+    "statusDeleted": "Deleted",
+    "statusDraft": "Draft",
+    "statusPublished": "Published",
+    "statusDisabled": "Disabled"
   },
   "navigation": {
     "chat": "チャット",
@@ -4394,7 +4403,10 @@
     "ivss": "List IVSS scenarios or show one by id (/ivss [id])",
     "story": "Show or control story state (/story [state|pause|resume|step|escalate])",
     "storyNarrate": "Inject a narration beat (/story-narrate <text>)",
-    "storyConfigure": "Show or update story configuration (/story-configure [strategy max-turns])"
+    "storyConfigure": "Show or update story configuration (/story-configure [strategy max-turns])",
+    "locate": "Browse world locations, details and edges (/locate [id|edges])",
+    "travel": "Travel to another location (/travel <to-id> <mode> confirm)",
+    "voice-note": "Upload a local audio file as a voice note and send it (/voice-note <path>)"
   },
   "participants": {
     "title": "Participants",

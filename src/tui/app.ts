@@ -200,6 +200,30 @@ function probeConfigFiles(cwd: string,): { label: string; path: string; exists: 
   return files;
 }
 
+/**
+ * Apply a just-PATCHed config key live where the shell supports it.
+ * `tui.locale` goes through setTuiLocale unless LOOP_LORE_LOCALE pins it
+ * (env wins at resolve time), in which case the caller shows the returned
+ * note; `tui.theme` goes through setTheme for auto/dark/light. Module-load
+ * locale consts keep their boot value either way. Keys are the menu catalog
+ * paths (`tui.locale` / `tui.theme`).
+ * @param key - catalog field key
+ * @param value - typed PATCH value
+ * @returns a status note when the value was not applied, else undefined
+ */
+export function applyTuiConfig(key: string, value: unknown,): string | undefined {
+  if (key === "tui.locale") {
+    if (process.env.LOOP_LORE_LOCALE) { return "tui.locale pinned by environment (LOOP_LORE_LOCALE)"; }
+    setTuiLocale(typeof value === "string" ? value : undefined,);
+    return undefined;
+  }
+
+  if (key === "tui.theme" && (value === "auto" || value === "dark" || value === "light")) {
+    void setTheme(value,);
+  }
+
+  return undefined;
+}
 /** Construction inputs for {@link TUIApp}. */
 export interface TUIAppOptions {
   /** Test seam; production uses the bounded shared autostart. */
@@ -458,6 +482,10 @@ export class TUIApp {
         void this.settings.refresh();
       },
       onSessionTokenChange: onTokenChange,
+      onConfigApplied: (key, value,) => {
+        const note = applyTuiConfig(key, value,);
+        if (note !== undefined) { this.updateStatus(note,); }
+      },
     },);
 
     this.help = new HelpOverlay();

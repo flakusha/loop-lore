@@ -4,6 +4,7 @@
 import type { CommandDescriptor, } from "./api";
 import { CHAT_SETTINGS_SECURITY_COMMANDS, } from "./chat-settings-commands";
 import { CONTENT_COMMANDS, } from "./content-commands";
+import { GAME_LOCATION_COMMANDS, } from "./game-location-commands";
 import { GAME_STATE_COMMANDS, } from "./game-state-commands";
 import { GROUP_COMMANDS, } from "./group-commands";
 import { INSPECT_COMMANDS, } from "./inspect-commands";
@@ -58,6 +59,8 @@ export const CLIENT_COMMANDS: CommandDescriptor[] = [
   ...RPG_WORLD_COMMANDS,
   ...PLANNING_IVSS_COMMANDS,
   ...STORY_COMMANDS,
+  ...GAME_LOCATION_COMMANDS,
+  { name: "voice-note", descriptionKey: "commands.voice-note", },
   { name: "branch", descriptionKey: "commands.branch", },
   { name: "chars", descriptionKey: "commands.chars", },
 ];

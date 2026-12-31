@@ -236,3 +236,130 @@ describe("dispatchInspectCommand", () => {
     expect(host.shown.length,).toBe(1,);
   });
 });
+
+/** Trace payload fixture; the secret field must never reach the digest. */
+const TRACE = {
+  targetMessageId: "msg-9",
+  attempts: [
+    {
+      modelId: "model-a",
+      provider: "prov-x",
+      status: "failed",
+      generationTimeMs: 120,
+      errorMessage: "boom",
+      usage: { promptTokens: 10, completionTokens: 0, totalTokens: 10, },
+    },
+    {
+      modelId: "model-b",
+      provider: "prov-x",
+      status: "ok",
+      generationTimeMs: 340,
+      errorMessage: null,
+      usage: { promptTokens: 20, completionTokens: 5, totalTokens: 25, },
+    },
+  ],
+  usage: {
+    cumulative: { promptTokens: 30, completionTokens: 5, totalTokens: 35, attemptsWithUsage: 2, },
+  },
+  layerTrace: {
+    sections: [
+      { name: "sys-layer", chars: 10, tokens: 2, dropped: false, },
+      { name: "hist-layer", chars: 20, tokens: 4, dropped: false, },
+      { name: "tools-layer", chars: 30, tokens: 6, dropped: true, },
+    ],
+  },
+  auxTrail: [
+    { task: "summarize", model: "aux-1", latencyMs: 42, success: true, },
+    { task: "tag", model: "aux-1", latencyMs: 7, success: false, },
+  ],
+  secret: "never-rendered-trace",
+};
+
+describe("dispatchInspectCommand trace", () => {
+  it("fetches the trace for an explicit message id and renders the bounded digest", async () => {
+    setFetch(stubFetch,);
+    payloads = { "/api/v1/chats/chat-1/trace/msg-9": TRACE, };
+
+    const host = makeHost();
+    await expect(dispatchInspectCommand(host, "/inspect trace msg-9",),).resolves.toBe(true,);
+
+    expect(calls.map((c,) => `GET ${c.url}`),).toEqual([
+      "GET http://localhost:3000/api/v1/chats/chat-1/trace/msg-9",
+    ],);
+
+    expect(calls[0]!.options.auth,).toEqual({ sessionToken: "tok-1", },);
+    expect(host.shown.length,).toBe(1,);
+    const block = host.shown[0]!;
+    expect(block,).toContain("-- trace msg-9:",);
+    expect(block,).toContain("attempt 1: model-a · prov-x · failed · p10/c0/t10 · 120ms · error: boom",);
+    expect(block,).toContain("attempt 2: model-b · prov-x · ok · p20/c5/t25 · 340ms",);
+    expect(block,).toContain("cumulative usage: prompt 30 / completion 5 / total 35 across 2 attempt(s)",);
+    // Layer names are counted only, never listed; no raw payload dump.
+    expect(block,).toContain("layers: 3 section(s)",);
+    expect(block,).not.toContain("sys-layer",);
+    expect(block,).toContain("aux summarize · aux-1 · 42ms · ok",);
+    expect(block,).toContain("aux tag · aux-1 · 7ms · failed",);
+    expect(block,).not.toContain("never-rendered-trace",);
+    expect(host.errors,).toEqual([],);
+  });
+
+  it("defaults to the selected message, else the last transcript message", async () => {
+    setFetch(stubFetch,);
+    payloads = { "/api/v1/chats/chat-1/trace/m-last": TRACE, };
+    const host = makeHost();
+    host.messages.push(
+      { id: "m-1", role: "user", content: "first", },
+      { id: "m-last", role: "assistant", content: "last", },
+    );
+
+    await dispatchInspectCommand(host, "/inspect trace",);
+    expect(calls.map((c,) => c.url),).toEqual([
+      "http://localhost:3000/api/v1/chats/chat-1/trace/m-last",
+    ],);
+
+    calls.length = 0;
+    payloads = { "/api/v1/chats/chat-1/trace/m-sel": TRACE, };
+    host.selectedMessageId = "m-sel";
+    await dispatchInspectCommand(host, "/inspect trace",);
+    expect(calls.map((c,) => c.url),).toEqual([
+      "http://localhost:3000/api/v1/chats/chat-1/trace/m-sel",
+    ],);
+  });
+
+  it("renders a plain owner/admin-only row on 403", async () => {
+    setFetch(stubFetch,);
+    failStatus = { "/api/v1/chats/chat-1/trace/msg-9": 403, };
+    const host = makeHost();
+    await dispatchInspectCommand(host, "/inspect trace msg-9",);
+    expect(host.shown,).toEqual(["-- trace msg-9: owner/admin only",],);
+    expect(host.errors,).toEqual([],);
+  });
+
+  it("rejects extra args and a missing target without fetching", async () => {
+    setFetch(stubFetch,);
+    const host = makeHost();
+    await dispatchInspectCommand(host, "/inspect trace a b",);
+    expect(host.errors[0],).toContain("Usage: /inspect [trace [messageId]]",);
+    await dispatchInspectCommand(host, "/inspect trace",);
+    expect(host.errors[1],).toContain("no message selected",);
+    expect(calls,).toEqual([],);
+    expect(host.shown,).toEqual([],);
+  });
+
+  it("caps attempt rows so the digest stays bounded", async () => {
+    setFetch(stubFetch,);
+    payloads = {
+      "/api/v1/chats/chat-1/trace/msg-9": {
+        ...TRACE,
+        attempts: Array.from({ length: 30, }, (_, i,) => ({ ...TRACE.attempts[0], modelId: `m-${i}`, }),),
+      },
+    };
+
+    const host = makeHost();
+    await dispatchInspectCommand(host, "/inspect trace msg-9",);
+    const block = host.shown[0]!;
+    expect(block,).toContain("attempts truncated: showing 10 of 30",);
+    // header + 10 attempts + truncation + cumulative + layers (+ no aux rows over cap here: 2)
+    expect(block.split("\n",).length,).toBeLessThanOrEqual(16,);
+  });
+});

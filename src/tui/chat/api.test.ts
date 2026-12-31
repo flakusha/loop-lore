@@ -6,9 +6,18 @@
  * Global fetch is stubbed; no network is touched.
  */
 import { afterEach, describe, expect, it, } from "bun:test";
+import { rmSync, } from "node:fs";
+import { join, } from "node:path";
 import { TUI_DEFAULTS, } from "../../config/sections/tui";
 import { resetAgeGateCache, } from "./age-consent";
-import { cancelGeneration, fetchJson, loadCommands, loadEarlierMessages, loadMessages, } from "./api";
+import {
+  cancelGeneration,
+  fetchJson,
+  loadCommands,
+  loadEarlierMessages,
+  loadMessages,
+  uploadVoiceNote,
+} from "./api";
 import { handleSend, } from "./send";
 import type { ActiveSend, ChatHost, ChatMessage, } from "./types";
 
@@ -927,5 +936,72 @@ describe("fetchJson", () => {
     expect(requested,).toEqual(["http://localhost/api/v1/commands",],);
     expect(result.ok,).toBe(true,);
     if (result.ok) { expect(result.data,).toEqual({ data: [1, 2,], },); }
+  });
+});
+
+describe("uploadVoiceNote", () => {
+  const fixture = join(
+    import.meta.dir,
+    `../../.tmp/voice-note-fixture-${process.pid}.wav`,
+  );
+
+  /** Write the audio fixture, run `body`, always remove it. */
+  async function withFixture(body: () => Promise<void>,): Promise<void> {
+    await Bun.write(fixture, "RIFFpayload",);
+    try {
+      await body();
+    } finally {
+      rmSync(fixture, { force: true, },);
+    }
+  }
+
+  it("posts multipart with an explicit audio mime and returns the asset id", async () => {
+    let seenUrl = "";
+    const seen: { file: File | null } = { file: null, };
+    setFetch(async (url: string | URL | Request, init?: RequestInit,) => {
+      seenUrl = String(url,);
+      if (init?.body instanceof FormData) {
+        const file = init.body.get("file",);
+        seen.file = file instanceof File ? file : null;
+      }
+
+      return new Response(JSON.stringify({ id: "vn-1", },), {
+        status: 200,
+        headers: { "Content-Type": "application/json", },
+      },);
+    },);
+
+    await withFixture(async () => {
+      const result = await uploadVoiceNote(makeHost({ sessionToken: "tok", },), fixture,);
+      expect(result,).toEqual({ ok: true, assetId: "vn-1", },);
+    },);
+
+    expect(seenUrl,).toContain("/api/v1/chats/chat-1/voice-notes",);
+    // The backend 422s an empty mime; the File must carry an explicit audio type.
+    expect(seen.file?.type.startsWith("audio/",),).toBe(true,);
+    expect(seen.file?.name,).toContain(".wav",);
+  });
+
+  it("refuses an empty path without fetching", async () => {
+    setFetch(fetchMustNotBeCalled(),);
+    const result = await uploadVoiceNote(makeHost(), "  ",);
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) { expect(result.error,).toContain("Usage: /voice-note",); }
+  });
+
+  it("surfaces a backend 422 as an error row", async () => {
+    setFetch(async () =>
+      new Response(JSON.stringify({ message: "Unsupported voice-note type", },), {
+        status: 422,
+        headers: { "Content-Type": "application/json", },
+      },)
+    );
+
+    await withFixture(async () => {
+      await expect(uploadVoiceNote(makeHost(), fixture,),).resolves.toEqual({
+        ok: false,
+        error: "Voice-note upload failed (HTTP 422)",
+      },);
+    },);
   });
 });

@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it, } from "bun:test";
 import type { ConfigMenuField, ConfigMenuSection, } from "../config/sections/menu";
 import { safeFetch, } from "../utils";
+import { applyTuiConfig, } from "./app";
 import { ConfigOverlay, } from "./config-overlay";
 import {
   coerceValue,
@@ -14,6 +15,7 @@ import {
   patchConfigMenuValue,
   setFetch,
 } from "./config-overlay-api";
+import { setTuiLocale, tuiConfiguredLocale, } from "./i18n";
 import { stripAnsi, } from "./test-support";
 
 const FIELD: ConfigMenuField = {
@@ -127,6 +129,64 @@ describe("ConfigOverlay", () => {
 
     expect(gets,).toBe(1,);
     expect(overlay.render(80,).join("\n",),).toContain("value must be a number",);
+  });
+
+  it("fires onConfigApplied once with the locale key after a successful PATCH", async () => {
+    const applied: { key: string; value: unknown }[] = [];
+    const localeField: ConfigMenuField = { ...FIELD, key: "tui.locale", label: "Locale", default: "en", };
+    setFetch(
+      (async (_url: string, options?: { method?: string },) => {
+        if ((options?.method ?? "GET") === "PATCH") {
+          return { ok: true, data: { ok: true, key: "tui.locale", }, status: 200, headers: new Headers(), };
+        }
+
+        return {
+          ok: true,
+          data: { role: "user", sections: [{ ...SECTION, fields: [localeField,], },], } as ConfigMenuPayload,
+          status: 200,
+          headers: new Headers(),
+        };
+      }) as Parameters<typeof setFetch>[0],
+    );
+
+    const overlay = new ConfigOverlay({
+      sessionToken: "tok",
+      onConfigApplied: (key, value,) => {
+        applied.push({ key, value, },);
+      },
+    },);
+
+    overlay.open();
+    await settle();
+    overlay.handleInput("\r",);
+    overlay.handleInput("x",);
+    overlay.handleInput("\r",);
+    await settle();
+    await settle();
+
+    expect(applied,).toEqual([{ key: "tui.locale", value: "enx", },],);
+  });
+});
+
+describe("applyTuiConfig", () => {
+  const savedLocaleEnv = process.env.LOOP_LORE_LOCALE;
+  afterEach(() => {
+    if (savedLocaleEnv === undefined) { delete process.env.LOOP_LORE_LOCALE; }
+    else { process.env.LOOP_LORE_LOCALE = savedLocaleEnv; }
+
+    setTuiLocale(undefined,);
+  },);
+
+  it("applies tui.locale live when no env pin is set", () => {
+    delete process.env.LOOP_LORE_LOCALE;
+    expect(applyTuiConfig("tui.locale", "de",),).toBeUndefined();
+    expect(tuiConfiguredLocale(),).toBe("de",);
+  });
+
+  it("returns the pinned-by-environment note and skips the locale when LOOP_LORE_LOCALE is set", () => {
+    process.env.LOOP_LORE_LOCALE = "fr";
+    expect(applyTuiConfig("tui.locale", "de",),).toContain("pinned by environment",);
+    expect(tuiConfiguredLocale(),).toBe("fr",);
   });
 });
 
