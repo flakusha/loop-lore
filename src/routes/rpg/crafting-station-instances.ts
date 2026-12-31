@@ -110,7 +110,6 @@ export function stationInstanceRoutes(opts: HandlerOpts, svc: StationsService, R
       }, {
         body: CreateStationInstanceBody,
         response: {
-          201: SuccessResponse,
           401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
@@ -135,7 +134,6 @@ export function stationInstanceRoutes(opts: HandlerOpts, svc: StationsService, R
       }, {
         body: UpdateStationInstanceBody,
         response: {
-          200: SuccessResponse,
           401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
@@ -155,7 +153,7 @@ export function stationInstanceRoutes(opts: HandlerOpts, svc: StationsService, R
         await svc.deleteInstance(existing.worldId, id,);
         return jsonResponse({ deleted: true, },);
       }, {
-        response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+        response: { 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
         detail: { summary: "Delete station instance", tags: ["RPG", "Crafting",], },
       },)
   );

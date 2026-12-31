@@ -116,6 +116,15 @@ export function deleteAllGraphics(): string {
 }
 
 /**
+ * The iTerm2 delete-all-inline-images escape, used by hosts to clear
+ * previously drawn images before a redraw on OSC 1337 terminals.
+ * @returns the raw OSC 1337 sequence deleting every inline image
+ */
+export function deleteAllItermImages(): string {
+  return "\x1b]1337;File=inline=1;delete=1\x07";
+}
+
+/**
  * Encode an inline preview for a detected terminal image protocol.
  * @param protocol - protocol resolved by `resolveTerminalImageProtocol`
  * @param bytes - PNG payload to preview

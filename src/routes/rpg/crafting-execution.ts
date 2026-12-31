@@ -8,7 +8,7 @@
  */
 import { Elysia, t, } from "elysia";
 import { CraftingProcessService, } from "../../rpg/crafting";
-import { ErrorResponse, Id, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, Id, } from "../../validation/schemas";
 import { resolveActorAccess, } from "../actor-access";
 import { jsonError, jsonResponse, withUserAuth, } from "../http-utils";
 import { HttpStatus, } from "../http-utils/status";
@@ -78,7 +78,6 @@ export function craftingExecutionRoutes(opts: HandlerOpts, prefix = "/api",): El
         },), {
         body: CraftBody,
         response: {
-          200: SuccessResponse,
           400: ErrorResponse,
           401: ErrorResponse,
           403: ErrorResponse,

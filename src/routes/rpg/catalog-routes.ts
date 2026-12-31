@@ -27,7 +27,7 @@ import {
   listCatalogEntries,
   updateCatalogEntry,
 } from "../../rpg/catalog-entries";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, } from "../../validation/schemas";
 import {
   badRequestResponse,
   internalError,
@@ -48,7 +48,6 @@ import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
 
 const errorResponses = {
-  200: SuccessResponse,
   400: ErrorResponse,
   401: ErrorResponse,
   403: ErrorResponse,

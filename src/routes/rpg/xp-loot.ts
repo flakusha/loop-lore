@@ -27,7 +27,7 @@ import { generateLoot, type LootEntry, type LootResult, persistLoot, } from "../
 import { checkMechanicEnabled, RpgMechanic, } from "../../rpg/service/world-gate";
 import { getXpHistory, } from "../../rpg/service/xp";
 import { levelFromXp, xpToNextLevel, } from "../../rpg/xp";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, } from "../../validation/schemas";
 import { internalError, jsonError, jsonResponse, withUserAuth, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { requireNsfwActorAccess, } from "../nsfw/shared";
@@ -102,7 +102,6 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
         },), {
         body: AwardBody,
         response: {
-          200: SuccessResponse,
           400: ErrorResponse,
           401: ErrorResponse,
           403: ErrorResponse,
@@ -140,7 +139,6 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
           limit: t.Optional(t.String(),),
         },),
         response: {
-          200: SuccessResponse,
           400: ErrorResponse,
           401: ErrorResponse,
           403: ErrorResponse,
@@ -164,7 +162,7 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
           }
         },), {
         body: LevelBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
+        response: { 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Compute level from XP",
           description: "Return the highest level achievable with the given total XP.",
@@ -184,7 +182,7 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
           }
         },), {
         body: NextBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
+        response: { 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "XP to next level",
           description: "Return XP needed to advance from the current level.",
@@ -210,7 +208,7 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
           }
         },), {
         body: GenerateBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
+        response: { 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Generate loot",
           description: "Generate loot from a set of loot-table entries.",
@@ -271,7 +269,6 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
         },), {
         body: PersistBody,
         response: {
-          200: SuccessResponse,
           401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,

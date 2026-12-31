@@ -8,6 +8,7 @@
 import { describe, expect, it, } from "bun:test";
 import {
   deleteAllGraphics,
+  deleteAllItermImages,
   encodeItermImage,
   encodeKittyImage,
   imageCellBox,
@@ -115,6 +116,12 @@ describe("encodeItermImage", () => {
 describe("deleteAllGraphics", () => {
   it("returns the kitty delete-all APC escape", () => {
     expect(deleteAllGraphics(),).toBe("\x1b_Ga=d,A=1\x1b\\",);
+  });
+
+  describe("deleteAllItermImages", () => {
+    test("emits the OSC 1337 delete-all escape", () => {
+      expect(deleteAllItermImages(),).toBe("\x1b]1337;File=inline=1;delete=1\x07",);
+    });
   });
 });
 

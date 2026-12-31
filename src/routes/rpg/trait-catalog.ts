@@ -9,7 +9,7 @@
 
 import { Elysia, t, } from "elysia";
 import { getTraitsForWorld, } from "../../rpg/traits/catalog.js";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, } from "../../validation/schemas";
 import { jsonResponse, requireUserId, } from "../http-utils.js";
 import type { HandlerOpts, } from "./types.js";
 
@@ -45,7 +45,7 @@ export function traitCatalogRoutes(_opts: HandlerOpts, prefix = "/api",) {
     },
     {
       query: t.Object({ worldId: t.Optional(t.String(),), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
+      response: { 401: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "List gameplay traits",
         description: "Traits applying to a world (universal + scoped).",

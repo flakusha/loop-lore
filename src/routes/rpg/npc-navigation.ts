@@ -20,7 +20,7 @@ import { Elysia, t, } from "elysia";
 import { LocationEdgeError, } from "../../locations/edge-core";
 import { assertReachableHop, } from "../../locations/hop-validation";
 import { type MovementPattern, NpcNavigationService, } from "../../rpg/npc-navigation";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, } from "../../validation/schemas";
 import { HttpStatus, internalError, jsonError, jsonResponse, notFoundResponse, requireAuth, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { requireNsfwActorAccess, } from "../nsfw/shared";
@@ -68,7 +68,6 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
       params: t.Object({ actorId: t.String(), },),
       query: stateQuery,
       response: {
-        200: SuccessResponse,
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
@@ -127,7 +126,6 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
       params: t.Object({ actorId: t.String(), },),
       body: updateStateBody,
       response: {
-        200: SuccessResponse,
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,
@@ -179,7 +177,6 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
       params: t.Object({ actorId: t.String(), },),
       body: patternBody,
       response: {
-        200: SuccessResponse,
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,
@@ -215,7 +212,6 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
       params: t.Object({ actorId: t.String(), },),
       body: moveBody,
       response: {
-        200: SuccessResponse,
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,
@@ -244,7 +240,6 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
     }, {
       params: t.Object({ worldId: t.String(), },),
       response: {
-        200: SuccessResponse,
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,

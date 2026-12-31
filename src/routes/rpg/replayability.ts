@@ -21,7 +21,7 @@
  */
 import { Elysia, t, } from "elysia";
 import { ReplayabilityService, } from "../../rpg/replayability";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, } from "../../validation/schemas";
 import { internalError, jsonResponse, } from "../http-utils";
 import { log, } from "./log";
 import { replayabilityPlaythroughRoutes, } from "./replayability-playthroughs";
@@ -55,7 +55,6 @@ export function replayabilityRoutes({ database, }: HandlerOpts, prefix = "/api",
     }, {
       body: newGamePlusBody,
       response: {
-        201: SuccessResponse,
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,
@@ -79,7 +78,7 @@ export function replayabilityRoutes({ database, }: HandlerOpts, prefix = "/api",
       }
     }, {
       params: t.Object({ playerId: t.String(), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
+      response: { 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Get meta-progression",
         description: "Get a player's meta-progression across playthroughs.",

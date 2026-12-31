@@ -11,7 +11,7 @@
  */
 import { Elysia, t, } from "elysia";
 import { type EndingType, type ReplayabilityService, } from "../../rpg/replayability";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, } from "../../validation/schemas";
 import { forbiddenResponse, internalError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
 import { log, } from "./log";
 import {
@@ -43,7 +43,6 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
     }, {
       body: playthroughBody,
       response: {
-        201: SuccessResponse,
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,
@@ -70,7 +69,6 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
     }, {
       params: t.Object({ id: t.String(), },),
       response: {
-        200: SuccessResponse,
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
@@ -96,7 +94,7 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
     }, {
       params: t.Object({ playerId: t.String(), },),
       query: playthroughsQuery,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
+      response: { 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "List player playthroughs",
         description: "Get all playthroughs for a player, optionally filtered by world.",
@@ -132,7 +130,6 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
       params: t.Object({ id: t.String(), },),
       body: completePlaythroughBody,
       response: {
-        200: SuccessResponse,
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,
@@ -161,7 +158,6 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
     }, {
       params: t.Object({ id: t.String(), },),
       response: {
-        200: SuccessResponse,
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
@@ -191,7 +187,6 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
       params: t.Object({ id: t.String(), },),
       body: recordSecretBody,
       response: {
-        200: SuccessResponse,
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,

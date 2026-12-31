@@ -8,7 +8,7 @@
  */
 import { Elysia, t, } from "elysia";
 import { AchievementsService, } from "../../rpg/achievements";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, } from "../../validation/schemas";
 import { internalError, jsonResponse, notFoundResponse, } from "../http-utils";
 import { progressBody, } from "./achievements-schemas";
 import { log, } from "./log";
@@ -38,7 +38,7 @@ export function achievementsPlayerRoutes({ database, }: HandlerOpts, prefix = "/
       }
     }, {
       params: t.Object({ playerId: t.String(), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
+      response: { 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "List player achievements",
         description: "Get all achievement progress records for a player.",
@@ -57,7 +57,7 @@ export function achievementsPlayerRoutes({ database, }: HandlerOpts, prefix = "/
       }
     }, {
       params: t.Object({ playerId: t.String(), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
+      response: { 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Get player achievement stats",
         description: "Get aggregate achievement statistics (unlocked/available, by category and tier).",
@@ -78,7 +78,6 @@ export function achievementsPlayerRoutes({ database, }: HandlerOpts, prefix = "/
     }, {
       params: t.Object({ playerId: t.String(), achievementId: t.String(), },),
       response: {
-        200: SuccessResponse,
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
@@ -110,7 +109,6 @@ export function achievementsPlayerRoutes({ database, }: HandlerOpts, prefix = "/
       params: t.Object({ playerId: t.String(), achievementId: t.String(), },),
       body: progressBody,
       response: {
-        200: SuccessResponse,
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,
@@ -134,7 +132,7 @@ export function achievementsPlayerRoutes({ database, }: HandlerOpts, prefix = "/
       }
     }, {
       params: t.Object({ playerId: t.String(), achievementId: t.String(), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
+      response: { 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Claim achievement rewards",
         description: "Claim the rewards for an unlocked achievement.",

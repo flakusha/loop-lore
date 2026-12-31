@@ -18,7 +18,7 @@ import { symbol, } from "../utils/symbols";
 import { tagsToAnsi, } from "./ansi";
 import { API_BASE, } from "./chat";
 import { renderFramed, } from "./frame";
-import { deleteAllGraphics, previewForProtocol, } from "./image-preview";
+import { deleteAllGraphics, deleteAllItermImages, previewForProtocol, } from "./image-preview";
 import { resolveTerminalImageProtocol, type TerminalImageProtocol, } from "./image-protocol";
 import { escapeMarkup, } from "./markup";
 import { type Component, type Focusable, truncateToWidth, visibleWidth, } from "./pi";
@@ -259,7 +259,12 @@ export class AssetView implements Component, Focusable {
       return;
     }
 
-    _previewWrite(deleteAllGraphics(),);
+    if (protocol === "kitty") {
+      _previewWrite(deleteAllGraphics(),);
+    } else if (protocol === "iterm2") {
+      _previewWrite(deleteAllItermImages(),);
+    }
+
     _previewWrite(lines.join("",),);
   }
 

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 // size-allow: 306
 
 /**
@@ -19,7 +18,7 @@
  */
 import { Elysia, t, } from "elysia";
 import { WorldLocationTraitsService, } from "../../rpg/world-location-traits";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, } from "../../validation/schemas";
 import { badRequestResponse, internalError, jsonResponse, notFoundResponse, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { requireNsfwActorAccess, } from "../nsfw/shared";
@@ -78,7 +77,6 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
       params: t.Object({ worldId: t.String(), },),
       query: actorIdQuery,
       response: {
-        200: SuccessResponse,
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
@@ -116,7 +114,6 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
       params: t.Object({ worldId: t.String(), },),
       body: worldTraitBody,
       response: {
-        201: SuccessResponse,
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,
@@ -144,7 +141,6 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
       params: idParams,
       body: updateWorldTraitBody,
       response: {
-        200: SuccessResponse,
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,
@@ -171,7 +167,6 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
     }, {
       params: idParams,
       response: {
-        200: SuccessResponse,
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
@@ -207,7 +202,6 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
       params: t.Object({ locationId: t.String(), },),
       query: actorIdQuery,
       response: {
-        200: SuccessResponse,
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
@@ -247,7 +241,6 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
       params: t.Object({ locationId: t.String(), },),
       body: locationTraitBody,
       response: {
-        201: SuccessResponse,
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,
@@ -275,7 +268,6 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
       params: idParams,
       body: updateLocationTraitBody,
       response: {
-        200: SuccessResponse,
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,
@@ -302,7 +294,6 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
     }, {
       params: idParams,
       response: {
-        200: SuccessResponse,
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
@@ -331,7 +322,7 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
       }
     }, {
       params: t.Object({ actorId: t.String(), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
+      response: { 401: ErrorResponse, 403: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Get all traits for actor",
         description: "Get all world and location traits for an actor.",

@@ -21,7 +21,7 @@ import {
   type MonsterTemplatePatch,
   updateMonsterTemplate,
 } from "../../rpg/bestiary-admin";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, } from "../../validation/schemas";
 import {
   badRequestResponse,
   internalError,
@@ -49,7 +49,6 @@ const forceBody = t.Object({
 
 const forceParams = t.Object({ speciesId: t.String(), },);
 const errorResponses = {
-  200: SuccessResponse,
   400: ErrorResponse,
   401: ErrorResponse,
   403: ErrorResponse,

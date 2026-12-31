@@ -23,7 +23,7 @@ import {
   rollMonsterLoot,
   spawnMonster,
 } from "../../rpg/bestiary";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, } from "../../validation/schemas";
 import { internalError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { requireWorldOwner, } from "../worlds/access";
@@ -56,7 +56,6 @@ export function bestiaryRoutes({ database, config, }: HandlerOpts, prefix = "/ap
     }, {
       params: worldParams,
       response: {
-        200: SuccessResponse,
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
@@ -92,7 +91,6 @@ export function bestiaryRoutes({ database, config, }: HandlerOpts, prefix = "/ap
       params: worldParams,
       body: templateBody,
       response: {
-        200: SuccessResponse,
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,
@@ -125,7 +123,6 @@ export function bestiaryRoutes({ database, config, }: HandlerOpts, prefix = "/ap
     }, {
       params: t.Object({ worldId: t.String(), locationId: t.String(), },),
       response: {
-        200: SuccessResponse,
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
@@ -188,7 +185,6 @@ export function bestiaryRoutes({ database, config, }: HandlerOpts, prefix = "/ap
       params: worldParams,
       body: spawnBody,
       response: {
-        200: SuccessResponse,
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,
@@ -217,7 +213,6 @@ export function bestiaryRoutes({ database, config, }: HandlerOpts, prefix = "/ap
     }, {
       params: worldParams,
       response: {
-        200: SuccessResponse,
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,

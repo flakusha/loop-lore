@@ -24,7 +24,7 @@ import {
   reinforceMemory,
   updateRelationship,
 } from "../../rpg/npc-memory";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, } from "../../validation/schemas";
 import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { requireWorldOwner, } from "../worlds/access";
@@ -86,7 +86,6 @@ export function npcMemoryRoutes({ database, }: HandlerOpts, prefix = "/api",): E
       params: t.Object({ worldId: t.String(), npcId: t.String(), },),
       query: t.Object({ limit: t.Optional(t.Integer({ minimum: 1, maximum: 200, },),), },),
       response: {
-        200: SuccessResponse,
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
@@ -132,7 +131,6 @@ export function npcMemoryRoutes({ database, }: HandlerOpts, prefix = "/api",): E
       params: t.Object({ worldId: t.String(), npcId: t.String(), },),
       body: memoryBody,
       response: {
-        200: SuccessResponse,
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,
@@ -173,7 +171,6 @@ export function npcMemoryRoutes({ database, }: HandlerOpts, prefix = "/api",): E
     }, {
       params: t.Object({ worldId: t.String(), memoryId: t.String(), },),
       response: {
-        200: SuccessResponse,
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
@@ -216,7 +213,6 @@ export function npcMemoryRoutes({ database, }: HandlerOpts, prefix = "/api",): E
       params: worldParams,
       body: relationshipBody,
       response: {
-        200: SuccessResponse,
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,
@@ -243,7 +239,6 @@ export function npcMemoryRoutes({ database, }: HandlerOpts, prefix = "/api",): E
     }, {
       params: worldParams,
       response: {
-        200: SuccessResponse,
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,

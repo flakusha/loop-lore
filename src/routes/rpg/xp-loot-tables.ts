@@ -8,7 +8,7 @@
  */
 import { Elysia, t, } from "elysia";
 import { addLootEntry, createLootTable, rollLootTable, } from "../../rpg/service/loot-tables";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, } from "../../validation/schemas";
 import { internalError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
@@ -44,7 +44,7 @@ export function xpLootTablesRoutes({ database, }: HandlerOpts, prefix = "/api",)
         }
       }, {
         body: CreateTableBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
+        response: { 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Create loot table",
           description: "Create a loot table definition.",
@@ -88,7 +88,7 @@ export function xpLootTablesRoutes({ database, }: HandlerOpts, prefix = "/api",)
       }, {
         params: t.Object({ id: t.String(), },),
         body: AddEntryBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, 422: ErrorResponse, },
+        response: { 401: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Add loot entry",
           description: "Add a weighted entry to a loot table.",
@@ -109,7 +109,7 @@ export function xpLootTablesRoutes({ database, }: HandlerOpts, prefix = "/api",)
       }, {
         params: t.Object({ id: t.String(), },),
         body: OptionalRollBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
+        response: { 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Roll loot table",
           description:

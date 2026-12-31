@@ -4,7 +4,7 @@
 import { Elysia, } from "elysia";
 import { type AdvantageMode, type DiceSides, rollDice, rollFromNotation, } from "../../rpg/dice.js";
 import { logDiceRoll, } from "../../rpg/service";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, } from "../../validation/schemas";
 import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { log, } from "./log";
 import { DiceAdvantageBody, DiceNotationBody, DiceRollBody, type HandlerOpts, } from "./types";
@@ -66,7 +66,6 @@ export function diceRoutes(opts: HandlerOpts, prefix = "/api",) {
         {
           body: DiceRollBody,
           response: {
-            200: SuccessResponse,
             401: ErrorResponse,
             422: ErrorResponse,
           },
@@ -97,7 +96,6 @@ export function diceRoutes(opts: HandlerOpts, prefix = "/api",) {
         {
           body: DiceNotationBody,
           response: {
-            200: SuccessResponse,
             400: ErrorResponse,
             401: ErrorResponse,
             422: ErrorResponse,
@@ -135,7 +133,6 @@ export function diceRoutes(opts: HandlerOpts, prefix = "/api",) {
         {
           body: DiceAdvantageBody,
           response: {
-            200: SuccessResponse,
             401: ErrorResponse,
             422: ErrorResponse,
           },

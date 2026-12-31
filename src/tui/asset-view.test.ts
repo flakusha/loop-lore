@@ -348,7 +348,10 @@ describe("AssetView preview action", () => {
   }
 
   /** A visible view scoped to chat-1 with the PNG asset selected. */
-  async function pngView(imageProtocol?: "kitty" | "none", raw: Uint8Array | number = PNG_BYTES,): Promise<AssetView> {
+  async function pngView(
+    imageProtocol?: "kitty" | "iterm2" | "none",
+    raw: Uint8Array | number = PNG_BYTES,
+  ): Promise<AssetView> {
     stubRaw(raw,);
     const view = new AssetView(imageProtocol ? { imageProtocol, } : {},);
     view.setChatId("chat-1",);
@@ -376,6 +379,24 @@ describe("AssetView preview action", () => {
     expect(written,).toHaveLength(2,);
     expect(written[0],).toBe("\x1b_Ga=d,A=1\x1b\\",);
     expect(written[1],).toContain("f=100,",);
+    expect(written[1],).toContain(Buffer.from(PNG_BYTES,).toString("base64",),);
+  });
+
+  it("writes an iterm2 delete-all plus OSC 1337 escape and no kitty APC", async () => {
+    const written: string[] = [];
+    setPreviewWriter((data,) => {
+      written.push(data,);
+    },);
+
+    const view = await pngView("iterm2",);
+
+    view.handleInput("p",);
+    await tick();
+
+    expect(written,).toHaveLength(2,);
+    expect(written[0],).toBe("\x1b]1337;File=inline=1;delete=1\x07",);
+    expect(written[0],).not.toContain("\x1b_G",);
+    expect(written[1],).toContain("File=inline=1;size=",);
     expect(written[1],).toContain(Buffer.from(PNG_BYTES,).toString("base64",),);
   });
 
