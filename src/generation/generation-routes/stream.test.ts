@@ -14,7 +14,7 @@ import {
   insertChats,
   insertUsers,
 } from "../../test-utils/insert-helpers";
-import { getOrCreateBuffer, removeBuffer, } from "../stream-buffer";
+import { getOrCreateBuffer, removeBuffer, STREAM_THINKING_TYPE, } from "../stream-buffer";
 import { handleGenerationStream, } from "./stream";
 
 const seenChatIds: string[] = [];
@@ -346,6 +346,42 @@ describe("handleGenerationStream", () => {
     );
 
     expect(body,).toContain("data: <div class=tool-call>lookup</div>",);
+  });
+
+  test("markdown mode emits dedicated stream-thinking frames with the text snapshot", async () => {
+    const chat = chatId();
+    await insertChats(db, "Test", ownerId, { id: chat, } as never,);
+    await insertChatParticipants(db, chat, ownerId, { role_in_chat: "owner", } as never,);
+    const buf = getOrCreateBuffer(chat,);
+    buf.append(STREAM_THINKING_TYPE, { html: "thinking-html-payload", text: "hmm thought", },);
+    buf.append("stream-update", { html: "<p>answer</p>", text: "answer", },);
+    buf.signalDone();
+
+    const body = await readAll(
+      await handleGenerationStream(chat, new Headers(), db, ownerId, undefined, true,),
+    );
+
+    expect(body,).toContain("event: stream-thinking\n",);
+    expect(body,).toContain("data: hmm thought",);
+    expect(body,).toContain("event: stream-update\n",);
+    expect(body,).toContain("data: answer",);
+    expect(body,).not.toContain("thinking-html-payload",);
+  });
+
+  test("HTML mode keeps thinking frames byte-identical legacy stream-update framing", async () => {
+    const chat = chatId();
+    await insertChats(db, "Test", ownerId, { id: chat, } as never,);
+    await insertChatParticipants(db, chat, ownerId, { role_in_chat: "owner", } as never,);
+    const buf = getOrCreateBuffer(chat,);
+    buf.append(STREAM_THINKING_TYPE, { html: "thinking-html-payload", text: "hmm thought", },);
+    buf.signalDone();
+
+    const body = await readAll(await handleGenerationStream(chat, new Headers(), db, ownerId,),);
+
+    expect(body,).toContain("event: stream-update\n",);
+    expect(body,).toContain("data: thinking-html-payload",);
+    expect(body,).not.toContain("stream-thinking",);
+    expect(body,).not.toContain("hmm thought",);
   });
 
   test("markdown mode swaps live (post-subscribe) frames to text", async () => {

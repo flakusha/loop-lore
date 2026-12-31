@@ -31,6 +31,9 @@ export interface StreamCallbacks {
   onUpdate(content: string,): void;
   /** One-line summary of a tool call the generation ran. */
   onToolCall?(summary: string,): void;
+  /** One accumulated thinking snapshot. Separate from {@link onUpdate}:
+   * thinking frames must never replace the assistant row. */
+  onThinking?(content: string,): void;
   /** The server accepted markdown mode (the `: format markdown` marker was
    * seen on the current connection); stream-update payloads are raw
    * markdown until the connection ends. */
@@ -138,6 +141,15 @@ export function dispatchFrame(
   if (event === "stream-error") {
     callbacks.onError(data.join("\n",) || "generation stream error",);
     return true;
+  }
+
+  if (event === "stream-thinking") {
+    // Dedicated thinking frame: the markdown payload is the raw accumulated
+    // snapshot. Routed only to onThinking so it never replaces the
+    // assistant row the way a stream-update frame would.
+    const payload = data.join("\n",);
+    callbacks.onThinking?.(markdown ? payload : streamText(payload,),);
+    return false;
   }
 
   if (event === "tool_call") {

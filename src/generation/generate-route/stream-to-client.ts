@@ -31,7 +31,7 @@ import type { ChunkEvent, } from "../providers/types";
 import { recoverXmlToolCalls, stripXmlToolCalls, } from "../providers/xml-tool-call-fallback";
 import { noteCachedInputTokens, noteCascadeAffinity, } from "../routing/router";
 import { scheduledCallWithFailover, } from "../scheduler";
-import { getOrCreateBuffer, scheduleBufferCleanup, } from "../stream-buffer";
+import { getOrCreateBuffer, scheduleBufferCleanup, STREAM_THINKING_TYPE, } from "../stream-buffer";
 import { streamCancelCleanup, } from "./cancel-stream";
 import { dispatchChatGeneration, } from "./chat-peer-offload";
 
@@ -154,12 +154,19 @@ export function streamToClient({
             } else if (chunk.type === "thinking" && chunk.content) {
               accumulatedThinking += chunk.content;
               _roundThinking += chunk.content;
-              // HTML-only like tool_call: flushChunk always buffers as type
-              // "stream-update", so tagging the thinking text here would make
-              // an md-mode subscriber replace the assistant row with it.
-              // Rendering thinking on the POST path needs a dedicated frame
-              // type (reported residual).
-              const seq = flushChunk(controller, buffer, sseData({ type: "thinking", content: chunk.content, },),);
+              // Dedicated buffer type carrying the accumulated thinking
+              // snapshot: md-mode GET subscribers render it as thinking
+              // frames and can never replace the assistant row with it.
+              // The POST SSE bytes are unchanged (HTML mode byte-identical);
+              // the GET emitter maps this type back to the legacy framing
+              // in HTML mode.
+              const seq = flushChunk(
+                controller,
+                buffer,
+                sseData({ type: "thinking", content: chunk.content, },),
+                accumulatedThinking,
+                STREAM_THINKING_TYPE,
+              );
 
               recordLastRendered(attemptId, seq,);
             }

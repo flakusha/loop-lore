@@ -99,6 +99,26 @@ describe("dispatchFrame", () => {
     expect(summaries,).toEqual(["Call ls",],);
   });
 
+  it("routes stream-thinking to onThinking without replacing the assistant row", () => {
+    const cb = collector();
+    const thinking: string[] = [];
+    const withThinking = { ...cb, onThinking: (content: string,) => thinking.push(content,), };
+    dispatchFrame("event: stream-update\ndata: **Hello**", withThinking, true,);
+    dispatchFrame("event: stream-thinking\ndata: hmm thought", withThinking, true,);
+    dispatchFrame("event: stream-update\ndata: **Hello** world", withThinking, true,);
+
+    expect(cb.updates,).toEqual(["**Hello**", "**Hello** world",],);
+    expect(thinking,).toEqual(["hmm thought",],);
+  });
+
+  it("strips thinking payloads as HTML outside markdown mode", () => {
+    const thinking: string[] = [];
+    const cb = { ...collector(), onThinking: (content: string,) => thinking.push(content,), };
+    dispatchFrame("event: stream-thinking\ndata: <p>hmm</p>", cb,);
+
+    expect(thinking,).toEqual(["hmm",],);
+  });
+
   it("reports stream-error with its payload", () => {
     const cb = collector();
     expect(dispatchFrame("event: stream-error\ndata: boom", cb,),).toBe(true,);

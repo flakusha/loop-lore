@@ -8,6 +8,8 @@ import { forbiddenResponse, jsonError, requireUserId, } from "../../routes/http-
 import { safeJsonStringify, } from "../../utils";
 import { parseIntOr, } from "../../utils/parse-number";
 import { getBuffer, } from "../index";
+import { STREAM_THINKING_TYPE, } from "../stream-buffer";
+import type { StreamEvent, } from "../stream-buffer";
 
 /** Reconnect delay advertised to EventSource clients (ms). */
 const SSE_RETRY_MS = 3000;
@@ -25,6 +27,21 @@ const SSE_RETRY_MS = 3000;
 function formatSseFrame(type: string, data: string, id: number,): string {
   const dataBlock = Array.from(data.split("\n",), (line,) => `data: ${line}`,).join("\n",);
   return `id: ${id}\nevent: ${type}\n${dataBlock}\n\n`;
+}
+
+/**
+ * Wire event name for one buffered event. Thinking buffers under its
+ * dedicated type so markdown-mode subscribers render it through the
+ * thinking sink without touching the assistant row; HTML mode keeps the
+ * legacy `stream-update` framing byte-identical to before this type
+ * existed.
+ * @param event
+ * @param markdown
+ * @returns {string}
+ */
+function wireEventType(event: StreamEvent, markdown: boolean,): string {
+  if (event.type !== STREAM_THINKING_TYPE) { return event.type; }
+  return markdown ? STREAM_THINKING_TYPE : "stream-update";
 }
 
 /**
@@ -111,7 +128,11 @@ export async function handleGenerationStream(
       for (const event of buffer.replay(replayFrom,)) {
         controller.enqueue(
           encoder.encode(
-            formatSseFrame(event.type, markdown ? event.text ?? event.html : event.html, event.sequence + 1,),
+            formatSseFrame(
+              wireEventType(event, markdown,),
+              markdown ? event.text ?? event.html : event.html,
+              event.sequence + 1,
+            ),
           ),
         );
       }
@@ -160,7 +181,11 @@ export async function handleGenerationStream(
           try {
             controller.enqueue(
               encoder.encode(
-                formatSseFrame(event.type, markdown ? event.text ?? event.html : event.html, event.sequence + 1,),
+                formatSseFrame(
+                  wireEventType(event, markdown,),
+                  markdown ? event.text ?? event.html : event.html,
+                  event.sequence + 1,
+                ),
               ),
             );
           } catch {

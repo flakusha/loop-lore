@@ -28,6 +28,14 @@ export interface AppendPayload {
   text?: string;
 }
 
+/**
+ * Dedicated buffer event type for thinking snapshots. Markdown-mode
+ * consumers render thinking from this type alone, so it can never replace
+ * the assistant content row; HTML mode keeps the legacy framing (see the
+ * GET stream emitter).
+ */
+export const STREAM_THINKING_TYPE = "stream-thinking";
+
 type EventSubscriber = (event: StreamEvent,) => void;
 type DoneSubscriber = () => void;
 type ErrorSubscriber = (error: string,) => void;
