@@ -807,6 +807,7 @@ describe("bin/lolo.ts admin/harness dispatch", () => {
     }
   });
 
+  // hint: Logic changed on both sides. Requires understanding intent of each change.
   test("harness check report renders compact text and JSON without the TUI", { timeout: 30_000, }, async () => {
     const digest = {
       schemaVersion: 1,

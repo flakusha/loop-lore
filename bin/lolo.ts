@@ -105,11 +105,14 @@ import {
   harnessUsageAggregate,
 } from "../src/cli/harness-telemetry";
 import {
+  harnessTranscriptExport,
   harnessTranscriptImport,
   harnessTranscriptImportGet,
   harnessTranscriptPreview,
+  harnessTranscriptSearch,
   harnessTranscriptSessions,
   harnessTranscriptSources,
+  writeTranscriptExportOutput,
 } from "../src/cli/harness-transcripts";
 
 import {
@@ -123,6 +126,13 @@ import {
 
 import type { CheckDigest, } from "../src/check/digest";
 import { formatCheckDigestText, } from "../src/check/digest-format";
+
+import {
+  formatWorktreePreflightHuman,
+  formatWorktreeStatusHuman,
+  harnessWorktreePreflight,
+  harnessWorktreeStatus,
+} from "../src/cli/harness-client";
 
 const packageJson = safeJsonParse<{ version: string }>(
   readFileSync(new URL("../package.json", import.meta.url,), "utf8",),
@@ -187,6 +197,8 @@ lolo harness doctor [--json]
 lolo harness check report [--latest] [--run-id ID] [--worktree ID] [--json]
 lolo harness queue cancel <id> --yes | escalations approve|deny <id> --yes [--json]
 lolo harness scratch claim --purpose P [--json] | list | release <runId> | prune [--yes] [--json]
+lolo harness worktrees [--worktree ID] [--json]
+lolo harness worktrees preflight [--worktree ID | --branch B] [--action A] [--base R] [--json]
 lolo help [command]
 `;
 
@@ -252,6 +264,8 @@ const USAGE: Record<string, string> = {
     "  harness queue interrupt <id> [--reason TEXT] --yes [--json]",
     "  harness queue cancel <id> --yes [--json]",
     "  harness stream [--max-frames N] [--timeout MS] [--json]",
+    "  harness worktrees [--worktree ID] [--json]",
+    "  harness worktrees preflight [--worktree ID | --branch B] [--action finalize|commit|check|spawn] [--base R] [--json]",
     "  harness turn cancel <turnId> [--chat-id C] [--reason TEXT] [--source TEXT] [--detail TEXT] --yes [--json]",
     "  harness settings get [--refresh] [--json]",
     "  harness settings set [--enabled true|false] [--repo-access-enabled true|false] [--body JSON] --yes [--json]",
@@ -278,6 +292,9 @@ const USAGE: Record<string, string> = {
     "  harness transcripts preview --source S --locator L [--session-id ID] [--json]",
     "  harness transcripts import --source S --locator L [--session-id ID] --yes [--json]",
     "  harness transcripts imports <id> [--json]",
+    "  harness transcripts search --query Q [--source S] [--session-id ID] [--scope sources|imported|all] [--limit N] [--case-sensitive] [--json]",
+    "  harness transcripts export --source S [--locator L | --session-id ID] [--format jsonl|markdown] [--include-children] [--out FILE --yes] [--json]",
+    "        export --out FILE requires --yes to confirm; without --out, normalized content is written to stdout",
     "  harness scratch claim [--purpose P] [--owner O] [--ttl-ms MS] [--keep] [--run-id ID] [--repo-root DIR] [--json]",
     "  harness scratch list [--repo-root DIR] [--json]",
     "  harness scratch release <runId> [--repo-root DIR] [--json]",
@@ -944,7 +961,50 @@ const loloParser = object({
                       id: argument(string(),),
                     },),
                   ),
+                  command(
+                    "search",
+                    object({
+                      action: constant("search",),
+                      query: option("--query", string(),),
+                      source: optional(option("--source", string(),),),
+                      sessionId: optional(option("--session-id", string(),),),
+                      scope: optional(option("--scope", string(),),),
+                      limit: optional(option("--limit", string(),),),
+                      caseSensitive: withDefault(flag("--case-sensitive",), false,),
+                    },),
+                  ),
+                  command(
+                    "export",
+                    object({
+                      action: constant("export",),
+                      source: option("--source", string(),),
+                      locator: optional(option("--locator", string(),),),
+                      sessionId: optional(option("--session-id", string(),),),
+                      format: optional(option("--format", string(),),),
+                      includeChildren: withDefault(flag("--include-children",), false,),
+                      out: optional(option("--out", string(),),),
+                      yes: withDefault(flag("--yes",), false,),
+                    },),
+                  ),
                 ),
+              },),
+            ),
+            command(
+              "worktrees",
+              object({
+                action: constant("worktrees",),
+                worktree: optional(option("--worktree", string(),),),
+                sub: optional(or(
+                  command(
+                    "preflight",
+                    object({
+                      action: constant("preflight",),
+                      branch: optional(option("--branch", string(),),),
+                      base: optional(option("--base", string(),),),
+                      targetAction: optional(option("--action", string(),),),
+                    },),
+                  ),
+                ),),
               },),
             ),
             command(
@@ -1103,6 +1163,19 @@ function emit(
   process.exitCode = 0;
 }
 
+function emitWorktreeFormat(
+  json: boolean,
+  result: HeadlessResult<unknown>,
+  format: (data: unknown,) => string,
+): void {
+  if (json || !result.ok) {
+    emit(json, result,);
+    return;
+  }
+
+  process.stdout.write(`${format(result.data,)}\n`,);
+  process.exitCode = 0;
+}
 function formatHuman(data: unknown,): string {
   if (typeof data === "string") { return data; }
   if (data !== null && typeof data === "object" && !Array.isArray(data,)) {
@@ -1485,7 +1558,7 @@ function parseJsonBody(value: string, flagName = "--body",): Record<string, unkn
 }
 
 const QUEUE_STATUSES = ["queued", "running", "completed", "failed", "cancelled",] as const;
-
+const PREFLIGHT_ACTIONS = ["finalize", "commit", "check", "spawn",] as const;
 function isIsoDateTime(value: string,): boolean {
   return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value,) &&
     parseExpiryMs(value,) !== null;
@@ -1933,6 +2006,17 @@ async function runHarness(
         return;
       }
 
+      if (
+        transcripts.action === "export" && transcripts.out !== undefined && transcripts.out !== "" && !transcripts.yes
+      ) {
+        process.stderr.write(
+          "error: harness transcripts export --out needs --yes to confirm\n",
+        );
+
+        process.exitCode = 2;
+        return;
+      }
+
       switch (transcripts.action) {
         case "sources":
           return emit(json, await harnessTranscriptSources({ token, },),);
@@ -1968,6 +2052,55 @@ async function runHarness(
           );
         case "imports":
           return emit(json, await harnessTranscriptImportGet({ token, id: transcripts.id, },),);
+        case "search":
+          return emit(
+            json,
+            await harnessTranscriptSearch({
+              token,
+              query: transcripts.query,
+              source: transcripts.source,
+              sessionId: transcripts.sessionId,
+              scope: transcripts.scope,
+              limit: transcripts.limit,
+              caseSensitive: transcripts.caseSensitive,
+            },),
+          );
+        case "export": {
+          const result = await harnessTranscriptExport({
+            token,
+            source: transcripts.source,
+            locator: transcripts.locator,
+            sessionId: transcripts.sessionId,
+            format: transcripts.format,
+            includeChildren: transcripts.includeChildren,
+          },);
+
+          if (!result.ok) { return emit(json, result,); }
+
+          const routed = writeTranscriptExportOutput(result.data, {
+            out: transcripts.out,
+            yes: transcripts.yes,
+          },);
+
+          if (!routed.ok) {
+            process.stderr.write(`error: ${routed.error}\n`,);
+            process.exitCode = routed.status ?? 1;
+            return;
+          }
+
+          if (json) {
+            emit(true, routed,);
+            return;
+          }
+
+          if (routed.data.written) {
+            process.stdout.write(`${routed.data.out ?? transcripts.out ?? ""}\n`,);
+            return;
+          }
+
+          process.stdout.write(routed.data.content ?? "",);
+          return;
+        }
       }
     }
 
@@ -2084,6 +2217,37 @@ async function runHarness(
       }
 
       return emit(json, await decideEscalation({ token, id: sub.sub.id, decision: sub.sub.action, },),);
+    }
+
+    case "worktrees": {
+      if (sub.sub === undefined) {
+        return emitWorktreeFormat(
+          json,
+          await harnessWorktreeStatus({ token, worktree: sub.worktree, },),
+          formatWorktreeStatusHuman,
+        );
+      }
+
+      if (
+        sub.sub.targetAction !== undefined &&
+        !(PREFLIGHT_ACTIONS as readonly string[]).includes(sub.sub.targetAction,)
+      ) {
+        process.stderr.write("error: --action must be one of finalize, commit, check, spawn\n",);
+        process.exitCode = 2;
+        return;
+      }
+
+      return emitWorktreeFormat(
+        json,
+        await harnessWorktreePreflight({
+          token,
+          worktree: sub.worktree,
+          branch: sub.sub.branch,
+          action: sub.sub.targetAction,
+          base: sub.sub.base,
+        },),
+        formatWorktreePreflightHuman,
+      );
     }
   }
 }
