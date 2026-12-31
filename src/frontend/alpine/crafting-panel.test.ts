@@ -56,11 +56,11 @@ describe("craftingPanelFactory", () => {
     const { state, calls, } = harness(true,);
     await state.load();
     expect(state.recipes,).toEqual([RECIPE,],);
-    expect(calls[0],).toEqual({ url: "/api/worlds/w1/recipes", method: "GET", body: null, },);
+    expect(calls[0],).toEqual({ url: "/api/v1/worlds/w1/recipes", method: "GET", body: null, },);
 
     state.actorId = "a1";
     await state.attempt(RECIPE,);
-    expect(calls[1]?.url,).toBe("/api/worlds/w1/craft",);
+    expect(calls[1]?.url,).toBe("/api/v1/worlds/w1/craft",);
     expect(calls[1]?.body,).toEqual({ actorId: "a1", recipeId: "r1", },);
     expect(state.lastResult?.status,).toBe("success",);
   });
@@ -71,7 +71,7 @@ describe("craftingPanelFactory", () => {
     state.draft.outputItemId = "i2";
     state.draft.materialItemId = "i1";
     await state.create();
-    expect(calls[0]?.url,).toBe("/api/worlds/w1/recipes",);
+    expect(calls[0]?.url,).toBe("/api/v1/worlds/w1/recipes",);
     expect(calls[0]?.method,).toBe("POST",);
     expect(calls[0]?.body,).toEqual({
       name: "Herbal tonic",
@@ -93,7 +93,7 @@ describe("craftingPanelFactory", () => {
     const accepted = harness(true,);
     await accepted.state.remove(RECIPE,);
     expect(accepted.calls[0],).toEqual({
-      url: "/api/worlds/w1/recipes/r1",
+      url: "/api/v1/worlds/w1/recipes/r1",
       method: "DELETE",
       body: null,
     },);

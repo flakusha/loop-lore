@@ -432,9 +432,11 @@ describe("NSFW moderation admin view", () => {
     expect(body,).toContain("Consent State",);
     expect(body,).toContain("Moderation Audit Log",);
     expect(body,).toContain("target-1",);
-    // Lazy default consent row is present, and no moderation actions exist yet
+    // Lazy default consent row is present; the audit log itself is now
+    // loaded client-side by the Alpine page (GET /audit/:userId).
     expect(body,).toContain("NSFW enabled",);
-    expect(body,).toContain("No moderation actions recorded",);
+    expect(body,).toContain("nsfwModerationPage",);
+    expect(body,).toContain("admin.nsfwAudit.noActions",);
   });
 });
 

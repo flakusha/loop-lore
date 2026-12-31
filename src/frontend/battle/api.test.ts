@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, test, } from "bun:test";
 import { fetchAttackRollPreview, parseAttackPreview, } from "./api.js";
 
-/** A `/api/battle/resolution/attack` success body (result spread + meta). */
+/** A `/api/v1/battle/resolution/attack` success body (result spread + meta). */
 function body(overrides: Record<string, unknown> = {},): unknown {
   return {
     roll: { results: [8, 15,], keptIdx: 1, total: 17, criticalSuccess: false, criticalFailure: false, modifiers: [], },

@@ -7,11 +7,11 @@
  * Drives (server is the authz boundary; 404 == "not visible" — missing and
  * not-owned are byte-identical by design, so the UI renders an empty state
  * and never probes or reveals existence):
- *   GET  /api/rpg/professions/actors/:actorId — owner-scoped list
- *   GET  /api/rpg/professions/:id             — one profession + specializations
- *   POST /api/rpg/professions                 — { actorId, discipline } assign
- *   POST /api/rpg/professions/:id/xp          — { amount } (GM/testing affordance)
- *   POST /api/rpg/professions/:id/specialize  — { name, bonusType, bonusValue }
+ *   GET  /api/v1/rpg/professions/actors/:actorId — owner-scoped list
+ *   GET  /api/v1/rpg/professions/:id             — one profession + specializations
+ *   POST /api/v1/rpg/professions                 — { actorId, discipline } assign
+ *   POST /api/v1/rpg/professions/:id/xp          — { amount } (GM/testing affordance)
+ *   POST /api/v1/rpg/professions/:id/specialize  — { name, bonusType, bonusValue }
  * Pairs with `src/components/character/professions-panel.html`; state merges
  * into ChatState like `rpgStats` (see `chat/inline-state.ts`).
  */
@@ -56,7 +56,7 @@ export const professions: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      const res = await apiFetch(`/api/rpg/professions/actors/${encodeURIComponent(actorId,)}`,);
+      const res = await apiFetch(`/api/v1/rpg/professions/actors/${encodeURIComponent(actorId,)}`,);
       const data = await safeResponseJson(res,) as { professions?: ProfessionView[] };
       if (data === null) {
         throw new Error("Malformed JSON response",);
@@ -109,7 +109,7 @@ export const professions: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      await apiFetch(`/api/rpg/professions`, {
+      await apiFetch(`/api/v1/rpg/professions`, {
         method: "POST",
         headers: { "Content-Type": "application/json", },
         body: jsonBody({ actorId, discipline: this.assignDiscipline, },),
@@ -135,7 +135,7 @@ export const professions: Partial<ChatState> & ThisType<ChatState> = {
     this.professionsBusyId = professionId;
     this.professionFeedback = null;
     try {
-      const res = await apiFetch(`/api/rpg/professions/${encodeURIComponent(professionId,)}/xp`, {
+      const res = await apiFetch(`/api/v1/rpg/professions/${encodeURIComponent(professionId,)}/xp`, {
         method: "POST",
         headers: { "Content-Type": "application/json", },
         body: jsonBody({ amount: PROFESSION_XP_STEP, },),
@@ -186,7 +186,7 @@ export const professions: Partial<ChatState> & ThisType<ChatState> = {
     if (this.professionsBusyId) { return; }
     this.professionsBusyId = professionId;
     try {
-      await apiFetch(`/api/rpg/professions/${encodeURIComponent(professionId,)}/specialize`, {
+      await apiFetch(`/api/v1/rpg/professions/${encodeURIComponent(professionId,)}/specialize`, {
         method: "POST",
         headers: { "Content-Type": "application/json", },
         body: jsonBody({

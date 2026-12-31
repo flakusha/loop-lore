@@ -128,7 +128,7 @@ describeOrSkip("professions.loadProfessions", () => {
     const ctx = buildCtx();
     fetchHandler = (url,) => {
       if (url === "/api/v1/chats/chat-1") { return Response.json({ character_id: "actor-1", },); }
-      if (url === "/api/rpg/professions/actors/actor-1") {
+      if (url === "/api/v1/rpg/professions/actors/actor-1") {
         return Response.json({ professions: [PROFESSION,], },);
       }
 
@@ -140,14 +140,14 @@ describeOrSkip("professions.loadProfessions", () => {
     expect(ctx.professionsError,).toBeNull();
     expect(ctx.professionsLoading,).toBe(false,);
     expect(ctx.professions.length,).toBe(1,);
-    expect(fetchCalls.find((c,) => c.url === "/api/rpg/professions/actors/actor-1"),).toBeDefined();
+    expect(fetchCalls.find((c,) => c.url === "/api/v1/rpg/professions/actors/actor-1"),).toBeDefined();
   });
 
   test("renders the empty state on 404 (not visible), without an error", async () => {
     const ctx = buildCtx();
     fetchHandler = (url,) => {
       if (url === "/api/v1/chats/chat-1") { return Response.json({ character_id: "actor-1", },); }
-      if (url.startsWith("/api/rpg/professions/actors/",)) { throw httpError(404, {},); }
+      if (url.startsWith("/api/v1/rpg/professions/actors/",)) { throw httpError(404, {},); }
 
       return new Response("{}", { status: 500, },);
     };
@@ -163,7 +163,7 @@ describeOrSkip("professions.selectProfession", () => {
   test("GETs /:id and stores specializations", async () => {
     const ctx = buildCtx();
     fetchHandler = (url,) => {
-      if (url === "/api/rpg/professions/prof-1") {
+      if (url === "/api/v1/rpg/professions/prof-1") {
         return Response.json({
           ...PROFESSION,
           specializations: [{
@@ -190,7 +190,7 @@ describeOrSkip("professions.selectProfession", () => {
   test("clears the selection quietly on 404 (not visible)", async () => {
     const ctx = buildCtx({ selectedProfessionId: null, professions: [PROFESSION,], },);
     fetchHandler = (url,) => {
-      if (url === "/api/rpg/professions/prof-1") { throw httpError(404, {},); }
+      if (url === "/api/v1/rpg/professions/prof-1") { throw httpError(404, {},); }
 
       return new Response("{}", { status: 500, },);
     };
@@ -225,7 +225,7 @@ describeOrSkip("professions.selectProfession", () => {
   test("defaults to an empty spec list when the body has none", async () => {
     const ctx = buildCtx();
     fetchHandler = (url,) => {
-      if (url === "/api/rpg/professions/prof-1") { return Response.json({ ...PROFESSION, },); }
+      if (url === "/api/v1/rpg/professions/prof-1") { return Response.json({ ...PROFESSION, },); }
 
       return new Response("{}", { status: 500, },);
     };
@@ -264,14 +264,14 @@ describeOrSkip("professions.assignProfession", () => {
     let assignBody: unknown = null;
     let assignPosts = 0;
     fetchHandler = (url, opts,) => {
-      if (url === "/api/rpg/professions" && opts.method === "POST") {
+      if (url === "/api/v1/rpg/professions" && opts.method === "POST") {
         assignPosts++;
         assignBody = JSON.parse(opts.body as string,);
         return new Response("{}", { status: 201, },);
       }
 
       if (url === "/api/v1/chats/chat-1") { return Response.json({ character_id: "actor-1", },); }
-      if (url === "/api/rpg/professions/actors/actor-1") { return Response.json({ professions: [], },); }
+      if (url === "/api/v1/rpg/professions/actors/actor-1") { return Response.json({ professions: [], },); }
       return new Response("{}", { status: 500, },);
     };
 
@@ -289,13 +289,13 @@ describeOrSkip("professions.addProfessionXp", () => {
     const ctx = buildCtx({ professions: [PROFESSION,], },);
     let body: unknown = null;
     fetchHandler = (url, opts,) => {
-      if (url === "/api/rpg/professions/prof-1/xp") {
+      if (url === "/api/v1/rpg/professions/prof-1/xp") {
         body = JSON.parse(opts.body as string,);
         return Response.json({ leveledUp: true, newLevel: 31, newTitle: "journeyman", titleChanged: false, },);
       }
 
       if (url === "/api/v1/chats/chat-1") { return Response.json({ character_id: "actor-1", },); }
-      if (url === "/api/rpg/professions/actors/actor-1") { return Response.json({ professions: [PROFESSION,], },); }
+      if (url === "/api/v1/rpg/professions/actors/actor-1") { return Response.json({ professions: [PROFESSION,], },); }
       return new Response("{}", { status: 500, },);
     };
 
@@ -311,9 +311,9 @@ describeOrSkip("professions.addProfessionXp", () => {
   test("refreshes instead of erroring on 404 (stale/hidden row)", async () => {
     const ctx = buildCtx({ professions: [PROFESSION,], },);
     fetchHandler = (url,) => {
-      if (url === "/api/rpg/professions/prof-1/xp") { throw httpError(404, {},); }
+      if (url === "/api/v1/rpg/professions/prof-1/xp") { throw httpError(404, {},); }
       if (url === "/api/v1/chats/chat-1") { return Response.json({ character_id: "actor-1", },); }
-      if (url === "/api/rpg/professions/actors/actor-1") { return Response.json({ professions: [], },); }
+      if (url === "/api/v1/rpg/professions/actors/actor-1") { return Response.json({ professions: [], },); }
       return new Response("{}", { status: 500, },);
     };
 
@@ -337,12 +337,12 @@ describeOrSkip("professions.addProfessionSpecialization", () => {
     const ctx = buildCtx({ specDraft: { name: "Catalyst Mastery", bonusType: "speed", bonusValue: 10, }, },);
     let body: unknown = null;
     fetchHandler = (url, opts,) => {
-      if (url === "/api/rpg/professions/prof-1/specialize") {
+      if (url === "/api/v1/rpg/professions/prof-1/specialize") {
         body = JSON.parse(opts.body as string,);
         return Response.json({ ok: true, },);
       }
 
-      if (url === "/api/rpg/professions/prof-1") {
+      if (url === "/api/v1/rpg/professions/prof-1") {
         return Response.json({ ...PROFESSION, specializations: [], },);
       }
 
@@ -362,7 +362,7 @@ describeOrSkip("professions.loadProfessions error paths", () => {
     const ctx = buildCtx();
     fetchHandler = (url,) => {
       if (url === "/api/v1/chats/chat-1") { return Response.json({ character_id: "actor-1", },); }
-      if (url.startsWith("/api/rpg/professions/actors/",)) { throw httpError(403, {},); }
+      if (url.startsWith("/api/v1/rpg/professions/actors/",)) { throw httpError(403, {},); }
 
       return new Response("{}", { status: 500, },);
     };
@@ -378,7 +378,7 @@ describeOrSkip("professions.loadProfessions error paths", () => {
     const ctx = buildCtx();
     fetchHandler = (url,) => {
       if (url === "/api/v1/chats/chat-1") { return Response.json({ character_id: "actor-1", },); }
-      if (url.startsWith("/api/rpg/professions/actors/",)) { throw httpError(500, {},); }
+      if (url.startsWith("/api/v1/rpg/professions/actors/",)) { throw httpError(500, {},); }
 
       return new Response("{}", { status: 500, },);
     };
@@ -417,7 +417,7 @@ describeOrSkip("professions.loadProfessions error paths", () => {
     expect(ctx.professions,).toEqual([],);
     expect(ctx.professionsError,).toBeNull();
     expect(ctx.professionsLoading,).toBe(false,);
-    expect(fetchCalls.some((c,) => c.url.startsWith("/api/rpg/professions/actors/",)),).toBe(false,);
+    expect(fetchCalls.some((c,) => c.url.startsWith("/api/v1/rpg/professions/actors/",)),).toBe(false,);
   });
 
   test("skips the fetch while a load is already in flight", async () => {
@@ -433,9 +433,9 @@ describeOrSkip("professions.assignProfession error paths", () => {
   test("reloads instead of erroring on a 404 (stale/hidden row)", async () => {
     const ctx = buildCtx({ assignDiscipline: "smithing", },);
     fetchHandler = (url,) => {
-      if (url === "/api/rpg/professions") { throw httpError(404, {},); }
+      if (url === "/api/v1/rpg/professions") { throw httpError(404, {},); }
       if (url === "/api/v1/chats/chat-1") { return Response.json({ character_id: "actor-1", },); }
-      if (url === "/api/rpg/professions/actors/actor-1") { return Response.json({ professions: [], },); }
+      if (url === "/api/v1/rpg/professions/actors/actor-1") { return Response.json({ professions: [], },); }
 
       return new Response("{}", { status: 500, },);
     };
@@ -450,7 +450,7 @@ describeOrSkip("professions.assignProfession error paths", () => {
   test("surfaces the server error message on a non-ok response", async () => {
     const ctx = buildCtx({ assignDiscipline: "smithing", },);
     fetchHandler = (url,) => {
-      if (url === "/api/rpg/professions") {
+      if (url === "/api/v1/rpg/professions") {
         throw httpError(400, { error: "Actor already has the smithing discipline", },);
       }
 
@@ -501,7 +501,7 @@ describeOrSkip("professions.addProfessionXp error paths", () => {
   test("surfaces the server error message on a non-ok response", async () => {
     const ctx = buildCtx({ professions: [PROFESSION,], },);
     fetchHandler = (url,) => {
-      if (url === "/api/rpg/professions/prof-1/xp") {
+      if (url === "/api/v1/rpg/professions/prof-1/xp") {
         throw httpError(400, { error: "XP amount must be a finite positive number", },);
       }
 
@@ -539,9 +539,9 @@ describeOrSkip("professions.addProfessionSpecialization error paths", () => {
   test("reloads instead of erroring on a 404 (stale/hidden row)", async () => {
     const ctx = buildCtx({ specDraft: { name: "Catalyst", bonusType: "quality", bonusValue: 5, }, },);
     fetchHandler = (url,) => {
-      if (url === "/api/rpg/professions/prof-1/specialize") { throw httpError(404, {},); }
+      if (url === "/api/v1/rpg/professions/prof-1/specialize") { throw httpError(404, {},); }
       if (url === "/api/v1/chats/chat-1") { return Response.json({ character_id: "actor-1", },); }
-      if (url === "/api/rpg/professions/actors/actor-1") { return Response.json({ professions: [], },); }
+      if (url === "/api/v1/rpg/professions/actors/actor-1") { return Response.json({ professions: [], },); }
 
       return new Response("{}", { status: 500, },);
     };
@@ -555,7 +555,7 @@ describeOrSkip("professions.addProfessionSpecialization error paths", () => {
   test("surfaces the server error message on a non-ok response", async () => {
     const ctx = buildCtx({ specDraft: { name: "Catalyst", bonusType: "quality", bonusValue: 5, }, },);
     fetchHandler = (url,) => {
-      if (url === "/api/rpg/professions/prof-1/specialize") {
+      if (url === "/api/v1/rpg/professions/prof-1/specialize") {
         throw httpError(400, { error: "Specialization requires level 99", },);
       }
 
@@ -647,7 +647,7 @@ describeOrSkip("professions.stationProfession (station bonus display)", () => {
     };
 
     fetchHandler = (url,) => {
-      if (url === "/api/rpg/professions/actors/actor-1") {
+      if (url === "/api/v1/rpg/professions/actors/actor-1") {
         return Response.json({ professions: [PROFESSION, expert,], },);
       }
 
@@ -692,7 +692,7 @@ describeOrSkip("professions.stationProfession (station bonus display)", () => {
   test("loadStationProfession forwards the world scope", async () => {
     const ctx = buildCtx();
     fetchHandler = (url,) => {
-      if (url === "/api/rpg/professions/actors/actor-1?worldId=world-1") {
+      if (url === "/api/v1/rpg/professions/actors/actor-1?worldId=world-1") {
         return Response.json({ professions: [], },);
       }
 
@@ -702,6 +702,6 @@ describeOrSkip("professions.stationProfession (station bonus display)", () => {
     await ctx.loadStationProfession("actor-1", "smithing", "world-1",);
 
     expect(ctx.stationProfession,).toBeNull();
-    expect(fetchCalls.some((c,) => c.url === "/api/rpg/professions/actors/actor-1?worldId=world-1"),).toBe(true,);
+    expect(fetchCalls.some((c,) => c.url === "/api/v1/rpg/professions/actors/actor-1?worldId=world-1"),).toBe(true,);
   });
 },);

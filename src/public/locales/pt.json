@@ -1357,7 +1357,40 @@
       "action": "Ação",
       "performedBy": "Realizado por",
       "reason": "Motivo",
-      "title": "NSFW Moderation Audit"
+      "title": "NSFW Moderation Audit",
+      "noActions": "No moderation actions recorded",
+      "actionsTitle": "Moderation actions",
+      "actionReason": "Reason (required except unblock)",
+      "block": "Block",
+      "unblock": "Unblock",
+      "ban": "Ban",
+      "unban": "Unban",
+      "shadow": "Shadow",
+      "unshadow": "Unshadow",
+      "actionDone": "Moderation action recorded",
+      "appealsTitle": "Pending appeals",
+      "noAppeals": "No pending appeals",
+      "appealReason": "Appeal reason",
+      "reviewNote": "Review note",
+      "approve": "Approve",
+      "deny": "Deny",
+      "execute": "Execute reversal",
+      "appealReviewed": "Appeal reviewed",
+      "appealExecuted": "Appeal reversal executed",
+      "overridesTitle": "NSFW overrides",
+      "chatId": "Chat ID",
+      "worldId": "World ID",
+      "override": "Override",
+      "overrideInherit": "Inherit (clear)",
+      "overrideEnabled": "Enabled",
+      "overrideDisabled": "Disabled",
+      "saveChatOverride": "Save chat override",
+      "saveWorldOverride": "Save world override",
+      "loadEffective": "Load effective",
+      "effectiveState": "Effective NSFW",
+      "overrideSaved": "Override saved",
+      "refreshAppeals": "Refresh appeals",
+      "targetUser": "Target user"
     },
     "harness": {
       "ledger": {
@@ -4225,7 +4258,9 @@
     "gameState": "Show story game-state overrides (/game-state [history])",
     "locationState": "Show or set location state (/location-state <id> [set key=value])",
     "listTranslations": "List stored translations of the nth message (/translations <n>)",
-    "translateMessage": "Translate the nth transcript message (/translate <n> <locale>)"
+    "translateMessage": "Translate the nth transcript message (/translate <n> <locale>)",
+    "branch": "Manage chat branches (/branch create|list|switch|split|reunite|side|merge|delete)",
+    "chars": "List or create characters (/chars [create])"
   },
   "participants": {
     "title": "Participants",
@@ -4917,7 +4952,41 @@
       "locked": "bloqueada",
       "specialization": "Especialização:"
     },
-    "rig": {}
+    "rig": {},
+    "crafting": {
+      "title": "Crafting recipes",
+      "recipeName": "Recipe name",
+      "discipline": "Discipline",
+      "disciplines": {
+        "alchemy": "Alchemy",
+        "smithing": "Smithing",
+        "enchanting": "Enchanting",
+        "cooking": "Cooking",
+        "tailoring": "Tailoring",
+        "woodworking": "Woodworking",
+        "jewelry": "Jewelry",
+        "engineering": "Engineering"
+      },
+      "outputItemId": "Output item ID",
+      "materialItemId": "Material item ID (optional)",
+      "materialQuantity": "Material quantity",
+      "tier": "Tier",
+      "addRecipe": "Add recipe",
+      "actorId": "Your actor ID",
+      "actorIdLabel": "Actor ID",
+      "craft": "Craft",
+      "delete": "Delete",
+      "tierLine": "tier {tier}",
+      "attemptResult": "Attempt {status} · quality {quality}",
+      "recipeDiscovered": "recipe discovered",
+      "loadFailed": "Failed to load recipes.",
+      "createFailed": "Failed to create recipe.",
+      "deleteFailed": "Failed to delete recipe.",
+      "craftFailed": "Craft failed.",
+      "nameAndOutputRequired": "Recipe name and output item are required.",
+      "actorIdRequired": "Enter your actor ID to attempt a craft.",
+      "confirmDelete": "Delete recipe \"{name}\" and its material requirements?"
+    }
   },
   "partySplit": {
     "title": "Party Split",
@@ -5226,7 +5295,13 @@
         "dismissOrQuit": "Fechar a sobreposição ativa e sair",
         "pressTwiceToQuit": "Pressione duas vezes para sair",
         "search": "Pesquisar conversas, mensagens, recursos e personagens",
-        "notifications": "Notificações"
+        "notifications": "Notificações",
+        "messageActions": "Message actions",
+        "copyMessageTranscript": "Copy message / transcript",
+        "transcriptScrollPage": "Scroll transcript by page",
+        "transcriptJump": "Jump transcript top / bottom",
+        "transcriptHalfPage": "Scroll transcript by half page",
+        "transcriptSelect": "Select transcript range"
       }
     }
   },

@@ -48,4 +48,6 @@ export const CLIENT_COMMANDS: CommandDescriptor[] = [
   ...VOICE_NOTE_COMMANDS,
   ...RAG_COMMANDS,
   ...GAME_STATE_COMMANDS,
+  { name: "branch", descriptionKey: "commands.branch", },
+  { name: "chars", descriptionKey: "commands.chars", },
 ];

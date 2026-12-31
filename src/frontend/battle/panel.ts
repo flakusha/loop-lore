@@ -263,7 +263,7 @@ function render(): void {
 // ── Action execution ───────────────────────────────────
 
 /**
- * Preview an attack roll over the shipped `/api/battle/resolution/attack`
+ * Preview an attack roll over the shipped `/api/v1/battle/resolution/attack`
  * endpoint and surface it immediately; the authoritative resolution still
  * arrives through the chat command path.
  * @param targetId - The selected target's id

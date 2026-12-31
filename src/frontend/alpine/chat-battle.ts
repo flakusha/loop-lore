@@ -10,7 +10,7 @@
  * `/battle end`) are dispatched through `executeQuickReply`, so they reuse the
  * existing server-side slash-command path (`dispatchCommand`); the attack
  * action additionally resolves an instant preview roll over the shipped
- * `POST /api/battle/resolution/attack` endpoint (see ../battle/api.ts).
+ * `POST /api/v1/battle/resolution/attack` endpoint (see ../battle/api.ts).
  */
 import { type BattleView, destroyBattlePanel, mountBattlePanel, renderBattle, } from "../battle/panel";
 import type { ChatState, } from "./types";

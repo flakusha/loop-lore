@@ -9,12 +9,12 @@
  *   POST /api/v1/chats/:id/gm/escalate  (NOT /story/escalate)
  *   POST /api/v1/chats/:id/story/narration  (inject narration)
  *
- * The story-engine backend (LLM role wiring workstream) owns these routes.
- * Until they land, every call resolves to a graceful `{ ok: false }` so the UI
- * can surface a pending-wiring notice instead of an unhandled error.
+ * The story-orchestration backend owns these routes (landed): `apiFetch`
+ * throws on non-2xx carrying the server reason, surfaced here as
+ * `{ ok: false, message }` instead of an unhandled error.
  */
 
-import { safeResponseJson, } from "../../utils";
+import { getThrownErrorMessage, } from "../fe-fetch";
 import { apiFetch, } from "./htmx";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
@@ -56,25 +56,16 @@ export async function storyControl(
     // Escalate lives under /gm/escalate on the backend (story-orchestration);
     // every other action lives under /story/<action>.
     const path = action === "escalate" ? "gm/escalate" : `story/${action}`;
-    const res = await apiFetch(`/api/v1/chats/${chatId}/${path}`, {
+    await apiFetch(`/api/v1/chats/${chatId}/${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", },
       body: body === undefined ? undefined : jsonBody(body,),
     },);
 
-    if (res.ok) { return { ok: true, }; }
-    let data: { message?: string } | null = null;
-    try {
-      data = (await safeResponseJson(res,)) as { message?: string };
-      if (data === null) {
-        throw new Error("Malformed JSON response",);
-      }
-    } catch { /* non-JSON error body */ }
-
-    return { ok: false, message: data?.message ?? `story control "${action}" failed (${res.status})`, };
+    return { ok: true, };
   } catch (error) {
     log.warn("Story control request failed", { action, error, },);
-    return { ok: false, message: `story control "${action}" unavailable`, };
+    return { ok: false, message: getThrownErrorMessage(error, `story control "${action}" unavailable`,), };
   } finally {
     inFlight.delete(action,);
   }

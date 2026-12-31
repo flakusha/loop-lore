@@ -17,26 +17,39 @@
 <div class="app-layout">
   <main class="main-content" style="padding-top: 0">
     <div class="chat-area" style="max-width: 960px; margin: 0 auto; width: 100%">
-      <div style="padding: var(--space-6)">
-        <!-- Target user selector (read-only audit is scoped to this user) -->
+      <div
+        style="padding: var(--space-6)"
+        x-data="nsfwModerationPage()"
+        x-init="init()"
+        data-testid="nsfw-moderation-page"
+      >
+        <!-- Target user selector -->
         <form
-          method="get"
-          action="/views/nsfw-moderation"
+          x-on:submit.prevent="loadAudit()"
           style="display: flex; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-5)"
         >
+          <label for="nsfw-moderation-target">{{{t("admin.nsfwAudit.targetUser")}}}</label>
           <input
+            id="nsfw-moderation-target"
             class="form-input"
             type="text"
             name="userId"
             value="{{targetUserId}}"
+            x-model="modTargetUserId"
             :placeholder="t('admin.nsfwAudit.userIdPlaceholder')"
-            :aria-label="t('admin.nsfwAudit.userIdPlaceholder')"
             style="flex: 1; min-width: 240px"
           />
           <button class="btn btn-primary btn-sm" type="submit" x-text="t('admin.nsfwAudit.load')"></button>
         </form>
 
-        <!-- Consent state -->
+        <!-- Live status for screen readers -->
+        <div aria-live="polite" style="min-height: 1.5em; margin-bottom: var(--space-3)">
+          <span x-show="modBusy" x-text="t('common.loading')"></span>
+          <span x-show="modStatus && !modBusy" x-text="modStatus"></span>
+          <span x-show="modError" role="alert" x-text="modError"></span>
+        </div>
+
+        <!-- Consent state (server-rendered) -->
         <h2 style="font-size: 16px; font-weight: 600; margin-bottom: var(--space-3)">
           {{{t("admin.nsfwAudit.consentState")}}}
         </h2>
@@ -46,11 +59,11 @@
           </tbody>
         </table>
 
-        <!-- Audit log -->
+        <!-- Audit log (Alpine: GET /audit/:userId) -->
         <h2 style="font-size: 16px; font-weight: 600; margin: var(--space-5) 0 var(--space-3)">
           {{{t("admin.nsfwAudit.auditLog")}}}
         </h2>
-        <table class="admin-table">
+        <table class="admin-table" style="margin-bottom: var(--space-6)">
           <thead>
             <tr>
               <th x-text="t('admin.nsfwAudit.time')"></th>
@@ -60,9 +73,218 @@
             </tr>
           </thead>
           <tbody>
-            {{auditRows}}
+            <tr x-for="row in modAudit" :key="row.id">
+              <td style="font-size: 12px; white-space: nowrap" x-text="row.createdAt"></td>
+              <td style="font-size: 12px" x-text="row.actionType"></td>
+              <td style="font-size: 12px" x-text="row.performedBy"></td>
+              <td style="font-size: 12px" x-text="row.reason"></td>
+            </tr>
+            <tr x-show="!modAudit.length">
+              <td
+                colspan="4"
+                class="empty-state"
+                style="padding: var(--space-8)"
+                x-text="t('admin.nsfwAudit.noActions')"
+              >
+              </td>
+            </tr>
           </tbody>
         </table>
+
+        <!-- Moderation actions -->
+        <h2 style="font-size: 16px; font-weight: 600; margin: var(--space-5) 0 var(--space-3)">
+          {{{t("admin.nsfwAudit.actionsTitle")}}}
+        </h2>
+        <div style="display: flex; flex-direction: column; gap: var(--space-3); margin-bottom: var(--space-6)">
+          <label for="nsfw-moderation-reason">{{{t("admin.nsfwAudit.actionReason")}}}</label>
+          <input
+            id="nsfw-moderation-reason"
+            class="form-input"
+            type="text"
+            x-model="modReason"
+            :disabled="modBusy"
+          />
+          <div style="display: flex; gap: var(--space-2); flex-wrap: wrap">
+            <button
+              type="button"
+              class="btn btn-sm"
+              :disabled="modBusy"
+              @click="runAction('block')"
+              x-text="t('admin.nsfwAudit.block')"
+            >
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              :disabled="modBusy"
+              @click="runAction('unblock')"
+              x-text="t('admin.nsfwAudit.unblock')"
+            >
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              :disabled="modBusy"
+              @click="runAction('ban')"
+              x-text="t('admin.nsfwAudit.ban')"
+            >
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              :disabled="modBusy"
+              @click="runAction('unban')"
+              x-text="t('admin.nsfwAudit.unban')"
+            >
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              :disabled="modBusy"
+              @click="runAction('shadow')"
+              x-text="t('admin.nsfwAudit.shadow')"
+            >
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              :disabled="modBusy"
+              @click="runAction('unshadow')"
+              x-text="t('admin.nsfwAudit.unshadow')"
+            >
+            </button>
+          </div>
+        </div>
+
+        <!-- Pending appeals -->
+        <h2 style="font-size: 16px; font-weight: 600; margin: var(--space-5) 0 var(--space-3)">
+          {{{t("admin.nsfwAudit.appealsTitle")}}}
+        </h2>
+        <button
+          type="button"
+          class="btn btn-sm"
+          :disabled="modBusy"
+          @click="loadAppeals()"
+          x-text="t('admin.nsfwAudit.refreshAppeals')"
+          style="margin-bottom: var(--space-3)"
+        >
+        </button>
+        <table class="admin-table" style="margin-bottom: var(--space-6)">
+          <thead>
+            <tr>
+              <th x-text="t('admin.nsfwAudit.time')"></th>
+              <th x-text="t('admin.nsfwAudit.targetUser')"></th>
+              <th x-text="t('admin.nsfwAudit.appealReason')"></th>
+              <th x-text="t('admin.nsfwAudit.reviewNote')"></th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr x-for="appeal in modAppeals" :key="appeal.id">
+              <td style="font-size: 12px; white-space: nowrap" x-text="appeal.createdAt"></td>
+              <td style="font-size: 12px" x-text="appeal.userId"></td>
+              <td style="font-size: 12px" x-text="appeal.reason"></td>
+              <td>
+                <input
+                  :aria-label="t('admin.nsfwAudit.reviewNote')"
+                  class="form-input"
+                  type="text"
+                  x-model="modReviewNotes[appeal.id]"
+                  :disabled="modBusy"
+                />
+              </td>
+              <td style="white-space: nowrap">
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  :disabled="modBusy"
+                  @click="reviewAppeal(appeal.id, 'approved')"
+                  x-text="t('admin.nsfwAudit.approve')"
+                >
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  :disabled="modBusy"
+                  @click="reviewAppeal(appeal.id, 'denied')"
+                  x-text="t('admin.nsfwAudit.deny')"
+                >
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  :disabled="modBusy"
+                  @click="executeAppeal(appeal.id)"
+                  x-text="t('admin.nsfwAudit.execute')"
+                >
+                </button>
+              </td>
+            </tr>
+            <tr x-show="!modAppeals.length">
+              <td
+                colspan="5"
+                class="empty-state"
+                style="padding: var(--space-8)"
+                x-text="t('admin.nsfwAudit.noAppeals')"
+              >
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <!-- NSFW overrides -->
+        <h2 style="font-size: 16px; font-weight: 600; margin: var(--space-5) 0 var(--space-3)">
+          {{{t("admin.nsfwAudit.overridesTitle")}}}
+        </h2>
+        <div style="display: flex; flex-direction: column; gap: var(--space-3)">
+          <label for="nsfw-moderation-chat">{{{t("admin.nsfwAudit.chatId")}}}</label>
+          <input id="nsfw-moderation-chat" class="form-input" type="text" x-model="modChatId" :disabled="modBusy" />
+          <label for="nsfw-moderation-chat-override">{{{t("admin.nsfwAudit.override")}}}</label>
+          <select id="nsfw-moderation-chat-override" class="form-input" x-model="modChatOverride" :disabled="modBusy">
+            <option value="">{{{t("admin.nsfwAudit.overrideInherit")}}}</option>
+            <option value="enabled">{{{t("admin.nsfwAudit.overrideEnabled")}}}</option>
+            <option value="disabled">{{{t("admin.nsfwAudit.overrideDisabled")}}}</option>
+          </select>
+          <div style="display: flex; gap: var(--space-2); flex-wrap: wrap">
+            <button
+              type="button"
+              class="btn btn-sm"
+              :disabled="modBusy"
+              @click="setChatOverride()"
+              x-text="t('admin.nsfwAudit.saveChatOverride')"
+            >
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              :disabled="modBusy"
+              @click="loadEffective()"
+              x-text="t('admin.nsfwAudit.loadEffective')"
+            >
+            </button>
+          </div>
+          <p x-show="modEffective">
+            <span x-text="t('admin.nsfwAudit.effectiveState')"></span>:
+            <span x-text="modEffective"></span>
+          </p>
+
+          <label for="nsfw-moderation-world">{{{t("admin.nsfwAudit.worldId")}}}</label>
+          <input id="nsfw-moderation-world" class="form-input" type="text" x-model="modWorldId" :disabled="modBusy" />
+          <label for="nsfw-moderation-world-override">{{{t("admin.nsfwAudit.override")}}}</label>
+          <select id="nsfw-moderation-world-override" class="form-input" x-model="modWorldOverride" :disabled="modBusy">
+            <option value="">{{{t("admin.nsfwAudit.overrideInherit")}}}</option>
+            <option value="enabled">{{{t("admin.nsfwAudit.overrideEnabled")}}}</option>
+            <option value="disabled">{{{t("admin.nsfwAudit.overrideDisabled")}}}</option>
+          </select>
+          <button
+            type="button"
+            class="btn btn-sm"
+            :disabled="modBusy"
+            @click="setWorldOverride()"
+            x-text="t('admin.nsfwAudit.saveWorldOverride')"
+          >
+          </button>
+        </div>
       </div>
     </div>
   </main>

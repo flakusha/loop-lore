@@ -61,7 +61,7 @@ export async function loadStationProfession(
     // Literal `?` in the template (not hidden in `${query}`): the fe-be
     // harmony gate cuts the query at the first `?` before segment matching.
     const res = await apiFetch(
-      `/api/rpg/professions/actors/${encodeURIComponent(actorId,)}${
+      `/api/v1/rpg/professions/actors/${encodeURIComponent(actorId,)}${
         worldId ? `?worldId=${encodeURIComponent(worldId,)}` : ""
       }`,
     );

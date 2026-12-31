@@ -3,7 +3,7 @@
 
 /**
  * Battle panel HTTP client — the web surface's consumer of the shipped
- * `/api/battle/*` endpoints (epic-frontend-backend-integration: the battle
+ * `/api/v1/battle/*` endpoints (epic-frontend-backend-integration: the battle
  * domain previously had no frontend consumer).
  *
  * The panel's authoritative state changes still ride the chat slash-command
@@ -43,7 +43,7 @@ export interface AttackRollPreview {
 }
 
 /**
- * Parse a `/api/battle/resolution/attack` response body into a preview.
+ * Parse a `/api/v1/battle/resolution/attack` response body into a preview.
  * @param payload - The response JSON (the result is spread at the top level)
  * @param targetAC - The AC the roll was requested against
  * @returns The parsed preview, or null when the payload is not usable
@@ -72,7 +72,7 @@ export function parseAttackPreview(payload: unknown, targetAC: number,): AttackR
 }
 
 /**
- * Resolve an attack roll through `POST /api/battle/resolution/attack`.
+ * Resolve an attack roll through `POST /api/v1/battle/resolution/attack`.
  * @param input - The acting combatant's attack bonus and the target's AC
  * @returns The parsed preview, or null when the endpoint fails (the
  *          authoritative roll still arrives via the chat command path)
@@ -81,16 +81,11 @@ export async function fetchAttackRollPreview(
   input: { attackBonus: number; targetAC: number },
 ): Promise<AttackRollPreview | null> {
   try {
-    const res = await battleApiFetch("/api/battle/resolution/attack", {
+    const res = await battleApiFetch("/api/v1/battle/resolution/attack", {
       method: "POST",
       headers: { "Content-Type": "application/json", },
       body: jsonBody({ attackBonus: input.attackBonus, targetAC: input.targetAC, },),
     },);
-
-    if (!res.ok) {
-      log.warn("Attack preview request failed", { status: res.status, },);
-      return null;
-    }
 
     const body = await safeResponseJson(res,);
     if (body === null) {

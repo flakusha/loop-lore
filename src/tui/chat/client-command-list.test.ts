@@ -22,6 +22,8 @@ describe("CLIENT_COMMANDS", () => {
         "archive",
         "unarchive",
         "export",
+        "branch",
+        "chars",
       ]
     ) {
       expect(names,).toContain(name,);

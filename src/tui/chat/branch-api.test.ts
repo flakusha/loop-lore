@@ -380,9 +380,10 @@ describe("branch/side slash verbs and their routes", () => {
     }
   });
 
-  it("documents delete as web-only and merge as available in help", async () => {
+  it("documents delete and merge as available in help", async () => {
     const { host, state, } = commandHost();
     expect(await dispatchBranchCommand(host, "/branch help",),).toBe(true,);
-    expect(state.messages[0]?.content,).toContain("Delete is web-only; /branch merge works here.",);
+    expect(state.messages[0]?.content,).toContain("/branch delete <branchId>",);
+    expect(state.messages[0]?.content,).toContain("/branch merge <branchId>",);
   });
 });

@@ -50,6 +50,13 @@
         <button class="world-edit-tab" :class="{ active: activeTab === 'review' }" @click="showTab('review')">
           {{{t("admin.tabs.review")}}}
         </button>
+        <a
+          class="world-edit-tab"
+          href="/views/nsfw-moderation"
+          data-testid="admin-tab-nsfw-moderation"
+        >
+          {{{t("admin.nsfwAudit.title")}}}
+        </a>
         <button class="world-edit-tab" :class="{ active: activeTab === 'models' }" @click="showTab('models')">
           {{{t("admin.tabs.models")}}}
         </button>

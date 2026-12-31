@@ -7,9 +7,9 @@
  * Drives (server is the authz boundary; 404 == "not visible" — missing and
  * not-owned are byte-identical by design, so the UI renders an empty state
  * and never probes or reveals existence):
- *   GET  /api/rpg/skills/actors/:actorId — owner-scoped skill list
- *   POST /api/rpg/skills/:id/xp          — { xpAmount } (GM/testing affordance)
- *   POST /api/rpg/skills/:id/specialize  — { specialization }
+ *   GET  /api/v1/rpg/skills/actors/:actorId — owner-scoped skill list
+ *   POST /api/v1/rpg/skills/:id/xp          — { xpAmount } (GM/testing affordance)
+ *   POST /api/v1/rpg/skills/:id/specialize  — { specialization }
  * Pairs with `src/components/character/skills-panel.html`; state merges into
  * ChatState like `rpgStats` (see `chat/inline-state.ts`).
  */
@@ -56,7 +56,7 @@ export const skillTree: Partial<ChatState> & SkillTreeLoadToken & ThisType<ChatS
         return;
       }
 
-      const res = await apiFetch(`/api/rpg/skills/actors/${encodeURIComponent(actorId,)}`,);
+      const res = await apiFetch(`/api/v1/rpg/skills/actors/${encodeURIComponent(actorId,)}`,);
       if (stale()) { return; }
       const data = await safeResponseJson(res,) as { skills?: SkillView[] };
       if (stale()) { return; }
@@ -122,7 +122,7 @@ export const skillTree: Partial<ChatState> & SkillTreeLoadToken & ThisType<ChatS
     this.skillsBusyId = skillId;
     this.skillFeedback = null;
     try {
-      const res = await apiFetch(`/api/rpg/skills/${encodeURIComponent(skillId,)}/xp`, {
+      const res = await apiFetch(`/api/v1/rpg/skills/${encodeURIComponent(skillId,)}/xp`, {
         method: "POST",
         headers: { "Content-Type": "application/json", },
         body: jsonBody({ xpAmount: SKILL_XP_STEP, },),
@@ -163,7 +163,7 @@ export const skillTree: Partial<ChatState> & SkillTreeLoadToken & ThisType<ChatS
     if (this.skillsBusyId) { return; }
     this.skillsBusyId = skillId;
     try {
-      await apiFetch(`/api/rpg/skills/${encodeURIComponent(skillId,)}/specialize`, {
+      await apiFetch(`/api/v1/rpg/skills/${encodeURIComponent(skillId,)}/specialize`, {
         method: "POST",
         headers: { "Content-Type": "application/json", },
         body: jsonBody({ specialization, },),

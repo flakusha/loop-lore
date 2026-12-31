@@ -189,7 +189,6 @@ export function buildFractalState(worldId: string,): FractalState {
         },);
 
         if (stale()) { return; }
-        if (!res.ok) { return; }
         const body = await safeResponseJson(res,) as any;
         if (stale()) { return; }
         if (body === null) { throw new Error("Malformed JSON response",); }
@@ -207,7 +206,7 @@ export function buildFractalState(worldId: string,): FractalState {
       if (!this.newRoute.name.trim()) { return; }
       this.creatingRoute = true;
       try {
-        const res = await apiFetch(`/api/v1/worlds/${this.worldId}/travel-routes`, {
+        await apiFetch(`/api/v1/worlds/${this.worldId}/travel-routes`, {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "application/json", },
           body: jsonStringifyOr({
@@ -218,9 +217,10 @@ export function buildFractalState(worldId: string,): FractalState {
           },),
         },);
 
-        if (!res.ok) { return; }
         this.newRoute = { name: "", kind: "sea", loop: false, secondsPerUnit: 60, };
         await this.loadRoutes();
+      } catch (e) {
+        log.warn("route create failed", { error: String(e,), },);
       } finally {
         this.creatingRoute = false;
       }
@@ -233,14 +233,15 @@ export function buildFractalState(worldId: string,): FractalState {
       if (!this.attachLocationId || !this.attachRouteId) { return; }
       this.attaching = true;
       try {
-        const res = await apiFetch(
+        await apiFetch(
           `/api/v1/worlds/${this.worldId}/travel-routes/${this.attachRouteId}/attach/${this.attachLocationId}`,
           { method: "POST", headers: { Accept: "application/json", }, },
         );
 
-        if (!res.ok) { return; }
         this.attachLocationId = "";
         await this.loadRoutes();
+      } catch (e) {
+        log.warn("transport attach failed", { error: String(e,), },);
       } finally {
         this.attaching = false;
       }
@@ -252,12 +253,16 @@ export function buildFractalState(worldId: string,): FractalState {
      * @returns {Promise<void>}
      */
     async detachTransport(locId: string, routeId: string,) {
-      const res = await apiFetch(
-        `/api/v1/worlds/${this.worldId}/travel-routes/${routeId}/attach/${locId}`,
-        { method: "DELETE", headers: { Accept: "application/json", }, },
-      );
+      try {
+        await apiFetch(
+          `/api/v1/worlds/${this.worldId}/travel-routes/${routeId}/attach/${locId}`,
+          { method: "DELETE", headers: { Accept: "application/json", }, },
+        );
 
-      if (res.ok) { await this.loadRoutes(); }
+        await this.loadRoutes();
+      } catch (e) {
+        log.warn("transport detach failed", { error: String(e,), },);
+      }
     },
   };
 }

@@ -8,48 +8,72 @@
   x-init="load()"
 >
   <div class="panel-section">
-    <h3>Crafting recipes</h3>
-    <p class="muted" x-text="error" x-show="error"></p>
+    <h3 x-text="t('rpg.crafting.title')"></h3>
+    <p class="muted" x-text="error" x-show="error" aria-live="polite"></p>
     <div class="form-row">
-      <input type="text" x-model="draft.name" placeholder="Recipe name" aria-label="Recipe name" />
-      <select x-model="draft.discipline" aria-label="Discipline">
-        <option value="alchemy">Alchemy</option>
-        <option value="smithing">Smithing</option>
-        <option value="enchanting">Enchanting</option>
-        <option value="cooking">Cooking</option>
-        <option value="tailoring">Tailoring</option>
-        <option value="woodworking">Woodworking</option>
-        <option value="jewelry">Jewelry</option>
-        <option value="engineering">Engineering</option>
+      <input
+        type="text"
+        x-model="draft.name"
+        :placeholder="t('rpg.crafting.recipeName')"
+        :aria-label="t('rpg.crafting.recipeName')"
+      />
+      <select x-model="draft.discipline" :aria-label="t('rpg.crafting.discipline')">
+        <option value="alchemy" x-text="t('rpg.crafting.disciplines.alchemy')"></option>
+        <option value="smithing" x-text="t('rpg.crafting.disciplines.smithing')"></option>
+        <option value="enchanting" x-text="t('rpg.crafting.disciplines.enchanting')"></option>
+        <option value="cooking" x-text="t('rpg.crafting.disciplines.cooking')"></option>
+        <option value="tailoring" x-text="t('rpg.crafting.disciplines.tailoring')"></option>
+        <option value="woodworking" x-text="t('rpg.crafting.disciplines.woodworking')"></option>
+        <option value="jewelry" x-text="t('rpg.crafting.disciplines.jewelry')"></option>
+        <option value="engineering" x-text="t('rpg.crafting.disciplines.engineering')"></option>
       </select>
     </div>
     <div class="form-row">
-      <input type="text" x-model="draft.outputItemId" placeholder="Output item ID" aria-label="Output item ID" />
+      <input
+        type="text"
+        x-model="draft.outputItemId"
+        :placeholder="t('rpg.crafting.outputItemId')"
+        :aria-label="t('rpg.crafting.outputItemId')"
+      />
       <input
         type="text"
         x-model="draft.materialItemId"
-        placeholder="Material item ID (optional)"
-        aria-label="Material item ID"
+        :placeholder="t('rpg.crafting.materialItemId')"
+        :aria-label="t('rpg.crafting.materialItemId')"
       />
-      <input type="number" min="1" x-model.number="draft.materialQuantity" aria-label="Material quantity" />
-      <input type="number" min="1" x-model.number="draft.tier" aria-label="Tier" />
-      <button type="button" :disabled="busy" @click="create()">Add recipe</button>
+      <input
+        type="number"
+        min="1"
+        x-model.number="draft.materialQuantity"
+        :aria-label="t('rpg.crafting.materialQuantity')"
+      />
+      <input type="number" min="1" x-model.number="draft.tier" :aria-label="t('rpg.crafting.tier')" />
+      <button type="button" :disabled="busy" @click="create()" x-text="t('rpg.crafting.addRecipe')"></button>
     </div>
     <div class="form-row">
-      <input type="text" x-model="actorId" placeholder="Your actor ID" aria-label="Actor ID" />
+      <input
+        type="text"
+        x-model="actorId"
+        :placeholder="t('rpg.crafting.actorId')"
+        :aria-label="t('rpg.crafting.actorIdLabel')"
+      />
     </div>
     <template x-for="recipe in recipes" :key="recipe.id">
       <div class="list-row">
         <span x-text="recipe.name"></span>
-        <span class="muted" x-text="recipe.discipline + ' · tier ' + recipe.tier"></span>
-        <button type="button" :disabled="busy" @click="attempt(recipe)">Craft</button>
-        <button type="button" :disabled="busy" @click="remove(recipe)">Delete</button>
+        <span
+          class="muted"
+          x-text="recipe.discipline + ' · ' + t('rpg.crafting.tierLine', { tier: recipe.tier })"
+        ></span>
+        <button type="button" :disabled="busy" @click="attempt(recipe)" x-text="t('rpg.crafting.craft')"></button>
+        <button type="button" :disabled="busy" @click="remove(recipe)" x-text="t('rpg.crafting.delete')"></button>
       </div>
     </template>
     <p
       x-show="lastResult"
       data-testid="craft-result"
-      x-text="lastResult && ('Attempt ' + lastResult.status + ' · quality ' + lastResult.quality + (lastResult.recipeDiscovered ? ' · recipe discovered' : ''))"
+      aria-live="polite"
+      x-text="lastResult && (t('rpg.crafting.attemptResult', { status: lastResult.status, quality: lastResult.quality }) + (lastResult.recipeDiscovered ? ' · ' + t('rpg.crafting.recipeDiscovered') : ''))"
     >
     </p>
   </div>

@@ -27,7 +27,7 @@ export async function selectProfession(this: ChatState, id: string,): Promise<vo
   this.selectedProfessionId = id;
   this.selectedProfessionSpecs = null;
   try {
-    const res = await apiFetch(`/api/rpg/professions/${encodeURIComponent(id,)}`,);
+    const res = await apiFetch(`/api/v1/rpg/professions/${encodeURIComponent(id,)}`,);
     const parsed = await safeResponseJson(res,) as { specializations?: ChatState["selectedProfessionSpecs"] } | null;
     if (parsed === null) { throw new Error("Malformed JSON response",); }
     this.selectedProfessionSpecs = Array.isArray(parsed.specializations,) ? parsed.specializations : [];

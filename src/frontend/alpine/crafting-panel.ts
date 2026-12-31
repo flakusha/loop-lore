@@ -3,11 +3,14 @@
 
 /**
  * Crafting panel (operator decision D9=b): recipes + attempt-first, reusing the
- * existing `/api/worlds/:worldId/recipes` and `/api/worlds/:worldId/craft`
+ * existing `/api/v1/worlds/:worldId/recipes` and `/api/v1/worlds/:worldId/craft`
  * routes. Destructive deletes are confirm-gated (D10=a); server guards stay
- * authoritative.
+ * authoritative. `apiFetch`/`feFetch` throws on non-2xx with the server reason
+ * as the error message, so no `res.ok` guards live here.
  */
+import { getThrownErrorMessage, } from "../fe-fetch";
 import { apiFetch, } from "./htmx";
+import { t, } from "./i18n";
 import { jsonBody, safeResponseJson, } from "./json";
 
 export interface CraftingRecipe {
@@ -61,12 +64,11 @@ export function craftingPanelFactory(opts: CraftingPanelOptions,) {
       this.loading = true;
       this.error = "";
       try {
-        const res = await fetcher(`/api/worlds/${this.worldId}/recipes`, { method: "GET", },);
-        if (!res.ok) { throw new Error(`Failed to load recipes (${res.status})`,); }
+        const res = await fetcher(`/api/v1/worlds/${this.worldId}/recipes`, { method: "GET", },);
         const body = (await safeResponseJson(res,)) as { recipes?: CraftingRecipe[] } | null;
         this.recipes = Array.isArray(body?.recipes,) ? body.recipes : [];
       } catch (error) {
-        this.error = error instanceof Error ? error.message : String(error,);
+        this.error = getThrownErrorMessage(error, t("rpg.crafting.loadFailed",),);
       } finally {
         this.loading = false;
       }
@@ -74,7 +76,7 @@ export function craftingPanelFactory(opts: CraftingPanelOptions,) {
 
     async create() {
       if (this.busy || !this.draft.name.trim() || !this.draft.outputItemId.trim()) {
-        this.error = "Recipe name and output item are required.";
+        this.error = t("rpg.crafting.nameAndOutputRequired",);
         return;
       }
 
@@ -85,7 +87,7 @@ export function craftingPanelFactory(opts: CraftingPanelOptions,) {
           ? [{ itemId: this.draft.materialItemId.trim(), quantity: Number(this.draft.materialQuantity,) || 1, },]
           : [];
 
-        const res = await fetcher(`/api/worlds/${this.worldId}/recipes`, {
+        await fetcher(`/api/v1/worlds/${this.worldId}/recipes`, {
           method: "POST",
           headers: { "Content-Type": "application/json", },
           body: jsonBody({
@@ -98,7 +100,6 @@ export function craftingPanelFactory(opts: CraftingPanelOptions,) {
           },),
         },);
 
-        if (!res.ok) { throw new Error(`Failed to create recipe (${res.status})`,); }
         this.draft = {
           name: "",
           discipline: this.draft.discipline,
@@ -111,22 +112,21 @@ export function craftingPanelFactory(opts: CraftingPanelOptions,) {
 
         await this.load();
       } catch (error) {
-        this.error = error instanceof Error ? error.message : String(error,);
+        this.error = getThrownErrorMessage(error, t("rpg.crafting.createFailed",),);
       } finally {
         this.busy = false;
       }
     },
 
     async remove(recipe: CraftingRecipe,) {
-      if (!ask(`Delete recipe "${recipe.name}" and its material requirements?`,)) { return; }
+      if (!ask(t("rpg.crafting.confirmDelete", { name: recipe.name, },),)) { return; }
       this.busy = true;
       this.error = "";
       try {
-        const res = await fetcher(`/api/worlds/${this.worldId}/recipes/${recipe.id}`, { method: "DELETE", },);
-        if (!res.ok) { throw new Error(`Failed to delete recipe (${res.status})`,); }
+        await fetcher(`/api/v1/worlds/${this.worldId}/recipes/${recipe.id}`, { method: "DELETE", },);
         await this.load();
       } catch (error) {
-        this.error = error instanceof Error ? error.message : String(error,);
+        this.error = getThrownErrorMessage(error, t("rpg.crafting.deleteFailed",),);
       } finally {
         this.busy = false;
       }
@@ -134,7 +134,7 @@ export function craftingPanelFactory(opts: CraftingPanelOptions,) {
 
     async attempt(recipe: CraftingRecipe,) {
       if (!this.actorId.trim()) {
-        this.error = "Enter your actor ID to attempt a craft.";
+        this.error = t("rpg.crafting.actorIdRequired",);
         return;
       }
 
@@ -142,16 +142,15 @@ export function craftingPanelFactory(opts: CraftingPanelOptions,) {
       this.error = "";
       this.lastResult = null;
       try {
-        const res = await fetcher(`/api/worlds/${this.worldId}/craft`, {
+        const res = await fetcher(`/api/v1/worlds/${this.worldId}/craft`, {
           method: "POST",
           headers: { "Content-Type": "application/json", },
           body: jsonBody({ actorId: this.actorId.trim(), recipeId: recipe.id, },),
         },);
 
-        if (!res.ok) { throw new Error(`Craft failed (${res.status})`,); }
         this.lastResult = (await safeResponseJson(res,)) as CraftingAttemptResult;
       } catch (error) {
-        this.error = error instanceof Error ? error.message : String(error,);
+        this.error = getThrownErrorMessage(error, t("rpg.crafting.craftFailed",),);
       } finally {
         this.busy = false;
       }

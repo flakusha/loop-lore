@@ -38,6 +38,12 @@ function bindingGroups(): readonly (readonly BindingRow[])[] {
       ["Tab", "tui.help.binding.cycleCompletion",],
       [remapped("battleLog",), "tui.help.binding.battleLog",],
       [remapped("clearDisplay",), "tui.help.binding.clearTranscript",],
+      ["m", "tui.help.binding.messageActions",],
+      ["y / Y", "tui.help.binding.copyMessageTranscript",],
+      ["PageUp / PageDown", "tui.help.binding.transcriptScrollPage",],
+      ["Home / End / g / G", "tui.help.binding.transcriptJump",],
+      ["u / d", "tui.help.binding.transcriptHalfPage",],
+      ["[ / ]", "tui.help.binding.transcriptSelect",],
     ],
     [
       ["Esc / q", "tui.help.binding.dismissOrQuit",],

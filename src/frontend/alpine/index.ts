@@ -24,6 +24,7 @@ import "./admin-integrity";
 import "./admin-llama-server";
 import "./admin-llama-swap";
 import "./admin-mfa";
+import "./admin-nsfw-moderation";
 import "./admin-owner-sweep";
 import "./admin-resources";
 import "./admin-watchdog";

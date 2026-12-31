@@ -11,7 +11,7 @@
 /** XP granted per "Add XP" click (GM/testing affordance, per the ticket). */
 export const PROFESSION_XP_STEP = 50;
 
-/** Crafting disciplines accepted by POST /api/rpg/professions (t.Enum schema). */
+/** Crafting disciplines accepted by POST /api/v1/rpg/professions (t.Enum schema). */
 export const PROFESSION_DISCIPLINES = [
   "alchemy",
   "smithing",

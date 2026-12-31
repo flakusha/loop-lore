@@ -6,8 +6,9 @@
  * They are dispatched from the chat input before a plain message send, the
  * same way `/image` and `/upload` are handled in `chat/index.ts`.
  */
-import { safeJsonParse, } from "../../utils";
+import { safeFetch, safeJsonParse, } from "../../utils";
 import { parseIntOr, } from "../../utils/parse-number";
+import { API_BASE, } from "./api";
 import {
   type BranchListData,
   type BranchResult,
@@ -33,7 +34,42 @@ function report<T,>(host: ChatHost, result: BranchResult<T>, format: (data: T,) 
   host.addMessage({ id: crypto.randomUUID(), role: "system", content: format(result.data,), },);
 }
 
-/** TUI help for the branch verbs; delete stays on the web. */
+/**
+ * Delete a branch via DELETE /api/v1/chats/:chatId/branches/:branchId.
+ * Lives here (not branch-api.ts) with the other verb wiring; like the
+ * sibling `/delete` message command it runs directly, with no confirm step.
+ * @param options - chat/branch ids and session token
+ * @returns envelope result; data carries the deleted branch id
+ */
+export async function deleteBranch(options: {
+  chatId: string;
+  branchId: string;
+  sessionToken?: string;
+},): Promise<BranchResult<{ deletedBranchId: string }>> {
+  try {
+    const result = await safeFetch<unknown>(
+      `${API_BASE}/api/v1/chats/${encodeURIComponent(options.chatId,)}/branches/${
+        encodeURIComponent(options.branchId,)
+      }`,
+      {
+        method: "DELETE",
+        auth: options.sessionToken ? { sessionToken: options.sessionToken, } : undefined,
+        handle401: false,
+      },
+    );
+
+    if (!result.ok) {
+      return { ok: false, error: result.status !== undefined ? `HTTP ${result.status}` : result.error.message, };
+    }
+
+    const payload = result.data as { data?: { deletedBranchId?: string } } | null;
+    return { ok: true, data: { deletedBranchId: payload?.data?.deletedBranchId ?? options.branchId, }, };
+  } catch (error: unknown) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error,), };
+  }
+}
+
+/** TUI help for the branch verbs. */
 const BRANCH_HELP = [
   "Branch commands:",
   "  /fork <messageId> [name] — create a branch",
@@ -42,8 +78,9 @@ const BRANCH_HELP = [
   "  /split <json> — split into per-branch chats",
   "  /reunite <secondaryChatId> — reunite a chat",
   "  /side — list side channels; /side <name> — create one",
+  "  /branch delete <branchId> — delete a branch",
+  "  /branch merge <branchId> [intoBranchId] — merge a branch",
   "  /branch help — show this text",
-  "Delete is web-only; /branch merge works here.",
 ].join("\n",);
 
 /**
@@ -171,6 +208,18 @@ export async function dispatchBranchCommand(host: ChatHost, text: string,): Prom
 
       const result = await createBranch({ ...base, messageId, name: parts.slice(3,).join(" ",) || undefined, },);
       report(host, result, (data,) => `Branch ${data.branch.name} (${data.branch.id}) created.`,);
+      return true;
+    }
+
+    if (action === "delete") {
+      const branchId = parts[2];
+      if (!branchId) {
+        host.showError("Usage: /branch delete <branchId>",);
+        return true;
+      }
+
+      const result = await deleteBranch({ ...base, branchId, },);
+      report(host, result, (data,) => `Branch ${data.deletedBranchId} deleted.`,);
       return true;
     }
 

@@ -26,6 +26,17 @@ describe("HelpOverlay", () => {
     expect(text,).toContain("Ctrl+C",);
   });
 
+  it("lists the live m palette, y/Y copy, and transcript scroll/select keys", () => {
+    const overlay = new HelpOverlay();
+    const text = overlay.render(120,).join("\n",);
+    expect(text,).toContain("\u001b[1mm",);
+    expect(text,).toContain("y / Y",);
+    expect(text,).toContain("PageUp / PageDown",);
+    expect(text,).toContain("Home / End / g / G",);
+    expect(text,).toContain("u / d",);
+    expect(text,).toContain("[ / ]",);
+  });
+
   it("renders remapped keys from [tui].keymap instead of stale defaults", () => {
     setTuiKeymap({ search: "f12", },);
     const overlay = new HelpOverlay();
