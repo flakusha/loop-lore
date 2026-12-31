@@ -15,7 +15,7 @@ import { formatJson, formatMarkdown, } from "../chat-export/format";
 import { chatAccess, } from "../chat-sections/access";
 import { jsonResponse, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
-import { wantsJson, } from "../http-utils/markdown-negotiation";
+import { markdownResponse, wantsJson, } from "../http-utils/markdown-negotiation";
 import { authorizeMessageDelete, } from "./delete-authorization";
 import { log, } from "./helpers";
 import { captureVariantPosition, shiftSelectionAfterRemoval, } from "./swipe-selection";
@@ -199,15 +199,16 @@ export function bulkRoutes(opts: HandlerOpts, prefix = "/api",) {
         // Accept parity: absent body format + explicit JSON selection ⇒ JSON.
         const isJson = body.format === "json" || (body.format === undefined && wantsJson(ctx.request,));
         const safeName = chat.name.replaceAll(/[^a-z0-9]/gi, "_",);
-        return new Response(
-          isJson ? formatJson(chat, messages,) : formatMarkdown(chat, messages,),
-          {
+        if (isJson) {
+          return new Response(formatJson(chat, messages,), {
             headers: {
-              "Content-Type": isJson ? "application/json; charset=utf-8" : "text/markdown; charset=utf-8",
-              "Content-Disposition": `attachment; filename="${safeName}-selection.${isJson ? "json" : "md"}"`,
+              "Content-Type": "application/json; charset=utf-8",
+              "Content-Disposition": `attachment; filename="${safeName}-selection.json"`,
             },
-          },
-        );
+          },);
+        }
+
+        return markdownResponse(formatMarkdown(chat, messages,), { filename: `${safeName}-selection.md`, },);
       },
       {
         params: t.Object({ id: t.String(), },),

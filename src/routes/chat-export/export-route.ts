@@ -7,7 +7,7 @@ import { notFound, } from "../../validation/middleware";
 import { ErrorResponse, } from "../../validation/schemas";
 import { requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
-import { wantsHtml, wantsJson, } from "../http-utils/markdown-negotiation";
+import { htmlResponse, markdownResponse, wantsHtml, wantsJson, } from "../http-utils/markdown-negotiation";
 import { collectChatExport, } from "./collect";
 import { formatHtml, formatJson, formatJsonl, formatMarkdown, formatPlainText, } from "./format";
 import type { HandlerOpts, } from "./types";
@@ -65,13 +65,7 @@ export function exportChatRoute({ database, config, }: HandlerOpts, prefix = "/a
         }
 
         case "html": {
-          return new Response(formatHtml(chat, messages,), {
-            headers: {
-              "Content-Type": "text/html; charset=utf-8",
-              Vary: "Accept",
-              "Content-Disposition": `attachment; filename="${safeName}.html"`,
-            },
-          },);
+          return htmlResponse(formatHtml(chat, messages,), { filename: `${safeName}.html`, },);
         }
 
         case "text": {
@@ -85,12 +79,7 @@ export function exportChatRoute({ database, config, }: HandlerOpts, prefix = "/a
 
         case "markdown":
         default: {
-          return new Response(formatMarkdown(chat, messages,), {
-            headers: {
-              "Content-Type": "text/markdown; charset=utf-8",
-              "Content-Disposition": `attachment; filename="${safeName}.md"`,
-            },
-          },);
+          return markdownResponse(formatMarkdown(chat, messages,), { filename: `${safeName}.md`, },);
         }
       }
     },

@@ -17,7 +17,7 @@ import { jsonParseOr, safeJsonStringify, } from "../utils";
 import { ErrorResponse, } from "../validation/schemas";
 import { jsonError, jsonResponse, withUserAuth, } from "./http-utils";
 import type { HandlerOpts as HandleOpts, } from "./http-utils/handler-context";
-import { wantsMarkdown, } from "./http-utils/markdown-negotiation";
+import { markdownResponse, wantsMarkdown, } from "./http-utils/markdown-negotiation";
 
 /**
  * @param root0
@@ -60,13 +60,7 @@ export function comparisonsExportRoutes(
           };
 
           if (format === "markdown") {
-            return new Response(renderRunMarkdown(report,), {
-              status: 200,
-              headers: {
-                "content-type": "text/markdown; charset=utf-8",
-                "content-disposition": `attachment; filename="comparison-${id}.md"`,
-              },
-            },);
+            return markdownResponse(renderRunMarkdown(report,), { filename: `comparison-${id}.md`, },);
           }
 
           return jsonResponse(report,);
@@ -103,13 +97,7 @@ export function comparisonsExportRoutes(
             createdAt: row.created_at,
           },);
 
-          return new Response(md, {
-            status: 200,
-            headers: {
-              "content-type": "text/markdown; charset=utf-8",
-              "content-disposition": `attachment; filename="comparison-${id}.md"`,
-            },
-          },);
+          return markdownResponse(md, { filename: `comparison-${id}.md`, },);
         }
 
         return jsonResponse({
