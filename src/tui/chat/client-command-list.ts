@@ -11,7 +11,19 @@ import { REGEN_COMMANDS, } from "./regen";
 import { RPG_COMMANDS, } from "./rpg-commands";
 import { TURN_COMMANDS, } from "./turn-commands";
 
+/** Commands handled directly by the TUI chat widget. */
+export const LOCAL_CHAT_COMMANDS: CommandDescriptor[] = [
+  { name: "image", descriptionKey: "commands.image", },
+  { name: "upload", descriptionKey: "commands.upload", },
+  { name: "gen", descriptionKey: "commands.gen", },
+  { name: "quota", descriptionKey: "commands.quota", },
+  { name: "assets", descriptionKey: "commands.assets", },
+  { name: "asset-delete", descriptionKey: "commands.assetDelete", },
+  { name: "delasset", descriptionKey: "commands.assetDelete", },
+];
+
 export const CLIENT_COMMANDS: CommandDescriptor[] = [
+  ...LOCAL_CHAT_COMMANDS,
   ...GROUP_COMMANDS,
   ...MODERATION_COMMANDS,
   ...MESSAGE_TOOLS_COMMANDS,
