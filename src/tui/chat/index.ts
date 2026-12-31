@@ -30,7 +30,6 @@ import {
   getOwnActiveCount,
   getQuotaState,
   getVideoJobStatus,
-  listChatAssets,
   loadCommands,
   loadEarlierMessages as loadEarlierMessagesDispatch,
   loadMessages as loadMessagesDispatch,
@@ -43,6 +42,7 @@ import type {
   MessageAttachment,
   UploadResult,
 } from "./api";
+import { listAssetsFlow, } from "./assets-commands";
 import { formatBattleCardRows, parseBattleSummaryMessage, } from "./battle-card";
 import { BattleCards, } from "./battle-cards";
 import { BattleHistory, } from "./battle-history";
@@ -687,7 +687,7 @@ export class ChatWidget implements Component, ChatHost {
 
     if (trimmed === "/assets") {
       this.input.setValue("",);
-      void this.listAssetsFlow();
+      void listAssetsFlow(this,);
       return;
     }
 
@@ -881,43 +881,6 @@ export class ChatWidget implements Component, ChatHost {
       this.hideTyping();
       this.showError(`Network error: ${asError(error,).message}`,);
     }
-  }
-
-  /**
-   * `/assets` — list assets linked to the current chat.
-   */
-  private async listAssetsFlow(): Promise<void> {
-    if (!this.chatId) {
-      this.showError("No active chat.",);
-      return;
-    }
-
-    const result = await listChatAssets(this.chatId, this.sessionToken,);
-    if (!result.ok) {
-      this.showError(result.error,);
-      return;
-    }
-
-    if (result.assets.length === 0) {
-      this.addMessage({
-        id: crypto.randomUUID(),
-        role: "system",
-        content: "No assets linked to this chat.",
-      },);
-      return;
-    }
-
-    const lines = result.assets.map((asset,) => {
-      const name = asset.filename || "(unnamed)";
-      const type = asset.mime_type || asset.asset_type || "";
-      const meta = type ? ` [${type}]` : "";
-      return `- ${asset.id}  ${name}${meta}  /api/v1/assets/${encodeURIComponent(asset.id,)}/raw`;
-    },);
-    this.addMessage({
-      id: crypto.randomUUID(),
-      role: "system",
-      content: `Chat assets (${result.assets.length}):\n${lines.join("\n",)}`,
-    },);
   }
 
   /**

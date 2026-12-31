@@ -607,6 +607,7 @@ export async function listChatAssets(
     entity_id: chatId,
     pageSize: "200",
   },);
+
   const result = await _fetch<{ data?: ChatAsset[] }>(
     `${resolveApiBase(API_BASE,)}/api/v1/assets?${query.toString()}`,
     {

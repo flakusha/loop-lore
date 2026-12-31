@@ -221,6 +221,7 @@ describe("listChatAssets", () => {
       ok: true,
       assets: [{ id: "a1", filename: "pic.png", mime_type: "image/png", asset_type: "image", },],
     },);
+
     const captured = getCaptured();
     expect(captured.method,).toBe("GET",);
     expect(captured.url,).toContain("/api/v1/assets?",);
