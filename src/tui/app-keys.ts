@@ -49,6 +49,9 @@ export const TUI_KEY_DEFAULTS = {
   admin: "f8",
   search: "f9",
   notifications: "f10",
+  help: "f4",
+  battleLog: "b",
+  clearDisplay: "ctrl+l",
 } as const satisfies Readonly<Record<string, KeyId>>;
 
 /** Global action ids recognized by `[tui].keymap` overrides. */
@@ -273,14 +276,14 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
     }
 
     // ? / F4 - open the full key map; a help key, never a quit key.
-    if ((data === "?" && !host.isTyping()) || matchesKey(data, "f4",)) {
+    if ((data === "?" && !host.isTyping()) || matchesKey(data, tuiKeyFor("help",),)) {
       toggleHelp();
       return { consume: true, };
     }
 
     // b - open the battle result log when one is remembered and nothing else
     // owns the keyboard; while a text field reads it is ordinary text.
-    if (data === "b" && !host.isTyping() && !overlayOpen() && battleLog.hasEntries()) {
+    if (matchesKey(data, tuiKeyFor("battleLog",),) && !host.isTyping() && !overlayOpen() && battleLog.hasEntries()) {
       battleLog.show();
       return { consume: true, };
     }
@@ -429,7 +432,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
 
     // Ctrl+L - re-probe the terminal appearance (terminals without Mode 2031
     // never report a mid-session dark/light flip) and clear the display.
-    if (matchesKey(data, "ctrl+l",)) {
+    if (matchesKey(data, tuiKeyFor("clearDisplay",),)) {
       host.tui.terminal.refreshAppearance?.();
       chat.clearMessages();
       host.updateStatus("display cleared",);

@@ -38,6 +38,19 @@ describe("HelpOverlay", () => {
     expect(text,).toContain("Esc / q",);
   });
 
+  it("renders remapped help/battle-log/clear-display keys instead of hardcoded ones", () => {
+    setTuiKeymap({ help: "f11", battleLog: "f12", clearDisplay: "ctrl+u", },);
+    const overlay = new HelpOverlay();
+    overlay.show();
+    const text = overlay.render(100,).join("\n",);
+    expect(text,).toContain("F11 / ?",);
+    expect(text,).toContain("F12",);
+    expect(text,).toContain("Ctrl+U",);
+    expect(text,).not.toContain("{bold}F4{/bold}",);
+    expect(text,).not.toContain("{bold}B{/bold}",);
+    expect(text,).not.toContain("Ctrl+L",);
+  });
+
   it("opens and closes through the existing overlay lifecycle", () => {
     const overlay = new HelpOverlay();
     expect(overlay.isVisible(),).toBe(false,);
