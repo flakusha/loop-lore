@@ -273,6 +273,28 @@ describe("ChatWidget submission", () => {
     expect(chat.transcriptLines.some((row,) => row.includes("Image ready: out.png",)),).toBe(true,);
   });
 
+  it("/asset-delete without an id shows usage and does not fetch", async () => {
+    const chat = build();
+    chat.input.setValue("/delasset",);
+    chat.input.submit();
+    await tick();
+
+    expect(calls.some((c,) => c.options.method === "DELETE"),).toBe(false,);
+    expect(chat.transcriptLines.some((row,) => row.includes("Usage: /asset-delete",)),).toBe(true,);
+  });
+
+  it("/asset-delete removes the asset and reports in-transcript", async () => {
+    const refreshed: number[] = [];
+    const chat = build({ onAssetsRefresh: () => refreshed.push(1,), },);
+    chat.input.setValue("/asset-delete asset-9",);
+    chat.input.submit();
+    await until(() => chat.transcriptLines.some((row,) => row.includes("Deleted asset asset-9",)));
+
+    expect(refreshed,).toHaveLength(1,);
+    const call = calls.find((c,) => c.options.method === "DELETE");
+    expect(call?.url,).toContain("/api/v1/assets/asset-9",);
+  });
+
   it("/upload links the asset when a linker is wired", async () => {
     const linked: string[] = [];
     const chat = build({

@@ -24,6 +24,7 @@ import { escapeMarkup, } from "../markup";
 import { type Component, truncateToWidth, } from "../pi";
 import {
   cancelGeneration,
+  deleteAsset as deleteAssetDispatch,
   generateImage as generateImageDispatch,
   getGenerationStatus,
   getOwnActiveCount,
@@ -755,6 +756,14 @@ export class ChatWidget implements Component, ChatHost {
       return;
     }
 
+    if (/^\/(asset-delete|delasset)(\s|$)/.test(trimmed,)) {
+      const assetId = trimmed.replace(/^\/(asset-delete|delasset)\s*/, "",).trim();
+      this.input.setValue("",);
+      this.completer.update("",);
+      void this.deleteAssetFlow(assetId,);
+      return;
+    }
+
     if (trimmed.startsWith("/upload ",)) {
       this.input.setValue("",);
       void this.uploadFlow(trimmed.slice("/upload ".length,),);
@@ -919,6 +928,30 @@ export class ChatWidget implements Component, ChatHost {
     }
 
     this.addMessage({ id: crypto.randomUUID(), role: "system", content: lines.join("\n",), },);
+  }
+
+  /**
+   * `/asset-delete <assetId>` (alias `/delasset`) submit flow: delete, report.
+   * @param assetId - id of the asset to delete
+   */
+  private async deleteAssetFlow(assetId: string,): Promise<void> {
+    if (!assetId) {
+      this.showError("Usage: /asset-delete <assetId> — delete one of your assets.",);
+      return;
+    }
+
+    const result = await deleteAssetDispatch(this, assetId,);
+    if (!result.ok) {
+      this.showError(result.error,);
+      return;
+    }
+
+    this.onAssetsRefresh();
+    this.addMessage({
+      id: crypto.randomUUID(),
+      role: "system",
+      content: `Deleted asset ${assetId}`,
+    },);
   }
 
   /**

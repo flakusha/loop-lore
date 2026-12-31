@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 /**
  * Tests for tui/chat/api.ts — generateImage / uploadAsset / send-with-attachments.
  * Global fetch is stubbed; no network is touched.
  */
-import { afterEach, describe, expect, it, } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync, } from "node:fs";
-import { tmpdir, } from "node:os";
-import { join, } from "node:path";
+import type { ChatHost, ChatMessage, } from "./types";
 import { TUI_DEFAULTS, } from "../../config/sections/tui";
+import { afterEach, describe, expect, it, } from "bun:test";
+import { deleteAsset, generateImage, uploadAsset, } from "./api";
 import { generateImage, listChatAssets, uploadAsset, } from "./api";
 import { handleSend, } from "./send";
-import type { ChatHost, ChatMessage, } from "./types";
+import { join, } from "node:path";
+import { mkdtempSync, rmSync, writeFileSync, } from "node:fs";
+import { tmpdir, } from "node:os";
 
 interface Captured {
   url: string;
@@ -177,6 +177,27 @@ describe("uploadAsset", () => {
   });
 });
 
+describe("deleteAsset", () => {
+  it("DELETEs /api/v1/assets/:id with bearer token and treats 204 as success", async () => {
+    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit,) => {
+      recordRequest(url, init,);
+      return new Response(null, { status: 204, },);
+    }) as unknown as typeof fetch;
+
+    const result = await deleteAsset(makeHost({ sessionToken: "tok", },), "asset-9",);
+    expect(result,).toEqual({ ok: true, },);
+    const captured = getCaptured();
+    expect(captured.url,).toBe("http://localhost:3000/api/v1/assets/asset-9",);
+    expect(captured.method,).toBe("DELETE",);
+    expect(captured.headers["authorization"],).toBe("Bearer tok",);
+  });
+
+  it("returns the HTTP status line when the server rejects the delete", async () => {
+    stubFetchJson(404, { error: "Asset not found", },);
+    const result = await deleteAsset(makeHost(), "asset-missing",);
+    expect(result,).toEqual({ ok: false, error: "Delete failed (HTTP 404)", },);
+  });
+});
 describe("handleSend with attachments", () => {
   it("includes the attachments array in the message body when provided", async () => {
     stubFetchJson(200, { id: "msg-1", assistantMessage: { id: "msg-2", content: "seen", }, },);

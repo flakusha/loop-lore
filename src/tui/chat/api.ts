@@ -269,6 +269,8 @@ export type UploadResult =
   | { ok: true; assetId: string }
   | { ok: false; error: string };
 
+/** Result of an asset-delete call. */
+export type DeleteResult = { ok: true } | { ok: false; error: string };
 /**
  * Generate an image via POST /api/v1/generation/image.
  *
@@ -588,6 +590,40 @@ export async function uploadAsset(host: ChatHost, filePath: string,): Promise<Up
     return { ok: true, assetId: result.data.id, };
   } catch (error) {
     return { ok: false, error: `Network error uploading: ${asError(error,).message}`, };
+  }
+}
+
+/**
+ * Delete one asset via DELETE /api/v1/assets/:id (owner-only; 204, no body).
+ * @param host - the chat widget (for its token)
+ * @param assetId - id of the asset to delete
+ * @returns `{ ok: true }` on 204, or the error line to render
+ */
+export async function deleteAsset(host: ChatHost, assetId: string,): Promise<DeleteResult> {
+  try {
+    const result = await _fetch<unknown>(
+      `${resolveApiBase(API_BASE,)}/api/v1/assets/${encodeURIComponent(assetId,)}`,
+      {
+        method: "DELETE",
+        auth: host.sessionToken ? { sessionToken: host.sessionToken, } : undefined,
+        handle401: false,
+        parseJson: false,
+        timeout: host.sendTimeoutMs,
+      },
+    );
+
+    if (!result.ok) {
+      return {
+        ok: false,
+        error: result.status !== undefined
+          ? `Delete failed (HTTP ${result.status})`
+          : `Network error deleting: ${result.error.message}`,
+      };
+    }
+
+    return { ok: true, };
+  } catch (error) {
+    return { ok: false, error: `Network error deleting: ${asError(error,).message}`, };
   }
 }
 

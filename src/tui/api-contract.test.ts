@@ -572,6 +572,7 @@ const TUI_ENDPOINTS: TuiEndpoint[] = [
   { method: "GET", path: "/api/v1/commands", caller: "chat/api.ts loadCommands", },
   { method: "POST", path: "/api/v1/generation/image", caller: "chat/api.ts generateImage", },
   { method: "POST", path: "/api/v1/assets", caller: "chat/api.ts uploadAsset", },
+  { method: "DELETE", path: "/api/v1/assets/:id", caller: "chat/api.ts deleteAsset", },
   { method: "GET", path: "/api/v1/chats", caller: "chat-picker.ts loadChats", },
   { method: "GET", path: "/api/v1/chat-setup-templates", caller: "chat-picker.ts loadTemplates", },
   { method: "POST", path: "/api/v1/chats", caller: "chat-create-api.ts createChat", },
@@ -687,7 +688,7 @@ describe("TUI endpoint inventory — real createApp() route registry", () => {
   });
 
   test("the pin list is the full inventory, not a five-endpoint sample", () => {
-    expect(TUI_ENDPOINTS.length,).toBe(84,);
+    expect(TUI_ENDPOINTS.length,).toBe(85,);
   });
 });
 
