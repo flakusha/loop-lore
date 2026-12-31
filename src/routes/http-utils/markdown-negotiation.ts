@@ -50,6 +50,26 @@ export function wantsJson(request: Request,): boolean {
 }
 
 /**
+ * Whether the requester explicitly asked for an HTML representation.
+ * Explicit `?format=html` wins; otherwise an explicit `text/html` range
+ * (full wildcard excluded) with q strictly greater than any markdown
+ * range wins, so a joint text/html+text/markdown Accept stays markdown.
+ * @param request
+ * @param explicitFormat raw `format` query value, when the route has one
+ * @returns {boolean}
+ */
+export function wantsHtml(request: Request, explicitFormat?: string | null,): boolean {
+  if (explicitFormat !== undefined && explicitFormat !== null && explicitFormat !== "") {
+    return explicitFormat.toLowerCase() === "html";
+  }
+
+  const accept = request.headers.get("Accept",);
+  const htmlQuality = mediaRangeQuality(accept, "text/html", false,);
+
+  return htmlQuality > 0 && htmlQuality > mediaSubtypeQuality(accept, "markdown",);
+}
+
+/**
  * Markdown representation response (RFC 7763): `text/markdown` body with
  * `Vary: Accept` so caches key on the negotiated representation.
  * @param body markdown source
@@ -64,6 +84,27 @@ export function markdownResponse(body: string, opts?: { filename?: string },): R
 
   if (opts?.filename) {
     headers["Content-Disposition"] = `attachment; filename="${opts.filename.replaceAll('"', "",)}"`;
+  }
+
+  return new Response(body, { headers, },);
+}
+
+/**
+ * HTML representation response: `text/html` body with `Vary: Accept`.
+ * Callers must pass already-escaped/sanitized markup (e.g. the export
+ * formatHtml) — this helper performs no sanitization of its own.
+ * @param body HTML source
+ * @param opts.filename when set, sent as an attachment download
+ * @returns {Response}
+ */
+export function htmlResponse(body: string, opts?: { filename?: string },): Response {
+  const headers: Record<string, string> = {
+    "Content-Type": "text/html; charset=utf-8",
+    Vary: "Accept",
+  };
+
+  if (opts?.filename) {
+    headers["Content-Disposition"] = 'attachment; filename="' + opts.filename.replaceAll(/"/g, "",) + '"';
   }
 
   return new Response(body, { headers, },);

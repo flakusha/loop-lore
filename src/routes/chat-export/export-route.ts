@@ -7,7 +7,7 @@ import { notFound, } from "../../validation/middleware";
 import { ErrorResponse, } from "../../validation/schemas";
 import { requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
-import { wantsJson, } from "../http-utils/markdown-negotiation";
+import { wantsHtml, wantsJson, } from "../http-utils/markdown-negotiation";
 import { collectChatExport, } from "./collect";
 import { formatHtml, formatJson, formatJsonl, formatMarkdown, formatPlainText, } from "./format";
 import type { HandlerOpts, } from "./types";
@@ -32,7 +32,8 @@ export function exportChatRoute({ database, config, }: HandlerOpts, prefix = "/a
       const query = ctx.query as { format?: string } | undefined;
       // Accept parity: no ?format= + explicit JSON selection ⇒ JSON;
       // markdown stays default for wildcard/no Accept (curl-safe).
-      const format = query?.format ?? (wantsJson(ctx.request,) ? "json" : "markdown");
+      const format = query?.format ??
+        (wantsHtml(ctx.request,) ? "html" : wantsJson(ctx.request,) ? "json" : "markdown");
 
       // Verify chat exists and user has access (owner/admin/solo/participant)
       const access = await checkChatAccess(database, chatId, userId, userRole,);
@@ -67,6 +68,7 @@ export function exportChatRoute({ database, config, }: HandlerOpts, prefix = "/a
           return new Response(formatHtml(chat, messages,), {
             headers: {
               "Content-Type": "text/html; charset=utf-8",
+              Vary: "Accept",
               "Content-Disposition": `attachment; filename="${safeName}.html"`,
             },
           },);

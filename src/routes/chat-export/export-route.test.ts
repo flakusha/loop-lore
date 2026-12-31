@@ -214,4 +214,20 @@ describe("exportChatRoute - regex transforms at render time", () => {
 
     expect(wildcardRes.headers.get("content-type",),).toContain("text/markdown",);
   });
+
+  test("Accept parity: explicit text/html without format yields the HTML export", async () => {
+    await seedChatWithMessage("html-parity <script>alert(1)</script>",);
+    const app = makeApp({},);
+
+    const res = await app.handle(
+      new Request("http://localhost/api/chats/chat-1/export", { headers: { Accept: "text/html", }, },),
+    );
+
+    expect(res.headers.get("content-type",),).toContain("text/html",);
+    expect(res.headers.get("vary",),).toBe("Accept",);
+    const body = await res.text();
+
+    expect(body,).toContain("<!DOCTYPE html>",);
+    expect(body,).not.toContain("<script>alert(1)</script>",);
+  });
 });

@@ -6,7 +6,7 @@
 
 import { describe, expect, test, } from "bun:test";
 
-import { markdownResponse, wantsJson, wantsMarkdown, } from "./markdown-negotiation";
+import { htmlResponse, markdownResponse, wantsHtml, wantsJson, wantsMarkdown, } from "./markdown-negotiation";
 
 function req(accept?: string,): Request {
   return new Request("https://localhost/api/blog/posts/1", {
@@ -70,6 +70,23 @@ describe("wantsJson — explicit JSON selection for markdown-default exports", (
   });
 });
 
+describe("wantsHtml — explicit HTML selection", () => {
+  test("explicit format beats Accept", () => {
+    expect(wantsHtml(req("text/markdown",), "html",),).toBe(true,);
+    expect(wantsHtml(req("text/html",), "markdown",),).toBe(false,);
+  });
+
+  test("explicit text/html range wins only when it beats markdown", () => {
+    expect(wantsHtml(req("text/html",),),).toBe(true,);
+    expect(wantsHtml(req("text/html;q=0.9, text/markdown;q=0.5",),),).toBe(true,);
+    expect(wantsHtml(req("text/html, text/markdown",),),).toBe(false,);
+    expect(wantsHtml(req("text/html;q=0.5, text/markdown;q=0.9",),),).toBe(false,);
+    expect(wantsHtml(req("text/html;q=0",),),).toBe(false,);
+    expect(wantsHtml(req("*" + "/*",),),).toBe(false,);
+    expect(wantsHtml(req(),),).toBe(false,);
+  });
+});
+
 describe("markdownResponse", () => {
   test("carries RFC 7763 content type and Vary: Accept", async () => {
     const res = markdownResponse("# Title\n\nbody",);
@@ -83,5 +100,15 @@ describe("markdownResponse", () => {
     const res = markdownResponse("x", { filename: 'post"-1.md', },);
 
     expect(res.headers.get("Content-Disposition",),).toBe('attachment; filename="post-1.md"',);
+  });
+});
+
+describe("htmlResponse", () => {
+  test("carries text/html content type, Vary: Accept, sanitized filename", () => {
+    const res = htmlResponse("<p>hi</p>", { filename: "chat.html", },);
+
+    expect(res.headers.get("Content-Type",),).toBe("text/html; charset=utf-8",);
+    expect(res.headers.get("Vary",),).toBe("Accept",);
+    expect(res.headers.get("Content-Disposition",),).toContain("chat.html",);
   });
 });
