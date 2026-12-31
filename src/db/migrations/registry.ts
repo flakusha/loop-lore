@@ -76,6 +76,7 @@ import * as m70 from "./071_item_placement_requests";
 import * as m71 from "./072_hot_path_read_indexes_2026_12_29";
 import * as m72 from "./073_harness_queue_turn_next_attempt_at";
 import * as m73 from "./074_bestiary_catalog";
+import * as m74 from "./075_account_token_target";
 
 /** Migration name (filename without .ts) -> module, in declared order. Static list so compiled bundles need no directory scan. Add entries when adding migration files. */
 export const schemaMigrations: Record<string, Migration> = {
@@ -153,4 +154,5 @@ export const schemaMigrations: Record<string, Migration> = {
   "072_hot_path_read_indexes_2026_12_29": m71,
   "073_harness_queue_turn_next_attempt_at": m72,
   "074_bestiary_catalog": m73,
+  "075_account_token_target": m74,
 };

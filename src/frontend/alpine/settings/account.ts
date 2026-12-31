@@ -78,6 +78,10 @@ export interface AccountPanelState {
   currentPassword: string;
   newPassword: string;
   emailVerifyAddress: string;
+  currentEmail: string;
+  newEmail: string;
+  emailChangeToken: string;
+  emailChangePending: boolean;
   init: () => Promise<void>;
   load: () => Promise<void>;
   enrollDelivery: () => Promise<void>;
@@ -89,6 +93,8 @@ export interface AccountPanelState {
   deleteFactor: (factorId: string,) => Promise<void>;
   changePassword: () => Promise<void>;
   requestEmailVerify: () => Promise<void>;
+  requestEmailChange: () => Promise<void>;
+  confirmEmailChange: () => Promise<void>;
   clearSensitive: () => void;
   destroy: () => void;
 }
@@ -114,8 +120,20 @@ export function accountPanel(): AccountPanelState {
     currentPassword: "",
     newPassword: "",
     emailVerifyAddress: "",
+    currentEmail: "",
+    newEmail: "",
+    emailChangeToken: "",
+    emailChangePending: false,
 
     async init() {
+      // Best-effort: /auth/me may not carry email; omit the display then.
+      try {
+        const res = await requestFn()(`${BASE}/me`, { headers: { Accept: "application/json", }, },);
+        this.currentEmail = str(asRecord(await safeResponseJson(res,),).email,);
+      } catch {
+        this.currentEmail = "";
+      }
+
       await this.load();
     },
 
@@ -314,6 +332,48 @@ export function accountPanel(): AccountPanelState {
       }
     },
 
+    async requestEmailChange() {
+      this.error = null;
+      this.notice = null;
+      try {
+        const newEmail = this.newEmail.trim();
+        if (!newEmail) { throw new Error(t("account.targetRequired",) || "Enter a destination first.",); }
+        this.newEmail = newEmail;
+        await postJson(`${BASE}/email/change/request`, { newEmail, },);
+        this.emailChangePending = true;
+        this.notice = t("account.emailChangeRequested",) ||
+          "If the new address can receive mail, a confirmation code is on its way.";
+      } catch (error) {
+        log.warn("email change request failed", { error: String(error,), },);
+        const status = error !== null && typeof error === "object" && "status" in error ? error.status : undefined;
+        if (status === 409) {
+          this.notice = t("account.emailChangeDuplicate",) || "That email address is already in use.";
+        } else {
+          this.error = getThrownErrorMessage(error, "",) ||
+            (t("account.emailChangeFailed",) || "Failed to change email address.");
+        }
+      }
+    },
+
+    async confirmEmailChange() {
+      this.error = null;
+      this.notice = null;
+      try {
+        const token = this.emailChangeToken.trim();
+        if (!token) { throw new Error(t("account.emailChangeFailed",) || "Failed to change email address.",); }
+        await postJson(`${BASE}/email/change/confirm`, { token, },);
+        this.currentEmail = this.newEmail.trim();
+        this.emailChangeToken = "";
+        this.newEmail = "";
+        this.emailChangePending = false;
+        this.notice = t("account.emailChanged",) || "Email address changed.";
+      } catch (error) {
+        log.warn("email change confirm failed", { error: String(error,), },);
+        this.error = getThrownErrorMessage(error, "",) ||
+          (t("account.emailChangeFailed",) || "Failed to change email address.");
+      }
+    },
+
     clearSensitive() {
       this.enrollCode = "";
       this.totpSecret = "";
@@ -323,6 +383,7 @@ export function accountPanel(): AccountPanelState {
       this.disableCode = "";
       this.currentPassword = "";
       this.newPassword = "";
+      this.emailChangeToken = "";
     },
 
     destroy() {

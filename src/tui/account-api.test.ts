@@ -8,6 +8,8 @@ import type { FetchFailure, FetchResult, SafeFetchOptions, } from "../utils/safe
 import {
   addUserKey,
   challengeDeliveryFactor,
+  changeEmailConfirm,
+  changeEmailRequest,
   changePassword,
   claimSoloAccount,
   confirmTotp,
@@ -329,5 +331,27 @@ describe("account-api", () => {
     expect((await requestEmailVerify({ sessionToken: "tok", email: "a@b.c", },)).ok,).toBe(true,);
     expect(calls.at(-1,)!.url,).toContain("/auth/email/verify/request",);
     expect(calls.at(-1,)!.options.body,).toEqual({ email: "a@b.c", },);
+  });
+
+  it("requests and confirms a recovery email change without leaking email/token", async () => {
+    stubBy(() => ok({ ok: true, },));
+    expect((await changeEmailRequest({ sessionToken: "tok", newEmail: "new@b.c", },)).ok,).toBe(true,);
+    expect(calls.at(-1,)!.url,).toContain("/auth/email/change/request",);
+    expect(calls.at(-1,)!.options.method,).toBe("POST",);
+    expect(calls.at(-1,)!.options.auth,).toEqual({ sessionToken: "tok", },);
+    expect(calls.at(-1,)!.options.body,).toEqual({ newEmail: "new@b.c", },);
+    expect((await changeEmailConfirm({ sessionToken: "tok", token: "tok-9", },)).ok,).toBe(true,);
+    expect(calls.at(-1,)!.url,).toContain("/auth/email/change/confirm",);
+    expect(calls.at(-1,)!.options.body,).toEqual({ token: "tok-9", },);
+    stubBy(() => failWithBody(409, { error: "new@b.c tok-9 taken", },));
+    const reqResult = await changeEmailRequest({ sessionToken: "tok", newEmail: "new@b.c", },);
+    expect(reqResult.ok,).toBe(false,);
+    if (!reqResult.ok) {
+      expect(reqResult.error,).not.toContain("new@b.c",);
+      expect(reqResult.status,).toBe(409,);
+    }
+    const confirmResult = await changeEmailConfirm({ sessionToken: "tok", token: "tok-9", },);
+    expect(confirmResult.ok,).toBe(false,);
+    if (!confirmResult.ok) { expect(confirmResult.error,).not.toContain("tok-9",); }
   });
 });

@@ -2506,6 +2506,7 @@ export interface AccountTokens {
   consumed_at: number | null;
   created_at: number;
   channel: Generated<string>;
+  target: string | null;
 }
 
 // ── user_worktree_grants ────────────────────────────────────────────

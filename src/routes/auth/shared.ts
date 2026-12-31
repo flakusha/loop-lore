@@ -31,6 +31,7 @@ const ENROLL_MAX_ATTEMPTS = 5;
 const ACCOUNT_MAIL_MAX_ATTEMPTS = 5;
 const ACCOUNT_TOKEN_MAX_ATTEMPTS = 10;
 const PASSWORD_CHANGE_MAX_ATTEMPTS = 5;
+const EMAIL_CHANGE_MAX_ATTEMPTS = 5;
 
 // Module singletons are the production default; tests inject their own
 // instance per file so parallel files never share mutable limiter state
@@ -57,6 +58,7 @@ const enrollLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: ENROLL_
 const accountMailLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: ACCOUNT_MAIL_MAX_ATTEMPTS, },);
 const accountTokenLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: ACCOUNT_TOKEN_MAX_ATTEMPTS, },);
 const passwordChangeLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: PASSWORD_CHANGE_MAX_ATTEMPTS, },);
+const emailChangeLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: EMAIL_CHANGE_MAX_ATTEMPTS, },);
 
 /**
  * Build an isolated login limiter (same policy as the production default).
@@ -112,6 +114,11 @@ export function createAccountTokenLimiter(): RateLimiter {
 /** Build an isolated password-change limiter (per user). */
 export function createPasswordChangeLimiter(): RateLimiter {
   return createRateLimiter({ windowMs: 60_000, maxRequests: PASSWORD_CHANGE_MAX_ATTEMPTS, },);
+}
+
+/** Build an isolated email-change limiter (per user). */
+export function createEmailChangeLimiter(): RateLimiter {
+  return createRateLimiter({ windowMs: 60_000, maxRequests: EMAIL_CHANGE_MAX_ATTEMPTS, },);
 }
 
 // ── Cookie helpers ────────────────────────────────────────────
@@ -227,6 +234,7 @@ export {
   accountTokenLimiter,
   COOKIE_PATH,
   demoLoginLimiter,
+  emailChangeLimiter,
   enrollLimiter,
   errorHtml,
   errorJson,

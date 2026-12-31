@@ -201,12 +201,83 @@ describe("accountPanel factor delete + password + email verify", () => {
     s.disableCode = "d";
     s.currentPassword = "c";
     s.newPassword = "n";
+    s.emailChangeToken = "tok";
     s.destroy();
     expect(s.enrollCode,).toBe("",);
     expect(s.totpSecret,).toBe("",);
     expect(s.recoveryCodes,).toEqual([],);
     expect(s.currentPassword,).toBe("",);
     expect(s.newPassword,).toBe("",);
+    expect(s.emailChangeToken,).toBe("",);
+  });
+});
+
+describe("accountPanel email change", () => {
+  test("init carries currentEmail from /auth/me when present", async () => {
+    route("GET", "/auth/me", { id: "u-1", email: "old@example.com", },);
+    route("GET", "/auth/factors", { factors: [], },);
+    const s = accountPanel();
+    await s.init();
+    expect(s.currentEmail,).toBe("old@example.com",);
+    expect(s.error,).toBeNull();
+  });
+
+  test("init leaves currentEmail empty when /auth/me carries no email", async () => {
+    route("GET", "/auth/me", { id: "u-1", username: "whoever", },);
+    route("GET", "/auth/factors", { factors: [], },);
+    const s = accountPanel();
+    await s.init();
+    expect(s.currentEmail,).toBe("",);
+    expect(s.error,).toBeNull();
+  });
+
+  test("requestEmailChange posts trimmed newEmail and opens confirm step", async () => {
+    route("POST", "/auth/email/change/request", { ok: true, },);
+    const s = accountPanel();
+    s.newEmail = "  new@example.com ";
+    await s.requestEmailChange();
+    expect(calls[0]?.url,).toContain("/auth/email/change/request",);
+    expect(calls[0]?.body,).toContain('"newEmail":"new@example.com"',);
+    expect(s.emailChangePending,).toBe(true,);
+    expect(s.notice,).not.toBeNull();
+    expect(s.error,).toBeNull();
+  });
+
+  test("requestEmailChange 409 surfaces as notice text", async () => {
+    handler = () => Promise.reject(Object.assign(new Error("HTTP 409",), { status: 409, },),);
+    const s = accountPanel();
+    s.newEmail = "taken@example.com";
+    await s.requestEmailChange();
+    expect(s.notice,).not.toBeNull();
+    expect(s.error,).toBeNull();
+    expect(s.emailChangePending,).toBe(false,);
+  });
+
+  test("confirmEmailChange posts token, swaps currentEmail, clears secrets", async () => {
+    route("POST", "/auth/email/change/confirm", { ok: true, },);
+    const s = accountPanel();
+    s.currentEmail = "old@example.com";
+    s.newEmail = "new@example.com";
+    s.emailChangeToken = " tok-1 ";
+    s.emailChangePending = true;
+    await s.confirmEmailChange();
+    expect(calls[0]?.url,).toContain("/auth/email/change/confirm",);
+    expect(calls[0]?.body,).toContain('"token":"tok-1"',);
+    expect(s.currentEmail,).toBe("new@example.com",);
+    expect(s.emailChangeToken,).toBe("",);
+    expect(s.newEmail,).toBe("",);
+    expect(s.emailChangePending,).toBe(false,);
+    expect(s.notice,).not.toBeNull();
+  });
+
+  test("confirmEmailChange failure surfaces error and keeps token for retry", async () => {
+    const s = accountPanel();
+    s.newEmail = "new@example.com";
+    s.emailChangeToken = "bad-token";
+    await s.confirmEmailChange();
+    expect(s.error,).not.toBeNull();
+    expect(s.emailChangeToken,).toBe("bad-token",);
+    expect(s.currentEmail,).toBe("",);
   });
 });
 

@@ -6662,6 +6662,17 @@
     "email": "Email",
     "emailVerifyRequest": "Send verification",
     "emailVerifyRequested": "If delivery is configured, a verification message is on its way.",
-    "emailVerifyFailed": "Could not request verification."
+    "emailVerifyFailed": "Could not request verification.",
+    "emailChangeTitle": "Change email address",
+    "emailChangeHint": "Email is a recovery contact — signing in stays handle + password. A code is sent to the new address; your current email only changes after you confirm it.",
+    "currentEmail": "Current email",
+    "newEmail": "New email",
+    "emailChangeRequest": "Send change code",
+    "emailChangeRequested": "If the new address can receive mail, a confirmation code is on its way.",
+    "emailChangeToken": "Confirmation code",
+    "emailChangeConfirm": "Confirm email change",
+    "emailChanged": "Email address changed.",
+    "emailChangeFailed": "Failed to change email address.",
+    "emailChangeDuplicate": "That email address is already in use."
   }
 }

@@ -13,9 +13,10 @@ import { uid, } from "../../utils";
 import { unauthorized, } from "../../validation/middleware";
 import { ErrorResponse, VerifyFactorBody, } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
+import { handleEmailChangeConfirm, handleEmailChangeRequest, } from "./account-email";
 import { challengeRoute, } from "./challenge-routes";
 import { handleLogout, handleMe, } from "./session";
-import { enrollLimiter, passwordChangeLimiter, verifyLimiter, } from "./shared";
+import { emailChangeLimiter, enrollLimiter, passwordChangeLimiter, verifyLimiter, } from "./shared";
 import { totpRoute, } from "./totp-routes";
 import type { HandleOpts, } from "./types";
 import { handleVerifyFactor, } from "./verify";
@@ -62,6 +63,16 @@ async function handleEnrollFactor(options: {
 
   return jsonResponse({ factorId: id, },);
 }
+
+/** Request body for `POST /auth/email/change/request`. */
+const EmailChangeRequestBody = t.Object({
+  newEmail: t.String({ minLength: 3, maxLength: 320, },),
+},);
+
+/** Request body for `POST /auth/email/change/confirm`. */
+const EmailChangeConfirmBody = t.Object({
+  token: t.String({ minLength: 64, maxLength: 64, },),
+},);
 
 /** Request body for `POST /auth/password/change`. */
 const PasswordChangeBody = t.Object({
@@ -320,6 +331,71 @@ export function authProtectedRoutes({ database, config, bridge, limiters, }: Han
         detail: {
           summary: "Change password",
           description: "Verify the current password, replace it, and revoke every other session.",
+          tags: ["Auth",],
+        },
+      },
+    )
+    .post(
+      `${prefix}/auth/email/change/request`,
+      async ({ body, ...rest },) => {
+        const userId = "userId" in rest && typeof rest.userId === "string" ? rest.userId : null;
+        const sessionId = "sessionId" in rest && typeof rest.sessionId === "string" ? rest.sessionId : null;
+        if (!userId || !sessionId) { return unauthorized(); }
+
+        return handleEmailChangeRequest({
+          database,
+          bridge,
+          userId,
+          newEmail: (body as { newEmail: string }).newEmail,
+          limiter: limiters?.emailChangeLimiter ?? emailChangeLimiter,
+        },);
+      },
+      {
+        body: EmailChangeRequestBody,
+        response: {
+          200: t.Object({ ok: t.Boolean(), },),
+          400: ErrorResponse,
+          401: ErrorResponse,
+          409: ErrorResponse,
+          422: ErrorResponse,
+          429: ErrorResponse,
+          503: ErrorResponse,
+        },
+        detail: {
+          summary: "Request email change",
+          description:
+            "Deliver a confirmation code to the new recovery address; the current email stays in place until confirmed.",
+          tags: ["Auth",],
+        },
+      },
+    )
+    .post(
+      `${prefix}/auth/email/change/confirm`,
+      async ({ body, ...rest },) => {
+        const userId = "userId" in rest && typeof rest.userId === "string" ? rest.userId : null;
+        const sessionId = "sessionId" in rest && typeof rest.sessionId === "string" ? rest.sessionId : null;
+        if (!userId || !sessionId) { return unauthorized(); }
+
+        return handleEmailChangeConfirm({
+          database,
+          userId,
+          token: (body as { token: string }).token,
+          limiter: limiters?.emailChangeLimiter ?? emailChangeLimiter,
+        },);
+      },
+      {
+        body: EmailChangeConfirmBody,
+        response: {
+          200: t.Object({ ok: t.Boolean(), },),
+          400: ErrorResponse,
+          401: ErrorResponse,
+          409: ErrorResponse,
+          422: ErrorResponse,
+          429: ErrorResponse,
+        },
+        detail: {
+          summary: "Confirm email change",
+          description: "Consume the code sent to the new address, swap the recovery email and mark it verified.",
           tags: ["Auth",],
         },
       },

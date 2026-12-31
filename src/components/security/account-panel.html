@@ -258,4 +258,59 @@
       {{{t("account.emailVerifyRequest") || "Send verification email"}}}
     </button>
   </form>
+
+  <!-- Email address change (recovery contact; login stays handle + password) -->
+  <div class="section-title text-base">{{{t("account.emailChangeTitle") || "Change email address"}}}</div>
+  <p class="text-xs text-gray-500 mb-2">
+    {{{t("account.emailChangeHint") || "Email is a recovery contact — signing in stays handle + password. A code is
+    sent to the new address; your current email only changes after you confirm it."}}}
+  </p>
+  <p x-show="currentEmail" class="text-sm mb-2">
+    {{{t("account.currentEmail") || "Current email"}}}: <span
+      x-text="currentEmail"
+      data-testid="account-current-email"
+    ></span>
+  </p>
+  <form @submit.prevent="requestEmailChange()" class="mb-4" data-testid="account-email-change-form">
+    <label class="text-sm block mb-2">
+      {{{t("account.newEmail") || "New email"}}}
+      <input
+        type="email"
+        x-model="newEmail"
+        autocomplete="off"
+        class="block mt-1 w-full border rounded-lg px-3 py-1.5"
+        data-testid="account-new-email"
+      />
+    </label>
+    <button
+      type="submit"
+      class="px-3 py-1.5 bg-gray-200 text-gray-800 text-sm rounded-lg"
+      data-testid="account-email-change-request"
+    >
+      {{{t("account.emailChangeRequest") || "Send change code"}}}
+    </button>
+  </form>
+  <form
+    x-show="emailChangePending"
+    @submit.prevent="confirmEmailChange()"
+    data-testid="account-email-change-confirm-form"
+  >
+    <label class="text-sm block mb-2">
+      {{{t("account.emailChangeToken") || "Confirmation code"}}}
+      <input
+        type="text"
+        x-model="emailChangeToken"
+        autocomplete="off"
+        class="block mt-1 w-full border rounded-lg px-3 py-1.5"
+        data-testid="account-email-change-token"
+      />
+    </label>
+    <button
+      type="submit"
+      class="px-3 py-1.5 bg-gray-800 text-white text-sm rounded-lg"
+      data-testid="account-email-change-confirm"
+    >
+      {{{t("account.emailChangeConfirm") || "Confirm email change"}}}
+    </button>
+  </form>
 </div>

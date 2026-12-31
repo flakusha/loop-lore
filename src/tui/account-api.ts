@@ -493,3 +493,29 @@ export function requestEmailVerify(options: {
     redact: [options.email,],
   },);
 }
+
+/** Request a recovery-email change; the token is delivered to the NEW address (server-side). */
+export function changeEmailRequest(options: {
+  sessionToken: string | undefined;
+  newEmail: string;
+},): Promise<AccountResult<{ ok: true }>> {
+  return call<{ ok: true }>("/auth/email/change/request", options.sessionToken, {
+    method: "POST",
+    body: { newEmail: options.newEmail, },
+    fallback: "Could not request recovery email change",
+    redact: [options.newEmail,],
+  },);
+}
+
+/** Confirm a recovery-email change with the token sent to the new address. */
+export function changeEmailConfirm(options: {
+  sessionToken: string | undefined;
+  token: string;
+},): Promise<AccountResult<{ ok: true }>> {
+  return call<{ ok: true }>("/auth/email/change/confirm", options.sessionToken, {
+    method: "POST",
+    body: { token: options.token, },
+    fallback: "Recovery email change failed",
+    redact: [options.token,],
+  },);
+}

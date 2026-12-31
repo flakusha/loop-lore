@@ -15,6 +15,8 @@
 import { clearSessionToken, readSessionToken, } from "../auth/session-token";
 import {
   type AuthFactor,
+  changeEmailConfirm,
+  changeEmailRequest,
   changePassword,
   confirmTotp,
   deleteAuthFactor,
@@ -308,6 +310,11 @@ export class SettingsOverlay implements Component, Focusable {
       return;
     }
 
+    if (data === "n") {
+      this.startChangeEmail();
+      return;
+    }
+
     this.menu.handleInput(data,);
     this.requestRender();
   }
@@ -577,6 +584,30 @@ export class SettingsOverlay implements Component, Focusable {
     },);
   }
 
+  private startChangeEmail(): void {
+    if (!this.requireSession()) { return; }
+    this.startPrompt("New recovery email: ", false, (email,) => {
+      void (async (): Promise<void> => {
+        const requested = await changeEmailRequest({ sessionToken: this.sessionToken, newEmail: email.trim(), },);
+        if (!requested.ok) {
+          this.setStatusError(requested.error,);
+          return;
+        }
+
+        this.startPrompt("Confirmation token (sent to the new recovery email): ", true, (token,) => {
+          void (async (): Promise<void> => {
+            const confirmed = await changeEmailConfirm({ sessionToken: this.sessionToken, token: token.trim(), },);
+            this.status = confirmed.ok
+              ? "Recovery email changed"
+              : `{red-fg}${escapeMarkup(confirmed.error,)}{/red-fg}`;
+
+            this.requestRender();
+          })();
+        },);
+      })();
+    },);
+  }
+
   /** Keep menu rows and their Enter actions in lockstep. */
   private buildRows(): void {
     const signedIn = this.account.startsWith("Signed in",);
@@ -606,6 +637,7 @@ export class SettingsOverlay implements Component, Focusable {
       () => this.startDisableTotp(),
       () => this.startForgotPassword(),
       () => this.startResetPassword(),
+      () => this.startChangeEmail(),
       ...this.factors.map((factor,) => () => this.startDeleteFactor(factor,)),
     ];
 
@@ -623,6 +655,7 @@ export class SettingsOverlay implements Component, Focusable {
       "e: Disable TOTP authenticator",
       "f: Forgot password (email reset request)",
       "g: Reset password with token (ALL sessions revoked)",
+      "n: Change recovery email",
       ...this.factors.map((factor,) =>
         `Factor: ${factor.kind}${factor.target ? ` ${factor.target}` : ""} — ${
           factor.verifiedAt ? "verified" : "unverified"

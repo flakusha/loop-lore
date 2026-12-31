@@ -14,6 +14,7 @@ import { uid, } from "../../utils";
 export const AccountTokenPurpose = {
   VerifyEmail: "verify_email",
   ResetPassword: "reset_password",
+  ChangeEmail: "change_email",
 } as const;
 export type AccountTokenPurpose = (typeof AccountTokenPurpose)[keyof typeof AccountTokenPurpose];
 
@@ -57,6 +58,8 @@ export interface IssueAccountTokenOptions {
   userId: string;
   purpose: AccountTokenPurpose;
   channel?: AccountChannel;
+  /** Bound destination (e.g. pending address for change_email); null for verify/reset, whose target is the user row email. */
+  target?: string | null;
   ttlMs?: number;
   now?: () => number;
 }
@@ -70,8 +73,15 @@ export interface IssueAccountTokenOptions {
  * @returns The plaintext token, shown once.
  */
 export async function issueAccountToken(options: IssueAccountTokenOptions,): Promise<string> {
-  const { database, userId, purpose, channel = AccountChannel.Email, ttlMs = ACCOUNT_TOKEN_TTL_MS, now = Date.now, } =
-    options;
+  const {
+    database,
+    userId,
+    purpose,
+    channel = AccountChannel.Email,
+    target = null,
+    ttlMs = ACCOUNT_TOKEN_TTL_MS,
+    now = Date.now,
+  } = options;
 
   const token = randomBytes(32,).toString("hex",);
   const at = now();
@@ -97,6 +107,7 @@ export async function issueAccountToken(options: IssueAccountTokenOptions,): Pro
         expires_at: at + ttlMs,
         consumed_at: null,
         created_at: at,
+        target,
       },)
       .execute();
   },);
@@ -108,6 +119,8 @@ export async function issueAccountToken(options: IssueAccountTokenOptions,): Pro
 export interface AccountTokenMatch {
   id: string;
   user_id: string;
+  /** Bound destination for change_email tokens; null otherwise. */
+  target: string | null;
 }
 
 /**
@@ -129,7 +142,7 @@ export async function findAccountToken(options: {
 
   let query = database
     .selectFrom("account_tokens",)
-    .select(["id", "user_id",],)
+    .select(["id", "user_id", "target",],)
     .where("token_hash", "=", hashAccountToken(token,),)
     .where("purpose", "=", purpose,)
     .where("consumed_at", "is", null,)

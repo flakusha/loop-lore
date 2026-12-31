@@ -416,6 +416,42 @@ describe("SettingsOverlay", () => {
     expect(bodies,).toContainEqual({ currentPassword: "oldpw", newPassword: "newpw", },);
     expect(overlay.render(90,).join("\n",),).toContain("other sessions revoked",);
   });
+
+  it("changes recovery email: prompts new email then a masked token, echoing neither", async () => {
+    const bodies: unknown[] = [];
+    stub((url, options,) => {
+      bodies.push(options.body,);
+      if (url.includes("/auth/me",)) { return Promise.resolve(meOk("alice", "Alice",),); }
+      if (url.includes("/auth/email/change/request",) || url.includes("/auth/email/change/confirm",)) {
+        return Promise.resolve({ ok: true, data: { ok: true, }, status: 200, headers: new Headers(), } as const,);
+      }
+
+      if (url.includes("/auth/factors",)) {
+        return Promise.resolve({ ok: true, data: { factors: [], }, status: 200, headers: new Headers(), } as const,);
+      }
+      return Promise.resolve(offline,);
+    },);
+
+    const { overlay, } = makeOverlay();
+    overlay.show();
+    await flush();
+    await flush();
+    expect(overlay.render(90,).join("\n",),).toContain("Change recovery email",);
+    overlay.handleInput("n",);
+    for (const ch of "new@b.c") { overlay.handleInput(ch,); }
+    overlay.handleInput("\r",);
+    await flush();
+    for (const ch of "tok-secret") { overlay.handleInput(ch,); }
+    expect(overlay.render(90,).join("\n",),).not.toContain("tok-secret",);
+    overlay.handleInput("\r",);
+    await flush();
+    expect(bodies,).toContainEqual({ newEmail: "new@b.c", },);
+    expect(bodies,).toContainEqual({ token: "tok-secret", },);
+    const rows = overlay.render(90,).join("\n",);
+    expect(rows,).toContain("Recovery email changed",);
+    expect(rows,).not.toContain("tok-secret",);
+    expect(rows,).not.toContain("new@b.c",);
+  });
 });
 
 describe("SettingsOverlay config filter", () => {

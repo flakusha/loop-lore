@@ -20,6 +20,7 @@ export interface LimiterOverrides {
   accountMailLimiter?: RateLimiter;
   accountTokenLimiter?: RateLimiter;
   passwordChangeLimiter?: RateLimiter;
+  emailChangeLimiter?: RateLimiter;
 }
 
 /** */
