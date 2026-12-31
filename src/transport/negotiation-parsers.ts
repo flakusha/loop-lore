@@ -144,6 +144,42 @@ export function mediaRangeQuality(accept: string | null, mediaType: string,): nu
 }
 
 /**
+ * Effective quality for any media type with the given subtype under an
+ * `Accept` header: only ranges naming the subtype count (`text/markdown`,
+ * `*\/markdown`, …); `type/*` and the full wildcard never match, so wildcard-only
+ * Accept headers (curl/browser defaults) yield 0. Most specific range
+ * wins (named type > `*` type). Case-insensitive.
+ * @param accept raw Accept header (nullable)
+ * @param subtype target subtype, e.g. "markdown"
+ * @returns {number} quality in [0, 1]
+ */
+export function mediaSubtypeQuality(accept: string | null, subtype: string,): number {
+  if (!accept) { return 0; }
+
+  const target = subtype.toLowerCase();
+
+  let bestSpecificity = -1;
+
+  let bestQuality = 0;
+
+  for (const part of accept.split(",", 100,)) {
+    const range = part.split(";", 1,)[0]!.trim().toLowerCase();
+    const [rangeType, rangeSubtype,] = range.split("/", 2,);
+
+    if (rangeSubtype !== target) { continue; }
+
+    const specificity = rangeType === "*" ? 1 : 2;
+
+    if (specificity > bestSpecificity) {
+      bestSpecificity = specificity;
+      bestQuality = parseQuality(part,);
+    }
+  }
+
+  return bestSpecificity < 0 ? 0 : bestQuality;
+}
+
+/**
  * Parse `Sec-WebSocket-Extensions` or custom extension header.
  * @param header
  * @returns {string[]}

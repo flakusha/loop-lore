@@ -1,6 +1,11 @@
 import { describe, expect, it, } from "bun:test";
 import { CompressionAlgorithm, } from "../db/enums";
-import { mediaRangeQuality, parseAcceptEncoding, parseAcceptProtocols, } from "./negotiation-parsers";
+import {
+  mediaRangeQuality,
+  mediaSubtypeQuality,
+  parseAcceptEncoding,
+  parseAcceptProtocols,
+} from "./negotiation-parsers";
 
 describe("transport/negotiation-parsers (real logic)", () => {
   it("parseAcceptProtocols returns empty for null", () => {

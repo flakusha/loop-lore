@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+// src/routes/http-utils/markdown-negotiation.test.ts — Accept-driven
+// markdown negotiation matrix (PLAN-markdown-negotiation-p4p5 rules 1–4).
+
+import { describe, expect, test, } from "bun:test";
+
+import { markdownResponse, wantsMarkdown, } from "./markdown-negotiation";
+
+function req(accept?: string,): Request {
+  return new Request("https://localhost/api/blog/posts/1", {
+    headers: accept === undefined ? {} : { Accept: accept, },
+  },);
+}
+
+describe("wantsMarkdown — explicit format beats Accept", () => {
+  test("?format=md wins over an application/json Accept", () => {
+    expect(wantsMarkdown(req("application/json",), "md",),).toBe(true,);
+    expect(wantsMarkdown(req("application/json",), "markdown",),).toBe(true,);
+  });
+
+  test("?format=json wins over a text/markdown Accept", () => {
+    expect(wantsMarkdown(req("text/markdown",), "json",),).toBe(false,);
+  });
+
+  test("empty explicit format falls through to Accept", () => {
+    expect(wantsMarkdown(req("text/markdown",), "",),).toBe(true,);
+    expect(wantsMarkdown(req("text/markdown",), null,),).toBe(true,);
+  });
+});
+
+describe("wantsMarkdown — Accept negotiation", () => {
+  test("explicit markdown ranges trigger", () => {
+    expect(wantsMarkdown(req("text/markdown",),),).toBe(true,);
+    expect(wantsMarkdown(req("application/markdown",),),).toBe(true,);
+    expect(wantsMarkdown(req("*" + "/markdown",),),).toBe(true,);
+    expect(wantsMarkdown(req("TEXT/MARKDOWN",),),).toBe(true,);
+  });
+
+  test("wildcards and absent Accept never trigger (curl/browser defaults stay JSON)", () => {
+    expect(wantsMarkdown(req("*" + "/*",),),).toBe(false,);
+    expect(wantsMarkdown(req("text/*",),),).toBe(false,);
+    expect(wantsMarkdown(req(),),).toBe(false,);
+    expect(wantsMarkdown(req("application/json",),),).toBe(false,);
+  });
+
+  test("q=0 excludes; q comparison against JSON, tie goes to markdown", () => {
+    expect(wantsMarkdown(req("text/markdown;q=0",),),).toBe(false,);
+    expect(wantsMarkdown(req("text/markdown;q=0.5, application/json;q=0.9",),),).toBe(false,);
+    expect(wantsMarkdown(req("text/markdown;q=0.9, application/json;q=0.5",),),).toBe(true,);
+    expect(wantsMarkdown(req("text/markdown, application/json",),),).toBe(true,);
+    expect(wantsMarkdown(req("text/markdown;q=0, */markdown;q=1",),),).toBe(false,);
+  });
+});
+
+describe("markdownResponse", () => {
+  test("carries RFC 7763 content type and Vary: Accept", async () => {
+    const res = markdownResponse("# Title\n\nbody",);
+
+    expect(res.headers.get("Content-Type",),).toBe("text/markdown; charset=utf-8",);
+    expect(res.headers.get("Vary",),).toBe("Accept",);
+    expect(await res.text(),).toBe("# Title\n\nbody",);
+  });
+
+  test("filename becomes a sanitized attachment disposition", () => {
+    const res = markdownResponse("x", { filename: 'post"-1.md', },);
+
+    expect(res.headers.get("Content-Disposition",),).toBe('attachment; filename="post-1.md"',);
+  });
+});
