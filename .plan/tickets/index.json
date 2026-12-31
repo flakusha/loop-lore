@@ -68640,7 +68640,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-spoiler-free-branch-reads.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-SQLITE-BACKUP-RESEARCH": {
     "epic": "epic-db-asset-snapshot-recovery",
