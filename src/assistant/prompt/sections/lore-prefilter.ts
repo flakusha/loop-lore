@@ -13,6 +13,15 @@
  * could inject. Entries whose activation does not depend on plain keyword
  * matching (constant / non-selective, regex keys, no parsed keys) are always
  * candidates, and any FTS failure falls back to the full scan.
+ *
+ * Limiter contract (Stage A): the admitted candidate pool is bounded to at
+ * most 2x `prompt.loreMaxCandidates` rows (one LIMIT per source query in
+ * `lore-load.ts`: actor_lore_entries + world_lore_entries), and the scan
+ * window to `MAX_SCAN_DEPTH` (10) messages (`lore-activation.ts`). Bypass
+ * paths (`mode: "off"`, empty word set, missing index / FTS failure) admit
+ * every loaded row **within that cap** — never an unbounded scan. The caller
+ * observes bypasses through `onBypass` so bypass rate stays visible in the
+ * lore scan trace.
  */
 import type { Kysely, } from "kysely";
 import { sql, } from "kysely";
@@ -70,10 +79,18 @@ export function isFtsFilterable(entry: PrefilterEntry,): boolean {
  * @param words - Lowercased words of the full scan window
  * @returns Ids admitted to the activation gate
  */
+export interface PrefilterOptions {
+  /** `off` skips the FTS query and admits every loaded row within the cap. */
+  mode?: "auto" | "off";
+  /** Called with the number of filterable rows admitted without narrowing. */
+  onBypass?: (count: number,) => void;
+}
+
 export async function prefilterLoreEntries(
   db: Kysely<DB>,
   entries: readonly PrefilterEntry[],
   words: Iterable<string>,
+  opts?: PrefilterOptions,
 ): Promise<Set<string>> {
   const candidates = new Set<string>();
   const filterable: PrefilterEntry[] = [];
@@ -82,11 +99,16 @@ export async function prefilterLoreEntries(
     else { candidates.add(entry.id,); }
   }
 
-  const query = buildLoreFtsQuery(words,);
-  if (query === null || filterable.length === 0) {
+  const admitAll = () => {
     for (const entry of filterable) { candidates.add(entry.id,); }
+    if (filterable.length > 0) { opts?.onBypass?.(filterable.length,); }
     return candidates;
-  }
+  };
+
+  if (opts?.mode === "off") { return admitAll(); }
+
+  const query = buildLoreFtsQuery(words,);
+  if (query === null || filterable.length === 0) { return admitAll(); }
 
   try {
     const rows = await sql<{ entry_id: string }>`
@@ -101,7 +123,7 @@ export async function prefilterLoreEntries(
   } catch {
     // Missing index (partial test schema / pre-049 DB) or an FTS-rejected
     // expression: never narrow on failure - the activation gate stays final.
-    for (const entry of filterable) { candidates.add(entry.id,); }
+    return admitAll();
   }
 
   return candidates;

@@ -122,15 +122,48 @@ describe("lore prefilter", () => {
     expect(candidates.size,).toBe(ENTRIES.length,);
   });
 
-  test("missing index falls back to the full scan", async () => {
+  test("missing index falls back to the full scan and reports bypass", async () => {
     const bare = new Database(":memory:",);
     const bareDb = new Kysely<DB>({ dialect: createSqliteDialect(bare,), },);
     try {
-      const candidates = await prefilterLoreEntries(bareDb, ENTRIES, words("dragon",),);
+      let bypass = 0;
+      const candidates = await prefilterLoreEntries(bareDb, ENTRIES, words("dragon",), {
+        onBypass: (count,) => {
+          bypass += count;
+        },
+      },);
+
       expect(candidates.size,).toBe(ENTRIES.length,);
+      expect(bypass,).toBe(ENTRIES.length - 3,);
     } finally {
       await bareDb.destroy();
     }
+  });
+
+  test("mode off admits all rows under the cap and reports bypass", async () => {
+    let bypass = 0;
+    const candidates = await prefilterLoreEntries(db, ENTRIES, words("zebra crossing",), {
+      mode: "off",
+      onBypass: (count,) => {
+        bypass += count;
+      },
+    },);
+
+    expect(candidates.size,).toBe(ENTRIES.length,);
+    expect(bypass,).toBe(ENTRIES.length - 3,);
+  });
+
+  test("auto mode does not report bypass when FTS narrows", async () => {
+    let bypass = 0;
+    const candidates = await prefilterLoreEntries(db, ENTRIES, words("dragon",), {
+      mode: "auto",
+      onBypass: (count,) => {
+        bypass += count;
+      },
+    },);
+
+    expect(candidates.has("plain-miss",),).toBe(false,);
+    expect(bypass,).toBe(0,);
   });
 
   test("triggers keep the index in step with both source tables", async () => {

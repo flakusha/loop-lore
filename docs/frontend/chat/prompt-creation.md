@@ -330,6 +330,7 @@ prompt:
   memorySemanticWindowMessages: 5
   memorySemanticMinScore: 0.3
   compactionModelRole: aux # aux (default) or general
+  lorePrefilter: auto # FTS5 lore prefilter: auto (default) or off (admit loaded candidates under the cap)
 ```
 
 ---

@@ -67,6 +67,15 @@
           ],
           "default": "aux",
           "description": "Model role for LLM context compaction summaries (aux = cheap)"
+        },
+        "lorePrefilter": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "off"
+          ],
+          "default": "auto",
+          "description": "FTS5 lore prefilter mode: auto uses the index, off admits loaded candidates under the cap"
         }
       },
       "required": [
@@ -80,7 +89,8 @@
         "memoryOtherParticipantLimit",
         "memorySemanticWindowMessages",
         "memorySemanticMinScore",
-        "compactionModelRole"
+        "compactionModelRole",
+        "lorePrefilter"
       ]
     }
   },

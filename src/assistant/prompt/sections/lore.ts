@@ -121,7 +121,13 @@ export const loreSection: SectionBuilder = {
     // the full scan (a superset of each entry's scan-depth slice) and the
     // activation gate below stays the final authority - the prefilter only
     // narrows, never decides.
-    const ftsCandidates = await prefilterLoreEntries(ctx.db, allEntries, windowWords(recentMessages.join("\n",),),);
+    let prefilterBypass = 0;
+    const ftsCandidates = await prefilterLoreEntries(ctx.db, allEntries, windowWords(recentMessages.join("\n",),), {
+      mode: ctx.config?.prompt?.lorePrefilter ?? PROMPT_DEFAULTS.lorePrefilter,
+      onBypass: (count,) => {
+        prefilterBypass += count;
+      },
+    },);
 
     // Final stochastic gates shared by every activation path: ambient
     // activation_chance, then rarity-weighted selection (epic-lore-knowledge).
@@ -325,7 +331,7 @@ export const loreSection: SectionBuilder = {
     }
 
     if (ctx.loreTrace) { ctx.loreTrace.push(...trace,); }
-    logLoreScanTrace(trace,);
+    logLoreScanTrace(trace, { prefilterBypass, },);
 
     relevantEntries.length = 0;
     relevantEntries.push(...budgeted,);

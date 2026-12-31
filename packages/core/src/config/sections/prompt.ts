@@ -95,6 +95,21 @@ export function isCompactionModelRole(value: unknown,): value is CompactionModel
   return value === "aux" || value === "general";
 }
 
+/** FTS5 lore-prefilter mode: `auto` uses the index, `off` admits all loaded rows under the limiter cap. */
+export type LorePrefilterMode = "auto" | "off";
+
+/** Selectable lore-prefilter modes; `auto` is the default. */
+export const LORE_PREFILTER_MODES: readonly LorePrefilterMode[] = ["auto", "off",];
+
+/**
+ * Narrow an arbitrary config value to a {@link LorePrefilterMode}.
+ * @param value - candidate value
+ * @returns true when the value is a known mode
+ */
+export function isLorePrefilterMode(value: unknown,): value is LorePrefilterMode {
+  return value === "auto" || value === "off";
+}
+
 /** Inclusive bounds for the per-world prompt-budget context-share ratio. */
 export const PROMPT_RATIO_BOUNDS = {
   min: 0.25,
@@ -149,6 +164,7 @@ export const PROMPT_DEFAULTS = {
   memorySemanticWindowMessages: 5,
   memorySemanticMinScore: 0.3,
   compactionModelRole: "aux" as CompactionModelRole,
+  lorePrefilter: "auto" as LorePrefilterMode,
 };
 
 /** */
@@ -164,6 +180,7 @@ export class PromptSection {
   memorySemanticWindowMessages = PROMPT_DEFAULTS.memorySemanticWindowMessages;
   memorySemanticMinScore = PROMPT_DEFAULTS.memorySemanticMinScore;
   compactionModelRole = PROMPT_DEFAULTS.compactionModelRole;
+  lorePrefilter = PROMPT_DEFAULTS.lorePrefilter;
 
   /**
    * @param overrides - partial overrides; each budget is clamped into bounds
@@ -194,6 +211,9 @@ export class PromptSection {
     this.memorySemanticMinScore = clampPromptRatio(this.memorySemanticMinScore,);
     if (!isCompactionModelRole(this.compactionModelRole,)) {
       this.compactionModelRole = PROMPT_DEFAULTS.compactionModelRole;
+    }
+    if (!isLorePrefilterMode(this.lorePrefilter,)) {
+      this.lorePrefilter = PROMPT_DEFAULTS.lorePrefilter;
     }
   }
 }
@@ -265,6 +285,12 @@ export const promptMeta = {
       default: PROMPT_DEFAULTS.compactionModelRole,
       description: "Model role for LLM context compaction summaries (aux = cheap)",
     },
+    lorePrefilter: {
+      type: "string",
+      enum: LORE_PREFILTER_MODES,
+      default: PROMPT_DEFAULTS.lorePrefilter,
+      description: "FTS5 lore prefilter mode: auto uses the index, off admits loaded candidates under the cap",
+    },
   },
   required: [
     "loreTokenBudget",
@@ -278,5 +304,6 @@ export const promptMeta = {
     "memorySemanticWindowMessages",
     "memorySemanticMinScore",
     "compactionModelRole",
+    "lorePrefilter",
   ] as const,
 };

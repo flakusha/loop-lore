@@ -11,6 +11,7 @@ import { validateAcpProfiles, validateHarnessQueue, validateHarnessTranscripts, 
 import { validateMcpConfig, } from "../sections/mcp";
 import {
   isCompactionModelRole,
+  isLorePrefilterMode,
   PROMPT_BUDGET_BOUNDS,
   RECOMMENDED_CONTEXT_AUTO,
   RECOMMENDED_CONTEXT_BOUNDS,
@@ -158,6 +159,10 @@ function validatePromptCaps(prompt: Config["prompt"],): void {
 
   if (!isCompactionModelRole(prompt.compactionModelRole,)) {
     throw new Error(`Invalid prompt.compactionModelRole: "${prompt.compactionModelRole}"`,);
+  }
+
+  if (!isLorePrefilterMode(prompt.lorePrefilter,)) {
+    throw new Error(`Invalid prompt.lorePrefilter: "${prompt.lorePrefilter}"`,);
   }
 }
 

@@ -47,7 +47,15 @@ const FIRED_REASONS = new Set(["admitted", "matched", "no-keys",],);
  * @param trace Final per-row gate outcomes from one lore section build.
  * @returns void
  */
-export function logLoreScanTrace(trace: readonly LoreScanTraceEntry[],): void {
+export interface LoreScanTraceSummaryOptions {
+  /** Filterable rows admitted without FTS narrowing (Stage A limiter bypass). */
+  prefilterBypass?: number;
+}
+
+export function logLoreScanTrace(
+  trace: readonly LoreScanTraceEntry[],
+  opts?: LoreScanTraceSummaryOptions,
+): void {
   const log = loreLogger();
   if (!log || trace.length === 0) { return; }
   let fired = 0;
@@ -57,5 +65,10 @@ export function logLoreScanTrace(trace: readonly LoreScanTraceEntry[],): void {
     else { skipped[entry.reason] = (skipped[entry.reason] ?? 0) + 1; }
   }
 
-  log.debug("lore scan trace", { scanned: trace.length, fired, skipped, },);
+  log.debug("lore scan trace", {
+    scanned: trace.length,
+    fired,
+    skipped,
+    prefilterBypass: opts?.prefilterBypass ?? 0,
+  },);
 }

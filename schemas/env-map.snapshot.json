@@ -205,6 +205,7 @@
   "PROMPT_MEMORYSEMANTICWINDOWMESSAGES": "prompt.memorySemanticWindowMessages",
   "PROMPT_MEMORYSEMANTICMINSCORE": "prompt.memorySemanticMinScore",
   "PROMPT_COMPACTIONMODELROLE": "prompt.compactionModelRole",
+  "PROMPT_LOREPREFILTER": "prompt.lorePrefilter",
   "RAG_ENABLED": "rag.enabled",
   "RAG_TOPK": "rag.topK",
   "RAG_MINSCORE": "rag.minScore",

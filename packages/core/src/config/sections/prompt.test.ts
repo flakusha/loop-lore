@@ -184,6 +184,7 @@ describe("prompt config integration", () => {
       "memorySemanticWindowMessages",
       "memorySemanticMinScore",
       "compactionModelRole",
+      "lorePrefilter",
     ],);
   });
 
@@ -203,5 +204,14 @@ describe("prompt config integration", () => {
 
     const fallback = new PromptSection({ compactionModelRole: "nope" as never, },);
     expect(fallback.compactionModelRole,).toBe(PROMPT_DEFAULTS.compactionModelRole,);
+
+    const off = new PromptSection({ lorePrefilter: "off", },);
+    expect(off.lorePrefilter,).toBe("off",);
+    const prefilterFallback = new PromptSection({ lorePrefilter: "bogus" as never, },);
+    expect(prefilterFallback.lorePrefilter,).toBe(PROMPT_DEFAULTS.lorePrefilter,);
+
+    const brokenPrefilter = structuredClone(createConfigSchema().defaults,) as { prompt: { lorePrefilter: unknown } };
+    brokenPrefilter.prompt.lorePrefilter = "bogus";
+    expect(() => validate(brokenPrefilter as never,)).toThrow(/prompt\.lorePrefilter/,);
   });
 });

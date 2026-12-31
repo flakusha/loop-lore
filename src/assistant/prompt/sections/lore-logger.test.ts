@@ -105,7 +105,21 @@ describe("logLoreScanTrace", () => {
 
     expect(calls,).toHaveLength(1,);
     expect(calls[0]?.message,).toBe("lore scan trace",);
-    expect(calls[0]?.meta,).toEqual({ scanned: 5, fired: 2, skipped: { "no-match": 2, cooldown: 1, }, },);
+    expect(calls[0]?.meta,).toEqual({
+      scanned: 5,
+      fired: 2,
+      skipped: { "no-match": 2, cooldown: 1, },
+      prefilterBypass: 0,
+    },);
+  });
+
+  test("reports the prefilter bypass count when provided", () => {
+    const calls: RecordedCall[] = [];
+    withRoot(recordingLogger(calls,), () => {
+      logLoreScanTrace([{ entryId: "a", reason: "admitted", matched: 0, },], { prefilterBypass: 3, },);
+    },);
+
+    expect(calls[0]?.meta,).toEqual({ scanned: 1, fired: 1, skipped: {}, prefilterBypass: 3, },);
   });
 
   test("does nothing for an empty trace or a missing root logger", () => {
