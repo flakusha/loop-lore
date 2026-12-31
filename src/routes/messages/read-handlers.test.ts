@@ -71,6 +71,7 @@ type CtxOverrides = {
   params?: Record<string, string>;
   query?: Record<string, unknown>;
   body?: Record<string, unknown>;
+  headers?: Record<string, string>;
 };
 
 function ctx(overrides: CtxOverrides = {},): never {
@@ -78,7 +79,7 @@ function ctx(overrides: CtxOverrides = {},): never {
     params: overrides.params ?? {},
     query: overrides.query ?? {},
     body: overrides.body ?? {},
-    request: new Request("http://localhost/api/v1/chats/x/messages",),
+    request: new Request("http://localhost/api/v1/chats/x/messages", { headers: overrides.headers ?? {}, },),
     userId: ownerId,
     userRole: "user",
   } as never;
@@ -91,6 +92,44 @@ describe("read-handlers", () => {
     const body = await res.text();
     expect(body,).toContain("variant zero",);
     expect(body,).toContain("parent",);
+  });
+
+  test("markdown negotiation: list renders sections on Accept/?format; denied chat stays JSON 404", async () => {
+    const byFormat = await listMessagesHandler(
+      deps,
+      ctx({ params: { id: chatId, }, query: { format: "markdown", }, },),
+    );
+
+    expect(byFormat.status,).toBe(200,);
+    expect(byFormat.headers.get("content-type",),).toContain("text/markdown",);
+    expect(byFormat.headers.get("vary",),).toBe("Accept",);
+    expect(await byFormat.text(),).toContain("### assistant\n\nparent",);
+
+    const byAccept = await listMessagesHandler(
+      deps,
+      ctx({ params: { id: chatId, }, headers: { Accept: "text/markdown", }, },),
+    );
+
+    expect(byAccept.headers.get("content-type",),).toContain("text/markdown",);
+
+    const denied = await listMessagesHandler(
+      deps,
+      ctx({ params: { id: uid(), }, query: { format: "markdown", }, },),
+    );
+
+    expect(denied.status,).toBe(404,);
+    expect(denied.headers.get("content-type",),).toContain("application/json",);
+  });
+
+  test("markdown negotiation: single get renders one section", async () => {
+    const res = await getMessageHandler(
+      deps,
+      ctx({ params: { id: variant0Id, }, headers: { Accept: "text/markdown", }, },),
+    );
+
+    expect(res.status,).toBe(200,);
+    expect(res.headers.get("content-type",),).toContain("text/markdown",);
+    expect(await res.text(),).toContain("variant zero",);
   });
 
   test("getMessageHandler renders one message and 404s on a missing id", async () => {

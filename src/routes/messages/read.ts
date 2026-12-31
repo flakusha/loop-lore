@@ -47,15 +47,8 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
         params: ChatIdParams,
         query: MessagesQuery,
         response: {
-          200: t.Object({
-            data: t.Array(MessageListItemSchema,),
-            pagination: t.Object({
-              total: t.Number(),
-              page: t.Number(),
-              pageSize: t.Number(),
-              totalPages: t.Number(),
-            },),
-          },),
+          // t.Any(): negotiated markdown reads return text/markdown, not the JSON envelope.
+          200: t.Any(),
           401: ErrorResponse,
           404: ErrorResponse,
           422: ErrorResponse,
@@ -73,7 +66,8 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
       {
         params: MessageIdParams,
         response: {
-          200: MessageListItemSchema,
+          // t.Any(): negotiated markdown reads return text/markdown, not the JSON item.
+          200: t.Any(),
           401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,

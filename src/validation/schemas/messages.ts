@@ -113,6 +113,8 @@ export const MessagesQuery = t.Object({
   parentId: t.Optional(t.String(),),
   /** Opt-in read-time translation negotiation (locale or "auto"). */
   translateLocale: t.Optional(t.String({ minLength: 1, maxLength: 35, },),),
+  /** Explicit representation selector; "markdown"/"md" returns text/markdown. */
+  format: t.Optional(t.String(),),
 },);
 
 /**

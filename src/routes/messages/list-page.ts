@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 // src/routes/messages/list-page.ts — the GET /chats/:id/messages handler body
 // as a callable service.
 //
@@ -18,7 +17,10 @@ import { getChildLogger, } from "../../logger";
 import { detectLocale, } from "../../middleware/i18n";
 import { globalScoresForModels, } from "../../models/global-score";
 import { notFound, } from "../../validation/middleware";
+import { formatMessagesMarkdown, } from "../chat-export/format";
+import type { MessageData, } from "../chat-export/types";
 import { jsonPaginated, } from "../http-utils";
+import { markdownResponse, wantsMarkdown, } from "../http-utils/markdown-negotiation";
 import { enrichMessageForList, } from "./helpers";
 import { attachRequestedTranslations, } from "./list-translations";
 
@@ -28,6 +30,8 @@ export interface MessageListQuery {
   pageSize?: number;
   parentId?: string;
   translateLocale?: string;
+  /** Explicit representation selector (`?format=markdown`); beats Accept. */
+  format?: string;
 }
 
 /** Everything the list pipeline needs; identity arrives pre-extracted. */
@@ -143,6 +147,24 @@ export async function listChatMessagesPage(
     uiLocale: detectLocale(request,),
     requestedLocale: query.translateLocale,
   },);
+
+  // Markdown negotiation: same access/enrichment pipeline, markdown
+  // serialization of the returned page (export formatter body). The
+  // facade chat.history op shares this service; its requests carry no
+  // markdown Accept/format, so its JSON envelope is unchanged.
+  if (wantsMarkdown(request, query.format,)) {
+    const mdMessages: MessageData[] = enriched.map((row,) => ({
+      id: String(row.id ?? "",),
+      content: String(row.content ?? "",),
+      role: String(row.role ?? "",),
+      created_at: String(row.created_at ?? "",),
+      display_name: typeof row.display_name === "string" ? row.display_name : null,
+      model_id: null,
+      token_count_total: null,
+    }));
+
+    return markdownResponse(formatMessagesMarkdown(mdMessages,),);
+  }
 
   return jsonPaginated({ data: enriched, total, page, pageSize, },);
 }

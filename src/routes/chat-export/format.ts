@@ -45,7 +45,7 @@ export function parseStoredAttachments(raw: string | null,): ExportedAttachment[
  * @returns {string}
  */
 export function formatMarkdown(chat: { name: string; type: string; mode: string }, messages: MessageData[],): string {
-  const lines: string[] = [
+  const header = [
     `# ${chat.name}`,
     "",
     `> Exported from loop-lore on ${new Date().toISOString()}`,
@@ -53,7 +53,20 @@ export function formatMarkdown(chat: { name: string; type: string; mode: string 
     "",
     "---",
     "",
-  ];
+  ].join("\n",);
+
+  return messages.length > 0 ? `${header}\n${formatMessagesMarkdown(messages,)}` : header;
+}
+
+/**
+ * Render just the message sections (author headings + verbatim content) —
+ * the shared body of {@link formatMarkdown}, reused by negotiated markdown
+ * reads so a page of messages renders exactly like an export section.
+ * @param messages
+ * @returns {string}
+ */
+export function formatMessagesMarkdown(messages: MessageData[],): string {
+  const lines: string[] = [];
 
   let lastAuthor = "";
   for (const msg of messages) {

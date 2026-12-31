@@ -5,8 +5,11 @@ import { t, } from "elysia";
 import { getMessageWithAccess, } from "../../chat/service";
 import { checkMergeAccess, } from "../../chat/service/merge/merge-service";
 import { MessageVariantQuery, } from "../../validation/schemas";
+import { formatMessagesMarkdown, } from "../chat-export/format";
+import type { MessageData, } from "../chat-export/types";
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
+import { markdownResponse, wantsMarkdown, } from "../http-utils/markdown-negotiation";
 import {
   enrichAttachments,
   isServiceError,
@@ -80,6 +83,25 @@ export async function getMessageHandler(deps: ReadHandlerDeps, ctx: ReadRouteCtx
     content = await resolveMessageContentForRender(database, message as any, regexTransforms,);
   } catch {
     content = "[Encrypted — unable to decrypt]";
+  }
+
+  // Markdown negotiation: same access/render pipeline, markdown body.
+  const formatParam = (ctx.query as { format?: string } | undefined)?.format;
+
+  if (wantsMarkdown(ctx.request as Request, formatParam,)) {
+    const row = message as Record<string, unknown>;
+
+    const mdMessage: MessageData = {
+      id: String(row.id ?? "",),
+      content,
+      role: String(row.role ?? "",),
+      created_at: String(row.created_at ?? "",),
+      display_name: typeof row.display_name === "string" ? row.display_name : null,
+      model_id: null,
+      token_count_total: null,
+    };
+
+    return markdownResponse(formatMessagesMarkdown([mdMessage,],),);
   }
 
   return jsonResponse({
