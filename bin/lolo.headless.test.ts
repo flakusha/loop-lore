@@ -9,7 +9,16 @@
  */
 
 import { beforeEach, describe, expect, test, } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { join, } from "node:path";
 import {
   headlessAssetUpload,
@@ -22,6 +31,17 @@ import {
   setHeadlessFetch,
 } from "../src/cli/headless";
 import { jsonParseOr, jsonStringifyOr, safeJsonParse, } from "../src/utils";
+
+import { toDate, } from "../src/utils/date";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Tests for headless `bin/lolo.ts` subcommands + `src/cli/headless.ts`.
+ *
+ * Dispatch layer: `bin/lolo.ts` prints usage errors without touching the
+ * network. HTTP layer: `setHeadlessFetch` pins responses in-process.
+ */
 
 beforeEach(() => {
   resetHeadlessCsrf();
@@ -1974,6 +1994,7 @@ describe("bin/lolo.ts admin/harness dispatch", () => {
   );
 
   test(
+    // hint: Logic changed on both sides. Requires understanding intent of each change.
     "harness doctor probes read endpoints read-only and prints a grouped envelope",
     { timeout: 30_000, },
     async () => {
@@ -2173,3 +2194,104 @@ describe("bin/lolo.ts admin/harness dispatch", () => {
     },
   );
 });
+test(
+  "harness scratch claim/list/release/prune stays local and requires --yes",
+  { timeout: 30_000, },
+  async () => {
+    const dir = scratchDir("lolo-scratch-",);
+    const repo = join(dir, "repo",);
+    mkdirSync(join(repo, ".tmp", "gate-tmp",), { recursive: true, },);
+    writeFileSync(join(repo, ".tmp", "gate-tmp", "tmp.txt",), "old",);
+    const old = toDate("2020-01-01T00:00:00.000Z",);
+    utimesSync(join(repo, ".tmp", "gate-tmp", "tmp.txt",), old, old,);
+    utimesSync(join(repo, ".tmp", "gate-tmp",), old, old,);
+    utimesSync(join(repo, ".tmp",), old, old,);
+    const env = {
+      ...process.env,
+      LOOP_LORE_STATE_DIR: join(dir, "state",),
+      LOOP_LORE_API_BASE_URL: "http://127.0.0.1:1",
+    };
+
+    try {
+      const claim = await runAsync(
+        [
+          "harness",
+          "scratch",
+          "claim",
+          "--repo-root",
+          repo,
+          "--purpose",
+          "cli-test",
+          "--run-id",
+          "cli-run",
+          "--json",
+        ],
+        { env, },
+      );
+
+      expect(claim.exitCode,).toBe(0,);
+      const claimed = safeJsonParse<
+        { data?: { runId?: string; manifest?: { purpose?: string; status?: string } } }
+      >(claim.stdout,);
+
+      expect(claimed.ok && claimed.value.data?.runId,).toBe("cli-run",);
+      expect(claimed.ok && claimed.value.data?.manifest?.purpose,).toBe("cli-test",);
+
+      const list = await runAsync(
+        ["harness", "scratch", "list", "--repo-root", repo, "--json",],
+        { env, },
+      );
+
+      expect(list.exitCode,).toBe(0,);
+      expect(list.stdout,).toContain('"runId":"cli-run"',);
+
+      const dry = await runAsync(
+        ["harness", "scratch", "prune", "--repo-root", repo, "--json",],
+        { env, },
+      );
+
+      expect(dry.exitCode,).toBe(0,);
+      const dryParsed = safeJsonParse<
+        { data?: { dryRun?: boolean; deleted?: string[]; summary?: { safe?: { count?: number } } } }
+      >(dry.stdout,);
+
+      expect(dryParsed.ok && dryParsed.value.data?.dryRun,).toBe(true,);
+      expect(dryParsed.ok && dryParsed.value.data?.deleted,).toEqual([],);
+      expect(dryParsed.ok && dryParsed.value.data?.summary?.safe?.count,).toBe(1,);
+      expect(existsSync(join(repo, ".tmp", "gate-tmp",),),).toBe(true,);
+
+      const applied = await runAsync(
+        ["harness", "scratch", "prune", "--repo-root", repo, "--yes", "--json",],
+        { env, },
+      );
+
+      expect(applied.exitCode,).toBe(0,);
+      const appliedParsed = safeJsonParse<
+        { data?: { dryRun?: boolean; deleted?: string[] } }
+      >(applied.stdout,);
+
+      expect(appliedParsed.ok && appliedParsed.value.data?.dryRun,).toBe(false,);
+      expect(appliedParsed.ok && appliedParsed.value.data?.deleted,).toEqual(["gate-tmp",],);
+      expect(existsSync(join(repo, ".tmp", "gate-tmp",),),).toBe(false,);
+
+      const release = await runAsync(
+        ["harness", "scratch", "release", "cli-run", "--repo-root", repo, "--json",],
+        { env, },
+      );
+
+      expect(release.exitCode,).toBe(0,);
+      expect(release.stdout,).toContain('"status":"released"',);
+
+      const text = await runAsync(
+        ["harness", "scratch", "list", "--repo-root", repo,],
+        { env, },
+      );
+
+      expect(text.exitCode,).toBe(0,);
+      expect(text.stdout,).toContain("released",);
+      expect(text.stdout,).not.toContain("Show the full key map",);
+    } finally {
+      rmSync(dir, { recursive: true, force: true, },);
+    }
+  },
+);

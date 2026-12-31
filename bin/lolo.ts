@@ -111,20 +111,14 @@ import {
   harnessTranscriptSources,
 } from "../src/cli/harness-transcripts";
 
-/**
- * bin/lolo.ts — Loop Lore CLI: headless subcommands + TUI fallback.
- *
- * Headless subcommands (chat, generate, assets, characters, auth, BYOK,
- * uninstall, backends, help) are described by one Optique grammar in this
- * file; `--help`, `--version`, command lists and parse errors are generated
- * by `src/cli/parser.ts`. No argv goes through the parser with zero
- * arguments: that still launches the TUI via {@link createTUIApp}.
- *
- * `--json` prints a parseable `{ data }` / `{ error }` envelope and exits
- * non-zero on API error; without it output is human-readable. Auth mirrors
- * the TUI: Bearer `[tui].sessionToken` (via `--token` or config fallback),
- * base URL from `LOOP_LORE_API_BASE_URL` (default `http://localhost:3000`).
- */
+import {
+  formatHarnessScratchHuman,
+  harnessScratchClaim,
+  type HarnessScratchHumanKind,
+  harnessScratchList,
+  harnessScratchPrune,
+  harnessScratchRelease,
+} from "../src/cli/harness-scratch";
 
 const packageJson = safeJsonParse<{ version: string }>(
   readFileSync(new URL("../package.json", import.meta.url,), "utf8",),
@@ -187,6 +181,7 @@ lolo admin health | stats | watchdog | users [--json]
 lolo harness runs | run <runId> | files <runId> | file <runId> --path P | stats | usage [aggregate] | ledger | metrics | permissions | queue | escalations [--json]
 lolo harness doctor [--json]
 lolo harness queue cancel <id> --yes | escalations approve|deny <id> --yes [--json]
+lolo harness scratch claim --purpose P [--json] | list | release <runId> | prune [--yes] [--json]
 lolo help [command]
 `;
 
@@ -277,6 +272,10 @@ const USAGE: Record<string, string> = {
     "  harness transcripts preview --source S --locator L [--session-id ID] [--json]",
     "  harness transcripts import --source S --locator L [--session-id ID] --yes [--json]",
     "  harness transcripts imports <id> [--json]",
+    "  harness scratch claim [--purpose P] [--owner O] [--ttl-ms MS] [--keep] [--run-id ID] [--repo-root DIR] [--json]",
+    "  harness scratch list [--repo-root DIR] [--json]",
+    "  harness scratch release <runId> [--repo-root DIR] [--json]",
+    "  harness scratch prune [--yes] [--recent-ms MS] [--repo-root DIR] [--json]",
   ].join("\n",),
   state: [
     "  Snapshot and restore instance state dirs (local, no server).",
@@ -338,12 +337,10 @@ Environment:
 `;
 
 const loloParser = object({
-  json: withDefault(flag("--json",), false,),
-  token: optional(option("--token", string(),),),
-  instance: optional(option("--instance", string(),),),
   feature: withDefault(multiple(option("--feature", string(),),), [],),
   // Nested or(): optique caps or() at 15 alternatives; the state command
   // pushed this union to 16 (dev sits exactly at the limit without it).
+  instance: optional(option("--instance", string(),),),
   command: or(
     or(
       command(
@@ -936,6 +933,50 @@ const loloParser = object({
               },),
             ),
             command("doctor", object({ action: constant("doctor",), },),),
+            command(
+              "scratch",
+              object({
+                action: constant("scratch",),
+                sub: or(
+                  command(
+                    "claim",
+                    object({
+                      action: constant("claim",),
+                      purpose: optional(option("--purpose", string(),),),
+                      owner: optional(option("--owner", string(),),),
+                      ttlMs: optional(option("--ttl-ms", string(),),),
+                      keep: withDefault(flag("--keep",), false,),
+                      runId: optional(option("--run-id", string(),),),
+                      repoRoot: optional(option("--repo-root", string(),),),
+                    },),
+                  ),
+                  command(
+                    "list",
+                    object({
+                      action: constant("list",),
+                      repoRoot: optional(option("--repo-root", string(),),),
+                    },),
+                  ),
+                  command(
+                    "release",
+                    object({
+                      action: constant("release",),
+                      runId: argument(string(),),
+                      repoRoot: optional(option("--repo-root", string(),),),
+                    },),
+                  ),
+                  command(
+                    "prune",
+                    object({
+                      action: constant("prune",),
+                      yes: withDefault(flag("--yes",), false,),
+                      recentMs: optional(option("--recent-ms", string(),),),
+                      repoRoot: optional(option("--repo-root", string(),),),
+                    },),
+                  ),
+                ),
+              },),
+            ),
           ),
         },),
       ),
@@ -982,6 +1023,7 @@ type AdminCommand = Extract<LoloCommand, { action: "admin" }>;
 type AdminSub = AdminCommand["sub"];
 type HarnessCommand = Extract<LoloCommand, { action: "harness" }>;
 type HarnessSub = HarnessCommand["sub"];
+type HarnessScratchSub = Extract<HarnessSub, { action: "scratch" }>["sub"];
 type StateCommand = Extract<LoloCommand, { action: "state" }>;
 type StateSub = StateCommand["sub"];
 /**
@@ -1426,6 +1468,65 @@ function isIsoDateTime(value: string,): boolean {
     parseExpiryMs(value,) !== null;
 }
 
+/** Compact result emission for local scratch commands. */
+function emitScratchResult(
+  json: boolean,
+  result: HeadlessResult<unknown>,
+  kind: HarnessScratchHumanKind,
+): void {
+  if (!result.ok) {
+    if (json) { process.stdout.write(`${jsonStringifyOr({ error: result.error, },)}\n`,); }
+    else { process.stderr.write(`error: ${result.error}\n`,); }
+
+    process.exitCode = 1;
+    return;
+  }
+
+  process.stdout.write(
+    json
+      ? `${jsonStringifyOr({ data: result.data, },)}\n`
+      : `${formatHarnessScratchHuman(kind, result.data,)}\n`,
+  );
+
+  process.exitCode = 0;
+}
+
+/** Local scratch manifest/janitor commands: no token, API base, or server boot. */
+function runHarnessScratch(scratch: HarnessScratchSub, json: boolean,): void {
+  switch (scratch.action) {
+    case "claim":
+      return emitScratchResult(
+        json,
+        harnessScratchClaim({
+          repoRoot: scratch.repoRoot,
+          runId: scratch.runId,
+          purpose: scratch.purpose,
+          owner: scratch.owner,
+          ttlMs: scratch.ttlMs,
+          keep: scratch.keep,
+        },),
+        "claim",
+      );
+    case "list":
+      return emitScratchResult(json, harnessScratchList({ repoRoot: scratch.repoRoot, },), "list",);
+    case "release":
+      return emitScratchResult(
+        json,
+        harnessScratchRelease({ repoRoot: scratch.repoRoot, runId: scratch.runId, },),
+        "release",
+      );
+    case "prune":
+      return emitScratchResult(
+        json,
+        harnessScratchPrune({
+          repoRoot: scratch.repoRoot,
+          yes: scratch.yes,
+          recentMs: scratch.recentMs,
+        },),
+        "prune",
+      );
+  }
+}
 /** Harness reads plus explicitly confirmed mutations. */
 async function runHarness(
   sub: HarnessSub,
@@ -1433,6 +1534,8 @@ async function runHarness(
   token: string | undefined,
 ): Promise<void> {
   switch (sub.action) {
+    case "scratch":
+      return runHarnessScratch(sub.sub, json,);
     case "runs":
       return emit(
         json,
@@ -2039,10 +2142,11 @@ export async function main(argv: string[] = process.argv.slice(2,),): Promise<vo
   setGlobalLogger(createLogger({ level: "error", },),);
   configureSymbols("auto",);
   try {
-    // `state` is local and `harness doctor` is a read-only diagnostic: never
-    // let first-boot promotion or slug-change backups write into the instance dir.
+    // `state` and harness diagnostics are local: never let first-boot promotion
+    // or slug-change backups write into the instance dir before dispatch.
     const words = commandWords(filtered,);
-    const readOnly = words[0] === "state" || (words[0] === "harness" && words[1] === "doctor");
+    const readOnly = words[0] === "state" ||
+      (words[0] === "harness" && (words[1] === "doctor" || words[1] === "scratch"));
     const config = loadConfig(undefined, readOnly ? { skipFirstBootPromotion: true, } : {},);
     setEffectiveServerBind(config.server,);
     configureSymbols(config.tui.symbols,);
@@ -2066,6 +2170,12 @@ export async function main(argv: string[] = process.argv.slice(2,),): Promise<vo
 
   const command = parsed.command;
 
+  // Local scratch manifest/janitor: no token, API base, or server boot.
+  if (command.action === "harness" && command.sub.action === "scratch") {
+    runHarnessScratch(command.sub.sub, parsed.json,);
+    return;
+  }
+
   // Local preflight/diagnostic commands: no token, API base, or server boot.
   if (command.action === "init") {
     runInitCommand(command, parsed.json,);
@@ -2083,11 +2193,6 @@ export async function main(argv: string[] = process.argv.slice(2,),): Promise<vo
   }
 
   const token = resolveToken(parsed.token,);
-  if (command.action === "harness" && command.sub.action === "doctor") {
-    await runHarnessDoctorCommand(parsed.json, token,);
-    return;
-  }
-
   if (command.action !== "uninstall" && command.action !== "backends") {
     await ensureLocalServer({ noAutoStart, },);
   }
