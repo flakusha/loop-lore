@@ -70,8 +70,6 @@ if (STRICTLY_ISOLATED) {
   mock.module("../summary-checkpoint", () => ({
     compactWithCheckpoint: async (
       opts: { messages: GenerationMessage[]; tokenBudget: number; branchId?: string },
-      opts: { messages: GenerationMessage[]; tokenBudget: number; branchId?: string },
-      opts: { messages: GenerationMessage[]; tokenBudget: number; branchId?: string },
     ): Promise<typeof compactResult> => {
       compactCalls.push({ messages: opts.messages, budget: opts.tokenBudget, branchId: opts.branchId, },);
       if (compactThrows) { throw new Error("compactor down",); }
