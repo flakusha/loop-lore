@@ -179,8 +179,11 @@ export async function dispatchTurnCommand(host: ChatHost, text: string,): Promis
   }
 
   status(host, `Initiative for ${target.display_name} set to ${initiative}.`,);
-  const refreshed = await orderedParticipants(host, chatId,);
-  if (refreshed) { renderTurnOrder(host, refreshed,); }
+  renderTurnOrder(
+    host,
+    participants.map((p,) => p.actor_id === target.actor_id ? { ...p, initiative, } : p),
+  );
+
   await loadMessages(host,);
   return true;
 }

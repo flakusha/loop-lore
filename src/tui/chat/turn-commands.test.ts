@@ -1,6 +1,3 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 /** Unit tests for the TUI turn-order commands and HTTP wrappers. */
 import { afterEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../../utils";
@@ -106,24 +103,19 @@ describe("dispatchTurnCommand", () => {
     expect(host.shown[0],).toContain("/turn set <n> <initiative>",);
   });
 
-  it("sets initiative for the listed row by display order, then re-lists", async () => {
-    const fn = <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
-      calls.push({ url, options: options ?? {}, },);
-      const data: unknown = (options?.method ?? "GET") === "PUT"
-        ? { ok: true, }
-        : participants.map((p,) => p.actor_id === "a-3" ? { ...p, initiative: 9, } : p);
-
-      return Promise.resolve({ ok: true, data: data as T, status: 200, headers: new Headers(), },);
-    };
-
-    setFetch(fn,);
-    setApiFetch(fn,);
+  it("sets initiative for the listed row and re-lists from the snapshot", async () => {
+    stub(participants,);
     const host = makeHost([],);
     expect(await dispatchTurnCommand(host, "/turn set 3 9",),).toBe(true,);
 
+    expect(calls.filter((call,) => call.options.method === undefined).length,).toBe(1,);
+    expect(calls.map((call,) => `${call.options.method ?? "GET"} ${call.url}`),).toEqual([
+      "GET http://localhost:3000/api/v1/chats/chat-1/participants",
+      "PUT http://localhost:3000/api/v1/chats/chat-1/participants/a-3",
+      "GET http://localhost:3000/api/v1/chats/chat-1/messages?page=1&pageSize=200",
+    ],);
+
     const patch = calls.find((call,) => call.options.method === "PUT");
-    expect(patch,).toBeDefined();
-    expect(patch!.url,).toEndWith("/api/v1/chats/chat-1/participants/a-3",);
     expect(patch!.options.body,).toEqual({ initiative: 9, },);
     expect(host.shown,).toContain("Initiative for Cid set to 9.",);
     expect(host.shown.at(-1,),).toContain("3. Cid (npc) — initiative: 9",);
