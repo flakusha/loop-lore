@@ -155,6 +155,22 @@ describe("rag routes", () => {
     expect(await noResults.json(),).toEqual({ chunks: [], meta: { api_version: "1", }, },);
   });
 
+  test("markdown negotiation: document read renders title + chunk text; denied stays JSON 404", async () => {
+    const app = appAs(ownerId,);
+    const uploaded = await uploadDoc(worldId, "md-neg-doc", "Tidal Notes", "The tidal notes glow at dusk.",);
+
+    const md = await send(app, `/api/rag/documents/${uploaded.documentId}?format=markdown`,);
+
+    expect(md.status,).toBe(200,);
+    expect(md.headers.get("content-type",),).toContain("text/markdown",);
+    expect(await md.text(),).toBe("# Tidal Notes\n\nThe tidal notes glow at dusk.\n",);
+
+    const denied = await send(appAs(otherId,), `/api/rag/documents/${uploaded.documentId}?format=markdown`,);
+
+    expect(denied.status,).toBe(404,);
+    expect(denied.headers.get("content-type",),).toContain("application/json",);
+  });
+
   test("uploads multipart files and keeps unchanged re-uploads idempotent", async () => {
     const app = appAs(ownerId,);
     const form = new FormData();

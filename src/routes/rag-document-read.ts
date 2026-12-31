@@ -17,6 +17,7 @@ import {
   requireAuth,
 } from "./http-utils";
 import { type HandlerOpts, } from "./http-utils/handler-context";
+import { markdownResponse, wantsMarkdown, } from "./http-utils/markdown-negotiation";
 import { stringField, } from "./rag-query";
 import { requireWorldAccess, } from "./worlds/access";
 
@@ -115,6 +116,16 @@ export function ragDocumentReadRoutes(
         .where("document_id", "=", row.id,)
         .orderBy("chunk_index", "asc",)
         .execute();
+
+      // Markdown negotiation: identical scope gates above; chunk text is
+      // already markdown-shaped, serialized verbatim under the title.
+      const formatParam = new URL(ctx.request.url,).searchParams.get("format",);
+      if (wantsMarkdown(ctx.request, formatParam,)) {
+        const heading = row.title ?? row.source_id ?? "RAG document";
+        const body = chunks.map((chunk,) => chunk.content).join("\n\n",);
+
+        return markdownResponse(body.length > 0 ? `# ${heading}\n\n${body}\n` : `# ${heading}\n`,);
+      }
 
       return jsonResponse({
         document: {
