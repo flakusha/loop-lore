@@ -238,6 +238,66 @@ describe("facade/video/messaging gap coverage", () => {
     }
   });
 
+  test("MCP format arg renders markdown text and never reaches the op handler", async () => {
+    const registry = createFacadeRegistry();
+    let seenArgs: Record<string, unknown> | null = null;
+
+    registry.register({
+      ...readOp(),
+      name: "chat.history-probe",
+      ratePolicy: { name: "gap-format-md", windowMs: 60_000, max: 10, },
+      handler: async (_ctx, args,) => {
+        seenArgs = (args ?? {}) as Record<string, unknown>;
+        return {
+          ok: true,
+          status: 200,
+          json: {
+            data: [
+              { id: "m1", role: "user", content: "first words", },
+              { id: "m2", role: "assistant", content: "second words", },
+            ],
+            pagination: { total: 2, page: 1, pageSize: 20, totalPages: 1, },
+            meta: { api_version: "1", },
+          },
+        };
+      },
+    },);
+
+    const [serverTransport, clientTransport,] = InMemoryTransport.createLinkedPair();
+    const server = buildMcpServer({ registry, version: "test", ctx: userCtx("gap-format-user",), },);
+    const client = new Client({ name: "gap-format-client", version: "0.0.0", },);
+
+    try {
+      await server.connect(serverTransport,);
+      await client.connect(clientTransport,);
+
+      const listed = await client.listTools();
+      const tool = listed.tools.find((t,) => t.name === "chat.history-probe");
+      const props = (tool?.inputSchema as { properties?: Record<string, unknown> } | undefined)?.properties;
+
+      expect(props?.format,).toBeDefined();
+
+      const md = await client.callTool({ name: "chat.history-probe", arguments: { format: "markdown", }, },) as {
+        content: Array<{ type: string; text: string }>;
+        structuredContent?: unknown;
+      };
+
+      expect(md.structuredContent,).toBeUndefined();
+      expect(md.content[0]?.text,).toContain("### You\n\nfirst words",);
+      expect(md.content[0]?.text,).toContain("second words",);
+      expect(seenArgs,).toEqual({},);
+
+      const plain = await client.callTool({ name: "chat.history-probe", arguments: {}, },) as {
+        content: Array<{ type: string; text: string }>;
+      };
+
+      expect(plain.content[0]?.text,).toContain('"first words"',);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
   test("no facade op claims idempotentHint, and the write-bearing ops say so", () => {
     // The annotation rule (types.ts, FacadeToolAnnotations): every op appends
     // an audit row, so no op may claim idempotentHint: true; an op that
