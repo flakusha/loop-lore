@@ -13,6 +13,7 @@
 import type { TSchema, } from "@sinclair/typebox";
 import { Elysia, } from "elysia";
 import { getConfigValue, } from "../../admin/config";
+import { normalizeProviderBaseUrl, } from "../../generation/image-engine/auto-start-providers";
 import { sdServerAuthHeaders, } from "../../generation/image-engine/sd-server-jobs";
 import { ErrorResponse, } from "../../validation/schemas";
 import { jsonResponse, requirePermissionUserId, } from "../http-utils";
@@ -47,6 +48,15 @@ interface StoredSetupLike {
   baseUrl: string;
 }
 
+/** Auto-start row shown in the sweep; `providerName` is the name materialized on dispatch. */
+export interface SdStatusAutoStartCandidate {
+  /** Row name in the sweep response. */
+  name: string;
+  baseUrl: string;
+  /** Stable dispatch provider name; defaults to `name` when omitted. */
+  providerName?: string;
+}
+
 /** Per-provider configuration for {@link sdStatusDiscoveryRoutes}. */
 export interface SdStatusRouteConfig {
   /** Elysia plugin name. */
@@ -68,7 +78,7 @@ export interface SdStatusRouteConfig {
   /** Whether the auto-start candidate is deduplicated by URL (sd.cpp) rather than by name (ComfyUI). */
   dedupeAutoStartByUrl: boolean;
   /** The auto-started candidate, when configured and enabled. */
-  autoStart: (opts: AdminRouteOpts,) => { name: string; baseUrl: string } | undefined;
+  autoStart: (opts: AdminRouteOpts,) => SdStatusAutoStartCandidate | undefined;
   /** Extra entry fields for every candidate (e.g. ComfyUI auto-start lifecycle state). */
   extraFields: (candidate: SdStatusCandidate,) => Record<string, unknown>;
   /** Entry fields carried only by a reachable probe (devices/models, versions). */
@@ -116,7 +126,7 @@ async function discoveryCandidates(
     },);
 
     seenNames.add(descriptor.name,);
-    seenUrls.add(descriptor.baseUrl.replace(/\/+$/, "",),);
+    seenUrls.add(normalizeProviderBaseUrl(descriptor.baseUrl,),);
   }
 
   for (const provider of configured) {
@@ -130,17 +140,32 @@ async function discoveryCandidates(
     },);
 
     seenNames.add(provider.name,);
-    seenUrls.add(provider.baseUrl.replace(/\/+$/, "",),);
+    seenUrls.add(normalizeProviderBaseUrl(provider.baseUrl,),);
   }
 
   const autoStart = cfg.autoStart(opts,);
   if (autoStart) {
+    const autoStartUrl = normalizeProviderBaseUrl(autoStart.baseUrl,);
     const covered = cfg.dedupeAutoStartByUrl
-      ? seenUrls.has(autoStart.baseUrl.replace(/\/+$/, "",),)
+      ? seenUrls.has(autoStartUrl,)
       : seenNames.has(autoStart.name,);
 
     if (!covered) {
-      candidates.push({ name: autoStart.name, baseUrl: autoStart.baseUrl, source: "auto-start", dispatching: false, },);
+      // The dispatch path appends an auto-start provider when enabled and no
+      // configured/stored provider shadows it by name or normalized URL.
+      const dispatchName = autoStart.providerName ?? autoStart.name;
+      const shadowed = stored.some((descriptor,) =>
+        descriptor.name === dispatchName || normalizeProviderBaseUrl(descriptor.baseUrl,) === autoStartUrl
+      ) || configured.some((provider,) =>
+        provider.name === dispatchName || normalizeProviderBaseUrl(provider.baseUrl,) === autoStartUrl
+      );
+
+      candidates.push({
+        name: autoStart.name,
+        baseUrl: autoStart.baseUrl,
+        source: "auto-start",
+        dispatching: !shadowed,
+      },);
     }
   }
 

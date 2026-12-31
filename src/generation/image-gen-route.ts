@@ -29,6 +29,7 @@ import {
   honkboxImageTarget,
 } from "./honkbox-image-dispatch";
 import { generateImagesWithFailover, type InitImage, } from "./image-engine";
+import { appendAutoStartProviders, } from "./image-engine/auto-start-providers";
 import { comfyUiFirstOrder, } from "./image-engine/comfyui-first";
 import { listStoredComfyUIProviders, mergeComfyUISetups, } from "./image-engine/comfyui-setup";
 import { listStoredSdCppProviders, mergeSdCppSetups, } from "./image-engine/sdcpp-setup";
@@ -414,7 +415,7 @@ export async function probeImageProviders(
   const storedSd = await listStoredSdCppProviders(database,);
   const storedComfy = await listStoredComfyUIProviders(database,);
   const mergedSd = mergeSdCppSetups(config.generation.providers.sd, storedSd,);
-  const merged = mergeComfyUISetups(mergedSd, storedComfy,);
+  const merged = appendAutoStartProviders(mergeComfyUISetups(mergedSd, storedComfy,), config,);
   return {
     sd: listSdProviders(merged, "generate",),
     honkbox: await honkboxImageTarget({ config, database, },),

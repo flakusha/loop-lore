@@ -22,6 +22,7 @@ import { createConfigSchema, } from "../config/schema-class";
 // (no realDb import: ../db/index is intentionally unstubbed; see NOTE above)
 import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
+import type { Config, } from "../config/schema";
 import {
   AssetType,
   CancelReason,
@@ -39,6 +40,11 @@ import { activeGenerations, chatToAttempt, } from "./cancellation-tracker";
 import type { ActiveGeneration, } from "./cancellation-tracker/types";
 import * as realHonkboxDispatch from "./honkbox-image-dispatch";
 import * as realImageEngine from "./image-engine";
+import {
+  AUTO_START_COMFYUI_NAME,
+  AUTO_START_SDCPP_NAME,
+} from "./image-engine/auto-start-providers";
+import { saveComfyUISetup, } from "./image-engine/comfyui-setup";
 import type * as imageGenRoute from "./image-gen-route";
 
 import * as realAuxRunner from "../aux-pipeline/runner";
@@ -191,6 +197,7 @@ const defaultConfig = {
 // `test:unit`) runs with `--isolate`, where each file gets its own module
 // registry and the mocks cannot leak.
 let handleImageGeneration: typeof imageGenRoute.handleImageGeneration;
+let probeImageProviders: typeof imageGenRoute.probeImageProviders;
 const realFailover = realImageEngine.generateImagesWithFailover;
 
 if (ISOLATED) {
@@ -265,7 +272,7 @@ if (ISOLATED) {
     callAux: mockCallAux,
   }),);
 
-  ({ handleImageGeneration, } = await import("./image-gen-route"));
+  ({ handleImageGeneration, probeImageProviders, } = await import("./image-gen-route"));
 }
 
 /**
@@ -1740,5 +1747,199 @@ describeOrSkip("handleImageGeneration — honkbox job dispatch", () => {
       globalThis.fetch = originalFetch;
       await db.destroy();
     }
+  });
+},);
+
+describeOrSkip("probeImageProviders — auto-start dispatch candidates", () => {
+  const explicitProvider = (overrides: Record<string, unknown>,) => ({
+    name: "explicit",
+    label: "Explicit",
+    baseUrl: "http://127.0.0.1:8188",
+    apiFamily: "comfyui",
+    purpose: "generate",
+    defaults: { width: 512, height: 512, steps: 20, cfgScale: 7, sampler: "euler", },
+    timeout: 30_000,
+    generationTimeout: 120_000,
+    ...overrides,
+  });
+
+  it("materializes an autoStart-only ComfyUI deployment as a comfyui candidate", async () => {
+    const { db, } = await createTestDb();
+    try {
+      const config = {
+        generation: {
+          providers: { sd: [], },
+          autoStart: { comfyui: { enabled: true, binary: "python", args: ["main.py",], }, },
+        },
+      } as unknown as Config;
+
+      const { sd, } = await probeImageProviders(db, config,);
+      expect(sd.map((p,) => p.name),).toEqual([AUTO_START_COMFYUI_NAME,],);
+      expect(sd[0],).toMatchObject({
+        apiFamily: "comfyui",
+        baseUrl: "http://127.0.0.1:8188",
+        purpose: "both",
+        timeout: 30_000,
+        generationTimeout: 120_000,
+      },);
+
+      expect(sd[0]!.apiKey,).toBeUndefined();
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  it("materializes an autoStart-only sd.cpp deployment with the default port", async () => {
+    const { db, } = await createTestDb();
+    try {
+      const config = {
+        generation: {
+          providers: { sd: [], },
+          autoStart: {
+            sdCpp: { enabled: true, port: 9010, modelType: "checkpoint", modelPath: "/m", },
+          },
+        },
+      } as unknown as Config;
+
+      const { sd, } = await probeImageProviders(db, config,);
+      expect(sd.map((p,) => p.name),).toEqual([AUTO_START_SDCPP_NAME,],);
+      expect(sd[0],).toMatchObject({
+        apiFamily: "sdcpp",
+        baseUrl: "http://127.0.0.1:9010",
+        purpose: "both",
+      },);
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  it("appends both auto-start candidates when both are enabled", async () => {
+    const { db, } = await createTestDb();
+    try {
+      const config = {
+        generation: {
+          providers: { sd: [], },
+          autoStart: {
+            comfyui: { enabled: true, binary: "python", args: [], baseUrl: "http://127.0.0.1:9777", },
+            sdCpp: { enabled: true, port: 9123, modelType: "checkpoint", modelPath: "/m", },
+          },
+        },
+      } as unknown as Config;
+
+      const { sd, } = await probeImageProviders(db, config,);
+      expect(sd.map((p,) => p.name),).toEqual([AUTO_START_COMFYUI_NAME, AUTO_START_SDCPP_NAME,],);
+      expect(sd.map((p,) => p.baseUrl),).toEqual([
+        "http://127.0.0.1:9777",
+        "http://127.0.0.1:9123",
+      ],);
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  it("lets an explicit config provider at the normalized URL win with no duplicate", async () => {
+    const { db, } = await createTestDb();
+    try {
+      const config = {
+        generation: {
+          providers: { sd: [explicitProvider({ name: "local-comfy", baseUrl: "http://127.0.0.1:8188/", },),], },
+          autoStart: {
+            comfyui: { enabled: true, binary: "python", args: [], baseUrl: "http://127.0.0.1:8188", },
+          },
+        },
+      } as unknown as Config;
+
+      const { sd, } = await probeImageProviders(db, config,);
+      expect(sd.map((p,) => p.name),).toEqual(["local-comfy",],);
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  it("lets a stored setup at the normalized URL win with no duplicate", async () => {
+    const { db, } = await createTestDb();
+    try {
+      await saveComfyUISetup(db, { name: "stored-comfy", baseUrl: "http://127.0.0.1:8188/", },);
+      const config = {
+        generation: {
+          providers: { sd: [], },
+          autoStart: {
+            comfyui: { enabled: true, binary: "python", args: [], baseUrl: "http://127.0.0.1:8188", },
+          },
+        },
+      } as unknown as Config;
+
+      const { sd, } = await probeImageProviders(db, config,);
+      expect(sd.map((p,) => p.name),).toEqual(["stored-comfy",],);
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  it("lets an explicit provider with the dispatch name win at another URL", async () => {
+    const { db, } = await createTestDb();
+    try {
+      const config = {
+        generation: {
+          providers: {
+            sd: [explicitProvider({ name: AUTO_START_COMFYUI_NAME, baseUrl: "http://127.0.0.1:9999", },),],
+          },
+          autoStart: {
+            comfyui: { enabled: true, binary: "python", args: [], baseUrl: "http://127.0.0.1:8188", },
+          },
+        },
+      } as unknown as Config;
+
+      const { sd, } = await probeImageProviders(db, config,);
+      expect(sd.map((p,) => p.name),).toEqual([AUTO_START_COMFYUI_NAME,],);
+      expect(sd.map((p,) => p.baseUrl),).toEqual(["http://127.0.0.1:9999",],);
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  it("adds no candidate when autoStart is disabled", async () => {
+    const { db, } = await createTestDb();
+    try {
+      const config = {
+        generation: {
+          providers: { sd: [], },
+          autoStart: {
+            comfyui: { enabled: false, binary: "python", args: [], },
+            sdCpp: { enabled: false, port: 9010, modelType: "checkpoint", modelPath: "/m", },
+          },
+        },
+      } as unknown as Config;
+
+      const { sd, } = await probeImageProviders(db, config,);
+      expect(sd,).toEqual([],);
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  it("dispatches an autoStart-only sd.cpp request instead of returning 501", async () => {
+    mock.module("../config/load", () => ({
+      ...realConfigLoad,
+      loadConfig: () => ({
+        ...structuredClone(createConfigSchema().defaults,),
+        ...defaultConfig,
+        generation: {
+          providers: { sd: [], },
+          autoStart: {
+            sdCpp: { enabled: true, port: 9010, modelType: "checkpoint", modelPath: "/m", },
+          },
+        },
+      }),
+    }),);
+
+    const { handleImageGeneration: handleAutoStart, } = await import("./image-gen-route");
+    stubDiscoveryProbesHealthy();
+    generateImagesCalls.length = 0;
+    const res = await handleAutoStart(makeBody(), await migratedDb(), "test-user",);
+
+    expect(res.status,).not.toBe(501,);
+    expect(res.status,).toBe(200,);
+    expect(generateImagesCalls.length,).toBeGreaterThan(0,);
   });
 },);

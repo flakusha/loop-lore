@@ -172,7 +172,8 @@ describe("admin sd-status comfyui discovery sweep", () => {
     const entry = body.providers.find((p,) => p.name === "auto-start");
     expect(entry,).toBeDefined();
     expect(entry?.source,).toBe("auto-start",);
-    expect(entry?.dispatching,).toBe(false,);
+    // Auto-start-only deployment: the candidate is on the dispatch chain.
+    expect(entry?.dispatching,).toBe(true,);
     expect(entry?.baseUrl,).toBe("http://127.0.0.1:9777",);
     // Nothing was spawned in this test: the lifecycle reports its default
     // stopped state alongside the probe outcome.
@@ -310,5 +311,76 @@ describe("admin sd-status comfyui discovery sweep", () => {
     const body = await res.json() as { providers: unknown[] };
     expect(body.providers,).toEqual([],);
     expect(probed,).toBe(0,);
+  });
+
+  test("marks an auto-start row non-dispatching when an explicit provider shares its URL", async () => {
+    (globalThis as Record<string, unknown>).fetch = async () => {
+      throw new Error("down",);
+    };
+
+    const { db, } = await createTestDb();
+    const config = {
+      generation: {
+        providers: COMFY_PROVIDER_CONFIG.generation.providers,
+        autoStart: {
+          comfyui: { enabled: true, binary: "python", args: ["main.py",], baseUrl: "http://127.0.0.1:8188/", },
+        },
+      },
+    } as unknown as Config;
+
+    const app = makeApp(db, "admin", config,);
+    const res = await app.handle(new Request("http://localhost/api/admin/sd-status/comfyui",),);
+
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as {
+      providers: { name: string; source: string; dispatching: boolean }[];
+    };
+
+    const configEntry = body.providers.find((p,) => p.name === "local-comfy");
+    expect(configEntry?.source,).toBe("config",);
+    expect(configEntry?.dispatching,).toBe(true,);
+    // Name-based row dedupe keeps the auto-start row visible, but the explicit
+    // provider at the same URL shadows it on the dispatch path.
+    const autoEntry = body.providers.find((p,) => p.name === "auto-start");
+    expect(autoEntry?.source,).toBe("auto-start",);
+    expect(autoEntry?.dispatching,).toBe(false,);
+  });
+
+  test("marks an auto-start row non-dispatching when an explicit provider uses its dispatch name", async () => {
+    (globalThis as Record<string, unknown>).fetch = async () => {
+      throw new Error("down",);
+    };
+
+    const { db, } = await createTestDb();
+    const config = {
+      generation: {
+        providers: {
+          sd: [{
+            name: "auto-start-comfyui",
+            label: "Explicit",
+            baseUrl: "http://127.0.0.1:9999",
+            apiFamily: "comfyui",
+            defaults: {},
+            timeout: 250,
+            generationTimeout: 250,
+          },],
+        },
+        autoStart: {
+          comfyui: { enabled: true, binary: "python", args: ["main.py",], baseUrl: "http://127.0.0.1:8188", },
+        },
+      },
+    } as unknown as Config;
+
+    const app = makeApp(db, "admin", config,);
+    const res = await app.handle(new Request("http://localhost/api/admin/sd-status/comfyui",),);
+
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as {
+      providers: { name: string; source: string; dispatching: boolean }[];
+    };
+
+    const autoEntry = body.providers.find((p,) => p.source === "auto-start");
+    expect(autoEntry?.name,).toBe("auto-start",);
+    expect(autoEntry?.dispatching,).toBe(false,);
   });
 });

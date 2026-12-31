@@ -12,6 +12,11 @@
  */
 import { t, } from "elysia";
 import {
+  AUTO_START_SDCPP_NAME,
+  autoStartSdCppBaseUrl,
+  DEFAULT_SDCPP_PORT,
+} from "../../generation/image-engine/auto-start-providers";
+import {
   DEFAULT_SDCPP_PROBE_TIMEOUT_MS,
   probeSdCpp,
   type SdCppProbeReachable,
@@ -44,7 +49,11 @@ export function sdStatusRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         autoStart: (routeOpts,) => {
           const autoStart = routeOpts.config.generation?.autoStart?.sdCpp;
           return autoStart?.enabled
-            ? { name: "auto-start", baseUrl: `http://127.0.0.1:${String(autoStart.port,)}`, }
+            ? {
+              name: "auto-start",
+              baseUrl: autoStartSdCppBaseUrl(routeOpts.config,),
+              providerName: AUTO_START_SDCPP_NAME,
+            }
             : undefined;
         },
         extraFields: () => ({}),
@@ -99,7 +108,7 @@ export function sdStatusRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         if (typeof userId !== "string") { return userId; }
 
         const config = opts.config;
-        const sdPort: number = (config as any).generation?.autoStart?.sdCpp?.port ?? 9010;
+        const sdPort: number = (config as any).generation?.autoStart?.sdCpp?.port ?? DEFAULT_SDCPP_PORT;
         let status: "running" | "stopped" | "unknown";
         let latencyMs: number | null = null;
 

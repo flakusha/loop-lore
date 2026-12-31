@@ -8,11 +8,14 @@
  *   GET /api/admin/sd-status/comfyui — probe every candidate instance
  *
  * Candidates: stored setups first (they override same-name config providers on
- * the dispatch path), then config-file ComfyUI providers. There is no
- * auto-spawn candidate — ComfyUI auto-start is not part of the config schema
- * yet. Never echoes key material. The sweep shape is shared with sd.cpp in
- * `./sd-status-routes`.
+ * the dispatch path), then config-file ComfyUI providers, then the enabled
+ * auto-start standalone instance. Never echoes key material. The sweep shape
+ * is shared with sd.cpp in `./sd-status-routes`.
  */
+import {
+  AUTO_START_COMFYUI_NAME,
+  autoStartComfyUIBaseUrl,
+} from "../../generation/image-engine/auto-start-providers";
 import {
   type ComfyUIProbeReachable,
   DEFAULT_COMFYUI_PROBE_TIMEOUT_MS,
@@ -46,7 +49,11 @@ export function comfyUIStatusRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       autoStart: (routeOpts,) => {
         const cfg = routeOpts.config.generation?.autoStart?.comfyui;
         return cfg?.enabled
-          ? { name: "auto-start", baseUrl: cfg.baseUrl ?? "http://127.0.0.1:8188", }
+          ? {
+            name: "auto-start",
+            baseUrl: autoStartComfyUIBaseUrl(routeOpts.config,),
+            providerName: AUTO_START_COMFYUI_NAME,
+          }
           : undefined;
       },
       // The auto-started instance carries its lifecycle state alongside the
