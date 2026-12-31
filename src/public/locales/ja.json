@@ -5446,7 +5446,7 @@
     "cfgScale": "CFG スケール",
     "musicLength": "音楽の長さ（秒）",
     "workflowDefault": "ワークフローのデフォルト",
-    "voiceNote": "音声ナレーションは設定された TTS プロバイダーに従います。チャットごとのオプションはまだありません。",
+    "voiceNote": "音声ナレーションは設定された TTS プロバイダーに従います。メディア生成オプションで音声を選択してください。",
     "delayUntilLater": "後で延期",
     "seedRandom": "ランダム",
     "activityUnavailableStatus": "Generation activity unavailable ({status})",

@@ -5446,7 +5446,7 @@
     "cfgScale": "CFG-Skala",
     "musicLength": "Musiklänge (Sekunden)",
     "workflowDefault": "Workflow-Standard",
-    "voiceNote": "Sprachnarration folgt dem konfigurierten TTS-Provider; sie hat noch keine Chat-Optionen.",
+    "voiceNote": "Sprachnarration folgt dem konfigurierten TTS-Provider; wähle eine Stimme in den Medienoptionen.",
     "delayUntilLater": "Auf später verschieben",
     "seedRandom": "Zufällig",
     "activityUnavailableStatus": "Generation activity unavailable ({status})",

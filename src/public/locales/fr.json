@@ -5446,7 +5446,7 @@
     "cfgScale": "Échelle CFG",
     "musicLength": "Durée de la musique (secondes)",
     "workflowDefault": "Valeur par défaut du workflow",
-    "voiceNote": "La narration vocale suit le fournisseur TTS configuré ; elle n'a pas encore d'options par chat.",
+    "voiceNote": "La narration vocale suit le fournisseur TTS configuré ; choisis une voix dans les options média.",
     "delayUntilLater": "Reporter à plus tard",
     "seedRandom": "Aléatoire",
     "activityUnavailableStatus": "Generation activity unavailable ({status})",

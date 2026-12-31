@@ -5446,7 +5446,7 @@
     "cfgScale": "CFG 스케일",
     "musicLength": "음악 길이(초)",
     "workflowDefault": "워크플로 기본값",
-    "voiceNote": "음성 해설은 구성된 TTS 공급자를 따릅니다. 아직 채팅별 옵션은 없습니다.",
+    "voiceNote": "음성 해설은 구성된 TTS 공급자를 따릅니다. 미디어 생성 옵션에서 목소리를 선택하세요.",
     "delayUntilLater": "나중으로 지연",
     "seedRandom": "무작위",
     "activityUnavailableStatus": "Generation activity unavailable ({status})",

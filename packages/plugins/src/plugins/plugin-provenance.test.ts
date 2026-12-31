@@ -14,9 +14,6 @@ import {
 import { registry, } from "./registry";
 import type { LoadedPlugin, PluginProvenance, } from "./types";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 const dirs: string[] = [];
 const plugins: string[] = [];
 
