@@ -33,7 +33,7 @@ function stub(data: unknown,): void {
 
 /** Respond to every call with one HTTP failure. */
 function stubFailure(): void {
-  setFetch(<T,>(url: string,): Promise<FetchResult<T>> => Promise.resolve({ ok: false, error: new Error("boom",), },));
+  setFetch(<T,>(): Promise<FetchResult<T>> => Promise.resolve({ ok: false, error: new Error("boom",), },));
 }
 
 /** Minimal host capturing transcript lines and errors. */
@@ -78,14 +78,14 @@ describe("video API wrappers", () => {
       "POST http://localhost:3000/api/v1/generation/jobs/j-1/retry",
     ],);
 
-    expect(calls[0].options.auth,).toBeUndefined();
+    expect(calls[0]?.options.auth,).toBeUndefined();
   });
 
   it("unwraps the { data } envelope and reports HTTP failures", async () => {
     stub({ data: { jobId: "j-1", status: "done", }, },);
     const ok = await getVideoJobStatus("j-1", "tok",);
     expect(ok,).toEqual({ ok: true, data: { jobId: "j-1", status: "done", }, },);
-    expect(calls[0].options.auth,).toEqual({ sessionToken: "tok", },);
+    expect(calls[0]?.options.auth,).toEqual({ sessionToken: "tok", },);
 
     stubFailure();
     const failed = await cancelVideoJob("j-1", "tok",);
@@ -165,7 +165,7 @@ describe("dispatchVideoCommand", () => {
 
     calls.length = 0;
     await dispatchVideoCommand(host, "/video status",);
-    expect(calls[0].url,).toBe("http://localhost:3000/api/v1/generation/video/status/j-2",);
+    expect(calls[0]?.url,).toBe("http://localhost:3000/api/v1/generation/video/status/j-2",);
   });
 
   it("surfaces HTTP failures through showError", async () => {

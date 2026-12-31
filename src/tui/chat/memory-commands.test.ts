@@ -24,10 +24,19 @@ const calls: Array<{ url: string; options: SafeFetchOptions }> = [];
 const stubRows: unknown[] = [];
 
 /** Respond to every call with one shared payload (list calls get rows). */
-function stub(listData: unknown, mutateData: unknown = { ok: true, },): void {
+function stub(
+  participantsData: unknown,
+  listData: unknown = { ok: true, },
+  mutateData: unknown = listData,
+): void {
   const fn = <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
     calls.push({ url, options: options ?? {}, },);
-    const data = url.includes("/participants",) ? listData : mutateData;
+    const data = url.includes("/participants",)
+      ? participantsData
+      : (options?.method ?? "GET") === "GET"
+      ? listData
+      : mutateData;
+
     return Promise.resolve({ ok: true, data: data as T, status: 200, headers: new Headers(), },);
   };
 
@@ -121,7 +130,7 @@ describe("dispatchMemoryCommand", () => {
 
   it("shows an error when there is no active chat", async () => {
     const host = makeHost();
-    host.chatId = undefined;
+    host.chatId = null;
     expect(await dispatchMemoryCommand(host, "/mem",),).toBe(true,);
     expect(host.errors,).toHaveLength(1,);
     expect(calls,).toEqual([],);

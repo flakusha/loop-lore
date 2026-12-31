@@ -143,7 +143,7 @@ async function activeActorId(
   host: ChatHost,
 ): Promise<{ ok: true; data?: string } | { ok: false; error: string }> {
   const chatId = host.chatId;
-  if (chatId === undefined) { return { ok: true, data: undefined, }; }
+  if (chatId == null) { return { ok: true, data: undefined, }; }
 
   const people = await listParticipants(chatId, host.sessionToken,);
   if (!people.ok) { return { ok: false, error: people.error, }; }
@@ -215,7 +215,7 @@ export async function dispatchMemoryCommand(host: ChatHost, text: string,): Prom
     return false;
   }
 
-  if (host.chatId === undefined) {
+  if (host.chatId == null) {
     host.showError("No active chat. Create or select a chat first.",);
     return true;
   }

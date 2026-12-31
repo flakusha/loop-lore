@@ -44,7 +44,7 @@ function respond(fn: (call: { url: string; options: SafeFetchOptions },) => unkn
 function fail(error: string,): void {
   const impl = <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
     calls.push({ url, options: options ?? {}, },);
-    return Promise.resolve({ ok: false, error: { message: error, }, },);
+    return Promise.resolve({ ok: false, error: new Error(error,), },);
   };
 
   setFetch(impl,);
