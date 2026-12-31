@@ -365,6 +365,10 @@ async function resolveLinkEntityIds(
   isAdmin: boolean,
 ): Promise<string[]> {
   const targetLike = likePattern(target,);
+  // Shared id-or-name clause; column names are internal literals only.
+  const idOrNameMatch = (idColumn: string, nameColumn: string,) =>
+    sql<boolean>`${sql.raw(idColumn,)} = ${target} OR ${sql.raw(nameColumn,)} LIKE ${targetLike} ESCAPE '\\'`;
+
   switch (entityType) {
     case AssetLinkEntity.Chat: {
       if (userId === null && !isAdmin) { return []; }
@@ -377,7 +381,7 @@ async function resolveLinkEntityIds(
         )`;
 
       const rows = await database.selectFrom("chats",).select("chats.id as id",)
-        .where(visibility,).where(sql<boolean>`chats.id = ${target} OR chats.name LIKE ${targetLike} ESCAPE '\\'`,)
+        .where(visibility,).where(idOrNameMatch("chats.id", "chats.name",),)
         .limit(DSL_RESOLVE_CAP,).execute();
 
       return rows.map((row,) => row.id);
@@ -392,7 +396,7 @@ async function resolveLinkEntityIds(
 
       const rows = await database.selectFrom("actors",).select("actors.id as id",)
         .where(visibility,).where(
-          sql<boolean>`actors.id = ${target} OR actors.display_name LIKE ${targetLike} ESCAPE '\\'`,
+          idOrNameMatch("actors.id", "actors.display_name",),
         )
         .limit(DSL_RESOLVE_CAP,).execute();
 
@@ -403,19 +407,19 @@ async function resolveLinkEntityIds(
       if (userId === null && !isAdmin) { return []; }
       const charRows = isAdmin
         ? await database.selectFrom("characters",).select("characters.id as id",)
-          .where(sql<boolean>`characters.id = ${target} OR characters.name LIKE ${targetLike} ESCAPE '\\'`,).limit(
+          .where(idOrNameMatch("characters.id", "characters.name",),).limit(
             DSL_RESOLVE_CAP,
           ).execute()
         : await database.selectFrom("characters",).select("characters.id as id",)
           .where("characters.owner_id", "=", userId!,)
-          .where(sql<boolean>`characters.id = ${target} OR characters.name LIKE ${targetLike} ESCAPE '\\'`,).limit(
+          .where(idOrNameMatch("characters.id", "characters.name",),).limit(
             DSL_RESOLVE_CAP,
           ).execute();
 
       const actorRows = isAdmin
         ? await database.selectFrom("actors",).select("actors.id as id",)
           .where("actors.actor_type", "=", "character",)
-          .where(sql<boolean>`actors.id = ${target} OR actors.display_name LIKE ${targetLike} ESCAPE '\\'`,).limit(
+          .where(idOrNameMatch("actors.id", "actors.display_name",),).limit(
             DSL_RESOLVE_CAP,
           ).execute()
         : await database.selectFrom("actors",).select("actors.id as id",)
@@ -423,7 +427,7 @@ async function resolveLinkEntityIds(
           .where(
             sql<boolean>`(actors.visibility = 'public' OR actors.user_id = ${userId} OR actors.owner_id = ${userId})`,
           )
-          .where(sql<boolean>`actors.id = ${target} OR actors.display_name LIKE ${targetLike} ESCAPE '\\'`,).limit(
+          .where(idOrNameMatch("actors.id", "actors.display_name",),).limit(
             DSL_RESOLVE_CAP,
           ).execute();
 
@@ -434,7 +438,7 @@ async function resolveLinkEntityIds(
       const worldVisibility = isAdmin ? sql<boolean>`1 = 1` : visibleWorldsWhere(userId,);
       const rows = await database.selectFrom("worlds",).select("worlds.id as id",)
         .where(worldVisibility,)
-        .where(sql<boolean>`worlds.id = ${target} OR worlds.name LIKE ${targetLike} ESCAPE '\\'`,).limit(
+        .where(idOrNameMatch("worlds.id", "worlds.name",),).limit(
           DSL_RESOLVE_CAP,
         ).execute();
 
@@ -445,7 +449,7 @@ async function resolveLinkEntityIds(
       const worldVisibility = isAdmin ? sql<boolean>`1 = 1` : visibleWorldsWhere(userId,);
       const rows = await database.selectFrom("items",).select("items.id as id",)
         .where(sql<boolean>`items.world_id IN (SELECT worlds.id FROM worlds WHERE ${worldVisibility})`,)
-        .where(sql<boolean>`items.id = ${target} OR items.name LIKE ${targetLike} ESCAPE '\\'`,).limit(DSL_RESOLVE_CAP,)
+        .where(idOrNameMatch("items.id", "items.name",),).limit(DSL_RESOLVE_CAP,)
         .execute();
 
       return rows.map((row,) => row.id);
@@ -455,7 +459,7 @@ async function resolveLinkEntityIds(
       const worldVisibility = isAdmin ? sql<boolean>`1 = 1` : visibleWorldsWhere(userId,);
       const rows = await database.selectFrom("quests",).select("quests.id as id",)
         .where(sql<boolean>`quests.world_id IN (SELECT worlds.id FROM worlds WHERE ${worldVisibility})`,)
-        .where(sql<boolean>`quests.id = ${target} OR quests.name LIKE ${targetLike} ESCAPE '\\'`,).limit(
+        .where(idOrNameMatch("quests.id", "quests.name",),).limit(
           DSL_RESOLVE_CAP,
         ).execute();
 
@@ -466,7 +470,7 @@ async function resolveLinkEntityIds(
       const worldVisibility = isAdmin ? sql<boolean>`1 = 1` : visibleWorldsWhere(userId,);
       const rows = await database.selectFrom("locations",).select("locations.id as id",)
         .where(sql<boolean>`locations.world_id IN (SELECT worlds.id FROM worlds WHERE ${worldVisibility})`,)
-        .where(sql<boolean>`locations.id = ${target} OR locations.name LIKE ${targetLike} ESCAPE '\\'`,).limit(
+        .where(idOrNameMatch("locations.id", "locations.name",),).limit(
           DSL_RESOLVE_CAP,
         ).execute();
 
@@ -507,7 +511,7 @@ async function resolveLinkEntityIds(
     case AssetLinkEntity.Scenario: {
       const rows = await database.selectFrom("scenarios",).select("scenarios.id as id",)
         .where("scenarios.owner_id", "=", userId ?? "",)
-        .where(sql<boolean>`scenarios.id = ${target} OR scenarios.title LIKE ${targetLike} ESCAPE '\\'`,).limit(
+        .where(idOrNameMatch("scenarios.id", "scenarios.title",),).limit(
           DSL_RESOLVE_CAP,
         ).execute();
 
