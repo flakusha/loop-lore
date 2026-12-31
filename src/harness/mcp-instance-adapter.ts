@@ -41,7 +41,26 @@ export interface McpBackendClient {
 export interface McpQueryParams extends AcquireParams {
   tool: string;
   args: Record<string, unknown>;
+  /** Parent generation run id, when the caller has one — audit attribution. */
+  runId?: string;
 }
+
+/** One invoked `tools/call` (offered tools are NOT invocations — no row). */
+export interface McpCallAuditEntry {
+  tool: string;
+  /** Caller identity: the registry principal that leased the client. */
+  callerId: string;
+  /** Parent generation run id, absent when the caller has none. */
+  runId?: string;
+  timestamp: string;
+}
+
+/**
+ * Best-effort audit sink. A throw/rejection is swallowed and must never fail
+ * the tool call — same posture as the exec-log append. The persistent generic
+ * audit table is a separate slice; this seam is where its writer plugs in.
+ */
+export type McpCallAuditSink = (entry: McpCallAuditEntry,) => void | Promise<void>;
 
 /** Registry codes pass through; adapter codes are additive. */
 export type McpAdapterErrorCode =
@@ -84,6 +103,8 @@ export interface McpInstanceAdapterOptions {
   maxResults?: number;
   /** Maximum characters per item (default 2000). */
   maxChars?: number;
+  /** Optional invocation audit sink; absent = no audit writes. */
+  audit?: McpCallAuditSink;
 }
 
 export interface McpInstanceAdapter {
@@ -180,6 +201,21 @@ export function createMcpInstanceAdapter(
           raw = await client.callTool(params.tool, params.args,);
         } catch (error) {
           return errorResult("call_failed", error instanceof Error ? error.message : String(error,),);
+        }
+
+        // The tool was INVOKED (callTool ran) — that, not the offered-tools
+        // list, is what an audit row records. Best-effort: never fail the call.
+        if (options.audit) {
+          try {
+            await options.audit({
+              tool: params.tool,
+              callerId: params.principal,
+              runId: params.runId,
+              timestamp: new Date().toISOString(),
+            },);
+          } catch {
+            // Audit is observational; the call already succeeded.
+          }
         }
 
         return boundedItems(raw, maxResults, maxChars,);

@@ -105,7 +105,7 @@ See `.agents/references/recommendations.md` and `.agents/references/banned-patte
 
 - Run `bun run check` before reporting work as done. Treat stale or failed reports as unverified.
 - Use targeted tests for changed behavior; add/adjust tests when behavior changes or risk warrants it.
-- `bun run check` writes a machine-readable report under `.tmp/` (canonical path and run id are printed by the runner). The check/gate inventory, gate names, modes, and skip/advisory behavior are defined by scripts/config (`scripts/check/parallel/gate-table.mjs`, check scripts, `package.json`) — consult those live sources instead of copying lists into docs.
+- `bun run check` writes a machine-readable report under `.tmp/` (canonical path and run id are printed by the runner). The check/gate inventory, gate names, modes, and skip/advisory behavior are defined by scripts/config (`scripts/check/parallel/gate-table.mjs`, check scripts, `package.json`) — consult those live sources instead of copying lists into docs. Machine-readable query: `bun run check:gates` (all gates), `bun run check:gates -- --gate "<name>"`, or `--subset fast|default|full` (`scripts/check/parallel/gate-manifest.mjs`, derived from the gate table + package scripts).
 - For gate-specific debugging, read the failing gate's full log/artifact path printed by the runner rather than rerunning blindly.
 
 ## Database / Migrations

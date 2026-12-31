@@ -13,6 +13,8 @@ import {
 import {
   createMcpInstanceAdapter,
   type McpBackendClient,
+  type McpCallAuditEntry,
+  type McpCallAuditSink,
   type McpInstanceAdapter,
   type McpQueryParams,
 } from "./mcp-instance-adapter";
@@ -36,6 +38,7 @@ interface FixtureOptions {
   failCanonicalize?: boolean;
   failConnect?: boolean;
   respond?: (call: ToolCall,) => unknown;
+  audit?: McpCallAuditSink;
 }
 
 function fixture(options: FixtureOptions = {},) {
@@ -87,6 +90,7 @@ function fixture(options: FixtureOptions = {},) {
     allowedTools: options.allowedTools ?? ["alpha",],
     maxResults: options.maxResults,
     maxChars: options.maxChars,
+    audit: options.audit,
   },);
 
   return {
@@ -231,5 +235,37 @@ describe("MCP instance adapter", () => {
     expect(result.ok,).toBe(false,);
     if (!result.ok) { expect(result.error.code,).toBe("invalid_root",); }
     expect(f.created,).toHaveLength(0,);
+  });
+
+  it("audits exactly the invoked tool, not the offered allowlist", async () => {
+    const rows: McpCallAuditEntry[] = [];
+    const f = fixture({
+      allowedTools: ["alpha", "beta", "gamma",],
+      audit: (entry,) => {
+        rows.push(entry,);
+      },
+    },);
+
+    const invoked = await f.adapter.query(params({ runId: "run-1", },),);
+    const denied = await f.adapter.query(params({ tool: "delta", runId: "run-1", },),);
+
+    expect(invoked.ok,).toBe(true,);
+    expect(denied.ok,).toBe(false,);
+    expect(rows,).toHaveLength(1,);
+    expect(rows[0]?.tool,).toBe("alpha",);
+    expect(rows[0]?.callerId,).toBe("user:u1",);
+    expect(rows[0]?.runId,).toBe("run-1",);
+    expect(rows[0]?.timestamp,).toBeString();
+  });
+
+  it("a throwing audit sink never fails the tool call", async () => {
+    const f = fixture({
+      audit: () => {
+        throw new Error("sink down",);
+      },
+    },);
+
+    const result = await f.adapter.query(params(),);
+    expect(result.ok,).toBe(true,);
   });
 });

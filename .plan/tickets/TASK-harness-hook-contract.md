@@ -31,6 +31,14 @@ v1 contract implemented additively: `HookPhase`/`HookMatcher`/`HookResult` decla
 
 Deferred: input rewrite (`updatedInput`) and item 7 rewrite/hint pack are out of v1; the final `bun run check` / 80% floor checkbox stays open for the finalize gate run. **Status note (2026-12-31 reconcile):** v1 landed on dev as `6fc84bf9a` (`feat(hooks): implement harness hook contract v1`); force-finalize skipped Step 2/3 gates, so the full `bun run check` and 80% per-module floor AC remain unverified and unticked — targeted suites were green (149 pass / 12 skip / 0 fail) in `FIXED-next-1231j.md`.
 
+## Resolution (2027-01-01)
+
+Re-verified in lane beyond-0101b-A — v1 is landed and its unit tests exist and pass targeted: matcher filtering + pre `stopOnVeto` short-circuit vs post fan-out (`packages/plugins/src/plugins/event-bus-wiring.test.ts:115,181`), `tool.call` pre-veto + `tool.batch` once per batch (`src/generation/generate-route/tool-execution.test.ts:1033,1109`), `compact.before` veto (`src/generation/generate-route/build-prompt.test.ts:313`). Targeted run 2027-01-01: event-bus-wiring + tool-execution = 38 pass / 0 fail.
+
+Blocker to re-running the compaction test today: `build-prompt.test.ts:72-74` carries a triplicated `opts` parameter (pre-existing weave-style damage on the base, outside this lane's owned paths) — the file fails to parse (`"opts" cannot be bound multiple times`) before any test runs. Fix is deleting two duplicate lines; flagged for the orchestrator, who deleted the two duplicate lines and re-ran the suite green (orchestrator verification, 2027-01-01).
+
+Residual unchanged: the bundled "`bun run check` green incl. 80% per-module floor" AC stays unticked until the finalize-gate full run; `updatedInput` rewrite remains deferred per Technical Notes.
+
 ## Technical Notes
 
 - Extend, never fork: no second extension registry (epic reuse-first rule §2). Veto aggregation lives in the harness dispatcher, not in `emitPluginEvent`.
