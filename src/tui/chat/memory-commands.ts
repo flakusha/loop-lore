@@ -212,7 +212,8 @@ export async function dispatchMemoryCommand(host: ChatHost, text: string,): Prom
 
   const arg = rest.join(" ",).trim();
   if (sub !== undefined && sub !== "list" && sub !== "add" && sub !== "delete" && sub !== "carry") {
-    return false;
+    host.showError("Usage: /mem [list [type] | add <content> | delete <n> confirm | carry <n>]",);
+    return true;
   }
 
   if (host.chatId == null) {

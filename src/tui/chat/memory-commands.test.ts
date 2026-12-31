@@ -122,9 +122,11 @@ describe("dispatchMemoryCommand", () => {
     expect(host.shown,).toEqual([],);
   });
 
-  it("rejects unknown subcommands without touching the network", async () => {
+  it("shows usage for unknown subcommands without touching the network", async () => {
     const host = makeHost();
-    expect(await dispatchMemoryCommand(host, "/mem frobnicate",),).toBe(false,);
+    expect(await dispatchMemoryCommand(host, "/mem frobnicate",),).toBe(true,);
+    expect(host.errors,).toHaveLength(1,);
+    expect(host.errors[0],).toContain("Usage",);
     expect(calls,).toEqual([],);
   });
 
