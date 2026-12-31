@@ -3618,7 +3618,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-ctx-write-tools-role-gate.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "1bb9567"
   },
   "BUG-DATE-PARSE-RESULTS-UNCHECKED-FOR-NAN-10-SITES": {
@@ -5393,7 +5393,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-game-state-safeparse-accepts-invalid-entities.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-GAME-STATE-STAYS-STALE-AFTER-LOCATION-CHANGE": {
     "hash": "c30ffc4",
@@ -9258,7 +9258,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-quest-engine-processevent-has-zero-production-callers.md",
-    "status": "in_progress"
+    "status": "done"
   },
   "BUG-QUEST-UPDATE-NOTIFICATIONS-IGNORE-THE-MUTED-WORLD-SCOPE": {
     "hash": "e10d22e",
@@ -11387,7 +11387,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-travel-dedupe-key-uses-wall-clock-ms.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-TRAVEL-ROUTE-MUTATORS-NOT-BOUND-TO-PATH-WORLD-CROSS-WORLD": {
     "hash": "10e5704",
@@ -11848,7 +11848,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-vn-choice-pick-leaves-siblings-available-and-409-send-gate-s.md",
-    "status": "in_progress"
+    "status": "done"
   },
   "BUG-VN-CHOICES-IDOR-GUARD-NON-COMPILING": {
     "epic": "",
@@ -12291,7 +12291,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-worlds-lore-and-description-never-injected-into-rpg-prompt.md",
-    "status": "in_progress"
+    "status": "done"
   },
   "BUG-WSHANDLER-FLUSHPENDING-REBUF-USES-STALE-QUEUE-SLICE-OFF-BY-ONE": {
     "epic": "",
@@ -33403,7 +33403,7 @@
     "label": "task",
     "priority": "P0 — Critical",
     "source": ".plan/tickets/TASK-battle-action-selector.md",
-    "status": "open",
+    "status": "done",
     "tags": [],
     "title": "Battle Action Selector",
     "type": "TASK"
@@ -33559,7 +33559,7 @@
     "label": "task",
     "priority": "P0",
     "source": ".plan/tickets/TASK-battle-frontend-integration.md",
-    "status": "open",
+    "status": "done",
     "tags": [
       "battle",
       "frontend",
@@ -33718,7 +33718,7 @@
     "label": "task",
     "priority": "P0 — Critical",
     "source": ".plan/tickets/TASK-battle-screen.md",
-    "status": "open",
+    "status": "done",
     "tags": [
       "battle",
       "frontend",
@@ -33761,7 +33761,7 @@
     "label": "task",
     "priority": "P0 — Critical",
     "source": ".plan/tickets/TASK-battle-state-display.md",
-    "status": "open",
+    "status": "done",
     "tags": [],
     "title": "Battle State Display",
     "type": "TASK"
@@ -47066,7 +47066,7 @@
     "label": "task",
     "priority": "critical",
     "source": ".plan/tickets/TASK-frontend-exposes-session-token-in-localstorage.md",
-    "status": "open",
+    "status": "done",
     "tags": [],
     "title": "Frontend exposes session token in localStorage",
     "type": "TASK"
@@ -50430,7 +50430,7 @@
       "frontend"
     ],
     "source": ".plan/tickets/TASK-harness-turn-async-streaming.md",
-    "status": "in_progress"
+    "status": "done"
   },
   "TASK-HARNESS-TURN-CANCEL": {
     "hash": "pending",
@@ -50467,7 +50467,7 @@
       "analytics"
     ],
     "source": ".plan/tickets/TASK-harness-usage-aggregate-endpoint.md",
-    "status": "in_progress"
+    "status": "done"
   },
   "TASK-HARNESS-USAGE-AGGREGATE-FLAVOR-ROW-SPLIT": {
     "hash": "pending",
@@ -50503,7 +50503,7 @@
       "migration"
     ],
     "source": ".plan/tickets/TASK-harness-usage-flavor-discriminator.md",
-    "status": "in_progress"
+    "status": "done"
   },
   "TASK-HARNESS-WEB-ASSISTANT-STATUS-DEEPLINK": {
     "hash": "6e72129",
@@ -50575,7 +50575,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-harness-xml-tool-call-fallback-parser-for-non-openai-formats.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-HASH-MENTION-RETRIEVAL-UX-FOR-CHAT-CONTEXT": {
     "epic": "epic-rag-assets-unified-storage-and-assistant-flows",
@@ -50663,7 +50663,7 @@
     "label": "task",
     "priority": "P0 — Critical",
     "source": ".plan/tickets/TASK-health-bar.md",
-    "status": "open",
+    "status": "done",
     "tags": [
       "battle",
       "frontend",
@@ -72560,7 +72560,7 @@
     "label": "task",
     "priority": "critical",
     "source": ".plan/tickets/TASK-verifyjwt-accepts-malformed-or-claimless-payload-as-valid.md",
-    "status": "open",
+    "status": "done",
     "tags": [],
     "title": "verifyJwt accepts malformed or claimless payload as valid",
     "type": "TASK"
