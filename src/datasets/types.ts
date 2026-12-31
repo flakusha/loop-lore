@@ -7,7 +7,7 @@
  * D1 covers the SFT envelope/row contract and strict JSONL helpers only: no
  * persistence, training provider, or preference-pair extraction yet.
  */
-import { isRecord, safeJsonStringify, } from "../utils";
+import { isRecord, safeJsonParse, safeJsonStringify, } from "../utils";
 
 /** Contract version carried in every manifest. */
 export const DATASET_VERSION = 1 as const;
@@ -85,6 +85,7 @@ function assertExactKeys(value: Record<string, unknown>, keys: readonly string[]
       fail(`${context}: unknown field "${key}"`,);
     }
   }
+
   for (const key of keys) {
     if (!(key in value)) {
       fail(`${context}: missing field "${key}"`,);
@@ -96,9 +97,11 @@ function assertId(value: unknown, context: string,): string {
   if (typeof value !== "string" || value === "" || value.trim() !== value || value.length > MAX_ID_CHARS) {
     fail(`${context}: must be a non-empty identifier (max ${MAX_ID_CHARS} chars)`,);
   }
+
   if (/[\u0000-\u001f]/.test(value,)) {
     fail(`${context}: must not contain control characters`,);
   }
+
   return value;
 }
 
@@ -106,9 +109,11 @@ function assertBoundedString(value: unknown, max: number, context: string,): str
   if (typeof value !== "string") {
     fail(`${context}: must be a string`,);
   }
+
   if (value.length > max) {
     fail(`${context}: exceeds ${max} characters`,);
   }
+
   return value;
 }
 
@@ -120,18 +125,22 @@ export function validateSftRow(value: unknown, context = "row",): SftRow {
   if (!isRecord(value,)) {
     fail(`${context}: must be an object`,);
   }
+
   assertExactKeys(value, ["id", "type", "messages", "source",], context,);
   const id = assertId(value["id"], `${context}.id`,);
   if (value["type"] !== DATASET_FORMAT) {
     fail(`${context}.type: must be "${DATASET_FORMAT}"`,);
   }
+
   const rawMessages = value["messages"];
   if (!Array.isArray(rawMessages,)) {
     fail(`${context}.messages: must be an array`,);
   }
+
   if (rawMessages.length < 2 || rawMessages.length > MAX_ROW_MESSAGES || rawMessages.length % 2 !== 0) {
     fail(`${context}.messages: must contain 2-${MAX_ROW_MESSAGES} messages forming user/assistant pairs`,);
   }
+
   const messages: SftMessage[] = [];
   for (let i = 0; i < rawMessages.length; i++) {
     const raw = rawMessages[i];
@@ -139,18 +148,22 @@ export function validateSftRow(value: unknown, context = "row",): SftRow {
     if (!isRecord(raw,)) {
       fail(`${msgCtx}: must be an object`,);
     }
+
     assertExactKeys(raw, ["role", "content",], msgCtx,);
     const expectedRole = i % 2 === 0 ? "user" : "assistant";
     if (raw["role"] !== expectedRole) {
       fail(`${msgCtx}.role: expected "${expectedRole}"`,);
     }
+
     const content = assertBoundedString(raw["content"], MAX_MESSAGE_CHARS, `${msgCtx}.content`,);
     if (content.trim() === "") {
       fail(`${msgCtx}.content: must be non-empty`,);
     }
+
     if (content.trim() === ENCRYPTED_PLACEHOLDER) {
       fail(`${msgCtx}.content: unresolved encrypted placeholder is not trainable`,);
     }
+
     messages.push({ role: expectedRole, content, },);
   }
 
@@ -158,15 +171,18 @@ export function validateSftRow(value: unknown, context = "row",): SftRow {
   if (!isRecord(source,)) {
     fail(`${context}.source: must be an object`,);
   }
+
   assertExactKeys(source, ["chatId", "messageIds",], `${context}.source`,);
   const chatId = assertId(source["chatId"], `${context}.source.chatId`,);
   const messageIds = source["messageIds"];
   if (!Array.isArray(messageIds,)) {
     fail(`${context}.source.messageIds: must be an array`,);
   }
+
   if (messageIds.length !== messages.length) {
     fail(`${context}.source.messageIds: must match messages length`,);
   }
+
   const validatedIds = messageIds.map((entry, i,) => assertId(entry, `${context}.source.messageIds[${i}]`,));
   if (new Set(validatedIds,).size !== validatedIds.length) {
     fail(`${context}.source.messageIds: must not contain duplicates`,);
@@ -188,9 +204,11 @@ export function validateSftRows(value: unknown, context = "rows",): SftRow[] {
   if (!Array.isArray(value,)) {
     fail(`${context}: must be an array`,);
   }
+
   if (value.length > MAX_DATASET_ROWS) {
     fail(`${context}: exceeds ${MAX_DATASET_ROWS} rows`,);
   }
+
   const rows: SftRow[] = [];
   const seen = new Set<string>();
   for (let i = 0; i < value.length; i++) {
@@ -198,9 +216,11 @@ export function validateSftRows(value: unknown, context = "rows",): SftRow[] {
     if (seen.has(row.id,)) {
       fail(`${context}[${i}]: duplicate row id "${row.id}"`,);
     }
+
     seen.add(row.id,);
     rows.push(row,);
   }
+
   return rows;
 }
 
@@ -213,22 +233,27 @@ export function validateDatasetManifest(value: unknown, context = "manifest",): 
   if (!isRecord(value,)) {
     fail(`${context}: must be an object`,);
   }
+
   assertExactKeys(value, ["version", "format", "chatId", "rowCount", "fingerprint",], context,);
   if (value["version"] !== DATASET_VERSION) {
     fail(`${context}.version: must be ${DATASET_VERSION}`,);
   }
+
   if (value["format"] !== DATASET_FORMAT) {
     fail(`${context}.format: must be "${DATASET_FORMAT}"`,);
   }
+
   const chatId = assertId(value["chatId"], `${context}.chatId`,);
   const rowCount = value["rowCount"];
   if (typeof rowCount !== "number" || !Number.isInteger(rowCount,) || rowCount < 0 || rowCount > MAX_DATASET_ROWS) {
     fail(`${context}.rowCount: must be an integer in 0-${MAX_DATASET_ROWS}`,);
   }
+
   const fingerprint = value["fingerprint"];
   if (typeof fingerprint !== "string" || !/^[0-9a-f]{64}$/.test(fingerprint,)) {
     fail(`${context}.fingerprint: must be a 64-character lowercase hex digest`,);
   }
+
   return { version: DATASET_VERSION, format: DATASET_FORMAT, chatId, rowCount, fingerprint, };
 }
 
@@ -246,16 +271,20 @@ export function serializeSftJsonl(rows: readonly SftRow[],): string {
     if (!serialized.ok) {
       throw new DatasetValidationError(`row ${row.id}: could not serialize`,);
     }
+
     const line = serialized.value;
     total += line.length + 1;
     if (line.length > MAX_JSONL_LINE_CHARS) {
       throw new DatasetValidationError(`row ${row.id}: serialized line exceeds ${MAX_JSONL_LINE_CHARS} characters`,);
     }
+
     if (total > MAX_JSONL_CHARS) {
       throw new DatasetValidationError(`JSONL payload exceeds ${MAX_JSONL_CHARS} characters`,);
     }
+
     lines.push(line,);
   }
+
   return `${lines.join("\n",)}\n`;
 }
 
@@ -268,9 +297,11 @@ export function parseSftJsonl(text: string,): SftRow[] {
   if (typeof text !== "string") {
     fail("jsonl: must be a string",);
   }
+
   if (text.length > MAX_JSONL_CHARS) {
     fail(`jsonl: exceeds ${MAX_JSONL_CHARS} characters`,);
   }
+
   if (text === "") { return []; }
   let body = text;
   if (body.endsWith("\n",)) { body = body.slice(0, -1,); }
@@ -279,6 +310,7 @@ export function parseSftJsonl(text: string,): SftRow[] {
   if (lines.length > MAX_DATASET_ROWS) {
     fail(`jsonl: exceeds ${MAX_DATASET_ROWS} rows`,);
   }
+
   const rows: SftRow[] = [];
   const seen = new Set<string>();
   for (let i = 0; i < lines.length; i++) {
@@ -286,21 +318,24 @@ export function parseSftJsonl(text: string,): SftRow[] {
     if (line.trim() === "") {
       fail(`jsonl line ${i + 1}: blank lines are not allowed`,);
     }
+
     if (line.length > MAX_JSONL_LINE_CHARS) {
       fail(`jsonl line ${i + 1}: exceeds ${MAX_JSONL_LINE_CHARS} characters`,);
     }
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(line,);
-    } catch {
+
+    const parsed = safeJsonParse(line,);
+    if (!parsed.ok) {
       fail(`jsonl line ${i + 1}: malformed JSON`,);
     }
-    const row = validateSftRow(parsed, `jsonl line ${i + 1}`,);
+
+    const row = validateSftRow(parsed.value, `jsonl line ${i + 1}`,);
     if (seen.has(row.id,)) {
       fail(`jsonl line ${i + 1}: duplicate row id "${row.id}"`,);
     }
+
     seen.add(row.id,);
     rows.push(row,);
   }
+
   return rows;
 }

@@ -297,6 +297,7 @@ describe("voiceTranscribeRoutes", () => {
       api_version: "v1",
       features: { audio_cpp: { built: true, stt_families: [], tts_families: [], }, },
     },);
+
     if (!parsed.ok) { throw new Error(parsed.error,); }
     const probe = (): HonkboxProbeResult => ({
       ok: true,
@@ -313,6 +314,7 @@ describe("voiceTranscribeRoutes", () => {
       if (url.includes("/v1/transcribe",)) {
         return Response.json({ backend_id: "demo", text: "lazy transcript", segments: [], millis: 1, },);
       }
+
       return Response.json({ data: [], },);
     }) as typeof fetch;
 
@@ -346,6 +348,7 @@ describe("voiceTranscribeRoutes", () => {
       api_version: "v1",
       features: { audio_cpp: { built: false, stt_families: [], tts_families: [], }, },
     },);
+
     if (!parsed.ok) { throw new Error(parsed.error,); }
     const probe = (): HonkboxProbeResult => ({
       ok: true,

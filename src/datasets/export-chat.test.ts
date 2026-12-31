@@ -76,18 +76,21 @@ async function seedMessages(): Promise<void> {
     status: MessageStatus.Confirmed,
     visibility: MessageVisibility.Visible,
   },);
+
   await seedMessage(MessageRole.User, "Hello", {
     id: "u1",
     created_at: "2026-01-01 00:00:01",
     status: MessageStatus.Confirmed,
     visibility: MessageVisibility.Visible,
   },);
+
   await seedMessage(MessageRole.Assistant, "Hi there", {
     id: "a1",
     created_at: "2026-01-01 00:00:02",
     status: MessageStatus.Confirmed,
     visibility: MessageVisibility.Visible,
   },);
+
   await seedMessage(MessageRole.Assistant, "tool output", {
     id: "tool-1",
     created_at: "2026-01-01 00:00:03",
@@ -95,24 +98,28 @@ async function seedMessages(): Promise<void> {
     visibility: MessageVisibility.Visible,
     content_type: MessageContentType.ToolResult,
   },);
+
   await seedMessage(MessageRole.User, "Hidden question", {
     id: "hidden-u",
     created_at: "2026-01-01 00:00:04",
     status: MessageStatus.Confirmed,
     visibility: MessageVisibility.HiddenByUser,
   },);
+
   await seedMessage(MessageRole.Assistant, "Hidden answer", {
     id: "hidden-a",
     created_at: "2026-01-01 00:00:05",
     status: MessageStatus.Confirmed,
     visibility: MessageVisibility.HiddenByModerator,
   },);
+
   await seedMessage(MessageRole.User, "Unconfirmed question", {
     id: "pending-u",
     created_at: "2026-01-01 00:00:06",
     status: MessageStatus.Sending,
     visibility: MessageVisibility.Visible,
   },);
+
   await seedMessage(MessageRole.Assistant, "encrypted payload", {
     id: "enc-a",
     created_at: "2026-01-01 00:00:07",
@@ -120,12 +127,14 @@ async function seedMessages(): Promise<void> {
     visibility: MessageVisibility.Visible,
     content_encoding: ContentEncoding.Gzip,
   },);
+
   await seedMessage(MessageRole.User, "Second question", {
     id: "u2",
     created_at: "2026-01-01 00:00:08",
     status: MessageStatus.Confirmed,
     visibility: MessageVisibility.Visible,
   },);
+
   await seedMessage(MessageRole.Character, "Character reply", {
     id: "c2",
     created_at: "2026-01-01 00:00:09",
@@ -141,6 +150,7 @@ async function tableCounts(): Promise<{ messages: number; chats: number; partici
     database.selectFrom("chat_participants",).select((eb,) => eb.fn.countAll<number>().as("n",))
       .executeTakeFirstOrThrow(),
   ],);
+
   return { messages: Number(messages.n,), chats: Number(chats.n,), participants: Number(participants.n,), };
 }
 
@@ -177,6 +187,7 @@ describe("exportChatDataset", () => {
     expect(validateDatasetExport(first.dataset.manifest, parsed,).manifest.fingerprint,).toBe(
       first.dataset.manifest.fingerprint,
     );
+
     expect(first.dataset.jsonl,).not.toContain("system prompt",);
     expect(first.dataset.jsonl,).not.toContain("tool output",);
     expect(first.dataset.jsonl,).not.toContain("Hidden",);
@@ -209,6 +220,7 @@ describe("exportChatDataset", () => {
     const result = await exportChatDataset(database, "chat-1", "u-owner", null, undefined, {
       messageIds: ["u2", "c2",],
     },);
+
     expect(result.ok,).toBe(true,);
     if (!result.ok) { throw new Error("expected ok result",); }
     expect(result.dataset.rows,).toHaveLength(1,);

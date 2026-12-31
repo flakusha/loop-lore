@@ -43,6 +43,7 @@ export function resolveHonkboxEndpointSync(config?: Config,): HonkboxEndpoint | 
   const fromFile = config?.generation?.providers?.openaiCompatible?.find(
     (provider,) => provider.name === HONKBOX_PROVIDER_NAME,
   );
+
   if (fromFile?.baseUrl) {
     return endpoint(fromFile.baseUrl, fromFile.apiKey,);
   }
@@ -71,6 +72,7 @@ export async function resolveHonkboxEndpoint(opts: {
   const fromFile = opts.config?.generation?.providers?.openaiCompatible?.find(
     (provider,) => provider.name === HONKBOX_PROVIDER_NAME,
   );
+
   if (fromFile?.baseUrl) {
     return endpoint(fromFile.baseUrl, fromFile.apiKey,);
   }
@@ -78,6 +80,7 @@ export async function resolveHonkboxEndpoint(opts: {
   const stored = (await listServerProviders(opts.database,)).find(
     (provider,) => provider.name === HONKBOX_PROVIDER_NAME,
   );
+
   if (stored?.baseUrl) {
     const apiKey = await getConfigValue(opts.database, serverProviderSecretKey(HONKBOX_PROVIDER_NAME,),);
     return endpoint(stored.baseUrl, apiKey,);

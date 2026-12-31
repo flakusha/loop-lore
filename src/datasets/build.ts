@@ -67,6 +67,7 @@ function isEligible(message: DatasetSourceMessage,): boolean {
   ) {
     return false;
   }
+
   if (!ALLOWED_CONTENT_TYPES.has(message.content_type,)) { return false; }
   if (typeof message.id !== "string" || message.id.trim() === "") { return false; }
   if (typeof message.content !== "string" || message.content.trim() === "") { return false; }
@@ -89,14 +90,17 @@ export function canonicalJson(value: unknown,): string {
     if (!encoded.ok) { throw new DatasetValidationError("fingerprint input could not be serialized",); }
     return encoded.value;
   }
+
   if (Array.isArray(value,)) {
     return `[${value.map((entry,) => canonicalJson(entry,)).join(",",)}]`;
   }
+
   if (isRecord(value,)) {
     const keys = Object.keys(value,).sort(compareCodePoint,);
     const entries = keys.map((key,) => `${canonicalJson(key,)}:${canonicalJson(value[key],)}`);
     return `{${entries.join(",",)}}`;
   }
+
   throw new DatasetValidationError("fingerprint input contains an unsupported JSON value",);
 }
 
@@ -123,6 +127,7 @@ export function computeDatasetFingerprint(chatId: string, rows: readonly SftRow[
     rowCount: rows.length,
     rows: Array.from(rows,),
   };
+
   return hashText(canonicalJson(payload,),);
 }
 
@@ -144,12 +149,14 @@ export function buildSftDataset(chatId: string, messages: readonly DatasetSource
       pendingUser = message;
       continue;
     }
+
     if (!pendingUser) { continue; }
     const user = pendingUser;
     pendingUser = undefined;
     if (rows.length >= MAX_DATASET_ROWS) {
       throw new DatasetValidationError(`dataset exceeds ${MAX_DATASET_ROWS} rows`,);
     }
+
     rows.push({
       id: rowIdFor(chatId, user.id, message.id,),
       type: DATASET_FORMAT,
@@ -169,6 +176,7 @@ export function buildSftDataset(chatId: string, messages: readonly DatasetSource
     rowCount: validatedRows.length,
     fingerprint: computeDatasetFingerprint(chatId, validatedRows,),
   };
+
   validateDatasetManifest(manifest,);
   return { manifest, rows: validatedRows, };
 }
@@ -189,14 +197,17 @@ export function validateDatasetExport(
       `manifest.rowCount (${manifest.rowCount}) does not match rows (${rows.length})`,
     );
   }
+
   for (const row of rows) {
     if (row.source.chatId !== manifest.chatId) {
       throw new DatasetValidationError(`row ${row.id}: source chat does not match manifest chatId`,);
     }
   }
+
   const expected = computeDatasetFingerprint(manifest.chatId, rows,);
   if (expected !== manifest.fingerprint) {
     throw new DatasetValidationError("manifest.fingerprint does not match rows",);
   }
+
   return { manifest, rows, };
 }

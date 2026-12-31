@@ -141,6 +141,7 @@ async function withoutHonkboxEnv(run: () => Promise<void> | void,): Promise<void
   } finally {
     if (base !== undefined) { process.env.HONKBOX_BASE_URL = base; }
     else { delete process.env.HONKBOX_BASE_URL; }
+
     if (key !== undefined) { process.env.HONKBOX_API_KEY = key; }
     else { delete process.env.HONKBOX_API_KEY; }
   }
@@ -258,6 +259,7 @@ describe("ensureAudioProviders", () => {
           probes += 1;
           return honkboxProbe(true,);
         };
+
         const first = await ensureAudioProviders({ config, probe, },);
         const second = await ensureAudioProviders({ config, probe, },);
 

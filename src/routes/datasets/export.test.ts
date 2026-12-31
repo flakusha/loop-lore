@@ -55,18 +55,21 @@ async function seedChat(): Promise<void> {
     status: MessageStatus.Confirmed,
     visibility: MessageVisibility.Visible,
   } as never,);
+
   await insertMessages(database, "chat-1", "u-owner", MessageRole.Assistant, "Route reply", {
     id: "a1",
     created_at: "2026-01-01 00:00:02",
     status: MessageStatus.Confirmed,
     visibility: MessageVisibility.Visible,
   } as never,);
+
   await insertMessages(database, "chat-1", "u-owner", MessageRole.System, "Route system", {
     id: "sys-1",
     created_at: "2026-01-01 00:00:03",
     status: MessageStatus.Confirmed,
     visibility: MessageVisibility.Visible,
   } as never,);
+
   await insertMessages(database, "chat-1", "u-owner", MessageRole.Assistant, "broken encrypted payload", {
     id: "enc-1",
     created_at: "2026-01-01 00:00:04",
@@ -81,6 +84,7 @@ function makeApp(userId?: string,) {
   if (userId !== undefined) {
     app.derive(() => ({ userId, userRole: null, }));
   }
+
   return app.use(datasetExportRoutes({ database, config: {} as never, }, "/api/v1",),);
 }
 
@@ -104,6 +108,7 @@ describe("POST /api/v1/chats/:id/dataset-export", () => {
       manifest: { version: number; format: string; chatId: string; rowCount: number; fingerprint: string };
       jsonl: string;
     };
+
     expect(payload.manifest.chatId,).toBe("chat-1",);
     expect(payload.manifest.rowCount,).toBe(1,);
     expect(payload.manifest.format,).toBe("sft",);

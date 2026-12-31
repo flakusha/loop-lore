@@ -123,6 +123,7 @@ export async function ensureAudioProviders(opts: EnsureAudioProvidersOptions = {
   const endpoint = opts.database
     ? await resolveHonkboxEndpoint({ config: opts.config, database: opts.database, },)
     : resolveHonkboxEndpointSync(opts.config,);
+
   if (!endpoint) { return listAudioProviders(); }
 
   const probe = opts.probe

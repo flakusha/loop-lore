@@ -222,6 +222,7 @@ describe("chatTraceInspector", () => {
       chatId: "chat-2",
       targetMessageId: "msg-target-2",
     };
+
     resolvers[1]!(Response.json(secondTrace,),);
     await Promise.resolve();
     resolvers[0]!(Response.json(TRACE,),);

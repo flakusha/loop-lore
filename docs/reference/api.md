@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-462 of 1244 operations have no `summary`/`description` in the spec; those rows render as `—`.
+462 of 1246 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -527,6 +527,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/chats/{id}/context | — |
 | POST | /api/v1/chats/{id}/convert-to-group | — |
 | POST | /api/v1/chats/{id}/create-entity | — |
+| POST | /api/v1/chats/{id}/dataset-export | Preview a deterministic SFT dataset export for a chat |
 | GET | /api/v1/chats/{id}/encryption-key | Get chat encryption key |
 | GET | /api/v1/chats/{id}/entity-suggestions | — |
 | GET | /api/v1/chats/{id}/export | Export chat in requested format |
@@ -605,6 +606,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/chats/{id}/story/resume | — |
 | GET | /api/v1/chats/{id}/story/state | — |
 | POST | /api/v1/chats/{id}/story/step | — |
+| GET | /api/v1/chats/{id}/trace/{messageId} | Inspect why a message was generated |
 | POST | /api/v1/chats/{id}/transfer | — |
 | POST | /api/v1/chats/{id}/transfer-ownership | — |
 | GET | /api/v1/chats/{id}/turn-order | — |

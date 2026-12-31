@@ -135,6 +135,7 @@ export async function handleChatTrace(
   for (const row of await collectTurnRows(database, chatId, target, turnParentId,)) {
     messageMap.set(row.id, row,);
   }
+
   // ── Matching generation attempts ────────────────────────────────────────
   const { rows: attemptsRows, truncated: attemptsTruncated, } = await fetchTurnAttempts(database, {
     chatId,

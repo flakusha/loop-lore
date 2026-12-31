@@ -173,6 +173,7 @@ afterEach(() => {
   for (const { name, } of listProviders()) {
     if (!registryBaseline.has(name,)) { unregisterProvider(name,); }
   }
+
   for (const id of listAudioProviders()) {
     if (!audioBaseline.has(id,)) { unregisterAudioProvider(id,); }
   }
@@ -599,6 +600,7 @@ describe("initBackgroundServices", () => {
     const provider = getProvider("llama-swap",) as unknown as {
       state: { baseUrl: string; defaultModel: string };
     };
+
     expect(provider.state.baseUrl,).toBe(`http://127.0.0.1:${swapPort}/v1`,);
     expect(provider.state.defaultModel,).toBe("alpha",);
     expect(config.generation.defaultModels["llama-swap"],).toBe("alpha",);
@@ -611,6 +613,7 @@ describe("initBackgroundServices", () => {
     const { manager, } = makeManager({
       llamaSwap: { port: 20_000 + Math.floor(Math.random() * 20_000,), pid: 103, },
     },);
+
     const config = makeConfig({
       charactersEnabled: false,
       autoStart: { llamaSwap: { enabled: true, configPath, }, },
@@ -624,6 +627,7 @@ describe("initBackgroundServices", () => {
       charactersEnabled: false,
       autoStart: { llamaSwap: { enabled: true, configPath, }, },
     },);
+
     await initBackgroundServices(db, emptyConfig, logger, manager,);
     expect(emptyConfig.generation.defaultModels["llama-swap"],).toBe("llama-swap",);
   });
@@ -845,6 +849,7 @@ describe("initBackgroundServices", () => {
           features: { audio_cpp: { built: true, stt_families: [], tts_families: [], }, },
         },);
       }
+
       return Response.json({ data: [], },);
     }) as typeof fetch;
 
@@ -854,6 +859,7 @@ describe("initBackgroundServices", () => {
       charactersEnabled: false,
       autoStart: { honkbox: { enabled: true, port, }, },
     },);
+
     try {
       await initBackgroundServices(db, config, logger, manager,);
       expect(getAudioProvider("stt:honkbox",)?.id,).toBe("stt:honkbox",);

@@ -95,16 +95,19 @@ describe("buildSftDataset", () => {
         { role: "assistant", content: "Third answer", },
       ],
     ],);
+
     expect(rows.map((row,) => row.source.messageIds),).toEqual([
       ["u1", "a1",],
       ["u2", "a2",],
       ["u3", "a3",],
     ],);
+
     for (const row of rows) {
       expect(row.type,).toBe("sft",);
       expect(row.source.chatId,).toBe("chat-1",);
       expect(row.id,).toMatch(/^sft_[0-9a-f]{32}$/,);
     }
+
     expect(manifest.rowCount,).toBe(3,);
     expect(manifest.chatId,).toBe("chat-1",);
     expect(manifest.fingerprint,).toMatch(/^[0-9a-f]{64}$/,);
@@ -124,6 +127,7 @@ describe("buildSftDataset", () => {
       source({ id: "u2", role: "user", content: "C", created_at: "2026-01-01 00:00:03", },),
       source({ id: "a2", role: "assistant", content: "D", created_at: "2026-01-01 00:00:04", },),
     ];
+
     const first = buildSftDataset("chat-1", messages,);
     const second = buildSftDataset("chat-1", messages,);
     const reversed = buildSftDataset("chat-1", [...messages,].reverse(),);
@@ -140,10 +144,12 @@ describe("buildSftDataset", () => {
       source({ id: "u1", role: "user", content: "Hello", created_at: "2026-01-01 00:00:01", },),
       source({ id: "a1", role: "assistant", content: "World", created_at: "2026-01-01 00:00:02", },),
     ];
+
     const changed: DatasetSourceMessage[] = [
       base[0]!,
       source({ id: "a1", role: "assistant", content: "Changed", created_at: "2026-01-01 00:00:02", },),
     ];
+
     const first = buildSftDataset("chat-1", base,);
     const second = buildSftDataset("chat-1", base,);
     const third = buildSftDataset("chat-1", changed,);
@@ -164,6 +170,7 @@ describe("SFT JSONL contract", () => {
       source({ id: "u1", role: "user", content: "line1\nline2", created_at: "2026-01-01 00:00:01", },),
       source({ id: "a1", role: "assistant", content: "reply", created_at: "2026-01-01 00:00:02", },),
     ];
+
     const { manifest, rows, } = buildSftDataset("chat-1", messages,);
     const jsonl = serializeSftJsonl(rows,);
 
@@ -180,6 +187,7 @@ describe("SFT JSONL contract", () => {
       source({ id: "u1", role: "user", content: "Hello", created_at: "2026-01-01 00:00:01", },),
       source({ id: "a1", role: "assistant", content: "World", created_at: "2026-01-01 00:00:02", },),
     ];
+
     const { manifest, rows, } = buildSftDataset("chat-1", messages,);
     const row = rows[0]!;
 
@@ -188,17 +196,21 @@ describe("SFT JSONL contract", () => {
     expect(() => parseSftJsonl(`${JSON.stringify({ ...row, extra: true, },)}\n`,)).toThrow(
       DatasetValidationError,
     );
+
     expect(() => parseSftJsonl(`${JSON.stringify(row,)}\n\n`,)).toThrow(DatasetValidationError,);
     expect(() => parseSftJsonl(`${JSON.stringify(row,)}\n${JSON.stringify(row,)}\n`,)).toThrow(
       DatasetValidationError,
     );
+
     expect(() => validateSftRow({ ...row, source: { ...row.source, extra: "x", }, },)).toThrow(DatasetValidationError,);
     expect(() =>
       validateSftRow({ ...row, messages: [{ role: "assistant", content: "x", }, { role: "user", content: "y", },], },)
     ).toThrow(DatasetValidationError,);
+
     expect(() => validateDatasetExport({ ...manifest, fingerprint: "0".repeat(64,), }, rows,)).toThrow(
       DatasetValidationError,
     );
+
     expect(() => validateDatasetExport({ ...manifest, rowCount: 2, }, rows,)).toThrow(DatasetValidationError,);
     expect(() => validateDatasetExport({ ...manifest, extra: 1, }, rows,)).toThrow(DatasetValidationError,);
   });

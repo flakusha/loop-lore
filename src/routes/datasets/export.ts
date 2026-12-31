@@ -72,6 +72,7 @@ export function datasetExportRoutes({ database, config, }: HandlerOpts, prefix =
           config,
           messageIds !== undefined ? { messageIds, } : undefined,
         );
+
         if (!result.ok) {
           switch (result.error.code) {
             case "forbidden":
@@ -83,6 +84,7 @@ export function datasetExportRoutes({ database, config, }: HandlerOpts, prefix =
               return notFoundResponse(result.error.message,);
           }
         }
+
         return jsonResponse({
           manifest: result.dataset.manifest,
           jsonl: result.dataset.jsonl,
@@ -91,6 +93,7 @@ export function datasetExportRoutes({ database, config, }: HandlerOpts, prefix =
         if (error instanceof DatasetValidationError) {
           return badRequestResponse(error.message,);
         }
+
         throw error;
       }
     },

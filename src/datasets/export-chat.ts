@@ -67,6 +67,7 @@ export async function exportChatDataset(
         error: { code: "bad_request", message: `messageIds exceeds ${MAX_DATASET_MESSAGE_IDS} entries`, },
       };
     }
+
     for (const id of messageIds) {
       if (typeof id !== "string" || id === "" || id.trim() !== id || id.length > MAX_ID_CHARS) {
         return { ok: false, error: { code: "bad_request", message: "messageIds must be valid identifiers", }, };
@@ -90,6 +91,7 @@ export async function exportChatDataset(
       .where("chat_id", "=", chatId,)
       .where("id", "in", Array.from(data.messages, (m,) => m.id,),)
       .execute();
+
     for (const row of rows) {
       contentTypes.set(row.id, row.content_type,);
     }
