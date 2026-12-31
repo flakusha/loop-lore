@@ -281,3 +281,23 @@ describe("DynamicResponsePolicy — ETag", () => {
     expect(await passthrough.text(),).toBe(body,);
   });
 });
+
+describe("DynamicResponsePolicy — statusText preservation", () => {
+  test("rewrap preserves statusText (transformed path)", async () => {
+    const { logger, } = makeLogger();
+
+    const policy = new DynamicResponsePolicy(makeConfig({ compress: false, },), logger,);
+    const body = `<div>\n  <span>hi</span>\n</div>`;
+
+    const response = new Response(body, {
+      status: 404,
+      statusText: "Not Found",
+      headers: { "Content-Type": "text/html; charset=utf-8", },
+    },);
+
+    const out = await policy.apply({ request: req(), response, },);
+
+    expect(out.status,).toBe(404,);
+    expect(out.statusText,).toBe("Not Found",);
+  });
+});

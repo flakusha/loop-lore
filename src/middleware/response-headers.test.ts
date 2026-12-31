@@ -515,6 +515,16 @@ describe("ResponseHeaderPolicy — task additions (TASK-headers-additional-usefu
     expect(out.headers.get("Cache-Control",),).toBe("no-store",);
   });
 
+  test("bare /api path classifies as api (JSON no-store default applies)", () => {
+    const policy = new ResponseHeaderPolicy(makeConfig(),);
+
+    const response = res(200, { "content-type": "application/json", }, "{}",);
+
+    const out = policy.apply({ request: req("GET", "https://x/api",), response, },);
+
+    expect(out.headers.get("Cache-Control",),).toBe("no-store",);
+  });
+
   test("api application/json response keeps route-set Cache-Control (no clobber)", () => {
     const policy = new ResponseHeaderPolicy(makeConfig(),);
     const response = res(200, {

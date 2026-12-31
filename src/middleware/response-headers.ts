@@ -172,7 +172,9 @@ export class ResponseHeaderPolicy {
     const contentType = (response.headers.get("content-type",) ?? "").toLowerCase();
     if (contentType.startsWith("text/html",)) { return "html"; }
     if (contentType.includes("text/event-stream",)) { return "sse"; }
-    if (request && new URL(request.url,).pathname.startsWith("/api/",)) { return "api"; }
+    if (
+      request && (new URL(request.url,).pathname === "/api" || new URL(request.url,).pathname.startsWith("/api/",))
+    ) { return "api"; }
     return "static";
   }
 

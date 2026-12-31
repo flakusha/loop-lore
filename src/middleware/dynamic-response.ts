@@ -113,7 +113,11 @@ export class DynamicResponsePolicy {
 
     const original = await response.text();
     if (Buffer.byteLength(original, "utf8",) > cap) {
-      return new Response(original, { status: response.status, headers: new Headers(response.headers,), },);
+      return new Response(original, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: new Headers(response.headers,),
+      },);
     }
 
     // ── Validate + minify ──────────────────────────────────
@@ -144,7 +148,7 @@ export class DynamicResponsePolicy {
       headers.set("ETag", `"${createHash("sha256",).update(payload,).digest("hex",)}"`,);
     }
 
-    return new Response(payload, { status: response.status, headers, },);
+    return new Response(payload, { status: response.status, statusText: response.statusText, headers, },);
   }
 
   /**
