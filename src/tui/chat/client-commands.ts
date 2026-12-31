@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
+import type { ChatHost, } from "./types";
 import { dispatchBranchCommand, } from "./branch-commands";
 import { dispatchCharacterCommand, } from "./characters-commands";
 import { dispatchInspectCommand, } from "./inspect-commands";
 import { dispatchMessageToolsCommand, } from "./message-tools-commands";
+import { dispatchPendingCommand, } from "./pending-message";
 import { dispatchRpgCommand, } from "./rpg-commands";
 import { dispatchTurnCommand, } from "./turn-commands";
-import type { ChatHost, } from "./types";
 
 /**
  * Route the HTTP-backed slash commands away from the message send path.
@@ -26,6 +26,7 @@ export async function routeClientCommand(host: ChatHost, text: string,): Promise
     return dispatchRpgCommand(host, text,);
   }
 
+  if (await dispatchPendingCommand(host, text,)) { return true; }
   if (await dispatchMessageToolsCommand(host, text,)) { return true; }
   return dispatchBranchCommand(host, text,);
 }

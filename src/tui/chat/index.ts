@@ -60,46 +60,13 @@ import type { ActiveSend, ChatHost, ChatMessage, ChatPaging, ChatWidgetOptions, 
 import { hideWorkingRow, showWorkingRow, WorkingRow, } from "./typing-row";
 import { VnPromptRow, } from "./vn-prompt-row";
 
-import { MESSAGE_TOOLS_COMMANDS, } from "./message-tools-commands";
 import { parseImageOptions, } from "./image-options";
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 600
-/**
- * TUI Chat Widget (pi-tui)
- *
- * Message transcript (follow-tail ScrollView), slash-command completion strip
- * and a single-line input framed at the bottom. The API wiring (send / load /
- * auth headers) and the message line formatting live in sibling dispatcher
- * modules (api / display) threaded with an explicit `ChatHost` handle.
- *
- * `transcript`) and asks the host to move the keyboard between them through
- * `options.onFocusRequest`; Tab cycling lives in `handleTab`, invoked by the
- * shell's global key router.
- */
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 600
-
-/**
- * TUI Chat Widget (pi-tui)
- *
- * Message transcript (follow-tail ScrollView), slash-command completion strip
- * and a single-line input framed at the bottom. The API wiring (send / load /
- * auth headers) and the message line formatting live in sibling dispatcher
- * modules (api / display) threaded with an explicit `ChatHost` handle.
- *
- * `transcript`) and asks the host to move the keyboard between them through
- * `options.onFocusRequest`; Tab cycling lives in `handleTab`, invoked by the
- * shell's global key router.
- */
+import { refreshPendingHint, } from "./pending-message";
 
 export { API_BASE, } from "./api";
 export type { ChatMessage, ChatWidgetOptions, } from "./types";
 
 /** Client-only commands advertised next to the live server registry. */
-/** */
 export class ChatWidget implements Component, ChatHost {
   readonly input: ChatInputField = new ChatInputField();
   readonly transcript: TranscriptPane = new TranscriptPane();
@@ -163,7 +130,6 @@ export class ChatWidget implements Component, ChatHost {
     return this.transcriptLines.length;
   }
 
-  /** */
   constructor(options: ChatWidgetOptions = {},) {
     // Normalize empty string to undefined (mirrors the frontend `if (token)`
     // pattern in src/frontend/fe-fetch.ts:41): an accidental `""` must not
@@ -918,6 +884,7 @@ export class ChatWidget implements Component, ChatHost {
   async loadMessages(): Promise<void> {
     await loadMessagesDispatch(this,);
     await this.refreshVnPrompts();
+    if (this.chatId !== null) { await refreshPendingHint(this, this.chatId,); }
   }
 
   /**

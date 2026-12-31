@@ -32,7 +32,7 @@ export const MESSAGE_TOOLS_COMMANDS: CommandDescriptor[] = [
 ];
 
 /** Result of one message-tools API call. */
-export type ToolsResult<T,> = { ok: true; data: T } | { ok: false; error: string };
+export type ToolsResult<T,> = { ok: true; data: T } | { ok: false; error: string; status?: number };
 
 let _fetch = _realFetch;
 
@@ -57,7 +57,13 @@ async function call<T,>(
     },);
 
     if (!result.ok) {
-      return { ok: false, error: result.status !== undefined ? `HTTP ${result.status}` : result.error.message, };
+      // `status` is present only when the server answered (4xx/5xx); a
+      // transport failure (fetch rejected) carries no status.
+      return {
+        ok: false,
+        error: result.status !== undefined ? `HTTP ${result.status}` : result.error.message,
+        status: result.status,
+      };
     }
 
     const data = result.data;
