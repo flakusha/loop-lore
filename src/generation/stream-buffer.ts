@@ -16,6 +16,8 @@
 export interface StreamEvent {
   type: string;
   html: string;
+  /** Raw markdown source snapshot, when the producer has it in scope. */
+  text?: string;
   sequence: number;
 }
 
@@ -43,18 +45,22 @@ export class StreamBuffer {
    * Append an event to the buffer. Returns sequence number for replay tracking.
    * @param type
    * @param html
+   * @param text
    * @returns The sequence number assigned to this event.
    */
-  append(type: string, html: string,): number {
+  append(type: string, html: string, text?: string,): number {
     const seq = this.sequence++;
-    const event: StreamEvent = { type, html, sequence: seq, };
+    const event: StreamEvent = text === undefined
+      ? { type, html, sequence: seq, }
+      : { type, html, text, sequence: seq, };
+
     this.events.push(event,);
-    this.bytesUsed += html.length;
+    this.bytesUsed += html.length + (text?.length ?? 0);
 
     // Trim oldest when over limit
     while (this.events.length > MAX_EVENTS || this.bytesUsed > MAX_BYTES) {
       const removed = this.events.shift()!;
-      this.bytesUsed -= removed.html.length;
+      this.bytesUsed -= removed.html.length + (removed.text?.length ?? 0);
     }
 
     for (const sub of this.onEvent) { sub(event,); }

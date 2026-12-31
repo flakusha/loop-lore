@@ -140,7 +140,13 @@ export function streamToClient({
                 void processStreamingChunk({ attemptId, chunk: split.emit, db: database, },)
                   .catch(backgroundFailureLogger(log, "Streaming chunk detection failed",),);
 
-                const seq = flushChunk(controller, buffer, sseData({ type: "content", content: split.emit, },),);
+                const seq = flushChunk(
+                  controller,
+                  buffer,
+                  sseData({ type: "content", content: split.emit, },),
+                  split.emit,
+                );
+
                 recordLastRendered(attemptId, seq,);
               }
             } else if (chunk.type === "thinking" && chunk.content) {
@@ -191,7 +197,7 @@ export function streamToClient({
             if (tail) {
               accumulatedContent += tail;
               roundContent += tail;
-              const seq = flushChunk(controller, buffer, sseData({ type: "content", content: tail, },),);
+              const seq = flushChunk(controller, buffer, sseData({ type: "content", content: tail, },), tail,);
               recordLastRendered(attemptId, seq,);
             }
 
@@ -350,7 +356,7 @@ export function streamToClient({
           runPostDeliverySideEffects({ database, input, messageId, cfg, userId, aiContent: result.content, log, },);
         }
 
-        buffer.append("stream-update", accumulatedContent,);
+        buffer.append("stream-update", accumulatedContent, accumulatedContent,);
         buffer.signalDone();
         scheduleBufferCleanup(input.chatId,);
 

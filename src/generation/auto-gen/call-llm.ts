@@ -221,6 +221,7 @@ export async function callLlm(opts: CallLlmOpts,): Promise<CallLlmResult> {
                   thinking: accumulatedThinking,
                 },
               ),
+              accumulatedContent,
             );
 
             bumpLastRendered(tracking?.attemptId, seq,);
@@ -259,6 +260,7 @@ export async function callLlm(opts: CallLlmOpts,): Promise<CallLlmResult> {
         renderStreamMessage(actorName, accumulatedContent, tracking?.attemptId ?? "", d.markedParse, {
           thinking: accumulatedThinking,
         },),
+        accumulatedContent,
       );
 
       bumpLastRendered(tracking?.attemptId, seq,);

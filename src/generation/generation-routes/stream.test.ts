@@ -286,4 +286,98 @@ describe("handleGenerationStream", () => {
     expect(body,).toContain("id: 0\nevent: stream-error",);
     expect(body,).toContain('data: {"error":"pre-failed"}',);
   });
+
+  test("markdown mode emits the format marker and raw markdown payloads", async () => {
+    const chat = chatId();
+    await insertChats(db, "Test", ownerId, { id: chat, } as never,);
+    await insertChatParticipants(db, chat, ownerId, { role_in_chat: "owner", } as never,);
+    const buf = getOrCreateBuffer(chat,);
+    buf.append("stream-update", "<div class=message><p>bold</p></div>", "**bold**",);
+    buf.signalDone();
+
+    const body = await readAll(
+      await handleGenerationStream(chat, new Headers(), db, ownerId, undefined, true,),
+    );
+
+    expect(body.startsWith("retry: 3000\n\n: format markdown\n\n",),).toBe(true,);
+    expect(body,).toContain("data: **bold**",);
+    expect(body,).not.toContain("<div class=message>",);
+  });
+
+  test("without markdown mode payloads stay HTML and no marker is emitted", async () => {
+    const chat = chatId();
+    await insertChats(db, "Test", ownerId, { id: chat, } as never,);
+    await insertChatParticipants(db, chat, ownerId, { role_in_chat: "owner", } as never,);
+    const buf = getOrCreateBuffer(chat,);
+    buf.append("stream-update", "<p>rendered</p>", "**raw**",);
+    buf.signalDone();
+
+    const body = await readAll(await handleGenerationStream(chat, new Headers(), db, ownerId,),);
+    expect(body,).not.toContain(": format markdown",);
+    expect(body,).toContain("data: <p>rendered</p>",);
+    expect(body,).not.toContain("data: **raw**",);
+  });
+
+  test("markdown mode falls back to html for events without text", async () => {
+    const chat = chatId();
+    await insertChats(db, "Test", ownerId, { id: chat, } as never,);
+    await insertChatParticipants(db, chat, ownerId, { role_in_chat: "owner", } as never,);
+    const buf = getOrCreateBuffer(chat,);
+    buf.append("stream-update", "<p>html only</p>",);
+    buf.signalDone();
+
+    const body = await readAll(
+      await handleGenerationStream(chat, new Headers(), db, ownerId, undefined, true,),
+    );
+
+    expect(body,).toContain("data: <p>html only</p>",);
+  });
+
+  test("markdown mode keeps tool_call frames html-only", async () => {
+    const chat = chatId();
+    await insertChats(db, "Test", ownerId, { id: chat, } as never,);
+    await insertChatParticipants(db, chat, ownerId, { role_in_chat: "owner", } as never,);
+    const buf = getOrCreateBuffer(chat,);
+    buf.append("tool_call", "<div class=tool-call>lookup</div>",);
+    buf.signalDone();
+
+    const body = await readAll(
+      await handleGenerationStream(chat, new Headers(), db, ownerId, undefined, true,),
+    );
+
+    expect(body,).toContain("data: <div class=tool-call>lookup</div>",);
+  });
+
+  test("markdown mode swaps live (post-subscribe) frames to text", async () => {
+    const chat = chatId();
+    await insertChats(db, "Test", ownerId, { id: chat, } as never,);
+    await insertChatParticipants(db, chat, ownerId, { role_in_chat: "owner", } as never,);
+    const buf = getOrCreateBuffer(chat,);
+
+    const chunks: string[] = [];
+    const consume = (async () => {
+      const reader = (
+        await handleGenerationStream(chat, new Headers(), db, ownerId, undefined, true,)
+      ).body!.getReader();
+
+      const decoder = new TextDecoder();
+      for (;;) {
+        const { done, value, } = await reader.read();
+        if (done) { break; }
+        chunks.push(decoder.decode(value, { stream: true, },),);
+      }
+
+      chunks.push(decoder.decode(),);
+    })();
+
+    await sleep(50,);
+    buf.append("stream-update", "<p>live bubble</p>", "live raw",);
+    buf.signalDone();
+
+    await consume;
+    const body = chunks.join("",);
+    expect(body,).toContain("data: live raw",);
+    expect(body,).not.toContain("<p>live bubble</p>",);
+    expect(buf.subscriberCount,).toBe(0,);
+  });
 });

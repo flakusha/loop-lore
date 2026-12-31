@@ -11,6 +11,36 @@ describe("StreamBuffer", () => {
     expect(buf.replay(),).toEqual([{ type: "stream-update", html: "<p>hi</p>", sequence: 0, },],);
   });
 
+  test("append round-trips the markdown text through replay", () => {
+    const buf = new StreamBuffer();
+    buf.append("stream-update", "<p>hi</p>", "**hi**",);
+    buf.append("stream-update", "<p>plain</p>",);
+    expect(buf.replay(),).toEqual([
+      { type: "stream-update", html: "<p>hi</p>", text: "**hi**", sequence: 0, },
+      { type: "stream-update", html: "<p>plain</p>", sequence: 1, },
+    ],);
+  });
+
+  test("append delivers text to live subscribers and counts it against the byte budget", () => {
+    const buf = new StreamBuffer();
+    const seen: { html: string; text?: string }[] = [];
+    const unsub = buf.subscribe((e,) => {
+      seen.push({ html: e.html, text: e.text, },);
+    },);
+
+    buf.append("stream-update", "<p>x</p>", "raw x",);
+    expect(seen,).toEqual([{ html: "<p>x</p>", text: "raw x", },],);
+    unsub();
+
+    // text length participates in MAX_BYTES trimming: one huge text event is
+    // enough to evict everything (trim loop pops until under budget).
+    const tiny = new StreamBuffer();
+    tiny.append("stream-update", "keep",);
+    tiny.append("stream-update", "h", "x".repeat(1_048_576,),);
+    expect(tiny.isEmpty,).toBe(true,);
+    expect(tiny.currentSequence,).toBe(2,);
+  });
+
   test("notifies live subscribers on append", () => {
     const buf = new StreamBuffer();
     const seen: string[] = [];

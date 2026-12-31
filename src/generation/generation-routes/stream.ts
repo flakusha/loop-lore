@@ -60,6 +60,7 @@ export async function handleGenerationStream(
   database: Kysely<DB>,
   userId?: string,
   userRole?: string | null,
+  markdown = false,
 ): Promise<Response> {
   if (!chatId) {
     return jsonError({ message: "chatId is required", status: 400, },);
@@ -91,6 +92,11 @@ export async function handleGenerationStream(
       // Send the reconnect delay once at stream start. The browser applies it
       // to every native EventSource reconnect on this stream.
       controller.enqueue(encoder.encode(`retry: ${SSE_RETRY_MS}\n\n`,),);
+      // Markdown acceptance marker (contract rule 2): an SSE comment, so
+      // EventSource and the web parser ignore it; absence ⇒ markdown off.
+      if (markdown) {
+        controller.enqueue(encoder.encode(": format markdown\n\n",),);
+      }
 
       const buffer = await waitForBuffer(chatId, 15_000,);
       if (!buffer) {
@@ -104,7 +110,9 @@ export async function handleGenerationStream(
 
       for (const event of buffer.replay(replayFrom,)) {
         controller.enqueue(
-          encoder.encode(formatSseFrame(event.type, event.html, event.sequence + 1,),),
+          encoder.encode(
+            formatSseFrame(event.type, markdown ? event.text ?? event.html : event.html, event.sequence + 1,),
+          ),
         );
       }
 
@@ -151,7 +159,9 @@ export async function handleGenerationStream(
         (event,) => {
           try {
             controller.enqueue(
-              encoder.encode(formatSseFrame(event.type, event.html, event.sequence + 1,),),
+              encoder.encode(
+                formatSseFrame(event.type, markdown ? event.text ?? event.html : event.html, event.sequence + 1,),
+              ),
             );
           } catch {
             // Controller might be closed — ignore

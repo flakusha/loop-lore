@@ -27,6 +27,21 @@ describe("flushChunk", () => {
     expect(new TextDecoder().decode(chunks[0],),).toBe("hello",);
     expect(flushChunk(controller, buffer, " world",),).toBe(1,);
   });
+
+  test("passes the optional markdown text through to the buffer only", () => {
+    const buffer = new StreamBuffer();
+    const chunks: Uint8Array[] = [];
+    const controller = {
+      enqueue: (c: Uint8Array,) => {
+        chunks.push(c,);
+      },
+    } as unknown as ReadableStreamDefaultController;
+
+    flushChunk(controller, buffer, "data: {json}\n\n", "raw markdown",);
+    expect(new TextDecoder().decode(chunks[0],),).toBe("data: {json}\n\n",);
+    expect(buffer.replay()[0]!.text,).toBe("raw markdown",);
+    expect(buffer.replay()[0]!.html,).toBe("data: {json}\n\n",);
+  });
 });
 
 describe("recordLastRendered", () => {

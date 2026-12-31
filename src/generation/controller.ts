@@ -154,12 +154,18 @@ export function generationRoutes(
 
   app.get(`${prefix}/generation/stream/:chatId`, async (ctx,) => {
     const auth = requestAuth(ctx,);
+    // Self-contained negotiation: explicit `?format=md`/`?format=markdown`
+    // (case-insensitive) swaps stream-update payloads to raw markdown.
+    // FOLLOWUP(headers-fix-2026-12-31): swap to wantsMarkdown(request, format)
+    // once that helper lands.
+    const markdown = isMarkdownFormat(new URL(ctx.request.url,).searchParams.get("format",),);
     return handleGenerationStream(
       ctx.params.chatId,
       ctx.request.headers,
       database,
       auth.userId ?? undefined,
       auth.userRole,
+      markdown,
     );
   },);
 
@@ -369,4 +375,13 @@ export function generationRoutes(
   },);
 
   return app;
+}
+
+/**
+ * True when the stream `format` query asks for markdown payloads.
+ * @param format
+ */
+export function isMarkdownFormat(format: string | null | undefined,): boolean {
+  const value = format?.toLowerCase();
+  return value === "md" || value === "markdown";
 }

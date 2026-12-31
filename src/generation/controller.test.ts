@@ -6,6 +6,7 @@ import { createConfigSchema, } from "../config/schema-class";
 import { GenerationStatus, } from "../db/enums";
 import { activeGenerations, } from "./cancellation-manager";
 import type { ActiveGeneration, } from "./cancellation-tracker/types";
+import { isMarkdownFormat, } from "./controller";
 import {
   type ActiveMeCtx,
   handleCancelGeneration,
@@ -323,3 +324,21 @@ let chatId = "";
 let memberId = "";
 
 let outsiderId = "";
+
+describe("isMarkdownFormat", () => {
+  test("accepts md and markdown case-insensitively", () => {
+    expect(isMarkdownFormat("md",),).toBe(true,);
+    expect(isMarkdownFormat("MD",),).toBe(true,);
+    expect(isMarkdownFormat("markdown",),).toBe(true,);
+    expect(isMarkdownFormat("Markdown",),).toBe(true,);
+  });
+
+  test("rejects json, unknown and missing values", () => {
+    expect(isMarkdownFormat("json",),).toBe(false,);
+    expect(isMarkdownFormat("html",),).toBe(false,);
+    expect(isMarkdownFormat("mdx",),).toBe(false,);
+    expect(isMarkdownFormat("",),).toBe(false,);
+    expect(isMarkdownFormat(null,),).toBe(false,);
+    expect(isMarkdownFormat(undefined,),).toBe(false,);
+  });
+});

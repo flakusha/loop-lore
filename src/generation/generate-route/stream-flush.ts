@@ -17,14 +17,16 @@ import type { StreamBuffer, } from "../stream-buffer";
  * @param controller
  * @param buffer
  * @param chunk
+ * @param text
  * @returns {number}
  */
 export function flushChunk(
   controller: ReadableStreamDefaultController,
   buffer: StreamBuffer,
   chunk: string,
+  text?: string,
 ): number {
-  const seq = buffer.append("stream-update", chunk,);
+  const seq = buffer.append("stream-update", chunk, text,);
   controller.enqueue(new TextEncoder().encode(chunk,),);
   return seq;
 }

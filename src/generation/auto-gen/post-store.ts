@@ -201,6 +201,7 @@ export async function applyPostStoreEffects(opts: PostStoreOpts,): Promise<void>
         isFinal: true,
         thinking,
       },),
+      content,
     );
 
     buffer?.signalDone();
