@@ -20,6 +20,8 @@ import {
 } from "node:fs";
 // oxlint-disable-next-line import/no-nodejs-modules
 import path from "node:path";
+import { buildCheckDigest, } from "../../../src/check/digest";
+import { persistCheckDigest, } from "../../../src/check/digest-store";
 import {
   COVERAGE_LCOV,
   JSCPD_REPORT,
@@ -244,6 +246,24 @@ export function buildReport({ exitCode, checks, nonBlocking, gpgPrecheck, },) {
   };
 }
 
+/**
+ * Persist the bounded digest for a written report. Best-effort: a digest
+ * failure must never abort the report or change the runner exit code.
+ */
+export function persistReportDigest(report, worktreePath = PROJECT_ROOT,) {
+  try {
+    const built = buildCheckDigest(report,);
+    if (!built.ok) {
+      console.error(`Check digest skipped: ${built.error}`,);
+      return;
+    }
+
+    persistCheckDigest(worktreePath, built.digest,);
+  } catch (error) {
+    console.error(`Check digest unavailable (${String(error,)}).`,);
+  }
+}
+
 export function writeReport(report,) {
   mkdirSync(path.resolve(PROJECT_ROOT, REPORT_DIR_RELATIVE,), { recursive: true, },);
 
@@ -277,6 +297,10 @@ export function writeReport(report,) {
   //    so coverage/jscpd outputs from old runs don't accumulate.
   pruneOldReports();
   pruneOldRunTmpDirs();
+
+  // The bounded digest shares the report lifecycle: written beside it, keyed
+  // by runId in the worktree spool, best-effort so it never breaks the run.
+  persistReportDigest(report,);
 
   // 5. Stdout contract (Ticket 1):
   //    - Human-readable line with emoji for live terminals (existing behavior).

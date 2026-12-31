@@ -6,8 +6,11 @@
  * table; failures keep the existing clipped-output contract.
  */
 import { describe, expect, test, } from "bun:test";
-import { MAX_OUTPUT_CHARS, } from "./config.mjs";
-import { buildReport, } from "./report.mjs";
+import { mkdirSync, mkdtempSync, rmSync, } from "node:fs";
+import path from "node:path";
+import { readPersistedDigest, } from "../../../src/check/digest-store";
+import { MAX_OUTPUT_CHARS, PROJECT_ROOT, } from "./config.mjs";
+import { buildReport, persistReportDigest, } from "./report.mjs";
 
 const TABLE = "| module | line % | lines hit / total | floor | status |";
 const COVERAGE = "coverage - per-module line %";
@@ -74,6 +77,56 @@ describe("buildReport output policy", () => {
     for (const check of [plain, coverage,]) {
       expect(check.output,).toContain("chars elided",);
       expect(check.truncated,).toBe(true,);
+    }
+  });
+});
+
+describe("report digest persistence", () => {
+  test("persistReportDigest writes a lookupable digest keyed by runId and latest", () => {
+    const tmpRoot = path.join(PROJECT_ROOT, ".tmp",);
+    mkdirSync(tmpRoot, { recursive: true, },);
+    const dir = mkdtempSync(path.join(tmpRoot, "report-digest-",),);
+    try {
+      const report = buildReport({
+        checks: [gate("ok gate", true, "",), gate("lint - eslint", false, "boom output",),],
+        exitCode: 1,
+        gpgPrecheck: null,
+        nonBlocking: {},
+      },);
+      persistReportDigest(report, dir,);
+
+      const latest = readPersistedDigest(dir,);
+      expect(latest.status,).toBe("ok",);
+      if (latest.status === "ok") {
+        expect(latest.digest.source.runId,).toBe(report.runId,);
+        expect(latest.digest.counts,).toEqual({
+          total: 2,
+          passed: 1,
+          skipped: 0,
+          advisory: 0,
+          failed: 1,
+        },);
+        expect(latest.digest.failedGateIds,).toEqual(["lint - eslint",],);
+        expect(latest.digest.failedGates[0]?.diagnostic,).toBe("boom output",);
+      }
+
+      const exact = readPersistedDigest(dir, { runId: report.runId, },);
+      expect(exact.status,).toBe("ok",);
+      expect(readPersistedDigest(dir, { runId: "missing", },).status,).toBe("not_found",);
+    } finally {
+      rmSync(dir, { recursive: true, force: true, },);
+    }
+  });
+
+  test("persistReportDigest is best-effort and never throws on a malformed report", () => {
+    const tmpRoot = path.join(PROJECT_ROOT, ".tmp",);
+    mkdirSync(tmpRoot, { recursive: true, },);
+    const dir = mkdtempSync(path.join(tmpRoot, "report-digest-bad-",),);
+    try {
+      expect(() => persistReportDigest({ bad: true, }, dir,)).not.toThrow();
+      expect(readPersistedDigest(dir,).status,).toBe("not_found",);
+    } finally {
+      rmSync(dir, { recursive: true, force: true, },);
     }
   });
 });

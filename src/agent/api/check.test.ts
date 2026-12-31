@@ -6,6 +6,10 @@
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
+import { join, } from "node:path";
+import { buildCheckDigest, type CheckDigest, } from "../../check/digest";
+import { digestSpoolPath, persistCheckDigest, } from "../../check/digest-store";
 import { AgentTokenScope, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
@@ -16,6 +20,8 @@ import { checkRoutes, } from "./check";
 import type { CheckExecution, } from "./types";
 
 const PREFIX = "/api/v1";
+const TMP_ROOT = join(import.meta.dir, "../../..", ".tmp",);
+const tempDirs: string[] = [];
 let fixture: TestDb;
 let db: Kysely<DB>;
 
@@ -27,15 +33,20 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await destroyTestDb(fixture,);
+  while (tempDirs.length > 0) {
+    rmSync(tempDirs.pop()!, { recursive: true, force: true, },);
+  }
 },);
 
-async function setup(): Promise<{ raw: string; worktreeId: string }> {
+async function setup(
+  scope: AgentTokenScope = AgentTokenScope.Check,
+): Promise<{ raw: string; tokenId: string; worktreeId: string }> {
   const tokenId = crypto.randomUUID();
   const { raw, hash, expiresAt, } = mintAgentToken();
   await db.insertInto("agent_tokens",).values({
     id: tokenId,
     token_hash: hash,
-    scope: AgentTokenScope.Check,
+    scope,
     // NULL expiry is a pre-policy credential and fails closed into 401.
     expires_at: expiresAt,
   },).execute();
@@ -48,7 +59,7 @@ async function setup(): Promise<{ raw: string; worktreeId: string }> {
     path: `/tmp/agent-${worktreeId}`,
   },).execute();
 
-  return { raw, worktreeId, };
+  return { raw, tokenId, worktreeId, };
 }
 
 function fakeExecution(lines: string, exitCode: number,): CheckExecution {
@@ -213,4 +224,161 @@ describe("POST /agent/check SSE", () => {
     expect(events.at(-1,)?.status,).toBe("fail",);
     expect(events.at(-1,)?.summary.timedOut,).toBe(true,);
   }, 10_000,);
+});
+
+function runGet(raw: string | null, query = "",): Promise<Response> {
+  const headers: Record<string, string> = {};
+  if (raw !== null) { headers.authorization = `Bearer ${raw}`; }
+  return makeApp(() => fakeExecution("", 0,)).handle(
+    new Request(`http://localhost${PREFIX}/agent/check/report${query}`, { headers, },),
+  );
+}
+
+async function persistDigestFor(
+  worktreeId: string,
+  runId: string,
+  generatedAt: string,
+  variant: "passed" | "failed",
+): Promise<{ dir: string; digest: CheckDigest }> {
+  const existing = await db.selectFrom("rsi_agent_worktrees",)
+    .select("path",)
+    .where("id", "=", worktreeId,)
+    .executeTakeFirst();
+
+  let dir = existing?.path;
+  if (dir === undefined || !dir.startsWith(TMP_ROOT,)) {
+    mkdirSync(TMP_ROOT, { recursive: true, },);
+    dir = mkdtempSync(join(TMP_ROOT, "agent-check-",),);
+    tempDirs.push(dir,);
+    await db.updateTable("rsi_agent_worktrees",).set({ path: dir, },).where("id", "=", worktreeId,).execute();
+  }
+
+  const baseCheck = {
+    command: "bun run test",
+    skipped: false,
+    advisory: false,
+    timedOut: false,
+    durationMs: 5,
+    output: null,
+  };
+
+  const checks = variant === "failed"
+    ? [
+      { ...baseCheck, name: "typecheck", passed: true, exitCode: 0, },
+      {
+        ...baseCheck,
+        name: "lint - eslint",
+        command: "bun run lint",
+        passed: false,
+        exitCode: 1,
+        output: "Authorization: Bearer llra_secretsecret boom",
+      },
+    ]
+    : [
+      { ...baseCheck, name: "typecheck", passed: true, exitCode: 0, },
+      { ...baseCheck, name: "e2e", passed: false, skipped: true, exitCode: 1, },
+      { ...baseCheck, name: "advisory", passed: false, advisory: true, exitCode: 1, output: "red", },
+    ];
+
+  const built = buildCheckDigest({
+    runId,
+    generatedAt,
+    worktreeName: "agent-wt",
+    branch: "agent/check",
+    gitHead: "abc1234",
+    gitDirty: false,
+    passed: variant === "passed",
+    exitCode: variant === "passed" ? 0 : 1,
+    summary: variant === "failed"
+      ? { total: 2, passed: 1, skipped: 0, advisory: 0, failed: 1, failedGates: ["lint - eslint",], }
+      : { total: 3, passed: 1, skipped: 1, advisory: 1, failed: 0, failedGates: [], },
+    checks,
+  },);
+
+  if (!built.ok) { throw new Error("digest fixture failed",); }
+  persistCheckDigest(dir, built.digest,);
+  return { dir, digest: built.digest, };
+}
+
+describe("GET /agent/check/report digest", () => {
+  test("returns the latest digest and selects exact run id and worktree", async () => {
+    const { raw, worktreeId, } = await setup();
+    await persistDigestFor(worktreeId, "run-1", "2026-12-31T10:00:00.000Z", "passed",);
+    await persistDigestFor(worktreeId, "run-2", "2026-12-31T11:00:00.000Z", "failed",);
+
+    const latest = await runGet(raw,);
+    expect(latest.status,).toBe(200,);
+    const latestBody = await latest.json() as { data: CheckDigest };
+    expect(latestBody.data.source.runId,).toBe("run-2",);
+    expect(latestBody.data.counts,).toEqual({
+      total: 2,
+      passed: 1,
+      skipped: 0,
+      advisory: 0,
+      failed: 1,
+    },);
+
+    expect(latestBody.data.failedGateIds,).toEqual(["lint - eslint",],);
+    expect(latestBody.data.failedGates[0]?.diagnostic,).toContain("[REDACTED]",);
+    expect(latestBody.data.failedGates[0]?.diagnostic,).not.toContain("llra_",);
+
+    const first = await runGet(raw, "?runId=run-1",);
+    expect(first.status,).toBe(200,);
+    const firstBody = await first.json() as { data: CheckDigest };
+    expect(firstBody.data.counts,).toEqual({
+      total: 3,
+      passed: 1,
+      skipped: 1,
+      advisory: 1,
+      failed: 0,
+    },);
+
+    expect(firstBody.data.status,).toBe("passed",);
+
+    const byWorktree = await runGet(raw, `?worktreeId=${worktreeId}&runId=run-2`,);
+    expect(byWorktree.status,).toBe(200,);
+    expect((await byWorktree.json() as { data: CheckDigest }).data.source.runId,).toBe("run-2",);
+  });
+
+  test("requires the agent:check scope", async () => {
+    const noToken = await runGet(null,);
+    expect(noToken.status,).toBe(401,);
+
+    const wrongScope = await setup(AgentTokenScope.Worktree,);
+    const forbidden = await runGet(wrongScope.raw,);
+    expect(forbidden.status,).toBe(403,);
+  });
+
+  test("404s missing/foreign/path-shaped selectors without leaking paths", async () => {
+    const owner = await setup();
+    const other = await setup();
+    const { dir, } = await persistDigestFor(other.worktreeId, "run-foreign", "2026-12-31T12:00:00.000Z", "passed",);
+
+    const missing = await runGet(owner.raw,);
+    expect(missing.status,).toBe(404,);
+    expect(await missing.text(),).toContain("not found",);
+
+    const foreign = await runGet(owner.raw, `?worktreeId=${other.worktreeId}`,);
+    expect(foreign.status,).toBe(404,);
+    const foreignText = await foreign.text();
+    expect(foreignText,).not.toContain(dir,);
+    expect(foreignText,).not.toContain("run-foreign",);
+
+    const pathSelector = await runGet(owner.raw, `?worktree=${encodeURIComponent(dir,)}`,);
+    expect(pathSelector.status,).toBe(404,);
+    expect(await pathSelector.text(),).not.toContain(dir,);
+
+    const traversal = await runGet(owner.raw, "?runId=..%2F..%2Fetc%2Fpasswd",);
+    expect(traversal.status,).toBe(404,);
+  });
+
+  test("404s with an explicit corrupt reason for a corrupt spool", async () => {
+    const { raw, worktreeId, } = await setup();
+    const { dir, } = await persistDigestFor(worktreeId, "run-bad", "2026-12-31T12:00:00.000Z", "passed",);
+    writeFileSync(digestSpoolPath(dir,), "{broken", "utf8",);
+
+    const res = await runGet(raw, "?runId=run-bad",);
+    expect(res.status,).toBe(404,);
+    expect(await res.text(),).toContain("corrupt",);
+  });
 });

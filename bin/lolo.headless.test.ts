@@ -395,6 +395,10 @@ describe("bin/lolo.ts dispatch", () => {
     expect(nested.exitCode,).toBe(0,);
     expect(nested.stdout,).toContain("harness queue cancel <id>",);
 
+    const checkReport = run("help", "harness", "check", "report",);
+    expect(checkReport.exitCode,).toBe(0,);
+    expect(checkReport.stdout,).toContain("harness check report [--latest]",);
+
     const asJson = run("help", "chat", "send", "--json",);
     expect(asJson.exitCode,).toBe(0,);
     const parsed = safeJsonParse<{ data?: string }>(asJson.stdout,);
@@ -802,6 +806,85 @@ describe("bin/lolo.ts admin/harness dispatch", () => {
       stub.stop();
     }
   });
+
+  test("harness check report renders compact text and JSON without the TUI", { timeout: 30_000, }, async () => {
+    const digest = {
+      schemaVersion: 1,
+      kind: "check-report-digest",
+      status: "failed",
+      source: {
+        worktree: "wt-alpha",
+        branch: "dev",
+        head: "abc1234",
+        gitDirty: false,
+        runId: "run-2",
+        reportedAt: "2026-12-31T10:00:00.000Z",
+      },
+      counts: { total: 65, passed: 52, skipped: 9, advisory: 1, failed: 3, },
+      failedGateIds: ["gate-fail-a",],
+      failedGates: [{
+        name: "gate-fail-a",
+        status: "failed",
+        exitCode: 1,
+        durationMs: 2,
+        diagnostic: "alpha boom",
+      },],
+      advisoryFailures: ["gate-advisory",],
+      truncated: false,
+    };
+
+    const stub = operatorStub((request,) => {
+      const runId = new URL(request.url,).searchParams.get("runId",);
+      return runId === "missing"
+        ? Response.json({ error: "not found", }, { status: 404, },)
+        : Response.json({ data: digest, },);
+    },);
+
+    try {
+      const text = await runAsync(["harness", "check", "report", "--token", "tok",], { env: stub.env, },);
+      expect(text.exitCode,).toBe(0,);
+      expect(text.stdout,).toContain("check report failed: wt-alpha branch dev head abc1234",);
+      expect(text.stdout,).toContain("total 65 | passed 52 | skipped 9 | advisory 1 | failed 3",);
+      expect(text.stdout,).toContain("  - gate-fail-a [failed exit 1]: alpha boom",);
+      expect(text.stdout,).toContain("advisory failures: gate-advisory",);
+      expect(stub.calls[0],).toEqual({
+        method: "GET",
+        path: "/api/v1/agent/check/report",
+        auth: "Bearer tok",
+      },);
+
+      const json = await runAsync(
+        ["harness", "check", "report", "--latest", "--worktree", "wt-1", "--json", "--token", "tok",],
+        { env: stub.env, },
+      );
+
+      expect(json.exitCode,).toBe(0,);
+      expect(stub.calls[1]?.path,).toBe("/api/v1/agent/check/report?worktreeId=wt-1&latest=1",);
+      const parsed = safeJsonParse<{ data?: { kind?: string; counts?: { failed?: number } } }>(json.stdout,);
+      expect(parsed.ok && parsed.value.data?.kind,).toBe("check-report-digest",);
+      expect(parsed.ok && parsed.value.data?.counts?.failed,).toBe(3,);
+
+      const conflict = await runAsync(
+        ["harness", "check", "report", "--latest", "--run-id", "run-2", "--token", "tok",],
+        { env: stub.env, },
+      );
+
+      expect(conflict.exitCode,).toBe(2,);
+      expect(conflict.stderr,).toContain("--latest cannot be combined with --run-id",);
+      expect(stub.calls.length,).toBe(2,);
+
+      const missing = await runAsync(
+        ["harness", "check", "report", "--run-id", "missing", "--json", "--token", "tok",],
+        { env: stub.env, },
+      );
+
+      expect(missing.exitCode,).toBe(1,);
+      expect(stub.calls[2]?.path,).toBe("/api/v1/agent/check/report?runId=missing",);
+      expect(missing.stdout,).toContain("not found",);
+    } finally {
+      stub.stop();
+    }
+  },);
 
   test(
     "harness P0 filters, enqueue fields, refresh and permission decisions reach their routes",

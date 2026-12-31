@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 350
 
 /**
  * `POST /api/v1/agent/check` — run `bun run check` in an agent worktree
@@ -9,8 +10,16 @@
  */
 import { Elysia, t, } from "elysia";
 import { join, } from "node:path";
+import type { CheckDigest, } from "../../check/digest";
+import { readPersistedDigest, } from "../../check/digest-store";
 import { scrubEnv, } from "../../integrations/harness/env-scrub";
-import { badRequestResponse, internalErrorResponse, jsonError, notFoundResponse, } from "../../routes/http-utils";
+import {
+  badRequestResponse,
+  internalErrorResponse,
+  jsonError,
+  jsonResponse,
+  notFoundResponse,
+} from "../../routes/http-utils";
 import { safeJsonParse, safeJsonStringify, } from "../../utils";
 import { ErrorResponse, } from "../../validation/schemas";
 import { requireAgentScope, } from "./auth";
@@ -291,6 +300,93 @@ export function checkRoutes(opts: AgentRouteOpts, prefix = "/api",) {
           description:
             "Runs `bun run check --gates <csv>` in one of the caller token's agent worktrees. Emits one gate event per PASS/FAIL/SKIP/ADVISORY line and a final event whose status matches the process exit code. 10-minute default timeout, configurable.",
           tags: ["Agent API", "Check", "SSE",],
+        },
+      },
+    )
+    .get(
+      `${prefix}/agent/check/report`,
+      async (ctx: any,) => {
+        const agent = ctx.agentToken as { id: string } | undefined;
+        if (!agent) { return internalErrorResponse("Agent context missing",); }
+
+        const query = (ctx.query ?? {}) as {
+          runId?: string;
+          worktreeId?: string;
+          worktree?: string;
+        };
+
+        const requestedWorktree = query.worktreeId ?? query.worktree;
+        let rows: { id: string; path: string }[];
+        if (requestedWorktree !== undefined && requestedWorktree !== "") {
+          const row = await opts.database
+            .selectFrom("rsi_agent_worktrees",)
+            .select(["id", "path",],)
+            .where("id", "=", requestedWorktree,)
+            .where("token_id", "=", agent.id,)
+            .where("removed_at", "is", null,)
+            .executeTakeFirst();
+
+          if (!row) { return notFoundResponse("Unknown agent worktree",); }
+          rows = [row,];
+        } else {
+          rows = await opts.database
+            .selectFrom("rsi_agent_worktrees",)
+            .select(["id", "path",],)
+            .where("token_id", "=", agent.id,)
+            .where("removed_at", "is", null,)
+            .execute();
+        }
+
+        // No caller path is accepted: every read resolves through a
+        // token-owned worktree row and only `.tmp/` inside that worktree.
+        const selector = query.runId !== undefined && query.runId !== "" ? { runId: query.runId, } : {};
+        const candidates: { digest: CheckDigest; reportedAt: string }[] = [];
+        let sawCorrupt = false;
+        for (const row of rows) {
+          const found = readPersistedDigest(row.path, selector,);
+          if (found.status === "ok") {
+            if (query.runId !== undefined) { return jsonResponse({ data: found.digest, },); }
+            candidates.push({ digest: found.digest, reportedAt: found.digest.source.reportedAt ?? "", },);
+          } else if (found.status === "corrupt") {
+            sawCorrupt = true;
+          }
+        }
+
+        if (candidates.length === 0) {
+          const reason = sawCorrupt
+            ? "digest is corrupt"
+            : query.runId !== undefined
+            ? `no retained digest for run ${query.runId}`
+            : "no check report digest persisted";
+
+          return notFoundResponse(`Check report digest not found: ${reason}`,);
+        }
+
+        candidates.sort((a, b,) => a.reportedAt < b.reportedAt ? 1 : a.reportedAt > b.reportedAt ? -1 : 0);
+        return jsonResponse({ data: candidates[0]!.digest, },);
+      },
+      {
+        query: t.Object({
+          runId: t.Optional(t.String({ minLength: 1, maxLength: 128, },),),
+          worktreeId: t.Optional(t.String({ minLength: 1, maxLength: 128, },),),
+          worktree: t.Optional(t.String({ minLength: 1, maxLength: 128, },),),
+          latest: t.Optional(t.String(),),
+        },),
+        response: {
+          200: t.Object({ data: t.Any(), },),
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+          429: ErrorResponse,
+          500: ErrorResponse,
+        },
+        beforeHandle: [requireAgentScope("agent:check", opts,),] as any,
+        detail: {
+          summary: "Read the latest persisted check report digest",
+          description:
+            "Returns the bounded digest of a check run (`latest` by default, or filtered by `runId`/`worktreeId`) from the caller token's agent worktrees. Only skipped/advisory counts are separated from hard failures; failed gate diagnostics are redacted and bounded. Unknown, foreign, corrupt or expired digests return 404.",
+          tags: ["Agent API", "Check",],
         },
       },
     );

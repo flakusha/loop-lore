@@ -13,6 +13,7 @@ import {
   decideEscalation,
   decideHarnessPermission,
   enqueueHarnessTurn,
+  harnessCheckReport,
   harnessEscalations,
   harnessModels,
   harnessPermissions,
@@ -606,6 +607,28 @@ describe("headless harness", () => {
     stubFetch(() => Response.json({ error: "forbidden", }, { status: 403, },));
     const res = await harnessTranscriptSources({ token: "tok", },);
     expect(res,).toEqual({ ok: false, error: "forbidden", status: 403, },);
+    expect(calls[0]?.headers.get("authorization",),).toBe("Bearer tok",);
+  });
+
+  it("targets the agent check report route with latest/run/worktree selectors", async () => {
+    stubFetch(() => Response.json({ data: { kind: "check-report-digest", source: { runId: "run-1", }, }, },));
+
+    const latest = await harnessCheckReport({ token: "tok", },);
+    expect(latest,).toEqual({
+      ok: true,
+      data: { kind: "check-report-digest", source: { runId: "run-1", }, },
+    },);
+
+    await harnessCheckReport({ token: "tok", runId: "run/1", },);
+    await harnessCheckReport({ token: "tok", worktreeId: "wt-1", latest: true, },);
+
+    expect(calls.map((entry,) => entry.url),).toEqual([
+      `${BASE}/api/v1/agent/check/report`,
+      `${BASE}/api/v1/agent/check/report?runId=run%2F1`,
+      `${BASE}/api/v1/agent/check/report?worktreeId=wt-1&latest=1`,
+    ],);
+
+    expect(calls[0]?.method,).toBe("GET",);
     expect(calls[0]?.headers.get("authorization",),).toBe("Bearer tok",);
   });
 });

@@ -65,6 +65,7 @@ import {
   decideEscalation,
   decideHarnessPermission,
   enqueueHarnessTurn,
+  harnessCheckReport,
   harnessEscalations,
   harnessModels,
   harnessPermissions,
@@ -119,6 +120,9 @@ import {
   harnessScratchPrune,
   harnessScratchRelease,
 } from "../src/cli/harness-scratch";
+
+import type { CheckDigest, } from "../src/check/digest";
+import { formatCheckDigestText, } from "../src/check/digest-format";
 
 const packageJson = safeJsonParse<{ version: string }>(
   readFileSync(new URL("../package.json", import.meta.url,), "utf8",),
@@ -180,6 +184,7 @@ lolo doctor [--json]
 lolo admin health | stats | watchdog | users [--json]
 lolo harness runs | run <runId> | files <runId> | file <runId> --path P | stats | usage [aggregate] | ledger | metrics | permissions | queue | escalations [--json]
 lolo harness doctor [--json]
+lolo harness check report [--latest] [--run-id ID] [--worktree ID] [--json]
 lolo harness queue cancel <id> --yes | escalations approve|deny <id> --yes [--json]
 lolo harness scratch claim --purpose P [--json] | list | release <runId> | prune [--yes] [--json]
 lolo help [command]
@@ -256,6 +261,7 @@ const USAGE: Record<string, string> = {
     "  harness settings nonprogramming-ack --profile P --use U --acknowledged true|false --yes [--json]",
     "  harness reports list [--limit N] [--offset N] [--source S] [--category C] [--tool T] [--dedupe-key K] [--json]",
     "  harness reports post [--body JSON] [--source S] [--category C] [--tool T] [--detail D] [--attempt N] [--max-attempts N] [--duration-ms N] [--profile P] [--branch B] [--git-sha SHA] [--dedupe-key K] --yes [--json]",
+    "  harness check report [--latest] [--run-id ID] [--worktree ID] [--json]",
     "  harness escalations [--json]",
     "  harness escalations approve|deny <id> --yes [--json]",
     "  harness permissions approve|deny <id> --yes [--json]",
@@ -822,6 +828,23 @@ const loloParser = object({
                   ),),
                 },),
               ),
+            ),
+            command(
+              "check",
+              object({
+                action: constant("check",),
+                sub: or(
+                  command(
+                    "report",
+                    object({
+                      action: constant("report",),
+                      latest: withDefault(flag("--latest",), false,),
+                      runId: optional(option("--run-id", string(),),),
+                      worktree: optional(option("--worktree", string(),),),
+                    },),
+                  ),
+                ),
+              },),
             ),
             command(
               "projects",
@@ -2020,6 +2043,33 @@ async function runHarness(
       }
 
       return emit(json, await harnessReportPost({ token, body: merged, },),);
+    }
+
+    case "check": {
+      const report = sub.sub;
+      if (report.latest && report.runId !== undefined) {
+        process.stderr.write("error: --latest cannot be combined with --run-id\n",);
+        process.exitCode = 2;
+        return;
+      }
+
+      const result = await harnessCheckReport({
+        token,
+        runId: report.runId,
+        worktreeId: report.worktree,
+        latest: report.latest,
+      },);
+
+      if (json || !result.ok) { return emit(json, result,); }
+      const data = result.data as CheckDigest | null;
+      if (data && typeof data === "object" && data.kind === "check-report-digest") {
+        process.stdout.write(`${formatCheckDigestText(data,)}\n`,);
+      } else {
+        process.stdout.write(`${formatHuman(result.data,)}\n`,);
+      }
+
+      process.exitCode = 0;
+      return;
     }
 
     case "escalations": {

@@ -291,3 +291,31 @@ export function harnessReportPost(
 ): Promise<HeadlessResult<unknown>> {
   return call("/api/v1/harness/reports", options, "POST", options.body,);
 }
+
+/**
+ * @param options - token/base resolution plus latest/run-id/worktree selectors.
+ * @returns the persisted bounded check report digest.
+ */
+export async function harnessCheckReport(
+  options: HarnessOptions & { runId?: string; worktreeId?: string; latest?: boolean } = {},
+): Promise<HeadlessResult<unknown>> {
+  const params = new URLSearchParams();
+  if (options.runId !== undefined && options.runId !== "") {
+    params.set("runId", options.runId,);
+  }
+
+  if (options.worktreeId !== undefined && options.worktreeId !== "") {
+    params.set("worktreeId", options.worktreeId,);
+  }
+
+  if (options.latest === true) { params.set("latest", "1",); }
+  const query = params.toString();
+  const result = await call<unknown>(`/api/v1/agent/check/report${query ? `?${query}` : ""}`, options,);
+  if (!result.ok) { return result; }
+  const body = result.data;
+  if (body !== null && typeof body === "object" && !Array.isArray(body,) && "data" in body) {
+    return { ok: true, data: (body as { data: unknown }).data, };
+  }
+
+  return result;
+}
