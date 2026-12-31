@@ -323,7 +323,7 @@ describe("Phone viewport shell + offline outbox badge (theme-4 AC4)", () => {
       },);
 
       console.log(`[offline-diag] immediate=${JSON.stringify(immediate,)} valueBefore=${valueBefore}`,);
-      await page.waitForTimeout(1_500,);
+      // No fixed diag pause: the queued-indicator wait below is the poll.
       const after1s5 = await page.evaluate(() => {
         const alpine = (globalThis as unknown as {
           Alpine?: { $data?: (el: Element,) => { messages?: Array<{ id: string; status: string }> } };

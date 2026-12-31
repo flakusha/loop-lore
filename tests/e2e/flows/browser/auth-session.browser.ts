@@ -41,7 +41,7 @@ describe("Auth session E2E", () => {
   async function gotoLogin(page: Awaited<ReturnType<BrowserTestContext["browser"]["newPage"]>>,) {
     await page.goto(`${ctx.url}/views/login`, { waitUntil: "domcontentloaded", timeout: 30_000, },);
     await page.locator("[data-testid='login-submit']",).waitFor({ state: "visible", timeout: 30_000, },);
-    await page.waitForTimeout(300,);
+    // No settle sleep: fill/click auto-wait for actionable controls.
   }
 
   async function login(

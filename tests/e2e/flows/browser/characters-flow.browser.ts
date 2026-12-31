@@ -165,7 +165,7 @@ describe("Characters flow E2E", () => {
         await soloCard.click();
 
         // Wait for detail modal to become visible — this is the real assertion.
-        // Replace raw waitForTimeout with web-first polling.
+        // Web-first polling on the modal's visibility (no fixed sleeps).
         await page.locator("[data-testid='character-detail-modal']",).waitFor({ state: "visible", timeout: 15_000, },);
 
         // Detail modal has action buttons

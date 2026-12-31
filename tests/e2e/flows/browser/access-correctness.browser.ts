@@ -277,14 +277,16 @@ describe("Access control E2E", () => {
         // The chat app only keeps chats the user created; a foreign chatid is
         // dropped (redirect to /views/chat) before any message fetch.
         await page.locator("#message-list",).waitFor({ state: "attached", timeout: 30_000, },);
-        try {
-          await page.waitForFunction(() => !new URLSearchParams(location.search,).has("chatid",), null, {
-            timeout: 15_000,
-          },);
-        } catch { /* redirect may not be observed; the message-count guard below is authoritative */ }
+        // Settle signal: loadChats() finishes, the foreign chatid is absent
+        // from the outsider's chats, and _loadChatFromUrl redirects away
+        // (location.assign) — the URL losing ?chatid= is that redirect.
+        await page.waitForFunction(() => !new URLSearchParams(location.search,).has("chatid",), null, {
+          polling: 100,
+          timeout: 15_000,
+        },);
 
-        // Give the message layer a beat to settle, then assert no content leaks.
-        await page.waitForTimeout(600,);
+        // Post-redirect page settled: message list mounted, then assert no leak.
+        await page.locator("#message-list",).waitFor({ state: "attached", timeout: 15_000, },);
         expect(await page.locator("#message-list .message",).count(),).toBe(0,);
         const bodyText = await page.evaluate(() => document.body.textContent || "");
         expect(bodyText,).not.toContain(MSG_SECRET,);

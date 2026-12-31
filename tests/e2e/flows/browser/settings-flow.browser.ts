@@ -32,8 +32,15 @@ describe("Settings flow E2E", () => {
     await page.locator("[data-testid='settings-header']",).waitFor({ state: "attached", timeout: 30_000, },);
     // Wait for settings to load (save button enabled only once loaded).
     await page.locator("[data-testid='save-general']",).waitFor({ state: "visible", timeout: 30_000, },);
-    // sleep: Alpine event binding after form load
-    await page.waitForTimeout(500,);
+    // save-general is :disabled until settingsPage.loaded flips true.
+    await page.waitForFunction(
+      () => {
+        const btn = document.querySelector("[data-testid='save-general']",);
+        return btn instanceof HTMLButtonElement && !btn.disabled;
+      },
+      null,
+      { polling: 100, timeout: 15_000, },
+    );
   }
 
   describe("General settings persist", () => {
@@ -113,8 +120,7 @@ describe("Settings flow E2E", () => {
       try {
         await gotoSettings(page,);
         await page.locator(".world-edit-tab",).filter({ hasText: "Keys", },).first().click();
-        // sleep: Alpine x-show transition for tab panel
-        await page.waitForTimeout(500,);
+        // The visible wait below is the poll (x-show flip on tab click).
         await page.locator("[data-testid='settings-keys']",).waitFor({ state: "visible", timeout: 15_000, },);
       } finally {
         errors.assert();
@@ -146,7 +152,6 @@ describe("Settings flow E2E", () => {
           .first()
           .click();
 
-        await page.waitForTimeout(300,);
         await page
           .locator(`[data-testid='${tab.panel}']`,)
           .waitFor({ state: "attached", timeout: 15_000, },);
@@ -164,15 +169,20 @@ describe("Settings flow E2E", () => {
     try {
       await gotoSettings(page,);
       await page.locator(".world-edit-tab",).filter({ hasText: "API", },).first().click();
-      await page.waitForTimeout(300,);
       await page.locator("[data-testid='settings-api']",).waitFor({ state: "attached", timeout: 15_000, },);
       await page.locator("[data-testid='api-provider']",).waitFor({ state: "attached", timeout: 10_000, },);
       await page.locator("[data-testid='temp-slider']",).waitFor({ state: "attached", timeout: 10_000, },);
       await page.locator("[data-testid='save-api']",).waitFor({ state: "attached", timeout: 10_000, },);
 
       await page.locator("[data-testid='temp-slider']",).fill("0.7",);
+      // Arm before click: the settings PATCH response is the persistence signal.
+      const apiRes = page.waitForResponse(
+        (res,) => res.url().includes("/api/v1/users/me/settings",) && res.request().method() === "PATCH",
+        { timeout: 30_000, },
+      );
+
       await page.locator("[data-testid='save-api']",).click();
-      await page.waitForTimeout(500,);
+      await apiRes;
 
       const row = await ctx.db
         .selectFrom("users",)
@@ -195,7 +205,6 @@ describe("Settings flow E2E", () => {
     try {
       await gotoSettings(page,);
       await page.locator(".world-edit-tab",).filter({ hasText: "Data", },).first().click();
-      await page.waitForTimeout(300,);
       await page.locator("[data-testid='settings-data']",).waitFor({ state: "attached", timeout: 15_000, },);
       await page.locator("[data-testid='export-all']",).waitFor({ state: "attached", timeout: 10_000, },);
       await page.locator("[data-testid='delete-all']",).waitFor({ state: "attached", timeout: 10_000, },);
@@ -212,7 +221,6 @@ describe("Settings flow E2E", () => {
     try {
       await gotoSettings(page,);
       await page.locator(".world-edit-tab",).filter({ hasText: "Chat", },).first().click();
-      await page.waitForTimeout(300,);
       await page.locator("[data-testid='settings-chat']",).waitFor({ state: "attached", timeout: 15_000, },);
 
       const toggle = page.locator("#auto-scroll",);
@@ -220,8 +228,14 @@ describe("Settings flow E2E", () => {
       const before = await toggle.isChecked();
       // The checkbox is visually hidden (.toggle input { display: none })
       // behind a styled slider — click its label, as a user would.
+      // Arm before click: @change saveChat() PATCHes the toggled flag.
+      const toggleRes = page.waitForResponse(
+        (res,) => res.url().includes("/api/v1/users/me/settings",) && res.request().method() === "PATCH",
+        { timeout: 30_000, },
+      );
+
       await page.locator("label.toggle:has(#auto-scroll)",).click();
-      await page.waitForTimeout(500,);
+      await toggleRes;
 
       const row = await ctx.db
         .selectFrom("users",)
