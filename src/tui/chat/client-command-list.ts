@@ -11,6 +11,7 @@ import { MESSAGE_TOOLS_COMMANDS, } from "./message-tools-commands";
 import { MODERATION_COMMANDS, } from "./moderation-commands";
 import { REGEN_COMMANDS, } from "./regen";
 import { RPG_COMMANDS, } from "./rpg-commands";
+import { SESSIONS_COMMANDS, } from "../sessions-commands";
 import { TURN_COMMANDS, } from "./turn-commands";
 import { VIDEO_COMMANDS, } from "./video-commands";
 
@@ -37,4 +38,5 @@ export const CLIENT_COMMANDS: CommandDescriptor[] = [
   ...TURN_COMMANDS,
   ...REGEN_COMMANDS,
   ...VIDEO_COMMANDS,
+  ...SESSIONS_COMMANDS,
 ];

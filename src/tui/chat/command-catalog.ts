@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /** Local slash-command descriptors advertised alongside server commands. */
+import { SESSIONS_COMMANDS, } from "../sessions-commands";
 import type { CommandDescriptor, } from "./api";
 import { GROUP_COMMANDS, } from "./group-commands";
 import { LIFECYCLE_COMMANDS, } from "./lifecycle-commands";
@@ -14,6 +15,7 @@ export const CLIENT_COMMANDS: CommandDescriptor[] = [
   ...GROUP_COMMANDS,
   ...MODERATION_COMMANDS,
   ...MESSAGE_TOOLS_COMMANDS,
+  ...SESSIONS_COMMANDS,
   ...VIDEO_COMMANDS,
   ...MEMORY_COMMANDS,
   ...LIFECYCLE_COMMANDS,

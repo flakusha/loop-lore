@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+import type { ChatHost, } from "./types";
 import { dispatchBranchCommand, } from "./branch-commands";
 import { dispatchCharacterCommand, } from "./characters-commands";
 import { dispatchInspectCommand, } from "./inspect-commands";
@@ -9,8 +10,8 @@ import { dispatchMessageToolsCommand, } from "./message-tools-commands";
 import { dispatchPendingCommand, } from "./pending-message";
 import { dispatchRegenCommand, } from "./regen";
 import { dispatchRpgCommand, } from "./rpg-commands";
+import { dispatchSessionsCommand, } from "../sessions-commands";
 import { dispatchTurnCommand, } from "./turn-commands";
-import type { ChatHost, } from "./types";
 import { dispatchVideoCommand, } from "./video-commands";
 
 /**
@@ -27,6 +28,7 @@ export async function routeClientCommand(host: ChatHost, text: string,): Promise
   }
 
   if (await dispatchMemoryCommand(host, text,)) { return true; }
+  if (text.startsWith("/sessions",)) { return dispatchSessionsCommand(host, text,); }
   if (text.startsWith("/turn",)) { return dispatchTurnCommand(host, text,); }
   if (text.startsWith("/inspect",)) { return dispatchInspectCommand(host, text,); }
   if (
