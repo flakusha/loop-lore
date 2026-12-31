@@ -24,6 +24,7 @@ export async function listAssetsFlow(chat: ChatWidget,): Promise<void> {
       role: "system",
       content: "No assets linked to this chat.",
     },);
+
     return;
   }
 
@@ -33,6 +34,7 @@ export async function listAssetsFlow(chat: ChatWidget,): Promise<void> {
     const meta = type ? ` [${type}]` : "";
     return `- ${asset.id}  ${name}${meta}  /api/v1/assets/${encodeURIComponent(asset.id,)}/raw`;
   },);
+
   chat.addMessage({
     id: crypto.randomUUID(),
     role: "system",
