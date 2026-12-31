@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-462 of 1248 operations have no `summary`/`description` in the spec; those rows render as `—`.
+464 of 1250 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -368,6 +368,8 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/agent/tickets/open | File a validated .plan ticket |
 | GET | /api/v1/agent/whoami | Identify the presented agent token |
 | POST | /api/v1/agent/worktrees | Spawn a TTY-free agent worktree |
+| GET | /api/v1/agent/worktrees/preflight | Preflight worktree finalize/commit/check or spawn |
+| GET | /api/v1/agent/worktrees/status | Read-only worktree/finalize/ledger status |
 | GET | /api/v1/analytics/characters | — |
 | GET | /api/v1/analytics/chats/{chatId} | — |
 | GET | /api/v1/analytics/comparisons | List recent comparisons |
@@ -728,9 +730,11 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | PUT | /api/v1/harness/settings/profiles/{name} | — |
 | GET | /api/v1/harness/stats | — |
 | GET | /api/v1/harness/stream | Stream harness exec-log and job status via SSE |
+| POST | /api/v1/harness/transcripts/export | — |
 | POST | /api/v1/harness/transcripts/import | — |
 | GET | /api/v1/harness/transcripts/imports/{id} | — |
 | POST | /api/v1/harness/transcripts/preview | — |
+| POST | /api/v1/harness/transcripts/search | — |
 | GET | /api/v1/harness/transcripts/sessions | — |
 | GET | /api/v1/harness/transcripts/sources | — |
 | POST | /api/v1/harness/turns/{turnId}/cancel | — |
