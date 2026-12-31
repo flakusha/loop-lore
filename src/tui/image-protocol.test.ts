@@ -6,7 +6,23 @@ import {
   detectTerminalImageSupport,
   formatTerminalImageDetection,
   resolveTerminalImageProtocol,
+  TERMINAL_IMAGE_PREFERENCES,
+  TERMINAL_IMAGE_PROTOCOLS,
 } from "./image-protocol";
+
+describe("terminal image contract", () => {
+  it("keeps preferences aligned with detectable protocols", () => {
+    expect(TERMINAL_IMAGE_PROTOCOLS,).toEqual(["kitty", "iterm2", "sixel", "none",],);
+
+    expect(TERMINAL_IMAGE_PREFERENCES,).toEqual([
+      "auto",
+      "kitty",
+      "iterm2",
+      "sixel",
+      "off",
+    ],);
+  });
+});
 
 describe("detectTerminalImageSupport", () => {
   it("detects kitty by KITTY_WINDOW_ID", () => {
@@ -66,6 +82,7 @@ describe("formatTerminalImageDetection", () => {
       chosen: "kitty",
       reason: "detected via env (kitty)",
     },);
+
     expect(text,).toContain("image protocol: kitty",);
     expect(text,).toContain("supported: kitty",);
   });
