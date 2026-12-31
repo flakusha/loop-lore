@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 // size-allow: 255
 // Cohesive admin schema barrel: one bounded schema per admin route; the
 // remote-model fields share the honkbox download contract.
