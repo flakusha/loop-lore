@@ -417,6 +417,55 @@ export class ChatWidget implements Component, ChatHost {
     this.flashHint(result.ok ? `Copied ${label} to clipboard.` : `Clipboard failed: ${result.error}`,);
   }
 
+  /** Selected message, or the last message when none is selected. */
+  getTargetMessage(): ChatMessage | undefined {
+    const selected = this.messages.find((m,) => m.id === this.selectedMessageId);
+    return selected ?? this.messages[this.messages.length - 1];
+  }
+
+  /** Prefill the chat input and focus it for the user to complete. */
+  prefillInput(text: string,): void {
+    this.input.setValue(text,);
+    this.completer.update(text,);
+    this.focusInput();
+    this.requestRender();
+  }
+
+  /** Show a short status hint in the completion strip. */
+  flash(text: string,): void {
+    this.flashHint(text,);
+  }
+
+  /** Copy the selected/last message content to the clipboard. */
+  copyTargetMessage(): void {
+    const target = this.getTargetMessage();
+    if (!target) {
+      this.flashHint("No message to copy.",);
+      return;
+    }
+
+    this.copyText(target.content, "message",);
+  }
+
+  /** Dispatch a slash command through the existing command routing. */
+  async dispatchCommand(text: string,): Promise<void> {
+    const trimmed = text.trim();
+    if (/^\/(group|participants|impersonate|mention|hide|delete|queue)(\s|$)/.test(trimmed,)) {
+      await this.routeGroupModeration(trimmed,);
+      return;
+    }
+
+    if (
+      /^\/(react|clear-reactions|poll|polls|vote|close-poll|seen|edit|pins|pin|unpin|pending|answer|dismiss-pending)(\s|$)/
+        .test(trimmed,)
+    ) {
+      await routeClientCommand(this, trimmed,);
+      return;
+    }
+
+    await routeClientCommand(this, trimmed,);
+  }
+
   /**
    * @param message - chat message to append to the transcript
    */

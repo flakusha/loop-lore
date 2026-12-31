@@ -23,6 +23,7 @@ import type { HarnessView, } from "./harness";
 import type { HelpOverlay, } from "./help-overlay";
 import { tuiT, } from "./i18n";
 import type { LoginOverlay, } from "./login-overlay";
+import type { MessageActionsOverlay, } from "./message-actions-overlay";
 import type { ModelsOverlay, } from "./models-overlay";
 import type { NotificationsOverlay, } from "./notifications-overlay";
 import { type KeyId, matchesKey, type TUI, } from "./pi";
@@ -118,6 +119,7 @@ export interface KeyBindingHost {
   userKeys: UserKeysOverlay;
   search: SearchOverlay;
   notifications: NotificationsOverlay;
+  messageActions: MessageActionsOverlay;
   /** True while a text field is reading (chat input or picker prompt): `q`
    *  is ordinary text there and must not quit. */
   isTyping(): boolean;
@@ -156,6 +158,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
     userKeys,
     search,
     notifications,
+    messageActions,
   } = host;
 
   /**
@@ -180,6 +183,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
         battleLog,
         search,
         notifications,
+        messageActions,
       ]
     ) {
       if (overlay !== keep) { overlay.dismiss(); }
@@ -189,7 +193,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
   const overlayOpen = (): boolean =>
     chatPicker.isVisible() || harness.isVisible() || help.isVisible() || models.isVisible() ||
     settings.isVisible() || admin.isVisible() || login.isVisible() || claimSolo.isVisible() || userKeys.isVisible() ||
-    battleLog.isVisible() || search.isVisible() || notifications.isVisible();
+    battleLog.isVisible() || search.isVisible() || notifications.isVisible() || messageActions.isVisible();
 
   /** `?` and F4 toggle the full key map. */
   const toggleHelp = (): void => {
@@ -218,7 +222,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
     if (
       login.dismiss() || claimSolo.dismiss() || userKeys.dismiss() || settings.dismiss() || admin.dismiss() ||
       chatPicker.dismiss() || models.dismiss() || harness.dismiss() || help.dismiss() ||
-      battleLog.dismiss() || search.dismiss() || notifications.dismiss()
+      battleLog.dismiss() || search.dismiss() || notifications.dismiss() || messageActions.dismiss()
     ) {
       quitArmedUntil = 0;
       chat.focusInput();
@@ -278,6 +282,18 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
     // owns the keyboard; while a text field reads it is ordinary text.
     if (data === "b" && !host.isTyping() && !overlayOpen() && battleLog.hasEntries()) {
       battleLog.show();
+      return { consume: true, };
+    }
+
+    // m - message action palette for the selected/last message.
+    if (data === "m" && !host.isTyping() && !overlayOpen()) {
+      if (chat.messages.length === 0) {
+        chat.flash("No messages to act on.",);
+        return { consume: true, };
+      }
+
+      closeOtherOverlays(messageActions,);
+      messageActions.show();
       return { consume: true, };
     }
 

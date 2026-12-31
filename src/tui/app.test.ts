@@ -43,6 +43,7 @@ import { createHarnessView, } from "./harness";
 import { HelpOverlay, } from "./help-overlay";
 import { LoginOverlay, } from "./login-overlay";
 import { MenuList, } from "./menu";
+import { MessageActionsOverlay, } from "./message-actions-overlay";
 import { setFetch as setModelsFetch, setServerReadyGate, } from "./models-api";
 import { ModelsOverlay, } from "./models-overlay";
 import { NotificationsOverlay, } from "./notifications-overlay";
@@ -84,6 +85,7 @@ function buildHost(): { host: KeyBindingHost; log: HostLog } {
   const userKeys = new UserKeysOverlay({},);
   const search = new SearchOverlay({ sessionToken: undefined, },);
   const notifications = new NotificationsOverlay({ sessionToken: undefined, },);
+  const messageActions = new MessageActionsOverlay({ chat, },);
   const log: HostLog = { status: [], healthRefreshes: 0, exits: 0, };
 
   const host: KeyBindingHost = {
@@ -102,6 +104,7 @@ function buildHost(): { host: KeyBindingHost; log: HostLog } {
     userKeys,
     search,
     notifications,
+    messageActions,
     isTyping: () => {
       if (
         login.isTyping() || claimSolo.isTyping() || userKeys.isTyping() || search.isEditing() ||
@@ -112,7 +115,7 @@ function buildHost(): { host: KeyBindingHost; log: HostLog } {
       if (
         settings.isVisible() || admin.isVisible() || models.isVisible() ||
         harness.isVisible() || chatPicker.isVisible() || help.isVisible() || claimSolo.isVisible() ||
-        battleLog.isVisible() || search.isVisible() || notifications.isVisible()
+        battleLog.isVisible() || search.isVisible() || notifications.isVisible() || messageActions.isVisible()
       ) { return false; }
 
       return chat.isInputFocused();

@@ -52,6 +52,7 @@ import { HelpOverlay, } from "./help-overlay";
 import { ensureTuiLogFile, tuiLogPath, } from "./log-path";
 import { LoginOverlay, } from "./login-overlay";
 import { escapeMarkup, } from "./markup";
+import { MessageActionsOverlay, } from "./message-actions-overlay";
 import { formatProviderHealth, HEALTH_UNAVAILABLE, } from "./models-display";
 import { ModelsOverlay, } from "./models-overlay";
 import { NotificationsOverlay, } from "./notifications-overlay";
@@ -222,6 +223,7 @@ export class TUIApp {
   battleLog!: BattleLogOverlay;
   search!: SearchOverlay;
   notifications!: NotificationsOverlay;
+  messageActions!: MessageActionsOverlay;
   private shell!: AppShell;
   /** Last message written by `updateStatus`, replayed so a health refresh
    * repaints the health segment without erasing the chat id or key hints. */
@@ -392,6 +394,7 @@ export class TUIApp {
       this.settings.setSessionToken(token,);
       this.search.setSessionToken(token,);
       this.notifications.setSessionToken(token,);
+      // message actions overlay has no token state
       if (token) { void this.settings.refresh(); }
       this.updateStatus(token ? "Session updated" : "Signed out",);
     };
@@ -497,6 +500,11 @@ export class TUIApp {
       onRequestRender: requestRender,
     },);
 
+    this.messageActions = new MessageActionsOverlay({
+      chat: this.chat,
+      onRequestRender: requestRender,
+    },);
+
     // The overlays are components shown through the engine; their show/hide
     // state and the engine handles live in one place.
     this.#wireOverlays();
@@ -562,6 +570,7 @@ export class TUIApp {
         this.battleLog,
         this.search,
         this.notifications,
+        this.messageActions,
       ] as const
     ) {
       const originalShow = overlay.show.bind(overlay,);
@@ -723,7 +732,7 @@ export class TUIApp {
       this.settings.isVisible() || this.admin.isVisible() || this.models.isVisible() ||
       this.harness.isVisible() || this.chatPicker.isVisible() || this.help.isVisible() ||
       this.claimSolo.isVisible() || this.battleLog.isVisible() ||
-      this.search.isVisible() || this.notifications.isVisible()
+      this.search.isVisible() || this.notifications.isVisible() || this.messageActions.isVisible()
     ) { return false; }
 
     return this.chat.isInputFocused();
