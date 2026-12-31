@@ -63,6 +63,7 @@ function build(): {
     search: hidden,
     notifications: hidden,
     messageActions: hidden,
+    quickReact: hidden,
     isTyping: () => false,
     updateStatus: (msg: string,) => {
       status.push(msg,);

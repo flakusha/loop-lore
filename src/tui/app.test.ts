@@ -56,6 +56,20 @@ import { UserKeysOverlay, } from "./user-keys-overlay";
 import { API_BASE, setApiBase, } from "./chat/api";
 import type { StartLocalServer, } from "./local-server";
 
+import { setFetch as setToolsFetch, targetMessageId, } from "./chat/message-tools-commands";
+import { QuickReactOverlay, } from "./quick-react-overlay";
+/**
+ * App shell (pi-tui): AppShell layout (status bar survival, sidebar split)
+ * and the global key router in app-keys.ts, driven through a real (headless)
+ * TUI with `injectDebugInput`.
+ *
+ * The TUIApp constructor itself is NOT exercised end-to-end here: it wires the
+ * real config loader, the real provider-health fetch and `tui.start()`; the
+ * disabled-config gate and factory are covered by the config seams elsewhere.
+ * What needs the engine is the key router, and it only needs `addInputListener`
+ * + `injectDebugInput`, which work on an unstarted TUI.
+ */
+
 interface HostLog {
   status: string[];
   healthRefreshes: number;
@@ -86,6 +100,7 @@ function buildHost(): { host: KeyBindingHost; log: HostLog } {
   const search = new SearchOverlay({ sessionToken: undefined, },);
   const notifications = new NotificationsOverlay({ sessionToken: undefined, },);
   const messageActions = new MessageActionsOverlay({ chat, },);
+  const quickReact = new QuickReactOverlay({ getTargetMessageId: () => targetMessageId(chat,), },);
   const log: HostLog = { status: [], healthRefreshes: 0, exits: 0, };
 
   const host: KeyBindingHost = {
@@ -105,6 +120,7 @@ function buildHost(): { host: KeyBindingHost; log: HostLog } {
     search,
     notifications,
     messageActions,
+    quickReact,
     isTyping: () => {
       if (
         login.isTyping() || claimSolo.isTyping() || userKeys.isTyping() || search.isEditing() ||
@@ -115,7 +131,8 @@ function buildHost(): { host: KeyBindingHost; log: HostLog } {
       if (
         settings.isVisible() || admin.isVisible() || models.isVisible() ||
         harness.isVisible() || chatPicker.isVisible() || help.isVisible() || claimSolo.isVisible() ||
-        battleLog.isVisible() || search.isVisible() || notifications.isVisible() || messageActions.isVisible()
+        battleLog.isVisible() || search.isVisible() || notifications.isVisible() ||
+        messageActions.isVisible() || quickReact.isVisible()
       ) { return false; }
 
       return chat.isInputFocused();
@@ -136,6 +153,7 @@ function buildHost(): { host: KeyBindingHost; log: HostLog } {
 afterEach(() => {
   setAssetFetch(safeFetch,);
   setModelsFetch(safeFetch,);
+  setToolsFetch(safeFetch,);
   setApiBase(originalApiBase,);
 },);
 
@@ -277,6 +295,29 @@ describe("global key router", () => {
     host.chat.handleTab();
     host.tui.injectDebugInput("b",);
     expect(host.battleLog.isVisible(),).toBe(true,);
+  });
+
+  it("r opens quick react for the last message and flashes when none exists", () => {
+    const { host, log, } = buildHost();
+    bindGlobalKeys(host,);
+    host.chat.handleTab(); // transcript focus: r is no longer text
+
+    host.tui.injectDebugInput("r",);
+    expect(host.quickReact.isVisible(),).toBe(false,);
+    expect(log.status.at(-1,),).toBe("No message to react to",);
+
+    setToolsFetch(
+      <T,>(_url: string,): Promise<{ ok: true; data: T; status: number; headers: Headers }> =>
+        Promise.resolve({ ok: true, data: { data: [], } as T, status: 200, headers: new Headers(), },),
+    );
+
+    host.chat.messages = [{ id: "m-1", role: "assistant", content: "hi", },];
+    host.tui.injectDebugInput("r",);
+    expect(host.quickReact.isVisible(),).toBe(true,);
+    expect(host.quickReact.messageId,).toBe("m-1",);
+
+    host.tui.injectDebugInput("\x1b",);
+    expect(host.quickReact.isVisible(),).toBe(false,);
   });
 
   it("b does not open the battle log over another overlay", () => {

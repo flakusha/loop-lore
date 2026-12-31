@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 // size-allow: 350
 /**
  * TUI Global Keyboard Shortcuts (pi-tui)
@@ -11,13 +10,13 @@
  * `capturesInput` preflight), so a text field typing `q` never quits and the
  * chat picker's create prompt can swallow its own Escape.
  */
-
 import { getLogger, } from "../logger";
 import type { AdminStatusOverlay, } from "./admin-status-overlay";
 import type { AssetView, } from "./asset-view";
 import type { BattleLogOverlay, } from "./battle-log-overlay";
 import type { ChatWidget, } from "./chat";
 import type { ChatPicker, } from "./chat-picker";
+import { targetMessageId, } from "./chat/message-tools-commands";
 import type { ClaimSoloOverlay, } from "./claim-solo-overlay";
 import type { HarnessView, } from "./harness";
 import type { HelpOverlay, } from "./help-overlay";
@@ -27,6 +26,7 @@ import type { MessageActionsOverlay, } from "./message-actions-overlay";
 import type { ModelsOverlay, } from "./models-overlay";
 import type { NotificationsOverlay, } from "./notifications-overlay";
 import { type KeyId, matchesKey, type TUI, } from "./pi";
+import type { QuickReactOverlay, } from "./quick-react-overlay";
 import type { SearchOverlay, } from "./search-overlay";
 import type { SettingsOverlay, } from "./settings-overlay";
 import type { UserKeysOverlay, } from "./user-keys-overlay";
@@ -122,13 +122,12 @@ export interface KeyBindingHost {
   userKeys: UserKeysOverlay;
   search: SearchOverlay;
   notifications: NotificationsOverlay;
-  messageActions: MessageActionsOverlay;
   /** True while a text field is reading (chat input or picker prompt): `q`
    *  is ordinary text there and must not quit. */
   isTyping(): boolean;
   updateStatus(msg: string,): void;
   refreshProviderHealth(): void;
-  shutdown(): never;
+  notifications: NotificationsOverlay;
 }
 
 /** What an exclusive full-screen overlay must offer to be closable in a chain. */
@@ -162,6 +161,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
     search,
     notifications,
     messageActions,
+    quickReact,
   } = host;
 
   /**
@@ -187,6 +187,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
         search,
         notifications,
         messageActions,
+        quickReact,
       ]
     ) {
       if (overlay !== keep) { overlay.dismiss(); }
@@ -196,7 +197,8 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
   const overlayOpen = (): boolean =>
     chatPicker.isVisible() || harness.isVisible() || help.isVisible() || models.isVisible() ||
     settings.isVisible() || admin.isVisible() || login.isVisible() || claimSolo.isVisible() || userKeys.isVisible() ||
-    battleLog.isVisible() || search.isVisible() || notifications.isVisible() || messageActions.isVisible();
+    battleLog.isVisible() || search.isVisible() || notifications.isVisible() || messageActions.isVisible() ||
+    quickReact.isVisible();
 
   /** `?` and F4 toggle the full key map. */
   const toggleHelp = (): void => {
@@ -225,7 +227,8 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
     if (
       login.dismiss() || claimSolo.dismiss() || userKeys.dismiss() || settings.dismiss() || admin.dismiss() ||
       chatPicker.dismiss() || models.dismiss() || harness.dismiss() || help.dismiss() ||
-      battleLog.dismiss() || search.dismiss() || notifications.dismiss() || messageActions.dismiss()
+      battleLog.dismiss() || search.dismiss() || notifications.dismiss() || messageActions.dismiss() ||
+      quickReact.dismiss()
     ) {
       quitArmedUntil = 0;
       chat.focusInput();
@@ -297,6 +300,17 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
 
       closeOtherOverlays(messageActions,);
       messageActions.show();
+      return { consume: true, };
+    }
+
+    // r - quick-react overlay for the selected/last message; ordinary text while typing.
+    if (data === "r" && !host.isTyping() && !overlayOpen()) {
+      if (!targetMessageId(chat,)) {
+        host.updateStatus("No message to react to",);
+        return { consume: true, };
+      }
+
+      quickReact.show();
       return { consume: true, };
     }
 

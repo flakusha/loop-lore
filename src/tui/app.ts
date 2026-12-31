@@ -86,7 +86,20 @@ import {
   whenServerReady,
 } from "./local-server";
 
+import { targetMessageId, } from "./chat/message-tools-commands";
 import { loadPublicProviders, setServerReadyGate, } from "./models-api";
+import { QuickReactOverlay, } from "./quick-react-overlay";
+/**
+ * TUI App Shell (pi-tui)
+ *
+ * One pi-tui engine whose root child is an `AppShell` component: chat column
+ * (optionally split 70/30 with the asset sidebar) above a one-row status bar.
+ * The full-screen overlays (chat picker, harness, models) are the same
+ * components shown through `TUI.showOverlay(..., { fullscreen: true })`.
+ *
+ * Global shortcuts: Esc/q/Ctrl+C quit (Esc closes overlays first), Tab focus
+ * switch, F1/F2/F3/F5/F6/F7/F8 — see `app-keys.ts`.
+ */
 export { tuiLogPath, } from "./log-path";
 export { AppShell, };
 /** Status line painted when `[tui].enabled` is false; the shell exits right after. */
@@ -205,49 +218,63 @@ export interface TUIAppOptions {
 }
 /** */
 export class TUIApp {
-  tui: TUI;
   // Definite-assignment: the [tui].enabled gate returns from the constructor
   // before any widget exists. The shell is unusable in that case by design -
   // the process is on its way out and no caller holds the instance.
+
   chat!: ChatWidget;
+
   assets!: AssetView;
+
   harness!: HarnessView;
+
   help!: HelpOverlay;
+
   chatPicker!: ChatPicker;
+
   models!: ModelsOverlay;
+
   settings!: SettingsOverlay;
+
   admin!: AdminStatusOverlay;
+
   login!: LoginOverlay;
+
   claimSolo!: ClaimSoloOverlay;
+
   userKeys!: UserKeysOverlay;
+
   battleLog!: BattleLogOverlay;
+
   search!: SearchOverlay;
+
   notifications!: NotificationsOverlay;
+
   messageActions!: MessageActionsOverlay;
-  private shell!: AppShell;
+  quickReact!: QuickReactOverlay;
+
   /** Last message written by `updateStatus`, replayed so a health refresh
    * repaints the health segment without erasing the chat id or key hints. */
-  private statusMessage = "";
+
   /** Rendered health segment; empty until the first fetch resolves. */
-  private healthSegment = "";
+
   /** Rendered harness-attention segment; empty when nothing needs attention. */
-  private harnessSegment = "";
+
   /** Rendered generation active/quota segment; empty until first fetch resolves. */
-  private generationSegment = "";
+
   /** Whether a token was available at boot; first-run hints depend on it. */
-  private readonly tokenPresent: boolean;
+
   /** The first-paint status line, replaceable only by its own health verdict. */
-  private firstRunLine = "";
+
   /** Config load failure kept for status/diagnostics (no secrets). */
-  private configError: string | undefined;
+
   /** Last local-server autostart outcome for diagnostics. */
-  private localServerState: "starting" | "ready" | "skipped" | "unavailable" | "not-started" = "not-started";
+
   /** Last local-server autostart error for diagnostics (no secrets). */
-  private localServerError: string | undefined;
+
   /** Effective auth.required after config load (undefined when config invalid). */
-  private configAuthRequired: boolean | undefined;
+
   /** Injected once so every overlay waits on the same bounded boot. */
-  private readonly startLocalServer: StartLocalServer;
 
   /** */
   constructor(options: TUIAppOptions = {},) {
@@ -384,7 +411,7 @@ export class TUIApp {
     // ── Account / settings surfaces (F7 and F8) ──────────────
     const onTokenChange = (token?: string,): void => {
       const surfaces = [this.chat, this.assets, this.harness, this.chatPicker, this.models,];
-      const extras = [this.userKeys, this.admin, this.settings, this.search, this.notifications,];
+      const extras = [this.userKeys, this.admin, this.settings, this.search, this.notifications, this.quickReact,];
       for (const surface of [...surfaces, ...extras,]) { surface.setSessionToken(token,); }
       if (token) { void this.settings.refresh(); }
       this.updateStatus(token ? "Session updated" : "Signed out",);
@@ -496,6 +523,14 @@ export class TUIApp {
       onRequestRender: requestRender,
     },);
 
+    this.quickReact = new QuickReactOverlay({
+      sessionToken,
+      getTargetMessageId: () => targetMessageId(this.chat,),
+      refreshMessages: () => this.chat.loadMessages(),
+      onRequestRender: requestRender,
+      onStatus: (msg,) => this.updateStatus(msg,),
+    },);
+
     // The overlays are components shown through the engine; their show/hide
     // state and the engine handles live in one place.
     this.#wireOverlays();
@@ -562,6 +597,7 @@ export class TUIApp {
         this.search,
         this.notifications,
         this.messageActions,
+        this.quickReact,
       ] as const
     ) {
       const originalShow = overlay.show.bind(overlay,);
@@ -620,14 +656,6 @@ export class TUIApp {
     this.updateStatus(this.statusMessage,);
   }
 
-  /**
-   * Refresh the provider-health segment from the PUBLIC provider list.
-   *
-   * Deliberately separate from `updateStatus`: a failed fetch degrades the
-   * segment to a short marker and leaves the message untouched, so an outage
-   * of the health route can neither spam the bar nor hide the chat id.
-   * @param firstPaintLine - constructor status line, replaceable by the first verdict
-   */
   /**
    * Refresh the compact harness-attention segment. Failures degrade silently:
    * the badge clears only on a definitive empty result, never on a fetch error.
@@ -723,7 +751,8 @@ export class TUIApp {
       this.settings.isVisible() || this.admin.isVisible() || this.models.isVisible() ||
       this.harness.isVisible() || this.chatPicker.isVisible() || this.help.isVisible() ||
       this.claimSolo.isVisible() || this.battleLog.isVisible() ||
-      this.search.isVisible() || this.notifications.isVisible() || this.messageActions.isVisible()
+      this.search.isVisible() || this.notifications.isVisible() || this.messageActions.isVisible() ||
+      this.quickReact.isVisible()
     ) { return false; }
 
     return this.chat.isInputFocused();
@@ -821,6 +850,7 @@ export class TUIApp {
     this.tui.stop();
     return process.exit(0,);
   }
+  notifications!: NotificationsOverlay;
 }
 
 /**
