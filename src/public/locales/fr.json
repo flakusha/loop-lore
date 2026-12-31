@@ -5189,7 +5189,7 @@
         "dismissOrQuit": "Fermer la fenêtre active, puis quitter",
         "pressTwiceToQuit": "Appuyer deux fois pour quitter",
         "search": "Rechercher discussions, messages, ressources et personnages",
-        "notifications": "Notifications"
+        "notifications": "Afficher les notifications"
       }
     }
   },
