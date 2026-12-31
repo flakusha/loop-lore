@@ -3,7 +3,8 @@
 
 # TASK: Prompt/turn trace view (why-this-output inspector)
 
-**Status:** Not Started
+**Status:** Done
+**Status Note:** Landed on dev in `b1cb30d18` (`feat: add trace inspector, dataset export, and honkbox auto-start wiring`) with gate fixes in `52c79db9c`; all six ACs covered by `src/generation/trace-route.test.ts` (authorization, seeded reconstruction, aggregate content separation) and `src/frontend/alpine/chat-trace-inspector.test.ts`.
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-analytics-observability
@@ -28,9 +29,9 @@ Provide a why-this-output view for a single turn/session: model/provider, prompt
 
 ## Acceptance Criteria
 
-- [ ] Trace view reconstructs a seeded turn from existing generation/message/aux facts.
-- [ ] Attempts preserve per-call versus cumulative usage semantics and do not double-count cost.
-- [ ] Owning-user, other-user, and admin-without-content-permission access cases are tested.
-- [ ] Raw prompt/message content never appears in aggregate analytics responses.
-- [ ] Failure, cancellation, retry, and tool-result paths render without hiding the terminal outcome.
-- [ ] Trace identifiers correlate across generation and aux telemetry.
+- [x] Trace view reconstructs a seeded turn from existing generation/message/aux facts.
+- [x] Attempts preserve per-call versus cumulative usage semantics and do not double-count cost.
+- [x] Owning-user, other-user, and admin-without-content-permission access cases are tested.
+- [x] Raw prompt/message content never appears in aggregate analytics responses.
+- [x] Failure, cancellation, retry, and tool-result paths render without hiding the terminal outcome.
+- [x] Trace identifiers correlate across generation and aux telemetry.

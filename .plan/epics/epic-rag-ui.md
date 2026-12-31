@@ -7,7 +7,7 @@
 
 
 **Status:** In Progress
-**Status Note:** In progress on dev — S1/S2/S4 landed, remainder open (synthesis §5 D5, 2026-12-20).
+**Status Note:** In progress on dev — S1/S2/S4 landed, plus RAG citation display (`TASK-rag-citation-display.md` Done: `703dec259`, `becf226e8`, `c437c0f3f`); remainder open (synthesis §5 D5, 2026-12-20).
 **Priority:** P2 — Medium
 **Effort:** Medium
 **Type:** Feature Epic
@@ -189,7 +189,7 @@ Complete RAG (Retrieval-Augmented Generation) interface including document uploa
 - [ ] Metadata editing
 - [ ] Search input with autocomplete
 - [ ] Search results display
-- [ ] Source citations
+- [x] Source citations — `TASK-rag-citation-display.md` landed `703dec259` + `becf226e8` + `c437c0f3f`
 - [ ] Relevance scoring
 - [ ] Search history
 - [ ] Source list
@@ -234,7 +234,7 @@ Complete RAG (Retrieval-Augmented Generation) interface including document uploa
 | TASK-rag-document-upload.md  | P0       | ⬜ Not Started |
 | TASK-rag-document-list.md    | P0       | ⬜ Not Started |
 | TASK-rag-search-interface.md | P0       | ⬜ Not Started |
-| TASK-rag-citation-display.md | P0       | ⬜ Not Started |
+| TASK-rag-citation-display.md | P0       | ✅ Done |
 | TASK-rag-alpine.md           | P0       | ⬜ Not Started |
 
 ## Notes

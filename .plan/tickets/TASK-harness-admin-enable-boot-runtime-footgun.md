@@ -4,12 +4,12 @@
 # TASK: Harness admin enable boot runtime footgun
 
 **Type:** BUG
-**Status:** In Progress
+**Status:** Done
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-external-harness-acp
 **Created:** 2026-12-05
-**Updated:** 2026-12-30
+**Updated:** 2026-12-31
 **Author:** config-parity-1205 lane
 **Branch:** next-1230z
 **Tags:** harness, boot, admin-ui, footgun
@@ -48,4 +48,4 @@ git issue: 73efaa9
 
 ## Resolution
 
-Implemented in worktree `tree/next-1230z` (branch `next-1230z`) as commit `fe1e44b113` (`fix(harness): surface boot runtime state and restart need`, GPG signed), not yet landed/finalized (no rebase/push/tag). The boot file flag (`bootEnabled`) and runtime composition (`runtimeComposed`) are now distinct from the admin override (`enabled`); `restartRequired` is `enabled && !runtimeComposed`, so file-off/admin-on surfaces the restart warning and file-on/admin-off stays a live disable. PUT enable remains persisted without synthesizing a runtime and returns `restartRequired: true` with a secret-free warning log. Evidence: `.tmp/intercom/FIXED-next-1230z.md`; targeted verification `bun test --isolate` on the six harness suites = 196 pass / 0 fail, `schemas:check` up to date, `check:config-surface` 275 keys derived, plus lane typecheck/size/dprint/eslint evidence.
+Landed on dev as `86993ff33` (`fix(harness): surface boot runtime state and restart need`, rebased from `fe1e44b113`; ticket reconciliation `d81336f14`). The boot file flag (`bootEnabled`) and runtime composition (`runtimeComposed`) are now distinct from the admin override (`enabled`); `restartRequired` is `enabled && !runtimeComposed`, so file-off/admin-on surfaces the restart warning and file-on/admin-off stays a live disable. PUT enable remains persisted without synthesizing a runtime and returns `restartRequired: true` with a secret-free warning log. Evidence: `.tmp/intercom/FIXED-next-1230z.md`; targeted verification `bun test --isolate` on the six harness suites = 196 pass / 0 fail, `schemas:check` up to date, `check:config-surface` 275 keys derived, plus lane typecheck/size/dprint/eslint evidence.

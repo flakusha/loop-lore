@@ -32,3 +32,7 @@ git issue: eb6964f
 - `src/components/harness/admin-harness-panel.html:266-277`
 - `src/routes/harness/index.ts:250,281`
 - `src/tui/harness/settings-actions.ts:81-84`
+
+## Status Note
+
+The TUI-side precedent now requires explicit y/n confirmation before enabling DANGEROUS repo access (`731621375`, `src/tui/harness/settings-actions.ts`); the web admin toggle remains unshipped, so this ticket stays In Progress.

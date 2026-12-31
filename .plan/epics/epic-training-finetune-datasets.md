@@ -9,8 +9,8 @@
 **Overview:** (see sections below)
 
 
-**Status:** Not Started
-**Status Note:** Not Started
+**Status:** In Progress
+**Status Note:** In Progress — D1 chat-derived SFT builder and redacted export route landed on dev in `b1cb30d18` + `52c79db9c` (`src/datasets/`, `src/routes/datasets/export.ts`); DPO/image/audio export forms, gallery multi-select export and external trainer seams remain open.
 **Priority:** High
 
 ## Summary

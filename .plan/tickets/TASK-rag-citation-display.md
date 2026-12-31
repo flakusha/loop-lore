@@ -3,7 +3,7 @@
 
 # TASK: RAG Citation Display
 
-**Status:** In Progress
+**Status:** Done
 **Priority:** P2 — Medium
 **Effort:** Small
 **Type:** Feature Task
@@ -11,10 +11,10 @@
 **Epic:** epic-rag-ui
 **Updated:** 2026-12-31
 **Branch:** next-1230aa
-**Caveats:** Worktree-only, not yet landed on dev; no memory-panel per-reply citation UI; no `citationClickThrough` telemetry sink; legacy inject rows use fallback metadata (`injected` unless explicit citation/keyphrase metadata).
+**Caveats:** No memory-panel per-reply citation UI; no `citationClickThrough` telemetry sink; legacy inject rows use fallback metadata (`injected` unless explicit citation/keyphrase metadata).
 
 **Summary:** RAG result citation display (formatting, query-highlight segments, safe source links, context preview, responsive layout) plus actor-memory citation history read and feedback write endpoints.
-**Context:** Implements `epic-rag-ui` ticket in worktree `next-1230aa` after code commit `703dec259`; worktree-only with targeted backend/frontend verification.
+**Context:** Implements `epic-rag-ui`; landed on dev in `703dec259` (`feat(rag): add citation history API and result citations`), `becf226e8` (plan reconciliation) and `c437c0f3f` (generated schema-fuzz test regeneration).
 **Acceptance Criteria:** See checklist below.
 
 ## Summary
@@ -54,10 +54,10 @@ Citation display for search results, wired into RAG hit views, plus the actor-me
 
 ## Resolution
 
-- Code commit: `703dec2597772270b1927f40272054b51529a011` (`feat(rag): add citation history API and result citations`), 19 files.
+- Landed on dev: `703dec2597772270b1927f40272054b51529a011` (`feat(rag): add citation history API and result citations`), 19 files; plan reconciliation `becf226e8`; fuzz test regeneration `c437c0f3f`.
 - Evidence: `.tmp/intercom/FIXED-next-1230aa.md` and `.tmp/intercom/FIXED-next-1230aa-plan.md`.
 - Targeted verification: 72 backend tests pass / 0 fail (8 files), 56 frontend tests pass / 0 fail (5 files); `typecheck:backend` and `typecheck:frontend` PASS; `size:check` PASS; `test:gaps` PASS (1265 gaps, 1284 baselined); scoped dprint/eslint/markuplint PASS.
-- Residuals: worktree-only, not landed on dev; no memory-panel per-reply citation UI; no `citationClickThrough` telemetry sink; legacy inject rows use fallback metadata (`injected` unless explicit metadata/keyphrase flag).
+- Residuals: no memory-panel per-reply citation UI; no `citationClickThrough` telemetry sink; legacy inject rows use fallback metadata (`injected` unless explicit metadata/keyphrase flag).
 
 ## Related
 

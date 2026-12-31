@@ -7,7 +7,7 @@
 
 
 **Status:** In Progress
-**Status Note:** B1 dedup defect wave fixed; alt_text + VLM captioning + tag propositions shipped; content-addressed store, renditions, GC, ops language still open
+**Status Note:** B1 dedup defect wave fixed; alt_text + VLM captioning + tag propositions shipped; shared generated-image asset registration helper landed `873a94ffd` + `0a40f51e4` (`registerGeneratedImageAsset` shared by ComfyUI/Honkbox/sd-server image-edit providers); content-addressed store, renditions, GC, ops language still open
 **Priority:** Medium
 **Effort:** Large (batch-decomposable; each batch ships standalone value)
 **Type:** Feature Epic

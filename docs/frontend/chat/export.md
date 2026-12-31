@@ -55,6 +55,14 @@ the walls as you enter, illuminating a vast chamber...
 
 Machine-readable format for import into other instances or tools.
 
+### SFT Dataset Export
+
+`POST /api/v1/chats/:id/dataset-export` returns a deterministic SFT manifest
+(version, format, chatId, rowCount, fingerprint) plus a JSONL preview built by
+`src/datasets/build.ts` from `collectChatExport` (`src/datasets/export-chat.ts`).
+Owner/GM/admin only (`checkChatSettingsAccess`); an optional bounded
+`messageIds` array selects a subset. Read-only — no dataset entity is persisted.
+
 ### PDF Export (Future)
 
 Formatted PDF with chapter headers, character portraits, and page numbers.

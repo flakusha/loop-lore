@@ -10,7 +10,7 @@
 
 
 **Status:** In Progress
-**Status Note:** 2026-11-09 reconcile (T10 lane): chat picker, slash completion, models overlay, keynav, i18n shipped and ticked. Parity tail explicitly carried — `TASK-tui-chat-parity-streaming-replies-group-chat-ui-moderation-s.md` open (TUI `handleSend` reloads transcript after non-streaming 201, `src/tui/chat/api.ts:99`; no group-chat/moderation surfaces in `src/tui/`); `TASK-EGUI-BATTLE-DISPLAY-PANEL.md` open (no battle view in `native/`). Not built in this lane (Large/Medium surfaces).
+**Status Note:** 2026-11-09 reconcile (T10 lane): chat picker, slash completion, models overlay, keynav, i18n shipped and ticked. Parity tail explicitly carried — `TASK-tui-chat-parity-streaming-replies-group-chat-ui-moderation-s.md` open (TUI `handleSend` reloads transcript after non-streaming 201, `src/tui/chat/api.ts:99`; no group-chat/moderation surfaces in `src/tui/`); `TASK-EGUI-BATTLE-DISPLAY-PANEL.md` open (no battle view in `native/`). Not built in this lane (Large/Medium surfaces). 2026-12-31 reconcile: harness repo-access enable now requires explicit y/n confirmation (`731621375`, `src/tui/harness/settings-actions.ts`), terminal image-protocol probe IMG-P1 (`6f2f45975`, `src/tui/image-protocol.ts`) surfaces in diagnostics (`14db24e4e`) with export coverage (`ace614fe3`), and `/quota` aliases generation status (`7ccc63934`, `src/tui/chat/index.ts`).
 **Priority:** Low
 
 

@@ -77,7 +77,7 @@ Open WebUI/LibreChat/LiteLLM/Langfuse patterns are promoted into existing ticket
 | C3 — admin model × provider rollup | `TASK-admin-llm-execution-analytics-per-model-per-provider-rollups` | Not Started | Depends on C1/C2; bounded aggregate-only endpoint and existing admin tab. |
 | C4 — Personal Usage | `FEAT-GENERATION-USAGE-ANALYTICS` | Not Started | Depends on C1/C2/C7; user-scoped 7/30/90-day usage, spend completeness, active days, models/providers. |
 | C5 — activity and engagement | `FEAT-engagement-activity-streaks-dau-mau-achievements-dashboard` | Not Started | Admin DAU/MAU/streaks/achievements stay here; self-service activity merges into C4. |
-| C6 — turn/session trace inspector | `TASK-prompt-turn-trace-view-why-this-output-inspector` | Not Started | Reuses generation/message/aux facts; content permission stays stricter than aggregates. |
+| C6 — turn/session trace inspector | `TASK-prompt-turn-trace-view-why-this-output-inspector` | Done (`b1cb30d18`, `52c79db9c`) | Reuses generation/message/aux facts; content permission stays stricter than aggregates. |
 | C7 — deletion and retention | `TASK-embedding-and-telemetry-retention-policies` | Not Started | Decide hashed-telemetry retention/deletion before broad C4 rollout. |
 | C8 — charts, percentiles, SSE, generic metrics, export | Existing E10/SSE and trace-id tickets | Deferred | Add only after C0-C4 numbers are trustworthy; export needs separate permission/classification. |
 

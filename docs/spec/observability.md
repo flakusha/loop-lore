@@ -14,6 +14,7 @@ Route-level analytics and model-comparison shipped/open detail: [Analytics & Obs
 - Telemetry — `src/telemetry/` (service / cleanup / config): events recorded into `telemetry_events` (table created in `src/db/migrations/001_core.ts`; the previously cited `parts/016_telemetry_events.ts` path does not exist). Emitters: generation lifecycle (`generation.completed|failed|truncated` in `src/generation/`), aux-pipeline calls.
 - Structured logging — `src/logger/`: async queue (`queue.ts`), multi-target transports (`src/logger/transports/`), PII redaction (`censors/`), formatters, levels, limits.
 - Admin analytics — `src/routes/analytics/` + `src/routes/admin/aux-telemetry.ts` query `telemetry_events` for generation/aux stats.
+- Prompt/turn trace inspector — a bounded "Trace" button on assistant bubbles (`src/components/chat/message-list/_bubble-meta.html:73-83`) opens the Alpine dialog (`src/frontend/alpine/chat-trace-inspector.ts`, `src/components/chat/trace-inspector.html`) backed by `GET /api/v1/chats/:id/trace/:messageId` (`src/generation/trace-route.ts`). It reconstructs one seeded turn from already-persisted messages, `generation_attempts`, `messages.metadata.quality.layerTrace` and `aux.call` telemetry events (no new trace store); access is limited to the chat owner or `admin.chat`.
 
 ## Not implemented / aspirational
 

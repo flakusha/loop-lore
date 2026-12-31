@@ -605,14 +605,26 @@ to an implicit allow.
 Each configured profile carries a provider ToS usage class from the static
 matrix (`src/integrations/harness/provider-tos.ts`):
 
-| Flavor      | Usage classes         | Acknowledgement required |
-| ----------- | --------------------- | ------------------------ |
-| omp         | `api`, `local`        | No — ungated             |
-| opencode    | `api`, `local`        | No — ungated             |
-| codex       | `subscription-backed` | Yes                      |
-| claude-code | `subscription-backed` | Yes                      |
-| hermes      | `api`, `local`        | No — ungated             |
-| openclaw    | `api`, `local`        | No — ungated             |
+| Flavor      | Usage classes                | Acknowledgement required |
+| ----------- | ---------------------------- | ------------------------ |
+| omp         | `api`, `local`               | No — ungated             |
+| opencode    | `api`, `local`               | No — ungated             |
+| codex       | `subscription-backed`, `api` | Yes                      |
+| claude-code | `subscription-backed`, `api` | Yes                      |
+| hermes      | `api`, `local`               | No — ungated             |
+| openclaw    | `api`, `local`               | No — ungated             |
+| antigravity | `subscription-backed`, `api` | Yes                      |
+| gemini-cli  | `api`, `local`               | No — ungated             |
+| cline       | `api`, `local`               | No — ungated             |
+| cursor      | `api`, `local`               | No — ungated             |
+| goose       | `api`, `local`               | No — ungated             |
+| kiro        | `api`, `local`               | No — ungated             |
+
+Usage classes are the flavor ToS metadata; the ack gate follows
+`subscriptionBacked` (`providerTosGated`). Separate non-programming
+entitlement restrictions (`providerTosRestriction`) apply per auth mode
+(for example `cursor` subscription mode and `gemini-cli` consumer login) and
+do not change this programming ack gate.
 
 A gated profile with no acknowledgement is skipped at dispatch with code
 `tos_unacknowledged` plus a structured log (`profile`, `code`); the

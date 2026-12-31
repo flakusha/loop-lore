@@ -3,7 +3,7 @@
 
 # TASK: Honkbox endpoint and autostart config honesty
 
-**Status:** In Progress
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-platform-integrations
@@ -83,3 +83,7 @@ by operator decision O6).
   `start-honkbox.test.ts` — 607 pass / 0 fail across 27 files;
   `typecheck:backend` exit 0; scoped eslint exit 0 (1 pre-existing
   warning). X9: no change depends on probe-cache seeding by boot.
+
+## Landing
+
+Landed on dev as `b1cb30d18` (`feat: add trace inspector, dataset export, and honkbox auto-start wiring`) and `52c79db9c` (gate fixes): `src/server/init-auto-start-honkbox.ts` extracts shared `resolveHonkboxEndpoint` boot discovery/capability seeding with port/baseUrl mismatch warning; `src/generation/audio/engine.ts` adds `ensureAudioProviders` and `src/server/init-background-services.ts` registers audio providers at boot from the cached probe; `src/server/init-auto-start.ts` seeds the auto-started llama-swap provider/model via `readConfiguredLlamaSwapModels`.
