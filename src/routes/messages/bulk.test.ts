@@ -84,11 +84,11 @@ async function seedMessage(
  * @param path
  * @param body
  */
-function post(app: Elysia, path: string, body: object,) {
+function post(app: Elysia, path: string, body: object, headers: Record<string, string> = {},) {
   return app.handle(
     new Request(`http://localhost${path}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", },
+      headers: { "Content-Type": "application/json", ...headers, },
       body: JSON.stringify(body,),
     },),
   );
@@ -305,6 +305,25 @@ describe("bulkRoutes", () => {
     const payload = await json.json() as { messages: { id: string; attachments?: unknown }[] };
     expect(payload.messages.map((m,) => m.id),).toEqual([inChat,],);
     expect(payload.messages[0]!.attachments,).toEqual(attachments,);
+  });
+
+  test("bulk export Accept parity: no body format + Accept json ⇒ JSON; explicit md beats Accept", async () => {
+    const app = makeApp(db, owner,);
+    const inChat = await seedMessage(db, chatA, owner, "accept-parity-content",);
+
+    const viaAccept = await post(app, `/api/chats/${chatA}/messages/bulk/export`, {
+      ids: [inChat,],
+    }, { Accept: "application/json", },);
+
+    expect(viaAccept.status,).toBe(200,);
+    expect(viaAccept.headers.get("content-type",),).toContain("application/json",);
+
+    const explicitMd = await post(app, `/api/chats/${chatA}/messages/bulk/export`, {
+      ids: [inChat,],
+      format: "md",
+    }, { Accept: "application/json", },);
+
+    expect(explicitMd.headers.get("content-type",),).toContain("text/markdown",);
   });
 });
 

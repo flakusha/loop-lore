@@ -7,6 +7,7 @@ import { notFound, } from "../../validation/middleware";
 import { ErrorResponse, } from "../../validation/schemas";
 import { requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
+import { wantsJson, } from "../http-utils/markdown-negotiation";
 import { collectChatExport, } from "./collect";
 import { formatHtml, formatJson, formatJsonl, formatMarkdown, formatPlainText, } from "./format";
 import type { HandlerOpts, } from "./types";
@@ -29,7 +30,9 @@ export function exportChatRoute({ database, config, }: HandlerOpts, prefix = "/a
 
       const chatId = ctx.params.id;
       const query = ctx.query as { format?: string } | undefined;
-      const format = query?.format ?? "markdown";
+      // Accept parity: no ?format= + explicit JSON selection ⇒ JSON;
+      // markdown stays default for wildcard/no Accept (curl-safe).
+      const format = query?.format ?? (wantsJson(ctx.request,) ? "json" : "markdown");
 
       // Verify chat exists and user has access (owner/admin/solo/participant)
       const access = await checkChatAccess(database, chatId, userId, userRole,);

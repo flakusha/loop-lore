@@ -34,6 +34,22 @@ export function wantsMarkdown(request: Request, explicitFormat?: string | null,)
 }
 
 /**
+ * Whether the requester explicitly selected JSON over markdown: an
+ * explicit `application/json` (or `application/*`) range with q greater
+ * than any markdown range. The full wildcard alone never counts, so
+ * curl/browser defaults keep a markdown-default export in markdown.
+ * @param request
+ * @returns {boolean}
+ */
+export function wantsJson(request: Request,): boolean {
+  const accept = request.headers.get("Accept",);
+
+  const jsonQuality = mediaRangeQuality(accept, "application/json", false,);
+
+  return jsonQuality > 0 && jsonQuality > mediaSubtypeQuality(accept, "markdown",);
+}
+
+/**
  * Markdown representation response (RFC 7763): `text/markdown` body with
  * `Vary: Accept` so caches key on the negotiated representation.
  * @param body markdown source

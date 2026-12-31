@@ -113,9 +113,10 @@ export function parseAcceptEncoding(acceptEncoding: string | null,): Compression
  * (exact > type/* > *\/*); no matching range ⇒ 0. Case-insensitive.
  * @param accept raw Accept header (nullable)
  * @param mediaType target type, e.g. "application/json"
+ * @param includeWildcard when false, the full wildcard range never matches (explicit ranges only)
  * @returns {number} quality in [0, 1]
  */
-export function mediaRangeQuality(accept: string | null, mediaType: string,): number {
+export function mediaRangeQuality(accept: string | null, mediaType: string, includeWildcard = true,): number {
   if (!accept) { return 0; }
 
   const [type, subtype,] = mediaType.toLowerCase().split("/", 2,);
@@ -132,7 +133,7 @@ export function mediaRangeQuality(accept: string | null, mediaType: string,): nu
 
     if (rangeType === type && rangeSubtype === subtype) { specificity = 2; }
     else if (rangeType === type && rangeSubtype === "*") { specificity = 1; }
-    else if (rangeType === "*" && rangeSubtype === "*") { specificity = 0; }
+    else if (includeWildcard && rangeType === "*" && rangeSubtype === "*") { specificity = 0; }
 
     if (specificity > bestSpecificity) {
       bestSpecificity = specificity;

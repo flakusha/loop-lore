@@ -197,4 +197,21 @@ describe("exportChatRoute - regex transforms at render time", () => {
     expect(res.headers.get("content-disposition",),).toContain(".md",);
     expect(await res.text(),).toContain("default-markdown",);
   });
+
+  test("Accept parity: explicit application/json without format yields JSON; wildcard keeps markdown", async () => {
+    await seedChatWithMessage("accept-parity",);
+    const app = makeApp({},);
+
+    const jsonRes = await app.handle(
+      new Request("http://localhost/api/chats/chat-1/export", { headers: { Accept: "application/json", }, },),
+    );
+
+    expect(jsonRes.headers.get("content-type",),).toContain("application/json",);
+
+    const wildcardRes = await app.handle(
+      new Request("http://localhost/api/chats/chat-1/export", { headers: { Accept: "*/*", }, },),
+    );
+
+    expect(wildcardRes.headers.get("content-type",),).toContain("text/markdown",);
+  });
 });

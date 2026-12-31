@@ -6,7 +6,7 @@
 
 import { describe, expect, test, } from "bun:test";
 
-import { markdownResponse, wantsMarkdown, } from "./markdown-negotiation";
+import { markdownResponse, wantsJson, wantsMarkdown, } from "./markdown-negotiation";
 
 function req(accept?: string,): Request {
   return new Request("https://localhost/api/blog/posts/1", {
@@ -51,6 +51,22 @@ describe("wantsMarkdown — Accept negotiation", () => {
     expect(wantsMarkdown(req("text/markdown;q=0.9, application/json;q=0.5",),),).toBe(true,);
     expect(wantsMarkdown(req("text/markdown, application/json",),),).toBe(true,);
     expect(wantsMarkdown(req("text/markdown;q=0, */markdown;q=1",),),).toBe(false,);
+  });
+});
+
+describe("wantsJson — explicit JSON selection for markdown-default exports", () => {
+  test("explicit application/json beats markdown ranges", () => {
+    expect(wantsJson(req("application/json",),),).toBe(true,);
+    expect(wantsJson(req("application/json;q=0.9, text/markdown;q=0.5",),),).toBe(true,);
+    expect(wantsJson(req("application/*",),),).toBe(true,);
+  });
+
+  test("wildcard/absent/tie/losing JSON keeps the markdown default", () => {
+    expect(wantsJson(req("*" + "/*",),),).toBe(false,);
+    expect(wantsJson(req(),),).toBe(false,);
+    expect(wantsJson(req("application/json, text/markdown",),),).toBe(false,);
+    expect(wantsJson(req("application/json;q=0.5, text/markdown;q=0.9",),),).toBe(false,);
+    expect(wantsJson(req("application/json;q=0",),),).toBe(false,);
   });
 });
 

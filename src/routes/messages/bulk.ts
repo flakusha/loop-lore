@@ -15,6 +15,7 @@ import { formatJson, formatMarkdown, } from "../chat-export/format";
 import { chatAccess, } from "../chat-sections/access";
 import { jsonResponse, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
+import { wantsJson, } from "../http-utils/markdown-negotiation";
 import { authorizeMessageDelete, } from "./delete-authorization";
 import { log, } from "./helpers";
 import { captureVariantPosition, shiftSelectionAfterRemoval, } from "./swipe-selection";
@@ -44,7 +45,7 @@ const BulkSectionBody = t.Object({
 
 const BulkExportBody = t.Object({
   ids: BulkIds.properties.ids,
-  format: t.Union([t.Literal("md",), t.Literal("json",),],),
+  format: t.Optional(t.Union([t.Literal("md",), t.Literal("json",),],),),
 },);
 
 const BulkFailure = t.Object({ id: t.String(), reason: t.String(), },);
@@ -195,7 +196,8 @@ export function bulkRoutes(opts: HandlerOpts, prefix = "/api",) {
         if (!data) { return notFound("Chat not found",); }
         const { chat, messages, } = data;
 
-        const isJson = body.format === "json";
+        // Accept parity: absent body format + explicit JSON selection ⇒ JSON.
+        const isJson = body.format === "json" || (body.format === undefined && wantsJson(ctx.request,));
         const safeName = chat.name.replaceAll(/[^a-z0-9]/gi, "_",);
         return new Response(
           isJson ? formatJson(chat, messages,) : formatMarkdown(chat, messages,),

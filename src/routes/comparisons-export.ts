@@ -17,6 +17,7 @@ import { jsonParseOr, safeJsonStringify, } from "../utils";
 import { ErrorResponse, } from "../validation/schemas";
 import { jsonError, jsonResponse, withUserAuth, } from "./http-utils";
 import type { HandlerOpts as HandleOpts, } from "./http-utils/handler-context";
+import { wantsMarkdown, } from "./http-utils/markdown-negotiation";
 
 /**
  * @param root0
@@ -33,7 +34,13 @@ export function comparisonsExportRoutes(
       withUserAuth(ctx, async (userId,) => {
         const { id, } = ctx.params as { id: string };
         const formatRaw = (ctx.query ?? {}) as { format?: string };
-        const format = (formatRaw.format ?? "json").toLowerCase();
+        // Accept parity: no ?format= + explicit markdown selection ⇒ markdown;
+        // JSON stays default for wildcard/no Accept.
+        const format = formatRaw.format !== undefined
+          ? formatRaw.format.toLowerCase()
+          : wantsMarkdown(ctx.request,)
+          ? "markdown"
+          : "json";
 
         const run = await database
           .selectFrom("model_comparison_runs",)

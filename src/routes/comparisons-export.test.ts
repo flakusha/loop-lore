@@ -150,6 +150,19 @@ describe("comparisonsExportRoutes", () => {
     expect(md,).toContain("clearer",);
   });
 
+  test("exports markdown on Accept: text/markdown without format param", async () => {
+    const app = createApp(db, userId,);
+    const res = await app.handle(
+      new Request(`http://localhost/api/v1/comparisons/${runId}/export`, {
+        headers: { Accept: "text/markdown", },
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+    expect(res.headers.get("content-type",),).toContain("text/markdown",);
+    expect(await res.text(),).toContain("compare these models",);
+  });
+
   test("falls back to the comparison record when no run row exists", async () => {
     const comparisonId = uid();
     await db
