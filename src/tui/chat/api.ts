@@ -579,3 +579,51 @@ export async function uploadAsset(host: ChatHost, filePath: string,): Promise<Up
     return { ok: false, error: `Network error uploading: ${asError(error,).message}`, };
   }
 }
+
+/** Minimal asset row returned by GET /api/v1/assets. */
+export interface ChatAsset {
+  id: string;
+  filename: string;
+  mime_type?: string;
+  asset_type?: string;
+  storage_path?: string;
+}
+
+export type ChatAssetsResult =
+  | { ok: true; assets: ChatAsset[] }
+  | { ok: false; error: string };
+
+/**
+ * List assets linked to a chat via GET /api/v1/assets?entity_type=chat&entity_id=...
+ * @param chatId - chat whose linked assets to list
+ * @param sessionToken - bearer token; omit to run anonymous
+ */
+export async function listChatAssets(
+  chatId: string,
+  sessionToken: string | undefined,
+): Promise<ChatAssetsResult> {
+  const query = new URLSearchParams({
+    entity_type: "chat",
+    entity_id: chatId,
+    pageSize: "200",
+  },);
+  const result = await _fetch<{ data?: ChatAsset[] }>(
+    `${resolveApiBase(API_BASE,)}/api/v1/assets?${query.toString()}`,
+    {
+      method: "GET",
+      auth: sessionToken ? { sessionToken, } : undefined,
+      handle401: false,
+    },
+  );
+
+  if (!result.ok) {
+    return {
+      ok: false,
+      error: result.status !== undefined
+        ? `Failed to load assets (HTTP ${result.status})`
+        : `Network error loading assets: ${result.error.message}`,
+    };
+  }
+
+  return { ok: true, assets: Array.isArray(result.data.data,) ? result.data.data : [], };
+}

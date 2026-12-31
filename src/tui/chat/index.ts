@@ -30,6 +30,7 @@ import {
   getOwnActiveCount,
   getQuotaState,
   getVideoJobStatus,
+  listChatAssets,
   loadCommands,
   loadEarlierMessages as loadEarlierMessagesDispatch,
   loadMessages as loadMessagesDispatch,
@@ -684,6 +685,12 @@ export class ChatWidget implements Component, ChatHost {
       return;
     }
 
+    if (trimmed === "/assets") {
+      this.input.setValue("",);
+      void this.listAssetsFlow();
+      return;
+    }
+
     if (trimmed.startsWith("/upload ",)) {
       this.input.setValue("",);
       void this.uploadFlow(trimmed.slice("/upload ".length,),);
@@ -874,6 +881,43 @@ export class ChatWidget implements Component, ChatHost {
       this.hideTyping();
       this.showError(`Network error: ${asError(error,).message}`,);
     }
+  }
+
+  /**
+   * `/assets` — list assets linked to the current chat.
+   */
+  private async listAssetsFlow(): Promise<void> {
+    if (!this.chatId) {
+      this.showError("No active chat.",);
+      return;
+    }
+
+    const result = await listChatAssets(this.chatId, this.sessionToken,);
+    if (!result.ok) {
+      this.showError(result.error,);
+      return;
+    }
+
+    if (result.assets.length === 0) {
+      this.addMessage({
+        id: crypto.randomUUID(),
+        role: "system",
+        content: "No assets linked to this chat.",
+      },);
+      return;
+    }
+
+    const lines = result.assets.map((asset,) => {
+      const name = asset.filename || "(unnamed)";
+      const type = asset.mime_type || asset.asset_type || "";
+      const meta = type ? ` [${type}]` : "";
+      return `- ${asset.id}  ${name}${meta}  /api/v1/assets/${encodeURIComponent(asset.id,)}/raw`;
+    },);
+    this.addMessage({
+      id: crypto.randomUUID(),
+      role: "system",
+      content: `Chat assets (${result.assets.length}):\n${lines.join("\n",)}`,
+    },);
   }
 
   /**

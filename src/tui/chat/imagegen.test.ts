@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import { TUI_DEFAULTS, } from "../../config/sections/tui";
-import { generateImage, uploadAsset, } from "./api";
+import { generateImage, listChatAssets, uploadAsset, } from "./api";
 import { handleSend, } from "./send";
 import type { ChatHost, ChatMessage, } from "./types";
 
@@ -203,5 +203,49 @@ describe("handleSend with attachments", () => {
     expect(body,).toMatchObject({ content: "look", role: "user", },);
     expect(body.idempotencyKey,).toBeString();
     expect(captured.headers["idempotency-key"],).toBe(body.idempotencyKey,);
+  });
+});
+
+describe("listChatAssets", () => {
+  it("GETs chat-linked assets from the real assets route", async () => {
+    stubFetchJson(200, {
+      data: [{ id: "a1", filename: "pic.png", mime_type: "image/png", asset_type: "image", },],
+      total: 1,
+      page: 1,
+      pageSize: 200,
+    },);
+
+    const result = await listChatAssets("chat-9", "tok-1",);
+
+    expect(result,).toEqual({
+      ok: true,
+      assets: [{ id: "a1", filename: "pic.png", mime_type: "image/png", asset_type: "image", },],
+    },);
+    const captured = getCaptured();
+    expect(captured.method,).toBe("GET",);
+    expect(captured.url,).toContain("/api/v1/assets?",);
+    expect(captured.url,).toContain("entity_type=chat",);
+    expect(captured.url,).toContain("entity_id=chat-9",);
+    expect(captured.url,).toContain("pageSize=200",);
+    expect(captured.headers["authorization"],).toBe("Bearer tok-1",);
+  });
+
+  it("returns an empty list when no assets are linked", async () => {
+    stubFetchJson(200, { data: [], total: 0, page: 1, pageSize: 200, },);
+
+    const result = await listChatAssets("chat-9", undefined,);
+
+    expect(result,).toEqual({ ok: true, assets: [], },);
+  });
+
+  it("returns an error on HTTP failure", async () => {
+    stubFetchJson(500, { error: "boom", },);
+
+    const result = await listChatAssets("chat-9", undefined,);
+
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) {
+      expect(result.error,).toContain("HTTP 500",);
+    }
   });
 });
