@@ -7,7 +7,7 @@
  * hits the server once and reports the outcome in the transcript, so no
  * client-side lifecycle cache can drift when the chat changes.
  */
-import { writeFile, } from "node:fs/promises";
+import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { safeFetch as _realFetch, } from "../../utils";
@@ -141,7 +141,7 @@ export async function saveChatExport(
 ): Promise<string> {
   const safeId = chatId.replaceAll(/[^a-zA-Z0-9._-]/g, "_",);
   const file = path.join(dir, `loop-lore-chat-${safeId}-${Date.now()}.${exportExtension(format,)}`,);
-  await writeFile(file, content, { encoding: "utf8", mode: 0o600, },);
+  await fs.writeFile(file, content, { encoding: "utf8", mode: 0o600, },);
   return file;
 }
 
