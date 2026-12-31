@@ -54,6 +54,7 @@ import {
 import { handleImageGeneration, } from "./image-gen-route";
 import { handleJobCancel, handleJobDefer, handleJobRetry, } from "./job-control";
 import { handlePromptImprove, } from "./prompt-route";
+import { handleChatTrace, } from "./trace-route";
 import { handleVideoGeneration, handleVideoGenerationStatus, } from "./video-gen-route";
 
 // ── Helpers ──────────────────────────────────────────────────
@@ -110,6 +111,18 @@ export function generationRoutes(
   app.get(`${prefix}/generation/status/:chatId`, async (ctx,) => {
     const auth = requestAuth(ctx,);
     return handleGenerationStatus(ctx.params.chatId, database, auth.userId ?? undefined, auth.userRole,);
+  },);
+
+  app.get(`${prefix}/chats/:id/trace/:messageId`, async (ctx,) => {
+    const auth = requestAuth(ctx,);
+    return handleChatTrace(database, ctx.params.id, ctx.params.messageId, auth.userId, auth.userRole,);
+  }, {
+    detail: {
+      summary: "Inspect why a message was generated",
+      description:
+        "Reconstructs one bounded turn trace from persisted messages, generation attempts, layer trace metadata, and correlated aux telemetry. Owner or admin.chat only.",
+      tags: ["Generation", "Observability",],
+    },
   },);
 
   app.get(`${prefix}/generation/stream/:chatId`, async (ctx,) => {

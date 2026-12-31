@@ -7,12 +7,20 @@
  * Resolution order: explicit `provider` id, the first registered ComfyUI
  * provider, then the builtin "local" procedural provider (always available).
  */
+import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema/config";
+import type { DB, } from "../../db/schema";
 import {
+  getHonkboxCapabilities,
   type HonkboxProbeResult,
   isHonkboxFeatureEnabled,
   peekHonkboxCapabilities,
 } from "../../integrations/honkbox/capabilities";
+import {
+  type HonkboxEndpoint,
+  resolveHonkboxEndpoint,
+  resolveHonkboxEndpointSync,
+} from "../../integrations/honkbox/endpoint";
 import { createComfyAudioProvider, } from "./providers/comfyui";
 import { createHonkboxSttProvider, } from "./providers/honkbox-stt";
 import {
@@ -29,49 +37,32 @@ export type ResolvedAudioProvider =
   | { ok: true; provider: AudioProvider }
   | { ok: false; error: string; status: number };
 
-/** Endpoint from file config or env; the probe itself is read from cache. */
-function honkboxEndpoint(config?: Config,): { baseUrl: string; apiKey?: string } | undefined {
-  const fromConfig = config?.generation?.providers?.openaiCompatible?.find(
-    (provider,) => provider.name === "honkbox",
-  );
+/**
+ * Register Honkbox TTS/STT when the endpoint is configured and the probe
+ * enables audio.cpp. Capability off registers nothing.
+ */
+function registerHonkboxAudioProviders(
+  endpoint: HonkboxEndpoint | undefined,
+  probe: HonkboxProbeResult | undefined,
+): void {
+  // ponytail: no cached probe or capability off registers nothing, so the
+  // local/ComfyUI resolution order stays byte-identical.
+  if (!endpoint || !probe?.ok || !isHonkboxFeatureEnabled(probe, "audio_cpp",)) { return; }
 
-  const baseUrl = fromConfig?.baseUrl ?? process.env.HONKBOX_BASE_URL;
-  if (!baseUrl) { return undefined; }
-  const apiKey = fromConfig?.apiKey ?? process.env.HONKBOX_API_KEY;
-  return { baseUrl, ...(apiKey ? { apiKey, } : {}), };
+  registerAudioProvider(createHonkboxTtsProvider({ ...endpoint, probe, },),);
+  // Bounded cached voices read for the picker; registration stays sync, so
+  // discovery runs in the background and only successes enter the cache.
+  void discoverHonkboxTtsVoices({ baseUrl: endpoint.baseUrl, apiKey: endpoint.apiKey, },);
+  registerAudioProvider(createHonkboxSttProvider({ ...endpoint, probe, },),);
 }
 
-/**
- * Register every provider described by config. Call once at startup; calling
- * again re-registers the same ids, so config reloads are safe.
- * @param config - Optional; without it only "local" is registered.
- * @param honkboxProbe - Optional probe override when the caller already probed.
- * @returns The registered provider ids.
- */
-export function registerAudioProviders(
-  config?: Config,
-  honkboxProbe?: HonkboxProbeResult,
-): string[] {
+/** Register local/OpenRouter/ComfyUI providers (everything except honkbox). */
+function registerBaseAudioProviders(config?: Config,): void {
   registerAudioProvider(createLocalAudioProvider(),);
 
   // TTS is addressed explicitly by id ("tts:openrouter"); it never wins the
   // ambient/music resolution order.
   registerAudioProvider(createOpenRouterTtsProvider(),);
-
-  const endpoint = honkboxEndpoint(config,);
-  const probe = honkboxProbe ?? (endpoint
-    ? peekHonkboxCapabilities(endpoint.baseUrl, endpoint.apiKey,)
-    : undefined);
-
-  // ponytail: no cached probe or capability off registers nothing, so the
-  // local/ComfyUI resolution order stays byte-identical.
-  if (endpoint && probe?.ok && isHonkboxFeatureEnabled(probe, "audio_cpp",)) {
-    registerAudioProvider(createHonkboxTtsProvider({ ...endpoint, probe, },),);
-    // Bounded cached voices read for the picker; registration stays sync, so
-    // discovery runs in the background and only successes enter the cache.
-    void discoverHonkboxTtsVoices({ baseUrl: endpoint.baseUrl, apiKey: endpoint.apiKey, },);
-    registerAudioProvider(createHonkboxSttProvider({ ...endpoint, probe, },),);
-  }
 
   for (const entry of config?.generation.providers.audio ?? []) {
     if (entry.apiFamily !== "comfyui") { continue; }
@@ -81,7 +72,66 @@ export function registerAudioProviders(
       generationTimeout: entry.generationTimeout,
     },),);
   }
+}
 
+/**
+ * Register every provider described by config. Call once at startup; calling
+ * again re-registers the same ids, so config reloads are safe. Sync path sees
+ * file/env/autoStart endpoints; stored-provider resolution needs the database
+ * and is handled by {@link ensureAudioProviders}.
+ * @param config - Optional; without it only "local" is registered.
+ * @param honkboxProbe - Optional probe override when the caller already probed.
+ * @returns The registered provider ids.
+ */
+export function registerAudioProviders(
+  config?: Config,
+  honkboxProbe?: HonkboxProbeResult,
+): string[] {
+  registerBaseAudioProviders(config,);
+
+  const endpoint = resolveHonkboxEndpointSync(config,);
+  const probe = honkboxProbe ?? (endpoint
+    ? peekHonkboxCapabilities(endpoint.baseUrl, endpoint.apiKey,)
+    : undefined);
+
+  registerHonkboxAudioProviders(endpoint, probe,);
+
+  return listAudioProviders();
+}
+
+/** Test seams / cache policy for {@link ensureAudioProviders}. */
+export interface EnsureAudioProvidersOptions {
+  readonly config?: Config;
+  readonly database?: Kysely<DB>;
+  /** Probe override (tests); may be sync or async. */
+  readonly probe?: (endpoint: HonkboxEndpoint,) => HonkboxProbeResult | Promise<HonkboxProbeResult>;
+  /** Use only an already-cached probe; never reaches the network. */
+  readonly cacheOnly?: boolean;
+}
+
+/**
+ * Resolve the shared endpoint (file > stored > env > autoStart), probe the
+ * capabilities (cached/bounded unless overridden), and register providers.
+ * Idempotent: the registry is keyed by provider id, so repeat calls replace
+ * the same entries without duplicating state.
+ * @param opts - config, optional database, and test seams
+ * @returns The registered provider ids.
+ */
+export async function ensureAudioProviders(opts: EnsureAudioProvidersOptions = {},): Promise<string[]> {
+  registerBaseAudioProviders(opts.config,);
+
+  const endpoint = opts.database
+    ? await resolveHonkboxEndpoint({ config: opts.config, database: opts.database, },)
+    : resolveHonkboxEndpointSync(opts.config,);
+  if (!endpoint) { return listAudioProviders(); }
+
+  const probe = opts.probe
+    ? await opts.probe(endpoint,)
+    : opts.cacheOnly
+    ? peekHonkboxCapabilities(endpoint.baseUrl, endpoint.apiKey,)
+    : await getHonkboxCapabilities(endpoint,);
+
+  registerHonkboxAudioProviders(endpoint, probe,);
   return listAudioProviders();
 }
 

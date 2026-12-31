@@ -8,69 +8,23 @@
 // from init-background-services.ts for the 250-line size budget. Every job
 // is pushed onto the shared initJobs list; errors are logged, never thrown.
 
-import { upsertModelCapabilities, } from "../admin/model-capabilities";
 import type { Config, } from "../config/schema/config";
 import type { Db, } from "../db/index";
 import { OpenAiCompatibleProvider, registerProvider, } from "../generation";
 import { circuitBreaker, } from "../generation/providers/circuit-breaker";
-import type { ModelInfo, } from "../generation/providers/types";
-import {
-  getHonkboxCapabilities,
-  HONKBOX_FEATURE_KEYS,
-  isHonkboxFeatureEnabled,
-} from "../integrations/honkbox/capabilities";
-import { resolveHonkboxEndpoint, } from "../integrations/honkbox/endpoint";
-import { discoverHonkboxModels, honkboxModelLimits, } from "../integrations/honkbox/models";
 import { bootLlamaServerRouter, } from "../integrations/llama-server/boot";
-import { readEffectiveLlamaSwapConfig, } from "../llm/llama-swap-effective-config";
+import {
+  readConfiguredLlamaSwapModels,
+  readEffectiveLlamaSwapConfig,
+} from "../llm/llama-swap-effective-config";
 import type { Logger, } from "../logger/types";
 import type { ServerExternalManager, } from "../services/server-external-manager";
+import { scheduleHonkboxAutoStart, scheduleHonkboxSeed, } from "./init-auto-start-honkbox";
 
 /** One pending background job collected by the boot sequence. */
 export interface InitJob {
   name: string;
   promise: Promise<void>;
-}
-
-/** Discovered model rows eligible for the boot capability seed. */
-type DiscoveredHonkboxModels = Extract<Awaited<ReturnType<typeof discoverHonkboxModels>>, { ok: true }>;
-
-/**
- * Seed DB `model_capabilities` from one discovery read (boot-time snapshot
- * only, no refresh; later provider-health scans refresh it).
- * @param database - app database
- * @param logger - boot logger
- * @param models - discovered honkbox models
- */
-async function seedHonkboxCapabilities(
-  database: Db,
-  logger: Logger,
-  models: DiscoveredHonkboxModels["models"],
-): Promise<void> {
-  try {
-    await upsertModelCapabilities(
-      database,
-      "honkbox",
-      models.map((model,): ModelInfo => {
-        const modalities = [
-          ...(model.modality?.input ?? []),
-          ...(model.modality?.output ?? []),
-        ];
-
-        return {
-          id: model.id,
-          ...(model.contextLength !== undefined ? { contextWindow: model.contextLength, } : {}),
-          ...(model.maxOutput !== undefined ? { maxOutput: model.maxOutput, } : {}),
-          ...(modalities.length > 0 ? { modalities, } : {}),
-        };
-      },),
-    );
-  } catch (error) {
-    logger.warn("honkbox model capabilities seed failed", {
-      module: "server",
-      detail: error instanceof Error ? error.message : String(error,),
-    },);
-  }
 }
 
 /**
@@ -156,13 +110,15 @@ export async function initAutoStartServers(
 
           if (instance) {
             const name = "llama-swap";
+            const configured = await readConfiguredLlamaSwapModels(llamaSwapCfg.configPath,);
+            const model = configured[0] ?? name;
             registerProvider(
               name,
               new OpenAiCompatibleProvider({
                 name,
                 label: "Auto-started llama-swap",
                 baseUrl: `http://127.0.0.1:${instance.port}/v1`,
-                model: name,
+                model,
                 timeout: 30_000,
                 retries: 3,
                 allowUserApiKey: false,
@@ -176,7 +132,7 @@ export async function initAutoStartServers(
               config.generation.defaultProvider = name;
             }
 
-            config.generation.defaultModels[name] ??= name;
+            config.generation.defaultModels[name] ??= model;
 
             logger.info(`llama-swap ready → http://127.0.0.1:${instance.port}`,);
           } else {
@@ -203,129 +159,9 @@ export async function initAutoStartServers(
 
   const honkboxCfg = autoStart?.honkbox;
   if (honkboxCfg?.enabled) {
-    const port = honkboxCfg.port ?? 9010;
-    // Discovery seeds from the auto-started instance; warn by name when the
-    // configured provider endpoint points at a different port.
-    const providerBaseUrl = config.generation.providers?.openaiCompatible?.find(
-      (provider,) => provider.name === "honkbox",
-    )?.baseUrl;
-
-    if (providerBaseUrl) {
-      try {
-        const url = new URL(providerBaseUrl,);
-        const providerPort = url.port ? Number(url.port,) : (url.protocol === "https:" ? 443 : 80);
-        if (providerPort !== port) {
-          logger.warn("honkbox autoStart port disagrees with provider baseUrl port", {
-            module: "server",
-            autoStartPort: port,
-            providerPort,
-          },);
-        }
-      } catch {
-        // Unparsable baseUrl: endpoint resolution reports it elsewhere.
-      }
-    }
-
-    logger.info("auto-starting honkbox", { module: "server", port, },);
-    initJobs.push({
-      name: "honkbox",
-      promise: (async () => {
-        const instance = await serverManager.startHonkbox({ ...honkboxCfg, port, },);
-        if (!instance) {
-          logger.warn("honkbox auto-start failed or skipped", { module: "server", },);
-          return;
-        }
-
-        // Discover the catalog once at setup; failures keep the configured
-        // fallback model and never unregister the provider.
-        const baseUrl = `http://127.0.0.1:${instance.port}/v1`;
-        const discovery = await discoverHonkboxModels(
-          baseUrl,
-          honkboxCfg.apiKey,
-        );
-
-        if (discovery.ok) {
-          logger.info("honkbox models discovered", { module: "server", count: discovery.models.length, },);
-          await seedHonkboxCapabilities(database, logger, discovery.models,);
-        } else {
-          logger.warn("honkbox model discovery failed — using configured model", {
-            module: "server",
-            reason: discovery.reason,
-            detail: discovery.detail,
-          },);
-        }
-
-        const models = discovery.ok ? honkboxModelLimits(discovery.models,) : {};
-
-        // Supplemental provider: unlike llama.cpp, this never hijacks
-        // generation.defaultProvider / defaultModels.
-        registerProvider(
-          "honkbox",
-          new OpenAiCompatibleProvider({
-            name: "honkbox",
-            label: "Auto-started honkbox",
-            baseUrl,
-            model: "local-chat",
-            timeout: 60_000,
-            retries: 2,
-            allowUserApiKey: false,
-            ...(honkboxCfg.apiKey ? { apiKey: honkboxCfg.apiKey, } : {}),
-            models,
-          },),
-        );
-
-        circuitBreaker.register("honkbox",);
-
-        // Probe capabilities at setup — never assumed. A failed probe
-        // does NOT unregister the provider; honkbox features degrade off.
-        const probe = await getHonkboxCapabilities({
-          baseUrl,
-          ...(honkboxCfg.apiKey ? { apiKey: honkboxCfg.apiKey, } : {}),
-        },);
-
-        if (probe.ok) {
-          const features = HONKBOX_FEATURE_KEYS.filter((key,) => isHonkboxFeatureEnabled(probe, key,));
-          logger.info("honkbox capabilities probed", {
-            module: "server",
-            supported: probe.supported,
-            features,
-          },);
-        } else {
-          logger.warn("honkbox capabilities probe failed — provider stays registered", {
-            module: "server",
-            reason: probe.reason,
-            detail: probe.detail,
-          },);
-        }
-      })(),
-    },);
-  }
-
-  if (honkboxCfg && !honkboxCfg.enabled) {
-    // Configured non-auto-start honkbox: same one-shot DB capability seed at
-    // boot (no provider registration here — the configured provider owns it).
-    initJobs.push({
-      name: "honkbox-seed",
-      promise: (async () => {
-        const endpoint = await resolveHonkboxEndpoint({ config, database, },).catch(() => undefined);
-        if (!endpoint?.baseUrl) { return; }
-        const discovery = await discoverHonkboxModels(endpoint.baseUrl, endpoint.apiKey,);
-        if (discovery.ok) {
-          logger.info("honkbox models discovered (configured endpoint)", {
-            module: "server",
-            count: discovery.models.length,
-          },);
-
-          await seedHonkboxCapabilities(database, logger, discovery.models,);
-        } else {
-          logger.warn("honkbox model discovery failed for configured endpoint", {
-            module: "server",
-            reason: discovery.reason,
-            detail: discovery.detail,
-          },);
-        }
-      })(),
-    },);
+    scheduleHonkboxAutoStart(database, config, honkboxCfg, logger, serverManager, initJobs,);
+  } else if (honkboxCfg) {
+    scheduleHonkboxSeed(database, config, logger, initJobs,);
   }
 
   const comfyuiCfg = autoStart?.comfyui;

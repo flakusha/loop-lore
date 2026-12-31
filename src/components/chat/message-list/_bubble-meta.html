@@ -70,4 +70,15 @@
       x-text="msg.globalScore.source + ' ' + msg.globalScore.value"
     ></span>
   </template>
+  <template x-if="activeChat && msg.role === 'assistant'">
+    <button
+      type="button"
+      class="trace-button"
+      title="Why this output"
+      data-testid="trace-button"
+      @click="$dispatch('open-chat-trace', { messageId: msg.id })"
+    >
+      Trace
+    </button>
+  </template>
 </div>

@@ -3,6 +3,7 @@
 
 import type { Config, } from "../config/schema/config";
 import type { Db, } from "../db/index";
+import { ensureAudioProviders, } from "../generation/audio/engine";
 import type { Logger, } from "../logger/types";
 import { setRegexTelemetryEnabled, } from "../regex/telemetry";
 import { flushRegexTelemetry, } from "../regex/telemetry-flush";
@@ -129,6 +130,15 @@ export async function initBackgroundServices(
       { module: "server", job: job?.name ?? "unknown", },
     );
   },);
+
+  // Audio providers resolve the shared Honkbox endpoint (stored + autoStart).
+  // After auto-start settles, register from the cached probe only so boot
+  // never waits on a fresh network probe.
+  try {
+    await ensureAudioProviders({ config, database, cacheOnly: true, },);
+  } catch (error) {
+    logger.warn("audio provider registration failed", { module: "server", error: String(error,), },);
+  }
 
   return {
     stop() {

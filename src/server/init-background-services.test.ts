@@ -8,7 +8,7 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi, } from "bun:test";
 import type { Kysely, } from "kysely";
-import { mkdtempSync, rmSync, } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import { setConfig, } from "../admin/config";
@@ -17,7 +17,9 @@ import { createConfigSchema, } from "../config/schema-class";
 import type { Db, } from "../db/index";
 import type { DB, } from "../db/schema";
 import { getProvider, listProviders, } from "../generation";
+import { getAudioProvider, listAudioProviders, unregisterAudioProvider, } from "../generation/audio/types";
 import { unregisterProvider, } from "../generation/providers/registry";
+import { clearHonkboxCapabilitiesCache, } from "../integrations/honkbox/capabilities";
 import { bootLlamaServerRouter, } from "../integrations/llama-server/boot";
 import {
   LLAMA_SWAP_AUTOSTART_CONFIG_PATH_KEY,
@@ -128,6 +130,7 @@ let uploadDir: string;
 // isLlmGenerationConfigured() for routes/messages/reply.test.ts and
 // create.coverage.test.ts in a shared-process run.
 let registryBaseline: Set<string>;
+let audioBaseline: Set<string>;
 
 function makeConfig(overrides: {
   charactersEnabled?: boolean;
@@ -162,12 +165,16 @@ beforeEach(async () => {
   ({ db, } = await createTestDb());
   uploadDir = mkdtempSync(join(tmpdir(), "ll-bg-assets-",),);
   registryBaseline = new Set(listProviders().map((p,) => p.name),);
+  audioBaseline = new Set(listAudioProviders(),);
 },);
 
 afterEach(() => {
   rmSync(uploadDir, { recursive: true, force: true, },);
   for (const { name, } of listProviders()) {
     if (!registryBaseline.has(name,)) { unregisterProvider(name,); }
+  }
+  for (const id of listAudioProviders()) {
+    if (!audioBaseline.has(id,)) { unregisterAudioProvider(id,); }
   }
 },);
 
@@ -575,6 +582,52 @@ describe("initBackgroundServices", () => {
     expect(config.generation.defaultModels["llama-swap"],).toBe("llama-swap",);
   });
 
+  test("seeds the llama-swap provider and default model from the first configured YAML model", async () => {
+    const { logger, } = makeLogger();
+    const swapPort = 20_000 + Math.floor(Math.random() * 20_000,);
+    const configPath = join(uploadDir, "llama-swap.yaml",);
+    writeFileSync(configPath, "models:\n  alpha: {}\n  beta: {}\n",);
+    const { manager, } = makeManager({ llamaSwap: { port: swapPort, pid: 102, }, },);
+
+    const config = makeConfig({
+      charactersEnabled: false,
+      autoStart: { llamaSwap: { enabled: true, configPath, }, },
+    },);
+
+    await initBackgroundServices(db, config, logger, manager,);
+
+    const provider = getProvider("llama-swap",) as unknown as {
+      state: { baseUrl: string; defaultModel: string };
+    };
+    expect(provider.state.baseUrl,).toBe(`http://127.0.0.1:${swapPort}/v1`,);
+    expect(provider.state.defaultModel,).toBe("alpha",);
+    expect(config.generation.defaultModels["llama-swap"],).toBe("alpha",);
+  });
+
+  test("follows YAML model order on a fresh boot and falls back when empty", async () => {
+    const { logger, } = makeLogger();
+    const configPath = join(uploadDir, "llama-swap.yaml",);
+    writeFileSync(configPath, "models:\n  beta: {}\n  alpha: {}\n",);
+    const { manager, } = makeManager({
+      llamaSwap: { port: 20_000 + Math.floor(Math.random() * 20_000,), pid: 103, },
+    },);
+    const config = makeConfig({
+      charactersEnabled: false,
+      autoStart: { llamaSwap: { enabled: true, configPath, }, },
+    },);
+
+    await initBackgroundServices(db, config, logger, manager,);
+    expect(config.generation.defaultModels["llama-swap"],).toBe("beta",);
+
+    writeFileSync(configPath, "models: {}\n",);
+    const emptyConfig = makeConfig({
+      charactersEnabled: false,
+      autoStart: { llamaSwap: { enabled: true, configPath, }, },
+    },);
+    await initBackgroundServices(db, emptyConfig, logger, manager,);
+    expect(emptyConfig.generation.defaultModels["llama-swap"],).toBe("llama-swap",);
+  });
+
   test("applies admin system_config overrides to llama-swap auto-start", async () => {
     await setConfig(db, LLAMA_SWAP_AUTOSTART_ENABLED_KEY, "true", "test",);
     await setConfig(db, LLAMA_SWAP_AUTOSTART_CONFIG_PATH_KEY, "/srv/llama-swap.yml", "test",);
@@ -779,5 +832,36 @@ describe("initBackgroundServices", () => {
     expect(calls.some((c,) => c.level === "warn" && String(c.message,).includes("honkbox auto-start failed",)),).toBe(
       true,
     );
+  });
+
+  test("registers audio providers after auto-start settles when cached probe enables audio.cpp", async () => {
+    const port = 29_000 + Math.floor(Math.random() * 1_000,);
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL,) => {
+      const url = String(input,);
+      if (url.endsWith("/capabilities",)) {
+        return Response.json({
+          api_version: "v1",
+          features: { audio_cpp: { built: true, stt_families: [], tts_families: [], }, },
+        },);
+      }
+      return Response.json({ data: [], },);
+    }) as typeof fetch;
+
+    const { logger, } = makeLogger();
+    const { manager, } = makeManager({ honkbox: { port, pid: 5, }, },);
+    const config = makeConfig({
+      charactersEnabled: false,
+      autoStart: { honkbox: { enabled: true, port, }, },
+    },);
+    try {
+      await initBackgroundServices(db, config, logger, manager,);
+      expect(getAudioProvider("stt:honkbox",)?.id,).toBe("stt:honkbox",);
+      expect(getAudioProvider("tts:honkbox",)?.id,).toBe("tts:honkbox",);
+    } finally {
+      await flushMicrotasks();
+      globalThis.fetch = originalFetch;
+      clearHonkboxCapabilitiesCache();
+    }
   });
 });

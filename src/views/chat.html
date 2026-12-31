@@ -27,6 +27,7 @@
 {{> overlay-stack.html }}
 
 <div class="app-layout" x-data="chatState()">
+  {{> chat/trace-inspector.html }}
   <!-- Story-mode layout: loads story state (turns/quests/world) + exposes it to all chat components -->
   <div class="story-layout" x-data="storyState()">
     <main class="main-content">

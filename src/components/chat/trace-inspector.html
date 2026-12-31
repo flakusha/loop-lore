@@ -1,0 +1,134 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+<!-- Prompt/turn trace inspector partial. Included inside chatState(); opened via open-chat-trace events. -->
+<div
+  id="chat-trace-inspector"
+  class="chat-trace-inspector"
+  role="dialog"
+  aria-label="Why this output trace"
+  x-data="chatTraceInspector()"
+  x-show="open"
+  x-cloak
+  @open-chat-trace.window="openTrace(activeChat, $event.detail.messageId)"
+>
+  <header class="chat-trace-inspector__header">
+    <div>
+      <strong>Why this output</strong>
+      <span x-show="view" x-text="view?.modelLabel"></span>
+      <span x-show="view" x-text="view?.targetStatus"></span>
+      <span x-show="view?.latencyLabel" x-text="view?.latencyLabel"></span>
+    </div>
+    <div>
+      <button type="button" @click="refresh()">Refresh</button>
+      <button type="button" @click="closeTrace()">Close</button>
+    </div>
+  </header>
+
+  <p x-show="loading">Loading trace...</p>
+
+  <div class="chat-trace-inspector__error" role="alert" x-show="error">
+    <span x-text="error"></span>
+    <button type="button" @click="refresh()">Retry</button>
+    <button type="button" @click="dismissError()">Dismiss</button>
+  </div>
+
+  <div x-show="trace && !loading" class="chat-trace-inspector__body">
+    <section class="chat-trace-inspector__summary" x-show="view">
+      <div x-text="view?.usageLabel"></div>
+      <div x-text="view?.layerLabel"></div>
+      <div x-text="view?.attemptsLabel"></div>
+      <div x-text="view?.auxLabel"></div>
+      <div x-show="view?.truncated">Response truncated to the configured trace bounds.</div>
+    </section>
+
+    <section class="chat-trace-inspector__messages">
+      <h3>Turn messages</h3>
+      <template x-for="msg in trace?.messages ?? []" :key="msg.id">
+        <article class="chat-trace-inspector__message" :data-message-id="msg.id">
+          <header>
+            <span x-text="msg.role"></span>
+            <span x-text="msg.contentType"></span>
+            <span x-text="msg.status"></span>
+            <span x-text="msg.modelId"></span>
+            <span x-text="msg.provider"></span>
+            <span x-text="msg.createdAt"></span>
+          </header>
+          <p x-show="msg.contentPreview !== null" x-text="msg.contentPreview"></p>
+          <p x-show="!msg.contentAvailable">Content encrypted or unavailable</p>
+          <p x-show="msg.contentTruncated">Content preview truncated</p>
+          <div x-show="msg.toolCalls.length > 0">
+            <template x-for="call in msg.toolCalls" :key="call.id ?? call.name ?? 'call'">
+              <div>Tool call: <span x-text="call.name"></span> (<span x-text="call.id"></span>)</div>
+            </template>
+          </div>
+          <p x-show="msg.toolResult">
+            Tool result: <span x-text="msg.toolResult?.toolName"></span>
+            (<span x-text="msg.toolResult?.toolCallId"></span>)
+            <span x-show="msg.toolResult?.toolError">error</span>
+          </p>
+        </article>
+      </template>
+    </section>
+
+    <section class="chat-trace-inspector__layers" x-show="trace?.layerTrace">
+      <h3>Prompt layers</h3>
+      <template x-for="section in trace?.layerTrace?.sections ?? []" :key="section.name">
+        <div>
+          <span x-text="section.name"></span>
+          <span x-text="`${section.tokens} tok / ${section.chars} chars`"></span>
+          <span x-show="section.dropped">dropped</span>
+        </div>
+      </template>
+      <div x-show="trace?.layerTrace?.compression">
+        Compression: <span x-text="trace?.layerTrace?.compression?.compacted ? 'compacted' : 'not compacted'"></span>,
+        dropped <span x-text="trace?.layerTrace?.compression?.droppedTokens ?? 0"></span> tokens, compacted to <span
+          x-text="trace?.layerTrace?.compression?.compactedTokens ?? 0"
+        ></span> tokens
+        <span x-show="(trace?.layerTrace?.compression?.droppedSections?.length ?? 0) > 0">
+          (sections: <span x-text="trace?.layerTrace?.compression?.droppedSections?.join(', ')"></span>)
+        </span>
+      </div>
+    </section>
+
+    <section class="chat-trace-inspector__attempts">
+      <h3>Generation attempts</h3>
+      <template x-for="(attempt, index) in trace?.attempts ?? []" :key="attempt.id">
+        <article class="chat-trace-inspector__attempt" :data-attempt-id="attempt.id">
+          <header>
+            <span x-text="`#${index + 1}`"></span>
+            <span x-text="attempt.status"></span>
+            <span x-text="`${attempt.modelId} · ${attempt.provider}`"></span>
+            <span x-show="attempt.parentAttemptId" x-text="`retry of ${attempt.parentAttemptId}`"></span>
+          </header>
+          <div>
+            Tokens: <span
+              x-text="`prompt ${attempt.usage.promptTokens ?? 0} / completion ${attempt.usage.completionTokens ?? 0} / total ${attempt.usage.totalTokens ?? 0}`"
+            ></span>
+            <span x-show="attempt.generationTimeMs !== null" x-text="`${attempt.generationTimeMs} ms`"></span>
+          </div>
+          <p x-show="attempt.cancelReason">
+            Cancelled: <span x-text="attempt.cancelReason"></span>
+            (<span x-text="attempt.cancelSource"></span>)
+            <span x-text="attempt.cancelDetail"></span>
+          </p>
+          <p x-show="attempt.errorMessage">Error: <span x-text="attempt.errorMessage"></span></p>
+        </article>
+      </template>
+    </section>
+
+    <section class="chat-trace-inspector__aux">
+      <h3>Auxiliary trail</h3>
+      <template x-for="aux in trace?.auxTrail ?? []" :key="aux.id">
+        <article class="chat-trace-inspector__aux-call" :data-aux-id="aux.id">
+          <span x-text="aux.task"></span>
+          <span x-text="`${aux.model ?? 'unknown'} · ${aux.provider ?? 'unknown'}`"></span>
+          <span x-text="`${aux.latencyMs} ms`"></span>
+          <span x-text="aux.success ? 'ok' : 'failed'"></span>
+          <span x-text="`${aux.promptTokens} / ${aux.completionTokens} tokens`"></span>
+          <span x-show="aux.errorCategory" x-text="aux.errorCategory"></span>
+          <span x-text="aux.createdAt"></span>
+        </article>
+      </template>
+    </section>
+  </div>
+</div>

@@ -55,6 +55,7 @@ import { chatMusicEmbed, } from "./music-embed";
 import { chatWorld, } from "./world";
 
 import "../chat-export"; // side-effect: registers window.exportChat
+import "../chat-trace-inspector"; // side-effect: registers window.chatTraceInspector
 import { messageBulk, } from "../chat-actions/message-bulk";
 import { schedulingActions, } from "../chat-actions/scheduling";
 import { chatBranchMerge, } from "../chat-branch-merge";

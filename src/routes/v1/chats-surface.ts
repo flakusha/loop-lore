@@ -15,6 +15,7 @@ import { chatPinRoutes, } from "../chat-pins";
 import { chatSectionsRoutes, } from "../chat-sections";
 import { chatsRoutes, } from "../chats";
 import { pendingMessageRoutes, } from "../chats/pending-message";
+import { datasetExportRoutes, } from "../datasets/export";
 import { invitesRoutes, } from "../invites";
 import { linkPreviewRoutes, } from "../link-previews";
 import { messagePollRoutes, } from "../message-polls";
@@ -55,6 +56,7 @@ export function chatsSurface(opts: RegisterPluginsOpts,) {
       .use(chatBackgroundsRoutes(handleOpts, prefix,),)
       .use(chatPinRoutes(handleOpts, prefix,),)
       .use(chatExportRoutes(handleOpts, prefix,),)
+      .use(datasetExportRoutes(handleOpts, prefix,),)
       .use(chatContextRoutes(handleOpts, prefix,),)
       .use(invitesRoutes(handleOpts, prefix,),)
       .use(worldInvitesRoutes(handleOpts, prefix,),)

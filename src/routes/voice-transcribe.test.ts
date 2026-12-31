@@ -4,6 +4,8 @@ import type { Kysely, } from "kysely";
 import type { Config, } from "../config/schema";
 import { createConfigSchema, } from "../config/schema-class";
 import type { DB, } from "../db/schema";
+import { unregisterAudioProvider, } from "../generation/audio/types";
+import { type HonkboxProbeResult, parseHonkboxCapabilities, } from "../integrations/honkbox/capabilities";
 import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
 import {
@@ -286,5 +288,84 @@ describe("voiceTranscribeRoutes", () => {
     );
 
     expect(response?.[200]?.properties?.transcript?.type,).toBe("string",);
+  });
+
+  test("lazily ensures stt:honkbox for an autoStart-only endpoint and transcribes", async () => {
+    const lazyConfig = structuredClone(config,);
+    lazyConfig.generation.autoStart = { honkbox: { enabled: true, port: 29_399, }, };
+    const parsed = parseHonkboxCapabilities({
+      api_version: "v1",
+      features: { audio_cpp: { built: true, stt_families: [], tts_families: [], }, },
+    },);
+    if (!parsed.ok) { throw new Error(parsed.error,); }
+    const probe = (): HonkboxProbeResult => ({
+      ok: true,
+      capabilities: parsed.capabilities,
+      supported: true,
+      latencyMs: 0,
+    });
+
+    const originalFetch = globalThis.fetch;
+    const urls: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL,) => {
+      const url = String(input,);
+      urls.push(url,);
+      if (url.includes("/v1/transcribe",)) {
+        return Response.json({ backend_id: "demo", text: "lazy transcript", segments: [], millis: 1, },);
+      }
+      return Response.json({ data: [], },);
+    }) as typeof fetch;
+
+    try {
+      const app = new Elysia({ name: "test-voice-transcribe-lazy", },).derive(() => ({
+        userId: ownerId,
+        userRole: "user",
+      })).use(
+        voiceTranscribeRoutes({
+          opts: { database: db, config: lazyConfig, },
+          prefix: "/api",
+          deps: { probe, },
+        },),
+      ) as unknown as Elysia;
+
+      const res = await app.handle(uploadRequest("chat-1", "audio/wav", 10,),);
+      expect(res.status,).toBe(200,);
+      expect(((await res.json()) as { transcript: string }).transcript,).toBe("lazy transcript",);
+      expect(urls.some((url,) => url.includes("/v1/transcribe",)),).toBe(true,);
+    } finally {
+      globalThis.fetch = originalFetch;
+      unregisterAudioProvider("stt:honkbox",);
+      unregisterAudioProvider("tts:honkbox",);
+    }
+  });
+
+  test("lazy ensure with capability off keeps the registry 503", async () => {
+    const lazyConfig = structuredClone(config,);
+    lazyConfig.generation.autoStart = { honkbox: { enabled: true, port: 29_400, }, };
+    const parsed = parseHonkboxCapabilities({
+      api_version: "v1",
+      features: { audio_cpp: { built: false, stt_families: [], tts_families: [], }, },
+    },);
+    if (!parsed.ok) { throw new Error(parsed.error,); }
+    const probe = (): HonkboxProbeResult => ({
+      ok: true,
+      capabilities: parsed.capabilities,
+      supported: true,
+      latencyMs: 0,
+    });
+
+    const app = new Elysia({ name: "test-voice-transcribe-lazy-off", },).derive(() => ({
+      userId: ownerId,
+      userRole: "user",
+    })).use(
+      voiceTranscribeRoutes({
+        opts: { database: db, config: lazyConfig, },
+        prefix: "/api",
+        deps: { probe, },
+      },),
+    ) as unknown as Elysia;
+
+    const res = await app.handle(uploadRequest("chat-1", "audio/wav", 10,),);
+    expect(res.status,).toBe(503,);
   });
 });

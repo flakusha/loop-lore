@@ -19,11 +19,14 @@
  */
 import { Elysia, t, } from "elysia";
 import { checkChatAccess, } from "../chat/service";
+import { ensureAudioProviders, } from "../generation/audio/engine";
 import {
   type HonkboxSttOutcome,
   type HonkboxSttProvider,
 } from "../generation/audio/providers/honkbox-stt";
 import { getAudioProvider, } from "../generation/audio/types";
+import type { HonkboxProbeResult, } from "../integrations/honkbox/capabilities";
+import type { HonkboxEndpoint, } from "../integrations/honkbox/endpoint";
 import { getLogger, } from "../logger";
 import { ErrorResponse, } from "../validation/schemas";
 import { checkChatMembership, } from "./chat-membership-guard";
@@ -47,18 +50,44 @@ export type VoiceTranscribeFn = (request: {
 /** Optional seams for tests; production resolves the registered provider. */
 export interface VoiceTranscribeDeps {
   readonly transcribe?: VoiceTranscribeFn;
+  /** Probe override for the lazy provider ensure (tests; no live network). */
+  readonly probe?: (endpoint: HonkboxEndpoint,) => HonkboxProbeResult | Promise<HonkboxProbeResult>;
 }
 
 /**
  * Default STT: the `stt:honkbox` provider registered at startup by
  * `registerAudioProviders` (only present when honkbox probed OK with the
- * `audio_cpp` feature enabled).
+ * `audio_cpp` feature enabled). If boot has not registered it yet, resolve
+ * the shared endpoint and ensure registration before answering 503.
  */
-function registryTranscribe(): VoiceTranscribeFn {
+function registryTranscribe(opts: {
+  database: ConfigHandlerOpts["database"];
+  config: ConfigHandlerOpts["config"];
+  probe?: VoiceTranscribeDeps["probe"];
+},): VoiceTranscribeFn {
   return async (request,) => {
-    const provider = getAudioProvider("stt:honkbox",) as
+    let provider = getAudioProvider("stt:honkbox",) as
       | HonkboxSttProvider
       | undefined;
+
+    if (!provider) {
+      try {
+        await ensureAudioProviders({
+          database: opts.database,
+          config: opts.config,
+          ...(opts.probe ? { probe: opts.probe, } : {}),
+        },);
+      } catch (error) {
+        getLogger().child({ module: "voice-transcribe", },).warn(
+          "Failed to ensure audio providers",
+          { error: error instanceof Error ? error.message : String(error,), },
+        );
+      }
+
+      provider = getAudioProvider("stt:honkbox",) as
+        | HonkboxSttProvider
+        | undefined;
+    }
 
     if (!provider || typeof provider.transcribe !== "function") {
       return {
@@ -85,7 +114,8 @@ export function voiceTranscribeRoutes(
   },
 ) {
   const { database, } = opts;
-  const transcribe = deps.transcribe ?? registryTranscribe();
+  const transcribe = deps.transcribe ??
+    registryTranscribe({ database, config: opts.config, probe: deps.probe, },);
 
   return new Elysia({ name: "voice-transcribe", },).post(
     `${prefix}/chats/:id/voice-notes/transcribe`,
