@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 /** Metadata-only document row from GET /rag/documents (never chunk text). */
 export interface RagDocumentSummary {
   id: string;
