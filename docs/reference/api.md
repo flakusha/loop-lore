@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-462 of 1246 operations have no `summary`/`description` in the spec; those rows render as `—`.
+462 of 1247 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -675,6 +675,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/generation/active/me | Count the caller's active generations |
 | POST | /api/v1/generation/audio | Generate an audio track from a prompt |
 | POST | /api/v1/generation/audio/ambient | — |
+| GET | /api/v1/generation/audio/voices | List advertised TTS voices |
 | POST | /api/v1/generation/blender | Submit a Blender mesh job |
 | POST | /api/v1/generation/cancel | — |
 | POST | /api/v1/generation/caption | — |

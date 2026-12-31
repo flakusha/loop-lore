@@ -47,8 +47,10 @@ function registerHonkboxAudioProviders(
 ): void {
   // ponytail: no cached probe or capability off registers nothing, so the
   // local/ComfyUI resolution order stays byte-identical.
+  honkboxTtsEndpoint = undefined;
   if (!endpoint || !probe?.ok || !isHonkboxFeatureEnabled(probe, "audio_cpp",)) { return; }
 
+  honkboxTtsEndpoint = endpoint;
   registerAudioProvider(createHonkboxTtsProvider({ ...endpoint, probe, },),);
   // Bounded cached voices read for the picker; registration stays sync, so
   // discovery runs in the background and only successes enter the cache.
@@ -83,6 +85,24 @@ function registerBaseAudioProviders(config?: Config,): void {
  * @param honkboxProbe - Optional probe override when the caller already probed.
  * @returns The registered provider ids.
  */
+/** Honkbox endpoint backing the registered TTS provider, when any. */
+let honkboxTtsEndpoint: HonkboxEndpoint | undefined;
+
+/**
+ * Advertised Honkbox TTS voice ids for the chat picker, via the bounded
+ * cached discovery in honkbox-tts. Fail-closed: no registered Honkbox TTS
+ * provider (or unreachable discovery) yields an empty list. Failures are
+ * never cached by discovery, so a later call retries.
+ * @returns Voice ids in provider-advertised order.
+ */
+export async function listAudioTtsVoices(): Promise<readonly string[]> {
+  if (!honkboxTtsEndpoint) { return []; }
+  return discoverHonkboxTtsVoices({
+    baseUrl: honkboxTtsEndpoint.baseUrl,
+    apiKey: honkboxTtsEndpoint.apiKey,
+  },);
+}
+
 export function registerAudioProviders(
   config?: Config,
   honkboxProbe?: HonkboxProbeResult,

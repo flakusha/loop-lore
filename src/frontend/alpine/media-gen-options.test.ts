@@ -8,6 +8,7 @@ import {
   mediaGenOptionsKey,
   mergeMediaAudioOptions,
   mergeMediaVideoOptions,
+  mergeMediaVoiceOptions,
   saveMediaGenOptions,
 } from "./media-gen-options";
 
@@ -45,6 +46,17 @@ describe("mergeMediaAudioOptions", () => {
   test("prefers the sheet length over the command default", () => {
     expect(mergeMediaAudioOptions({ prompt: "epic", }, {}, 30,).seconds,).toBe(30,);
     expect(mergeMediaAudioOptions({ prompt: "epic", }, { musicSeconds: 45, }, 30,).seconds,).toBe(45,);
+  });
+});
+
+describe("mergeMediaVoiceOptions", () => {
+  test("omits voice unless a speaker is selected", () => {
+    expect(mergeMediaVoiceOptions({ prompt: "hi", }, MEDIA_GEN_OPTION_DEFAULTS,),).toEqual({ prompt: "hi", },);
+    expect(mergeMediaVoiceOptions({ prompt: "hi", }, { voiceSpeaker: null, },),).toEqual({ prompt: "hi", },);
+    expect(mergeMediaVoiceOptions({ prompt: "hi", }, { voiceSpeaker: "  ", },),).toEqual({ prompt: "hi", },);
+    expect(
+      mergeMediaVoiceOptions({ prompt: "hi", }, { voiceSpeaker: "alice", },),
+    ).toEqual({ prompt: "hi", voice: { speaker: "alice", }, },);
   });
 });
 

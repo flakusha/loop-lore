@@ -5416,6 +5416,7 @@
     "musicLength": "Music length (seconds)",
     "workflowDefault": "Workflow default",
     "voiceNote": "Voice narration follows the configured TTS provider; it has no per-chat options yet.",
+    "voice": "Voice",
     "delayUntilLater": "Delay until later",
     "seedRandom": "Random",
     "activityUnavailableStatus": "Generation activity unavailable ({status})",

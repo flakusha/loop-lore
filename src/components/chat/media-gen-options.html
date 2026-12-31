@@ -109,7 +109,30 @@
       data-testid="media-gen-music-seconds"
     />
 
-    <p class="form-hint" data-testid="media-gen-voice-note" x-text="t('generation.voiceNote')"></p>
+    <template x-if="_ttsVoices.length > 0">
+      <div>
+        <label class="form-label" for="media-gen-voice" x-text="t('generation.voice')"></label>
+        <select
+          id="media-gen-voice"
+          class="form-input"
+          x-model="_mediaGenOptions.voiceSpeaker"
+          data-testid="media-gen-voice"
+        >
+          <option :value="null" x-text="t('generation.backendDefault')"></option>
+          <template x-for="voice in _ttsVoices" :key="voice">
+            <option :value="voice" x-text="voice"></option>
+          </template>
+        </select>
+      </div>
+    </template>
+
+    <p
+      class="form-hint"
+      data-testid="media-gen-voice-note"
+      x-show="_ttsVoices.length === 0"
+      x-text="t('generation.voiceNote')"
+    >
+    </p>
 
     <button
       type="button"

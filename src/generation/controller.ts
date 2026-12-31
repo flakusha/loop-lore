@@ -31,7 +31,7 @@ import { getClientIp, } from "../routes/auth/shared";
 import { requestAuth, } from "../routes/http-utils/handler-context";
 import { promptBodyError, PromptImproveBody, } from "../validation/schemas/generation";
 import { handleAmbientGeneration, } from "./audio-gen-route";
-import { handleAudioGeneration, } from "./audio-prompt-route";
+import { handleAudioGeneration, handleAudioVoices, } from "./audio-prompt-route";
 import { handleBlenderGeneration, } from "./blender-gen-route";
 import { handleImageCaption, } from "./caption-route";
 import { handleGenerate, } from "./generate-route";
@@ -258,6 +258,18 @@ export function generationRoutes(
   app.post(`${prefix}/generation/audio/ambient`, async (ctx,) => {
     const auth = requestAuth(ctx,);
     return handleAmbientGeneration(readBody(ctx,), database, auth.userId ?? undefined, auth.userRole,);
+  },);
+
+  app.get(`${prefix}/generation/audio/voices`, async (ctx,) => {
+    const auth = requestAuth(ctx,);
+    return handleAudioVoices(auth.userId ?? undefined,);
+  }, {
+    detail: {
+      summary: "List advertised TTS voices",
+      description:
+        "Voice ids the chat picker may offer (empty when no TTS provider advertises any). Authenticated; fail-closed.",
+      tags: ["Generation",],
+    },
   },);
 
   app.post(`${prefix}/generation/audio`, async (ctx,) => {

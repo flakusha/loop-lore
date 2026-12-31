@@ -8,7 +8,7 @@
  */
 
 import { t, } from "../i18n";
-import { mediaGenOptionsFrom, mergeMediaAudioOptions, } from "../media-gen-options";
+import { mediaGenOptionsFrom, mergeMediaAudioOptions, mergeMediaVoiceOptions, } from "../media-gen-options";
 import type { ChatState, } from "../types";
 import { type DispatchCtx, dispatchGenerationAction, } from "./generation-helpers";
 
@@ -47,12 +47,15 @@ export const audioActionHandlers: Record<string, AudioActionHandler> = {
     await dispatchGenerationAction(
       ctx,
       "/api/v1/generation/audio",
-      {
-        prompt: (payload?.text as string) ?? "",
-        subtype: "tts",
-        ...(typeof payload?.messageId === "string" ? { messageId: payload.messageId, } : {}),
-        chatId,
-      },
+      mergeMediaVoiceOptions(
+        {
+          prompt: (payload?.text as string) ?? "",
+          subtype: "tts",
+          ...(typeof payload?.messageId === "string" ? { messageId: payload.messageId, } : {}),
+          chatId,
+        },
+        mediaGenOptionsFrom(ctx,) ?? {},
+      ),
       "Voice narration",
       chatId,
     );

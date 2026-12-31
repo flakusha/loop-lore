@@ -5428,7 +5428,8 @@
     "videoControlUnavailable": "Video job {verb} unavailable",
     "videoVerbCancel": "cancel",
     "videoVerbDefer": "defer",
-    "videoVerbRetry": "retry"
+    "videoVerbRetry": "retry",
+    "voice": "Voice"
   },
   "exportProgress": {
     "start": "بدء التصدير",

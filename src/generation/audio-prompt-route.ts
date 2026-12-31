@@ -18,7 +18,7 @@ import { AssetType, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { validateAudioGenNumericBody, } from "./audio-gen-body";
 import { beginAudioRoute, persistGeneratedAudio, } from "./audio-route-shared";
-import { generateAudio, registerAudioProviders, resolveAudioProvider, } from "./audio/engine";
+import { generateAudio, listAudioTtsVoices, registerAudioProviders, resolveAudioProvider, } from "./audio/engine";
 import { type AudioVoice, listAudioProviders, } from "./audio/types";
 import { refuseIfStorageFull, } from "./route-guards";
 import { resolveWorkflowForUseCase, } from "./workflow-selection";
@@ -207,4 +207,21 @@ export async function handleAudioGeneration(
     discard,
     extra: { seconds: Math.round(seconds,), provider: resolved.provider.id, },
   },);
+}
+
+/**
+ * List advertised TTS voice ids for the chat voice picker.
+ * Authenticated like generation; fail-closed empty list when no Honkbox
+ * TTS provider is registered or discovery advertises nothing.
+ * @param userId - Authenticated caller id; undefined gets 401.
+ * @returns `{ voices }` or the 401 envelope.
+ */
+export async function handleAudioVoices(userId?: string,): Promise<Response> {
+  if (!userId) {
+    return Response.json({ error: "Unauthorized", status: 401, }, { status: 401, },);
+  }
+
+  registerAudioProviders(loadConfig(),);
+  const voices = await listAudioTtsVoices();
+  return Response.json({ voices: [...voices,], },);
 }

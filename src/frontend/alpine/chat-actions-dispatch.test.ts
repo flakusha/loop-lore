@@ -306,6 +306,39 @@ describeOrSkip("dispatchCommandAction", () => {
       expect(body,).toEqual({ prompt: "jazz", seconds: 30, chatId: "chat-1", },);
     });
 
+    test("generate-voice omits voice when no voice is selected", async () => {
+      mockFetch(200,);
+      const ctx = buildCtx();
+      await chatActions.dispatchCommandAction!.call(
+        ctx as any,
+        "generate-voice",
+        { text: "Once upon a time", },
+        "chat-1",
+      );
+
+      const body = JSON.parse(fetchCalls[0]?.opts.body as string,);
+      expect(body,).toEqual({ prompt: "Once upon a time", subtype: "tts", chatId: "chat-1", },);
+    });
+
+    test("generate-voice sends the selected voice speaker", async () => {
+      mockFetch(200,);
+      const ctx = Object.assign(buildCtx(), { _mediaGenOptions: { voiceSpeaker: "alice", }, },);
+      await chatActions.dispatchCommandAction!.call(
+        ctx as any,
+        "generate-voice",
+        { text: "Once upon a time", },
+        "chat-1",
+      );
+
+      const body = JSON.parse(fetchCalls[0]?.opts.body as string,);
+      expect(body,).toEqual({
+        prompt: "Once upon a time",
+        subtype: "tts",
+        chatId: "chat-1",
+        voice: { speaker: "alice", },
+      },);
+    });
+
     test("generate-sfx surfaces the provider error on a failed generation", async () => {
       mockFetch(502, { error: "Audio generation failed", },);
       const ctx = buildCtx();

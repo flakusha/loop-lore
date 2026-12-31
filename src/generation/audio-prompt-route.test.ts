@@ -21,7 +21,7 @@ import {
   insertUsers,
 } from "../test-utils/insert-helpers";
 import { uid, } from "../utils";
-import { handleAudioGeneration, } from "./audio-prompt-route";
+import { handleAudioGeneration, handleAudioVoices, } from "./audio-prompt-route";
 import type { AudioGenRequest, AudioProvider, } from "./audio/types";
 import { registerAudioProvider, unregisterAudioProvider, } from "./audio/types";
 
@@ -66,6 +66,18 @@ describe("handleAudioGeneration", () => {
   test("401s an unauthenticated caller before touching the database", async () => {
     const res = await handleAudioGeneration({ prompt: "thunder", }, db, undefined,);
     expect(res.status,).toBe(401,);
+  });
+
+  test("voices 401s an unauthenticated caller", async () => {
+    expect((await handleAudioVoices(undefined,)).status,).toBe(401,);
+  });
+
+  test("voices returns a string list for an authenticated caller", async () => {
+    const res = await handleAudioVoices(ownerId,);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { voices?: unknown };
+    expect(Array.isArray(body.voices,),).toBe(true,);
+    expect((body.voices as unknown[]).every((v,) => typeof v === "string"),).toBe(true,);
   });
 
   test("400s on an empty or over-long prompt", async () => {

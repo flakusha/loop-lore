@@ -10,6 +10,7 @@
  * explains that instead of rendering dead controls.
  */
 
+import { apiFetch, } from "./htmx";
 import { jsonParseOr, safeJsonStringify, } from "./json";
 
 /** Numeric options; null means "use the server/workflow default". */
@@ -21,6 +22,8 @@ export interface MediaGenOptions {
   videoCfgScale: number | null;
   videoSeed: number | null;
   musicSeconds: number | null;
+  /** Selected TTS voice id; null uses the provider default. */
+  voiceSpeaker: string | null;
 }
 
 /** Neutral sheet: every field unset. */
@@ -32,6 +35,7 @@ export const MEDIA_GEN_OPTION_DEFAULTS: MediaGenOptions = {
   videoCfgScale: null,
   videoSeed: null,
   musicSeconds: null,
+  voiceSpeaker: null,
 };
 
 /** localStorage key prefix for the per-chat media option sheet. */
@@ -122,6 +126,17 @@ export function mergeMediaAudioOptions(
   };
 }
 
+/** Merge the selected TTS voice into a generation body; unset stays omitted. */
+export function mergeMediaVoiceOptions(
+  body: Record<string, unknown>,
+  options: Partial<MediaGenOptions>,
+): Record<string, unknown> {
+  const speaker = options.voiceSpeaker;
+  return typeof speaker === "string" && speaker.trim()
+    ? { ...body, voice: { speaker: speaker.trim(), }, }
+    : { ...body, };
+}
+
 /** The options sheet carried by a chat component, when it has one. */
 export function mediaGenOptionsFrom(ctx: object,): Partial<MediaGenOptions> | undefined {
   return "_mediaGenOptions" in ctx
@@ -133,6 +148,8 @@ export function mediaGenOptionsFrom(ctx: object,): Partial<MediaGenOptions> | un
 export interface MediaGenOptionsState {
   _mediaGenOptions: MediaGenOptions;
   _mediaGenOptionsOpen: boolean;
+  _ttsVoices: string[];
+  loadTtsVoices(): Promise<void>;
   toggleMediaGenOptions(): void;
   resetMediaGenOptions(): void;
   initMediaGenOptions(): void;
@@ -142,6 +159,27 @@ export interface MediaGenOptionsState {
 export const mediaGenOptions: MediaGenOptionsState & ThisType<MediaGenOptionsState> = {
   _mediaGenOptions: { ...MEDIA_GEN_OPTION_DEFAULTS, },
   _mediaGenOptionsOpen: false,
+  _ttsVoices: [] as string[],
+
+  /** Fetch advertised TTS voices; any failure leaves the picker hidden. */
+  async loadTtsVoices() {
+    try {
+      const res = await apiFetch("/api/v1/generation/audio/voices",);
+      if (!res.ok) { return; }
+      const data = await res.json() as { voices?: unknown };
+      const voices = Array.isArray(data.voices,)
+        ? data.voices.filter((v,): v is string => typeof v === "string" && v.length > 0)
+        : [];
+
+      this._ttsVoices = voices;
+      const selected = this._mediaGenOptions.voiceSpeaker;
+      if (selected !== null && !voices.includes(selected,)) {
+        this._mediaGenOptions.voiceSpeaker = null;
+      }
+    } catch {
+      /* picker stays hidden; voice generation keeps the provider default */
+    }
+  },
 
   toggleMediaGenOptions() {
     this._mediaGenOptionsOpen = !this._mediaGenOptionsOpen;
@@ -155,6 +193,7 @@ export const mediaGenOptions: MediaGenOptionsState & ThisType<MediaGenOptionsSta
   /** Load this chat's last sheet; spreads share one object otherwise. */
   initMediaGenOptions() {
     this._mediaGenOptions = loadMediaGenOptions(browserStorage(), activeChatOf(this,),);
+    void this.loadTtsVoices();
   },
 
   persistMediaGenOptions() {
