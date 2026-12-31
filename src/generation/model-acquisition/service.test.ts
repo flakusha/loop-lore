@@ -29,18 +29,7 @@ import {
   type ModelDownloadService,
   resolveComfyUIDestination,
 } from "./service";
-
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-/**
- * Tests for the model-acquisition service and the direct HF downloader.
- *
- * Stubbed fetch + a temp models root: plan resolves the ComfyUI folder and
- * file facts, start writes through a temp file, a SHA-256 mismatch and a
- * cross-host redirect fail the job, cancel removes the partial file, unsafe
- * repo paths are rejected, and the HF token never reaches a job view.
- */
+import { createHuggingFaceSource, getModelSource, isModelSourceId, MODEL_SOURCE_IDS, } from "./source";
 
 const TOKEN = "hf_unit_test_secret_value";
 const REPO = "owner/model";
