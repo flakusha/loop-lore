@@ -4,6 +4,7 @@ import type { ChatHost, } from "./types";
 import { dispatchBranchCommand, } from "./branch-commands";
 import { dispatchCharacterCommand, } from "./characters-commands";
 import { dispatchInspectCommand, } from "./inspect-commands";
+import { dispatchMemoryCommand, } from "./memory-commands";
 import { dispatchMessageToolsCommand, } from "./message-tools-commands";
 import { dispatchPendingCommand, } from "./pending-message";
 import { dispatchRegenCommand, } from "./regen";
@@ -19,6 +20,7 @@ import { dispatchVideoCommand, } from "./video-commands";
  */
 export async function routeClientCommand(host: ChatHost, text: string,): Promise<boolean> {
   if (text.startsWith("/video",)) { return dispatchVideoCommand(host, text,); }
+  if (await dispatchMemoryCommand(host, text,)) { return true; }
   if (text.startsWith("/chars",)) { return dispatchCharacterCommand(host, text,); }
   if (text.startsWith("/turn",)) { return dispatchTurnCommand(host, text,); }
   if (text.startsWith("/inspect",)) { return dispatchInspectCommand(host, text,); }
