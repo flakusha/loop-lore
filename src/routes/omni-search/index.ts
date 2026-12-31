@@ -13,7 +13,7 @@
 // assets — visibleAssetFilter via searchAssets (public/owned/shared, admins
 // see all). TOCTOU: last-committed snapshot per surface; per-surface failure
 // degrades to the remaining surfaces (Promise.allSettled).
-import { type Context, Elysia, } from "elysia";
+import { type Context, Elysia, t, } from "elysia";
 import { type Kysely, type RawBuilder, sql, } from "kysely";
 import { createHash, } from "node:crypto";
 import type { DB, } from "../../db/schema";
@@ -37,6 +37,7 @@ import {
   jsonResponse,
   requireUserId,
 } from "../http-utils";
+import { markdownResponse, wantsMarkdown, } from "../http-utils/markdown-negotiation";
 import {
   type HandlerOpts,
   OmniSearchQuery,
@@ -433,6 +434,59 @@ function buildResponse(input: OmniResponseInputs,): Record<string, unknown> {
 }
 
 /**
+ * Markdown hit-list serialization of a search result set (title, link,
+ * snippet per hit); negotiated reads only — the JSON envelope above is
+ * the default representation. Empty groups are omitted.
+ * @param input - the same inputs {@link buildResponse} shapes
+ * @returns the markdown document
+ */
+function omniMarkdown(input: OmniResponseInputs,): string {
+  const lines: string[] = [`# Search results for "${input.query}"`, "",];
+
+  if (input.chats.length > 0) {
+    lines.push("## Chats", "",);
+    for (const row of input.chats) {
+      const who = row.characterName ? ` — ${row.characterName}` : "";
+
+      lines.push(`- ${row.chatName} (\`/api/chats/${row.chatId}/messages\`)${who}`,);
+    }
+
+    lines.push("",);
+  }
+
+  if (input.messages.length > 0) {
+    lines.push("## Messages", "",);
+    for (const hit of input.messages) {
+      const snippet = (hit.payload.snippet ?? "").replace(/\s+/g, " ",).trim();
+
+      lines.push(`- ${snippet} — \`/api/messages/${hit.payload.messageId}\``,);
+    }
+
+    lines.push("",);
+  }
+
+  if (input.assets.length > 0) {
+    lines.push("## Assets", "",);
+    for (const hit of input.assets) {
+      lines.push(`- ${hit.payload.filename} (asset ${hit.payload.assetId})`,);
+    }
+
+    lines.push("",);
+  }
+
+  if (input.characters.length > 0) {
+    lines.push("## Characters", "",);
+    for (const row of input.characters) {
+      lines.push(`- ${row.name} (\`${row.characterId}\`)`,);
+    }
+
+    lines.push("",);
+  }
+
+  return lines.join("\n",);
+}
+
+/**
  * @param opts
  * @param prefix
  * @returns Elysia plugin carrying GET `<prefix>/search`.
@@ -450,6 +504,7 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
           const { userRole, } = extractAuth(ctx,);
           const query = ctx.query as typeof OmniSearchQuery.static;
           const q = query.q.trim();
+          const wantMarkdown = wantsMarkdown(ctx.request, query.format,);
           const limit = Math.min(Math.max(1, Math.floor(query.limit ?? 10,),), 50,);
           // U15/P-5: sort + per-surface show-more offsets (opt-in params;
           // absent params keep the plain-mode order byte-identical).
@@ -469,6 +524,12 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
           const actorAccess: ActorAccess = { userId, isAdmin: characterAdmin, nsfwAllowed, };
 
           if (q === "") {
+            if (wantMarkdown) {
+              return markdownResponse(
+                omniMarkdown({ query: q, chats: [], messages: [], assets: [], characters: [], },),
+              );
+            }
+
             return jsonResponse({ query: q, chats: [], messages: [], assets: [], characters: [], },);
           }
 
@@ -557,16 +618,18 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
               characters: characterRows.length,
             },);
 
-            return jsonResponse(
-              buildResponse({
-                query: q,
-                chats: chatRows,
-                messages: messageHits,
-                assets: assetHits,
-                characters: characterRows,
-                ...(parsed.notices.length > 0 ? { notices: parsed.notices, } : {}),
-              },),
-            );
+            const plainInput: OmniResponseInputs = {
+              query: q,
+              chats: chatRows,
+              messages: messageHits,
+              assets: assetHits,
+              characters: characterRows,
+              ...(parsed.notices.length > 0 ? { notices: parsed.notices, } : {}),
+            };
+
+            if (wantMarkdown) { return markdownResponse(omniMarkdown(plainInput,),); }
+
+            return jsonResponse(buildResponse(plainInput,),);
           }
 
           const allowedSurfaces = new Set(parsed.surfaces,);
@@ -802,29 +865,32 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
             } catch { /* names degrade to ""; hits unaffected */ }
           }
 
-          return jsonResponse(
-            buildResponse({
-              query: q,
-              chats: chatTask.rows,
-              messages: messageTask.rows,
-              assets: assetTask.rows,
-              characters: characterTask.rows,
-              notices,
-              chatNameById,
-              counts,
-              hasMore: {
-                chats: counts.chats > offsetChats + chatTask.rows.length,
-                messages: counts.messages > offsetMessages + messageTask.rows.length,
-                assets: counts.assets > offsetAssets + assetTask.rows.length,
-                characters: counts.characters > offsetCharacters + characterTask.rows.length,
-              },
-              degraded,
-            },),
-          );
+          const dslInput: OmniResponseInputs = {
+            query: q,
+            chats: chatTask.rows,
+            messages: messageTask.rows,
+            assets: assetTask.rows,
+            characters: characterTask.rows,
+            notices,
+            chatNameById,
+            counts,
+            hasMore: {
+              chats: counts.chats > offsetChats + chatTask.rows.length,
+              messages: counts.messages > offsetMessages + messageTask.rows.length,
+              assets: counts.assets > offsetAssets + assetTask.rows.length,
+              characters: counts.characters > offsetCharacters + characterTask.rows.length,
+            },
+            degraded,
+          };
+
+          if (wantMarkdown) { return markdownResponse(omniMarkdown(dslInput,),); }
+
+          return jsonResponse(buildResponse(dslInput,),);
         },
         {
           query: OmniSearchQuery,
-          response: { 200: OmniSearchResponse, 400: ErrorResponse, 401: ErrorResponse, 422: ErrorResponse, },
+          // t.Any(): negotiated markdown reads return text/markdown, not the JSON envelope.
+          response: { 200: t.Any(), 400: ErrorResponse, 401: ErrorResponse, 422: ErrorResponse, },
           detail: {
             summary: "Unified search",
             description: "One search surface over chats + messages + assets, " +

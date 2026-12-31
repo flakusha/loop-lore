@@ -39,6 +39,8 @@ export const OmniSearchQuery = t.Object({
   offsetMessages: t.Optional(t.Numeric({ minimum: 0, maximum: 100000, default: 0, },),),
   offsetAssets: t.Optional(t.Numeric({ minimum: 0, maximum: 100000, default: 0, },),),
   offsetCharacters: t.Optional(t.Numeric({ minimum: 0, maximum: 100000, default: 0, },),),
+  /** Explicit representation selector; "markdown"/"md" returns a markdown hit list. */
+  format: t.Optional(t.String(),),
 },);
 
 const OmniSurface = t.Union([

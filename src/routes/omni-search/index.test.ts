@@ -164,6 +164,32 @@ describe("omniSearchRoutes — GET /api/search", () => {
     expect("notices" in body,).toBe(false,);
   });
 
+  test("markdown negotiation: ?format=markdown renders hit list; plain stays JSON", async () => {
+    const res = await get(app(userId,), "/api/search?q=tavern&format=markdown",);
+
+    expect(res.status,).toBe(200,);
+    expect(res.headers.get("content-type",),).toContain("text/markdown",);
+    expect(res.headers.get("vary",),).toBe("Accept",);
+    const body = await res.text();
+
+    expect(body,).toContain('# Search results for "tavern"',);
+    expect(body,).toContain("## Chats",);
+    expect(body,).toContain("Tavern Tales",);
+    expect(body,).toContain("Tavern interior.png",);
+
+    const plain = await get(app(userId,), "/api/search?q=tavern",);
+
+    expect(plain.headers.get("content-type",),).toContain("application/json",);
+  });
+
+  test("markdown negotiation: Accept text/markdown renders hit list", async () => {
+    const handle = (app(userId,) as unknown as { handle: (r: Request,) => Promise<Response> }).handle;
+    const res = await handle(new Request(`${BASE}/api/search?q=barkeep`, { headers: { Accept: "text/markdown", }, },),);
+
+    expect(res.headers.get("content-type",),).toContain("text/markdown",);
+    expect(await res.text(),).toContain("## Characters",);
+  });
+
   test("returns characters matching the query (FE-034)", async () => {
     const res = await get(app(userId,), "/api/search?q=barkeep",);
     expect(res.status,).toBe(200,);
