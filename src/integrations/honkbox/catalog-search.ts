@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 // size-allow: 400
 // Cohesive single-endpoint client (/v1 catalog search+detail): wire DTOs, path
 // builders, defensive parsers and the bridge share one upstream contract.

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 // Test fake: one fixture server for the ACP suites; split would scatter the fixture.
 // size-allow: 401
 /**

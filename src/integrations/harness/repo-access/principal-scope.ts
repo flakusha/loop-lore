@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 // size-allow: 280
 // The shared ref guard and the platform-separator tree/ checks add a few code
 // lines; splitting the security resolver is out of scope.

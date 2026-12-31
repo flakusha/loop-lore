@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 // size-allow: 511
 // Composition root: one place wires the ACP stack; split when another subsystem is added.
 // The dangling-symlink write guard adds 13 code lines (measured 498).

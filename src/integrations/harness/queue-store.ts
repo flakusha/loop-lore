@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 // size-allow: 350
 // Raised from 266: the chat-enqueue per-user active-turn cap adds one atomic
 // conditional insert path alongside the existing queued-turn insert.

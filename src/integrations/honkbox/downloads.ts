@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 // size-allow: 555
 // Cohesive single-endpoint client (/v1 downloads): wire DTOs, request builders,
 // defensive parsers and create/cancel/verify share one upstream contract.
