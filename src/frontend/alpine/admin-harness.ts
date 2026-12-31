@@ -75,6 +75,7 @@ import {
   saveHarnessProfileForm,
   toggleHarnessUse,
 } from "./admin-harness-settings";
+import { harnessTranscripts, } from "./admin-harness-transcripts";
 import { harnessUsage, } from "./admin-harness-usage";
 import { t, } from "./i18n";
 import { parseOr, } from "./validation";
@@ -202,6 +203,9 @@ export const adminHarness = {
 
   // Discovered models slice (state owned by ./admin-harness-models).
   ...harnessModels,
+
+  // External transcripts slice (state owned by ./admin-harness-transcripts).
+  ...harnessTranscripts,
 
   // Usage ledger + breaker slice (state owned by ./admin-harness-usage).
   ...harnessUsage,

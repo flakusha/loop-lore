@@ -1,0 +1,161 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+<!--
+  External harness transcripts: configured sources, their sessions, a
+  redacted preview, and explicit import. Own error channel (like the
+  discovered-models section): a refusal shows here and never blanks the
+  tab; 503 (integration disabled) and 403 read through the same message.
+-->
+<div
+  x-show="!loadingHarness"
+  style="padding: var(--space-6); margin-bottom: var(--space-6)"
+  data-testid="harness-transcripts-section"
+>
+  <h3 style="font-size: 14px; font-weight: 600; margin: var(--space-6) 0 var(--space-3)">
+    {{{t("harness.transcripts.title")}}}
+  </h3>
+
+  <div
+    x-show="harnessTranscriptsError !== ''"
+    class="empty-state"
+    style="padding: var(--space-6)"
+    data-testid="harness-transcripts-error"
+  >
+    <div class="icon">⚠️</div>
+    <div class="title" x-text="t('harness.transcripts.errorLoad')"></div>
+    <div class="description" x-text="harnessTranscriptsError"></div>
+  </div>
+
+  <div
+    x-show="harnessTranscriptsError === ''"
+    style="display: flex; gap: var(--space-3); flex-wrap: wrap; align-items: end"
+  >
+    <label class="form-label">
+      {{{t("harness.transcripts.source")}}}
+      <select
+        class="form-input"
+        x-model="harnessTranscriptSourceKind"
+        @change="loadHarnessTranscriptSessions()"
+        data-testid="harness-transcript-source"
+      >
+        <template x-for="src in harnessTranscriptSources" :key="src.kind">
+          <option :value="src.kind" x-text="src.label"></option>
+        </template>
+      </select>
+    </label>
+    <label class="form-label">
+      {{{t("harness.transcripts.search")}}}
+      <input
+        type="search"
+        class="form-input"
+        x-model.debounce.300ms="harnessTranscriptSearch"
+        data-testid="harness-transcript-search"
+      />
+    </label>
+    <button
+      type="button"
+      class="btn btn-secondary btn-sm"
+      @click="loadHarnessTranscripts()"
+      data-testid="harness-transcripts-load"
+    >
+      {{{t("harness.transcripts.load")}}}
+    </button>
+  </div>
+
+  <div
+    x-show="harnessTranscriptsError === '' && harnessTranscriptSources.length === 0"
+    class="empty-state"
+    style="padding: var(--space-8)"
+    data-testid="harness-transcripts-no-sources"
+  >
+    <div class="icon">🔎</div>
+    <div class="title">{{{t("harness.transcripts.noSources")}}</div>
+  </div>
+
+  <div
+    x-show="harnessTranscriptsError === '' && harnessTranscriptSources.length > 0 && harnessFilteredTranscriptSessions().length === 0"
+    class="empty-state"
+    style="padding: var(--space-8)"
+    data-testid="harness-transcripts-sessions-empty"
+  >
+    <div class="icon">🔎</div>
+    <div class="title">{{{t("harness.transcripts.sessionsEmpty")}}</div>
+  </div>
+
+  <table
+    x-show="harnessTranscriptsError === '' && harnessFilteredTranscriptSessions().length > 0"
+    class="admin-table"
+    data-testid="harness-transcript-sessions-table"
+  >
+    <thead>
+      <tr>
+        <th>{{{t("harness.transcripts.column.session")}}</th>
+        <th>{{{t("harness.transcripts.column.workspace")}}</th>
+        <th>{{{t("harness.transcripts.column.format")}}</th>
+        <th>{{{t("harness.transcripts.column.updated")}}</th>
+        <th>{{{t("harness.transcripts.column.size")}}</th>
+        <th>{{{t("harness.transcripts.column.actions")}}</th>
+      </tr>
+    </thead>
+    <tbody>
+      <template x-for="row in harnessFilteredTranscriptSessions()" :key="row.key">
+        <tr data-testid="harness-transcript-session-row">
+          <td x-text="row.sessionId === '—' ? row.locator : row.sessionId"></td>
+          <td x-text="row.workspacePath"></td>
+          <td x-text="row.format"></td>
+          <td x-text="row.updatedAt"></td>
+          <td x-text="row.sizeBytes"></td>
+          <td>
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              @click="previewHarnessTranscript(row)"
+              x-text="t('harness.transcripts.preview')"
+            >
+            </button>
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              @click="importHarnessTranscript(row)"
+              x-text="t('harness.transcripts.import')"
+            >
+            </button>
+          </td>
+        </tr>
+      </template>
+    </tbody>
+  </table>
+
+  <div x-show="harnessTranscriptPreviewLines.length > 0" data-testid="harness-transcript-preview">
+    <h4 x-text="harnessTranscriptPreviewTitle"></h4>
+    <div style="white-space: pre-wrap">
+      <template x-for="(line, i) in harnessTranscriptPreviewLines" :key="i">
+        <div x-text="line"></div>
+      </template>
+    </div>
+  </div>
+
+  <div style="display: flex; gap: var(--space-3); flex-wrap: wrap; align-items: end; margin-top: var(--space-4)">
+    <label class="form-label">
+      <span x-text="t('harness.transcripts.importLookup')"></span>
+      <input
+        type="text"
+        class="form-input"
+        x-model="harnessImportId"
+        :placeholder="t('harness.transcripts.importIdPlaceholder')"
+        data-testid="harness-transcript-import-id"
+      />
+    </label>
+    <button
+      type="button"
+      class="btn btn-secondary btn-sm"
+      @click="loadHarnessTranscriptImport()"
+      data-testid="harness-transcript-import-lookup"
+      x-text="t('harness.transcripts.importLookup')"
+    >
+    </button>
+  </div>
+  <p x-show="harnessImportStatus !== ''" x-text="harnessImportStatus" data-testid="harness-transcript-import-status">
+  </p>
+</div>
