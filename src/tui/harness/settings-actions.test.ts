@@ -275,4 +275,32 @@ describe("HarnessSettingsActions", () => {
     expect(actions.isFormOpen(),).toBe(false,);
     expect(calls.length,).toBe(0,);
   });
+
+  it("requires confirmation before enabling dangerous repo access", () => {
+    const { actions, } = makeActions();
+    const view = { ...VIEW, repoAccessEnabled: false, };
+
+    actions.toggleRepoAccess(view,);
+    expect(actions.isConfirming(),).toBe(true,);
+    expect(actions.repoAccessPatch(view,),).toBeUndefined();
+    expect(actions.render().join("\n",),).toContain("DANGEROUS repo access",);
+
+    actions.handleInput("y", undefined,);
+    expect(actions.isConfirming(),).toBe(false,);
+    expect(actions.repoAccessPatch(view,),).toBe(true,);
+  });
+
+  it("cancels repo-access enable on non-confirm key and disables immediately", () => {
+    const { actions, } = makeActions();
+    const enabledView = { ...VIEW, repoAccessEnabled: true, };
+    const disabledView = { ...VIEW, repoAccessEnabled: false, };
+
+    actions.toggleRepoAccess(disabledView,);
+    actions.handleInput("n", undefined,);
+    expect(actions.repoAccessPatch(disabledView,),).toBeUndefined();
+
+    actions.toggleRepoAccess(enabledView,);
+    expect(actions.isConfirming(),).toBe(false,);
+    expect(actions.repoAccessPatch(enabledView,),).toBe(false,);
+  });
 });

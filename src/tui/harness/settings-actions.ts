@@ -41,6 +41,8 @@ export class HarnessSettingsActions {
   private token: string | undefined;
   /** Armed delete confirmation for one profile name. */
   private confirm: string | null = null;
+  /** Armed confirmation before enabling DANGEROUS repo access. */
+  private pendingRepoEnable = false;
   /** Repo-access draft; null means untouched since the last reset. */
   private repoAccess: boolean | null = null;
   /** Sample lines from the last metrics scrape (comments skipped). */
@@ -69,9 +71,9 @@ export class HarnessSettingsActions {
     this.token = token;
   }
 
-  /** @returns true while a delete confirmation is armed */
+  /** @returns true while a delete or repo-access confirmation is armed */
   isConfirming(): boolean {
-    return this.confirm !== null;
+    return this.confirm !== null || this.pendingRepoEnable;
   }
 
   /** @returns true while the add/edit profile form owns the keyboard */
@@ -82,14 +84,23 @@ export class HarnessSettingsActions {
   /** Drop the armed confirmation, open form and repo-access draft (after load/save). */
   reset(): void {
     this.confirm = null;
+    this.pendingRepoEnable = false;
     this.repoAccess = null;
     this.closeForm();
   }
 
-  /** Flip the DANGEROUS repo-access draft; nothing is written until a save. */
+  /** Toggle DANGEROUS repo-access draft; enabling requires explicit confirmation. */
   toggleRepoAccess(view: SettingsView | null,): void {
     if (view === null) { return; }
-    this.repoAccess = !(this.repoAccess ?? view.repoAccessEnabled ?? false);
+    const next = !(this.repoAccess ?? view.repoAccessEnabled ?? false);
+    if (next) {
+      this.pendingRepoEnable = true;
+      this.hooks.requestRender();
+      return;
+    }
+
+    this.pendingRepoEnable = false;
+    this.repoAccess = next;
   }
 
   /** @returns the repo-access patch field when the draft differs, else undefined */
@@ -130,6 +141,13 @@ export class HarnessSettingsActions {
       return true;
     }
 
+    if (this.pendingRepoEnable) {
+      this.pendingRepoEnable = false;
+      if (data === "y") { this.repoAccess = true; }
+      this.hooks.requestRender();
+      return true;
+    }
+
     if (data === "a") {
       this.openForm("add", undefined,);
       return true;
@@ -158,13 +176,19 @@ export class HarnessSettingsActions {
     return false;
   }
 
-  /** @returns the profile form, delete confirmation and metrics rows */
+  /** @returns the profile form, confirmations and metrics rows */
   render(width = 60,): string[] {
     const lines: string[] = [];
     if (this.form !== null) { lines.push(...this.renderForm(width,),); }
     if (this.confirm !== null) {
       lines.push(
         `{yellow-fg}Delete profile ${escapeMarkup(this.confirm,)}? y: confirm | n: cancel{/yellow-fg}`,
+      );
+    }
+
+    if (this.pendingRepoEnable) {
+      lines.push(
+        "{red-fg}Enable DANGEROUS repo access? y: confirm | n/Esc: cancel (save still required){/red-fg}",
       );
     }
 
