@@ -1,6 +1,6 @@
 import { describe, expect, it, } from "bun:test";
 import { CompressionAlgorithm, } from "../db/enums";
-import { parseAcceptEncoding, parseAcceptProtocols, } from "./negotiation-parsers";
+import { mediaRangeQuality, parseAcceptEncoding, parseAcceptProtocols, } from "./negotiation-parsers";
 
 describe("transport/negotiation-parsers (real logic)", () => {
   it("parseAcceptProtocols returns empty for null", () => {
@@ -47,5 +47,20 @@ describe("transport/negotiation-parsers (real logic)", () => {
     const result = parseAcceptProtocols("WebSocket;q=0.8, HTTP/2;q=0.9",);
 
     expect(result.length,).toBe(2,);
+  });
+
+  it("mediaRangeQuality honors q=0 refusal and wildcard fallback", () => {
+    expect(mediaRangeQuality("application/json;q=0", "application/json",),).toBe(0,);
+    expect(mediaRangeQuality("*/*;q=0.5", "application/json",),).toBe(0.5,);
+    expect(mediaRangeQuality("text/html", "application/json",),).toBe(0,);
+    expect(mediaRangeQuality(null, "application/json",),).toBe(0,);
+  });
+
+  it("mediaRangeQuality prefers the most specific matching range", () => {
+    expect(mediaRangeQuality("*/*;q=0.9, application/*;q=0.4, application/json;q=0.7", "application/json",),).toBe(
+      0.7,
+    );
+    expect(mediaRangeQuality("application/*;q=0.4, */*;q=0.9", "application/json",),).toBe(0.4,);
+    expect(mediaRangeQuality("APPLICATION/JSON;Q=0.3", "application/json",),).toBe(0.3,);
   });
 });

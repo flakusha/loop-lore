@@ -597,3 +597,17 @@ describe("normalizeHeaderKey — additional entries (TASK-headers-additional-use
     );
   });
 });
+
+describe("ResponseHeaderPolicy — SSE gets headers without rewrapping", () => {
+  test("event-stream response keeps identity + stream, gains nosniff", async () => {
+    const policy = new ResponseHeaderPolicy(makeConfig(),);
+
+    const response = res(200, { "content-type": "text/event-stream", }, "data: hello\n\n",);
+
+    const out = policy.apply({ request: req("GET", "https://x/api/stream",), response, },);
+
+    expect(out,).toBe(response,);
+    expect(out.headers.get("X-Content-Type-Options",),).toBe("nosniff",);
+    expect(await out.text(),).toBe("data: hello\n\n",);
+  });
+});

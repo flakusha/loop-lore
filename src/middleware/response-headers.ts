@@ -119,8 +119,18 @@ export class ResponseHeaderPolicy {
 
     const kind = this.classify({ request, response, },);
 
-    // SSE and streaming responses pass through without wrapping (preserve body stream).
-    if (kind === "sse") { return response; }
+    // SSE/streaming: never rewrap (preserve body stream), but still carry
+    // the policy headers — mutate response.headers in place, additive only
+    // (route-set wins), same pattern as the X-Request-Id stamp upstream.
+    if (kind === "sse") {
+      for (const [name, value,] of Object.entries(this.buildHeaders(kind, request,),)) {
+        const canonical = normalizeHeaderKey(name,);
+
+        if (!response.headers.has(canonical,)) { response.headers.set(canonical, value,); }
+      }
+
+      return response;
+    }
 
     const additions = this.buildHeaders(kind, request,);
 

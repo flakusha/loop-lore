@@ -86,6 +86,42 @@ export function parseAcceptEncoding(acceptEncoding: string | null,): Compression
 }
 
 /**
+ * Effective quality for one media type under an `Accept` header (RFC 9110
+ * §12.5.1): the q of the MOST SPECIFIC matching range wins
+ * (exact > type/* > *\/*); no matching range ⇒ 0. Case-insensitive.
+ * @param accept raw Accept header (nullable)
+ * @param mediaType target type, e.g. "application/json"
+ * @returns {number} quality in [0, 1]
+ */
+export function mediaRangeQuality(accept: string | null, mediaType: string,): number {
+  if (!accept) { return 0; }
+
+  const [type, subtype,] = mediaType.toLowerCase().split("/", 2,);
+
+  let bestSpecificity = -1;
+
+  let bestQuality = 0;
+
+  for (const part of accept.split(",", 100,)) {
+    const range = part.split(";", 1,)[0]!.trim().toLowerCase();
+    const [rangeType, rangeSubtype,] = range.split("/", 2,);
+
+    let specificity = -1;
+
+    if (rangeType === type && rangeSubtype === subtype) { specificity = 2; }
+    else if (rangeType === type && rangeSubtype === "*") { specificity = 1; }
+    else if (rangeType === "*" && rangeSubtype === "*") { specificity = 0; }
+
+    if (specificity > bestSpecificity) {
+      bestSpecificity = specificity;
+      bestQuality = parseQuality(part,);
+    }
+  }
+
+  return bestSpecificity < 0 ? 0 : bestQuality;
+}
+
+/**
  * Parse `Sec-WebSocket-Extensions` or custom extension header.
  * @param header
  * @returns {string[]}

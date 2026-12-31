@@ -7,6 +7,7 @@
 // escape table instead of a duplicate.
 import { authCookieName, readNamedCookie, } from "../../config/instance-cookie";
 import type { TranslatorFn, } from "../../i18n/types";
+import { mediaRangeQuality, } from "../../transport/negotiation-parsers";
 import { type HttpStatusCode, jsonError, } from "../http-utils";
 import { escapeHtml, } from "../views/escape-html";
 
@@ -34,17 +35,16 @@ function errorHtml(msg: string,): Response {
  */
 function wantsJson(request: Request,): boolean {
   if (request.headers.get("HX-Request",) === "true") { return false; }
-  const accept = request.headers.get("Accept",)?.toLowerCase() ?? "";
-  if (accept.includes("application/json",)) {
-    // Explicit Accept mentions JSON. `text/html` wins if both are present
-    // because the caller prefers HTML rendering.
-    if (accept.includes("text/html",)) { return false; }
-    return true;
-  }
+  const accept = request.headers.get("Accept",);
 
-  // No Accept header at all → treat as legacy htmx form (default for
-  // browsers without XHR). Caller can override with explicit Accept.
-  return false;
+  const jsonQuality = mediaRangeQuality(accept, "application/json",);
+
+  // JSON only on an explicit, acceptable JSON range that does not lose to
+  // HTML. `*/*` alone ties both at the same q and keeps the legacy HTML
+  // error page (curl/browser defaults); `application/json;q=0` is a refusal.
+  if (jsonQuality <= 0) { return false; }
+
+  return jsonQuality > mediaRangeQuality(accept, "text/html",);
 }
 
 /**
