@@ -298,6 +298,12 @@ export const checks = {
   "branches - audit": "bun run scripts/audit-branches.ts",
 };
 
+// Pristine copy of the declared table, captured before gates.mjs assembles
+// run-time commands into `checks` in place (and the filter deletes keys).
+// gate-manifest.mjs reads this so the manifest stays the declared registry
+// even in a process where the runner already mutated `checks`.
+export const DECLARED_CHECKS = Object.freeze({ ...checks, },);
+
 // Advisory gates: these RUN and REPORT like any other gate, but a failure
 // does not fail the run. They are all generated-artifact freshness checks
 // that drift from concurrent dev-side merges and are reconciled post-merge
@@ -365,3 +371,20 @@ export const PROFILE_SKIPS = Object.fromEntries(
  * coverage gate, test chunks and all static gates stay protected.
  */
 export const PROFILE_SKIPPABLE_GATES = new Set(["e2e - browser (baseline)",],);
+
+// Diff-scope behavior per gate, consumed by gate-manifest.mjs. Gates absent
+// here always run whole-project ("full"). Keep in sync with the scoping
+// machinery: gates-scope.mjs (file-list narrowing, .plan/ skip,
+// CARGO_DIFF_GATES) and the coverage/e2e builders in gates.mjs; the
+// manifest drift test cross-checks CARGO_DIFF_GATES against this map.
+export const DIFF_SCOPE_GATES = {
+  "coverage - per-module line %": "diff-scoped: runs only tests under diff-touched modules, floored per touched file",
+  "e2e - browser (baseline)": "diff-scoped: narrows to browser specs the diff touched",
+  "lint - eslint": "diff-scoped: narrows to diff-touched files under --diff-base (full run on scope-breaker files)",
+  "lint - egui (clippy)": "diff-scoped: skipped when diff has no Rust/Cargo paths",
+  "lint - native (clippy)": "diff-scoped: skipped when diff has no Rust/Cargo paths",
+  "md - lint": "diff-scoped: narrows to diff-touched .md files under --diff-base (full run on scope-breaker files)",
+  "plan - ticket index (sync)": "diff-scoped: skipped when diff touches no .plan/ files",
+  "plan - validate": "diff-scoped: skipped when diff touches no .plan/ files",
+  "test - egui": "diff-scoped: skipped when diff has no Rust/Cargo paths",
+};

@@ -1,0 +1,734 @@
+{
+  "generatedFrom": "scripts/check/parallel/gate-table.mjs",
+  "gates": [
+    {
+      "blocking": true,
+      "command": "bun run scripts/check/api-doc-drift.mjs",
+      "diffScope": "full",
+      "name": "api - doc drift",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": false,
+      "command": "bun run scripts/audit-branches.ts",
+      "diffScope": "full",
+      "name": "branches - audit",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": false,
+      "command": "bun run plan:validate:briefing",
+      "diffScope": "full",
+      "name": "briefing - pre-agent ticket quality",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run scripts/check-changelog.ts",
+      "diffScope": "full",
+      "name": "changelog - gate",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "fast",
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun test scripts/check/parallel/roots.test.ts",
+      "diffScope": "full",
+      "name": "check - roots",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": false,
+      "command": "bun run plan:map:check",
+      "diffScope": "full",
+      "name": "code-map - freshness",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": false,
+      "command": "bun run check:config-surface",
+      "diffScope": "full",
+      "name": "config - surface manifest",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": false,
+      "command": "bun run scripts/check-config-surface-parity.ts",
+      "diffScope": "full",
+      "name": "config - surface parity",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run scripts/check/conflict-markers.mjs",
+      "diffScope": "full",
+      "name": "conflict - markers",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run scripts/check-context-weight.ts",
+      "diffScope": "full",
+      "name": "context - weight",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": null,
+      "diffScope": "diff-scoped: runs only tests under diff-touched modules, floored per touched file",
+      "name": "coverage - per-module line %",
+      "profileSkippable": false,
+      "runtimeBuilt": true,
+      "subsets": [
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run scripts/check-db-schemas.ts",
+      "diffScope": "full",
+      "name": "db - schema gate",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "fast",
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run dead:code",
+      "diffScope": "full",
+      "name": "dead - code (knip)",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run dead:code:src",
+      "diffScope": "full",
+      "name": "dead - code (src files)",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": null,
+      "diffScope": "diff-scoped: narrows to browser specs the diff touched",
+      "name": "e2e - browser (baseline)",
+      "profileSkippable": true,
+      "runtimeBuilt": true,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "E2E_SAFEGUARD=1 bun run test:e2e:browser-qa-subset",
+      "diffScope": "full",
+      "name": "e2e - browser (qa subset)",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run scripts/check-fe-be-harmonization.ts",
+      "diffScope": "full",
+      "name": "fe-be - harmony",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run format",
+      "diffScope": "full",
+      "name": "format - dprint",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": null,
+      "diffScope": "full",
+      "name": "format - egui (rustfmt)",
+      "profileSkippable": false,
+      "runtimeBuilt": true,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run format:native:check",
+      "diffScope": "full",
+      "name": "format - native (rustfmt)",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run scripts/check-frontend-innerhtml-xss.ts",
+      "diffScope": "full",
+      "name": "frontend - innerHTML xss",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "fast",
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run scripts/check-html-minify-parity.ts",
+      "diffScope": "full",
+      "name": "frontend - minify parity",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run scripts/check-frontend-templates.ts",
+      "diffScope": "full",
+      "name": "frontend - template preflight",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "fast",
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run scripts/check-frontend-xhtml-allowlist.ts",
+      "diffScope": "full",
+      "name": "frontend - x-html allowlist",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run scripts/generate-schema-fuzz.ts --check",
+      "diffScope": "full",
+      "name": "fuzz - generated tests",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": false,
+      "command": "bun run scripts/check/giwt-pin-check.mjs",
+      "diffScope": "full",
+      "name": "giwt - pin coherence",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run scripts/check/i18n-dead-keys.mjs",
+      "diffScope": "full",
+      "name": "i18n - dead keys",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run scripts/i18n-reconcile.ts --ci",
+      "diffScope": "full",
+      "name": "i18n - reconcile",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run scripts/check/i18n-keys.mjs",
+      "diffScope": "full",
+      "name": "i18n - static keys",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": null,
+      "diffScope": "diff-scoped: skipped when diff has no Rust/Cargo paths",
+      "name": "lint - egui (clippy)",
+      "profileSkippable": false,
+      "runtimeBuilt": true,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run lint:eslint",
+      "diffScope": "diff-scoped: narrows to diff-touched files under --diff-base (full run on scope-breaker files)",
+      "name": "lint - eslint",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "fast",
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run lint:native",
+      "diffScope": "diff-scoped: skipped when diff has no Rust/Cargo paths",
+      "name": "lint - native (clippy)",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run md:lint",
+      "diffScope": "diff-scoped: narrows to diff-touched .md files under --diff-base (full run on scope-breaker files)",
+      "name": "md - lint",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run mermaid:lint",
+      "diffScope": "full",
+      "name": "mermaid - lint (mmdlint)",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run scripts/check-migration-ordering.ts",
+      "diffScope": "full",
+      "name": "migrations - ordering",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "fast",
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run scripts/check-no-shell-refs.ts",
+      "diffScope": "full",
+      "name": "no - shell - refs",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "fast",
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": false,
+      "command": "bun run plan:artifacts:check",
+      "diffScope": "full",
+      "name": "plan - artifacts",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": false,
+      "command": "bun run plan:entry-map:check",
+      "diffScope": "full",
+      "name": "plan - entry map",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run plan:linkage",
+      "diffScope": "full",
+      "name": "plan - linkage",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": false,
+      "command": "bun run plan:matrix:check",
+      "diffScope": "full",
+      "name": "plan - matrix",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": false,
+      "command": "bun run plan:priority:check",
+      "diffScope": "full",
+      "name": "plan - priority",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run scripts/check-status-vocab.ts",
+      "diffScope": "full",
+      "name": "plan - status vocab",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": false,
+      "command": "bun run plan:sync",
+      "diffScope": "diff-scoped: skipped when diff touches no .plan/ files",
+      "name": "plan - ticket index (sync)",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": false,
+      "command": "bun run plan:validate",
+      "diffScope": "diff-scoped: skipped when diff touches no .plan/ files",
+      "name": "plan - validate",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "full"
+      ]
+    },
+    {
+      "blocking": false,
+      "command": "bun run eval:rag",
+      "diffScope": "full",
+      "name": "rag - eval baseline",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run schemas:check",
+      "diffScope": "full",
+      "name": "schemas - check",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run scripts/check-file-size.ts",
+      "diffScope": "full",
+      "name": "size - check",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "fast",
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run scripts/check-file-size.ts --strict",
+      "diffScope": "full",
+      "name": "size - strict",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "fast",
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run smoke:app",
+      "diffScope": "full",
+      "name": "smoke - app",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": null,
+      "diffScope": "diff-scoped: skipped when diff has no Rust/Cargo paths",
+      "name": "test - egui",
+      "profileSkippable": false,
+      "runtimeBuilt": true,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run scripts/check/test-gaps.mjs",
+      "diffScope": "full",
+      "name": "tests - coverage gaps",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run typecheck:assets",
+      "diffScope": "full",
+      "name": "typecheck - assets",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run typecheck:backend",
+      "diffScope": "full",
+      "name": "typecheck - backend",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "fast",
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run typecheck:bun",
+      "diffScope": "full",
+      "name": "typecheck - bun",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "fast",
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run typecheck:core",
+      "diffScope": "full",
+      "name": "typecheck - core",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run typecheck:frontend",
+      "diffScope": "full",
+      "name": "typecheck - frontend",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "fast",
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run typecheck:i18n",
+      "diffScope": "full",
+      "name": "typecheck - i18n",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run typecheck:plugins",
+      "diffScope": "full",
+      "name": "typecheck - plugins",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run typecheck:scripts",
+      "diffScope": "full",
+      "name": "typecheck - scripts",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "fast",
+        "default",
+        "full"
+      ]
+    },
+    {
+      "blocking": true,
+      "command": "bun run scripts/check-wiring.ts",
+      "diffScope": "full",
+      "name": "wiring - check",
+      "profileSkippable": false,
+      "runtimeBuilt": false,
+      "subsets": [
+        "fast",
+        "default",
+        "full"
+      ]
+    }
+  ]
+}
