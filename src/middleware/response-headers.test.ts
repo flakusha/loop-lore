@@ -396,10 +396,10 @@ describe("ResponseHeaderPolicy.apply — HSTS (BUG-hsts-header-missing-from-resp
     }
   });
 
-  test("uses the leftmost trimmed, lowercased forwarded proto entry when trusted", async () => {
+  test("uses the rightmost (proxy-appended) forwarded proto entry when trusted", async () => {
     const policy = new ResponseHeaderPolicy(hstsConfig(), { trustProxy: true, },);
     const response = res(200, { "content-type": "text/html", }, "<html></html>",);
-    for (const proto of ["https, http", " HTTPS , http ",]) {
+    for (const proto of ["http, https", " http , HTTPS ",]) {
       const out = policy.apply({
         request: req("GET", "http://x/", { "x-forwarded-proto": proto, },),
         response,
@@ -407,6 +407,19 @@ describe("ResponseHeaderPolicy.apply — HSTS (BUG-hsts-header-missing-from-resp
 
       expect(out.headers.get("Strict-Transport-Security",),).toBe("max-age=31536000; includeSubDomains",);
     }
+  });
+
+  test("client-prepended https does not force HSTS when proxy appends http", async () => {
+    const policy = new ResponseHeaderPolicy(hstsConfig(), { trustProxy: true, },);
+
+    const response = res(200, { "content-type": "text/html", }, "<html></html>",);
+
+    const out = policy.apply({
+      request: req("GET", "http://x/", { "x-forwarded-proto": "https, http", },),
+      response,
+    },);
+
+    expect(out.headers.get("Strict-Transport-Security",),).toBeNull();
   });
 
   test("omits HSTS on forwarded http even when trusted", async () => {

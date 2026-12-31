@@ -175,6 +175,7 @@ export class ResponseHeaderPolicy {
     if (
       request && (new URL(request.url,).pathname === "/api" || new URL(request.url,).pathname.startsWith("/api/",))
     ) { return "api"; }
+
     return "static";
   }
 
@@ -219,9 +220,11 @@ export class ResponseHeaderPolicy {
     }
 
     // Strict-Transport-Security: on HTTPS, or on the trusted proxy’s forwarded
-    // scheme. A spoofed forwarded header is ignored unless trustProxy is true.
+    // scheme. A spoofed forwarded header is ignored unless trustProxy is true;
+    // when trusted, the LAST (proxy-appended) entry wins — same convention as
+    // X-Forwarded-For in getClientIp, since clients can prepend entries.
     const forwardedProto = this.options.trustProxy === true
-      ? request.headers.get("x-forwarded-proto",)?.split(",",)[0]?.trim().toLowerCase()
+      ? request.headers.get("x-forwarded-proto",)?.split(",",).at(-1,)?.trim().toLowerCase()
       : undefined;
 
     if (cfg.hsts.enabled && (new URL(request.url,).protocol === "https:" || forwardedProto === "https")) {

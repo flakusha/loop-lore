@@ -39,7 +39,7 @@ export function parseAcceptProtocols(accept: string | null,): TransportProtocol[
 
   const parsed: { protocol: TransportProtocol; q: number }[] = [];
   for (const part of accept.split(",", 100,)) {
-    const key = part.split(";", 1,)[0]!.trim();
+    const key = part.split(";", 1,)[0]!.trim().toLowerCase();
     const q = parseQuality(part,);
     if (!Object.hasOwn(map, key,)) {
       continue;
@@ -70,7 +70,7 @@ export function parseAcceptEncoding(acceptEncoding: string | null,): Compression
 
   const parsed: { algorithm: CompressionAlgorithm; q: number }[] = [];
   for (const part of acceptEncoding.split(",", 100,)) {
-    const key = part.split(";", 1,)[0]!.trim();
+    const key = part.split(";", 1,)[0]!.trim().toLowerCase();
     const q = parseQuality(part,);
     if (!Object.hasOwn(map, key,)) {
       continue;

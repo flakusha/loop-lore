@@ -36,4 +36,16 @@ describe("transport/negotiation-parsers (real logic)", () => {
     const result = parseAcceptEncoding("gzip;level=5;q=0, br;q=0.9",);
     expect(result,).toEqual([CompressionAlgorithm.Brotli,],);
   });
+
+  it("matches encoding tokens case-insensitively", () => {
+    const result = parseAcceptEncoding("BR;q=0.9, Gzip;q=0.5",);
+
+    expect(result,).toEqual([CompressionAlgorithm.Brotli, CompressionAlgorithm.Gzip,],);
+  });
+
+  it("matches protocol tokens case-insensitively", () => {
+    const result = parseAcceptProtocols("WebSocket;q=0.8, HTTP/2;q=0.9",);
+
+    expect(result.length,).toBe(2,);
+  });
 });
