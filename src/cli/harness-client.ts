@@ -18,6 +18,8 @@ const DEFAULT_API_BASE = process.env.LOOP_LORE_API_BASE_URL ?? "http://localhost
 export interface HarnessOptions {
   apiBase?: string;
   token?: string;
+  /** Per-request abort timeout in milliseconds (default 30_000). */
+  timeoutMs?: number;
 }
 
 /** Optional query values for the run and queue listings. */
@@ -100,7 +102,7 @@ async function request(
       method,
       headers,
       body: serializedBody,
-      signal: AbortSignal.timeout(30_000,),
+      signal: AbortSignal.timeout(options.timeoutMs ?? 30_000,),
     },);
   } catch (error: unknown) {
     return { ok: false, error: error instanceof Error ? error.message : String(error,), };

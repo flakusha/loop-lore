@@ -8,6 +8,7 @@ import { randomUUID, } from "node:crypto";
 import { readFileSync, } from "node:fs";
 import { readSessionToken, } from "../src/auth/session-token";
 import { addByokKey, deleteByokKey, listByokKeys, } from "../src/cli/byok";
+import { runHarnessDoctor, } from "../src/cli/harness-doctor";
 import { formatHarnessHuman, type HarnessHumanKind, } from "../src/cli/harness-format";
 import {
   headlessAssetLink,
@@ -184,6 +185,7 @@ lolo init [--force] [--with-vendor]
 lolo doctor [--json]
 lolo admin health | stats | watchdog | users [--json]
 lolo harness runs | run <runId> | files <runId> | file <runId> --path P | stats | usage [aggregate] | ledger | metrics | permissions | queue | escalations [--json]
+lolo harness doctor [--json]
 lolo harness queue cancel <id> --yes | escalations approve|deny <id> --yes [--json]
 lolo help [command]
 `;
@@ -235,6 +237,7 @@ const USAGE: Record<string, string> = {
   ].join("\n",),
   harness: [
     "  Inspect harness runs and act on its queue.",
+    "  harness doctor [--json]                       Read-only readiness probes (no mutations)",
     "  harness runs [--limit N] [--task-type T] [--result R] [--turn-id ID] [--model M] [--profile P] [--json]",
     "  harness run <runId> [--json]",
     "  harness files <runId> [--path P] [--json]",
@@ -932,6 +935,7 @@ const loloParser = object({
                 timeout: optional(option("--timeout", string(),),),
               },),
             ),
+            command("doctor", object({ action: constant("doctor",), },),),
           ),
         },),
       ),
@@ -1307,6 +1311,17 @@ function runInitCommand(parsed: InitCommand, json: boolean,): void {
 
     process.exitCode = 2;
   }
+}
+
+/** Harness doctor: read-only HTTP and local readiness probes (no server boot). */
+async function runHarnessDoctorCommand(json: boolean, token: string | undefined,): Promise<void> {
+  process.exitCode = await runHarnessDoctor({
+    token,
+    json,
+    write: (text,) => {
+      process.stdout.write(text,);
+    },
+  },);
 }
 
 /** Local doctor: reuse the shipped report renderer and exit-code contract. */
@@ -2024,9 +2039,10 @@ export async function main(argv: string[] = process.argv.slice(2,),): Promise<vo
   setGlobalLogger(createLogger({ level: "error", },),);
   configureSymbols("auto",);
   try {
-    // `state` is local: never let first-boot promotion or slug-change backups
-    // write into the target instance dir before restore/backup dispatch.
-    const readOnly = commandWords(filtered,)[0] === "state";
+    // `state` is local and `harness doctor` is a read-only diagnostic: never
+    // let first-boot promotion or slug-change backups write into the instance dir.
+    const words = commandWords(filtered,);
+    const readOnly = words[0] === "state" || (words[0] === "harness" && words[1] === "doctor");
     const config = loadConfig(undefined, readOnly ? { skipFirstBootPromotion: true, } : {},);
     setEffectiveServerBind(config.server,);
     configureSymbols(config.tui.symbols,);
@@ -2067,6 +2083,11 @@ export async function main(argv: string[] = process.argv.slice(2,),): Promise<vo
   }
 
   const token = resolveToken(parsed.token,);
+  if (command.action === "harness" && command.sub.action === "doctor") {
+    await runHarnessDoctorCommand(parsed.json, token,);
+    return;
+  }
+
   if (command.action !== "uninstall" && command.action !== "backends") {
     await ensureLocalServer({ noAutoStart, },);
   }

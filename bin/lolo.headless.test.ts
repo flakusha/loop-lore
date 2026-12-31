@@ -9,7 +9,7 @@
  */
 
 import { beforeEach, describe, expect, test, } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, } from "node:fs";
 import { join, } from "node:path";
 import {
   headlessAssetUpload,
@@ -208,6 +208,16 @@ describe("bin/lolo.ts dispatch", () => {
     expect(result.stdout,).toContain("?             Show the full key map",);
     expect(result.stdout,).toContain("bun run init / bun run doctor",);
   });
+
+  test("harness doctor help and bad flags exit without network", { timeout: 20_000, }, () => {
+    const help = run("harness", "doctor", "--help",);
+    expect(help.exitCode,).toBe(0,);
+    expect(help.stdout,).toContain("harness doctor [--json]",);
+
+    const bad = run("harness", "doctor", "--bogus",);
+    expect(bad.exitCode,).toBe(2,);
+    expect(bad.stderr,).toContain("Unexpected option or argument",);
+  },);
 
   test("init and doctor reach the shipped entry modules without a server", { timeout: 30_000, }, async () => {
     const dir = scratchDir("lolo-local-",);
@@ -1959,6 +1969,206 @@ describe("bin/lolo.ts admin/harness dispatch", () => {
         expect(stub.calls,).toHaveLength(requestCount,);
       } finally {
         stub.stop();
+      }
+    },
+  );
+
+  test(
+    "harness doctor probes read endpoints read-only and prints a grouped envelope",
+    { timeout: 30_000, },
+    async () => {
+      const stateDir = scratchDir("lolo-doctor-state-",);
+      const cwdDir = scratchDir("lolo-doctor-cwd-",);
+      const gpgDir = scratchDir("lolo-doctor-gpg-",);
+      const stub = operatorStub((request,) => {
+        const path = new URL(request.url,).pathname;
+        switch (path) {
+          case "/api/v1/harness/settings":
+            return Response.json({
+              enabled: true,
+              bootEnabled: true,
+              runtimeComposed: true,
+              repoAccessEnabled: false,
+              profiles: [{ name: "omp", flavor: "omp", enabled: true, },],
+            },);
+          case "/api/v1/harness/models":
+            return Response.json({
+              items: [{ profile: "omp", harness: "omp", model: "m1", source: "harness", },],
+            },);
+          case "/api/v1/harness/usage":
+            return Response.json({
+              items: [{
+                profile: "omp",
+                breakerOpen: false,
+                breakerTrips: 0,
+                breakerCooldownRemainingMs: 0,
+                tokensPerDayCap: null,
+                rpmCap: null,
+              },],
+            },);
+          case "/api/v1/harness/stats":
+            return Response.json({ totals: { runs: 2, failures: 0, costUsd: 0.01, tokensIn: 1, tokensOut: 2, }, },);
+          case "/api/v1/harness/queue":
+            return Response.json({
+              items: [],
+              occupancy: { shared: { inUse: 0, ceiling: 2, }, byProfile: [], },
+            },);
+          case "/api/v1/harness/runs":
+            return Response.json({
+              items: [{ runId: "run-1", result: "ok", taskType: "chat", durationMs: 120, },],
+            },);
+          default:
+            return Response.json({ error: "not found", }, { status: 404, },);
+        }
+      },);
+
+      try {
+        const result = await runAsync(["harness", "doctor", "--json", "--token", "tok",], {
+          cwd: cwdDir,
+          env: {
+            ...stub.env,
+            LOOP_LORE_STATE_DIR: stateDir,
+            HOME: cwdDir,
+            GNUPGHOME: gpgDir,
+          },
+        },);
+
+        expect(result.stdout,).not.toContain("Show the full key map",);
+        const parsed = safeJsonParse<{
+          data?: {
+            ok?: boolean;
+            generatedAt?: string;
+            checks?: { group: string; id: string; status: string; detail: string }[];
+          };
+        }>(result.stdout,);
+
+        expect(parsed.ok,).toBe(true,);
+        if (parsed.ok) {
+          const data = parsed.value.data;
+          expect(data?.ok,).toBe(result.exitCode === 0,);
+          expect(data?.generatedAt,).toBeTruthy();
+          const checks = data?.checks ?? [];
+          expect(checks.map((entry,) => entry.group),).toEqual([
+            "runtime",
+            "profiles",
+            "usage",
+            "queue",
+            "queue",
+            "queue",
+            "local",
+            "local",
+            "local",
+            "local",
+          ],);
+
+          const byId = (id: string,) => checks.find((entry,) => entry.id === id);
+          expect(byId("settings",)?.status,).toBe("ok",);
+          expect(byId("models",)?.status,).toBe("ok",);
+          expect(byId("usage",)?.status,).toBe("ok",);
+          expect(byId("queue",)?.status,).toBe("ok",);
+          expect(byId("stats",)?.status,).toBe("ok",);
+          expect(byId("last-run",)?.status,).toBe("ok",);
+          expect(byId("check-report",)?.status,).toBe("skipped",);
+          expect(byId("check-report",)?.detail,).toContain("no check report at .tmp/check-report.json",);
+          expect(byId("disk",)?.status,).not.toBe("skipped",);
+          expect(byId("exec-log",)?.status,).toBe("skipped",);
+        }
+
+        expect(stub.calls.map((call,) => call.path),).toEqual([
+          "/api/v1/harness/settings?refresh=1",
+          "/api/v1/harness/models",
+          "/api/v1/harness/usage",
+          "/api/v1/harness/stats",
+          "/api/v1/harness/queue?limit=20",
+          "/api/v1/harness/runs?limit=10",
+        ],);
+
+        expect(stub.calls.every((call,) => call.method === "GET" && call.auth === "Bearer tok"),).toBe(true,);
+        expect(readdirSync(stateDir,),).toEqual([],);
+        expect(readdirSync(cwdDir,).filter((name,) => name !== ".bun"),).toEqual([],);
+      } finally {
+        stub.stop();
+        rmSync(stateDir, { recursive: true, force: true, },);
+        rmSync(cwdDir, { recursive: true, force: true, },);
+        rmSync(gpgDir, { recursive: true, force: true, },);
+      }
+    },
+  );
+
+  test(
+    "harness doctor surfaces 403 and 503 degradation through JSON and exit code",
+    { timeout: 30_000, },
+    async () => {
+      const stateDir = scratchDir("lolo-doctor-state-",);
+      const cwdDir = scratchDir("lolo-doctor-cwd-",);
+      const gpgDir = scratchDir("lolo-doctor-gpg-",);
+      let status = 403;
+      const stub = operatorStub(() => Response.json({ error: "denied Bearer doctor-secret", }, { status, },));
+      const env = {
+        ...stub.env,
+        LOOP_LORE_STATE_DIR: stateDir,
+        HOME: cwdDir,
+        GNUPGHOME: gpgDir,
+      };
+
+      try {
+        const denied = await runAsync(["harness", "doctor", "--json", "--token", "tok",], {
+          cwd: cwdDir,
+          env,
+        },);
+
+        expect(denied.exitCode,).toBe(1,);
+        expect(denied.stdout,).not.toContain("doctor-secret",);
+        const deniedParsed = safeJsonParse<{
+          data?: { ok?: boolean; checks?: { id: string; status: string; detail: string }[] };
+        }>(denied.stdout,);
+
+        expect(deniedParsed.ok,).toBe(true,);
+        if (deniedParsed.ok) {
+          expect(deniedParsed.value.data?.ok,).toBe(false,);
+          const httpIds = new Set(["settings", "models", "usage", "stats", "queue", "last-run",],);
+          const httpChecks = (deniedParsed.value.data?.checks ?? []).filter((entry,) => httpIds.has(entry.id,));
+          expect(httpChecks,).toHaveLength(6,);
+          expect(
+            httpChecks.every((entry,) => entry.status === "fail" && entry.detail.includes("unauthorized",)),
+          ).toBe(true,);
+
+          expect(denied.stdout,).not.toContain("profiles 0",);
+        }
+
+        status = 503;
+        stub.calls.length = 0;
+        const notComposed = await runAsync(["harness", "doctor", "--json", "--token", "tok",], {
+          cwd: cwdDir,
+          env,
+        },);
+
+        const notComposedParsed = safeJsonParse<{
+          data?: { ok?: boolean; checks?: { id: string; status: string; detail: string }[] };
+        }>(notComposed.stdout,);
+
+        expect(notComposedParsed.ok,).toBe(true,);
+        if (notComposedParsed.ok) {
+          const data = notComposedParsed.value.data;
+          expect(notComposed.exitCode,).toBe(data?.ok ? 0 : 1,);
+          expect(data?.ok,).toBe(true,);
+          const httpIds = new Set(["settings", "models", "usage", "stats", "queue", "last-run",],);
+          const httpChecks = (data?.checks ?? []).filter((entry,) => httpIds.has(entry.id,));
+          expect(httpChecks,).toHaveLength(6,);
+          expect(
+            httpChecks.every((entry,) => entry.status === "skipped" && entry.detail.includes("not composed",)),
+          ).toBe(true,);
+
+          expect(notComposed.stdout,).not.toContain("0 model(s)",);
+          expect(notComposed.stdout,).not.toContain("runs 0",);
+        }
+
+        expect(notComposed.stdout,).not.toContain("Show the full key map",);
+      } finally {
+        stub.stop();
+        rmSync(stateDir, { recursive: true, force: true, },);
+        rmSync(cwdDir, { recursive: true, force: true, },);
+        rmSync(gpgDir, { recursive: true, force: true, },);
       }
     },
   );
