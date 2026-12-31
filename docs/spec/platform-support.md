@@ -33,7 +33,7 @@ Deno does not officially support Android or mobile platforms. Experimental suppo
 
 ### Current State
 
-Partial Windows compatibility exists. Core runtime and database layers work; TUI and some tooling require attention.
+Partial Windows compatibility exists. Core runtime and database layers work; some tooling still requires attention.
 
 ### Actionable Items
 
@@ -43,15 +43,12 @@ Partial Windows compatibility exists. Core runtime and database layers work; TUI
 - `src/services/server-external-manager/lifecycle.ts:17-27,58-63` — Windows `process.kill()` uses `terminate()` which omits signal strings (SIGTERM/SIGKILL unsupported); `start-sd.ts` / `start-llama.ts` only spawn processes and call `stop()`
 - `src/config/cert.ts:44-45` — TLS certificate generation tries `openssl.exe` on Windows
 
-#### ⚠️ TUI Limitations
+#### ⚠️ TUI Notes
 
-- `blessed` library has no mouse/resize event support on Windows (per upstream docs) — expected to change with the pi-tui renderer migration (see `.plan/tickets/TASK-migrate-tui-renderer-from-blessed-to-oh-my-pi-pi-tui.md`)
-- TUI works in Windows Terminal/ConEmu but with reduced functionality
-- Consider documenting alternative: WSL2 for full TUI experience
-
-**Action:** Add Windows TUI caveat to `docs/spec/terminal-ui.md`:
-
-> TUI on Windows: Mouse and resize events are not supported. Use WSL2 or Windows Terminal for best experience.
+- TUI runs on Windows through pi-tui's ConPTY handling; the prebuilt
+  `@oh-my-pi/pi-natives` platform packages are required (installed automatically).
+- Windows Terminal/ConEmu is recommended; WSL2 remains an option if a platform
+  package is unavailable.
 
 #### ⚠️ Build Scripts
 

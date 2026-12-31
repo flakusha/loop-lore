@@ -35,7 +35,7 @@ A request traverses four layers top-to-bottom:
 **4. Data Layer** — Abstracted storage backend:
 
 - Default: SQLite via `bun:sqlite` (zero-config, local solo use)
-- Swappable: Postgres via Kysely dialect swap (multi-user production)
+- PostgreSQL is a future dialect-swap target; only SQLite is wired (`createSqliteDialect`)
 
 ### Client Layer
 
@@ -45,7 +45,7 @@ A request traverses four layers top-to-bottom:
 
 ### Server Layer
 
-Bun's built-in HTTP server handles routing, static file serving, session management, and request lifecycle. No Express/Koa dependency.
+Elysia (`src/elysia-app.ts`) runs on Bun's native HTTP server (`BunAdapter`) and handles routing, static file serving, session management, and request lifecycle; route modules register on Elysia, and unmigrated routes fall through to the catch-all `handleApiRequest` dispatcher. No Express/Koa dependency.
 
 Request lifecycle flows through a middleware pipeline before reaching route handlers:
 
@@ -69,10 +69,11 @@ Seven-step journey for a typical web interaction:
 
 ## Static Asset Serving
 
-- Prebuilt HTML templates stored in `src/views/` or `dist/public/`
+- `scripts/build-frontend.mjs` bundles JS, copies/compresses HTML and static
+  assets into `dist/public/` (run by `bun run dev` and `bun run build`)
 - Pre-compressed (gzip/brotli) variants served when available
 - Bun handles `If-None-Match` / `If-Modified-Since` for caching
-- Assets built via a `build` script before deployment; in dev, served directly
+- Source templates live in `src/views/`; static source in `src/public/`
 
 ## Documentation Serving
 
@@ -87,4 +88,4 @@ Seven-step journey for a typical web interaction:
 - Single Bun process handles all clients in local/solo mode
 - For multi-user: reverse proxy (nginx/caddy) + multiple Bun workers or container instances
 - Session state stored in DB (not in-memory) for crash resilience
-- WebSocket connections for real-time updates (future)
+- WebSocket upgrades handled by `Bun.serve` (terminal PTY + room signaling)

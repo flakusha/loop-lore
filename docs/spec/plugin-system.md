@@ -5,7 +5,7 @@
 
 # Plugin System Specification
 
-Status: Post-MVP (v0.2+). Plugin skeleton (`src/plugins/`) loads core/community/local plugins but has NO sandbox, NO examples.
+Status: implemented. The plugin loader (`src/plugins/`) loads core/community/local plugins; core and community plugins ship under `packages/plugins/`. Sandboxing is not implemented.
 
 ## Implemented
 

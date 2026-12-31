@@ -22,30 +22,35 @@ The application aims to be:
 
 ### Quick Start (Solo/Demo)
 
-That's it. No Docker, no Postgres, no build step. SQLite file created automatically.
+No external services are required by default: SQLite is created automatically. A frontend build step exists (`bun run dev` runs it) and Docker is optional — see below.
 
 ### Available Scripts
 
-| Command              | Purpose                                   |
-| -------------------- | ----------------------------------------- |
-| `bun run dev`        | Start dev server (hot reload via --watch) |
-| `bun run start`      | Start production server                   |
-| `bun run tui`        | Start TUI interface                       |
-| `bun run build`      | Build frontend + server bundle + native   |
-| `bun run db:migrate` | Run pending database migrations           |
-| `bun run db:reset`   | Drop and recreate DB (dev only)           |
-| `bun run lint`       | Lint TypeScript source                    |
-| `bun run format`     | Check formatting (dprint)                 |
+| Command              | Purpose                                                      |
+| -------------------- | ------------------------------------------------------------ |
+| `bun run dev`        | Build frontend bundles, then start dev server (`--watch`)    |
+| `bun run start`      | Start production server                                      |
+| `bun run tui`        | Start TUI interface                                          |
+| `bun run build`      | Build frontend + server bundle + native + egui wasm          |
+| `bun run db:migrate` | Run pending database migrations                              |
+| `bun run db:reinit`  | Reinitialize the database (dev only)                         |
+| `bun run lint`       | Lint TypeScript source (ESLint)                              |
+| `bun run format`     | Check formatting (dprint)                                    |
+| `bun run check`      | Run the parallel check gate suite                            |
 
 ## Build Process
 
 ### What Gets Built
 
-The build process maps source to distribution in three steps:
+The build pipeline has four stages (see the `build` script in `package.json`):
 
-1. **HTML templates** — `src/views/` files are preprocessed and written to `dist/public/`
-2. **Static assets** — `src/public/` files are copied to `dist/public/`
-3. **Server bundle** — `src/server/index.ts` is bundled via `bun build --outdir dist --target bun`
+1. **Frontend** (`scripts/build-frontend.mjs`) — bundles JS entry points from
+   `src/frontend/`, copies icons, compresses/copies HTML templates and static
+   assets into `dist/public/`, and stamps the service worker
+2. **Server** (`bun build src/server/index.ts --outdir dist --target bun`) —
+   bundles the server entry into `dist/`
+3. **Native** (Rust/cargo, optional) — native acceleration module
+4. **Egui WASM** (Rust/cargo, optional) — egui frontend host build
 
 ### Build Command
 
@@ -55,21 +60,20 @@ bun run build
 
 Steps:
 
-1. Copy/process HTML templates from `src/views/` to `dist/public/`
-2. Copy static assets from `src/public/` to `dist/public/`
-3. Pre-compress HTML/CSS/JS with gzip and brotli
-4. Bundle server entry (`src/server/index.ts`) into `dist/`
-5. Build native acceleration module (Rust/cargo, optional)
+1. Run the frontend build (`scripts/build-frontend.mjs`)
+2. Bundle the server entry (`src/server/index.ts`) into `dist/`
+3. Build the native acceleration module (Rust/cargo, optional)
+4. Build the egui WASM host (Rust/cargo, optional)
 
-### No-Build Dev Mode
+### Development Mode
 
-In development, `bun run dev` serves:
+`bun run dev` runs the frontend build once (`scripts/build-frontend.mjs`), then
+starts the server with Bun `--watch`:
 
-- Source TS files directly (Bun runs without compilation)
-- HTML templates from `src/views/` (no preprocessing)
-- Static assets from `src/public/`
-
-No watch/rebuild step needed for frontend assets — Bun's `--watch` restarts on server changes.
+- Server TS runs directly through Bun (no ahead-of-time compilation)
+- Frontend JS bundles, HTML, and static assets are served from `dist/public/`
+- Re-run `bun run build:frontend` after changing files under `src/frontend/`,
+  `src/views/`, or `src/public/`
 
 ## Static Asset Pre-compression
 

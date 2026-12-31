@@ -39,16 +39,15 @@ layers, design principles, and key decisions. The authoritative source for
 project structure is `src/` and [`AGENTS.md`](AGENTS.md) — directory
 listings in this README would go stale within days.
 
-Feature status lives in [`.plan/epics-index.md`](.plan/epics-index.md); the
-active workstack is the generated [`.plan/priority-matrix.md`](.plan/priority-matrix.md) — statuses
-are not duplicated here. Both files are generated (`bun run plan:artifacts`
-regenerates them) and may be absent on a fresh clone.
+Feature status lives in `.plan/epics-index.md`; the active workstack is the
+generated `.plan/priority-matrix.md` — statuses are not duplicated here. Both
+files are generated (`bun run plan:artifacts` regenerates them) and may be
+absent on a fresh clone.
 
 ## Branches
 
 - `dev` — default integration branch; all work lands here via `giwt finalize`.
-- `stg` — stable checkpoint on top of `dev`; patch fixes only (remote ref,
-  currently at the `master` tip).
+- `stg` — stable checkpoint on top of `dev`; patch fixes only (remote ref).
 - `master` — finalized releases only; tag promotion, never direct commits.
 
 Full policy: [`docs/meta/workflow.md`](docs/meta/workflow.md) Branch tiers —
@@ -69,11 +68,11 @@ bun run dev
 # Start TUI (separate terminal)
 bun run tui
 
-# Run all checks (typecheck + lint + format)
+# Run all checks (the check gate suite)
 bun run check
 
 # Run tests
-bun test src/
+bun run test:unit
 ```
 
 Full guide: [`docs/guide/getting-started.md`](docs/guide/getting-started.md).
@@ -90,8 +89,8 @@ paths (`LOOP_LORE_DB_PATH`, …) override everything. Details:
 
 ## Documentation
 
-- [`docs/README.md`](docs/README.md) — Documentation hub (philosophy, RPG
-  status, full index)
+- [`docs/README.md`](docs/README.md) — Documentation hub (philosophy,
+  full index)
 - [`docs/spec/`](docs/spec/) — Core specs (architecture, characters, chat,
   RPG, encryption, telemetry, …)
 - [`docs/frontend/`](docs/frontend/) — UX specs (components, chat, gallery,

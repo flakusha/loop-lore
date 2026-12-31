@@ -80,7 +80,7 @@ Use package scripts as the stable interface (`bun run ...`). For the current gat
 - **Async:** handle every promise (`await` or explicit `.catch()`); no bare `.then()` chains; no silent swallowed errors.
 - **JSDoc:** minimal. `@throws` is required when a function throws, returns an error Result, or rejects. Add `@param`/`@returns` only when types are not self-explanatory. No boilerplate examples.
 - **Imports:** do not import DB-specific modules into services/controllers; depend on Kysely types/db boundary.
-- **Docs:** avoid volatile numeric counts/timings in committed docs unless they are a policy/contract value sourced from config; prefer durable rules and pointers to live commands/files.
+- **Docs:** avoid volatile numeric counts/timings or feature-status tables in committed docs unless they are a policy/contract value sourced from config; prefer durable rules and pointers to live commands/files. `README.md` is canonical — keep `docs/i18n/README.*.md` translations in sync with it.
 - **Tags:** do not create git tags; release tagging is a human decision.
 
 See `.agents/references/recommendations.md` and `.agents/references/banned-patterns.md` for the full pattern/anti-pattern set.

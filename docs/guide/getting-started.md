@@ -33,7 +33,7 @@ your first message. For full setup details (env vars, Docker, Windows) see
 | `bun run start`      | Start production server            |
 | `bun run tui`        | Start TUI interface                |
 | `bun run setup:lolo` | Link `lolo` into the user bin dir  |
-| `bun run build`      | Build static assets                |
+| `bun run build`      | Build frontend/server/native/egui bundles |
 | `bun run db:migrate` | Run database migrations            |
 | `bun run docs:dev`   | Start documentation dev server     |
 | `bun run docs:build` | Build documentation for production |

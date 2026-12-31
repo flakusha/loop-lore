@@ -135,15 +135,16 @@ On violation: `429 Too Many Requests` with `ErrorCode.TOO_MANY_REQUESTS`.
 - SQLite with WAL mode for concurrent reads
 - Suitable for small groups (5-20 users)
 
-### Option 2: Single process + Postgres (medium scale)
+### Option 2: Single process + Postgres (medium scale — planned)
 
-- Same architecture, swap adapter to Postgres
+- Same architecture, swap adapter to Postgres (not wired yet: `DbType`
+  enum value only)
 - Better concurrent write performance
 
-### Option 3: Containerized + reverse proxy (production)
+### Option 3: Containerized + reverse proxy (production — planned)
 
 - Each Bun instance behind nginx/caddy
-- Postgres backend
+- Postgres backend (planned; no dialect wired yet)
 - Redis for session cache (optional)
 - Horizontal scale via additional Bun workers
 
