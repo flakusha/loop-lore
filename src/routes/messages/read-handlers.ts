@@ -4,6 +4,7 @@
 import { getMessageWithAccess, } from "../../chat/service";
 import { formatMessagesMarkdown, } from "../chat-export/format";
 import type { MessageData, } from "../chat-export/types";
+import { jsonResponse, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { markdownResponse, wantsMarkdown, } from "../http-utils/markdown-negotiation";
 import {
@@ -15,11 +16,6 @@ import {
 } from "./helpers";
 import { listChatMessagesPage, } from "./list-page";
 import type { MessageListQuery, } from "./list-page";
-import { resolveMessageContentForRender, } from "./render-message-content";
-
-import {
-} from "../../chat/spoiler-free";
-
 import {
   isMessageInScope,
   requestSpoilerFree,
@@ -27,10 +23,15 @@ import {
   spoilerHiddenResponse,
 } from "./read-handler-shared";
 import type { ReadHandlerDeps, ReadRouteCtx, } from "./read-handler-shared";
+import { resolveMessageContentForRender, } from "./render-message-content";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
+export type { ReadHandlerDeps, } from "./read-handler-shared";
+export {
+  getMessageVariantHandler,
+  getMessageVariantsHandler,
+  MessageVariantPatchBody,
+  patchMessageVariantHandler,
+} from "./read-handlers-variants";
 export async function listMessagesHandler(deps: ReadHandlerDeps, ctx: ReadRouteCtx,): Promise<Response> {
   const { database, config, regexTransforms, } = deps;
   // Guest-open read: public chats admit the synthetic guest tier.
@@ -117,13 +118,3 @@ export async function getMessageHandler(deps: ReadHandlerDeps, ctx: ReadRouteCtx
     tool_error: toolMeta?.toolError ?? false,
   },);
 }
-
-export type { ReadHandlerDeps, } from "./read-handler-shared";
-
-  getMessageVariantHandler,
-
-  getMessageVariantsHandler,
-
-  MessageVariantPatchBody,
-
-  patchMessageVariantHandler,
