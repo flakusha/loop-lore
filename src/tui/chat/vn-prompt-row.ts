@@ -36,6 +36,8 @@ export class VnPromptRow {
   /** Exact rows rendered for the pending block; the identity clear removes. */
   private rows: string[] = [];
   private loadSeq = 0;
+  /** True while a decision POST is in flight; further keys are ignored. */
+  private submitting = false;
 
   /** Drop the block and bump the sequence so in-flight loads go stale. */
   reset(): void {
@@ -92,6 +94,10 @@ export class VnPromptRow {
       chatId,
       sessionToken: host.sessionToken,
       sceneIndex: host.vnSceneIndex,
+      // Only the load that is still current may surface its failure.
+      onError: (message,) => {
+        if (seq === this.loadSeq && chatId === host.chatId) { host.showError(message,); }
+      },
     },);
 
     if (seq !== this.loadSeq || chatId !== host.chatId) { return; }
@@ -102,36 +108,47 @@ export class VnPromptRow {
 
   /** POST the number's decision; the resolved card becomes plain history. */
   async answer(host: VnPromptHost, target: NumberedVnOption,): Promise<void> {
+    // One decision at a time: extra keys during the in-flight POST are ignored
+    // until it settles (success clears the block, failure re-arms below).
+    if (this.submitting) { return; }
     const chatId = host.chatId;
     if (chatId === null) { return; }
-    const seq = this.loadSeq;
-    const result = await answerVnPromptDispatch({
-      chatId,
-      sessionToken: host.sessionToken,
-      sceneIndex: host.vnSceneIndex,
-      prompt: target.prompt,
-      option: target.option,
-    },);
+    this.submitting = true;
+    try {
+      const seq = this.loadSeq;
+      const result = await answerVnPromptDispatch({
+        chatId,
+        sessionToken: host.sessionToken,
+        sceneIndex: host.vnSceneIndex,
+        prompt: target.prompt,
+        option: target.option,
+        onError: (message,) => {
+          if (seq === this.loadSeq && chatId === host.chatId) { host.showError(message,); }
+        },
+      },);
 
-    if (seq !== this.loadSeq || chatId !== host.chatId) { return; }
-    if (!result.ok) {
-      if (result.reason === "pending_choice" || result.reason === "pending_question") {
-        if (result.sceneIndex !== undefined) { host.vnSceneIndex = result.sceneIndex; }
-        if (result.prompts !== undefined) { this.set(host, result.prompts,); }
+      if (seq !== this.loadSeq || chatId !== host.chatId) { return; }
+      if (!result.ok) {
+        if (result.reason === "pending_choice" || result.reason === "pending_question") {
+          if (result.sceneIndex !== undefined) { host.vnSceneIndex = result.sceneIndex; }
+          if (result.prompts !== undefined) { this.set(host, result.prompts,); }
+        }
+
+        host.showError(result.error,);
+        return;
       }
 
-      host.showError(result.error,);
-      return;
-    }
+      if (result.sceneIndex !== undefined) { host.vnSceneIndex = result.sceneIndex; }
+      this.clear(host,);
+      host.addMessage({ id: crypto.randomUUID(), role: "system", content: result.data, },);
+      if (result.prompts !== undefined) {
+        this.set(host, result.prompts,);
+        return;
+      }
 
-    if (result.sceneIndex !== undefined) { host.vnSceneIndex = result.sceneIndex; }
-    this.clear(host,);
-    host.addMessage({ id: crypto.randomUUID(), role: "system", content: result.data, },);
-    if (result.prompts !== undefined) {
-      this.set(host, result.prompts,);
-      return;
+      await this.refresh(host,);
+    } finally {
+      this.submitting = false;
     }
-
-    await this.refresh(host,);
   }
 }

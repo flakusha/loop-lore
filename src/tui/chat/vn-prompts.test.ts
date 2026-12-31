@@ -332,3 +332,37 @@ describe("inline VN prompts", () => {
     expect(chat.transcriptLines.join("\n",),).not.toContain("hidden prompt text",);
   });
 });
+
+describe("VN load failures", () => {
+  it("surfaces HTTP failures through onError", async () => {
+    stub(() => undefined);
+    const errors: string[] = [];
+    const prompts = await loadVnPrompts({
+      chatId: "chat-1",
+      sceneIndex: 0,
+      onError: (message,) => errors.push(message,),
+    },);
+
+    expect(prompts,).toEqual([],);
+    expect(errors,).toEqual([
+      "VN prompt load failed (HTTP 500,)",
+      "VN prompt load failed (HTTP 500,)",
+    ],);
+  });
+
+  it("surfaces transport failures through onError", async () => {
+    stub(() => {
+      throw new Error("boom",);
+    },);
+
+    const errors: string[] = [];
+    const prompts = await loadVnPrompts({
+      chatId: "chat-1",
+      sceneIndex: 0,
+      onError: (message,) => errors.push(message,),
+    },);
+
+    expect(prompts,).toEqual([],);
+    expect(errors,).toEqual(["VN prompt load failed", "VN prompt load failed",],);
+  });
+});

@@ -5,10 +5,9 @@
 /**
  * Inline VN choice/question prompts for the TUI transcript.
  *
- * Both listing routes return only "available" cards for one scene, so every
- * row we render is actionable; a bare option number maps back to the matching
- * decision POST. The TUI has no scene renderer, so the caller supplies the
- * scene index (0 by default, like the web card state's initial value).
+ * Both card kinds are normalized to one numbered-option shape, decisions POST
+ * to the choice-select / question-answer routes, and every failure is either a
+ * typed pending-card conflict or an error string the host can surface.
  */
 import { type FetchFailure, safeFetch as _realFetch, safeJsonParse, } from "../../utils";
 import { escapeMarkup, } from "../markup";
@@ -164,6 +163,7 @@ async function listRows(
   url: string,
   sessionToken: string | undefined,
   key: "choices" | "questions",
+  onError: (message: string,) => void,
 ): Promise<unknown[]> {
   try {
     const result = await _fetch<unknown>(url, {
@@ -171,8 +171,19 @@ async function listRows(
       handle401: false,
     },);
 
-    return result.ok ? rows(result.data, key,) : [];
+    if (!result.ok) {
+      onError(
+        result.status !== undefined
+          ? `VN prompt load failed (HTTP ${result.status},)`
+          : "VN prompt load failed",
+      );
+
+      return [];
+    }
+
+    return rows(result.data, key,);
   } catch {
+    onError("VN prompt load failed",);
     return [];
   }
 }
@@ -182,18 +193,32 @@ export async function loadVnPrompts(options: {
   chatId: string;
   sessionToken?: string;
   sceneIndex: number;
+  /** Called per failed read; transport and HTTP failures both reach it. */
+  onError?: (message: string,) => void;
 },): Promise<VnPrompt[]> {
   const sceneIndex = Number.isInteger(options.sceneIndex,) && options.sceneIndex >= 0
     ? options.sceneIndex
     : 0;
 
+  const onError = options.onError ?? ((): void => undefined);
+
   const base = `${API_BASE}/api/v1/chats/${encodeURIComponent(options.chatId,)}`;
   const query = `?sceneIndex=${sceneIndex}`;
   // Two reads, no polling and no module cache: a stale card is worse than a
   // second request when the scene changes.
-  const rawChoices = await listRows(`${base}/vn-choices${query}`, options.sessionToken, "choices",);
+  const rawChoices = await listRows(
+    `${base}/vn-choices${query}`,
+    options.sessionToken,
+    "choices",
+    onError,
+  );
 
-  const rawQuestions = await listRows(`${base}/vn-questions${query}`, options.sessionToken, "questions",);
+  const rawQuestions = await listRows(
+    `${base}/vn-questions${query}`,
+    options.sessionToken,
+    "questions",
+    onError,
+  );
 
   const prompts: VnPrompt[] = [];
   for (const raw of rawChoices) {
@@ -244,6 +269,8 @@ export async function answerVnPrompt(options: {
   sceneIndex?: number;
   prompt: VnPrompt;
   option: VnPromptOption;
+  /** Called per failed reload; transport and HTTP failures both reach it. */
+  onError?: (message: string,) => void;
 },): Promise<VnPromptResult<string>> {
   const id = encodeURIComponent(options.chatId,);
   const path = options.prompt.kind === "choice"
@@ -254,6 +281,15 @@ export async function answerVnPrompt(options: {
   const sceneIndex = typeof requestedIndex === "number" && Number.isInteger(requestedIndex,) && requestedIndex >= 0
     ? requestedIndex
     : 0;
+
+  // Re-read pending cards at a scene; both post-decision paths use it.
+  const reload = (index: number,): Promise<VnPrompt[]> =>
+    loadVnPrompts({
+      chatId: options.chatId,
+      sessionToken: options.sessionToken,
+      sceneIndex: index,
+      onError: options.onError,
+    },);
 
   try {
     const result = await _fetch<unknown>(`${API_BASE}${path}`, {
@@ -279,11 +315,7 @@ export async function answerVnPrompt(options: {
           error: `${label} — reopened scene ${conflict.sceneIndex}`,
           reason: conflict.reason,
           sceneIndex: conflict.sceneIndex,
-          prompts: await loadVnPrompts({
-            chatId: options.chatId,
-            sessionToken: options.sessionToken,
-            sceneIndex: conflict.sceneIndex,
-          },),
+          prompts: await reload(conflict.sceneIndex,),
         };
       }
 
@@ -321,11 +353,7 @@ export async function answerVnPrompt(options: {
         data,
         locationId,
         sceneIndex,
-        prompts: await loadVnPrompts({
-          chatId: options.chatId,
-          sessionToken: options.sessionToken,
-          sceneIndex,
-        },),
+        prompts: await reload(sceneIndex,),
       };
   } catch {
     return { ok: false, error: "VN decision failed", };
