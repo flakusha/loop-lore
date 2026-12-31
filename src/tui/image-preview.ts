@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+/**
+ * Kitty graphics-protocol inline-image encoder (IMG-P2).
+ *
+ * Pure: bytes and parameters in, escape-sequence strings out. No I/O, no
+ * clock, no env reads — the TUI host decides when/where to write the result
+ * (see asset-view.ts and the clipboard writer for the same split). Only PNG
+ * (`f=100`) and raw RGBA (`f=32`) payloads are supported; that is what the
+ * kitty graphics protocol accepts as image data.
+ */
+
+import { type TerminalImageProtocol, } from "./image-protocol";
+
+/** Maximum base64 payload bytes carried by a single APC escape. */
+export const KITTY_CHUNK_LIMIT = 4096;
+
+/** Kitty transmission formats this encoder can emit. */
+export type KittyFormat = 100 | 32;
+
+/** Options for {@linkcode encodeKittyImage}. */
+export interface KittyImageOptions {
+  /** Transmission format: 100 (PNG data, default) or 32 (raw RGBA). */
+  format?: KittyFormat;
+  /** Image width in pixels; required for format 32. */
+  width?: number;
+  /** Image height in pixels; required for format 32. */
+  height?: number;
+  /** Kitty quiet mode: 0 (default, reports), 1, or 2 (silent). */
+  quiet?: 0 | 1 | 2;
+}
+
+/**
+ * Base64-encode `bytes` and split it into kitty APC escapes, chunked so no
+ * single escape's payload exceeds {@linkcode KITTY_CHUNK_LIMIT}. The first
+ * escape carries the transmission header; continuations carry only the `m`
+ * flag.
+ * @param bytes - image payload (PNG bytes, or raw RGBA for format 32)
+ * @param options - format, dimensions (format 32) and quiet mode
+ * @returns one string per escape, in transmit order
+ * @throws when format 32 is requested without positive integer dimensions, or
+ * when the payload is empty
+ */
+export function encodeKittyImage(bytes: Uint8Array, options: KittyImageOptions = {},): string[] {
+  const format = options.format ?? 100;
+  if (bytes.length === 0) { throw new Error("kitty image payload is empty",); }
+  if (format === 32) {
+    const { width, height, } = options;
+    if (
+      width === undefined || height === undefined ||
+      !Number.isInteger(width,) || width <= 0 ||
+      !Number.isInteger(height,) || height <= 0
+    ) {
+      throw new Error("kitty format 32 requires positive integer width and height",);
+    }
+  }
+
+  const base64 = Buffer.from(bytes,).toString("base64",);
+  const chunks: string[] = [];
+  for (let i = 0; i < base64.length; i += KITTY_CHUNK_LIMIT) {
+    chunks.push(base64.slice(i, i + KITTY_CHUNK_LIMIT,),);
+  }
+
+  const headerParts = [`f=${format}`,];
+  if (format === 32) {
+    headerParts.push(`s=${options.width}`, `v=${options.height}`,);
+  }
+
+  if (options.quiet !== undefined && options.quiet !== 0) {
+    headerParts.push(`q=${options.quiet}`,);
+  }
+
+  return chunks.map((payload, index,) => {
+    const more = index < chunks.length - 1;
+    const key = index === 0 ? `${headerParts.join(",",)},` : "";
+    return `\x1b_G${key}m=${more ? 1 : 0};${payload}\x1b\\`;
+  },);
+}
+
+/**
+ * The kitty delete-all-graphics escape, used by hosts to clear previously
+ * drawn images before a redraw.
+ * @returns the raw APC sequence deleting every stored placement
+ */
+export function deleteAllGraphics(): string {
+  return "\x1b_Ga=d,A=1\x1b\\";
+}
+
+/**
+ * Encode an inline preview for a detected terminal image protocol.
+ * @param protocol - protocol resolved by `resolveTerminalImageProtocol`
+ * @param bytes - PNG payload to preview
+ * @returns escape lines for kitty-class terminals, `null` when the protocol
+ * cannot render kitty graphics (caller shows a text fallback instead)
+ */
+export function previewForProtocol(
+  protocol: TerminalImageProtocol,
+  bytes: Uint8Array,
+): string[] | null {
+  if (protocol !== "kitty") { return null; }
+  return encodeKittyImage(bytes, { format: 100, quiet: 2, },);
+}
+
+/**
+ * Fit an image's pixel box into terminal cell units.
+ * @param pxWidth - image width in pixels
+ * @param pxHeight - image height in pixels
+ * @param cellWidth - terminal cell width in pixels
+ * @param cellHeight - terminal cell height in pixels
+ * @returns covering cell counts, each rounded up (min 1)
+ * @throws when any dimension is not a positive finite number
+ */
+export function imageCellBox(
+  pxWidth: number,
+  pxHeight: number,
+  cellWidth: number,
+  cellHeight: number,
+): { columns: number; rows: number } {
+  if (
+    !Number.isFinite(cellWidth,) || !Number.isFinite(cellHeight,) ||
+    cellWidth <= 0 || cellHeight <= 0 ||
+    !Number.isFinite(pxWidth,) || !Number.isFinite(pxHeight,) ||
+    pxWidth <= 0 || pxHeight <= 0
+  ) {
+    throw new Error("image and cell dimensions must be positive finite numbers",);
+  }
+
+  return {
+    columns: Math.max(1, Math.ceil(pxWidth / cellWidth,),),
+    rows: Math.max(1, Math.ceil(pxHeight / cellHeight,),),
+  };
+}

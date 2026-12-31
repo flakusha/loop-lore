@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 320
+// size-allow: 475
 /**
  * TUI Asset View (pi-tui)
  *
@@ -18,6 +18,8 @@ import { symbol, } from "../utils/symbols";
 import { tagsToAnsi, } from "./ansi";
 import { API_BASE, } from "./chat";
 import { renderFramed, } from "./frame";
+import { deleteAllGraphics, previewForProtocol, } from "./image-preview";
+import { resolveTerminalImageProtocol, type TerminalImageProtocol, } from "./image-protocol";
 import { escapeMarkup, } from "./markup";
 import { type Component, type Focusable, truncateToWidth, visibleWidth, } from "./pi";
 
@@ -31,12 +33,36 @@ export function setFetch(fn: typeof safeFetch,): void {
   _fetch = fn;
 }
 
+/** Sink for raw terminal bytes; injectable so tests never touch a TTY. */
+export type PreviewWriter = (data: string,) => unknown;
+
+let _previewWrite: PreviewWriter = (data: string,) => {
+  process.stdout.write(data,);
+};
+
+/**
+ * Swap the raw-output sink the preview action writes escape sequences to.
+ * Tests use this instead of letting escapes reach the real terminal.
+ * @param fn - replacement writer
+ */
+export function setPreviewWriter(fn: PreviewWriter,): void {
+  _previewWrite = fn;
+}
+
+/** Upper bound on preview payload size (kitty transmissions stay bounded). */
+const MAX_PREVIEW_BYTES = 4 * 1024 * 1024;
+
 /** Construction options for {@link AssetView}. */
 export interface AssetViewOptions {
   /** Bearer token for the assets call; omit to run anonymous. */
   sessionToken?: string;
   /** Repaint hook; the shell routes this to the pi-tui renderer. */
   onRequestRender?: () => void;
+  /**
+   * Override the resolved terminal image protocol (tests); when omitted the
+   * preview action resolves it from the environment at call time.
+   */
+  imageProtocol?: TerminalImageProtocol;
 }
 
 /** */
@@ -113,6 +139,7 @@ export class AssetView implements Component, Focusable {
   private loadSeq = 0;
   private visibleFlag = false;
   private sessionToken: string | undefined;
+  private readonly imageProtocolOverride: TerminalImageProtocol | undefined;
   private readonly requestRender: () => void;
 
   /**
@@ -121,6 +148,7 @@ export class AssetView implements Component, Focusable {
   constructor(options: AssetViewOptions = {},) {
     // An empty string would ship as a bare `Bearer ` and trip a 401.
     this.sessionToken = options.sessionToken === "" ? undefined : options.sessionToken;
+    this.imageProtocolOverride = options.imageProtocol;
     this.requestRender = options.onRequestRender ?? ((): void => {
       /* no host wired: tests read render() directly */
     });
@@ -175,6 +203,10 @@ export class AssetView implements Component, Focusable {
     } else if (data === "\r" || data === "\n") {
       const asset = this.assets[this.currentIndex]!;
       void this.attachAsset(asset.id,);
+    } else if (data === "p") {
+      // Explicit inline preview ("p" is free: globals are F1-F10 and the chat
+      // input claims letter keys only while it holds focus).
+      void this.previewAsset();
     }
   }
 
@@ -192,6 +224,96 @@ export class AssetView implements Component, Focusable {
   private renderInfo(msg: string,): void {
     this.info = msg;
     this.requestRender();
+  }
+
+  // ── Inline preview ──────────────────────────────────────────
+
+  /**
+   * Preview the highlighted image asset inline (kitty graphics protocol) or
+   * fall back to a one-line path. Failures surface as an info line, never a
+   * throw.
+   */
+  private async previewAsset(): Promise<void> {
+    const asset = this.assets[this.currentIndex];
+    if (!asset) { return; }
+
+    if (!asset.mime_type.startsWith("image/",)) {
+      this.renderInfo(`Preview: ${fitName(asset.filename, 40,)} is not an image.`,);
+      return;
+    }
+
+    const protocol = this.imageProtocolOverride ?? resolveTerminalImageProtocol().chosen;
+    if (!asset.mime_type.includes("png",)) {
+      // The encoder emits PNG (f=100) transmissions only; other formats get
+      // the text fallback rather than a broken escape.
+      this.renderPreviewFallback(asset, protocol,);
+      return;
+    }
+
+    const bytes = await this.fetchAssetBytes(asset.id,);
+    if (bytes === null) { return; } // reason already rendered
+
+    const lines = previewForProtocol(protocol, bytes,);
+    if (lines === null) {
+      this.renderPreviewFallback(asset, protocol,);
+      return;
+    }
+
+    _previewWrite(deleteAllGraphics(),);
+    _previewWrite(lines.join("",),);
+  }
+
+  /**
+   * One-line fallback for terminals that cannot render inline images: point
+   * at the raw asset URL instead of injecting escapes into the text stream.
+   * @param asset - asset that could not be previewed
+   * @param protocol - resolved protocol, named in the message
+   */
+  private renderPreviewFallback(asset: LinkedAsset, protocol: TerminalImageProtocol,): void {
+    this.renderInfo(
+      `No ${protocol} preview — ${API_BASE}/api/assets/${encodeURIComponent(asset.id,)}/raw`,
+    );
+  }
+
+  /**
+   * Fetch the raw bytes of an asset (`GET /api/assets/:id/raw`), capped at
+   * {@linkcode MAX_PREVIEW_BYTES}. Escape sequences go to the host's raw
+   * output channel only — never into the text transcript.
+   * @param assetId - asset to download
+   * @returns bytes, or `null` when the fetch failed (info line rendered)
+   */
+  private async fetchAssetBytes(assetId: string,): Promise<Uint8Array | null> {
+    const sessionToken = this.sessionToken;
+    try {
+      const result = await _fetch<Response>(
+        `${API_BASE}/api/assets/${encodeURIComponent(assetId,)}/raw`,
+        { auth: sessionToken ? { sessionToken, } : undefined, handle401: false, stream: true, },
+      );
+
+      if (!result.ok) {
+        this.renderInfo(
+          result.status !== undefined
+            ? `Preview failed (HTTP ${result.status})`
+            : `Error: ${result.error.message}`,
+        );
+
+        return null;
+      }
+
+      const bytes = new Uint8Array(await result.data.arrayBuffer(),);
+      if (bytes.length > MAX_PREVIEW_BYTES) {
+        this.renderInfo(
+          `Preview skipped: ${formatSize(bytes.length,)} exceeds ${formatSize(MAX_PREVIEW_BYTES,)}.`,
+        );
+
+        return null;
+      }
+
+      return bytes;
+    } catch (error) {
+      this.renderInfo(`Error: ${asError(error,).message}`,);
+      return null;
+    }
   }
 
   // ── Public API ──────────────────────────────────────────────

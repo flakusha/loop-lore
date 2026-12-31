@@ -8,7 +8,7 @@
 import { afterEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../utils";
 import type { FetchResult, SafeFetchOptions, } from "../utils/safe-fetch/types";
-import { AssetView, setFetch, } from "./asset-view";
+import { AssetView, setFetch, setPreviewWriter, } from "./asset-view";
 import type { LinkedAsset, } from "./asset-view";
 import { stripRows, tick, } from "./test-support";
 
@@ -313,5 +313,117 @@ describe("AssetView", () => {
     view.show();
     expect(view.renderCompact(40,),).toContain("1/1",);
     expect(view.renderCompact(40,),).toContain("portrait.png",);
+  });
+});
+
+describe("AssetView preview action", () => {
+  const PNG_BYTES = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,);
+
+  /** Answer only the raw-bytes route with `body`; list calls get an empty page. */
+  function stubRaw(body: Uint8Array | number,): void {
+    setFetch(
+      <T,>(url: string,): Promise<FetchResult<T>> => {
+        calls.push({ url, options: {}, },);
+        if (url.endsWith("/raw",)) {
+          const payload = typeof body === "number"
+            ? {
+              ok: false as const,
+              error: Object.assign(new Error("fail",), { status: body, },),
+              status: body,
+              headers: new Headers(),
+            }
+            : {
+              ok: true as const,
+              data: new Response(body as unknown as BodyInit, { status: 200, },),
+              status: 200,
+              headers: new Headers(),
+            };
+
+          return Promise.resolve(payload as unknown as FetchResult<T>,);
+        }
+
+        return Promise.resolve({ ok: true, data: { data: [ONE_ASSET,], } as T, status: 200, headers: new Headers(), },);
+      },
+    );
+  }
+
+  /** A visible view scoped to chat-1 with the PNG asset selected. */
+  async function pngView(imageProtocol?: "kitty" | "none", raw: Uint8Array | number = PNG_BYTES,): Promise<AssetView> {
+    stubRaw(raw,);
+    const view = new AssetView(imageProtocol ? { imageProtocol, } : {},);
+    view.setChatId("chat-1",);
+    await tick();
+    view.show();
+    return view;
+  }
+
+  afterEach(() => {
+    setPreviewWriter((): void => {},);
+  },);
+
+  it("writes a delete-all plus kitty escape to the raw output channel", async () => {
+    const written: string[] = [];
+    setPreviewWriter((data,) => {
+      written.push(data,);
+    },);
+
+    const view = await pngView("kitty",);
+
+    view.handleInput("p",);
+    await tick();
+
+    expect(calls.some((call,) => call.url.endsWith("/api/assets/a-1/raw",)),).toBe(true,);
+    expect(written,).toHaveLength(2,);
+    expect(written[0],).toBe("\x1b_Ga=d,A=1\x1b\\",);
+    expect(written[1],).toContain("f=100,",);
+    expect(written[1],).toContain(Buffer.from(PNG_BYTES,).toString("base64",),);
+  });
+
+  it("falls back to a one-line raw URL on non-kitty protocols", async () => {
+    const written: string[] = [];
+    setPreviewWriter((data,) => {
+      written.push(data,);
+    },);
+
+    const view = await pngView("none",);
+
+    view.handleInput("p",);
+    await tick();
+
+    expect(written,).toEqual([],);
+    const rows = stripRows(view.render(80,),).join("\n",);
+    expect(rows,).toContain("No none preview",);
+    expect(rows,).toContain("/api/assets/a-1/raw",);
+  });
+
+  it("reports non-image assets without fetching bytes", async () => {
+    stubRaw(PNG_BYTES,);
+    const written: string[] = [];
+    setPreviewWriter((data,) => {
+      written.push(data,);
+    },);
+
+    const view = new AssetView({ imageProtocol: "kitty", },);
+    view.setChatId("chat-1",);
+    await tick();
+    view.show();
+    stubAssets([{ ...ONE_ASSET, mime_type: "text/plain", },],);
+    await view.loadAssets();
+
+    view.handleInput("p",);
+    await tick();
+
+    expect(written,).toEqual([],);
+    expect(stripRows(view.render(80,),).join("\n",),).toContain("is not an image",);
+  });
+
+  it("renders an info line when the raw fetch fails", async () => {
+    stubRaw(404,);
+    const view = await pngView("kitty", 404,);
+
+    view.handleInput("p",);
+    await tick();
+
+    expect(stripRows(view.render(80,),).join("\n",),).toContain("Preview failed (HTTP 404)",);
   });
 });
