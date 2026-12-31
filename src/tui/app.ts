@@ -45,6 +45,7 @@ import { AssetView, } from "./asset-view";
 import { BattleLogOverlay, } from "./battle-log-overlay";
 import { API_BASE, ChatWidget, } from "./chat";
 import { ChatPicker, } from "./chat-picker";
+import { targetMessageId, } from "./chat/message-tools-commands";
 import { ClaimSoloOverlay, } from "./claim-solo-overlay";
 import type { TuiDiagnosticsSnapshot, } from "./diagnostics-overlay";
 import { createHarnessView, type HarnessView, } from "./harness";
@@ -56,16 +57,17 @@ import { MessageActionsOverlay, } from "./message-actions-overlay";
 import { formatProviderHealth, HEALTH_UNAVAILABLE, } from "./models-display";
 import { ModelsOverlay, } from "./models-overlay";
 import { NotificationsOverlay, } from "./notifications-overlay";
+import { wireOverlayShowHide, } from "./overlay-wiring";
 import {
   type Component,
   initThemeSync,
   onTerminalAppearanceChange,
   onThemeChange,
-  type OverlayHandle,
   ProcessTerminal,
   setTheme,
   TUI,
 } from "./pi";
+import { QuickReactOverlay, } from "./quick-react-overlay";
 import { SearchOverlay, } from "./search-overlay";
 import { SettingsOverlay, } from "./settings-overlay";
 import { AppShell, } from "./shell";
@@ -86,20 +88,7 @@ import {
   whenServerReady,
 } from "./local-server";
 
-import { targetMessageId, } from "./chat/message-tools-commands";
 import { loadPublicProviders, setServerReadyGate, } from "./models-api";
-import { QuickReactOverlay, } from "./quick-react-overlay";
-/**
- * TUI App Shell (pi-tui)
- *
- * One pi-tui engine whose root child is an `AppShell` component: chat column
- * (optionally split 70/30 with the asset sidebar) above a one-row status bar.
- * The full-screen overlays (chat picker, harness, models) are the same
- * components shown through `TUI.showOverlay(..., { fullscreen: true })`.
- *
- * Global shortcuts: Esc/q/Ctrl+C quit (Esc closes overlays first), Tab focus
- * switch, F1/F2/F3/F5/F6/F7/F8 — see `app-keys.ts`.
- */
 export { tuiLogPath, } from "./log-path";
 export { AppShell, };
 /** Status line painted when `[tui].enabled` is false; the shell exits right after. */
@@ -218,63 +207,50 @@ export interface TUIAppOptions {
 }
 /** */
 export class TUIApp {
+  tui: TUI;
   // Definite-assignment: the [tui].enabled gate returns from the constructor
   // before any widget exists. The shell is unusable in that case by design -
   // the process is on its way out and no caller holds the instance.
-
   chat!: ChatWidget;
-
   assets!: AssetView;
-
   harness!: HarnessView;
-
   help!: HelpOverlay;
-
   chatPicker!: ChatPicker;
-
   models!: ModelsOverlay;
-
   settings!: SettingsOverlay;
-
   admin!: AdminStatusOverlay;
-
   login!: LoginOverlay;
-
   claimSolo!: ClaimSoloOverlay;
-
   userKeys!: UserKeysOverlay;
-
   battleLog!: BattleLogOverlay;
-
   search!: SearchOverlay;
-
   notifications!: NotificationsOverlay;
-
   messageActions!: MessageActionsOverlay;
   quickReact!: QuickReactOverlay;
-
+  private shell!: AppShell;
   /** Last message written by `updateStatus`, replayed so a health refresh
    * repaints the health segment without erasing the chat id or key hints. */
-
+  private statusMessage = "";
   /** Rendered health segment; empty until the first fetch resolves. */
-
+  private healthSegment = "";
   /** Rendered harness-attention segment; empty when nothing needs attention. */
-
+  private harnessSegment = "";
   /** Rendered generation active/quota segment; empty until first fetch resolves. */
-
+  private generationSegment = "";
   /** Whether a token was available at boot; first-run hints depend on it. */
-
+  private readonly tokenPresent: boolean;
   /** The first-paint status line, replaceable only by its own health verdict. */
-
+  private firstRunLine = "";
   /** Config load failure kept for status/diagnostics (no secrets). */
-
+  private configError: string | undefined;
   /** Last local-server autostart outcome for diagnostics. */
-
+  private localServerState: "starting" | "ready" | "skipped" | "unavailable" | "not-started" = "not-started";
   /** Last local-server autostart error for diagnostics (no secrets). */
-
+  private localServerError: string | undefined;
   /** Effective auth.required after config load (undefined when config invalid). */
-
+  private configAuthRequired: boolean | undefined;
   /** Injected once so every overlay waits on the same bounded boot. */
+  private readonly startLocalServer: StartLocalServer;
 
   /** */
   constructor(options: TUIAppOptions = {},) {
@@ -582,8 +558,8 @@ export class TUIApp {
 
   /** Overlay show/hide plumbing: the engine owns stacking and focus. */
   #wireOverlays(): void {
-    for (
-      const overlay of [
+    wireOverlayShowHide(
+      [
         this.chatPicker,
         this.harness,
         this.help,
@@ -598,31 +574,11 @@ export class TUIApp {
         this.notifications,
         this.messageActions,
         this.quickReact,
-      ] as const
-    ) {
-      const originalShow = overlay.show.bind(overlay,);
-      const originalHide = overlay.hide.bind(overlay,);
-      let handle: OverlayHandle | null = null;
-      overlay.show = (): void => {
-        if (handle) { handle.setHidden(false,); }
-        else {
-          handle = this.tui.showOverlay(overlay, {
-            fullscreen: true,
-            anchor: "top-left",
-            // No mouse handlers exist in src/tui: keep native select/copy working.
-            mouseTracking: false,
-          },);
-        }
-
-        originalShow();
-        if (overlay === this.harness) { this.refreshHarnessAttention(); }
-      };
-
-      overlay.hide = (): void => {
-        handle?.setHidden(true,);
-        originalHide();
-      };
-    }
+      ],
+      this.tui,
+      this.harness,
+      () => this.refreshHarnessAttention(),
+    );
   }
 
   // ── Status bar ─────────────────────────────────────────────
@@ -656,6 +612,14 @@ export class TUIApp {
     this.updateStatus(this.statusMessage,);
   }
 
+  /**
+   * Refresh the provider-health segment from the PUBLIC provider list.
+   *
+   * Deliberately separate from `updateStatus`: a failed fetch degrades the
+   * segment to a short marker and leaves the message untouched, so an outage
+   * of the health route can neither spam the bar nor hide the chat id.
+   * @param firstPaintLine - constructor status line, replaceable by the first verdict
+   */
   /**
    * Refresh the compact harness-attention segment. Failures degrade silently:
    * the badge clears only on a definitive empty result, never on a fetch error.
@@ -850,7 +814,6 @@ export class TUIApp {
     this.tui.stop();
     return process.exit(0,);
   }
-  notifications!: NotificationsOverlay;
 }
 
 /**

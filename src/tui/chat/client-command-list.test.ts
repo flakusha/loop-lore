@@ -3,7 +3,7 @@
 
 /** Local slash-command catalog: no duplicate names. */
 import { describe, expect, it, } from "bun:test";
-import { CLIENT_COMMANDS, } from "./client-command-list";
+import { CLIENT_COMMANDS, LOCAL_CHAT_COMMANDS, } from "./client-command-list";
 
 describe("CLIENT_COMMANDS", () => {
   it("includes each lane once without duplicate names", () => {
@@ -12,6 +12,8 @@ describe("CLIENT_COMMANDS", () => {
       expect(names,).toContain(name,);
     }
 
+    expect(LOCAL_CHAT_COMMANDS.map((cmd,) => cmd.name),).toContain("asset-delete",);
+    expect(names,).toContain("asset-delete",);
     expect(new Set(names,).size,).toBe(names.length,);
   });
 });

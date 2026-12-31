@@ -38,6 +38,7 @@ import { AssetView, setFetch as setAssetFetch, } from "./asset-view";
 import { BattleLogOverlay, } from "./battle-log-overlay";
 import { ChatWidget, } from "./chat";
 import { ChatPicker, } from "./chat-picker";
+import { setFetch as setToolsFetch, targetMessageId, } from "./chat/message-tools-commands";
 import { ClaimSoloOverlay, } from "./claim-solo-overlay";
 import { createHarnessView, } from "./harness";
 import { HelpOverlay, } from "./help-overlay";
@@ -48,6 +49,7 @@ import { setFetch as setModelsFetch, setServerReadyGate, } from "./models-api";
 import { ModelsOverlay, } from "./models-overlay";
 import { NotificationsOverlay, } from "./notifications-overlay";
 import { initThemeSync, onTerminalAppearanceChange, ProcessTerminal, theme, TUI, visibleWidth, } from "./pi";
+import { QuickReactOverlay, } from "./quick-react-overlay";
 import { SearchOverlay, } from "./search-overlay";
 import { SettingsOverlay, } from "./settings-overlay";
 import { stripRows, tick, until, } from "./test-support";
@@ -55,20 +57,6 @@ import { UserKeysOverlay, } from "./user-keys-overlay";
 
 import { API_BASE, setApiBase, } from "./chat/api";
 import type { StartLocalServer, } from "./local-server";
-
-import { setFetch as setToolsFetch, targetMessageId, } from "./chat/message-tools-commands";
-import { QuickReactOverlay, } from "./quick-react-overlay";
-/**
- * App shell (pi-tui): AppShell layout (status bar survival, sidebar split)
- * and the global key router in app-keys.ts, driven through a real (headless)
- * TUI with `injectDebugInput`.
- *
- * The TUIApp constructor itself is NOT exercised end-to-end here: it wires the
- * real config loader, the real provider-health fetch and `tui.start()`; the
- * disabled-config gate and factory are covered by the config seams elsewhere.
- * What needs the engine is the key router, and it only needs `addInputListener`
- * + `injectDebugInput`, which work on an unstarted TUI.
- */
 
 interface HostLog {
   status: string[];

@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 /**
  * Tests for tui/chat/api.ts — generateImage / uploadAsset / send-with-attachments.
  * Global fetch is stubbed; no network is touched.
  */
-import type { ChatHost, ChatMessage, } from "./types";
-import { TUI_DEFAULTS, } from "../../config/sections/tui";
 import { afterEach, describe, expect, it, } from "bun:test";
-import { deleteAsset, generateImage, uploadAsset, } from "./api";
-import { generateImage, listChatAssets, uploadAsset, } from "./api";
-import { handleSend, } from "./send";
-import { join, } from "node:path";
 import { mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
+import { join, } from "node:path";
+import { TUI_DEFAULTS, } from "../../config/sections/tui";
+import { deleteAsset, generateImage, listChatAssets, uploadAsset, } from "./api";
+import { handleSend, } from "./send";
+import type { ChatHost, ChatMessage, } from "./types";
 
 interface Captured {
   url: string;
@@ -198,6 +198,7 @@ describe("deleteAsset", () => {
     expect(result,).toEqual({ ok: false, error: "Delete failed (HTTP 404)", },);
   });
 });
+
 describe("handleSend with attachments", () => {
   it("includes the attachments array in the message body when provided", async () => {
     stubFetchJson(200, { id: "msg-1", assistantMessage: { id: "msg-2", content: "seen", }, },);

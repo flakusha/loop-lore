@@ -124,6 +124,7 @@ describe("QuickReactOverlay", () => {
       calls.push({ url, options: {}, },);
       return Promise.resolve({ ok: false, error: new Error("boom",), status: 500, } as FetchResult<T>,);
     },);
+
     overlay.handleInput("\r",);
     await flush();
     expect(overlay.status,).toBe("Reaction failed: HTTP 500",);

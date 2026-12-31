@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../../utils";
 import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
 import { setFetch, } from "./api";
-import { listAssetsFlow, } from "./assets-commands";
+import { deleteAssetFlow, listAssetsFlow, tryHandleAssetDeleteCommand, } from "./assets-commands";
 import type { ChatWidget, } from "./index";
 import type { ChatMessage, } from "./types";
 
@@ -79,5 +79,32 @@ describe("listAssetsFlow", () => {
       "Chat assets (2):\n- a/1  pic.png [image/png]  /api/v1/assets/a%2F1/raw\n" +
         "- a2  (unnamed) [audio]  /api/v1/assets/a2/raw",
     );
+  });
+});
+
+describe("deleteAssetFlow", () => {
+  it("reports usage when no asset id is supplied", async () => {
+    const { chat, errors, } = host("chat-9",);
+    await deleteAssetFlow(chat, "", () => {},);
+    expect(errors[0],).toContain("Usage: /asset-delete",);
+  });
+
+  it("deletes the asset and invokes the refresh callback", async () => {
+    stub({},);
+    const { chat, errors, messages, } = host("chat-9",);
+    let refreshed = 0;
+    await deleteAssetFlow(chat, "a1", () => {
+      refreshed++;
+    },);
+
+    expect(errors,).toHaveLength(0,);
+    expect(refreshed,).toBe(1,);
+    expect(messages[0]?.content,).toBe("Deleted asset a1",);
+  });
+});
+
+describe("tryHandleAssetDeleteCommand", () => {
+  it("ignores other commands", () => {
+    expect(tryHandleAssetDeleteCommand(host("chat-9",).chat, "/assets", () => {},),).toBe(false,);
   });
 });

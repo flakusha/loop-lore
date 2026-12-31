@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 // size-allow: 350
 /**
  * TUI Global Keyboard Shortcuts (pi-tui)
@@ -10,19 +11,20 @@
  * `capturesInput` preflight), so a text field typing `q` never quits and the
  * chat picker's create prompt can swallow its own Escape.
  */
+
 import { getLogger, } from "../logger";
 import type { AdminStatusOverlay, } from "./admin-status-overlay";
 import type { AssetView, } from "./asset-view";
 import type { BattleLogOverlay, } from "./battle-log-overlay";
 import type { ChatWidget, } from "./chat";
 import type { ChatPicker, } from "./chat-picker";
-import { targetMessageId, } from "./chat/message-tools-commands";
 import type { ClaimSoloOverlay, } from "./claim-solo-overlay";
 import type { HarnessView, } from "./harness";
 import type { HelpOverlay, } from "./help-overlay";
 import { tuiT, } from "./i18n";
 import type { LoginOverlay, } from "./login-overlay";
 import type { MessageActionsOverlay, } from "./message-actions-overlay";
+import { handleMessageOverlayKey, } from "./message-overlay-keys";
 import type { ModelsOverlay, } from "./models-overlay";
 import type { NotificationsOverlay, } from "./notifications-overlay";
 import { type KeyId, matchesKey, type TUI, } from "./pi";
@@ -122,12 +124,14 @@ export interface KeyBindingHost {
   userKeys: UserKeysOverlay;
   search: SearchOverlay;
   notifications: NotificationsOverlay;
+  messageActions: MessageActionsOverlay;
+  quickReact: QuickReactOverlay;
   /** True while a text field is reading (chat input or picker prompt): `q`
    *  is ordinary text there and must not quit. */
   isTyping(): boolean;
   updateStatus(msg: string,): void;
   refreshProviderHealth(): void;
-  notifications: NotificationsOverlay;
+  shutdown(): never;
 }
 
 /** What an exclusive full-screen overlay must offer to be closable in a chain. */
@@ -291,26 +295,8 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
       return { consume: true, };
     }
 
-    // m - message action palette for the selected/last message.
-    if (data === "m" && !host.isTyping() && !overlayOpen()) {
-      if (chat.messages.length === 0) {
-        chat.flashHint("No messages to act on.",);
-        return { consume: true, };
-      }
-
-      closeOtherOverlays(messageActions,);
-      messageActions.show();
-      return { consume: true, };
-    }
-
-    // r - quick-react overlay for the selected/last message; ordinary text while typing.
-    if (data === "r" && !host.isTyping() && !overlayOpen()) {
-      if (!targetMessageId(chat,)) {
-        host.updateStatus("No message to react to",);
-        return { consume: true, };
-      }
-
-      quickReact.show();
+    // m / r - message actions and quick-react overlays.
+    if (handleMessageOverlayKey(host, data, overlayOpen, closeOtherOverlays,)) {
       return { consume: true, };
     }
 
