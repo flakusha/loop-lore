@@ -9,6 +9,7 @@
  */
 
 import { type Component, type Focusable, matchesKey, ScrollView, } from "../pi";
+import { TRANSCRIPT_COPY_KEYS, } from "./transcript-copy";
 
 /** */
 export class TranscriptPane implements Component, Focusable {
@@ -62,12 +63,13 @@ export class TranscriptPane implements Component, Focusable {
     const scroll = this.scroll;
     const offset = scroll.getScrollOffset();
     const up = matchesKey(data, "up",);
-    if (data === "y") {
+    const copyAction = TRANSCRIPT_COPY_KEYS[data];
+    if (copyAction === "copyMessage") {
       this.onCopyMessage?.();
       return;
     }
 
-    if (data === "Y") {
+    if (copyAction === "copyTranscript") {
       this.onCopyTranscript?.();
       return;
     }
