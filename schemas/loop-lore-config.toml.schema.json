@@ -2911,6 +2911,226 @@
                   ]
                 },
                 "x-toml-kind": "array-of-tables"
+              },
+              "stats": {
+                "type": "object",
+                "description": "Starting stat block (character_stats columns); absent fields keep ensured-row defaults",
+                "properties": {
+                  "str": {
+                    "type": "number",
+                    "description": "Strength"
+                  },
+                  "dex": {
+                    "type": "number",
+                    "description": "Dexterity"
+                  },
+                  "con": {
+                    "type": "number",
+                    "description": "Constitution"
+                  },
+                  "int": {
+                    "type": "number",
+                    "description": "Intelligence"
+                  },
+                  "wis": {
+                    "type": "number",
+                    "description": "Wisdom"
+                  },
+                  "cha": {
+                    "type": "number",
+                    "description": "Charisma"
+                  },
+                  "hp": {
+                    "type": "number",
+                    "description": "Current hit points"
+                  },
+                  "max_hp": {
+                    "type": "number",
+                    "description": "Maximum hit points"
+                  },
+                  "mp": {
+                    "type": "number",
+                    "description": "Current mana points"
+                  },
+                  "max_mp": {
+                    "type": "number",
+                    "description": "Maximum mana points"
+                  },
+                  "ac": {
+                    "type": "number",
+                    "description": "Armor class"
+                  },
+                  "speed": {
+                    "type": "number",
+                    "description": "Speed"
+                  }
+                }
+              },
+              "internal_traits": {
+                "type": "object",
+                "description": "Behavioral dimensions + voice patterns, persisted via the internal-traits service",
+                "properties": {
+                  "aspirations": {
+                    "type": "array",
+                    "description": "Goals the character is pursuing",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "goal": {
+                          "type": "string",
+                          "description": "What the character wants to achieve"
+                        },
+                        "plans": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Steps or plans to reach the goal"
+                        },
+                        "visibility": {
+                          "type": "string",
+                          "enum": [
+                            "hidden",
+                            "hinted",
+                            "open"
+                          ],
+                          "description": "How visible the aspiration is to others (default hinted)"
+                        },
+                        "priority": {
+                          "type": "string",
+                          "enum": [
+                            "high",
+                            "medium",
+                            "low"
+                          ],
+                          "description": "Priority (default medium)"
+                        },
+                        "progress": {
+                          "type": "number",
+                          "description": "Progress towards the goal (0-100, default 0)"
+                        }
+                      },
+                      "required": [
+                        "goal"
+                      ]
+                    },
+                    "x-toml-kind": "array-of-tables"
+                  },
+                  "moral_disposition": {
+                    "type": "object",
+                    "description": "Two moral axes",
+                    "properties": {
+                      "lawful_chaotic": {
+                        "type": "number",
+                        "description": "Lawful (-100) to chaotic (100)"
+                      },
+                      "good_evil": {
+                        "type": "number",
+                        "description": "Good (-100) to evil (100)"
+                      }
+                    }
+                  },
+                  "autonomy": {
+                    "type": "object",
+                    "description": "Group vs solo comfort and triggers",
+                    "properties": {
+                      "group_comfort": {
+                        "type": "number",
+                        "description": "Comfort in group settings (0-100)"
+                      },
+                      "solo_comfort": {
+                        "type": "number",
+                        "description": "Comfort when alone (0-100)"
+                      },
+                      "separation_triggers": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "What triggers anxiety about separation"
+                      },
+                      "reunion_triggers": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "What brings comfort when reuniting"
+                      }
+                    }
+                  },
+                  "coping": {
+                    "type": "object",
+                    "description": "How the character handles stress, failure, and conflict",
+                    "properties": {
+                      "stress_response": {
+                        "type": "string",
+                        "description": "Response to stress"
+                      },
+                      "failure_response": {
+                        "type": "string",
+                        "description": "Response to failure"
+                      },
+                      "conflict_style": {
+                        "type": "string",
+                        "description": "How conflict is handled"
+                      }
+                    }
+                  },
+                  "approach": {
+                    "type": "object",
+                    "description": "Decision style, risk tolerance, initiative",
+                    "properties": {
+                      "decision_style": {
+                        "type": "string",
+                        "description": "Analytical, intuitive, impulsive, cautious"
+                      },
+                      "risk_tolerance": {
+                        "type": "number",
+                        "description": "Willingness to take risks (0-100)"
+                      },
+                      "initiative_level": {
+                        "type": "number",
+                        "description": "How proactive the character is (0-100)"
+                      }
+                    }
+                  },
+                  "voice": {
+                    "type": "object",
+                    "description": "Voice & speech patterns (internal-traits voicePatterns surface)",
+                    "properties": {
+                      "verbal_tics": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Recurring verbal tics or catchphrases"
+                      },
+                      "vocabulary_level": {
+                        "type": "string",
+                        "description": "simple, average, sophisticated, archaic"
+                      },
+                      "sentence_structure": {
+                        "type": "string",
+                        "description": "short, medium, long, variable"
+                      },
+                      "humor_style": {
+                        "type": "string",
+                        "description": "none, dry, sarcastic, playful, dark"
+                      },
+                      "emotional_range": {
+                        "type": "number",
+                        "description": "Emotional expressiveness range (0-100)"
+                      }
+                    }
+                  },
+                  "visibility": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Internal-trait fields the character is open about"
+                  }
+                }
               }
             },
             "required": [

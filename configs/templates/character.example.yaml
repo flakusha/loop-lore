@@ -168,6 +168,51 @@ templates:
 #         constant: false
 #         position: "before_char"   # before_char | after_char
 
+# ── Stat block + behavioral dimensions / voice (all optional) ──
+# Persisted at seed time: `stats` onto the character_stats row (absent
+# fields keep defaults); `internal_traits` via the internal-traits service
+# (absent sub-fields keep service defaults).
+# - stats:
+#     str: 14
+#     dex: 12
+#     con: 13
+#     int: 10
+#     wis: 11
+#     cha: 15
+#     hp: 24
+#     max_hp: 24
+#     ac: 12
+#   internal_traits:
+#     aspirations:
+#       - goal: "Restore the northern watch"
+#         plans: ["Gather allies", "Survey the passes"]
+#         visibility: "open"        # hidden | hinted | open
+#         priority: "high"          # high | medium | low
+#         progress: 10
+#     moral_disposition:
+#       lawful_chaotic: 40          # lawful (-100) .. chaotic (100)
+#       good_evil: 20               # good (-100) .. evil (100)
+#     autonomy:
+#       group_comfort: 70           # 0-100
+#       solo_comfort: 50            # 0-100
+#       separation_triggers: ["silence on watch"]
+#       reunion_triggers: ["shared meals"]
+#     coping:
+#       stress_response: "paces and plans"
+#       failure_response: "doubles down quietly"
+#       conflict_style: "direct, minimal words"
+#     approach:
+#       decision_style: "cautious"
+#       risk_tolerance: 35          # 0-100
+#       initiative_level: 55        # 0-100
+#     voice:
+#       verbal_tics: ["by the old road"]
+#       vocabulary_level: "average"
+#       sentence_structure: "short"
+#       humor_style: "dry"
+#       emotional_range: 40         # 0-100
+#     visibility: ["aspirations", "voice"]
+
 # ── Adding wardrobe to a BUILT-IN character (Elara, ARIA-7, Morgan) ──
 # IMPORTANT: the default merge strategy `extend` keeps the base template
 # on name collisions, so your wardrobe fields are silently dropped. To

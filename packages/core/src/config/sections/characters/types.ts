@@ -90,6 +90,12 @@ export interface CharacterTemplate {
    * `actor_lore_entries` on creation only via `importLorebook`.
    */
   lorebook?: LorebookData;
+
+  // ── Full canonical model (TASK-char-template-full-model-coverage) ──
+  /** Starting stat block; absent fields keep the ensured-row defaults. */
+  stats?: StatsTemplate;
+  /** Behavioral dimensions + voice patterns, persisted via the internal-traits service. */
+  internal_traits?: InternalTraitsTemplate;
 }
 
 /** Wardrobe outfit descriptor for a character template. */
@@ -145,6 +151,61 @@ export interface ProfessionTemplate {
   /** Starting level (default 1; clamped 1..100 by the service). */
   level?: number;
   specializations?: ProfessionSpecializationTemplate[];
+}
+
+/** Starting stat block (mirrors the `character_stats` ability/vital columns). */
+export interface StatsTemplate {
+  str?: number;
+  dex?: number;
+  con?: number;
+  int?: number;
+  wis?: number;
+  cha?: number;
+  hp?: number;
+  max_hp?: number;
+  mp?: number;
+  max_mp?: number;
+  ac?: number;
+  speed?: number;
+}
+
+/**
+ * Behavioral dimensions + voice patterns for the internal-traits service
+ * (`src/characters/services/internal-traits`). Snake-case field names mirror
+ * the YAML authoring style of the sibling template fields; the seeding path
+ * maps them onto the service's camelCase input. All sub-objects are partial:
+ * absent fields keep the service defaults.
+ */
+export interface InternalTraitsTemplate {
+  aspirations?: AspirationTemplate[];
+  moral_disposition?: { lawful_chaotic?: number; good_evil?: number };
+  autonomy?: {
+    group_comfort?: number;
+    solo_comfort?: number;
+    separation_triggers?: string[];
+    reunion_triggers?: string[];
+  };
+  coping?: { stress_response?: string; failure_response?: string; conflict_style?: string };
+  approach?: { decision_style?: string; risk_tolerance?: number; initiative_level?: number };
+  /** Voice/speech patterns (the shipped voice surface of the internal-traits service). */
+  voice?: {
+    verbal_tics?: string[];
+    vocabulary_level?: string;
+    sentence_structure?: string;
+    humor_style?: string;
+    emotional_range?: number;
+  };
+  /** Which internal-trait fields the character is open about (e.g. "aspirations", "*"). */
+  visibility?: string[];
+}
+
+/** A seeded aspiration; `visibility` is hidden|hinted|open, `priority` is high|medium|low (validated at seed time). */
+export interface AspirationTemplate {
+  goal: string;
+  plans?: string[];
+  visibility?: string;
+  priority?: string;
+  progress?: number;
 }
 
 /** Specialization pre-unlocked with a seeded profession. */
