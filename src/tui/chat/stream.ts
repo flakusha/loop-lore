@@ -31,6 +31,10 @@ export interface StreamCallbacks {
   onUpdate(content: string,): void;
   /** One-line summary of a tool call the generation ran. */
   onToolCall?(summary: string,): void;
+  /** The server accepted markdown mode (the `: format markdown` marker was
+   * seen on the current connection); stream-update payloads are raw
+   * markdown until the connection ends. */
+  onFormat?(mode: "markdown" | "html",): void;
   /** Terminal event: no more updates for this generation. */
   onDone(): void;
   /** Non-terminal failure: caller keeps its polling fallback. */
@@ -80,14 +84,29 @@ export function streamText(html: string,): string {
     .trim();
 }
 
+/** SSE comment line the server emits right after the initial `retry:` line
+ * to accept the `?format=md` request flag on a connection. */
+const MARKDOWN_MARKER = "format markdown";
+
+/** Rendered-bubble prefix a producer without markdown text emits as a
+ * fallback even in markdown mode (wire contract rule 3). */
+const HTML_FALLBACK_PREFIX = '<div class="message assistant';
+
 /**
  * Dispatch one SSE frame. Comment/keepalive lines carry no event and are
  * ignored. Returns true on a terminal frame (`stream-done` / `stream-error`).
  * @param frame - raw frame text without its trailing blank line
  * @param callbacks - host sinks
+ * @param markdown - whether the server accepted markdown mode on this
+ *   connection; `stream-update` payloads then skip the HTML strip unless
+ *   they are still a rendered bubble (producers without markdown text)
  * @returns whether the stream ended
  */
-export function dispatchFrame(frame: string, callbacks: StreamCallbacks,): boolean {
+export function dispatchFrame(
+  frame: string,
+  callbacks: StreamCallbacks,
+  markdown = false,
+): boolean {
   let event = "";
   const data: string[] = [];
   for (const line of frame.replaceAll("\r\n", "\n",).split("\n",)) {
@@ -101,7 +120,13 @@ export function dispatchFrame(frame: string, callbacks: StreamCallbacks,): boole
   }
 
   if (event === "stream-update") {
-    callbacks.onUpdate(streamText(data.join("\n",),),);
+    const payload = data.join("\n",);
+    callbacks.onUpdate(
+      markdown && !payload.startsWith(HTML_FALLBACK_PREFIX,)
+        ? payload
+        : streamText(payload,),
+    );
+
     return false;
   }
 
@@ -142,6 +167,11 @@ function frameHasEvent(frame: string,): boolean {
   return /(?:^|\n)event:/.test(frame,);
 }
 
+/** Whether a frame contains a comment line with exactly `line` as its text. */
+function frameHasCommentLine(frame: string, line: string,): boolean {
+  return frame.split("\n",).some((current,) => current === `: ${line}`);
+}
+
 /**
  * Open the generation stream. Network failures are reported through
  * `callbacks.onError` — never thrown — so callers keep their polling fallback.
@@ -158,6 +188,9 @@ export function openChatStream(options: ChatStreamOptions,): ChatStreamSubscript
   // undercount (duplicate snapshots), never a gap. Duplicates are harmless:
   // each update carries the accumulated snapshot.
   let lastEventId = 0;
+  // Markdown mode from the previous connection; a reconnect without the
+  // marker downgrades back to the HTML path (re-evaluated per connection).
+  let markdown = false;
 
   const close = (): void => {
     if (closed) { return; }
@@ -169,7 +202,7 @@ export function openChatStream(options: ChatStreamOptions,): ChatStreamSubscript
   const readOnce = async (): Promise<boolean> => {
     try {
       const response = await fetchFn(
-        `${API_BASE}/api/v1/generation/stream/${encodeURIComponent(chatId,)}`,
+        `${API_BASE}/api/v1/generation/stream/${encodeURIComponent(chatId,)}?format=md`,
         {
           headers: {
             Accept: "text/event-stream",
@@ -189,6 +222,13 @@ export function openChatStream(options: ChatStreamOptions,): ChatStreamSubscript
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let pending = "";
+      // The marker is evaluated per connection: a reconnect to a server (or
+      // fallback path) without it reverts to the HTML-stripping path.
+      if (markdown === true) {
+        markdown = false;
+        callbacks.onFormat?.("html",);
+      }
+
       while (!closed) {
         const { done, value, } = await reader.read();
         if (done) { return true; } // body ended without a terminal frame
@@ -199,7 +239,12 @@ export function openChatStream(options: ChatStreamOptions,): ChatStreamSubscript
           const frame = pending.slice(0, split,);
           pending = pending.slice(split + 2,);
           if (frameHasEvent(frame,)) { lastEventId += 1; }
-          if (dispatchFrame(frame, callbacks,)) {
+          if (markdown === false && frameHasCommentLine(frame, MARKDOWN_MARKER,)) {
+            markdown = true;
+            callbacks.onFormat?.("markdown",);
+          }
+
+          if (dispatchFrame(frame, callbacks, markdown,)) {
             close();
             return false;
           }
@@ -246,14 +291,29 @@ export function openSendStream(host: ChatHost,): ChatStreamSubscription {
   const chatId = host.chatId;
   if (!chatId) { return { close: () => undefined, }; }
 
+  // Markdown mode is per stream subscription; the host learns it through
+  // the `setStreamContent` flag so the live row renders markdown snapshots.
+  let markdown = false;
+  let last: string | null = null;
+
   return openChatStream({
     chatId,
     sessionToken: host.sessionToken,
     callbacks: {
       onUpdate: (content,) => {
+        last = content;
         if (host.chatId !== chatId) { return; }
         host.hideTyping();
-        host.setStreamContent?.(content,);
+        host.setStreamContent?.(content, markdown,);
+      },
+      onFormat: (mode,) => {
+        markdown = mode === "markdown";
+        // Marker seen after HTML snapshots already rendered (reconnect
+        // downgrade path): re-render the current row from the latest
+        // snapshot so no second row appears.
+        if (mode === "markdown" && last !== null && host.chatId === chatId) {
+          host.setStreamContent?.(last, true,);
+        }
       },
       onDone: () => {
         if (host.chatId === chatId) { host.setStreamContent?.(null,); }

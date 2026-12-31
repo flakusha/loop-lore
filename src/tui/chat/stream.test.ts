@@ -70,6 +70,35 @@ describe("dispatchFrame", () => {
     expect(cb.updates,).toEqual(["one",],);
   });
 
+  it("passes markdown payloads through verbatim in markdown mode", () => {
+    const cb = collector();
+    expect(dispatchFrame("event: stream-update\ndata: **bold** stay", cb, true,),).toBe(false,);
+    expect(cb.updates,).toEqual(["**bold** stay",],);
+  });
+
+  it("strips a rendered-bubble fallback even in markdown mode", () => {
+    const cb = collector();
+    dispatchFrame(
+      'event: stream-update\ndata: <div class="message assistant"><p>hi</p></div>',
+      cb,
+      true,
+    );
+
+    expect(cb.updates,).toEqual(["hi",],);
+  });
+
+  it("still summarises tool_call payloads in markdown mode", () => {
+    const summaries: string[] = [];
+    const cb = { ...collector(), onToolCall: (summary: string,) => summaries.push(summary,), };
+    dispatchFrame(
+      "event: tool_call\ndata: <details><summary>Call <code>ls</code></summary></details>",
+      cb,
+      true,
+    );
+
+    expect(summaries,).toEqual(["Call ls",],);
+  });
+
   it("reports stream-error with its payload", () => {
     const cb = collector();
     expect(dispatchFrame("event: stream-error\ndata: boom", cb,),).toBe(true,);
@@ -97,9 +126,146 @@ describe("openChatStream", () => {
     },);
 
     expect(await cb.settled,).toBe("done",);
-    expect(url,).toMatch(/\/api\/v1\/generation\/stream\/chat%2F1$/,);
+    expect(url,).toMatch(/\/api\/v1\/generation\/stream\/chat%2F1\?format=md$/,);
     expect((headers as Record<string, string>).Authorization,).toBe("Bearer tok",);
     expect(cb.updates,).toEqual(["first",],);
+  });
+
+  it("switches to markdown mode on the acceptance marker", async () => {
+    const modes: ("markdown" | "html")[] = [];
+    const cb = collector();
+    openChatStream({
+      chatId: "chat-1",
+      callbacks: {
+        ...cb,
+        onFormat: (mode,) => modes.push(mode,),
+      },
+      fetchFn: async () =>
+        sseResponse([
+          "retry: 3000",
+          ": format markdown",
+          "event: stream-update\ndata: **bold** stay",
+          "event: stream-done\ndata: {}",
+        ],),
+    },);
+
+    expect(await cb.settled,).toBe("done",);
+    expect(modes,).toEqual(["markdown",],);
+    expect(cb.updates,).toEqual(["**bold** stay",],);
+  });
+
+  it("detects the marker when the whole head arrives in one chunk", async () => {
+    const modes: ("markdown" | "html")[] = [];
+    const cb = collector();
+    const encoder = new TextEncoder();
+    const response = new Response(
+      new ReadableStream({
+        start(controller,) {
+          // One enqueue carries retry + marker + first frames together; the
+          // splitter must still surface the comment line to the detector.
+          controller.enqueue(
+            encoder.encode(
+              "retry: 3000\n\n: format markdown\n\nevent: stream-update\ndata: **md**\n\nevent: stream-done\ndata: {}\n\n",
+            ),
+          );
+
+          controller.close();
+        },
+      },),
+      { status: 200, },
+    );
+
+    openChatStream({
+      chatId: "chat-1",
+      callbacks: { ...cb, onFormat: (mode,) => modes.push(mode,), },
+      fetchFn: async () => response,
+    },);
+
+    expect(await cb.settled,).toBe("done",);
+    expect(modes,).toEqual(["markdown",],);
+    expect(cb.updates,).toEqual(["**md**",],);
+  });
+
+  it("keeps the HTML path when the marker is never seen", async () => {
+    const modes: ("markdown" | "html")[] = [];
+    const cb = collector();
+    openChatStream({
+      chatId: "chat-1",
+      callbacks: { ...cb, onFormat: (mode,) => modes.push(mode,), },
+      fetchFn: async () =>
+        sseResponse([
+          "event: stream-update\ndata: <p>hi</p>",
+          "event: stream-done\ndata: {}",
+        ],),
+    },);
+
+    expect(await cb.settled,).toBe("done",);
+    expect(modes,).toEqual([],);
+    expect(cb.updates,).toEqual(["hi",],);
+  });
+
+  it("ignores comment lines other than the acceptance marker", async () => {
+    const modes: ("markdown" | "html")[] = [];
+    const cb = collector();
+    openChatStream({
+      chatId: "chat-1",
+      callbacks: { ...cb, onFormat: (mode,) => modes.push(mode,), },
+      fetchFn: async () =>
+        sseResponse([
+          ": keepalive",
+          ": format xml",
+          "event: stream-update\ndata: <p>hi</p>",
+          "event: stream-done\ndata: {}",
+        ],),
+    },);
+
+    expect(await cb.settled,).toBe("done",);
+    expect(modes,).toEqual([],);
+    expect(cb.updates,).toEqual(["hi",],);
+  });
+
+  it("re-evaluates the marker per connection on reconnect", async () => {
+    let call = 0;
+    const modes: ("markdown" | "html")[] = [];
+    const cb = collector();
+    openChatStream({
+      chatId: "chat-1",
+      callbacks: { ...cb, onFormat: (mode,) => modes.push(mode,), },
+      reconnectDelayMs: 0,
+      fetchFn: async () => {
+        call++;
+        return call === 1
+          ? sseResponse([
+            ": format markdown",
+            "event: stream-update\ndata: **md**",
+          ],)
+          : sseResponse(["event: stream-update\ndata: <p>back to html</p>", "event: stream-done\ndata: {}",],);
+      },
+    },);
+
+    expect(await cb.settled,).toBe("done",);
+    expect(modes,).toEqual(["markdown", "html",],);
+    expect(cb.updates,).toEqual(["**md**", "back to html",],);
+  });
+
+  it("switches over mid-stream without duplicating the live row", async () => {
+    const modes: ("markdown" | "html")[] = [];
+    const cb = collector();
+    openChatStream({
+      chatId: "chat-1",
+      callbacks: { ...cb, onFormat: (mode,) => modes.push(mode,), },
+      fetchFn: async () =>
+        sseResponse([
+          "event: stream-update\ndata: <p>first html</p>",
+          ": format markdown",
+          "event: stream-update\ndata: **bold**",
+          "event: stream-done\ndata: {}",
+        ],),
+    },);
+
+    expect(await cb.settled,).toBe("done",);
+    expect(modes,).toEqual(["markdown",],);
+    expect(cb.updates,).toEqual(["first html", "**bold**",],);
   });
 
   it("falls back to onError on a non-ok response", async () => {
@@ -223,6 +389,24 @@ describe("applyStreamRow", () => {
     expect(lines,).toEqual(["before",],);
   });
 
+  it("renders markdown snapshots through formatMarkdown in markdown mode", () => {
+    const lines: string[] = [];
+    applyStreamRow(null, lines, "**bold** plain", true,);
+    expect(lines,).toEqual(["{cyan-fg}{bold}bold{/bold} plain{/cyan-fg}",],);
+  });
+
+  it("escapes markup lookalikes in markdown mode", () => {
+    const lines: string[] = [];
+    applyStreamRow(null, lines, "**{bold}evil{/bold}**", true,);
+    expect(lines[0],).toContain("{open}bold{close}evil{open}/bold{close}",);
+  });
+
+  it("removes the markdown row on a null snapshot", () => {
+    const lines = ["{cyan-fg}{bold}old{/bold}{/cyan-fg}",];
+    expect(applyStreamRow(0, lines, null, true,),).toBeNull();
+    expect(lines,).toEqual([],);
+  });
+
   it("leaves the transcript alone when there is no row to remove", () => {
     const lines = ["before",];
     expect(applyStreamRow(null, lines, null,),).toBeNull();
@@ -232,15 +416,21 @@ describe("applyStreamRow", () => {
 
 /** Minimal host surface openSendStream touches, plus assertion sinks. */
 function streamHost(chatId: string | null,) {
-  const state = { hidden: 0, streams: [] as (string | null)[], };
+  const state = {
+    hidden: 0,
+    streams: [] as (string | null)[],
+    marks: [] as boolean[],
+  };
+
   const host = {
     chatId,
     sessionToken: "tok" as string | undefined,
     hideTyping() {
       state.hidden++;
     },
-    setStreamContent(content: string | null,) {
+    setStreamContent(content: string | null, markdown = false,) {
       state.streams.push(content,);
+      state.marks.push(markdown,);
     },
   } as unknown as ChatHost;
 
@@ -273,6 +463,29 @@ describe("openSendStream", () => {
       await until(() => state.streams.includes(null,));
       expect(state.hidden,).toBe(1,);
       expect(state.streams,).toEqual(["first", null,],);
+      sub.close();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("renders markdown snapshots through the host flag on the acceptance marker", async () => {
+    const { host, state, } = streamHost("chat-md",);
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = asFetch(async () =>
+      sseResponse([
+        ": format markdown",
+        "event: stream-update\ndata: **bold** stay",
+        "event: stream-done\ndata: {}",
+      ],)
+    );
+
+    try {
+      const fresh = await import(`./stream?open-send-md-${crypto.randomUUID()}`);
+      const sub = fresh.openSendStream(host,);
+      await until(() => state.streams.includes(null,));
+      expect(state.streams,).toEqual(["**bold** stay", null,],);
+      expect(state.marks,).toEqual([true, false,],);
       sub.close();
     } finally {
       globalThis.fetch = originalFetch;

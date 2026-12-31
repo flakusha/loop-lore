@@ -621,12 +621,14 @@ export class ChatWidget implements Component, ChatHost {
   /**
    * Show the latest generation snapshot in one row, replacing the previous
    * one. `null` removes the row (stream done, error or send settled).
-   * @param content - plain text from the SSE stream, or null to clear
+   * @param content - text from the SSE stream, or null to clear
+   * @param markdown - render the snapshot as markdown (server-accepted
+   *   `?format=md` stream) instead of HTML-stripped plain text
    */
 
-  setStreamContent(content: string | null,): void {
+  setStreamContent(content: string | null, markdown = false,): void {
     const previous = this.streamRow;
-    this.streamRow = applyStreamRow(previous, this.transcriptLines, content,);
+    this.streamRow = applyStreamRow(previous, this.transcriptLines, content, markdown,);
     if (content === null && previous !== null) { this.sourceMessageIds.splice(previous, 1,); }
     else if (content !== null && previous === null) { this.sourceMessageIds.push(null,); }
 
@@ -853,6 +855,7 @@ export class ChatWidget implements Component, ChatHost {
   private async generateImageFlow(
     prompt: string,
     options?: ImageGenCommandOptions,
+
   ): Promise<void> {
     this.showTyping();
     try {

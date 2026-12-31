@@ -84,8 +84,10 @@ export interface ChatHost {
   showTyping(cancelable?: boolean,): void;
   hideTyping(): void;
   /** Live generation row. Optional so bare test hosts keep working; the real
-   * widget replaces one row as tokens arrive instead of polling pages. */
-  setStreamContent?(content: string | null,): void;
+   * widget replaces one row as tokens arrive instead of polling pages.
+   * `markdown` renders the snapshot as markdown (server-accepted
+   * `?format=md` stream) instead of HTML-stripped plain text. */
+  setStreamContent?(content: string | null, markdown?: boolean,): void;
   /** One-line summary of a tool call the stream reported. */
   addToolRow?(summary: string,): void;
   /** Remember a terminal battle payload for the transcript card and the log
