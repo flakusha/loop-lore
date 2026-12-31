@@ -8,7 +8,7 @@
  */
 
 import { readSessionToken, } from "../auth/session-token";
-import { safeJsonParse, safeJsonStringify, } from "../utils";
+import { isRecord, safeJsonParse, safeJsonStringify, } from "../utils";
 import { resolveApiBase, } from "../utils/api-base";
 import type { HeadlessResult, } from "./headless";
 
@@ -173,4 +173,147 @@ export async function callText(
 
   const text = await sent.response.text().catch(() => "");
   return { ok: true, data: text, };
+}
+
+/** Optional worktree status filter. */
+export interface HarnessWorktreeStatusOptions extends HarnessOptions {
+  worktree?: string;
+}
+
+/** Query values for the read-only preflight call. */
+export interface HarnessWorktreePreflightOptions extends HarnessOptions {
+  worktree?: string;
+  branch?: string;
+  action?: string;
+  base?: string;
+}
+
+function querySuffix(entries: [string, string | undefined,][],): string {
+  const params = new URLSearchParams();
+  for (const [key, value,] of entries) {
+    if (value !== undefined && value !== "") { params.set(key, value,); }
+  }
+
+  const query = params.toString();
+  return query === "" ? "" : `?${query}`;
+}
+
+async function callAgentData(
+  path: string,
+  options: HarnessOptions,
+): Promise<HeadlessResult<unknown>> {
+  const result = await call<unknown>(path, options,);
+  if (!result.ok) { return result; }
+  return isRecord(result.data,) && "data" in result.data
+    ? { ok: true, data: result.data.data, }
+    : result;
+}
+
+/**
+ * Read the agent worktree/finalize/ledger status report.
+ * @param options - token/base resolution plus an optional worktree identifier.
+ * @returns the typed status report or the server error.
+ */
+export function harnessWorktreeStatus(
+  options: HarnessWorktreeStatusOptions = {},
+): Promise<HeadlessResult<unknown>> {
+  return callAgentData(
+    `/api/v1/agent/worktrees/status${querySuffix([["worktree", options.worktree,],],)}`,
+    options,
+  );
+}
+
+/**
+ * Read the typed preflight decision for a worktree action or spawn.
+ * @param options - token/base resolution plus worktree/branch/action/base filters.
+ * @returns the preflight result or the server error.
+ */
+export function harnessWorktreePreflight(
+  options: HarnessWorktreePreflightOptions = {},
+): Promise<HeadlessResult<unknown>> {
+  const query = querySuffix([
+    ["worktree", options.worktree,],
+    ["branch", options.branch,],
+    ["action", options.action,],
+    ["base", options.base,],
+  ],);
+
+  return callAgentData(`/api/v1/agent/worktrees/preflight${query}`, options,);
+}
+
+function fallbackJson(data: unknown,): string {
+  const value = safeJsonStringify(data,);
+  return value.ok ? value.value : "null";
+}
+
+/**
+ * Compact human rendering of a worktree status report.
+ * @param data - API `data` payload.
+ * @returns one header line plus one line per worktree + next-action hint.
+ */
+export function formatWorktreeStatusHuman(data: unknown,): string {
+  if (!isRecord(data,) || !Array.isArray(data.worktrees,)) { return fallbackJson(data,); }
+  const gpg = isRecord(data.gpg,) && typeof data.gpg.state === "string" ? data.gpg.state : "unknown";
+  const slots = isRecord(data.slots,) ? (data.slots.busy === true ? "busy" : "free") : "unknown";
+  const lines = [
+    `repo: ${String(data.repoRoot ?? "",)}  base: ${String(data.base ?? "",)}  gpg: ${gpg}  slots: ${slots}`,
+  ];
+
+  for (const item of data.worktrees) {
+    if (!isRecord(item,)) { continue; }
+    const dirtyTotal = isRecord(item.dirty,) && typeof item.dirty.total === "number" ? item.dirty.total : 0;
+    const check = isRecord(item.lastCheck,)
+      ? (item.lastCheck.passed === true ? "pass" : item.lastCheck.passed === false ? "fail" : "tbd")
+      : "none";
+
+    const ledger = isRecord(item.ledger,) && typeof item.ledger.lastAt === "string" ? item.ledger.lastAt : "none";
+    lines.push(
+      `  ${String(item.state ?? "unknown",)}  ${String(item.name ?? "",)}  branch=${String(item.branch ?? "-",)}  +${
+        String(item.ahead ?? "?",)
+      }/-${String(item.behind ?? "?",)}  ${
+        dirtyTotal === 0 ? "clean" : `dirty:${dirtyTotal}`
+      }  check=${check}  ledger=${ledger}`,
+    );
+
+    if (typeof item.nextAction === "string" && item.nextAction.length > 0) {
+      lines.push(`    next: ${item.nextAction}`,);
+    }
+  }
+
+  return lines.join("\n",);
+}
+
+/**
+ * Compact human rendering of a preflight result.
+ * @param data - API `data` payload.
+ * @returns header + next-action + blocker/warning lines.
+ */
+export function formatWorktreePreflightHuman(data: unknown,): string {
+  if (!isRecord(data,)) { return fallbackJson(data,); }
+  const target = isRecord(data.target,)
+    ? (data.target.kind === "spawn"
+      ? `spawn ${String(data.target.branch ?? "",)}`
+      : String(data.target.name ?? "",))
+    : "?";
+
+  const lines = [
+    `preflight: ${data.ok === true ? "ready" : "refused"}  state=${String(data.state ?? "unknown",)}  action=${
+      String(data.action ?? "",)
+    }  target=${target}`,
+  ];
+
+  if (typeof data.nextAction === "string") { lines.push(`  next: ${data.nextAction}`,); }
+  if (Array.isArray(data.blockers,)) {
+    for (const blocker of data.blockers) {
+      if (isRecord(blocker,)) {
+        lines.push(`  blocker: ${String(blocker.state ?? "",)}: ${String(blocker.message ?? "",)}`,);
+      }
+    }
+  }
+
+  if (Array.isArray(data.warnings,)) {
+    for (const warning of data.warnings) { lines.push(`  warning: ${String(warning,)}`,); }
+  }
+
+  return lines.join("\n",);
 }

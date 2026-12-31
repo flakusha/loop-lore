@@ -30,6 +30,7 @@ import { tasksRoutes, } from "./tasks";
 import { ticketRoutes, } from "./tickets";
 import type { AgentRouteOpts, } from "./types";
 import { worktreeRoutes, } from "./worktree";
+import { worktreeStatusRoutes, } from "./worktree-status-routes";
 
 /** Options threaded into the agent surface (limiter seams for tests). */
 export interface AgentApiOpts {
@@ -125,6 +126,7 @@ export function agentApiRoutes(opts: AgentApiOpts, prefix = "/api",): Elysia {
       },
     )
     .use(worktreeRoutes(subOpts, prefix,),)
+    .use(worktreeStatusRoutes(subOpts, prefix,),)
     .use(checkRoutes(subOpts, prefix,),)
     .use(ticketRoutes(subOpts, prefix,),)
     .use(tasksRoutes(subOpts, prefix,),)
