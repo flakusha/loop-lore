@@ -7,6 +7,7 @@ import { GROUP_COMMANDS, } from "./group-commands";
 import { INSPECT_COMMANDS, } from "./inspect-commands";
 import { MESSAGE_TOOLS_COMMANDS, } from "./message-tools-commands";
 import { MODERATION_COMMANDS, } from "./moderation-commands";
+import { REGEN_COMMANDS, } from "./regen";
 import { RPG_COMMANDS, } from "./rpg-commands";
 import { TURN_COMMANDS, } from "./turn-commands";
 
@@ -17,4 +18,5 @@ export const CLIENT_COMMANDS: CommandDescriptor[] = [
   ...RPG_COMMANDS,
   ...INSPECT_COMMANDS,
   ...TURN_COMMANDS,
+  ...REGEN_COMMANDS,
 ];
