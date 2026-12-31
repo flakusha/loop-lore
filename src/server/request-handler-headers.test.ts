@@ -258,3 +258,32 @@ describe("createRequestHandler — app.fetch rejection", () => {
     expect(out.headers.get("Content-Security-Policy",),).toBeNull();
   });
 });
+
+describe("createRequestHandler — multiple Set-Cookie headers survive both rewraps", () => {
+  test("ll_token + csrf_token stay separate through dynamic + header policies", async () => {
+    const headers = new Headers({ "content-type": "application/json", },);
+
+    headers.append("set-cookie", "ll_token=abc; Expires=Wed, 21 Oct 2026 07:28:00 GMT; HttpOnly; Path=/",);
+    headers.append("set-cookie", "csrf_token=xyz; Expires=Wed, 21 Oct 2026 07:28:00 GMT; Path=/",);
+
+    const app = stubApp({
+      "/api/v1/ping": new Response({ ok: true, }, { headers, },),
+    },);
+
+    const handle = createRequestHandler(
+      app,
+      handlerConfig(headersConfig(), { enabled: true, compress: true, },),
+      logger,
+    );
+
+    const out = await handle(new Request("https://localhost/api/v1/ping",),);
+
+    if (out === undefined) { throw new Error("expected a response",); }
+
+    const cookies = typeof out.headers.getSetCookie === "function" ? out.headers.getSetCookie() : [];
+
+    expect(cookies.length,).toBe(2,);
+    expect(cookies[0],).toContain("ll_token=abc",);
+    expect(cookies[1],).toContain("csrf_token=xyz",);
+  });
+});
