@@ -78,8 +78,8 @@ function makeDeps(
       async (_opts: CompleteGenerationOpts,) => {/* noop */},
     ) as unknown as GenDeps["completeGeneration"],
     getOrCreateBuffer: () => ({
-      append: (kind: string, payload: string, text?: string,) => {
-        appendCalls.push({ kind, payload, text, },);
+      append: (kind: string, payload: { html: string; text?: string },) => {
+        appendCalls.push({ kind, payload: payload.html, text: payload.text, },);
         return appendCalls.length - 1;
       },
       signalDone: () => {
@@ -104,7 +104,7 @@ describeOrSkipStrict("applyPostStoreEffects — hallucination guard failure must
   test(
     "detectHallucinations throwing does NOT prevent completeGeneration / buffer append / signalDone",
     async () => {
-      const appendCalls: string[] = [];
+      const appendCalls: { kind: string; payload: string; text?: string }[] = [];
       const signalDone = { count: 0, };
       const scheduleCalls: string[] = [];
       const d = makeDeps(appendCalls, signalDone, scheduleCalls,);
@@ -190,7 +190,7 @@ describeOrSkipStrict("applyPostStoreEffects — hallucination guard failure must
   test(
     "moodShiftDelta failure also does not strand the message",
     async () => {
-      const appendCalls: string[] = [];
+      const appendCalls: { kind: string; payload: string; text?: string }[] = [];
       const signalDone = { count: 0, };
       const scheduleCalls: string[] = [];
       const d = makeDeps(appendCalls, signalDone, scheduleCalls,);

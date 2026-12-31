@@ -112,7 +112,7 @@ export function mapGenerationProgress(
 
 /** Minimal buffer surface the publisher needs (StreamBuffer satisfies it). */
 export interface GenerationProgressBuffer {
-  append(type: string, html: string,): number;
+  append(type: string, payload: { html: string },): number;
 }
 
 /**

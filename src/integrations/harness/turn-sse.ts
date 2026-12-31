@@ -104,7 +104,7 @@ export function pushHarnessFrame(chatId: string, frame: HarnessTurnFrame,): void
   const buffer = getBuffer(chatId,);
   if (!buffer) { return; }
   try {
-    buffer.append(frame.event, frame.line,);
+    buffer.append(frame.event, { html: frame.line, },);
   } catch (error) {
     getLogger().child({ module: "harness-turn-sse", },).error(
       "harness turn SSE push failed",

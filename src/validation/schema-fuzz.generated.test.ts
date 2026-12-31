@@ -70,6 +70,7 @@ import * as routes_worlds_factionRoutesShared from "@/routes/worlds/faction-rout
 import * as routes_worlds_storageRouteSupport from "@/routes/worlds/storage-route-support";
 import * as validation_actors from "@/validation/schemas/actors";
 import * as validation_admin from "@/validation/schemas/admin";
+import * as validation_adminBackends from "@/validation/schemas/admin-backends";
 import * as validation_adminFederation from "@/validation/schemas/admin-federation";
 import * as validation_adminLlamaServer from "@/validation/schemas/admin-llama-server";
 import * as validation_adminTemplates from "@/validation/schemas/admin-templates";
@@ -321,6 +322,20 @@ describe("AdminAuditRow [validation/responses-admin]", () => {
   test("accepts generated values", async () => checkAllValid(validation_responsesAdmin.AdminAuditRow,));
 
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responsesAdmin.AdminAuditRow,));
+});
+
+describe("AdminBackendPreflightRow", () => {
+  test("accepts generated values", async () => checkAllValid(validation_adminBackends.AdminBackendPreflightRow,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_adminBackends.AdminBackendPreflightRow,));
+});
+
+describe("AdminBackendsPreflightResponse", () => {
+  test("accepts generated values", async () => checkAllValid(validation_adminBackends.AdminBackendsPreflightResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_adminBackends.AdminBackendsPreflightResponse,));
 });
 
 describe("AdminBackupRecord [validation/responses]", () => {
@@ -2350,6 +2365,12 @@ describe("MessageListResponse", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.MessageListResponse,));
 });
 
+describe("MessageReadQuery", () => {
+  test("accepts generated values", async () => checkAllValid(validation_messages.MessageReadQuery,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_messages.MessageReadQuery,));
+});
+
 describe("MessageRoleSchema", () => {
   test("accepts generated values", async () => checkAllValid(validation_primitives.MessageRoleSchema,));
 
@@ -3844,4 +3865,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 597 schemas discovered across 732 module(s).
+// 600 schemas discovered across 736 module(s).
