@@ -1574,7 +1574,6 @@
       "diffusionComponent": "مكوّن الانتشار",
       "modelPath": "مسار النموذج",
       "llmEncoderPath": "مسار مُرمّز LLM",
-      "url": "عنوان URL",
       "sdNote": "ملاحظة: يجب ألا يعمل SD.CPP و ComfyUI في وقت واحد على نفس الجهاز بسبب تنازع موارد GPU. اضبط أحدهما كأساسي والآخر كبديل.",
       "saveSdConfig": "حفظ إعدادات SD",
       "capRegistry": "سجل قدرات النماذج",

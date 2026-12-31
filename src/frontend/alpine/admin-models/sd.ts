@@ -103,8 +103,6 @@ function applySdConfigEntry(
   if (key === "sd_model_type") { state.sdConfig.modelType = value; }
   if (key === "sd_llm_path") { state.sdConfig.llmPath = value; }
   if (key === "sd_enabled") { state.sdConfig.enabled = value === "true"; }
-  if (key === "comfyui_url") { state.comfyuiConfig.url = value; }
-  if (key === "comfyui_enabled") { state.comfyuiConfig.enabled = value === "true"; }
 }
 
 export const sdState: Partial<LocalModelsState> & ThisType<LocalModelsState> = {
@@ -119,10 +117,6 @@ export const sdState: Partial<LocalModelsState> & ThisType<LocalModelsState> = {
     modelType: "checkpoint" as string,
     llmPath: "",
     preferredBackend: "sd-server" as string,
-  },
-  comfyuiConfig: {
-    url: "http://localhost:8188",
-    enabled: false,
   },
   sdcppProviders: [],
   sdcppProbedAt: null,
@@ -186,8 +180,6 @@ export const sdState: Partial<LocalModelsState> & ThisType<LocalModelsState> = {
         { key: "sd_model_path", value: this.sdConfig.modelPath, },
         { key: "sd_model_type", value: this.sdConfig.modelType, },
         { key: "sd_llm_path", value: this.sdConfig.llmPath, },
-        { key: "comfyui_enabled", value: String(this.comfyuiConfig.enabled,), },
-        { key: "comfyui_url", value: this.comfyuiConfig.url, },
       ];
 
       const results = await Promise.allSettled(

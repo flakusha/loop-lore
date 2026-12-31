@@ -1574,7 +1574,6 @@
       "diffusionComponent": "扩散组件",
       "modelPath": "模型路径",
       "llmEncoderPath": "LLM 编码器路径",
-      "url": "URL",
       "sdNote": "注意：由于 GPU 资源争用，SD.CPP 和 ComfyUI 不应在同一台机器上同时运行。请将一个配置为主，另一个配置为备用。",
       "saveSdConfig": "保存 SD 配置",
       "capRegistry": "模型能力注册表",

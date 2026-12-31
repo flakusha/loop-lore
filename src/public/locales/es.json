@@ -1574,7 +1574,6 @@
       "diffusionComponent": "Componente de difusión",
       "modelPath": "Ruta del modelo",
       "llmEncoderPath": "Ruta del codificador LLM",
-      "url": "URL",
       "sdNote": "Nota: SD.CPP y ComfyUI no deben ejecutarse simultáneamente en la misma máquina debido a la contención de recursos de GPU. Configura uno como principal y el otro como respaldo.",
       "saveSdConfig": "Guardar configuración SD",
       "capRegistry": "Registro de capacidades de modelos",

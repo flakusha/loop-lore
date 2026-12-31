@@ -196,6 +196,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/admin/audit/{id} | — |
 | GET | /api/v1/admin/audit/export | — |
 | POST | /api/v1/admin/audit/purge | — |
+| GET | /api/v1/admin/backends/preflight | Backend availability preflight |
 | POST | /api/v1/admin/bestiary-catalog/{entryId}/force-cull | Force-cull a catalog entry at a location |
 | POST | /api/v1/admin/bestiary-catalog/{entryId}/force-spawn | Force-spawn a catalog entry at a location |
 | POST | /api/v1/admin/bestiary/{speciesId}/force-cull | Force-cull monster spawns to target count |

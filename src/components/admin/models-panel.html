@@ -417,32 +417,6 @@
               </div>
             </div>
 
-            <h4 style="font-size: 13px; font-weight: 600; margin-bottom: var(--space-2); margin-top: var(--space-3)">
-              ComfyUI
-            </h4>
-            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--space-3); margin-bottom: var(--space-3)">
-              <div>
-                <label
-                  style="display: block; font-size: 11px; color: var(--text-secondary); margin-bottom: 2px"
-                  x-text="t('common.enabled')"
-                ></label>
-                <input type="checkbox" x-model="comfyuiConfig.enabled" style="width: 16px; height: 16px" />
-              </div>
-              <div>
-                <label
-                  style="display: block; font-size: 11px; color: var(--text-secondary); margin-bottom: 2px"
-                  x-text="t('admin.modelsPanel.url')"
-                ></label>
-                <input
-                  class="form-input"
-                  style="font-size: 12px; padding: 4px 8px"
-                  type="text"
-                  x-model="comfyuiConfig.url"
-                  placeholder="http://localhost:8188"
-                />
-              </div>
-            </div>
-
             <div style="padding-top: var(--space-3); border-top: 1px solid var(--border-default, #e9ecef); font-size: 11px; color: var(--text-secondary); margin-bottom: var(--space-2)">
               {{{t("admin.modelsPanel.sdNote")}}}
             </div>

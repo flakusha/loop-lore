@@ -516,7 +516,7 @@ describe("sdState fetch", () => {
     expect(ctx.sdStatus,).toBe("unknown",);
   });
 
-  test("loadSdConfig maps every known key and ignores unknown keys", async () => {
+  test("loadSdConfig maps every known key and ignores unknown/retired keys", async () => {
     mockFetch(200, [
       { key: "sd_server_port", value: "9012", },
       { key: "sd_model_type", value: "lora", },
@@ -537,7 +537,6 @@ describe("sdState fetch", () => {
         llmPath: "",
         preferredBackend: "sd-server",
       },
-      comfyuiConfig: { url: "http://localhost:8188", enabled: false, },
     };
 
     await sdState.loadSdConfig!.call(ctx,);
@@ -545,8 +544,6 @@ describe("sdState fetch", () => {
     expect(ctx.sdConfig.modelType,).toBe("lora",);
     expect(ctx.sdConfig.llmPath,).toBe("/models/llm",);
     expect(ctx.sdConfig.enabled,).toBe(false,);
-    expect(ctx.comfyuiConfig.url,).toBe("http://x:8188",);
-    expect(ctx.comfyuiConfig.enabled,).toBe(true,);
   });
 
   test("loadSdConfig tolerates malformed port values", async () => {
@@ -554,14 +551,13 @@ describe("sdState fetch", () => {
     const ctx = {
       ...sdState,
       sdConfig: { enabled: true, port: 9010, modelPath: "", modelType: "c", llmPath: "", preferredBackend: "b", },
-      comfyuiConfig: { url: "u", enabled: false, },
     };
 
     await sdState.loadSdConfig!.call(ctx,);
     expect(ctx.sdConfig.port,).toBe(9010,);
   });
 
-  test("saveSdConfig PATCHes seven entries", async () => {
+  test("saveSdConfig PATCHes only the five sd.cpp entries", async () => {
     mockFetch(200, {},);
     const ctx = {
       ...sdState,
@@ -573,12 +569,19 @@ describe("sdState fetch", () => {
         llmPath: "",
         preferredBackend: "b",
       },
-      comfyuiConfig: { url: "http://localhost:8188", enabled: false, },
     };
 
     await sdState.saveSdConfig!.call(ctx,);
-    expect(calls,).toHaveLength(7,);
-    expect(JSON.parse(calls[0]!.opts.body as string,),).toMatchObject({ key: "sd_enabled", },);
+    expect(calls,).toHaveLength(5,);
+    expect(
+      calls.map((call,) => JSON.parse(call.opts.body as string,) as { key: string; value: string }),
+    ).toEqual([
+      { key: "sd_enabled", value: "true", },
+      { key: "sd_server_port", value: "9010", },
+      { key: "sd_model_path", value: "/m", },
+      { key: "sd_model_type", value: "checkpoint", },
+      { key: "sd_llm_path", value: "", },
+    ],);
   });
 
   test("saveSdConfig sends PATCHes concurrently and toasts once on failure", async () => {
@@ -604,13 +607,12 @@ describe("sdState fetch", () => {
         llmPath: "",
         preferredBackend: "b",
       },
-      comfyuiConfig: { url: "http://localhost:8188", enabled: false, },
     };
 
     await sdState.saveSdConfig!.call(ctx,);
 
-    expect(peak,).toBe(7,);
-    expect(calls,).toHaveLength(7,);
+    expect(peak,).toBe(5,);
+    expect(calls,).toHaveLength(5,);
     expect(toasts,).toHaveLength(1,);
     expect(toasts[0]?.type,).toBe("error",);
   });

@@ -1574,7 +1574,6 @@
       "diffusionComponent": "拡散コンポーネント",
       "modelPath": "モデルパス",
       "llmEncoderPath": "LLMエンコーダパス",
-      "url": "URL",
       "sdNote": "注意: GPUリソースの競合のため、SD.CPPとComfyUIを同じマシンで同時に実行しないでください。片方をプライマリ、もう片方をフォールバックとして設定してください。",
       "saveSdConfig": "SD設定を保存",
       "capRegistry": "モデル機能レジストリ",

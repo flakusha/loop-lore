@@ -20,6 +20,7 @@ export * from "./asset-tags";
 export * from "./actors";
 export * from "./users";
 export * from "./admin";
+export * from "./admin-backends";
 export * from "./admin-llama-server";
 export * from "./worlds";
 export * from "./entities";

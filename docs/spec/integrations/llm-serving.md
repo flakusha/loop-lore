@@ -179,10 +179,10 @@ Race semantics: an evicted model's waiters/queued requests fail with
 completes. Stale browser tabs on an unloaded ComfyUI see a benign `409`;
 interacting restarts the model.
 
-## vLLM Integration (Future)
+## vLLM Integration
 
 High-throughput GPU serving with PagedAttention, continuous batching, tensor parallelism.
-OpenAI-compatible. Same `LLMProvider` + `ProviderInstanceConfig` seams (`src/generation/providers/types.ts`, `src/config/schema/providers.ts`). Use when GPU throughput needed.
+OpenAI-compatible, so it works today through an `openaiCompatible` provider instance pointed at the vLLM server. No native vLLM adapter exists; the `vllm` backend row in `lolo backends` / `GET /api/admin/backends/preflight` is advise-only (health probe + install hint).
 
 | vs llama-server | llama-server             | vLLM                         |
 | --------------- | ------------------------ | ---------------------------- |

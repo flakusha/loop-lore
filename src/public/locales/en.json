@@ -1735,7 +1735,6 @@
       "diffusionComponent": "Diffusion Component",
       "modelPath": "Model Path",
       "llmEncoderPath": "LLM Encoder Path",
-      "url": "URL",
       "sdNote": "Note: SD.CPP and ComfyUI should not run simultaneously on the same machine due to GPU resource contention. Configure one as primary and the other as fallback.",
       "saveSdConfig": "Save SD Configuration",
       "capRegistry": "Model Capabilities Registry",

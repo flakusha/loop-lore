@@ -110,7 +110,6 @@ export interface ModelsState {
     llmPath: string;
     preferredBackend: string;
   };
-  comfyuiConfig: { url: string; enabled: boolean };
   modelCapabilities: ModelCapabilityEntry[];
   loadingCapabilities: boolean;
   editingCapability: string | null;

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 import { Elysia, } from "elysia";
 import type { ConfigHandlerOpts, } from "../http-utils/handler-context";
 import { auditRoutes, } from "./audit";
 import { auxTelemetryRoutes, } from "./aux-telemetry";
+import { backendsRoutes, } from "./backends";
 import { blenderStatusRoutes, } from "./blender-status";
 import { carriageRoutes, } from "./carriage";
 import { chatsRoutes, } from "./chats";
@@ -125,6 +125,7 @@ export function adminRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia {
     .use(seedRoutes(opts, prefix,),)
     .use(keyRotationRoutes(opts, prefix,),)
     .use(auxTelemetryRoutes(opts, prefix,),)
+    .use(backendsRoutes(opts, prefix,),)
     .use(federationAdminRoutes(opts, prefix,),)
     // Integration tokens (ADR credentials-issuer-model admin-scoped slice).
     .use(integrationTokenRoutes(opts, prefix,),);
