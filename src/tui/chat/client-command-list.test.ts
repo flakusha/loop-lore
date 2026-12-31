@@ -8,7 +8,22 @@ import { CLIENT_COMMANDS, LOCAL_CHAT_COMMANDS, } from "./client-command-list";
 describe("CLIENT_COMMANDS", () => {
   it("includes each lane once without duplicate names", () => {
     const names = CLIENT_COMMANDS.map((cmd,) => cmd.name);
-    for (const name of ["turn", "inspect", "quest", "professions", "regen", "game-state", "location-state",]) {
+    for (
+      const name of [
+        "turn",
+        "inspect",
+        "quest",
+        "professions",
+        "regen",
+        "game-state",
+        "location-state",
+        "video",
+        "mem",
+        "archive",
+        "unarchive",
+        "export",
+      ]
+    ) {
       expect(names,).toContain(name,);
     }
 
