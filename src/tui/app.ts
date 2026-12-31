@@ -383,18 +383,9 @@ export class TUIApp {
 
     // ── Account / settings surfaces (F7 and F8) ──────────────
     const onTokenChange = (token?: string,): void => {
-      this.chat.setSessionToken(token,);
-      this.assets.setSessionToken(token,);
-      this.harness.setSessionToken(token,);
-      this.chatPicker.setSessionToken(token,);
-      this.models.setSessionToken(token,);
-
-      this.userKeys.setSessionToken(token,);
-      this.admin.setSessionToken(token,);
-      this.settings.setSessionToken(token,);
-      this.search.setSessionToken(token,);
-      this.notifications.setSessionToken(token,);
-      // message actions overlay has no token state
+      const surfaces = [this.chat, this.assets, this.harness, this.chatPicker, this.models,];
+      const extras = [this.userKeys, this.admin, this.settings, this.search, this.notifications,];
+      for (const surface of [...surfaces, ...extras,]) { surface.setSessionToken(token,); }
       if (token) { void this.settings.refresh(); }
       this.updateStatus(token ? "Session updated" : "Signed out",);
     };

@@ -288,7 +288,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
     // m - message action palette for the selected/last message.
     if (data === "m" && !host.isTyping() && !overlayOpen()) {
       if (chat.messages.length === 0) {
-        chat.flash("No messages to act on.",);
+        chat.flashHint("No messages to act on.",);
         return { consume: true, };
       }
 

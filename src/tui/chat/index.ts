@@ -107,7 +107,7 @@ export class ChatWidget implements Component, ChatHost {
   isSending = false;
   sessionToken: string | undefined;
   sendTimeoutMs: number;
-  private completer: CommandCompleter;
+  completer: CommandCompleter;
   private completionHint = "";
   private hintTimer: ReturnType<typeof setTimeout> | null = null;
   private focus: "input" | "transcript" = "input";
@@ -343,7 +343,7 @@ export class ChatWidget implements Component, ChatHost {
   }
 
   /** Flash a one-line hint in the completion strip. */
-  private flashHint(text: string,): void {
+  flashHint(text: string,): void {
     if (this.hintTimer !== null) { clearTimeout(this.hintTimer,); }
     this.completionHint = text;
     const timer = setTimeout(() => {
@@ -412,39 +412,9 @@ export class ChatWidget implements Component, ChatHost {
     this.copyText(text, "transcript",);
   }
 
-  private copyText(text: string, label: string,): void {
+  copyText(text: string, label: string,): void {
     const result = writeClipboard(text, this.clipboardWriter,);
     this.flashHint(result.ok ? `Copied ${label} to clipboard.` : `Clipboard failed: ${result.error}`,);
-  }
-
-  /** Selected message, or the last message when none is selected. */
-  getTargetMessage(): ChatMessage | undefined {
-    const selected = this.messages.find((m,) => m.id === this.selectedMessageId);
-    return selected ?? this.messages[this.messages.length - 1];
-  }
-
-  /** Prefill the chat input and focus it for the user to complete. */
-  prefillInput(text: string,): void {
-    this.input.setValue(text,);
-    this.completer.update(text,);
-    this.focusInput();
-    this.requestRender();
-  }
-
-  /** Show a short status hint in the completion strip. */
-  flash(text: string,): void {
-    this.flashHint(text,);
-  }
-
-  /** Copy the selected/last message content to the clipboard. */
-  copyTargetMessage(): void {
-    const target = this.getTargetMessage();
-    if (!target) {
-      this.flashHint("No message to copy.",);
-      return;
-    }
-
-    this.copyText(target.content, "message",);
   }
 
   /** Dispatch a slash command through the existing command routing. */
@@ -452,14 +422,6 @@ export class ChatWidget implements Component, ChatHost {
     const trimmed = text.trim();
     if (/^\/(group|participants|impersonate|mention|hide|delete|queue)(\s|$)/.test(trimmed,)) {
       await this.routeGroupModeration(trimmed,);
-      return;
-    }
-
-    if (
-      /^\/(react|clear-reactions|poll|polls|vote|close-poll|seen|edit|pins|pin|unpin|pending|answer|dismiss-pending)(\s|$)/
-        .test(trimmed,)
-    ) {
-      await routeClientCommand(this, trimmed,);
       return;
     }
 
@@ -745,7 +707,7 @@ export class ChatWidget implements Component, ChatHost {
    * dispatcher returns `false` for anything it does not own.
    * @param text - trimmed input starting with `/`
    */
-  private async routeGroupModeration(text: string,): Promise<void> {
+  async routeGroupModeration(text: string,): Promise<void> {
     if (!(await dispatchGroupCommand(this, text,))) {
       await dispatchModerationCommand(this, text,);
     }

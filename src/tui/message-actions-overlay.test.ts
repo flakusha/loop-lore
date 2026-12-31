@@ -8,21 +8,20 @@ import { stripAnsi, } from "./test-support";
 
 const ENTER = "\r";
 const DOWN = "\x1b[B";
-const UP = "\x1b[A";
 
 type FakeChat = {
   messages: Array<{ id: string; role: "user" | "assistant" | "system"; content: string; actorName?: string }>;
   selectedMessageId: string | null;
+  input: { setValue(text: string,): void };
+  completer: { update(text: string,): void };
   prefilled: string[];
   commands: string[];
   copied: number;
   flashes: string[];
   focused: number;
-  getTargetMessage(): FakeChat["messages"][number] | undefined;
-  prefillInput(text: string,): void;
+  flashHint(text: string,): void;
+  copyText(text: string, label: string,): void;
   dispatchCommand(text: string,): Promise<void>;
-  copyTargetMessage(): void;
-  flash(text: string,): void;
   focusInput(): void;
 };
 
@@ -31,51 +30,41 @@ function fakeChat(overrides: Partial<FakeChat> = {},): FakeChat {
     { id: "m1", role: "user", content: "hello there", actorName: "Alice", },
     { id: "m2", role: "assistant", content: "hi!", actorName: "Bot", },
   ];
+
   const chat: FakeChat = {
     messages,
     selectedMessageId: overrides.selectedMessageId ?? null,
+    input: {
+      setValue: (text: string,) => {
+        chat.prefilled.push(text,);
+      },
+    },
+    completer: { update: () => {}, },
     prefilled: [],
     commands: [],
     copied: 0,
     flashes: [],
     focused: 0,
-    getTargetMessage() {
-      const selected = this.messages.find((m,) => m.id === this.selectedMessageId);
-      return selected ?? this.messages[this.messages.length - 1];
+    flashHint(text: string,) {
+      this.flashes.push(text,);
     },
-    prefillInput(text: string,) {
-      this.prefilled.push(text,);
+    copyText() {
+      this.copied++;
     },
     async dispatchCommand(text: string,) {
       this.commands.push(text,);
-    },
-    copyTargetMessage() {
-      this.copied++;
-    },
-    flash(text: string,) {
-      this.flashes.push(text,);
     },
     focusInput() {
       this.focused++;
     },
     ...overrides,
   };
-  // preserve methods if overrides replaced data fields only
-  if (!overrides.getTargetMessage) { chat.getTargetMessage = FakeChatProto.getTargetMessage; }
+
   return chat;
 }
 
-const FakeChatProto = {
-  getTargetMessage(this: FakeChat,) {
-    const selected = this.messages.find((m,) => m.id === this.selectedMessageId);
-    return selected ?? this.messages[this.messages.length - 1];
-  },
-};
-
 function build(overrides: Partial<FakeChat> = {},) {
   const chat = fakeChat(overrides,);
-  // ensure method uses current fields
-  chat.getTargetMessage = FakeChatProto.getTargetMessage.bind(chat,);
   const overlay = new MessageActionsOverlay({ chat: chat as never, },);
   return { chat, overlay, };
 }
@@ -104,7 +93,7 @@ describe("MessageActionsOverlay", () => {
 
   it("does not open when there are no messages", () => {
     const { chat, overlay, } = build({ messages: [], },);
-    chat.getTargetMessage = () => undefined;
+    chat.messages = [];
     overlay.show();
     expect(overlay.isVisible(),).toBe(false,);
   });

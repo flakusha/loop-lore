@@ -14,41 +14,8 @@ import type { Component, Focusable, } from "./pi";
 
 type Action = {
   label: string;
-  run: (chat: ChatWidget, message: ChatMessage,) => void | Promise<void>;
+  run: () => void | Promise<void>;
 };
-
-function buildActions(message: ChatMessage,): Action[] {
-  return [
-    {
-      label: "React...",
-      run: (chat,) => {
-        chat.prefillInput("/react ",);
-      },
-    },
-    {
-      label: "Edit...",
-      run: (chat,) => {
-        chat.prefillInput("/edit ",);
-      },
-    },
-    { label: "Pin", run: (chat,) => void chat.dispatchCommand("/pin",), },
-    { label: "Unpin", run: (chat,) => void chat.dispatchCommand("/unpin",), },
-    { label: "Clear reactions", run: (chat,) => void chat.dispatchCommand("/clear-reactions",), },
-    { label: "Seen", run: (chat,) => void chat.dispatchCommand("/seen",), },
-    {
-      label: "Copy text",
-      run: (chat,) => {
-        chat.copyTargetMessage();
-      },
-    },
-    {
-      label: "Delete...",
-      run: (chat,) => {
-        chat.prefillInput(`/delete ${message.id}`,);
-      },
-    },
-  ];
-}
 
 /** Construction options for {@link MessageActionsOverlay}. */
 export interface MessageActionsOverlayOptions {
@@ -77,11 +44,47 @@ export class MessageActionsOverlay implements Component, Focusable {
         const target = this.target;
         if (!action || !target) { return; }
         this.hide();
-        void action.run(this.chat, target,);
+        void action.run();
         this.chat.focusInput();
         this.requestRender();
       },
     },);
+  }
+
+  private targetMessage(): ChatMessage | undefined {
+    return this.chat.messages.find((m,) => m.id === this.chat.selectedMessageId) ?? this.chat.messages.at(-1,);
+  }
+
+  private flash(text: string,): void {
+    this.chat.flashHint(text,);
+  }
+
+  private prefill(text: string,): void {
+    this.chat.input.setValue(text,);
+    this.chat.completer.update(text,);
+  }
+
+  private dispatchCommand(text: string,): void {
+    void this.chat.dispatchCommand(text,);
+  }
+
+  private copyTarget(): void {
+    const target = this.targetMessage();
+    if (target) { this.chat.copyText(target.content, "message",); }
+    else { this.flash("No message to copy.",); }
+  }
+
+  private buildActions(message: ChatMessage,): Action[] {
+    return [
+      { label: "React...", run: () => this.prefill("/react ",), },
+      { label: "Edit...", run: () => this.prefill("/edit ",), },
+      { label: "Pin", run: () => void this.dispatchCommand("/pin",), },
+      { label: "Unpin", run: () => void this.dispatchCommand("/unpin",), },
+      { label: "Clear reactions", run: () => void this.dispatchCommand("/clear-reactions",), },
+      { label: "Seen", run: () => void this.dispatchCommand("/seen",), },
+      { label: "Copy text", run: () => this.copyTarget(), },
+      { label: "Delete...", run: () => this.prefill(`/delete ${message.id}`,), },
+    ];
   }
 
   /** @returns whether the overlay is shown */
@@ -91,15 +94,15 @@ export class MessageActionsOverlay implements Component, Focusable {
 
   /** Open over the current target message. */
   show(): void {
-    const target = this.chat.getTargetMessage();
+    const target = this.targetMessage();
     if (!target) {
-      this.chat.flash("No messages to act on.",);
+      this.flash("No messages to act on.",);
       this.hide();
       return;
     }
 
     this.target = target;
-    this.actions = buildActions(target,);
+    this.actions = this.buildActions(target,);
     this.menu.resetCursor();
     this.visibleFlag = true;
     this.requestRender();
