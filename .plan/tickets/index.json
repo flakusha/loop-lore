@@ -48953,7 +48953,7 @@
       "footgun"
     ],
     "source": ".plan/tickets/TASK-harness-admin-enable-boot-runtime-footgun.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "73efaa9"
   },
   "TASK-HARNESS-ADMIN-QUEUE-UI-FIELD-PARITY": {
@@ -50877,7 +50877,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-honkbox-endpoint-and-autostart-config-honesty.md",
-    "status": "in_progress"
+    "status": "done"
   },
   "TASK-HONKBOX-FACE-DETECTION-CONSUMER-FOR-AVATAR-CROP-GATE": {
     "hash": "9352e23",
@@ -61985,7 +61985,7 @@
       "research-gap"
     ],
     "source": ".plan/tickets/TASK-prompt-turn-trace-view-why-this-output-inspector.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-PROMPT-VERSION-HISTORY-USER-OVERRIDES-DIFF-RESTORE": {
     "hash": "19338db",
@@ -62698,7 +62698,7 @@
     "label": "task",
     "priority": "P2 — Medium",
     "source": ".plan/tickets/TASK-rag-citation-display.md",
-    "status": "open",
+    "status": "done",
     "tags": [
       "rag",
       "frontend",
