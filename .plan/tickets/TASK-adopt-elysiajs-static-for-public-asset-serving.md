@@ -6,6 +6,7 @@
 **Summary:** (none captured)
 **Context:** (none captured)
 **Acceptance Criteria:** (none captured)
+**Status note (2026-12-31 reconcile):** stays Not Started (no `@elysiajs/static` dependency added per no-new-deps policy); the underlying hashed-asset serving need was met natively by `e4dc00ec4` (`feat(server): Bun static routes for hashed public assets`) + `945a28317`, with C2 plain-text gate-bypass trade-off documented in `FIXED-cache-layer-2026-12-31.md`. Full `bun run check` skipped by force-finalize.
 
 
 **Status:** Not Started

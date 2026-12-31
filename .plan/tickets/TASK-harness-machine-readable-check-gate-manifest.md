@@ -29,7 +29,7 @@ Verified 2026-12-03 (`.tmp/research/harness-capabilities-pre-promotion-2026-12-0
 - [ ] A drift check verifies the manifest still matches the gate table; generation is deterministic.
 - [ ] Unit tests for the generator and the drift check; `bun run check` green.
 
-## Related Files
+**Status note (2026-12-31 reconcile):** stays Not Started — the adjacent persisted check-report digest + query API/CLI landed as `6d1de963a` (`feat(check): persist check report digest with query API`), but the gate-table-derived manifest, generator/drift check and AGENTS.md query-path ACs above are unbuilt. Force-finalize skipped Step 2/3 gates on `6d1de963a`; full `bun run check` not re-run on dev.\n\n## Related Files
 
 git issue: 2b6e075
 

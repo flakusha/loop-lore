@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-import type { ChatHost, } from "./types";
+import { dispatchSessionsCommand, } from "../sessions-commands";
 import { dispatchBranchCommand, } from "./branch-commands";
 import { dispatchCharacterCommand, } from "./characters-commands";
 import { dispatchGameStateCommand, } from "./game-state-commands";
@@ -13,9 +13,9 @@ import { dispatchRagCommand, } from "./rag-config-commands";
 import { dispatchRegenCommand, } from "./regen";
 import { dispatchRpgCommand, } from "./rpg-commands";
 import { dispatchSectionCommand, } from "./section-commands";
-import { dispatchSessionsCommand, } from "../sessions-commands";
 import { dispatchTranslateCommand, } from "./translate-commands";
 import { dispatchTurnCommand, } from "./turn-commands";
+import type { ChatHost, } from "./types";
 import { dispatchVideoCommand, } from "./video-commands";
 import { dispatchVoiceNoteCommand, } from "./voice-note-commands";
 

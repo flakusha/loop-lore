@@ -29,7 +29,7 @@ Under epic-conversation-branching. No decision gate recorded.
 
 ## Resolution
 
-Implemented the shared pure spoiler scope (`src/chat/spoiler-free.ts`) keyed on `chats.active_branch_id` + root-to-fork chain, wired as explicit `spoilerFree=true` through messages list/detail/variants routes, game-state latest/history routes, and the generation/prompt path (`GenerateRequest.spoilerFree` -> `PromptAssembler` prompt chat-history/memories/game-state sections), plus memory provisioning. Flag off preserves legacy bytes; filters are pure/idempotent and branch rows are never written. Branching was not refiled.
+Implemented the shared pure spoiler scope (`src/chat/spoiler-free.ts`) keyed on `chats.active_branch_id` + root-to-fork chain, wired as explicit `spoilerFree=true` through messages list/detail/variants routes, game-state latest/history routes, and the generation/prompt path (`GenerateRequest.spoilerFree` -> `PromptAssembler` prompt chat-history/memories/game-state sections), plus memory provisioning. Flag off preserves legacy bytes; filters are pure/idempotent and branch rows are never written. Branching was not refiled. **Status note (2026-12-31 reconcile):** landed on dev as `a363f1932` (`feat(chat): add spoiler-free branch-scoped reads`); force-finalize skipped Step 2/3 gates, so full `bun run check` was not re-run on dev (targeted suites green per `FIXED-next-1231i.md`).
 
 ## Cross-links
 

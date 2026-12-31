@@ -34,15 +34,6 @@ import { jsonParseOr, jsonStringifyOr, safeJsonParse, } from "../src/utils";
 
 import { toDate, } from "../src/utils/date";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-/**
- * Tests for headless `bin/lolo.ts` subcommands + `src/cli/headless.ts`.
- *
- * Dispatch layer: `bin/lolo.ts` prints usage errors without touching the
- * network. HTTP layer: `setHeadlessFetch` pins responses in-process.
- */
-
 beforeEach(() => {
   resetHeadlessCsrf();
 },);
@@ -2274,6 +2265,392 @@ describe("bin/lolo.ts admin/harness dispatch", () => {
         rmSync(stateDir, { recursive: true, force: true, },);
         rmSync(cwdDir, { recursive: true, force: true, },);
         rmSync(gpgDir, { recursive: true, force: true, },);
+      }
+    },
+  );
+  test(
+    "harness transcripts search and export reach their routes and write bounded output",
+    { timeout: 30_000, },
+    async () => {
+      const exportContent = '{"type":"session"}\n';
+      const stub = operatorStub((request,) => {
+        const path = new URL(request.url,).pathname;
+        if (path === "/api/v1/harness/transcripts/search") {
+          return Response.json({
+            search: {
+              scope: "all",
+              results: [],
+              total: 0,
+              limit: 20,
+              truncated: false,
+              capped: false,
+              scannedSessions: 0,
+              scannedTurns: 0,
+            },
+          },);
+        }
+
+        if (path === "/api/v1/harness/transcripts/export") {
+          return Response.json({
+            export: {
+              source: "omp",
+              format: "jsonl",
+              content: exportContent,
+              bytes: exportContent.length,
+              truncated: false,
+              capped: false,
+            },
+          },);
+        }
+
+        return Response.json({ ok: true, },);
+      },);
+
+      const outDir = scratchDir("lolo-transcript-export-",);
+      const outPath = join(outDir, "export.jsonl",);
+
+      try {
+        const search = await runAsync([
+          "harness",
+          "transcripts",
+          "search",
+          "--query",
+          "hello",
+          "--source",
+          "omp",
+          "--session-id",
+          "s1",
+          "--scope",
+          "all",
+          "--limit",
+          "5",
+          "--case-sensitive",
+          "--json",
+          "--token",
+          "tok",
+        ], { env: stub.env, },);
+
+        expect(search.exitCode,).toBe(0,);
+        expect(stub.calls.at(-1,),).toEqual({
+          method: "POST",
+          path: "/api/v1/harness/transcripts/search",
+          auth: "Bearer tok",
+        },);
+
+        expect(stub.bodies.at(-1,),).toEqual({
+          query: "hello",
+          source: "omp",
+          sessionId: "s1",
+          scope: "all",
+          limit: 5,
+          caseSensitive: true,
+        },);
+
+        const stdoutExport = await runAsync([
+          "harness",
+          "transcripts",
+          "export",
+          "--source",
+          "omp",
+          "--locator",
+          "/tmp/x.jsonl",
+          "--format",
+          "jsonl",
+          "--token",
+          "tok",
+        ], { env: stub.env, },);
+
+        expect(stdoutExport.exitCode,).toBe(0,);
+        expect(stdoutExport.stdout,).toBe(exportContent,);
+        expect(stub.calls.at(-1,),).toEqual({
+          method: "POST",
+          path: "/api/v1/harness/transcripts/export",
+          auth: "Bearer tok",
+        },);
+
+        expect(stub.bodies.at(-1,),).toEqual({
+          source: "omp",
+          locator: "/tmp/x.jsonl",
+          format: "jsonl",
+        },);
+
+        const markdownExport = await runAsync([
+          "harness",
+          "transcripts",
+          "export",
+          "--source",
+          "omp",
+          "--session-id",
+          "s1",
+          "--format",
+          "markdown",
+          "--include-children",
+          "--json",
+          "--token",
+          "tok",
+        ], { env: stub.env, },);
+
+        expect(markdownExport.exitCode,).toBe(0,);
+        expect(stub.bodies.at(-1,),).toEqual({
+          source: "omp",
+          sessionId: "s1",
+          format: "markdown",
+          includeChildren: true,
+        },);
+
+        const callCountBeforeNoYes = stub.calls.length;
+        const noYes = await runAsync([
+          "harness",
+          "transcripts",
+          "export",
+          "--source",
+          "omp",
+          "--locator",
+          "/tmp/x.jsonl",
+          "--out",
+          outPath,
+          "--token",
+          "tok",
+        ], { env: stub.env, },);
+
+        expect(noYes.exitCode,).toBe(2,);
+        expect(noYes.stderr,).toContain("--yes",);
+        expect(stub.calls,).toHaveLength(callCountBeforeNoYes,);
+
+        const yesOut = await runAsync([
+          "harness",
+          "transcripts",
+          "export",
+          "--source",
+          "omp",
+          "--locator",
+          "/tmp/x.jsonl",
+          "--out",
+          outPath,
+          "--yes",
+          "--token",
+          "tok",
+        ], { env: stub.env, },);
+
+        expect(yesOut.exitCode,).toBe(0,);
+        expect(readFileSync(outPath, "utf8",),).toBe(exportContent,);
+        expect(yesOut.stdout,).toBe(`${outPath}\n`,);
+      } finally {
+        stub.stop();
+        rmSync(outDir, { recursive: true, force: true, },);
+      }
+    },
+  );
+
+  test(
+    "harness transcripts search and export surface route errors",
+    { timeout: 30_000, },
+    async () => {
+      const stub = operatorStub(() => Response.json({ error: "transcripts disabled", }, { status: 503, },));
+
+      try {
+        const searchError = await runAsync([
+          "harness",
+          "transcripts",
+          "search",
+          "--query",
+          "hello",
+          "--json",
+          "--token",
+          "tok",
+        ], { env: stub.env, },);
+
+        expect(searchError.exitCode,).toBe(1,);
+        expect(searchError.stdout,).toContain("transcripts disabled",);
+
+        const exportError = await runAsync([
+          "harness",
+          "transcripts",
+          "export",
+          "--source",
+          "omp",
+          "--locator",
+          "/tmp/x.jsonl",
+          "--format",
+          "bogus",
+          "--json",
+          "--token",
+          "tok",
+        ], { env: stub.env, },);
+
+        expect(exportError.exitCode,).toBe(1,);
+        expect(exportError.stdout,).toContain("transcripts disabled",);
+        expect(stub.bodies.at(-1,),).toEqual({
+          source: "omp",
+          locator: "/tmp/x.jsonl",
+          format: "bogus",
+        },);
+      } finally {
+        stub.stop();
+      }
+    },
+  );
+
+  test(
+    "harness worktrees prints compact/JSON status and preflight, validates action, and exposes help",
+    { timeout: 30_000, },
+    async () => {
+      const statusBody = {
+        repoRoot: "/repo",
+        base: "dev",
+        gpg: { state: "warm", },
+        slots: { busy: false, },
+        worktrees: [{
+          name: "feature-1",
+          state: "dirty",
+          branch: "feature-1",
+          ahead: 2,
+          behind: 1,
+          dirty: { total: 3, },
+          lastCheck: { passed: true, },
+          ledger: { lastAt: "2026-12-31T00:00:00.000Z", },
+          nextAction: "commit or stash uncommitted changes in feature-1 before finalize",
+        },],
+      };
+
+      const preflightBody = {
+        ok: false,
+        state: "dirty",
+        action: "finalize",
+        target: { kind: "worktree", name: "feature-1", },
+        blockers: [{ state: "dirty", message: "worktree has 3 uncommitted change(s)", },],
+        warnings: [],
+        nextAction: "commit or stash uncommitted changes in feature-1 before finalize",
+      };
+
+      const stub = operatorStub((request,) => {
+        const url = new URL(request.url,);
+        if (url.pathname === "/api/v1/agent/worktrees/status") {
+          if (url.searchParams.get("worktree",) === "missing") {
+            return Response.json({ error: "unknown or foreign worktree", }, { status: 404, },);
+          }
+
+          return Response.json({ data: statusBody, },);
+        }
+
+        if (url.pathname === "/api/v1/agent/worktrees/preflight") {
+          return Response.json({ data: preflightBody, },);
+        }
+
+        return Response.json({ error: "not found", }, { status: 404, },);
+      },);
+
+      try {
+        const jsonStatus = await runAsync(
+          ["harness", "worktrees", "--worktree", "feature-1", "--json", "--token", "tok",],
+          { env: stub.env, },
+        );
+
+        expect(jsonStatus.exitCode,).toBe(0,);
+        expect(stub.calls[0],).toMatchObject({
+          method: "GET",
+          path: "/api/v1/agent/worktrees/status?worktree=feature-1",
+          auth: "Bearer tok",
+        },);
+
+        const parsedStatus = safeJsonParse<{ data?: { worktrees?: unknown[] } }>(jsonStatus.stdout,);
+        expect(parsedStatus.ok && parsedStatus.value.data?.worktrees?.length,).toBe(1,);
+
+        const humanStatus = await runAsync(["harness", "worktrees", "--token", "tok",], { env: stub.env, },);
+        expect(humanStatus.exitCode,).toBe(0,);
+        expect(humanStatus.stdout,).toContain("repo: /repo  base: dev  gpg: warm  slots: free",);
+        expect(humanStatus.stdout,).toContain(
+          "dirty  feature-1  branch=feature-1  +2/-1  dirty:3  check=pass  ledger=2026-12-31T00:00:00.000Z",
+        );
+
+        expect(humanStatus.stdout,).toContain("next: commit or stash uncommitted changes",);
+
+        const humanPreflight = await runAsync(
+          ["harness", "worktrees", "preflight", "--worktree", "feature-1", "--token", "tok",],
+          { env: stub.env, },
+        );
+
+        expect(humanPreflight.exitCode,).toBe(0,);
+        expect(humanPreflight.stdout,).toContain(
+          "preflight: refused  state=dirty  action=finalize  target=feature-1",
+        );
+
+        expect(humanPreflight.stdout,).toContain(
+          "blocker: dirty: worktree has 3 uncommitted change(s)",
+        );
+
+        expect(stub.calls.at(-1,)?.path,).toBe(
+          "/api/v1/agent/worktrees/preflight?worktree=feature-1",
+        );
+
+        const jsonPreflight = await runAsync(
+          [
+            "harness",
+            "worktrees",
+            "preflight",
+            "--branch",
+            "new-x",
+            "--action",
+            "spawn",
+            "--base",
+            "dev",
+            "--json",
+            "--token",
+            "tok",
+          ],
+          { env: stub.env, },
+        );
+
+        expect(jsonPreflight.exitCode,).toBe(0,);
+        expect(stub.calls.at(-1,)?.path,).toBe(
+          "/api/v1/agent/worktrees/preflight?branch=new-x&action=spawn&base=dev",
+        );
+
+        const missing = await runAsync(
+          ["harness", "worktrees", "--worktree", "missing", "--json", "--token", "tok",],
+          { env: stub.env, },
+        );
+
+        expect(missing.exitCode,).toBe(1,);
+        const missingBody = safeJsonParse<{ error?: string }>(missing.stdout,);
+        expect(missingBody.ok && missingBody.value.error,).toBe("unknown or foreign worktree",);
+
+        const missingHuman = await runAsync(
+          ["harness", "worktrees", "--worktree", "missing", "--token", "tok",],
+          { env: stub.env, },
+        );
+
+        expect(missingHuman.exitCode,).toBe(1,);
+        expect(missingHuman.stderr,).toContain("unknown or foreign worktree",);
+
+        const callsBeforeInvalid = stub.calls.length;
+        const badAction = await runAsync(
+          [
+            "harness",
+            "worktrees",
+            "preflight",
+            "--worktree",
+            "feature-1",
+            "--action",
+            "merge",
+            "--json",
+            "--token",
+            "tok",
+          ],
+          { env: stub.env, },
+        );
+
+        expect(badAction.exitCode,).toBe(2,);
+        expect(badAction.stderr,).toContain("--action must be one of finalize, commit, check, spawn",);
+        expect(stub.calls,).toHaveLength(callsBeforeInvalid,);
+
+        const topHelp = await runAsync(["--help",], { env: stub.env, },);
+        expect(topHelp.stdout,).toContain("harness worktrees preflight",);
+        const harnessHelp = await runAsync(["harness", "worktrees", "--help",], { env: stub.env, },);
+        expect(harnessHelp.exitCode,).toBe(0,);
+        expect(harnessHelp.stdout,).toContain("worktrees",);
+      } finally {
+        stub.stop();
       }
     },
   );

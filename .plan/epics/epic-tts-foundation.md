@@ -7,7 +7,7 @@
 
 
 **Status:** Not Started
-**Status Note:** Not Started
+**Status Note:** Not Started overall; 2026-12-31 reconcile: TTS input cap landed `2728a703d` (`TASK-tts-input-length-cap` Done) and Honkbox TTS voices/chat picker landed `54559b91a`. Provider-interface/frontend rows below remain open, so status stays Not Started; full `bun run check` skipped by force-finalize.
 **Priority:** Medium
 **Effort:** Medium
 **Type:** Feature Epic

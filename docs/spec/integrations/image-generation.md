@@ -174,6 +174,16 @@ Two files can describe one workflow: the UI save the operator edits and the API 
 - **honkbox:** not in this path. `ComfyUIClient` posts to its own `baseUrl`; honkbox's ComfyUI jobs take template slots, not raw graphs.
 - **Migration:** the generated corpus stays committed until the drift check, seed precedence and operator folders are proven; no removal is scheduled.
 
+## Backend Preflight and Auto-Start Dispatch
+
+`GET /api/v1/admin/backends/preflight` (`admin.system`, read-only) reports
+available backend rows with config paths/URLs and mirrors `lolo backends --json`;
+the dead ComfyUI KV backend rows were dropped. Auto-started ComfyUI and
+sd.cpp providers are dispatched through the shared image-generation provider
+selection, and `POST /api/v1/generation/openscad` submits a bounded parametric
+box/cylinder prop job to Honkbox (501 when the capability is off; see
+[Honkbox OpenSCAD guide](../../guide/honkbox-openscad.md)).
+
 ## Config
 
 Env vars: `SDCPP_BASE_URL`, `SDCPP_API_FAMILY`, `SDCPP_DEFAULT_WIDTH/HEIGHT/STEPS/CFG`, `SDCPP_TIMEOUT`, `SDCPP_GENERATION_TIMEOUT`, `SDCPP_RETRIES`.

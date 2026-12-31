@@ -855,7 +855,6 @@ export class ChatWidget implements Component, ChatHost {
   private async generateImageFlow(
     prompt: string,
     options?: ImageGenCommandOptions,
-
   ): Promise<void> {
     this.showTyping();
     try {

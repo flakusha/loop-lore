@@ -28,6 +28,10 @@ All endpoints prefixed with `/api/v1/` (versioned; see `docs/spec/api-versioning
 
 The generated tables above cover every operation in the served spec, including RPG (`/api/rpg/*`), trade, generation, assets, admin and plugins. For request/response schemas see `reference/openapi.json` (gitignored; regenerate with `bun run openapi`) and [`spec/api-routes.md`](../spec/api-routes.md).
 
+## Content negotiation
+
+Read APIs serving markdown sources return `text/markdown; charset=utf-8` when an explicit `?format=markdown|md` param or an `Accept` range naming the `markdown` subtype (`text/markdown`, `application/markdown`, `*/markdown`) with q>0 beats `application/json`; generic `*/*` and `text/*` keep JSON. Negotiated responses carry `Vary: Accept` and a weak BLAKE3 ETag (`W/"…"`) with `If-None-Match` → 304; 401/403/404 errors stay in the JSON envelope. The blog post read route also accepts a `.md` suffix on the post id (`posts/:id.md`) as an alias for the same representation. Opt-in JSON reads (currently `capabilities`) use the same weak-ETag/304 helper. MCP stdio tools have no `Accept` header and use an explicit `format: "markdown"` tool argument instead.
+
 ## Error Responses
 
 All errors follow a flat `{ error, code, meta, data? }` envelope (no nested error object). Common codes:
@@ -52,7 +56,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-464 of 1250 operations have no `summary`/`description` in the spec; those rows render as `—`.
+464 of 1254 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 

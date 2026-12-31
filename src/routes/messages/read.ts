@@ -7,10 +7,10 @@ import {
   ChatIdParams,
   ErrorResponse,
   MessageIdParams,
+  MessageReadQuery,
   MessagesQuery,
   MessageVariantItemSchema,
   MessageVariantQuery,
-  MessageReadQuery,
 } from "../../validation/schemas";
 import type { HandlerOpts, } from "./types";
 
@@ -23,11 +23,6 @@ import {
   patchMessageVariantHandler,
   type ReadHandlerDeps,
 } from "./read-handlers";
-
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 276
 
 /**
  * @param opts

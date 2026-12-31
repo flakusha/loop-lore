@@ -29,7 +29,7 @@ Today the contract is name-only, notify-only, no matcher, no result (`src/plugin
 
 v1 contract implemented additively: `HookPhase`/`HookMatcher`/`HookResult` declared in `packages/plugins/src/plugins/types.ts`; `dispatchPluginEvent` in `event-bus.ts` adds phase/tool matcher filtering, sequential result collection, error isolation and optional `stopOnVeto` short-circuit while `emitPluginEvent` keeps its numeric return; `tool.call` pre-veto (with `hook_vetoed` error result) and `tool.batch` (once per batch) fire in `executeToolCalls`; `compact.before`/`compact.after` bracket `build-prompt.ts` compaction. Harness call sites own veto aggregation. Unit tests added in the plugin event-bus wiring tests, `tool-execution.test.ts` and `build-prompt.test.ts`.
 
-Deferred: input rewrite (`updatedInput`) and item 7 rewrite/hint pack are out of v1; the final `bun run check` / 80% floor checkbox stays open for the finalize gate run.
+Deferred: input rewrite (`updatedInput`) and item 7 rewrite/hint pack are out of v1; the final `bun run check` / 80% floor checkbox stays open for the finalize gate run. **Status note (2026-12-31 reconcile):** v1 landed on dev as `6fc84bf9a` (`feat(hooks): implement harness hook contract v1`); force-finalize skipped Step 2/3 gates, so the full `bun run check` and 80% per-module floor AC remain unverified and unticked — targeted suites were green (149 pass / 12 skip / 0 fail) in `FIXED-next-1231j.md`.
 
 ## Technical Notes
 

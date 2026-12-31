@@ -7,7 +7,7 @@
 
 
 **Status:** Not Started
-**Status Note:** Not Started
+**Status Note:** Not Started (legacy plugin-adoption rows open); 2026-12-31 reconcile: cache layer C1-C4 shipped natively on dev without `@elysiajs/*` dependencies (`2b578a10e` shared TtlCache, `017937c46` conditional JSON weak ETag, `e4dc00ec4` + `945a28317` Bun static routes for hashed assets, C4 Vary coherence). Both `TASK-adopt-elysiajs-*` rows stay Not Started per no-new-deps policy; full `bun run check` skipped by force-finalize (branch check 64/0/1A).
 **Priority:** Medium
 **Effort:** Medium
 **Type:** Feature Epic

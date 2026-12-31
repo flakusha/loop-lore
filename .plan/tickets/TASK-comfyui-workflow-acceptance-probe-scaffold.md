@@ -4,6 +4,7 @@
 # TASK: ComfyUI workflow acceptance-probe scaffold
 
 **Status:** Done
+**Status Note (2026-12-31 reconcile):** remains Done; backend preflight (`GET /api/v1/admin/backends/preflight`) landed on dev as `2f8b3562f` (`feat(admin): expose backend preflight route; drop dead ComfyUI KV`). Full `bun run check` skipped by force-finalize; targeted admin route suite + narrow gates green in `FIXED-next-1231g.md`.
 **Status Note:** Landed on feat-comfyui-param-derivation (owner-verified 2026-10-30): src/generation/comfyui-params/probe.ts + probe-generate.ts (plus probe/probe-generate tests), checklist-fields migration 086_prompt_templates_probe_checklist (renumbered in 7849bb402), validator converted-mode in src/generation/workflow-library/validate.ts, and admin wiring (ui-ingest.ts, create/update routes, seed repair leg).
 **Priority:** medium
 **Effort:** Medium

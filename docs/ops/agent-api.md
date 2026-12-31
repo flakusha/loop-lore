@@ -14,7 +14,7 @@ for the check runner the `check` route drives.
 
 - **Bearer, one scope per token.** Wire prefix `llra_`
   (`src/agent/api/auth.ts:38-42`); 32 random bytes → 43 unpadded base64url
-  chars. `AgentTokenScope` is the four-value capability vocabulary shared by
+  chars. `AgentTokenScope` is the five-value capability vocabulary shared by
   the DB CHECK and the `requireAgentScope` guard
   (`src/db/enums-core/agent-tokens.ts:8-22`).
 - **Lifetime.** 24h default when a mint omits `ttlMs`; overrides are positive
@@ -37,12 +37,13 @@ for the check runner the `check` route drives.
   closed with success/failure and duration by `onAfterHandle` / `onError`
   (`src/agent/api/auth.ts:221-230,293-302`; `src/agent/api/router.ts:66-88`).
 
-| Scope tier       | Grants                                      |
-| ---------------- | ------------------------------------------- |
-| `agent:worktree` | spawn a TTY-free worktree                   |
-| `agent:check`    | stream a check run in an owned worktree     |
-| `agent:commit`   | commit sub-routes — not shipped (see below) |
-| `agent:finalize` | finalize sub-routes — not shipped (see below) |
+| Scope tier       | Grants                                               |
+| ---------------- | ---------------------------------------------------- |
+| `agent:worktree` | spawn/read/preflight TTY-free worktrees              |
+| `agent:check`    | stream a check run and read persisted check report   |
+| `agent:commit`   | GPG-signed commit in an owned worktree                |
+| `agent:finalize` | signed finalize in an owned worktree                  |
+| `agent:tickets`  | open/close/comment tickets, create/list/update tasks  |
 
 ## Shipped routes
 
@@ -51,6 +52,13 @@ for the check runner the `check` route drives.
 | GET    | `/api/v1/agent/whoami`    | any valid token  | → `{ data: { tokenId, scope } }` (`src/agent/api/router.ts:89-104`)                 |
 | POST   | `/api/v1/agent/worktrees` | `agent:worktree` | `{ branch, base? }` → 201 `{ data: { worktreeId, path, branch } }` (`worktree.ts:120-193`) |
 | POST   | `/api/v1/agent/check`     | `agent:check`    | `{ worktreeId, gates?, timeoutMs? }` → SSE stream (`check.ts:199-259`)             |
+| GET    | `/api/v1/agent/check/report` | `agent:check` | `?worktreeId&latest=1` or `?runId` → persisted check-report digest             |
+| GET    | `/api/v1/agent/worktrees/status` | `agent:worktree` | `?worktree=` → read-only worktree/finalize/ledger status                      |
+| GET    | `/api/v1/agent/worktrees/preflight` | `agent:worktree` | `?worktree` / `?branch&action&base` → blockers, warnings, nextAction      |
+| POST   | `/api/v1/agent/commit`    | `agent:commit`   | GPG-signed commit through pinned giwt with secret-scan preflight              |
+| POST   | `/api/v1/agent/finalize`  | `agent:finalize` | signed finalize through pinned giwt                                           |
+| POST   | `/api/v1/agent/tickets/open`, `/close`, `/comment` | `agent:tickets` | `.plan` ticket lifecycle                                       |
+| POST   | `/api/v1/agent/tasks/create`, `/list`, `/update` | `agent:tickets` | agent task ticket lifecycle                                    |
 
 `whoami` uses `requireAgentToken` (scope-agnostic identity probe); the other
 two use `requireAgentScope` (`src/agent/api/auth.ts:308-332`).
@@ -111,8 +119,10 @@ an audit row; revoke stamps `revoked_at` (idempotent, 404 for unknown id)
 re-mint, never an in-place hash update
 (`src/routes/admin/agent-tokens.ts:11-14`).
 
-## Intentionally absent
+## Read-only diagnostics
 
-Commit and finalize sub-routes (`agent:commit` / `agent:finalize`) belong to
-ticket #8 and are intentionally **not** mounted — `src/agent/api/router.ts:11-14`
-says so explicitly. There are no stubs or aspirational endpoints to call.
+`GET /api/v1/agent/worktrees/status`, `/worktrees/preflight` and
+`/check/report` are read-only diagnostics for the `lolo harness worktrees`,
+`lolo harness worktrees preflight` and `lolo harness check report` CLI
+commands; the check report digest is persisted by the check runner and
+queried by `runId`, `worktreeId` or `latest=1`.

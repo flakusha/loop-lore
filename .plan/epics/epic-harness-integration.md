@@ -6,7 +6,7 @@
 **Overview:** (see sections below)
 
 **Status:** In Progress
-**Status Note:** 1.0.0 harness topic reconciled 2026-11-19 — ACP adapter surface + queue + gates + persistence shipped; 41 design-section task boxes remain open and are post-1.0.0 unless separately ticketed (two of them were stale-Done and are ticked by this reconciliation — `TASK-harness-inflight-job-handles`, `TASK-harness-worktree-scope-guard` — leaving 39 open).
+**Status Note:** 1.0.0 harness topic reconciled 2026-11-19 — ACP adapter surface + queue + gates + persistence shipped; 41 design-section task boxes remain open and are post-1.0.0 unless separately ticketed (two of them were stale-Done and are ticked by this reconciliation — `TASK-harness-inflight-job-handles`, `TASK-harness-worktree-scope-guard` — leaving 39 open). 2026-12-31 post-landing reconcile: hook contract v1 (`6fc84bf9a`), check-report digest/query API (`6d1de963a`), read-only worktree status/preflight (`0ab6cd95a`, `7e8f76c31`), transcript search/export + sidecar lineage (`d8a2f7e8d`), one transcripts admin panel (`ab2e1f5d8`), harness doctor (`bf6104323`) and scratch manifest/prune (`b6744bf29`) shipped on dev; `TASK-harness-hook-contract` and `TASK-harness-transcripts-search-export` reconciled. `TASK-harness-machine-readable-check-gate-manifest`, `TASK-harness-giwt-json-surface` and `TASK-harness-merge-coordination` remain Not Started (adjacent slices only). Force-finalize skipped full `bun run check`; CLI test conflict #35 residual tracked on `TASK-harness-transcripts-search-export.md`.
 **Priority:** High
 **Effort:** Very High (phased; each phase ships standalone value)
 **Type:** Feature Epic
@@ -536,7 +536,7 @@ Concrete gaps with evidence; each has an explicit `IN or OUT?` marker.
 - [ ] TASK-harness-mcp-config-section — [mcp.servers.*] config section + validation
 - [ ] TASK-harness-mcp-server-surface — operator-flagged stdio MCP server over export-flagged tools
 - [ ] TASK-harness-mcp-call-audit — invocation audit rows (offered ≠ invoked) on the parent run
-- [ ] TASK-harness-hook-contract — event→matcher→handler type, veto/bracket seams, HookResult
+- [x] TASK-harness-hook-contract — v1 shipped (`6fc84bf9a`); full `bun run check` / 80% floor AC still open on ticket
 - [ ] TASK-harness-canonical-usage — cache/reasoning/requestCount counters replacing ExecUsage
 - [ ] TASK-harness-scoped-fallback-chain — ordered scoped fallback lists ([] disables)
 - [x] TASK-harness-inflight-job-handles — job-status messages on the existing chat chain (Option B first slice) — Done (`TASK-harness-inflight-job-handles`)

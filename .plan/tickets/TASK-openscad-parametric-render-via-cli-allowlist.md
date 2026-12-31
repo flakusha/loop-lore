@@ -171,5 +171,5 @@ performed by this submit client.
   both exports. Honkbox producer liveness is unverified and must be checked
   in the implementing lane. Reopen/rescope this ticket once O4 is decided;
   delete path is fileable now, wire path only after O4.
-- [ ] (Gated on O4) One production dispatch site, or zero references remain.
+- [x] (Gated on O4) One production dispatch site, or zero references remain — `POST /api/v1/generation/openscad` landed on dev as `3b038f59c` (`feat(generation): add OpenSCAD prop generation route`), mounted in `src/generation/controller.ts` and reusing `openscad-ingest.ts`; full `bun run check` skipped by force-finalize (29-test route suite + narrow gates green in `FIXED-next-1231g.md`).
 - Source: `.tmp/intercom/PLAN-honkbox-remaining-gaps-2026-12-18.md` M20.

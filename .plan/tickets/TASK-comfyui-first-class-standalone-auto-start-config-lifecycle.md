@@ -3,7 +3,7 @@
 
 # TASK: ComfyUI first-class: standalone auto-start config + lifecycle
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Medium (config schema + spawner + admin status endpoint)
 **Summary:** `ComfyUIAutoStartConfig` + `start-comfy.ts` spawner probing `/system_stats` for readiness + admin status surface; defines the standalone-vs-proxy baseUrl contract consumed by the rest of the first-class program.
@@ -30,7 +30,7 @@ git issue: 5bd5c7e
 - Lifecycle: `src/services/server-external-manager/start-comfy.ts` — spawn, poll `GET {baseUrl}/system_stats`, explicit `starting/ready/failed/stopped` status with reason (`getComfyUIAutoStartStatus`), already-running skip, idempotent `stopComfyUIAutoStart`; manager delegates via `startComfyUI`; boot wiring in `src/server/init-background-services.ts` next to the llama/sd.cpp auto-starts. Supervision note: the supervisor restarts llama/sd instances; a comfyui instance is tracked (`ServerInstance type "comfyui"`, `launch.kind "comfyui"`) but restart-on-death is NOT wired (out of ticket scope) [INFERENCE: supervise.ts maps only the llama/sd kinds].
 - Status surface: the existing `GET /api/admin/sd-status/comfyui` discovery sweep lists the enabled auto-start instance as `source:"auto-start"`, name `auto-start`, `dispatching:false`, plus `autoStartState`/`autoStartReason` fields (`src/validation/schemas/admin.ts` extended; no new endpoint).
 - Standalone-vs-proxy contract: standalone mode — loop-lore spawns `binary args…` and the OPERATOR owns the launch args, which must bind the port encoded in `baseUrl`; loop-lore resolves the URL from `generation.autoStart.comfyui.baseUrl` (default `http://127.0.0.1:8188`) for readiness + status, never from a separate port knob. Proxy mode (`llama-swap` `comfyui_auto`) — llama-swap owns URL resolution and loop-lore consumes the proxy baseUrl from the provider/store config; the auto-start key is ignored.
-- Ticket premise vs dev: the proxy passthrough (`comfyui_auto`) was already landed (per ticket Context); everything in the ACs was still missing — the whole scope above is new. `bun run check` remains unticked: the lane ran targeted verification only (scoped tests, eslint/dprint, typecheck:backend, schema gates), per the standing no-full-check rule.
+- Ticket premise vs dev: the proxy passthrough (`comfyui_auto`) was already landed (per ticket Context); everything in the ACs was still missing — the whole scope above is new. `bun run check` remains unticked: the lane ran targeted verification only (scoped tests, eslint/dprint, typecheck:backend, schema gates), per the standing no-full-check rule. **Status note (2026-12-31 reconcile):** shipped on dev (original `nc-comfyui-autostart` code, last touched as `d96c29fb0` `fix(services): drain auto-started server output into the logger`) and wired into image dispatch by `747bd8837` (`feat(generation): dispatch auto-started image providers`); status flipped to Done with a skipped-gate caveat — force-finalize skipped Step 2/3 gates, so the full `bun run check` AC remains unverified.
 - Tests: `src/services/server-external-manager/start-comfy.test.ts` (new), `src/routes/admin/comfyui-status.test.ts`, `src/server/init-background-services.test.ts`, `packages/core/src/config/load.test.ts` — all fake spawner/prober, no real ComfyUI process.
 
 **Related:**

@@ -27,13 +27,6 @@ import { registerAudioProvider, unregisterAudioProvider, } from "./audio/types";
 
 import { TTS_INPUT_MAX_CHARS, } from "./audio-prompt-profiles";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-/**
- * request validation, and the success path (provider dispatch + asset
- * persistence).
- */
-
 /** Stored audio workflow the user picked; the real resolver must honour it. */
 const STORED_AUDIO_WORKFLOW = "stored-audio-workflow";
 

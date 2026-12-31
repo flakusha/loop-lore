@@ -33,7 +33,7 @@ and update OpenSCAD; loop-lore does not install it.
 
 ## Submit a typed prop
 
-The producer route is `POST /v1/jobs/openscad`. The loop-lore integration
+The loop-lore HTTP entry point is `POST /api/v1/generation/openscad` (synchronous, chat-linked `model/stl` asset on success, 501 when the capability is off); the Honkbox producer route is `POST /v1/jobs/openscad`. The loop-lore integration
 exports `submitHonkboxOpenScadJob`, `validateHonkboxOpenScadRequest`,
 `fetchHonkboxOpenScadManifest`, `ingestHonkboxOpenScadJobResult` and
 `HonkboxOpenScadManifestError`, plus these TypeScript DTOs:

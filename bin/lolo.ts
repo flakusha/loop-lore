@@ -360,6 +360,8 @@ Environment:
 `;
 
 const loloParser = object({
+  json: withDefault(flag("--json",), false,),
+  token: optional(option("--token", string(),),),
   feature: withDefault(multiple(option("--feature", string(),),), [],),
   // Nested or(): optique caps or() at 15 alternatives; the state command
   // pushed this union to 16 (dev sits exactly at the limit without it).
@@ -2407,6 +2409,11 @@ export async function main(argv: string[] = process.argv.slice(2,),): Promise<vo
   }
 
   const token = resolveToken(parsed.token,);
+  if (command.action === "harness" && command.sub.action === "doctor") {
+    await runHarnessDoctorCommand(parsed.json, token,);
+    return;
+  }
+
   if (command.action !== "uninstall" && command.action !== "backends") {
     await ensureLocalServer({ noAutoStart, },);
   }

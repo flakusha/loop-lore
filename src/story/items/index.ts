@@ -48,19 +48,6 @@ import type {
   TransferResult,
 } from "./types";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-/**
- * Items Service
- *
- * Manage item definitions (templates) and world item instances
- * placed in locations or carried by NPCs.
- *
- * Method bodies live in sibling dispatcher modules (definitions)
- * threaded with an explicit `ItemState` handle. The class is kept so
- * the constructor-based public surface is unchanged.
- */
-
 export { ITEM_POWER_BUDGETS, ItemPowerBudgetError, powerBudgetFor, validateItemPower, } from "./balance";
 export type { ItemPowerBudget, ItemPowerResult, } from "./balance";
 export { InvalidItemEffectsError, } from "./effects";

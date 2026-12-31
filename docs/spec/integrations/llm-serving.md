@@ -179,6 +179,14 @@ Race semantics: an evicted model's waiters/queued requests fail with
 completes. Stale browser tabs on an unloaded ComfyUI see a benign `409`;
 interacting restarts the model.
 
+### Optional native cosine top-k
+
+The `packages/core` native `cosine.ts` module uses the optional cdylib export
+`ll_cosine_topk` (ABI 0.5.0) for batch cosine scoring once a matrix reaches
+`COSINE_FFI_MIN_ROWS`, and otherwise uses the pure-TS fallback. The feature is
+default-off in the shipped native build: a missing cosine symbol retries the
+core symbol table so blake3/zstd/gguf keep working.
+
 ## vLLM Integration
 
 High-throughput GPU serving with PagedAttention, continuous batching, tensor parallelism.

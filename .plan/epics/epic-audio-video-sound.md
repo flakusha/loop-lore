@@ -7,7 +7,7 @@
 
 
 **Status:** Not Started
-**Status Note:** Not Started overall; the audio prompt-template layer (FEAT-065-SUB-AUDIO) and audio/video template CRUD are done, so Phases 2-3 are partially scaffolded. No audio or video generation dispatch exists.
+**Status Note:** Not Started overall; the audio prompt-template layer (FEAT-065-SUB-AUDIO) and audio/video template CRUD are done, so Phases 2-3 are partially scaffolded. 2026-12-31 reconcile (premise correction): audio/video generation dispatch DOES exist on dev (`src/generation/audio-prompt-route.ts`, `audio/engine.ts`, `video-engine.ts`, `video-gen-route.ts`); TTS input cap (`2728a703d`) and Honkbox voices/chat picker (`54559b91a`) shipped, while the full provider/phase scope in this hub remains open. Full `bun run check` skipped by force-finalize.
 **Priority:** Medium
 **Effort:** Very High (split into 5 sub-epics)
 **Type:** Feature Epic

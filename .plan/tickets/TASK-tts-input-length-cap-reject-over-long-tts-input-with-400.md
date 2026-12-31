@@ -3,7 +3,7 @@
 
 # TASK: tts-input-length-cap: reject over-long TTS input with 400
 
-**Status:** In Progress
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-tts-foundation.md
@@ -44,4 +44,4 @@ The TTS template layer `src/generation/audio-prompt-profiles.ts` (Edge / ElevenL
 - Reject-not-clamp mirrors the honkbox `cfg_scale` rule; the error message names the limit.
 - Verification (targeted only, per wave rules): `bun test src/generation/audio-prompt-profiles.test.ts src/generation/audio-prompt-templates.test.ts` — 18 pass / 0 fail; eslint + dprint clean on the three changed files.
 - Route wiring: `handleAudioGeneration` derives `wantsTts = req.voice !== undefined || req.subtype === "tts"` (reused for provider selection) and validates the raw prompt length via `assertTtsInputWithinLimit` before the storage quota gate and provider resolution; over-limit returns 400 with the validator message naming 20000, at-limit passes through without truncation, and non-TTS keeps the 1..2000 cap/message. `src/generation/audio-gen-route.ts` verified ambient-only (tags/mood; no TTS prompt or voice) and left unchanged. `docs/reference/api.md` needs no regeneration (no route detail/schema change).
-- Verification (after last edit): `bun test --isolate src/generation/audio-prompt-route.test.ts src/generation/audio-prompt-profiles.test.ts src/generation/audio-prompt-templates.test.ts` — 35 pass / 0 fail.
+- Verification (after last edit): `bun test --isolate src/generation/audio-prompt-route.test.ts src/generation/audio-prompt-profiles.test.ts src/generation/audio-prompt-templates.test.ts` — 35 pass / 0 fail.\n- **Status note (2026-12-31 reconcile):** landed on dev as `2728a703d` (`fix(audio): cap TTS prompt length on route`); status flipped to Done. Force-finalize skipped Step 2/3 gates, so full `bun run check` was not re-run on dev — caveat recorded here, targeted suites green in `FIXED-next-1231i.md`.

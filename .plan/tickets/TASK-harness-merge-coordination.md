@@ -18,7 +18,7 @@
 - [ ] Migration-prefix renumber protocol becomes a mechanical gate (extends `scripts/check-migration-ordering.ts`), not prose.
 - [ ] `.tmp/concerns-*/` dirs deleted before merge per `.tmp/` discipline.
 
-## Related Files
+**Status note (2026-12-31 reconcile):** stays Not Started — read-only finalize/worktree collision preflight landed as `0ab6cd95a` + `7e8f76c31`, but the `CONCERNS.md` header/footer contract, finalize MUST-read ledger line and mechanical migration-prefix gate ACs above remain unbuilt. Force-finalize skipped Step 2/3 gates; full `bun run check` not re-run on dev.\n\n## Related Files
 
 - `docs/meta/workflow.md`, `scripts/check-migration-ordering.ts`, `scripts/worktree/commands/finalize.ts`
 
