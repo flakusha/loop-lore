@@ -35,12 +35,15 @@ export function assertLoopbackHfEndpoint(value: string,): string {
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     throw new Error("generation.localModels.hfEndpoint must use http or https",);
   }
+
   if (url.username || url.password) {
     throw new Error("generation.localModels.hfEndpoint must not include credentials",);
   }
+
   if (url.search || url.hash) {
     throw new Error("generation.localModels.hfEndpoint must not include query or fragment",);
   }
+
   if (url.pathname !== "/" && url.pathname !== "") {
     throw new Error("generation.localModels.hfEndpoint must be an origin without a path",);
   }
@@ -64,6 +67,7 @@ export function resolveHfEndpoint(config: Config,): string | undefined {
   if (typeof raw !== "string" || raw.trim().length === 0) {
     throw new Error("generation.localModels.hfEndpoint must be a non-empty string",);
   }
+
   return assertLoopbackHfEndpoint(raw.trim(),);
 }
 

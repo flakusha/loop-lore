@@ -1096,6 +1096,7 @@ test("createHuggingFaceSource binds a configured loopback endpoint and keeps def
   expect(proxied.resolveUrl("org/model", "main", "a.bin",),).toBe(
     "http://127.0.0.1:8080/org/model/resolve/main/a.bin",
   );
+
   expect(proxied.isAllowedHost("127.0.0.1",),).toBe(true,);
   expect(proxied.isAllowedHost("huggingface.co",),).toBe(false,);
 });

@@ -150,6 +150,7 @@ describe("listHfRepoFiles endpoint", () => {
         url: typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url,
         headers: new Headers(init?.headers,),
       },);
+
       return new Response(JSON.stringify([{ type: "file", path: "a.bin", size: 1, },],), {
         status: 200,
         headers: { "content-type": "application/json", },
@@ -159,5 +160,45 @@ describe("listHfRepoFiles endpoint", () => {
     const result = await listHfRepoFiles({ repo: "org/model", endpoint: "http://localhost:8080", fetchImpl, },);
     expect(result,).toEqual({ ok: true, files: [{ path: "a.bin", sizeBytes: 1, },], },);
     expect(calls[0]?.url,).toBe("http://localhost:8080/api/models/org/model/tree/main?recursive=true",);
+  });
+
+  it("reports invalid repos and upstream listing status errors", async () => {
+    const fetchImpl = (async () => new Response("nope", { status: 404, },)) as unknown as typeof fetch;
+
+    expect(await listHfRepoFiles({ repo: "../bad", fetchImpl, },),).toMatchObject({ ok: false, },);
+    expect(await listHfRepoFiles({ repo: "org/model", fetchImpl, },),).toEqual({
+      ok: false,
+      error: "HuggingFace listing failed [404]",
+      status: 404,
+    },);
+  });
+
+  it("follows same-host pagination links", async () => {
+    const calls: string[] = [];
+    const fetchImpl = (async (input: string | URL | Request,) => {
+      calls.push(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url,);
+      if (calls.length === 1) {
+        return new Response(JSON.stringify([{ type: "file", path: "a.bin", size: 1, },],), {
+          status: 200,
+          headers: {
+            "content-type": "application/json",
+            link: '<http://localhost:8080/api/models/org/model/tree/main?recursive=true&page=2>; rel="next"',
+          },
+        },);
+      }
+
+      return new Response(JSON.stringify([{ type: "file", path: "b.bin", size: 2, },],), {
+        status: 200,
+        headers: { "content-type": "application/json", },
+      },);
+    }) as unknown as typeof fetch;
+
+    const result = await listHfRepoFiles({ repo: "org/model", endpoint: "http://localhost:8080", fetchImpl, },);
+    expect(result,).toEqual({
+      ok: true,
+      files: [{ path: "a.bin", sizeBytes: 1, }, { path: "b.bin", sizeBytes: 2, },],
+    },);
+
+    expect(calls.length,).toBe(2,);
   });
 });

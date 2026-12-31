@@ -39,6 +39,7 @@ export function removeRoutes(config: EntityConfig, opts: ConfigHandlerOpts, pref
           userId: req.userId,
           userRole: req.userRole,
         },);
+
         if (!guard.ok) {
           return jsonError({ message: guard.message, status: guard.status, },);
         }

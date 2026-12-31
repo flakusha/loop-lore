@@ -132,6 +132,7 @@ describe("resolveEntityRequest", () => {
       { params: { actorId: ownedNpcActor, entityId: "item-owned-1", }, userId: ownerId, userRole: "user", },
       "actorId",
     );
+
     expect(owned,).toMatchObject({
       parentId: ownedNpcActor,
       entityId: "item-owned-1",
@@ -145,6 +146,7 @@ describe("resolveEntityRequest", () => {
       { params: { actorId: npcActor, entityId: "item-npc-1", }, userId: null, userRole: null, },
       "actorId",
     );
+
     expect(denied,).toBeNull();
 
     const missing = await resolveEntityRequest(
@@ -153,6 +155,7 @@ describe("resolveEntityRequest", () => {
       { params: { actorId: ownedNpcActor, }, userId: ownerId, userRole: "user", },
       "actorId",
     );
+
     expect(missing,).toBeNull();
   });
 });

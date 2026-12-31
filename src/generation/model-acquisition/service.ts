@@ -815,6 +815,7 @@ function resolveServiceSource(state: ServiceState, sourceId: ModelSourceId,): Mo
   if (sourceId === "huggingface") {
     return createHuggingFaceSource(state.hfEndpoint ? { endpoint: state.hfEndpoint, } : undefined,);
   }
+
   return getModelSource(sourceId,);
 }
 

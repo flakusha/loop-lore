@@ -75,6 +75,7 @@ describe("hfEndpoint validation", () => {
     expect(assertLoopbackHfEndpoint("http://[::1]:11434",),).toBe("http://[::1]:11434",);
     expect(resolveHfEndpoint(configWith({ hfEndpoint: "http://localhost:8080", },) as Config,),)
       .toBe("http://localhost:8080",);
+
     expect(resolveHfEndpoint(configWith(),),).toBeUndefined();
   });
 
@@ -94,6 +95,7 @@ describe("hfEndpoint validation", () => {
     ) {
       expect(() => assertLoopbackHfEndpoint(bad,)).toThrow();
     }
+
     expect(() => resolveHfEndpoint(configWith({ hfEndpoint: "https://evil.example", },) as Config,))
       .toThrow("loopback only",);
   });

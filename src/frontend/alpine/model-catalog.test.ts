@@ -300,6 +300,7 @@ describe("browserSourceOptions", () => {
       "modelscope",
       "huggingbay",
     ],);
+
     expect(browserSourceOptions({
       openface: true,
       huggingface: false,

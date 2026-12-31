@@ -42,6 +42,7 @@ export function isAllowedHfHostForEndpoint(host: string, endpoint: string | unde
       return false;
     }
   }
+
   return isAllowedHfHost(host,);
 }
 
@@ -217,6 +218,7 @@ function nextPageLink(header: string | null, endpoint?: string,): string | undef
     const protocolOk = origin
       ? url.origin === origin && (url.protocol === "http:" || url.protocol === "https:")
       : url.protocol === "https:";
+
     const allowed = isAllowedHfHostForEndpoint(url.hostname, endpoint,);
     if (!protocolOk || !allowed) { return undefined; }
     return url.toString();

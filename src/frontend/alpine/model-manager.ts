@@ -120,6 +120,7 @@ export function createModelManager(deps: ModelManagerDeps = {},): ModelManagerSt
           : (capability.defaultSource && this.sourceOptions.includes(capability.defaultSource,)
             ? capability.defaultSource
             : (this.sourceOptions[0] ?? "huggingface"));
+
         this.selectedSource = preferred;
       } catch {
         /* capability unreachable — fail open, the manifest stays fail-closed */
@@ -142,6 +143,7 @@ export function createModelManager(deps: ModelManagerDeps = {},): ModelManagerSt
       try {
         localStorage.setItem(sourceStorageKey, source,);
       } catch { /* ignore */ }
+
       this.catalog = filterCatalogBySources(rawCatalog, this.enabledSources, this.selectedSource,);
     },
 
@@ -221,6 +223,7 @@ export function createModelManager(deps: ModelManagerDeps = {},): ModelManagerSt
       const entry = filterCatalogBySources(rawCatalog, this.enabledSources, this.selectedSource,).find((item,) =>
         item.id === modelId
       );
+
       if (!entry) {
         this.error = t("settings.catalogEntryMissing",);
         return;

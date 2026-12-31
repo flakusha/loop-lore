@@ -371,6 +371,7 @@ export async function downloadSourceFiles(opts: DirectDownloadOptions,): Promise
   const source = sourceId === "huggingface" && opts.hfEndpoint
     ? createHuggingFaceSource({ endpoint: opts.hfEndpoint, },)
     : getModelSource(sourceId,);
+
   if (source.id === "openface") {
     return {
       ok: false,
