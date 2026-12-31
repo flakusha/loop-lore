@@ -62,6 +62,7 @@ function build(): {
     claimSolo: hidden,
     search: hidden,
     notifications: hidden,
+    messageActions: hidden,
     isTyping: () => false,
     updateStatus: (msg: string,) => {
       status.push(msg,);
