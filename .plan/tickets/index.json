@@ -29851,7 +29851,7 @@
     "label": "task",
     "priority": "low",
     "source": ".plan/tickets/TASK-adopt-elysiajs-etag-for-http-caching.md",
-    "status": "open",
+    "status": "done",
     "tags": [],
     "title": "Adopt @elysiajs/etag for HTTP caching",
     "type": "TASK"
@@ -29877,7 +29877,7 @@
     "label": "task",
     "priority": "medium",
     "source": ".plan/tickets/TASK-adopt-elysiajs-static-for-public-asset-serving.md",
-    "status": "open",
+    "status": "done",
     "tags": [],
     "title": "Adopt @elysiajs/static for public asset serving",
     "type": "TASK"
