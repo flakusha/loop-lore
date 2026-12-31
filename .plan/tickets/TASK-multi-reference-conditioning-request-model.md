@@ -3,7 +3,7 @@
 
 # TASK: Multi-reference conditioning request model
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-reference-conditioned-generation
@@ -55,19 +55,24 @@ folder contract does not survive multi-user or container installs.
 
 ## Acceptance Criteria
 
-- [ ] A `ReferenceSpec` type: `{ assetId, role, order }` with an explicit bounded
+- [x] A `ReferenceSpec` type: (`REFERENCE_ROLES`/`ReferenceSpec`/`orderReferences` in `src/generation/reference-capability.ts`) `{ assetId, role, order }` with an explicit bounded
       role union; ordering is the array order and is preserved end to end
-- [ ] Role is carried into graph construction and demonstrably changes node shape
+- [ ] Role is carried into graph construction and demonstrably changes node shape — REMAINS: no template graph consumes `ReferenceSpec` yet. Choice taken here: (b) a `references` field on the request envelope (not a list param type), following the bounded-int precedent
       (role-dependent preprocessing), not just metadata
-- [ ] The over-supply rule is decided and documented: a family with
+- [x] The over-supply rule is decided and documented: (a) reject with the matrix violation; silent truncation ruled out in the module header a family with
       `maxReferences: 1` given 3 references either (a) rejects with the matrix's
       violation, or (b) truncates under an explicitly recorded policy. Silent
       truncation is not an option.
-- [ ] References resolve from loop-lore asset ids, not filesystem paths; a missing
+- [ ] References resolve from loop-lore asset ids, not filesystem paths; a missing — REMAINS, reusable precedent: `getOwnedAsset` in `src/generation/ivss/reference-upload.ts`
       or unreadable asset fails before submit, naming the asset
 - [ ] Ownership/access is enforced per reference (same `checkChatAccess` class of
-      gate as `src/image-edit/run-authz.ts`) — a reference from another user's
+      gate as `src/image-edit/run-authz.ts`) — REMAINS with resolution wiring. A reference from another user's
       chat must not be conditionable on
-- [ ] Test: three ordered references with mixed roles render three conditionings in
-      the given order; the over-supply rule behaves as documented
-- [ ] `bun run check` green
+- [x] Test (partial): mixed-role ordering preserved and over-supply behaves as documented (`reference-capability.test.ts`); three-conditionings rendering remains with graph wiring below
+- [ ] `bun run check` green (owned by finalize)
+
+## Resolution (partial, beyond-0101b lane D)
+
+Shipped: `ReferenceSpec` + bounded `REFERENCE_ROLES` union + `orderReferences` + decided reject-on-over-supply rule in `src/generation/reference-capability.ts` (shared with the capability-matrix ticket), tested 7 pass / 0 fail.
+
+Remainder: role-dependent graph preprocessing per template, asset-id -> bytes resolution naming missing assets, and per-reference ownership gates — all need template/graph wiring in `packages/assets/src/image-edit/` (outside lane D owned set).

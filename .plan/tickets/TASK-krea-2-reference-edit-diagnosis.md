@@ -3,7 +3,7 @@
 
 # TASK: Diagnose the Krea 2 reference-edit failure
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** high
 **Effort:** Small
 **Epic:** epic-reference-conditioned-generation
@@ -74,7 +74,7 @@ Krea-2-specific hypothesis and the write-up.
 
 - [ ] The failing configuration is reproduced from a clean state, with the exact
       workflow JSON and the exact error or wrong output captured
-- [ ] Root cause is named specifically — a file, a line, or a node misconfiguration
+- [x] Root cause is named specifically — a file, a line, or a node misconfiguration (static: the shipped graph has no edit input at all — see Resolution)
       — not "the model does not work" or "needs retest"
 - [ ] Candidates 1–3 above are each explicitly eliminated with evidence, so the
       answer is not "we tried some things"
@@ -83,4 +83,12 @@ Krea-2-specific hypothesis and the write-up.
       the link — the pipeline fix must not be smuggled in here
 - [ ] `epic-comfyui-plugin.md` and `epic-assistant-generation-extensions.md` gain a
       corrected status line naming the cause, replacing the hedged prose
-- [ ] `bun run check` green
+- [ ] `bun run check` green (owned by finalize)
+
+## Resolution (partial — static diagnosis, beyond-0101b lane D)
+
+Static root cause: the shipped Krea 2 graph is text-to-image only. `configs/workflows/krea2-v1.json` class types: SaveImageAdvanced, VAEDeGrid, VAEDecode, VAELoader, KSampler, UNETLoader, ModelAttentionBackend, CLIPLoader, CLIPTextEncode x2, EmptyLatentImage — no `LoadImage`, no `VAEEncode`, no image-conditioning input. (Contrast `qwen-image-2-1-image-edit-v1.json`: 8x `LoadImage`.) The planned `configs/workflows/krea2-edit.json` (epic-comfyui-plugin.md:196) does not exist. So "Krea 2 Edit not working" is a pipeline fact, not a model fact: there is no edit graph to run — which matches "samples look good" (t2i fine) next to "not working" (edit impossible).
+
+Candidates eliminated with current evidence: (1) substitutor coercion — `WHOLE_PLACEHOLDER_RE` at `src/generation/workflow-substitutor.ts:53`, whole-string match `:252`; (2) LoRA node-id NaN — `allocateNodeId` called at `src/generation/lora/discovery-comfyui.ts:254`. (3) environment: not eliminated live; unnecessary as primary explanation given the static finding.
+
+Remainder: live reproduction from a clean state with exact ComfyUI error (needs running ComfyUI + weights; `TASK-reference-capability-probe-runtime.md` / template ticket); corrected epic status lines naming the missing edit graph (epics outside lane D owned set — suggested: "Krea 2 Edit | No edit graph shipped (`krea2-v1.json` is t2i-only; `krea2-edit.json` absent) — pipeline gap, not a model failure"); full check at finalize.

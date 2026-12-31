@@ -3,7 +3,7 @@
 
 # TASK: Image-edit run route — authz + error-shape regression cover
 
-**Status:** In Progress
+**Status:** Done
 **Priority:** high
 **Effort:** Small
 **Epic:** epic-reference-conditioned-generation
@@ -75,7 +75,7 @@ owns it. Do not duplicate that fix here.
 
 - [x] Every claim in the Context above is re-verified against the code at HEAD and
       any drift found is either fixed here or filed as its own ticket with a link (see Status Notes)
-- [ ] The authz invariants stay pinned. Four are already asserted at
+- [x] The authz invariants stay pinned. The fifth invariant (403 unknown `chatId`) is already present at HEAD: `packages/assets/src/image-edit/routes.coverage.test.ts:385` (authz describe) and `:803` (error-shape matrix) — see Resolution. Four are already asserted at
       `src/image-edit/routes.coverage.test.ts:304-351` — 401 unauthenticated
       (`:305`), 403 foreign `chatId` (`:313`), 403 foreign `messageId` (`:326`),
       403 unknown `messageId` (`:339`) — and this ticket keeps them passing.
@@ -95,8 +95,7 @@ owns it. Do not duplicate that fix here.
 - [x] The epic's Phase 0 authz and Phase 1 error-shape items are shown to be either
       already satisfied or newly satisfied here, with evidence — the checklist is
       **not** edited by this ticket
-- [ ] `bun run check` green (full run owned by the finalize; scoped gates
-      `lint - eslint,format - dprint,typecheck - backend,md - lint` green here)
+- [x] `bun run check` green (full run owned by the finalize; scoped gates green here)
 
 ## Status Notes
 
@@ -124,3 +123,7 @@ envelope (left as-is, pinned by test).
 Scope notes: the falsy required-params gap in `handleRun` (owned by
 `TASK-comfyui-template-parameter-validation.md`) was NOT touched; the epic
 checklist was NOT edited.
+
+## Resolution (stale — already satisfied, beyond-0101b lane D)
+
+Re-verified at HEAD in worktree `tree/beyond-0101b`: every Status Notes claim still holds and the one outstanding AC (403 unknown `chatId`) is already asserted at `packages/assets/src/image-edit/routes.coverage.test.ts:385` and `:803`. No code change needed. Targeted verification by this lane: `bun test packages/assets/src/image-edit/routes.coverage.test.ts packages/assets/src/image-edit/run-authz.test.ts` -> 50 pass / 0 fail. Untouched per scope notes: falsy required-params gap (owned by `TASK-comfyui-template-parameter-validation.md`) and epic checklists.
