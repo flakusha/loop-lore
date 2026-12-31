@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-import { readdirSync, statSync, } from "node:fs";
-import { join, relative, sep, } from "node:path";
+import { Glob, } from "bun";
+import { join, } from "node:path";
 import { HASHED_ASSET_PATTERN, } from "../content/hash-injection";
 import { buildCacheControl, } from "./static-files";
 import { getContentType, } from "./static-mime";
@@ -16,19 +16,20 @@ interface HashedAssetFile {
   size: number;
 }
 
-function collectHashedFiles(dir: string, root: string, out: HashedAssetFile[],): void {
-  for (const entry of readdirSync(dir, { withFileTypes: true, },)) {
-    const fullPath = join(dir, entry.name,);
+function collectHashedFiles(dir: string, out: HashedAssetFile[],): void {
+  // dot: true matches readdirSync (dotfiles included); Glob scan only yields
+  // regular files and may differ from Dirent.isFile on symlinks.
+  const glob = new Glob("**/*",);
 
-    if (entry.isDirectory()) {
-      collectHashedFiles(fullPath, root, out,);
-    } else if (entry.isFile() && HASHED_ASSET_PATTERN.test(entry.name,)) {
-      out.push({
-        fullPath,
-        key: `/${relative(root, fullPath,).split(sep,).join("/",)}`,
-        size: statSync(fullPath,).size,
-      },);
-    }
+  for (const rel of glob.scanSync({ cwd: dir, onlyFiles: true, dot: true, },)) {
+    if (!HASHED_ASSET_PATTERN.test(rel,)) { continue; }
+
+    const fullPath = join(dir, rel,);
+    out.push({
+      fullPath,
+      key: `/${rel.split("\\",).join("/",)}`,
+      size: Bun.file(fullPath,).size,
+    },);
   }
 }
 
@@ -55,7 +56,7 @@ export async function buildStaticRoutes(
 
   try {
     const files: HashedAssetFile[] = [];
-    collectHashedFiles(publicDir, publicDir, files,);
+    collectHashedFiles(publicDir, files,);
     files.sort((a, b,) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 
     if (files.length > maxFiles) { return {}; }

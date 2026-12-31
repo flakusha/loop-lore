@@ -32,7 +32,7 @@ function getFixtures(): Fixtures {
   return FIXTURES;
 }
 
-const { createNonApiHandler, handleDocsRequest, resolvePublicFilePath, } = await import(
+const { buildCacheControl, createNonApiHandler, handleDocsRequest, resolvePublicFilePath, } = await import(
   "./static-files"
 );
 
@@ -637,5 +637,21 @@ describeOrSkip("resolvePublicFilePath", () => {
     expect(resolvePublicFilePath(fx.public, "/alpine-init.js",),).toBe(join(fx.public, "alpine-init-bbbbbbbb.js",),);
     // And the cached result stays stable on the next request.
     expect(resolvePublicFilePath(fx.public, "/alpine-init.js",),).toBe(join(fx.public, "alpine-init-bbbbbbbb.js",),);
+  });
+},);
+
+describeOrSkip("buildCacheControl", () => {
+  test("returns immutable long cache for hashed asset names", () => {
+    expect(buildCacheControl("/public/assets/alpine-init-3c4f5a2b.js", 60,),).toBe(
+      "public, max-age=31536000, immutable",
+    );
+  });
+
+  test("returns public max-age for plain asset names", () => {
+    expect(buildCacheControl("/public/assets/alpine-init.js", 60,),).toBe("public, max-age=60",);
+  });
+
+  test("returns no-store when maxAge is zero", () => {
+    expect(buildCacheControl("/public/assets/alpine-init.js", 0,),).toBe("no-store",);
   });
 },);

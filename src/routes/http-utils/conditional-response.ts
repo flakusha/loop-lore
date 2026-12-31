@@ -67,6 +67,7 @@ export function conditionalJsonResponse(
   const serialized = body === undefined || !stringified.ok || stringified.value === undefined
     ? "null"
     : stringified.value;
+
   const etag = weakEtag(serialized,);
   const headers: Record<string, string> = {
     ETag: etag,
