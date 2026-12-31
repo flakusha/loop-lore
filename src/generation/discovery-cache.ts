@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { TtlCache, } from "../cache/ttl-cache";
+
 /**
  * Shared generation discovery cache.
  *
@@ -13,25 +15,11 @@
 /** Five minutes — the LoRA discovery TTL this cache was extracted from. */
 export const DISCOVERY_TTL_MS = 5 * 60 * 1000;
 
-interface CacheEntry {
-  value: unknown;
-  expiresAt: number;
-}
-
 const DISCOVERY_CACHE_MAX_ENTRIES = 256;
-const cache = new Map<string, CacheEntry>();
-
-function pruneDiscoveryCache(now: number = Date.now(),): void {
-  for (const [key, entry,] of cache) {
-    if (entry.expiresAt <= now) { cache.delete(key,); }
-  }
-
-  while (cache.size >= DISCOVERY_CACHE_MAX_ENTRIES && cache.size > 0) {
-    const oldestKey = cache.keys().next().value;
-    if (oldestKey === undefined) { break; }
-    cache.delete(oldestKey,);
-  }
-}
+const cache = new TtlCache<unknown>({
+  maxEntries: DISCOVERY_CACHE_MAX_ENTRIES,
+  defaultTtlMs: DISCOVERY_TTL_MS,
+},);
 
 /** Options for {@link cachedDiscovery}. */
 export interface CachedDiscoveryOptions<T,> {
@@ -57,14 +45,12 @@ export async function cachedDiscovery<T,>(
 ): Promise<T> {
   if (!options?.forceRefresh) {
     const hit = cache.get(key,);
-    if (hit && hit.expiresAt > Date.now()) { return hit.value as T; }
+    if (hit !== undefined) { return hit as T; }
   }
 
   const value = await load();
   if (options?.shouldCache?.(value,) ?? true) {
-    pruneDiscoveryCache();
-    cache.set(key, { value, expiresAt: Date.now() + (options?.ttlMs ?? DISCOVERY_TTL_MS), },);
-    pruneDiscoveryCache();
+    cache.set(key, value, options?.ttlMs,);
   }
 
   return value;
@@ -72,11 +58,9 @@ export async function cachedDiscovery<T,>(
 
 /** Live cached values whose key starts with `prefix`. */
 export function cachedValues<T,>(prefix: string,): T[] {
-  const now = Date.now();
-  pruneDiscoveryCache(now,);
   const values: T[] = [];
-  for (const [key, entry,] of cache) {
-    if (key.startsWith(prefix,) && entry.expiresAt > now) { values.push(entry.value as T,); }
+  for (const entry of cache.entries()) {
+    if (entry.key.startsWith(prefix,)) { values.push(entry.value as T,); }
   }
 
   return values;
@@ -89,8 +73,8 @@ export function clearCachedDiscovery(prefix?: string,): void {
     return;
   }
 
-  for (const key of cache.keys()) {
-    if (key.startsWith(prefix,)) { cache.delete(key,); }
+  for (const entry of cache.entries()) {
+    if (entry.key.startsWith(prefix,)) { cache.delete(entry.key,); }
   }
 }
 
@@ -100,15 +84,15 @@ export function clearCachedDiscovery(prefix?: string,): void {
  * @returns Cache entry count and soonest expiry
  */
 export function getCacheStatus(prefixes?: string[],): { entries: number; nextExpiration: number | null } {
-  const now = Date.now();
   let entries = 0;
   let nextExpiration: number | null = null;
-  for (const [key, entry,] of cache) {
-    if (prefixes && !prefixes.some((prefix,) => key.startsWith(prefix,))) { continue; }
-    if (entry.expiresAt <= now) { continue; }
+  for (const entry of cache.entries()) {
+    if (prefixes && !prefixes.some((prefix,) => entry.key.startsWith(prefix,))) { continue; }
 
     entries += 1;
-    if (nextExpiration === null || entry.expiresAt < nextExpiration) { nextExpiration = entry.expiresAt; }
+    if (entry.expiresAt !== null && (nextExpiration === null || entry.expiresAt < nextExpiration)) {
+      nextExpiration = entry.expiresAt;
+    }
   }
 
   return { entries, nextExpiration, };

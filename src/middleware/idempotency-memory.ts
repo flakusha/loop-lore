@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { TtlCache, } from "../cache/ttl-cache";
+
 /**
  * In-memory backend for the idempotency middleware.
  *
@@ -106,23 +108,46 @@ export function sweepCache(cache: Map<string, InMemoryEntry>, ttlMs: number,): v
 }
 
 /**
+ * TTL-cache equivalent of {@link sweepCache} for the memory backend: drop
+ * expired completed entries, then evict the oldest completed entries while
+ * at the hard cap. In-flight entries carry no TTL in the cache and are
+ * never evicted here. (`sweepCache` itself stays Map-based unchanged for
+ * the table backend, which passes its own Map.)
+ */
+function sweepMemoryCache(cache: TtlCache<InMemoryEntry>,): void {
+  cache.sweep();
+  while (cache.size() >= IDEMPOTENCY_CACHE_MAX_ENTRIES) {
+    let oldestKey: string | null = null;
+    let oldest = Number.POSITIVE_INFINITY;
+    for (const entry of cache.entries()) {
+      if (!entry.value.inFlight && entry.value.completedAt !== null && entry.value.completedAt < oldest) {
+        oldest = entry.value.completedAt;
+        oldestKey = entry.key;
+      }
+    }
+
+    if (oldestKey === null) { break; }
+    cache.delete(oldestKey,);
+  }
+}
+
+/**
  * Build a fresh memory backend bound to a TTL.
  * @param ttlMs - TTL for completed entries in ms.
  * @returns {IdempotencyBackendApi}
  */
 export function createMemoryBackend(ttlMs: number,): IdempotencyBackendApi {
-  const cache = new Map<string, InMemoryEntry>();
+  // Generous TtlCache backstop bound (10000) only; sweepMemoryCache enforces
+  // the operative 512-entry completed-eviction cap (IDEMPOTENCY_CACHE_MAX_ENTRIES)
+  // and never evicts in-flight slots itself.
+  const cache = new TtlCache<InMemoryEntry>({ maxEntries: 10_000, },);
 
   const get = (key: string,): InMemoryEntry | null => {
-    const entry = cache.get(key,);
-    if (!entry) { return null; }
-    // TTL expiry: drop silently so the next call is treated as fresh.
-    if (entry.completedAt !== null && Date.now() - entry.completedAt > ttlMs) {
-      cache.delete(key,);
-      return null;
-    }
-
-    return entry;
+    // In-flight entries carry no TTL and never expire here; completed
+    // entries expire ttlMs after completion. They are stored with
+    // ttlMs + 1 (see recordResponse) because TtlCache expires at
+    // `expiresAt`, matching the original `now - completedAt > ttlMs`.
+    return cache.get(key,) ?? null;
   };
 
   return {
@@ -135,7 +160,7 @@ export function createMemoryBackend(ttlMs: number,): IdempotencyBackendApi {
      * @returns {InMemoryEntry}
      */
     markInFlight(key,) {
-      sweepCache(cache, ttlMs,);
+      sweepMemoryCache(cache,);
       const entry: InMemoryEntry = {
         status: 0,
         headers: {},
@@ -155,7 +180,7 @@ export function createMemoryBackend(ttlMs: number,): IdempotencyBackendApi {
      * @returns {void}
      */
     recordResponse(key, _meta, args,) {
-      sweepCache(cache, ttlMs,);
+      sweepMemoryCache(cache,);
       cache.set(key, {
         status: args.status,
         headers: args.headers,
@@ -163,7 +188,7 @@ export function createMemoryBackend(ttlMs: number,): IdempotencyBackendApi {
         inFlight: false,
         startedAt: args.startedAt,
         completedAt: Date.now(),
-      },);
+      }, ttlMs + 1,);
     },
     /**
      * @param {unknown} key
