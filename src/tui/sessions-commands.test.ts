@@ -71,7 +71,6 @@ function listReply(): void {
 function makeHost(): ChatHost & { shown: string[]; errors: string[] } {
   const shown: string[] = [];
   const errors: string[] = [];
-  const noop = (): void => {};
   return {
     sessionToken: "tok",
     addMessage: (message: ChatMessage,) => shown.push(message.content,),
@@ -199,7 +198,7 @@ describe("sessions commands", () => {
     replies = [{ status: 200, body: { data: SESSIONS, }, }, { status: 204, },];
 
     const listed = await listSessions("tok",);
-    expect(listed.ok && listed.data[0].id,).toBe("aaaaaaaa-1111",);
+    expect(listed.ok && listed.data[0]!.id,).toBe("aaaaaaaa-1111",);
     const revoked = await revokeSession("aaaaaaaa-1111", "tok",);
     expect(revoked,).toEqual({ ok: true, data: { sessionId: "aaaaaaaa-1111", }, },);
     expect(calls.map((call,) => `${call.method ?? "GET"} ${call.url}`),).toEqual([

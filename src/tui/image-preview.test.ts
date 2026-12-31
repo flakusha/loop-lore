@@ -5,7 +5,7 @@
  * Pure kitty graphics-protocol encoder: header/chunking/format coverage.
  * No TTY involved — strings in and out only.
  */
-import { describe, expect, it, } from "bun:test";
+import { describe, expect, it, test, } from "bun:test";
 import {
   deleteAllGraphics,
   deleteAllItermImages,
