@@ -120,6 +120,45 @@ describe("GET /api/blog/posts/:id (BUG-blog-post-get-bypasses-visibility-policy)
     const res = await makeApp(READER, "user",).handle(new Request("http://localhost/api/blog/posts/nope",),);
     expect(res.status,).toBe(404,);
   });
+
+  test("Accept: text/markdown returns the markdown representation", async () => {
+    const id = await seedPost("public", "published",);
+    const res = await makeApp(READER, "user",).handle(
+      new Request(`http://localhost/api/blog/posts/${id}`, { headers: { Accept: "text/markdown", }, },),
+    );
+
+    expect(res.status,).toBe(200,);
+    expect(res.headers.get("content-type",),).toBe("text/markdown; charset=utf-8",);
+    expect(res.headers.get("vary",),).toBe("Accept",);
+    expect(await res.text(),).toBe("# Route seed\n\nRoute seed body",);
+  });
+
+  test("?format=markdown returns markdown; ?format=json keeps JSON envelope", async () => {
+    const id = await seedPost("public", "published",);
+
+    const md = await makeApp(READER, "user",).handle(
+      new Request(`http://localhost/api/blog/posts/${id}?format=markdown`,),
+    );
+
+    expect(md.headers.get("content-type",),).toContain("text/markdown",);
+
+    const json = await makeApp(READER, "user",).handle(
+      new Request(`http://localhost/api/blog/posts/${id}?format=json`, { headers: { Accept: "text/markdown", }, },),
+    );
+
+    expect(json.headers.get("content-type",),).toContain("application/json",);
+    expect(((await json.json()) as { post?: { id: string } }).post?.id,).toBe(id,);
+  });
+
+  test("markdown negotiation does not leak denied posts (404 stays JSON)", async () => {
+    const id = await seedPost("private", "published",);
+    const res = await makeApp(READER, "user",).handle(
+      new Request(`http://localhost/api/blog/posts/${id}`, { headers: { Accept: "text/markdown", }, },),
+    );
+
+    expect(res.status,).toBe(404,);
+    expect(res.headers.get("content-type",),).toContain("application/json",);
+  });
 });
 
 describe("POST /api/blog/posts", () => {

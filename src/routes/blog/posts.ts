@@ -16,6 +16,7 @@ import {
 import { type HandlerOpts, } from "../actor-auth.js";
 import { extractAuth, HttpStatus, jsonError, jsonResponse, withUserAuth, } from "../http-utils.js";
 import { requestAuth, } from "../http-utils/handler-context";
+import { markdownResponse, wantsMarkdown, } from "../http-utils/markdown-negotiation";
 import { isReadablePost, } from "./post-read-policy.js";
 
 /** Filter shape accepted by BlogService.listPosts. */
@@ -87,16 +88,25 @@ export function blogPostRoutes(opts: HandlerOpts, prefix = "/api",) {
         }
 
         await svc.incrementViewCount(post.id,);
+
+        // Markdown negotiation (PLAN-markdown-negotiation-p4p5): same read
+        // policy + view-count side effect; only serialization differs.
+        // Errors above stay in the JSON envelope regardless of Accept.
+        if (wantsMarkdown(ctx.request, (ctx.query as Record<string, string> | undefined)?.format,)) {
+          return markdownResponse(`# ${post.title}\n\n${post.body}`,);
+        }
+
         return jsonResponse({ success: true, post, },);
       },), {
       response: {
-        200: t.Object({ success: t.Boolean(), post: t.Any(), },),
+        200: t.Any(),
         401: ErrorResponse,
         404: ErrorResponse,
       },
       detail: {
         summary: "Get blog post",
-        description: "Get a single blog post by ID and increment its view count.",
+        description:
+          "Get a single blog post by ID and increment its view count. Honors Accept: text/markdown (or ?format=markdown) with a text/markdown representation.",
         tags: ["Blog",],
       },
     },)
