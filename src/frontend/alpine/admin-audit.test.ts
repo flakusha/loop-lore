@@ -81,7 +81,10 @@ test("loadAudit stores rows and encodes filters", async () => {
 });
 
 test("loadAudit sets auditError on non-ok and network failure, and clears it on retry", async () => {
-  handler = async () => Response.json({ error: "nope", }, { status: 500, },);
+  handler = async () => {
+    throw Object.assign(new Error("Server error",), { status: 500, body: {}, },);
+  };
+
   const host = freshHost();
 
   await host.loadAudit();
@@ -147,7 +150,10 @@ test("loadAuditDetail fetches one row and clears it on close", async () => {
 });
 
 test("loadAuditDetail surfaces a server error and clears the detail", async () => {
-  handler = async () => Response.json({ message: "Log entry not found", }, { status: 404, },);
+  handler = async () => {
+    throw Object.assign(new Error("Not found",), { status: 404, body: {}, },);
+  };
+
   const host = freshHost();
 
   await host.loadAuditDetail("missing",);
@@ -207,7 +213,10 @@ test("exportAudit passes the active filters and triggers a blob download", async
 });
 
 test("exportAudit reports a failed export without downloading", async () => {
-  handler = async () => Response.json({ message: "Forbidden", }, { status: 403, },);
+  handler = async () => {
+    throw Object.assign(new Error("Forbidden",), { status: 403, body: {}, },);
+  };
+
   const host = freshHost();
 
   await host.exportAudit("json",);

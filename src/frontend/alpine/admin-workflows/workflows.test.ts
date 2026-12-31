@@ -3,6 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import "../i18n.test-helper";
+import { t, } from "../i18n";
 import { adminWorkflows, } from "./index";
 import { emptyWorkflowForm, } from "./types";
 
@@ -349,5 +350,35 @@ describe("adminWorkflows folder pointer", () => {
     expect(adminWorkflows.seedSkippedWorkflows,).toEqual([
       { id: "folder-bad", reason: "dead node(s) not linked into the graph: 9", },
     ],);
+  });
+
+  test("loadWorkflowFolder keeps the current pointer when the request fails", async () => {
+    handler = async () => {
+      throw Object.assign(new Error("Server error",), { status: 500, body: {}, },);
+    };
+
+    adminWorkflows.workflowFolderDir = "/tmp/keep";
+    await adminWorkflows.loadWorkflowFolder();
+    expect(adminWorkflows.workflowFolderDir,).toBe("/tmp/keep",);
+  });
+
+  test("saveWorkflowFolder surfaces the fallback error when the request fails", async () => {
+    handler = async () => {
+      throw Object.assign(new Error("Server error",), { status: 500, body: {}, },);
+    };
+
+    await adminWorkflows.saveWorkflowFolder();
+    expect(adminWorkflows.workflowFolderErrors,).toEqual([t("toasts.networkError",),],);
+    expect(adminWorkflows.savingWorkflowFolder,).toBe(false,);
+  });
+
+  test("seedWorkflowsNow surfaces the fallback error when the request fails", async () => {
+    handler = async () => {
+      throw Object.assign(new Error("Server error",), { status: 500, body: {}, },);
+    };
+
+    await adminWorkflows.seedWorkflowsNow();
+    expect(adminWorkflows.workflowFolderErrors,).toEqual([t("toasts.networkError",),],);
+    expect(adminWorkflows.seedingWorkflows,).toBe(false,);
   });
 });

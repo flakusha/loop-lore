@@ -11,7 +11,6 @@
  * reported verbatim; nothing is inferred beyond the server contract.
  */
 import { safeResponseJson, } from "../../utils";
-import { errorFromResponse, } from "./errors";
 import { t, } from "./i18n";
 
 /** Configured llama.cpp auto-start mode. */
@@ -170,11 +169,6 @@ export function createAdminLlamaServer(): AdminLlamaServerState {
       this.error = "";
       try {
         const res = await apiFetch("/api/v1/admin/llama-server/status", { headers: { Accept: "application/json", }, },);
-        if (!res.ok) {
-          this.error = await errorFromResponse(res, "admin.localModels.llamaServer.loadFailed",);
-          return;
-        }
-
         const parsed = (await safeResponseJson(res,)) as unknown;
         if (parsed === null) { throw new Error("Malformed JSON response",); }
         this.status = normalizeStatus(parsed,);

@@ -12,7 +12,7 @@ import { t, } from "../i18n";
 import { jsonBody, } from "../json";
 import { parseOr, } from "../validation";
 import { WorkflowFolderResponseSchema, } from "./schema";
-import { log, workflowErrors, WORKFLOWS_PATH, } from "./shared";
+import { log, WORKFLOWS_PATH, } from "./shared";
 import type { AdminWorkflows, WorkflowFolder, } from "./types";
 
 /** Fallback used when the folder body does not match the schema. */
@@ -47,11 +47,6 @@ export const workflowSetupState: Partial<AdminWorkflows> & ThisType<AdminWorkflo
         headers: { Accept: "application/json", },
       },);
 
-      if (!res.ok) {
-        this.workflowFolderErrors = await workflowErrors(res, t("errors.loadFailed",),);
-        return;
-      }
-
       const data = parseOr(WorkflowFolderResponseSchema, await safeResponseJson(res,), EMPTY_FOLDER, () => {
         showToast("error", t("admin.workflowsPanel.folderShapeMismatch",),);
       },);
@@ -75,11 +70,6 @@ export const workflowSetupState: Partial<AdminWorkflows> & ThisType<AdminWorkflo
         headers: { "Content-Type": "application/json", },
         body: jsonBody({ dir: dir === "" ? null : dir, },),
       },);
-
-      if (!res.ok) {
-        this.workflowFolderErrors = await workflowErrors(res, t("toasts.failed",),);
-        return;
-      }
 
       const data = parseOr(WorkflowFolderResponseSchema, await safeResponseJson(res,), EMPTY_FOLDER, () => {
         showToast("error", t("admin.workflowsPanel.folderShapeMismatch",),);
@@ -111,11 +101,6 @@ export const workflowSetupState: Partial<AdminWorkflows> & ThisType<AdminWorkflo
         headers: { "Content-Type": "application/json", },
         body: "{}",
       },);
-
-      if (!res.ok) {
-        this.workflowFolderErrors = await workflowErrors(res, t("toasts.failed",),);
-        return;
-      }
 
       const data = parseOr(WorkflowFolderResponseSchema, await safeResponseJson(res,), EMPTY_FOLDER, () => {
         showToast("error", t("admin.workflowsPanel.folderShapeMismatch",),);

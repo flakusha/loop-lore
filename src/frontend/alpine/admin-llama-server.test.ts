@@ -143,7 +143,12 @@ test("normalizeStatus defaults a malformed payload to an empty router-mode snaps
 });
 
 test("loadStatus surfaces the server error", async () => {
-  handler = async () => Response.json({ message: "permission denied", }, { status: 403, },);
+  handler = async () => {
+    throw Object.assign(new Error("permission denied",), {
+      status: 403,
+      body: { message: "permission denied", },
+    },);
+  };
 
   await state.loadStatus();
 

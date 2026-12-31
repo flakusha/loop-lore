@@ -72,11 +72,6 @@ export const adminAudit = {
       if (this.auditUserId) { url += `&user_id=${encodeURIComponent(this.auditUserId,)}`; }
       const res = await apiFetch(url, { headers: { Accept: "application/json", }, },);
       if (seq !== auditSeq) { return; }
-      if (!res.ok) {
-        this.auditError = t("errors.loadFailed",);
-        return;
-      }
-
       const data = parseOr(AdminPaginatedEnvelope(AdminAuditRow,), await safeResponseJson(res,), EMPTY_ADMIN_AUDIT,);
       if (seq !== auditSeq) { return; }
       this.auditEntries = data.data;
@@ -135,12 +130,6 @@ export const adminAudit = {
       },);
 
       if (seq !== auditDetailSeq) { return; }
-      if (!res.ok) {
-        this.auditDetail = null;
-        this.auditError = t("errors.loadFailed",);
-        return;
-      }
-
       this.auditDetail = parseOr(AdminAuditRow, await safeResponseJson(res,), AUDIT_DETAIL_FALLBACK,);
     } catch (error) {
       if (seq !== auditDetailSeq) { return; }
@@ -171,11 +160,6 @@ export const adminAudit = {
       const res = await apiFetch(`/api/v1/admin/audit/export?format=${format}${auditFilterQuery.call(this,)}`, {
         headers: { Accept: format === "csv" ? "text/csv" : "application/json", },
       },);
-
-      if (!res.ok) {
-        this.auditError = t("errors.loadFailed",);
-        return;
-      }
 
       const blob = await res.blob();
       const url = URL.createObjectURL(blob,);
