@@ -74,10 +74,11 @@ const PARTICIPANTS = [
     display_name: "GM",
     role_in_chat: "gm",
     talkativity: "high",
-    initiative: "auto",
+    initiative: 5,
     persona_id: "persona-9",
   },
   { actor_id: "a-2", display_name: "Player", role_in_chat: "member", },
+  { actor_id: "a-3", display_name: "Zero", role_in_chat: "npc", initiative: 0, },
 ];
 
 const TURN_ORDER = {
@@ -127,6 +128,21 @@ describe("dispatchInspectCommand", () => {
     expect(host.shown,).toEqual([],);
   });
 
+  it("rejects unknown subcommands without fetching", async () => {
+    setFetch(stubFetch,);
+    payloads = {
+      "/api/v1/chats/chat-1/participants": PARTICIPANTS,
+      "/api/v1/chats/chat-1/turn-order": TURN_ORDER,
+      "/api/v1/chats/chat-1": CHAT_DETAIL,
+    };
+
+    const host = makeHost();
+    await expect(dispatchInspectCommand(host, "/inspect bogus",),).resolves.toBe(true,);
+    expect(calls,).toEqual([],);
+    expect(host.errors[0],).toContain("Usage",);
+    expect(host.shown,).toEqual([],);
+  });
+
   it("errors when no chat is active", async () => {
     setFetch(stubFetch,);
     const host = makeHost(null,);
@@ -159,8 +175,10 @@ describe("dispatchInspectCommand", () => {
     expect(host.errors,).toEqual([],);
     const block = host.shown[0]!;
     expect(block,).toContain("Chat inspection — chat-1",);
-    expect(block,).toContain("-- GM (a-1) — gm, initiative auto, talkativity high, persona persona-9",);
+    expect(block,).toContain("-- GM (a-1) — gm, initiative 5, talkativity high, persona persona-9",);
     expect(block,).toContain("-- Player (a-2) — member",);
+    // Numeric initiative renders even when it is 0.
+    expect(block,).toContain("-- Zero (a-3) — npc, initiative 0",);
     expect(block,).toContain("-- turn order: round_robin | now: GM | next: Player",);
     expect(block,).toContain("> Player (a-2)",);
     expect(block,).toContain("title: The Long Night",);

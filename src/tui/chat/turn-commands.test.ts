@@ -141,6 +141,14 @@ describe("dispatchTurnCommand", () => {
     expect(host.errors,).toEqual(["No participant 9. Run /turn to list.",],);
   });
 
+  it("rejects unknown subcommands without fetching", async () => {
+    stub(participants,);
+    const host = makeHost([],);
+    expect(await dispatchTurnCommand(host, "/turn bogus",),).toBe(true,);
+    expect(calls.length,).toBe(0,);
+    expect(host.errors[0],).toContain("Usage",);
+  });
+
   it("shows API failures instead of throwing", async () => {
     const fn = <T,>(): Promise<FetchResult<T>> => Promise.resolve({ ok: false, error: { message: "boom", }, },);
     setFetch(fn,);

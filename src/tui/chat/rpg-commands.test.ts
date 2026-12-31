@@ -125,6 +125,25 @@ describe("dispatchRpgCommand ownership", () => {
     expect(RPG_COMMANDS.map((command,) => command.name),).toEqual(["quests", "quest", "professions", "skills",],);
   });
 
+  it("rejects unknown subcommands without fetching", async () => {
+    stub({
+      "/worlds/w-1/quests": { data: [], total: 0, page: 1, pageSize: 50, },
+      "/skills/actors": { skills: [], },
+      "/chats/chat-1": { world_id: "w-1", },
+    },);
+
+    const host = makeHost();
+    expect(await dispatchRpgCommand(host, "/quests bogus",),).toBe(true,);
+    expect(await dispatchRpgCommand(host, "/skills foo",),).toBe(true,);
+    expect(await dispatchRpgCommand(host, "/professions x",),).toBe(true,);
+    expect(calls,).toEqual([],);
+    expect(host.errors,).toEqual([
+      "Usage: /quests accept <n> | /quests progress <n> [delta]",
+      "Usage: /skills",
+      "Usage: /professions",
+    ],);
+  });
+
   it("reports a missing active chat", async () => {
     const host = makeHost();
     host.chatId = null;

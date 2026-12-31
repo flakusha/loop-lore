@@ -265,6 +265,21 @@ export async function dispatchRpgCommand(host: ChatHost, text: string,): Promise
     return true;
   }
 
+  // Unknown subcommands must fail before any fetch and never fall through to
+  // the message send path: /quests owns only accept|progress, the other RPG
+  // commands take no subcommand at all.
+  const arg = rest.join(" ",).trim();
+  const sub = arg.split(/\s+/,)[0] ?? "";
+  if (cmd === "/quests" || cmd === "/quest") {
+    if (arg !== "" && sub !== "accept" && sub !== "progress") {
+      host.showError("Usage: /quests accept <n> | /quests progress <n> [delta]",);
+      return true;
+    }
+  } else if (arg !== "") {
+    host.showError(`Usage: ${cmd}`,);
+    return true;
+  }
+
   const chat = await getChatWorldId(chatId, host.sessionToken,);
   if (!chat.ok) {
     host.showError(`RPG failed: ${chat.error}`,);
@@ -272,7 +287,6 @@ export async function dispatchRpgCommand(host: ChatHost, text: string,): Promise
   }
 
   const worldId = chat.data;
-  const arg = rest.join(" ",).trim();
 
   if (cmd === "/quests" || cmd === "/quest") {
     return dispatchQuests(host, arg, worldId, chatId,);

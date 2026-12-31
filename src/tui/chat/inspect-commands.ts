@@ -23,7 +23,7 @@ export interface InspectParticipantRow {
   display_name: string;
   role_in_chat: string;
   talkativity?: string | null;
-  initiative?: string | null;
+  initiative?: number | null;
   persona_id?: string | null;
 }
 
@@ -131,7 +131,7 @@ function formatInspectParticipants(people: InspectParticipantRow[],): string {
 
   const rows = people.map((p,) => {
     const bits = [p.role_in_chat,];
-    if (p.initiative) { bits.push(`initiative ${p.initiative}`,); }
+    if (p.initiative !== undefined && p.initiative !== null) { bits.push(`initiative ${p.initiative}`,); }
     if (p.talkativity) { bits.push(`talkativity ${p.talkativity}`,); }
     if (p.persona_id) { bits.push(`persona ${p.persona_id}`,); }
     return `-- ${p.display_name} (${p.actor_id}) — ${bits.join(", ",)}`;
@@ -191,13 +191,19 @@ function flatten<T,>(outcome: PromiseSettledResult<InspectResult<T>>,): InspectR
  * @returns true when the text was this command
  */
 export async function dispatchInspectCommand(host: ChatHost, text: string,): Promise<boolean> {
-  const [name,] = text.split(/\s+/,);
+  const [name, ...rest] = text.split(/\s+/,);
   if (name !== "/inspect") {
     return false;
   }
 
   if (!host.chatId) {
     host.showError("No active chat. Create or select a chat first.",);
+    return true;
+  }
+
+  // /inspect takes no subcommand; unknown text must not be sent to the LLM.
+  if (rest.length > 0) {
+    host.showError("Usage: /inspect",);
     return true;
   }
 
