@@ -25,6 +25,7 @@
 import { type ChildProcess, spawn, } from "node:child_process";
 import fs from "node:fs";
 import { delimiter, join, } from "node:path";
+import { TtlCache, } from "../../cache/ttl-cache";
 import { asError, safeJsonStringify, } from "../../utils";
 import { scrubEnv, } from "./env-scrub";
 
@@ -63,7 +64,7 @@ const DEFAULT_VERSION_TIMEOUT_MS = 2_500;
  * Verdict cache, keyed by (PATH scope, command[0]). Populated lazily by
  * {@link probeHarnessCommand}; cleared only by the reset seam.
  */
-const cache = new Map<string, HarnessBinaryAvailability>();
+const cache = new TtlCache<HarnessBinaryAvailability>();
 
 /**
  * Reset the verdict cache — test seam, mirroring
