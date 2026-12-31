@@ -16,7 +16,6 @@
  * shell's global key router.
  */
 import { TUI_DEFAULTS, } from "../../config/sections/tui";
-import type { ImageGenOptions, } from "../../frontend/alpine/image-gen-options";
 import { asError, } from "../../utils";
 import { tagsToAnsi, } from "../ansi";
 import { type ClipboardWriter, writeClipboard, } from "../clipboard";
@@ -33,13 +32,14 @@ import {
   loadCommands,
   loadEarlierMessages as loadEarlierMessagesDispatch,
   loadMessages as loadMessagesDispatch,
-  parseImageGenFlags,
   uploadAsset as uploadAssetDispatch,
+  ImageGenCommandOptions,
 } from "./api";
 import type {
   ImageGenResult,
   MessageAttachment,
   UploadResult,
+  ImageGenCommandOptions,
 } from "./api";
 import { listAssetsFlow, } from "./assets-commands";
 import { formatBattleCardRows, parseBattleSummaryMessage, } from "./battle-card";
@@ -59,6 +59,41 @@ import { TranscriptPane, } from "./transcript";
 import type { ActiveSend, ChatHost, ChatMessage, ChatPaging, ChatWidgetOptions, } from "./types";
 import { hideWorkingRow, showWorkingRow, WorkingRow, } from "./typing-row";
 import { VnPromptRow, } from "./vn-prompt-row";
+
+import { MESSAGE_TOOLS_COMMANDS, } from "./message-tools-commands";
+import { parseImageOptions, } from "./image-options";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 600
+/**
+ * TUI Chat Widget (pi-tui)
+ *
+ * Message transcript (follow-tail ScrollView), slash-command completion strip
+ * and a single-line input framed at the bottom. The API wiring (send / load /
+ * auth headers) and the message line formatting live in sibling dispatcher
+ * modules (api / display) threaded with an explicit `ChatHost` handle.
+ *
+ * `transcript`) and asks the host to move the keyboard between them through
+ * `options.onFocusRequest`; Tab cycling lives in `handleTab`, invoked by the
+ * shell's global key router.
+ */
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 600
+
+/**
+ * TUI Chat Widget (pi-tui)
+ *
+ * Message transcript (follow-tail ScrollView), slash-command completion strip
+ * and a single-line input framed at the bottom. The API wiring (send / load /
+ * auth headers) and the message line formatting live in sibling dispatcher
+ * modules (api / display) threaded with an explicit `ChatHost` handle.
+ *
+ * `transcript`) and asks the host to move the keyboard between them through
+ * `options.onFocusRequest`; Tab cycling lives in `handleTab`, invoked by the
+ * shell's global key router.
+ */
 
 export { API_BASE, } from "./api";
 export type { ChatMessage, ChatWidgetOptions, } from "./types";
@@ -655,7 +690,7 @@ export class ChatWidget implements Component, ChatHost {
     }
 
     if (trimmed.startsWith("/image ",) || trimmed === "/image") {
-      const parsed = parseImageGenFlags(trimmed.slice("/image".length,),);
+      const parsed = parseImageOptions(trimmed.slice("/image".length,),);
       this.input.setValue("",);
       if (parsed.invalidFlags.length > 0) {
         this.showError(`Unsupported or invalid image flag: ${parsed.invalidFlags.join(", ",)}`,);
@@ -741,7 +776,7 @@ export class ChatWidget implements Component, ChatHost {
    * @param prompt - the image prompt
    * @returns the generation result
    */
-  async generateImage(prompt: string, options?: Partial<ImageGenOptions>,): Promise<ImageGenResult> {
+  async generateImage(prompt: string, options?: ImageGenCommandOptions,): Promise<ImageGenResult> {
     return generateImageDispatch(this, prompt, options,);
   }
 
@@ -772,7 +807,7 @@ export class ChatWidget implements Component, ChatHost {
    */
   private async generateImageFlow(
     prompt: string,
-    options?: Partial<ImageGenOptions>,
+    options?: ImageGenCommandOptions,
   ): Promise<void> {
     this.showTyping();
     try {

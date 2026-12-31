@@ -283,7 +283,7 @@ export type UploadResult =
 export async function generateImage(
   host: ChatHost,
   prompt: string,
-  options: Partial<ImageGenOptions> = {},
+  options: ImageGenCommandOptions = {},
 ): Promise<ImageGenResult> {
   if (!host.chatId) {
     return { ok: false, error: "No active chat. Press F1 to pick one, or create a chat first.", };
@@ -300,7 +300,12 @@ export async function generateImage(
       {
         method: "POST",
         auth: host.sessionToken ? { sessionToken: host.sessionToken, } : undefined,
-        body: { prompt: trimmed, chatId: host.chatId, ...buildImageGenOptionsBody(options,), },
+        body: {
+          prompt: trimmed,
+          chatId: host.chatId,
+          ...buildImageGenOptionsBody(options,),
+          ...(options.init_image ? { init_image: options.init_image, } : {}),
+        },
         handle401: false,
         timeout: host.sendTimeoutMs,
       },
@@ -326,14 +331,20 @@ export async function generateImage(
 /** Result of parsing `/image <prompt> [--flag value ...]`. */
 export interface ImageGenFlags {
   prompt: string;
-  options: Partial<ImageGenOptions>;
+  options: ImageGenCommandOptions;
   /** Unknown flags or non-numeric numeric values; never silently dropped. */
   invalidFlags: string[];
 }
 
-/** CLI flag → `ImageGenOptions` field; names match `POST /api/v1/generation/image`. */
-const IMAGE_FLAG_KEYS: Readonly<Record<string, keyof ImageGenOptions>> = {
+/** Option shape the TUI `/image` command can express, incl. img2img init. */
+export type ImageGenCommandOptions = Partial<ImageGenOptions> & {
+  /** Owning asset id of the img2img init image (`req.init_image`). */
+  init_image?: string;
+};
+/** CLI flag → `ImageGenCommandOptions` field; names match `POST /api/v1/generation/image`. */
+const IMAGE_FLAG_KEYS: Readonly<Record<string, keyof ImageGenCommandOptions>> = {
   "--size": "size",
+  "--init-image": "init_image",
   "--width": "width",
   "--height": "height",
   "--steps": "steps",
