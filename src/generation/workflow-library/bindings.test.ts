@@ -209,6 +209,29 @@ describe("parseWorkflowBindingSpec", () => {
   });
 });
 
+describe("parseWorkflowBindings", () => {
+  it("reports malformed root, schema version and workflow map", () => {
+    expect(parseWorkflowBindings(null,).ok,).toBe(false,);
+    const result = parseWorkflowBindings({ schemaVersion: 2, bindingPolicy: "augment", workflows: [], },);
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) {
+      expect(result.errors.join(" ",),).toContain("schemaVersion",);
+      expect(result.errors.join(" ",),).toContain("workflows",);
+    }
+  });
+
+  it("reports invalid scalar targets", () => {
+    const result = parseWorkflowBindingSpec({
+      bindings: [{ parameter: "prompt", kind: "scalar", target: null, },],
+    },);
+
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) {
+      expect(result.errors.join(" ",),).toContain("expected an object",);
+    }
+  });
+});
+
 describe("validateBindingTargets", () => {
   const spec: WorkflowBindingSpec = { bindings: [SCALAR, FANOUT,], };
 

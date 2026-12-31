@@ -260,6 +260,7 @@ describe("runDataMigrations", () => {
   test("applies discovered migrations exactly once", async () => {
     await runDataMigrations(db, false,);
     await runDataMigrations(db, false,);
+    await runDataMigrations(db, true,);
 
     const actorsRows = await db
       .selectFrom("data_migrations",)

@@ -164,6 +164,28 @@ test("capabilities refuse an unpinned Blender version", async () => {
   expect(capabilities.reason,).toContain("4.4.0",);
 });
 
+test("submit refuses malformed manifests, stages and outputs", async () => {
+  const { db, ownerId, } = await makeDb();
+  const uploadDir = makeUploadDir();
+  const assetId = await seedInput(db, uploadDir, ownerId,);
+  const backend = new LocalBlenderBackend({
+    config: makeConfig(uploadDir,),
+    scriptPath: recipe,
+    binary: successStub(),
+  },);
+
+  const options = jobOptions(db, uploadDir, ownerId,);
+
+  await expect(backend.submit(request(assetId, { manifest: 2, },), options,),)
+    .rejects.toBeInstanceOf(BlenderBackendInvalidRequestError,);
+
+  await expect(backend.submit(request(assetId, { stages: [], },), options,),)
+    .rejects.toBeInstanceOf(BlenderBackendInvalidRequestError,);
+
+  await expect(backend.submit(request(assetId, { output: { format: "obj", }, },), options,),)
+    .rejects.toBeInstanceOf(BlenderBackendInvalidRequestError,);
+});
+
 test("submit refuses a stage the bridge cannot express", async () => {
   const { db, ownerId, } = await makeDb();
   const uploadDir = makeUploadDir();
