@@ -667,6 +667,12 @@ export class ChatWidget implements Component, ChatHost {
       return;
     }
 
+    if (trimmed === "/quota") {
+      this.input.setValue("",);
+      void this.generationStatusFlow("",);
+      return;
+    }
+
     if (trimmed.startsWith("/upload ",)) {
       this.input.setValue("",);
       void this.uploadFlow(trimmed.slice("/upload ".length,),);
