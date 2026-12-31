@@ -16,8 +16,8 @@ import type { ChatHost, } from "./types";
 
 /** Client-only commands this module adds to the completion/help strip. */
 export const TRANSLATE_COMMANDS: CommandDescriptor[] = [
-  { name: "/translate", description: "Translate the nth transcript message: /translate <n> <locale>", },
-  { name: "/translations", description: "List stored translations of the nth message: /translations <n>", },
+  { name: "translate", descriptionKey: "commands.translateMessage", },
+  { name: "translations", descriptionKey: "commands.listTranslations", },
 ];
 
 /** Result of one translate API call. */
@@ -174,7 +174,7 @@ export async function dispatchTranslateCommand(host: ChatHost, text: string,): P
     return true;
   }
 
-  if ("skipped" in result.data && result.data.skipped) {
+  if (!("content" in result.data)) {
     status(host, `Translation skipped (${result.data.reason ?? "skipped"}).`,);
     return true;
   }

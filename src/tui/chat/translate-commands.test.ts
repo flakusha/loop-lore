@@ -176,6 +176,6 @@ describe("dispatchTranslateCommand", () => {
 
 describe("TRANSLATE_COMMANDS", () => {
   it("advertises both commands", () => {
-    expect(TRANSLATE_COMMANDS.map((command,) => command.name),).toEqual(["/translate", "/translations",],);
+    expect(TRANSLATE_COMMANDS.map((command,) => command.name),).toEqual(["translate", "translations",],);
   });
 });

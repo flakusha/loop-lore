@@ -4223,7 +4223,9 @@
     "transcribe": "Transcribe a local WAV voice file (/transcribe <path>)",
     "voice-note": "Upload a local audio file as a chat voice note (/voice-note <path>)",
     "gameState": "Show story game-state overrides (/game-state [history])",
-    "locationState": "Show or set location state (/location-state <id> [set key=value])"
+    "locationState": "Show or set location state (/location-state <id> [set key=value])",
+    "listTranslations": "List stored translations of the nth message (/translations <n>)",
+    "translateMessage": "Translate the nth transcript message (/translate <n> <locale>)"
   },
   "participants": {
     "title": "Participants",
