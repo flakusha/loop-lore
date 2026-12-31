@@ -66,6 +66,9 @@ export interface JoinableChatSummary {
 /** Active chat list source in the picker. */
 export type ChatPickerMode = "mine" | "joinable";
 
+/** Chat-list ordering; `s` toggles between most-recent and name-ascending. */
+export type ChatSortMode = "recent" | "name";
+
 /** Result of a chat-list fetch, mirroring the harness API module. */
 export type ChatListResult =
   | { ok: true; data: ChatSummary[] }
@@ -264,6 +267,8 @@ export class ChatPicker implements Component, Focusable {
   /** Inline open-by-id prompt; null when inactive. */
   private idField: ChatInputField | null = null;
   private mode: ChatPickerMode = "mine";
+  private sortMode: ChatSortMode = "recent";
+  private previewOpen = false;
   private joining = false;
   private visibleFlag = false;
   private creating = false;
@@ -331,8 +336,9 @@ export class ChatPicker implements Component, Focusable {
     const viewport = Math.max(8, this.getViewportRows(),);
     const bodyHeight = Math.max(1, viewport - 3,); // top/bottom border + footer
     const templateOpen = this.pendingName !== null;
+    const preview = templateOpen ? [] : this.previewRows();
     this.menu.setHeight(
-      bodyHeight - (this.prompt ? 2 : 0) - (this.filterField ? 2 : 0) - (this.idField ? 2 : 0),
+      bodyHeight - (this.prompt ? 2 : 0) - (this.filterField ? 2 : 0) - (this.idField ? 2 : 0) - preview.length,
     );
 
     this.templateMenu.setHeight(Math.max(1, bodyHeight - 2,),);
@@ -349,6 +355,8 @@ export class ChatPicker implements Component, Focusable {
     } else {
       body.push(...this.menu.render(width - 2,),);
     }
+
+    if (preview.length > 0) { body.push(...preview,); }
 
     if (this.prompt) {
       body.push("", ...this.prompt.render(width - 2,),);
@@ -451,6 +459,16 @@ export class ChatPicker implements Component, Focusable {
       return;
     }
 
+    if (data === "s") {
+      this.toggleSort();
+      return;
+    }
+
+    if (matchesKey(data, "ctrl+p",)) {
+      this.togglePreview();
+      return;
+    }
+
     this.menu.handleInput(data,);
     this.requestRender();
   }
@@ -513,22 +531,26 @@ export class ChatPicker implements Component, Focusable {
     return true;
   }
 
-  /** Chats matching the active filter, in server order. */
+  /** Chats matching the active filter, in the active sort order. */
   private visibleChats(): ChatSummary[] {
     const query = this.query.trim().toLowerCase();
-    if (!query) { return this.chats; }
-    return this.chats.filter((chat,) =>
-      chat.name.toLowerCase().includes(query,) || chat.id.toLowerCase().includes(query,)
-    );
+    const matches = query
+      ? this.chats.filter((chat,) => chat.name.toLowerCase().includes(query,) || chat.id.toLowerCase().includes(query,))
+      : [...this.chats,];
+
+    return matches.sort(this.sortMode === "name" ? compareName : compareRecent,);
   }
 
-  /** Joinable chats matching the active filter, in server order. */
+  /** Joinable chats matching the active filter, in the active sort order. */
   private visibleJoinable(): JoinableChatSummary[] {
     const query = this.query.trim().toLowerCase();
-    if (!query) { return this.joinable; }
-    return this.joinable.filter((chat,) =>
-      chat.chatName.toLowerCase().includes(query,) || chat.chatId.toLowerCase().includes(query,)
-    );
+    const matches = query
+      ? this.joinable.filter((chat,) =>
+        chat.chatName.toLowerCase().includes(query,) || chat.chatId.toLowerCase().includes(query,)
+      )
+      : [...this.joinable,];
+
+    return matches.sort(this.sortMode === "name" ? compareJoinableName : compareJoinableRecent,);
   }
 
   /** Rebuild the rendered rows from the filtered list and re-clamp the cursor. */
@@ -558,7 +580,7 @@ export class ChatPicker implements Component, Focusable {
     this.footer = count > 0
       ? `${count} ${
         this.mode === "joinable" ? "joinable" : "chat(s)"
-      } | ${action} | /: filter | ${modeKey} | o: open id | Esc: close`
+      } | ${action} | /: filter | s: sort ${this.sortMode} | Ctrl+P: preview | ${modeKey} | o: open id | Esc: close`
       : (this.mode === "joinable" ? "No joinable chats | m: mine | o: open id | Esc: close" : NO_CHATS_MESSAGE);
 
     this.requestRender();
@@ -579,6 +601,49 @@ export class ChatPicker implements Component, Focusable {
     this.idField.setValue("",);
     this.footer = OPEN_BY_ID_STATUS;
     this.requestRender();
+  }
+
+  /** Toggle recent/name ordering and re-clamp the highlight. */
+  private toggleSort(): void {
+    this.sortMode = this.sortMode === "recent" ? "name" : "recent";
+    this.rebuildRows();
+    this.resetFooter();
+  }
+
+  /** Toggle the highlighted-chat detail pane. */
+  private togglePreview(): void {
+    this.previewOpen = !this.previewOpen;
+    this.requestRender();
+  }
+
+  /** Detail rows for the highlighted chat; empty while the pane is closed. */
+  private previewRows(): string[] {
+    if (!this.previewOpen) { return []; }
+    if (this.mode === "joinable") {
+      const chat = this.visibleJoinable()[this.menu.getCursor()];
+      if (!chat) { return []; }
+      return [
+        "",
+        "{bold}Selected{/bold}",
+        ` Name: ${escapeMarkup(chat.chatName,) || "(unnamed)"}`,
+        ` Id: ${escapeMarkup(chat.chatId,)}`,
+        ` Participants: ${chat.participantCount}`,
+        ` Last active: ${chat.lastActiveAt ? escapeMarkup(chat.lastActiveAt,) : "(unknown)"}`,
+      ];
+    }
+
+    const chat = this.visibleChats()[this.menu.getCursor()];
+    if (!chat) { return []; }
+    const pinned = chat.is_pinned === "pinned" ? "pinned" : chat.is_pinned === "archived" ? "archived" : "not pinned";
+    return [
+      "",
+      "{bold}Selected{/bold}",
+      ` Name: ${escapeMarkup(chat.name,) || "(unnamed)"}`,
+      ` Id: ${escapeMarkup(chat.id,)}`,
+      ` Type: ${chat.type ? escapeMarkup(chat.type,) : "(none)"}`,
+      ` Pinned: ${pinned}`,
+      ` Updated: ${chat.updated_at ? escapeMarkup(chat.updated_at,) : "(unknown)"}`,
+    ];
   }
 
   /** Toggle mine/joinable mode and reload. */
@@ -913,4 +978,47 @@ export function formatJoinableRow(chat: JoinableChatSummary,): string {
   if (chat.lastActiveAt) { meta.push(escapeMarkup(chat.lastActiveAt.slice(0, 10,),),); }
   const metaText = meta.length > 0 ? `  {gray}${meta.join(" · ",)}{/gray}` : "";
   return `${name}  {gray}(${chat.chatId.slice(0, 8,)}…){/gray}${metaText}`;
+}
+
+/** Code-point string compare: stable across locales, unlike localeCompare. */
+function compareText(a: string, b: string,): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** Name-ascending order for mine chats, tie-broken by exact name then id. */
+function compareName(a: ChatSummary, b: ChatSummary,): number {
+  return compareText(a.name.toLowerCase(), b.name.toLowerCase(),) || compareText(a.name, b.name,) ||
+    compareText(a.id, b.id,);
+}
+
+/** Recent-first order for mine chats; missing timestamps sort last. */
+function compareRecent(a: ChatSummary, b: ChatSummary,): number {
+  const aDate = a.updated_at ?? "";
+  const bDate = b.updated_at ?? "";
+  if (aDate !== bDate) {
+    if (!aDate) { return 1; }
+    if (!bDate) { return -1; }
+    return compareText(bDate, aDate,);
+  }
+
+  return compareName(a, b,);
+}
+
+/** Name-ascending order for joinable chats, tie-broken by id. */
+function compareJoinableName(a: JoinableChatSummary, b: JoinableChatSummary,): number {
+  return compareText(a.chatName.toLowerCase(), b.chatName.toLowerCase(),) || compareText(a.chatName, b.chatName,) ||
+    compareText(a.chatId, b.chatId,);
+}
+
+/** Recent-first order for joinable chats; missing timestamps sort last. */
+function compareJoinableRecent(a: JoinableChatSummary, b: JoinableChatSummary,): number {
+  const aDate = a.lastActiveAt ?? "";
+  const bDate = b.lastActiveAt ?? "";
+  if (aDate !== bDate) {
+    if (!aDate) { return 1; }
+    if (!bDate) { return -1; }
+    return compareText(bDate, aDate,);
+  }
+
+  return compareJoinableName(a, b,);
 }

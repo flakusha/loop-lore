@@ -547,6 +547,73 @@ describe("ChatPicker", () => {
     expect(puts[0]!.body,).toEqual({ isPinned: true, },);
   });
 
+  it("s toggles recent vs name sort and missing dates sort last", async () => {
+    stubChats([
+      { id: "11111111-1111-1111-1111-111111111111", name: "Zulu", updated_at: "2026-12-22T00:00:00Z", },
+      { id: "22222222-2222-2222-2222-222222222222", name: "Alpha", updated_at: null, },
+      { id: "33333333-3333-3333-3333-333333333333", name: "Mike", updated_at: "2026-12-21T00:00:00Z", },
+    ],);
+
+    const picked: string[] = [];
+    const picker = build((chatId,) => picked.push(chatId,));
+    picker.show();
+    await tick(2,);
+
+    let text = stripRows(picker.render(80,),).join("\n",);
+    expect(text.indexOf("Zulu",),).toBeLessThan(text.indexOf("Mike",),);
+    expect(text.indexOf("Mike",),).toBeLessThan(text.indexOf("Alpha",),);
+
+    picker.handleInput("s",);
+    text = stripRows(picker.render(80,),).join("\n",);
+    expect(text.indexOf("Alpha",),).toBeLessThan(text.indexOf("Mike",),);
+    expect(text.indexOf("Mike",),).toBeLessThan(text.indexOf("Zulu",),);
+    expect(text,).toContain("s: sort name",);
+
+    picker.handleInput("\r",);
+    expect(picked,).toEqual(["22222222-2222-2222-2222-222222222222",],);
+
+    picker.handleInput("s",);
+    text = stripRows(picker.render(80,),).join("\n",);
+    expect(text.indexOf("Zulu",),).toBeLessThan(text.indexOf("Mike",),);
+  });
+
+  it("Ctrl+P toggles selected metadata and tolerates missing fields", async () => {
+    stubChats([
+      {
+        id: "11111111-1111-1111-1111-111111111111",
+        name: "Alpha",
+        type: "group",
+        is_pinned: "pinned",
+        updated_at: "2026-12-21T10:00:00Z",
+      },
+      { id: "22222222-2222-2222-2222-222222222222", name: "Beta", is_pinned: null, },
+    ],);
+
+    const picker = build();
+    picker.show();
+    await tick(2,);
+
+    expect(stripRows(picker.render(80,),).join("\n",),).not.toContain("Selected",);
+    picker.handleInput("\x10",);
+    const full = stripRows(picker.render(80,),).join("\n",);
+    expect(full,).toContain("Selected",);
+    expect(full,).toContain("Type: group",);
+    expect(full,).toContain("Pinned: pinned",);
+    expect(full,).toContain("Updated: 2026-12-21T10:00:00Z",);
+
+    picker.handleInput("\x1b[B",);
+    const sparse = stripRows(picker.render(80,),).join("\n",);
+    expect(sparse,).toContain("Name: Beta",);
+    expect(sparse,).toContain("Type: (none)",);
+    expect(sparse,).toContain("Pinned: not pinned",);
+    expect(sparse,).toContain("Updated: (unknown)",);
+    expect(sparse,).not.toContain("undefined",);
+    expect(sparse,).not.toContain("null",);
+
+    picker.handleInput("\x10",);
+    expect(stripRows(picker.render(80,),).join("\n",),).not.toContain("Selected",);
+  });
+
   it("formatChatRow shows type and updated date metadata", () => {
     const row = formatChatRow({
       id: "11111111-1111-1111-1111-111111111111",
