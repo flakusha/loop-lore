@@ -84,6 +84,7 @@ import "./rpg-stats";
 import "./settings";
 import "./settings-modal";
 import "./settings-sessions";
+import "./settings/account";
 import "./shortcuts";
 import "./sidebar";
 import "./skill-tree";

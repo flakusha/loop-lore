@@ -7,15 +7,27 @@ import { safeFetch, } from "../utils";
 import type { FetchFailure, FetchResult, SafeFetchOptions, } from "../utils/safe-fetch/types";
 import {
   addUserKey,
+  challengeDeliveryFactor,
+  changePassword,
   claimSoloAccount,
+  confirmTotp,
+  deleteAuthFactor,
   deleteUserKey,
+  disableTotp,
+  enrollDeliveryFactor,
+  enrollTotp,
+  listAuthFactors,
   listUserKeyProviders,
   listUserKeys,
   llTokenFromCookies,
   loadMe,
   login,
   logout,
+  requestEmailVerify,
+  requestPasswordReset,
+  resetPassword,
   setFetch,
+  verifyEnroll,
 } from "./account-api";
 
 interface Call {
@@ -180,5 +192,142 @@ describe("account-api", () => {
       error: "Duplicate alice [redacted]",
       status: 400,
     },);
+  });
+
+  it("lists factors from the {factors} envelope", async () => {
+    stubBy(() => ok({ factors: [{ factorId: "f1", kind: "totp", target: null, verifiedAt: 1, createdAt: 2, },], },));
+    expect(await listAuthFactors("tok",),).toEqual({
+      ok: true,
+      data: [{ factorId: "f1", kind: "totp", target: null, verifiedAt: 1, createdAt: 2, },],
+    },);
+
+    expect(calls[0]!.url,).toContain("/api/v1/auth/factors",);
+    expect(calls[0]!.options.auth,).toEqual({ sessionToken: "tok", },);
+  });
+
+  it("enrolls, challenges and verifies a delivery factor", async () => {
+    stubBy(() => ok({ factorId: "f9", },));
+    expect(await enrollDeliveryFactor({ sessionToken: "tok", kind: "email", target: "a@b.c", },),).toEqual({
+      ok: true,
+      data: { factorId: "f9", },
+    },);
+
+    expect(calls.at(-1,)!.options.body,).toEqual({ kind: "email", target: "a@b.c", },);
+    stubBy(() => ok({ challengeId: "ch1", expiresAt: 99, },));
+    expect(
+      await challengeDeliveryFactor({
+        sessionToken: "tok",
+        factorId: "f9",
+        channel: "email",
+        destination: "a@b.c",
+        purpose: "enroll",
+      },),
+    ).toEqual({ ok: true, data: { challengeId: "ch1", expiresAt: 99, }, },);
+
+    expect(calls.at(-1,)!.options.body,).toEqual({
+      factorId: "f9",
+      channel: "email",
+      destination: "a@b.c",
+      purpose: "enroll",
+    },);
+
+    stubBy(() => ok({ verified: true, },));
+    expect((await verifyEnroll({ sessionToken: "tok", challengeId: "ch1", code: "123456", purpose: "enroll", },)).ok,)
+      .toBe(true,);
+
+    expect(calls.at(-1,)!.url,).toContain("/auth/factors/verify",);
+    expect(calls.at(-1,)!.options.body,).toEqual({ challengeId: "ch1", code: "123456", purpose: "enroll", },);
+  });
+
+  it("redacts codes and destinations from delivery failures", async () => {
+    stubBy(() => failWithBody(400, { error: "bad code 123456 for a@b.c", },));
+    const result = await verifyEnroll({ sessionToken: "tok", challengeId: "ch1", code: "123456", purpose: "enroll", },);
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) { expect(result.error,).not.toContain("123456",); }
+  });
+
+  it("enrolls and confirms TOTP, returning one-time secrets only as data", async () => {
+    stubBy(() =>
+      ok({ factorId: "t1", secret: "JBSWY3DPEHPK3PXP", otpauthUri: "otpauth://totp/x?secret=JBSWY3DPEHPK3PXP", },)
+    );
+
+    expect(await enrollTotp("tok",),).toEqual({
+      ok: true,
+      data: { factorId: "t1", secret: "JBSWY3DPEHPK3PXP", otpauthUri: "otpauth://totp/x?secret=JBSWY3DPEHPK3PXP", },
+    },);
+
+    expect(calls.at(-1,)!.url,).toContain("/auth/factors/totp/enroll",);
+    stubBy(() => ok({ verified: true, recoveryCodes: ["rc-1",], },));
+    expect(await confirmTotp({ sessionToken: "tok", factorId: "t1", code: "222222", },),).toEqual({
+      ok: true,
+      data: { verified: true, recoveryCodes: ["rc-1",], },
+    },);
+
+    expect(calls.at(-1,)!.options.body,).toEqual({ factorId: "t1", code: "222222", },);
+  });
+
+  it("redacts otpauth URIs and codes from TOTP failures", async () => {
+    stubBy(() => failWithBody(400, { error: "code 222222 otpauth://totp/x?secret=ABC", },));
+    const result = await confirmTotp({ sessionToken: "tok", factorId: "t1", code: "222222", },);
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) {
+      expect(result.error,).not.toContain("222222",);
+      expect(result.error,).not.toContain("otpauth://",);
+    }
+  });
+
+  it("disables TOTP via purpose=disable and deletes factors by encoded id", async () => {
+    stubBy(() => ok({ disabled: true, },));
+    expect(await disableTotp({ sessionToken: "tok", factorId: "t1", code: "333333", },),).toEqual({
+      ok: true,
+      data: true,
+    },);
+
+    expect(calls.at(-1,)!.url,).toContain("/auth/factors/totp/verify",);
+    expect(calls.at(-1,)!.options.body,).toEqual({ factorId: "t1", code: "333333", purpose: "disable", },);
+    stubBy(() => ok({ ok: true, },));
+    expect((await deleteAuthFactor({ sessionToken: "tok", factorId: "a/b", },)).ok,).toBe(true,);
+    expect(calls.at(-1,)!.url,).toContain("/auth/factors/a%2Fb",);
+    expect(calls.at(-1,)!.options.method,).toBe("DELETE",);
+  });
+
+  it("changes password with both secrets redacted on failure", async () => {
+    stubBy(() => ok({ ok: true, },));
+    expect((await changePassword({ sessionToken: "tok", currentPassword: "old-pw", newPassword: "new-pw", },)).ok,)
+      .toBe(true,);
+
+    expect(calls.at(-1,)!.url,).toContain("/auth/password/change",);
+    expect(calls.at(-1,)!.options.body,).toEqual({ currentPassword: "old-pw", newPassword: "new-pw", },);
+    stubBy(() => failWithBody(400, { error: "old-pw vs new-pw rejected", },));
+    const result = await changePassword({ sessionToken: "tok", currentPassword: "old-pw", newPassword: "new-pw", },);
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) {
+      expect(result.error,).not.toContain("old-pw",);
+      expect(result.error,).not.toContain("new-pw",);
+    }
+  });
+
+  it("requests and completes a password reset without leaking token/password", async () => {
+    stubBy(() => ok({ ok: true, },));
+    expect((await requestPasswordReset("a@b.c",)).ok,).toBe(true,);
+    expect(calls.at(-1,)!.url,).toContain("/auth/password/forgot",);
+    expect(calls.at(-1,)!.options.body,).toEqual({ email: "a@b.c", },);
+    expect((await resetPassword({ token: "tok-1", newPassword: "new-pw", },)).ok,).toBe(true,);
+    expect(calls.at(-1,)!.url,).toContain("/auth/password/reset",);
+    expect(calls.at(-1,)!.options.body,).toEqual({ token: "tok-1", password: "new-pw", },);
+    stubBy(() => failWithBody(400, { error: "tok-1 new-pw invalid", },));
+    const result = await resetPassword({ token: "tok-1", newPassword: "new-pw", },);
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) {
+      expect(result.error,).not.toContain("tok-1",);
+      expect(result.error,).not.toContain("new-pw",);
+    }
+  });
+
+  it("requests email verification", async () => {
+    stubBy(() => ok({ ok: true, },));
+    expect((await requestEmailVerify({ sessionToken: "tok", email: "a@b.c", },)).ok,).toBe(true,);
+    expect(calls.at(-1,)!.url,).toContain("/auth/email/verify/request",);
+    expect(calls.at(-1,)!.options.body,).toEqual({ email: "a@b.c", },);
   });
 });

@@ -13,7 +13,19 @@
  */
 
 import { clearSessionToken, readSessionToken, } from "../auth/session-token";
-import { loadMe, logout, } from "./account-api";
+import {
+  type AuthFactor,
+  changePassword,
+  confirmTotp,
+  deleteAuthFactor,
+  disableTotp,
+  enrollTotp,
+  listAuthFactors,
+  loadMe,
+  logout,
+  requestPasswordReset,
+  resetPassword,
+} from "./account-api";
 import { tagsToAnsi, } from "./ansi";
 import { ConfigOverlay, } from "./config-overlay";
 import { DiagnosticsOverlay, type TuiDiagnosticsSnapshot, } from "./diagnostics-overlay";
@@ -21,7 +33,7 @@ import { renderFramed, } from "./frame";
 import { LOCAL_SERVER_STARTING, } from "./local-server";
 import { escapeMarkup, } from "./markup";
 import { MenuList, } from "./menu";
-import { type Component, type Focusable, matchesKey, } from "./pi";
+import { type Component, type Focusable, matchesKey, PiInput, } from "./pi";
 
 /** Keys the global shell owns even while the config value editor is focused. */
 const SHELL_KEYS = ["f1", "f2", "f3", "f5", "f6", "f7", "f8",] as const;
@@ -66,6 +78,11 @@ export class SettingsOverlay implements Component, Focusable {
   private account = "Not signed in — i: sign in";
   private status = "Enter: select | i/c/o/b/a/m/u/r: actions | Esc: close";
   private actions: (() => void)[] = [];
+  private factors: AuthFactor[] = [];
+  /** One-shot secrets (TOTP secret/recovery codes): body lines only, Esc/hide clears. */
+  private notice: string[] = [];
+  private prompt: { onSubmit: (value: string,) => void } | null = null;
+  private readonly promptInput = new PiInput();
   private readonly menu: MenuList;
   private readonly config: ConfigOverlay;
   private readonly diagnostics: DiagnosticsOverlay;
@@ -130,7 +147,8 @@ export class SettingsOverlay implements Component, Focusable {
 
   /** @returns true while the config editor or its `/` filter owns the keyboard. */
   isTyping(): boolean {
-    return this.config.isOpen() && (this.config.isEditing() || this.config.isFiltering());
+    return this.prompt !== null ||
+      (this.config.isOpen() && (this.config.isEditing() || this.config.isFiltering()));
   }
 
   /** @param data - raw key data from pi-tui */
@@ -146,7 +164,15 @@ export class SettingsOverlay implements Component, Focusable {
     if (this.diagnostics.isOpen()) { return this.diagnostics.render(width,); }
     const bodyHeight = Math.max(1, Math.max(8, this.getViewportRows(),) - 3,);
     this.menu.setHeight(bodyHeight,);
-    const body = [`{bold}Account:{/bold} ${escapeMarkup(this.account,)}`, "", ...this.menu.render(width - 2,),];
+    const body = [
+      `{bold}Account:{/bold} ${escapeMarkup(this.account,)}`,
+      "",
+      ...this.notice.map((line,) => escapeMarkup(line,)),
+      ...(this.prompt ? this.promptInput.render(Math.max(8, width - 2,),) : []),
+      ...(this.notice.length || this.prompt ? ["",] : []),
+      ...this.menu.render(width - 2,),
+    ];
+
     while (body.length < bodyHeight) { body.push("",); }
     return [
       ...renderFramed({ title: "Settings", rows: body, width, },),
@@ -178,6 +204,35 @@ export class SettingsOverlay implements Component, Focusable {
         return;
       }
 
+      return;
+    }
+
+    if (this.prompt) {
+      if (matchesKey(data, "escape",)) {
+        this.cancelPrompt();
+        this.requestRender();
+        return;
+      }
+
+      if (matchesKey(data, "enter",)) {
+        const value = this.promptInput.getValue();
+        const onSubmit = this.prompt.onSubmit;
+        this.prompt = null;
+        this.promptInput.setValue("",);
+        this.promptInput.focused = false;
+        onSubmit(value,);
+        this.requestRender();
+        return;
+      }
+
+      this.promptInput.handleInput(data,);
+      this.requestRender();
+      return;
+    }
+
+    if (matchesKey(data, "escape",) && this.notice.length) {
+      this.notice = [];
+      this.requestRender();
       return;
     }
 
@@ -228,6 +283,31 @@ export class SettingsOverlay implements Component, Focusable {
       return;
     }
 
+    if (data === "p") {
+      this.startChangePassword();
+      return;
+    }
+
+    if (data === "t") {
+      void this.startEnrollTotp();
+      return;
+    }
+
+    if (data === "e") {
+      this.startDisableTotp();
+      return;
+    }
+
+    if (data === "f") {
+      this.startForgotPassword();
+      return;
+    }
+
+    if (data === "g") {
+      this.startResetPassword();
+      return;
+    }
+
     this.menu.handleInput(data,);
     this.requestRender();
   }
@@ -247,6 +327,8 @@ export class SettingsOverlay implements Component, Focusable {
     this.loadSeq += 1;
     this.config.close();
     this.diagnostics.close();
+    this.cancelPrompt();
+    this.notice = [];
     this.requestRender();
   }
 
@@ -277,6 +359,13 @@ export class SettingsOverlay implements Component, Focusable {
     this.account = result.ok
       ? `Signed in as ${result.data.display_name || result.data.username} (${result.data.role})`
       : "Not signed in — i: sign in";
+
+    this.factors = [];
+    if (result.ok) {
+      const factors = await listAuthFactors(this.sessionToken,);
+      if (!this.visibleFlag || open !== this.openSeq || seq !== this.loadSeq) { return; }
+      if (factors.ok) { this.factors = factors.data; }
+    }
 
     this.status = result.ok ? "o: sign out | Enter: select | Esc: close" : "i: sign in | Enter: select | Esc: close";
     this.buildRows();
@@ -311,6 +400,183 @@ export class SettingsOverlay implements Component, Focusable {
     this.requestRender();
   }
 
+  private cancelPrompt(): void {
+    this.prompt = null;
+    this.promptInput.setValue("",);
+    this.promptInput.focused = false;
+  }
+
+  // eslint-disable-next-line local/options-object-params -- internal 3-arg prompt shorthand
+  private startPrompt(label: string, mask: boolean, onSubmit: (value: string,) => void,): void {
+    this.notice = [];
+    this.promptInput.prompt = label;
+    this.promptInput.mask = mask;
+    this.promptInput.setValue("",);
+    this.promptInput.focused = true;
+    this.prompt = { onSubmit, };
+    this.requestRender();
+  }
+
+  private setStatusError(error: string,): void {
+    this.status = `{red-fg}${escapeMarkup(error,)}{/red-fg}`;
+    this.requestRender();
+  }
+
+  private requireSession(): boolean {
+    if (this.sessionToken) { return true; }
+    this.setStatusError("Sign in required",);
+    return false;
+  }
+
+  private async reloadFactors(): Promise<void> {
+    const result = await listAuthFactors(this.sessionToken,);
+    if (result.ok) { this.factors = result.data; }
+    this.buildRows();
+    this.requestRender();
+  }
+
+  private startChangePassword(): void {
+    if (!this.requireSession()) { return; }
+    this.startPrompt("Current password: ", true, (current,) => {
+      this.startPrompt("New password: ", true, (next,) => {
+        void (async (): Promise<void> => {
+          const result = await changePassword({
+            sessionToken: this.sessionToken,
+            currentPassword: current,
+            newPassword: next,
+          },);
+
+          this.status = result.ok
+            ? "Password changed — other sessions revoked"
+            : `{red-fg}${escapeMarkup(result.error,)}{/red-fg}`;
+
+          this.requestRender();
+        })();
+      },);
+    },);
+  }
+
+  private async startEnrollTotp(): Promise<void> {
+    if (!this.requireSession()) { return; }
+    const result = await enrollTotp(this.sessionToken,);
+    if (!result.ok) {
+      this.setStatusError(result.error,);
+      return;
+    }
+
+    const { factorId, secret, otpauthUri, } = result.data;
+    this.notice = [
+      `TOTP secret (save now): ${secret}`,
+      `otpauth: ${otpauthUri}`,
+      "Then enter a code from your authenticator:",
+    ];
+
+    this.startPrompt("TOTP code: ", false, (code,) => {
+      void (async (): Promise<void> => {
+        const confirmed = await confirmTotp({ sessionToken: this.sessionToken, factorId, code, },);
+        if (!confirmed.ok) {
+          this.notice = [];
+          this.setStatusError(confirmed.error,);
+          return;
+        }
+
+        this.notice = ["Recovery codes (save now, shown once):", ...confirmed.data.recoveryCodes,];
+        this.status = "TOTP enabled — Esc clears recovery codes";
+        this.requestRender();
+        await this.reloadFactors();
+      })();
+    },);
+
+    // startPrompt clears notice; restore the one-time secret lines above the prompt.
+    this.notice = [
+      `TOTP secret (save now): ${secret}`,
+      `otpauth: ${otpauthUri}`,
+      "Then enter a code from your authenticator:",
+    ];
+
+    this.requestRender();
+  }
+
+  private startDisableTotp(): void {
+    if (!this.requireSession()) { return; }
+    const factor = this.factors.find((item,) => item.kind.includes("totp",));
+    if (!factor) {
+      this.setStatusError("No TOTP factor enrolled",);
+      return;
+    }
+
+    this.startPrompt("TOTP code to disable: ", false, (code,) => {
+      this.startPrompt("Confirm disable (y): ", false, (answer,) => {
+        if (answer.trim().toLowerCase() !== "y") {
+          this.status = "Disable cancelled";
+          this.requestRender();
+          return;
+        }
+
+        void (async (): Promise<void> => {
+          const result = await disableTotp({ sessionToken: this.sessionToken, factorId: factor.factorId, code, },);
+          if (!result.ok) {
+            this.setStatusError(result.error,);
+            return;
+          }
+
+          this.status = "TOTP disabled";
+          await this.reloadFactors();
+        })();
+      },);
+    },);
+  }
+
+  private startDeleteFactor(factor: AuthFactor,): void {
+    if (!this.requireSession()) { return; }
+    this.startPrompt(`Type delete to remove ${factor.kind}: `, false, (answer,) => {
+      if (answer.trim().toLowerCase() !== "delete") {
+        this.status = "Delete cancelled";
+        this.requestRender();
+        return;
+      }
+
+      void (async (): Promise<void> => {
+        const result = await deleteAuthFactor({ sessionToken: this.sessionToken, factorId: factor.factorId, },);
+        if (!result.ok) {
+          this.setStatusError(result.error,);
+          return;
+        }
+
+        this.status = "Factor deleted";
+        await this.reloadFactors();
+      })();
+    },);
+  }
+
+  private startForgotPassword(): void {
+    this.startPrompt("Email for reset link (reset revokes ALL sessions): ", false, (email,) => {
+      void (async (): Promise<void> => {
+        const result = await requestPasswordReset(email.trim(),);
+        this.status = result.ok
+          ? "Reset email requested if the account exists"
+          : `{red-fg}${escapeMarkup(result.error,)}{/red-fg}`;
+
+        this.requestRender();
+      })();
+    },);
+  }
+
+  private startResetPassword(): void {
+    this.startPrompt("Reset token (reset revokes ALL sessions): ", true, (token,) => {
+      this.startPrompt("New password: ", true, (next,) => {
+        void (async (): Promise<void> => {
+          const result = await resetPassword({ token: token.trim(), newPassword: next, },);
+          this.status = result.ok
+            ? "Password reset — sign in again on all devices"
+            : `{red-fg}${escapeMarkup(result.error,)}{/red-fg}`;
+
+          this.requestRender();
+        })();
+      },);
+    },);
+  }
+
   /** Keep menu rows and their Enter actions in lockstep. */
   private buildRows(): void {
     const signedIn = this.account.startsWith("Signed in",);
@@ -333,6 +599,14 @@ export class SettingsOverlay implements Component, Focusable {
       () => this.handlers.onModels(),
       () => this.handlers.onClaimSolo(),
       () => this.handlers.onRefresh(),
+      () => this.startChangePassword(),
+      () => {
+        void this.startEnrollTotp();
+      },
+      () => this.startDisableTotp(),
+      () => this.startForgotPassword(),
+      () => this.startResetPassword(),
+      ...this.factors.map((factor,) => () => this.startDeleteFactor(factor,)),
     ];
 
     this.rows = [
@@ -344,6 +618,16 @@ export class SettingsOverlay implements Component, Focusable {
       "m: Models & roles (F6)",
       "u: Claim solo account (local bootstrap)",
       "r: Refresh",
+      "p: Change password (other sessions revoked)",
+      "t: Enroll TOTP authenticator",
+      "e: Disable TOTP authenticator",
+      "f: Forgot password (email reset request)",
+      "g: Reset password with token (ALL sessions revoked)",
+      ...this.factors.map((factor,) =>
+        `Factor: ${factor.kind}${factor.target ? ` ${factor.target}` : ""} — ${
+          factor.verifiedAt ? "verified" : "unverified"
+        } (Enter: delete)`
+      ),
     ];
   }
 }

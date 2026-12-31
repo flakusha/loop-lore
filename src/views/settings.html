@@ -130,6 +130,17 @@
           </button>
           <button
             class="world-edit-tab"
+            :class="{ active: activeTab === 'account' }"
+            @click="activeTab = 'account'"
+            role="tab"
+            :aria-selected="activeTab === 'account'"
+            id="tab-account"
+            data-testid="settings-tab-account"
+          >
+            {{{t("settings.account")}}}
+          </button>
+          <button
+            class="world-edit-tab"
             :class="{ active: activeTab === 'quota' }"
             @click="activeTab = 'quota'; loadQuotaState()"
             role="tab"
@@ -205,6 +216,11 @@
         <!-- Sessions Tab -->
         <div x-show="activeTab === 'sessions'" class="settings-tab-content" data-testid="settings-sessions">
           {{> security/sessions-panel.html }}
+        </div>
+
+        <!-- Account Tab -->
+        <div x-show="activeTab === 'account'" class="settings-tab-content" data-testid="settings-account">
+          {{> security/account-panel.html }}
         </div>
         <!-- Models Tab -->
         {{> settings/models-panel.html }}

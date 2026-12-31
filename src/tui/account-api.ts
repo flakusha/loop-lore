@@ -56,9 +56,12 @@ export function llTokenFromCookies(header: string,): string | undefined {
  * Server reasons are untrusted text: strip markup, bound length, and redact
  * the submitted secret before it can reach an overlay.
  */
-function sanitizeReason(text: string, secret?: string,): string | undefined {
-  let value = text.replace(/<[^>]*>/g, "",).replace(/\s+/g, " ",).trim();
-  if (secret) { value = value.split(secret,).join("[redacted]",); }
+function sanitizeReason(text: string, secret?: string | readonly string[],): string | undefined {
+  let value = text.replace(/<[^>]*>/g, "",).replace(/\s+/g, " ",).trim().replace(/otpauth:\/\/\S+/g, "[redacted]",);
+  for (const item of secret === undefined ? [] : Array.isArray(secret,) ? secret : [secret,]) {
+    if (item) { value = value.split(item,).join("[redacted]",); }
+  }
+
   if (!value) { return undefined; }
   return value.length > 200 ? `${value.slice(0, 200,)}…` : value;
 }
@@ -84,7 +87,7 @@ function failure<T,>(
   status: number | undefined,
   fallback: string,
   reason?: string,
-  secret?: string,
+  secret?: string | readonly string[],
 ): AccountResult<T> {
   if (status === 401) { return { ok: false, error: fallback, status, }; }
   if (status === 403) { return { ok: false, error: "sign in required", status, }; }
@@ -100,7 +103,7 @@ interface CallOptions {
   body?: unknown;
   fallback: string;
   parseJson?: boolean;
-  redact?: string;
+  redact?: string | readonly string[];
 }
 
 /** One authenticated call under /api/v1. */
@@ -290,4 +293,203 @@ export function deleteUserKey(options: {
     options.sessionToken,
     { method: "DELETE", fallback: "Could not delete API key", },
   );
+}
+
+/** One row of GET /auth/factors — kind/target/verification only, never secrets. */
+export interface AuthFactor {
+  factorId: string;
+  kind: string;
+  target?: string | null;
+  verifiedAt?: number | null;
+  createdAt?: number;
+}
+
+/** @param sessionToken - bearer token */
+export async function listAuthFactors(
+  sessionToken: string | undefined,
+): Promise<AccountResult<AuthFactor[]>> {
+  const result = await call<AuthFactor[] | { factors: AuthFactor[] }>(
+    "/auth/factors",
+    sessionToken,
+    { fallback: "Could not load sign-in factors", },
+  );
+
+  if (!result.ok) { return result; }
+  return { ok: true, data: Array.isArray(result.data,) ? result.data : result.data?.factors ?? [], };
+}
+
+/** Enroll a delivery (email/messenger) factor; verify it via challenge + code. */
+export function enrollDeliveryFactor(options: {
+  sessionToken: string | undefined;
+  kind: string;
+  target: string;
+},): Promise<AccountResult<{ factorId: string }>> {
+  return call<{ factorId: string }>("/auth/factors", options.sessionToken, {
+    method: "POST",
+    body: { kind: options.kind, target: options.target, },
+    fallback: "Could not enroll factor",
+    redact: [options.target,],
+  },);
+}
+
+/** Issue a delivery challenge for an enrolled factor. */
+export function challengeDeliveryFactor(options: {
+  sessionToken: string | undefined;
+  factorId: string;
+  channel: string;
+  destination: string;
+  purpose: string;
+},): Promise<AccountResult<{ challengeId: string; expiresAt: number }>> {
+  return call<{ challengeId: string; expiresAt: number }>("/auth/factors/challenge", options.sessionToken, {
+    method: "POST",
+    body: {
+      factorId: options.factorId,
+      channel: options.channel,
+      destination: options.destination,
+      purpose: options.purpose,
+    },
+    fallback: "Could not send verification code",
+    redact: [options.destination,],
+  },);
+}
+
+/** Verify a delivery enrollment code against a challenge. */
+export function verifyEnroll(options: {
+  sessionToken: string | undefined;
+  challengeId: string;
+  code: string;
+  purpose: string;
+},): Promise<AccountResult<{ verified?: boolean }>> {
+  return call<{ verified?: boolean }>("/auth/factors/verify", options.sessionToken, {
+    method: "POST",
+    body: { challengeId: options.challengeId, code: options.code, purpose: options.purpose, },
+    fallback: "Verification failed",
+    redact: [options.code, options.challengeId,],
+  },);
+}
+
+/** Mint an unconfirmed TOTP factor. Secret/URI are returned once — callers must not log them. */
+export async function enrollTotp(
+  sessionToken: string | undefined,
+): Promise<AccountResult<{ factorId: string; secret: string; otpauthUri: string }>> {
+  const result = await call<{ factorId: string; secret: string; otpauthUri: string }>(
+    "/auth/factors/totp/enroll",
+    sessionToken,
+    { method: "POST", body: {}, fallback: "Could not start TOTP enrollment", },
+  );
+
+  if (!result.ok) { return result; }
+  return {
+    ok: true,
+    data: {
+      factorId: result.data?.factorId ?? "",
+      secret: result.data?.secret ?? "",
+      otpauthUri: result.data?.otpauthUri ?? "",
+    },
+  };
+}
+
+/** Confirm a TOTP enrollment with its first code; recovery codes are returned once. */
+export async function confirmTotp(options: {
+  sessionToken: string | undefined;
+  factorId: string;
+  code: string;
+},): Promise<AccountResult<{ verified: boolean; recoveryCodes: string[] }>> {
+  const result = await call<{ verified: boolean; recoveryCodes: string[] }>(
+    "/auth/factors/totp/confirm",
+    options.sessionToken,
+    {
+      method: "POST",
+      body: { factorId: options.factorId, code: options.code, },
+      fallback: "TOTP confirmation failed",
+      redact: [options.code,],
+    },
+  );
+
+  if (!result.ok) { return result; }
+  return {
+    ok: true,
+    data: {
+      verified: result.data?.verified ?? false,
+      recoveryCodes: Array.isArray(result.data?.recoveryCodes,) ? result.data.recoveryCodes : [],
+    },
+  };
+}
+
+/** Disable a TOTP factor: verifies a current code (purpose `disable`), then the server deletes it. */
+export async function disableTotp(options: {
+  sessionToken: string | undefined;
+  factorId: string;
+  code: string;
+},): Promise<AccountResult<true>> {
+  const result = await call<{ disabled?: boolean }>("/auth/factors/totp/verify", options.sessionToken, {
+    method: "POST",
+    body: { factorId: options.factorId, code: options.code, purpose: "disable", },
+    fallback: "Could not disable TOTP",
+    redact: [options.code,],
+  },);
+
+  return result.ok ? { ok: true, data: true, } : result;
+}
+
+/** Delete one of the caller's own factors (foreign/unknown ids 404 server-side). */
+export function deleteAuthFactor(options: {
+  sessionToken: string | undefined;
+  factorId: string;
+},): Promise<AccountResult<{ ok: true }>> {
+  return call<{ ok: true }>(
+    `/auth/factors/${encodeURIComponent(options.factorId,)}`,
+    options.sessionToken,
+    { method: "DELETE", fallback: "Could not delete factor", },
+  );
+}
+
+/** Change password for a signed-in session; other sessions are revoked server-side. */
+export function changePassword(options: {
+  sessionToken: string | undefined;
+  currentPassword: string;
+  newPassword: string;
+},): Promise<AccountResult<{ ok: true }>> {
+  return call<{ ok: true }>("/auth/password/change", options.sessionToken, {
+    method: "POST",
+    body: { currentPassword: options.currentPassword, newPassword: options.newPassword, },
+    fallback: "Current password is incorrect",
+    redact: [options.currentPassword, options.newPassword,],
+  },);
+}
+
+/** Request a password-reset email (public; the server must not reveal account existence). */
+export function requestPasswordReset(email: string,): Promise<AccountResult<{ ok?: boolean }>> {
+  return call<{ ok?: boolean }>("/auth/password/forgot", undefined, {
+    method: "POST",
+    body: { email, },
+    fallback: "Could not request password reset",
+    redact: [email,],
+  },);
+}
+
+/** Reset password with a mailed token; revokes ALL sessions server-side. */
+export function resetPassword(options: {
+  token: string;
+  newPassword: string;
+},): Promise<AccountResult<{ ok?: boolean }>> {
+  return call<{ ok?: boolean }>("/auth/password/reset", undefined, {
+    method: "POST",
+    body: { token: options.token, password: options.newPassword, },
+    fallback: "Password reset failed",
+    redact: [options.token, options.newPassword,],
+  },);
+}
+
+/** Request an email-verification message for the given address. */
+export function requestEmailVerify(options: {
+  sessionToken?: string | undefined;
+  email: string;
+},): Promise<AccountResult<{ ok?: boolean }>> {
+  return call<{ ok?: boolean }>("/auth/email/verify/request", options.sessionToken, {
+    method: "POST",
+    body: { email: options.email, },
+    fallback: "Could not request email verification",
+    redact: [options.email,],
+  },);
 }

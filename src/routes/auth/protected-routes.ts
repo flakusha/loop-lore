@@ -7,6 +7,7 @@
  */
 import { Elysia, t, } from "elysia";
 import { listAuthFactors, } from "../../auth/factors/totp-enrollment";
+import { hashPassword, verifyPassword, } from "../../auth/password";
 import type { RateLimiter, } from "../../middleware/rate-limit";
 import { uid, } from "../../utils";
 import { unauthorized, } from "../../validation/middleware";
@@ -14,7 +15,7 @@ import { ErrorResponse, VerifyFactorBody, } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
 import { challengeRoute, } from "./challenge-routes";
 import { handleLogout, handleMe, } from "./session";
-import { enrollLimiter, verifyLimiter, } from "./shared";
+import { enrollLimiter, passwordChangeLimiter, verifyLimiter, } from "./shared";
 import { totpRoute, } from "./totp-routes";
 import type { HandleOpts, } from "./types";
 import { handleVerifyFactor, } from "./verify";
@@ -60,6 +61,91 @@ async function handleEnrollFactor(options: {
   },).execute();
 
   return jsonResponse({ factorId: id, },);
+}
+
+/** Request body for `POST /auth/password/change`. */
+const PasswordChangeBody = t.Object({
+  currentPassword: t.String({ minLength: 1, maxLength: 200, },),
+  newPassword: t.String({ minLength: 6, maxLength: 200, },),
+},);
+
+/**
+ * Change the caller's password after verifying the current one; revokes
+ * every OTHER session, keeping the current one.
+ */
+async function handlePasswordChange(options: {
+  database: HandleOpts["database"];
+  userId: string | null;
+  sessionId: string | null;
+  limiter: RateLimiter;
+  currentPassword: string;
+  newPassword: string;
+},): Promise<Response> {
+  const { database, userId, sessionId, limiter, currentPassword, newPassword, } = options;
+  if (!userId || !sessionId) { return unauthorized(); }
+
+  if (!limiter.consume(`password-change:${userId}`,).allowed) {
+    return jsonError({
+      message: "Too many attempts — try again shortly",
+      status: HttpStatus.TooManyRequests,
+    },);
+  }
+
+  const user = await database
+    .selectFrom("users",)
+    .select(["secret_hash",],)
+    .where("id", "=", userId,)
+    .executeTakeFirst();
+
+  const wrongCurrent = () => jsonError({ message: "Current password is incorrect", status: HttpStatus.Unauthorized, },);
+
+  if (!user?.secret_hash || !(await verifyPassword(currentPassword, user.secret_hash,))) {
+    return wrongCurrent();
+  }
+
+  // Argon2 runs before the transaction so it never holds the SQLite write lock.
+  const secretHash = await hashPassword(newPassword,);
+  await database.transaction().execute(async (trx,) => {
+    await trx
+      .updateTable("users",)
+      .set({ secret_hash: secretHash, },)
+      .where("id", "=", userId,)
+      .execute();
+
+    await trx
+      .deleteFrom("sessions",)
+      .where("user_id", "=", userId,)
+      .where("id", "!=", sessionId,)
+      .execute();
+  },);
+
+  return jsonResponse({ ok: true, },);
+}
+
+/**
+ * Delete one of the caller's own factors; a foreign or unknown factor is
+ * a uniform 404 so ownership cannot be probed.
+ */
+async function handleDeleteFactor(options: {
+  database: HandleOpts["database"];
+  userId: string | null;
+  sessionId: string | null;
+  factorId: string;
+},): Promise<Response> {
+  const { database, userId, sessionId, factorId, } = options;
+  if (!userId || !sessionId) { return unauthorized(); }
+
+  const result = await database
+    .deleteFrom("auth_factors",)
+    .where("id", "=", factorId,)
+    .where("user_id", "=", userId,)
+    .executeTakeFirst();
+
+  if (!result || result.numDeletedRows === BigInt(0,)) {
+    return jsonError({ message: "Factor not found", status: HttpStatus.NotFound, },);
+  }
+
+  return jsonResponse({ ok: true, },);
 }
 
 /** Mount the authenticated auth endpoints. */
@@ -203,6 +289,58 @@ export function authProtectedRoutes({ database, config, bridge, limiters, }: Han
         detail: {
           summary: "Verify MFA factor",
           description: "Consume an MFA challenge and elevate the session with amr + auth_time claims.",
+          tags: ["Auth",],
+        },
+      },
+    )
+    .post(
+      `${prefix}/auth/password/change`,
+      async ({ body, ...rest },) => {
+        const userId = "userId" in rest && typeof rest.userId === "string" ? rest.userId : null;
+        const sessionId = "sessionId" in rest && typeof rest.sessionId === "string" ? rest.sessionId : null;
+        const { currentPassword, newPassword, } = body as { currentPassword: string; newPassword: string };
+
+        return handlePasswordChange({
+          database,
+          userId,
+          sessionId,
+          limiter: limiters?.passwordChangeLimiter ?? passwordChangeLimiter,
+          currentPassword,
+          newPassword,
+        },);
+      },
+      {
+        body: PasswordChangeBody,
+        response: {
+          200: t.Object({ ok: t.Boolean(), },),
+          401: ErrorResponse,
+          422: ErrorResponse,
+          429: ErrorResponse,
+        },
+        detail: {
+          summary: "Change password",
+          description: "Verify the current password, replace it, and revoke every other session.",
+          tags: ["Auth",],
+        },
+      },
+    )
+    .delete(
+      `${prefix}/auth/factors/:factorId`,
+      async ({ params, ...rest },) => {
+        const userId = "userId" in rest && typeof rest.userId === "string" ? rest.userId : null;
+        const sessionId = "sessionId" in rest && typeof rest.sessionId === "string" ? rest.sessionId : null;
+
+        return handleDeleteFactor({ database, userId, sessionId, factorId: params.factorId, },);
+      },
+      {
+        response: {
+          200: t.Object({ ok: t.Boolean(), },),
+          401: ErrorResponse,
+          404: ErrorResponse,
+        },
+        detail: {
+          summary: "Delete MFA factor",
+          description: "Delete one of the caller's own factors; a foreign or unknown factor answers 404.",
           tags: ["Auth",],
         },
       },
