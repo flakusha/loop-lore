@@ -85,3 +85,9 @@ Partially covered (presence only, no behavior): **Chat send**, **Gallery upload*
 - [ ] Settings/personas/quests/notifications/gallery/new-chat-advanced coverage added
 - [ ] Admin + nsfw-moderation view tests (admin vs non-admin)
 - [ ] `settings-flow.browser.ts` green; docs-endpoint deferral documented
+
+## Resolution (2026-12-31, beyond-0101b lane B) — PARTIAL (suites landed; green not re-verified this lane)
+
+Browser suites now exist for the ticket's named surfaces: `chat-send.browser.ts`, `creation-flow.browser.ts`, `characters-flow.browser.ts`, `worlds-flow.browser.ts`, `settings-flow.browser.ts`, `personas-flow.browser.ts`, `quests-flow.browser.ts`, `notifications-flow.browser.ts` + `notifications-bell.browser.ts`, `gallery-flow.browser.ts`, `new-chat-advanced-fields.browser.ts`, `admin-dashboard-empty/populated.browser.ts`, `admin-nonadmin-guard.browser.ts`, `nsfw-moderation-flow.browser.ts`, `character-edit-view.browser.ts`, `chat-list-view.browser.ts`. Docs-endpoint deferral already documented in-body above (harness boots `createApp()`, never `start()`).
+
+Not re-verified: this lane ran only the touched `htmx-alpine.browser.ts` spec bounded (8 pass / 8 fail on 429 rate-limit page-errors — shared-server environment noise). Remaining AC flips need a quiet-server run of these suites.

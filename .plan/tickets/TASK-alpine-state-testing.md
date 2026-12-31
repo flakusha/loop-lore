@@ -46,3 +46,9 @@ The browser e2e suite currently asserts DOM **presence** (`state: "attached"`) a
 
 - Component-state read via `Alpine.$data(el)` confirmed working in a live Probe: returns keys `isGenerating`, `chats`, `filteredChats`, `activeChat`, `rpgStats`, … (13 pass / 4 fail current baseline; root timeout is BUG-alpine-init-hydration).
 - Use Playwright web-first assertions (locator+expect) where applicable; avoid `waitForTimeout`.
+
+## Resolution (2026-12-31, beyond-0101b lane B) — PARTIAL (named files done; full-suite AC open)
+
+`getAlpineData` and `waitForAlpineState` exist in `tests/e2e/helpers/htmx-alpine.ts` (component state via `__x.getUnobservedData()`/`Alpine.$data`, web-first polling with clear timeout error). Adopted in `chat-flow.browser.ts`, `chat-state.browser.ts` (`getAlpineData` on `[x-data='chatState()' ]`), `htmx-alpine.browser.ts`, and many later suites.
+
+This lane removed the last three fixed sleeps in `htmx-alpine.browser.ts` (post-Escape store/sidebar assertions now poll via `waitForFunction`). Remaining: full browser-suite-green AC not re-verified here (bounded to the touched spec) and sleeps in suites outside this ticket's named files.

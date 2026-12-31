@@ -70,3 +70,11 @@ Under `auth.required=true`, something on `/views/login` (loaded without a sessio
 - [ ] Register + successful-login + demo-login + logout browser flows green
 - [ ] `redirection.browser.ts` green including no-redirect-loop regression guard
 - [ ] `world-invites-flow.browser.ts` green; chat-invite gap documented
+
+## Resolution (2026-12-31, beyond-0101b lane B) — PARTIAL (artifacts landed; green not re-verified this lane)
+
+P0 redirect loop fixed on dev: `redirectToLogin()` in `src/frontend/fe-fetch.ts:48-56` returns early on `/views/login` and `/views/register`, so a 401 there can no longer re-encode `?redirect=` into an infinite chain.
+
+Suites exist under `tests/e2e/flows/browser/`: `auth-flow.browser.ts` (4 tests incl. demo-login visibility + `hx-post=/api/v1/demo-login`), `auth-session.browser.ts` (session/logout), `register-flow.browser.ts` (4), `redirection.browser.ts` (7, incl. redirect-loop regression territory), `world-invites.browser.ts` (4; note filename differs from ticket's `world-invites-flow.browser.ts`). Chat invites remain API-only — known gap stands as documented here.
+
+Not re-verified: this lane's single bounded browser run was `htmx-alpine.browser.ts` (8 pass / 8 fail, all 8 failures 429 rate-limit page-errors from the shared test server — environment, not auth). Re-run auth suites on a quiet server before flipping to Done.

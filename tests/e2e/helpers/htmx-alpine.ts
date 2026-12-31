@@ -89,7 +89,7 @@ export interface PageErrorTracker {
 /**
  * Collect page errors (uncaught exceptions), console.error messages and failing
  * network responses for a page. Wire in before the interesting interaction,
- * then call `assertNoPageErrors` after. Returns a collector object with
+ * then call `tracker.assert()` after (or `closeGuardedPage` in `finally`). Returns a collector object with
  * `errors`, `assert()`, and `detach()`.
  */
 export function trackPageErrors(
@@ -163,18 +163,6 @@ export function trackPageErrors(
       page.off("requestfailed", onRequestFailed,);
     },
   };
-}
-
-/**
- * Assert no page errors occurred since tracking started. Throws with collected
- * messages otherwise. Call at end of test (after the interesting interaction).
- */
-export async function assertNoPageErrors(page: Page, options: { allowlist?: readonly RegExp[] } = {},): Promise<void> {
-  const tracker = trackPageErrors(page, options,);
-  // Give the event loop a beat so late errors are captured, then assert.
-  await page.waitForTimeout(50,);
-  tracker.assert();
-  tracker.detach();
 }
 
 /**
