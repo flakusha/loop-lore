@@ -67,6 +67,7 @@ function overviewFor(url: string, users: number,): Promise<FetchResult<unknown>>
     return ok([{ name: "cleanup", schedule: "* * * * *", enabled: true, runCount: 2, },],);
   }
 
+  if (url.includes("/nsfw/moderation/flags",)) { return ok({ flags: [], total: 0, },); }
   return ok({ total: 1, aggregates: [], },);
 }
 
@@ -97,6 +98,7 @@ describe("AdminStatusOverlay", () => {
         },],);
       }
 
+      if (url.includes("/nsfw/moderation/flags",)) { return ok({ flags: [], total: 0, },); }
       return ok({
         total: 1,
         aggregates: [{ task: "chat", totalCalls: 1, failureCount: 0, avgLatencyMs: 5, },],
@@ -120,6 +122,67 @@ describe("AdminStatusOverlay", () => {
     expect(rows,).toContain("codex",);
     expect(rows,).not.toContain("SECRET-CRON",);
     expect(rows,).not.toContain("Bearer",);
+  });
+
+  it("renders the moderation block with reasons and the web review path", async () => {
+    stubAdmin((url,) => {
+      if (url.includes("/nsfw/moderation/flags",)) {
+        return ok({
+          flags: [
+            {
+              id: "f1",
+              contentType: "message",
+              flagReason: "explicit content {b}",
+              status: "pending",
+              resolution: null,
+              resolvedBy: null,
+              resolvedAt: null,
+              reporterHash: "deadbeef",
+              createdAt: "2026-12-31",
+            },
+            {
+              id: "f2",
+              contentType: "world",
+              flagReason: "age gate bypass",
+              status: "pending",
+              resolution: null,
+              resolvedBy: null,
+              resolvedAt: null,
+              reporterHash: "cafebabe",
+              createdAt: "2026-12-31",
+            },
+          ],
+          total: 2,
+        },);
+      }
+
+      return overviewFor(url, 2,);
+    },);
+
+    stubUsage();
+    const overlay = new AdminStatusOverlay({ sessionToken: "tok", getViewportRows: () => 30, },);
+    overlay.show();
+    await flush();
+    const rows = overlay.render(90,).join("\n",);
+
+    expect(rows,).toContain("Moderation: 2 pending",);
+    expect(rows,).toContain("message: explicit content {b}",);
+    expect(rows,).toContain("world: age gate bypass",);
+    expect(rows,).toContain("/views/nsfw-moderation",);
+    expect(rows,).not.toContain("deadbeef",);
+    expect(rows,).not.toContain("cafebabe",);
+  });
+
+  it("degrades a failed moderation read to its own error line", async () => {
+    stubAdmin((url,) => url.includes("/nsfw/moderation/flags",) ? fail(500,) : overviewFor(url, 0,));
+    stubUsage();
+    const overlay = new AdminStatusOverlay({ sessionToken: "tok", getViewportRows: () => 30, },);
+    overlay.show();
+    await flush();
+    const rows = overlay.render(90,).join("\n",);
+    expect(rows,).toContain("Moderation: HTTP 500",);
+    expect(rows,).toContain("Overview: users 0",);
+    expect(rows,).not.toContain("server body",);
   });
 
   it("keeps one credential-free admin URL with the effective API base", () => {

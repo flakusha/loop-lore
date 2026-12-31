@@ -15,8 +15,10 @@ import {
   loadAdminStats,
   loadCronJobs,
   loadHealth,
+  loadModerationFlags,
   loadTelemetryAux,
   loadWatchdogEvents,
+  type ModerationFlagsView,
   runCronJob,
 } from "./admin-status-api";
 import { tagsToAnsi, } from "./ansi";
@@ -67,6 +69,25 @@ function unwrap<T,>(result: PromiseSettledResult<AdminResult<T>>,): AdminResult<
 /** @param value - server string that may contain blessed markup */
 function safe(value: string | null | undefined,): string {
   return escapeMarkup(value ?? "—",);
+}
+
+/** Web admin surface that resolves a moderation flag (read-only pointer). */
+const MODERATION_REVIEW_PATH = "/views/nsfw-moderation";
+
+/**
+ * Read-only Moderation block: pending head line, up to three flag reasons,
+ * and the web admin path that resolves them. Failure arms carry no server
+ * body — the loader only ever returns HTTP codes or the admin-only line.
+ * @param result - moderation flag queue result
+ * @returns {string[]}
+ */
+function moderationLines(result: AdminResult<ModerationFlagsView>,): string[] {
+  if (!result.ok) { return [`Moderation: ${result.error}`,]; }
+  return [
+    `Moderation: ${result.data.total} pending`,
+    ...result.data.flags.slice(0, 3,).map((flag,) => `  ${safe(flag.contentType,)}: ${safe(flag.flagReason,)}`),
+    `  review: ${resolveApiBase(API_BASE,)}${MODERATION_REVIEW_PATH}`,
+  ];
 }
 
 /** Full-screen overview with one confirmed cron write. */
@@ -176,14 +197,15 @@ export class AdminStatusOverlay implements Component {
     await this.whenServerReady();
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
 
-    const [statsSettled, healthSettled, watchdogSettled, cronSettled, auxSettled, usageSettled,] = await Promise
-      .allSettled([
+    const [statsSettled, healthSettled, watchdogSettled, cronSettled, auxSettled, usageSettled, moderationSettled,] =
+      await Promise.allSettled([
         loadAdminStats(this.sessionToken,),
         loadHealth(this.sessionToken,),
         loadWatchdogEvents(this.sessionToken,),
         loadCronJobs(this.sessionToken,),
         loadTelemetryAux(this.sessionToken,),
         loadUsage(this.sessionToken,),
+        loadModerationFlags(this.sessionToken,),
       ],);
 
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
@@ -195,8 +217,9 @@ export class AdminStatusOverlay implements Component {
     const cron = unwrap(cronSettled,);
     const aux = unwrap(auxSettled,);
     const usage = unwrap(usageSettled,);
+    const moderation = unwrap(moderationSettled,);
 
-    const denied = [stats, health, watchdog, cron, aux, usage,].some((result,) =>
+    const denied = [stats, health, watchdog, cron, aux, usage, moderation,].some((result,) =>
       !result.ok && (result.status === 403 || result.error === ADMIN_ONLY)
     );
 
@@ -234,6 +257,7 @@ export class AdminStatusOverlay implements Component {
             ).join(" ",)
           }`,)
       }`,
+      ...moderationLines(moderation,),
       ...text(usage, (data,) => formatUsage(data.items,),).split("\n",),
     ];
 

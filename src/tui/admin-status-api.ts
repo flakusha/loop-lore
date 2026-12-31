@@ -63,6 +63,27 @@ export interface AuxView {
     avgLatencyMs: number;
   }[];
 }
+/**
+ * Redacted one-row projection of GET /nsfw/moderation/flags: no reporter
+ * identity, description, or contextual ids — the reporter is an HMAC hash.
+ */
+export interface ModerationFlagView {
+  id: string;
+  contentType: string;
+  flagReason: string;
+  status: string;
+  resolution: string | null;
+  resolvedBy: string | null;
+  resolvedAt: string | null;
+  reporterHash: string;
+  createdAt: string;
+}
+
+/** GET /nsfw/moderation/flags in pending-first order. */
+export interface ModerationFlagsView {
+  flags: ModerationFlagView[];
+  total: number;
+}
 
 let _fetch = _realFetch;
 
@@ -130,6 +151,17 @@ export function loadWatchdogEvents(
 /** @param sessionToken - admin bearer token */
 export function loadCronJobs(sessionToken: string | undefined,): Promise<AdminResult<CronJobView[]>> {
   return call<CronJobView[]>("/admin/cron/jobs", sessionToken,);
+}
+
+/**
+ * Pending-first tail of the moderation flag queue (redacted views only);
+ * the server defaults `status=pending` and caps `limit` at 100.
+ * @param sessionToken - moderator/admin bearer token
+ */
+export function loadModerationFlags(
+  sessionToken: string | undefined,
+): Promise<AdminResult<ModerationFlagsView>> {
+  return call<ModerationFlagsView>("/nsfw/moderation/flags?limit=5", sessionToken,);
 }
 
 /**
