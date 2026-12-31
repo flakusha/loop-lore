@@ -3,7 +3,10 @@
 
 import { dispatchBranchCommand, } from "./branch-commands";
 import { dispatchCharacterCommand, } from "./characters-commands";
+import { dispatchInspectCommand, } from "./inspect-commands";
 import { dispatchMessageToolsCommand, } from "./message-tools-commands";
+import { dispatchRpgCommand, } from "./rpg-commands";
+import { dispatchTurnCommand, } from "./turn-commands";
 import type { ChatHost, } from "./types";
 
 /**
@@ -14,6 +17,15 @@ import type { ChatHost, } from "./types";
  */
 export async function routeClientCommand(host: ChatHost, text: string,): Promise<boolean> {
   if (text.startsWith("/chars",)) { return dispatchCharacterCommand(host, text,); }
+  if (text.startsWith("/turn",)) { return dispatchTurnCommand(host, text,); }
+  if (text.startsWith("/inspect",)) { return dispatchInspectCommand(host, text,); }
+  if (
+    text.startsWith("/quests",) || text.startsWith("/quest",) ||
+    text.startsWith("/professions",) || text.startsWith("/skills",)
+  ) {
+    return dispatchRpgCommand(host, text,);
+  }
+
   if (await dispatchMessageToolsCommand(host, text,)) { return true; }
   return dispatchBranchCommand(host, text,);
 }

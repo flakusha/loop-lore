@@ -61,6 +61,26 @@ import type { ActiveSend, ChatHost, ChatMessage, ChatPaging, ChatWidgetOptions, 
 import { hideWorkingRow, showWorkingRow, WorkingRow, } from "./typing-row";
 import { VnPromptRow, } from "./vn-prompt-row";
 
+import { INSPECT_COMMANDS, } from "./inspect-commands";
+import { RPG_COMMANDS, } from "./rpg-commands";
+import { TURN_COMMANDS, } from "./turn-commands";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 600
+/**
+ * TUI Chat Widget (pi-tui)
+ *
+ * Message transcript (follow-tail ScrollView), slash-command completion strip
+ * and a single-line input framed at the bottom. The API wiring (send / load /
+ * auth headers) and the message line formatting live in sibling dispatcher
+ * modules (api / display) threaded with an explicit `ChatHost` handle.
+ *
+ * `transcript`) and asks the host to move the keyboard between them through
+ * `options.onFocusRequest`; Tab cycling lives in `handleTab`, invoked by the
+ * shell's global key router.
+ */
+
 export { API_BASE, } from "./api";
 export type { ChatMessage, ChatWidgetOptions, } from "./types";
 
@@ -69,6 +89,9 @@ const CLIENT_COMMANDS: CommandDescriptor[] = [
   ...GROUP_COMMANDS,
   ...MODERATION_COMMANDS,
   ...MESSAGE_TOOLS_COMMANDS,
+  ...RPG_COMMANDS,
+  ...INSPECT_COMMANDS,
+  ...TURN_COMMANDS,
 ];
 
 /** */
