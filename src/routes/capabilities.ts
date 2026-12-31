@@ -17,7 +17,8 @@ import { Elysia, t, } from "elysia";
 import { ASSETS_DEFAULTS, } from "../config/sections/assets";
 import { ErrorResponse, } from "../validation/schemas";
 import { MAX_MESSAGE_ATTACHMENTS, } from "../validation/schemas/messages";
-import { jsonResponse, requireUserId, } from "./http-utils";
+import { API_META, requireUserId, } from "./http-utils";
+import { conditionalJsonResponse, } from "./http-utils/conditional-response";
 import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
 
 /**
@@ -35,12 +36,11 @@ export function capabilitiesRoutes(opts: ConfigHandlerOpts, prefix = "/api",): E
 
       // Instance-wide limits, identical for every signed-in user — safe to
       // cache briefly, but scoped to the client (auth-gated response).
-      ctx.set.headers["Cache-Control"] = "private, max-age=300";
-
-      return jsonResponse({
+      return conditionalJsonResponse(ctx.request, {
         maxUploadBytes: opts.config.assets?.maxFileSize ?? ASSETS_DEFAULTS.maxFileSize,
         maxAttachmentsPerMessage: MAX_MESSAGE_ATTACHMENTS,
-      },);
+        meta: API_META,
+      }, { cacheControl: "private, max-age=300", },);
     },
     {
       response: {
