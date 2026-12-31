@@ -249,6 +249,8 @@ export async function handleMeshDeliver(
     },);
   }
 
-  meshClock.observe(envelope.clock,);
+  // A moderated (`rejected`) envelope is not adopted: its clock must not
+  // enter the receiver clock state.
+  if (verdict !== "rejected") { meshClock.observe(envelope.clock,); }
   return jsonResponse({ verdict, },);
 }

@@ -439,6 +439,52 @@ describe("delivery", () => {
       receiveDelivery(db, { ...tampered, hash: "0".repeat(64,), }, cipher,),
     ).rejects.toThrow("hash mismatch",);
   });
+
+  test("severe-moderated inbound is rejected before recording; accepted inbound passes", async () => {
+    const { db, } = await createTestDb();
+    await upsertPeer(db, { origin: "https://b.example", state: "trusted", },);
+    const moderated = await sealed({
+      id: "moderated",
+      origin: "https://b.example",
+      content: "this violent harassment is hateful",
+    },);
+
+    const reservationId = await createInboundReservation(db, {
+      senderOrigin: "https://b.example",
+      contentHash: moderated.hash,
+      sizeBytes: moderated.size,
+    },);
+
+    expect(
+      await receiveDelivery(db, moderated, cipher, { reservationId, },),
+    ).toBe("rejected",);
+
+    const recorded = await db
+      .selectFrom("mesh_deliveries",)
+      .select("content_id",)
+      .where("content_id", "=", "moderated",)
+      .execute();
+
+    expect(recorded,).toEqual([],);
+
+    const reservation = await db
+      .selectFrom("mesh_reservations",)
+      .select("state",)
+      .where("id", "=", reservationId,)
+      .executeTakeFirstOrThrow();
+
+    expect(reservation.state,).toBe("reserved",);
+
+    // Clean text stores; merely-moderate text also stores (the moderation
+    // hook suppresses only `severe`, and ingest mirrors that verdict).
+    expect(
+      await receiveDelivery(db, await sealed({ id: "clean", content: "hello mesh", clock: 2, },), cipher,),
+    ).toBe("stored",);
+
+    expect(
+      await receiveDelivery(db, await sealed({ id: "rude-only", content: "that was rude", clock: 3, },), cipher,),
+    ).toBe("stored",);
+  });
 });
 
 describe("sender transport", () => {
