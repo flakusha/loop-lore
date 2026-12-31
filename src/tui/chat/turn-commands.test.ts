@@ -150,7 +150,7 @@ describe("dispatchTurnCommand", () => {
   });
 
   it("shows API failures instead of throwing", async () => {
-    const fn = <T,>(): Promise<FetchResult<T>> => Promise.resolve({ ok: false, error: { message: "boom", }, },);
+    const fn = <T,>(): Promise<FetchResult<T>> => Promise.resolve({ ok: false, error: new Error("boom",), },);
     setFetch(fn,);
     setApiFetch(fn,);
     const host = makeHost([],);

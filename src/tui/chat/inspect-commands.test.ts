@@ -30,13 +30,13 @@ const stubFetch = <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchR
     return Promise.resolve({
       ok: false,
       status: failStatus[path]!,
-      error: { message: "denied", },
+      error: new Error("denied",),
       headers: new Headers(),
     },);
   }
 
   if (path in failUrls) {
-    return Promise.resolve({ ok: false, error: { message: failUrls[path]!, }, headers: new Headers(), },);
+    return Promise.resolve({ ok: false, error: new Error(failUrls[path]!,), headers: new Headers(), },);
   }
 
   const data = path in payloads ? payloads[path] : fallback;
