@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 // size-allow: 261 — cohesive single-purpose dice command (parser + roller + formatter + registration)
 
 // src/assistant/commands/dice.ts

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 // size-allow: 405
 // Budget covers mandatory @throws JSDoc on throwers; cohesive module, no split.
 // Cohesive single-purpose storage+backup service for epic-resource-provision.
