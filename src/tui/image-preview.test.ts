@@ -8,8 +8,10 @@
 import { describe, expect, it, } from "bun:test";
 import {
   deleteAllGraphics,
+  encodeItermImage,
   encodeKittyImage,
   imageCellBox,
+  ITERM_CHUNK_LIMIT,
   KITTY_CHUNK_LIMIT,
   previewForProtocol,
 } from "./image-preview";
@@ -64,6 +66,52 @@ describe("encodeKittyImage", () => {
   });
 });
 
+describe("encodeItermImage", () => {
+  it("emits a single BEL-terminated OSC 1337 File escape for small PNG payloads", () => {
+    const lines = encodeItermImage(PNG_MAGIC,);
+    expect(lines,).toHaveLength(1,);
+    expect(lines[0],)
+      .toMatch(/^\x1b]1337;File=inline=1;size=8:[A-Za-z0-9+/=]+\x07$/,);
+
+    expect(lines[0],).toContain(Buffer.from(PNG_MAGIC,).toString("base64",),);
+  });
+
+  it("carries the total byte count in the size header", () => {
+    const bytes = Uint8Array.of(1, 2, 3,);
+    const lines = encodeItermImage(bytes,);
+    expect(lines[0],).toContain(`size=${bytes.length}:`,);
+  });
+
+  it("chunks payloads so each escape stays within the 4096-byte limit", () => {
+    const bytes = new Uint8Array(16_000,).fill(0x61,);
+    const lines = encodeItermImage(bytes,);
+    expect(lines.length,).toBeGreaterThan(1,);
+
+    lines.forEach((line,) => {
+      const payload = line.replace(/^\x1b]1337;(File=[^:]*:)?/, "",).slice(0, -1,);
+      expect(payload.length,).toBeLessThanOrEqual(ITERM_CHUNK_LIMIT,);
+    },);
+
+    const joined = lines
+      .map((line,) => line.replace(/^\x1b]1337;(File=[^:]*:)?/, "",).slice(0, -1,))
+      .join("",);
+
+    expect(joined,).toBe(Buffer.from(bytes,).toString("base64",),);
+  });
+
+  it("only the first escape carries the File header", () => {
+    const lines = encodeItermImage(new Uint8Array(10_000,).fill(0x62,),);
+    expect(lines[0],).toContain("File=inline=1;",);
+    expect(lines[1]!.startsWith("\x1b]1337;",),).toBe(true,);
+    expect(lines[1]!,).not.toContain("File=",);
+    expect(lines.at(-1,)!.endsWith("\x07",),).toBe(true,);
+  });
+
+  it("throws on empty payloads", () => {
+    expect(() => encodeItermImage(new Uint8Array(0,),)).toThrow("empty",);
+  });
+});
+
 describe("deleteAllGraphics", () => {
   it("returns the kitty delete-all APC escape", () => {
     expect(deleteAllGraphics(),).toBe("\x1b_Ga=d,A=1\x1b\\",);
@@ -78,8 +126,14 @@ describe("previewForProtocol", () => {
     expect(lines![0],).toContain("q=2,",);
   });
 
-  it("returns null for non-kitty protocols so callers fall back to text", () => {
-    for (const protocol of ["none", "iterm2", "sixel",] as const) {
+  it("encodes iterm2 previews as OSC 1337 File transmissions", () => {
+    expect(previewForProtocol("iterm2", PNG_MAGIC,),).toEqual(
+      encodeItermImage(PNG_MAGIC,),
+    );
+  });
+
+  it("returns null for unsupported protocols so callers fall back to text", () => {
+    for (const protocol of ["none", "sixel",] as const) {
       expect(previewForProtocol(protocol, PNG_MAGIC,),).toBeNull();
     }
   });

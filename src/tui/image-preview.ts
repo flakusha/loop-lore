@@ -16,6 +16,9 @@ import { type TerminalImageProtocol, } from "./image-protocol";
 /** Maximum base64 payload bytes carried by a single APC escape. */
 export const KITTY_CHUNK_LIMIT = 4096;
 
+/** Maximum base64 payload bytes carried by a single OSC 1337 escape. */
+export const ITERM_CHUNK_LIMIT = 4096;
+
 /** Kitty transmission formats this encoder can emit. */
 export type KittyFormat = 100 | 32;
 
@@ -79,6 +82,31 @@ export function encodeKittyImage(bytes: Uint8Array, options: KittyImageOptions =
 }
 
 /**
+ * Base64-encode `bytes` and split it into iTerm2 OSC 1337 `File=` escapes,
+ * chunked so no single escape's payload exceeds {@linkcode ITERM_CHUNK_LIMIT}.
+ * The first escape carries the `File=inline=1;size=N` header; iTerm2 continues
+ * reading base64 from the following OSC 1337 escapes until `size` bytes have
+ * arrived. Each escape is BEL-terminated per the iTerm2 convention.
+ * @param bytes - image payload (PNG bytes)
+ * @returns one string per escape, in transmit order
+ * @throws when the payload is empty
+ */
+export function encodeItermImage(bytes: Uint8Array,): string[] {
+  if (bytes.length === 0) { throw new Error("iterm2 image payload is empty",); }
+
+  const base64 = Buffer.from(bytes,).toString("base64",);
+  const chunks: string[] = [];
+  for (let i = 0; i < base64.length; i += ITERM_CHUNK_LIMIT) {
+    chunks.push(base64.slice(i, i + ITERM_CHUNK_LIMIT,),);
+  }
+
+  return chunks.map((payload, index,) => {
+    const header = index === 0 ? `File=inline=1;size=${bytes.length}:` : "";
+    return `\x1b]1337;${header}${payload}\x07`;
+  },);
+}
+
+/**
  * The kitty delete-all-graphics escape, used by hosts to clear previously
  * drawn images before a redraw.
  * @returns the raw APC sequence deleting every stored placement
@@ -91,15 +119,19 @@ export function deleteAllGraphics(): string {
  * Encode an inline preview for a detected terminal image protocol.
  * @param protocol - protocol resolved by `resolveTerminalImageProtocol`
  * @param bytes - PNG payload to preview
- * @returns escape lines for kitty-class terminals, `null` when the protocol
- * cannot render kitty graphics (caller shows a text fallback instead)
+ * @returns escape lines for kitty- and iTerm2-class terminals, `null` when the
+ * protocol cannot render inline images (caller shows a text fallback instead)
  */
 export function previewForProtocol(
   protocol: TerminalImageProtocol,
   bytes: Uint8Array,
 ): string[] | null {
-  if (protocol !== "kitty") { return null; }
-  return encodeKittyImage(bytes, { format: 100, quiet: 2, },);
+  if (protocol === "kitty") {
+    return encodeKittyImage(bytes, { format: 100, quiet: 2, },);
+  }
+
+  if (protocol === "iterm2") { return encodeItermImage(bytes,); }
+  return null;
 }
 
 /**
