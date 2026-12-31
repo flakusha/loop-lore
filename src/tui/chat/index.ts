@@ -29,7 +29,6 @@ import {
   getOwnActiveCount,
   getQuotaState,
   getVideoJobStatus,
-  ImageGenCommandOptions,
   loadCommands,
   loadEarlierMessages as loadEarlierMessagesDispatch,
   loadMessages as loadMessagesDispatch,
