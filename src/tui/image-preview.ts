@@ -12,6 +12,7 @@
  */
 
 import { type TerminalImageProtocol, } from "./image-protocol";
+import { encodeSixelNow, } from "./pi";
 
 /** Maximum base64 payload bytes carried by a single APC escape. */
 export const KITTY_CHUNK_LIMIT = 4096;
@@ -124,11 +125,21 @@ export function deleteAllItermImages(): string {
   return "\x1b]1337;File=inline=1;delete=1\x07";
 }
 
+/** PNG IHDR dimensions (big-endian uint32 at offsets 16/20), or null when the payload cannot carry them. */
+function pngDimensions(bytes: Uint8Array,): { width: number; height: number } | null {
+  if (bytes.length < 24) { return null; }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength,);
+  const width = view.getUint32(16,);
+  const height = view.getUint32(20,);
+  if (width === 0 || height === 0) { return null; }
+  return { width, height, };
+}
+
 /**
  * Encode an inline preview for a detected terminal image protocol.
  * @param protocol - protocol resolved by `resolveTerminalImageProtocol`
  * @param bytes - PNG payload to preview
- * @returns escape lines for kitty- and iTerm2-class terminals, `null` when the
+ * @returns escape lines for kitty-, iTerm2- and sixel-class terminals, `null` when the
  * protocol cannot render inline images (caller shows a text fallback instead)
  */
 export function previewForProtocol(
@@ -140,6 +151,16 @@ export function previewForProtocol(
   }
 
   if (protocol === "iterm2") { return encodeItermImage(bytes,); }
+
+  if (protocol === "sixel") {
+    const dims = pngDimensions(bytes,);
+    if (dims === null) { return null; }
+    // Explicit black background: pi-tui's default is the detected terminal
+    // background, which is undefined before detection (native encode fails).
+    const sequence = encodeSixelNow(Buffer.from(bytes,).toString("base64",), dims.width, dims.height, 0,);
+    return sequence === null ? null : [sequence,];
+  }
+
   return null;
 }
 

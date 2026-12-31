@@ -315,8 +315,13 @@ export function openSendStream(host: ChatHost,): ChatStreamSubscription {
       onUpdate: (content,) => {
         last = content;
         if (host.chatId !== chatId) { return; }
+        host.setThinkingContent?.(null,);
         host.hideTyping();
         host.setStreamContent?.(content, markdown,);
+      },
+      onThinking: (content,) => {
+        if (host.chatId !== chatId) { return; }
+        host.setThinkingContent?.(content || null,);
       },
       onFormat: (mode,) => {
         markdown = mode === "markdown";
@@ -328,10 +333,16 @@ export function openSendStream(host: ChatHost,): ChatStreamSubscription {
         }
       },
       onDone: () => {
-        if (host.chatId === chatId) { host.setStreamContent?.(null,); }
+        if (host.chatId === chatId) {
+          host.setThinkingContent?.(null,);
+          host.setStreamContent?.(null,);
+        }
       },
       onError: () => {
-        if (host.chatId === chatId) { host.setStreamContent?.(null,); }
+        if (host.chatId === chatId) {
+          host.setThinkingContent?.(null,);
+          host.setStreamContent?.(null,);
+        }
       },
       onToolCall: (summary,) => {
         if (host.chatId === chatId) { host.addToolRow?.(summary,); }

@@ -440,6 +440,7 @@ function streamHost(chatId: string | null,) {
     hidden: 0,
     streams: [] as (string | null)[],
     marks: [] as boolean[],
+    thinking: [] as (string | null)[],
   };
 
   const host = {
@@ -451,6 +452,9 @@ function streamHost(chatId: string | null,) {
     setStreamContent(content: string | null, markdown = false,) {
       state.streams.push(content,);
       state.marks.push(markdown,);
+    },
+    setThinkingContent(content: string | null,) {
+      state.thinking.push(content,);
     },
   } as unknown as ChatHost;
 
@@ -483,6 +487,29 @@ describe("openSendStream", () => {
       await until(() => state.streams.includes(null,));
       expect(state.hidden,).toBe(1,);
       expect(state.streams,).toEqual(["first", null,],);
+      sub.close();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("routes thinking frames to the thinking sink and clears it on the first token", async () => {
+    const { host, state, } = streamHost("chat-think",);
+    const originalFetch = globalThis.fetch;
+    const frames = [
+      "event: stream-thinking\ndata: pondering",
+      "event: stream-thinking\ndata: still pondering",
+      "event: stream-update\ndata: <p>answer</p>",
+      "event: stream-done\ndata: {}",
+    ];
+
+    globalThis.fetch = asFetch(async () => sseResponse(frames,));
+    try {
+      const fresh = await import(`./stream?open-send-think-${crypto.randomUUID()}`);
+      const sub = fresh.openSendStream(host,);
+      await until(() => state.streams.includes(null,));
+      expect(state.thinking,).toEqual(["pondering", "still pondering", null, null,],);
+      expect(state.streams,).toEqual(["answer", null,],);
       sub.close();
     } finally {
       globalThis.fetch = originalFetch;

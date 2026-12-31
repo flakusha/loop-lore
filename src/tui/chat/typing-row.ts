@@ -17,6 +17,8 @@ export interface WorkingRowHost {
   typingRow: number | null;
   /** Index of the live stream row, shifted when the working row above it goes. */
   streamRow: number | null;
+  /** Index of the live thinking row when the host tracks one. */
+  thinkingRow?: number | null;
   /** Rewrap and repaint the transcript lines. */
   syncTranscript(): void;
   scrollToBottom(): void;
@@ -99,5 +101,6 @@ export function hideWorkingRow(host: WorkingRowHost, clock: WorkingRow,): void {
   host.typingRow = null;
   host.transcriptLines.splice(row, 1,);
   if (host.streamRow !== null && host.streamRow > row) { host.streamRow -= 1; }
+  if (host.thinkingRow != null && host.thinkingRow > row) { host.thinkingRow -= 1; }
   host.scrollToBottom();
 }

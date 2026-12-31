@@ -185,6 +185,27 @@ describe("ChatWidget transcript", () => {
     ],);
   });
 
+  it("shows thinking in its own dim row without touching the assistant row", () => {
+    const chat = build();
+    chat.setThinkingContent("pondering",);
+    expect(chat.transcriptLines,).toEqual(["{gray}✻ thinking: pondering{/gray}",],);
+
+    chat.setThinkingContent("still {pondering}",);
+    expect(chat.transcriptLines,).toEqual(["{gray}✻ thinking: still {open}pondering{close}{/gray}",],);
+
+    chat.setStreamContent("draft reply",);
+    expect(chat.transcriptLines,).toEqual([
+      "{gray}✻ thinking: still {open}pondering{close}{/gray}",
+      "{cyan-fg}draft reply{/cyan-fg}",
+    ],);
+
+    chat.setThinkingContent(null,);
+    expect(chat.transcriptLines,).toEqual(["{cyan-fg}draft reply{/cyan-fg}",],);
+
+    chat.setStreamContent(null,);
+    expect(chat.transcriptLines,).toEqual([],);
+  });
+
   it("render lays out transcript, strip and framed input", () => {
     const chat = build();
     chat.setBodyHeight(10,);

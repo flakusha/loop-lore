@@ -11,6 +11,7 @@
  */
 
 export { Editor, } from "@oh-my-pi/pi-tui/components/editor";
+export { Image, } from "@oh-my-pi/pi-tui/components/image";
 export { Input as PiInput, } from "@oh-my-pi/pi-tui/components/input";
 export { ScrollView, } from "@oh-my-pi/pi-tui/components/scroll-view";
 export {
@@ -25,6 +26,7 @@ export {
   parseKey,
 } from "@oh-my-pi/pi-tui/keys";
 export { ProcessTerminal, } from "@oh-my-pi/pi-tui/terminal";
+export { encodeSixelNow, } from "@oh-my-pi/pi-tui/terminal-capabilities";
 export {
   ensureThemeSync,
   getEditorTheme,

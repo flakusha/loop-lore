@@ -88,6 +88,9 @@ export interface ChatHost {
    * `markdown` renders the snapshot as markdown (server-accepted
    * `?format=md` stream) instead of HTML-stripped plain text. */
   setStreamContent?(content: string | null, markdown?: boolean,): void;
+  /** Live thinking row, separate from the assistant row. Optional so bare
+   * test hosts keep working; `null` clears it (first token, done, error). */
+  setThinkingContent?(content: string | null,): void;
   /** One-line summary of a tool call the stream reported. */
   addToolRow?(summary: string,): void;
   /** Remember a terminal battle payload for the transcript card and the log

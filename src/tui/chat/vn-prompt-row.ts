@@ -25,6 +25,8 @@ export interface VnPromptHost {
   transcriptLines: string[];
   typingRow: number | null;
   streamRow: number | null;
+  /** Index of the live thinking row when the host tracks one. */
+  thinkingRow?: number | null;
   scrollToBottom(): void;
   showError(message: string,): void;
   addMessage(message: ChatMessage,): void;
@@ -70,6 +72,7 @@ export class VnPromptRow {
 
       host.typingRow = shift(host.typingRow,);
       host.streamRow = shift(host.streamRow,);
+      if (host.thinkingRow !== undefined) { host.thinkingRow = shift(host.thinkingRow ?? null,); }
       return;
     }
     // No exact match: leave rows alone rather than deleting unrelated history.
@@ -102,7 +105,7 @@ export class VnPromptRow {
 
     if (seq !== this.loadSeq || chatId !== host.chatId) { return; }
     // A live typing/stream row owns the tail; do not splice it away.
-    if (host.typingRow !== null || host.streamRow !== null) { return; }
+    if (host.typingRow !== null || host.streamRow !== null || host.thinkingRow != null) { return; }
     this.set(host, prompts,);
   }
 

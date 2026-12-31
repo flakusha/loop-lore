@@ -56,7 +56,6 @@ import { dispatchGroupCommand, } from "./group-commands";
 import { ChatInputField, } from "./input-field";
 import { dispatchModerationCommand, } from "./moderation-commands";
 import { handleSend as handleSendDispatch, } from "./send";
-import { applyStreamRow, } from "./stream-row";
 import { TranscriptPane, } from "./transcript";
 import type { ActiveSend, ChatHost, ChatMessage, ChatPaging, ChatWidgetOptions, } from "./types";
 import { hideWorkingRow, showWorkingRow, WorkingRow, } from "./typing-row";
@@ -66,6 +65,25 @@ import { parseImageOptions, } from "./image-options";
 import { refreshPendingHint, } from "./pending-message";
 
 
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 600
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 600
+/**
+ * TUI Chat Widget (pi-tui)
+ *
+ * Message transcript (follow-tail ScrollView), slash-command completion strip
+ * and a single-line input framed at the bottom. The API wiring (send / load /
+ * auth headers) and the message line formatting live in sibling dispatcher
+ * modules (api / display) threaded with an explicit `ChatHost` handle.
+ *
+ * `transcript`) and asks the host to move the keyboard between them through
+ * `options.onFocusRequest`; Tab cycling lives in `handleTab`, invoked by the
+ * shell's global key router.
+ */
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // size-allow: 600
@@ -108,7 +126,7 @@ export class ChatWidget implements Component, ChatHost {
   transcriptLines: string[] = [];
   /** Message id per `transcriptLines` entry; `null` for chrome rows. */
 
-  private sourceMessageIds: (string | null)[] = [];
+  sourceMessageIds: (string | null)[] = [];
 
   chatId: string | null = null;
 
@@ -130,6 +148,8 @@ export class ChatWidget implements Component, ChatHost {
   /** Row the live generation snapshot occupies; replaced on every token. */
 
   streamRow: number | null = null;
+  /** Row the live thinking snapshot occupies; replaced on every frame. */
+  thinkingRow: number | null = null;
   /** In-flight send (abort hook + chat id), or null when idle. */
 
   private activeSend: ActiveSend | null = null;
@@ -546,6 +566,7 @@ export class ChatWidget implements Component, ChatHost {
     this.transcriptLines.unshift(...fresh.map((message,) => this.messageRows(message,)),);
     this.sourceMessageIds.unshift(...fresh.map((message,) => message.id),);
     if (this.streamRow !== null) { this.streamRow += fresh.length; }
+    if (this.thinkingRow !== null) { this.thinkingRow += fresh.length; }
 
     const before = this.wrappedRows.length;
     this.rewrapTranscript(this.renderWidth,);
@@ -581,7 +602,7 @@ export class ChatWidget implements Component, ChatHost {
     // gone with the old rows.
     this.working.stop();
     this.typingRow = null;
-    this.streamRow = null;
+    this.streamRow = this.thinkingRow = null;
     this.vn.reset();
     this.transcriptLines = Array.from(messages, (msg,) => this.messageRows(msg,),);
     this.sourceMessageIds = messages.map((msg,) => msg.id);
@@ -598,7 +619,7 @@ export class ChatWidget implements Component, ChatHost {
     this.paging = undefined;
     this.working.stop();
     this.typingRow = null;
-    this.streamRow = null;
+    this.streamRow = this.thinkingRow = null;
     this.vn.reset();
     this.transcriptLines = [];
     this.sourceMessageIds = [];
@@ -653,6 +674,14 @@ export class ChatWidget implements Component, ChatHost {
 
     this.scrollToBottom();
   }
+
+  /**
+   * Show the latest thinking snapshot in its own dim row, never touching
+   * the assistant stream row. `null` removes the row (first token, stream
+   * done or error).
+   * @param content - thinking text from the SSE stream, or null to clear
+   */
+  setThinkingContent = (content: string | null,): void => setThinkingRow(this, content,);
 
   /**
    * @param message - error text to append in red
