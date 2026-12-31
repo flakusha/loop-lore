@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 // size-allow: 690
 // Cohesive acquisition service: destination resolution, HF planning, one job
 // registry and the honkbox-preference bridge share one request contract.

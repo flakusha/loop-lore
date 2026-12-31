@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 // ponytail: one manifest read per plan; add caching only if repeated OpenFace
 // lookups become a real hot path.
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 // One fragment-run pipeline; types stay with the pipeline they describe.
 // size-allow: 510
 

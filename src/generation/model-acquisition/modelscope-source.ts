@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 // ponytail: ModelScope's repo-files API truncates at 3000 entries with no
 // cursor; add pagination only if a repo that large becomes a real target.
 

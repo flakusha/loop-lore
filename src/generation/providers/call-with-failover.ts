@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 // src/generation/providers/call-with-failover.ts — circuit-breaker failover
 //
 // Extracted from registry.ts (size gate). Tries providers in order, records
