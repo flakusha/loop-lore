@@ -14,6 +14,7 @@ import { registry, } from "./registry";
 import { executePluginTool, } from "./tool-executor";
 import { TOOL_BRIDGE_CAPABILITIES, } from "./tool-policy";
 import type { PluginManifest, PluginOrigin, ToolDefinition, ToolExecutionContext, } from "./types";
+import { getToolOwner, } from "./worker-host";
 
 const dirs: string[] = [];
 const plugins: string[] = [];
@@ -155,5 +156,32 @@ describe("isolated plugin tools", () => {
     expect(result.content,).toBe("fast",);
     expect(seen?.db,).toBe(db,);
     expect(seen?.signal,).toBeInstanceOf(AbortSignal,);
+  });
+
+  test("untagged tool resolves origin from its manifest declaration", () => {
+    const dir = fixture("manifest-owner", ['    handler: () => ({ content: "ok" }),',].join("\n",),);
+    const declared: ToolDefinition = {
+      name: "declared-probe",
+      description: "manifest tool",
+      parameters: {},
+      handler: () => ({ content: "manifest", }),
+    };
+
+    const manifest: PluginManifest = {
+      name: "manifest-owner",
+      version: "1.0.0",
+      description: "fixture",
+      author: "test",
+      tools: [declared,],
+    };
+
+    registry.register({ manifest, origin: "community", directory: dir, },);
+    plugins.push(manifest.name,);
+    const untagged: ToolDefinition = { ...declared, handler: () => ({ content: "untagged", }), };
+
+    const owner = getToolOwner(untagged,);
+    expect(owner?.origin,).toBe("community",);
+    expect(owner?.directory,).toBe(dir,);
+    expect(owner?.isolateTools,).toBe(false,);
   });
 });

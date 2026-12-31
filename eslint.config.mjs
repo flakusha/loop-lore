@@ -245,7 +245,7 @@ export default [
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: {
-        project: "tsconfig.backend.json",
+        project: "tsconfig.eslint.json",
         tsconfigRootDir: projectRoot,
       },
       globals: {
@@ -326,15 +326,15 @@ export default [
       "no-console": "error",
     },
   },
-  // packages/plugins TypeScript -- mirrors the src/server block above with the
-  // plugins ESLint tsconfig (covers all plugin sources; typecheck:plugins keeps
-  // its narrower src/core/renpy-export include).
+  // packages/plugins TypeScript -- shares the root ESLint tsconfig with the
+  // src/server block above so typed linting needs one TS program instead of two
+  // (a second full program exceeded ESLint's default worker heap).
   {
     files: ["packages/plugins/**/*.ts"],
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: {
-        project: "packages/plugins/tsconfig.eslint.json",
+        project: "tsconfig.eslint.json",
         tsconfigRootDir: projectRoot,
       },
       globals: {
