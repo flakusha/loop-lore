@@ -29,7 +29,7 @@ import {
   questRewardChips as questRewardChipsOf,
   toast,
 } from "./story-state/derived";
-import { loaders, } from "./story-state/loaders";
+import { buildStoryConfigPayload, loaders, } from "./story-state/loaders";
 import { mutations, } from "./story-state/mutations";
 import { storyStream, } from "./story-state/stream";
 import type {
@@ -39,10 +39,14 @@ import type {
   StoryStateComponent,
   StoryTurnMeta,
 } from "./story-state/types";
+import { DEFAULT_QUALITY_THRESHOLDS, STORY_TURN_STRATEGIES, } from "./story-state/types";
+export { buildStoryConfigPayload, seedStoryConfig, } from "./story-state/loaders";
 export type {
   QuestBanner,
   QuestMilestone,
+  StoryConfigDraft,
   StoryParticipant,
+  StoryQualityThresholds,
   StoryQuest,
   StoryStateComponent,
   StoryTurnMeta,
@@ -74,6 +78,14 @@ const log = rootLog.child({ module: "story-state", },);
     npcState: null,
     npcStateActorId: null,
     npcDraft: { health: "", mentalState: "", locationId: "", },
+    storyConfig: {
+      turnStrategy: "round_robin",
+      maxTurns: null,
+      qualityThresholds: { ...DEFAULT_QUALITY_THRESHOLDS, },
+    },
+    storyConfigStatusKey: null,
+    storyConfigSaving: false,
+    storyTurnStrategies: STORY_TURN_STRATEGIES,
     turnDetail: null,
     turnDetailLoading: false,
     _storyStream: null,
@@ -194,6 +206,36 @@ const log = rootLog.child({ module: "story-state", },);
      */
     qualityClass(score: number,): string {
       return qualityClassTier(score,);
+    },
+
+    /**
+     * @returns {Promise<void>}
+     */
+    /**
+     * POST the FULL draft always: the backend configure route nulls any
+     * omitted turnStrategy/maxTurns, so a partial submit would silently
+     * clear the stored strategy/max-turns. Full-draft is mandatory.
+     * @returns {Promise<void>}
+     */
+    async saveStoryConfig(): Promise<void> {
+      const id = this.chatId;
+      if (!id || this.storyConfigSaving) { return; }
+      this.storyConfigSaving = true;
+      this.storyConfigStatusKey = null;
+      try {
+        await apiFetch(`/api/v1/chats/${id}/story/configure`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: jsonBody(buildStoryConfigPayload(this.storyConfig,),),
+        },);
+
+        this.storyConfigStatusKey = "story.configSaved";
+      } catch (error) {
+        log.warn("Story config save failed", { chatId: id, error, },);
+        this.storyConfigStatusKey = "story.configSaveFailed";
+      } finally {
+        this.storyConfigSaving = false;
+      }
     },
 
     /**

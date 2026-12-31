@@ -364,9 +364,23 @@ export function uploadRagText(
 
 // ── Templates + personas ────────────────────────────────────────────────────
 
-/** @param sessionToken - bearer token */
-export function listTemplates(sessionToken?: string,): Promise<ContentResult<ContentRow[]>> {
-  return listRows("/templates", sessionToken, "templates",);
+/** @param options - optional modality filter + bearer token */
+export function listTemplates(
+  options: { modality?: string; sessionToken?: string } | string = {},
+): Promise<ContentResult<ContentRow[]>> {
+  const opts = typeof options === "string" ? { sessionToken: options, } : options;
+  const q = opts.modality ? `?modality=${encodeURIComponent(opts.modality,)}` : "";
+  return listRows(`/templates${q}`, opts.sessionToken, "templates",);
+}
+
+/** POST /templates/:id/apply — render a template against context. @param options - template id, apply body + token */
+export function applyTemplate(
+  options: { id: string; body: ContentRow; sessionToken?: string },
+): Promise<ContentResult<ContentRow>> {
+  return call(`/templates/${encodeURIComponent(options.id,)}/apply`, options.sessionToken, {
+    method: "POST",
+    body: options.body,
+  },);
 }
 
 /** @param options - template id + token */

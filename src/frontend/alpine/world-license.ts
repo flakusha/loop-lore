@@ -18,7 +18,7 @@
  * `components/world-license-panel.html` partial works on both the world
  * detail page and the admin worlds panel.
  */
-import { safeResponseJson, } from "../../utils";
+import { safeJsonStringify, safeResponseJson, } from "../../utils";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
@@ -69,6 +69,47 @@ export type BuildLicenseResult =
   | { ok: true; body: WorldLicensePayload }
   | { ok: false; errorKey: string };
 
+/**
+ * License manifest as returned verbatim by GET .../license/manifest
+ * (snake_case wire format — rendered as-is, never camel-mapped).
+ */
+export interface LicenseManifestWire {
+  world_id: string;
+  spdx_or_custom: string;
+  spdx_id: string | null;
+  license_text: string | null;
+  attribution: LicenseAttribution;
+  allowed_use: string[];
+  prohibited_use: string[];
+}
+
+/** Parse a manifest response; null when the payload is not a manifest. */
+export function parseLicenseManifest(raw: unknown,): LicenseManifestWire | null {
+  if (typeof raw !== "object" || raw === null) { return null; }
+  if (!("world_id" in raw) || !("spdx_or_custom" in raw)) { return null; }
+  return {
+    world_id: typeof raw.world_id === "string" ? raw.world_id : "",
+    spdx_or_custom: typeof raw.spdx_or_custom === "string" ? raw.spdx_or_custom : "",
+    spdx_id: "spdx_id" in raw && typeof raw.spdx_id === "string" ? raw.spdx_id : null,
+    license_text: "license_text" in raw && typeof raw.license_text === "string" ? raw.license_text : null,
+    attribution: "attribution" in raw ? parseAttribution(raw.attribution,) : {},
+    allowed_use: "allowed_use" in raw ? stringList(raw.allowed_use,) : [],
+    prohibited_use: "prohibited_use" in raw ? stringList(raw.prohibited_use,) : [],
+  };
+}
+
+/** Parsed POST .../license/validate-import reply. */
+export interface ImportValidation {
+  ok: boolean;
+  violations: string[];
+}
+
+/** Parse a validate-import response; null when malformed. */
+export function parseImportValidation(raw: unknown,): ImportValidation | null {
+  if (typeof raw !== "object" || raw === null || !("ok" in raw) || typeof raw.ok !== "boolean") { return null; }
+  return { ok: raw.ok, violations: "violations" in raw ? stringList(raw.violations,) : [], };
+}
+
 /** Alpine component state for the shared world-license panel. */
 export interface WorldLicenseState {
   worldId: string;
@@ -86,9 +127,23 @@ export interface WorldLicenseState {
   deleteError: boolean;
   deleteMessage: string | null;
   draft: WorldLicenseDraft;
+  /** Manifest wire payload (snake_case verbatim); null when unlicensed. */
+  manifest: LicenseManifestWire | null;
+  /** Pretty-printed manifest JSON for the details block. */
+  manifestText: string;
+  /** Declared uses for the validate-import checker (multi-select). */
+  declaredUses: string[];
+  /** Violations from the last validate-import call; null = not run. */
+  violations: string[] | null;
+  validateError: boolean;
+  validating: boolean;
   init(): Promise<void>;
   loadLicense(): Promise<void>;
   loadUseFlags(): Promise<void>;
+  /** Load the manifest preview (only when a license exists; it 404s otherwise). */
+  loadManifest(): Promise<void>;
+  /** POST declaredProhibitedUse to validate-import and store violations. */
+  validateImport(): Promise<void>;
   refresh(): Promise<void>;
   startEdit(): void;
   cancelEdit(): void;
@@ -239,6 +294,12 @@ export function createWorldLicense(worldId: string, canEdit = true,): WorldLicen
     deleteError: false,
     deleteMessage: null,
     draft: emptyDraft(),
+    manifest: null,
+    manifestText: "",
+    declaredUses: [],
+    violations: null,
+    validateError: false,
+    validating: false,
 
     async init() {
       this.loading = true;
@@ -246,6 +307,7 @@ export function createWorldLicense(worldId: string, canEdit = true,): WorldLicen
       this.useFlagsError = false;
       try {
         await Promise.allSettled([this.loadLicense(), this.loadUseFlags(),],);
+        if (this.license) { await this.loadManifest(); }
       } finally {
         this.loading = false;
       }
@@ -309,6 +371,64 @@ export function createWorldLicense(worldId: string, canEdit = true,): WorldLicen
 
     async refresh() {
       await this.loadLicense();
+      this.manifest = null;
+      this.manifestText = "";
+      this.violations = null;
+      if (this.license) { await this.loadManifest(); }
+    },
+
+    async loadManifest() {
+      try {
+        const res = await apiFetch(`${baseUrl}/manifest`, {
+          headers: { Accept: "application/json", },
+          allowNon2xx: true,
+        },);
+
+        if (!res.ok) {
+          this.manifest = null;
+          this.manifestText = "";
+          return;
+        }
+        const parsed = parseLicenseManifest(await safeResponseJson(res,),);
+        this.manifest = parsed;
+        const serialized = parsed ? safeJsonStringify(parsed, 2,) : null;
+        this.manifestText = serialized?.ok ? serialized.value : "";
+      } catch (error) {
+        log.warn("license manifest load failed", { error: String(error,), },);
+        this.manifest = null;
+        this.manifestText = "";
+      }
+    },
+
+    async validateImport() {
+      if (!this.license || this.validating) { return; }
+      this.validating = true;
+      this.validateError = false;
+      this.violations = null;
+      try {
+        const res = await apiFetch(`${baseUrl}/validate-import`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json", },
+          body: jsonBody({ declaredProhibitedUse: [...this.declaredUses,], },),
+          allowNon2xx: true,
+        },);
+
+        if (!res.ok) {
+          this.validateError = true;
+          return;
+        }
+        const parsed = parseImportValidation(await safeResponseJson(res,),);
+        if (!parsed) {
+          this.validateError = true;
+          return;
+        }
+        this.violations = parsed.ok ? [] : parsed.violations;
+      } catch (error) {
+        log.warn("license validate-import failed", { error: String(error,), },);
+        this.validateError = true;
+      } finally {
+        this.validating = false;
+      }
     },
 
     startEdit() {

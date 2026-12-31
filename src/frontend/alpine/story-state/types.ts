@@ -83,6 +83,40 @@ export interface StoryChatDetail {
   current_location_id?: string | null;
   gm_config?: string | null;
   turn_strategy?: string | null;
+  max_turns?: number | null;
+}
+
+/** The six backend turn strategies (db TurnStrategy enum values). */
+export const STORY_TURN_STRATEGIES = [
+  "round_robin",
+  "scene_based",
+  "initiative",
+  "quest_driven",
+  "hybrid",
+  "ai_selector",
+] as const;
+
+/** Quality-gate thresholds persisted inside gm_config.qualityThresholds. */
+export interface StoryQualityThresholds {
+  accept: number;
+  regenerate: number;
+  escalate: number;
+  maxRegenerations: number;
+}
+
+/** Defaults applied when gm_config carries no (valid) threshold. */
+export const DEFAULT_QUALITY_THRESHOLDS: StoryQualityThresholds = {
+  accept: 70,
+  regenerate: 40,
+  escalate: 40,
+  maxRegenerations: 3,
+};
+
+/** Configure-form draft; always submitted in full (see saveStoryConfig). */
+export interface StoryConfigDraft {
+  turnStrategy: string;
+  maxTurns: number | null;
+  qualityThresholds: StoryQualityThresholds;
 }
 
 /** World-state snapshot row from GET /api/v1/worlds/:worldId/states. */
@@ -172,6 +206,14 @@ export interface StoryStateComponent {
   npcStateActorId: string | null;
   /** String-typed edit draft for the NPC-state form. */
   npcDraft: NpcStateDraft;
+  /** Story configure-form draft (seeded from chat detail on load). */
+  storyConfig: StoryConfigDraft;
+  /** i18n key for the latest configure-save outcome (aria-live region). */
+  storyConfigStatusKey: string | null;
+  /** True while a configure save is in flight. */
+  storyConfigSaving: boolean;
+  /** The six selectable turn strategies for the configure form. */
+  storyTurnStrategies: readonly string[];
   /** Deep-linked story turn detail (turn-by-id lookup). */
   turnDetail: StoryTurnDetail | null;
   /** True while a turn-by-id lookup is in flight. */
@@ -215,6 +257,8 @@ export interface StoryStateComponent {
   saveNpcState(): Promise<void>;
   /** Load a story turn by id (cached per chatId+turnId). */
   loadStoryTurn(turnId: string,): Promise<void>;
+  /** POST the FULL storyConfig draft to /story/configure. */
+  saveStoryConfig(): Promise<void>;
   togglePause(): Promise<void>;
   stepTurn(): Promise<void>;
   escalateToMe(): Promise<void>;

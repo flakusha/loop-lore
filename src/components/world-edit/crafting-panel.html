@@ -5,11 +5,11 @@
   x-show="activeTab === 'crafting'"
   data-testid="crafting-tab"
   x-data="craftingPanelFactory({ worldId: '{{worldId}}' })"
-  x-init="load()"
+  x-init="load(); loadStations()"
 >
   <div class="panel-section">
     <h3 x-text="t('rpg.crafting.title')"></h3>
-    <p class="muted" x-text="error" x-show="error" aria-live="polite"></p>
+    <p class="muted" x-show="error" aria-live="polite" x-text="error"></p>
     <div class="form-row">
       <input
         type="text"
@@ -57,6 +57,45 @@
         :placeholder="t('rpg.crafting.actorId')"
         :aria-label="t('rpg.crafting.actorIdLabel')"
       />
+      <input
+        type="text"
+        x-model="stationInstanceId"
+        :placeholder="t('rpg.crafting.stationInstanceId')"
+        :aria-label="t('rpg.crafting.stationInstanceId')"
+      />
+    </div>
+    <template x-for="material in materialRows" :key="material.itemId + '-' + material.quantity">
+      <div class="form-row">
+        <input
+          type="text"
+          x-model="material.itemId"
+          :placeholder="t('rpg.crafting.materialItemId')"
+          :aria-label="t('rpg.crafting.materialItemId')"
+        />
+        <input
+          type="number"
+          min="1"
+          x-model.number="material.quantity"
+          :aria-label="t('rpg.crafting.materialQuantity')"
+        />
+        <button
+          type="button"
+          :disabled="busy"
+          @click="removeMaterialRow(materialRows.indexOf(material))"
+          x-text="t('rpg.crafting.removeMaterial')"
+        >
+        </button>
+      </div>
+    </template>
+    <div class="form-row">
+      <button type="button" :disabled="busy" @click="addMaterialRow()" x-text="t('rpg.crafting.addMaterial')"></button>
+      <button
+        type="button"
+        :disabled="busy || !editingRecipeId"
+        @click="saveRecipe()"
+        x-text="t('rpg.crafting.saveRecipe')"
+      >
+      </button>
     </div>
     <template x-for="recipe in recipes" :key="recipe.id">
       <div class="list-row">
@@ -65,7 +104,15 @@
           class="muted"
           x-text="recipe.discipline + ' · ' + t('rpg.crafting.tierLine', { tier: recipe.tier })"
         ></span>
+        <button type="button" :disabled="busy" @click="selectRecipe(recipe)" x-text="t('rpg.crafting.edit')"></button>
         <button type="button" :disabled="busy" @click="attempt(recipe)" x-text="t('rpg.crafting.craft')"></button>
+        <button
+          type="button"
+          :disabled="busy"
+          @click="recordDiscovery(recipe)"
+          x-text="t('rpg.crafting.recordDiscovery')"
+        >
+        </button>
         <button type="button" :disabled="busy" @click="remove(recipe)" x-text="t('rpg.crafting.delete')"></button>
       </div>
     </template>
@@ -76,5 +123,93 @@
       x-text="lastResult && (t('rpg.crafting.attemptResult', { status: lastResult.status, quality: lastResult.quality }) + (lastResult.recipeDiscovered ? ' · ' + t('rpg.crafting.recipeDiscovered') : ''))"
     >
     </p>
+    <div class="form-row">
+      <button type="button" :disabled="busy" @click="loadAttempts()" x-text="t('rpg.crafting.loadAttempts')"></button>
+      <button
+        type="button"
+        :disabled="busy"
+        @click="loadDiscoveries()"
+        x-text="t('rpg.crafting.loadDiscoveries')"
+      >
+      </button>
+    </div>
+    <template x-for="attemptRow in attempts" :key="attemptRow.id">
+      <div class="list-row">
+        <span x-text="attemptRow.id"></span>
+        <span class="muted" x-text="attemptRow.status + ' · ' + attemptRow.quality"></span>
+      </div>
+    </template>
+    <template x-for="discovery in discoveries" :key="discovery.id">
+      <div class="list-row">
+        <span x-text="discovery.recipeId"></span>
+        <span class="muted" x-text="discovery.discoveryMethod"></span>
+      </div>
+    </template>
+    <h4 x-text="t('rpg.crafting.stations')"></h4>
+    <div class="form-row">
+      <input
+        type="text"
+        x-model="stationDraft.name"
+        :placeholder="t('rpg.crafting.stationName')"
+        :aria-label="t('rpg.crafting.stationName')"
+      />
+      <input
+        type="text"
+        x-model="stationDraft.stationType"
+        :placeholder="t('rpg.crafting.stationType')"
+        :aria-label="t('rpg.crafting.stationType')"
+      />
+      <input
+        type="text"
+        x-model="instanceDraft.locationId"
+        :placeholder="t('rpg.crafting.locationId')"
+        :aria-label="t('rpg.crafting.locationId')"
+      />
+      <button type="button" :disabled="busy" @click="createStation()" x-text="t('rpg.crafting.addStation')"></button>
+      <button
+        type="button"
+        :disabled="busy || !editingStationId"
+        @click="saveStation()"
+        x-text="t('rpg.crafting.saveStation')"
+      >
+      </button>
+    </div>
+    <template x-for="station in stations" :key="station.id">
+      <div class="list-row">
+        <span x-text="station.name"></span>
+        <span class="muted" x-text="station.stationType"></span>
+        <button type="button" :disabled="busy" @click="selectStation(station)" x-text="t('rpg.crafting.edit')"></button>
+        <button
+          type="button"
+          :disabled="busy"
+          @click="loadInstances(station.id)"
+          x-text="t('rpg.crafting.loadInstances')"
+        >
+        </button>
+        <button type="button" :disabled="busy" @click="placeInstance(station)" x-text="t('rpg.crafting.placeInstance')">
+        </button>
+        <button
+          type="button"
+          :disabled="busy"
+          @click="removeStation(station)"
+          x-text="t('rpg.crafting.delete')"
+        >
+        </button>
+      </div>
+    </template>
+    <template x-for="instance in instances" :key="instance.id">
+      <div class="list-row">
+        <span x-text="instance.id"></span>
+        <span class="muted" x-text="instance.currentDurability"></span>
+        <button
+          type="button"
+          :disabled="busy"
+          @click="stationInstanceId = instance.id"
+          x-text="t('rpg.crafting.useStation')"
+        >
+        </button>
+      </div>
+    </template>
+    <!-- Crafting orders are deferred (routes/crafting/orders.ts, 5 ops). -->
   </div>
 </div>

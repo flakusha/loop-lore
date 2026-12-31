@@ -11,11 +11,14 @@ import { dispatchLifecycleCommand, } from "./lifecycle-commands";
 import { dispatchMemoryCommand, } from "./memory-commands";
 import { dispatchMessageToolsCommand, } from "./message-tools-commands";
 import { dispatchPendingCommand, } from "./pending-message";
+import { dispatchPlanningIvssCommand, } from "./planning-ivss-commands";
 import { dispatchRagCommand, } from "./rag-config-commands";
 import { dispatchRegenCommand, } from "./regen";
 import { dispatchRpgCommand, } from "./rpg-commands";
+import { dispatchRpgWorldCommand, } from "./rpg-world-commands";
 import { dispatchSectionCommand, } from "./section-commands";
 import { dispatchSessionsCommand, } from "../sessions-commands";
+import { dispatchStoryCommand, } from "./story-commands";
 import { dispatchTranslateCommand, } from "./translate-commands";
 import { dispatchTurnCommand, } from "./turn-commands";
 import { dispatchVideoCommand, } from "./video-commands";
@@ -63,5 +66,8 @@ export async function routeClientCommand(host: ChatHost, text: string,): Promise
   if (await dispatchRegenCommand(host, text,)) { return true; }
   if (await dispatchChatSettingsCommand(host, text,)) { return true; }
   if (await dispatchContentCommand(host, text,)) { return true; }
+  if (await dispatchRpgWorldCommand(host, text,)) { return true; }
+  if (await dispatchPlanningIvssCommand(host, text,)) { return true; }
+  if (await dispatchStoryCommand(host, text,)) { return true; }
   return dispatchBranchCommand(host, text,);
 }

@@ -24,15 +24,59 @@ import type {
   IvssAssembly,
   IvssAssemblyAccepted,
   IvssAuthoringState,
+  IvssFragmentPatch,
   IvssRowKind,
   IvssRunAccepted,
   IvssScenarioDetail,
   IvssScenarioSummary,
+  IvssScenePatch,
   IvssShot,
+  IvssShotPatch,
 } from "./ivss-authoring-types";
 import { jsonBody, safeJsonParse, } from "./json";
 
 const PREFIX = "/api/v1/ivss";
+
+/** Strict PATCH whitelists — anything else (status/output on fragments) 400s. */
+const SCENE_PATCH_KEYS = ["sortOrder", "locationId", "mode", "durationFrames", "fps", "seed", "status",] as const;
+const SHOT_PATCH_KEYS = [
+  "sortOrder",
+  "startMs",
+  "endMs",
+  "description",
+  "cutType",
+  "cameraJson",
+  "narration",
+] as const;
+
+const FRAGMENT_PATCH_KEYS = [
+  "operation",
+  "transition",
+  "promptSnapshot",
+  "galleryAssetId",
+  "caption",
+  "inputAssets",
+  "cutInMs",
+  "cutOutMs",
+  "sortOrder",
+  "seed",
+  "durationFrames",
+  "mode",
+  "workflowId",
+  "workflowHash",
+  "workflowVersion",
+] as const;
+
+/** Keep only whitelisted keys present on `patch` (drops forbidden keys). */
+function whitelist<T extends object,>(patch: T, keys: readonly string[],): Record<string, unknown> {
+  const body: Record<string, unknown> = {};
+  for (const key of keys) {
+    if (key in patch) { body[key] = Reflect.get(patch, key,); }
+  }
+
+  return body;
+}
+
 const JSON_HEADERS = { "Content-Type": "application/json", };
 
 /** Reflect every API action's progress and failure in one place. */
@@ -307,6 +351,45 @@ export function ivssAuthoring(): IvssAuthoringState {
     /** Scene change invalidates the previously picked shot. */
     onFragmentSceneChange(): void {
       this.draftFragment.shotId = "";
+    },
+
+    patchScene(id: string, patch: IvssScenePatch,): Promise<void> {
+      if (!id) { return Promise.resolve(); }
+      return withBusy(this, async () => {
+        await apiFetch(`${PREFIX}/scenes/${encodeURIComponent(id,)}`, {
+          method: "PATCH",
+          headers: JSON_HEADERS,
+          body: jsonBody(whitelist(patch, SCENE_PATCH_KEYS,),),
+        },);
+
+        await this.loadTree();
+      },);
+    },
+
+    patchShot(id: string, patch: IvssShotPatch,): Promise<void> {
+      if (!id) { return Promise.resolve(); }
+      return withBusy(this, async () => {
+        await apiFetch(`${PREFIX}/shots/${encodeURIComponent(id,)}`, {
+          method: "PATCH",
+          headers: JSON_HEADERS,
+          body: jsonBody(whitelist(patch, SHOT_PATCH_KEYS,),),
+        },);
+
+        await this.loadTree();
+      },);
+    },
+
+    patchFragment(id: string, patch: IvssFragmentPatch,): Promise<void> {
+      if (!id) { return Promise.resolve(); }
+      return withBusy(this, async () => {
+        await apiFetch(`${PREFIX}/fragments/${encodeURIComponent(id,)}`, {
+          method: "PATCH",
+          headers: JSON_HEADERS,
+          body: jsonBody(whitelist(patch, FRAGMENT_PATCH_KEYS,),),
+        },);
+
+        await this.loadTree();
+      },);
     },
 
     move(kind: IvssRowKind, id: string, delta: number,): Promise<void> {

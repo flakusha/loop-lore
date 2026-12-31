@@ -197,6 +197,15 @@ export interface WorldChatLite {
   location_name: string | null;
 }
 
+/** One node of GET /worlds/:worldId/locations/:locId/path (root-first, self last). */
+export interface LocationPathNode {
+  id: string;
+  parent_location_id: string | null;
+  path: string;
+  depth: number;
+  name?: string;
+}
+
 /** GET /worlds/:worldId/npcs-at/:locationId row. */
 export interface NpcPresent {
   actorId: string;
@@ -294,6 +303,8 @@ export interface WorldPageState {
   detailLoading: boolean;
   detailError: boolean;
   detailNpcs: NpcPresent[];
+  /** Ancestor names (root-first) from the /path feed; empty when unavailable. */
+  detailPath: string[];
   showItems: boolean;
   readonly detailHazards: string[];
   readonly detailItems: string[];
@@ -333,6 +344,7 @@ export interface WorldPageState {
   readonly loreGroups: { constant: WorldLoreEntry[]; enabled: WorldLoreEntry[]; disabled: WorldLoreEntry[] };
   selectLocation(id: string,): Promise<void>;
   loadLocationDetail(id: string,): Promise<void>;
+  loadLocationPath(id: string,): Promise<string[]>;
 
   // ── quick actions (location-actions.ts) ──
   worldChats: WorldChatLite[];

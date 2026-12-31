@@ -160,6 +160,47 @@ export interface IvssFragmentDraft {
   promptSnapshot: string;
 }
 
+/** Scene PATCH body — strict whitelist (backend 400s unknown/forbidden keys). */
+export interface IvssScenePatch {
+  sortOrder?: number;
+  locationId?: string | null;
+  mode?: SceneMode;
+  durationFrames?: number;
+  fps?: number;
+  seed?: string | null;
+  status?: SceneStatus;
+}
+
+/** Shot PATCH body — strict whitelist. */
+export interface IvssShotPatch {
+  sortOrder?: number;
+  startMs?: number;
+  endMs?: number;
+  description?: string;
+  cutType?: CutType;
+  cameraJson?: string | null;
+  narration?: string | null;
+}
+
+/** Fragment PATCH body — strict whitelist; NEVER status/output fields. */
+export interface IvssFragmentPatch {
+  operation?: FragmentOperation;
+  transition?: CutType;
+  promptSnapshot?: string | null;
+  galleryAssetId?: string | null;
+  caption?: string | null;
+  inputAssets?: string | null;
+  cutInMs?: number;
+  cutOutMs?: number | null;
+  sortOrder?: number;
+  seed?: string | null;
+  durationFrames?: number | null;
+  mode?: string | null;
+  workflowId?: string;
+  workflowHash?: string;
+  workflowVersion?: string | null;
+}
+
 export interface IvssScenarioDraft {
   worldId: string;
   title: string;
@@ -232,6 +273,9 @@ export interface IvssAuthoringState {
   onFragmentSceneChange(): void;
   /** Shots of one scene — the fragment shot select lists only these. */
   shotsFor(sceneId: string,): IvssShot[];
+  patchScene(id: string, patch: IvssScenePatch,): Promise<void>;
+  patchShot(id: string, patch: IvssShotPatch,): Promise<void>;
+  patchFragment(id: string, patch: IvssFragmentPatch,): Promise<void>;
   move(kind: IvssRowKind, id: string, delta: number,): Promise<void>;
   remove(kind: IvssRowKind, id: string,): Promise<void>;
 }

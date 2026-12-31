@@ -11,7 +11,33 @@
  */
 import { parseJsonList, } from "../../utils";
 import { fetchWorldJson, } from "./world-fetch";
-import type { NpcPresent, WorldLocationDetail, WorldPageState, } from "./world-types";
+import type {
+  LocationPathNode,
+  NpcPresent,
+  WorldLocationDetail,
+  WorldPageState,
+} from "./world-types";
+
+/**
+ * Resolve /path nodes to display names. The wire nodes carry no name, so
+ * callers resolve via the loaded location list (then the detail name for
+ * self); the path's last segment and finally the id are fallbacks.
+ * @param nodes - root-first path nodes (self last)
+ * @param resolveName - id → known name, if any
+ * @returns ancestor names in wire order
+ */
+export function breadcrumbNames(
+  nodes: LocationPathNode[],
+  resolveName: (id: string,) => string | undefined,
+): string[] {
+  return nodes.map((node,) => {
+    const known = resolveName(node.id,);
+    if (known) { return known; }
+    if (typeof node.name === "string" && node.name !== "") { return node.name; }
+    const segment = node.path.split("/",).filter(Boolean,).at(-1,);
+    return segment ?? node.id;
+  },);
+}
 
 /** Detail + NPC state for the world page. */
 export const locationDetails: Partial<WorldPageState> & ThisType<WorldPageState> = {
@@ -20,6 +46,7 @@ export const locationDetails: Partial<WorldPageState> & ThisType<WorldPageState>
   detailLoading: false,
   detailError: false,
   detailNpcs: [],
+  detailPath: [],
   showItems: false,
 
   /** Hazards of the selected location's state, as a string list. */
@@ -78,10 +105,34 @@ export const locationDetails: Partial<WorldPageState> & ThisType<WorldPageState>
 
       this.detail = detailBody.data ?? null;
       this.detailNpcs = Array.isArray(npcBody,) ? npcBody : [];
+      this.detailPath = await this.loadLocationPath(id,);
     } catch {
       this.detailError = true;
     } finally {
       this.detailLoading = false;
     }
+  },
+
+  /**
+   * Breadcrumb names from GET /locations/:locId/path (root-first, self
+   * last). Best-effort: any failure yields an empty breadcrumb rather
+   * than failing the whole detail load. Names resolve via the loaded
+   * location list, then the already-loaded detail name for self.
+   * @param id
+   * @returns {Promise<string[]>}
+   */
+  async loadLocationPath(id: string,): Promise<string[]> {
+    const body = await fetchWorldJson<{ data?: LocationPathNode[] }>(
+      this.worldId,
+      `/locations/${id}/path`,
+    );
+
+    const nodes = body?.data;
+    if (!Array.isArray(nodes,)) { return []; }
+    const byId = new Map((this.locations ?? []).map((loc,) => [loc.id, loc.name,] as const),);
+    return breadcrumbNames(
+      nodes,
+      (nodeId,) => byId.get(nodeId,) ?? (this.detail?.id === nodeId ? this.detail.name : undefined),
+    );
   },
 };

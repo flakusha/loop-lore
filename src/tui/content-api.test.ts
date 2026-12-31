@@ -222,6 +222,18 @@ describe("content-api templates + personas + analytics", () => {
     expect(calls[0]?.options.method,).toBe("DELETE",);
   });
 
+  it("listTemplates modality filter + applyTemplate", async () => {
+    stub({ templates: [{ id: "w1", modality: "workflow", },], },);
+    await api.listTemplates({ modality: "workflow", sessionToken: "tok", },);
+    expect(calls[0]?.url,).toContain("/templates?modality=workflow",);
+    stub({ body: "rendered", },);
+    const applied = await api.applyTemplate({ id: "t 1", body: { context: {}, }, sessionToken: "tok", },);
+    expect(applied,).toEqual({ ok: true, data: { body: "rendered", }, },);
+    expect(calls[0]?.url,).toContain("/templates/t%201/apply",);
+    expect(calls[0]?.options.method,).toBe("POST",);
+    expect(calls[0]?.options.body,).toEqual({ context: {}, },);
+  });
+
   it("persona CRUD + analytics overview", async () => {
     stub({ personas: [{ id: "p1", name: "Ada", },], },);
     await api.listPersonas("tok",);

@@ -28,6 +28,16 @@ interface TemplateDetail extends TemplateSummary {
   payload: Record<string, unknown>;
 }
 
+interface TemplatePreview {
+  id: string;
+  modality: string;
+  body: string;
+  systemPrompt: string;
+  tokenCount: number | null;
+  image: unknown;
+  hint: string;
+}
+
 (globalThis as unknown as Record<string, unknown>).templateLibrary = function() {
   return {
     open: false,
@@ -38,6 +48,7 @@ interface TemplateDetail extends TemplateSummary {
     editingId: "" as string,
     draft: null as { name: string; modality: string; description: string; payload: string } | null,
     saving: false,
+    preview: null as TemplatePreview | null,
 
     /**
      * @returns {Promise<void>}
@@ -241,6 +252,60 @@ interface TemplateDetail extends TemplateSummary {
         await this.load();
       } catch (error) {
         this.error = getThrownErrorMessage(error, t("templates.importFailed",),);
+      }
+    },
+
+    /**
+     * Preview a template via POST /api/v1/templates/:id/apply with an empty
+     * context (no actorId/chatId in this component state, so they are omitted;
+     * the backend 400 for missing context surfaces via `error`). Workflow
+     * templates are not applied here — the button is disabled with a hint.
+     * @param tpl - template row to preview
+     * @returns {Promise<void>}
+     */
+    async applyPreview(tpl: TemplateSummary,) {
+      this.error = "";
+      if (tpl.modality === "workflow") {
+        this.preview = {
+          id: tpl.id,
+          modality: tpl.modality,
+          body: "",
+          systemPrompt: "",
+          tokenCount: null,
+          image: null,
+          hint: t("templates.previewWorkflowHint",),
+        };
+
+        return;
+      }
+
+      try {
+        const res = await apiFetch(`/api/v1/templates/${encodeURIComponent(tpl.id,)}/apply`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: jsonBody({ context: {}, },),
+        },);
+
+        if (!res.ok) {
+          const body = (await safeResponseJson(res,) ?? ({})) as { message?: unknown };
+          this.error = typeof body.message === "string" ? body.message : t("templates.previewFailed",);
+          return;
+        }
+
+        const body = await safeResponseJson(res,) as Record<string, any> | null;
+        if (body === null) { throw new Error("Malformed JSON response",); }
+        const result = (body.data ?? body) as Record<string, any>;
+        this.preview = {
+          id: tpl.id,
+          modality: tpl.modality,
+          body: typeof result.body === "string" ? result.body : "",
+          systemPrompt: typeof result.systemPrompt === "string" ? result.systemPrompt : "",
+          tokenCount: typeof result.tokenCount === "number" ? result.tokenCount : null,
+          image: result.image ?? result.skeleton ?? null,
+          hint: "",
+        };
+      } catch (error) {
+        this.error = getThrownErrorMessage(error, t("templates.previewFailed",),);
       }
     },
 

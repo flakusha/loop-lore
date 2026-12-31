@@ -9,6 +9,8 @@ import { t, } from "./i18n";
 import {
   buildLicensePayload,
   createWorldLicense,
+  parseImportValidation,
+  parseLicenseManifest,
   type WorldLicense,
   worldLicense,
   type WorldLicenseState,
@@ -73,6 +75,8 @@ test("init loads license and use-flag vocabulary", async () => {
       return Response.json({ data: ["view", "share", "commercial",], },);
     }
 
+    if (url === "/api/v1/worlds/w1/license/manifest") { return Response.json(MANIFEST_WIRE,); }
+
     throw new Error(`unexpected url ${url}`,);
   };
 
@@ -80,6 +84,7 @@ test("init loads license and use-flag vocabulary", async () => {
 
   expect(calls.map((c,) => c.url).sort(),).toEqual([
     "/api/v1/worlds/w1/license",
+    "/api/v1/worlds/w1/license/manifest",
     "/api/v1/worlds/w1/license/use-flags",
   ],);
 
@@ -502,4 +507,99 @@ test("panel wiring is included in world detail and admin worlds detail with dele
   expect(worldDetail,).toContain("canEditLicense: '{{worldCanEdit}}' === 'true'",);
   expect(adminWorlds,).toContain("{{> world-license-panel.html}}",);
   expect(adminWorlds,).toContain("canEditLicense: true",);
+});
+
+const MANIFEST_WIRE = {
+  world_id: "w1",
+  spdx_or_custom: "spdx",
+  spdx_id: "MIT",
+  license_text: null,
+  attribution: { author: "Ada", },
+  allowed_use: ["view",],
+  prohibited_use: ["commercial",],
+};
+
+test("parseLicenseManifest keeps snake_case verbatim and rejects non-manifests", () => {
+  expect(parseLicenseManifest(MANIFEST_WIRE,),).toEqual({
+    world_id: "w1",
+    spdx_or_custom: "spdx",
+    spdx_id: "MIT",
+    license_text: null,
+    attribution: { author: "Ada", },
+    allowed_use: ["view",],
+    prohibited_use: ["commercial",],
+  },);
+
+  expect(parseLicenseManifest({ spdxId: "MIT", },),).toBeNull();
+  expect(parseLicenseManifest(null,),).toBeNull();
+});
+
+test("parseImportValidation separates ok/violations from malformed bodies", () => {
+  expect(parseImportValidation({ ok: false, violations: ["commercial",], },),).toEqual({
+    ok: false,
+    violations: ["commercial",],
+  },);
+
+  expect(parseImportValidation({ ok: true, },),).toEqual({ ok: true, violations: [], },);
+  expect(parseImportValidation({ violations: [], },),).toBeNull();
+});
+
+test("init loads the manifest only when a license exists", async () => {
+  handler = async (url,) => {
+    if (url === "/api/v1/worlds/w1/license") { return Response.json(SPDX_LICENSE,); }
+    if (url === "/api/v1/worlds/w1/license/use-flags") { return Response.json({ data: ["view",], },); }
+    if (url === "/api/v1/worlds/w1/license/manifest") { return Response.json(MANIFEST_WIRE,); }
+    return new Response("no", { status: 404, },);
+  };
+
+  await state.init();
+
+  expect(state.manifest?.spdx_id,).toBe("MIT",);
+  expect(state.manifestText,).toContain('"spdx_id": "MIT"',);
+  expect(state.manifestText,).toContain('"world_id": "w1"',);
+});
+
+test("init does not call the manifest endpoint for an unlicensed world", async () => {
+  handler = async (url,) => {
+    if (url === "/api/v1/worlds/w1/license") { return Response.json(null,); }
+    if (url === "/api/v1/worlds/w1/license/use-flags") { return Response.json({ data: ["view",], },); }
+    return new Response("no", { status: 404, },);
+  };
+
+  await state.init();
+
+  expect(state.manifest,).toBeNull();
+  expect(calls.some((c,) => c.url.includes("/manifest",)),).toBe(false,);
+});
+
+test("validateImport POSTs declaredProhibitedUse and stores violations", async () => {
+  state.license = SPDX_LICENSE;
+  state.declaredUses = ["commercial", "view",];
+  handler = async (url, opts,) => {
+    if (url === "/api/v1/worlds/w1/license/validate-import") {
+      expect(opts?.method,).toBe("POST",);
+      expect(JSON.parse(String(opts?.body,),),).toEqual({ declaredProhibitedUse: ["commercial", "view",], },);
+      return Response.json({ ok: false, violations: ["commercial",], },);
+    }
+
+    return new Response("no", { status: 404, },);
+  };
+
+  await state.validateImport();
+
+  expect(state.violations,).toEqual(["commercial",],);
+  expect(state.validateError,).toBe(false,);
+  expect(state.validating,).toBe(false,);
+});
+
+test("validateImport is a no-op without a license and surfaces failures inline", async () => {
+  state.license = null;
+  await state.validateImport();
+  expect(calls,).toHaveLength(0,);
+
+  state.license = SPDX_LICENSE;
+  handler = async () => new Response("no", { status: 404, },);
+  await state.validateImport();
+  expect(state.validateError,).toBe(true,);
+  expect(state.violations,).toBeNull();
 });

@@ -1,6 +1,6 @@
 import { afterEach, expect, mock, test as bunTest, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
-import "./story-state";
+import { buildStoryConfigPayload, seedStoryConfig, } from "./story-state";
 import type { StoryStateComponent, } from "./story-state";
 
 // Serial: tests share the module-level subscription state — --concurrent interleaving breaks them.
@@ -824,5 +824,122 @@ describeOrSkip("storyState quest error paths", () => {
     mockFetch(200, { ok: true, },);
     await s.deleteQuest("q-other",);
     expect(s.quests,).toHaveLength(1,);
+  });
+},);
+
+describeOrSkip("storyState configure (D4)", () => {
+  test("seedStoryConfig reads strategy/maxTurns and merges thresholds over defaults", () => {
+    const seeded = seedStoryConfig({
+      turn_strategy: "scene_based",
+      max_turns: 12,
+      gm_config: JSON.stringify({ qualityThresholds: { accept: 85, bogus: 1, }, },),
+    },);
+
+    expect(seeded.turnStrategy,).toBe("scene_based",);
+    expect(seeded.maxTurns,).toBe(12,);
+    expect(seeded.qualityThresholds,).toEqual({
+      accept: 85,
+      regenerate: 40,
+      escalate: 40,
+      maxRegenerations: 3,
+    },);
+  });
+
+  test("seedStoryConfig falls back for unknown strategy and missing values", () => {
+    const seeded = seedStoryConfig({ turn_strategy: "nonsense", max_turns: null, gm_config: null, },);
+
+    expect(seeded.turnStrategy,).toBe("round_robin",);
+    expect(seeded.maxTurns,).toBeNull();
+    expect(seeded.qualityThresholds.accept,).toBe(70,);
+  });
+
+  test("buildStoryConfigPayload sends only the four known threshold keys", () => {
+    const payload = buildStoryConfigPayload({
+      turnStrategy: "hybrid",
+      maxTurns: 5,
+      qualityThresholds: {
+        accept: 1,
+        regenerate: 2,
+        escalate: 3,
+        maxRegenerations: 4,
+        coherence: 99,
+      } as never,
+    },);
+
+    expect(payload,).toEqual({
+      turnStrategy: "hybrid",
+      maxTurns: 5,
+      qualityThresholds: { accept: 1, regenerate: 2, escalate: 3, maxRegenerations: 4, },
+    },);
+  });
+
+  test("_loadChat seeds storyConfig from the chat detail", async () => {
+    const s = makeState();
+    s.chatId = "chat-9";
+    mockFetch(200, {
+      mode: "story",
+      world_id: null,
+      current_location_id: null,
+      turn_strategy: "initiative",
+      max_turns: 7,
+      gm_config: JSON.stringify({ qualityThresholds: { escalate: 55, }, },),
+    },);
+
+    await s._loadChat();
+
+    expect(s.storyConfig.turnStrategy,).toBe("initiative",);
+    expect(s.storyConfig.maxTurns,).toBe(7,);
+    expect(s.storyConfig.qualityThresholds.escalate,).toBe(55,);
+    expect(s.storyConfig.qualityThresholds.accept,).toBe(70,);
+  });
+
+  test("saveStoryConfig POSTs the FULL draft and sets the saved status key", async () => {
+    const s = makeState();
+    s.chatId = "chat-9";
+    s.storyConfig = {
+      turnStrategy: "quest_driven",
+      maxTurns: 20,
+      qualityThresholds: { accept: 80, regenerate: 30, escalate: 25, maxRegenerations: 2, },
+    };
+
+    mockFetch(200, { ok: true, },);
+
+    await s.saveStoryConfig();
+
+    expect(s.storyConfigStatusKey,).toBe("story.configSaved",);
+    expect(s.storyConfigSaving,).toBe(false,);
+    expect(fetchCalls,).toHaveLength(1,);
+    const call = fetchCalls[0]!;
+    expect(call.url,).toBe("/api/v1/chats/chat-9/story/configure",);
+    expect(call.opts.method,).toBe("POST",);
+    expect(JSON.parse(String(call.opts.body,),),).toEqual({
+      turnStrategy: "quest_driven",
+      maxTurns: 20,
+      qualityThresholds: { accept: 80, regenerate: 30, escalate: 25, maxRegenerations: 2, },
+    },);
+  });
+
+  test("saveStoryConfig surfaces failure via the status key and unblocks saving", async () => {
+    const s = makeState();
+    s.chatId = "chat-9";
+    fetchHandler = () => {
+      throw new Error("offline",);
+    };
+
+    await s.saveStoryConfig();
+
+    expect(s.storyConfigStatusKey,).toBe("story.configSaveFailed",);
+    expect(s.storyConfigSaving,).toBe(false,);
+  });
+
+  test("saveStoryConfig is a no-op without a chat id", async () => {
+    const s = makeState();
+    s.chatId = null;
+    mockFetch(200, { ok: true, },);
+
+    await s.saveStoryConfig();
+
+    expect(fetchCalls,).toHaveLength(0,);
+    expect(s.storyConfigStatusKey,).toBeNull();
   });
 },);

@@ -514,6 +514,78 @@ describe("ivssAuthoring", () => {
     expect(page.busy,).toBe(false,);
   });
 
+  test("patchScene sends only whitelisted keys and reloads tree", async () => {
+    const calls = stubNetwork(() => scenarioTree());
+    host.__USER_ID = "user-1";
+    const page = ivssAuthoring();
+    page.scenarioId = "s1";
+    page.tree = scenarioTree();
+    await page.patchScene(
+      "scene-a",
+      { sortOrder: 5, fps: 30, seed: "abc", status: SceneStatus.Planned, mode: SceneMode.TextToVideo, } as never,
+    );
+
+    expect(calls[0]?.url,).toBe("/api/v1/ivss/scenes/scene-a",);
+    expect(calls[0]?.method,).toBe("PATCH",);
+    expect(JSON.parse(calls[0]?.body ?? "null",),).toEqual({
+      sortOrder: 5,
+      fps: 30,
+      seed: "abc",
+      status: SceneStatus.Planned,
+      mode: SceneMode.TextToVideo,
+    },);
+
+    expect(calls[1]?.url,).toBe("/api/v1/ivss/scenarios/s1",);
+  });
+
+  test("patchShot sends only whitelisted keys", async () => {
+    const calls = stubNetwork(() => scenarioTree());
+    host.__USER_ID = "user-1";
+    const page = ivssAuthoring();
+    page.scenarioId = "s1";
+    page.tree = scenarioTree();
+    await page.patchShot(
+      "shot-1",
+      { startMs: 100, endMs: 900, description: "x", cutType: CutType.HardCut, narration: "n", } as never,
+    );
+
+    expect(calls[0]?.url,).toBe("/api/v1/ivss/shots/shot-1",);
+    expect(calls[0]?.method,).toBe("PATCH",);
+    expect(JSON.parse(calls[0]?.body ?? "null",),).toEqual({
+      startMs: 100,
+      endMs: 900,
+      description: "x",
+      cutType: CutType.HardCut,
+      narration: "n",
+    },);
+  });
+
+  test("patchFragment strips forbidden status/output fields", async () => {
+    const calls = stubNetwork(() => scenarioTree());
+    host.__USER_ID = "user-1";
+    const page = ivssAuthoring();
+    page.scenarioId = "s1";
+    page.tree = scenarioTree();
+    await page.patchFragment(
+      "frag-1",
+      {
+        promptSnapshot: "p",
+        caption: "c",
+        sortOrder: 3,
+        status: "ready",
+        outputAssetId: "o1",
+        latentAssetId: "l1",
+      } as never,
+    );
+
+    expect(calls[0]?.url,).toBe("/api/v1/ivss/fragments/frag-1",);
+    expect(calls[0]?.method,).toBe("PATCH",);
+    const body = JSON.parse(calls[0]?.body ?? "null",) as Record<string, unknown>;
+    expect(body,).toEqual({ promptSnapshot: "p", caption: "c", sortOrder: 3, },);
+    expect(body,).not.toHaveProperty("status",);
+    expect(body,).not.toHaveProperty("outputAssetId",);
+  });
+
   test("loadAssemblies surfaces failures", async () => {
     stubNetwork(() => {
       throw new Error("list down",);

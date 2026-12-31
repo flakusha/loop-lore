@@ -176,6 +176,25 @@
                 <span x-text="t('ivss.order') + ' ' + scene.sortOrder"></span>
                 <span x-text="scene.status"></span>
                 <span x-text="scene.mode"></span>
+                <label>{{{t("ivss.order")}}} <input type="number" x-model.number="scene.sortOrder" /></label>
+                <label>{{{t("ivss.durationFrames")}}} <input
+                    type="number"
+                    x-model.number="scene.durationFrames"
+                  /></label>
+                <label>{{{t("ivss.fps")}}} <input type="number" x-model.number="scene.fps" /></label>
+                <label>{{{t("ivss.seed")}}} <input type="text" x-model="scene.seed" /></label>
+                <label>{{{t("ivss.locationId")}}} <input type="text" x-model="scene.locationId" /></label>
+                <label>{{{t("ivss.mode")}}} <select x-model="scene.mode">
+                    <template x-for="mode in modes" :key="mode"><option :value="mode" x-text="mode"></option></template>
+                  </select></label>
+                <label>{{{t("ivss.status")}}} <input type="text" x-model="scene.status" /></label>
+                <button
+                  x-on:click="patchScene(scene.id, { sortOrder: scene.sortOrder, durationFrames: scene.durationFrames, fps: scene.fps, seed: scene.seed, locationId: scene.locationId, mode: scene.mode, status: scene.status })"
+                  :disabled="busy"
+                  data-testid="ivss-patch-scene"
+                >
+                  {{{t("common.save")}}}
+                </button>
                 <button
                   x-on:click="move('scene', scene.id, -1)"
                   :disabled="busy"
@@ -198,6 +217,22 @@
                   <span x-text="t('ivss.order') + ' ' + shot.sortOrder"></span>
                   <span x-text="shot.startMs + '–' + shot.endMs"></span>
                   <span x-text="shot.description"></span>
+                  <label>{{{t("ivss.order")}}} <input type="number" x-model.number="shot.sortOrder" /></label>
+                  <label>{{{t("ivss.startMs")}}} <input type="number" x-model.number="shot.startMs" /></label>
+                  <label>{{{t("ivss.endMs")}}} <input type="number" x-model.number="shot.endMs" /></label>
+                  <label>{{{t("ivss.description")}}} <input type="text" x-model="shot.description" /></label>
+                  <label>{{{t("ivss.cutType")}}} <select x-model="shot.cutType">
+                      <template x-for="cut in cutTypes" :key="cut"><option :value="cut" x-text="cut">
+                        </option></template>
+                    </select></label>
+                  <label>{{{t("ivss.narration")}}} <input type="text" x-model="shot.narration" /></label>
+                  <button
+                    x-on:click="patchShot(shot.id, { sortOrder: shot.sortOrder, startMs: shot.startMs, endMs: shot.endMs, description: shot.description, cutType: shot.cutType, narration: shot.narration })"
+                    :disabled="busy"
+                    data-testid="ivss-patch-shot"
+                  >
+                    {{{t("common.save")}}}
+                  </button>
                   <button
                     x-on:click="move('shot', shot.id, -1)"
                     :disabled="busy"
@@ -223,6 +258,28 @@
                   <span x-text="fragment.operation"></span>
                   <span x-text="fragment.workflowId + '@' + fragment.workflowHash"></span>
                   <span x-text="fragment.cutInMs + '–' + (fragment.cutOutMs ?? t('ivss.end'))"></span>
+                  <label>{{{t("ivss.order")}}} <input type="number" x-model.number="fragment.sortOrder" /></label>
+                  <label>{{{t("ivss.promptSnapshot")}}} <input type="text" x-model="fragment.promptSnapshot" /></label>
+                  <label>{{{t("ivss.caption")}}} <input type="text" x-model="fragment.caption" /></label>
+                  <label>{{{t("ivss.seed")}}} <input type="text" x-model="fragment.seed" /></label>
+                  <label>{{{t("ivss.durationFrames")}}} <input
+                      type="number"
+                      x-model.number="fragment.durationFrames"
+                    /></label>
+                  <label>{{{t("ivss.operation")}}} <select x-model="fragment.operation">
+                      <template x-for="operation in operations" :key="operation"><option
+                          :value="operation"
+                          x-text="operation"
+                        >
+                        </option></template>
+                    </select></label>
+                  <button
+                    x-on:click="patchFragment(fragment.id, { sortOrder: fragment.sortOrder, promptSnapshot: fragment.promptSnapshot, caption: fragment.caption, seed: fragment.seed, durationFrames: fragment.durationFrames, operation: fragment.operation, transition: fragment.transition, workflowId: fragment.workflowId, workflowHash: fragment.workflowHash, workflowVersion: fragment.workflowVersion, cutInMs: fragment.cutInMs, cutOutMs: fragment.cutOutMs })"
+                    :disabled="busy"
+                    data-testid="ivss-patch-fragment"
+                  >
+                    {{{t("common.save")}}}
+                  </button>
                   <button
                     x-on:click="move('fragment', fragment.id, -1)"
                     :disabled="busy"

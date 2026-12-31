@@ -294,6 +294,7 @@
                   <option value="image">{{{t("templates.modalityOptions.image")}}}</option>
                   <option value="video">{{{t("templates.modalityOptions.video")}}}</option>
                   <option value="audio">{{{t("templates.modalityOptions.audio")}}}</option>
+                  <option value="workflow" x-text="t('templates.modalityOptions.workflow') || 'Workflow'"></option>
                 </select>
                 <button class="btn btn-secondary btn-sm" @click="startCreate()" data-testid="templates-create">
                   <span x-text="t('templates.new') || 'New'"></span>
@@ -335,6 +336,19 @@
                       x-text="t('templates.preset') || '(preset)'"
                     ></span>
                   </span>
+                  <button
+                    class="btn btn-ghost btn-sm"
+                    @click="applyPreview(tpl)"
+                    :disabled="tpl.modality === 'workflow'"
+                    data-testid="templates-preview"
+                  >
+                    <span x-text="t('templates.preview') || 'Preview'"></span>
+                  </button>
+                  <span
+                    x-show="tpl.modality === 'workflow'"
+                    style="color: var(--text-secondary); font-size: var(--fs-xs)"
+                    x-text="t('templates.previewWorkflowHint') || 'Workflow templates cannot be previewed here.'"
+                  ></span>
                   <button class="btn btn-ghost btn-sm" @click="startEdit(tpl.id)" data-testid="templates-edit">
                     <span
                       x-text="tpl.isPreset ? (t('templates.copy') || 'Copy') : (t('templates.edit') || 'Edit')"
@@ -348,6 +362,37 @@
                   >
                     <span x-text="t('templates.delete') || 'Delete'"></span>
                   </button>
+                </div>
+              </template>
+              <template x-if="preview">
+                <div data-testid="templates-preview-panel" style="margin-top: var(--space-2)">
+                  <p style="font-size: var(--fs-sm)" x-text="t('templates.previewTitle') || 'Preview'"></p>
+                  <p
+                    x-show="preview.hint"
+                    style="color: var(--text-secondary); font-size: var(--fs-xs)"
+                    x-text="preview.hint"
+                  >
+                  </p>
+                  <pre
+                    x-show="preview.body"
+                    style="white-space: pre-wrap; font-size: var(--fs-xs)"
+                    x-text="preview.body"
+                  ></pre>
+                  <pre
+                    x-show="preview.systemPrompt"
+                    style="white-space: pre-wrap; font-size: var(--fs-xs)"
+                    x-text="preview.systemPrompt"
+                  ></pre>
+                  <p x-show="preview.tokenCount !== null" style="font-size: var(--fs-xs)">
+                    <span x-text="t('templates.previewTokenCount') || 'Tokens'"></span>: <span
+                      x-text="preview.tokenCount"
+                    ></span>
+                  </p>
+                  <pre
+                    x-show="preview.image"
+                    style="white-space: pre-wrap; font-size: var(--fs-xs)"
+                    x-text="typeof preview.image === 'string' ? preview.image : JSON.stringify(preview.image, null, 2)"
+                  ></pre>
                 </div>
               </template>
             </div>

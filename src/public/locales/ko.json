@@ -2563,7 +2563,13 @@
         "redistribute": "재배포",
         "train_model": "모델 학습",
         "remove_attribution": "출처 표시 제거"
-      }
+      },
+      "manifestTitle": "License manifest",
+      "validateTitle": "Validate import use",
+      "validateImport": "Validate",
+      "validateFailed": "Import validation failed",
+      "validateOk": "This use is allowed by the license",
+      "validateViolations": "This use is not allowed by the license:"
     },
     "exploreSearchPlaceholder": "Search by name or description…",
     "exploreSearchLabel": "Search locations by name or description",
@@ -2741,7 +2747,11 @@
     "ageMinutes": "{count}m ago",
     "ageHours": "{count}h ago",
     "ageDays": "{count}d ago",
-    "noWorldsMatchSearch": "No worlds match your search"
+    "noWorldsMatchSearch": "No worlds match your search",
+    "renameTimeline": "Rename timeline",
+    "deleteTimeline": "Delete timeline",
+    "primeTimeline": "Prime timeline (cannot be deleted)",
+    "locationBreadcrumb": "Location path"
   },
   "gallery": {
     "title": "갤러리",
@@ -3698,7 +3708,17 @@
     "toggleAssistantPanel": "어시스턴트 패널 전환",
     "toggleQuestLog": "퀘스트 로그 전환",
     "toggleParticipantPanel": "참가자 패널 전환",
-    "closeGmAssistant": "GM · 어시스턴트 패널 닫기"
+    "closeGmAssistant": "GM · 어시스턴트 패널 닫기",
+    "configTitle": "Story configuration",
+    "turnStrategy": "Turn strategy",
+    "maxTurns": "Max turns",
+    "thresholdAccept": "Quality accept threshold",
+    "thresholdRegenerate": "Quality regenerate threshold",
+    "thresholdEscalate": "Quality escalate threshold",
+    "thresholdMaxRegenerations": "Max regenerations",
+    "configSave": "Save configuration",
+    "configSaved": "Story configuration saved",
+    "configSaveFailed": "Story configuration save failed"
   },
   "crypto": {
     "encryptionNotConfigured": "Encryption not configured",
@@ -4139,7 +4159,12 @@
     "chainDeleted": "Chain deleted",
     "questProgressAdvanced": "Progress advanced",
     "itemsDeleted": "Items deleted",
-    "bulkItemsPartialFailed": "Some items could not be deleted"
+    "bulkItemsPartialFailed": "Some items could not be deleted",
+    "timelineUpdated": "Timeline updated",
+    "failedUpdateTimeline": "Failed to update timeline",
+    "failedDeleteTimeline": "Failed to delete timeline",
+    "timelineDeleted": "Timeline deleted",
+    "confirmDeleteTimeline": "Delete this timeline branch?"
   },
   "status": {
     "characterResponding": "캐릭터가 응답 중...",
@@ -4356,7 +4381,20 @@
     "analytics": "Show analytics overview (/analytics)",
     "proactive": "Proactive messaging config (/proactive [status|check <actor-id>])",
     "chains": "List ComfyUI builder chains (/chains [validate <graph-json>])",
-    "blog": "List blog posts (/blog)"
+    "blog": "List blog posts (/blog)",
+    "recipes": "List crafting recipes (/recipes)",
+    "craft": "Attempt a craft (/craft <recipe-id>)",
+    "stations": "List crafting stations (/stations)",
+    "tradeBalance": "Show trade balance (/trade-balance <actor-id>)",
+    "tradeHistory": "Show trade history (/trade-history <actor-id>)",
+    "offers": "List trade offers (/offers <actor-id>)",
+    "gmNotes": "GM shadow/white notes (/gm-notes shadow|white)",
+    "plans": "List plans (/plans)",
+    "plan": "Show a plan by id (/plan <id>)",
+    "ivss": "List IVSS scenarios or show one by id (/ivss [id])",
+    "story": "Show or control story state (/story [state|pause|resume|step|escalate])",
+    "storyNarrate": "Inject a narration beat (/story-narrate <text>)",
+    "storyConfigure": "Show or update story configuration (/story-configure [strategy max-turns])"
   },
   "participants": {
     "title": "Participants",
@@ -4886,7 +4924,8 @@
       "llm": "LLM",
       "image": "이미지",
       "video": "동영상",
-      "audio": "오디오"
+      "audio": "오디오",
+      "workflow": "Workflow"
     },
     "loadFailed": "Failed to load templates",
     "loadOneFailed": "Failed to load template",
@@ -4894,7 +4933,12 @@
     "saveFailed": "Save failed",
     "deleteFailed": "Delete failed",
     "exportFailed": "Export failed",
-    "importFailed": "Import failed"
+    "importFailed": "Import failed",
+    "preview": "Preview",
+    "previewTitle": "Preview",
+    "previewFailed": "Template preview failed",
+    "previewWorkflowHint": "Workflow templates cannot be previewed here.",
+    "previewTokenCount": "Tokens"
   },
   "planning": {
     "board": "Planning Board"
@@ -5081,7 +5125,38 @@
       "craftFailed": "Craft failed.",
       "nameAndOutputRequired": "Recipe name and output item are required.",
       "actorIdRequired": "Enter your actor ID to attempt a craft.",
-      "confirmDelete": "Delete recipe \"{name}\" and its material requirements?"
+      "confirmDelete": "Delete recipe \"{name}\" and its material requirements?",
+      "selectRecipeFirst": "Select a recipe first.",
+      "saveFailed": "Failed to save recipe.",
+      "edit": "Edit",
+      "addMaterial": "Add material",
+      "removeMaterial": "Remove material",
+      "saveRecipe": "Save recipe",
+      "recordDiscovery": "Record discovery",
+      "loadAttempts": "Load attempts",
+      "loadDiscoveries": "Load discoveries",
+      "stations": "Stations",
+      "stationName": "Station name",
+      "stationType": "Station type",
+      "locationId": "Location ID",
+      "stationInstanceId": "Station instance ID",
+      "addStation": "Add station",
+      "saveStation": "Save station",
+      "loadInstances": "Load instances",
+      "placeInstance": "Place instance",
+      "useStation": "Use station",
+      "stationsLoadFailed": "Failed to load stations.",
+      "stationNameAndTypeRequired": "Station name and type are required.",
+      "stationCreateFailed": "Failed to create station.",
+      "selectStationFirst": "Select a station first.",
+      "stationSaveFailed": "Failed to save station.",
+      "confirmDeleteStation": "Delete station {name}?",
+      "stationDeleteFailed": "Failed to delete station.",
+      "instancesLoadFailed": "Failed to load station instances.",
+      "instancePlaceFailed": "Failed to place station instance.",
+      "attemptsLoadFailed": "Failed to load craft attempts.",
+      "discoveriesLoadFailed": "Failed to load discoveries.",
+      "discoveryRecordFailed": "Failed to record discovery."
     }
   },
   "partySplit": {
@@ -5539,7 +5614,10 @@
     "workflowVersion": "Workflow version",
     "startAssembly": "Assemble scenario",
     "loadAssemblies": "Load assemblies",
-    "runFragment": "Run fragment"
+    "runFragment": "Run fragment",
+    "status": "Status",
+    "narration": "Narration",
+    "caption": "Caption"
   },
   "audioPlayer": {
     "play": "재생",

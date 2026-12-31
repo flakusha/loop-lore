@@ -86,4 +86,85 @@
     </div>
     <p class="gm-section-hint">{{{t("story.controlsHint")}}}</p>
   </div>
+
+  <!-- Story configuration: full-draft save (see saveStoryConfig) -->
+  <form class="gm-section" @submit.prevent="saveStoryConfig()" data-testid="gm-story-config">
+    <h4 class="gm-section-title">{{{t("story.configTitle")}}}</h4>
+    <div class="form-group">
+      <label class="form-label" for="gm-turn-strategy">{{{t("story.turnStrategy")}}}</label>
+      <select
+        id="gm-turn-strategy"
+        class="form-input"
+        x-model="storyConfig.turnStrategy"
+        data-testid="gm-turn-strategy"
+      >
+        <template x-for="strategy in storyTurnStrategies" :key="strategy">
+          <option :value="strategy" x-text="strategy"></option>
+        </template>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="gm-max-turns">{{{t("story.maxTurns")}}}</label>
+      <input
+        id="gm-max-turns"
+        class="form-input"
+        type="number"
+        min="1"
+        x-model.number="storyConfig.maxTurns"
+        data-testid="gm-max-turns"
+      />
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="gm-threshold-accept">{{{t("story.thresholdAccept")}}}</label>
+      <input
+        id="gm-threshold-accept"
+        class="form-input"
+        type="number"
+        x-model.number="storyConfig.qualityThresholds.accept"
+        data-testid="gm-threshold-accept"
+      />
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="gm-threshold-regenerate">{{{t("story.thresholdRegenerate")}}}</label>
+      <input
+        id="gm-threshold-regenerate"
+        class="form-input"
+        type="number"
+        x-model.number="storyConfig.qualityThresholds.regenerate"
+        data-testid="gm-threshold-regenerate"
+      />
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="gm-threshold-escalate">{{{t("story.thresholdEscalate")}}}</label>
+      <input
+        id="gm-threshold-escalate"
+        class="form-input"
+        type="number"
+        x-model.number="storyConfig.qualityThresholds.escalate"
+        data-testid="gm-threshold-escalate"
+      />
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="gm-threshold-max-regenerations">{{{t("story.thresholdMaxRegenerations")}}}</label>
+      <input
+        id="gm-threshold-max-regenerations"
+        class="form-input"
+        type="number"
+        min="0"
+        x-model.number="storyConfig.qualityThresholds.maxRegenerations"
+        data-testid="gm-threshold-max-regenerations"
+      />
+    </div>
+    <button
+      type="submit"
+      class="btn btn-sm btn-primary"
+      :disabled="storyConfigSaving"
+      data-testid="gm-config-save"
+    >
+      {{{t("story.configSave")}}}
+    </button>
+    <p aria-live="polite" data-testid="gm-config-status">
+      <span x-show="storyConfigStatusKey" x-text="storyConfigStatusKey ? t(storyConfigStatusKey) : "></span>
+    </p>
+  </form>
 </div>

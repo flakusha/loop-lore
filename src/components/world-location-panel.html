@@ -34,6 +34,21 @@
   <template x-if="detail">
     <div class="detail-body">
       <h4 x-text="detail.name"></h4>
+      <!--
+        Breadcrumb from GET .../locations/:locId/path; force-discover is
+        intentionally not offered here (no actor picker handy).
+      -->
+      <nav
+        x-show="detailPath.length > 0"
+        :aria-label="t('worlds.locationBreadcrumb')"
+        data-testid="location-breadcrumb"
+      >
+        <ol class="detail-list">
+          <template x-for="(crumb, i) in detailPath" :key="i">
+            <li x-text="crumb"></li>
+          </template>
+        </ol>
+      </nav>
       <p x-text="detail.description || detail.state?.description_override || t('worlds.locationNoDescription')"></p>
       <div
         class="muted"

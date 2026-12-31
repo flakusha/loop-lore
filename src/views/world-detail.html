@@ -50,21 +50,78 @@
   <label class="timeline-label">{{{t("worlds.timeline")}}}</label>
   <div class="timeline-list" data-testid="timeline-list" role="listbox" :aria-label="t('worlds.timeline')">
     <template x-for="tl in timelines" :key="tl.id">
-      <button
-        type="button"
+      <div
         class="timeline-item"
         :class="{ 'timeline-item-active': tl.id === selectedTimeline }"
         role="option"
         :aria-selected="tl.id === selectedTimeline ? 'true' : 'false'"
-        @click="selectTimeline(tl.id)"
         data-testid="timeline-item"
       >
-        <span class="timeline-item-name" x-text="tl.name"></span>
-        <span class="timeline-item-meta">
-          <span class="timeline-item-count" x-text="tl.eventCount + ' ' + t('worlds.timelineEvents')"></span>
-          <span class="timeline-item-date" x-text="new Date(tl.created_at).toLocaleDateString()"></span>
-        </span>
-      </button>
+        <button
+          type="button"
+          class="timeline-item-select"
+          @click="selectTimeline(tl.id)"
+          :title="tl.name"
+        >
+          <span class="timeline-item-name" x-show="editingId !== tl.id" x-text="tl.name"></span>
+          <span class="timeline-item-meta">
+            <span class="timeline-item-count" x-text="tl.eventCount + ' ' + t('worlds.timelineEvents')"></span>
+            <span class="timeline-item-date" x-text="new Date(tl.created_at).toLocaleDateString()"></span>
+          </span>
+        </button>
+        <form
+          x-show="editingId === tl.id"
+          x-cloak
+          @submit.prevent="renameTimeline()"
+          data-testid="timeline-rename-form"
+        >
+          <label class="visually-hidden" :for="'timeline-rename-' + tl.id" x-text="t('worlds.timelineName')"></label>
+          <input
+            :id="'timeline-rename-' + tl.id"
+            type="text"
+            x-model="editingName"
+            maxlength="200"
+            required
+            data-testid="timeline-rename-input"
+          />
+          <button
+            type="submit"
+            class="btn btn-secondary btn-sm"
+            data-testid="timeline-rename-save"
+            x-text="t('common.save')"
+          >
+          </button>
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            @click.stop="cancelRename()"
+            data-testid="timeline-rename-cancel"
+            x-text="t('common.cancel')"
+          >
+          </button>
+        </form>
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm"
+          x-show="editingId !== tl.id"
+          @click.stop="startRename(tl)"
+          :aria-label="t('worlds.renameTimeline')"
+          data-testid="timeline-rename"
+          x-text="t('worlds.renameTimeline')"
+        >
+        </button>
+        <button
+          type="button"
+          class="btn btn-danger btn-sm"
+          @click.stop="deleteTimeline(tl)"
+          :disabled="!!tl.is_prime"
+          :aria-label="t('worlds.deleteTimeline')"
+          :title="tl.is_prime ? t('worlds.primeTimeline') : t('worlds.deleteTimeline')"
+          data-testid="timeline-delete"
+          x-text="t('worlds.deleteTimeline')"
+        >
+        </button>
+      </div>
     </template>
   </div>
   <button

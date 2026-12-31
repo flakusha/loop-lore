@@ -39,6 +39,15 @@ interface TemplateLibraryState {
   editingId: string;
   draft: Draft | null;
   saving: boolean;
+  preview: {
+    id: string;
+    modality: string;
+    body: string;
+    systemPrompt: string;
+    tokenCount: number | null;
+    image: unknown;
+    hint: string;
+  } | null;
   load(): Promise<void>;
   startCreate(): void;
   startEdit(id: string,): Promise<void>;
@@ -46,6 +55,7 @@ interface TemplateLibraryState {
   remove(id: string,): Promise<void>;
   exportPack(): Promise<void>;
   importPack(file: File,): Promise<void>;
+  applyPreview(tpl: TemplateSummary,): Promise<void>;
   autoResize(el: HTMLTextAreaElement,): void;
 }
 
@@ -551,6 +561,48 @@ describe("templateLibrary.importPack", () => {
     await state.importPack(unreadable,);
 
     expect(state.error,).toBe("Import failed",);
+  });
+});
+
+// ── applyPreview ──────────────────────────────────────────────────────
+
+describe("templateLibrary.applyPreview", () => {
+  test("posts empty context and renders body/systemPrompt/tokenCount/image", async () => {
+    handler = async () =>
+      Response.json({ body: "rendered", systemPrompt: "sys", tokenCount: 12, image: { prompt: "cat", }, },);
+
+    const lib = factory();
+    await lib.applyPreview({ id: "t1", name: "One", modality: "llm", isPreset: false, },);
+    expect(calls[0]?.url,).toBe("/api/v1/templates/t1/apply",);
+    expect(calls[0]?.opts?.method,).toBe("POST",);
+    expect(JSON.parse(String(calls[0]?.opts?.body,),),).toEqual({ context: {}, },);
+    expect(lib.preview,).toEqual({
+      id: "t1",
+      modality: "llm",
+      body: "rendered",
+      systemPrompt: "sys",
+      tokenCount: 12,
+      image: { prompt: "cat", },
+      hint: "",
+    },);
+
+    expect(lib.error,).toBe("",);
+  });
+
+  test("workflow templates are not applied and show the hint", async () => {
+    const lib = factory();
+    await lib.applyPreview({ id: "w1", name: "WF", modality: "workflow", isPreset: false, },);
+    expect(calls,).toEqual([],);
+    expect(lib.preview?.hint,).toBeTruthy();
+    expect(lib.preview?.modality,).toBe("workflow",);
+  });
+
+  test("backend 400 surfaces via error state", async () => {
+    handler = async () => Response.json({ message: "context.subject is required", }, { status: 400, },);
+    const lib = factory();
+    await lib.applyPreview({ id: "t2", name: "Two", modality: "image", isPreset: false, },);
+    expect(lib.error,).toBe("context.subject is required",);
+    expect(lib.preview,).toBeNull();
   });
 });
 
