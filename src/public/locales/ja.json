@@ -4217,7 +4217,12 @@
     "mcp": "ブリッジ登録済みの MCP ツールを呼び出す (/mcp <namespace__tool> <json-args>)",
     "poll": "メッセージの投票を作成・投票・締め切り (/poll <question> <options…> | vote <messageId> <idx> | close <messageId>)",
     "voice": "設定済みの TTS プロバイダーでテキストを読み上げ (/voice [text])",
-    "search": "チャット、メッセージ、アセット、キャラクターを検索 (/search [in:<surface>] <query>)"
+    "search": "チャット、メッセージ、アセット、キャラクターを検索 (/search [in:<surface>] <query>)",
+    "rag-config": "Show RAG query limits (/rag-config)",
+    "rag-docs": "List RAG documents (/rag-docs [worldId])",
+    "rag-reindex": "Re-embed a RAG document (/rag-reindex <document-id>)",
+    "transcribe": "Transcribe a local WAV voice file (/transcribe <path>)",
+    "voice-note": "Upload a local audio file as a chat voice note (/voice-note <path>)"
   },
   "participants": {
     "title": "Participants",

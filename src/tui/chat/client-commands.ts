@@ -8,6 +8,7 @@ import { dispatchLifecycleCommand, } from "./lifecycle-commands";
 import { dispatchMemoryCommand, } from "./memory-commands";
 import { dispatchMessageToolsCommand, } from "./message-tools-commands";
 import { dispatchPendingCommand, } from "./pending-message";
+import { dispatchRagCommand, } from "./rag-config-commands";
 import { dispatchRegenCommand, } from "./regen";
 import { dispatchRpgCommand, } from "./rpg-commands";
 import { dispatchSectionCommand, } from "./section-commands";
@@ -15,6 +16,7 @@ import { dispatchSessionsCommand, } from "../sessions-commands";
 import { dispatchTranslateCommand, } from "./translate-commands";
 import { dispatchTurnCommand, } from "./turn-commands";
 import { dispatchVideoCommand, } from "./video-commands";
+import { dispatchVoiceNoteCommand, } from "./voice-note-commands";
 
 /**
  * Route the HTTP-backed slash commands away from the message send path.
@@ -35,6 +37,14 @@ export async function routeClientCommand(host: ChatHost, text: string,): Promise
   if (text.startsWith("/sessions",)) { return dispatchSessionsCommand(host, text,); }
   if (text.startsWith("/turn",)) { return dispatchTurnCommand(host, text,); }
   if (text.startsWith("/inspect",)) { return dispatchInspectCommand(host, text,); }
+  if (text.startsWith("/voice-note",) || text.startsWith("/transcribe",)) {
+    return dispatchVoiceNoteCommand(
+      host,
+      text,
+    );
+  }
+
+  if (text.startsWith("/rag-",)) { return dispatchRagCommand(host, text,); }
   if (
     text.startsWith("/quests",) || text.startsWith("/quest",) ||
     text.startsWith("/professions",) || text.startsWith("/skills",)

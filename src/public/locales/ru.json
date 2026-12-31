@@ -4217,7 +4217,12 @@
     "mcp": "Вызвать инструмент MCP, зарегистрированный через мост (/mcp <namespace__tool> <json-args>)",
     "poll": "Создать опрос, проголосовать или закрыть его (/poll <question> <options…> | vote <messageId> <idx> | close <messageId>)",
     "voice": "Озвучить текст настроенным TTS-провайдером (/voice [text])",
-    "search": "Поиск по чатам, сообщениям, ресурсам и персонажам (/search [in:<surface>] <query>)"
+    "search": "Поиск по чатам, сообщениям, ресурсам и персонажам (/search [in:<surface>] <query>)",
+    "rag-config": "Show RAG query limits (/rag-config)",
+    "rag-docs": "List RAG documents (/rag-docs [worldId])",
+    "rag-reindex": "Re-embed a RAG document (/rag-reindex <document-id>)",
+    "transcribe": "Transcribe a local WAV voice file (/transcribe <path>)",
+    "voice-note": "Upload a local audio file as a chat voice note (/voice-note <path>)"
   },
   "participants": {
     "title": "Participants",

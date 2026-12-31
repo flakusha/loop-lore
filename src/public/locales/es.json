@@ -4217,7 +4217,12 @@
     "mcp": "Llamar a una herramienta MCP registrada en el puente (/mcp <namespace__tool> <json-args>)",
     "poll": "Crear, votar o cerrar una encuesta en un mensaje (/poll <question> <options…> | vote <messageId> <idx> | close <messageId>)",
     "voice": "Narrar texto con el proveedor TTS configurado (/voice [text])",
-    "search": "Buscar en chats, mensajes, recursos y personajes (/search [in:<surface>] <query>)"
+    "search": "Buscar en chats, mensajes, recursos y personajes (/search [in:<surface>] <query>)",
+    "rag-config": "Show RAG query limits (/rag-config)",
+    "rag-docs": "List RAG documents (/rag-docs [worldId])",
+    "rag-reindex": "Re-embed a RAG document (/rag-reindex <document-id>)",
+    "transcribe": "Transcribe a local WAV voice file (/transcribe <path>)",
+    "voice-note": "Upload a local audio file as a chat voice note (/voice-note <path>)"
   },
   "participants": {
     "title": "Participants",

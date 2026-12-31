@@ -4217,7 +4217,12 @@
     "mcp": "调用桥接注册的 MCP 工具 (/mcp <namespace__tool> <json-args>)",
     "poll": "创建、投票或关闭消息投票 (/poll <question> <options…> | vote <messageId> <idx> | close <messageId>)",
     "voice": "使用配置的 TTS 服务朗读文本 (/voice [text])",
-    "search": "搜索聊天、消息、资源和角色 (/search [in:<surface>] <query>)"
+    "search": "搜索聊天、消息、资源和角色 (/search [in:<surface>] <query>)",
+    "rag-config": "Show RAG query limits (/rag-config)",
+    "rag-docs": "List RAG documents (/rag-docs [worldId])",
+    "rag-reindex": "Re-embed a RAG document (/rag-reindex <document-id>)",
+    "transcribe": "Transcribe a local WAV voice file (/transcribe <path>)",
+    "voice-note": "Upload a local audio file as a chat voice note (/voice-note <path>)"
   },
   "participants": {
     "title": "Participants",

@@ -4217,7 +4217,12 @@
     "mcp": "브리지에 등록된 MCP 도구 호출 (/mcp <namespace__tool> <json-args>)",
     "poll": "메시지 투표 생성·투표·종료 (/poll <question> <options…> | vote <messageId> <idx> | close <messageId>)",
     "voice": "설정된 TTS 제공자로 텍스트 읽어 주기 (/voice [text])",
-    "search": "채팅, 메시지, 에셋, 캐릭터 검색 (/search [in:<surface>] <query>)"
+    "search": "채팅, 메시지, 에셋, 캐릭터 검색 (/search [in:<surface>] <query>)",
+    "rag-config": "Show RAG query limits (/rag-config)",
+    "rag-docs": "List RAG documents (/rag-docs [worldId])",
+    "rag-reindex": "Re-embed a RAG document (/rag-reindex <document-id>)",
+    "transcribe": "Transcribe a local WAV voice file (/transcribe <path>)",
+    "voice-note": "Upload a local audio file as a chat voice note (/voice-note <path>)"
   },
   "participants": {
     "title": "Participants",
