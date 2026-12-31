@@ -335,4 +335,122 @@ describe("AdminStatusOverlay", () => {
     expect(hidden.render(90,).join("\n",),).not.toContain("users 99",);
     expect(repaints,).toBe(beforeResolve + 1,);
   });
+
+  it("renders the new read sections without audit meta", async () => {
+    stubAdmin((url,) => {
+      if (url.includes("/admin/users",)) { return ok([{ id: "u1", username: "alice", role: "admin", },],); }
+      if (url.includes("/admin/audit",)) {
+        return ok([{ id: 1, event: "login", module: "auth", meta: "SECRET-META", },],);
+      }
+
+      if (url.includes("/admin/integrity/status",)) { return ok({ status: "degraded", },); }
+      if (url.includes("/admin/db/backup",)) { return ok([{ name: "backup-1.db", },],); }
+      if (url.includes("/admin/integration-tokens",)) { return ok([{ id: "t1", name: "ci", },],); }
+      return overviewFor(url, 2,);
+    },);
+
+    stubUsage();
+    const overlay = new AdminStatusOverlay({ sessionToken: "tok", getViewportRows: () => 30, },);
+    overlay.show();
+    await flush();
+    const rows = overlay.render(90,).join("\n",);
+    expect(rows,).toContain("Users: 1 accounts | alice",);
+    expect(rows,).toContain("Audit: 1 rows | login@auth",);
+    expect(rows,).toContain("Integrity: degraded",);
+    expect(rows,).toContain("Backups: 1 backups | backup-1.db",);
+    expect(rows,).toContain("Tokens: 1 integration tokens | ci",);
+    expect(rows,).not.toContain("SECRET-META",);
+  });
+
+  it("runs integrity recover only after an explicit y confirmation", async () => {
+    const posts: string[] = [];
+    stubAdmin((url, options,) => {
+      if (options?.method === "POST") {
+        posts.push(url,);
+        return ok({ status: "recovered", },);
+      }
+
+      return overviewFor(url, 2,);
+    },);
+
+    stubUsage();
+    const overlay = new AdminStatusOverlay({ sessionToken: "tok", },);
+    overlay.show();
+    await flush();
+    overlay.handleInput("i",);
+    expect(overlay.render(90,).join("\n",),).toContain("Recover integrity? y: confirm",);
+    expect(posts,).toEqual([],);
+    overlay.handleInput("y",);
+    await flush();
+    expect(posts,).toHaveLength(1,);
+    expect(posts[0],).toContain("/api/v1/admin/integrity/recover",);
+    expect(overlay.render(90,).join("\n",),).toContain("Integrity recover: done",);
+  });
+
+  it("cancels a pending integrity recover without writing", async () => {
+    const posts: string[] = [];
+    stubAdmin((url, options,) => {
+      if (options?.method === "POST") { posts.push(url,); }
+      return overviewFor(url, 2,);
+    },);
+
+    stubUsage();
+    const overlay = new AdminStatusOverlay({ sessionToken: "tok", },);
+    overlay.show();
+    await flush();
+    overlay.handleInput("i",);
+    overlay.handleInput("n",);
+    await flush();
+    expect(posts,).toEqual([],);
+    expect(overlay.render(90,).join("\n",),).not.toContain("y: confirm",);
+  });
+
+  it("creates a db backup only after an explicit y confirmation", async () => {
+    const posts: string[] = [];
+    stubAdmin((url, options,) => {
+      if (options?.method === "POST") {
+        posts.push(url,);
+        return ok({ name: "backup-2.db", },);
+      }
+
+      return overviewFor(url, 2,);
+    },);
+
+    stubUsage();
+    const overlay = new AdminStatusOverlay({ sessionToken: "tok", },);
+    overlay.show();
+    await flush();
+    overlay.handleInput("b",);
+    expect(overlay.render(90,).join("\n",),).toContain("Create db backup? y: confirm",);
+    expect(posts,).toEqual([],);
+    overlay.handleInput("y",);
+    await flush();
+    expect(posts,).toHaveLength(1,);
+    expect(posts[0],).toContain("/api/v1/admin/db/backup",);
+    expect(overlay.render(90,).join("\n",),).toContain("Db backup: created",);
+  });
+
+  it("previews the owner sweep with dryRun true and shows counts", async () => {
+    const bodies: unknown[] = [];
+    stubAdmin((url, options,) => {
+      if (options?.method === "POST") {
+        bodies.push(options.body,);
+        return ok({ dryRun: true, counts: { background_jobs: 2, generation_jobs: 3, }, },);
+      }
+
+      return overviewFor(url, 2,);
+    },);
+
+    stubUsage();
+    const overlay = new AdminStatusOverlay({ sessionToken: "tok", ownerSlug: "old-instance", },);
+    overlay.show();
+    await flush();
+    overlay.handleInput("s",);
+    await flush();
+    expect(bodies,).toEqual([{ ownerSlug: "old-instance", dryRun: true, },],);
+    const rows = overlay.render(90,).join("\n",);
+    expect(rows,).toContain("Owner sweep preview:",);
+    expect(rows,).toContain("background_jobs 2",);
+    expect(rows,).toContain("generation_jobs 3",);
+  });
 });

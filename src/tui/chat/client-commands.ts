@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-import { dispatchSessionsCommand, } from "../sessions-commands";
+import type { ChatHost, } from "./types";
 import { dispatchBranchCommand, } from "./branch-commands";
 import { dispatchCharacterCommand, } from "./characters-commands";
+import { dispatchChatSettingsCommand, } from "./chat-settings-commands";
+import { dispatchContentCommand, } from "./content-commands";
 import { dispatchGameStateCommand, } from "./game-state-commands";
 import { dispatchInspectCommand, } from "./inspect-commands";
 import { dispatchLifecycleCommand, } from "./lifecycle-commands";
@@ -13,9 +15,9 @@ import { dispatchRagCommand, } from "./rag-config-commands";
 import { dispatchRegenCommand, } from "./regen";
 import { dispatchRpgCommand, } from "./rpg-commands";
 import { dispatchSectionCommand, } from "./section-commands";
+import { dispatchSessionsCommand, } from "../sessions-commands";
 import { dispatchTranslateCommand, } from "./translate-commands";
 import { dispatchTurnCommand, } from "./turn-commands";
-import type { ChatHost, } from "./types";
 import { dispatchVideoCommand, } from "./video-commands";
 import { dispatchVoiceNoteCommand, } from "./voice-note-commands";
 
@@ -59,5 +61,7 @@ export async function routeClientCommand(host: ChatHost, text: string,): Promise
   if (await dispatchPendingCommand(host, text,)) { return true; }
   if (await dispatchMessageToolsCommand(host, text,)) { return true; }
   if (await dispatchRegenCommand(host, text,)) { return true; }
+  if (await dispatchChatSettingsCommand(host, text,)) { return true; }
+  if (await dispatchContentCommand(host, text,)) { return true; }
   return dispatchBranchCommand(host, text,);
 }

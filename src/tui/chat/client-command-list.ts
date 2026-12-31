@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /** Local slash-command descriptors advertised alongside server commands. */
-import { SESSIONS_COMMANDS, } from "../sessions-commands";
 import type { CommandDescriptor, } from "./api";
+import { CHAT_SETTINGS_SECURITY_COMMANDS, } from "./chat-settings-commands";
+import { CONTENT_COMMANDS, } from "./content-commands";
 import { GAME_STATE_COMMANDS, } from "./game-state-commands";
 import { GROUP_COMMANDS, } from "./group-commands";
 import { INSPECT_COMMANDS, } from "./inspect-commands";
@@ -14,6 +15,7 @@ import { RAG_COMMANDS, } from "./rag-config-commands";
 import { REGEN_COMMANDS, } from "./regen";
 import { RPG_COMMANDS, } from "./rpg-commands";
 import { SECTION_COMMANDS, } from "./section-commands";
+import { SESSIONS_COMMANDS, } from "../sessions-commands";
 import { TRANSLATE_COMMANDS, } from "./translate-commands";
 import { TURN_COMMANDS, } from "./turn-commands";
 import { VIDEO_COMMANDS, } from "./video-commands";
@@ -48,6 +50,8 @@ export const CLIENT_COMMANDS: CommandDescriptor[] = [
   ...VOICE_NOTE_COMMANDS,
   ...RAG_COMMANDS,
   ...GAME_STATE_COMMANDS,
+  ...CHAT_SETTINGS_SECURITY_COMMANDS,
+  ...CONTENT_COMMANDS.filter((cmd,) => cmd.name !== "rag-docs",),
   { name: "branch", descriptionKey: "commands.branch", },
   { name: "chars", descriptionKey: "commands.chars", },
 ];

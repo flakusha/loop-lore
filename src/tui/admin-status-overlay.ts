@@ -12,13 +12,21 @@ import { resolveApiBase, } from "../utils/api-base";
 import {
   ADMIN_ONLY,
   type AdminResult,
+  type ModerationFlagsView,
+  createDbBackup,
+  loadAdminAudit,
   loadAdminStats,
+  loadAdminUsers,
   loadCronJobs,
+  loadDbBackups,
   loadHealth,
   loadModerationFlags,
+  loadIntegrationTokens,
+  loadIntegrityStatus,
   loadTelemetryAux,
   loadWatchdogEvents,
-  type ModerationFlagsView,
+  previewOwnerSweep,
+  recoverIntegrity,
   runCronJob,
 } from "./admin-status-api";
 import { tagsToAnsi, } from "./ansi";
@@ -42,6 +50,8 @@ import { LOCAL_SERVER_STARTING, } from "./local-server";
 /** Construction options for {@link AdminStatusOverlay}. */
 export interface AdminStatusOverlayOptions {
   sessionToken?: string;
+  /** Retired-instance slug for the dry-run sweep preview (key s). */
+  ownerSlug?: string;
   onRequestRender?: () => void;
   getViewportRows?: () => number;
   /** Resolves when the bounded local-server boot settles. */
@@ -52,7 +62,7 @@ export interface AdminStatusOverlayOptions {
 const noop = (): undefined => undefined;
 
 /** Key hints restored after a load or a cancelled confirmation. */
-const DEFAULT_STATUS = "r: refresh | 1-9: run cron | Esc: close";
+const DEFAULT_STATUS = "r: refresh | 1-9: run cron | i: recover | b: backup | s: sweep preview | Esc: close";
 
 /** @param T - payload type */
 function text<T,>(result: AdminResult<T>, render: (data: T,) => string,): string {
@@ -90,6 +100,40 @@ function moderationLines(result: AdminResult<ModerationFlagsView>,): string[] {
   ];
 }
 
+/** @param row - one list row
+ * @param key - field name */
+function strField(row: Record<string, unknown>, key: string,): string | undefined {
+  const value = row[key];
+  return typeof value === "string" || typeof value === "number" ? String(value,) : undefined;
+}
+
+/** Rows of a list payload, whether the route returns a bare array or an envelope. @param data - decoded payload */
+function rowsOf(data: unknown,): Record<string, unknown>[] {
+  if (Array.isArray(data,)) { return data as Record<string, unknown>[]; }
+  if (data !== null && typeof data === "object") {
+    const record = data as Record<string, unknown>;
+    for (const key of ["items", "rows", "data", "users", "backups", "tokens", "audit", "events",]) {
+      const value = record[key];
+      if (Array.isArray(value,)) { return value as Record<string, unknown>[]; }
+    }
+  }
+
+  return [];
+}
+
+/** @param data - decoded list payload */
+function countOf(data: unknown,): number {
+  const rows = rowsOf(data,);
+  if (rows.length > 0) { return rows.length; }
+  if (data !== null && typeof data === "object") {
+    const record = data as Record<string, unknown>;
+    const total = record.total ?? record.count;
+    if (typeof total === "number") { return total; }
+  }
+
+  return 0;
+}
+
 /** Full-screen overview with one confirmed cron write. */
 export class AdminStatusOverlay implements Component {
   focused = false;
@@ -99,7 +143,8 @@ export class AdminStatusOverlay implements Component {
   private status = DEFAULT_STATUS;
   private refreshSeq = 0;
   private cronJobNames: string[] = [];
-  private pendingCronJob: string | null = null;
+  private pendingConfirm: { label: string; run: () => Promise<void> } | null = null;
+  private readonly ownerSlug: string | undefined;
   private readonly requestRender: () => void;
   private readonly getViewportRows: () => number;
   private readonly whenServerReady: () => Promise<unknown>;
@@ -107,6 +152,7 @@ export class AdminStatusOverlay implements Component {
   /** @param options - session token and repaint hooks */
   constructor(options: AdminStatusOverlayOptions = {},) {
     this.sessionToken = options.sessionToken === "" ? undefined : options.sessionToken;
+    this.ownerSlug = options.ownerSlug === "" ? undefined : options.ownerSlug;
     this.requestRender = options.onRequestRender ?? noop;
     this.getViewportRows = options.getViewportRows ?? ((): number => 24);
     this.whenServerReady = options.whenServerReady ?? (async (): Promise<void> => undefined);
@@ -132,13 +178,13 @@ export class AdminStatusOverlay implements Component {
   /** @param data - raw key data from pi-tui */
   handleInput(data: string,): void {
     if (!this.visibleFlag) { return; }
-    if (this.pendingCronJob !== null) {
+    if (this.pendingConfirm !== null) {
       if (matchesKey(data, "y",)) {
-        const name = this.pendingCronJob;
-        this.pendingCronJob = null;
-        void this.triggerCronJob(name,);
+        const pending = this.pendingConfirm;
+        this.pendingConfirm = null;
+        void pending.run();
       } else if (matchesKey(data, "n",)) {
-        this.pendingCronJob = null;
+        this.pendingConfirm = null;
         this.status = DEFAULT_STATUS;
         this.requestRender();
       }
@@ -154,24 +200,48 @@ export class AdminStatusOverlay implements Component {
     if (/^[1-9]$/.test(data,)) {
       const name = this.cronJobNames[Number(data,) - 1];
       if (name !== undefined) {
-        this.pendingCronJob = name;
-        this.status = `Run cron ${safe(name,)}? y: confirm | n: cancel`;
+        this.pendingConfirm = {
+          label: `Run cron ${safe(name,)}`,
+          run: (): Promise<void> => this.triggerCronJob(name,),
+        };
+
+        this.status = `${this.pendingConfirm.label}? y: confirm | n: cancel`;
         this.requestRender();
       }
+
+      return;
+    }
+
+    if (matchesKey(data, "i",)) {
+      this.pendingConfirm = { label: "Recover integrity", run: (): Promise<void> => this.triggerIntegrityRecover(), };
+      this.status = "Recover integrity? y: confirm | n: cancel";
+      this.requestRender();
+      return;
+    }
+
+    if (matchesKey(data, "b",)) {
+      this.pendingConfirm = { label: "Create db backup", run: (): Promise<void> => this.triggerDbBackup(), };
+      this.status = "Create db backup? y: confirm | n: cancel";
+      this.requestRender();
+      return;
+    }
+
+    if (matchesKey(data, "s",)) {
+      void this.previewSweep();
     }
   }
 
   /** Show the frame and load all sections. */
   show(): void {
     this.visibleFlag = true;
-    this.pendingCronJob = null;
+    this.pendingConfirm = null;
     void this.refresh();
   }
 
   /** Hide the frame. */
   hide(): void {
     this.visibleFlag = false;
-    this.pendingCronJob = null;
+    this.pendingConfirm = null;
     this.requestRender();
   }
 
@@ -192,13 +262,26 @@ export class AdminStatusOverlay implements Component {
     const seq = ++this.refreshSeq;
     this.status = LOCAL_SERVER_STARTING;
     this.lines = [LOCAL_SERVER_STARTING,];
-    this.pendingCronJob = null;
+    this.pendingConfirm = null;
     this.requestRender();
     await this.whenServerReady();
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
 
-    const [statsSettled, healthSettled, watchdogSettled, cronSettled, auxSettled, usageSettled, moderationSettled,] =
-      await Promise.allSettled([
+    const [
+      statsSettled,
+      healthSettled,
+      watchdogSettled,
+      cronSettled,
+      auxSettled,
+      usageSettled,
+      moderationSettled,
+      usersSettled,
+      auditSettled,
+      integritySettled,
+      backupsSettled,
+      tokensSettled,
+    ] = await Promise
+      .allSettled([
         loadAdminStats(this.sessionToken,),
         loadHealth(this.sessionToken,),
         loadWatchdogEvents(this.sessionToken,),
@@ -206,6 +289,11 @@ export class AdminStatusOverlay implements Component {
         loadTelemetryAux(this.sessionToken,),
         loadUsage(this.sessionToken,),
         loadModerationFlags(this.sessionToken,),
+        loadAdminUsers(this.sessionToken,),
+        loadAdminAudit(this.sessionToken,),
+        loadIntegrityStatus(this.sessionToken,),
+        loadDbBackups(this.sessionToken,),
+        loadIntegrationTokens(this.sessionToken,),
       ],);
 
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
@@ -218,6 +306,11 @@ export class AdminStatusOverlay implements Component {
     const aux = unwrap(auxSettled,);
     const usage = unwrap(usageSettled,);
     const moderation = unwrap(moderationSettled,);
+    const users = unwrap(usersSettled,);
+    const audit = unwrap(auditSettled,);
+    const integrity = unwrap(integritySettled,);
+    const backups = unwrap(backupsSettled,);
+    const tokens = unwrap(tokensSettled,);
 
     const denied = [stats, health, watchdog, cron, aux, usage, moderation,].some((result,) =>
       !result.ok && (result.status === 403 || result.error === ADMIN_ONLY)
@@ -258,6 +351,39 @@ export class AdminStatusOverlay implements Component {
           }`,)
       }`,
       ...moderationLines(moderation,),
+      `Users: ${
+        text(users, (data,) =>
+          `${countOf(data,)} accounts | ${
+            rowsOf(data,).slice(0, 3,).map((row,) =>
+              safe(strField(row, "username",) ?? strField(row, "id",),)
+            ).join(" ",)
+          }`,)
+      }`,
+      `Audit: ${
+        text(audit, (data,) =>
+          `${countOf(data,)} rows | ${
+            rowsOf(data,).slice(0, 3,).map((row,) =>
+              `${safe(strField(row, "event",) ?? strField(row, "event_type",),)}@${safe(strField(row, "module",),)}`
+            ).join(" ",)
+          }`,)
+      }`,
+      `Integrity: ${text(integrity, (data,) => safe(data.status ?? data.state,),)}`,
+      `Backups: ${
+        text(backups, (data,) =>
+          `${countOf(data,)} backups | ${
+            rowsOf(data,).slice(0, 3,).map((row,) =>
+              safe(strField(row, "name",),)
+            ).join(" ",)
+          }`,)
+      }`,
+      `Tokens: ${
+        text(tokens, (data,) =>
+          `${countOf(data,)} integration tokens | ${
+            rowsOf(data,).slice(0, 3,).map((row,) =>
+              safe(strField(row, "name",),)
+            ).join(" ",)
+          }`,)
+      }`,
       ...text(usage, (data,) => formatUsage(data.items,),).split("\n",),
     ];
 
@@ -276,6 +402,59 @@ export class AdminStatusOverlay implements Component {
     this.status = result.ok
       ? `Cron ${safe(name,)}: triggered`
       : `Cron ${safe(name,)}: ${safe(result.error,)}`;
+
+    this.requestRender();
+  }
+
+  /** POST integrity recover after the y-confirmation in handleInput. */
+  private async triggerIntegrityRecover(): Promise<void> {
+    const seq = this.refreshSeq;
+    this.status = "Running integrity recover…";
+    this.requestRender();
+    const result = await recoverIntegrity(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+    this.status = result.ok
+      ? "Integrity recover: done"
+      : `Integrity recover: ${safe(result.error,)}`;
+
+    this.requestRender();
+  }
+
+  /** POST one db backup after the y-confirmation in handleInput. */
+  private async triggerDbBackup(): Promise<void> {
+    const seq = this.refreshSeq;
+    this.status = "Creating db backup…";
+    this.requestRender();
+    const result = await createDbBackup(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+    this.status = result.ok
+      ? "Db backup: created"
+      : `Db backup: ${safe(result.error,)}`;
+
+    this.requestRender();
+  }
+
+  /** Dry-run owner sweep preview (key s): counts only, never applies. */
+  private async previewSweep(): Promise<void> {
+    if (this.ownerSlug === undefined) {
+      this.status = "Owner sweep preview needs a slug";
+      this.requestRender();
+      return;
+    }
+
+    const seq = this.refreshSeq;
+    const slug = this.ownerSlug;
+    this.status = `Previewing owner sweep ${safe(slug,)}…`;
+    this.requestRender();
+    const result = await previewOwnerSweep(this.sessionToken, slug,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+    if (!result.ok) {
+      this.status = `Owner sweep preview: ${safe(result.error,)}`;
+    } else {
+      const counts = result.data.counts ?? {};
+      const summary = Object.entries(counts,).map(([key, value,],) => `${safe(key,)} ${value}`).join(" | ",);
+      this.status = `Owner sweep preview: ${summary === "" ? "no counts" : summary}`;
+    }
 
     this.requestRender();
   }
