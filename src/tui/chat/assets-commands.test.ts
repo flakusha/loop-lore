@@ -32,6 +32,7 @@ function host(chatId?: string,) {
     showError: (message: string,) => errors.push(message,),
     addMessage: (message: ChatMessage,) => messages.push(message,),
   } as unknown as ChatWidget;
+
   return { chat, errors, messages, };
 }
 
@@ -70,6 +71,7 @@ describe("listAssetsFlow", () => {
         { id: "a2", asset_type: "audio", },
       ],
     },);
+
     const { chat, errors, messages, } = host("chat-9",);
     await listAssetsFlow(chat,);
     expect(errors,).toHaveLength(0,);
