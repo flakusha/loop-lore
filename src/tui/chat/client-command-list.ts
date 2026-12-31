@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /** Local slash-command descriptors advertised alongside server commands. */
+import { SESSIONS_COMMANDS, } from "../sessions-commands";
 import type { CommandDescriptor, } from "./api";
 import { CHAT_SETTINGS_SECURITY_COMMANDS, } from "./chat-settings-commands";
 import { CONTENT_COMMANDS, } from "./content-commands";
@@ -18,7 +19,6 @@ import { REGEN_COMMANDS, } from "./regen";
 import { RPG_COMMANDS, } from "./rpg-commands";
 import { RPG_WORLD_COMMANDS, } from "./rpg-world-commands";
 import { SECTION_COMMANDS, } from "./section-commands";
-import { SESSIONS_COMMANDS, } from "../sessions-commands";
 import { STORY_COMMANDS, } from "./story-commands";
 import { TRANSLATE_COMMANDS, } from "./translate-commands";
 import { TURN_COMMANDS, } from "./turn-commands";
@@ -55,12 +55,11 @@ export const CLIENT_COMMANDS: CommandDescriptor[] = [
   ...RAG_COMMANDS,
   ...GAME_STATE_COMMANDS,
   ...CHAT_SETTINGS_SECURITY_COMMANDS,
-  ...CONTENT_COMMANDS.filter((cmd,) => cmd.name !== "rag-docs",),
+  ...CONTENT_COMMANDS.filter((cmd,) => cmd.name !== "rag-docs"),
   ...RPG_WORLD_COMMANDS,
   ...PLANNING_IVSS_COMMANDS,
   ...STORY_COMMANDS,
   ...GAME_LOCATION_COMMANDS,
-  { name: "voice-note", descriptionKey: "commands.voice-note", },
   { name: "branch", descriptionKey: "commands.branch", },
   { name: "chars", descriptionKey: "commands.chars", },
 ];
