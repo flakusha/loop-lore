@@ -399,3 +399,87 @@ describe("routeClientCommand", () => {
     }
   });
 });
+
+describe("arg completion", () => {
+  it("shows, cycles, and accepts asset-delete id candidates", async () => {
+    const hints: Array<string | null> = [];
+    const completer = new CommandCompleter({
+      loadRegistry: () =>
+        Promise.resolve({ ok: true, data: [{ name: "asset-delete", descriptionKey: "commands.asset_delete", },], },),
+      loadArgCandidates: (command: string,) => {
+        if (command === "asset-delete") {
+          return Promise.resolve([
+            { value: "asset-1", label: "asset-1 photo.png", },
+            { value: "asset-2", label: "asset-2 doc.txt", },
+          ],);
+        }
+        return Promise.resolve([],);
+      },
+      onChange: () => {
+        hints.push(completer.hint(),);
+      },
+    },);
+
+    completer.update("/asset-delete ",);
+    await settle();
+
+    expect(completer.hint(),).toContain("asset-1 photo.png",);
+    expect(completer.hint(),).toContain("asset-2 doc.txt",);
+    expect(completer.hint(),).toContain("Tab: cycle",);
+
+    expect(completer.cycle(),).toBe(true,);
+    expect(completer.accept(),).toBe("/asset-delete asset-1 ",);
+
+    completer.update("/asset-delete ",);
+    await settle();
+    completer.cycle();
+    completer.cycle();
+    expect(completer.accept(),).toBe("/asset-delete asset-2 ",);
+  });
+
+  it("shows and accepts react emoji candidates", async () => {
+    const completer = new CommandCompleter({
+      loadRegistry: () =>
+        Promise.resolve({ ok: true, data: [{ name: "react", descriptionKey: "commands.react", },], },),
+      loadArgCandidates: (command: string,) => {
+        if (command === "react") {
+          return Promise.resolve([{ value: "👍", }, { value: "❤️", }, { value: "😂", },],);
+        }
+        return Promise.resolve([],);
+      },
+      onChange: () => {},
+    },);
+
+    completer.update("/react ",);
+    await settle();
+
+    expect(completer.hint(),).toContain("👍",);
+    expect(completer.hint(),).toContain("Tab: cycle",);
+    expect(completer.cycle(),).toBe(true,);
+    expect(completer.accept(),).toBe("/react 👍 ",);
+  });
+
+  it("falls back to usage hint when no candidates or no provider", async () => {
+    const withProvider = new CommandCompleter({
+      loadRegistry: () =>
+        Promise.resolve({ ok: true, data: [{ name: "asset-delete", descriptionKey: "commands.asset_delete", },], },),
+      loadArgCandidates: () => Promise.resolve([],),
+      onChange: () => {},
+    },);
+    withProvider.update("/asset-delete ",);
+    await settle();
+    // No candidates => fallback to old settled behavior (no usage line => null hint).
+    expect(withProvider.hint(),).toBeNull();
+    expect(withProvider.cycle(),).toBe(false,);
+    expect(withProvider.accept(),).toBeNull();
+
+    const noProvider = new CommandCompleter({
+      loadRegistry: () => Promise.resolve({ ok: true, data: USAGE_REGISTRY, },),
+      onChange: () => {},
+    },);
+    noProvider.update("/rewrite --style dr",);
+    await settle();
+    expect(noProvider.hint(),).toContain("--style",);
+    expect(noProvider.hint(),).not.toContain("Tab: cycle",);
+  });
+});
