@@ -3137,24 +3137,24 @@
         "embrace": "서로를 꼭 안습니다.",
         "play": "친밀한 순간을 함께합니다 — 동의 필요."
       },
-      "positionTitle": "Choose a position",
-      "stagingFmt": "Staged: {position}",
+      "positionTitle": "자세 선택",
+      "stagingFmt": "준비: {position}",
       "position": {
-        "side-by-side": "Side by side",
-        "facing": "Facing each other",
-        "embrace-hold": "Embrace hold"
+        "side-by-side": "나란히",
+        "facing": "마주 보고",
+        "embrace-hold": "서로 안기"
       },
       "positionDesc": {
-        "side-by-side": "Sit together, shoulders touching.",
-        "facing": "Face each other, eye to eye.",
-        "embrace-hold": "Hold each other close."
+        "side-by-side": "어깨를 맞대고 함께 앉습니다.",
+        "facing": "서로 마주 보고 눈을 맞춥니다.",
+        "embrace-hold": "서로를 가까이 끌어안습니다."
       }
     },
     "privateSpace": {
-      "title": "Private space",
-      "suitable": "This venue is private enough ({privacy}).",
-      "unsuitable": "Not private enough for intimacy ({privacy}).",
-      "kindFmt": "Venue: {kind}"
+      "title": "프라이빗 공간",
+      "suitable": "이 장소는 충분히 프라이빗합니다({privacy}).",
+      "unsuitable": "친밀한 시간을 보내기에는 프라이빗하지 않습니다({privacy}).",
+      "kindFmt": "장소: {kind}"
     },
     "contentHidden": "노골적인 콘텐츠 숨김",
     "body": "신체",

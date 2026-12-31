@@ -3137,24 +3137,24 @@
         "embrace": "احتضن بعضكما.",
         "play": "شارك لحظة حميمة — تتطلب الموافقة."
       },
-      "positionTitle": "Choose a position",
-      "stagingFmt": "Staged: {position}",
+      "positionTitle": "اختر وضعية",
+      "stagingFmt": "مُجهّز: {position}",
       "position": {
-        "side-by-side": "Side by side",
-        "facing": "Facing each other",
-        "embrace-hold": "Embrace hold"
+        "side-by-side": "جنبًا إلى جنب",
+        "facing": "متقابلين",
+        "embrace-hold": "احتضان"
       },
       "positionDesc": {
-        "side-by-side": "Sit together, shoulders touching.",
-        "facing": "Face each other, eye to eye.",
-        "embrace-hold": "Hold each other close."
+        "side-by-side": "اجلسا معًا متلامسين كتفًا بكتف.",
+        "facing": "واجه كل منكما الآخر عينًا بعين.",
+        "embrace-hold": "احتضنا بعضكما بقوة."
       }
     },
     "privateSpace": {
-      "title": "Private space",
-      "suitable": "This venue is private enough ({privacy}).",
-      "unsuitable": "Not private enough for intimacy ({privacy}).",
-      "kindFmt": "Venue: {kind}"
+      "title": "مساحة خاصة",
+      "suitable": "هذا المكان خاص بما يكفي ({privacy}).",
+      "unsuitable": "غير خاص بما يكفي للحميمية ({privacy}).",
+      "kindFmt": "المكان: {kind}"
     },
     "contentHidden": "تم إخفاء المحتوى الصريح",
     "body": "الجسد",

@@ -91,21 +91,27 @@ whose status matches the child exit code; the summary reads
 
 ## Error codes
 
-Envelopes are `{ error, code, meta }` (`jsonError`,
-`src/routes/http-utils/errors.ts:35-59`); the two sandbox errors use
-`{ error, message }` instead (`src/agent/api/worktree.ts:94-108`).
+Routes return the shared JSON error envelope `{ error, code, meta }`
+(`jsonError`, `src/routes/http-utils/errors.ts:53-69`, with `code` from the
+status mapping at `errors.ts:27-42` unless overridden) and optionally `data`.
+Worktree spawn is the exception: sandbox refusals and `AgentWorktreeError`
+replies use `{ error: <code>, message, ... }` (`capacity_exceeded` adds
+`position` and `retryAfterSec`; `src/agent/api/worktree.ts:190-210,254-257,271-277`),
+and the auth guard's 429 is a bodyless response carrying `X-RateLimit-*`
+headers (`src/agent/api/auth.ts:212-217`).
 
-| Status | Code / message                                                                                                                                    |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400    | `BAD_REQUEST` — "branch/base must be a plain git ref name" (`worktree.ts:131`); "gates must be a plain comma-separated gate list" (`check.ts:212`) |
-| 401    | `UNAUTHORIZED` — "agent token required" / "invalid agent token" (`auth.ts:232,246`)                                                              |
-| 403    | `FORBIDDEN` — "token lacks required scope" (`auth.ts:290`)                                                                                       |
-| 404    | `NOT_FOUND` — "Unknown agent worktree" (`check.ts:225`)                                                                                          |
-| 409    | `worktree_spawn_failed` (`worktree.ts:75`)                                                                                                       |
-| 413    | `worktree_too_large` (`worktree.ts:144`)                                                                                                         |
-| 429    | `capacity_exceeded` + `Retry-After: 60` (`worktree.ts:103-107`); rate limit + `X-RateLimit-*` (`auth.ts:188-194`)                               |
-| 500    | `SERVER_ERROR` — "Agent context missing" / "worktree spawn failed" / "check failed to start" (`worktree.ts:124,167`; `check.ts:203,237`)        |
-| 503    | `gpg_unlock_required` — unlock GPG in the agent's own session, then retry (`worktree.ts:46-48,67-72`)                                            |
+| Status | Code / message |
+| ------ | -------------- |
+| 400 | `BAD_REQUEST` — spawn "branch/base must be a plain git ref name" (`worktree.ts:230-235`); "gates must be a plain comma-separated gate list" (`check.ts:248-250`); "stored worktree branch is not a plain ref" (`commit.ts:193-195`; `finalize.ts:69-71`); "provide exactly one of message or messageFile" / "messageFile must be inside the repository" (`commit.ts:199-205`); "finalize requires confirm: true" (`finalize.ts:56-58`); ticket slug/resolution/reference validation (`tickets.ts:61-67,133-158,236-250`); task slug/status/Done validation (`tasks.ts:113-116,224-236,252-258`); status/preflight identifier, ref, action and target checks (`worktree-status-routes.ts:49-55,127-152`; `worktree-status.ts:66-74`) |
+| 401 | `UNAUTHORIZED` — "agent token required" / "invalid agent token" (`auth.ts:255,269`) |
+| 403 | `FORBIDDEN` — "token lacks required scope" (`auth.ts:313`); "Only the filing agent may close this ticket" / comment on this ticket (`tickets.ts:165,257-260`); "Only the filing agent may update this task" (`tasks.ts:240`) |
+| 404 | `NOT_FOUND` — "Unknown agent worktree" (`check.ts:262,329`; `commit.ts:192`; `finalize.ts:68`); "Check report digest not found: …" (`check.ts:355-362`); "Ticket not found" (`tickets.ts:173,268`); "Task not found" (`tasks.ts:246`); "unknown or foreign worktree" (`worktree-status.ts:178` via `worktree-status-routes.ts:49-55`). Spawn answers `base_unresolvable` instead when the base ref does not resolve after one fetch (`worktree.ts:127-131`) |
+| 409 | `CONFLICT` — tickets "Ticket already exists" (`tickets.ts:74`), "Blocked tickets cannot be closed" (`tickets.ts:183`), "Ticket has open blockers" (`tickets.ts:191`); tasks "Task already exists" (`tasks.ts:120`) and "Briefing scored … pass force=true" (`tasks.ts:127-134`, `data: { score, verdict, suggestions }`); spawn `worktree_spawn_failed` (`worktree.ts:159-163`) |
+| 413 | `worktree_too_large` — worktree exceeds 500MB (`worktree.ts:254-257`) |
+| 422 | `VALIDATION_ERROR` — request body/query schema validation (`errors.ts:34`); commit "patch exceeds the …-byte agent commit cap" (`commit.ts:224-230`, `data: { bytes, limit }`) and "patch contains credential material — commit refused" (`commit.ts:239-245`, `data: { hits }`); tasks "Task has no Status header" (`tasks.ts:266-269`) |
+| 429 | `capacity_exceeded` + `Retry-After: <sec>` (`worktree.ts:197-210`, `position`/`retryAfterSec` in body); rate limit bodies with `X-RateLimit-*` (`auth.ts:212-217,274-296`) |
+| 500 | `SERVER_ERROR` — "Agent context missing" (`worktree.ts:227`; `check.ts:240,310`; `commit.ts:181`; `finalize.ts:53`; `tasks.ts:105,217`); "worktree spawn failed" (`worktree.ts:279-282`); "stored worktree path escapes the repository" (`commit.ts:207-209`); check runner start error / "check failed to start" (`check.ts:273-278`); "could not read worktree status" (`worktree-status-routes.ts:49-55`) |
+| 503 | `SERVICE_UNAVAILABLE` — "GPG unlock failed"/unlock error (`commit-credentials.ts:57-67`; `finalize.ts:87-94`); "could not read the worktree patch for the secret scan — refusing to commit unscanned" (`commit.ts:216-220`); giwt start failure (`commit.ts:258-265`; `finalize.ts:107-112`); giwt signing block or non-zero exit (`commit.ts:143-152,267-269`; `finalize.ts:114-116`, `data: { detail }`); "giwt commit-wt returned no commit hash — refusing to report success" (`commit.ts:271-278`). Spawn answers `gpg_unlock_required` — unlock GPG in the agent's own session, then retry (`worktree.ts:150-156`) |
 
 ## Admin token lifecycle
 

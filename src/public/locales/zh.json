@@ -3137,24 +3137,24 @@
         "embrace": "紧紧相拥。",
         "play": "共享亲密时光——需要同意。"
       },
-      "positionTitle": "Choose a position",
-      "stagingFmt": "Staged: {position}",
+      "positionTitle": "选择姿势",
+      "stagingFmt": "已设定: {position}",
       "position": {
-        "side-by-side": "Side by side",
-        "facing": "Facing each other",
-        "embrace-hold": "Embrace hold"
+        "side-by-side": "并肩",
+        "facing": "面对面",
+        "embrace-hold": "相拥"
       },
       "positionDesc": {
-        "side-by-side": "Sit together, shoulders touching.",
-        "facing": "Face each other, eye to eye.",
-        "embrace-hold": "Hold each other close."
+        "side-by-side": "并肩坐在一起，肩膀相触。",
+        "facing": "面对面，四目相对。",
+        "embrace-hold": "紧紧相拥。"
       }
     },
     "privateSpace": {
-      "title": "Private space",
-      "suitable": "This venue is private enough ({privacy}).",
-      "unsuitable": "Not private enough for intimacy ({privacy}).",
-      "kindFmt": "Venue: {kind}"
+      "title": "私密空间",
+      "suitable": "这个场所足够私密（{privacy}）。",
+      "unsuitable": "不够私密，不适合亲密互动（{privacy}）。",
+      "kindFmt": "场所: {kind}"
     },
     "contentHidden": "已隐藏露骨内容",
     "body": "身体",

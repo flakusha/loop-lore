@@ -3137,24 +3137,24 @@
         "embrace": "Держаться в объятиях.",
         "play": "Разделить интимный момент — требуется согласие."
       },
-      "positionTitle": "Choose a position",
-      "stagingFmt": "Staged: {position}",
+      "positionTitle": "Выбрать позицию",
+      "stagingFmt": "Подготовлено: {position}",
       "position": {
-        "side-by-side": "Side by side",
-        "facing": "Facing each other",
-        "embrace-hold": "Embrace hold"
+        "side-by-side": "Бок о бок",
+        "facing": "Лицом к лицу",
+        "embrace-hold": "Объятия"
       },
       "positionDesc": {
-        "side-by-side": "Sit together, shoulders touching.",
-        "facing": "Face each other, eye to eye.",
-        "embrace-hold": "Hold each other close."
+        "side-by-side": "Сидеть вместе, касаясь плечами.",
+        "facing": "Смотреть друг на друга, глаза в глаза.",
+        "embrace-hold": "Крепко обнять друг друга."
       }
     },
     "privateSpace": {
-      "title": "Private space",
-      "suitable": "This venue is private enough ({privacy}).",
-      "unsuitable": "Not private enough for intimacy ({privacy}).",
-      "kindFmt": "Venue: {kind}"
+      "title": "Приватное пространство",
+      "suitable": "Это место достаточно уединённое ({privacy}).",
+      "unsuitable": "Недостаточно уединённо для близости ({privacy}).",
+      "kindFmt": "Место: {kind}"
     },
     "contentHidden": "Откровенный контент скрыт",
     "body": "Тело",

@@ -3137,24 +3137,24 @@
         "embrace": "身を寄せ合う。",
         "play": "親密なひとときを共有する — 同意が必要。"
       },
-      "positionTitle": "Choose a position",
-      "stagingFmt": "Staged: {position}",
+      "positionTitle": "ポジションを選択",
+      "stagingFmt": "準備: {position}",
       "position": {
-        "side-by-side": "Side by side",
-        "facing": "Facing each other",
-        "embrace-hold": "Embrace hold"
+        "side-by-side": "並んで",
+        "facing": "向かい合って",
+        "embrace-hold": "抱きしめ合う"
       },
       "positionDesc": {
-        "side-by-side": "Sit together, shoulders touching.",
-        "facing": "Face each other, eye to eye.",
-        "embrace-hold": "Hold each other close."
+        "side-by-side": "肩を寄せ合って一緒に座る。",
+        "facing": "向かい合って目を合わせる。",
+        "embrace-hold": "互いをしっかり抱きしめる。"
       }
     },
     "privateSpace": {
-      "title": "Private space",
-      "suitable": "This venue is private enough ({privacy}).",
-      "unsuitable": "Not private enough for intimacy ({privacy}).",
-      "kindFmt": "Venue: {kind}"
+      "title": "プライベート空間",
+      "suitable": "この場所は十分にプライベートです（{privacy}）。",
+      "unsuitable": "親密さにはプライベートが足りません（{privacy}）。",
+      "kindFmt": "会場: {kind}"
     },
     "contentHidden": "露骨なコンテンツを非表示にしました",
     "body": "身体",

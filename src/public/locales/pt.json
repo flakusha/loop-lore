@@ -3137,24 +3137,24 @@
         "embrace": "Segurar-se com carinho.",
         "play": "Compartilhar um momento íntimo — requer consentimento."
       },
-      "positionTitle": "Choose a position",
-      "stagingFmt": "Staged: {position}",
+      "positionTitle": "Escolher uma posição",
+      "stagingFmt": "Em cena: {position}",
       "position": {
-        "side-by-side": "Side by side",
-        "facing": "Facing each other",
-        "embrace-hold": "Embrace hold"
+        "side-by-side": "Lado a lado",
+        "facing": "Frente a frente",
+        "embrace-hold": "Abraço"
       },
       "positionDesc": {
-        "side-by-side": "Sit together, shoulders touching.",
-        "facing": "Face each other, eye to eye.",
-        "embrace-hold": "Hold each other close."
+        "side-by-side": "Sentem-se juntos, ombro a ombro.",
+        "facing": "Olhem um para o outro, olho no olho.",
+        "embrace-hold": "Fiquem abraçados com força."
       }
     },
     "privateSpace": {
-      "title": "Private space",
-      "suitable": "This venue is private enough ({privacy}).",
-      "unsuitable": "Not private enough for intimacy ({privacy}).",
-      "kindFmt": "Venue: {kind}"
+      "title": "Espaço privado",
+      "suitable": "Este local é privado o suficiente ({privacy}).",
+      "unsuitable": "Não é privado o suficiente para a intimidade ({privacy}).",
+      "kindFmt": "Local: {kind}"
     },
     "contentHidden": "Conteúdo explícito oculto",
     "body": "Corpo",

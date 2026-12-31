@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { TtlCache, } from "../../cache/ttl-cache";
+
 //
 // src/characters/sources/rate-limiter.ts
 //
@@ -70,7 +72,7 @@ export class ProviderRateLimiter {
   #lastCallAt: number | null = null;
   #circuitUntil = 0;
   #blockedUntil = 0;
-  readonly #cache = new Map<string, { value: unknown; expiresAt: number }>();
+  readonly #cache: TtlCache<unknown>;
 
   constructor(options?: RateLimiterOptions,) {
     this.#now = options?.now ?? Date.now;
@@ -82,6 +84,11 @@ export class ProviderRateLimiter {
 
     this.#random = options?.random ?? Math.random;
     this.#lastRefillAt = this.#now();
+    this.#cache = new TtlCache<unknown>({
+      maxEntries: CACHE_MAX_ENTRIES,
+      defaultTtlMs: CACHE_TTL_MS,
+      now: this.#now,
+    },);
   }
 
   health(): "ok" | "rate_limited" | "blocked" {
@@ -102,30 +109,11 @@ export class ProviderRateLimiter {
   }
 
   cacheGet<T,>(key: string,): T | undefined {
-    const entry = this.#cache.get(key,);
-    if (entry === undefined) { return undefined; }
-    const now = this.#now();
-    if (now >= entry.expiresAt) {
-      this.#cache.delete(key,);
-      return undefined;
-    }
-
-    return entry.value as T;
+    return this.#cache.get(key,) as T | undefined;
   }
 
   cacheSet<T,>(key: string, value: T,): void {
-    const now = this.#now();
-    for (const [k, entry,] of this.#cache) {
-      if (now >= entry.expiresAt) { this.#cache.delete(k,); }
-    }
-
-    while (this.#cache.size >= CACHE_MAX_ENTRIES && this.#cache.size > 0) {
-      const oldestKey = this.#cache.keys().next().value;
-      if (oldestKey === undefined) { break; }
-      this.#cache.delete(oldestKey,);
-    }
-
-    this.#cache.set(key, { value, expiresAt: now + CACHE_TTL_MS, },);
+    this.#cache.set(key, value,);
   }
 
   /**

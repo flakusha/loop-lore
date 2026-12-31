@@ -62,6 +62,7 @@ const { runMigrations: realRunMigrations, getMigrationFiles: realGetMigrationFil
 const { upsertModelCapabilities, } = await import("../admin/model-capabilities");
 const { createLogger, } = await import("../logger");
 const realHandler = await import("./handler");
+const realStaticFiles = await import("./static-files");
 const realGradingCatalog = await import("../models/grading-characteristics-catalog");
 const realRankingOverrides = await import("../models/ranking-overrides");
 
@@ -336,7 +337,11 @@ if (ISOLATED) {
     initBackgroundServices: async () => ({ stop: () => {}, }),
   }),);
 
-  mock.module("./static-files", () => ({ createNonApiHandler: () => fakeHandler, }),);
+  // Spread the real module: static-routes imports buildCacheControl from it.
+  mock.module("./static-files", () => ({
+    ...realStaticFiles,
+    createNonApiHandler: () => fakeHandler,
+  }),);
 
   mock.module("./bind-host", () => ({
     resolveBindHost: async ({ host, }: { host: string },) => {
