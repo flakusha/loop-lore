@@ -152,6 +152,7 @@ export function loreEntryConfig(args: {
       sortOrder: 0,
     },
     createRequired: ["content",],
+    markdown: (row,) => "## " + String(row["name"] ?? "Lore entry",) + "\n\n" + String(row["content"] ?? "",),
     ...(args.checkOwnership ? { checkOwnership: args.checkOwnership, } : {}),
   };
 }
