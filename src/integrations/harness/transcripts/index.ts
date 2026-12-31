@@ -24,8 +24,10 @@ import {
 import { clampLimits, hashContent, hashLocator, } from "./confinement";
 import { redactUnknown, } from "./redaction";
 import type {
+  ExternalSessionListReport,
   ExternalSessionRef,
   ExternalTranscriptAdapter,
+  ExternalTranscriptSkipClass,
   ExternalTranscriptSourceKind,
   NormalizedExternalTranscript,
 } from "./types";
@@ -39,7 +41,9 @@ export {
   resolveAllowedTranscriptFile,
   TranscriptPathError,
 } from "./confinement";
+export { exportTranscripts, } from "./export";
 export { redactText, redactUnknown, } from "./redaction";
+export { boundedSearchExcerpt, mergeSearchResults, searchImportedRows, searchTranscripts, } from "./search";
 export * from "./types";
 
 type TranscriptsCfg = {
@@ -96,24 +100,63 @@ export function requireEnabledSource(
   return { kind, roots: [...source.roots,], ...limits, };
 }
 
+export async function listSessionsForSourceDetailed(
+  config: TranscriptsCfg | undefined,
+  kind: ExternalTranscriptSourceKind,
+  opts: { limit?: number; cursor?: string },
+): Promise<ExternalSessionListReport> {
+  const source = requireEnabledSource(config, kind,);
+  const adapter = getTranscriptAdapter(kind,);
+  if (!adapter) { throw new Error(`no transcript adapter for kind: ${kind}`,); }
+  const out: ExternalSessionRef[] = [];
+  const sidecars = new Map<string, ExternalTranscriptSkipClass>();
+  let sidecarCount = 0;
+  let scanned = 0;
+  let truncated = false;
+  for (const root of source.roots) {
+    const limitOpts = { maxBytes: source.maxBytes, maxTurns: source.maxTurns, ...opts, };
+    const report: ExternalSessionListReport = adapter.listSessionsDetailed
+      ? await adapter.listSessionsDetailed(root, limitOpts,)
+      : {
+        sessions: await adapter.listSessions(root, limitOpts,),
+        sidecars: [],
+        sidecarCount: 0,
+        scanned: 0,
+        truncated: false,
+      };
+
+    out.push(...report.sessions,);
+    sidecarCount += report.sidecarCount;
+    scanned += report.scanned;
+    truncated ||= report.truncated;
+    for (const s of report.sidecars) {
+      const key = `${s.kind}\\n${s.reason}`;
+      const existing = sidecars.get(key,);
+      if (existing) { existing.count += s.count; }
+      else { sidecars.set(key, { ...s, },); }
+    }
+  }
+
+  const max = Math.max(1, Math.min(200, opts.limit ?? 50,),);
+  const sessions = out.sort((a, b,) => (b.mtimeMs ?? 0) - (a.mtimeMs ?? 0)).slice(0, max,);
+  if (out.length > max) { truncated = true; }
+  return {
+    sessions,
+    sidecars: [...sidecars.values(),].sort((a, b,) =>
+      a.kind.localeCompare(b.kind,) || a.reason.localeCompare(b.reason,)
+    ),
+    sidecarCount,
+    scanned,
+    truncated,
+  };
+}
+
 export async function listSessionsForSource(
   config: TranscriptsCfg | undefined,
   kind: ExternalTranscriptSourceKind,
   opts: { limit?: number; cursor?: string },
 ): Promise<ExternalSessionRef[]> {
-  const source = requireEnabledSource(config, kind,);
-  const adapter = getTranscriptAdapter(kind,);
-  if (!adapter) { throw new Error(`no transcript adapter for kind: ${kind}`,); }
-  const out: ExternalSessionRef[] = [];
-  for (const root of source.roots) {
-    const refs = await adapter.listSessions(root, { maxBytes: source.maxBytes, maxTurns: source.maxTurns, ...opts, },);
-    out.push(...refs,);
-  }
-
-  return out.sort((a, b,) => (b.mtimeMs ?? 0) - (a.mtimeMs ?? 0)).slice(
-    0,
-    Math.max(1, Math.min(200, opts.limit ?? 50,),),
-  );
+  return (await listSessionsForSourceDetailed(config, kind, opts,)).sessions;
 }
 
 export async function previewTranscript(

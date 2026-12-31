@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 // size-allow: 286
 // Cohesive adapter: bounded parse, tool pairing and normalization stay readable in one file.
 
 /** OMP JSONL transcript adapter (read-only, bounded). */
 import fs from "node:fs";
-import { join, } from "node:path";
+import { basename, relative, } from "node:path";
 import { safeJsonStringify, } from "../../../../utils";
-import { isSecretBasename, } from "../../env-scrub";
 import {
   clampLimits,
   DEFAULT_MAX_LINE_BYTES,
   hashLocator,
   resolveAllowedRoot,
   resolveAllowedTranscriptFile,
+  TranscriptPathError,
 } from "../confinement";
 import { redactText, redactUnknown, } from "../redaction";
 import type {
@@ -26,43 +25,7 @@ import type {
 } from "../types";
 
 import { asArr, asObj, asStr, safeJson, } from "./json-helpers";
-
-function collectJsonlFiles(root: string, limit: number,): string[] {
-  const out: string[] = [];
-  const stack = [root,];
-  while (stack.length > 0 && out.length < limit) {
-    const dir = stack.pop() as string;
-    let entries: string[] = [];
-    try {
-      entries = fs.readdirSync(dir,).sort().reverse();
-    } catch {
-      continue;
-    }
-
-    for (const name of entries) {
-      if (out.length >= limit) { break; }
-      const full = join(dir, name,);
-      let st;
-      try {
-        st = fs.statSync(full,);
-      } catch {
-        continue;
-      }
-
-      if (st.isDirectory()) {
-        // skip side dirs that look huge/noisy only by depth cap? allow one level
-        stack.push(full,);
-        continue;
-      }
-
-      if (st.isFile() && name.endsWith(".jsonl",) && !isSecretBasename(name,)) {
-        out.push(full,);
-      }
-    }
-  }
-
-  return out;
-}
+import { detectOmpRoot, inspectOmpPath, listOmpSessionsDetailed, parentSessionIdFrom, } from "./omp-sidecars";
 
 function readJsonlLines(
   path: string,
@@ -144,6 +107,9 @@ function normalizeOmp(
   sessionId?: string;
   workspacePath?: string;
   startedAt?: string;
+  parentSession?: string;
+  parentSessionId?: string;
+  forkTrigger?: string;
 } {
   const warnings: string[] = [];
   const turns: NormalizedExternalTurn[] = [];
@@ -155,15 +121,31 @@ function normalizeOmp(
   let sessionId: string | undefined;
   let workspacePath: string | undefined;
   let startedAt: string | undefined;
+  let parentSession: string | undefined;
+  let parentSessionId: string | undefined;
+  let forkTrigger: string | undefined;
+  let malformedLines = 0;
 
   // collect tool results first pass (bounded)
   for (const line of lines) {
     const rec = asObj(safeJson(line,),);
-    if (!rec) { continue; }
+    if (!rec) {
+      malformedLines += 1;
+      continue;
+    }
+
     if (asStr(rec.type,) === "session") {
       sessionId = asStr(rec.id,) ?? sessionId;
       workspacePath = redactStr(rec.cwd,) || workspacePath;
       startedAt = asStr(rec.timestamp,) ?? startedAt;
+      const parentRaw = asStr(rec.parentSession,);
+      const parentIdRaw = asStr(rec.parentSessionId,);
+      if (parentRaw || parentIdRaw) {
+        parentSession = parentRaw ? redactStr(parentRaw,) : parentSession;
+        parentSessionId = parentIdRaw ?? (parentRaw ? parentSessionIdFrom(parentRaw,) : undefined) ?? parentSessionId;
+      }
+
+      forkTrigger = redactStr(rec.forkTrigger,) || forkTrigger;
       continue;
     }
 
@@ -233,7 +215,8 @@ function normalizeOmp(
     }
   }
 
-  return { turns, warnings, sessionId, workspacePath, startedAt, };
+  if (malformedLines > 0) { warnings.push("malformed_lines_skipped",); }
+  return { turns, warnings, sessionId, workspacePath, startedAt, parentSession, parentSessionId, forkTrigger, };
 }
 
 export const ompJsonlAdapter: ExternalTranscriptAdapter = {
@@ -241,9 +224,7 @@ export const ompJsonlAdapter: ExternalTranscriptAdapter = {
 
   async detect(root: string,): Promise<boolean> {
     try {
-      const real = resolveAllowedRoot(root,);
-      const files = collectJsonlFiles(real, 1,);
-      return files.length > 0;
+      return detectOmpRoot(resolveAllowedRoot(root,),);
     } catch {
       return false;
     }
@@ -252,29 +233,12 @@ export const ompJsonlAdapter: ExternalTranscriptAdapter = {
   async listSessions(root: string, opts: ExternalTranscriptLimits & { limit?: number; cursor?: string },): Promise<
     ExternalSessionRef[]
   > {
-    const realRoot = resolveAllowedRoot(root,);
-    const limit = Math.max(1, Math.min(200, Math.floor(opts.limit ?? 50,),),);
-    const files = collectJsonlFiles(realRoot, 500,);
-    const refs: ExternalSessionRef[] = [];
-    for (const file of files) {
-      try {
-        const resolved = resolveAllowedTranscriptFile(realRoot, file, opts.maxBytes,);
-        refs.push({
-          kind: "omp",
-          locator: resolved.realPath,
-          locatorHash: hashLocator("omp", resolved.realPath,),
-          format: "jsonl",
-          sizeBytes: resolved.sizeBytes,
-          mtimeMs: resolved.mtimeMs,
-        },);
-      } catch {
-        // skip denied/oversized
-      }
+    const report = await listOmpSessionsDetailed(root, opts,);
+    return report.sessions;
+  },
 
-      if (refs.length >= limit) { break; }
-    }
-
-    return refs.sort((a, b,) => (b.mtimeMs ?? 0) - (a.mtimeMs ?? 0)).slice(0, limit,);
+  async listSessionsDetailed(root: string, opts: ExternalTranscriptLimits & { limit?: number; cursor?: string },) {
+    return listOmpSessionsDetailed(root, opts,);
   },
 
   async parseSession(ref: ExternalSessionRef, root: string, opts: ExternalTranscriptLimits,): Promise<
@@ -282,6 +246,16 @@ export const ompJsonlAdapter: ExternalTranscriptAdapter = {
   > {
     const limits = clampLimits(opts,);
     const file = resolveAllowedTranscriptFile(root, ref.locator, limits.maxBytes,);
+    const realRoot = resolveAllowedRoot(root,);
+    const classification = inspectOmpPath(file.realPath, relative(realRoot, file.realPath,),);
+    if (!classification.chat) {
+      throw new TranscriptPathError(
+        `transcript locator is not a chat session (${classification.skipKind ?? "unknown"}: ${
+          classification.skipReason ?? "skipped"
+        })`,
+      );
+    }
+
     const { lines, truncated, } = readJsonlLines(
       file.realPath,
       limits.maxBytes,
@@ -297,6 +271,10 @@ export const ompJsonlAdapter: ExternalTranscriptAdapter = {
         locator: file.realPath,
         locatorHash: hashLocator("omp", file.realPath,),
         sessionId: normalized.sessionId ?? ref.sessionId,
+        label: redactStr(basename(file.realPath,).replace(/\.jsonl$/i, "",),),
+        parentSession: normalized.parentSession ?? ref.parentSession,
+        parentSessionId: normalized.parentSessionId ?? ref.parentSessionId,
+        forkTrigger: normalized.forkTrigger ?? ref.forkTrigger,
         workspacePath: normalized.workspacePath ?? ref.workspacePath,
         startedAt: normalized.startedAt ?? ref.startedAt,
         updatedAt: ref.updatedAt,

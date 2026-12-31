@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 // Cohesive route module: source listing, confinement and import audit share one request flow.
 
 /** Admin-gated external transcript preview/import routes (read-only preview, explicit import). */
@@ -10,7 +9,7 @@ import type { DB, } from "../../db/schema";
 import {
   type ExternalTranscriptSourceKind,
   getTranscriptAdapter,
-  listSessionsForSource,
+  listSessionsForSourceDetailed,
   previewByLocator,
 } from "../../integrations/harness/transcripts";
 import { requirePermission, } from "../../middleware/permissions";
@@ -27,6 +26,7 @@ import {
   sanitizePreviewForResponse,
   transcriptsConfig,
 } from "./transcripts-import";
+import { harnessTranscriptSearchRoutes, } from "./transcripts-search";
 
 export function harnessTranscriptRoutes(
   { database, }: { database: Kysely<DB> },
@@ -65,18 +65,27 @@ export function harnessTranscriptRoutes(
           }
 
           try {
-            const refs = await listSessionsForSource(cfg as never, kind, {
+            const report = await listSessionsForSourceDetailed(cfg as never, kind, {
               limit: parseIntOr(query.limit ?? "", 50,),
               cursor: query.cursor,
             },);
 
-            audit("sessions.list", ctx as { userId?: string }, { source: kind, count: refs.length, },);
+            audit("sessions.list", ctx as { userId?: string }, {
+              source: kind,
+              count: report.sessions.length,
+              sidecars: report.sidecarCount,
+            },);
+
             return jsonResponse({
               source: kind,
-              sessions: refs.map((r,) => ({
+              sessions: report.sessions.map((r,) => ({
                 locatorHash: r.locatorHash,
                 locator: r.locator,
                 sessionId: r.sessionId,
+                label: redactPath(r.label,),
+                parentSession: redactPath(r.parentSession,),
+                parentSessionId: r.parentSessionId,
+                forkTrigger: r.forkTrigger,
                 workspacePath: redactPath(r.workspacePath,),
                 startedAt: r.startedAt,
                 updatedAt: r.updatedAt,
@@ -84,6 +93,10 @@ export function harnessTranscriptRoutes(
                 mtimeMs: r.mtimeMs,
                 format: r.format,
               })),
+              sidecars: report.sidecars,
+              sidecarCount: report.sidecarCount,
+              scanned: report.scanned,
+              truncated: report.truncated,
             },);
           } catch (error) {
             return jsonError({ message: String(error,), status: HttpStatus.BadRequest, code: ErrorCode.BadRequest, },);
@@ -135,5 +148,6 @@ export function harnessTranscriptRoutes(
           body: t.Object({ source: t.String(), locator: t.String(), sessionId: t.Optional(t.String(),), },),
           response: { 200: t.Any(), 400: ErrorResponse, ...denied, 422: ErrorResponse, 503: ErrorResponse, },
         },),)
-    .use(harnessTranscriptImportRoutes({ database, }, prefix,),);
+    .use(harnessTranscriptImportRoutes({ database, }, prefix,),)
+    .use(harnessTranscriptSearchRoutes({ database, }, prefix,),);
 }
