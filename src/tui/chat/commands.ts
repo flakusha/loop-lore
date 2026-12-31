@@ -15,11 +15,10 @@
  */
 import { getChildLogger, } from "../../logger";
 import type { CommandDescriptor, CommandListResult, } from "./api";
+import { filterArgCandidates, } from "./arg-candidates";
+import { formatCommandHint, } from "./command-hint";
 
 export type { CommandDescriptor, } from "./api";
-
-/** Matches rendered in the hint before the overflow counter takes over. */
-const MAX_MATCHES = 6;
 
 /** Trailing space so a committed command is ready for its arguments. */
 const COMMAND_SUFFIX = " ";
@@ -191,6 +190,7 @@ export class CommandCompleter {
       this.onChange();
       return true;
     }
+
     if (this.matches.length === 0) { return false; }
     this.index = this.index + 1 >= this.matches.length ? 0 : this.index + 1;
     this.onChange();
@@ -209,6 +209,7 @@ export class CommandCompleter {
       this.onChange();
       return committed;
     }
+
     const chosen = this.matches[this.index];
     if (!chosen) { return null; }
     const committed = `/${chosen.name}${COMMAND_SUFFIX}`;
@@ -224,46 +225,16 @@ export class CommandCompleter {
 
   /** @returns the status-bar hint, or null when the input is not a command */
   hint(): string | null {
-    if (this.argMatches.length > 0 && this.argCommandName !== null) {
-      const shown = this.argMatches
-        .slice(0, MAX_MATCHES,)
-        .map((entry, position,) => {
-          const text = entry.label ?? entry.value;
-          return position === this.argIndex ? `{bold}${text}{/bold}` : text;
-        },);
-      const overflow = this.argMatches.length > MAX_MATCHES
-        ? ` +${this.argMatches.length - MAX_MATCHES} more`
-        : "";
-      const cursor = this.argIndex >= 0 ? ` [${this.argIndex + 1}/${this.argMatches.length}]` : "";
-      return `/${this.argCommandName}  |  ${shown.join("  ",)}${overflow}${cursor}  |  Tab: cycle | Enter: accept`;
-    }
-
-    if (this.settledCommand !== null) {
-      const usage = valveUsageLine(this.settledCommand,);
-      return usage === null ? null : `{bold}/${this.settledCommand.name}{/bold}  |  ${usage}`;
-    }
-
-    if (this.query === null) { return null; }
-
-    if (this.matches.length === 0) {
-      return this.loading ? "/ …loading commands" : `/ no command matches "${this.query}"`;
-    }
-
-    const shown = this.matches
-      .slice(0, MAX_MATCHES,)
-      .map((entry, position,) => position === this.index ? `{bold}/${entry.name}{/bold}` : `/${entry.name}`);
-
-    const overflow = this.matches.length > MAX_MATCHES
-      ? ` +${this.matches.length - MAX_MATCHES} more`
-      : "";
-
-    const cursor = this.index >= 0 ? ` [${this.index + 1}/${this.matches.length}]` : "";
-
-    const single = this.matches.length === 1 ? this.matches[0] : undefined;
-    const usage = single === undefined ? null : valveUsageLine(single,);
-    const usagePart = usage === null ? "" : `  |  ${usage}`;
-
-    return `${shown.join("  ",)}${overflow}${cursor}${usagePart}  |  Tab: cycle | Enter: accept`;
+    return formatCommandHint({
+      argMatches: this.argMatches,
+      argIndex: this.argIndex,
+      argCommandName: this.argCommandName,
+      matches: this.matches,
+      index: this.index,
+      query: this.query,
+      settledCommand: this.settledCommand,
+      loading: this.loading,
+    }, valveUsageLine,);
   }
 
   /** Drop every trace of the query — used when the input stops being a command. */
@@ -351,6 +322,7 @@ export class CommandCompleter {
           this.onChange();
           return;
         }
+
         this.argAll = [...candidates,];
         this.argLoadedFor = loadFor;
       } catch {
@@ -364,20 +336,15 @@ export class CommandCompleter {
         }
       }
     }
+
     if (this.argCommandName !== key) { return; }
     this.refilterArgs(fallback,);
   }
 
   /** Recompute arg matches from loaded candidates and repaint. */
   private refilterArgs(fallback: CommandDescriptor | null,): void {
-    const prefix = this.argPrefix.toLowerCase();
-    this.argMatches = prefix
-      ? this.argAll.filter((entry,) => {
-        const value = entry.value.toLowerCase();
-        const label = entry.label?.toLowerCase() ?? "";
-        return value.includes(prefix,) || label.includes(prefix,);
-      },)
-      : [...this.argAll,];
+    this.argMatches = filterArgCandidates(this.argAll, this.argPrefix,);
+
     this.argIndex = -1;
 
     if (this.argMatches.length === 0) {

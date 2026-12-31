@@ -29,7 +29,6 @@ import {
   getOwnActiveCount,
   getQuotaState,
   getVideoJobStatus,
-  listChatAssets,
   loadCommands,
   loadEarlierMessages as loadEarlierMessagesDispatch,
   loadMessages as loadMessagesDispatch,
@@ -41,6 +40,7 @@ import type {
   MessageAttachment,
   UploadResult,
 } from "./api";
+import { loadArgCandidates, } from "./arg-candidates";
 import { listAssetsFlow, } from "./assets-commands";
 import { formatBattleCardRows, parseBattleSummaryMessage, } from "./battle-card";
 import { BattleCards, } from "./battle-cards";
@@ -187,23 +187,7 @@ export class ChatWidget implements Component, ChatHost {
         const registry = await loadCommands(this.sessionToken, this.chatId,);
         return registry.ok ? { ok: true, data: [...registry.data, ...CLIENT_COMMANDS,], } : registry;
       },
-      loadArgCandidates: async (command: string,) => {
-        const name = command.toLowerCase();
-        if (name === "asset-delete" || name === "delasset") {
-          if (!this.chatId) { return []; }
-          const res = await listChatAssets(this.chatId, this.sessionToken,);
-          if (!res.ok) { return []; }
-          return res.assets.map((asset,) => ({ value: asset.id, label: `${asset.id} ${asset.filename}`, }));
-        }
-
-        if (name === "react") {
-          const res = await quickEmojis(this.sessionToken,);
-          if (!res.ok) { return []; }
-          return res.data.map((emoji,) => ({ value: emoji, }));
-        }
-
-        return null;
-      },
+      loadArgCandidates: (command: string,) => loadArgCandidates(this, command,),
       onChange: () => {
         this.completionHint = this.completer.hint() ?? "";
         this.requestRender();

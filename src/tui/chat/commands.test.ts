@@ -413,6 +413,7 @@ describe("arg completion", () => {
             { value: "asset-2", label: "asset-2 doc.txt", },
           ],);
         }
+
         return Promise.resolve([],);
       },
       onChange: () => {
@@ -445,6 +446,7 @@ describe("arg completion", () => {
         if (command === "react") {
           return Promise.resolve([{ value: "👍", }, { value: "❤️", }, { value: "😂", },],);
         }
+
         return Promise.resolve([],);
       },
       onChange: () => {},
@@ -466,6 +468,7 @@ describe("arg completion", () => {
       loadArgCandidates: () => Promise.resolve([],),
       onChange: () => {},
     },);
+
     withProvider.update("/asset-delete ",);
     await settle();
     // No candidates => fallback to old settled behavior (no usage line => null hint).
@@ -477,6 +480,7 @@ describe("arg completion", () => {
       loadRegistry: () => Promise.resolve({ ok: true, data: USAGE_REGISTRY, },),
       onChange: () => {},
     },);
+
     noProvider.update("/rewrite --style dr",);
     await settle();
     expect(noProvider.hint(),).toContain("--style",);
