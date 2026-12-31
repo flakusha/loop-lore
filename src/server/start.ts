@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 // size-allow: 435
 // Cohesive boot composition root: splitting the linear startup sequence would obscure ordering.
 import { serve, } from "bun";
@@ -59,6 +58,7 @@ import {
 import { createJobJournal, setJobJournal, } from "../services/job-journal";
 import { ServerExternalManager, } from "../services/server-external-manager";
 import { asError, } from "../utils";
+import { resolveAssetRoots, } from "./asset-roots";
 import { resolveBindHost, } from "./bind-host";
 import { seedDynamicContent, } from "./boot-seed";
 import { combineWebsocketHandlers, } from "./combined-ws";
@@ -68,6 +68,7 @@ import { initBackgroundServices, } from "./init-background-services";
 import { createBootReconcilers, runRestartRecovery, } from "./restart-recovery";
 import { registerShutdownHandlers, } from "./shutdown";
 import { createNonApiHandler, } from "./static-files";
+import { buildStaticRoutes, } from "./static-routes";
 import { createTerminalGateway, type TerminalSocketData, } from "./terminal-ws";
 import { isTerminalUpgradeRequest, } from "./terminal-ws-protocol";
 
@@ -449,10 +450,15 @@ export async function start() {
   if (!bindResolution.ok) { throw bindResolution.error; }
   const bindAddress = bindResolution.address;
 
+  // Bun matches static routes before fetch (with automatic ETag/304), so
+  // only content-hashed assets are allowlisted; an empty map is harmless.
+  const staticRoutes = await buildStaticRoutes(resolveAssetRoots().publicDir,);
+
   // ── Start HTTP server ──────────────────────────────────────
   const httpServer = serve({
     port: config.server.port,
     hostname: bindAddress,
+    routes: staticRoutes,
     fetch: (request, server,) => handleGatedRequest(request, server as unknown as Bun.Server<TerminalSocketData>,),
     websocket: combinedWebsocket,
   },);
@@ -467,6 +473,7 @@ export async function start() {
     httpsServer = serve({
       port: httpsPort,
       hostname: bindAddress,
+      routes: staticRoutes,
       tls: { key: Bun.file(tlsFiles.key,), cert: Bun.file(tlsFiles.cert,), },
       fetch: (request, server,) => handleGatedRequest(request, server as unknown as Bun.Server<TerminalSocketData>,),
       websocket: combinedWebsocket,

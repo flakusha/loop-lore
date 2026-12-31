@@ -55,7 +55,7 @@ const STATIC_CACHE_MAX_AGE = 60;
  * @param maxAge - cache lifetime in seconds (`<= 0` → `no-store`)
  * @returns Cache-Control header value.
  */
-function buildCacheControl(filePath: string, maxAge: number,): string {
+export function buildCacheControl(filePath: string, maxAge: number,): string {
   if (maxAge <= 0) { return "no-store"; }
   if (isHashedAsset(filePath,)) { return "public, max-age=31536000, immutable"; }
   return `public, max-age=${maxAge}`;
