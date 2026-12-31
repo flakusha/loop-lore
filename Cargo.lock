@@ -1154,7 +1154,7 @@ dependencies = [
 
 [[package]]
 name = "loop-lore-native"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "blake3",
  "zstd",

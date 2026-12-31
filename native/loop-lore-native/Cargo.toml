@@ -1,6 +1,6 @@
 [package]
 name = "loop-lore-native"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 license = "Apache-2.0 OR MIT"
 repository = "https://github.com/loop-lore/loop-lore"
@@ -23,6 +23,11 @@ blake3 = ["dep:blake3"]
 zstd = ["dep:zstd"]
 # gguf probe is dependency-free (pure std parsing), always safe to include.
 gguf = []
+# flat-buffer cosine top-k is dependency-free (pure std), opt-in only: the
+# 512-row bench measured 1.35x vs the TS fallback (gate is >=2x), so the
+# feature stays default-off until the numbers clear the threshold. WASM
+# builds pass --no-default-features --features blake3|zstd regardless.
+cosine = []
 
 # ── Lints (mirror the repo's strict TS hygiene: clippy all+pedantic, docs) ──
 [lints.rust]

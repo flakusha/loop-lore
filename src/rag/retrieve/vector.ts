@@ -8,9 +8,9 @@
  * ranked by dot product. Stored vectors are unit-normalized by ingest (and the
  * query is normalized here), so dot product is cosine similarity.
  */
+import { cosineTopK, } from "@loop-lore/core/native/cosine";
 import { type Kysely, sql, type SqlBool, } from "kysely";
 import type { DB, } from "../../db";
-import { dot, } from "../../memory/embed-provider";
 import { safeFromUint8Array, } from "../../utils/safe-buffer";
 import {
   buildRetrieveScopeClause,
@@ -141,11 +141,26 @@ export async function scanVectorCandidates(
     if (rows.length === 0) { break; }
     scanned += rows.length;
 
+    // Pack decoded row views into one flat row-major matrix per page so the
+    // native cosine export scores the whole page in a single FFI call.
+    const dims = query.length;
+    const matrix = new Float32Array(rows.length * dims,);
+    const chunkIds: string[] = [];
+    let packed = 0;
     for (const row of rows) {
       const vector = decodeEmbeddingBlob(row.vector_blob, row.dimensions,);
-      if (vector.length !== query.length) { continue; }
-      const score = dot(query, vector,);
-      if (score >= minScore) { scored.push({ chunkId: row.chunk_id, score, },); }
+      if (vector.length !== dims) { continue; }
+      matrix.set(vector, packed * dims,);
+      chunkIds.push(row.chunk_id,);
+      packed++;
+    }
+
+    if (packed > 0) {
+      const flat = packed === rows.length ? matrix : matrix.subarray(0, packed * dims,);
+      const hits = cosineTopK(query, flat, { minScore, limit, },);
+      for (const hit of hits) {
+        scored.push({ chunkId: chunkIds[hit.index]!, score: hit.score, },);
+      }
     }
 
     // Bound the candidate set before the next page: keep only the current

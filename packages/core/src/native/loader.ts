@@ -23,7 +23,7 @@ import { join, resolve, } from "node:path";
 /**
 ABI version the loader requires (packed `(major<<16)|(minor<<8)|patch`).
  */
-const REQUIRED_ABI_VERSION = (0 << 16) | (4 << 8);
+const REQUIRED_ABI_VERSION = (0 << 16) | (5 << 8);
 
 /**
 Platform → shared-library filename, matching the Rust crate output name.
@@ -45,8 +45,11 @@ const BINARY_NAMES: Record<NodeJS.Platform, string | undefined> = {
 
 /**
 FFI symbol definitions — must match the Rust ABI contract in lib.rs.
+Core symbols are always required; the optional cosine export lives in a
+separate table so a default-off `cosine` build can retry the core table and
+still load the rest.
  */
-const SYMBOLS = {
+const CORE_SYMBOLS = {
   ll_version: { args: [] as never[], returns: FFIType.i32, },
   ll_blake3: {
     args: [FFIType.ptr, FFIType.u64, FFIType.ptr, FFIType.u64,],
@@ -69,6 +72,26 @@ const SYMBOLS = {
     returns: FFIType.i32,
   },
 } as const;
+
+/** Optional feature-gated symbol table (absent in default-off builds). */
+const COSINE_SYMBOL = {
+  ll_cosine_topk: {
+    args: [
+      FFIType.ptr,
+      FFIType.u64,
+      FFIType.ptr,
+      FFIType.u64,
+      FFIType.u64,
+      FFIType.f32,
+      FFIType.ptr,
+      FFIType.ptr,
+      FFIType.u64,
+    ],
+    returns: FFIType.i32,
+  },
+} as const;
+
+const SYMBOLS = { ...CORE_SYMBOLS, ...COSINE_SYMBOL, } as const;
 
 /** */
 export interface NativeBlake3Symbols {
@@ -97,11 +120,31 @@ export interface NativeGgufSymbols {
   ll_gguf_probe(data: Uint8Array, len: number, out: Uint8Array, outLen: number,): number;
 }
 
+/** Batch cosine top-k — mirrors `ll_cosine_topk` in the Rust crate. */
+export interface NativeCosineSymbols {
+  /**
+  Top-k cosine scores over a flat row-major f32 matrix. Returns the number
+  of hits written, or -1 on bad args. Ties prefer the earlier row index.
+   */
+  ll_cosine_topk(
+    query: Float32Array,
+    queryLen: number,
+    matrix: Float32Array,
+    rows: number,
+    dims: number,
+    minScore: number,
+    outIdx: Int32Array,
+    outScores: Float32Array,
+    outCap: number,
+  ): number;
+}
+
 /**
 Resolved native module state (lazy, cached after first load attempt).
  */
+type NativeBaseSymbols = NativeBlake3Symbols & NativeZstdSymbols & NativeGgufSymbols;
 let cachedModule:
-  | { handle: NativeBlake3Symbols & NativeZstdSymbols & NativeGgufSymbols; version: number }
+  | { handle: NativeBaseSymbols & Partial<NativeCosineSymbols>; version: number }
   | null
   | undefined;
 
@@ -150,7 +193,7 @@ export function resolveNativeBinaryPath(cargoTargetDir?: string,): string | null
  *   unavailable (missing binary, wrong platform, version mismatch, dlopen error).
  */
 export function getNativeModule(): {
-  handle: NativeBlake3Symbols & NativeZstdSymbols & NativeGgufSymbols;
+  handle: NativeBaseSymbols & Partial<NativeCosineSymbols>;
   version: number;
 } | null {
   if (cachedModule !== undefined) {
@@ -164,8 +207,15 @@ export function getNativeModule(): {
   }
 
   try {
-    const { symbols, } = dlopen(binaryPath, SYMBOLS as any,);
-    const handle = symbols as unknown as NativeBlake3Symbols & NativeZstdSymbols & NativeGgufSymbols;
+    let symbols: Record<string, unknown>;
+    try {
+      symbols = dlopen(binaryPath, SYMBOLS as any,).symbols as unknown as Record<string, unknown>;
+    } catch {
+      // Optional cosine symbol missing (default-off feature build): retry the
+      // core table so blake3/zstd/gguf keep working and cosine falls back to TS.
+      symbols = dlopen(binaryPath, CORE_SYMBOLS as any,).symbols as unknown as Record<string, unknown>;
+    }
+    const handle = symbols as unknown as NativeBaseSymbols & Partial<NativeCosineSymbols>;
     const version = handle.ll_version();
     if (version !== REQUIRED_ABI_VERSION) {
       // ABI drift — refuse the binary rather than misbehave silently.
