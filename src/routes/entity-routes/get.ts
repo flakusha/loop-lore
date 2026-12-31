@@ -6,6 +6,7 @@ import { notFound, } from "../../validation/middleware";
 import { ErrorResponse, } from "../../validation/schemas";
 import { jsonResponse, } from "../http-utils";
 import type { ConfigHandlerOpts, } from "../http-utils/handler-context";
+import { markdownResponse, wantsMarkdown, } from "../http-utils/markdown-negotiation";
 import { entityPaths, resolveEntityRequest, } from "./context";
 import { applyResponseTransforms, } from "./helpers";
 import type { EntityConfig, } from "./types";
@@ -34,6 +35,11 @@ export function getRoutes(config: EntityConfig, opts: ConfigHandlerOpts, prefix 
         .executeTakeFirst();
 
       if (!entity) { return notFound(`${config.entityName} not found`,); }
+
+      if (config.markdown && wantsMarkdown(ctx.request, (ctx.query as { format?: string } | undefined)?.format,)) {
+        return markdownResponse(config.markdown(entity as Record<string, unknown>,),);
+      }
+
       return jsonResponse(applyResponseTransforms(config, entity,),);
     }, {
       response: {

@@ -419,4 +419,44 @@ describe("actorMemoriesRoutes", () => {
     const body = await res.json() as { data: unknown[] };
     expect(Array.isArray(body.data,),).toBe(true,);
   });
+
+  test("markdown negotiation: list and get render ## type + content; denied stays JSON 404", async () => {
+    const created = await makeApp(db, "user1",).handle(
+      new Request("http://localhost/api/actors/user1/memories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ content: "negotiated memory body", memoryType: "journal", },),
+      },),
+    );
+
+    expect(created.status,).toBe(201,);
+
+    const row = await db
+      .selectFrom("actor_memories",)
+      .select("id",)
+      .where("content", "=", "negotiated memory body",)
+      .executeTakeFirstOrThrow();
+
+    const list = await makeApp(db, "user1",).handle(
+      new Request("http://localhost/api/actors/user1/memories", { headers: { Accept: "text/markdown", }, },),
+    );
+
+    expect(list.status,).toBe(200,);
+    expect(list.headers.get("content-type",),).toContain("text/markdown",);
+    expect(await list.text(),).toContain("## journal\n\nnegotiated memory body",);
+
+    const single = await makeApp(db, "user1",).handle(
+      new Request(`http://localhost/api/actors/user1/memories/${row.id}?format=markdown`,),
+    );
+
+    expect(single.headers.get("content-type",),).toContain("text/markdown",);
+    expect(await single.text(),).toBe("## journal\n\nnegotiated memory body",);
+
+    const denied = await makeApp(db, "user1",).handle(
+      new Request("http://localhost/api/actors/nonexistent/memories", { headers: { Accept: "text/markdown", }, },),
+    );
+
+    expect(denied.status,).toBe(404,);
+    expect(denied.headers.get("content-type",),).toContain("application/json",);
+  });
 });

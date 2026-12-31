@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonPaginated, parsePaginationParams, } from "../http-utils";
 import type { ConfigHandlerOpts, } from "../http-utils/handler-context";
+import { markdownResponse, wantsMarkdown, } from "../http-utils/markdown-negotiation";
 import { checkOwnership, entityDb, entityPaths, readEntityAuth, readEntityParams, } from "./context";
 import { applyResponseTransforms, } from "./helpers";
 import type { EntityConfig, } from "./types";
@@ -76,10 +77,16 @@ export function listRoutes(config: EntityConfig, opts: ConfigHandlerOpts, prefix
         await config.enrichListRows(db, mapped,);
       }
 
+      if (config.markdown && wantsMarkdown(ctx.request, searchParams.get("format",),)) {
+        const formatRow = config.markdown;
+
+        return markdownResponse(Array.from(entities, (e,) => formatRow(e as Record<string, unknown>,),).join("\n\n",),);
+      }
+
       return jsonPaginated({ data: mapped, total, page, pageSize, },);
     }, {
       response: {
-        200: SuccessResponse,
+        200: config.markdown ? t.Any() : SuccessResponse,
         400: ErrorResponse,
         401: ErrorResponse,
         404: ErrorResponse,

@@ -110,6 +110,7 @@ export function actorMemoriesRoutes(opts: ConfigHandlerOpts, prefix = "/api",): 
     responseTransforms: {
       pinned: (value: unknown,) => value === "pinned",
     },
+    markdown: (row,) => "## " + String(row["memory_type"] ?? "memory",) + "\n\n" + String(row["content"] ?? "",),
   } as const;
 
   const { withIdPath, basePath, parentParam, } = entityPaths(entityConfig as never, prefix,);
