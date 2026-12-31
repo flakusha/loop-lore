@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 // size-allow: 1164
 // Cohesive pure normalizer: loop-lore JSON and SillyTavern JSONL parsing share the canonical ImportedChat construction; no I/O seam to split on.
 

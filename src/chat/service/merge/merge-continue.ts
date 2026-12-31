@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 /**
  * Continue-from-merge orchestration (FEA-2026-047). Requires a confirmed
  * merge; with a prompt inserts a user message on the merged tip then
