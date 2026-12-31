@@ -10,6 +10,7 @@ import { MODERATION_COMMANDS, } from "./moderation-commands";
 import { REGEN_COMMANDS, } from "./regen";
 import { RPG_COMMANDS, } from "./rpg-commands";
 import { TURN_COMMANDS, } from "./turn-commands";
+import { VIDEO_COMMANDS, } from "./video-commands";
 
 /** Commands handled directly by the TUI chat widget. */
 export const LOCAL_CHAT_COMMANDS: CommandDescriptor[] = [
@@ -31,4 +32,5 @@ export const CLIENT_COMMANDS: CommandDescriptor[] = [
   ...INSPECT_COMMANDS,
   ...TURN_COMMANDS,
   ...REGEN_COMMANDS,
+  ...VIDEO_COMMANDS,
 ];
