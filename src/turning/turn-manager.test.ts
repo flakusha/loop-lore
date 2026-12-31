@@ -6,7 +6,7 @@ import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
 import { insertMessages, } from "../test-utils/insert-helpers";
 import { TurnManager, } from "./turn-manager";
-import { affectedRowCount, createInitialState, persistState, } from "./turn-manager/state";
+import { affectedRowCount, createInitialState, persistState, recordForcedSkip, } from "./turn-manager/state";
 
 let db: Kysely<DB>;
 const userId = "user-turn-1";
@@ -555,5 +555,32 @@ describe("skip cooldown (TASK-chat-feature-turn-talkativity-skip AC4)", () => {
     const picked = await tm.selectNextActor();
     expect(picked,).not.toBeNull();
     expect(["actor-ai-1", "actor-ai-2", "actor-narrator",],).toContain(picked!,);
+  });
+});
+
+describe("recordForcedSkip (auditable GM override)", () => {
+  test("appends the forced-skip override to story_state via CAS persistence", async () => {
+    const { chatId, tm, } = await makeChat();
+    await tm.initialize();
+
+    const first = {
+      actorId: "actor-ai-1",
+      byUserId: "user-gm-1",
+      at: "2026-12-31T00:00:00.000Z",
+      mode: "advance",
+    } as const;
+
+    const second = { ...first, actorId: "actor-ai-2", mode: "hold", } as const;
+
+    await recordForcedSkip(db, chatId, first,);
+    await recordForcedSkip(db, chatId, second,);
+
+    const row = await db
+      .selectFrom("chats",)
+      .select("story_state",)
+      .where("id", "=", chatId,)
+      .executeTakeFirstOrThrow();
+
+    expect(JSON.parse(row.story_state ?? "{}",).forcedSkips,).toEqual([first, second,],);
   });
 });
