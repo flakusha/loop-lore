@@ -26,10 +26,10 @@ import type { ChatHost, ChatMessage, } from "./types";
 const calls: Array<{ url: string; options: SafeFetchOptions }> = [];
 
 /** Response queue: each stubbed call pops the next entry (last repeats). */
-let responses: Array<Record<string, unknown>> = [];
+let responses: Array<unknown> = [];
 
 /** Respond to each call with the next queued payload (or the last one). */
-function stubWith(queue: Array<Record<string, unknown>>,): void {
+function stubWith(queue: Array<unknown>,): void {
   responses = queue;
   const fn = <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
     calls.push({ url, options: options ?? {}, },);

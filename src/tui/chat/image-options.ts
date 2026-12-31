@@ -12,6 +12,7 @@
  * @module tui/chat/image-options
  */
 
+import type { ImageGenNumericOption, } from "../../frontend/alpine/image-gen-options";
 import { type ImageGenCommandOptions, parseImageGenFlags, } from "./api";
 
 /** Option shape the TUI `/image` command can express, incl. img2img init. */
@@ -23,6 +24,10 @@ export interface ParsedImageCommand {
   options: ImageCommandOptions;
   /** Unknown flags, unparsable numerics and out-of-range values; never dropped. */
   invalidFlags: string[];
+}
+
+function numeric(value: ImageGenNumericOption | undefined,): number | undefined {
+  return typeof value === "number" ? value : undefined;
 }
 
 /** Server contract: dimensions are positive multiples of 32. */
@@ -42,14 +47,14 @@ export function parseImageOptions(input: string,): ParsedImageCommand {
   const options = parsed.options as ImageCommandOptions;
   const invalidFlags = [...parsed.invalidFlags,];
 
-  const width = options.width;
-  if (width !== undefined && !isDimension(width,)) {
+  const width = numeric(options.width,);
+  if (options.width !== undefined && (width === undefined || !isDimension(width,))) {
     invalidFlags.push(`--width ${width} (must be a multiple of 32, at least 32)`,);
     delete options.width;
   }
 
-  const height = options.height;
-  if (height !== undefined && !isDimension(height,)) {
+  const height = numeric(options.height,);
+  if (options.height !== undefined && (height === undefined || !isDimension(height,))) {
     invalidFlags.push(`--height ${height} (must be a multiple of 32, at least 32)`,);
     delete options.height;
   }
@@ -63,26 +68,26 @@ export function parseImageOptions(input: string,): ParsedImageCommand {
     }
   }
 
-  const steps = options.steps;
-  if (steps !== undefined && (!Number.isInteger(steps,) || steps <= 0)) {
+  const steps = numeric(options.steps,);
+  if (options.steps !== undefined && (steps === undefined || !Number.isInteger(steps,) || steps <= 0)) {
     invalidFlags.push(`--steps ${steps} (must be a positive integer)`,);
     delete options.steps;
   }
 
-  const cfgScale = options.cfgScale;
-  if (cfgScale !== undefined && (!Number.isFinite(cfgScale,) || cfgScale <= 0)) {
+  const cfgScale = numeric(options.cfgScale,);
+  if (options.cfgScale !== undefined && (cfgScale === undefined || !Number.isFinite(cfgScale,) || cfgScale <= 0)) {
     invalidFlags.push(`--cfg ${cfgScale} (must be a positive number)`,);
     delete options.cfgScale;
   }
 
-  const seed = options.seed;
-  if (seed !== undefined && !Number.isInteger(seed,)) {
+  const seed = numeric(options.seed,);
+  if (options.seed !== undefined && (seed === undefined || !Number.isInteger(seed,))) {
     invalidFlags.push(`--seed ${seed} (must be an integer)`,);
     delete options.seed;
   }
 
-  const n = options.n;
-  if (n !== undefined && (!Number.isInteger(n,) || n < 1 || n > 4)) {
+  const n = numeric(options.n,);
+  if (options.n !== undefined && (n === undefined || !Number.isInteger(n,) || n < 1 || n > 4)) {
     invalidFlags.push(`--n ${n} (must be 1..4)`,);
     delete options.n;
   }

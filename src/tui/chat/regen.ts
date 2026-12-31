@@ -358,5 +358,7 @@ export async function dispatchRegenCommand(host: ChatHost, text: string,): Promi
     case "variant":
       await dispatchVariant(host, parsed.args,);
       return true;
+    default:
+      return false;
   }
 }

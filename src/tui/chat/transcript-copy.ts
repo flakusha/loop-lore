@@ -20,4 +20,4 @@ export type TranscriptCopyAction = keyof typeof TRANSCRIPT_COPY_BINDINGS;
 /** Keys that trigger a copy action, mapped to their action id. */
 export const TRANSCRIPT_COPY_KEYS: Readonly<Record<string, TranscriptCopyAction>> = Object.fromEntries(
   Object.entries(TRANSCRIPT_COPY_BINDINGS,).map(([action, binding,],) => [binding.key, action,]),
-);
+) as Readonly<Record<string, TranscriptCopyAction>>;

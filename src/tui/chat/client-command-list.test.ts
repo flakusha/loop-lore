@@ -6,9 +6,9 @@ import { describe, expect, it, } from "bun:test";
 import { CLIENT_COMMANDS, } from "./client-command-list";
 
 describe("CLIENT_COMMANDS", () => {
-  it("includes each h4 lane once without duplicate names", () => {
+  it("includes each lane once without duplicate names", () => {
     const names = CLIENT_COMMANDS.map((cmd,) => cmd.name);
-    for (const name of ["turn", "inspect", "quest", "professions",]) {
+    for (const name of ["turn", "inspect", "quest", "professions", "regen",]) {
       expect(names,).toContain(name,);
     }
 

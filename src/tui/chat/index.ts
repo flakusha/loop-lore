@@ -69,10 +69,13 @@ export type { ChatMessage, ChatWidgetOptions, } from "./types";
 /** Client-only commands advertised next to the live server registry. */
 export class ChatWidget implements Component, ChatHost {
   readonly input: ChatInputField = new ChatInputField();
+
   readonly transcript: TranscriptPane = new TranscriptPane();
   /** Terminal battles seen live; cards attach to their summary messages. */
+
   readonly battleCards: BattleCards = new BattleCards();
   /** History cards and their lazy full-log payloads, cleared with the transcript. */
+
   readonly battleHistory: BattleHistory = new BattleHistory({
     cards: this.battleCards,
     messages: () => this.messages,
@@ -81,51 +84,81 @@ export class ChatWidget implements Component, ChatHost {
     requestRender: () => this.requestRender(),
   },);
   /** Rows currently in the transcript (blessed-tagged, pre-ANSI conversion). */
+
   transcriptLines: string[] = [];
   /** Message id per `transcriptLines` entry; `null` for chrome rows. */
+
   private sourceMessageIds: (string | null)[] = [];
+
   chatId: string | null = null;
+
   messages: ChatMessage[] = [];
   /** Selected transcript message id; `null` = legacy last-message tools. */
+
   selectedMessageId: string | null = null;
   /** Row the typing placeholder occupies, or null when none is showing.
    * `hideTyping` removes THIS row, not the tail — after a load or an error line
    * the tail is a real message, and popping it lost one per send. */
+
   typingRow: number | null = null;
   /** Elapsed clock + repaint for the working row. */
+
   private readonly working = new WorkingRow();
   /** Paging cursor of the loaded transcript window (set by loadMessages). */
+
   paging?: ChatPaging;
   /** Row the live generation snapshot occupies; replaced on every token. */
+
   streamRow: number | null = null;
   /** In-flight send (abort hook + chat id), or null when idle. */
+
   private activeSend: ActiveSend | null = null;
+
   isSending = false;
+
   sessionToken: string | undefined;
+
   sendTimeoutMs: number;
+
   completer: CommandCompleter;
+
   private completionHint = "";
+
   private hintTimer: ReturnType<typeof setTimeout> | null = null;
+
   private focus: "input" | "transcript" = "input";
+
   private readonly onFocusRequest?: (target: Component,) => void;
+
   private readonly requestRenderHook: () => void;
+
   private readonly clipboardWriter?: ClipboardWriter;
   /** Total rows the widget may occupy; the shell updates it on resize. */
+
   private bodyHeight = 20;
+
   private renderWidth = 80;
   /** Wrapped tagged rows; ANSI conversion happens in applyTranscript each render. */
+
   private wrappedRows: string[] = [];
   /** Source line index per `wrappedRows` entry, for scroll-into-view. */
+
   private wrappedRowSource: number[] = [];
+
   private onChatChange?: (chatId: string,) => void;
+
   private onAssetsRefresh: () => void;
+
   private linkAsset?: (assetId: string,) => Promise<boolean>;
   /** Scene the VN card routes are queried about; no scene renderer in the TUI. */
+
   vnSceneIndex = 0;
   /** Pending VN cards: fetched rows, block identity and the load sequence. */
+
   private readonly vn = new VnPromptRow();
 
   /** @returns row count of the transcript, placeholder included. */
+
   get itemCount(): number {
     return this.transcriptLines.length;
   }
@@ -186,6 +219,7 @@ export class ChatWidget implements Component, ChatHost {
   // ── Component ───────────────────────────────────────────────
 
   /** @param width */
+
   render(width: number,): readonly string[] {
     const strip = this.completionHint
       ? truncateToWidth(tagsToAnsi(`{cyan-fg}${this.completionHint}{/cyan-fg}`,), width,)
@@ -210,12 +244,14 @@ export class ChatWidget implements Component, ChatHost {
   // ── Focus ───────────────────────────────────────────────────
 
   /** Point the keyboard at the input box. Safe to call repeatedly. */
+
   focusInput(): void {
     this.focus = "input";
     this.onFocusRequest?.(this.input,);
   }
 
   /** @returns `true` while the input field owns the keyboard. */
+
   isInputFocused(): boolean {
     return this.focus === "input";
   }
@@ -225,6 +261,7 @@ export class ChatWidget implements Component, ChatHost {
    * complete Tab keeps its input <-> transcript switch. Routed here by the
    * shell's global key handler.
    */
+
   handleTab(): void {
     if (this.completer.cycle()) {
       this.requestRender();
@@ -242,16 +279,19 @@ export class ChatWidget implements Component, ChatHost {
   /**
    * @param token
    */
+
   setSessionToken(token: string | undefined,): void {
     this.sessionToken = token;
   }
 
   /** Register or clear the in-flight send abort hook (from the API dispatcher). */
+
   setActiveSend(send: ActiveSend | null,): void {
     this.activeSend = send;
   }
 
   /** Cancel the in-flight turn: abort locally, then ask the server to stop it. */
+
   async cancelSend(): Promise<void> {
     const active = this.activeSend;
     const chatId = active?.chatId ?? this.chatId;
@@ -267,6 +307,7 @@ export class ChatWidget implements Component, ChatHost {
   /**
    * @param chatId
    */
+
   setChatId(chatId: string,): void {
     this.chatId = chatId;
     this.typingRow = null;
@@ -277,6 +318,7 @@ export class ChatWidget implements Component, ChatHost {
   /**
    * @returns currently-scoped chat id, or `null` when none.
    */
+
   getChatId(): string | null {
     return this.chatId;
   }
@@ -284,6 +326,7 @@ export class ChatWidget implements Component, ChatHost {
   // ── Message display ─────────────────────────────────────────
 
   /** Selected message carries a marker on its first source line. */
+
   private displayLines(): string[] {
     return this.transcriptLines.map((line, index,) =>
       this.selectedMessageId !== null && this.sourceMessageIds[index] === this.selectedMessageId
@@ -293,6 +336,7 @@ export class ChatWidget implements Component, ChatHost {
   }
 
   /** Re-wrap tagged rows to `width`, keeping the tagged text until render. */
+
   private rewrapTranscript(width: number,): void {
     this.renderWidth = width;
     this.wrappedRows = [];
@@ -307,11 +351,13 @@ export class ChatWidget implements Component, ChatHost {
   }
 
   /** Convert wrapped tagged rows with the current theme and hand them to scroll. */
+
   private applyTranscript(): void {
     this.transcript.scroll.setLines(this.wrappedRows.map((line,) => tagsToAnsi(line,)),);
   }
 
   /** Rewrap after a transcript change, apply, and repaint. */
+
   syncTranscript(): void {
     this.rewrapTranscript(this.renderWidth,);
     this.applyTranscript();
@@ -319,6 +365,7 @@ export class ChatWidget implements Component, ChatHost {
   }
 
   /** Keep the first wrapped row of the selected message inside the viewport. */
+
   private scrollSelectedIntoView(): void {
     if (this.selectedMessageId === null) { return; }
     const row = this.wrappedRowSource.findIndex((src,) => this.sourceMessageIds[src] === this.selectedMessageId);
@@ -338,6 +385,7 @@ export class ChatWidget implements Component, ChatHost {
   }
 
   /** Flash a one-line hint in the completion strip. */
+
   flashHint(text: string,): void {
     if (this.hintTimer !== null) { clearTimeout(this.hintTimer,); }
     this.completionHint = text;
@@ -370,6 +418,7 @@ export class ChatWidget implements Component, ChatHost {
   }
 
   /** `delta < 0` moves to an older message, `delta > 0` to a newer one. */
+
   private moveSelection(delta: -1 | 1,): void {
     if (this.messages.length === 0) {
       this.flashHint("No messages to select.",);
@@ -385,6 +434,7 @@ export class ChatWidget implements Component, ChatHost {
   }
 
   /** Copy the selected message, or the last assistant message when unselected. */
+
   private copyMessage(): void {
     const selected = this.messages.find((m,) => m.id === this.selectedMessageId);
     const target = selected ?? [...this.messages,].reverse().find((m,) => m.role === "assistant");
@@ -397,6 +447,7 @@ export class ChatWidget implements Component, ChatHost {
   }
 
   /** Copy the user-visible transcript, with no markup or chrome rows. */
+
   private copyTranscript(): void {
     if (this.messages.length === 0) {
       this.flashHint("No transcript to copy.",);
@@ -413,6 +464,7 @@ export class ChatWidget implements Component, ChatHost {
   }
 
   /** Dispatch a slash command through the existing command routing. */
+
   async dispatchCommand(text: string,): Promise<void> {
     const trimmed = text.trim();
     if (/^\/(group|participants|impersonate|mention|hide|delete|queue)(\s|$)/.test(trimmed,)) {
@@ -426,6 +478,7 @@ export class ChatWidget implements Component, ChatHost {
   /**
    * @param message - chat message to append to the transcript
    */
+
   addMessage(message: ChatMessage,): void {
     this.messages.push(message,);
     this.transcriptLines.push(this.messageRows(message,),);
@@ -434,6 +487,7 @@ export class ChatWidget implements Component, ChatHost {
   }
 
   /** Remember a terminal battle so its summary message renders as one card. */
+
   rememberBattlePayload(payload: BattleActionPayload, messageText: string,): void {
     this.battleCards.remember(payload, messageText,);
   }
@@ -443,6 +497,7 @@ export class ChatWidget implements Component, ChatHost {
    * a remembered battle, the plain line otherwise. Every entry point goes
    * through here, so a message has exactly one representation.
    */
+
   private messageRows(message: ChatMessage,): string {
     const entry = this.battleCards.forMessage(message,) ?? this.battleHistory.entryFor(message,);
     if (!entry) { return formatMessageLine(message,); }
@@ -460,6 +515,7 @@ export class ChatWidget implements Component, ChatHost {
    * retried page cannot duplicate history.
    * @param messages - the older page, oldest first
    */
+
   prependMessages(messages: ChatMessage[],): void {
     const known = new Set(this.messages.map((message,) => message.id),);
     const fresh = messages.filter((message,) => !known.has(message.id,));
@@ -485,6 +541,7 @@ export class ChatWidget implements Component, ChatHost {
    * Append a one-line tool-call summary as chrome (gray, not a chat message).
    * @param summary - single-line text from the stream
    */
+
   addToolRow(summary: string,): void {
     this.transcriptLines.push(`{gray}🛠 ${escapeMarkup(summary,)}{/gray}`,);
     this.sourceMessageIds.push(null,);
@@ -495,6 +552,7 @@ export class ChatWidget implements Component, ChatHost {
    * Replace the rendered transcript with `messages` and scroll to its last row.
    * @param messages - the page `loadMessages` read, or an empty list
    */
+
   setMessages(messages: ChatMessage[],): void {
     this.messages = messages;
     this.selectedMessageId = null;
@@ -510,6 +568,7 @@ export class ChatWidget implements Component, ChatHost {
   }
 
   /** Clear the transcript rows and message list. */
+
   clearMessages(): void {
     this.messages = [];
     this.selectedMessageId = null;
@@ -526,6 +585,7 @@ export class ChatWidget implements Component, ChatHost {
   }
 
   /** Scroll the transcript to the last row and re-render. */
+
   scrollToBottom(): void {
     this.syncTranscript();
     this.transcript.scroll.scrollToBottom();
@@ -536,6 +596,7 @@ export class ChatWidget implements Component, ChatHost {
    * counts elapsed seconds; `cancelable` adds the Esc hint for a send.
    * @param cancelable - whether Esc aborts the work behind the row
    */
+
   showTyping(cancelable = false,): void {
     const before = this.transcriptLines.length;
     showWorkingRow(this, this.working, cancelable,);
@@ -545,6 +606,7 @@ export class ChatWidget implements Component, ChatHost {
   }
 
   /** Remove the working placeholder if present, then re-render. */
+
   hideTyping(): void {
     const row = this.typingRow;
     const before = this.transcriptLines.length;
@@ -559,6 +621,7 @@ export class ChatWidget implements Component, ChatHost {
    * one. `null` removes the row (stream done, error or send settled).
    * @param content - plain text from the SSE stream, or null to clear
    */
+
   setStreamContent(content: string | null,): void {
     const previous = this.streamRow;
     this.streamRow = applyStreamRow(previous, this.transcriptLines, content,);
@@ -571,17 +634,20 @@ export class ChatWidget implements Component, ChatHost {
   /**
    * @param message - error text to append in red
    */
+
   showError(message: string,): void {
     this.transcriptLines.push(`{red-fg}⚠ Error: ${escapeMarkup(message,)}{/red-fg}`,);
     this.sourceMessageIds.push(null,);
     this.scrollToBottom();
   }
   /** Fetch pending cards once and render them; stale/changed chats are ignored. */
+
   async refreshVnPrompts(): Promise<void> {
     await this.vn.refresh(this,);
   }
 
   /** A bare option number resolves a pending card instead of sending a message. */
+
   private tryAnswerVnPrompt(value: string,): boolean {
     const target = this.vn.resolve(value,);
     if (target === undefined) { return false; }
@@ -592,6 +658,7 @@ export class ChatWidget implements Component, ChatHost {
   }
 
   /** @inheritdoc */
+
   requestRender(): void {
     this.requestRenderHook();
   }
@@ -599,6 +666,7 @@ export class ChatWidget implements Component, ChatHost {
   /**
    * @param height - total rows the shell allocated to the chat column
    */
+
   setBodyHeight(height: number,): void {
     this.bodyHeight = Math.max(5, height,);
   }
@@ -610,6 +678,7 @@ export class ChatWidget implements Component, ChatHost {
    * client-side `/image` and `/upload` flows, or send the message.
    * @param value - the input field's current value
    */
+
   private handleSubmit(value: string,): void {
     const committed = this.completer.accept();
     if (committed !== null) {
@@ -708,6 +777,7 @@ export class ChatWidget implements Component, ChatHost {
    * dispatcher returns `false` for anything it does not own.
    * @param text - trimmed input starting with `/`
    */
+
   async routeGroupModeration(text: string,): Promise<void> {
     if (!(await dispatchGroupCommand(this, text,))) {
       await dispatchModerationCommand(this, text,);
@@ -723,6 +793,7 @@ export class ChatWidget implements Component, ChatHost {
    * @param attachments - optional asset ids the sent message carries
    * @returns resolves after dispatching to the API and updating local state.
    */
+
   async handleSend(text: string, attachments?: MessageAttachment[],): Promise<void> {
     // The editor clears its buffer before onSubmit runs; disabling submit
     // keeps whatever the user types during the turn instead of dropping it.
@@ -742,6 +813,7 @@ export class ChatWidget implements Component, ChatHost {
    * @param prompt - the image prompt
    * @returns the generation result
    */
+
   async generateImage(prompt: string, options?: ImageGenCommandOptions,): Promise<ImageGenResult> {
     return generateImageDispatch(this, prompt, options,);
   }
@@ -751,6 +823,7 @@ export class ChatWidget implements Component, ChatHost {
    * @param filePath - local path to upload
    * @returns the upload result
    */
+
   async uploadAsset(filePath: string,): Promise<UploadResult> {
     return uploadAssetDispatch(this, filePath,);
   }
@@ -760,6 +833,7 @@ export class ChatWidget implements Component, ChatHost {
    * @param assetId - the uploaded asset's id
    * @returns `true` when the link was created
    */
+
   private async linkUploadedAsset(assetId: string,): Promise<boolean> {
     // Absent when the widget is built bare (unit tests, or a host without
     // a sidebar) — the caller reports the id and skips the link step.
@@ -771,6 +845,7 @@ export class ChatWidget implements Component, ChatHost {
    * `/image` submit flow: generate, then report the asset in-transcript.
    * @param prompt - the image prompt
    */
+
   private async generateImageFlow(
     prompt: string,
     options?: ImageGenCommandOptions,
@@ -804,6 +879,7 @@ export class ChatWidget implements Component, ChatHost {
    * plus one video job's status when an id is supplied.
    * @param jobId - optional video generation job id
    */
+
   private async generationStatusFlow(jobId: string,): Promise<void> {
     const lines: string[] = [];
     const active = await getOwnActiveCount(this.sessionToken,);
@@ -848,6 +924,7 @@ export class ChatWidget implements Component, ChatHost {
    * `/upload` submit flow: upload, link to the chat, report in-transcript.
    * @param filePath - local path to upload
    */
+
   private async uploadFlow(filePath: string,): Promise<void> {
     this.showTyping();
     try {
@@ -881,6 +958,7 @@ export class ChatWidget implements Component, ChatHost {
    * Load the chat's newest page from GET /api/chats/:id/messages into the list.
    * @returns resolves once the list holds that page.
    */
+
   async loadMessages(): Promise<void> {
     await loadMessagesDispatch(this,);
     await this.refreshVnPrompts();
@@ -891,6 +969,7 @@ export class ChatWidget implements Component, ChatHost {
    * Pull the page above the loaded window, when the chat has one.
    * @returns resolves once the older page is in the transcript
    */
+
   async loadEarlierMessages(): Promise<void> {
     await loadEarlierMessagesDispatch(this,);
   }

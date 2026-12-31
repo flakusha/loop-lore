@@ -360,7 +360,7 @@ const IMAGE_FLAG_KEYS: Readonly<Record<string, keyof ImageGenCommandOptions>> = 
 };
 
 /** Option keys whose CLI values must parse as finite numbers. */
-const NUMERIC_OPTIONS = new Set<keyof ImageGenOptions>([
+const NUMERIC_OPTIONS = new Set<string>([
   "width",
   "height",
   "steps",
