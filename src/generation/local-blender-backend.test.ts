@@ -176,7 +176,7 @@ test("submit refuses malformed manifests, stages and outputs", async () => {
 
   const options = jobOptions(db, uploadDir, ownerId,);
 
-  await expect(backend.submit(request(assetId, { manifest: 2, },), options,),)
+  await expect(backend.submit(request(assetId, { manifest: 2 as unknown as 1, },), options,),)
     .rejects.toBeInstanceOf(BlenderBackendInvalidRequestError,);
 
   await expect(backend.submit(request(assetId, { stages: [], },), options,),)
