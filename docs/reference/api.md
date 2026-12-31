@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-462 of 1247 operations have no `summary`/`description` in the spec; those rows render as `—`.
+462 of 1248 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -357,6 +357,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/agency/earn | Credit story points to an actor |
 | POST | /api/v1/agency/spend | Debit story points from an actor |
 | POST | /api/v1/agent/check | Stream bun run check over SSE |
+| GET | /api/v1/agent/check/report | Read the latest persisted check report digest |
 | POST | /api/v1/agent/commit | Commit an agent worktree with pinned giwt |
 | POST | /api/v1/agent/finalize | Finalize an agent worktree with pinned giwt |
 | POST | /api/v1/agent/tasks/create | File a task ticket |
@@ -687,6 +688,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/generation/jobs/{id}/cancel | Cancel an owned generation job |
 | POST | /api/v1/generation/jobs/{id}/defer | Delay an owned generation job |
 | POST | /api/v1/generation/jobs/{id}/retry | Retry an owned generation job |
+| POST | /api/v1/generation/openscad | Submit an OpenSCAD parametric prop job |
 | POST | /api/v1/generation/prompt | — |
 | GET | /api/v1/generation/quota-state | — |
 | POST | /api/v1/generation/quota/override | — |
