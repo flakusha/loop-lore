@@ -1892,7 +1892,77 @@
     "auditSessionId": "Session ID",
     "auditRequestId": "Request ID",
     "auditAction": "Action",
-    "auditMeta": "Metadata"
+    "auditMeta": "Metadata",
+    "sdTemplates": {
+      "title": "SD templates",
+      "required": "Template ID, name and content are required.",
+      "tooLong": "A field exceeds its maximum length.",
+      "created": "Template created.",
+      "updated": "Template updated.",
+      "deleted": "Template deleted.",
+      "newHeading": "New template",
+      "id": "ID",
+      "name": "Name",
+      "content": "Content",
+      "description": "Description",
+      "create": "Create",
+      "edit": "Edit",
+      "save": "Save",
+      "cancel": "Cancel",
+      "delete": "Delete",
+      "confirmDelete": "Delete this template?",
+      "empty": "No SD templates"
+    },
+    "agentTokens": {
+      "title": "Agent tokens",
+      "invalidScope": "Invalid scope.",
+      "invalidTtl": "Lifetime must be a positive number of hours.",
+      "mintDone": "Token minted. Store it now - it will not be shown again.",
+      "copied": "Token copied.",
+      "copyFailed": "Copy failed.",
+      "required": "Enter a token ID to revoke.",
+      "revoked": "Token revoked.",
+      "scope": "Scope",
+      "ttlHours": "Lifetime (hours, blank = server default)",
+      "mint": "Mint token",
+      "mintedTitle": "Token minted - shown once",
+      "copy": "Copy",
+      "close": "Close",
+      "revoke": "Revoke",
+      "confirmRevoke": "Revoke this token?",
+      "tokenId": "Token ID",
+      "sessionOnly": "Tokens minted in other sessions are not listed (the backend has no list endpoint); revoke by ID below.",
+      "empty": "No tokens minted in this session"
+    },
+    "characterOverrides": {
+      "title": "Character overrides",
+      "actorId": "Actor ID",
+      "loadForActor": "Load for actor",
+      "loadAll": "Load all",
+      "action": "Action",
+      "visibility": "Visibility override",
+      "license": "License override",
+      "reason": "Reason",
+      "expiresAt": "Expires at",
+      "create": "Create override",
+      "empty": "No overrides",
+      "view": "View",
+      "delete": "Delete",
+      "created": "Override created",
+      "deleted": "Override deleted"
+    },
+    "configSchema": {
+      "title": "Config schema and values",
+      "valuesHeading": "Persisted values",
+      "schemaHeading": "Schema",
+      "empty": "No persisted values",
+      "save": "Save",
+      "columnPath": "Path",
+      "columnType": "Type",
+      "columnDescription": "Description",
+      "saved": "Configuration saved",
+      "restartRequired": "Configuration saved - restart required for this change"
+    }
   },
   "errors": {
     "notFound": "Not found",
@@ -6391,5 +6461,29 @@
       "warningsLine": "⚠️ {warnings}",
       "failed": "**فشل إنشاء {kind}.** لم يُحفظ شيء — أعد المحاولة بعد قليل."
     }
+  },
+
+  "harnessTranscripts": {
+    "title": "External transcripts",
+    "description": "Browse, preview and import external harness session transcripts. Previews are redacted by the server.",
+    "source": "Source",
+    "search": "Search",
+    "searchPlaceholder": "Filter loaded sessions...",
+    "empty": "No sessions found",
+    "column": {
+      "session": "Session",
+      "workspace": "Workspace",
+      "format": "Format",
+      "updated": "Updated",
+      "actions": "Actions"
+    },
+    "preview": "Preview",
+    "import": "Import",
+    "turns": "Turns",
+    "truncated": "Preview truncated",
+    "closePreview": "Close preview",
+    "statusLoaded": "Sessions loaded",
+    "statusPreviewed": "Preview loaded",
+    "statusImported": "Transcript imported"
   }
 }

@@ -242,6 +242,154 @@
       </tbody>
     </table>
   </div>
+  <!--
+    External transcripts (sources/sessions/preview/import under
+    /api/v1/harness/transcripts). Nested component state comes from
+    harnessTranscriptsPage(); preview text is server-redacted and bound
+    via x-text on <pre> only, never x-html.
+  -->
+  <div
+    style="margin-bottom: var(--space-6)"
+    data-testid="harness-transcripts-section"
+    x-data="harnessTranscriptsPage()"
+    x-init="init()"
+  >
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-3); flex-wrap: wrap; gap: var(--space-2)">
+      <h3 style="font-size: 14px; font-weight: 600; margin: 0">{{{t("harnessTranscripts.title")}}}</h3>
+      <button
+        class="btn btn-secondary btn-sm"
+        :disabled="htBusy"
+        @click="loadSessions()"
+        data-testid="harness-transcripts-refresh"
+      >
+        {{{t("common.retry")}}}
+      </button>
+    </div>
+    <p style="font-size: 12px; color: var(--text-secondary); margin: 0 0 var(--space-3)">
+      {{{t("harnessTranscripts.description")}}}
+    </p>
+    <div style="display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: end; margin-bottom: var(--space-3)">
+      <label style="font-size: 12px">
+        {{{t("harnessTranscripts.source")}}}
+        <select
+          class="input"
+          x-model="htSource"
+          @change="loadSessions()"
+          data-testid="harness-transcripts-source"
+        >
+          <template x-for="src in htSources" :key="src.kind">
+            <option :value="src.kind" x-text="src.kind"></option>
+          </template>
+        </select>
+      </label>
+      <label style="font-size: 12px">
+        {{{t("harnessTranscripts.search")}}}
+        <input
+          class="input"
+          type="search"
+          x-model="htSearch"
+          :placeholder="t('harnessTranscripts.searchPlaceholder')"
+          data-testid="harness-transcripts-search"
+        />
+      </label>
+    </div>
+    <p
+      x-show="htError !== ''"
+      style="font-size: 12px; color: var(--color-danger); margin: var(--space-2) 0"
+      x-text="htError"
+      data-testid="harness-transcripts-error"
+    >
+    </p>
+    <p
+      aria-live="polite"
+      style="font-size: 12px; color: var(--text-secondary); margin: var(--space-2) 0"
+      x-text="htStatus"
+      data-testid="harness-transcripts-status"
+    >
+    </p>
+    <div
+      x-show="!htBusy && htFiltered().length === 0"
+      class="empty-state"
+      style="padding: var(--space-6)"
+      data-testid="harness-transcripts-empty"
+    >
+      <div class="title">{{{t("harnessTranscripts.empty")}}}</div>
+    </div>
+    <table
+      x-show="htFiltered().length > 0"
+      class="admin-table"
+      data-testid="harness-transcripts-table"
+    >
+      <thead>
+        <tr>
+          <th>{{{t("harnessTranscripts.column.session")}}}</th>
+          <th>{{{t("harnessTranscripts.column.workspace")}}}</th>
+          <th>{{{t("harnessTranscripts.column.format")}}}</th>
+          <th>{{{t("harnessTranscripts.column.updated")}}}</th>
+          <th>{{{t("harnessTranscripts.column.actions")}}}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <template x-for="row in htFiltered()" :key="row.locatorHash + (row.sessionId ?? '')">
+          <tr data-testid="harness-transcript-row">
+            <td x-text="row.sessionId ?? row.locator"></td>
+            <td x-text="row.workspacePath ?? ''"></td>
+            <td x-text="row.format"></td>
+            <td x-text="row.updatedAt ?? ''"></td>
+            <td>
+              <button
+                class="btn btn-secondary btn-sm"
+                :disabled="htBusy"
+                @click="previewSession(row)"
+                data-testid="harness-transcript-preview"
+              >
+                {{{t("harnessTranscripts.preview")}}}
+              </button>
+              <button
+                class="btn btn-sm"
+                :disabled="htBusy"
+                @click="importSession(row)"
+                data-testid="harness-transcript-import"
+              >
+                {{{t("harnessTranscripts.import")}}}
+              </button>
+            </td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+    <div
+      x-show="htPreviewTurnCount > 0 || htPreviewText !== ''"
+      style="margin-top: var(--space-3)"
+      data-testid="harness-transcripts-preview-panel"
+    >
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); flex-wrap: wrap">
+        <span style="font-size: 12px" x-text="`${t('harnessTranscripts.turns')}: ${htPreviewTurnCount}`"></span>
+        <span
+          x-show="htPreviewTruncated"
+          style="font-size: 12px; color: var(--text-secondary)"
+          data-testid="harness-transcripts-preview-truncated"
+        >
+          {{{t("harnessTranscripts.truncated")}}}
+        </span>
+        <button
+          class="btn btn-secondary btn-sm"
+          @click="closePreview()"
+          data-testid="harness-transcripts-preview-close"
+        >
+          {{{t("harnessTranscripts.closePreview")}}}
+        </button>
+      </div>
+      <template x-for="warning in htPreviewWarnings" :key="warning">
+        <p style="font-size: 12px; color: var(--text-secondary); margin: var(--space-2) 0" x-text="warning"></p>
+      </template>
+      <pre
+        x-text="htPreviewText"
+        data-testid="harness-transcripts-preview-text"
+        style="margin-top: var(--space-2); font-size: 12px; overflow: auto; max-height: 320px; white-space: pre-wrap; border: 1px solid rgba(128, 128, 128, 0.35); border-radius: 4px; padding: var(--space-2)"
+      ></pre>
+    </div>
+  </div>
 
   <!--
     Settings + configured profiles (TASK-harness-provider-tos-usage-class-matrix).

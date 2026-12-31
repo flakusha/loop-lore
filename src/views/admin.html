@@ -161,6 +161,38 @@
         >
           {{{t("admin.resources.tab")}}}
         </button>
+        <button
+          class="world-edit-tab"
+          :class="{ active: activeTab === 'sdTemplates' }"
+          @click="showTab('sdTemplates')"
+          data-testid="admin-tab-sd-templates"
+        >
+          {{{t("admin.sdTemplates.title")}}}
+        </button>
+        <button
+          class="world-edit-tab"
+          :class="{ active: activeTab === 'agentTokens' }"
+          @click="showTab('agentTokens')"
+          data-testid="admin-tab-agent-tokens"
+        >
+          {{{t("admin.agentTokens.title")}}}
+        </button>
+        <button
+          class="world-edit-tab"
+          :class="{ active: activeTab === 'characterOverrides' }"
+          @click="showTab('characterOverrides')"
+          data-testid="admin-tab-character-overrides"
+        >
+          {{{t("admin.characterOverrides.title")}}}
+        </button>
+        <button
+          class="world-edit-tab"
+          :class="{ active: activeTab === 'configSchema' }"
+          @click="showTab('configSchema')"
+          data-testid="admin-tab-config-schema"
+        >
+          {{{t("admin.configSchema.title")}}}
+        </button>
       </div>
 
       {{> admin/overview-panel.html }} {{> admin/users-panel.html }} {{> admin/worlds-panel.html }} {{>
@@ -211,6 +243,22 @@
       <!-- Provisioned Resources Tab -->
       <div x-show="activeTab === 'resources'">
         {{> admin/resources-panel.html }}
+      </div>
+
+      <div x-show="activeTab === 'sdTemplates'">
+        {{> admin/sd-templates-panel.html }}
+      </div>
+
+      <div x-show="activeTab === 'agentTokens'">
+        {{> admin/agent-tokens-panel.html }}
+      </div>
+
+      <div x-show="activeTab === 'characterOverrides'">
+        {{> admin/character-overrides-panel.html }}
+      </div>
+
+      <div x-show="activeTab === 'configSchema'">
+        {{> admin/config-schema-panel.html }}
       </div>
     </div>
 

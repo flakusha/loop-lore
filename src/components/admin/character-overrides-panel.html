@@ -1,0 +1,83 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+<section x-data="characterOverridesPage()" x-init="init()" data-testid="admin-character-overrides-panel">
+  <h2 x-text="t('admin.characterOverrides.title')"></h2>
+  <p aria-live="polite">
+    <span x-show="ovStatus" x-text="ovStatus"></span>
+    <span x-show="ovError" x-text="ovError"></span>
+  </p>
+  <label>
+    <span x-text="t('admin.characterOverrides.actorId')"></span>
+    <input type="text" x-model="ovActorId" />
+  </label>
+  <button type="button" @click="loadForActor()" :disabled="ovBusy" x-text="t('admin.characterOverrides.loadForActor')">
+  </button>
+  <button type="button" @click="loadAll()" :disabled="ovBusy" x-text="t('admin.characterOverrides.loadAll')"></button>
+  <form @submit.prevent="createOverride()">
+    <label>
+      <span x-text="t('admin.characterOverrides.action')"></span>
+      <select x-model="ovAction">
+        <option value="ban">ban</option>
+        <option value="approve">approve</option>
+        <option value="restrict">restrict</option>
+        <option value="restore">restore</option>
+      </select>
+    </label>
+    <label>
+      <span x-text="t('admin.characterOverrides.visibility')"></span>
+      <select x-model="ovVisibility">
+        <option value=""></option>
+        <option value="none">none</option>
+        <option value="private">private</option>
+        <option value="unlisted">unlisted</option>
+        <option value="public">public</option>
+      </select>
+    </label>
+    <label>
+      <span x-text="t('admin.characterOverrides.license')"></span>
+      <select x-model="ovLicense">
+        <option value=""></option>
+        <option value="cc0">cc0</option>
+        <option value="cc_by">cc_by</option>
+        <option value="cc_by_sa">cc_by_sa</option>
+        <option value="cc_by_nc">cc_by_nc</option>
+        <option value="proprietary">proprietary</option>
+        <option value="custom">custom</option>
+      </select>
+    </label>
+    <label>
+      <span x-text="t('admin.characterOverrides.reason')"></span>
+      <input type="text" x-model="ovReason" />
+    </label>
+    <label>
+      <span x-text="t('admin.characterOverrides.expiresAt')"></span>
+      <input type="text" x-model="ovExpiresAt" placeholder="ISO 8601" />
+    </label>
+    <button type="submit" :disabled="ovBusy" x-text="t('admin.characterOverrides.create')"></button>
+  </form>
+  <p x-show="!ovOverrides.length" x-text="t('admin.characterOverrides.empty')"></p>
+  <table x-show="ovOverrides.length">
+    <tbody>
+      <tr x-for="row in ovOverrides" :key="row.id">
+        <td x-text="row.actor_id"></td>
+        <td x-text="row.action"></td>
+        <td x-text="row.visibility_override || ''"></td>
+        <td x-text="row.license_override || ''"></td>
+        <td x-text="row.reason || ''"></td>
+        <td>
+          <button type="button" @click="selectOverride(row.id)" x-text="t('admin.characterOverrides.view')"></button>
+          <button
+            type="button"
+            @click="deleteOverride(row.id)"
+            :disabled="ovBusy"
+            x-text="t('admin.characterOverrides.delete')"
+          >
+          </button>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+  <div x-show="ovSelected">
+    <p><span x-text="ovSelected?.actor_id"></span> · <span x-text="ovSelected?.action"></span></p>
+  </div>
+</section>

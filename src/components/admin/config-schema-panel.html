@@ -1,0 +1,54 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+<section x-data="configSchemaPage()" x-init="init()" data-testid="admin-config-schema-panel">
+  <h2 x-text="t('admin.configSchema.title')"></h2>
+  <p aria-live="polite">
+    <span x-show="csStatus" x-text="csStatus"></span>
+    <span x-show="csError" x-text="csError"></span>
+  </p>
+  <h3 x-text="t('admin.configSchema.valuesHeading')"></h3>
+  <p x-show="!csValues.length" x-text="t('admin.configSchema.empty')"></p>
+  <table x-show="csValues.length">
+    <tbody>
+      <tr x-for="entry in csValues" :key="entry.key">
+        <td x-text="entry.key"></td>
+        <td>
+          <input
+            type="text"
+            x-model="csDrafts[entry.key]"
+            :disabled="!isEditableKey(entry.key)"
+            :placeholder="entry.value"
+            :aria-label="entry.key"
+          />
+        </td>
+        <td>
+          <button
+            type="button"
+            x-show="isEditableKey(entry.key)"
+            @click="saveValue(entry.key)"
+            :disabled="csBusy"
+            x-text="t('admin.configSchema.save')"
+          >
+          </button>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+  <h3 x-text="t('admin.configSchema.schemaHeading')"></h3>
+  <table x-show="csFields.length">
+    <thead>
+      <tr>
+        <th x-text="t('admin.configSchema.columnPath')"></th>
+        <th x-text="t('admin.configSchema.columnType')"></th>
+        <th x-text="t('admin.configSchema.columnDescription')"></th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr x-for="field in csFields" :key="field.path">
+        <td x-text="field.path"></td>
+        <td x-text="field.type"></td>
+        <td x-text="field.description"></td>
+      </tr>
+    </tbody>
+  </table>
+</section>
