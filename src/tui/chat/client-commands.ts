@@ -3,6 +3,7 @@
 import type { ChatHost, } from "./types";
 import { dispatchBranchCommand, } from "./branch-commands";
 import { dispatchCharacterCommand, } from "./characters-commands";
+import { dispatchGameStateCommand, } from "./game-state-commands";
 import { dispatchInspectCommand, } from "./inspect-commands";
 import { dispatchLifecycleCommand, } from "./lifecycle-commands";
 import { dispatchMemoryCommand, } from "./memory-commands";
@@ -37,6 +38,9 @@ export async function routeClientCommand(host: ChatHost, text: string,): Promise
   if (text.startsWith("/sessions",)) { return dispatchSessionsCommand(host, text,); }
   if (text.startsWith("/turn",)) { return dispatchTurnCommand(host, text,); }
   if (text.startsWith("/inspect",)) { return dispatchInspectCommand(host, text,); }
+  if (text.startsWith("/game-state",) || text.startsWith("/location-state",)) {
+    return dispatchGameStateCommand(host, text,);
+  }
   if (text.startsWith("/voice-note",) || text.startsWith("/transcribe",)) {
     return dispatchVoiceNoteCommand(
       host,
