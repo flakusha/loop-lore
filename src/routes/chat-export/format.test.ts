@@ -7,6 +7,7 @@ import {
   formatJson,
   formatJsonl,
   formatMarkdown,
+  formatMessagesMarkdown,
   formatPlainText,
   parseStoredAttachments,
 } from "./format";
@@ -71,6 +72,26 @@ describe("formatMarkdown", () => {
   test("falls back to role when display name missing", () => {
     const out = formatMarkdown(chat, [msg({ content: "x", display_name: null, role: "assistant", },),],);
     expect(out,).toContain("### assistant",);
+  });
+});
+
+describe("formatMessagesMarkdown", () => {
+  test("renders You heading and verbatim content for a user message", () => {
+    expect(formatMessagesMarkdown([msg({ content: "hi there", role: "user", },),],),).toBe("### You\n\nhi there\n",);
+  });
+
+  test("groups consecutive same-author messages under one heading", () => {
+    const out = formatMessagesMarkdown([
+      msg({ content: "first", role: "user", },),
+      msg({ content: "second", role: "user", },),
+      msg({ content: "reply", display_name: "Alice", },),
+    ],);
+
+    expect(out,).toBe("### You\n\nfirst\n\nsecond\n\n### Alice\n\nreply\n",);
+  });
+
+  test("returns empty string for no messages", () => {
+    expect(formatMessagesMarkdown([],),).toBe("",);
   });
 });
 

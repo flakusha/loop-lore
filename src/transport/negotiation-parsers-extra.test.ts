@@ -70,6 +70,25 @@ describe("transport/negotiation-parsers (real logic)", () => {
     expect(mediaRangeQuality("APPLICATION/JSON;Q=0.3", "application/json",),).toBe(0.3,);
   });
 
+  it("mediaSubtypeQuality matches named subtypes, not type or full wildcards", () => {
+    expect(mediaSubtypeQuality("text/markdown;q=0.8", "markdown",),).toBe(0.8,);
+    expect(mediaSubtypeQuality("*/markdown;q=0.6", "markdown",),).toBe(0.6,);
+    expect(mediaSubtypeQuality("text/*;q=0.9", "markdown",),).toBe(0,);
+    expect(mediaSubtypeQuality("*/*;q=0.9", "markdown",),).toBe(0,);
+  });
+
+  it("mediaSubtypeQuality prefers a named type over a wildcard type and defaults q to 1", () => {
+    expect(mediaSubtypeQuality("*/markdown;q=0.9, text/markdown;q=0.4", "markdown",),).toBe(0.4,);
+    expect(mediaSubtypeQuality("text/markdown", "markdown",),).toBe(1,);
+    expect(mediaSubtypeQuality("TEXT/MARKDOWN;Q=0.3", "Markdown",),).toBe(0.3,);
+  });
+
+  it("mediaSubtypeQuality returns 0 for q=0, absent subtype, and null Accept", () => {
+    expect(mediaSubtypeQuality("text/markdown;q=0", "markdown",),).toBe(0,);
+    expect(mediaSubtypeQuality("text/html;q=0.9", "markdown",),).toBe(0,);
+    expect(mediaSubtypeQuality(null, "markdown",),).toBe(0,);
+  });
+
   it("parseAcceptEncoding expands * to unmentioned algorithms only", () => {
     expect(parseAcceptEncoding("*",),).toContain(CompressionAlgorithm.Brotli,);
     expect(parseAcceptEncoding("*",),).toContain(CompressionAlgorithm.Gzip,);

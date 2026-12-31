@@ -41,7 +41,6 @@ import { markdownResponse, wantsMarkdown, } from "../http-utils/markdown-negotia
 import {
   type HandlerOpts,
   OmniSearchQuery,
-  OmniSearchResponse,
   OmniSuggestQuery,
   OmniSuggestResponse,
 } from "./types";

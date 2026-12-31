@@ -285,7 +285,7 @@ describe("facade/video/messaging gap coverage", () => {
       expect(md.structuredContent,).toBeUndefined();
       expect(md.content[0]?.text,).toContain("### You\n\nfirst words",);
       expect(md.content[0]?.text,).toContain("second words",);
-      expect(seenArgs,).toEqual({},);
+      expect(seenArgs as Record<string, unknown> | null,).toEqual({},);
 
       const plain = await client.callTool({ name: "chat.history-probe", arguments: {}, },) as {
         content: Array<{ type: string; text: string }>;

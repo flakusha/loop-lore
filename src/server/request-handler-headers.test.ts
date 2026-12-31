@@ -267,7 +267,7 @@ describe("createRequestHandler — multiple Set-Cookie headers survive both rewr
     headers.append("set-cookie", "csrf_token=xyz; Expires=Wed, 21 Oct 2026 07:28:00 GMT; Path=/",);
 
     const app = stubApp({
-      "/api/v1/ping": new Response({ ok: true, }, { headers, },),
+      "/api/v1/ping": Response.json({ ok: true, }, { headers, },),
     },);
 
     const handle = createRequestHandler(
