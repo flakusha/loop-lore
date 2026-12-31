@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 //
 /**
  * Full-screen keyboard help. The single status row holding `tui.helpMap`
