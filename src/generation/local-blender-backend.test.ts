@@ -182,7 +182,7 @@ test("submit refuses malformed manifests, stages and outputs", async () => {
   await expect(backend.submit(request(assetId, { stages: [], },), options,),)
     .rejects.toBeInstanceOf(BlenderBackendInvalidRequestError,);
 
-  await expect(backend.submit(request(assetId, { output: { format: "obj", }, },), options,),)
+  await expect(backend.submit(request(assetId, { output: { format: "obj", max_bytes: 1024, }, },), options,),)
     .rejects.toBeInstanceOf(BlenderBackendInvalidRequestError,);
 });
 
