@@ -29,6 +29,7 @@ export const DOMAINS = [
   "docs",
   "auth",
   "transport",
+  "federation",
   "messages",
   "mcp",
   "nsfw",

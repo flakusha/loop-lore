@@ -971,6 +971,57 @@ type = "postgres"
     }
   });
 
+  test("loads a config.federation.toml domain file into config.federation", () => {
+    setupConfigFiles({
+      "configs/config.federation.toml": `
+[federation]
+enabled = true
+seeds = ["http://127.0.0.1:7001"]
+
+[[federation.peers]]
+origin = "http://127.0.0.1:7002"
+`,
+    },);
+    try {
+      const config = loadConfig(tmpDir, { skipFirstBootPromotion: true, },);
+      expect(config.federation.enabled,).toBe(true,);
+      expect(config.federation.seeds,).toEqual(["http://127.0.0.1:7001",],);
+      expect(config.federation.peers.map((peer,) => peer.origin),).toEqual(["http://127.0.0.1:7002",],);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("leaves config.federation at its defaults with no federation domain file", () => {
+    setupConfigFiles({ "config.toml": "", },);
+    try {
+      const config = loadConfig(tmpDir, { skipFirstBootPromotion: true, },);
+      expect(config.federation.enabled,).toBe(false,);
+      expect(config.federation.peers,).toEqual([],);
+      expect(config.federation.seeds,).toEqual([],);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("MESH_PSK env var overrides the federation domain file", () => {
+    const saved = withEnv({ MESH_PSK: "env-psk", },);
+    setupConfigFiles({
+      "configs/config.federation.toml": `
+[federation]
+enabled = true
+meshPsk = "file-psk"
+`,
+    },);
+    try {
+      const config = loadConfig(tmpDir, { skipFirstBootPromotion: true, },);
+      expect(config.federation.meshPsk,).toBe("env-psk",);
+    } finally {
+      restoreEnv(saved,);
+      cleanup();
+    }
+  });
+
   test("rejects an invalid PORT before writing state", () => {
     const saved = withEnv({
       HOST: undefined,
