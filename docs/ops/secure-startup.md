@@ -73,6 +73,11 @@ removed.
       `Secure` is emitted only for `NODE_ENV=production`; configuring TLS makes
       it the default even outside production. Compose sets it explicitly
       (`deploy/docker-compose.yml:43-47`); do not rely on `NODE_ENV` alone.
+      Behind a TLS-terminating proxy (item 5) the decision does **not**
+      follow `X-Forwarded-Proto` — it is process-global (override >
+      internal TLS > `NODE_ENV`) — so set `LL_COOKIE_SECURE=true`
+      explicitly there, or the session/CSRF cookies ship without `Secure`
+      on the public HTTPS origin.
 
 - [ ] **5. `trustProxy` and `publicOrigin`.** Set `SERVER_TRUST_PROXY=1` so
       `X-Forwarded-*` is honored, and
