@@ -13,6 +13,8 @@ import { REGEN_COMMANDS, } from "./regen";
 import { RPG_COMMANDS, } from "./rpg-commands";
 import { SESSIONS_COMMANDS, } from "../sessions-commands";
 import { TURN_COMMANDS, } from "./turn-commands";
+import { SECTION_COMMANDS, } from "./section-commands";
+import { TRANSLATE_COMMANDS, } from "./translate-commands";
 import { VIDEO_COMMANDS, } from "./video-commands";
 
 /** Commands handled directly by the TUI chat widget. */
@@ -39,4 +41,6 @@ export const CLIENT_COMMANDS: CommandDescriptor[] = [
   ...REGEN_COMMANDS,
   ...VIDEO_COMMANDS,
   ...SESSIONS_COMMANDS,
+  ...SECTION_COMMANDS,
+  ...TRANSLATE_COMMANDS,
 ];

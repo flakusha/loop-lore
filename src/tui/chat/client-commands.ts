@@ -10,7 +10,9 @@ import { dispatchMessageToolsCommand, } from "./message-tools-commands";
 import { dispatchPendingCommand, } from "./pending-message";
 import { dispatchRegenCommand, } from "./regen";
 import { dispatchRpgCommand, } from "./rpg-commands";
+import { dispatchSectionCommand, } from "./section-commands";
 import { dispatchSessionsCommand, } from "../sessions-commands";
+import { dispatchTranslateCommand, } from "./translate-commands";
 import { dispatchTurnCommand, } from "./turn-commands";
 import { dispatchVideoCommand, } from "./video-commands";
 
@@ -27,6 +29,8 @@ export async function routeClientCommand(host: ChatHost, text: string,): Promise
     return dispatchLifecycleCommand(host, text,);
   }
 
+  if (await dispatchTranslateCommand(host, text,)) { return true; }
+  if (await dispatchSectionCommand(host, text,)) { return true; }
   if (await dispatchMemoryCommand(host, text,)) { return true; }
   if (text.startsWith("/sessions",)) { return dispatchSessionsCommand(host, text,); }
   if (text.startsWith("/turn",)) { return dispatchTurnCommand(host, text,); }

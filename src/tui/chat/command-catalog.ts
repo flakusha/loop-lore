@@ -9,6 +9,8 @@ import { LIFECYCLE_COMMANDS, } from "./lifecycle-commands";
 import { MEMORY_COMMANDS, } from "./memory-commands";
 import { MESSAGE_TOOLS_COMMANDS, } from "./message-tools-commands";
 import { MODERATION_COMMANDS, } from "./moderation-commands";
+import { SECTION_COMMANDS, } from "./section-commands";
+import { TRANSLATE_COMMANDS, } from "./translate-commands";
 import { VIDEO_COMMANDS, } from "./video-commands";
 
 export const CLIENT_COMMANDS: CommandDescriptor[] = [
@@ -16,6 +18,8 @@ export const CLIENT_COMMANDS: CommandDescriptor[] = [
   ...MODERATION_COMMANDS,
   ...MESSAGE_TOOLS_COMMANDS,
   ...SESSIONS_COMMANDS,
+  ...SECTION_COMMANDS,
+  ...TRANSLATE_COMMANDS,
   ...VIDEO_COMMANDS,
   ...MEMORY_COMMANDS,
   ...LIFECYCLE_COMMANDS,
