@@ -57,6 +57,8 @@ superseded = "Wontfix"
 # --- parked -> Postponed --------------------------------------------------
 postponed = "Postponed"
 deferred = "Postponed"
+# Split into two follow-up tickets; its header settled on Postponed.
+"split into two tickets below" = "Postponed"
 
 # --- part-built / actively moving -> In Progress -------------------------
 in_progress = "In Progress"
@@ -66,6 +68,14 @@ foundation = "In Progress"
 unwired = "In Progress"
 ongoing = "In Progress"
 fixed-in-worktree = "In Progress"
+# Standing workstreams: their **Status:** header is In Progress and the stale
+# index rows carry the **Status Note:** text instead.
+"permanently ongoing" = "In Progress"
+"in review" = "In Progress"
+"core built, integration pending" = "In Progress"
+# Status-note core with a trailing "(see TASK-…)" annotation; annotation
+# tolerance keeps the reference on rewrite.
+"implementation exists (single consolidated engine, wired under /api/rpg/quests); quest type-taxonomy harmonization pending" = "In Progress"
 
 # --- not begun -> Not Started --------------------------------------------
 draft = "Not Started"
@@ -77,3 +87,6 @@ todo = "Not Started"
 idea = "Not Started"
 not-yet-implemented = "Not Started"
 stub = "Not Started"
+# `giwt sync` writes the literal `undefined` when a ticket has no Status line
+# at sync time; all current rows' headers read Not Started.
+undefined = "Not Started"
