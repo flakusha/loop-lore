@@ -25,6 +25,15 @@ import { handleAudioGeneration, handleAudioVoices, } from "./audio-prompt-route"
 import type { AudioGenRequest, AudioProvider, } from "./audio/types";
 import { registerAudioProvider, unregisterAudioProvider, } from "./audio/types";
 
+import { TTS_INPUT_MAX_CHARS, } from "./audio-prompt-profiles";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * request validation, and the success path (provider dispatch + asset
+ * persistence).
+ */
+
 /** Stored audio workflow the user picked; the real resolver must honour it. */
 const STORED_AUDIO_WORKFLOW = "stored-audio-workflow";
 
@@ -230,6 +239,114 @@ describe("handleAudioGeneration", () => {
     } finally {
       unregisterAudioProvider(recorder.id,);
     }
+  });
+
+  test("400s TTS input over the limit before provider resolution or dispatch", async () => {
+    let providerCalls = 0;
+    const recorder: AudioProvider = {
+      id: "test:tts-limit-recorder",
+      async generate() {
+        providerCalls += 1;
+        return { ok: true, buffer: Buffer.from("tts",), mimeType: "audio/wav", };
+      },
+    };
+
+    registerAudioProvider(recorder,);
+    const over = "x".repeat(TTS_INPUT_MAX_CHARS + 1,);
+
+    try {
+      for (
+        const extra of [
+          { subtype: "tts" as const, },
+          { voice: { speaker: "af-bella", }, },
+        ]
+      ) {
+        const res = await handleAudioGeneration(
+          { prompt: over, provider: recorder.id, ...extra, },
+          db,
+          ownerId,
+        );
+
+        expect(res.status,).toBe(400,);
+        const body = await res.json() as { error: string };
+        expect(body.error,).toContain(String(TTS_INPUT_MAX_CHARS,),);
+      }
+
+      // Over-limit TTS input is rejected before provider resolution: an unknown
+      // provider id still reports the limit instead of an unknown-provider error.
+      const unknown = await handleAudioGeneration(
+        { prompt: over, provider: "nope", subtype: "tts", },
+        db,
+        ownerId,
+      );
+
+      expect(unknown.status,).toBe(400,);
+      const unknownBody = await unknown.json() as { error: string };
+      expect(unknownBody.error,).toContain(String(TTS_INPUT_MAX_CHARS,),);
+      expect(providerCalls,).toBe(0,);
+
+      // Whitespace padding cannot smuggle a raw over-limit prompt past the cap.
+      const padded = await handleAudioGeneration(
+        { prompt: `      ${"x".repeat(TTS_INPUT_MAX_CHARS - 5,)}`, provider: recorder.id, subtype: "tts", },
+        db,
+        ownerId,
+      );
+
+      expect(padded.status,).toBe(400,);
+      const paddedBody = await padded.json() as { error: string };
+      expect(paddedBody.error,).toContain(String(TTS_INPUT_MAX_CHARS,),);
+      expect(providerCalls,).toBe(0,);
+    } finally {
+      unregisterAudioProvider(recorder.id,);
+    }
+  });
+
+  test("accepts subtype tts input exactly at the limit verbatim", async () => {
+    let seen: AudioGenRequest | undefined;
+    const recorder: AudioProvider = {
+      id: "test:tts-at-limit-recorder",
+      async generate(request,) {
+        seen = request;
+        return { ok: true, buffer: Buffer.from("tts",), mimeType: "audio/wav", };
+      },
+    };
+
+    registerAudioProvider(recorder,);
+    const atLimit = "abcd".repeat(TTS_INPUT_MAX_CHARS / 4,);
+
+    try {
+      const res = await handleAudioGeneration(
+        { prompt: atLimit, subtype: "tts", provider: recorder.id, },
+        db,
+        ownerId,
+      );
+
+      expect(res.status,).toBe(200,);
+      expect(seen?.prompt,).toBe(atLimit,);
+      expect(seen?.prompt.length,).toBe(TTS_INPUT_MAX_CHARS,);
+    } finally {
+      unregisterAudioProvider(recorder.id,);
+    }
+  });
+
+  test("keeps the 1..2000 prompt cap for non-TTS requests", async () => {
+    const over = await handleAudioGeneration(
+      { prompt: "x".repeat(2_001,), provider: fakeProvider.id, },
+      db,
+      ownerId,
+    );
+
+    expect(over.status,).toBe(400,);
+    const overBody = await over.json() as { error: string };
+    expect(overBody.error,).toBe("prompt must be 1..2000 characters",);
+
+    const atCap = await handleAudioGeneration(
+      { prompt: "abcd".repeat(500,), provider: fakeProvider.id, },
+      db,
+      ownerId,
+    );
+
+    expect(atCap.status,).toBe(200,);
   });
 
   describe("workflow selection", () => {

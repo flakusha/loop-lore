@@ -17,6 +17,7 @@ import { loadConfig, } from "../config/load";
 import { AssetType, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { validateAudioGenNumericBody, } from "./audio-gen-body";
+import { assertTtsInputWithinLimit, TTS_INPUT_MAX_CHARS, } from "./audio-prompt-profiles";
 import { beginAudioRoute, persistGeneratedAudio, } from "./audio-route-shared";
 import { generateAudio, listAudioTtsVoices, registerAudioProviders, resolveAudioProvider, } from "./audio/engine";
 import { type AudioVoice, listAudioProviders, } from "./audio/types";
@@ -74,6 +75,38 @@ function parseVoice(raw: AudioGenBody["voice"],): AudioVoice | undefined | null 
 }
 
 /**
+ * Validate the request prompt. TTS intent allows up to TTS_INPUT_MAX_CHARS
+ * (rejected via assertTtsInputWithinLimit, never clamped); other subtypes keep
+ * the 1..MAX_PROMPT cap.
+ * @param raw - the request prompt field
+ * @param wantsTts - whether the request is TTS intent
+ * @returns the trimmed prompt, or the error message to return as 400
+ */
+function validatePrompt(
+  raw: unknown,
+  wantsTts: boolean,
+): { prompt: string; error?: string } {
+  const rawPrompt = typeof raw === "string" ? raw : "";
+  const prompt = rawPrompt.trim();
+  if (!prompt) {
+    const maxChars = wantsTts ? TTS_INPUT_MAX_CHARS : MAX_PROMPT;
+    return { prompt, error: `prompt must be 1..${maxChars} characters`, };
+  }
+
+  if (wantsTts) {
+    try {
+      assertTtsInputWithinLimit(rawPrompt,);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error,);
+      return { prompt, error: message, };
+    }
+  } else if (prompt.length > MAX_PROMPT) {
+    return { prompt, error: `prompt must be 1..${MAX_PROMPT} characters`, };
+  }
+
+  return { prompt, };
+}
+/**
  * Generate one audio track from a prompt and persist it as an asset.
  * @param body - Request body
  * @param database
@@ -99,13 +132,15 @@ export async function handleAudioGeneration(
     );
   }
 
-  const prompt = typeof req.prompt === "string" ? req.prompt.trim() : "";
-  if (!prompt || prompt.length > MAX_PROMPT) {
-    return Response.json(
-      { error: `prompt must be 1..${MAX_PROMPT} characters`, status: 400, },
-      { status: 400, },
-    );
+  // A voice request or explicit tts subtype: TTS input allows up to
+  // TTS_INPUT_MAX_CHARS and is rejected before quota/provider work, never clamped.
+  const wantsTts = req.voice !== undefined || req.subtype === "tts";
+  const promptCheck = validatePrompt(req.prompt, wantsTts,);
+  if (promptCheck.error) {
+    return Response.json({ error: promptCheck.error, status: 400, }, { status: 400, },);
   }
+
+  const prompt = promptCheck.prompt;
 
   const voice = parseVoice(req.voice,);
   if (voice === null) {
@@ -132,9 +167,8 @@ export async function handleAudioGeneration(
 
   if (quotaRefusal) { return quotaRefusal; }
 
-  // A voice request or explicit tts subtype: without a provider, prefer a
-  // registered TTS provider over the ambient/music order (ComfyUI → local).
-  const wantsTts = voice !== undefined || req.subtype === "tts";
+  // Without an explicit provider, a TTS request prefers a registered TTS
+  // provider over the ambient/music order (ComfyUI → local).
   const provider = req.provider ??
     (wantsTts ? listAudioProviders().find((id,) => id.startsWith("tts:",)) : undefined);
 
