@@ -11,6 +11,7 @@ describe("CLIENT_COMMANDS", () => {
     for (const name of ["turn", "inspect", "quest", "professions",]) {
       expect(names,).toContain(name,);
     }
+
     expect(new Set(names,).size,).toBe(names.length,);
   });
 });
