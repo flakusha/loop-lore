@@ -4,6 +4,7 @@
 /** Read-only local diagnostics/log view embedded in F7 settings. No server calls. */
 
 import { renderFramed, } from "./frame";
+import { detectTerminalImageSupport, formatTerminalImageDetection, } from "./image-protocol";
 import { escapeMarkup, } from "./markup";
 import type { Component, Focusable, } from "./pi";
 
@@ -100,6 +101,7 @@ export class DiagnosticsOverlay implements Component, Focusable {
       "{bold}Runtime{/bold}",
       `  Version: ${escapeMarkup(s.version ?? "unknown",)} | Git: ${escapeMarkup(s.gitSha ?? "unknown",)}`,
       `  Runtime: ${escapeMarkup(s.runtime,)} | ${escapeMarkup(s.platform,)}`,
+      `  Images: ${escapeMarkup(formatTerminalImageDetection(detectTerminalImageSupport(process.env,),),)}`,
     ];
 
     while (rows.length < bodyHeight) { rows.push("",); }

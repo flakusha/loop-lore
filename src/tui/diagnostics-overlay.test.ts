@@ -41,6 +41,7 @@ describe("DiagnosticsOverlay", () => {
     expect(text,).toContain("2.0 KiB",);
     expect(text,).toContain("project config: /tmp/config.yaml",);
     expect(text,).toContain("Version: 1.2.3 | Git: abc123",);
+    expect(text,).toContain("Images: image protocol:",);
     overlay.close();
     expect(overlay.isOpen(),).toBe(false,);
   });
