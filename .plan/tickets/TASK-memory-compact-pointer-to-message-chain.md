@@ -3,8 +3,8 @@
 
 # TASK: Memory Compact Pointer To Message Chain
 
-**Status:** Not Started
-**Status Note:** 2026-11-09 reconcile: verified open — no `memory_pointer`/`anchor_message` schema in `src/db/`; schema change + dereference path unbuilt. Explicit carry, not built in T10 lane.
+**Status:** Done
+**Status Note:** 2026-12-31 beyond-0101b lane C: STALE close — pointer chain, dereference, neighbor walk, low-confidence fallback built on JSON-column schema (see Resolution). Dedicated `memory_pointers` table/1024-char cap/role_label superseded by `source_message_ids`/`source_chat_ids`; not rebuilt.
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-memory-knowledge-systems
@@ -22,3 +22,15 @@ Current memory storage can grow unbounded as LLM-extracted snippets accumulate a
 - Composer code path: when emitting a memory, dereference each pointer by fetching the surrounding messages (<=80 lines combined); fall back gracefully if pointer is broken (chat deleted, message pruned).
 - Threshold fallback: low-confidence recall (per FEA-2026-063) loads full context; high-confidence emits the compact summary.
 - Tests: emitter writes pointer, not full text; dereference resolves chain; broken pointer does not crash.
+
+## Resolution (2026-12-31, beyond-0101b lane C — STALE close, alternate schema)
+
+2026-11-09 note is stale. Built on dev:
+- Chain at extraction: `MemoryProvenance.sourceMessageIds/sourceChatIds` `src/memory/extraction-store.ts:24-35`, written in store transaction (`extraction-store.ts:62-63`); types `src/memory/types.ts:94-97`.
+- Dereference: `reconstructMessageChain` `src/memory/history-search.ts:148` (legacy fallback :164, broken rows skipped :178).
+- Neighbors: `walkMessageChain` up/down `history-search.ts:83` (clean break :111).
+- Budgeted expansion: `expandMemoryContext` `history-search.ts:194` token-capped with `truncated` flag (~80-line target realized as token budget).
+- Threshold fallback: `selectMemoriesWithExpansion` `history-search.ts:245` expands below confidence 0.5 (:256-262).
+- Tests: `src/memory/history-search.test.ts` pass 2026-12-31 (43 pass/0 fail across 4 lane-C suites).
+
+Deviations accepted, not rebuilt: no separate `memory_pointers` table (JSON columns carry chain), no 1024-char content CHECK, no `role_label`.

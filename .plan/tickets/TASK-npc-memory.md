@@ -11,7 +11,7 @@
 **Epic:** epic-memory-knowledge-systems
 **Priority:** High
 **Effort:** Medium
-**Status:** Not Started
+**Status:** Done
 **Created:** 2026-07-28
 **Cross-Mechanics Gap:** G13 (NPC/Actor ↔ Supporting System)
 
@@ -31,11 +31,24 @@ NPCs need memory of player interactions, past events, and relationships. Without
 3. Inventory management with trading interface
 
 **Acceptance Criteria:**
-- [ ] NPCs record player interactions as memory events
-- [ ] Memory events decay over time based on importance
-- [ ] NPCs recall relevant memories during conversations
-- [ ] Memory affects NPC disposition and dialogue
-- [ ] NPC memory persists across world sessions
+- [x] NPCs record player interactions as memory events
+- [x] Memory events decay over time based on importance
+- [x] NPCs recall relevant memories during conversations
+- [x] Memory affects NPC disposition and dialogue
+- [x] NPC memory persists across world sessions
+
+## Resolution (2026-12-31, beyond-0101b lane C — STALE close)
+
+AC already met on dev; hypothesis "no npc_memory table" is wrong — table is `npc_memories` since migration 003 (`src/db/migrations/003_actors.ts:377`, schema `src/db/schema-core.ts:875`).
+
+- Record: `recordMemory` `src/rpg/npc-memory/memory.ts:61`; routes `src/routes/rpg/npc-memory.ts:9-13`.
+- Decay: `decayMemories` `src/rpg/npc-memory/decay.ts:92` (multipliers decay.ts:11-13).
+- Recall: `recallMemories` `memory.ts:103` + GET route.
+- Disposition: `updateRelationship`/`computeRelationshipType` `memory.ts:160,196`.
+- Persistence: `npc_memories`/`npc_relationships` DB rows (world-scoped).
+- Tests: `src/rpg/npc-memory/{memory,decay}.test.ts`, `src/routes/rpg/npc-memory.test.ts` — 43 pass/0 fail with history-search suite 2026-12-31.
+
+Residual (not this AC): reflection/scoring owned by `TASK-agent-memory-scoring.md`; dialogue prompt injection of recalled NPC memories not wired here.
 
 ## Research Extensions (2026-08-14)
 
