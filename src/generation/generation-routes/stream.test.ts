@@ -106,8 +106,8 @@ describe("handleGenerationStream", () => {
     await insertChats(db, "Test", ownerId, { id: chat, } as never,);
     await insertChatParticipants(db, chat, ownerId, { role_in_chat: "owner", } as never,);
     const buf = getOrCreateBuffer(chat,);
-    buf.append("stream-update", "<p>one</p>",);
-    buf.append("stream-update", "<p>two</p>",);
+    buf.append("stream-update", { html: "<p>one</p>", },);
+    buf.append("stream-update", { html: "<p>two</p>", },);
     buf.signalDone();
 
     const res = await handleGenerationStream(chat, new Headers(), db, ownerId,);
@@ -122,8 +122,8 @@ describe("handleGenerationStream", () => {
     await insertChats(db, "Test", ownerId, { id: chat, } as never,);
     await insertChatParticipants(db, chat, ownerId, { role_in_chat: "owner", } as never,);
     const buf = getOrCreateBuffer(chat,);
-    buf.append("stream-update", "one",);
-    buf.append("stream-update", "two",);
+    buf.append("stream-update", { html: "one", },);
+    buf.append("stream-update", { html: "two", },);
     buf.signalDone();
 
     const body = await readAll(await handleGenerationStream(chat, new Headers(), db, ownerId,),);
@@ -145,9 +145,9 @@ describe("handleGenerationStream", () => {
     await insertChats(db, "Test", ownerId, { id: chat, } as never,);
     await insertChatParticipants(db, chat, ownerId, { role_in_chat: "owner", } as never,);
     const buf = getOrCreateBuffer(chat,);
-    buf.append("stream-update", "a",);
-    buf.append("stream-update", "b",);
-    buf.append("stream-update", "c",);
+    buf.append("stream-update", { html: "a", },);
+    buf.append("stream-update", { html: "b", },);
+    buf.append("stream-update", { html: "c", },);
     buf.signalDone();
 
     const headers = new Headers({ "Last-Event-ID": "1", },);
@@ -162,9 +162,9 @@ describe("handleGenerationStream", () => {
     await insertChats(db, "Test", ownerId, { id: chat, } as never,);
     await insertChatParticipants(db, chat, ownerId, { role_in_chat: "owner", } as never,);
     const buf = getOrCreateBuffer(chat,);
-    buf.append("stream-update", "a",);
-    buf.append("stream-update", "b",);
-    buf.append("stream-update", "c",);
+    buf.append("stream-update", { html: "a", },);
+    buf.append("stream-update", { html: "b", },);
+    buf.append("stream-update", { html: "c", },);
     buf.signalDone();
 
     const first = await readAll(await handleGenerationStream(chat, new Headers(), db, ownerId,),);
@@ -188,7 +188,7 @@ describe("handleGenerationStream", () => {
     const chat = chatId();
     await insertChats(db, "Test", ownerId, { id: chat, } as never,);
     await insertChatParticipants(db, chat, ownerId, { role_in_chat: "owner", } as never,);
-    getOrCreateBuffer(chat,).append("stream-update", "line1\nline2",);
+    getOrCreateBuffer(chat,).append("stream-update", { html: "line1\nline2", },);
     getOrCreateBuffer(chat,).signalDone();
 
     const body = await readAll(await handleGenerationStream(chat, new Headers(), db, ownerId,),);
@@ -227,7 +227,7 @@ describe("handleGenerationStream", () => {
 
     // Let the stream subscribe to the buffer, then push a live event.
     await sleep(50,);
-    buf.append("stream-update", "<p>live</p>",);
+    buf.append("stream-update", { html: "<p>live</p>", },);
     buf.signalDone();
 
     await consume;
@@ -292,7 +292,7 @@ describe("handleGenerationStream", () => {
     await insertChats(db, "Test", ownerId, { id: chat, } as never,);
     await insertChatParticipants(db, chat, ownerId, { role_in_chat: "owner", } as never,);
     const buf = getOrCreateBuffer(chat,);
-    buf.append("stream-update", "<div class=message><p>bold</p></div>", "**bold**",);
+    buf.append("stream-update", { html: "<div class=message><p>bold</p></div>", text: "**bold**", },);
     buf.signalDone();
 
     const body = await readAll(
@@ -309,7 +309,7 @@ describe("handleGenerationStream", () => {
     await insertChats(db, "Test", ownerId, { id: chat, } as never,);
     await insertChatParticipants(db, chat, ownerId, { role_in_chat: "owner", } as never,);
     const buf = getOrCreateBuffer(chat,);
-    buf.append("stream-update", "<p>rendered</p>", "**raw**",);
+    buf.append("stream-update", { html: "<p>rendered</p>", text: "**raw**", },);
     buf.signalDone();
 
     const body = await readAll(await handleGenerationStream(chat, new Headers(), db, ownerId,),);
@@ -323,7 +323,7 @@ describe("handleGenerationStream", () => {
     await insertChats(db, "Test", ownerId, { id: chat, } as never,);
     await insertChatParticipants(db, chat, ownerId, { role_in_chat: "owner", } as never,);
     const buf = getOrCreateBuffer(chat,);
-    buf.append("stream-update", "<p>html only</p>",);
+    buf.append("stream-update", { html: "<p>html only</p>", },);
     buf.signalDone();
 
     const body = await readAll(
@@ -338,7 +338,7 @@ describe("handleGenerationStream", () => {
     await insertChats(db, "Test", ownerId, { id: chat, } as never,);
     await insertChatParticipants(db, chat, ownerId, { role_in_chat: "owner", } as never,);
     const buf = getOrCreateBuffer(chat,);
-    buf.append("tool_call", "<div class=tool-call>lookup</div>",);
+    buf.append("tool_call", { html: "<div class=tool-call>lookup</div>", },);
     buf.signalDone();
 
     const body = await readAll(
@@ -371,7 +371,7 @@ describe("handleGenerationStream", () => {
     })();
 
     await sleep(50,);
-    buf.append("stream-update", "<p>live bubble</p>", "live raw",);
+    buf.append("stream-update", { html: "<p>live bubble</p>", text: "live raw", },);
     buf.signalDone();
 
     await consume;

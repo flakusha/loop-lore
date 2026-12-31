@@ -129,7 +129,7 @@ export function publishGenerationProgress(
 ): GenerationProgressEvent {
   const event = mapGenerationProgress(sample, attribution,);
   const payload = safeJsonStringify(event,);
-  buffer.append("generation.progress", payload.ok ? payload.value : "{}",);
+  buffer.append("generation.progress", { html: payload.ok ? payload.value : "{}", },);
   return event;
 }
 

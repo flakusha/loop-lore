@@ -196,12 +196,14 @@ export async function applyPostStoreEffects(opts: PostStoreOpts,): Promise<void>
     const buffer = d.getOrCreateBuffer(chatId,);
     buffer?.append(
       "stream-update",
-      renderStreamMessage(actorName, content, attemptId, d.markedParse, {
-        messageId,
-        isFinal: true,
-        thinking,
-      },),
-      content,
+      {
+        html: renderStreamMessage(actorName, content, attemptId, d.markedParse, {
+          messageId,
+          isFinal: true,
+          thinking,
+        },),
+        text: content,
+      },
     );
 
     buffer?.signalDone();

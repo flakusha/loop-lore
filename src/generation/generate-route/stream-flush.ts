@@ -26,7 +26,11 @@ export function flushChunk(
   chunk: string,
   text?: string,
 ): number {
-  const seq = buffer.append("stream-update", chunk, text,);
+  const seq = buffer.append(
+    "stream-update",
+    text === undefined ? { html: chunk, } : { html: chunk, text, },
+  );
+
   controller.enqueue(new TextEncoder().encode(chunk,),);
   return seq;
 }

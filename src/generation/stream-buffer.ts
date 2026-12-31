@@ -21,6 +21,13 @@ export interface StreamEvent {
   sequence: number;
 }
 
+/** Payload accepted by {@link StreamBuffer.append}. */
+export interface AppendPayload {
+  html: string;
+  /** Raw markdown source snapshot, when the producer has it in scope. */
+  text?: string;
+}
+
 type EventSubscriber = (event: StreamEvent,) => void;
 type DoneSubscriber = () => void;
 type ErrorSubscriber = (error: string,) => void;
@@ -44,11 +51,10 @@ export class StreamBuffer {
   /**
    * Append an event to the buffer. Returns sequence number for replay tracking.
    * @param type
-   * @param html
-   * @param text
+   * @param payload
    * @returns The sequence number assigned to this event.
    */
-  append(type: string, html: string, text?: string,): number {
+  append(type: string, { html, text, }: AppendPayload,): number {
     const seq = this.sequence++;
     const event: StreamEvent = text === undefined
       ? { type, html, sequence: seq, }

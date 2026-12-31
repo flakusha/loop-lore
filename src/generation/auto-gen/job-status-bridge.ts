@@ -64,7 +64,7 @@ export async function postJobStatus(input: JobStatusBridgeInput,): Promise<void>
   },);
 
   try {
-    getBuffer(chatId,)?.append("job-status", jobStatusLine(JOB_OP, state, step,),);
+    getBuffer(chatId,)?.append("job-status", { html: jobStatusLine(JOB_OP, state, step,), },);
   } catch (error) {
     // Live push is best-effort only; the row is already persisted.
     getLogger().child({ module: "job-status-bridge", },).error(

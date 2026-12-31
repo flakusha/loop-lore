@@ -211,17 +211,19 @@ export async function callLlm(opts: CallLlmOpts,): Promise<CallLlmResult> {
           if (buffer && streamSanitizer) {
             const seq = buffer.append(
               "stream-update",
-              renderStreamMessageWithSanitizer(
-                actorName,
-                accumulatedContent,
-                tracking?.attemptId ?? "",
-                d.markedParse,
-                streamSanitizer,
-                {
-                  thinking: accumulatedThinking,
-                },
-              ),
-              accumulatedContent,
+              {
+                html: renderStreamMessageWithSanitizer(
+                  actorName,
+                  accumulatedContent,
+                  tracking?.attemptId ?? "",
+                  d.markedParse,
+                  streamSanitizer,
+                  {
+                    thinking: accumulatedThinking,
+                  },
+                ),
+                text: accumulatedContent,
+              },
             );
 
             bumpLastRendered(tracking?.attemptId, seq,);
@@ -257,10 +259,12 @@ export async function callLlm(opts: CallLlmOpts,): Promise<CallLlmResult> {
     if (buffer) {
       const seq = buffer.append(
         "stream-update",
-        renderStreamMessage(actorName, accumulatedContent, tracking?.attemptId ?? "", d.markedParse, {
-          thinking: accumulatedThinking,
-        },),
-        accumulatedContent,
+        {
+          html: renderStreamMessage(actorName, accumulatedContent, tracking?.attemptId ?? "", d.markedParse, {
+            thinking: accumulatedThinking,
+          },),
+          text: accumulatedContent,
+        },
       );
 
       bumpLastRendered(tracking?.attemptId, seq,);

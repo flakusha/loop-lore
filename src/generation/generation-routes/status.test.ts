@@ -202,8 +202,8 @@ describe("handleGenerationStatus", () => {
     expect(noBuffer.lastSeq,).toBeNull();
 
     const buf = getOrCreateBuffer(chatId,);
-    buf.append("stream-update", "a",);
-    buf.append("stream-update", "b",);
+    buf.append("stream-update", { html: "a", },);
+    buf.append("stream-update", { html: "b", },);
     const withBuffer = (await (await handleGenerationStatus(chatId, testDb!, ownerId,)).json()) as {
       isActive: boolean;
       lastSeq: number | null;

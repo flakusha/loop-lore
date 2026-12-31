@@ -144,7 +144,9 @@ export function streamToClient({
                   controller,
                   buffer,
                   sseData({ type: "content", content: split.emit, },),
-                  split.emit,
+                  // Accumulated snapshot so md-mode consumers replay a growing
+                  // document, not per-chunk deltas (contract rule 3).
+                  accumulatedContent,
                 );
 
                 recordLastRendered(attemptId, seq,);
@@ -152,7 +154,13 @@ export function streamToClient({
             } else if (chunk.type === "thinking" && chunk.content) {
               accumulatedThinking += chunk.content;
               _roundThinking += chunk.content;
+              // HTML-only like tool_call: flushChunk always buffers as type
+              // "stream-update", so tagging the thinking text here would make
+              // an md-mode subscriber replace the assistant row with it.
+              // Rendering thinking on the POST path needs a dedicated frame
+              // type (reported residual).
               const seq = flushChunk(controller, buffer, sseData({ type: "thinking", content: chunk.content, },),);
+
               recordLastRendered(attemptId, seq,);
             }
 
@@ -197,7 +205,13 @@ export function streamToClient({
             if (tail) {
               accumulatedContent += tail;
               roundContent += tail;
-              const seq = flushChunk(controller, buffer, sseData({ type: "content", content: tail, },), tail,);
+              const seq = flushChunk(
+                controller,
+                buffer,
+                sseData({ type: "content", content: tail, },),
+                accumulatedContent,
+              );
+
               recordLastRendered(attemptId, seq,);
             }
 
@@ -221,7 +235,7 @@ export function streamToClient({
             recordLastRendered(attemptId, seq,);
             buffer.append(
               "tool_call",
-              renderToolCallBlock(tc.function.name, tc.function.arguments,),
+              { html: renderToolCallBlock(tc.function.name, tc.function.arguments,), },
             );
           }
 
@@ -356,7 +370,10 @@ export function streamToClient({
           runPostDeliverySideEffects({ database, input, messageId, cfg, userId, aiContent: result.content, log, },);
         }
 
-        buffer.append("stream-update", accumulatedContent, accumulatedContent,);
+        // accumulatedContent holds the raw markdown accumulation on this
+        // producer (XML tool-call markup stripped), so html/text stay the
+        // same here — byte-identical to the pre-md-mode wire payload.
+        buffer.append("stream-update", { html: accumulatedContent, text: accumulatedContent, },);
         buffer.signalDone();
         scheduleBufferCleanup(input.chatId,);
 
