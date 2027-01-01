@@ -2883,6 +2883,12 @@ describe("QuestCreateBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_story.QuestCreateBody,));
 });
 
+describe("QuestNarrativeHookSchema", () => {
+  test("accepts generated values", async () => checkAllValid(validation_quests.QuestNarrativeHookSchema,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_quests.QuestNarrativeHookSchema,));
+});
+
 describe("QuestProgressBody", () => {
   test("accepts generated values", async () => checkAllValid(validation_quests.QuestProgressBody,));
 
@@ -2899,6 +2905,12 @@ describe("QuestResponse", () => {
   test("accepts generated values", async () => checkAllValid(validation_quests.QuestResponse,));
 
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_quests.QuestResponse,));
+});
+
+describe("QuestRewardSchema", () => {
+  test("accepts generated values", async () => checkAllValid(validation_quests.QuestRewardSchema,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_quests.QuestRewardSchema,));
 });
 
 describe("QuestStatusSchema", () => {
@@ -3874,4 +3886,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 601 schemas discovered across 746 module(s).
+// 603 schemas discovered across 747 module(s).

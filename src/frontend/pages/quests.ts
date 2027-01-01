@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 320
+// size-allow: 365
+// Quest page forms: create/edit JSON-field handling shares page state
+// with the offered-quest accept flow; split when the quest form grows.
 
 // Quests Page component (quests.html)
 import { safeResponseJson, } from "../../utils";
@@ -29,11 +31,6 @@ import {
   questRewardChips as questRewardChipsOf,
 } from "../alpine/story-state/derived";
 import type { QuestMilestone, } from "../alpine/story-state/types";
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 320
-// Quests Page component (quests.html)
 
 const log = rootLog.child({ module: "quests", },);
 

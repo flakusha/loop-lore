@@ -168,6 +168,10 @@ function page() {
     createRewardXp: number;
     createRewardItems: string;
     createObjectives: string;
+    createRewards: string;
+    createNarrativeHooks: string;
+    createConfig: string;
+    editRewards: string;
     confirmDeleteQuest: string;
     advanceDelta: number;
     createQuest(): Promise<void>;
@@ -177,6 +181,8 @@ function page() {
     advanceQuest(questId: string,): Promise<void>;
     questRewards(q: QuestRow,): string[];
     questObjectives(q: QuestRow,): { progress: number; narrative: string }[];
+    questMilestones(q: QuestRow,): { progress: number; narrative: string }[];
+    questRewardChips(q: QuestRow,): string[];
   };
 }
 

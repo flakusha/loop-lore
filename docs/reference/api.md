@@ -56,7 +56,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-466 of 1260 operations have no `summary`/`description` in the spec; those rows render as `—`.
+468 of 1262 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -562,6 +562,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/chats/{id}/messages | — |
 | POST | /api/v1/chats/{id}/messages/{messageId}/ai-action | — |
 | POST | /api/v1/chats/{id}/messages/{messageId}/forward | — |
+| POST | /api/v1/chats/{id}/messages/{messageId}/resubmit | — |
 | POST | /api/v1/chats/{id}/messages/{messageId}/section | Assign a message to a section |
 | POST | /api/v1/chats/{id}/messages/bulk/delete | — |
 | POST | /api/v1/chats/{id}/messages/bulk/export | — |
@@ -613,6 +614,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/chats/{id}/story-turns | List story turns for a chat |
 | GET | /api/v1/chats/{id}/story-turns/{turnId} | Get a single story turn |
 | POST | /api/v1/chats/{id}/story/configure | — |
+| POST | /api/v1/chats/{id}/story/escalation/resolve | — |
 | POST | /api/v1/chats/{id}/story/narration | — |
 | POST | /api/v1/chats/{id}/story/pause | — |
 | POST | /api/v1/chats/{id}/story/plot/accept | — |

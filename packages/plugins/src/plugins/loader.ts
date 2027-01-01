@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 364
+// size-allow: 390
 // Cohesive loader module: scan, single load + rollback, approval state,
 // dispatch, shutdown.
 /**
@@ -50,87 +50,6 @@ import { type LoadAllPluginsOpts, warnIfAccessFieldsAreInert, } from "./solo-mod
 import type { PluginLogger, PluginManifest, PluginOrigin, } from "./types";
 
 import { planAddTool, planAdvanceTool, planListTool, } from "../../../../src/generation/tools/planning";
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 370
-// dispatch, shutdown.
-/**
- * Plugin Loader — Scans plugin directories, loads manifests, calls lifecycle hooks
- *
- * Discovery order: core → community → local.
- * Shutdown: reverse order (local → community → core).
- * @module plugin-loader
- */
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 370
-// dispatch, shutdown.
-/**
- * Plugin Loader — Scans plugin directories, loads manifests, calls lifecycle hooks
- *
- * Discovery order: core → community → local.
- * Shutdown: reverse order (local → community → core).
- * @module plugin-loader
- */
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 370
-// dispatch, shutdown.
-/**
- * Plugin Loader — Scans plugin directories, loads manifests, calls lifecycle hooks
- *
- * Discovery order: core → community → local.
- * Shutdown: reverse order (local → community → core).
- * @module plugin-loader
- */
-
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 390
-// dispatch, shutdown.
-/**
- * Plugin Loader — Scans plugin directories, loads manifests, calls lifecycle hooks
- *
- * Discovery order: core → community → local.
- * Shutdown: reverse order (local → community → core).
- * @module plugin-loader
- */
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 370
-// dispatch, shutdown.
-/**
- * Plugin Loader — Scans plugin directories, loads manifests, calls lifecycle hooks
- *
- * Discovery order: core → community → local.
- * Shutdown: reverse order (local → community → core).
- * @module plugin-loader
- */
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 370
-// dispatch, shutdown.
-/**
- * Plugin Loader — Scans plugin directories, loads manifests, calls lifecycle hooks
- *
- * Discovery order: core → community → local.
- * Shutdown: reverse order (local → community → core).
- * @module plugin-loader
- */
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 370
-// dispatch, shutdown.
-/**
- * Plugin Loader — Scans plugin directories, loads manifests, calls lifecycle hooks
- *
- * Discovery order: core → community → local.
- * Shutdown: reverse order (local → community → core).
- * @module plugin-loader
- */
 
 /** Ordered list of plugin names for shutdown (reverse) */
 const loadOrder: string[] = [];

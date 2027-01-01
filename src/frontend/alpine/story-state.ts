@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 278
+// Cohesive Alpine story-mode component: read model, derived state and
+// control actions share one registered component instance.
 /**
  * Story State — Alpine component for the story-mode chat view.
  *

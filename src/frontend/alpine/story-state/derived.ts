@@ -139,15 +139,6 @@ export function completedQuests(quests: StoryQuest[],): StoryQuest[] {
   return quests.filter((q,) => q.status === "completed");
 }
 
-/**
- * Offered quests (status `offered`): awaiting player acceptance.
- * @param quests all loaded world quests
- * @returns only the offered rows
- */
-export function offeredQuests(quests: StoryQuest[],): StoryQuest[] {
-  return quests.filter((q,) => q.status === "offered");
-}
-
 /** Rewards JSON as stored on a quest row (`rewards` column). */
 interface QuestRewardShape {
   xp?: number;
