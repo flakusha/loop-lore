@@ -420,56 +420,6 @@ export async function listBackups(db: Kysely<DB>, ownerId?: string, resourceType
   return rows.map(toBackup,);
 }
 
-/** What the owner chose to restore into (chat store, asset dir, …). */
-export interface BackupRestoreTarget {
-  applyPayload(resourceId: string, data: unknown,): void | Promise<void>;
-}
-
-export interface OwnerRestoreResult {
-  restored: boolean;
-  reason: string;
-}
-
-/**
- * Owner-scoped restore: verify the backup belongs to `ownerId`, re-hash its
- * payload, parse it, apply it to `target`, and record the recovery source
- * as a fresh backup row. Non-owners get restored:false (route maps to 403);
- * `confirmed:false` refuses with zero applies so the dashboard confirm gate
- * stays meaningful. The target apply runs inside one transaction with the
- * recovery-source write, so a failed apply rolls back the audit row.
- */
-export async function restoreBackupForOwner(
-  db: Kysely<DB>,
-  ownerId: string,
-  backupId: string,
-  confirmed: boolean,
-  target: BackupRestoreTarget,
-): Promise<OwnerRestoreResult> {
-  const backup = await verifyBackupIntegrity(db, backupId,).catch(() => null);
-  if (!backup) { return { restored: false, reason: "backup not found or integrity check failed", }; }
-  if (backup.ownerId !== ownerId) { return { restored: false, reason: "not owner", }; }
-  if (!confirmed) { return { restored: false, reason: "recovery requires explicit user confirmation", }; }
-  const parsed = safeJsonParse<unknown>(backup.payload,);
-  if (!parsed.ok) { return { restored: false, reason: "integrity check failed: payload is not valid JSON", }; }
-  const data: unknown = parsed.value;
-
-  const record = (data ?? {}) as Record<string, unknown>;
-  const resourceId = ["chatId", "assetId", "messageId", "worldId", "resourceId", "restoredFrom", "loreId",]
-    .map((key,) => record[key])
-    .find((value,): value is string => typeof value === "string" && value.length > 0) ?? backup.id;
-
-  await db.transaction().execute(async (tx,) => {
-    await target.applyPayload(resourceId, data,);
-    await writeBackup(tx as unknown as Kysely<DB>, {
-      ownerId,
-      resourceType: backup.resourceType,
-      payload: jsonStringifyOr({ restoredFrom: backup.id, resourceId, },),
-    },);
-  },);
-
-  return { restored: true, reason: `restored ${resourceId} v${backup.version}`, };
-}
-
 /** Backup trigger input shared by all scheduling hooks. */
 export interface BackupTrigger {
   ownerId: string;

@@ -145,11 +145,43 @@ describe("handleBackupHashes", () => {
     expect(body.hashes["bh-1b"]?.serverHash,).toBe("def456",);
     expect(body.hashes["bh-1b"]?.resourceId,).toBe("chat-b",);
   });
+
+  test("another user's backups are absent from the caller's list", async () => {
+    await fixture.db
+      .insertInto("backup_records",)
+      .values({
+        id: "bh-scope-own",
+        resource_type: "chat",
+        owner_id: "scope-owner",
+        content_hash: "111111",
+        payload: JSON.stringify({ chatId: "chat-scope-own", },),
+      },)
+      .execute();
+
+    await fixture.db
+      .insertInto("backup_records",)
+      .values({
+        id: "bh-scope-theirs",
+        resource_type: "chat",
+        owner_id: "scope-other",
+        content_hash: "222222",
+        payload: JSON.stringify({ chatId: "chat-scope-theirs", },),
+      },)
+      .execute();
+
+    const res = await handleBackupHashes(fixture.db, "scope-owner", "user",);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { hashes: Record<string, { id: string }> };
+    expect(Object.keys(body.hashes,),).toEqual(["bh-scope-own",],);
+  });
 });
 
 describe("handleBackupRestore", () => {
-  async function seedBackup(id: string, owner: string,): Promise<void> {
-    const payload = JSON.stringify({ chatId: "chat-restore", },);
+  async function seedBackup(
+    id: string,
+    owner: string,
+    payload = JSON.stringify({ chatId: "chat-restore", },),
+  ): Promise<void> {
     const { createHash, } = await import("node:crypto");
     const hash = createHash("sha256",).update(payload, "utf8",).digest("hex",);
     await fixture.db
@@ -183,7 +215,38 @@ describe("handleBackupRestore", () => {
   });
 
   test("owner with confirm restores and records the recovery", async () => {
-    await seedBackup("bh-restore-ok", "restore-owner-ok",);
+    const payload = JSON.stringify({
+      chatId: "chat-restore-ok",
+      messages: [{ id: "msg-restore-1", actor_id: "actor-restore", role: "user", content: "backed up", },],
+    },);
+
+    await seedBackup("bh-restore-ok", "restore-owner-ok", payload,);
+    await fixture.db
+      .insertInto("users",)
+      .values({ id: "restore-owner-ok", username: "restore-owner", display_name: "Restore Owner", },)
+      .execute();
+
+    await fixture.db
+      .insertInto("actors",)
+      .values({ id: "actor-restore", display_name: "Restore Actor", },)
+      .execute();
+
+    await fixture.db
+      .insertInto("chats",)
+      .values({ id: "chat-restore-ok", name: "chat-restore-ok", created_by: "restore-owner-ok", },)
+      .execute();
+
+    await fixture.db
+      .insertInto("messages",)
+      .values({
+        id: "msg-restore-1",
+        chat_id: "chat-restore-ok",
+        actor_id: "actor-restore",
+        role: "user",
+        content: "edited since the backup",
+      },)
+      .execute();
+
     const res = await handleBackupRestore(
       { confirm: true, },
       "bh-restore-ok",
@@ -193,6 +256,13 @@ describe("handleBackupRestore", () => {
     );
 
     expect(res.status,).toBe(200,);
+    const message = await fixture.db
+      .selectFrom("messages",)
+      .select("content",)
+      .where("id", "=", "msg-restore-1",)
+      .executeTakeFirst();
+
+    expect(message?.content,).toBe("backed up",);
     const rows = await fixture.db
       .selectFrom("backup_records",)
       .select(["id", "payload",],)
@@ -202,9 +272,9 @@ describe("handleBackupRestore", () => {
     expect(rows.length,).toBe(2,);
   });
 
-  test("non-owner gets 403", async () => {
+  test("a foreign id answers 404 exactly like an unknown id and writes nothing", async () => {
     await seedBackup("bh-restore-denied", "restore-owner-other",);
-    const res = await handleBackupRestore(
+    const foreign = await handleBackupRestore(
       { confirm: true, },
       "bh-restore-denied",
       fixture.db,
@@ -212,7 +282,48 @@ describe("handleBackupRestore", () => {
       "user",
     );
 
-    expect(res.status,).toBe(403,);
+    const unknown = await handleBackupRestore(
+      { confirm: true, },
+      "bh-restore-unknown",
+      fixture.db,
+      "restore-intruder",
+      "user",
+    );
+
+    expect(foreign.status,).toBe(404,);
+    expect(await foreign.text(),).toBe(await unknown.text(),);
+
+    const written = await fixture.db
+      .selectFrom("backup_records",)
+      .select("id",)
+      .where("owner_id", "=", "restore-intruder",)
+      .execute();
+
+    expect(written.length,).toBe(0,);
+
+    const kept = await fixture.db
+      .selectFrom("backup_records",)
+      .select("id",)
+      .where("id", "=", "bh-restore-denied",)
+      .executeTakeFirst();
+
+    expect(kept?.id,).toBe("bh-restore-denied",);
+  });
+
+  test("without confirm, a foreign id is 400 exactly like an unknown id", async () => {
+    await seedBackup("bh-restore-denied-unconfirmed", "restore-owner-other",);
+    const foreign = await handleBackupRestore(
+      {},
+      "bh-restore-denied-unconfirmed",
+      fixture.db,
+      "restore-intruder",
+      "user",
+    );
+
+    const unknown = await handleBackupRestore({}, "bh-restore-unknown", fixture.db, "restore-intruder", "user",);
+
+    expect(foreign.status,).toBe(400,);
+    expect(await foreign.text(),).toBe(await unknown.text(),);
   });
 
   test("unknown backup is 404", async () => {
@@ -255,10 +366,12 @@ describe("handleBackupDelete", () => {
     expect(await rowExists("bd-owner",),).toBe(false,);
   });
 
-  test("non-owner gets 403 and the object stays", async () => {
+  test("a foreign id answers 404 exactly like an unknown id and the object stays", async () => {
     await seedDeletable("bd-denied", "bd-owner-id",);
-    const res = await handleBackupDelete("bd-denied", fixture.db, "bd-intruder",);
-    expect(res.status,).toBe(403,);
+    const foreign = await handleBackupDelete("bd-denied", fixture.db, "bd-intruder",);
+    const unknown = await handleBackupDelete("bd-unknown", fixture.db, "bd-intruder",);
+    expect(foreign.status,).toBe(404,);
+    expect(await foreign.text(),).toBe(await unknown.text(),);
     expect(await rowExists("bd-denied",),).toBe(true,);
   });
 

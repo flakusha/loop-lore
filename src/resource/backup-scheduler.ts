@@ -316,12 +316,13 @@ export async function scheduleAssetUploadBackup(
   );
 }
 
-/** World-save trigger: call after a game-state snapshot persists. */
+/** World-save trigger: call after a game-state snapshot persists. The payload
+ * names the chat (`{ chatId, state }`) so a restore knows what to target. */
 export async function scheduleWorldSaveBackup(
   db: Kysely<DB>,
   input: ScheduleInput & { chatId: string; payload: string },
 ): Promise<ScheduleResult> {
-  return scheduleFor(db, "onWorldSave", input, input.payload,);
+  return scheduleFor(db, "onWorldSave", input, jsonStringifyOr({ chatId: input.chatId, state: input.payload, },),);
 }
 
 /**

@@ -231,7 +231,8 @@ export function backup(): Partial<SettingsState> & ThisType<SettingsState> {
     /**
      * One-click recovery: refuses without explicit user confirmation, then
      * posts to the user-scoped restore endpoint, which verifies ownership and
-     * integrity server-side before recording the recovery.
+     * integrity and applies the payload server-side in one transaction. Only a
+     * body that says `restored: true` counts; the server sends it after the commit.
      * @param backupId server backup id (threaded through BackupDashboardEntry.backupId)
      * @returns {Promise<void>}
      */
@@ -253,7 +254,8 @@ export function backup(): Partial<SettingsState> & ThisType<SettingsState> {
           return;
         }
 
-        this.backupNotice = "backupRestored";
+        const data = await safeResponseJson(res,) as { restored?: unknown } | null;
+        this.backupNotice = data?.restored === true ? "backupRestored" : "backupRecoverFailed";
       } catch (error) {
         log.warn("recoverBackup failed", { error: String(error,), },);
         this.backupNotice = "backupRecoverFailed";

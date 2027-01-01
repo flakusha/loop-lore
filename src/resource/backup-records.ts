@@ -18,9 +18,29 @@ export interface OwnerDeleteResult {
 }
 
 /**
+ * Owner-scoped existence probe: a foreign id answers exactly like a missing
+ * one, so a route can return 404 without ever learning that the id exists.
+ */
+export async function backupExistsForOwner(
+  db: Kysely<DB>,
+  ownerId: string,
+  backupId: string,
+): Promise<boolean> {
+  const row = await db
+    .selectFrom("backup_records",)
+    .select("id",)
+    .where("id", "=", backupId,)
+    .where("owner_id", "=", ownerId,)
+    .executeTakeFirst();
+
+  return row !== undefined;
+}
+
+/**
  * Owner-scoped delete of one stored backup object. A failed delete throws
  * rather than reporting success, so the caller never sees a silent orphan;
- * non-owners get deleted:false (the route maps this to 403).
+ * a foreign id is reported exactly like an unknown one (the route maps both
+ * to 404).
  * @throws {Error} when the row matched but was not deleted
  */
 export async function deleteBackupForOwner(
@@ -28,14 +48,9 @@ export async function deleteBackupForOwner(
   ownerId: string,
   backupId: string,
 ): Promise<OwnerDeleteResult> {
-  const row = await db
-    .selectFrom("backup_records",)
-    .select(["id", "owner_id",],)
-    .where("id", "=", backupId,)
-    .executeTakeFirst();
-
-  if (!row) { return { deleted: false, reason: "backup not found", }; }
-  if (row.owner_id !== ownerId) { return { deleted: false, reason: "not owner", }; }
+  if (!(await backupExistsForOwner(db, ownerId, backupId,))) {
+    return { deleted: false, reason: "backup not found", };
+  }
 
   const result = await db
     .deleteFrom("backup_records",)

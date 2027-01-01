@@ -11,8 +11,8 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
-import { deleteBackupForOwner, } from "../../resource/backup-records";
-import { restoreBackupForOwner, } from "../../resource/external-storage";
+import { backupExistsForOwner, deleteBackupForOwner, } from "../../resource/backup-records";
+import { restoreBackupForOwner, } from "../../resource/backup-restore";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../../routes/http-utils";
 import { can, } from "../../users/permissions";
 import { safeJsonParse, } from "../../utils";
@@ -216,12 +216,12 @@ export async function handleBackupHashes(
  * POST /api/v1/settings/backups/:id/restore
  *
  * User-scoped one-click recovery behind explicit confirmation: verifies the
- * backup belongs to the caller and re-hashes its payload, then records the
- * recovery as a fresh audit row. There is no server-side apply surface for
- * browser-local state, so the target is a no-op — the browser already holds
- * the payload (fetched via the hashes endpoint) and applies it locally.
+ * backup belongs to the caller, re-hashes its payload and applies it to the
+ * caller's own rows, then records the recovery as a fresh audit row — all in
+ * one transaction, so the success body is only sent after everything committed.
  *
- * Non-owners get restored:false (403); `confirm:true` missing gets 400
+ * The id is resolved owner-scoped before anything else, so a foreign id is
+ * 404 with the same body as an unknown one; `confirm:true` missing gets 400
  * without touching any row, so the dashboard confirm gate stays meaningful.
  * @param body
  * @param backupId
@@ -245,24 +245,28 @@ export async function handleBackupRestore(
     return jsonError({ message: "confirm is required", status: HttpStatus.BadRequest, },);
   }
 
-  void userRole;
-  const result = await restoreBackupForOwner(
-    database,
-    authUserId,
-    backupId,
-    true,
-    { applyPayload: () => {/* no server-side apply: the browser holds the payload */}, },
-  );
-
-  if (!result.restored && result.reason === "not owner") {
-    return jsonError({ message: "Forbidden", status: HttpStatus.Forbidden, },);
+  if (!(await backupExistsForOwner(database, authUserId, backupId,))) {
+    return jsonError({ message: "backup not found", status: HttpStatus.NotFound, },);
   }
+
+  void userRole;
+  const result = await restoreBackupForOwner(database, {
+    ownerId: authUserId,
+    backupId,
+    confirmed: true,
+  },);
 
   if (!result.restored) {
-    return jsonError({ message: result.reason, status: HttpStatus.NotFound, },);
+    return jsonError({ message: result.reason, status: result.status, },);
   }
 
-  return jsonResponse({ ok: true, reason: result.reason, },);
+  return jsonResponse({
+    ok: true,
+    restored: true,
+    reason: result.reason,
+    resourceId: result.resourceId,
+    applied: result.applied,
+  },);
 }
 
 /** Best-effort failure log: the global logger is absent in unit-test scope. */
@@ -282,7 +286,8 @@ function logDeleteFailure(backupId: string, error: unknown,): void {
  * Owner-scoped delete of one stored backup object. The payload lives in the
  * server `backup_records` row, so deleting the row deletes the object; a
  * failure is surfaced as 500 with the row left in place, never a silent
- * success. Non-owners get 403 (same no-leak shape as restore), unknown ids 404.
+ * success. The lookup is owner-scoped, so a foreign id answers 404 with the
+ * same body as an unknown one.
  * @param backupId
  * @param database
  * @param userId
@@ -298,9 +303,6 @@ export async function handleBackupDelete(
 
   try {
     const result = await deleteBackupForOwner(database, authUserId, backupId,);
-    if (!result.deleted && result.reason === "not owner") {
-      return jsonError({ message: "Forbidden", status: HttpStatus.Forbidden, },);
-    }
 
     if (!result.deleted) {
       return jsonError({ message: result.reason, status: HttpStatus.NotFound, },);

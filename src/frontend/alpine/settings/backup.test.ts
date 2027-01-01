@@ -271,7 +271,7 @@ describe("settings backup mixin", () => {
   });
 
   test("confirmed recovery POSTs the confirm body to the restore endpoint", async () => {
-    handler = async () => Response.json({ ok: true, reason: "restored chat:x v1", },);
+    handler = async () => Response.json({ ok: true, restored: true, reason: "restored chat:x v1", },);
     const host = freshHost();
     await host.recoverBackup("b1",);
     expect(calls.length,).toBe(1,);
@@ -284,6 +284,13 @@ describe("settings backup mixin", () => {
 
     expect(JSON.parse(String(calls[0]?.opts?.body,),),).toEqual({ confirm: true, },);
     expect(host.backupNotice,).toBe("backupRestored",);
+  });
+
+  test("a 2xx body that does not say restored:true is not reported as a restore", async () => {
+    handler = async () => Response.json({ ok: true, reason: "restored chat:x v1", },);
+    const host = freshHost();
+    await host.recoverBackup("b1",);
+    expect(host.backupNotice,).toBe("backupRecoverFailed",);
   });
 
   test("failed restore reports backupRecoverFailed", async () => {
@@ -329,7 +336,7 @@ describe("settings backup mixin", () => {
         },);
       }
 
-      return Response.json({ ok: true, reason: "restored chat:x v1", },);
+      return Response.json({ ok: true, restored: true, reason: "restored chat:x v1", },);
     };
 
     const host = freshHost();
