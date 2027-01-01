@@ -31,11 +31,11 @@ function stubAsyncStore(): AsyncStore {
 const PROFILES = ["full", "business-only", "rpg-chat-only", "local-only", "relay-only",] as const;
 
 const EXPECTED = {
-  "full": { chat: true, generation: true, business: true, harness: true, },
-  "business-only": { chat: false, generation: false, business: true, harness: true, },
-  "rpg-chat-only": { chat: true, generation: true, business: false, harness: false, },
-  "local-only": { chat: true, generation: true, business: false, harness: false, },
-  "relay-only": { chat: false, generation: false, business: false, harness: false, },
+  "full": { chat: true, generation: true, business: true, harness: true, backups: true, },
+  "business-only": { chat: false, generation: false, business: true, harness: true, backups: true, },
+  "rpg-chat-only": { chat: true, generation: true, business: false, harness: false, backups: true, },
+  "local-only": { chat: true, generation: true, business: false, harness: false, backups: true, },
+  "relay-only": { chat: false, generation: false, business: false, harness: false, backups: false, },
 } as const;
 
 function pathsFor(profile?: (typeof PROFILES)[number],): string[] {
@@ -66,6 +66,7 @@ describe("v1 surface composition by feature profile", () => {
       expect(paths,).toContain("/api/v1/auth/login",);
       expect(paths.includes("/api/v1/chats",),).toBe(EXPECTED[profile].chat,);
       expect(has("/api/v1/generation/",),).toBe(EXPECTED[profile].generation,);
+      expect(has("/api/v1/settings/backups/",),).toBe(EXPECTED[profile].backups,);
       expect(has("/api/v1/integrations/webhooks",),).toBe(EXPECTED[profile].business,);
       expect(has("/api/v1/harness/",),).toBe(EXPECTED[profile].harness,);
     });
@@ -75,6 +76,7 @@ describe("v1 surface composition by feature profile", () => {
     const paths = pathsFor();
     expect(paths,).toContain("/api/v1/chats",);
     expect(paths.some((p,) => p.startsWith("/api/v1/generation/",)),).toBe(true,);
+    expect(paths.some((p,) => p.startsWith("/api/v1/settings/backups/",)),).toBe(true,);
   });
 
   test("featuresForOpts keeps injected surface and resolves config profile", () => {

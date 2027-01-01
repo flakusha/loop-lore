@@ -14,6 +14,7 @@ export interface FeatureSurface {
   chat: boolean;
   business: boolean;
   generation: boolean;
+  backups: boolean;
   federation: boolean;
   plugins: boolean;
   harness: boolean;
@@ -26,6 +27,7 @@ const FEATURE_MATRIX: Record<FeatureProfile, FeatureSurface> = {
     chat: true,
     business: true,
     generation: true,
+    backups: true,
     federation: true,
     plugins: true,
     harness: true,
@@ -36,6 +38,7 @@ const FEATURE_MATRIX: Record<FeatureProfile, FeatureSurface> = {
     chat: false,
     business: true,
     generation: false,
+    backups: true,
     federation: false,
     plugins: true,
     harness: true,
@@ -46,6 +49,7 @@ const FEATURE_MATRIX: Record<FeatureProfile, FeatureSurface> = {
     chat: true,
     business: false,
     generation: true,
+    backups: true,
     federation: false,
     plugins: true,
     harness: false,
@@ -56,6 +60,7 @@ const FEATURE_MATRIX: Record<FeatureProfile, FeatureSurface> = {
     chat: true,
     business: false,
     generation: true,
+    backups: true,
     federation: false,
     plugins: true,
     harness: false,
@@ -66,6 +71,7 @@ const FEATURE_MATRIX: Record<FeatureProfile, FeatureSurface> = {
     chat: false,
     business: false,
     generation: false,
+    backups: false,
     federation: true,
     plugins: false,
     harness: false,

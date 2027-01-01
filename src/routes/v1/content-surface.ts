@@ -11,6 +11,7 @@ import { assetRoutes, } from "../../assets/controller";
 import { mattingRoutes, } from "../../assets/matting-routes";
 import { featuresForOpts, } from "../../features/surface";
 import { generationRoutes, } from "../../generation/controller";
+import { registerBackupRoutes, } from "../../generation/controller-admin";
 import { imageEditRoutes, } from "../../image-edit/routes";
 import { embedText, } from "../../memory/embed-provider";
 import { personaRoutes, } from "../../personas/controller";
@@ -60,6 +61,10 @@ export function contentSurface(opts: RegisterPluginsOpts,) {
       .use(imageEditRoutes({ database, }, prefix,),)
       .use(comfyuiBuilderRoutes({ database, }, prefix,),)
       .use(generationCompareRoutes({ config, database, }, prefix,),);
+  }
+
+  if (features.backups) {
+    registerBackupRoutes(app, { database, config, prefix, },);
   }
 
   // ── Social / content ─────────────────────────────────────

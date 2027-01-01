@@ -40,7 +40,7 @@ export function readBody(ctx: { body: unknown },): unknown {
 }
 
 /**
- * Register the prompt/quota/backup tail routes on the generation app.
+ * Register the prompt/quota/test-connection admin routes on the generation app.
  * @param app - the Elysia app built by generationRoutes
  * @param deps - shared registration deps
  * @param deps.database
@@ -67,7 +67,7 @@ export function registerGenerationAdminRoutes(
 
   app.post(`${prefix}/generation/test-connection`, async (ctx,) => {
     const auth = requestAuth(ctx,);
-    return handleTestConnection(readBody(ctx,), config, auth.userId ?? undefined,);
+    return handleTestConnection(readBody(ctx,), config, auth.userId ?? undefined, database,);
   },);
 
   app.get(`${prefix}/generation/quota-state`, async (ctx,) => {
@@ -79,7 +79,20 @@ export function registerGenerationAdminRoutes(
     const auth = requestAuth(ctx,);
     return handleQuotaOverride(readBody(ctx,), database, auth.userId ?? undefined, auth.userRole,);
   },);
+}
 
+/**
+ * Register backup routes (data-safety) independently of generation features.
+ * @param app - the Elysia app to mount backup routes on
+ * @param deps - shared registration deps
+ * @param deps.database
+ * @param deps.config
+ * @param deps.prefix
+ */
+export function registerBackupRoutes(
+  app: Elysia,
+  { database, prefix, }: { database: Kysely<DB>; config: Config; prefix: string },
+): void {
   app.get(`${prefix}/settings/backups/hashes`, async (ctx,) => {
     const auth = requestAuth(ctx,);
     return handleBackupHashes(database, auth.userId ?? undefined, auth.userRole,);
