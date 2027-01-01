@@ -23,6 +23,7 @@ import { getLogger, } from "../../logger";
 import { isTelemetryEnabled, record, } from "../../telemetry/service";
 import { noteCachedInputTokens, noteCascadeAffinity, } from "../routing/router";
 import type { TokenUsage, } from "../types";
+import { runWithCascadeLock, } from "./cascade-lock";
 import type { GenDeps, } from "./deps";
 import { fireRandomEvent, } from "./fire-random-event";
 import { resolveChatKnownEntityNames, } from "./resolve-known-names";
@@ -231,8 +232,15 @@ export async function applyPostStoreEffects(opts: PostStoreOpts,): Promise<void>
   }
 
   if (isGroupChat && finishReason !== "cancelled") {
-    void (async () => {
-      try {
+    // R32 single-flight cascade lock (D10 in-process per-chat map): only a
+    // top-level trigger (depth 0) acquires; a duplicate top-level trigger
+    // for the same chat while a chain is active is skipped (debug log)
+    // instead of queued. Recursive triggers (depth > 0) run inside the
+    // active chain and keep the entry held until they settle.
+    void runWithCascadeLock({
+      chatId,
+      depth: cascadeDepth,
+      fn: async () => {
         const { triggerGroupCascade, } = await import("./group-cascade");
         await triggerGroupCascade({
           database,
@@ -244,19 +252,19 @@ export async function applyPostStoreEffects(opts: PostStoreOpts,): Promise<void>
           depth: cascadeDepth,
           deps,
         },);
-      } catch (error) {
-        // Surface cascade errors via the structured logger instead of
-        // emitting a silent rejection. The cascade itself already logs
-        // per-depth failures; this is the outer safety net for the
-        // fire-and-forget wrapper (BUG-group-cascade-mid-cascade-pause-
-        // ignored — empty catch masked pause-toggled-during-cascade).
-        log.error(
-          "triggerGroupCascade failed (outer wrapper)",
-          error instanceof Error ? error : new Error(String(error,),),
-          { chatId, cascadeDepth, },
-        );
-      }
-    })();
+      },
+    },).catch((error: unknown,) => {
+      // Surface cascade errors via the structured logger instead of
+      // emitting a silent rejection. The cascade itself already logs
+      // per-depth failures; this is the outer safety net for the
+      // fire-and-forget wrapper (BUG-group-cascade-mid-cascade-pause-
+      // ignored — empty catch masked pause-toggled-during-cascade).
+      log.error(
+        "triggerGroupCascade failed (outer wrapper)",
+        error instanceof Error ? error : new Error(String(error,),),
+        { chatId, cascadeDepth, },
+      );
+    },);
   }
 
   // Chat-first message translations (FEAT-message-translations-chat-first):

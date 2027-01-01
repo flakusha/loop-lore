@@ -12,6 +12,7 @@ import { type GameMasterConfig, GameMasterService, } from "../../story";
 import type { GenerateTextFn, } from "../../story/game-master";
 import { jsonParseOr, } from "../../utils";
 import { assertPinnedAdmissible, parseChatPin, } from "../routing/pool";
+import { runWithCascadeLock, } from "./cascade-lock";
 import { resolveChatKnownEntityNames, } from "./resolve-known-names";
 import type { StoryModeOpts, } from "./story-mode-opts";
 import { storeStoryResponse, } from "./story-store";
@@ -252,16 +253,27 @@ export async function triggerStoryModeGeneration(opts: StoryModeOpts,): Promise<
         .execute();
 
       if (aiParticipants.length >= 2) {
-        const { triggerGroupCascade, } = await import("./group-cascade");
-        await triggerGroupCascade({
-          database,
-          config,
+        const cascadeContent = turnResult.response;
+        // R32 single-flight cascade lock (D10 in-process per-chat map):
+        // top-level triggers (depth 0) acquire; recursive triggers run
+        // inside the active chain.
+        const cascadeDepth = opts._cascadeDepth ?? 0;
+        await runWithCascadeLock({
           chatId,
-          userId,
-          aiContent: turnResult.response,
-          previousActorId: turnResult.actorId,
-          depth: opts._cascadeDepth ?? 0,
-          deps,
+          depth: cascadeDepth,
+          fn: async () => {
+            const { triggerGroupCascade, } = await import("./group-cascade");
+            await triggerGroupCascade({
+              database,
+              config,
+              chatId,
+              userId,
+              aiContent: cascadeContent,
+              previousActorId: turnResult.actorId,
+              depth: cascadeDepth,
+              deps,
+            },);
+          },
         },);
       }
     }
