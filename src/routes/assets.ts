@@ -95,14 +95,17 @@ import { applyGalleryAssetFilters, } from "./views/gallery-query";
  */
 export function zipEntryName(name: string, taken: Map<string, number>,): string {
   const clean = name.replaceAll(/[^\w.-]+/g, "_",) || "asset";
-  const seen = taken.get(clean,) ?? 0;
-  taken.set(clean, seen + 1,);
-  if (seen === 0) { return clean; }
-
   const dot = clean.lastIndexOf(".",);
   const stem = dot > 0 ? clean.slice(0, dot,) : clean;
   const ext = dot > 0 ? clean.slice(dot,) : "";
-  return `${stem}-${seen + 1}${ext}`;
+  let candidate = clean;
+  let suffix = 1;
+  while (taken.has(candidate,)) {
+    suffix += 1;
+    candidate = `${stem}-${suffix}${ext}`;
+  }
+  taken.set(candidate, 1,);
+  return candidate;
 }
 
 /**

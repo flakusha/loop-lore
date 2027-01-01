@@ -188,6 +188,13 @@ describe("zipEntryName", () => {
     expect(zipEntryName("dup.png", taken,),).toBe("dup-3.png",);
   });
 
+  test("reserves generated names to avoid cross-stem duplicates", () => {
+    const taken = new Map<string, number>();
+    expect(zipEntryName("a.png", taken,),).toBe("a.png",);
+    expect(zipEntryName("a-2.png", taken,),).toBe("a-2.png",);
+    expect(zipEntryName("a.png", taken,),).toBe("a-3.png",);
+  });
+
   test("falls back to a placeholder for empty names", () => {
     const taken = new Map<string, number>();
     expect(zipEntryName("", taken,),).toBe("asset",);
