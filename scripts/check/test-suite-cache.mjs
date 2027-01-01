@@ -19,10 +19,11 @@
  *     replay can only ever reproduce a previously-observed green. Flaky
  *     reds are never frozen into the cache.
  *   - The key covers every input the suite can observe: the content of all
- *     files under src/ plugins/ scripts/ tests/ packages/ native/ (real
- *     module bodies live under packages/core since the monorepo split — the
- *     src/ copies are shims that re-export them, so hashing src/ alone
- *     would miss core edits), root configs (package.json, bun.lock,
+ *     files under src/ plugins/ scripts/ tests/ packages/ native/ configs/
+ *     (real module bodies live under packages/core since the monorepo split
+ *     — the src/ copies are shims that re-export them, so hashing src/
+ *     alone would miss core edits; configs/ holds shipped default config
+ *     templates that tests resolve), root configs (package.json, bun.lock,
  *     bunfig.toml, tsconfig*.json), .credentials.env, the bun version, and
  *     the exact passthrough argv (file list + flags).
  *   - The native tree is hashed EXCLUDING native/target: a cargo rebuild
@@ -87,7 +88,7 @@ if (!suite || !coverageDir) {
 
 // ── content scan ────────────────────────────────────────────────
 const SKIP_DIRS = new Set([".tmp", "node_modules", "target", "dist", ".git",],);
-const SCAN_DIRS = ["src", "plugins", "scripts", "tests", "packages", "native",];
+const SCAN_DIRS = ["src", "plugins", "scripts", "tests", "packages", "native", "configs",];
 const ROOT_FILES = [
   "package.json",
   "bun.lock",

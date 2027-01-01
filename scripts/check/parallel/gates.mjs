@@ -114,7 +114,10 @@ function registerTestChunkGates(checks,) {
     ...filterPaths(walkTestFiles(PROJECT_ROOT, TEST_ROOTS.packages,),),
   ];
   const pluginTests = DIFF_BASE ? [] : filterPaths(walkTestFiles(PROJECT_ROOT, TEST_ROOTS.plugins,),);
-  const scriptTests = DIFF_BASE ? [] : filterPaths(walkTestFiles(PROJECT_ROOT, TEST_ROOTS.scripts,),);
+  const scriptTests = DIFF_BASE ? [] : [
+    ...filterPaths(walkTestFiles(PROJECT_ROOT, TEST_ROOTS.scripts,),),
+    ...filterPaths(walkTestFiles(PROJECT_ROOT, TEST_ROOTS.bin,),),
+  ];
   checks[TEST_CHUNK_GATE_NAMES[0]] = unitTests.length > 0
     ? testChunkCommand({
       coverageDirRel: CHUNK_COVERAGE_DIRS.src,
@@ -147,18 +150,19 @@ function registerTestChunkGates(checks,) {
       suite: "plugins",
     },)
     : (DIFF_BASE ? scopedReason : emptyReason(TEST_ROOTS.plugins,));
-  // scripts/** colocated tests drive their subject in a SUBPROCESS
-  // (spawnSync / Bun.spawn), so the parent run's lcov only ever records
-  // module-load side effects — flooring that partial number is a false red
-  // (coverage.mjs's header names scripts/ as the never-loaded-in-process
-  // case). No coverage, no cache: always fresh. Measured 34.6s in the
-  // first split run — it overlaps the unit chunk in the test pool, so it
-  // adds no serial wall. A failing scripts test still fails this gate.
+  // scripts/** colocated tests and bin/ CLI tests drive their subject in a
+  // SUBPROCESS (spawnSync / Bun.spawn), so the parent run's lcov only ever
+  // records module-load side effects — flooring that partial number is a
+  // false red (coverage.mjs's header names scripts/ as the
+  // never-loaded-in-process case). No coverage, no cache: always fresh.
+  // Measured 34.6s in the first split run — it overlaps the unit chunk in
+  // the test pool, so it adds no serial wall. A failing scripts test still
+  // fails this gate.
   checks[TEST_CHUNK_GATE_NAMES[3]] = scriptTests.length > 0
     ? `E2E_SAFEGUARD=1 bun test --parallel=${TEST_JOBS} ${
       scriptTests.join(" ",)
     } --timeout=${TEST_TIMEOUT_MS} --isolate`
-    : (DIFF_BASE ? scopedReason : emptyReason(TEST_ROOTS.scripts,));
+    : (DIFF_BASE ? scopedReason : emptyReason("scripts/, bin/",));
 }
 
 /**

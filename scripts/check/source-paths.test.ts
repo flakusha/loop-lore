@@ -26,6 +26,7 @@ afterEach(() => {
 
 test("test roots are a single flat registry", () => {
   expect(TEST_ROOTS.src,).toBe("src",);
+  expect(TEST_ROOTS.bin,).toBe("bin",);
   expect(TEST_ROOTS.packages,).toBe("packages",);
   expect(TEST_ROOTS.e2e,).toBe("tests/e2e/",);
   expect(TEST_ROOTS.plugins,).toBe("plugins",);
