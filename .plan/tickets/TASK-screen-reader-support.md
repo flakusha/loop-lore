@@ -8,8 +8,8 @@
 **Acceptance Criteria:** (none captured)
 
 
-**Status:** In Progress
-**Status Note:** re-scoped 2027-01-01 — core screen-reader slice is landed (`src/frontend/battle/panel-live.ts:23-43`, `src/frontend/vn/choice-cards-render.ts:44-45`, `src/frontend/alpine/game-canvas/a11y.ts:16-24`, `src/views/layout.html:79,93-104,116`, `src/views/search.html:20,206-207`); only the heading-hierarchy AC remains open.
+**Status:** Done
+**Status Note:** closed 2027-01-01 (next-0101f lanes A + A2) — core screen-reader slice landed (`src/frontend/battle/panel-live.ts:23-43`, `src/frontend/vn/choice-cards-render.ts:44-45`, `src/frontend/alpine/game-canvas/a11y.ts:16-24`, `src/views/layout.html:79,93-104,116`, `src/views/search.html:20,206-207`), views/admin heading hierarchy fixed in lane A (`f78063a0e`), settings heading hierarchy fixed in lane A2; every acceptance criterion is now checked.
 **Priority:** P0 — Critical
 **Effort:** Medium
 **Epic:** epic-accessibility-input
@@ -25,7 +25,7 @@ Implement screen reader support with ARIA labels, live regions, semantic HTML, a
 - [x] Semantic HTML structure
 - [x] Alt text for images/icons
 - [x] Screen reader announcements for state changes
-- [ ] Heading hierarchy in settings/admin sections: page views use one `<h1>` (`src/views/settings.html:23`, `src/views/admin.html:14`) while panels start at `<h3>` (`src/components/settings/keys-panel.html:80,119,148`, `src/components/settings/notifications-panel.html:10,18`, `src/components/admin/health-panel.html:14`), skipping `<h2>`.
+- [x] Heading hierarchy in settings/admin sections: page views use one `<h1>` (`src/views/settings.html:23`, `src/views/admin.html:14`) while panels start at `<h3>` (`src/components/settings/keys-panel.html:80,119,148`, `src/components/settings/notifications-panel.html:10,18`, `src/components/admin/health-panel.html:14`), skipping `<h2>`.
 - [x] Landmark regions
 
 ## Implementation Details
@@ -281,6 +281,23 @@ Deferrals (why the AC stays open):
 - `src/views/blog.html` outline (`h1` → `h2` → `h3`) already has no skip; untouched.
 
 Verification: before/after `grep '<h[1-6]'` outlines recorded in `.tmp/intercom/FIXED-next-0101f-A-a11y.md`; no CSS/test pins on the changed heading tags were found (`src/public/css` has no bare `h1`–`h6` rules; tests reference headings by id/class/text only); targeted tests 115 pass / 0 fail (age-gate ×2 suites, world-license, admin-models role-hints, focus traps); `markuplint` passes every edited file (the `lint:html` gate's 7 errors are pre-existing in untouched files).
+
+## Resolution addendum (next-0101f lane A2, 2027-01-01)
+
+Closed — the heading-hierarchy AC above is now checked, completing every acceptance criterion. The views/admin half landed in lane A (`f78063a0e`, see the Resolution above); this lane completes the settings half. Headings only: no text, class, attribute, or style changes.
+
+Fixed in this lane, per file (before → after):
+
+- `src/components/settings/keys-panel.html:80,119,148` — `h3` → `h2` (generate-new-key, revoke-key, rotate-key), under the single `h1` in `src/views/settings.html:23`. These were the only headings in the panel; no deeper levels to shift.
+- `src/components/settings/notifications-panel.html:10,18` — `h3` → `h2` (notification preferences, muted worlds), same `h1` context; only headings in the panel.
+
+Sweep of every other `src/components/settings/*-panel.html` found no other `<h1>`–`<h6>` headings, so no other panel has a skip under the settings `h1`.
+
+Re-audited, intentionally unchanged:
+
+- `src/components/admin/honkbox-status-panel.html:7` — its lone `h4` is included immediately after `local-models-panel.html` (`src/views/admin.html:225`), whose outline after lane A's shift is `h2` (`:6`) → `h3` subsections (`:13,171,312,431`). The `h4` therefore follows an `h3` with no level skipped in the composed admin outline; it reads as a subsection of the local-models section. Left unchanged (see `.tmp/intercom/FIXED-next-0101f-A2-settings-a11y.md`).
+
+Pin checks before editing: no bare `h2`/`h3` CSS rules target these panels (class-scoped heading rules in `src/public/css` are for unrelated components); no JS selects these headings by tag; no test references `keys-panel.html`, `notifications-panel.html`, or `honkbox-status-panel.html` by filename. Verification details are recorded in the FIXED note cited above.
 
 ## Related Tasks
 
