@@ -6,6 +6,7 @@
  * POST /rag/query/stream with their parse, scope, and rate-limit helpers.
  */
 import { checkChatAccess, } from "../chat/service";
+import { type ResolvedRagConfig, resolveRagConfig, } from "../config/sections/rag";
 import { type RateLimiter, rateLimitHeaders, } from "../middleware/rate-limit";
 import type { RagService, } from "../rag";
 import type { RagScope, } from "../rag/ingest/types";
@@ -54,7 +55,7 @@ interface ParsedQuery {
  * @param request - incoming request with a JSON body
  * @returns parsed query fields or an error Response
  */
-async function parseRagQuery(request: Request,): Promise<ParsedQuery | Response> {
+async function parseRagQuery(request: Request, defaultTopK = DEFAULT_ROUTE_TOP_K,): Promise<ParsedQuery | Response> {
   const raw = await request.text();
   const parsed = safeJsonParse<unknown>(raw,);
   if (!parsed.ok) {
@@ -76,7 +77,7 @@ async function parseRagQuery(request: Request,): Promise<ParsedQuery | Response>
     return jsonError({ message: "query is required", status: HttpStatus.BadRequest, code: ErrorCode.BadRequest, },);
   }
 
-  let topK = DEFAULT_ROUTE_TOP_K;
+  let topK = defaultTopK;
   if (obj.topK !== undefined) {
     if (typeof obj.topK !== "number" || !Number.isInteger(obj.topK,) || obj.topK < 1) {
       return jsonError({
@@ -108,6 +109,8 @@ async function parseRagQuery(request: Request,): Promise<ParsedQuery | Response>
 export interface RagQueryRoutesOpts extends HandlerOpts {
   limiter: RateLimiter;
   service: RagService;
+  /** Resolved rag config; defaults to RAG_DEFAULTS when omitted. */
+  rag?: ResolvedRagConfig;
 }
 
 /**
@@ -118,6 +121,7 @@ export interface RagQueryRoutesOpts extends HandlerOpts {
  */
 export function ragQueryRoutes(opts: RagQueryRoutesOpts, prefix = "/api",) {
   const { database, limiter, service, } = opts;
+  const rag = opts.rag ?? resolveRagConfig(undefined,);
 
   // Shared query-scope resolution (POST /rag/query[/stream]): chat scope
   // wins like the upload branch; otherwise world scope behind the access
@@ -189,7 +193,7 @@ export function ragQueryRoutes(opts: RagQueryRoutesOpts, prefix = "/api",) {
       if (auth instanceof Response) { return auth; }
       const { userId, userRole, } = auth;
 
-      const parsed = await parseRagQuery(ctx.request,);
+      const parsed = await parseRagQuery(ctx.request, rag.topK,);
       if (parsed instanceof Response) { return parsed; }
       const scope = await resolveQueryScope(userId, userRole, parsed.worldId, parsed.chatId,);
       if (scope instanceof Response) { return scope; }
@@ -198,7 +202,16 @@ export function ragQueryRoutes(opts: RagQueryRoutesOpts, prefix = "/api",) {
       if (limited) { return limited; }
 
       try {
-        const chunks = await service.retrieve(parsed.query, { scope, topK: parsed.topK, },);
+        const chunks = await service.retrieve(parsed.query, {
+          scope,
+          topK: parsed.topK,
+          lexicalWeight: rag.lexicalWeight,
+          vectorWeight: rag.vectorWeight,
+          minScore: rag.minScore,
+          maxTokens: rag.maxTokens,
+          timeoutMs: rag.retrieveTimeoutMs,
+        },);
+
         return jsonResponse({ chunks, },);
       } catch {
         return jsonError({
@@ -230,7 +243,7 @@ export function ragQueryRoutes(opts: RagQueryRoutesOpts, prefix = "/api",) {
       if (auth instanceof Response) { return auth; }
       const { userId, userRole, } = auth;
 
-      const parsed = await parseRagQuery(ctx.request,);
+      const parsed = await parseRagQuery(ctx.request, rag.topK,);
       if (parsed instanceof Response) { return parsed; }
       const scope = await resolveQueryScope(userId, userRole, parsed.worldId, parsed.chatId,);
       if (scope instanceof Response) { return scope; }
@@ -238,7 +251,16 @@ export function ragQueryRoutes(opts: RagQueryRoutesOpts, prefix = "/api",) {
       const limited = rateLimitedResponse(userId,);
       if (limited) { return limited; }
 
-      const chunks = await service.retrieve(parsed.query, { scope, topK: parsed.topK, },).catch(() => null);
+      const chunks = await service.retrieve(parsed.query, {
+        scope,
+        topK: parsed.topK,
+        lexicalWeight: rag.lexicalWeight,
+        vectorWeight: rag.vectorWeight,
+        minScore: rag.minScore,
+        maxTokens: rag.maxTokens,
+        timeoutMs: rag.retrieveTimeoutMs,
+      },).catch(() => null);
+
       if (chunks === null) {
         return jsonError({
           message: "RAG retrieval failed",

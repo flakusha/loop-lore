@@ -4,12 +4,11 @@
 /**
  * RAG query configuration HTTP surface extracted from rag.ts: GET /rag/config.
  */
+import { type ResolvedRagConfig, resolveRagConfig, } from "../config/sections/rag";
 import { ErrorResponse, RagConfigResponse, } from "../validation/schemas";
 import { jsonResponse, requireUserId, } from "./http-utils";
 import {
-  DEFAULT_ROUTE_TOP_K,
   MAX_ROUTE_TOP_K,
-  QUERY_LIMIT_MAX_REQUESTS,
   QUERY_LIMIT_WINDOW_MS,
 } from "./rag-query";
 
@@ -20,15 +19,15 @@ import { Elysia, } from "elysia";
  * @param prefix - route prefix (default `/api`)
  * @returns Elysia plugin with the config endpoint
  */
-export function ragConfigRoutes(prefix = "/api",) {
+export function ragConfigRoutes(rag: ResolvedRagConfig = resolveRagConfig(undefined,), prefix = "/api",) {
   return new Elysia({ name: "rag-config", },)
     .get(`${prefix}/rag/config`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (userId instanceof Response) { return userId; }
 
       return jsonResponse({
-        topK: { default: DEFAULT_ROUTE_TOP_K, max: MAX_ROUTE_TOP_K, },
-        queryRateLimit: { windowMs: QUERY_LIMIT_WINDOW_MS, maxRequests: QUERY_LIMIT_MAX_REQUESTS, },
+        topK: { default: rag.topK, max: MAX_ROUTE_TOP_K, },
+        queryRateLimit: { windowMs: QUERY_LIMIT_WINDOW_MS, maxRequests: rag.queryPerMin, },
       },);
     }, {
       response: { 200: RagConfigResponse, 401: ErrorResponse, },
