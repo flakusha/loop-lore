@@ -44,6 +44,19 @@ interface FileRow {
   readonly relDir: string;
 }
 
+/** Next free numeric prefix after the largest occupied slot (001 when none). */
+export const nextFreePrefix = (prefixes: readonly number[],): number =>
+  prefixes.reduce((max, p,) => Math.max(max, p,), 0,) + 1;
+
+/** Prefixes missing between 1 and the largest occupied slot (gapless rule). */
+export const missingPrefixes = (prefixes: readonly number[],): number[] => {
+  const present = new Set(prefixes,);
+  const max = prefixes.reduce((m, p,) => Math.max(m, p,), 0,);
+  const missing: number[] = [];
+  for (let i = 1; i <= max; i++) { if (!present.has(i,)) { missing.push(i,); } }
+  return missing;
+};
+
 const LOADER_SCOPE: ReadonlyArray<{ abs: string; relDir: string }> = [
   { abs: MIGRATIONS_ROOT, relDir: "src/db/migrations", },
 ];
@@ -107,6 +120,7 @@ const groupByPrefix = (rows: readonly FileRow[],): Record<string, FileRow[]> => 
   return grouped;
 };
 
+const loaderPrefixes = loaderReport.collected.map((f,) => Number(f.prefix,));
 const loaderCollisions = Object.entries(groupByPrefix(loaderReport.collected,),)
   .filter(([, files,],) => files.length > 1);
 if (loaderCollisions.length === 0) {
@@ -121,7 +135,20 @@ if (loaderCollisions.length === 0) {
     console.error(`      prefix ${prefix}:`,);
     for (const f of files) { console.error(`        - ${path.join(f.relDir, f.name,)}`,); }
   }
+  const slot = String(nextFreePrefix(loaderPrefixes,),).padStart(3, "0",);
+  console.error(
+    `      renumber the later-landing branch's colliding migration(s) to the next free prefix ${slot}`,
+    `(preserve order; update the filename, header comment, and registry.ts)`,
+  );
 }
+
+const missing = missingPrefixes(loaderPrefixes,);
+if (missing.length > 0) {
+  fail(`loader scope: numeric prefix gaps (${missing.length}): ${missing.join(", ",)}`,);
+} else if (loaderPrefixes.length > 0) {
+  ok(`loader scope: prefixes are gapless from 001`,);
+}
+console.log(`  next free prefix: ${String(nextFreePrefix(loaderPrefixes,),).padStart(3, "0",)}`,);
 
 if (import.meta.main) {
   if (failed) {
